@@ -70,6 +70,27 @@ final class ReviewControlsConsistencyTests: XCTestCase {
         print("Review control targets: expand \(expand.size), full screen \(fullScreen.size), PiP \(pictureInPicture.size)")
     }
 
+    func testOlderSystemsVideoCornerButtonTakesClicksAcrossItsWholeTarget() async throws {
+        var clicks = 0
+        let size = CGSize(width: 120, height: 80)
+        let host = NSHostingView(rootView: GalleryVideoCornerButton(
+            systemName: "arrow.up.left.and.arrow.down.right", help: "Toggle full screen", style: .bordered
+        ) { clicks += 1 }
+            .frame(width: size.width, height: size.height)
+            .environment(\.accessibilityEnabled, true))
+        let window = SelectionInteractionFixture.mount(host, size: size)
+        defer { window.close() }
+        try await SelectionInteractionFixture.settle(host)
+        let target = try frame("Toggle full screen", in: host, window: window)
+        assertFullSize(target)
+        for point in edgePoints(target) {
+            let before = clicks
+            try SelectionInteractionFixture.click(point, window: window)
+            try await SelectionInteractionFixture.settle(host)
+            XCTAssertEqual(clicks, before + 1, "Click at \(point) in \(target)")
+        }
+    }
+
     func testOpeningGridAndBrowserDeliverSelectionAndScrollEvents() async throws {
         let fixture = try SelectionInteractionFixture()
         defer { fixture.remove() }

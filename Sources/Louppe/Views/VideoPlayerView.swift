@@ -109,29 +109,12 @@ struct GalleryVideoPlayerView: View {
         .onChange(of: item.contentRevision) { playback.prepare(item, sourceAccess: sourceAccess) }
     }
 
-    @ViewBuilder
     private func controlButton(
         systemName: String,
         help: String,
         action: @escaping () -> Void
     ) -> some View {
-        // The system sizes the circle around the symbol's natural size and
-        // adapts its touch target; the 36-point slot keeps the pair's layout.
-        let button = Button(action: action) {
-            Image(systemName: systemName)
-        }
-        Group {
-            if #available(macOS 26.0, *) {
-                button.buttonStyle(.glass).buttonBorderShape(.circle)
-                    .controlSize(.large)
-                    .tint(Color.primary)
-            } else {
-                button.buttonStyle(.bordered).buttonBorderShape(.circle)
-            }
-        }
-        .frame(minWidth: 36, minHeight: 36)
-        .help(help)
-        .accessibilityLabel(help)
+        GalleryVideoCornerButton(systemName: systemName, help: help, action: action)
     }
 
     private var videoPresentationSize: CGSize {
@@ -149,6 +132,50 @@ struct GalleryVideoPlayerView: View {
             systemImage: "film",
             description: Text(L10n.text("macOS can’t play this video format. You can still rate and export it — \(item.displayName)"))
         )
+    }
+}
+
+/// Full Screen and Picture in Picture above Gallery video.
+struct GalleryVideoCornerButton: View {
+    enum Style {
+        /// macOS 26+: the system sizes the glass circle around the symbol's
+        /// natural size and adapts its touch target.
+        case glass
+        /// Earlier systems: a bordered circle around a 36-point framed label,
+        /// so the whole target takes clicks.
+        case bordered
+
+        static var native: Style {
+            if #available(macOS 26.0, *) { return .glass }
+            return .bordered
+        }
+    }
+
+    let systemName: String
+    let help: String
+    var style = Style.native
+    let action: () -> Void
+
+    var body: some View {
+        Group {
+            if #available(macOS 26.0, *), style == .glass {
+                Button(action: action) { Image(systemName: systemName) }
+                    .buttonStyle(.glass).buttonBorderShape(.circle)
+                    .controlSize(.large)
+                    .tint(Color.primary)
+            } else {
+                Button(action: action) {
+                    Image(systemName: systemName)
+                        .frame(width: 36, height: 36)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.bordered).buttonBorderShape(.circle)
+            }
+        }
+        // The 36-point slot keeps the pair's layout in both styles.
+        .frame(minWidth: 36, minHeight: 36)
+        .help(help)
+        .accessibilityLabel(help)
     }
 }
 
