@@ -8,6 +8,7 @@ import XCTest
 /// and the cue row, mirrored in RTL; tiles whose one row fits keep it.
 @MainActor
 final class GridTileBadgeTests: XCTestCase {
+    /// Badge frames; an empty frame is a dropped badge.
     private struct Placed {
         var stars: CGRect
         var label: CGRect
@@ -53,8 +54,11 @@ final class GridTileBadgeTests: XCTestCase {
     }
 
     private func mirrored(_ rect: CGRect, width: CGFloat) -> CGRect {
-        CGRect(x: width - rect.maxX, y: rect.minY, width: rect.width, height: rect.height)
+        guard shown(rect) else { return .zero }
+        return CGRect(x: width - rect.maxX, y: rect.minY, width: rect.width, height: rect.height)
     }
+
+    private func shown(_ rect: CGRect) -> Bool { rect.width > 0.5 && rect.height > 0.5 }
 
     /// Grid sizes from the default down: ⌘− steps, then the 90-point minimum.
     private let sides: [CGFloat] = [170, 170 / 1.25, 170 / 1.25 / 1.25, 90]
@@ -68,6 +72,7 @@ final class GridTileBadgeTests: XCTestCase {
             ("4:5 cues", CGSize(width: 4, height: 5), nil, .init(reservesCueRow: true)),
             ("9:16", CGSize(width: 9, height: 16), nil, .init()),
             ("9:16 cues", CGSize(width: 9, height: 16), nil, .init(reservesCueRow: true)),
+            ("1:3", CGSize(width: 1, height: 3), nil, .init()),
             ("1:1 cues", CGSize(width: 1, height: 1), nil, .init(reservesCueRow: true)),
             ("4:1 cues", CGSize(width: 4, height: 1), nil, .init(reservesCueRow: true)),
             ("16:9 video", CGSize(width: 16, height: 9), 8, .init(showsPlayback: true)),
@@ -76,6 +81,7 @@ final class GridTileBadgeTests: XCTestCase {
             ("1:1 audio", CGSize(width: 1, height: 1), 1, .init(showsPlayback: true)),
         ]
         var columns = 0
+        var drops: [String] = []
         for item in cases {
             for side in sides {
                 let media = TileMediaGeometry.fittedRect(in: CGRect(x: 0, y: 0, width: side, height: side),
@@ -84,10 +90,16 @@ final class GridTileBadgeTests: XCTestCase {
                 let size = CGSize(width: media.width.rounded(), height: media.height.rounded())
                 let local = CGRect(origin: .zero, size: size)
                 let decision = TileBadgeLayout.decisionBadge(inPhoto: local)
+                let decisionTarget = TileBadgeLayout.decisionTarget(inPhoto: local)
                 let button = TileBadgeLayout.playbackButtonSize
-                let play = CGRect(x: local.midX - button / 2, y: local.midY - button / 2, width: button, height: button)
-                let cues = CGRect(x: TileBadgeLayout.inset, y: size.height - TileBadgeLayout.inset - TileBadgeLayout.cueTargetHeight,
-                                  width: TileBadgeLayout.maximumCueRowWidth, height: TileBadgeLayout.cueTargetHeight)
+                let play = item.controls.showsPlayback
+                    ? CGRect(x: local.midX - button / 2, y: local.midY - button / 2, width: button, height: button) : nil
+                let cueTarget = item.controls.reservesCueRow
+                    ? CGRect(x: TileBadgeLayout.inset, y: size.height - TileBadgeLayout.inset - TileBadgeLayout.cueTargetHeight,
+                             width: TileBadgeLayout.maximumCueRowWidth, height: TileBadgeLayout.cueTargetHeight) : nil
+                let cueIcons = cueTarget.map {
+                    CGRect(x: $0.minX, y: $0.maxY - TileBadgeLayout.height, width: $0.width, height: TileBadgeLayout.height)
+                }
                 for differentiate in [false, true] {
                     var ltr: Placed?
                     for direction in [LayoutDirection.leftToRight, .rightToLeft] {
@@ -104,91 +116,116 @@ final class GridTileBadgeTests: XCTestCase {
                             XCTAssertEqual(placed.label, first.label, "RTL mirrors LTR: \(context)")
                             XCTAssertEqual(placed.duration, first.duration, "RTL mirrors LTR: \(context)")
                         } else {
+                            if !shown(placed.stars) { placed.stars = .zero }
+                            if !shown(placed.label) { placed.label = .zero }
                             ltr = placed
                         }
-                        let metadata = [placed.stars, placed.label]
-                        // Every size keeps the badges on the media, off the
-                        // decision and apart. Where Play, the duration or the
-                        // cue row leave no room (a 9:16 video at 109 points
-                        // has 6 points beside Play; any tile at the 90-point
-                        // minimum), the layout covers as little as it can.
-                        // A panorama is too short for a badge row above the cue row.
-                        let roomy = (side >= 136 || (side >= 108 && !item.controls.showsPlayback))
-                            && size.height >= 2 * TileBadgeLayout.inset + TileBadgeLayout.height
-                                + TileBadgeLayout.spacing + TileBadgeLayout.cueTargetHeight
-                        // From the decision's row (raised on a short panorama) to the bottom edge.
-                        let inside = CGRect(x: TileBadgeLayout.inset, y: decision.minY,
-                                            width: size.width - 2 * TileBadgeLayout.inset,
-                                            height: size.height - decision.minY)
+                        let metadata = [placed.stars, placed.label].filter(shown)
+                        if direction == .leftToRight, metadata.count < 2 {
+                            drops.append("\(item.name) @\(Int(side))\(differentiate ? " DWC" : ""): "
+                                         + (shown(placed.stars) ? "label" : shown(placed.label) ? "stars" : "both"))
+                        }
+                        // Both badges wherever the tile has room for them: at the
+                        // default size, one size down (except beside an hour-long
+                        // pill under Play on a 9:16 video), and two sizes down on
+                        // photos without the cue row.
+                        if side >= 170 || (side >= 136 && item.name != "9:16 hour video")
+                            || (side >= 108 && !item.controls.showsPlayback && !item.controls.reservesCueRow) {
+                            XCTAssertEqual(metadata.count, 2, "both badges: \(context)")
+                        }
+                        // The contact-sheet row: stars at the corner, the label after them.
+                        let isRow = shown(placed.stars) && shown(placed.label)
+                            && placed.stars.origin == CGPoint(x: TileBadgeLayout.inset, y: TileBadgeLayout.inset)
+                            && abs(placed.label.minX - placed.stars.maxX - TileBadgeLayout.spacing) < 0.5
+                            && placed.label.minY == placed.stars.minY
+                            && placed.stars.height <= TileBadgeLayout.height + 0.5
+                        if !isRow, direction == .leftToRight { columns += 1 }
+                        let drawn = [decision, placed.duration, play].compactMap { $0 }
                         for rect in metadata {
-                            XCTAssertTrue(inside.insetBy(dx: -0.5, dy: -0.5).contains(rect),
+                            XCTAssertTrue(local.insetBy(dx: 2.5, dy: 0).contains(rect) || isRow,
                                           "\(rect) is not inside the media \(size): \(context)")
-                            XCTAssertFalse(rect.intersects(decision), "\(rect) under the decision \(decision): \(context)")
-                            guard roomy else { continue }
-                            if let duration = placed.duration {
-                                XCTAssertFalse(rect.intersects(duration), "\(rect) × duration \(duration): \(context)")
+                            XCTAssertLessThanOrEqual(rect.maxY, size.height + 0.5, "\(rect) below the media: \(context)")
+                            for control in drawn {
+                                // The decision symbol's circle sits 2 points inside its frame.
+                                let visible = control == decision ? control.insetBy(dx: 2, dy: 2) : control
+                                XCTAssertFalse(visible.insetBy(dx: 0.5, dy: 0.5).intersects(rect),
+                                               "\(rect) × \(control): \(context)")
                             }
-                            if item.controls.showsPlayback {
-                                XCTAssertFalse(rect.intersects(play), "\(rect) × Play \(play): \(context)")
+                            guard !isRow else { continue }
+                            // Laid out on their own: a badge gap from what's drawn, and a
+                            // click on a badge's center never lands on a control.
+                            let padded = rect.insetBy(dx: -TileBadgeLayout.spacing + 0.5, dy: -TileBadgeLayout.spacing + 0.5)
+                            for control in drawn + [cueIcons].compactMap({ $0 }) {
+                                XCTAssertFalse(control.intersects(padded), "\(rect) beside \(control): \(context)")
                             }
-                            if item.controls.reservesCueRow {
-                                XCTAssertFalse(rect.intersects(cues), "\(rect) × cue row \(cues): \(context)")
+                            let center = CGPoint(x: rect.midX, y: rect.midY)
+                            for target in [decisionTarget, play, cueTarget].compactMap({ $0 }) {
+                                XCTAssertFalse(target.contains(center), "\(rect) centered on \(target): \(context)")
                             }
                         }
-                        XCTAssertFalse(placed.stars.insetBy(dx: 0.5, dy: 0.5).intersects(placed.label), context)
+                        if metadata.count == 2 {
+                            XCTAssertFalse(placed.stars.insetBy(dx: 0.5, dy: 0.5).intersects(placed.label), context)
+                        }
                         if let duration = placed.duration {
                             // The duration keeps its bottom trailing corner.
                             XCTAssertEqual(duration.maxX, size.width - TileBadgeLayout.inset, accuracy: 0.5, context)
                             XCTAssertEqual(duration.maxY, size.height - TileBadgeLayout.inset, accuracy: 0.5, context)
                         }
-                        if differentiate {
+                        if differentiate, shown(placed.label) {
                             // A name or an abbreviation: never a bare swatch.
                             XCTAssertGreaterThanOrEqual(placed.label.width, TileBadgeLayout.height - 0.5, context)
-                        }
-                        // One row where it fits; otherwise stars over label down the leading edge.
-                        let start = TileBadgeLayout.inset
-                        if placed.label.minY == placed.stars.minY {
-                            XCTAssertEqual(placed.stars.minX, start, accuracy: 0.5, context)
-                            XCTAssertEqual(placed.label.minX, placed.stars.maxX + TileBadgeLayout.spacing, accuracy: 0.5, context)
-                        } else {
-                            XCTAssertEqual(placed.stars.minX, start, accuracy: 0.5, context)
-                            XCTAssertEqual(placed.label.minX, start, accuracy: 0.5, context)
-                            XCTAssertGreaterThanOrEqual(placed.label.minY, placed.stars.maxY + TileBadgeLayout.spacing - 0.5, context)
-                            if direction == .leftToRight { columns += 1 }
                         }
                     }
                 }
             }
         }
-        XCTAssertGreaterThan(columns, 10, "the matrix covers the column")
+        print("Grid badges dropped where they can't clear the controls: \(drops)")
+        XCTAssertGreaterThan(columns, 10, "the matrix covers laid-out badges")
     }
 
-    /// Where stars and label fit beside the decision on a wide tile, Grid
-    /// keeps its contact-sheet row at the top leading corner.
+    /// Where stars and label clear the drawn decision on a wide tile, Grid
+    /// keeps its contact-sheet row at the top leading corner, as before:
+    /// also with Differentiate Without Color, where "Purple" can end right
+    /// at the Yes/No mark (a 3:2 photo two sizes down).
     func testWideTilesKeepOneRowAtTheTopLeadingCorner() async throws {
-        for (shape, controls) in [(CGSize(width: 3, height: 2), TileBadgeLayout.GridControls(reservesCueRow: true)),
-                                  (CGSize(width: 2, height: 3), .init()),
-                                  (CGSize(width: 16, height: 9), .init(showsPlayback: true))] {
-            let media = TileMediaGeometry.fittedRect(in: CGRect(x: 0, y: 0, width: 170, height: 170),
+        let small: CGFloat = 170 / 1.25 / 1.25
+        let cases: [(CGFloat, CGSize, TileBadgeLayout.GridControls, Bool)] = [
+            (170, CGSize(width: 3, height: 2), .init(reservesCueRow: true), false),
+            (170, CGSize(width: 2, height: 3), .init(), false),
+            (170, CGSize(width: 16, height: 9), .init(showsPlayback: true), false),
+            (170, CGSize(width: 3, height: 2), .init(reservesCueRow: true), true),
+            (small, CGSize(width: 3, height: 2), .init(reservesCueRow: true), false),
+            (small, CGSize(width: 3, height: 2), .init(reservesCueRow: true), true),
+        ]
+        for (side, shape, controls, differentiate) in cases {
+            let media = TileMediaGeometry.fittedRect(in: CGRect(x: 0, y: 0, width: side, height: side),
                                                      imageSize: shape, alignment: .bottom)
-            let placed = try await place(size: CGSize(width: media.width.rounded(), height: media.height.rounded()), duration: controls.showsPlayback ? 8 : nil, controls: controls,
-                                         direction: .leftToRight, differentiate: false)
-            let context = "\(shape)"
+            let placed = try await place(size: CGSize(width: media.width.rounded(), height: media.height.rounded()),
+                                         label: .purple, duration: controls.showsPlayback ? 8 : nil, controls: controls,
+                                         direction: .leftToRight, differentiate: differentiate)
+            let context = "\(side) \(shape) DWC \(differentiate)"
             XCTAssertEqual(placed.stars.origin.x, TileBadgeLayout.inset, accuracy: 0.01, context)
             XCTAssertEqual(placed.stars.origin.y, TileBadgeLayout.inset, accuracy: 0.01, context)
             XCTAssertEqual(placed.label.origin.y, TileBadgeLayout.inset, accuracy: 0.01, context)
             XCTAssertEqual(placed.label.minX, placed.stars.maxX + TileBadgeLayout.spacing, accuracy: 0.01, context)
+            if differentiate {
+                XCTAssertGreaterThan(placed.label.width, TileBadgeLayout.height + 10, "the full name: \(context)")
+            }
         }
     }
 
-    /// The real tile: a 9:16 video two steps down. Before, the label sat
-    /// behind the decision and the star capsule was cut to "★:".
-    func testNarrowVideoTileStacksBadgesBesideTheDecision() async throws {
+    /// The real tile: a 9:16 hour-long video two sizes down. Before, the
+    /// label sat behind the decision and the star capsule was cut to "★:";
+    /// then the label ran into Play. Whatever shows clears every control.
+    func testNarrowVideoTileKeepsBadgesOffItsControls() async throws {
         let side: CGFloat = 170 / 1.25 / 1.25
         let item = PhotoItem(id: "PHONE.mov", primaryURL: URL(fileURLWithPath: "/nonexistent/PHONE.mov"), pairedURL: nil,
                              captureDate: nil, cameraModel: nil, lensModel: nil, mediaKind: .video, duration: 3_600,
                              videoDimensions: CGSize(width: 180, height: 320), videoIsPlayable: true, fileSize: 1,
                              rating: .yes, starRating: .three, colorLabel: .red)
+        let media = TileMediaGeometry.fittedRect(in: CGRect(x: 0, y: 0, width: side, height: side),
+                                                 imageSize: CGSize(width: 9, height: 16), alignment: .bottom)
+        let button = TileBadgeLayout.playbackButtonSize
         for direction in [LayoutDirection.leftToRight, .rightToLeft] {
             let (host, window) = mount(
                 ThumbnailView(item: item, isCurrent: false, showsRatingBadge: false, mediaAlignment: .bottom,
@@ -197,22 +234,43 @@ final class GridTileBadgeTests: XCTestCase {
             defer { window.contentView = nil; window.close() }
             try await SelectionInteractionFixture.settle(host)
             let found = badges(in: host)
-            let media = TileMediaGeometry.fittedRect(in: CGRect(x: 0, y: 0, width: side, height: side),
-                                                     imageSize: CGSize(width: 9, height: 16), alignment: .bottom)
-            var decision = TileBadgeLayout.decisionBadge(inPhoto: media)
+            var decision = TileBadgeLayout.decisionTarget(inPhoto: media)
             if direction == .rightToLeft { decision = mirrored(decision, width: side) }
-            let stars = try XCTUnwrap(found[.stars])
-            let label = try XCTUnwrap(found[.label])
-            for rect in [stars, label] {
-                XCTAssertTrue(media.insetBy(dx: -0.5, dy: -0.5).contains(rect), "\(rect) in \(media) \(direction)")
-                XCTAssertFalse(rect.intersects(decision), "\(rect) × \(decision) \(direction)")
+            let play = CGRect(x: media.midX - button / 2, y: media.midY - button / 2, width: button, height: button)
+            let duration = try XCTUnwrap(found[.duration])
+            let shownBadges = [found[.stars], found[.label]].compactMap { $0 }.filter(shown)
+            XCTAssertFalse(shownBadges.isEmpty, "\(direction)")
+            for rect in shownBadges {
+                XCTAssertTrue(media.contains(rect), "\(rect) in \(media) \(direction)")
+                XCTAssertFalse(decision.contains(CGPoint(x: rect.midX, y: rect.midY)), "\(rect) × \(decision) \(direction)")
+                XCTAssertFalse(play.insetBy(dx: -2.5, dy: -2.5).intersects(rect), "\(rect) × Play \(direction)")
+                XCTAssertFalse(duration.insetBy(dx: -2.5, dy: -2.5).intersects(rect), "\(rect) × \(duration) \(direction)")
             }
-            // Down the leading edge: physically left in LTR, right in RTL.
-            let leading = direction == .leftToRight ? media.minX + TileBadgeLayout.inset : media.maxX - TileBadgeLayout.inset
-            XCTAssertEqual(direction == .leftToRight ? stars.minX : stars.maxX, leading, accuracy: 0.5)
-            XCTAssertEqual(direction == .leftToRight ? label.minX : label.maxX, leading, accuracy: 0.5)
-            XCTAssertGreaterThan(label.minY, stars.maxY)
         }
+    }
+
+    /// Fast scrolling re-places tiles without measuring their badges again:
+    /// sizes are measured once per content.
+    func testBadgeSizesAreMeasuredOncePerContent() async throws {
+        var measures = 0
+        GridTileBadgeLayout.didMeasure = { measures += 1 }
+        defer { GridTileBadgeLayout.didMeasure = nil }
+        let view = GridTileBadges(starRatingState: .stars(.three), colorLabelState: .label(.red), showsColorNames: false,
+                                  duration: (8, .video), controls: .init(showsPlayback: true))
+        let host = NSHostingView(rootView: view.preferredColorScheme(.light))
+        host.frame = CGRect(x: 0, y: 0, width: 160, height: 120)
+        let window = SelectionInteractionFixture.mount(host, size: host.frame.size)
+        defer { window.contentView = nil; window.close() }
+        try await SelectionInteractionFixture.settle(host)
+        let first = measures
+        XCTAssertGreaterThan(first, 0)
+        let label = try XCTUnwrap(badges(in: host)[.label])
+        for width in [150, 70, 140, 60] as [CGFloat] {
+            host.frame.size = CGSize(width: width, height: 120)
+            try await SelectionInteractionFixture.settle(host)
+        }
+        XCTAssertEqual(measures, first, "a new size re-places the badges without measuring them")
+        XCTAssertNotEqual(try XCTUnwrap(badges(in: host)[.label]), label, "the badges were placed again")
     }
 
     /// Grid audio: the waveform under Play at the center, and the word

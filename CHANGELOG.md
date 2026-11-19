@@ -16,7 +16,7 @@
 - Show the clipping overlay (X) and focus peaking (P) on Apple Photos review previews without downloading the original. Before, they drew only after Open Original Detail and kept drawing with several items selected.
 - Save decisions in folders whose file names contain a semicolon; since 1.7 such folders couldn't save. Renaming a photo to a name with a semicolon also keeps it selected and undoable.
 - Show about eleven photos in the Browser where eight fitted before. On narrow portraits, stars and color labels sit beside the photo, always on the same side, instead of covering the Yes/No mark or the video length.
-- At small Grid sizes, stack stars and color labels down the edge of narrow photos instead of cutting the stars short or hiding the label behind the Yes/No mark. Audio tiles show Play on the waveform instead of over the word Audio.
+- At small Grid sizes, move stars and color labels to free space on narrow photos instead of cutting the stars short or hiding the label behind the Yes/No mark; a tile with no room beside its controls leaves out the label, then the stars. Audio tiles show Play on the waveform, with the caption below it.
 - Name the folder when a card can't be opened because a folder on it has a name macOS can't read (usually one made on Windows), instead of an empty path and an unrelated file name.
 - Mark a whole large folder at once without a long pause: Select All then F on 100,000 RAW+JPEG pairs took about 3 seconds and now takes about half a second, and undoing it takes half as long as before.
 

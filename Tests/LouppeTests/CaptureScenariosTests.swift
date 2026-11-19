@@ -175,6 +175,16 @@ final class CaptureScenariosTests: XCTestCase {
         Scenario(name: "session-grid-filmstrip-default-rtl", description: "Grid at the default size with the filmstrip's shapes and a white video frame under Play.") { fixture in
             try fixture.filmstrip(direction: .rightToLeft, mode: .grid, gridSizeSteps: 0, whiteVideo: true)
         },
+        Scenario(name: "session-grid-filmstrip-minimum", description: "Grid at its 90-point minimum with quality cues on: the filmstrip's shapes, an hour-long 9:16 video and audio.") { fixture in
+            let surface = try await fixture.filmstripWithCues(direction: .leftToRight, mode: .grid)
+            fixture.store.gridThumbSize = 90
+            return surface
+        },
+        Scenario(name: "session-grid-filmstrip-minimum-rtl", description: "Grid at its 90-point minimum with quality cues on: the filmstrip's shapes, an hour-long 9:16 video and audio.") { fixture in
+            let surface = try await fixture.filmstripWithCues(direction: .rightToLeft, mode: .grid)
+            fixture.store.gridThumbSize = 90
+            return surface
+        },
         Scenario(name: "session-sorted-grid", description: "Current item after reversing the review order.") { fixture in
             try fixture.sortedCollection(mode: .grid, direction: .leftToRight)
         },
