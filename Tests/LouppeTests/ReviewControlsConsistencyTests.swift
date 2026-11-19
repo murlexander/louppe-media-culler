@@ -204,6 +204,9 @@ final class ReviewControlsConsistencyTests: XCTestCase {
             XCTAssertFalse(preview.intersects(settings))
             XCTAssertFalse(retry.intersects(settings))
             XCTAssertTrue(host.convert(host.bounds, to: nil).contains(retry.union(settings)))
+            // Under the photo the remedies keep their natural width, even stacked.
+            XCTAssertLessThan(retry.width, size.width / 2, "\(retry)")
+            XCTAssertLessThan(settings.width, size.width / 2, "\(settings)")
             try fixture.capture(host, name: "photos-original-error-\(appearance.rawValue)")
             try SelectionInteractionFixture.clickControl("Retry Original", in: host, window: window)
             try await SelectionInteractionFixture.settle(host)

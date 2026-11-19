@@ -7,14 +7,23 @@ import SwiftUI
 /// wherever it is inset. Warnings use an orange symbol; set
 /// `voiceOverLabel` to replace the message's spoken label, and opt into
 /// `focusOnAppear` only when a warning needs immediate attention.
+/// `.inline` is for a notice below content inside a pane (a Photos original
+/// failure under its preview): no divider, and buttons keep their natural
+/// width when the actions stack.
 struct StatusBanner<Message: View, Actions: View>: View {
     enum Emphasis {
         case notice
         case warning
     }
 
+    enum Placement {
+        case strip
+        case inline
+    }
+
     let systemImage: String
     let emphasis: Emphasis
+    let placement: Placement
     struct Dismissal {
         let label: String
         let action: () -> Void
@@ -30,6 +39,7 @@ struct StatusBanner<Message: View, Actions: View>: View {
     init(
         systemImage: String,
         emphasis: Emphasis = .notice,
+        placement: Placement = .strip,
         voiceOverLabel: String? = nil,
         focusOnAppear: Bool = false,
         dismissal: Dismissal? = nil,
@@ -38,6 +48,7 @@ struct StatusBanner<Message: View, Actions: View>: View {
     ) {
         self.systemImage = systemImage
         self.emphasis = emphasis
+        self.placement = placement
         self.voiceOverLabel = voiceOverLabel
         self.focusOnAppear = focusOnAppear
         self.dismissal = dismissal
@@ -59,7 +70,7 @@ struct StatusBanner<Message: View, Actions: View>: View {
                     }
                     actions()
                 }
-                .louppeAdaptiveButtonSizing()
+                .bannerButtonSizing(placement == .strip)
                 .frame(maxWidth: .infinity)
                 if let dismissal {
                     Button(action: dismissal.action) {
@@ -76,7 +87,7 @@ struct StatusBanner<Message: View, Actions: View>: View {
             .padding(.horizontal, 14)
             .padding(.vertical, 8)
             .frame(maxWidth: .infinity)
-            Divider()
+            if placement == .strip { Divider() }
         }
         .background(Color.appBackground)
         .accessibilityElement(children: .contain)
@@ -100,6 +111,14 @@ struct StatusBanner<Message: View, Actions: View>: View {
         } else {
             content
         }
+    }
+}
+
+private extension View {
+    /// A strip's stacked actions fill its column; inline actions stay fitted.
+    @ViewBuilder
+    func bannerButtonSizing(_ fills: Bool) -> some View {
+        if fills { louppeAdaptiveButtonSizing() } else { self }
     }
 }
 

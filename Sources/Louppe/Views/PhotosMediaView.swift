@@ -125,7 +125,7 @@ struct PhotosGalleryView: View {
                     .onTapGesture(count: 2) { requestedOriginal = true; store.zoomToActual(at: .center) }
                 }
                 if let originalFailure {
-                    StatusBanner(systemImage: "icloud.slash", emphasis: .warning) {
+                    StatusBanner(systemImage: "icloud.slash", emphasis: .warning, placement: .inline) {
                         Text(originalFailure)
                     } actions: {
                         Button(L10n.text("Retry Original")) { requestedOriginal = true; originalRetry &+= 1 }
