@@ -696,10 +696,12 @@ precedence over remembered scope/position.
   it off empties the layer cache and retires queued work. 100%
   bakes strokes into tiles from the lazy recipe, so filters see neighbouring
   pixels and seams match; with clipping, the source renders once with a
-  margin and strokes go over the tinted tile. Strokes on light tones sit on a
-  keyline one pixel wider, black up to 60% as displayed, fading out below
-  luminance 0.75 and gone by 0.5 so dense strokes on mid-grey stay pink
-  (`keylineAlpha` gives tiles the linear-light equivalent). The Info panel's Histogram
+  margin and strokes go over the tinted tile. Strokes sit on a keyline one
+  pixel wider, black at 60% as displayed from relative luminance 0.15 (sRGB
+  grey 0.42), fading out by 0.10, where the tint alone has 2.8:1 or more.
+  Gaps a 5 × 5 closing fills (strokes up to four pixels apart) get none, so
+  dense strokes stay pink. Tiles convert the whole keyline opacity to its
+  linear-light equivalent. The Info panel's Histogram
   header shows and toggles peaking beside clipping; `SessionStore.announce`
   speaks either overlay's new state.
 - Keep `GalleryView`'s `FullImageView` persistent; do not add `.id(item.id)`.

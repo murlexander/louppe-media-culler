@@ -158,11 +158,19 @@ enum FocusPeakingProcessor {
                         linearLight: Bool = false) -> CIImage {
         let extent = image.extent
         let strokes = strength(of: image)
-        let keylineMask = strokes
-            .applyingFilter("CIMorphologyRectangleMaximum", parameters: ["inputWidth": 3, "inputHeight": 3])
+        var keylineMask = keylineRing(around: strokes)
             .applyingFilter("CIMultiplyCompositing", parameters: [
-                kCIInputBackgroundImageKey: keylineAlpha(for: image, linearLight: linearLight),
+                kCIInputBackgroundImageKey: keylineAlpha(for: image),
             ])
+        if linearLight {
+            // The same darkening as displayed, for the whole opacity
+            // (partial ring included): 1 − (1 − a)^2.2.
+            let invert = (red: CIVector(x: -1, y: 0, z: 0, w: 0), green: CIVector(x: 0, y: -1, z: 0, w: 0),
+                          blue: CIVector(x: 0, y: 0, z: -1, w: 0), bias: CIVector(x: 1, y: 1, z: 1, w: 1))
+            keylineMask = matrix(matrix(keylineMask, red: invert.red, green: invert.green, blue: invert.blue, bias: invert.bias)
+                .applyingFilter("CIGammaAdjust", parameters: ["inputPower": 2.2]),
+                                 red: invert.red, green: invert.green, blue: invert.blue, bias: invert.bias)
+        }
         let keyline = CIImage(color: CIColor(red: 0, green: 0, blue: 0))
             .cropped(to: extent)
             .applyingFilter("CIBlendWithMask", parameters: [
@@ -178,26 +186,37 @@ enum FocusPeakingProcessor {
             .cropped(to: extent)
     }
 
-    /// Keyline opacity per pixel (gray, opaque): none up to `keylineFadeStart`
-    /// perceptual luminance, rising to `keylineOpacity` at `keylineFadeEnd`.
-    /// In linear light the same darkening as displayed takes 1 − (1 − a)^2.2.
-    static func keylineAlpha(for image: CIImage, linearLight: Bool) -> CIImage {
+    /// The one-pixel ring around strokes, minus everything a 5 × 5 closing
+    /// would fill: between strokes up to four pixels apart (dense texture,
+    /// converging lines, both sides of a hairline) a keyline would only turn
+    /// the area grey, so only the outer edge of such a group gets one.
+    static func keylineRing(around strokes: CIImage) -> CIImage {
+        let ring = strokes.applyingFilter("CIMorphologyRectangleMaximum", parameters: ["inputWidth": 3, "inputHeight": 3])
+        let closed = strokes
+            .applyingFilter("CIMorphologyRectangleMaximum", parameters: ["inputWidth": 5, "inputHeight": 5])
+            .applyingFilter("CIMorphologyRectangleMinimum", parameters: ["inputWidth": 5, "inputHeight": 5])
+        // ring − closed, packed so no compositing adds alpha. Stroke pixels
+        // are in both and drop out, which the stroke above them covers;
+        // reading the strokes once more would rerun their whole graph.
+        let packed = maximum(matrix(ring, red: Self.red), matrix(closed, green: Self.red))
+        let keep = CIVector(x: 1, y: -1, z: 0, w: 0)
+        return matrix(packed, red: keep, green: keep, blue: keep).applyingFilter("CIColorClamp")
+    }
+
+    /// Keyline opacity as displayed, per pixel (gray, opaque): none up to
+    /// `keylineFadeStart` relative luminance, rising to `keylineOpacity` at
+    /// `keylineFadeEnd`.
+    static func keylineAlpha(for image: CIImage) -> CIImage {
         let slope = keylineOpacity / (keylineFadeEnd - keylineFadeStart)
         let weights = CIVector(x: 0.2126 * slope, y: 0.7152 * slope, z: 0.0722 * slope, w: 0)
         let offset = -keylineFadeStart * slope
-        var alpha = matrix(image.applyingFilter("CILinearToSRGBToneCurve"), red: weights, green: weights, blue: weights,
-                           bias: CIVector(x: offset, y: offset, z: offset, w: 1))
+        // Core Image's working values are linear, so this is relative luminance.
+        return matrix(image, red: weights, green: weights, blue: weights,
+                      bias: CIVector(x: offset, y: offset, z: offset, w: 1))
             .applyingFilter("CIColorClamp", parameters: [
                 "inputMaxComponents": CIVector(x: keylineOpacity, y: keylineOpacity, z: keylineOpacity, w: 1),
             ])
-        if linearLight {
-            let invert = (red: CIVector(x: -1, y: 0, z: 0, w: 0), green: CIVector(x: 0, y: -1, z: 0, w: 0),
-                          blue: CIVector(x: 0, y: 0, z: -1, w: 0), bias: CIVector(x: 1, y: 1, z: 1, w: 1))
-            alpha = matrix(matrix(alpha, red: invert.red, green: invert.green, blue: invert.blue, bias: invert.bias)
-                .applyingFilter("CIGammaAdjust", parameters: ["inputPower": 2.2]),
-                           red: invert.red, green: invert.green, blue: invert.blue, bias: invert.bias)
-        }
-        return alpha.cropped(to: image.extent)
+            .cropped(to: image.extent)
     }
 
     /// Measurement long edges step by 1.25×, so a layer is drawn at 0.8–1×
@@ -247,12 +266,14 @@ enum FocusPeakingProcessor {
     /// against white where the tint alone had 2.3:1, without hiding the
     /// pixel beside a hairline. The Fit layer is blended by the window in
     /// display (gamma-encoded) values; 100% tiles are blended by Core Image
-    /// in linear light (see `keylineAlpha`).
+    /// in linear light (see `overlay`).
     static let keylineOpacity: CGFloat = 0.6
-    /// Perceptual luminance where the keyline starts, and where it is full:
-    /// the tint (about 0.67) keeps enough contrast below the start.
-    static let keylineFadeStart: CGFloat = 0.5
-    static let keylineFadeEnd: CGFloat = 0.75
+    /// Relative (linear) luminance where the keyline starts, and where it is
+    /// full. The tint's is about 0.40: up to 0.10 (sRGB grey 0.35) it alone
+    /// has 2.8:1 or more; by 0.15 (grey 0.42) the full keyline is needed for
+    /// 2.5:1 on mid-grey, foliage, magenta, skin and lighter tones.
+    static let keylineFadeStart: CGFloat = 0.10
+    static let keylineFadeEnd: CGFloat = 0.15
 
     // Created on first use, so peaking costs nothing until it is turned on.
     private static let context = CIContext(options: [.cacheIntermediates: false, .name: "louppe.focus-peaking"])

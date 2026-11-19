@@ -154,7 +154,7 @@ final class FocusPeakingTests: XCTestCase {
         let photo = try XCTUnwrap(FocusPeakingFixture.rgba(bright))
         let layer = try XCTUnwrap(FocusPeakingFixture.rgba(XCTUnwrap(FocusPeakingProcessor.mask(for: bright))))
         func alpha(_ x: Int, _ y: Int) -> Int { Int(layer[(y * width + x) * 4 + 3]) }
-        var strokes = 0, wrongKeyline = 0, fullKeyline = 0
+        var strokes = 0, wrongKeyline = 0, fullKeyline = 0, onCurve = 0, ring = 0
         var keyline: [Int] = []
         for y in 1..<(height - 1) {
             for x in 1..<(width - 1) where alpha(x, y) == 255 {
@@ -164,14 +164,19 @@ final class FocusPeakingTests: XCTestCase {
                     // Pure keyline pixels only: any tint means a partial stroke.
                     guard layer[index + 2] == 0 else { continue }
                     let expected = Self.expectedKeylineAlpha(photo, index)
-                    if abs(alpha(x + dx, y + dy) - expected) > 4 { wrongKeyline += 1 }
-                    if expected >= 150 { fullKeyline += 1 }
-                    if expected > 8 { keyline.append(index) }
+                    let actual = alpha(x + dx, y + dy)
+                    // Gaps between nearby strokes may have none; never more.
+                    if actual > expected + 4 { wrongKeyline += 1 }
+                    ring += 1
+                    if abs(actual - expected) <= 4 { onCurve += 1 }
+                    if actual >= 150 { fullKeyline += 1 }
+                    if actual > 8 { keyline.append(index) }
                 }
             }
         }
         XCTAssertGreaterThan(strokes, 5_000)
-        XCTAssertEqual(wrongKeyline, 0, "Keyline opacity follows the photo's luminance beside every stroke")
+        XCTAssertEqual(wrongKeyline, 0, "Keyline opacity never exceeds the luminance curve")
+        XCTAssertGreaterThan(onCurve, ring * 3 / 4, "Outside stroke gaps it follows the curve")
         XCTAssertGreaterThan(fullKeyline, strokes / 4, "Full 60% keylines on the bright background")
 
         let image = CIImage(cgImage: bright)
@@ -194,40 +199,85 @@ final class FocusPeakingTests: XCTestCase {
     }
 
     /// Dense strokes on mid-grey must stay pink: no grey keyline filling the
-    /// gaps between them where the tint already contrasts.
-    func testNoKeylineOnMidGreyOrShadows() throws {
+    /// gaps between them, and none at all in shadows.
+    func testNoKeylineInShadowsOrBetweenDenseStrokes() throws {
         let (width, height) = (1200, 800)
         let chart = try XCTUnwrap(FocusPeakingFixture.detail(width: width, height: height))
         let photo = try XCTUnwrap(FocusPeakingFixture.rgba(chart))
         let layer = try XCTUnwrap(FocusPeakingFixture.rgba(XCTUnwrap(FocusPeakingProcessor.mask(for: chart))))
-        var darkBeside = 0, darkened = 0
+        var shadows = 0, darkened = 0
         for index in stride(from: 0, to: layer.count, by: 4) where layer[index + 2] == 0 {
-            let luminance = Self.luminance(photo, index)
-            guard luminance < FocusPeakingProcessor.keylineFadeStart - 0.02 else { continue }
-            darkBeside += 1
+            guard Self.luminance(photo, index) < FocusPeakingProcessor.keylineFadeStart - 0.01 else { continue }
+            shadows += 1
             if layer[index + 3] > 4 { darkened += 1 }
         }
-        XCTAssertGreaterThan(darkBeside, 100_000)
-        XCTAssertEqual(darkened, 0, "Mid-grey and shadow pixels get no keyline")
-        // The fine-texture patch on mid-grey reads as the tint, not mauve.
-        let patch = FocusPeakingFixture.fineTextureRect(width: width, height: height)
-        var green = 0.0, blue = 0.0, count = 0.0
-        for row in (height - Int(patch.maxY))..<(height - Int(patch.minY)) {
-            for column in Int(patch.minX)..<Int(patch.maxX) {
-                let index = (row * width + column) * 4
-                let a = Double(layer[index + 3]) / 255
-                // Composite the premultiplied layer over the photo, as displayed.
-                green += Double(layer[index + 1]) + (1 - a) * Double(photo[index + 1])
-                blue += Double(layer[index + 2]) + (1 - a) * Double(photo[index + 2])
-                count += 1
+        XCTAssertGreaterThan(shadows, 10_000)
+        XCTAssertEqual(darkened, 0, "Shadow pixels get no keyline")
+        // Displayed against unmarked, in sRGB luma: the converging fan and the
+        // fine-texture patch on mid-grey must not turn darker.
+        func change(_ rect: CGRect) -> (luma: Double, pink: Double) {
+            var luma = 0.0, pink = 0.0, count = 0.0
+            for row in Int(rect.minY)..<Int(rect.maxY) {
+                for column in Int(rect.minX)..<Int(rect.maxX) {
+                    let index = (row * width + column) * 4
+                    let a = Double(layer[index + 3]) / 255
+                    let shown = (0..<3).map { Double(layer[index + $0]) + (1 - a) * Double(photo[index + $0]) }
+                    luma += (0.2126 * (shown[0] - Double(photo[index])) + 0.7152 * (shown[1] - Double(photo[index + 1]))
+                             + 0.0722 * (shown[2] - Double(photo[index + 2]))) / 255
+                    pink += (shown[2] - shown[1]) / 255
+                    count += 1
+                }
             }
+            return (luma / count, pink / count)
         }
-        XCTAssertGreaterThan(blue / count, 200, "The dense patch stays bright pink")
-        XCTAssertGreaterThan(blue / count - green / count, 70)
+        let patch = FocusPeakingFixture.fineTextureRect(width: width, height: height)
+        let fan = change(CGRect(x: 420, y: 300, width: 360, height: 220))   // bitmap rows run top-down
+        let fine = change(CGRect(x: patch.minX, y: CGFloat(height) - patch.maxY, width: patch.width, height: patch.height))
+        print(String(format: "FOCUS PEAKING mid-grey darkening: fan %+.3f, fine patch %+.3f (pink %+.2f)", fan.luma, fine.luma, fine.pink))
+        XCTAssertGreaterThan(fan.luma, -0.015, "Converging strokes on mid-grey don't read as a grey smudge")
+        XCTAssertGreaterThan(fine.luma, -0.01)
+        XCTAssertGreaterThan(fine.pink, 0.25, "The dense patch stays pink")
     }
 
+    /// Every colour patch: the sharp one-pixel line's mark (tint or keyline,
+    /// whichever stands out more) reaches about 2.5:1 against the patch;
+    /// the 1.5-pixel-blurred line stays unmarked.
+    func testSharpLineMarkStandsOutOnEveryColourPatch() throws {
+        var report: [String] = []
+        for patch in FocusPeakingFixture.colorPatches {
+            let image = try XCTUnwrap(FocusPeakingFixture.colorPatch(patch.rgb, width: 300, height: 100))
+            let photo = try XCTUnwrap(FocusPeakingFixture.rgba(image))
+            let layer = try XCTUnwrap(FocusPeakingFixture.rgba(XCTUnwrap(FocusPeakingProcessor.mask(for: image))))
+            let background = FocusPeakingFixture.relativeLuminance(patch.rgb.0, patch.rgb.1, patch.rgb.2)
+            func shownLuminance(_ index: Int) -> CGFloat {
+                let a = CGFloat(layer[index + 3]) / 255
+                let shown = (0..<3).map { (CGFloat(layer[index + $0]) + (1 - a) * CGFloat(photo[index + $0])) / 255 }
+                return FocusPeakingFixture.relativeLuminance(shown[0], shown[1], shown[2])
+            }
+            func ratio(_ a: CGFloat, _ b: CGFloat) -> CGFloat { (max(a, b) + 0.05) / (min(a, b) + 0.05) }
+            var stroke: [CGFloat] = [], rim: [CGFloat] = [], blurredMarks = 0
+            for row in 20..<80 {
+                for column in 40..<60 {
+                    let index = (row * 300 + column) * 4
+                    if layer[index + 2] >= 200 { stroke.append(shownLuminance(index)) }
+                    else if layer[index + 2] == 0, layer[index + 3] > 8 { rim.append(shownLuminance(index)) }
+                }
+                for column in 200..<300 where layer[(row * 300 + column) * 4 + 2] >= 128 { blurredMarks += 1 }
+            }
+            XCTAssertFalse(stroke.isEmpty, patch.name)
+            let strokeRatio = ratio(stroke.reduce(0, +) / CGFloat(stroke.count), background)
+            let rimRatio = rim.isEmpty ? 1 : ratio(rim.reduce(0, +) / CGFloat(rim.count), background)
+            report.append(String(format: "%@ %.2f", patch.name, max(strokeRatio, rimRatio)))
+            XCTAssertGreaterThanOrEqual(max(strokeRatio, rimRatio), 2.45, patch.name)
+            XCTAssertEqual(blurredMarks, 0, "\(patch.name): the blurred line stays unmarked")
+        }
+        print("FOCUS PEAKING patch contrast: " + report.joined(separator: ", "))
+    }
+
+    /// Relative (linear) luminance of an 8-bit sRGB pixel.
     private static func luminance(_ pixels: [UInt8], _ index: Int) -> CGFloat {
-        (0.2126 * CGFloat(pixels[index]) + 0.7152 * CGFloat(pixels[index + 1]) + 0.0722 * CGFloat(pixels[index + 2])) / 255
+        FocusPeakingFixture.relativeLuminance(CGFloat(pixels[index]) / 255, CGFloat(pixels[index + 1]) / 255,
+                                              CGFloat(pixels[index + 2]) / 255)
     }
 
     private static func expectedKeylineAlpha(_ pixels: [UInt8], _ index: Int) -> Int {
@@ -682,6 +732,68 @@ enum FocusPeakingFixture {
         }
         NSGraphicsContext.restoreGraphicsState()
         if noise > 0 { addNoise(context, amount: noise) }
+        return context.makeImage()
+    }
+
+    static func relativeLuminance(_ red: CGFloat, _ green: CGFloat, _ blue: CGFloat) -> CGFloat {
+        func linear(_ c: CGFloat) -> CGFloat { c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4) }
+        return 0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue)
+    }
+
+    /// Tones where a mark must stay readable: neutral, skin, flowers, sky,
+    /// foliage and the extremes.
+    static let colorPatches: [(name: String, rgb: (CGFloat, CGFloat, CGFloat))] = [
+        ("mid-grey 0.4", (0.4, 0.4, 0.4)),
+        ("skin #C68642", (0xC6 / 255, 0x86 / 255, 0x42 / 255)),
+        ("light skin #F1C27D", (0xF1 / 255, 0xC2 / 255, 0x7D / 255)),
+        ("lilac #C8A2C8", (0xC8 / 255, 0xA2 / 255, 0xC8 / 255)),
+        ("magenta #C040C0", (0xC0 / 255, 0x40 / 255, 0xC0 / 255)),
+        ("sky #87CEEB", (0x87 / 255, 0xCE / 255, 0xEB / 255)),
+        ("foliage #4F7942", (0x4F / 255, 0x79 / 255, 0x42 / 255)),
+        ("white", (1, 1, 1)),
+        ("near-black #141414", (0x14 / 255, 0x14 / 255, 0x14 / 255)),
+    ]
+
+    /// One patch, three thirds left to right: a sharp one-pixel line, a sharp
+    /// 2-pixel checker (the patch and a tone 0.3 lighter, or darker on light
+    /// patches) and a one-pixel line blurred by 1.5 pixels. Lines are the
+    /// patch at 45% (lighter on near-black), like a lash on skin.
+    static func colorPatch(_ rgb: (CGFloat, CGFloat, CGFloat), width: Int, height: Int) -> CGImage? {
+        guard let context = bitmap(width: width, height: height) else { return nil }
+        let third = width / 3
+        context.setFillColor(red: rgb.0, green: rgb.1, blue: rgb.2, alpha: 1)
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        let dark = relativeLuminance(rgb.0, rgb.1, rgb.2) <= 0.05
+        func line(_ c: CGFloat) -> CGFloat { dark ? c + (1 - c) * 0.45 : c * 0.45 }
+        context.setFillColor(red: line(rgb.0), green: line(rgb.1), blue: line(rgb.2), alpha: 1)
+        let inset = height / 10
+        context.fill(CGRect(x: third / 2, y: inset, width: 1, height: height - 2 * inset))
+        context.fill(CGRect(x: 2 * third + third / 2, y: inset, width: 1, height: height - 2 * inset))
+        let luma = 0.2126 * rgb.0 + 0.7152 * rgb.1 + 0.0722 * rgb.2
+        let step: CGFloat = luma < 0.6 ? 0.3 : -0.3
+        context.setFillColor(red: min(max(rgb.0 + step, 0), 1), green: min(max(rgb.1 + step, 0), 1),
+                             blue: min(max(rgb.2 + step, 0), 1), alpha: 1)
+        for y in stride(from: 2 * inset, to: height - 2 * inset, by: 2) {
+            for x in stride(from: third + third / 5, to: 2 * third - third / 5, by: 2) where ((x + y) / 2).isMultiple(of: 2) {
+                context.fill(CGRect(x: x, y: y, width: 2, height: 2))
+            }
+        }
+        guard let sharp = context.makeImage() else { return nil }
+        let image = CIImage(cgImage: sharp)
+        let blurred = image.clampedToExtent().applyingGaussianBlur(sigma: 1.5)
+            .cropped(to: CGRect(x: 2 * third, y: 0, width: width - 2 * third, height: height))
+        return CIContext().createCGImage(blurred.composited(over: image), from: image.extent, format: .RGBA8,
+                                         colorSpace: CGColorSpace(name: CGColorSpace.sRGB))
+    }
+
+    /// All colour patches in a 3 × 3 grid, for captures.
+    static func colorChart(patchWidth: Int, patchHeight: Int) -> CGImage? {
+        guard let context = bitmap(width: patchWidth * 3, height: patchHeight * 3) else { return nil }
+        for (index, patch) in colorPatches.enumerated() {
+            guard let image = colorPatch(patch.rgb, width: patchWidth, height: patchHeight) else { return nil }
+            context.draw(image, in: CGRect(x: index % 3 * patchWidth, y: (2 - index / 3) * patchHeight,
+                                           width: patchWidth, height: patchHeight))
+        }
         return context.makeImage()
     }
 

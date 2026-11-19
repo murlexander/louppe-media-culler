@@ -91,6 +91,12 @@ final class CaptureScenariosTests: XCTestCase {
         Scenario(name: "session-gallery-peaking-clipping", description: "Clipping and focus peaking together: strokes over the red tint.") { fixture in
             try CaptureScenariosTests.overlaySession(fixture, bright: false, clipping: true, peaking: true)
         },
+        Scenario(name: "session-gallery-peaking-colors", description: "Focus peaking on nine colour patches (grey, skins, lilac, magenta, sky, foliage, white, near-black): sharp line, 2-px checker, blurred line.") { fixture in
+            try CaptureScenariosTests.colorPatchSession(fixture, actualSize: false)
+        },
+        Scenario(name: "session-gallery-peaking-colors-100", description: "The colour patches at 100%: tile strokes and keylines.") { fixture in
+            try CaptureScenariosTests.colorPatchSession(fixture, actualSize: true)
+        },
         Scenario(name: "session-gallery-peaking-large-tiff", description: "Focus peaking on a 4,096-pixel TIFF at Fit: strokes measured at the displayed size, not the decode size.") { fixture in
             try CaptureScenariosTests.overlaySession(fixture, bright: false, clipping: false, peaking: true, width: 4096, format: .tiff)
         },
@@ -1035,6 +1041,24 @@ extension CaptureScenariosTests {
 
 /// Focus peaking (1.15): a sharp subject over a soft background.
 extension CaptureScenariosTests {
+    private static func colorPatchSession(_ fixture: Fixture, actualSize: Bool) throws -> Surface {
+        let image = try XCTUnwrap(FocusPeakingFixture.colorChart(patchWidth: 420, patchHeight: 220))
+        let url = fixture.media.appendingPathComponent("PEAKING_COLORS.png")
+        let destination = try XCTUnwrap(CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil))
+        CGImageDestinationAddImage(destination, image, nil)
+        XCTAssertTrue(CGImageDestinationFinalize(destination))
+        let first = fixture.items[0]
+        let size = try XCTUnwrap(url.resourceValues(forKeys: [.fileSizeKey]).fileSize)
+        fixture.items.insert(PhotoItem(id: url.lastPathComponent, primaryURL: url, pairedURL: nil,
+            captureDate: first.captureDate?.addingTimeInterval(-60), cameraModel: first.cameraModel, lensModel: first.lensModel,
+            aperture: 2, shutterSpeed: 1.0 / 500, iso: 400, fileSize: Int64(size), rating: .undecided), at: 0)
+        fixture.ready(mode: .gallery)
+        fixture.store.setIndex(0)
+        fixture.store.showFocusPeaking = true
+        if actualSize { fixture.store.zoomToActual(at: NormalizedImagePosition(x: 0.5, y: 0.5)) }
+        return Surface(view: AnyView(SessionView(store: fixture.store)), size: CGSize(width: 1280, height: 800), requiresToolbar: true)
+    }
+
     private static func overlaySession(_ fixture: Fixture, bright: Bool, clipping: Bool, peaking: Bool,
                                        width: Int = 1800, format: UTType = .jpeg) throws -> Surface {
         let height = width * 2 / 3
