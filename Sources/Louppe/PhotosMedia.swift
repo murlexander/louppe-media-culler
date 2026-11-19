@@ -12,6 +12,9 @@ struct PhotosMediaReference: Sendable {
 struct PhotosReviewImage: @unchecked Sendable {
     let image: NSImage
     let pixels: CGSize
+    /// One decoded result; cache hits return the same identity, a new decode
+    /// a new one, even for the same asset and pixel size.
+    let id = UUID()
     var cost: Int { Int(pixels.width) * Int(pixels.height) * 4 }
 }
 

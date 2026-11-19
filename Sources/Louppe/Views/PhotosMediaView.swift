@@ -55,8 +55,10 @@ struct PhotosGalleryView: View {
     let item: PhotoItem
     let reference: PhotosMediaReference
     @Environment(\.displayScale) private var displayScale
-    @State private var image: NSImage?
-    @State private var imagePixels: CGSize = .zero
+#if LOUPPE_TEST_SEAMS
+    @Environment(\.photosPreviewOverlayWorkStarted) private var overlayWorkStarted
+#endif
+    @State private var preview: PhotosReviewImage?
     @State private var imageFraction: Double = 0
     @State private var imageFailure: String?
     @State private var originalFailure: String?
@@ -75,17 +77,22 @@ struct PhotosGalleryView: View {
     private var showsClippingWarnings: Bool { store.showClippingWarnings && store.canToggleClippingWarnings }
     private var showsFocusPeaking: Bool { store.showFocusPeaking && store.canToggleFocusPeaking }
 
-    /// A layer derived from one review preview image.
+    /// A layer derived from one decoded review preview.
     private struct PreviewLayer {
-        let source: ObjectIdentifier
+        let source: UUID
         let image: NSImage
     }
 
     private struct PreviewLayerLoadID: Hashable {
-        let source: ObjectIdentifier?
+        let source: UUID?
         let measuredLongEdge: CGFloat?
     }
     private var showsOriginalPlaceholder: Bool { wantsOriginal && originalFailure == nil }
+    /// X and P work only for a preview on screen; original detail and its
+    /// placeholder hide it.
+    private var visiblePreview: PhotosReviewImage? {
+        original == nil && !showsOriginalPlaceholder ? preview : nil
+    }
 
     var body: some View {
         GeometryReader { geometry in
@@ -118,8 +125,8 @@ struct PhotosGalleryView: View {
                                 Text(loadingOriginal ? L10n.text("Loading original detail…") : L10n.text("Original detail unavailable"))
                                     .foregroundStyle(.secondary)
                             }
-                        } else if let image {
-                            reviewPreview(image)
+                        } else if let preview {
+                            reviewPreview(preview)
                         } else if imageFailure == nil {
                             VStack(spacing: 8) {
                                 ProgressView().controlSize(.small)
@@ -129,7 +136,7 @@ struct PhotosGalleryView: View {
                                 }
                             }
                         }
-                        if let imageFailure, image == nil, !showsOriginalPlaceholder {
+                        if let imageFailure, preview == nil, !showsOriginalPlaceholder {
                             ContentUnavailableView {
                                 Label(L10n.text("Review image unavailable"), systemImage: "icloud.slash")
                             } description: { Text(imageFailure) } actions: {
@@ -153,7 +160,7 @@ struct PhotosGalleryView: View {
             .padding(.vertical, 8)
             .task(id: "\(item.id)|\(pixels)|\(retry)|\(store.photosReviewGeneration)") {
                 let revision = item.contentRevision
-                image = nil; imageFailure = nil; imageFraction = 0
+                preview = nil; imageFailure = nil; imageFraction = 0
                 let recorder = PhotosBatchProgressRecorder()
                 let sampling = Task { @MainActor in
                     while !Task.isCancelled {
@@ -168,16 +175,16 @@ struct PhotosGalleryView: View {
                     }
                     try Task.checkCancellation()
                     guard item.contentRevision == revision else { return }
-                    image = result.image; imagePixels = result.pixels
+                    preview = result
                 } catch is CancellationError {} catch { if !Task.isCancelled { imageFailure = error.localizedDescription } }
             }
-            .task(id: PreviewLayerLoadID(source: showsClippingWarnings ? image.map(ObjectIdentifier.init) : nil,
+            .task(id: PreviewLayerLoadID(source: showsClippingWarnings ? visiblePreview?.id : nil,
                                          measuredLongEdge: nil)) {
-                await loadClipping(from: showsClippingWarnings ? image : nil)
+                await loadClipping(from: showsClippingWarnings ? visiblePreview : nil)
             }
-            .task(id: PreviewLayerLoadID(source: showsFocusPeaking ? image.map(ObjectIdentifier.init) : nil,
+            .task(id: PreviewLayerLoadID(source: showsFocusPeaking ? visiblePreview?.id : nil,
                                          measuredLongEdge: peakingMeasuredLongEdge)) {
-                await loadPeaking(from: showsFocusPeaking ? image : nil, measuredLongEdge: peakingMeasuredLongEdge)
+                await loadPeaking(from: showsFocusPeaking ? visiblePreview : nil, measuredLongEdge: peakingMeasuredLongEdge)
             }
             // Consent changes update the session, but only an explicit action
             // retries original detail/playback after a failure.
@@ -203,7 +210,7 @@ struct PhotosGalleryView: View {
             }
         }
         .onChange(of: item.contentRevision) { _, _ in
-            original = nil; image = nil; imageFailure = nil; originalFailure = nil; requestedOriginal = false
+            original = nil; preview = nil; imageFailure = nil; originalFailure = nil; requestedOriginal = false
             clipping = nil; peaking = nil; peakingMeasuredLongEdge = nil
         }
         .onDisappear { original = nil }
@@ -211,8 +218,8 @@ struct PhotosGalleryView: View {
 
     /// Gallery's Fit presentation for files: the clipping tint replaces the
     /// pixels and peaking strokes measured at the displayed size lie on top.
-    private func reviewPreview(_ image: NSImage) -> some View {
-        let source = ObjectIdentifier(image)
+    private func reviewPreview(_ preview: PhotosReviewImage) -> some View {
+        let source = preview.id, image = preview.image
         let tinted = showsClippingWarnings ? clipping.flatMap { $0.source == source ? $0.image : nil } : nil
         let strokes = showsFocusPeaking ? peaking.flatMap { $0.source == source ? $0.image : nil } : nil
         return Image(nsImage: tinted ?? image).resizable().aspectRatio(contentMode: .fit)
@@ -235,51 +242,57 @@ struct PhotosGalleryView: View {
             .accessibilityLabel(item.displayName)
     }
 
-    /// Photos previews have no file representation; the key names the asset,
-    /// library generation and exact preview pixels.
-    private func previewRepresentation(_ source: CGImage) -> String {
-        "photos-review|\(reference.assetID)|\(store.photosReviewGeneration)|\(source.width)x\(source.height)"
+    /// Photos previews have no file representation; the key names the one
+    /// decoded result, so a new decode of the same size never reuses a layer.
+    private func previewRepresentation(_ preview: PhotosReviewImage, _ source: CGImage) -> String {
+        "photos-review|\(preview.id.uuidString)|\(source.width)x\(source.height)"
     }
 
-    private func loadClipping(from image: NSImage?) async {
-        guard let image, let source = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
+    private func loadClipping(from preview: PhotosReviewImage?) async {
+        guard let preview, let source = preview.image.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
             if clipping != nil { clipping = nil }
             return
         }
-        let id = ObjectIdentifier(image)
+        let id = preview.id
         try? await Task.sleep(nanoseconds: FullImageView.navigationDebounceNanoseconds)
-        guard !Task.isCancelled,
-              let tinted = await ClippingPreviewPipeline.shared.image(
-                forKey: previewRepresentation(source) + "|clipping", source: source),
+        guard !Task.isCancelled else { return }
+#if LOUPPE_TEST_SEAMS
+        overlayWorkStarted?(.clipping)
+#endif
+        guard let tinted = await ClippingPreviewPipeline.shared.image(
+                forKey: previewRepresentation(preview, source) + "|clipping", source: source),
               !Task.isCancelled else { return }
         clipping = PreviewLayer(source: id, image: tinted)
     }
 
-    private func loadPeaking(from image: NSImage?, measuredLongEdge: CGFloat?) async {
-        guard let image, let measuredLongEdge,
-              let source = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
-            if image == nil, peaking != nil { peaking = nil }
+    private func loadPeaking(from preview: PhotosReviewImage?, measuredLongEdge: CGFloat?) async {
+        guard let preview, let measuredLongEdge,
+              let source = preview.image.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
+            if preview == nil, peaking != nil { peaking = nil }
             return
         }
-        let id = ObjectIdentifier(image)
+        let id = preview.id
         let pipeline = FocusPeakingPipeline.shared
-        let key = FocusPeakingPipeline.key(representation: previewRepresentation(source), source: source,
+        let key = FocusPeakingPipeline.key(representation: previewRepresentation(preview, source), source: source,
                                            measuredLongEdge: measuredLongEdge)
         if let cached = pipeline.cachedMask(forKey: key) {
             peaking = PreviewLayer(source: id, image: cached)
             return
         }
         try? await Task.sleep(nanoseconds: FullImageView.navigationDebounceNanoseconds)
-        guard !Task.isCancelled,
-              let mask = await pipeline.mask(forKey: key, source: source, measuredLongEdge: measuredLongEdge),
+        guard !Task.isCancelled else { return }
+#if LOUPPE_TEST_SEAMS
+        overlayWorkStarted?(.peaking)
+#endif
+        guard let mask = await pipeline.mask(forKey: key, source: source, measuredLongEdge: measuredLongEdge),
               !Task.isCancelled else { return }
         peaking = PreviewLayer(source: id, image: mask)
     }
 
     private var previewLabel: String {
         if showsOriginalPlaceholder { return L10n.text("Original detail requested · review preview hidden") }
-        if image != nil {
-            return L10n.text("Unadjusted review preview · \(Int(imagePixels.width)) × \(Int(imagePixels.height)) pixels · not original detail")
+        if let preview {
+            return L10n.text("Unadjusted review preview · \(Int(preview.pixels.width)) × \(Int(preview.pixels.height)) pixels · not original detail")
         }
         return L10n.text("Unadjusted review preview · not original detail")
     }
@@ -306,3 +319,21 @@ struct PhotosGalleryView: View {
         }
     }
 }
+
+#if LOUPPE_TEST_SEAMS
+enum PhotosPreviewOverlay: Hashable {
+    case clipping, peaking
+}
+
+private struct PhotosPreviewOverlayWorkStartedKey: EnvironmentKey {
+    static let defaultValue: (@MainActor (PhotosPreviewOverlay) -> Void)? = nil
+}
+
+extension EnvironmentValues {
+    /// Reports when a review preview's X or P work reaches its pipeline.
+    var photosPreviewOverlayWorkStarted: (@MainActor (PhotosPreviewOverlay) -> Void)? {
+        get { self[PhotosPreviewOverlayWorkStartedKey.self] }
+        set { self[PhotosPreviewOverlayWorkStartedKey.self] = newValue }
+    }
+}
+#endif
