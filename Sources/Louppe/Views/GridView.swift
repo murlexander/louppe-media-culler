@@ -375,22 +375,24 @@ struct GridCell: View {
             let title = isPlaying
                 ? L10n.text("Pause \(L10n.label(item.mediaKind.singularLabel))")
                 : L10n.text("Play \(L10n.label(item.mediaKind.singularLabel))")
-            let button = Button {
+            let toggle = {
                 if index != store.currentIndex {
                     store.setIndex(index)
                     onPointerCurrentChange()
                 }
                 store.videoPlayback.toggle(item)
-            } label: {
-                Image(systemName: isPlaying ? "pause.fill" : "play.fill")
-                    .foregroundStyle(.white)
-                    .frame(width: 24, height: 24)
             }
+            let symbol = Image(systemName: isPlaying ? "pause.fill" : "play.fill")
+                .frame(width: 24, height: 24)
             Group {
                 if #available(macOS 26.0, *) {
-                    button.buttonStyle(.glass)
+                    // No fixed ink: glass sets its label's appearance from the
+                    // frame behind it, so Play reads over white frames too.
+                    Button(action: toggle) { symbol }
+                        .buttonStyle(.glass)
                 } else {
-                    button.buttonStyle(.borderedProminent)
+                    Button(action: toggle) { symbol.foregroundStyle(.white) }
+                        .buttonStyle(.borderedProminent)
                 }
             }
             .tint(isPlaying ? Color.louppeFilledAccent : Color(nsColor: .darkGray))
