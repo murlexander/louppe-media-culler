@@ -20,10 +20,11 @@ final class PaletteWelcomeInteractionTests: XCTestCase {
         XCTAssertEqual(store.viewMode, .grid)
     }
 
-    /// O6: the highlighted row uses the focused selection color with white
-    /// ink in an active window, and the unemphasized gray when inactive.
+    /// O6/S2: the highlighted row uses Louppe's filled purple (never the
+    /// system accent) with white ink in an active window, and the
+    /// unemphasized gray when inactive.
     func testHighlightedRowUsesFocusedSelectionColorsOnlyInAnActiveWindow() async throws {
-        let swatch = try await renderedColor(.selectedContentBackgroundColor)
+        let swatch = try await renderedColor(.louppeFilledAccentColor)
         for active in [true, false] {
             let (_, _, host, _) = try await mountPalette(appearsActive: active)
             let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))

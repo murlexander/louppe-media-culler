@@ -112,8 +112,9 @@ struct ActionPaletteView: View {
     private func actionRow(_ action: ActionPaletteAction) -> some View {
         let isHighlighted = selectedActionID == action.id
         // Keyboard focus stays in the search field, so the highlighted row
-        // uses the focused selection colors, as in Spotlight; an inactive
-        // window shows the unemphasized selection like any native list.
+        // looks focused, as in Spotlight: Louppe's filled purple with white
+        // ink, whatever the system accent. An inactive window shows the
+        // unemphasized selection like any native list.
         let emphasized = isHighlighted && appearsActive
         let ink = Color(nsColor: .alternateSelectedControlTextColor)
         let primary = emphasized ? AnyShapeStyle(ink) : AnyShapeStyle(.primary)
@@ -145,8 +146,8 @@ struct ActionPaletteView: View {
             .background {
                 if isHighlighted {
                     RoundedRectangle(cornerRadius: 7)
-                        .fill(Color(nsColor: emphasized
-                            ? .selectedContentBackgroundColor : .unemphasizedSelectedContentBackgroundColor))
+                        .fill(emphasized
+                            ? Color.louppeFilledAccent : Color(nsColor: .unemphasizedSelectedContentBackgroundColor))
                         .padding(.horizontal, 8)
                 }
             }
