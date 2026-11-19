@@ -225,9 +225,12 @@ final class ReviewControlsConsistencyTests: XCTestCase {
             XCTAssertFalse(preview.intersects(settings))
             XCTAssertFalse(retry.intersects(settings))
             XCTAssertTrue(host.convert(host.bounds, to: nil).contains(retry.union(settings)))
-            // Under the photo the remedies keep their natural width, even stacked.
+            // Under the photo the remedies keep their natural width and share
+            // one trailing row when they fit.
             XCTAssertLessThan(retry.width, size.width / 2, "\(retry)")
             XCTAssertLessThan(settings.width, size.width / 2, "\(settings)")
+            XCTAssertEqual(retry.midY, settings.midY, accuracy: 1, "\(retry) \(settings)")
+            XCTAssertLessThan(retry.maxX, settings.minX)
             try fixture.capture(host, name: "photos-original-error-\(appearance.rawValue)")
             try SelectionInteractionFixture.clickControl("Retry Original", in: host, window: window)
             try await SelectionInteractionFixture.settle(host)
@@ -245,6 +248,31 @@ final class ReviewControlsConsistencyTests: XCTestCase {
             XCTAssertFalse(source.contains(".subheadline.weight(.semibold)"),
                            "\(file): Info section headings are caption-sized secondary labels")
         }
+    }
+
+    func testInlineBannerStacksActionsAtOneSharedWidthWhenTheyDoNotFit() async throws {
+        let width: CGFloat = 220
+        let host = NSHostingView(rootView: StatusBanner(systemImage: "icloud.slash", emphasis: .warning,
+                                                        placement: .inline) {
+            Text(verbatim: "This original needs iCloud access.")
+        } actions: {
+            Button("Retry Original") {}
+            Button("Open Settings…") {}
+        }
+        .frame(width: width)
+        .environment(\.accessibilityEnabled, true))
+        let window = SelectionInteractionFixture.mount(host, size: CGSize(width: width, height: 200))
+        defer { window.close() }
+        try await SelectionInteractionFixture.settle(host)
+        let retry = try frame("Retry Original", in: host, window: window)
+        let settings = try frame("Open Settings…", in: host, window: window)
+        // Window coordinates grow upward: Open Settings… sits below Retry Original.
+        XCTAssertGreaterThan(retry.minY, settings.maxY - 1, "Stacked: \(retry) \(settings)")
+        XCTAssertEqual(retry.maxX, settings.maxX, accuracy: 1, "Trailing edges align")
+        if #available(macOS 26.0, *) {
+            XCTAssertEqual(retry.width, settings.width, accuracy: 1, "One shared width")
+        }
+        XCTAssertLessThan(max(retry.width, settings.width), width - 28 - 20, "Not the full pane")
     }
 
     func testCleanUpProgressLetsClicksReachTheReviewSurface() async throws {

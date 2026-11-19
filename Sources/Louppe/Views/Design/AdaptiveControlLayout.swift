@@ -7,6 +7,9 @@ struct AdaptiveControlLayout: Layout {
     var separatesGroups = false
     /// A banner message can wrap; its full single-line width must not force stacking.
     var minimumLeadingWidth: CGFloat? = nil
+    /// Stacked children share the widest one's width instead of the full
+    /// width (an action group under pane content).
+    var fitsColumnToWidestChild = false
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         arrangement(proposal: proposal, subviews: subviews).size
@@ -35,8 +38,10 @@ struct AdaptiveControlLayout: Layout {
         }
         let stacked = requiredWidth > width && indices.count > 1
         var sizes = ideals
+        let columnWidth = fitsColumnToWidestChild
+            ? min(width, indices.map { ideals[$0].width }.max() ?? width) : width
         for index in indices {
-            var offered = stacked ? width : min(width, ideals[index].width)
+            var offered = stacked ? columnWidth : min(width, ideals[index].width)
             if !stacked, index == 0, minimumLeadingWidth != nil {
                 offered = max(0, width - gaps - indices.filter { $0 != 0 }.reduce(0) { $0 + ideals[$1].width })
             }

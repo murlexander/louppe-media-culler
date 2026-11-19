@@ -8,8 +8,9 @@ import SwiftUI
 /// `voiceOverLabel` to replace the message's spoken label, and opt into
 /// `focusOnAppear` only when a warning needs immediate attention.
 /// `.inline` is for a notice below content inside a pane (a Photos original
-/// failure under its preview): no divider, and buttons keep their natural
-/// width when the actions stack. `.column` is a strip inside a column that
+/// failure under its preview): no divider, and its actions stay one trailing
+/// row of natural-width buttons when they fit, otherwise one column of equal
+/// width (the widest button's), never the full pane. `.column` is a strip inside a column that
 /// already has side margins (Welcome): no side margin of its own, so its
 /// symbol lines up with the column's other content.
 struct StatusBanner<Message: View, Actions: View>: View {
@@ -75,7 +76,14 @@ struct StatusBanner<Message: View, Actions: View>: View {
                         accessibleMessage
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    actions()
+                    if placement == .inline {
+                        AdaptiveControlLayout(spacing: 12, fitsColumnToWidestChild: true) {
+                            actions()
+                        }
+                        .louppeAdaptiveButtonSizing()
+                    } else {
+                        actions()
+                    }
                 }
                 .bannerButtonSizing(placement != .inline)
                 .frame(maxWidth: .infinity)
