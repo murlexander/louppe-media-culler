@@ -3315,9 +3315,9 @@ struct PerformanceChecks {
             "every search fixture item must qualify for the printable-ASCII path"
         )
         let clock = ContinuousClock()
-        func median(prepare: () -> Void, _ operation: () -> Void) -> Duration {
+        func median(samples count: Int = 7, prepare: () -> Void, _ operation: () -> Void) -> Duration {
             var samples: [Duration] = []
-            for _ in 0..<7 {
+            for _ in 0..<count {
                 prepare()
                 samples.append(clock.measure(operation))
             }
@@ -3337,16 +3337,30 @@ struct PerformanceChecks {
         func applySearchItems(_ filter: PhotoFilter) {
             searchIndex.applyFilter(filter, to: searchItems, sort: PhotoSort(), isGroupingEnabled: true)
         }
-        let cameraToggle = median(prepare: { applySearchItems(unrestricted) }) { applySearchItems(camera) }
-        try expect(searchIndex.visibleIndices == expectedTrip, "camera filter should keep exactly one trip")
-        let searchApply = median(prepare: { applySearchItems(unrestricted) }) { applySearchItems(search) }
-        try expect(searchIndex.visibleIndices == expectedTrip, "search should keep exactly one trip")
+        // Alternate three camera/search pairs and use the medians, so one
+        // pause on a loaded machine can't flip the comparison. Median ratio
+        // ×1.7 optimized and ×2.3 unoptimized; the general matcher alone
+        // ×11.3 and ×2.9–3.2.
+        var pairs: [(camera: Duration, search: Duration)] = []
+        for _ in 0..<3 {
+            let cameraToggle = median(samples: 3, prepare: { applySearchItems(unrestricted) }) {
+                applySearchItems(camera)
+            }
+            try expect(searchIndex.visibleIndices == expectedTrip, "camera filter should keep exactly one trip")
+            let searchApply = median(samples: 3, prepare: { applySearchItems(unrestricted) }) {
+                applySearchItems(search)
+            }
+            try expect(searchIndex.visibleIndices == expectedTrip, "search should keep exactly one trip")
+            pairs.append((cameraToggle, searchApply))
+        }
+        let cameraToggle = pairs.map(\.camera).sorted()[1]
+        let searchApply = pairs.map(\.search).sorted()[1]
         let groupingRatio = groupedRestore / ungroupedRestore
-        let searchRatio = searchApply / cameraToggle
+        let searchRatio = pairs.map { $0.search / $0.camera }.sorted()[1]
         print(
             "Projection 100k grouped/ungrouped restore \(milliseconds(groupedRestore))/"
                 + "\(milliseconds(ungroupedRestore)) ms (×\(String(format: "%.2f", groupingRatio))), "
-                + "search/camera \(milliseconds(searchApply))/\(milliseconds(cameraToggle)) ms "
+                + "search/camera (median of 3 pairs) \(milliseconds(searchApply))/\(milliseconds(cameraToggle)) ms "
                 + "(×\(String(format: "%.2f", searchRatio)))"
         )
 #if LOUPPE_PERFORMANCE_OPTIMIZED
@@ -3355,7 +3369,9 @@ struct PerformanceChecks {
         let groupingLimit = 2.05, searchLimit = 2.85
 #endif
         try expect(groupingRatio < groupingLimit, "date grouping should cost under ×\(groupingLimit) an ungrouped restore")
-        try expect(searchRatio < searchLimit, "two ASCII search tokens should cost under ×\(searchLimit) an equal camera filter")
+        try expect(searchRatio < searchLimit,
+                   "two ASCII search tokens should cost under ×\(searchLimit) an equal camera filter: "
+                       + "median ratio \(String(format: "%.2f", searchRatio))")
     }
 
     /// Camera, subfolder and file-type groups read one label per visible item
