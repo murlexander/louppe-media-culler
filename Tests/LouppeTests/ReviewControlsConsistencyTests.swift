@@ -90,17 +90,16 @@ final class ReviewControlsConsistencyTests: XCTestCase {
                 XCTAssertEqual(recognizers.count, 2)
                 XCTAssertTrue(recognizers.allSatisfy { $0.isCancellableByScrollGesture && $0.allowedTouchTypes == .direct })
             }
-            try SelectionInteractionFixture.click(point, window: window)
+            try clickTile(point, window: window)
             XCTAssertEqual(state.currentIndex, 1, "The first mouse-up selects immediately in \(mode)")
             XCTAssertEqual(state.viewMode, mode)
 
             let rangeEnd = try frame(items[3].displayName, in: scroll, window: window)
-            try SelectionInteractionFixture.click(CGPoint(x: rangeEnd.midX, y: rangeEnd.midY),
-                                                  window: window, modifiers: .shift)
+            let rangePoint = CGPoint(x: rangeEnd.midX, y: rangeEnd.midY)
+            try clickTile(rangePoint, window: window, modifiers: .shift)
             XCTAssertEqual(state.currentIndex, 1)
             XCTAssertEqual(state.selectedIDs, Set(items[1...3].map(\.id)))
-            try SelectionInteractionFixture.click(CGPoint(x: rangeEnd.midX, y: rangeEnd.midY),
-                                                  window: window, modifiers: .command)
+            try clickTile(rangePoint, window: window, modifiers: .command)
             XCTAssertEqual(state.selectedIDs, Set(items[1...2].map(\.id)))
             XCTAssertEqual(state.handoff().selectedPhysicalFileIDs, Set(items[1...2].map { $0.primaryFile.id }))
 
@@ -116,9 +115,9 @@ final class ReviewControlsConsistencyTests: XCTestCase {
             scroll.contentView.scroll(to: .zero)
             scroll.reflectScrolledClipView(scroll.contentView)
             try await SelectionInteractionFixture.settle(host)
-            try SelectionInteractionFixture.click(point, window: window)
+            try clickTile(point, window: window)
             XCTAssertEqual(state.viewMode, mode, "Gallery opens only on the second Grid click")
-            try click(point, count: 2, window: window)
+            try clickTile(point, window: window, clickCount: 2)
             XCTAssertEqual(state.viewMode, .gallery)
             XCTAssertEqual(state.handoff().currentPhysicalFileID, items[1].primaryFile.id)
             XCTAssertTrue(state.selectedIDs.isEmpty)
@@ -242,11 +241,15 @@ final class ReviewControlsConsistencyTests: XCTestCase {
         }
     }
 
-    private func click(_ point: CGPoint, count: Int, window: NSWindow) throws {
-        for (type, pressure) in [(NSEvent.EventType.leftMouseDown, Float(1)), (.leftMouseUp, Float(0))] {
-            let event = try XCTUnwrap(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
+    private func clickTile(_ point: CGPoint, window: NSWindow, modifiers: NSEvent.ModifierFlags = [],
+                           clickCount: Int = 1) throws {
+        // Tile mouse-down returns immediately. Dispatch both events to the window
+        // as in the Ready Grid test, without fetching mouse-up from the app queue.
+        for (offset, type) in [NSEvent.EventType.leftMouseDown, .leftMouseUp].enumerated() {
+            let event = try XCTUnwrap(NSEvent.mouseEvent(with: type, location: point, modifierFlags: modifiers,
                 timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
-                context: nil, eventNumber: 1, clickCount: count, pressure: pressure))
+                context: nil, eventNumber: offset + 1, clickCount: clickCount,
+                pressure: type == .leftMouseDown ? 1 : 0))
             window.sendEvent(event)
         }
     }
