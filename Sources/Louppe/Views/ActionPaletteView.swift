@@ -116,9 +116,11 @@ struct ActionPaletteView: View {
         // ink, whatever the system accent. An inactive window shows the
         // unemphasized selection like any native list.
         let emphasized = isHighlighted && appearsActive
+        // Every line on the fill uses full white: translucent captions and
+        // hints fall below 4.5:1 against it.
         let ink = Color(nsColor: .alternateSelectedControlTextColor)
         let primary = emphasized ? AnyShapeStyle(ink) : AnyShapeStyle(.primary)
-        let secondary = emphasized ? AnyShapeStyle(ink.opacity(0.8)) : AnyShapeStyle(.secondary)
+        let secondary = emphasized ? AnyShapeStyle(ink) : AnyShapeStyle(.secondary)
         return Button {
             run(action)
         } label: {

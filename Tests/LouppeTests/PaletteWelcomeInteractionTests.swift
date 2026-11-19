@@ -26,7 +26,11 @@ final class PaletteWelcomeInteractionTests: XCTestCase {
     func testHighlightedRowUsesFocusedSelectionColorsOnlyInAnActiveWindow() async throws {
         let swatch = try await renderedColor(.louppeFilledAccentColor)
         for active in [true, false] {
-            let (_, _, host, _) = try await mountPalette(appearsActive: active)
+            let (_, _, host, field) = try await mountPalette(appearsActive: active)
+            // One enabled match with a detail line and a shortcut hint, fully visible.
+            let editor = try XCTUnwrap(field.currentEditor() as? NSTextView)
+            editor.insertText("open folder", replacementRange: editor.selectedRange())
+            try await settle(host)
             let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
             host.cacheDisplay(in: host.bounds, to: bitmap)
             let scale = CGFloat(bitmap.pixelsWide) / host.bounds.width
@@ -62,6 +66,25 @@ final class PaletteWelcomeInteractionTests: XCTestCase {
                 }
             }
             XCTAssertGreaterThan(whiteInk, Int(25 * scale * scale), "White title and detail ink on the fill")
+            // S3: the caption and shortcut hint use full-opacity white, not a
+            // translucent secondary ink that drops below 4.5:1 on the fill.
+            func brightestInk(xs: ClosedRange<Int>, ys: ClosedRange<Int>) -> CGFloat {
+                var brightest: CGFloat = 0
+                for y in ys {
+                    for x in xs {
+                        guard let color = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
+                        brightest = max(brightest, min(color.redComponent, color.greenComponent, color.blueComponent))
+                    }
+                }
+                return brightest
+            }
+            let middle = (fill.minY + fill.maxY) / 2
+            let detail = brightestInk(xs: (fill.minX + corner)...(fill.minX + (fill.maxX - fill.minX) * 2 / 3),
+                                      ys: (middle + Int(2 * scale))...(fill.maxY - Int(2 * scale)))
+            let hint = brightestInk(xs: (fill.maxX - (fill.maxX - fill.minX) / 5)...(fill.maxX - corner),
+                                    ys: fill.minY...fill.maxY)
+            XCTAssertGreaterThan(detail, 0.95, "Detail caption ink")
+            XCTAssertGreaterThan(hint, 0.95, "Shortcut hint ink")
         }
     }
 
