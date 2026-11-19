@@ -130,7 +130,8 @@ final class CaptureScenariosTests: XCTestCase {
             try await fixture.filmstripWithCues(direction: .rightToLeft)
         },
         Scenario(name: "session-gallery-filmstrip-differentiate", description: "Browser with Differentiate Without Color and cues on: color names, shortened beside narrow portraits.") { fixture in
-            let surface = try await fixture.filmstripWithCues(direction: .leftToRight)
+            // Follows `capture_ui.sh --language`: Arabic mirrors the strip.
+            let surface = try await fixture.filmstripWithCues(direction: L10n.isRightToLeft ? .rightToLeft : .leftToRight)
             return Surface(view: AnyView(surface.view.environment(\._accessibilityDifferentiateWithoutColor, true)),
                            size: surface.size, requiresToolbar: surface.requiresToolbar)
         },
@@ -362,6 +363,14 @@ final class CaptureScenariosTests: XCTestCase {
 
     func testCaptureNamedScenarios() async throws {
         let env = ProcessInfo.processInfo.environment
+        // `capture_ui.sh --language`: the app language for this process only
+        // (a volatile domain, set before `L10n.language` is first read).
+        let language = env["LOUPPE_CAPTURE_LANGUAGE"].flatMap { $0.isEmpty ? nil : $0 }
+        if let language {
+            UserDefaults.standard.setVolatileDomain(["AppleLanguages": [language]], forName: UserDefaults.argumentDomain)
+            XCTAssertEqual(L10n.language, language, "Unsupported capture language")
+        }
+        let suffix = language.map { "-\($0)" } ?? ""
         if env["LOUPPE_CAPTURE_LIST"] == "1" {
             for scenario in Self.registry { print("\(scenario.name)\t\(scenario.description)") }
             return
@@ -415,7 +424,7 @@ final class CaptureScenariosTests: XCTestCase {
                 }
                 let controller = OffscreenCapture.host(surface.view, defaults: fixture.defaults,
                     appearance: appearance, bridgesScene: surface.settingsTab == nil)
-                let file = "\(scenario.name)-\(appearance.rawValue)\(live ? "-live-active" : "").png"
+                let file = "\(scenario.name)\(suffix)-\(appearance.rawValue)\(live ? "-live-active" : "").png"
                 let prepare: (NSViewController) throws -> Void = { controller in
                     try self.selectSettingsTab(surface.settingsTab, in: controller)
                     if scenario.name == "session-photos-portrait" {

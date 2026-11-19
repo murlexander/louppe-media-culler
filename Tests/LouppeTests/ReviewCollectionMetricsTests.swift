@@ -76,7 +76,8 @@ final class ReviewCollectionMetricsTests: XCTestCase {
     }
 
     /// Stars 34 points wide as rendered (upright 20 × 36 when narrower), a swatch
-    /// or a 48-point color name that shortens to a 20-point abbreviation.
+    /// or a color name that shortens to a 20-point abbreviation, always so in
+    /// the side column.
     private func sizing(stars: Bool, label: CGFloat?) -> [TileBadgeLayout.BrowserBadgeSizing] {
         var result: [TileBadgeLayout.BrowserBadgeSizing] = []
         if stars {
@@ -85,7 +86,7 @@ final class ReviewCollectionMetricsTests: XCTestCase {
             })
         }
         if let label {
-            result.append(.init(ideal: CGSize(width: label, height: 20)) {
+            result.append(.init(ideal: CGSize(width: label, height: 20), isCompactBesideMedia: true) {
                 $0 >= label ? CGSize(width: label, height: 20) : CGSize(width: 20, height: 20)
             })
         }
@@ -145,10 +146,11 @@ final class ReviewCollectionMetricsTests: XCTestCase {
                                 XCTAssertFalse(rect.insetBy(dx: 0.25, dy: 0.25).intersects(other), "\(rect) × \(other): \(context)")
                             }
                         }
+                        assertSideColumnClearsBottomBadges(plan, media: media, context)
                         // One side for every tile: the leading column is used
-                        // only where cue icons fill the trailing one.
-                        let cuesFillTrailingSide = (plan.cues?.maxX ?? 0) > media.maxX && shape.width * 8 < shape.height * 3
-                        for rect in plan.metadata where !cuesFillTrailingSide {
+                        // only where cue icons reach the trailing edge.
+                        let cuesReachTrailingEdge = (plan.cues?.maxX ?? 0) > media.maxX - ReviewTileMetrics.selectionLineWidth
+                        for rect in plan.metadata where !cuesReachTrailingEdge {
                             XCTAssertGreaterThan(rect.maxX, media.minX + 0.5, "leading column: \(context)")
                         }
                         if shape.width < shape.height {
@@ -162,6 +164,62 @@ final class ReviewCollectionMetricsTests: XCTestCase {
                 }
             }
         }
+    }
+
+    /// A badge beside the media never shares a line with a duration or cue
+    /// icon that comes within 6 points of it: side by side they read as one
+    /// caption ("1:00:00 Red"). It ends a badge gap above instead.
+    private func assertSideColumnClearsBottomBadges(_ plan: TileBadgeLayout.BrowserBadgePlan, media: CGRect, _ context: String,
+                                                    file: StaticString = #filePath, line: UInt = #line) {
+        for rect in plan.metadata where rect.minX >= media.maxX || rect.maxX <= media.minX {
+            for bottom in [plan.duration, plan.cues].compactMap({ $0 }) {
+                let gap = max(bottom.minX - rect.maxX, rect.minX - bottom.maxX)
+                if gap < 6 {
+                    XCTAssertLessThanOrEqual(rect.maxY, bottom.minY - 3 + 0.5, "\(rect) beside \(bottom): \(context)", file: file, line: line)
+                }
+            }
+        }
+    }
+
+    /// An hour-long 9:16 video: the centered pill reaches past the media, so
+    /// a column that would pass it makes the pill keep its trailing inset.
+    func testSideColumnEndsAboveADurationThatReachesIt() throws {
+        let slot = CGRect(x: 0, y: 0, width: 102, height: 80)
+        func plan(_ shape: CGSize, stars: Bool, label: CGFloat?) -> (TileBadgeLayout.BrowserBadgePlan, CGRect) {
+            let media = TileMediaGeometry.fittedRect(in: slot, imageSize: shape)
+            return (TileBadgeLayout.browserBadges(slot: slot, media: media, showsDecision: true,
+                metadata: sizing(stars: stars, label: label), durationWidth: 50, reservesBottomRow: false, overhang: 6), media)
+        }
+        for shape in [CGSize(width: 9, height: 16), CGSize(width: 2, height: 3)] {
+            // Stars and label need more height than there is above the pill.
+            let (both, media) = plan(shape, stars: true, label: 20)
+            let duration = try XCTUnwrap(both.duration)
+            XCTAssertEqual(duration.maxX, media.maxX - 6, accuracy: 0.01, "\(shape): the pill keeps its inset")
+            XCTAssertTrue(both.metadata.allSatisfy { $0.minX == media.maxX + 3 }, "\(shape): \(both)")
+            assertSideColumnClearsBottomBadges(both, media: media, "\(shape) both")
+            XCTAssertEqual(both.metadata.count, 2)
+            // One badge fits above the pill, which stays centered.
+            for (stars, label) in [(true, nil), (false, CGFloat(20))] {
+                let (one, _) = plan(shape, stars: stars, label: label)
+                let pill = try XCTUnwrap(one.duration)
+                XCTAssertEqual(pill.midX, media.midX, accuracy: 0.01, "\(shape) \(stars)")
+                XCTAssertTrue(one.metadata.allSatisfy { $0.minX == media.maxX + 3 && $0.maxY <= pill.minY - 3 }, "\(shape): \(one)")
+            }
+        }
+    }
+
+    /// A short color name ("Red", 28 points) would fit a 9:16 column, but the
+    /// column always takes the abbreviation; a row on the media keeps the name.
+    func testSideColumnAlwaysShortensAColorName() {
+        let slot = CGRect(x: 0, y: 0, width: 102, height: 80)
+        func label(_ shape: CGSize) -> CGSize? {
+            TileBadgeLayout.browserBadges(slot: slot, media: TileMediaGeometry.fittedRect(in: slot, imageSize: shape),
+                showsDecision: true, metadata: sizing(stars: true, label: 28), durationWidth: nil,
+                reservesBottomRow: false, overhang: 6).metadata.last?.size
+        }
+        XCTAssertEqual(label(CGSize(width: 9, height: 16)), CGSize(width: 20, height: 20))
+        XCTAssertEqual(label(CGSize(width: 1, height: 3)), CGSize(width: 20, height: 20))
+        XCTAssertEqual(label(CGSize(width: 3, height: 2)), CGSize(width: 28, height: 20))
     }
 
     /// The three round-2 review cases, each named.
@@ -225,7 +283,7 @@ final class ReviewCollectionMetricsTests: XCTestCase {
             (CGSize(width: 2, height: 3), nil, nil), (CGSize(width: 2, height: 3), nil, 4),
             (CGSize(width: 4, height: 5), nil, 1), (CGSize(width: 506, height: 900), nil, nil),
             (CGSize(width: 9, height: 16), 34, nil), (CGSize(width: 9, height: 16), 50, nil),
-            (CGSize(width: 9, height: 16), nil, 4), (CGSize(width: 1, height: 3), 50, nil),
+            (CGSize(width: 9, height: 16), nil, 1), (CGSize(width: 1, height: 3), 50, nil),
         ]
         for (shape, duration, cues) in tiles {
             for label: CGFloat in [20, 48] {
@@ -242,6 +300,22 @@ final class ReviewCollectionMetricsTests: XCTestCase {
                 XCTAssertGreaterThanOrEqual(column, media.maxX + 3, context)
                 XCTAssertTrue(plan.metadata.allSatisfy { $0.minX == column && $0.maxX <= slot.maxX + 6 }, context)
             }
+        }
+    }
+
+    /// Two or more cue icons reach past a photo narrower than 2:3. A badge
+    /// beside them would read as one more icon in their row, so the column
+    /// moves to the leading edge: the one exception to the trailing side.
+    func testCueIconsReachingTheTrailingEdgeMoveTheColumnToTheLeadingSide() throws {
+        let slot = CGRect(x: 0, y: 0, width: 102, height: 80)
+        for shape in [CGSize(width: 9, height: 16), CGSize(width: 1, height: 3)] {
+            let media = TileMediaGeometry.fittedRect(in: slot, imageSize: shape)
+            let plan = TileBadgeLayout.browserBadges(slot: slot, media: media, showsDecision: true,
+                metadata: sizing(stars: true, label: 20), durationWidth: nil, cues: cueButton(4),
+                reservesBottomRow: true, overhang: 6)
+            XCTAssertGreaterThan(try XCTUnwrap(plan.cues).maxX, media.maxX, "\(shape)")
+            XCTAssertEqual(plan.metadata.count, 2)
+            XCTAssertTrue(plan.metadata.allSatisfy { $0.maxX == media.minX - 3 && $0.minX >= slot.minX - 6 }, "\(shape): \(plan)")
         }
     }
 

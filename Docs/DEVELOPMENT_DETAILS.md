@@ -1071,13 +1071,17 @@ precedence over remembered scope/position.
   width past a narrow portrait's trailing edge, or wrap above the cue/duration
   row, and the top row rises above a short photo, so no badge covers another
   or the cues' whole 36-point target. The side column is always trailing, so
-  badges line up down the strip; it moves to the leading edge only where two
-  or more cue icons reach past a photo narrower than 3:8. A duration wider
-  than the media is centered on it. The star capsule stacks upright only
-  where the column is narrower than the capsule, and with Differentiate
-  Without Color a color name too long for its place becomes its one- or
-  two-letter abbreviation, never a bare swatch. Browser's cue icons join that
-  layout and wrap to stay inside the slot.
+  badges line up down the strip, and ends a badge gap above a duration or cue
+  icons that come within 3 points of that edge of the media: side by side
+  they would read as one line. Where two or more cue icons reach past a photo
+  narrower than 2:3, the column moves to the leading edge instead. A duration
+  wider than the media is centered on it, and keeps its trailing inset when
+  stars and label would otherwise have to pass it. The star capsule stacks
+  upright only where the column is narrower than the capsule. With
+  Differentiate Without Color the column always shows a color label's one- or
+  two-letter abbreviation, and a name too long for a row on the media becomes
+  it too, never a bare swatch. Browser's cue icons join that layout and wrap
+  to stay inside the slot.
   All visible badges share a 20-point height
   and 6-point corner inset. Cues and color labels use individual dark circles;
   stars and duration use capsules. Grid retains a 40-point decision hit target

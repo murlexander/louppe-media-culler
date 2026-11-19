@@ -2190,8 +2190,8 @@
 "Clipping overlay off" = "تم إيقاف تراكب فقدان التفاصيل";
 "Show or hide focus peaking" = "إظهار أو إخفاء إبراز التركيز";
 "Show or hide focus peaking ({0})" = "إظهار أو إخفاء إبراز التركيز ({0})";
-"Color label abbreviation: Red" = "أح";
-"Color label abbreviation: Yellow" = "أص";
-"Color label abbreviation: Green" = "أخ";
-"Color label abbreviation: Blue" = "أز";
-"Color label abbreviation: Purple" = "بن";
+"Color label abbreviation: Red" = "م";
+"Color label abbreviation: Yellow" = "ص";
+"Color label abbreviation: Green" = "خ";
+"Color label abbreviation: Blue" = "ز";
+"Color label abbreviation: Purple" = "ب";

@@ -41,29 +41,35 @@ struct HistogramSection: View {
                 }
                 Spacer(minLength: 4)
                 if store.viewMode == .gallery {
-                    // Full 36-point targets; the row grows rather than overlapping the chart.
                     HStack(spacing: 0) {
                         // Peaking measures the photo, not the histogram.
                         overlayToggle(
                             symbol: "dot.viewfinder", isOn: store.showFocusPeaking,
                             label: L10n.text("Focus Peaking"), help: help(for: .focusPeaking),
                             identifier: "histogram.focusPeaking"
-                        ) { store.toggleFocusPeaking() }
+                        ) { store.toggleFocusPeaking(announce: false) }
                             .disabled(!store.canToggleFocusPeaking)
-                        if !loadFailed {
-                            // Distinct from the half-filled "Mixed" decision symbol.
-                            overlayToggle(
-                                symbol: "sun.max.trianglebadge.exclamationmark", isOn: store.showClippingWarnings,
-                                label: store.showClippingWarnings
-                                    ? L10n.text("Hide Preview Clipping Overlay")
-                                    : L10n.text("Show Preview Clipping Overlay"),
-                                help: help(for: .clipping), identifier: "histogram.clipping"
-                            ) { store.toggleClippingWarnings() }
-                        }
+                        // Distinct from the half-filled "Mixed" decision symbol.
+                        // A failed histogram offers no overlay but keeps the
+                        // slot, so the peaking icon stays put between photos.
+                        overlayToggle(
+                            symbol: "sun.max.trianglebadge.exclamationmark", isOn: store.showClippingWarnings,
+                            label: L10n.text("Clipping Overlay"),
+                            help: help(for: .clipping), identifier: "histogram.clipping"
+                        ) { store.toggleClippingWarnings(announce: false) }
+                            .opacity(loadFailed ? 0 : 1)
+                            .disabled(loadFailed)
+                            .accessibilityHidden(loadFailed)
                     }
+                    // Full 36-point targets in a row that stays 16 points
+                    // high, so Info doesn't shift between Grid and Gallery.
+                    .padding(.vertical, -10)
+                    .padding(.trailing, -8)
                 }
             }
-            .frame(minHeight: 16)
+            .frame(height: 16)
+            // The targets' 4 points over the chart belong to the toggles.
+            .zIndex(1)
 
             chart
                 .frame(height: Self.chartHeight)
@@ -101,7 +107,8 @@ struct HistogramSection: View {
         }
     }
 
-    /// One overlay's native toggle: purple while its overlay is on.
+    /// One overlay's native toggle: purple while its overlay is on. VoiceOver
+    /// reads the toggle's own new value, so its action doesn't announce.
     private func overlayToggle(symbol: String, isOn: Bool, label: String, help: String, identifier: String,
                                action: @escaping () -> Void) -> some View {
         Toggle(isOn: Binding(get: { isOn }, set: { if $0 != isOn { action() } })) {

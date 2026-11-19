@@ -132,18 +132,25 @@ final class ReviewControlsConsistencyTests: XCTestCase {
         store.showClippingWarnings = false
         let item = try XCTUnwrap(store.currentItem)
         let analysis = HistogramAnalysis(bins: [1], sampleCount: 1, shadowCount: 0, highlightCount: 0)
-        let size = CGSize(width: 250, height: 160)
+        // Padded as in Info: the target reaches 8 points past the section's
+        // trailing edge, into that padding.
+        let size = CGSize(width: 274, height: 184)
         let host = NSHostingView(rootView: HistogramSection(item: item, analysis: analysis,
-            source: .renderedPreview, loadFailed: false, store: store).frame(width: size.width, height: size.height)
+            source: .renderedPreview, loadFailed: false, store: store).padding(12)
+            .frame(width: size.width, height: size.height)
             .environment(\.accessibilityEnabled, true))
         let window = SelectionInteractionFixture.mount(host, size: size)
         defer { window.close() }
         try await SelectionInteractionFixture.settle(host)
-        let target = try frame("Show Preview Clipping Overlay", in: host, window: window)
+        let target = try frame("Clipping Overlay", in: host, window: window)
         assertFullSize(target)
+        XCTAssertTrue(host.convert(host.bounds, to: nil).contains(target), "\(target)")
         let chart = try frame("Luminance histogram", in: host, window: window)
-        XCTAssertFalse(target.intersects(chart))
-        let chartPoint = CGPoint(x: target.midX, y: chart.maxY - 2)
+        // The 16-point header keeps full targets by letting them reach about
+        // 4 points over the chart's top; those points belong to the toggle
+        // (the edge clicks below), the chart under the target stays inert.
+        XCTAssertLessThanOrEqual(target.intersection(chart).height, 4.5, "\(target) over \(chart)")
+        let chartPoint = CGPoint(x: target.midX, y: chart.midY)
         try SelectionInteractionFixture.click(chartPoint, window: window)
         XCTAssertFalse(store.showClippingWarnings)
         for point in edgePoints(target) {

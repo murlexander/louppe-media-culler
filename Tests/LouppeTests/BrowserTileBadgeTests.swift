@@ -117,8 +117,22 @@ final class BrowserTileBadgeTests: XCTestCase {
                     XCTAssertTrue(direction == .leftToRight ? rect.minX >= media.maxX - 0.5 : rect.maxX <= media.minX + 0.5,
                                   "\(role) \(rect) is not past the trailing edge: \(context)")
                 }
-                if let duration = badges.first(where: { $0.0 == .duration })?.1, duration.width > media.width - 12 {
-                    XCTAssertEqual(duration.midX, media.midX, accuracy: 0.5, "wide duration is centered: \(context)")
+                if let duration = badges.first(where: { $0.0 == .duration })?.1 {
+                    // No badge beside the media shares a line with a pill that
+                    // reaches it: "1:00:00 Red" would read as one caption.
+                    for (role, rect) in badges where role == .stars || role == .label {
+                        let gap = max(duration.minX - rect.maxX, rect.minX - duration.maxX)
+                        if gap < 6 {
+                            XCTAssertLessThanOrEqual(rect.maxY, duration.minY - 2.5, "\(role) \(rect) beside \(duration): \(context)")
+                        }
+                    }
+                    if duration.width > media.width {
+                        // The hour-long pill gives way to the column: trailing inset.
+                        XCTAssertEqual(direction == .leftToRight ? media.maxX - duration.maxX : duration.minX - media.minX,
+                                       TileBadgeLayout.inset, accuracy: 0.5, "\(context)")
+                    } else if duration.width > media.width - 12 {
+                        XCTAssertEqual(duration.midX, media.midX, accuracy: 0.5, "wide duration is centered: \(context)")
+                    }
                 }
                 let decision = try XCTUnwrap(badges.first { $0.0 == .decision }?.1, context)
                 XCTAssertEqual(direction == .leftToRight ? decision.maxX : media.maxX - decision.minX + media.minX,
@@ -194,6 +208,48 @@ final class BrowserTileBadgeTests: XCTestCase {
         let swatch = try await ink(.red, showsColorNames: false)
         XCTAssertEqual(swatch.white.filter { $0 }.count, 0, "without the setting the swatch stays")
         XCTAssertGreaterThan(swatch.colored, 50)
+    }
+
+    /// A portrait's side column always shows the abbreviation, even where a
+    /// short name such as "Red" would fit: one strip never mixes "R" and "Red"
+    /// beside its portraits. Rows on the media keep the full name.
+    func testDifferentiateWithoutColorUsesOneLabelFormInTheSideColumn() async throws {
+        let slot = CGSize(width: ReviewCollectionMetrics.browserTileWidth, height: ReviewCollectionMetrics.browserTileHeight)
+        func labelWidth(_ shape: CGSize, stars: PhotoItemStarRatingState) async throws -> CGFloat {
+            let view = BrowserTileBadges(imageSize: shape, alignment: .center, reservesCueRow: false,
+                                         showsDecision: true, ratingState: .yes, starRatingState: stars,
+                                         colorLabelState: .label(.red), showsColorNames: true, duration: nil)
+            let (host, window) = mount(view, size: slot, direction: .leftToRight)
+            defer { window.contentView = nil; window.close() }
+            try await SelectionInteractionFixture.settle(host)
+            let marker = try XCTUnwrap(SelectionInteractionFixture.descendants(host)
+                .compactMap { $0 as? BrowserBadgeMarker.MarkerView }.first { $0.role == .label })
+            return frame(of: marker, in: host).width
+        }
+        // 9:16: "Red" (about 28 points) would fit the 31.5-point column.
+        let phone = try await labelWidth(CGSize(width: 9, height: 16), stars: .stars(.three))
+        XCTAssertEqual(phone, TileBadgeLayout.height, accuracy: 0.5)
+        let alone = try await labelWidth(CGSize(width: 9, height: 16), stars: .unrated)
+        XCTAssertEqual(alone, TileBadgeLayout.height, accuracy: 0.5)
+        let landscape = try await labelWidth(CGSize(width: 3, height: 2), stars: .stars(.three))
+        XCTAssertGreaterThan(landscape, TileBadgeLayout.height + 4, "the row on the media keeps the name")
+    }
+
+    /// Arabic and Hindi abbreviations are one base letter each, different in
+    /// shape (not only in dots) at the badge's 10-point size.
+    func testArabicAndHindiAbbreviationsAreSingleDistinctLetters() {
+        let dotTwins: [Set<Character>] = [["ح", "خ", "ج"], ["ص", "ض"], ["ر", "ز"], ["ب", "ت", "ث", "ن", "ي"],
+                                           ["ف", "ق"], ["س", "ش"], ["ط", "ظ"], ["ع", "غ"], ["د", "ذ"]]
+        for language in ["ar", "hi"] {
+            let short = ["Red", "Yellow", "Green", "Blue", "Purple"].map {
+                L10n.render(L10n.Message(stringLiteral: "Color label abbreviation: \($0)"), language: language)
+            }
+            XCTAssertEqual(Set(short).count, 5, "\(language): \(short)")
+            XCTAssertTrue(short.allSatisfy { $0.unicodeScalars.count == 1 }, "\(language): one letter, no marks: \(short)")
+            for twins in dotTwins {
+                XCTAssertLessThanOrEqual(short.filter { $0.count == 1 && twins.contains(Character($0)) }.count, 1, "\(language): \(short) differ only by dots")
+            }
+        }
     }
 
     /// Each language's abbreviations tell the five labels apart.

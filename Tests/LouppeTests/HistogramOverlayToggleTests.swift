@@ -23,12 +23,12 @@ final class HistogramOverlayToggleTests: XCTestCase {
         return store
     }
 
-    private func mountHeader(_ store: SessionStore) -> (NSHostingView<AnyView>, NSWindow) {
+    private func mountHeader(_ store: SessionStore, loadFailed: Bool = false) -> (NSHostingView<AnyView>, NSWindow) {
         let size = CGSize(width: 300, height: 140)
         let analysis = HistogramAnalysis(bins: [1, 2, 3], sampleCount: 6, shadowCount: 0, highlightCount: 0)
         let host = NSHostingView(rootView: AnyView(
-            HistogramSection(item: store.items[0], analysis: analysis, source: .renderedPreview,
-                             loadFailed: false, store: store)
+            HistogramSection(item: store.items[0], analysis: loadFailed ? nil : analysis, source: .renderedPreview,
+                             loadFailed: loadFailed, store: store)
                 .padding(20)
                 .frame(width: size.width, height: size.height)
                 .preferredColorScheme(.light)
@@ -41,6 +41,10 @@ final class HistogramOverlayToggleTests: XCTestCase {
     /// The mounted control with this accessibility label. A hosting view is
     /// an ignored wrapper, so the walk starts from its unignored children.
     private func control(_ label: String, in host: NSView) throws -> NSObject {
+        try XCTUnwrap(findControl(label, in: host), "Missing mounted control: \(label)")
+    }
+
+    private func findControl(_ label: String, in host: NSView) -> NSObject? {
         var found: NSObject?
         var visited: Set<ObjectIdentifier> = []
         func walk(_ value: Any) {
@@ -57,7 +61,7 @@ final class HistogramOverlayToggleTests: XCTestCase {
             }
         }
         NSAccessibility.unignoredChildren(from: [host]).forEach(walk)
-        return try XCTUnwrap(found, "Missing mounted control: \(label)")
+        return found
     }
 
     private func value(of label: String, in host: NSView) throws -> String? {
@@ -100,9 +104,69 @@ final class HistogramOverlayToggleTests: XCTestCase {
         // X and the clipping icon beside it share their state the same way.
         XCTAssertTrue(SessionView(store: store).handleKey(try key("x", code: 7)))
         try await SelectionInteractionFixture.settle(host)
-        try click(L10n.text("Hide Preview Clipping Overlay"), in: host, window: window)
+        XCTAssertEqual(try value(of: L10n.text("Clipping Overlay"), in: host), L10n.text("On"))
+        try click(L10n.text("Clipping Overlay"), in: host, window: window)
         XCTAssertFalse(store.showClippingWarnings)
+        try await SelectionInteractionFixture.settle(host)
+        XCTAssertEqual(try value(of: L10n.text("Clipping Overlay"), in: host), L10n.text("Off"),
+                       "One label; the value carries the state")
         XCTAssertFalse(window.isKeyWindow)
+    }
+
+    /// The button's own value already changes from Off to On under VoiceOver;
+    /// an announcement on top would speak twice or cut it off.
+    func testHeaderButtonsDoNotAnnounceWhatTheirValueAlreadySays() async throws {
+        let store = try galleryStore()
+        defer { store.beginTerminationPreparation() }
+        var spoken: [String] = []
+        store.announce = { spoken.append($0) }
+        let (host, window) = mountHeader(store)
+        defer { window.contentView = nil; window.close() }
+        try await SelectionInteractionFixture.settle(host)
+        try click(L10n.text("Focus Peaking"), in: host, window: window)
+        try click(L10n.text("Clipping Overlay"), in: host, window: window)
+        XCTAssertTrue(store.showFocusPeaking)
+        XCTAssertTrue(store.showClippingWarnings)
+        XCTAssertEqual(spoken, [])
+
+        // The keys have no control to read, so they still speak.
+        XCTAssertTrue(SessionView(store: store).handleKey(try key("p", code: 35)))
+        XCTAssertEqual(spoken, [L10n.text("Focus peaking off")])
+    }
+
+    /// The toggles show only in Gallery, yet the header keeps one height, so
+    /// Info's histogram and readouts don't jump on a Grid ↔ Gallery switch.
+    func testHeaderHeightIsTheSameInGridAndGallery() async throws {
+        let store = try galleryStore()
+        defer { store.beginTerminationPreparation() }
+        let analysis = HistogramAnalysis(bins: [1, 2, 3], sampleCount: 6, shadowCount: 0, highlightCount: 0)
+        func height(_ mode: ViewMode) -> CGFloat {
+            store.viewMode = mode
+            return NSHostingView(rootView: HistogramSection(item: store.items[0], analysis: analysis, source: .renderedPreview,
+                                                            loadFailed: false, store: store).frame(width: 260)).fittingSize.height
+        }
+        let gallery = height(.gallery)
+        XCTAssertEqual(gallery, height(.grid))
+        XCTAssertEqual(gallery, 16 + 6 + 88, "caption row, spacing and chart")
+    }
+
+    /// A photo whose histogram failed has no clipping overlay to offer, but
+    /// its slot stays, so the peaking icon doesn't jump between photos.
+    func testFailedHistogramKeepsThePeakingIconInPlace() async throws {
+        let store = try galleryStore()
+        defer { store.beginTerminationPreparation() }
+        func peakingFrame(loadFailed: Bool) async throws -> (CGRect, hasClipping: Bool) {
+            let (host, window) = mountHeader(store, loadFailed: loadFailed)
+            defer { window.contentView = nil; window.close() }
+            try await SelectionInteractionFixture.settle(host)
+            let screen = try XCTUnwrap(control(L10n.text("Focus Peaking"), in: host).value(forKey: "accessibilityFrame") as? NSValue).rectValue
+            return (window.convertFromScreen(screen), findControl(L10n.text("Clipping Overlay"), in: host) != nil)
+        }
+        let loaded = try await peakingFrame(loadFailed: false)
+        let failed = try await peakingFrame(loadFailed: true)
+        XCTAssertTrue(loaded.hasClipping)
+        XCTAssertFalse(failed.hasClipping, "No clipping control without a histogram")
+        XCTAssertEqual(loaded.0, failed.0)
     }
 
     /// Peaking needs one photo, like P: with two selected the icon is dimmed.

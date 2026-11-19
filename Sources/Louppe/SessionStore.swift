@@ -7367,22 +7367,28 @@ final class SessionStore: ObservableObject {
         zoomMode = .fit
     }
 
+    /// `announce: false` for a control that reads its own new value.
     @discardableResult
-    func toggleClippingWarnings() -> Bool {
+    func toggleClippingWarnings(announce speaks: Bool = true) -> Bool {
         guard canToggleClippingWarnings else { return false }
         showClippingWarnings.toggle()
-        announce(showClippingWarnings ? L10n.text("Clipping overlay on") : L10n.text("Clipping overlay off"))
+        if speaks {
+            announce(showClippingWarnings ? L10n.text("Clipping overlay on") : L10n.text("Clipping overlay off"))
+        }
         return true
     }
 
     /// Same availability as clipping: one supported photo in Gallery.
     var canToggleFocusPeaking: Bool { canToggleClippingWarnings }
 
+    /// `announce: false` for a control that reads its own new value.
     @discardableResult
-    func toggleFocusPeaking() -> Bool {
+    func toggleFocusPeaking(announce speaks: Bool = true) -> Bool {
         guard canToggleFocusPeaking else { return false }
         showFocusPeaking.toggle()
-        announce(showFocusPeaking ? L10n.text("Focus peaking on") : L10n.text("Focus peaking off"))
+        if speaks {
+            announce(showFocusPeaking ? L10n.text("Focus peaking on") : L10n.text("Focus peaking off"))
+        }
         return true
     }
 

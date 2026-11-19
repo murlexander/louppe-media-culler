@@ -7,12 +7,13 @@ source "$script_dir/lib/xcode_env.sh"
 cd "$LOUPPE_REPO_ROOT"
 
 usage() {
-    echo 'Usage: Scripts/capture_ui.sh [--list] [--live [--foreground]] [--topic <name>] [--out <dir>] [--appearance light|dark|both] [--pair <A> <B>] [<scenario-or-glob> …]'
+    echo 'Usage: Scripts/capture_ui.sh [--list] [--live [--foreground]] [--topic <name>] [--out <dir>] [--appearance light|dark|both] [--language en|es|zh-Hans|hi|pt|ar] [--pair <A> <B>] [<scenario-or-glob> …]'
 }
 fail() { echo "capture_ui: $*" >&2; exit 2; }
 topic=capture
 output=''
 appearance=both
+language=''
 pair=''
 list=0
 live=0
@@ -27,6 +28,7 @@ while (( $# )); do
         --topic) (( $# >= 2 )) || fail '--topic needs a name'; topic="$2"; shift 2 ;;
         --out) (( $# >= 2 )) || fail '--out needs a directory'; output="$2"; shift 2 ;;
         --appearance) (( $# >= 2 )) || fail '--appearance needs light, dark or both'; appearance="$2"; shift 2 ;;
+        --language) (( $# >= 2 )) || fail '--language needs a language code'; language="$2"; shift 2 ;;
         --pair) (( $# >= 3 )) || fail '--pair needs two exact scenario names'; pair="$2,$3"; shift 3 ;;
         --help|-h) usage; exit 0 ;;
         --) shift; scenarios+=("$@"); break ;;
@@ -51,6 +53,8 @@ mkdir -p "$output"
 output="$(cd "$output" && pwd)"
 export LOUPPE_CAPTURE_OUTPUT="$output"
 export LOUPPE_CAPTURE_APPEARANCE="$appearance"
+# The app language for this run; file names gain "-<language>".
+export LOUPPE_CAPTURE_LANGUAGE="$language"
 export LOUPPE_CAPTURE_SCENARIOS="${(j:,:)scenarios}"
 [[ -n "$LOUPPE_CAPTURE_SCENARIOS" ]] || export LOUPPE_CAPTURE_SCENARIOS='*'
 export LOUPPE_CAPTURE_PAIR="$pair"
