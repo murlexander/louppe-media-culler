@@ -277,6 +277,9 @@ struct GridCell: View {
                         showsRatingBadge: false,
                         videoPlayback: store.videoPlayback,
                         mediaAlignment: .bottom,
+                        gridControls: .init(reservesCueRow: item.mediaKind == .photo
+                                                && store.qualityCuePreferences.hasEnabledRules,
+                                            showsPlayback: item.isPlayableMedia),
                         tileOverlay: AnyView(tileControls(item: item, actions: actions)),
                         onImageSizeChange: { revision, size in
                             tileImageSizes.sizes[revision] = size
@@ -586,7 +589,7 @@ enum GridRubberBandHitTest {
     private static let ratingControlRegionSize = TileBadgeLayout.decisionTargetSize + TileBadgeLayout.inset
     /// Conservatively covers the native large circular Play button without
     /// making the surrounding photo difficult to use as a drag origin.
-    private static let playbackControlRegionSize: CGFloat = 48
+    private static let playbackControlRegionSize = TileBadgeLayout.playbackTargetSize
 
     static func shouldTrackCanvasDrag(
         startingAt point: CGPoint,

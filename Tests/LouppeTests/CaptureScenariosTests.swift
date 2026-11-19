@@ -1,4 +1,5 @@
 import AppKit
+import AVFoundation
 import ImageIO
 import SwiftUI
 import UniformTypeIdentifiers
@@ -153,8 +154,26 @@ final class CaptureScenariosTests: XCTestCase {
         Scenario(name: "session-grid-filmstrip-cues", description: "Grid two size steps down with quality cues on: four cues on a 2:3 portrait.") { fixture in
             try await fixture.filmstripWithCues(direction: .leftToRight, mode: .grid)
         },
-        Scenario(name: "session-grid-filmstrip", description: "Grid two size steps down with the filmstrip's narrow portraits: badges stay on one row.") { fixture in
+        Scenario(name: "session-grid-filmstrip-cues-rtl", description: "Grid two size steps down with quality cues on: four cues on a 2:3 portrait.") { fixture in
+            try await fixture.filmstripWithCues(direction: .rightToLeft, mode: .grid)
+        },
+        Scenario(name: "session-grid-filmstrip-differentiate", description: "Grid two size steps down with Differentiate Without Color and cues on: color names keep a non-color cue on narrow portraits.") { fixture in
+            // Follows `capture_ui.sh --language`: Arabic mirrors the Grid.
+            let surface = try await fixture.filmstripWithCues(direction: L10n.isRightToLeft ? .rightToLeft : .leftToRight, mode: .grid)
+            return Surface(view: AnyView(surface.view.environment(\._accessibilityDifferentiateWithoutColor, true)),
+                           size: surface.size, requiresToolbar: surface.requiresToolbar)
+        },
+        Scenario(name: "session-grid-filmstrip", description: "Grid two size steps down with the filmstrip's narrow portraits: badges stack down the leading edge where one row doesn't fit.") { fixture in
             try fixture.filmstrip(direction: .leftToRight, mode: .grid)
+        },
+        Scenario(name: "session-grid-filmstrip-rtl", description: "Grid two size steps down with the filmstrip's narrow portraits: badges stack down the leading edge where one row doesn't fit.") { fixture in
+            try fixture.filmstrip(direction: .rightToLeft, mode: .grid)
+        },
+        Scenario(name: "session-grid-filmstrip-default", description: "Grid at the default size with the filmstrip's shapes and a white video frame under Play.") { fixture in
+            try fixture.filmstrip(direction: .leftToRight, mode: .grid, gridSizeSteps: 0, whiteVideo: true)
+        },
+        Scenario(name: "session-grid-filmstrip-default-rtl", description: "Grid at the default size with the filmstrip's shapes and a white video frame under Play.") { fixture in
+            try fixture.filmstrip(direction: .rightToLeft, mode: .grid, gridSizeSteps: 0, whiteVideo: true)
         },
         Scenario(name: "session-sorted-grid", description: "Current item after reversing the review order.") { fixture in
             try fixture.sortedCollection(mode: .grid, direction: .leftToRight)
@@ -864,7 +883,10 @@ final class CaptureScenariosTests: XCTestCase {
                            size: CGSize(width: 1280, height: 800), requiresToolbar: true)
         }
 
-        func filmstrip(direction: LayoutDirection, mode: ViewMode = .gallery, cues: Bool = false) throws -> Surface {
+        /// `gridSizeSteps`: how many ⌘− steps below Grid's default size;
+        /// `whiteVideo`: the video's frames are pure white (Play over a bright frame).
+        func filmstrip(direction: LayoutDirection, mode: ViewMode = .gallery, cues: Bool = false,
+                       gridSizeSteps: Int = 2, whiteVideo: Bool = false) throws -> Surface {
             let shapes: [(String, CGSize, Rating, StarRating?, PhotoColorLabel?)] = [
                 ("LANDSCAPE", CGSize(width: 900, height: 600), .yes, .four, .purple),
                 ("PORTRAIT", CGSize(width: 600, height: 900), .yes, .five, .red),
@@ -893,6 +915,11 @@ final class CaptureScenariosTests: XCTestCase {
                     .deletingLastPathComponent().appendingPathComponent("Fixtures/PhotosPortrait/portrait.mov"), to: url)
                 video = PhotoItem(id: url.lastPathComponent, primaryURL: url, pairedURL: nil, captureDate: nil,
                                   cameraModel: nil, lensModel: nil, fileSize: 1)
+            } else if whiteVideo {
+                let url = media.appendingPathComponent("WHITE_VIDEO.mov")
+                try Self.writeWhiteMovie(to: url, size: CGSize(width: 640, height: 360))
+                video = PhotoItem(id: url.lastPathComponent, primaryURL: url, pairedURL: nil, captureDate: nil,
+                                  cameraModel: nil, lensModel: nil, fileSize: 1)
             }
             result.append(PhotoItem(id: video.id, primaryURL: video.primaryURL, pairedURL: nil,
                 captureDate: Date(timeIntervalSince1970: 1_792_430_800), cameraModel: nil, lensModel: nil,
@@ -910,7 +937,7 @@ final class CaptureScenariosTests: XCTestCase {
                 fileSize: 1, rating: .no))
             items = result + items.prefix(items.count - 1)
             ready(mode: mode)
-            store.gridThumbSize = 170 / 1.25 / 1.25
+            store.gridThumbSize = 170 / pow(1.25, CGFloat(gridSizeSteps))
             store.setIndex(1)
             store.setSelection([1, 2])
             return Surface(view: AnyView(SessionView(store: store).environment(\.layoutDirection, direction)),
@@ -964,6 +991,40 @@ final class CaptureScenariosTests: XCTestCase {
             image.unlockFocus()
             let bitmap = try XCTUnwrap(NSBitmapImageRep(data: try XCTUnwrap(image.tiffRepresentation)))
             return try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+        }
+
+        /// A one-second ProRes movie whose every frame is pure white.
+        static func writeWhiteMovie(to url: URL, size: CGSize) throws {
+            let (width, height) = (Int(size.width), Int(size.height))
+            let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
+            let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
+                AVVideoCodecKey: AVVideoCodecType.proRes422, AVVideoWidthKey: width, AVVideoHeightKey: height,
+            ])
+            input.expectsMediaDataInRealTime = false
+            let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [
+                kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+                kCVPixelBufferWidthKey as String: width, kCVPixelBufferHeightKey as String: height,
+            ])
+            XCTAssertTrue(writer.canAdd(input))
+            writer.add(input)
+            XCTAssertTrue(writer.startWriting(), "\(String(describing: writer.error))")
+            writer.startSession(atSourceTime: .zero)
+            for seconds in [0.0, 1.0] {
+                while !input.isReadyForMoreMediaData { Thread.sleep(forTimeInterval: 0.005) }
+                var buffer: CVPixelBuffer?
+                XCTAssertEqual(CVPixelBufferCreate(kCFAllocatorDefault, width, height, kCVPixelFormatType_32BGRA, nil, &buffer),
+                               kCVReturnSuccess)
+                let frame = try XCTUnwrap(buffer)
+                CVPixelBufferLockBaseAddress(frame, [])
+                memset(CVPixelBufferGetBaseAddress(frame), 0xFF, CVPixelBufferGetBytesPerRow(frame) * height)
+                CVPixelBufferUnlockBaseAddress(frame, [])
+                XCTAssertTrue(adaptor.append(frame, withPresentationTime: CMTime(seconds: seconds, preferredTimescale: 600)))
+            }
+            input.markAsFinished()
+            let finished = DispatchSemaphore(value: 0)
+            writer.finishWriting { finished.signal() }
+            XCTAssertEqual(finished.wait(timeout: .now() + 15), .success)
+            XCTAssertEqual(writer.status, .completed, "\(String(describing: writer.error))")
         }
 
         private static func image(index: Int, size: CGSize = CGSize(width: 900, height: 600)) throws -> Data {

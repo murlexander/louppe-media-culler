@@ -186,10 +186,114 @@ enum TileBadgeLayout {
         return BrowserBadgePlan(decision: decision, metadata: rects ?? onMedia(rows: .max, compact: true, bounded: false) ?? [],
                                 duration: duration, cues: cueRect)
     }
+
+    /// The Grid Play button's whole target, centered on the fitted media.
+    static let playbackTargetSize: CGFloat = 48
+    /// The drawn Play circle (a large circular glass button) inside that target.
+    static let playbackButtonSize: CGFloat = 36
+
+    /// What Grid draws over a tile besides stars and label; each is kept clear.
+    struct GridControls: Equatable {
+        /// Quality cues may occupy the bottom leading corner (their 36-point target).
+        var reservesCueRow = false
+        /// Play sits at the media's center.
+        var showsPlayback = false
+    }
+
+    /// Grid stars and color label in the fitted media's leading-to-trailing
+    /// frame. Grid has no side gutter, so everything stays on the media,
+    /// clear of the decision, Play, the duration and the cue row:
+    /// 1. one row at the top leading corner, beside the decision (the
+    ///    contact-sheet look); then the same row with the label shortened;
+    /// 2. otherwise a column down the leading edge: each badge in its full
+    ///    form where it fits, else its compact one (stars upright, a color
+    ///    name abbreviated); below the decision where even that can't sit
+    ///    beside it;
+    /// 3. where nothing fits (the smallest tiles), whichever of those stays
+    ///    on the media clear of the decision and covers the least of Play,
+    ///    the duration and the cue row.
+    static func gridBadges(media: CGRect, metadata: [BrowserBadgeSizing], durationWidth: CGFloat?,
+                           controls: GridControls) -> [CGRect] {
+        let decision = decisionBadge(inPhoto: media)
+        let start = media.minX + inset
+        // The decision's row: raised with it on a photo too short for the inset.
+        let top = decision.minY
+        var obstacles: [CGRect] = []
+        if let durationWidth {
+            obstacles.append(CGRect(x: media.maxX - inset - durationWidth, y: media.maxY - inset - height,
+                                    width: durationWidth, height: height))
+        }
+        if controls.reservesCueRow {
+            obstacles.append(CGRect(x: start, y: media.maxY - inset - cueTargetHeight,
+                                    width: maximumCueRowWidth, height: cueTargetHeight))
+        }
+        if controls.showsPlayback {
+            obstacles.append(CGRect(x: media.midX - playbackButtonSize / 2, y: media.midY - playbackButtonSize / 2,
+                                    width: playbackButtonSize, height: playbackButtonSize))
+        }
+        func padded(_ rect: CGRect) -> CGRect { rect.insetBy(dx: -spacing + 0.25, dy: -spacing + 0.25) }
+        func onMedia(_ rect: CGRect) -> Bool {
+            rect.maxY <= media.maxY + 0.5 && rect.maxX <= media.maxX - inset + 0.5
+                && !rect.intersects(padded(decision))
+        }
+        func clear(_ rect: CGRect) -> Bool { onMedia(rect) && !obstacles.contains { $0.intersects(padded(rect)) } }
+        func covered(_ rects: [CGRect]) -> CGFloat {
+            rects.reduce(0) { total, rect in
+                obstacles.reduce(total) { sum, obstacle in
+                    let part = obstacle.intersection(rect)
+                    return sum + (part.isNull ? 0 : part.width * part.height)
+                }
+            }
+        }
+
+        func row(shortened: Bool, gap: CGFloat = spacing) -> [CGRect]? {
+            let end = decision.minX - gap + 0.5
+            var x = start
+            let rects = metadata.map { badge in
+                var rect = CGRect(origin: CGPoint(x: x, y: top), size: badge.ideal)
+                if shortened, rect.maxX > end { rect.size = badge.fitting(end - x) }
+                x = rect.maxX + spacing
+                return rect
+            }
+            let fits = (rects.last?.maxX ?? start) <= end && rects.allSatisfy { $0.height <= height + 0.5 }
+            return fits ? rects : nil
+        }
+        /// Each badge's places in the column at `y`: full, fitted to the
+        /// width (beside the decision where it reaches it), compact; then
+        /// the same below the decision.
+        func options(_ badge: BrowserBadgeSizing, at y: CGFloat) -> [CGRect] {
+            [y, max(y, decision.maxY + spacing)].flatMap { y -> [CGRect] in
+                let ideal = CGRect(origin: CGPoint(x: start, y: y), size: badge.ideal)
+                let width = ideal.intersects(padded(decision)) ? decision.minX - spacing - start : media.maxX - inset - start
+                return [ideal, CGRect(origin: ideal.origin, size: badge.fitting(width)),
+                        CGRect(origin: ideal.origin, size: badge.fitting(0))]
+            }
+        }
+        /// Every column on the media, in order of preference.
+        func columns(from index: Int = 0, y: CGFloat) -> [[CGRect]] {
+            guard index < metadata.count else { return [[]] }
+            return options(metadata[index], at: y).filter(onMedia).flatMap { rect in
+                columns(from: index + 1, y: rect.maxY + spacing).map { [rect] + $0 }
+            }
+        }
+
+        for rects in [row(shortened: false), row(shortened: true)] {
+            if let rects, rects.allSatisfy(clear) { return rects }
+        }
+        let candidates = columns(y: top)
+        if let column = candidates.first(where: { $0.allSatisfy(clear) }) { return column }
+        // Nothing clear: the least covered layout on the media.
+        let layouts = [row(shortened: false), row(shortened: true)].compactMap { $0 } + candidates
+        if let best = layouts.filter({ $0.allSatisfy(onMedia) }).min(by: { covered($0) < covered($1) }) {
+            return best
+        }
+        // Too small for any of it: the row, closer to the decision if need be.
+        return row(shortened: true, gap: 1) ?? row(shortened: false, gap: -.infinity) ?? []
+    }
 }
 
-/// Where a tile draws its badges. Grid keeps one row on the photo (the
-/// contact-sheet look); Browser's short slots use `BrowserTileBadges`.
+/// Where a tile draws its badges. Grid keeps them on the photo, one row
+/// where it fits (`GridTileBadges`); Browser's short slots use `BrowserTileBadges`.
 enum TileBadgePlacement: Equatable {
     case grid
     /// `reservesCueRow`: quality cues may occupy the photo's bottom leading corner.
@@ -314,6 +418,79 @@ struct BrowserTileBadges: View {
     }
 }
 
+/// Places Grid's stars, color label and duration over the fitted media
+/// (`TileBadgeLayout.gridBadges`); the duration keeps its corner.
+struct GridTileBadgeLayout: Layout {
+    let controls: TileBadgeLayout.GridControls
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        proposal.replacingUnspecifiedDimensions()
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let roles = subviews.map { $0[BrowserBadgeRoleKey.self] }
+        let metadata = subviews.indices.filter { roles[$0] == .stars || roles[$0] == .label }
+        let durationIndex = roles.firstIndex(of: .duration)
+        let durationSize = durationIndex.map { subviews[$0].sizeThatFits(.unspecified) }
+        let rects = TileBadgeLayout.gridBadges(
+            media: bounds,
+            metadata: metadata.map { index in
+                TileBadgeLayout.BrowserBadgeSizing(ideal: subviews[index].sizeThatFits(.unspecified)) {
+                    subviews[index].sizeThatFits(ProposedViewSize(width: $0, height: nil))
+                }
+            },
+            durationWidth: durationSize?.width, controls: controls)
+        for (index, rect) in zip(metadata, rects) {
+            subviews[index].place(at: rect.origin, anchor: .topLeading, proposal: ProposedViewSize(rect.size))
+        }
+        if let durationIndex, let durationSize {
+            subviews[durationIndex].place(
+                at: CGPoint(x: bounds.maxX - TileBadgeLayout.inset, y: bounds.maxY - TileBadgeLayout.inset),
+                anchor: .bottomTrailing, proposal: ProposedViewSize(durationSize))
+        }
+    }
+}
+
+/// Grid's noninteractive stars, color label and duration.
+struct GridTileBadges: View {
+    let starRatingState: PhotoItemStarRatingState
+    let colorLabelState: PhotoItemColorLabelState
+    let showsColorNames: Bool
+    let duration: (TimeInterval?, MediaKind)?
+    let controls: TileBadgeLayout.GridControls
+
+    var body: some View {
+        GridTileBadgeLayout(controls: controls) {
+            if let duration {
+                MediaDurationBadge(duration: duration.0, mediaKind: duration.1)
+                    .browserBadgeRole(.duration)
+            }
+            if starRatingState != .unrated {
+                ViewThatFits(in: .horizontal) {
+                    TileStarBadge(state: starRatingState)
+                    TileStarBadge(state: starRatingState, isVertical: true)
+                }
+                .foregroundStyle(.white)
+                .shadow(radius: 1)
+                .browserBadgeRole(.stars)
+            }
+            if colorLabelState != .none {
+                // Shortened where narrow, never a bare swatch with
+                // Differentiate Without Color.
+                ViewThatFits(in: .horizontal) {
+                    TileColorLabelBadge(state: colorLabelState, showsName: showsColorNames)
+                    TileColorLabelBadge(state: colorLabelState, showsName: showsColorNames, isCompact: true)
+                }
+                .foregroundStyle(.white)
+                .shadow(radius: 1)
+                .browserBadgeRole(.label)
+            }
+        }
+        .allowsHitTesting(false)
+    }
+}
+
+/// Roles and test markers shared by Browser and Grid badge layouts.
 private extension View {
     func browserBadgeRole(_ role: BrowserBadgeRole) -> some View {
         #if LOUPPE_TEST_SEAMS
@@ -437,6 +614,8 @@ struct ThumbnailView: View {
     private let mediaAlignment: TileMediaAlignment
     private let badgePlacement: TileBadgePlacement
     private let browserCues: AnyView?
+    /// Grid's own controls over the media, which its badges keep clear of.
+    private let gridControls: TileBadgeLayout.GridControls
     private let tileOverlay: AnyView
     private let onImageSizeChange: ((PhotoContentRevision, CGSize?) -> Void)?
     /// Scalar projections make metadata changes visible to SwiftUI even
@@ -458,6 +637,7 @@ struct ThumbnailView: View {
         mediaAlignment: TileMediaAlignment = .center,
         badgePlacement: TileBadgePlacement = .grid,
         browserCues: AnyView? = nil,
+        gridControls: TileBadgeLayout.GridControls = .init(),
         tileOverlay: AnyView = AnyView(EmptyView()),
         onImageSizeChange: ((PhotoContentRevision, CGSize?) -> Void)? = nil
     ) {
@@ -469,6 +649,7 @@ struct ThumbnailView: View {
         self.mediaAlignment = mediaAlignment
         self.badgePlacement = badgePlacement
         self.browserCues = browserCues
+        self.gridControls = gridControls
         self.tileOverlay = tileOverlay
         self.onImageSizeChange = onImageSizeChange
         self.ratingState = item.ratingState
@@ -515,7 +696,8 @@ struct ThumbnailView: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .background(Color.appBackground)
                     } else if item.isAudio, item.audioIsPlayable {
-                        AudioThumbnail(item: item, adaptsToShortSlot: badgePlacement.isBrowser)
+                        AudioThumbnail(item: item, adaptsToShortSlot: badgePlacement.isBrowser,
+                                       showsPlayback: gridControls.showsPlayback)
                     } else if !item.isSupported {
                         UnsupportedThumbnail(item: item)
                     } else if let displayedImage {
@@ -553,23 +735,13 @@ struct ThumbnailView: View {
                     .padding(TileBadgeLayout.inset)
                 }
             }
-            .overlay(alignment: .bottomTrailing) {
-                if item.isVideo || item.isAudio, !badgePlacement.isBrowser {
-                    MediaDurationBadge(
-                        duration: item.duration,
-                        mediaKind: item.mediaKind
-                    )
-                        .padding(TileBadgeLayout.inset)
-                }
-            }
-            .overlay(alignment: .topLeading) {
+            .overlay {
                 if !badgePlacement.isBrowser {
-                    MetadataBadgeStrip(
-                        starRatingState: starRatingState,
-                        colorLabelState: colorLabelState,
-                        showsColorNames: differentiateWithoutColor
-                    )
-                        .padding(TileBadgeLayout.inset)
+                    GridTileBadges(
+                        starRatingState: starRatingState, colorLabelState: colorLabelState,
+                        showsColorNames: differentiateWithoutColor,
+                        duration: item.isVideo || item.isAudio ? (item.duration, item.mediaKind) : nil,
+                        controls: gridControls)
                 }
             }
             .allowsHitTesting(showsRatingBadge)
@@ -666,12 +838,25 @@ private struct AudioThumbnail: View {
     /// Browser's short slot drops text rather than run it into the decision
     /// and duration badges; Grid keeps the full tile.
     var adaptsToShortSlot = false
+    /// Grid's Play sits at the center: the waveform goes under it and the
+    /// text below its target, dropping lines that would reach the duration.
+    var showsPlayback = false
 
     var body: some View {
         RoundedRectangle(cornerRadius: thumbnailCornerRadius)
             .fill(Color(nsColor: .quaternaryLabelColor))
             .overlay {
-                if adaptsToShortSlot {
+                if showsPlayback, !adaptsToShortSlot {
+                    AudioUnderPlaybackLayout {
+                        waveform
+                        ViewThatFits(in: .vertical) {
+                            captions(lines: 2)
+                            captions(lines: 1)
+                            Color.clear.frame(width: 0, height: 0)
+                        }
+                        .multilineTextAlignment(.center)
+                    }
+                } else if adaptsToShortSlot {
                     ViewThatFits(in: .vertical) {
                         content(lines: 2)
                         content(lines: 1)
@@ -688,11 +873,28 @@ private struct AudioThumbnail: View {
             }
     }
 
+    private var waveform: some View {
+        Image(systemName: "waveform")
+            .font(.system(size: 25, weight: .medium))
+            .foregroundStyle(.secondary)
+    }
+
+    private func captions(lines: Int) -> some View {
+        VStack(spacing: 2) {
+            Text(L10n.text("Audio"))
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(.secondary)
+            if lines > 1 {
+                Text(item.fileTypeLabel)
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+            }
+        }
+    }
+
     private func content(lines: Int) -> some View {
         VStack(spacing: 7) {
-            Image(systemName: "waveform")
-                .font(.system(size: 25, weight: .medium))
-                .foregroundStyle(.secondary)
+            waveform
             if lines > 0 {
                 Text(L10n.text("Audio"))
                     .font(.caption2.weight(.semibold))
@@ -704,6 +906,23 @@ private struct AudioThumbnail: View {
                     .foregroundStyle(.tertiary)
             }
         }
+    }
+}
+
+/// The waveform (first subview) at the center, under Grid's Play; the
+/// captions (second) between Play's target and the duration row.
+private struct AudioUnderPlaybackLayout: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        proposal.replacingUnspecifiedDimensions()
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard subviews.count == 2 else { return }
+        subviews[0].place(at: CGPoint(x: bounds.midX, y: bounds.midY), anchor: .center, proposal: .unspecified)
+        let top = bounds.midY + TileBadgeLayout.playbackButtonSize / 2 + TileBadgeLayout.spacing
+        let bottom = bounds.maxY - TileBadgeLayout.inset - TileBadgeLayout.height - TileBadgeLayout.spacing
+        subviews[1].place(at: CGPoint(x: bounds.midX, y: top), anchor: .top,
+                          proposal: ProposedViewSize(width: max(0, bounds.width - 12), height: max(0, bottom - top)))
     }
 }
 

@@ -3,9 +3,9 @@ import SwiftUI
 import XCTest
 @testable import Louppe
 
-/// Rendered Browser and Grid tiles in offscreen, never-key windows: Browser
-/// badges must not cover each other, the duration or the quality-cue row on
-/// narrow portraits in either direction, and Grid keeps its one-row badges.
+/// Rendered Browser tiles in offscreen, never-key windows: badges must not
+/// cover each other, the duration or the quality-cue row on narrow portraits
+/// in either direction. Grid's badges: `GridTileBadgeTests`.
 @MainActor
 final class BrowserTileBadgeTests: XCTestCase {
     private var root: URL!
@@ -314,37 +314,6 @@ final class BrowserTileBadgeTests: XCTestCase {
             XCTAssertEqual(Set(short).count, 5, "\(language): \(short)")
             XCTAssertTrue(short.allSatisfy { (1...2).contains($0.count) }, "\(language): \(short)")
         }
-    }
-
-    /// Alex's contact-sheet Grid keeps b66ac87's rendering: stars and color
-    /// label on one row at the photo's top, even on a narrow portrait.
-    func testGridNarrowPortraitKeepsOneBadgeRow() async throws {
-        let side: CGFloat = 120
-        let (host, window) = mount(
-            ThumbnailView(item: portraitVideo(), isCurrent: false, showsRatingBadge: false, mediaAlignment: .bottom),
-            size: CGSize(width: side, height: side), direction: .leftToRight)
-        defer { window.contentView = nil; window.close() }
-        try await SelectionInteractionFixture.settle(host)
-        XCTAssertTrue(SelectionInteractionFixture.descendants(host).allSatisfy { !($0 is BrowserBadgeMarker.MarkerView) })
-        let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
-        host.cacheDisplay(in: host.bounds, to: bitmap)
-        let scale = CGFloat(bitmap.pixelsWide) / side
-        let media = TileMediaGeometry.fittedRect(in: CGRect(x: 0, y: 0, width: side, height: side),
-                                                 imageSize: CGSize(width: 9, height: 16), alignment: .bottom)
-        var redRows: [CGFloat] = []
-        for y in 0..<bitmap.pixelsHigh {
-            for x in 0..<bitmap.pixelsWide {
-                guard let color = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
-                if color.redComponent > 0.8, color.greenComponent < 0.4, color.blueComponent < 0.4 {
-                    redRows.append(CGFloat(y) / scale)
-                }
-            }
-        }
-        // The red label's swatch: inside the top badge row, not wrapped below it.
-        XCTAssertFalse(redRows.isEmpty)
-        let top = media.minY + TileBadgeLayout.inset
-        XCTAssertGreaterThanOrEqual(redRows.min() ?? 0, top - 0.5)
-        XCTAssertLessThanOrEqual(redRows.max() ?? .infinity, top + TileBadgeLayout.height + 0.5)
     }
 
     /// The opening Browser uses Ready's 102 × 80 slot, so previews keep their
