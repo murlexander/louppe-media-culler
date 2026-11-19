@@ -641,11 +641,7 @@ struct SessionView: View {
             Button {
                 store.isFilterPresented.toggle()
             } label: {
-                ToolbarStateIcon(
-                    systemName: store.isFilterActive
-                        ? "line.3.horizontal.decrease.circle.fill"
-                        : "line.3.horizontal.decrease.circle",
-                    isActive: store.isFilterActive)
+                ToolbarStateIcon(symbol: ToolbarStateIcon.filterSymbol, isActive: store.isFilterActive)
             }
             .popover(isPresented: $store.isFilterPresented, arrowEdge: .bottom) {
                 FilterView(store: store)
@@ -658,7 +654,7 @@ struct SessionView: View {
             Button {
                 store.isSortPresented.toggle()
             } label: {
-                ToolbarStateIcon(systemName: "arrow.up.arrow.down", isActive: store.isSortActive)
+                ToolbarStateIcon(symbol: ToolbarStateIcon.sortSymbol, isActive: store.isSortActive)
             }
             .popover(isPresented: $store.isSortPresented, arrowEdge: .bottom) {
                 SortView(store: store)
@@ -1605,17 +1601,26 @@ struct CleanUpMenuItems: View {
     }
 }
 
-/// Filter/Sort toolbar glyph: accent when active. Inactive icons keep the
-/// native style so `.disabled` dims them like the other toolbar buttons.
-private struct ToolbarStateIcon: View {
-    let systemName: String
+/// Filter/Sort toolbar glyph: both are circled symbols that fill in the
+/// accent when active. Inactive icons keep the native style so `.disabled`
+/// dims them like the other toolbar buttons.
+struct ToolbarStateIcon: View {
+    static let filterSymbol = "line.3.horizontal.decrease.circle"
+    static let sortSymbol = "arrow.up.arrow.down.circle"
+
+    let symbol: String
     let isActive: Bool
 
+    static func systemName(_ symbol: String, isActive: Bool) -> String {
+        isActive ? symbol + ".fill" : symbol
+    }
+
     var body: some View {
+        let image = Image(systemName: Self.systemName(symbol, isActive: isActive))
         if isActive {
-            Image(systemName: systemName).foregroundStyle(Color.louppeAccent)
+            image.foregroundStyle(Color.louppeAccent)
         } else {
-            Image(systemName: systemName)
+            image
         }
     }
 }

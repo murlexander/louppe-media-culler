@@ -309,7 +309,7 @@ struct ActionPaletteView: View {
                 category: L10n.text("Find and arrange"),
                 title: L10n.text("Filter Media…"),
                 detail: L10n.text("Filter by metadata, date, type, camera, lens, or video details"),
-                symbol: "line.3.horizontal.decrease.circle",
+                symbol: ToolbarStateIcon.filterSymbol,
                 keywords: [L10n.text("filter media"), L10n.text("find by date"), L10n.text("filter camera"), L10n.text("filter lens"), L10n.text("filter color"), L10n.text("filter stars"), L10n.text("filter video"), L10n.text("filter codec"), L10n.text("filter resolution"), L10n.text("filter frame rate")],
                 isEnabled: !store.isFileOperationRunning,
                 perform: { store.isFilterPresented = true }
@@ -351,7 +351,7 @@ struct ActionPaletteView: View {
                 category: L10n.text("Find and arrange"),
                 title: L10n.text("Sort Media…"),
                 detail: L10n.text("Choose date, stars, color, camera, video details, and more"),
-                symbol: "arrow.up.arrow.down",
+                symbol: ToolbarStateIcon.sortSymbol,
                 keywords: [
                     L10n.text("order media"), L10n.text("sort by date"), L10n.text("sort by name"), L10n.text("sort by decision"),
                     L10n.text("sort by stars"), L10n.text("sort by color"), L10n.text("sort by subfolder"),

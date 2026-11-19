@@ -99,6 +99,42 @@ final class ToolbarPopoverTests: XCTestCase {
         }
     }
 
+    /// F6: Filter and Sort share one circled shape and show "active" the
+    /// same way: the filled symbol in the accent.
+    func testFilterAndSortToolbarIconsShareTheCircledShapeAndActiveFill() throws {
+        _ = NSApplication.shared
+        for symbol in [ToolbarStateIcon.filterSymbol, ToolbarStateIcon.sortSymbol] {
+            XCTAssertTrue(symbol.hasSuffix(".circle"), symbol)
+            for active in [false, true] {
+                let name = ToolbarStateIcon.systemName(symbol, isActive: active)
+                XCTAssertNotNil(NSImage(systemSymbolName: name, accessibilityDescription: nil), name)
+                XCTAssertEqual(name.hasSuffix(".fill"), active, name)
+                let host = NSHostingView(rootView: ToolbarStateIcon(symbol: symbol, isActive: active)
+                    .font(.system(size: 40)).padding(4).environment(\.colorScheme, .light))
+                host.appearance = NSAppearance(named: .aqua)
+                let window = mountUnfocused(host)
+                defer { window.close() }
+                let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+                host.cacheDisplay(in: host.bounds, to: bitmap)
+                var accentPixels = 0
+                for x in 0..<bitmap.pixelsWide {
+                    for y in 0..<bitmap.pixelsHigh {
+                        guard let color = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB),
+                              color.alphaComponent > 0.9 else { continue }
+                        // Louppe purple: red and blue well above green; native ink is gray.
+                        if color.redComponent - color.greenComponent > 0.12,
+                           color.blueComponent - color.greenComponent > 0.18 { accentPixels += 1 }
+                    }
+                }
+                if active {
+                    XCTAssertGreaterThan(accentPixels, 200, "\(name) must fill in the accent")
+                } else {
+                    XCTAssertEqual(accentPixels, 0, "\(name) stays native when inactive")
+                }
+            }
+        }
+    }
+
     func testValueMenuKeepsItsTargetAndAccessibleValueInBothDirections() async throws {
         for direction in [LayoutDirection.leftToRight, .rightToLeft] {
             let host = NSHostingView(rootView: ValueMenu("Order", value: "Newest", selection: .constant(true)) {
