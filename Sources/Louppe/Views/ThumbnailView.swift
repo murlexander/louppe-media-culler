@@ -692,7 +692,7 @@ private struct AudioThumbnail: View {
         VStack(spacing: 7) {
             Image(systemName: "waveform")
                 .font(.system(size: 25, weight: .medium))
-                .foregroundStyle(Color.louppeAccent)
+                .foregroundStyle(.secondary)
             if lines > 0 {
                 Text(L10n.text("Audio"))
                     .font(.caption2.weight(.semibold))
