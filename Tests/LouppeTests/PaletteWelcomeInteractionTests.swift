@@ -285,6 +285,12 @@ final class PaletteWelcomeInteractionTests: XCTestCase {
         let event = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
             timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
             characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code))
-        window.sendEvent(event)
+        // Dequeue through AppKit so the search delegate sees this key as
+        // NSApp.currentEvent, even if a prior test last dequeued a mouse event.
+        NSApp.postEvent(event, atStart: true)
+        let queued = try XCTUnwrap(NSApp.nextEvent(matching: .keyDown, until: .distantPast,
+                                                   inMode: .default, dequeue: true))
+        // Send directly to the offscreen window to reach its field editor.
+        window.sendEvent(queued)
     }
 }
