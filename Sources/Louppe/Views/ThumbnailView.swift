@@ -907,6 +907,8 @@ private struct AudioThumbnail: View {
                             Color.clear.frame(width: 0, height: 0)
                         }
                         .multilineTextAlignment(.center)
+                        // Measures the duration badge drawn over this tile.
+                        MediaDurationBadge(duration: item.duration, mediaKind: item.mediaKind).hidden()
                     }
                 } else if adaptsToShortSlot {
                     ViewThatFits(in: .vertical) {
@@ -962,19 +964,41 @@ private struct AudioThumbnail: View {
 }
 
 /// The waveform (first subview) at the center, under Grid's Play; the
-/// captions (second) between Play's target and the duration row.
+/// captions (second) below Play, centered, or moved toward the leading
+/// edge just enough to clear the duration (third, measured, not drawn);
+/// otherwise above the duration's row, with as many lines as fit.
 private struct AudioUnderPlaybackLayout: Layout {
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         proposal.replacingUnspecifiedDimensions()
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        guard subviews.count == 2 else { return }
+        guard subviews.count == 3 else { return }
         subviews[0].place(at: CGPoint(x: bounds.midX, y: bounds.midY), anchor: .center, proposal: .unspecified)
-        let top = bounds.midY + TileBadgeLayout.playbackButtonSize / 2 + TileBadgeLayout.spacing
-        let bottom = bounds.maxY - TileBadgeLayout.inset - TileBadgeLayout.height - TileBadgeLayout.spacing
-        subviews[1].place(at: CGPoint(x: bounds.midX, y: top), anchor: .top,
-                          proposal: ProposedViewSize(width: max(0, bounds.width - 12), height: max(0, bottom - top)))
+        let inset = TileBadgeLayout.inset, spacing = TileBadgeLayout.spacing
+        let durationSize = subviews[2].sizeThatFits(.unspecified)
+        let duration = CGRect(x: bounds.maxX - inset - durationSize.width, y: bounds.maxY - inset - durationSize.height,
+                              width: durationSize.width, height: durationSize.height)
+        subviews[2].place(at: duration.origin, anchor: .topLeading, proposal: ProposedViewSize(duration.size))
+        let top = bounds.midY + TileBadgeLayout.playbackButtonSize / 2 + spacing
+        let width = max(0, bounds.width - 2 * inset)
+        for bottom in [bounds.maxY - inset, duration.minY - spacing] {
+            var room = bottom - top
+            while room > 0 {
+                let size = subviews[1].sizeThatFits(ProposedViewSize(width: width, height: room))
+                guard size.height > 0.5 else { break }
+                var rect = CGRect(x: bounds.midX - size.width / 2, y: top, width: size.width, height: size.height)
+                if rect.maxY > duration.minY - spacing + 0.5 {
+                    rect.origin.x = min(rect.minX, duration.minX - spacing - size.width)
+                }
+                if rect.minX >= bounds.minX + inset - 0.5 {
+                    subviews[1].place(at: rect.origin, anchor: .topLeading, proposal: ProposedViewSize(rect.size))
+                    return
+                }
+                room = size.height - 1
+            }
+        }
+        subviews[1].place(at: CGPoint(x: bounds.midX, y: top), anchor: .top, proposal: .zero)
     }
 }
 

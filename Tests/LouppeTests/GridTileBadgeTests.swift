@@ -324,4 +324,48 @@ final class GridTileBadgeTests: XCTestCase {
         let caption = try XCTUnwrap(blocks.first { $0.lowerBound > waveform.upperBound }, "no caption: \(blocks)")
         XCTAssertGreaterThanOrEqual(caption.lowerBound, center + TileBadgeLayout.playbackButtonSize / 2, "\(blocks)")
     }
+
+    /// Small audio tiles keep "Audio" below Play, beside the duration pill
+    /// (moved toward the leading edge just enough), down to the minimum size.
+    func testSmallAudioTilesKeepTheCaptionBesideTheDuration() async throws {
+        let item = PhotoItem(id: "AUDIO.mov", primaryURL: URL(fileURLWithPath: "/nonexistent/AUDIO.mov"), pairedURL: nil,
+                             captureDate: nil, cameraModel: nil, lensModel: nil, mediaKind: .audio, duration: 1,
+                             audioIsPlayable: true, fileSize: 1, rating: .no)
+        for side in [170 / 1.25 / 1.25, 90] as [CGFloat] {
+            for direction in [LayoutDirection.leftToRight, .rightToLeft] {
+                let context = "\(side) \(direction)"
+                let (host, window) = mount(
+                    ThumbnailView(item: item, isCurrent: false, showsRatingBadge: false, mediaAlignment: .bottom,
+                                  gridControls: .init(showsPlayback: true)),
+                    size: CGSize(width: side, height: side), direction: direction)
+                defer { window.contentView = nil; window.close() }
+                try await SelectionInteractionFixture.settle(host)
+                let duration = try XCTUnwrap(badges(in: host)[.duration], context)
+                let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+                host.cacheDisplay(in: host.bounds, to: bitmap)
+                let scale = CGFloat(bitmap.pixelsWide) / side
+                func brightness(_ point: CGPoint) -> CGFloat? {
+                    guard let color = bitmap.colorAt(x: Int(point.x * scale), y: Int(point.y * scale))?.usingColorSpace(.sRGB)
+                    else { return nil }
+                    return 1 - color.alphaComponent * (1 - color.brightnessComponent)
+                }
+                let background = try XCTUnwrap(brightness(CGPoint(x: side / 2, y: 8)))
+                // Caption ink: below Play, outside the duration pill and its gap.
+                let below = side / 2 + TileBadgeLayout.playbackButtonSize / 2
+                let pill = duration.insetBy(dx: -2, dy: -2)
+                var ink: [CGPoint] = []
+                for y in stride(from: below, to: side - 2, by: 0.5) {
+                    for x in stride(from: 2, to: side - 2, by: 0.5) {
+                        let point = CGPoint(x: x, y: y)
+                        guard !pill.contains(point), let value = brightness(point) else { continue }
+                        if abs(value - background) > 0.15 { ink.append(point) }
+                    }
+                }
+                XCTAssertGreaterThan(ink.count, 40, "\"Audio\" below Play: \(context)")
+                // Nothing reaches into the pill's gap: the caption sits beside it.
+                let gap = duration.insetBy(dx: -2.5, dy: -2.5)
+                XCTAssertFalse(ink.contains { gap.contains($0) }, context)
+            }
+        }
+    }
 }
