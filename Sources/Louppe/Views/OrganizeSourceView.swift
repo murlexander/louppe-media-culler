@@ -32,7 +32,7 @@ struct OrganizeSourceView: View {
                 SourceFileOperationProgressView(
                     title: L10n.text("Organize Source Folder"),
                     subtitle: L10n.text("Move media into folders built from review and capture metadata."),
-                    progress: progress, headline: progress.title
+                    kind: .organization, progress: progress, headline: progress.title
                 )
             } else if let outcome = store.organizationOutcome {
                 SourceFileOperationOutcomeView(

@@ -1425,7 +1425,7 @@ struct ExportView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
-            Text(L10n.text("Keep Louppe open until file work finishes."))
+            Text(KeepOpenNote.export(mode))
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }

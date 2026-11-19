@@ -441,7 +441,10 @@
 "Keep Copying" = "متابعة النسخ";
 "Keep Existing folder, add a level, narrow the scope, or rename the conflicting file outside Louppe." = "أبقِ المجلد الموجود، أو أضف مستوى، أو قلّص النطاق، أو أعد تسمية الملف المتعارض خارج Louppe.";
 "Keep Files As They Are" = "إبقاء الملفات كما هي";
-"Keep Louppe open until file work finishes." = "أبقِ Louppe مفتوحًا حتى ينتهي العمل على الملفات.";
+"Keep Louppe open until copying finishes." = "أبقِ Louppe مفتوحًا حتى ينتهي النسخ.";
+"Keep Louppe open until moving finishes." = "أبقِ Louppe مفتوحًا حتى ينتهي النقل.";
+"Keep Louppe open until renaming finishes." = "أبقِ Louppe مفتوحًا حتى تنتهي إعادة التسمية.";
+"Keep Louppe open until restoring finishes." = "أبقِ Louppe مفتوحًا حتى تنتهي الاستعادة.";
 "Keep separate and skip this XMP" = "إبقاؤها منفصلة وتجاوز XMP هذا";
 "Keep the JPEG file from each matching RAW + JPEG pair" = "الاحتفاظ بملف JPEG من كل زوج RAW + JPEG متطابق";
 "Keep the RAW file from each matching RAW + JPEG pair" = "الاحتفاظ بملف RAW من كل زوج RAW + JPEG متطابق";

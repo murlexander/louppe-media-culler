@@ -203,6 +203,26 @@ final class SheetConsistencyTests: XCTestCase {
         XCTAssertTrue(host.bounds.contains(frame), "Done stays on screen: \(frame) in \(host.bounds)")
     }
 
+    func testKeepOpenLineNamesTheRunningOperation() {
+        XCTAssertEqual(KeepOpenNote.export(.copy), L10n.text("Keep Louppe open until copying finishes."))
+        XCTAssertEqual(KeepOpenNote.export(.move), L10n.text("Keep Louppe open until moving finishes."))
+        XCTAssertEqual(KeepOpenNote.sourceOperation(.rename, action: .organizing),
+                       L10n.text("Keep Louppe open until renaming finishes."))
+        XCTAssertEqual(KeepOpenNote.sourceOperation(.organization, action: .organizing),
+                       L10n.text("Keep Louppe open until moving finishes."))
+        for kind in [SourceFileChangeKind.rename, .organization] {
+            XCTAssertEqual(KeepOpenNote.sourceOperation(kind, action: .restoring),
+                           L10n.text("Keep Louppe open until restoring finishes."))
+        }
+        for language in ["es", "pt", "zh-Hans", "ar", "hi"] {
+            let notes = ["copying", "moving", "renaming", "restoring"].map {
+                L10n.render(.init(stringLiteral: "Keep Louppe open until \($0) finishes."), language: language)
+            }
+            XCTAssertEqual(Set(notes).count, 4, "\(language) names each operation")
+            XCTAssertFalse(notes.contains { $0.hasPrefix("Keep Louppe open") }, "\(language) is translated")
+        }
+    }
+
     func testRenameAndOrganizeProgressAndResultFitTheirContent() async throws {
         let fixture = try SelectionInteractionFixture()
         defer { fixture.remove() }

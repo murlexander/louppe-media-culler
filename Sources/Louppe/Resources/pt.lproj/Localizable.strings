@@ -441,7 +441,10 @@
 "Keep Copying" = "Continuar copiando";
 "Keep Existing folder, add a level, narrow the scope, or rename the conflicting file outside Louppe." = "Mantenha Pasta existente, adicione um nível, reduza o escopo ou renomeie o arquivo em conflito fora do Louppe.";
 "Keep Files As They Are" = "Manter arquivos como estão";
-"Keep Louppe open until file work finishes." = "Mantenha o Louppe aberto até o trabalho com arquivos terminar.";
+"Keep Louppe open until copying finishes." = "Mantenha o Louppe aberto até a cópia terminar.";
+"Keep Louppe open until moving finishes." = "Mantenha o Louppe aberto até a movimentação terminar.";
+"Keep Louppe open until renaming finishes." = "Mantenha o Louppe aberto até a renomeação terminar.";
+"Keep Louppe open until restoring finishes." = "Mantenha o Louppe aberto até a restauração terminar.";
 "Keep separate and skip this XMP" = "Manter separados e ignorar este XMP";
 "Keep the JPEG file from each matching RAW + JPEG pair" = "Manter o arquivo JPEG de cada par RAW + JPEG correspondente";
 "Keep the RAW file from each matching RAW + JPEG pair" = "Manter o arquivo RAW de cada par RAW + JPEG correspondente";

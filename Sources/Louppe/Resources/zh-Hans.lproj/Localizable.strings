@@ -441,7 +441,10 @@
 "Keep Copying" = "继续复制";
 "Keep Existing folder, add a level, narrow the scope, or rename the conflicting file outside Louppe." = "保留现有文件夹、添加级别、缩小范围，或在 Louppe 之外重命名冲突文件。";
 "Keep Files As They Are" = "保持文件现状";
-"Keep Louppe open until file work finishes." = "文件操作完成前，请保持 Louppe 打开。";
+"Keep Louppe open until copying finishes." = "复制完成前，请保持 Louppe 打开。";
+"Keep Louppe open until moving finishes." = "移动完成前，请保持 Louppe 打开。";
+"Keep Louppe open until renaming finishes." = "重命名完成前，请保持 Louppe 打开。";
+"Keep Louppe open until restoring finishes." = "恢复完成前，请保持 Louppe 打开。";
 "Keep separate and skip this XMP" = "保持分开并跳过此 XMP";
 "Keep the JPEG file from each matching RAW + JPEG pair" = "从每个匹配的 RAW + JPEG 配对中保留 JPEG 文件";
 "Keep the RAW file from each matching RAW + JPEG pair" = "保留每个匹配的 RAW + JPEG 配对的 RAW 文件";
