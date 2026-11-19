@@ -498,7 +498,9 @@ struct OrganizeMetadataRemoveButton: View {
 
     var body: some View {
         let title = L10n.text("Remove \(kind.label)")
-        RoundAccessoryButton(symbol: "xmark", title: title, action: action)
+        // The 24-point panel bezel keeps the row as tall as its neighbours;
+        // the 36-point hit area keeps it as easy to click and touch as before.
+        RoundAccessoryButton(symbol: "xmark", title: title, hitTarget: 36, action: action)
             .help(title)
     }
 }

@@ -5,7 +5,7 @@ import XCTest
 
 @MainActor
 final class RecipeEditingInteractionTests: XCTestCase {
-    func testRemoveButtonIsThe24PointPanelRoundButtonInLTRAndRTL() async throws {
+    func testRemoveButtonKeepsA36PointTargetAroundIts24PointBezelInLTRAndRTL() async throws {
         _ = NSApplication.shared
         for direction in [LayoutDirection.leftToRight, .rightToLeft] {
             var presses = 0
@@ -14,25 +14,33 @@ final class RecipeEditingInteractionTests: XCTestCase {
             }
             .environment(\.accessibilityEnabled, true)
             .environment(\.layoutDirection, direction)
-            .fixedSize())
+            .fixedSize()
+            .padding(20))
             let size = host.fittingSize
             let window = mount(host, size: size)
             defer { window.contentView = nil; window.close() }
             try await settle(host)
 
-            // The panel size keeps the Organize row as tall as its checkbox rows.
-            XCTAssertEqual(size.width, RoundAccessoryButton.Size.panel.diameter, accuracy: 0.5)
-            XCTAssertEqual(size.height, RoundAccessoryButton.Size.panel.diameter, accuracy: 0.5)
+            // Layout is the 24-point panel bezel, so the Organize row keeps the
+            // Date taken picker row's height.
+            XCTAssertEqual(size.width - 40, RoundAccessoryButton.Size.panel.diameter, accuracy: 0.5)
+            XCTAssertEqual(size.height - 40, RoundAccessoryButton.Size.panel.diameter, accuracy: 0.5)
             let removeLabel = L10n.text("Remove \(SourceOrganizationLevelKind.camera.label)")
             XCTAssertTrue(accessibilityElements(host).contains {
                 $0.responds(to: NSSelectorFromString("accessibilityLabel"))
                     && $0.value(forKey: "accessibilityLabel") as? String == removeLabel
             })
             let center = host.convert(CGPoint(x: host.bounds.midX, y: host.bounds.midY), to: nil)
-            try click(CGPoint(x: center.x + 10, y: center.y), window: window)
-            try click(CGPoint(x: center.x, y: center.y + 10), window: window)
+            // 17 points from the centre is outside the 24-point circle but
+            // inside the 36-point target, on every side.
+            for (dx, dy) in [(17.0, 0.0), (-17.0, 0.0), (0.0, 17.0), (0.0, -17.0), (16.0, 16.0)] {
+                try click(CGPoint(x: center.x + dx, y: center.y + dy), window: window)
+                try await settle(host)
+            }
+            XCTAssertEqual(presses, 5)
+            try click(CGPoint(x: center.x + 19, y: center.y), window: window)
             try await settle(host)
-            XCTAssertEqual(presses, 2)
+            XCTAssertEqual(presses, 5, "Outside the 36-point target nothing happens")
             XCTAssertFalse(window.isKeyWindow)
             XCTAssertFalse(NSApp.isActive)
         }
