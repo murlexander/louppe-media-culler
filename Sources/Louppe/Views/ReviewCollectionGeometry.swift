@@ -241,12 +241,15 @@ struct ReviewGroupHeader: View {
     var body: some View {
         HStack(spacing: style == .browser ? 6 : 8) {
             Text(title)
-                .font(style == .browser ? .caption : .caption.weight(.semibold))
+                .font(.caption.weight(.semibold))
                 .foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                 .help(title).layoutPriority(1)
                 .accessibilityAddTraits(.isHeader)
-            RoundedRectangle(cornerRadius: 1)
-                .fill(.secondary.opacity(style == .browser ? 0.5 : 0.4)).frame(height: 2)
+            // Keep the rule horizontal and let the single-line title set the height.
+            VStack {
+                Divider()
+            }
+            .fixedSize(horizontal: false, vertical: true)
         }
         .padding(.horizontal, style == .browser ? 0 : 4)
         .padding(.vertical, style == .browser ? 3 : 4)

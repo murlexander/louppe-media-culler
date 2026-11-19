@@ -303,27 +303,8 @@ struct FullImageView: View {
                     }
                 case .fit, .small:
                     if currentLoad, failedToLoad {
-                        ContentUnavailableView {
-                            Label(rendersRAW ? L10n.text("RAW unavailable") : L10n.text("Can't preview this photo"), systemImage: "exclamationmark.triangle")
-                        } description: {
-                            if rendersRAW {
-                                Text(rawDecoder.failureMessage)
-                            } else {
-                                Text(L10n.text("Can’t read \(item.displayName). It may be unavailable or unsupported by this Mac. You can still rate it."))
-                            }
-                        } actions: {
-                            Button(rendersRAW ? L10n.text("Retry RAW") : L10n.text("Retry Preview")) {
-                                previewRetryGeneration &+= 1
-                            }
-                            if rendersRAW {
-                                if rawDecoder == .raw9 {
-                                    Button(L10n.text("Use Apple Default")) { rawDecoder = .appleDefault }
-                                }
-                                Button(L10n.text("Use Preview")) { fallbackRevision = contentRevision }
-                            }
-                            Button(L10n.text("Show in Finder")) { showInFinder() }
-                        }
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        renderingFailure(rendersRAW: rendersRAW, contentRevision: contentRevision)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
                     } else if let presentationPreview {
                         // Blurry-but-instant stand-in; the full decode replaces it.
                         ZoomableFittedImage(
@@ -359,22 +340,14 @@ struct FullImageView: View {
                 }
             }
         }
-        .overlay {
+        .overlay(alignment: .top) {
             if zoomMode == .actual, item.isRaw, actualRenderingFailed {
-                VStack(spacing: 8) {
-                    Text(L10n.text("RAW unavailable")).font(.callout)
-                    Text(rawDecoder.failureMessage).font(.caption).frame(maxWidth: 320)
-                    Button(L10n.text("Retry RAW")) { previewRetryGeneration &+= 1 }
-                    if rawDecoder == .raw9 {
-                        Button(L10n.text("Use Apple Default")) { rawDecoder = .appleDefault }
-                    }
-                    Button(L10n.text("Use Preview")) {
-                        fallbackRevision = contentRevision
-                        onZoomToFit()
-                    }
-                }
-                .padding()
-                .background(Color.appBackground)
+                // Leave the inspection point and the rest of the tile viewport exposed.
+                renderingFailure(rendersRAW: true, contentRevision: contentRevision, isActualSize: true)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: 420)
+                    .background(Color.appBackground)
+                    .padding(12)
             }
         }
         .onChange(of: fittedRepresentation, initial: true) { _, representation in
@@ -555,6 +528,54 @@ struct FullImageView: View {
         }
         if image != nil { return ready }
         return failedToLoad ? .unavailable : loading
+    }
+
+    private func renderingFailure(
+        rendersRAW: Bool,
+        contentRevision: PhotoContentRevision,
+        isActualSize: Bool = false
+    ) -> some View {
+        ContentUnavailableView {
+            Label(rendersRAW ? L10n.text("RAW unavailable") : L10n.text("Can't preview this photo"),
+                  systemImage: "exclamationmark.triangle")
+        } description: {
+            if rendersRAW {
+                Text(rawDecoder.failureMessage)
+            } else {
+                Text(L10n.text("Can’t read \(item.displayName). It may be unavailable or unsupported by this Mac. You can still rate it."))
+            }
+        } actions: {
+            if isActualSize {
+                VStack(spacing: 8) {
+                    renderingFailureActions(rendersRAW: rendersRAW, contentRevision: contentRevision, isActualSize: true)
+                }
+            } else {
+                renderingFailureActions(rendersRAW: rendersRAW, contentRevision: contentRevision, isActualSize: false)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func renderingFailureActions(
+        rendersRAW: Bool,
+        contentRevision: PhotoContentRevision,
+        isActualSize: Bool
+    ) -> some View {
+        Button(rendersRAW ? L10n.text("Retry RAW") : L10n.text("Retry Preview")) {
+            previewRetryGeneration &+= 1
+        }
+        if rendersRAW {
+            if rawDecoder == .raw9 {
+                Button(L10n.text("Use Apple Default")) { rawDecoder = .appleDefault }
+            }
+            Button(L10n.text("Use Preview")) {
+                fallbackRevision = contentRevision
+                if isActualSize { onZoomToFit() }
+            }
+        }
+        if !isActualSize {
+            Button(L10n.text("Show in Finder")) { showInFinder() }
+        }
     }
 
     private func showInFinder() {
