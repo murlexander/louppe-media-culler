@@ -7,41 +7,79 @@ import XCTest
 /// and progress/result steps that fit their content.
 @MainActor
 final class SheetConsistencyTests: XCTestCase {
-    /// The grouped Form's rows aren't exposed to accessibility offscreen, so
-    /// this reads the rendered controls' key-view frames: every control in the
-    /// form, the Decisions checkboxes and the Preset menu included, sits on
-    /// the trailing side of its row, leaving the leading side for the row name.
-    func testExportDecisionsAndPresetAreOrdinaryNamedFormRows() async throws {
-        let fixture = try SelectionInteractionFixture()
-        defer { fixture.remove() }
-        let store = try fixture.readyStore(count: 3)
-        let host = NSHostingView(rootView: ExportView(store: store, exporter: ExportManager())
+    /// Export's Preset and Decisions rows, mounted outside the grouped Form:
+    /// offscreen, accessibility never reaches SwiftUI content inside a scroll
+    /// view, so the production rows are exercised here through their public
+    /// labels: real clicks on the checkboxes, the menu's value read back.
+    func testExportPresetFollowsTheCheckboxesAndEachPresetSelectsItsCriteria() async throws {
+        let state = PresetFixtureState()
+        let host = NSHostingView(rootView: PresetRowsFixture(state: state)
             .environment(\.accessibilityEnabled, true))
-        let window = SelectionInteractionFixture.mount(host, size: CGSize(width: 640, height: 620))
+        let window = SelectionInteractionFixture.mount(host, size: CGSize(width: 520, height: 140))
         defer { window.contentView = nil; window.close() }
         try await SelectionInteractionFixture.settle(host)
-        host.window?.displayIfNeeded()
 
-        let controls = SelectionInteractionFixture.elements(host)
-            .filter { String(describing: type(of: $0)).hasSuffix("KeyViewProxy") }
-            .compactMap { (attribute("accessibilityFrame", of: $0) as? NSValue)?.rectValue }
-            .map { host.convert(window.convertFromScreen($0), from: nil) }
-            .filter { $0.height > 0 && $0.maxY < host.bounds.height - 70 } // the form, not the action row
-        let checkboxes = controls.filter { $0.height < 20 }
-        let decisions = try XCTUnwrap(checkboxes.lazy.map { box in checkboxes.filter { abs($0.midY - box.midY) < 3 } }
-            .first { $0.count == 3 }, "Yes, No and Unmarked share one row")
-        XCTAssertGreaterThan(decisions.map(\.minX).min() ?? 0, 200, "Decisions checkboxes trail their row name")
+        func frame(_ element: NSObject) throws -> CGRect {
+            try XCTUnwrap(attribute("accessibilityFrame", of: element) as? NSValue).rectValue
+        }
+        func role(_ element: NSObject) -> String? { attribute("accessibilityRole", of: element) as? String }
+        /// The pop-up button on the row the static text "Preset" names.
+        func presetElement() throws -> NSObject {
+            let elements = SelectionInteractionFixture.elements(host)
+            let name = try XCTUnwrap(elements.first { role($0) == NSAccessibility.Role.staticText.rawValue
+                && attribute("accessibilityValue", of: $0) as? String == L10n.text("Preset") }, "Missing the Preset row name")
+            let nameFrame = try frame(name)
+            return try XCTUnwrap(elements.first {
+                role($0) == NSAccessibility.Role.popUpButton.rawValue
+                    && (try? frame($0)).map { abs($0.midY - nameFrame.midY) < 6 && $0.minX > nameFrame.maxX } == true
+            }, "Missing the Preset menu beside its name")
+        }
+        func presetValue() throws -> String? { attribute("accessibilityValue", of: try presetElement()) as? String }
+        /// SwiftUI draws this pop-up itself: there is no NSPopUpButton or
+        /// NSMenu until it opens, and opening one from an offscreen window
+        /// would show the menu on screen. Choose through the picker's own path.
+        func choose(_ pick: ExportQuickPick) async throws {
+            PresetRowsFixture.picker(state).choose(pick)
+            try await SelectionInteractionFixture.settle(host)
+        }
 
-        let menus = controls.filter { $0.height >= 20 && $0.height < 30 }
-        XCTAssertGreaterThanOrEqual(menus.count, 4, "Mode, Preset, Scope, Stars and Color menus")
-        let trailingEdge = try XCTUnwrap(menus.map(\.maxX).max())
-        for menu in menus {
-            XCTAssertEqual(menu.maxX, trailingEdge, accuracy: 4, "Every form value, Preset included, is trailing: \(menu)")
-            XCTAssertLessThan(menu.width, 250, "No full-width quick-pick buttons: \(menu)")
-        }
-        for menu in menus {
-            XCTAssertEqual(menus.filter { abs($0.midY - menu.midY) < 3 }.count, 1, "One menu per row: \(menu)")
-        }
+        let keepers = L10n.text("Keepers (Yes)")
+        XCTAssertEqual(try presetValue(), keepers)
+        XCTAssertEqual(state.configuration, .preset(.keepers))
+
+        // The Decisions name leads the row; its checkboxes trail.
+        let elements = SelectionInteractionFixture.elements(host)
+        let unmarked = "\(L10n.text("Unmarked")) (\(L10n.number(4)))"
+        let name = try XCTUnwrap(elements.first { role($0) == NSAccessibility.Role.staticText.rawValue
+            && attribute("accessibilityValue", of: $0) as? String == L10n.text("Decisions") }, "Missing the Decisions row name")
+        let yes = try XCTUnwrap(elements.first { SelectionInteractionFixture.label($0)?.hasPrefix(L10n.text("Yes")) == true
+            && role($0) == NSAccessibility.Role.checkBox.rawValue })
+        let nameFrame = try frame(name)
+        let yesFrame = try frame(yes)
+        XCTAssertLessThan(nameFrame.maxX, yesFrame.minX)
+        XCTAssertEqual(nameFrame.midY, yesFrame.midY, accuracy: 6)
+
+        // Keepers → Custom: a checkbox no longer matches the preset.
+        try SelectionInteractionFixture.clickControl(unmarked, in: host, window: window)
+        try await SelectionInteractionFixture.settle(host)
+        XCTAssertEqual(state.configuration.predicate.decisions, [.yes, .undecided])
+        XCTAssertEqual(try presetValue(), L10n.text("Custom"))
+
+        // Custom → Keepers: Yes only, every star and color, the filtered scope.
+        try await choose(.keepers)
+        XCTAssertEqual(state.configuration, .preset(.keepers))
+        XCTAssertEqual(try presetValue(), keepers)
+
+        try await choose(.fourFiveStars)
+        XCTAssertEqual(try presetValue(), L10n.text("4–5 Stars"))
+        XCTAssertEqual(state.configuration, .preset(.fourFiveStars))
+        XCTAssertEqual(state.configuration.predicate.decisions, [.yes, .no, .undecided])
+        XCTAssertEqual(state.configuration.predicate.starStates, [.stars(.four), .stars(.five)])
+
+        // All Selected needs a selection; nothing is selected here.
+        try await choose(.allSelected)
+        XCTAssertEqual(state.configuration, .preset(.fourFiveStars))
+        XCTAssertEqual(try presetValue(), L10n.text("4–5 Stars"))
     }
 
     func testExportProgressAndResultFitTheirContent() async throws {
@@ -191,17 +229,8 @@ final class SheetConsistencyTests: XCTestCase {
 
     // MARK: - Helpers
 
-    private func texts(in host: NSView) -> [String] { elements(in: host).compactMap(text(of:)) }
-
     private func attribute(_ name: String, of object: NSObject) -> Any? {
         object.responds(to: NSSelectorFromString(name)) ? object.value(forKey: name) : nil
-    }
-
-    private func text(of object: NSObject) -> String? {
-        guard attribute("accessibilityRole", of: object) as? String == NSAccessibility.Role.staticText.rawValue
-        else { return nil }
-        if let value = attribute("accessibilityValue", of: object) as? String, !value.isEmpty { return value }
-        return SelectionInteractionFixture.label(object)
     }
 
     private func elements(in host: NSView) -> [NSObject] {
@@ -225,5 +254,32 @@ final class SheetConsistencyTests: XCTestCase {
         host.window?.displayIfNeeded()
         visit(host)
         return elements
+    }
+}
+
+@MainActor
+private final class PresetFixtureState: ObservableObject {
+    @Published var configuration = ExportSelectionConfiguration.preset(.keepers)
+}
+
+/// Export's production Preset and Decisions rows over one configuration, as
+/// ExportView wires them.
+private struct PresetRowsFixture: View {
+    @ObservedObject var state: PresetFixtureState
+
+    static func picker(_ state: PresetFixtureState) -> ExportPresetPicker {
+        ExportPresetPicker(configuration: Binding(get: { state.configuration }, set: { state.configuration = $0 }),
+                           hasSelection: false, keepersFromWholeFolder: false)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Self.picker(state)
+            ExportDecisionsRow(selection: $state.configuration.predicate.decisions) { rating in
+                [Rating.yes: 3, .no: 3, .undecided: 4][rating] ?? 0
+            }
+        }
+        .padding(16)
+        .frame(width: 520)
     }
 }

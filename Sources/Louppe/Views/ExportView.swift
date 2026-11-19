@@ -239,7 +239,11 @@ struct ExportView: View {
 
                 Section(L10n.text("Media to include")) {
                     ArchiveActionScopeNote(store: store)
-                    presetRow
+                    ExportPresetPicker(
+                        configuration: Binding(get: { currentConfiguration }, set: applyConfiguration),
+                        hasSelection: !store.selectedIndices.isEmpty,
+                        keepersFromWholeFolder: store.exportKeepersRequested
+                    )
 
                     exportScopeRow
 
@@ -247,13 +251,7 @@ struct ExportView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
 
-                    LabeledContent(L10n.text("Decisions")) {
-                        HStack(spacing: 12) {
-                            ratingToggle(.yes, count: scopeRatingCount(.yes), label: L10n.text("Yes"), in: $selectedRatings)
-                            ratingToggle(.no, count: scopeRatingCount(.no), label: L10n.text("No"), in: $selectedRatings)
-                            ratingToggle(.undecided, count: scopeRatingCount(.undecided), label: L10n.text("Unmarked"), in: $selectedRatings)
-                        }
-                    }
+                    ExportDecisionsRow(selection: $selectedRatings, count: scopeRatingCount)
 
                     LabeledContent(L10n.text("Stars")) {
                         Menu(starSelectionSummary) {
@@ -446,64 +444,6 @@ struct ExportView: View {
             scope: scope,
             predicate: selectionPredicate
         )
-    }
-
-    private var activeQuickPick: ExportQuickPick? {
-        if !store.selectedIndices.isEmpty,
-           currentConfiguration == .preset(.allSelected) {
-            return .allSelected
-        }
-        if currentConfiguration == .preset(
-            .keepers,
-            keeperScope: store.exportKeepersRequested ? .all : .filtered
-        ) {
-            return .keepers
-        }
-        if currentConfiguration == .preset(.fourFiveStars) {
-            return .fourFiveStars
-        }
-        return nil
-    }
-
-    /// One ordinary form row: the preset that matches the checkboxes, or
-    /// Custom once they no longer match one. Custom is shown, not chosen.
-    private var presetRow: some View {
-        Picker(L10n.text("Preset"), selection: Binding<ExportQuickPick?>(
-            get: { activeQuickPick },
-            set: { pick in if let pick { applyQuickPick(pick) } }
-        )) {
-            Text(L10n.text("Keepers (Yes)")).tag(ExportQuickPick?.some(.keepers))
-            Text(L10n.text("4–5 Stars")).tag(ExportQuickPick?.some(.fourFiveStars))
-            Text(L10n.text("All Selected")).tag(ExportQuickPick?.some(.allSelected))
-                .selectionDisabled(store.selectedIndices.isEmpty)
-            if activeQuickPick == nil {
-                Text(L10n.text("Custom")).tag(ExportQuickPick?.none)
-            }
-        }
-        .help(presetHelp)
-    }
-
-    private var presetHelp: String {
-        switch activeQuickPick {
-        case .keepers:
-            store.exportKeepersRequested
-                ? L10n.text("Yes decisions, with any stars or colors, from the whole folder")
-                : L10n.text("Yes decisions, with any stars or colors, from the current filter")
-        case .fourFiveStars:
-            L10n.text("4 or 5 stars with any decision or color, from the current filter")
-        case .allSelected:
-            L10n.text("Every explicitly selected item, regardless of decision, stars, or color")
-        case nil:
-            L10n.text("Decisions, stars, and colors are independent. Items must match every chosen criterion.")
-        }
-    }
-
-    private func applyQuickPick(_ pick: ExportQuickPick) {
-        if pick == .allSelected && store.selectedIndices.isEmpty { return }
-        applyConfiguration(.preset(
-            pick,
-            keeperScope: store.exportKeepersRequested ? .all : .filtered
-        ))
     }
 
     private func applyConfiguration(_ configuration: ExportSelectionConfiguration) {
@@ -1204,28 +1144,8 @@ struct ExportView: View {
         }
     }
 
-    /// Yes and No carry the green tick and red cross used for decisions.
     func ratingToggle(_ rating: Rating, count: Int, label: String, in selection: Binding<Set<Rating>>) -> some View {
-        Toggle(isOn: membershipBinding(rating, in: selection)) {
-            HStack(spacing: 4) {
-                switch rating {
-                case .yes:
-                    Image(systemName: "checkmark")
-                        .foregroundStyle(Color(nsColor: RatingBadge.yesFillColor))
-                        .accessibilityHidden(true)
-                case .no:
-                    Image(systemName: "xmark")
-                        .foregroundStyle(Color(nsColor: RatingBadge.noFillColor))
-                        .accessibilityHidden(true)
-                default:
-                    EmptyView()
-                }
-                Text("\(label) (\(L10n.number(count)))")
-            }
-            // The gap beside the mark toggles too, like the rest of the label.
-            .contentShape(Rectangle())
-        }
-        .toggleStyle(LouppeToggleStyle(.checkbox))
+        ExportDecisionsRow.toggle(rating, count: count, label: label, in: selection)
     }
 
     @ViewBuilder

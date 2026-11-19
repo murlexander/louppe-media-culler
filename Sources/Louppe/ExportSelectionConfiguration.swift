@@ -48,6 +48,15 @@ struct ExportSelectionConfiguration: Equatable {
         }
     }
 
+    /// The preset this configuration equals, or nil (Custom). All Selected
+    /// counts only while something is selected.
+    func matchingPreset(hasSelection: Bool, keeperScope: CleanUpScope) -> ExportQuickPick? {
+        if hasSelection, self == .preset(.allSelected) { return .allSelected }
+        if self == .preset(.keepers, keeperScope: keeperScope) { return .keepers }
+        if self == .preset(.fourFiveStars) { return .fourFiveStars }
+        return nil
+    }
+
     func candidateIndices<All: Sequence>(
         all: All,
         filtered: [Int],
