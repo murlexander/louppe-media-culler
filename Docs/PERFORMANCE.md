@@ -651,7 +651,7 @@ Quit take a finite checkpoint independently of decision durability. See
 | Thumbnails | 1,200 objects; 256 MiB decoded |
 | Full previews | 8 objects; 384 MiB decoded |
 | Clipping previews | 2 objects; 128 MiB decoded |
-| Focus peaking layers | 2 objects; 128 MiB decoded; computed from the decoded Fit preview on one lane |
+| Focus peaking layers | 2 objects; 128 MiB decoded; computed from the decoded Fit preview on one lane; emptied when peaking turns off |
 | Histograms | 256 numeric results; temporary 1,024-pixel previews. JPEG XL measures the cached or decoding Fit preview, else a temporary uncached 4,096-pixel decode (Info, and the cue in Grid), reduced to 1,024 |
 | RAW histograms | 128 numeric results; temporary extended-linear RGBA-float bitmap near 1,024 pixels on longest side |
 | Actual-size tiles | 128 MiB total; 1,024 × 1,024 source-pixel tiles, normal, clipping and focus-peaking variants; lazy recipes retain no whole bitmap (JPEG XL recipes do) |

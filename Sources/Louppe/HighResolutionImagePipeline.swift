@@ -649,7 +649,10 @@ final class HighResolutionImagePipeline: @unchecked Sendable {
         // Peaking reads the whole lazy recipe, so its filters see the
         // neighbouring pixels and tiles meet without seams. Without clipping
         // the strokes render in the same pass as the photo.
-        let peaking = showsFocusPeaking ? FocusPeakingProcessor.overlay(for: source.image) : nil
+        let peaking = showsFocusPeaking
+            ? FocusPeakingProcessor.overlay(for: source.image,
+                                            keylineOpacity: FocusPeakingProcessor.linearKeylineOpacity)
+            : nil
         let photo = showsClippingWarnings ? source.image : peaking.map { $0.composited(over: source.image) } ?? source.image
         guard let rendered = render(photo, from: coreImageRect, decoder: source.decoder) else { return nil }
         var image = rendered

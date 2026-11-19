@@ -118,7 +118,8 @@ final class FocusPeakingTests: XCTestCase {
                           "Peaking is part of the tile key and its pixels")
 
         let context = CIContext(options: [.useSoftwareRenderer: false])
-        let whole = try XCTUnwrap(context.createCGImage(FocusPeakingProcessor.overlay(for: image).composited(over: image),
+        let overlay = FocusPeakingProcessor.overlay(for: image, keylineOpacity: FocusPeakingProcessor.linearKeylineOpacity)
+        let whole = try XCTUnwrap(context.createCGImage(overlay.composited(over: image),
                                                         from: image.extent, format: .RGBA8,
                                                         colorSpace: CGColorSpace(name: CGColorSpace.sRGB)))
         let wholePixels = try XCTUnwrap(FocusPeakingFixture.rgba(whole))
@@ -141,6 +142,50 @@ final class FocusPeakingTests: XCTestCase {
         }
         XCTAssertGreaterThan(strokesNearSeam, 20, "The fixture crosses the seam with crisp edges")
         XCTAssertLessThanOrEqual(largest, 3, "Tiles see their neighbours, so the seam is invisible")
+    }
+
+    /// The tint is too light to carry a thin stroke on white, skin or lilac,
+    /// so every stroke sits on a dark keyline one pixel wider: in the Fit
+    /// layer, and equally dark in 100% tiles.
+    func testStrokesSitOnADarkKeylineInTheFitLayerAndInTiles() async throws {
+        let (width, height) = (1024, 1024)
+        let bright = try XCTUnwrap(FocusPeakingFixture.detail(width: width, height: height, bright: true))
+        let layer = try XCTUnwrap(FocusPeakingFixture.rgba(XCTUnwrap(FocusPeakingProcessor.mask(for: bright))))
+        func alpha(_ x: Int, _ y: Int) -> Int { Int(layer[(y * width + x) * 4 + 3]) }
+        let keylineAlpha = Int((FocusPeakingProcessor.keylineOpacity * 255).rounded())
+        var strokes = 0, bareNeighbours = 0
+        var keyline: [Int] = []
+        for y in 1..<(height - 1) {
+            for x in 1..<(width - 1) {
+                let index = (y * width + x) * 4
+                if alpha(x, y) == 255 {
+                    strokes += 1
+                    for (dx, dy) in [(-1, -1), (0, -1), (1, -1), (-1, 0), (1, 0), (-1, 1), (0, 1), (1, 1)]
+                        where alpha(x + dx, y + dy) < keylineAlpha - 2 { bareNeighbours += 1 }
+                } else if abs(alpha(x, y) - keylineAlpha) <= 2, layer[index] == 0, layer[index + 1] == 0, layer[index + 2] == 0 {
+                    keyline.append(index)
+                }
+            }
+        }
+        XCTAssertGreaterThan(strokes, 5_000)
+        XCTAssertEqual(bareNeighbours, 0, "Every stroke pixel is surrounded by stroke or keyline")
+        XCTAssertGreaterThan(keyline.count, strokes / 4, "Black keyline pixels at 60% beside the strokes")
+
+        let image = CIImage(cgImage: bright)
+        let source = ZoomImageSource(key: "peaking-keyline-\(UUID())", image: image, pixelSize: image.extent.size)
+        let pipeline = HighResolutionImagePipeline(testingSourceConcurrency: 2, source: { _, _, _ in nil })
+        let peakingTile = await pipeline.tile(for: source, coordinate: .init(column: 0, row: 0), showsFocusPeaking: true)
+        let plainTile = await pipeline.tile(for: source, coordinate: .init(column: 0, row: 0))
+        let tile = try XCTUnwrap(FocusPeakingFixture.rgba(XCTUnwrap(peakingTile).image))
+        let plain = try XCTUnwrap(FocusPeakingFixture.rgba(XCTUnwrap(plainTile).image))
+        // As displayed, the Fit layer leaves 40% of the photo's value.
+        var offTarget = 0, onBright = 0
+        for index in keyline {
+            for channel in 0..<3 where abs(Double(tile[index + channel]) - 0.4 * Double(plain[index + channel])) > 14 { offTarget += 1 }
+            if plain[index] > 200, tile[index] < 120 { onBright += 1 }
+        }
+        XCTAssertEqual(offTarget, 0, "Tiles darken keyline pixels like the Fit layer does")
+        XCTAssertGreaterThan(onBright, 1_000, "The keyline is dark on the bright background")
     }
 
     func testClippingAndPeakingTogetherKeepBothMarks() async throws {
@@ -304,6 +349,47 @@ final class FocusPeakingTests: XCTestCase {
         XCTAssertEqual(calls.value, 1)
     }
 
+    /// Turning peaking off frees the cached layers and retires queued work.
+    func testRemoveAllFreesCachedLayersAndRetiresQueuedWork() async throws {
+        let sharp = try XCTUnwrap(FocusPeakingFixture.detail(width: 300, height: 200))
+        let calls = FocusPeakingCallCounter()
+        let queue = OperationQueue()
+        let pipeline = FocusPeakingPipeline(operationQueue: queue) { image in
+            calls.increment()
+            return FocusPeakingProcessor.mask(for: image)
+        }
+        let key = FocusPeakingPipeline.key(representation: "item|rev", source: sharp)
+        let cached = await pipeline.mask(forKey: key, source: sharp)
+        XCTAssertNotNil(cached)
+        XCTAssertNotNil(pipeline.cachedMask(forKey: key))
+        pipeline.removeAll()
+        XCTAssertNil(pipeline.cachedMask(forKey: key))
+
+        queue.isSuspended = true
+        let queued = Task { await pipeline.mask(forKey: key, source: sharp) }
+        try await waitUntil { pipeline.waiterCountForTesting(key: key) == 1 }
+        pipeline.removeAll()
+        let retired = await queued.value
+        XCTAssertNil(retired, "A waiter retired by turning peaking off gets no layer")
+        queue.isSuspended = false
+        await pipeline.waitForWorkForTesting()
+        XCTAssertEqual(calls.value, 1, "Retired work never renders")
+        XCTAssertNil(pipeline.cachedMask(forKey: key))
+    }
+
+    @MainActor
+    func testTurningPeakingOffInTheStoreEmptiesTheSharedCache() async throws {
+        let sharp = try XCTUnwrap(FocusPeakingFixture.detail(width: 300, height: 200))
+        let key = FocusPeakingPipeline.key(representation: "store-off-\(UUID())", source: sharp)
+        let store = SessionStore(automaticallyRecoversInterruptedOperations: false)
+        store.showFocusPeaking = true
+        let layer = await FocusPeakingPipeline.shared.mask(forKey: key, source: sharp)
+        XCTAssertNotNil(layer)
+        XCTAssertNotNil(FocusPeakingPipeline.shared.cachedMask(forKey: key))
+        store.showFocusPeaking = false
+        XCTAssertNil(FocusPeakingPipeline.shared.cachedMask(forKey: key))
+    }
+
     // MARK: Speed
 
     func testPeakingComputeTimeAtDisplaySizes() throws {
@@ -336,7 +422,9 @@ final class FocusPeakingTests: XCTestCase {
         for row in (mask.height - Int(area.maxY))..<(mask.height - Int(area.minY)) {
             for column in Int(area.minX)..<Int(area.maxX) {
                 total += 1
-                if pixels[(row * mask.width + column) * 4 + 3] >= 128 { marked += 1 }
+                // Half-strength strokes and up; the keyline around them
+                // (60% alpha, stronger under a partial stroke) is not a mark.
+                if pixels[(row * mask.width + column) * 4 + 3] >= 204 { marked += 1 }
             }
         }
         return Double(marked) * 100 / Double(total)

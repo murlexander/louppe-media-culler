@@ -146,14 +146,28 @@ enum FocusPeakingProcessor {
         .applyingFilter("CIMinimumComponent")
     }
 
-    /// Opaque peaking strokes over `background` (transparent by default).
-    static func overlay(for image: CIImage, over background: CIImage = .empty()) -> CIImage {
+    /// Opaque peaking strokes over `background` (transparent by default),
+    /// each on a dark keyline one pixel wider: the tint alone is too close
+    /// in lightness to white, skin, lilac and sunset tones to carry a thin
+    /// stroke there. The keyline reads the whole image like the strokes, so
+    /// 100% tiles still meet. Pass `linearKeylineOpacity` when Core Image
+    /// composites the result over the photo itself.
+    static func overlay(for image: CIImage, over background: CIImage = .empty(),
+                        keylineOpacity: CGFloat = keylineOpacity) -> CIImage {
         let extent = image.extent
-        return CIImage(color: strokeColor)
+        let strokes = strength(of: image)
+        let keyline = CIImage(color: CIColor(red: 0, green: 0, blue: 0, alpha: keylineOpacity))
             .cropped(to: extent)
             .applyingFilter("CIBlendWithMask", parameters: [
                 kCIInputBackgroundImageKey: background,
-                kCIInputMaskImageKey: strength(of: image),
+                kCIInputMaskImageKey: strokes.applyingFilter("CIMorphologyRectangleMaximum",
+                                                             parameters: ["inputWidth": 3, "inputHeight": 3]),
+            ])
+        return CIImage(color: strokeColor)
+            .cropped(to: extent)
+            .applyingFilter("CIBlendWithMask", parameters: [
+                kCIInputBackgroundImageKey: keyline,
+                kCIInputMaskImageKey: strokes,
             ])
             .cropped(to: extent)
     }
@@ -178,6 +192,13 @@ enum FocusPeakingProcessor {
     static let strokeColor = CIColor(red: 0xEB / 255, green: 0x80 / 255, blue: 0xFF / 255,
                                      colorSpace: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB())
         ?? CIColor(red: 0xEB / 255, green: 0x80 / 255, blue: 0xFF / 255)
+    /// The keyline is black at 60% as displayed: 5.7:1 against white where
+    /// the tint alone had 2.3:1, without hiding the pixel beside a hairline.
+    /// The Fit layer is blended by the window in display (gamma-encoded)
+    /// values; 100% tiles are blended by Core Image in linear light, where
+    /// the same darkening takes 1 − 0.4^2.2.
+    static let keylineOpacity: CGFloat = 0.6
+    static let linearKeylineOpacity: CGFloat = 1 - pow(1 - keylineOpacity, 2.2)
 
     // Created on first use, so peaking costs nothing until it is turned on.
     private static let context = CIContext(options: [.cacheIntermediates: false, .name: "louppe.focus-peaking"])
@@ -275,6 +296,23 @@ final class FocusPeakingPipeline: @unchecked Sendable {
 
     func cachedMask(forKey key: String) -> NSImage? {
         cache.object(forKey: key as NSString)
+    }
+
+    /// Peaking turned off: frees the cached layers and retires queued or
+    /// running work, whose results are then neither delivered nor cached.
+    func removeAll() {
+        lock.lock()
+        let retired = Array(inFlight.values)
+        inFlight.removeAll()
+        for pending in retired {
+            pending.source = nil
+            pending.operation.cancel()
+        }
+        cache.removeAllObjects()
+        lock.unlock()
+        for pending in retired {
+            for waiter in pending.waiters.values { waiter.resume(returning: nil) }
+        }
     }
 
     func mask(forKey key: String, source: CGImage) async -> NSImage? {

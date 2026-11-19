@@ -394,7 +394,14 @@ final class SessionStore: ObservableObject {
     private var lastGestureZoomPublication: CFAbsoluteTime = 0
     @Published var showClippingWarnings = false
     /// Gallery focus-peaking strokes; off with each new folder, like clipping.
-    @Published var showFocusPeaking = false
+    /// Turning them off frees the cached layers; a store that never showed
+    /// them never creates the pipeline.
+    @Published var showFocusPeaking = false {
+        didSet { if oldValue, !showFocusPeaking { FocusPeakingPipeline.shared.removeAll() } }
+    }
+    /// Speaks a state change that has no focused control to read it, such
+    /// as an overlay toggled by its key.
+    var announce: (String) -> Void = { AccessibilityNotification.Announcement($0).post() }
     let actualSizeViewport = ActualSizeViewport()
     @Published var gridThumbSize: CGFloat = 170
     /// Number of adaptive columns currently visible in the Grid view.
@@ -7364,6 +7371,7 @@ final class SessionStore: ObservableObject {
     func toggleClippingWarnings() -> Bool {
         guard canToggleClippingWarnings else { return false }
         showClippingWarnings.toggle()
+        announce(showClippingWarnings ? L10n.text("Clipping overlay on") : L10n.text("Clipping overlay off"))
         return true
     }
 
@@ -7374,6 +7382,7 @@ final class SessionStore: ObservableObject {
     func toggleFocusPeaking() -> Bool {
         guard canToggleFocusPeaking else { return false }
         showFocusPeaking.toggle()
+        announce(showFocusPeaking ? L10n.text("Focus peaking on") : L10n.text("Focus peaking off"))
         return true
     }
 

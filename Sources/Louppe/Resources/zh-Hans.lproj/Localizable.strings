@@ -2201,3 +2201,14 @@
 "Mark sharp, in-focus edges on the photo" = "在照片上标示清晰的合焦边缘";
 "Clipping Overlay" = "剪切叠层";
 "Focus Peaking" = "峰值对焦";
+"Focus peaking on" = "峰值对焦已打开";
+"Focus peaking off" = "峰值对焦已关闭";
+"Clipping overlay on" = "剪切叠层已打开";
+"Clipping overlay off" = "剪切叠层已关闭";
+"Show or hide focus peaking" = "显示或隐藏峰值对焦";
+"Show or hide focus peaking ({0})" = "显示或隐藏峰值对焦（{0}）";
+"Color label abbreviation: Red" = "红";
+"Color label abbreviation: Yellow" = "黄";
+"Color label abbreviation: Green" = "绿";
+"Color label abbreviation: Blue" = "蓝";
+"Color label abbreviation: Purple" = "紫";

@@ -2184,3 +2184,14 @@
 "Mark sharp, in-focus edges on the photo" = "Marcar na foto as bordas nítidas e em foco";
 "Clipping Overlay" = "Aviso de recorte tonal";
 "Focus Peaking" = "Realce de foco";
+"Focus peaking on" = "Realce de foco ligado";
+"Focus peaking off" = "Realce de foco desligado";
+"Clipping overlay on" = "Aviso de recorte tonal ligado";
+"Clipping overlay off" = "Aviso de recorte tonal desligado";
+"Show or hide focus peaking" = "Mostrar ou ocultar o realce de foco";
+"Show or hide focus peaking ({0})" = "Mostrar ou ocultar o realce de foco ({0})";
+"Color label abbreviation: Red" = "Vm";
+"Color label abbreviation: Yellow" = "Am";
+"Color label abbreviation: Green" = "Vd";
+"Color label abbreviation: Blue" = "Az";
+"Color label abbreviation: Purple" = "R";

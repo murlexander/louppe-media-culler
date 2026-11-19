@@ -269,8 +269,10 @@ For RAW files, the histogram switches from **Preview** to **RAW** after a scaled
 linear analysis, independent of photo rendering. Other photo formats have no
 source tag. The **X** overlay measures the displayed rendering.
 
-**Focus peaking** (**P**, or **View → Focus Peaking**) outlines crisp, in-focus
-edges in light purple, so you can see where focus landed without zooming. It
+**Focus peaking** (**P**, **View → Focus Peaking**, or the focus icon in Info's
+Histogram header) outlines crisp, in-focus edges in light purple with a dark
+rim, so you can see where focus landed without zooming. The icon stays purple
+while peaking is on, like the clipping icon beside it. It
 measures the displayed photo, works at Fit and 100%, and draws over the clipping
 overlay when both are on. Edges count as sharp by their width, not their
 contrast: a soft photo shows few or no outlines, and smooth areas and grain stay

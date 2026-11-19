@@ -60,7 +60,7 @@ it to every view.
 | `Sources/Louppe/Views/BrowserView.swift` | Optional vertical thumbnail Browser with day separators |
 | `Sources/Louppe/Views/GridView.swift` | Grid view, day-grouped rows, click-to-rate, rubber-band selection |
 | `Sources/Louppe/Views/MetadataPanel.swift` | Info panel (filename header, photo histogram, camera, exposure row, fields) |
-| `Sources/Louppe/Views/HistogramView.swift` | Photo-only histogram, RAW source tag, and Gallery clipping toggle |
+| `Sources/Louppe/Views/HistogramView.swift` | Photo-only histogram, RAW source tag, and the Gallery focus-peaking and clipping toggles |
 | `Sources/Louppe/Views/CameraQualityWarningsView.swift` | Shared cue evidence in Info/tile popovers, accessible tile glyphs, and independent settings |
 | `Sources/Louppe/Views/ThumbnailView.swift` | Async thumbnail tile + rating badge |
 | `Sources/Louppe/Views/MediaTileAccessibility.swift` | Shared VoiceOver descriptions and open/rate/select actions for Browser/Grid tiles |
@@ -688,9 +688,15 @@ precedence over remembered scope/position.
   the GPU. Fit measures the decoded Fit pixels already on screen (never the
   thumbnail or clipping tint), keyed by representation and pixel size, and
   draws a transparent layer above the photo and clipping tint. While off, its
-  task ID is nil, so navigation starts no work and no context exists. 100%
+  task ID is nil, so navigation starts no work and no context exists; turning
+  it off empties the layer cache and retires queued work. 100%
   bakes strokes into tiles from the lazy recipe, so filters see neighbouring
   pixels and seams match; with clipping, strokes go over the tinted tile.
+  Every stroke sits on a keyline one pixel wider, black at 60% as displayed
+  (`linearKeylineOpacity` where Core Image blends tiles in linear light), so
+  thin strokes hold on bright and lilac tones. The Info panel's Histogram
+  header shows and toggles peaking beside clipping; `SessionStore.announce`
+  speaks either overlay's new state.
 - Keep `GalleryView`'s `FullImageView` persistent; do not add `.id(item.id)`.
   Its AppKit viewport preserves normalized inspection position across photos.
   `FullImageView.loadedItemID` prevents stale preview display.
@@ -1062,10 +1068,16 @@ precedence over remembered scope/position.
   top left and Yes/No at top right. Grid keeps that one row. Browser lays out
   decision, stars, color and duration together (`BrowserTileBadges`,
   `TileBadgeLayout.browserBadges`): stars and color move into the spare slot
-  width beside a narrow portrait, or wrap above the cue/duration row, and the
-  top row rises above a short photo, so no badge covers another or the cues'
-  whole 36-point target. Browser's cue icons join that layout and wrap to
-  stay inside the slot; a side column switches sides to clear a long duration.
+  width past a narrow portrait's trailing edge, or wrap above the cue/duration
+  row, and the top row rises above a short photo, so no badge covers another
+  or the cues' whole 36-point target. The side column is always trailing, so
+  badges line up down the strip; it moves to the leading edge only where two
+  or more cue icons reach past a photo narrower than 3:8. A duration wider
+  than the media is centered on it. The star capsule stacks upright only
+  where the column is narrower than the capsule, and with Differentiate
+  Without Color a color name too long for its place becomes its one- or
+  two-letter abbreviation, never a bare swatch. Browser's cue icons join that
+  layout and wrap to stay inside the slot.
   All visible badges share a 20-point height
   and 6-point corner inset. Cues and color labels use individual dark circles;
   stars and duration use capsules. Grid retains a 40-point decision hit target

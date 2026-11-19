@@ -2184,3 +2184,14 @@
 "Mark sharp, in-focus edges on the photo" = "फ़ोटो पर तीखे, फ़ोकस वाले किनारे चिह्नित करें";
 "Clipping Overlay" = "क्लिपिंग ओवरले";
 "Focus Peaking" = "फ़ोकस पीकिंग";
+"Focus peaking on" = "फ़ोकस पीकिंग चालू";
+"Focus peaking off" = "फ़ोकस पीकिंग बंद";
+"Clipping overlay on" = "क्लिपिंग ओवरले चालू";
+"Clipping overlay off" = "क्लिपिंग ओवरले बंद";
+"Show or hide focus peaking" = "फ़ोकस पीकिंग दिखाएँ या छिपाएँ";
+"Show or hide focus peaking ({0})" = "फ़ोकस पीकिंग दिखाएँ या छिपाएँ ({0})";
+"Color label abbreviation: Red" = "ला";
+"Color label abbreviation: Yellow" = "पी";
+"Color label abbreviation: Green" = "ह";
+"Color label abbreviation: Blue" = "नी";
+"Color label abbreviation: Purple" = "बैं";

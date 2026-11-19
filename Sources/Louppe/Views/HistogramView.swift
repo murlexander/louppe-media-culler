@@ -26,7 +26,7 @@ struct HistogramSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            // A header row keeps the clipping toggle off the chart's data,
+            // A header row keeps the overlay toggles off the chart's data,
             // matching the other captioned Info sections.
             HStack(alignment: .center, spacing: 6) {
                 Text(L10n.text("Histogram"))
@@ -40,11 +40,29 @@ struct HistogramSection: View {
                         .accessibilityHidden(true)
                 }
                 Spacer(minLength: 4)
-                if !loadFailed, store.viewMode == .gallery {
-                    clippingButton
-                        // Keep the 36-point target without growing the row.
-                        .padding(.vertical, -10)
-                        .padding(.trailing, -8)
+                if store.viewMode == .gallery {
+                    // Keep the 36-point targets without growing the row.
+                    HStack(spacing: 0) {
+                        // Peaking measures the photo, not the histogram.
+                        overlayToggle(
+                            symbol: "dot.viewfinder", isOn: store.showFocusPeaking,
+                            label: L10n.text("Focus Peaking"), help: help(for: .focusPeaking),
+                            identifier: "histogram.focusPeaking"
+                        ) { store.toggleFocusPeaking() }
+                            .disabled(!store.canToggleFocusPeaking)
+                        if !loadFailed {
+                            // Distinct from the half-filled "Mixed" decision symbol.
+                            overlayToggle(
+                                symbol: "sun.max.trianglebadge.exclamationmark", isOn: store.showClippingWarnings,
+                                label: store.showClippingWarnings
+                                    ? L10n.text("Hide Preview Clipping Overlay")
+                                    : L10n.text("Show Preview Clipping Overlay"),
+                                help: help(for: .clipping), identifier: "histogram.clipping"
+                            ) { store.toggleClippingWarnings() }
+                        }
+                    }
+                    .padding(.vertical, -10)
+                    .padding(.trailing, -8)
                 }
             }
             .frame(height: 16)
@@ -85,38 +103,32 @@ struct HistogramSection: View {
         }
     }
 
-    private var clippingButton: some View {
-        Button {
-            store.toggleClippingWarnings()
-        } label: {
-            // Distinct from the half-filled "Mixed" decision symbol.
-            Image(systemName: "sun.max.trianglebadge.exclamationmark")
+    /// One overlay's state and switch: purple while its overlay is on.
+    private func overlayToggle(symbol: String, isOn: Bool, label: String, help: String, identifier: String,
+                               action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
                 .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(
-                    store.showClippingWarnings
-                        ? Color.louppeAccent
-                        : Color.secondary
-                )
+                .foregroundStyle(isOn ? Color.louppeAccent : Color.secondary)
                 .frame(width: 36, height: 36)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(
-            store.showClippingWarnings
-                ? L10n.text("Hide Preview Clipping Overlay")
-                : L10n.text("Show Preview Clipping Overlay")
-        )
-        .accessibilityValue(
-            store.showClippingWarnings ? L10n.text("On") : L10n.text("Off")
-        )
-        .help(clippingHelp)
+        .accessibilityLabel(label)
+        .accessibilityValue(isOn ? L10n.text("On") : L10n.text("Off"))
+        .accessibilityIdentifier(identifier)
+        .help(help)
     }
 
-    private var clippingHelp: String {
+    private func help(for action: ReviewShortcutAction) -> String {
         let context = ReviewShortcutContext(viewMode: store.viewMode, mediaKind: store.currentItem?.mediaKind,
                                             isPlayable: store.currentItem?.isPlayableMedia == true,
                                             canSeekVideo: store.canSeekCurrentVideo)
-        let hint = ReviewShortcutPreferences.decode(shortcutSettings).hint(for: .clipping, context: context)
+        let hint = ReviewShortcutPreferences.decode(shortcutSettings).hint(for: action, context: context)
+        if action == .focusPeaking {
+            return hint.isEmpty ? L10n.text("Show or hide focus peaking")
+                : L10n.text("Show or hide focus peaking (\(hint))")
+        }
         return hint.isEmpty ? L10n.text("Show or hide the red preview clipping overlay")
             : L10n.text("Show or hide the red preview clipping overlay (\(hint))")
     }

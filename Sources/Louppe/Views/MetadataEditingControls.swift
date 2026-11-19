@@ -10,6 +10,18 @@ extension PhotoColorLabel {
         case .purple: return .purple
         }
     }
+
+    /// One or two letters of the localized name, unique among the five labels
+    /// in each language: the compact non-color cue on Browser tiles.
+    var localizedAbbreviation: String {
+        switch self {
+        case .red: L10n.text("Color label abbreviation: Red")
+        case .yellow: L10n.text("Color label abbreviation: Yellow")
+        case .green: L10n.text("Color label abbreviation: Green")
+        case .blue: L10n.text("Color label abbreviation: Blue")
+        case .purple: L10n.text("Color label abbreviation: Purple")
+        }
+    }
 }
 
 /// Independent decision, star, and color controls shared by single-photo and
@@ -217,12 +229,23 @@ struct MetadataBadgeStrip: View {
 }
 
 /// The color label as a swatch, or its name with Differentiate Without Color.
+/// `isCompact` shortens the name to the swatch's size (Browser's narrow
+/// places), so that setting never leaves color as the only cue.
 struct TileColorLabelBadge: View {
     let state: PhotoItemColorLabelState
     var showsName = false
+    var isCompact = false
 
     var body: some View {
-        if showsName {
+        if showsName, isCompact, case .label(let label) = state {
+            Text(label.localizedAbbreviation)
+                .font(.caption2.weight(.semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .frame(width: TileBadgeLayout.height - 4)
+                .frame(width: TileBadgeLayout.height, height: TileBadgeLayout.height)
+                .mediaBadgeBackdrop(RoundedRectangle(cornerRadius: 6, style: .continuous), role: .text)
+        } else if showsName, !isCompact {
             Text(title)
                 .font(.caption2.weight(.semibold))
                 .lineLimit(1)
@@ -246,7 +269,7 @@ struct TileColorLabelBadge: View {
 }
 
 /// The star count as a capsule; `isVertical` stacks the star over the count
-/// for the narrow column beside portrait media in Browser.
+/// where Browser's column beside portrait media is narrower than the capsule.
 struct TileStarBadge: View {
     let state: PhotoItemStarRatingState
     var isVertical = false
@@ -255,7 +278,7 @@ struct TileStarBadge: View {
         if isVertical {
             VStack(spacing: 0) {
                 Image(systemName: "star.fill")
-                    .font(.system(size: TileBadgeLayout.iconSize - 2, weight: .semibold))
+                    .font(.system(size: TileBadgeLayout.iconSize, weight: .semibold))
                 Text(count)
                     .font(.system(size: TileBadgeLayout.iconSize, weight: .semibold))
             }

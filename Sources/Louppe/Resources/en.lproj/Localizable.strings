@@ -2184,3 +2184,14 @@
 "Mark sharp, in-focus edges on the photo" = "Mark sharp, in-focus edges on the photo";
 "Clipping Overlay" = "Clipping Overlay";
 "Focus Peaking" = "Focus Peaking";
+"Focus peaking on" = "Focus peaking on";
+"Focus peaking off" = "Focus peaking off";
+"Clipping overlay on" = "Clipping overlay on";
+"Clipping overlay off" = "Clipping overlay off";
+"Show or hide focus peaking" = "Show or hide focus peaking";
+"Show or hide focus peaking ({0})" = "Show or hide focus peaking ({0})";
+"Color label abbreviation: Red" = "R";
+"Color label abbreviation: Yellow" = "Y";
+"Color label abbreviation: Green" = "G";
+"Color label abbreviation: Blue" = "B";
+"Color label abbreviation: Purple" = "P";

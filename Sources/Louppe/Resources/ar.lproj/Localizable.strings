@@ -2184,3 +2184,14 @@
 "Mark sharp, in-focus edges on the photo" = "تحديد الحواف الحادة الواقعة في نطاق التركيز على الصورة";
 "Clipping Overlay" = "تراكب فقدان التفاصيل";
 "Focus Peaking" = "إبراز التركيز";
+"Focus peaking on" = "تم تشغيل إبراز التركيز";
+"Focus peaking off" = "تم إيقاف إبراز التركيز";
+"Clipping overlay on" = "تم تشغيل تراكب فقدان التفاصيل";
+"Clipping overlay off" = "تم إيقاف تراكب فقدان التفاصيل";
+"Show or hide focus peaking" = "إظهار أو إخفاء إبراز التركيز";
+"Show or hide focus peaking ({0})" = "إظهار أو إخفاء إبراز التركيز ({0})";
+"Color label abbreviation: Red" = "أح";
+"Color label abbreviation: Yellow" = "أص";
+"Color label abbreviation: Green" = "أخ";
+"Color label abbreviation: Blue" = "أز";
+"Color label abbreviation: Purple" = "بن";

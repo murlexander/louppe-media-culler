@@ -1,0 +1,154 @@
+import AppKit
+import SwiftUI
+import XCTest
+@testable import Louppe
+
+/// The Info panel's Histogram header shows and switches both Gallery
+/// overlays; P and X speak their new state.
+@MainActor
+final class HistogramOverlayToggleTests: XCTestCase {
+    private var fixture: SelectionInteractionFixture!
+
+    override func setUp() async throws {
+        fixture = try SelectionInteractionFixture()
+    }
+
+    override func tearDown() async throws {
+        fixture.remove()
+    }
+
+    private func galleryStore() throws -> SessionStore {
+        let store = try fixture.readyStore(count: 3)
+        store.viewMode = .gallery
+        return store
+    }
+
+    private func mountHeader(_ store: SessionStore) -> (NSHostingView<AnyView>, NSWindow) {
+        let size = CGSize(width: 300, height: 140)
+        let analysis = HistogramAnalysis(bins: [1, 2, 3], sampleCount: 6, shadowCount: 0, highlightCount: 0)
+        let host = NSHostingView(rootView: AnyView(
+            HistogramSection(item: store.items[0], analysis: analysis, source: .renderedPreview,
+                             loadFailed: false, store: store)
+                .padding(20)
+                .frame(width: size.width, height: size.height)
+                .preferredColorScheme(.light)
+                // SwiftUI builds its accessibility nodes only when asked to.
+                .environment(\.accessibilityEnabled, true)))
+        host.frame = CGRect(origin: .zero, size: size)
+        return (host, SelectionInteractionFixture.mount(host, size: size))
+    }
+
+    /// The mounted control with this accessibility label. A hosting view is
+    /// an ignored wrapper, so the walk starts from its unignored children.
+    private func control(_ label: String, in host: NSView) throws -> NSObject {
+        var found: NSObject?
+        var visited: Set<ObjectIdentifier> = []
+        func walk(_ value: Any) {
+            guard found == nil, let object = value as? NSObject,
+                  visited.insert(ObjectIdentifier(object)).inserted else { return }
+            if SelectionInteractionFixture.label(object) == label { found = object; return }
+            let selector = NSSelectorFromString("accessibilityChildren")
+            if object.responds(to: selector), let children = object.perform(selector)?.takeUnretainedValue() as? [Any] {
+                children.forEach(walk)
+            }
+            if let view = object as? NSView {
+                NSAccessibility.unignoredChildren(from: [view]).forEach(walk)
+                view.subviews.forEach(walk)
+            }
+        }
+        NSAccessibility.unignoredChildren(from: [host]).forEach(walk)
+        return try XCTUnwrap(found, "Missing mounted control: \(label)")
+    }
+
+    private func value(of label: String, in host: NSView) throws -> String? {
+        try control(label, in: host).value(forKey: "accessibilityValue") as? String
+    }
+
+    /// A real mouse click in the middle of the control.
+    private func click(_ label: String, in host: NSView, window: NSWindow) throws {
+        let screen = try XCTUnwrap(control(label, in: host).value(forKey: "accessibilityFrame") as? NSValue).rectValue
+        let frame = window.convertFromScreen(screen)
+        XCTAssertTrue(host.convert(host.bounds, to: nil).contains(frame), "\(label) \(frame)")
+        try SelectionInteractionFixture.click(CGPoint(x: frame.midX, y: frame.midY), window: window)
+    }
+
+    func testHeaderPeakingToggleSharesItsStateWithThePShortcut() async throws {
+        let store = try galleryStore()
+        defer { store.beginTerminationPreparation() }
+        let (host, window) = mountHeader(store)
+        defer { window.contentView = nil; window.close() }
+        try await SelectionInteractionFixture.settle(host)
+        let peaking = L10n.text("Focus Peaking")
+        XCTAssertEqual(try value(of: peaking, in: host), L10n.text("Off"))
+
+        // A real click turns peaking on; clipping stays independent.
+        try click(peaking, in: host, window: window)
+        XCTAssertTrue(store.showFocusPeaking)
+        XCTAssertFalse(store.showClippingWarnings)
+        try await SelectionInteractionFixture.settle(host)
+        XCTAssertEqual(try value(of: peaking, in: host), L10n.text("On"), "The icon reports the state P reads")
+
+        // The shortcut's action turns the same state off again.
+        XCTAssertTrue(SessionView(store: store).handleKey(try key("p", code: 35)))
+        XCTAssertFalse(store.showFocusPeaking)
+        try await SelectionInteractionFixture.settle(host)
+        XCTAssertEqual(try value(of: peaking, in: host), L10n.text("Off"))
+
+        // X and the clipping icon beside it share their state the same way.
+        XCTAssertTrue(SessionView(store: store).handleKey(try key("x", code: 7)))
+        try await SelectionInteractionFixture.settle(host)
+        try click(L10n.text("Hide Preview Clipping Overlay"), in: host, window: window)
+        XCTAssertFalse(store.showClippingWarnings)
+        XCTAssertFalse(window.isKeyWindow)
+    }
+
+    /// Peaking needs one photo, like P: with two selected the icon is dimmed.
+    func testHeaderPeakingToggleFollowsPAvailability() async throws {
+        let store = try galleryStore()
+        defer { store.beginTerminationPreparation() }
+        store.setSelection([0, 1])
+        XCTAssertFalse(store.canToggleFocusPeaking)
+        let (host, window) = mountHeader(store)
+        defer { window.contentView = nil; window.close() }
+        try await SelectionInteractionFixture.settle(host)
+        try click(L10n.text("Focus Peaking"), in: host, window: window)
+        XCTAssertFalse(store.showFocusPeaking)
+    }
+
+    func testOverlayShortcutsAnnounceTheirNewState() throws {
+        let store = try galleryStore()
+        defer { store.beginTerminationPreparation() }
+        var spoken: [String] = []
+        store.announce = { spoken.append($0) }
+        let view = SessionView(store: store)
+        XCTAssertTrue(view.handleKey(try key("p", code: 35)))
+        XCTAssertTrue(view.handleKey(try key("x", code: 7)))
+        XCTAssertTrue(view.handleKey(try key("p", code: 35)))
+        XCTAssertTrue(view.handleKey(try key("x", code: 7)))
+        XCTAssertEqual(spoken, [L10n.text("Focus peaking on"), L10n.text("Clipping overlay on"),
+                                L10n.text("Focus peaking off"), L10n.text("Clipping overlay off")])
+
+        // Nothing changes in Grid, so nothing is spoken.
+        store.viewMode = .grid
+        XCTAssertFalse(view.handleKey(try key("p", code: 35)))
+        XCTAssertFalse(view.handleKey(try key("x", code: 7)))
+        XCTAssertEqual(spoken.count, 4)
+    }
+
+    func testAnnouncementsAndHelpAreTranslatedInEveryLanguage() {
+        let keys: [L10n.Message] = ["Focus peaking on", "Focus peaking off", "Clipping overlay on",
+                                    "Clipping overlay off", "Show or hide focus peaking"]
+        for language in L10n.supportedLanguages where language != "en" {
+            for key in keys {
+                XCTAssertNotEqual(L10n.render(key, language: language), L10n.render(key, language: "en"), "\(language): \(key.key)")
+            }
+        }
+        XCTAssertNotNil(NSImage(systemSymbolName: "dot.viewfinder", accessibilityDescription: nil))
+    }
+
+    private func key(_ characters: String, code: UInt16) throws -> NSEvent {
+        try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+                                       windowNumber: 0, context: nil, characters: characters,
+                                       charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code))
+    }
+}

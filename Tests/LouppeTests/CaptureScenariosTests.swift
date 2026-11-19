@@ -129,6 +129,11 @@ final class CaptureScenariosTests: XCTestCase {
         Scenario(name: "session-gallery-filmstrip-cues-rtl", description: "Browser with quality cues on: a 2:3 portrait with four cues, stars and a label, and an hour-long 9:16 video.") { fixture in
             try await fixture.filmstripWithCues(direction: .rightToLeft)
         },
+        Scenario(name: "session-gallery-filmstrip-differentiate", description: "Browser with Differentiate Without Color and cues on: color names, shortened beside narrow portraits.") { fixture in
+            let surface = try await fixture.filmstripWithCues(direction: .leftToRight)
+            return Surface(view: AnyView(surface.view.environment(\._accessibilityDifferentiateWithoutColor, true)),
+                           size: surface.size, requiresToolbar: surface.requiresToolbar)
+        },
         Scenario(name: "session-grid-filmstrip-cues", description: "Grid two size steps down with quality cues on: four cues on a 2:3 portrait.") { fixture in
             try await fixture.filmstripWithCues(direction: .leftToRight, mode: .grid)
         },

@@ -75,13 +75,13 @@ final class ReviewCollectionMetricsTests: XCTestCase {
         XCTAssertEqual(TileMediaGeometry.fittedRect(in: slot, imageSize: CGSize(width: 900, height: 600)).width, 102)
     }
 
-    /// Stars about 31 points wide (upright 20 × 33 when narrower), a swatch
-    /// or a 48-point color name that falls back to its swatch.
+    /// Stars 34 points wide as rendered (upright 20 × 36 when narrower), a swatch
+    /// or a 48-point color name that shortens to a 20-point abbreviation.
     private func sizing(stars: Bool, label: CGFloat?) -> [TileBadgeLayout.BrowserBadgeSizing] {
         var result: [TileBadgeLayout.BrowserBadgeSizing] = []
         if stars {
-            result.append(.init(ideal: CGSize(width: 31, height: 20)) {
-                $0 >= 31 ? CGSize(width: 31, height: 20) : CGSize(width: 20, height: 33)
+            result.append(.init(ideal: CGSize(width: 34, height: 20)) {
+                $0 >= 34 ? CGSize(width: 34, height: 20) : CGSize(width: 20, height: 36)
             })
         }
         if let label {
@@ -145,6 +145,12 @@ final class ReviewCollectionMetricsTests: XCTestCase {
                                 XCTAssertFalse(rect.insetBy(dx: 0.25, dy: 0.25).intersects(other), "\(rect) × \(other): \(context)")
                             }
                         }
+                        // One side for every tile: the leading column is used
+                        // only where cue icons fill the trailing one.
+                        let cuesFillTrailingSide = (plan.cues?.maxX ?? 0) > media.maxX && shape.width * 8 < shape.height * 3
+                        for rect in plan.metadata where !cuesFillTrailingSide {
+                            XCTAssertGreaterThan(rect.maxX, media.minX + 0.5, "leading column: \(context)")
+                        }
                         if shape.width < shape.height {
                             let covered = badges.reduce(CGFloat(0)) {
                                 let part = $1.intersection(media)
@@ -198,16 +204,76 @@ final class ReviewCollectionMetricsTests: XCTestCase {
         let landscape = TileMediaGeometry.fittedRect(in: slot, imageSize: CGSize(width: 3, height: 2))
         let row = TileBadgeLayout.browserBadges(slot: slot, media: landscape, showsDecision: true,
             metadata: sizing(stars: true, label: 20), durationWidth: nil, reservesBottomRow: false)
-        XCTAssertEqual(row.metadata, [CGRect(x: 6, y: 12, width: 31, height: 20), CGRect(x: 40, y: 12, width: 20, height: 20)])
+        XCTAssertEqual(row.metadata, [CGRect(x: 6, y: 12, width: 34, height: 20), CGRect(x: 43, y: 12, width: 20, height: 20)])
         XCTAssertEqual(row.decision, CGRect(x: 76, y: 12, width: 20, height: 20))
-        // 9:16 video: stars upright and label in the spare width beside it,
-        // so the duration and the media stay clear.
+        // 9:16 video without overhang: stars upright and the shortened color
+        // name in the spare width past its trailing edge, so the duration and
+        // the media stay clear.
         let video = TileMediaGeometry.fittedRect(in: slot, imageSize: CGSize(width: 9, height: 16))
         let beside = TileBadgeLayout.browserBadges(slot: slot, media: video, showsDecision: true,
             metadata: sizing(stars: true, label: 48), durationWidth: 34, reservesBottomRow: false)
-        XCTAssertEqual(beside.metadata.map(\.size), [CGSize(width: 20, height: 33), CGSize(width: 20, height: 20)])
-        XCTAssertTrue(beside.metadata.allSatisfy { $0.maxX <= video.minX }, "\(beside.metadata)")
+        XCTAssertEqual(beside.metadata.map(\.size), [CGSize(width: 20, height: 36), CGSize(width: 20, height: 20)])
+        XCTAssertTrue(beside.metadata.allSatisfy { $0.minX == video.maxX + 3 }, "\(beside.metadata)")
         XCTAssertEqual(beside.duration?.maxY, video.maxY - 6)
+    }
+
+    /// Every narrow tile of the filmstrip puts its stars and label past the
+    /// trailing edge; before, a long duration or a wide photo flipped the side.
+    func testBrowserSideColumnIsAlwaysTrailing() throws {
+        let slot = CGRect(x: 0, y: 0, width: 102, height: 80)
+        let tiles: [(CGSize, CGFloat?, Int?)] = [
+            (CGSize(width: 2, height: 3), nil, nil), (CGSize(width: 2, height: 3), nil, 4),
+            (CGSize(width: 4, height: 5), nil, 1), (CGSize(width: 506, height: 900), nil, nil),
+            (CGSize(width: 9, height: 16), 34, nil), (CGSize(width: 9, height: 16), 50, nil),
+            (CGSize(width: 9, height: 16), nil, 4), (CGSize(width: 1, height: 3), 50, nil),
+        ]
+        for (shape, duration, cues) in tiles {
+            for label: CGFloat in [20, 48] {
+                let media = TileMediaGeometry.fittedRect(in: slot, imageSize: shape)
+                let plan = TileBadgeLayout.browserBadges(slot: slot, media: media, showsDecision: true,
+                    metadata: sizing(stars: true, label: label), durationWidth: duration, cues: cues.map(cueButton),
+                    reservesBottomRow: cues != nil, overhang: 6)
+                let context = "\(shape) \(String(describing: duration)) \(String(describing: cues)) \(label): \(plan)"
+                XCTAssertEqual(plan.metadata.count, 2, context)
+                let column = try XCTUnwrap(plan.metadata.first).minX
+                // One straight column, clear of the selection outline on the
+                // media's edge and 4 points short of the 122-point column's
+                // edge, where the scroller gutter starts.
+                XCTAssertGreaterThanOrEqual(column, media.maxX + 3, context)
+                XCTAssertTrue(plan.metadata.allSatisfy { $0.minX == column && $0.maxX <= slot.maxX + 6 }, context)
+            }
+        }
+    }
+
+    /// The capsule keeps its Grid form wherever the overhang lets it fit
+    /// (media up to 40 points wide); the upright form is the last resort.
+    func testBrowserStarsStayHorizontalWhenTheOverhangFitsThem() {
+        let slot = CGRect(x: 0, y: 0, width: 102, height: 80)
+        func stars(_ shape: CGSize) -> CGSize? {
+            TileBadgeLayout.browserBadges(slot: slot, media: TileMediaGeometry.fittedRect(in: slot, imageSize: shape),
+                showsDecision: true, metadata: sizing(stars: true, label: 20), durationWidth: nil,
+                reservesBottomRow: false, overhang: 6).metadata.first?.size
+        }
+        XCTAssertEqual(stars(CGSize(width: 1, height: 2)), CGSize(width: 34, height: 20))
+        XCTAssertEqual(stars(CGSize(width: 9, height: 16)), CGSize(width: 20, height: 36))
+    }
+
+    /// A duration wider than the media's inset width overhangs both edges
+    /// evenly; one that fits keeps the trailing inset.
+    func testBrowserDurationCentersWhenWiderThanTheMedia() throws {
+        let slot = CGRect(x: 0, y: 0, width: 102, height: 80)
+        func duration(_ shape: CGSize, _ width: CGFloat) throws -> (CGRect, CGRect) {
+            let media = TileMediaGeometry.fittedRect(in: slot, imageSize: shape)
+            let plan = TileBadgeLayout.browserBadges(slot: slot, media: media, showsDecision: true,
+                metadata: [], durationWidth: width, reservesBottomRow: false, overhang: 6)
+            return (try XCTUnwrap(plan.duration), media)
+        }
+        let (hour, video) = try duration(CGSize(width: 9, height: 16), 50)
+        XCTAssertEqual(hour.midX, video.midX, accuracy: 0.01)
+        XCTAssertEqual(video.minX - hour.minX, hour.maxX - video.maxX, accuracy: 0.01)
+        XCTAssertGreaterThan(hour.maxX, video.maxX)
+        let (short, landscape) = try duration(CGSize(width: 3, height: 2), 34)
+        XCTAssertEqual(short.maxX, landscape.maxX - 6)
     }
 
     func testEmptyStatePriorityMatchesGalleryAndGrid() {

@@ -47,17 +47,23 @@ enum TileBadgeLayout {
 
     /// Browser badge rectangles in a slot's leading-to-trailing frame.
     /// Fixed first: the decision at the media's top trailing corner, the
-    /// measured duration at bottom trailing, and the measured cue button at
-    /// bottom leading, its icons wrapped to stay inside the slot. With a
-    /// bottom row the top row rises above a short photo (and on a very short
-    /// one the bottom row drops below it), so the rows never meet. Stars and
-    /// color label, in order, then avoid all of those:
+    /// measured duration at bottom trailing (centered when it is wider than
+    /// the media's inset width, so it overhangs both edges evenly), and the
+    /// measured cue button at bottom leading, its icons wrapped to stay
+    /// inside the slot. With a bottom row the top row rises above a short
+    /// photo (and on a very short one the bottom row drops below it), so the
+    /// rows never meet. Stars and color label, in order, then avoid all of
+    /// those:
     /// 1. beside the decision on the top row when both fit;
-    /// 2. otherwise in a column beside a narrow portrait (leading side, then
-    ///    trailing), stars stacked upright if the capsule is too wide; up to
-    ///    `overhang` points past the slot if the slot's spare width is short;
+    /// 2. otherwise in a column past a narrow portrait's trailing edge, by
+    ///    the decision's corner: that one side, so the badges line up down
+    ///    the strip. It may reach `overhang` points past the slot. Each badge
+    ///    keeps its full form when that fits, else its compact one (stars
+    ///    stacked upright, a color name shortened). Only where two or more
+    ///    cue icons reach past a photo narrower than 3:8 and fill that side
+    ///    does the column move to the leading edge;
     /// 3. otherwise wrapped onto the media, first full forms, then compact
-    ///    ones (a color name falls back to its swatch).
+    ///    ones.
     /// Nothing overlaps unless even the compact forms can't fit (last resort).
     static func browserBadges(slot: CGRect, media: CGRect, showsDecision: Bool,
                               metadata: [BrowserBadgeSizing], durationWidth: CGFloat?,
@@ -73,8 +79,9 @@ enum TileBadgeLayout {
             return CGRect(x: media.minX + inset, y: media.maxY - inset - size.height,
                           width: size.width, height: size.height)
         }
-        var duration = durationWidth.map {
-            CGRect(x: media.maxX - inset - $0, y: bottomY, width: $0, height: height)
+        var duration = durationWidth.map { width in
+            let x = width > media.width - 2 * inset ? media.midX - width / 2 : media.maxX - inset - width
+            return CGRect(x: x, y: bottomY, width: width, height: height)
         }
         let hasBottomRow = duration != nil || cueRect != nil || reservesBottomRow
         let bottomTop = min(bottomY, cueRect?.minY ?? bottomY)
@@ -130,31 +137,38 @@ enum TileBadgeLayout {
             }
             return rects
         }
-        func besideMedia(trailing: Bool, overhang: CGFloat) -> [CGRect]? {
-            let gutter = trailing ? slot.maxX - media.maxX : media.minX - slot.minX
-            let available = gutter + overhang - spacing - (overhang > 0 ? 0 : 1)
-            guard available >= height else { return nil }
-            var y = topY
-            var rects: [CGRect] = []
-            for badge in metadata {
-                let size = badge.ideal.width <= available ? badge.ideal : badge.fitting(available)
-                guard size.width <= available + 0.5 else { return nil }
-                var rect = CGRect(x: trailing ? media.maxX + spacing : media.minX - spacing - size.width,
-                                  y: y, width: size.width, height: size.height)
-                // Start below a decision wider than a very narrow photo.
-                while let obstacle = obstacles.first(where: { rect.insetBy(dx: 0.25, dy: 0.25).intersects($0) }) {
-                    rect.origin.y = obstacle.maxY + spacing
+        func besideMedia(trailing: Bool) -> [CGRect]? {
+            let reach = overhang - (overhang > 0 ? 0 : 1)
+            let end = trailing ? slot.maxX + reach : slot.minX - reach
+            // The column's edge nearest the media.
+            var edge = trailing ? media.maxX + spacing : media.minX - spacing
+            while abs(end - edge) >= height {
+                let available = abs(end - edge)
+                var y = topY
+                var rects: [CGRect] = []
+                var blocker: CGRect?
+                for badge in metadata {
+                    let size = badge.ideal.width <= available ? badge.ideal : badge.fitting(available)
+                    guard size.width <= available + 0.5 else { return nil }
+                    let rect = CGRect(x: trailing ? edge : edge - size.width, y: y, width: size.width, height: size.height)
+                    blocker = obstacles.first { rect.insetBy(dx: 0.25, dy: 0.25).intersects($0) }
+                    if blocker != nil { break }
+                    rects.append(rect)
+                    y = rect.maxY + spacing
                 }
-                rects.append(rect)
-                y = rect.maxY + spacing
+                // Cue icons, a long duration or the decision reach past a
+                // very narrow photo: the whole column starts beyond them.
+                if let blocker {
+                    edge = trailing ? blocker.maxX + spacing : blocker.minX - spacing
+                    continue
+                }
+                return y - spacing <= slot.maxY + 0.5 ? rects : nil
             }
-            return y - spacing <= slot.maxY + 0.5 ? rects : nil
+            return nil
         }
         let rects = onMedia(rows: 1, compact: false, bounded: true)
-            ?? besideMedia(trailing: false, overhang: 0)
-            ?? besideMedia(trailing: true, overhang: 0)
-            ?? (overhang > 0 ? besideMedia(trailing: false, overhang: overhang) : nil)
-            ?? (overhang > 0 ? besideMedia(trailing: true, overhang: overhang) : nil)
+            ?? besideMedia(trailing: true)
+            ?? besideMedia(trailing: false)
             ?? onMedia(rows: .max, compact: false, bounded: true)
             ?? onMedia(rows: .max, compact: true, bounded: true)
             ?? onMedia(rows: .max, compact: true, bounded: false) ?? []
@@ -250,6 +264,7 @@ struct BrowserTileBadges: View {
                     .browserBadgeRole(.decision)
             }
             if starRatingState != .unrated {
+                // Upright only where the capsule can't fit beside a portrait.
                 ViewThatFits(in: .horizontal) {
                     TileStarBadge(state: starRatingState)
                     TileStarBadge(state: starRatingState, isVertical: true)
@@ -261,11 +276,12 @@ struct BrowserTileBadges: View {
                 .browserBadgeRole(.stars)
             }
             if colorLabelState != .none {
-                // A long color name falls back to the swatch; VoiceOver reads
-                // the label from the tile itself.
+                // A color name too long for its place is shortened, never
+                // replaced by a bare swatch; VoiceOver reads the label from
+                // the tile itself.
                 ViewThatFits(in: .horizontal) {
                     TileColorLabelBadge(state: colorLabelState, showsName: showsColorNames)
-                    TileColorLabelBadge(state: colorLabelState)
+                    TileColorLabelBadge(state: colorLabelState, showsName: showsColorNames, isCompact: true)
                 }
                 .foregroundStyle(.white)
                 .shadow(radius: 1)

@@ -19,10 +19,10 @@ final class BrowserTileBadgeTests: XCTestCase {
         try? FileManager.default.removeItem(at: root)
     }
 
-    private func portraitVideo(duration: TimeInterval = 8) -> PhotoItem {
+    private func portraitVideo(duration: TimeInterval = 8, dimensions: CGSize = CGSize(width: 360, height: 640)) -> PhotoItem {
         PhotoItem(id: "PORTRAIT.mov", primaryURL: root.appendingPathComponent("PORTRAIT.mov"), pairedURL: nil,
                   captureDate: nil, cameraModel: nil, lensModel: nil, mediaKind: .video, duration: duration,
-                  videoDimensions: CGSize(width: 360, height: 640), videoIsPlayable: true, fileSize: 1,
+                  videoDimensions: dimensions, videoIsPlayable: true, fileSize: 1,
                   rating: .yes, starRating: .five, colorLabel: .red)
     }
 
@@ -110,15 +110,100 @@ final class BrowserTileBadgeTests: XCTestCase {
                     return $0 + (part.isNull ? 0 : part.width * part.height)
                 }
                 XCTAssertLessThan(covered, media.width * media.height / 2, "media mostly visible: \(context)")
-                // Stars and label sit in the spare width beside the media.
+                // Stars and label sit in the spare width past the media's
+                // trailing edge on every tile, so the badges line up down
+                // the strip: physically right in LTR, left in RTL.
                 for (role, rect) in badges where role == .stars || role == .label {
-                    XCTAssertTrue(rect.maxX <= media.minX + 0.5 || rect.minX >= media.maxX - 0.5, "\(role): \(context)")
+                    XCTAssertTrue(direction == .leftToRight ? rect.minX >= media.maxX - 0.5 : rect.maxX <= media.minX + 0.5,
+                                  "\(role) \(rect) is not past the trailing edge: \(context)")
+                }
+                if let duration = badges.first(where: { $0.0 == .duration })?.1, duration.width > media.width - 12 {
+                    XCTAssertEqual(duration.midX, media.midX, accuracy: 0.5, "wide duration is centered: \(context)")
                 }
                 let decision = try XCTUnwrap(badges.first { $0.0 == .decision }?.1, context)
                 XCTAssertEqual(direction == .leftToRight ? decision.maxX : media.maxX - decision.minX + media.minX,
                                media.maxX - TileBadgeLayout.inset, accuracy: 0.5, context)
                 XCTAssertFalse(window.isKeyWindow)
             }
+        }
+    }
+
+    /// A side column wide enough keeps Grid's horizontal star capsule (a 1:3
+    /// video's); only a narrower one, as beside 9:16, stacks the star upright.
+    func testSideColumnKeepsTheStarCapsuleWhereItFits() async throws {
+        let slot = CGSize(width: ReviewCollectionMetrics.browserTileWidth, height: ReviewCollectionMetrics.browserTileHeight)
+        func stars(_ item: PhotoItem) async throws -> CGRect {
+            let (host, window) = mount(ThumbnailView(item: item, isCurrent: false, badgePlacement: .browser(reservesCueRow: false)),
+                                       size: slot, direction: .leftToRight)
+            defer { window.contentView = nil; window.close() }
+            if item.mediaKind == .photo { try await waitForThumbnail(host) } else {
+                try await SelectionInteractionFixture.settle(host)
+            }
+            let marker = try XCTUnwrap(SelectionInteractionFixture.descendants(host)
+                .compactMap { $0 as? BrowserBadgeMarker.MarkerView }.first { $0.role == .stars })
+            return frame(of: marker, in: host)
+        }
+        let capsule = try await stars(portraitVideo(dimensions: CGSize(width: 200, height: 600)))
+        XCTAssertEqual(capsule.height, TileBadgeLayout.height, accuracy: 0.5, "\(capsule)")
+        XCTAssertGreaterThan(capsule.width, TileBadgeLayout.height + 4, "\(capsule)")
+        let upright = try await stars(portraitVideo())
+        XCTAssertEqual(upright.width, TileBadgeLayout.height, accuracy: 0.5, "\(upright)")
+        XCTAssertGreaterThan(upright.height, TileBadgeLayout.height + 4, "\(upright)")
+    }
+
+    /// Differentiate Without Color: a color name too long for the side column
+    /// is shortened to white letters that differ per label, never replaced by
+    /// a bare swatch whose only cue is its color.
+    func testDifferentiateWithoutColorKeepsLettersInTheNarrowColumn() async throws {
+        let slot = CGSize(width: ReviewCollectionMetrics.browserTileWidth, height: ReviewCollectionMetrics.browserTileHeight)
+        func ink(_ label: PhotoColorLabel, showsColorNames: Bool) async throws -> (frame: CGRect, white: [Bool], colored: Int) {
+            let view = BrowserTileBadges(imageSize: CGSize(width: 2, height: 3), alignment: .center, reservesCueRow: false,
+                                         showsDecision: true, ratingState: .yes, starRatingState: .stars(.three),
+                                         colorLabelState: .label(label), showsColorNames: showsColorNames, duration: nil)
+                .background(Color(white: 0.5))
+            let (host, window) = mount(view, size: slot, direction: .leftToRight)
+            defer { window.contentView = nil; window.close() }
+            try await SelectionInteractionFixture.settle(host)
+            let marker = try XCTUnwrap(SelectionInteractionFixture.descendants(host)
+                .compactMap { $0 as? BrowserBadgeMarker.MarkerView }.first { $0.role == .label })
+            let frame = frame(of: marker, in: host)
+            let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: bitmap)
+            let scale = CGFloat(bitmap.pixelsWide) / slot.width
+            var white: [Bool] = []
+            var colored = 0
+            for y in Int(frame.minY * scale)..<Int(frame.maxY * scale) {
+                for x in Int(frame.minX * scale)..<Int(frame.maxX * scale) {
+                    guard let color = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
+                    let parts = [color.redComponent, color.greenComponent, color.blueComponent]
+                    white.append(parts.allSatisfy { $0 > 0.8 })
+                    if (parts.max() ?? 0) - (parts.min() ?? 0) > 0.3 { colored += 1 }
+                }
+            }
+            return (frame, white, colored)
+        }
+        let red = try await ink(.red, showsColorNames: true)
+        let blue = try await ink(.blue, showsColorNames: true)
+        for badge in [red, blue] {
+            XCTAssertEqual(badge.frame.width, TileBadgeLayout.height, accuracy: 0.5, "the name is shortened to the swatch's size")
+            XCTAssertGreaterThan(badge.white.filter { $0 }.count, 12, "letters are drawn in white ink")
+            XCTAssertEqual(badge.colored, 0, "no swatch: the letters carry the label")
+        }
+        XCTAssertEqual(red.frame, blue.frame)
+        XCTAssertGreaterThan(zip(red.white, blue.white).filter { $0 != $1 }.count, 8, "labels differ by shape, not by color")
+        let swatch = try await ink(.red, showsColorNames: false)
+        XCTAssertEqual(swatch.white.filter { $0 }.count, 0, "without the setting the swatch stays")
+        XCTAssertGreaterThan(swatch.colored, 50)
+    }
+
+    /// Each language's abbreviations tell the five labels apart.
+    func testColorLabelAbbreviationsAreDistinctInEveryLanguage() {
+        for language in L10n.supportedLanguages {
+            let short = ["Red", "Yellow", "Green", "Blue", "Purple"].map {
+                L10n.render(L10n.Message(stringLiteral: "Color label abbreviation: \($0)"), language: language)
+            }
+            XCTAssertEqual(Set(short).count, 5, "\(language): \(short)")
+            XCTAssertTrue(short.allSatisfy { (1...2).contains($0.count) }, "\(language): \(short)")
         }
     }
 
