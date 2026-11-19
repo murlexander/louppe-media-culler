@@ -144,18 +144,18 @@ final class ShortcutSettingsInteractionTests: XCTestCase {
         }
     }
 
-    func testRoundButtonsHaveOnlyPanelAndOverMediaSizes() throws {
-        for (size, diameter) in [(RoundAccessoryButton.Size.panel, CGFloat(24)), (.overMedia, 36)] {
-            XCTAssertEqual(size.diameter, diameter)
+    func testRoundButtonHasOne24PointSizeWithOrWithoutALargerHitTarget() throws {
+        XCTAssertEqual(RoundAccessoryButton.diameter, 24)
+        for hitTarget in [nil, CGFloat(36)] {
             let state = ShortcutHitState()
-            let host = NSHostingView(rootView: RoundAccessoryButton(symbol: "xmark", title: "x", size: size) {
+            let host = NSHostingView(rootView: RoundAccessoryButton(symbol: "xmark", title: "x", hitTarget: hitTarget) {
                 state.childPresses += 1
             })
             let window = mount(host)
             defer { window.close() }
             let fitting = host.fittingSize
-            XCTAssertEqual(fitting.width, diameter, accuracy: 0.5)
-            XCTAssertEqual(fitting.height, diameter, accuracy: 0.5)
+            XCTAssertEqual(fitting.width, RoundAccessoryButton.diameter, accuracy: 0.5, "\(String(describing: hitTarget))")
+            XCTAssertEqual(fitting.height, RoundAccessoryButton.diameter, accuracy: 0.5, "\(String(describing: hitTarget))")
             try click(host, window: window, x: fitting.width / 2, fromTop: fitting.height / 2)
             XCTAssertEqual(state.childPresses, 1)
         }

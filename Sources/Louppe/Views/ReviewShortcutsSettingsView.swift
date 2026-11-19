@@ -242,12 +242,12 @@ struct ReviewShortcutsSettingsView: View {
                     }
                 }
             } label: {
-                RoundAccessoryGlyph(symbol: "plus", size: .panel)
+                RoundAccessoryGlyph(symbol: "plus")
             }
             .menuStyle(.button)
             .menuIndicator(.hidden)
             // Bordered circle, matching RoundAccessoryButton beside it.
-            .roundAccessoryBezel(.panel)
+            .roundAccessoryBezel()
             .accessibilityLabel(L10n.text("Add shortcut for \(action.title)"))
         } else {
             RoundAccessoryButton(symbol: "plus", title: L10n.text("Add shortcut for \(action.title)")) { beginDraft(action) }

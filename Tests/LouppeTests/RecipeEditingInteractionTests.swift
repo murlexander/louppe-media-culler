@@ -23,8 +23,8 @@ final class RecipeEditingInteractionTests: XCTestCase {
 
             // Layout is the 24-point panel bezel, so the Organize row keeps the
             // Date taken picker row's height.
-            XCTAssertEqual(size.width - 40, RoundAccessoryButton.Size.panel.diameter, accuracy: 0.5)
-            XCTAssertEqual(size.height - 40, RoundAccessoryButton.Size.panel.diameter, accuracy: 0.5)
+            XCTAssertEqual(size.width - 40, RoundAccessoryButton.diameter, accuracy: 0.5)
+            XCTAssertEqual(size.height - 40, RoundAccessoryButton.diameter, accuracy: 0.5)
             let removeLabel = L10n.text("Remove \(SourceOrganizationLevelKind.camera.label)")
             XCTAssertTrue(accessibilityElements(host).contains {
                 $0.responds(to: NSSelectorFromString("accessibilityLabel"))
