@@ -18,7 +18,7 @@
 - Show about eleven photos in the Browser where eight fitted before. On narrow portraits, stars and color labels sit beside the photo, always on the same side, instead of covering the Yes/No mark or the video length.
 - At small Grid sizes, stack stars and color labels down the edge of narrow photos instead of cutting the stars short or hiding the label behind the Yes/No mark. Audio tiles show Play on the waveform instead of over the word Audio.
 - Name the folder when a card can't be opened because a folder on it has a name macOS can't read (usually one made on Windows), instead of an empty path and an unrelated file name.
-- Mark a whole large folder at once without a long pause: Select All then F on 100,000 RAW+JPEG pairs took about 3 seconds and now takes about half a second.
+- Mark a whole large folder at once without a long pause: Select All then F on 100,000 RAW+JPEG pairs took about 3 seconds and now takes about half a second, and undoing it takes half as long as before.
 
 ## 1.14.1 (19) — 2026-11-16
 

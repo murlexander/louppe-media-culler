@@ -102,15 +102,17 @@ extension SessionStore {
     }
 
     func updateArchiveFolderProgress(itemIndices: Set<Int>) {
-        updateArchiveFolderProgress(itemIndices: itemIndices) { Self.isReviewed(self.items[$0]) }
+        updateArchiveFolderProgress(itemIndices: itemIndices) { item, _ in Self.isReviewed(self.items[item]) }
     }
 
-    /// Items that all now hold one known decision.
-    func updateArchiveFolderProgress(itemIndices: [Int], reviewed: Bool) {
-        updateArchiveFolderProgress(itemIndices: itemIndices) { _ in reviewed }
+    /// Items whose decisions are already known: `isReviewedAt` receives each
+    /// item's position in `itemIndices`.
+    func updateArchiveFolderProgress(itemIndices: [Int], isReviewedAt: (Int) -> Bool) {
+        updateArchiveFolderProgress(itemIndices: itemIndices) { _, position in isReviewedAt(position) }
     }
 
-    private func updateArchiveFolderProgress(itemIndices: some Sequence<Int>, isReviewed: (Int) -> Bool) {
+    private func updateArchiveFolderProgress(itemIndices: some Sequence<Int>,
+                                             isReviewed: (_ item: Int, _ position: Int) -> Bool) {
         guard let index = archiveFolderIndex, let progress = archiveFolderProgressStorage,
               progress.generation == index.generation, progress.itemCount == items.count else {
             archiveFolderProgressStorage = nil
@@ -118,8 +120,8 @@ extension SessionStore {
             return
         }
         var changed = false
-        for item in itemIndices where items.indices.contains(item) {
-            if progress.set(item: item, reviewed: isReviewed(item), index: index) { changed = true }
+        for (position, item) in itemIndices.enumerated() where items.indices.contains(item) {
+            if progress.set(item: item, reviewed: isReviewed(item, position), index: index) { changed = true }
         }
         if changed { archiveFolderProgressRevision &+= 1 }
     }

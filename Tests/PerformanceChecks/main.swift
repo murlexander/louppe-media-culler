@@ -100,6 +100,7 @@ struct PerformanceChecks {
         try clearAllRatingsPublishesOnceForLargeSessions()
         try batchRatingUndoRestoresEveryRating()
         try proofQueuePreparationStaysNearAPlainIDSort()
+        try batchDecisionUndoStaysNearTheDecision()
         try exportMoveRemovalUpdatesSessionState()
         if ProcessInfo.processInfo.environment["LOUPPE_SKIP_REAL_TRASH"] == "1" {
             print("Performance checks passed (74/77; 3 real Trash checks explicitly skipped)")
@@ -4413,6 +4414,63 @@ struct PerformanceChecks {
                        + "sort of the same IDs (\(milliseconds(reference)) ms)")
         print("Proof queue for \(2 * count) files: \(milliseconds(preparation)) ms (\(String(format: "%.1f", ratio))× "
               + "plain ID sort \(milliseconds(reference)) ms); Select All → Yes \(milliseconds(decision)) ms")
+    }
+
+    /// Undo of Select All → decision on RAW+JPEG pairs in folders (some pairs
+    /// split across two folders), with folder progress maintained. Undo must
+    /// read each restored file and map physical IDs, but it hands each item's
+    /// restored decision to the Clean Up, scoped and folder-progress counts
+    /// instead of mapping and reading every file again. A ratio of two
+    /// measurements in the same build, not a time limit.
+    @MainActor
+    private static func batchDecisionUndoStaysNearTheDecision() throws {
+        let count = 100_000
+        let store = SessionStore(sessionContentVerification: { _, _ in
+            try await Task.sleep(for: .seconds(3_600))
+            throw CancellationError()
+        })
+        let root = URL(fileURLWithPath: "/private/tmp/louppe-undo-scale")
+        store.items = (0..<count).map { i in
+            let folder = String(format: "2026-10-%02d", 1 + i % 28)
+            let pairedFolder = i % 10 == 0 ? String(format: "2026-11-%02d", 1 + i % 28) : folder
+            let stem = String(format: "DSCF%06d", i)
+            func file(_ path: String) -> PhotoFile {
+                PhotoFile(id: path, url: root.appendingPathComponent(path), captureDate: nil,
+                          cameraModel: nil, lensModel: nil, fileSize: 1)
+            }
+            return PhotoItem(primaryFile: file("\(folder)/\(stem).RAF"), pairedFile: file("\(pairedFolder)/\(stem).JPG"))
+        }
+        store.sort.ascending = false
+        store.phase = .ready
+        store.pauseQualityCueAnalysis()
+        store.toggleSessionContentChecks() // Paused: the decision alone.
+        store.replaceArchiveFolderIndex(ArchiveFolderIndex(root: root, directories: [], items: store.items))
+        try expect(store.archiveFolderProgress != nil, "folder progress should be maintained per decision")
+        let clock = ContinuousClock()
+        var decisions: [Duration] = []
+        var undos: [Duration] = []
+        for rating in [Rating.yes, .no, .yes, .no, .yes] {
+            store.selectAllVisible()
+            decisions.append(clock.measure { store.rate(rating) })
+            try expect(store.items.allSatisfy { $0.rating == rating }, "every item should take the decision")
+            undos.append(clock.measure { store.undo() })
+            try expect(store.ratedCount == 0 && store.items.allSatisfy { $0.ratingState == .undecided },
+                       "Undo should restore every item and the tally")
+        }
+        let decision = decisions.sorted()[decisions.count / 2]
+        let undo = undos.sorted()[undos.count / 2]
+        let ratio = undo / decision
+        print("Undo of Select All → decision on \(count) RAW+JPEG pairs (median of 5): \(milliseconds(undo)) ms, "
+              + "×\(String(format: "%.2f", ratio)) the decision \(milliseconds(decision)) ms")
+        // Measured ×1.3 optimized and ×1.2 unoptimized; mapping and re-reading
+        // every file again for the counts took ×2.8 and ×1.9.
+#if LOUPPE_PERFORMANCE_OPTIMIZED
+        let limit = 2.0
+#else
+        let limit = 1.5
+#endif
+        try expect(ratio < limit, "Undo of a batch decision should cost under ×\(limit) the decision: "
+                       + "×\(String(format: "%.2f", ratio))")
     }
 
     @MainActor

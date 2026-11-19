@@ -173,6 +173,150 @@ final class DecisionPathEquivalenceTests: XCTestCase {
         }
     }
 
+    /// Undo hands each item's read-back decision to the Clean Up, scoped and
+    /// folder-progress counts. It runs in lockstep with a store that maps and
+    /// re-reads every changed file instead (the previous behavior), over
+    /// pairs, cross-folder pairs (progress in both parents), HEIF companions,
+    /// Mixed pairs, partial Clear All snapshots, stars-only steps, pending
+    /// recovery history, and sorting, grouping, filtering and scope changes
+    /// between an edit and its Undo. Each Undo must restore every file's exact
+    /// snapshot, timestamps included.
+    func testUndoCountsFromReadBackDecisionsMatchARereadReference() throws {
+        for separate in [false, true] {
+            let root = try disposableRoot()
+            let (fast, cleanFast) = makeStore(countersFixture(root: root, separate: separate), root: root)
+            let (reference, cleanReference) = makeStore(countersFixture(root: root, separate: separate), root: root)
+            defer { cleanFast(); cleanReference() }
+            reference.undoRereadsDecisionsForTesting = true
+            let fileIDs = fast.items.flatMap { $0.individualFiles.map(\.id) }
+            // Saved history on every fourth file waits for its content check.
+            let history = fileIDs.enumerated().filter { $0.offset % 4 == 0 }.map {
+                SessionRecoveryEntry(entry: SessionEntry(filename: $0.element, pairedFilename: nil,
+                                                         rating: Rating.yes.rawValue,
+                                                         ratedAt: Date(timeIntervalSince1970: 7)))
+            }
+            for store in [fast, reference] {
+                store.replaceArchiveFolderIndex(ArchiveFolderIndex(root: root, directories: [], items: store.items))
+                _ = store.archiveFolderProgress
+                store.replaceSessionRecoveryEntriesForTesting(history)
+            }
+            XCTAssertEqual(fast.sessionRecoveryEntries.count, history.count)
+            var snapshotsBeforeStep: [ObjectIdentifier: [[[PhotoFileMetadataSnapshot]]]] = [:]
+            var random = Generator(state: separate ? 0x0DD5 : 0x1E55)
+            let ratings: [Rating] = [.yes, .no, .undecided]
+            let keys: [PhotoSort.Key] = [.captureDate, .decision, .fileType, .subfolder, .name]
+            let filters: [Set<PhotoItemRatingState>] = [[], [.no], [.yes], [.undecided], [.mixed]]
+            var undos = 0
+            for step in 0..<500 {
+                let visible = fast.visibleIndices
+                let pick = visible.isEmpty ? 0 : visible[random.next(visible.count)]
+                let subset = Set((0..<random.next(14)).compactMap { _ in
+                    visible.isEmpty ? nil : visible[random.next(visible.count)]
+                })
+                let operation = random.next(19)
+                let rating = ratings[random.next(3)]
+                let flag = random.next(2) == 0
+                let key = keys[random.next(keys.count)]
+                let filter = filters[random.next(filters.count)]
+                let folder = ["", "A", "B", "A/C"][random.next(4)]
+                let fastGeneral = fast.generalDecisionPublicationsForTesting
+                for store in [fast, reference] {
+                    let stepsBefore = store.undoStepCountForTesting
+                    let before = store.items.map(\.metadataSnapshots)
+                    switch operation {
+                    case 0, 1, 2:
+                        store.setSelection(subset)
+                        store.rate(rating)
+                    case 3:
+                        store.selectAllVisible()
+                        store.rate(flag ? .yes : .no) // Repeats toggle off.
+                    case 4: store.rate(rating, at: pick)
+                    case 5: store.toggleRating(at: pick)
+                    case 6, 7, 8: store.undo()
+                    case 9: store.clearAllRatings()
+                    case 10: store.setStarRating(flag ? .two : nil)
+                    case 11: store.sort = PhotoSort(key: key, ascending: flag)
+                    case 12: store.isGroupingEnabled = flag
+                    case 13:
+                        store.filter.excludedDecisionStates = filter
+                        store.flushPendingFilter()
+                    case 14: store.selectArchiveFolder(folder)
+                    case 15: store.setArchiveIncludesDescendants(flag)
+                    case 16: store.filter.searchText = flag ? "" : "Y" // Pending until the next decision.
+                    case 17: store.setIndex(pick)
+                    default: store.setSelection([])
+                    }
+                    let id = ObjectIdentifier(store)
+                    let stepsAfter = store.undoStepCountForTesting
+                    if stepsAfter == stepsBefore + 1 {
+                        snapshotsBeforeStep[id, default: []].append(before)
+                    } else if stepsAfter == stepsBefore - 1 {
+                        let expected = snapshotsBeforeStep[id]?.popLast()
+                        XCTAssertEqual(store.items.map(\.metadataSnapshots), expected,
+                                       "Undo restores exact snapshots, step \(step), separate \(separate)")
+                    } else {
+                        XCTAssertEqual(stepsAfter, stepsBefore, "step \(step)")
+                    }
+                }
+                if operation == 6 || operation == 7 || operation == 8 {
+                    undos += 1
+                    XCTAssertEqual(fast.generalDecisionPublicationsForTesting, fastGeneral,
+                                   "Undo reuses read-back decisions, step \(step)")
+                }
+                assertSameUndoState(fast, reference, root: root, "step \(step), separate \(separate), operation \(operation)")
+            }
+            while fast.canUndo {
+                fast.undo()
+                reference.undo()
+                assertSameUndoState(fast, reference, root: root, "final Undo, separate \(separate)")
+            }
+            XCTAssertEqual(fast.items.map(\.metadataSnapshots), countersFixture(root: root, separate: separate)
+                .map(\.metadataSnapshots), "every step undone returns to the opening snapshots")
+            XCTAssertGreaterThan(undos, 50)
+            XCTAssertGreaterThan(reference.generalDecisionPublicationsForTesting,
+                                 fast.generalDecisionPublicationsForTesting + 50,
+                                 "the reference must re-read on Undo")
+            XCTAssertTrue(fast.sessionRecoveryEntries.contains { $0.resolvedFileID != nil },
+                          "an Undo to an untouched file must resolve pending history")
+        }
+    }
+
+    private func assertSameUndoState(_ fast: SessionStore, _ reference: SessionStore, root: URL, _ message: String,
+                                     file: StaticString = #filePath, line: UInt = #line) {
+        // Decision stamps differ between the stores by microseconds; values
+        // and stamp presence must match. Undo stamps are checked per store.
+        func values(_ store: SessionStore) -> [[String]] {
+            store.items.map { $0.metadataSnapshots.map {
+                "\($0.fileID) \($0.rating) \($0.ratedAt == nil) \(String(describing: $0.starRating)) "
+                    + "\($0.starsChangedAt == nil) \(String(describing: $0.colorLabel)) \($0.colorChangedAt == nil)"
+            } }
+        }
+        XCTAssertEqual(values(fast), values(reference), message, file: file, line: line)
+        assertSameReview(fast, reference, message, file: file, line: line)
+        XCTAssertEqual(reference.decisionCounterMismatchesForTesting, [], message, file: file, line: line)
+        XCTAssertEqual([fast.yesCount, fast.noCount, fast.mixedCount, fast.ratedCount],
+                       [reference.yesCount, reference.noCount, reference.mixedCount, reference.ratedCount],
+                       message, file: file, line: line)
+        XCTAssertEqual([fast.archiveYesCount, fast.archiveNoCount, fast.archiveMixedCount, fast.archiveScopeCount],
+                       [reference.archiveYesCount, reference.archiveNoCount, reference.archiveMixedCount,
+                        reference.archiveScopeCount], message, file: file, line: line)
+        for scope in [CleanUpScope.all, .filtered, .selected] {
+            XCTAssertEqual(fast.cleanUpScopeCount(for: scope), reference.cleanUpScopeCount(for: scope),
+                           "\(message), \(scope)", file: file, line: line)
+        }
+        XCTAssertEqual(fast.archiveFolderProgressRevision, reference.archiveFolderProgressRevision, message,
+                       file: file, line: line)
+        if let index = fast.archiveFolderIndex, let referenceIndex = reference.archiveFolderIndex {
+            let fastProgress = fast.archiveFolderProgress, referenceProgress = reference.archiveFolderProgress
+            XCTAssertEqual(index.orderedFolderIDs.map { fastProgress?.directReviewedCount(for: $0, index: index) },
+                           referenceIndex.orderedFolderIDs.map {
+                               referenceProgress?.directReviewedCount(for: $0, index: referenceIndex)
+                           }, message, file: file, line: line)
+        }
+        XCTAssertEqual(fast.sessionRecoveryEntries.map(\.resolvedFileID),
+                       reference.sessionRecoveryEntries.map(\.resolvedFileID), message, file: file, line: line)
+    }
+
     // MARK: - Decision-filter membership
 
     /// A store that keeps an unchanged projection runs in lockstep with one

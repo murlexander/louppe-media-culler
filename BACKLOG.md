@@ -183,17 +183,24 @@ remain unverified for 1.14.1.
   - [x] Prevent hardened-runtime signature false failures from early-exit pipes; fixtures retain unsigned, wrong-team and missing-runtime rejection.
   - [x] Check native Filter search focus-ring coloring: retain the system keyboard-focus indicator. The macOS 27.2 SDK has no per-field color setter; suppressing/replacing the ring would lose native focus behavior.
 - [ ] **AUD-06 — Remaining projection costs.** At 100k (optimized), filter
-  toggles take ≤ 28 ms, Name → date 12 ms and search apply 20 ms. Grouped restore
-  under other keys still takes 68–100 ms (camera, subfolder, file type copy items
-  through `sameGroup`; ungrouped 4–7 ms), and decision-facet predicates spend
-  ~14 ms reading locked metadata. On 100k RAW+JPEG pairs, Select All → decision
-  still spends ~265 ms walking the 200k pending proof IDs on the main actor when
-  it starts the content-check queue (~470 ms total, ~100 ms with the queue already
-  running), and Undo of that batch takes ~325 ms (general count path). Moving
-  queue admission off the main actor must keep proof order, pause/resume,
-  close/rescan, decisions or Undo during admission, and recovery priority.
-  Measure first; preserve serial proofs, ties, physical/recovery maps, selection
-  and saves.
+  toggles take ≤ 28 ms, Name → date 12 ms, search apply 20 ms, and grouped
+  restore under camera or file type 10–13 ms (ungrouped 6–8 ms). Remaining:
+  - Subfolder grouped restore takes 60–80 ms: subfolder labels are lazily
+    bridged NSStrings (`deletingLastPathComponent`) whose `==` costs ~50 ms per
+    100k. Native labels cost ~30 ms more at scan and ~20% on the localized
+    subfolder sort; a label-rank cache reached 7–9 ms warm but cost 84–156 ms of
+    preparation.
+  - Decision-facet predicates read locked metadata; narrow reads measured
+    30 → 19 ms (small).
+  - Select All → decision on 100k RAW+JPEG pairs spends ~265 ms walking the 200k
+    pending proof IDs on the main actor when it starts the content-check queue
+    (~470 ms total, ~100 ms with the queue running). Compact admission positions
+    need rescan and late-result coverage; moving admission off the main actor
+    must keep proof order, pause/resume, close/rescan, decisions or Undo during
+    admission, and recovery priority. Preserve serial proofs, ties,
+    physical/recovery maps, selection and saves.
+  - Undo of that batch takes ~175 ms (was ~360 ms): mapping physical IDs, the
+    before-Undo reads and the snapshot writes remain.
 - [ ] **Toolchain.** Move packaging and the speed runner to SwiftPM's default
   backend: handle its release resource-bundle layout (`Contents/Info.plist`) and
   folder-derived bundle identifier, then retire `--build-system native`.

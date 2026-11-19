@@ -1691,8 +1691,17 @@ final class SessionStore: ObservableObject {
     /// decision filter re-projects the whole session.
     var reprojectsEveryDecisionForTesting = false
     private(set) var keptDecisionProjectionsForTesting = 0
+    /// The reference for Undo's counts: map and re-read every changed file.
+    var undoRereadsDecisionsForTesting = false
+    /// Decision publications that mapped and re-read their files.
+    private(set) var generalDecisionPublicationsForTesting = 0
     /// Arriving cue evidence changed membership; its projection is paced.
     func markQualityCueFilterStaleForTesting() { qualityCueFilterNeedsRefresh = true }
+    /// Saved decision history, indexed as an opening indexes it.
+    func replaceSessionRecoveryEntriesForTesting(_ entries: [SessionRecoveryEntry]) {
+        sessionRecoveryEntryStorage = entries
+        rebuildSessionRecoveryIndex()
+    }
 
     /// Every incrementally maintained decision counter that differs from a
     /// full recount of the current items, by name. Empty means consistent.
@@ -3042,11 +3051,32 @@ final class SessionStore: ObservableObject {
         }
     }
 
-    /// A batch decision just wrote one state to both physical files of each
-    /// distinct displayed item, so the counters need no re-read.
-    private struct UniformDecision {
+    /// Distinct displayed items whose new decision is already known, so the
+    /// counters need no second ID mapping or re-read: a batch decision wrote
+    /// one state to both physical files of each, and Undo read each item back
+    /// right after restoring it.
+    private struct KnownDecisions {
         let itemIndices: [Int]
-        let state: PhotoItemRatingState
+        private let uniformState: PhotoItemRatingState?
+        private let states: [PhotoItemRatingState]
+
+        init(itemIndices: [Int], state: PhotoItemRatingState) {
+            self.itemIndices = itemIndices
+            uniformState = state
+            states = []
+        }
+
+        /// `states[i]` is the current decision of `itemIndices[i]`.
+        init(itemIndices: [Int], states: [PhotoItemRatingState]) {
+            precondition(itemIndices.count == states.count)
+            self.itemIndices = itemIndices
+            uniformState = nil
+            self.states = states
+        }
+
+        func state(at position: Int) -> PhotoItemRatingState {
+            uniformState ?? states[position]
+        }
     }
 
     /// Review metadata is lock-backed and therefore does not replace the
@@ -3056,23 +3086,26 @@ final class SessionStore: ObservableObject {
         _ dimension: MetadataDimension,
         affectedFileIDs: [String],
         preservingCurrent: Bool = false,
-        uniformDecision: UniformDecision? = nil,
+        knownDecisions: KnownDecisions? = nil,
         keepsDecisionFilterMembership: Bool = false
     ) {
         sessionContentPendingFileIDs.formUnion(affectedFileIDs)
         // A stale physical-file map keeps the general path, exactly as before.
-        let uniform = itemStructureNeedsRebuild ? nil : uniformDecision
+        let known = itemStructureNeedsRebuild ? nil : knownDecisions
         if dimension == .decision || dimension == .all {
-            if let uniform {
-                updateCleanUpAvailability(itemIndices: uniform.itemIndices, decision: uniform.state)
+            if let known {
+                updateCleanUpAvailability(known)
             } else {
+#if LOUPPE_TEST_SEAMS
+                generalDecisionPublicationsForTesting += 1
+#endif
                 updateCleanUpAvailability(affectedFileIDs: affectedFileIDs)
             }
         }
         if dimension == .decision || dimension == .all, archiveScopeIndices != nil {
-            if let uniform {
-                for index in uniform.itemIndices where archiveScopeReviewStates[index] != nil {
-                    updateArchiveReviewCount(at: index, state: uniform.state)
+            if let known {
+                for (position, index) in known.itemIndices.enumerated() where archiveScopeReviewStates[index] != nil {
+                    updateArchiveReviewCount(at: index, state: known.state(at: position))
                 }
             } else {
                 for index in Set(affectedFileIDs.compactMap { itemIndexByFileID[$0] })
@@ -3082,9 +3115,10 @@ final class SessionStore: ObservableObject {
             }
         }
         if dimension == .decision || dimension == .all, archiveFolderProgressStorage != nil {
-            if let uniform {
-                updateArchiveFolderProgress(itemIndices: uniform.itemIndices,
-                                            reviewed: Self.isReviewed(uniform.state))
+            if let known {
+                updateArchiveFolderProgress(itemIndices: known.itemIndices) {
+                    Self.isReviewed(known.state(at: $0))
+                }
             } else {
                 updateArchiveFolderProgress(itemIndices: Set(affectedFileIDs.compactMap { itemIndexByFileID[$0] }))
             }
@@ -3139,6 +3173,14 @@ final class SessionStore: ObservableObject {
             }
         }
         reviewStateRevision &+= 1
+    }
+
+    private var undoRereadsDecisions: Bool {
+#if LOUPPE_TEST_SEAMS
+        undoRereadsDecisionsForTesting
+#else
+        false
+#endif
     }
 
     /// No structural, search, quality-cue or recovery projection is waiting.
@@ -4885,7 +4927,7 @@ final class SessionStore: ObservableObject {
             transitionRatingCount(from: previousState, to: marked)
         }
         publishMetadataMutation(.decision, affectedFileIDs: before.changes.map { $0.previous.fileID },
-                                uniformDecision: UniformDecision(itemIndices: before.targets, state: marked),
+                                knownDecisions: KnownDecisions(itemIndices: before.targets, state: marked),
                                 keepsDecisionFilterMembership: keepsDecisionFilterMembership(from: before.states, to: marked))
         scheduleSave()
     }
@@ -5257,11 +5299,18 @@ final class SessionStore: ObservableObject {
                 case .all: items[index].restoreMetadata(change.previous)
                 }
             }
+            // Each item's decision as just read back; the counts below reuse it.
+            var restoredDecisions: [PhotoItemRatingState] = []
+            if dimension == .decision || dimension == .all {
+                restoredDecisions.reserveCapacity(affected.count)
+            }
             for previous in affected {
                 let index = previous.index
                 switch dimension {
                 case .decision:
-                    transitionRatingCount(from: previous.decision, to: items[index].ratingState)
+                    let restored = items[index].ratingState
+                    restoredDecisions.append(restored)
+                    transitionRatingCount(from: previous.decision, to: restored)
                 case .stars:
                     transitionStarCount(from: previous.stars, to: items[index].starRatingState)
                 case .color:
@@ -5271,6 +5320,7 @@ final class SessionStore: ObservableObject {
                     transitionColorCount(from: previous.color, to: items[index].colorLabelState)
                 case .all:
                     let state = items[index].metadataState
+                    restoredDecisions.append(state.decision)
                     transitionRatingCount(from: previous.decision, to: state.decision)
                     transitionStarCount(from: previous.stars, to: state.stars)
                     transitionColorCount(from: previous.color, to: state.color)
@@ -5297,7 +5347,10 @@ final class SessionStore: ObservableObject {
                         sessionRecoveryConfirmations.remove(sessionRecoveryEntries[index].id)
                     }
                 }
-                publishMetadataMutation(dimension, affectedFileIDs: changedIDs)
+                publishMetadataMutation(
+                    dimension, affectedFileIDs: changedIDs,
+                    knownDecisions: restoredDecisions.isEmpty || undoRereadsDecisions ? nil
+                        : KnownDecisions(itemIndices: affected.map(\.index), states: restoredDecisions))
             }
             scheduleSave()
         case .cleanUp(
@@ -5449,12 +5502,11 @@ final class SessionStore: ObservableObject {
         }
     }
 
-    /// Distinct displayed items that all now hold `decision`.
-    private func updateCleanUpAvailability(itemIndices: [Int], decision: PhotoItemRatingState) {
+    /// Distinct displayed items with their known current decisions.
+    private func updateCleanUpAvailability(_ known: KnownDecisions) {
         let selection = effectiveSelection
-        let facts = CleanUpFact.decision(decision)
-        for index in itemIndices where cleanUpFacts.indices.contains(index) {
-            setCleanUpDecision(facts, at: index, selection: selection)
+        for (position, index) in known.itemIndices.enumerated() where cleanUpFacts.indices.contains(index) {
+            setCleanUpDecision(CleanUpFact.decision(known.state(at: position)), at: index, selection: selection)
         }
     }
 

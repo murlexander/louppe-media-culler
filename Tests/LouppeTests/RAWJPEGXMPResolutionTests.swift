@@ -193,6 +193,40 @@ final class RAWJPEGXMPResolutionTests: XCTestCase {
         XCTAssertEqual(fixture.rawItem.primaryFile.metadataSnapshot, beforeRAW)
     }
 
+    /// A resolution restores all metadata at once (`.all`). Its Undo hands
+    /// the read-back decision to the counts; they must equal a full recount.
+    func testResolutionUndoKeepsDecisionCountsExact() async throws {
+        let fixture = try makePair(
+            named: "ResolutionUndoCounts",
+            rawMetadata: (.yes, .five, .green),
+            jpegMetadata: (.no, .two, .red)
+        )
+        defer { try? FileManager.default.removeItem(at: fixture.folder) }
+        let store = SessionStore()
+        store.items = [fixture.rawItem, fixture.jpegItem]
+        store.phase = .ready
+        store.rebuildDerivedDataForTesting()
+        let conflict = try await descriptor(
+            selected: [fixture.rawItem],
+            context: [fixture.rawItem, fixture.jpegItem],
+            generation: store.xmpConflictSessionGeneration
+        )
+        let beforeJPEG = fixture.jpegItem.primaryFile.metadataSnapshot
+        let outcome = store.applyXMPConflictResolutions([
+            XMPConflictResolutionRequest(conflict: conflict, choice: .useRAW)
+        ])
+        XCTAssertEqual(outcome.appliedCount, 1)
+        XCTAssertEqual(store.yesCount, 2)
+        XCTAssertEqual(store.decisionCounterMismatchesForTesting, [])
+
+        let general = store.generalDecisionPublicationsForTesting
+        store.undo()
+        XCTAssertEqual(store.generalDecisionPublicationsForTesting, general)
+        XCTAssertEqual(fixture.jpegItem.primaryFile.metadataSnapshot, beforeJPEG)
+        XCTAssertEqual([store.yesCount, store.noCount], [1, 1])
+        XCTAssertEqual(store.decisionCounterMismatchesForTesting, [])
+    }
+
     func testChangedSnapshotIsRejectedWithoutOverwritingNewerMetadata() async throws {
         let fixture = try makePair(
             named: "StaleResolution",
