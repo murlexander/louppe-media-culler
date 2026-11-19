@@ -90,7 +90,7 @@ struct ExportView: View {
                 }
             }
         }
-        .frame(width: 640, height: 620)
+        .operationSheetFrame(width: 640, height: fitsContent ? nil : 620)
         .background(Color.appBackground)
         .tint(Color.louppeAccent)
         .controlSize(.regular)
@@ -192,6 +192,15 @@ struct ExportView: View {
         switch store.xmpPublicationState {
         case .idle, .finished, .failed: return true
         case .preflighting, .awaitingConfirmation, .publishing, .cancelling: return false
+        }
+    }
+
+    /// Progress and result steps shrink the sheet to their content.
+    private var fitsContent: Bool {
+        guard mode != .metadataXMP else { return false }
+        switch exporter.state {
+        case .validatingDestination, .working, .finished, .failed: return true
+        default: return false
         }
     }
 
@@ -1487,9 +1496,12 @@ struct ExportView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
+            Text(L10n.text("Keep Louppe open until file work finishes."))
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
         if mode == .copy {
-            SheetForm(title: L10n.text("Export")) {
+            SheetForm(title: L10n.text("Export"), layout: .fitted) {
                 content
             } actions: {
                 SheetActions {
@@ -1502,7 +1514,7 @@ struct ExportView: View {
                 }
             }
         } else {
-            SheetForm(title: L10n.text("Export")) {
+            SheetForm(title: L10n.text("Export"), layout: .fitted) {
                 content
             }
         }
@@ -1510,7 +1522,7 @@ struct ExportView: View {
 
     /// Read-only destination preflight; nothing has been written yet.
     private var destinationValidationView: some View {
-        SheetForm(title: L10n.text("Export")) {
+        SheetForm(title: L10n.text("Export"), layout: .fitted) {
             indeterminateProgress(
                 headline: L10n.text("Checking folder…"),
                 accessibilityLabel: L10n.text("Checking folder…")
@@ -1687,7 +1699,7 @@ struct ExportView: View {
     }
 
     private func finishedView(outcome: ExportManager.Outcome) -> some View {
-        SheetForm(title: finishedTitle(for: outcome)) {
+        SheetForm(title: finishedTitle(for: outcome), layout: .fitted) {
             VStack(spacing: 14) {
                 Text(finishedMessage(for: outcome))
                     .font(.callout)
@@ -1809,7 +1821,7 @@ struct ExportView: View {
     }
 
     private func failedView(message: String) -> some View {
-        SheetForm(title: L10n.text("Export")) {
+        SheetForm(title: L10n.text("Export"), layout: .fitted) {
             failureContent(message: message, focusesMessage: true)
         } actions: {
             SheetActions {

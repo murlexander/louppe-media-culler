@@ -9,7 +9,7 @@ struct SourceFileOperationOutcomeView: View {
     let done: () -> Void
 
     var body: some View {
-        SheetForm(title: outcome.title(for: kind)) {
+        SheetForm(title: outcome.title(for: kind), layout: .fitted) {
             Text(outcome.fileCountDescription(for: kind))
                 .font(.headline)
             if let message = store.organizationError ?? outcome.message {

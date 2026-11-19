@@ -1313,7 +1313,7 @@ or font token scale. `SourceConventionsTests` guards these conventions.
 | [`SourceFileOperationOutcomeView`](../Sources/Louppe/Views/Design/SourceFileOperationOutcomeView.swift) | Confirmed Rename/Organize results, errors and gated Undo. |
 | [`StatusBanner`](../Sources/Louppe/Views/Design/StatusBanner.swift) | Notice/warning strips with remedies alongside or below the message, paired dismissal label/action, optional VoiceOver label and explicit focus on appear; `.inline` for a notice under pane content (no divider, fitted buttons); `.column` for a strip inside an already padded column (no side margin, e.g. Welcome). |
 | [`SessionPrincipalStatus`](../Sources/Louppe/Views/OpeningSessionContent.swift) | Toolbar status shared by opening and Ready sessions. |
-| [`SheetForm`](../Sources/Louppe/Views/SheetForm.swift) | Dialog title/subtitle, body and fixed action area; grouped setup or scrolling reading content. |
+| [`SheetForm`](../Sources/Louppe/Views/SheetForm.swift) | Dialog title/subtitle, body and fixed action area; grouped setup, scrolling reading content, or `.fitted` progress and result steps that `operationSheetFrame` sizes to their content. |
 | [`LouppeSettingsForm`](../Sources/Louppe/Views/LouppeSettingsForm.swift) | One native grouped form for Settings and setup sheets. |
 | [`FloatingControlSurface`](../Sources/Louppe/Views/FloatingControlSurface.swift) | Interactive control glass, passive panel glass, older-system material and accessibility fallbacks. |
 | [`NativeSearchField`](../Sources/Louppe/Views/NativeSearchField.swift) | Native search editing, IME and scoped focus without another key monitor. |

@@ -11,7 +11,7 @@ struct SourceFileOperationProgressView: View {
     let headline: String
 
     var body: some View {
-        SheetForm(title: title, subtitle: subtitle) {
+        SheetForm(title: title, subtitle: subtitle, layout: .fitted) {
             Text(headline)
                 .font(.headline)
             ProgressView(

@@ -44,7 +44,7 @@ struct OrganizeSourceView: View {
                 setupView
             }
         }
-        .frame(width: 680, height: confirmationSheetHeight)
+        .operationSheetFrame(width: 680, height: confirmationSheetHeight)
         .background(Color.appBackground)
         .tint(Color.louppeAccent)
         .controlSize(.regular)
@@ -380,17 +380,14 @@ struct OrganizeSourceView: View {
         }
     }
 
-    private var confirmationSheetHeight: CGFloat {
-        if store.organizationProgress == nil,
-           store.organizationOutcome == nil,
-           isReviewingMove,
-           let plan {
-            return plan.storageSafety.usesReducedDirectoryDurability ? 410 : 330
+    /// Setup and the move review keep fixed heights; progress and results
+    /// fit their content.
+    private var confirmationSheetHeight: CGFloat? {
+        if store.organizationProgress != nil || store.organizationOutcome != nil {
+            return nil
         }
-        // A finished move with no error is a short confirmation, not a form.
-        if store.organizationProgress == nil, let outcome = store.organizationOutcome,
-           store.organizationError == nil, outcome.message == nil {
-            return 250
+        if isReviewingMove, let plan {
+            return plan.storageSafety.usesReducedDirectoryDurability ? 410 : 330
         }
         return 650
     }

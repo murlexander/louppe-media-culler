@@ -1,0 +1,119 @@
+import AppKit
+import SwiftUI
+import XCTest
+@testable import Louppe
+
+/// Export, Rename and Organize follow the same sheet rules: named form rows
+/// and progress/result steps that fit their content.
+@MainActor
+final class SheetConsistencyTests: XCTestCase {
+    func testExportProgressAndResultFitTheirContent() async throws {
+        let fixture = try SelectionInteractionFixture()
+        defer { fixture.remove() }
+        let store = try fixture.readyStore(count: 3)
+        let exporter = ExportManager()
+        let host = NSHostingView(rootView: ExportView(store: store, exporter: exporter))
+        let window = SelectionInteractionFixture.mount(host, size: CGSize(width: 640, height: 620))
+        defer { window.contentView = nil; window.close() }
+        try await SelectionInteractionFixture.settle(host)
+        XCTAssertEqual(host.fittingSize, CGSize(width: 640, height: 620), "Setup keeps its form height")
+
+        let states: [ExportManager.State] = [
+            .validatingDestination(.copy),
+            .working(mode: .copy, completedBytes: 42_000_000, totalBytes: 100_000_000),
+            .working(mode: .move, completedBytes: 42_000_000, totalBytes: 100_000_000),
+            .finished(.init(mode: .copy, files: 10, failedPhotos: 0, inconsistentPhotos: 0, cancelled: false,
+                cancellationReason: nil, journalFailure: false, recoveryRequired: false, failureMessage: nil,
+                destination: fixture.root, destinations: [fixture.root], xmpSummary: nil)),
+            .failed("The destination is read-only."),
+        ]
+        for state in states {
+            let exporter = ExportManager()
+            exporter.state = state
+            let host = NSHostingView(rootView: ExportView(store: store, exporter: exporter)
+                .environment(\.accessibilityEnabled, true))
+            let window = SelectionInteractionFixture.mount(host, size: CGSize(width: 640, height: 400))
+            defer { window.contentView = nil; window.close() }
+            try await SelectionInteractionFixture.settle(host)
+            let size = host.fittingSize
+            XCTAssertEqual(size.width, 640, "\(state)")
+            XCTAssertLessThan(size.height, 330, "\(state) must not float above an empty area")
+            XCTAssertGreaterThan(size.height, 150, "\(state) keeps its header, content and actions")
+            if case .working = state {
+                XCTAssertTrue(texts(in: host).contains(L10n.text("Keep Louppe open until file work finishes.")),
+                              "Export reads the same as Rename and Organize while it works")
+            }
+        }
+    }
+
+    func testRenameAndOrganizeProgressAndResultFitTheirContent() async throws {
+        let fixture = try SelectionInteractionFixture()
+        defer { fixture.remove() }
+        let store = try fixture.readyStore(count: 3)
+        let sheets: [(String, AnyView, CGFloat)] = [
+            ("Rename", AnyView(RenameFilesView(store: store)), 680),
+            ("Organize", AnyView(OrganizeSourceView(store: store)), 680),
+        ]
+        for (name, view, width) in sheets {
+            let host = NSHostingView(rootView: view)
+            let window = SelectionInteractionFixture.mount(host, size: CGSize(width: width, height: 650))
+            defer { window.contentView = nil; window.close() }
+            store.presentSourceFileOperationForTesting(progress: nil, outcome: nil)
+            try await SelectionInteractionFixture.settle(host)
+            XCTAssertEqual(host.fittingSize.height, 650, "\(name) setup keeps its form height")
+
+            let steps: [(String, SourceOrganizationProgress?, SourceOrganizationOutcome?)] = [
+                ("progress", .init(action: .organizing, done: 4, total: 10), nil),
+                ("result", nil, .init(movedFiles: 10, failedItems: 0, message: nil, wasUndo: false)),
+                ("partial", nil, .init(movedFiles: 1, failedItems: 1,
+                    message: "One file could not be changed and kept its original path.", wasUndo: false)),
+            ]
+            for (step, progress, outcome) in steps {
+                store.presentSourceFileOperationForTesting(progress: progress, outcome: outcome)
+                try await SelectionInteractionFixture.settle(host)
+                let size = host.fittingSize
+                XCTAssertEqual(size.width, width, "\(name) \(step)")
+                XCTAssertLessThan(size.height, 330, "\(name) \(step) must fit its content")
+                XCTAssertGreaterThan(size.height, 120, "\(name) \(step)")
+            }
+        }
+    }
+
+    // MARK: - Helpers
+
+    private func texts(in host: NSView) -> [String] { elements(in: host).compactMap(text(of:)) }
+
+    private func attribute(_ name: String, of object: NSObject) -> Any? {
+        object.responds(to: NSSelectorFromString(name)) ? object.value(forKey: name) : nil
+    }
+
+    private func text(of object: NSObject) -> String? {
+        guard attribute("accessibilityRole", of: object) as? String == NSAccessibility.Role.staticText.rawValue
+        else { return nil }
+        if let value = attribute("accessibilityValue", of: object) as? String, !value.isEmpty { return value }
+        return SelectionInteractionFixture.label(object)
+    }
+
+    private func elements(in host: NSView) -> [NSObject] {
+        var elements: [NSObject] = []
+        var visited: Set<ObjectIdentifier> = []
+        func visit(_ object: NSObject) {
+            guard visited.insert(ObjectIdentifier(object)).inserted else { return }
+            elements.append(object)
+            for name in ["accessibilityChildren", "accessibilityContents", "accessibilityRows"] {
+                let selector = NSSelectorFromString(name)
+                if object.responds(to: selector),
+                   let children = object.perform(selector)?.takeUnretainedValue() as? [NSObject] {
+                    children.forEach(visit)
+                }
+            }
+            if let view = object as? NSView {
+                NSAccessibility.unignoredChildren(from: [view]).compactMap { $0 as? NSObject }.forEach(visit)
+                view.subviews.forEach(visit)
+            }
+        }
+        host.window?.displayIfNeeded()
+        visit(host)
+        return elements
+    }
+}

@@ -696,7 +696,11 @@ final class CaptureScenariosTests: XCTestCase {
 
         func sheet<Content: View>(_ content: Content) -> Surface {
             guard ProcessInfo.processInfo.environment["LOUPPE_CAPTURE_LIVE"] == "1" else {
-                return Surface(view: AnyView(content), size: CGSize(width: 680, height: 650))
+                // The sheet's own size, so fitted progress and result steps
+                // show the height the presented sheet takes.
+                let fitting = NSHostingView(rootView: content).fittingSize
+                return Surface(view: AnyView(content), size: fitting.width > 0 && fitting.height > 0
+                    ? fitting : CGSize(width: 680, height: 650))
             }
             return Surface(view: AnyView(CaptureSheetHost(presentation: sheetPresentation, store: store, content: AnyView(content))),
                     size: CGSize(width: 1280, height: 800), requiresToolbar: true)

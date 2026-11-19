@@ -3,6 +3,9 @@ import SwiftUI
 enum SheetFormLayout: Equatable {
     case scrolling
     case grouped
+    /// Short progress and result steps: no scroll view, so the sheet can fit
+    /// its height to the content (`fittedSheetHeight`).
+    case fitted
 }
 
 /// Keeps lengthy setup and review text scrollable without moving the actions.
@@ -51,16 +54,11 @@ struct SheetForm<Content: View, Actions: View>: View {
                 LouppeSettingsForm {
                     content()
                 }
+            } else if layout == .fitted {
+                bodyColumn
             } else {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 14) {
-                        content()
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 24)
-                    .padding(.vertical, 18)
-                }
-                .scrollBounceBehavior(.basedOnSize)
+                ScrollView { bodyColumn }
+                    .scrollBounceBehavior(.basedOnSize)
             }
             if showsActions {
                 Divider()
@@ -74,6 +72,32 @@ struct SheetForm<Content: View, Actions: View>: View {
         .background(Color.appBackground)
         .tint(Color.louppeAccent)
         .controlSize(.regular)
+    }
+
+    private var bodyColumn: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            content()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 24)
+        .padding(.vertical, 18)
+    }
+}
+
+extension View {
+    /// The operation sheet's size: a fixed setup height, or — for progress
+    /// and result steps (`height == nil`) — exactly the content's height, so
+    /// a few lines never float above an empty area. macOS 15+ also asks the
+    /// sheet presentation to fit; on 14 the fixed fitted frame sizes it.
+    @ViewBuilder
+    func operationSheetFrame(width: CGFloat, height: CGFloat?) -> some View {
+        let framed = frame(width: width, height: height)
+            .fixedSize(horizontal: false, vertical: height == nil)
+        if #available(macOS 15, *) {
+            framed.presentationSizing(.fitted)
+        } else {
+            framed
+        }
     }
 }
 

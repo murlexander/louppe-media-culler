@@ -39,11 +39,10 @@ struct RenameFilesView: View {
         _customBaseName = State(initialValue: initialName)
     }
 
-    /// A finished rename with no error is a short confirmation, not a form.
-    private var sheetHeight: CGFloat {
-        if store.organizationProgress == nil, let outcome = store.organizationOutcome,
-           store.organizationError == nil, outcome.message == nil {
-            return 250
+    /// Setup keeps its form height; progress and results fit their content.
+    private var sheetHeight: CGFloat? {
+        if store.organizationProgress != nil || store.organizationOutcome != nil {
+            return nil
         }
         return isSingle ? 460 : 650
     }
@@ -70,7 +69,7 @@ struct RenameFilesView: View {
                 metadataSetup
             }
         }
-        .frame(width: isSingle ? 540 : 680, height: sheetHeight)
+        .operationSheetFrame(width: isSingle ? 540 : 680, height: sheetHeight)
         .background(Color.appBackground)
         .tint(Color.louppeAccent)
         .controlSize(.regular)
