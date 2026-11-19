@@ -3,8 +3,9 @@ import SwiftUI
 enum SheetFormLayout: Equatable {
     case scrolling
     case grouped
-    /// Short progress and result steps: no scroll view, so the sheet can fit
-    /// its height to the content (`fittedSheetHeight`).
+    /// Short progress and result steps: the sheet takes the content's height
+    /// (`operationSheetFrame`) up to `SheetForm.maximumFittedBodyHeight`;
+    /// longer content scrolls and the actions stay visible.
     case fitted
 }
 
@@ -55,7 +56,11 @@ struct SheetForm<Content: View, Actions: View>: View {
                     content()
                 }
             } else if layout == .fitted {
-                bodyColumn
+                // The scroll view hugs short content; past the cap it scrolls.
+                CappedHeightLayout(maxHeight: Self.maximumFittedBodyHeight) {
+                    ScrollView { bodyColumn }
+                        .scrollBounceBehavior(.basedOnSize)
+                }
             } else {
                 ScrollView { bodyColumn }
                     .scrollBounceBehavior(.basedOnSize)
@@ -74,6 +79,9 @@ struct SheetForm<Content: View, Actions: View>: View {
         .controlSize(.regular)
     }
 
+    /// Keeps a fitted sheet within the 620-point setup height.
+    static var maximumFittedBodyHeight: CGFloat { 420 }
+
     private var bodyColumn: some View {
         VStack(alignment: .leading, spacing: 14) {
             content()
@@ -81,6 +89,23 @@ struct SheetForm<Content: View, Actions: View>: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 24)
         .padding(.vertical, 18)
+    }
+}
+
+/// Sizes its one child to the child's ideal height, at most `maxHeight`, so a
+/// scroll view hugs short content and scrolls long content.
+private struct CappedHeightLayout: Layout {
+    let maxHeight: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let child = subviews.first else { return .zero }
+        let ideal = child.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil))
+        return CGSize(width: proposal.width ?? ideal.width,
+                      height: min(ideal.height, maxHeight, proposal.height ?? .infinity))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
     }
 }
 

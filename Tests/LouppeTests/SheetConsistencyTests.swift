@@ -76,11 +76,18 @@ final class SheetConsistencyTests: XCTestCase {
             XCTAssertEqual(size.width, 640, "\(state)")
             XCTAssertLessThan(size.height, 330, "\(state) must not float above an empty area")
             XCTAssertGreaterThan(size.height, 150, "\(state) keeps its header, content and actions")
-            if case .working = state {
-                XCTAssertTrue(texts(in: host).contains(L10n.text("Keep Louppe open until file work finishes.")),
-                              "Export reads the same as Rename and Organize while it works")
-            }
         }
+
+        // Moving has no action row, like Rename's progress: the same headline,
+        // bar, count and "Keep Louppe open" line give the same height. (Body
+        // text sits in a scroll view, which offscreen accessibility can't read.)
+        let moving = ExportManager()
+        moving.state = .working(mode: .move, completedBytes: 42_000_000, totalBytes: 100_000_000)
+        store.presentSourceFileOperationForTesting(progress: .init(action: .organizing, done: 4, total: 10))
+        defer { store.presentSourceFileOperationForTesting() }
+        let export = NSHostingView(rootView: ExportView(store: store, exporter: moving)).fittingSize.height
+        let rename = NSHostingView(rootView: RenameFilesView(store: store)).fittingSize.height
+        XCTAssertEqual(export, rename, accuracy: 1, "Export reads the same as Rename and Organize while it works")
     }
 
     func testExportPreparationStepsFitAndKeepTheirCancelActions() async throws {
@@ -118,6 +125,35 @@ final class SheetConsistencyTests: XCTestCase {
             characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53))
         XCTAssertTrue(host.performKeyEquivalent(with: escape))
         XCTAssertEqual(exporter.state, .summary)
+    }
+
+    func testLongFittedResultScrollsAndKeepsDoneVisible() async throws {
+        let fixture = try SelectionInteractionFixture()
+        defer { fixture.remove() }
+        let store = try fixture.readyStore(count: 3)
+        // A valid folder name with many line breaks is printed verbatim.
+        let folder = fixture.root.appendingPathComponent((1...40).map { "Line \($0)" }.joined(separator: "\n"))
+        let exporter = ExportManager()
+        exporter.state = .finished(.init(mode: .copy, files: 10, failedPhotos: 0, inconsistentPhotos: 0,
+            cancelled: false, cancellationReason: nil, journalFailure: false, recoveryRequired: false,
+            failureMessage: nil, destination: folder, destinations: [folder], xmpSummary: nil))
+        let host = NSHostingView(rootView: ExportView(store: store, exporter: exporter)
+            .environment(\.accessibilityEnabled, true))
+        let size = host.fittingSize
+        XCTAssertEqual(size.width, 640)
+        XCTAssertLessThanOrEqual(size.height, 620, "The result never outgrows the setup height")
+        XCTAssertGreaterThan(size.height, 400, "Long content uses the room it has")
+        let window = SelectionInteractionFixture.mount(host, size: size)
+        defer { window.contentView = nil; window.close() }
+        try await SelectionInteractionFixture.settle(host)
+        let scroll = try XCTUnwrap(SelectionInteractionFixture.descendants(host).compactMap { $0 as? NSScrollView }.first,
+                                   "The overflowing body scrolls")
+        let document = try XCTUnwrap(scroll.documentView)
+        XCTAssertGreaterThan(document.frame.height, scroll.contentView.bounds.height + 100, "The message overflows into the scroll view")
+        let done = try XCTUnwrap(elements(in: host).first { SelectionInteractionFixture.label($0) == L10n.text("Done") })
+        let frame = host.convert(window.convertFromScreen(
+            try XCTUnwrap(attribute("accessibilityFrame", of: done) as? NSValue).rectValue), from: nil)
+        XCTAssertTrue(host.bounds.contains(frame), "Done stays on screen: \(frame) in \(host.bounds)")
     }
 
     func testRenameAndOrganizeProgressAndResultFitTheirContent() async throws {

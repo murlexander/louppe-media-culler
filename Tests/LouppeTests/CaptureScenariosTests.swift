@@ -310,6 +310,17 @@ final class CaptureScenariosTests: XCTestCase {
             exporter.state = .preparingMultiDestination
             return fixture.sheet(ExportView(store: fixture.store, exporter: exporter))
         },
+        Scenario(name: "sheet-export-result-long", description: "Export result naming a destination folder with many line breaks.") { fixture in
+            fixture.ready(mode: .gallery)
+            let exporter = ExportManager()
+            let folder = fixture.media.deletingLastPathComponent().appendingPathComponent(
+                (1...40).map { "Line \($0)" }.joined(separator: "\n"), isDirectory: true)
+            exporter.state = .finished(.init(mode: .copy, files: 10, failedPhotos: 0,
+                inconsistentPhotos: 0, cancelled: false, cancellationReason: nil,
+                journalFailure: false, recoveryRequired: false, failureMessage: nil,
+                destination: folder, destinations: [folder], xmpSummary: nil))
+            return fixture.sheet(ExportView(store: fixture.store, exporter: exporter))
+        },
         Scenario(name: "sheet-rename-progress", description: "Rename progress in the production sheet with disposable media.") { fixture in
             fixture.ready(mode: .gallery)
             fixture.store.presentSourceFileOperationForTesting(progress: .init(action: .organizing, done: 4, total: 10))
