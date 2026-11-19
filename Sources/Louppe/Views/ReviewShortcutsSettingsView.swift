@@ -151,7 +151,7 @@ struct ReviewShortcutsSettingsView: View {
                 .help(L10n.text("Add several keys to an action. A key can be shared only when its view and media contexts do not overlap."))
                 .accessibilityLabel(L10n.text("Add shortcut for \(action.title)"))
                 .accessibilityHint(L10n.text("Add several keys to an action. A key can be shared only when its view and media contexts do not overlap."))
-                ShortcutAccessoryButton(symbol: "arrow.counterclockwise", title: L10n.text("Restore defaults for \(action.title)")) {
+                RoundAccessoryButton(symbol: "arrow.counterclockwise", title: L10n.text("Restore defaults for \(action.title)")) {
                     var updated = preferences
                     if updated.reset(for: action) {
                         if let command = linkedCommand(for: action), command.isEditable {
@@ -188,7 +188,7 @@ struct ReviewShortcutsSettingsView: View {
                         get: { assignment.scope },
                         set: { _ = replace(assignment, with: assignment.binding, action: action, scope: $0) }
                     ))
-                    ShortcutAccessoryButton(symbol: "minus", title: L10n.text("Remove \(preferences.display(for: assignment.binding)) from \(action.title)")) {
+                    RoundAccessoryButton(symbol: "minus", title: L10n.text("Remove \(preferences.display(for: assignment.binding)) from \(action.title)")) {
                         var updated = preferences
                         guard updated.remove(assignment.id, for: action) else { return }
                         save(updated)
@@ -211,7 +211,7 @@ struct ReviewShortcutsSettingsView: View {
                     .frame(width: 132, height: 26)
                     Spacer(minLength: 0)
                     scopePicker(for: action, selection: $draftScope)
-                    ShortcutAccessoryButton(symbol: "xmark", title: L10n.text("Cancel new shortcut"), action: cancelDraft)
+                    RoundAccessoryButton(symbol: "xmark", title: L10n.text("Cancel new shortcut"), action: cancelDraft)
                     .help(L10n.text("Cancel new shortcut"))
                     .accessibilityLabel(L10n.text("Cancel new shortcut"))
                 }
@@ -242,20 +242,15 @@ struct ReviewShortcutsSettingsView: View {
                     }
                 }
             } label: {
-                Image(systemName: "plus")
-                    .font(.body)
-                    .frame(width: 16, height: 16)
+                RoundAccessoryGlyph(symbol: "plus", size: .panel)
             }
             .menuStyle(.button)
-            // Bordered circle, matching ShortcutAccessoryButton beside it.
-            .buttonStyle(.bordered)
             .menuIndicator(.hidden)
-            .buttonBorderShape(.circle)
-            .controlSize(.regular)
-            .fixedSize()
+            // Bordered circle, matching RoundAccessoryButton beside it.
+            .roundAccessoryBezel(.panel)
             .accessibilityLabel(L10n.text("Add shortcut for \(action.title)"))
         } else {
-            ShortcutAccessoryButton(symbol: "plus", title: L10n.text("Add shortcut for \(action.title)")) { beginDraft(action) }
+            RoundAccessoryButton(symbol: "plus", title: L10n.text("Add shortcut for \(action.title)")) { beginDraft(action) }
         }
     }
 
@@ -278,10 +273,10 @@ struct ReviewShortcutsSettingsView: View {
                 Text(action.title).frame(maxWidth: .infinity, alignment: .leading)
                     .help(action.contextLabel).accessibilityHint(action.contextLabel)
                 if action.isEditable {
-                    ShortcutAccessoryButton(symbol: "plus", title: L10n.text("Add shortcut for \(action.title)")) {
+                    RoundAccessoryButton(symbol: "plus", title: L10n.text("Add shortcut for \(action.title)")) {
                         beginCommandDraft(action)
                     }
-                    ShortcutAccessoryButton(symbol: "arrow.counterclockwise", title: L10n.text("Restore defaults for \(action.title)")) {
+                    RoundAccessoryButton(symbol: "arrow.counterclockwise", title: L10n.text("Restore defaults for \(action.title)")) {
                         var updated = commandPreferences
                         if updated.reset(for: action) { saveCommands(updated); cancelDraft(); clearError() }
                         else { showCommandError(L10n.text("A default shortcut is already assigned to another action."), for: action) }
@@ -317,7 +312,7 @@ struct ReviewShortcutsSettingsView: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 if action.isEditable {
-                    ShortcutAccessoryButton(symbol: "minus", title: L10n.text("Remove \(binding.display) from \(action.title)")) {
+                    RoundAccessoryButton(symbol: "minus", title: L10n.text("Remove \(binding.display) from \(action.title)")) {
                         var updated = commandPreferences
                         if updated.remove(binding, for: action) { saveCommands(updated); clearError() }
                     }.help(L10n.text("Remove shortcut"))
@@ -331,7 +326,7 @@ struct ReviewShortcutsSettingsView: View {
                     onInvalid: { invalidCommand(for: action) }, onCancel: cancelDraft)
                     .frame(width: 132, height: 26)
                 Spacer(minLength: 0)
-                ShortcutAccessoryButton(symbol: "xmark", title: L10n.text("Cancel new shortcut"), action: cancelDraft)
+                RoundAccessoryButton(symbol: "xmark", title: L10n.text("Cancel new shortcut"), action: cancelDraft)
             }
         } else if commandPreferences.bindings(for: action).isEmpty {
             Text(L10n.text("No shortcut assigned")).font(.caption).foregroundStyle(.secondary)

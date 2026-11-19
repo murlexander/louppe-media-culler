@@ -127,19 +127,36 @@ final class ShortcutSettingsInteractionTests: XCTestCase {
         var expected: CGSize?
         for symbol in ["plus", "arrow.counterclockwise", "minus", "xmark"] {
             let state = ShortcutHitState()
-            let host = NSHostingView(rootView: ShortcutAccessoryButton(symbol: symbol, title: symbol) {
+            let host = NSHostingView(rootView: RoundAccessoryButton(symbol: symbol, title: symbol) {
                 state.childPresses += 1
             })
             let window = mount(host)
             defer { window.close() }
             let size = host.fittingSize
-            XCTAssertGreaterThanOrEqual(size.width, 24)
-            XCTAssertGreaterThanOrEqual(size.height, 24)
+            XCTAssertEqual(size.width, 24, accuracy: 0.5)
+            XCTAssertEqual(size.height, 24, accuracy: 0.5)
             if let expected {
                 XCTAssertEqual(size.width, expected.width, accuracy: 0.1)
                 XCTAssertEqual(size.height, expected.height, accuracy: 0.1)
             } else { expected = size }
             try click(host, window: window, x: size.width / 2, fromTop: size.height / 2)
+            XCTAssertEqual(state.childPresses, 1)
+        }
+    }
+
+    func testRoundButtonsHaveOnlyPanelAndOverMediaSizes() throws {
+        for (size, diameter) in [(RoundAccessoryButton.Size.panel, CGFloat(24)), (.overMedia, 36)] {
+            XCTAssertEqual(size.diameter, diameter)
+            let state = ShortcutHitState()
+            let host = NSHostingView(rootView: RoundAccessoryButton(symbol: "xmark", title: "x", size: size) {
+                state.childPresses += 1
+            })
+            let window = mount(host)
+            defer { window.close() }
+            let fitting = host.fittingSize
+            XCTAssertEqual(fitting.width, diameter, accuracy: 0.5)
+            XCTAssertEqual(fitting.height, diameter, accuracy: 0.5)
+            try click(host, window: window, x: fitting.width / 2, fromTop: fitting.height / 2)
             XCTAssertEqual(state.childPresses, 1)
         }
     }

@@ -278,7 +278,7 @@ struct CameraQualityWarningsSettingsView: View {
     }
 
     private func resetButton(_ title: String, action: @escaping () -> Void) -> some View {
-        ShortcutAccessoryButton(
+        RoundAccessoryButton(
             symbol: "arrow.counterclockwise",
             title: L10n.text("Restore defaults for \(title)"),
             action: action

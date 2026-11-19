@@ -36,7 +36,7 @@ struct CompactToolbarPopover<Content: View, Footer: View>: View {
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
                 if let reset {
-                    ShortcutAccessoryButton(symbol: "arrow.counterclockwise", title: L10n.text("Reset"), action: reset)
+                    RoundAccessoryButton(symbol: "arrow.counterclockwise", title: L10n.text("Reset"), action: reset)
                         .help(L10n.text("Reset"))
                         .disabled(!canReset)
                 }

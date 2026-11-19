@@ -1298,7 +1298,7 @@ or font token scale. `SourceConventionsTests` guards these conventions.
 | [`CompactToolbarPopover`](../Sources/Louppe/Views/Design/CompactToolbarPopover.swift) | Sort/Filter heading with Reset icon, compact margins and width; no Done button, Esc closes. |
 | [`louppePopoverSurface()`](../Sources/Louppe/Views/Design/PopoverSurface.swift) | Every popover's background (thick material filling the popover, arrow included) and accent; applied last, after padding and frame; 14-point margins. |
 | [`FullWidthDisclosureStyle`](../Sources/Louppe/Views/Design/FullWidthDisclosureStyle.swift) | Native `DisclosureGroup` rows (Filter, Keyboard shortcuts) whose whole header row toggles, in LTR and RTL. |
-| [`ShortcutAccessoryButton`](../Sources/Louppe/Views/Design/AccessoryButton.swift) | Bordered circular accessory button shared by popovers, cue settings and shortcut rows. |
+| [`RoundAccessoryButton`](../Sources/Louppe/Views/Design/AccessoryButton.swift) | Round bordered icon button in two sizes only: `.panel` (24 pt) inside panels, sheets and popovers (Reset, Remove, Help, Add); `.overMedia` (36 pt) floating over a photo or video. `roundAccessoryBezel` makes a round `Menu` match. |
 | [`settingsNumericFieldAppearance()`](../Sources/Louppe/Views/Design/NumericFieldAppearance.swift) | Trailing 76-point rounded numeric fields in Settings; callers own their drafts and commits. |
 | [`ShortcutHint`](../Sources/Louppe/Views/Design/ShortcutHint.swift) | Read-only, left-to-right monospaced shortcut hints for the palette and Help. |
 | [`ValueMenu`](../Sources/Louppe/Views/Design/ValueMenu.swift) | Borderless current-value picker with primary ink and a 22-point minimum label target. |

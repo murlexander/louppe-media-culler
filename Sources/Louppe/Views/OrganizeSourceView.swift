@@ -501,15 +501,7 @@ struct OrganizeMetadataRemoveButton: View {
 
     var body: some View {
         let title = L10n.text("Remove \(kind.label)")
-        Button(action: action) {
-            Image(systemName: "xmark")
-                .font(.body)
-                .frame(width: 24, height: 24)
-        }
-        .buttonStyle(.bordered)
-        .buttonBorderShape(.circle)
-        .controlSize(.large)
-        .help(title)
-        .accessibilityLabel(title)
+        RoundAccessoryButton(symbol: "xmark", title: title, action: action)
+            .help(title)
     }
 }

@@ -5,7 +5,7 @@ import XCTest
 
 @MainActor
 final class RecipeEditingInteractionTests: XCTestCase {
-    func testRemoveButtonKeepsA36PointClickTargetInLTRAndRTL() async throws {
+    func testRemoveButtonIsThe24PointPanelRoundButtonInLTRAndRTL() async throws {
         _ = NSApplication.shared
         for direction in [LayoutDirection.leftToRight, .rightToLeft] {
             var presses = 0
@@ -20,16 +20,17 @@ final class RecipeEditingInteractionTests: XCTestCase {
             defer { window.contentView = nil; window.close() }
             try await settle(host)
 
-            XCTAssertGreaterThanOrEqual(size.width, 36)
-            XCTAssertGreaterThanOrEqual(size.height, 36)
+            // The panel size keeps the Organize row as tall as its checkbox rows.
+            XCTAssertEqual(size.width, RoundAccessoryButton.Size.panel.diameter, accuracy: 0.5)
+            XCTAssertEqual(size.height, RoundAccessoryButton.Size.panel.diameter, accuracy: 0.5)
             let removeLabel = L10n.text("Remove \(SourceOrganizationLevelKind.camera.label)")
             XCTAssertTrue(accessibilityElements(host).contains {
                 $0.responds(to: NSSelectorFromString("accessibilityLabel"))
                     && $0.value(forKey: "accessibilityLabel") as? String == removeLabel
             })
             let center = host.convert(CGPoint(x: host.bounds.midX, y: host.bounds.midY), to: nil)
-            try click(CGPoint(x: center.x + 17, y: center.y), window: window)
-            try click(CGPoint(x: center.x, y: center.y + 17), window: window)
+            try click(CGPoint(x: center.x + 10, y: center.y), window: window)
+            try click(CGPoint(x: center.x, y: center.y + 10), window: window)
             try await settle(host)
             XCTAssertEqual(presses, 2)
             XCTAssertFalse(window.isKeyWindow)
