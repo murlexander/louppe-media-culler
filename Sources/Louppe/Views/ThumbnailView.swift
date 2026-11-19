@@ -754,7 +754,7 @@ struct RatingBadge: View {
                         .resizable().scaledToFit()
                         .fontWeight(.semibold)
                         .foregroundStyle(.white.opacity(contrast == .increased ? 1 : 0.9))
-                        .background(.black.opacity(contrast == .increased ? 0.8 : 0.4), in: Circle())
+                        .mediaBadgeBackdrop(Circle(), role: .undecidedRing)
                 }
             }
         }

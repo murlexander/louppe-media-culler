@@ -167,6 +167,7 @@ struct ArchivePaneSwitcher: View {
                 .tag(ArchiveLeadingPane.folders)
         }
         .pickerStyle(.segmented)
+        .tint(Color.louppeFilledAccent)
         .labelsHidden()
         .fixedSize()
     }
@@ -190,7 +191,7 @@ struct ArchiveExpandAllButton: View {
             Group {
                 if collapses { CollapseAllGlyph() } else { Image(systemName: "chevron.up.chevron.down") }
             }
-            .frame(width: 20, height: 20)
+            .frame(width: 36, height: 36)
             .contentShape(Rectangle())
         }
         .buttonStyle(.borderless)
@@ -280,25 +281,16 @@ struct ArchiveNavigationWarningView: View {
 
     var body: some View {
         if let warning = store.archiveNavigationWarning {
-            VStack(alignment: .leading, spacing: 6) {
+            StatusBanner(systemImage: "exclamationmark.triangle", emphasis: .warning) {
                 Text(verbatim: warning)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                HStack {
-                    Button(L10n.text("Retry")) { Task { await store.flushArchiveNavigation() } }
-                    if store.archiveNavigationCanReset {
-                        Button(L10n.text("Reset Folder Navigation")) {
-                            Task { await store.resetArchiveNavigationStorage() }
-                        }
+            } actions: {
+                Button(L10n.text("Retry")) { Task { await store.flushArchiveNavigation() } }
+                if store.archiveNavigationCanReset {
+                    Button(L10n.text("Reset Folder Navigation")) {
+                        Task { await store.resetArchiveNavigationStorage() }
                     }
                 }
-                .fixedSize()
             }
-            .font(.caption)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.appBackground)
         }
     }
 }

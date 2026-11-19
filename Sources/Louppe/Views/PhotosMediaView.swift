@@ -66,6 +66,7 @@ struct PhotosGalleryView: View {
     @State private var retry: UInt64 = 0
     @State private var fraction: Double = 0
     private var wantsOriginal: Bool { requestedOriginal || store.zoomMode == .actual }
+    private var showsOriginalPlaceholder: Bool { wantsOriginal && originalFailure == nil }
 
     var body: some View {
         GeometryReader { geometry in
@@ -81,7 +82,7 @@ struct PhotosGalleryView: View {
                     } else if loadingOriginal {
                         ProgressView(value: fraction).frame(width: 75)
                         Button(L10n.text("Cancel")) { requestedOriginal = false; store.zoomToFit(); retry &+= 1 }
-                    } else {
+                    } else if originalFailure == nil {
                         Button(item.isVideo ? L10n.text("Load Original Video") : L10n.text("Open Original Detail")) {
                             requestedOriginal = true; retry &+= 1
                         }
@@ -92,7 +93,7 @@ struct PhotosGalleryView: View {
                     originalContent(original.item)
                 } else {
                     ZStack {
-                        if wantsOriginal {
+                        if showsOriginalPlaceholder {
                             VStack(spacing: 8) {
                                 Image(systemName: "photo.badge.arrow.down")
                                 Text(loadingOriginal ? L10n.text("Loading original detail…") : L10n.text("Original detail unavailable"))
@@ -110,7 +111,7 @@ struct PhotosGalleryView: View {
                                 }
                             }
                         }
-                        if let imageFailure, image == nil, !wantsOriginal {
+                        if let imageFailure, image == nil, !showsOriginalPlaceholder {
                             ContentUnavailableView {
                                 Label(L10n.text("Review image unavailable"), systemImage: "icloud.slash")
                             } description: { Text(imageFailure) } actions: {
@@ -123,12 +124,12 @@ struct PhotosGalleryView: View {
                     .onTapGesture(count: 2) { requestedOriginal = true; store.zoomToActual(at: .center) }
                 }
                 if let originalFailure {
-                    HStack {
-                        Text(originalFailure).font(.callout).foregroundStyle(.secondary)
+                    StatusBanner(systemImage: "icloud.slash", emphasis: .warning) {
+                        Text(originalFailure)
+                    } actions: {
                         Button(L10n.text("Retry Original")) { requestedOriginal = true; retry &+= 1 }
                         SettingsLink { Text(L10n.text("Open Settings…")) }
                     }
-                    .padding(.horizontal, 12)
                 }
             }
             .padding(.vertical, 8)
@@ -182,7 +183,7 @@ struct PhotosGalleryView: View {
     }
 
     private var previewLabel: String {
-        if wantsOriginal { return L10n.text("Original detail requested · review preview hidden") }
+        if showsOriginalPlaceholder { return L10n.text("Original detail requested · review preview hidden") }
         if image != nil {
             return L10n.text("Unadjusted review preview · \(Int(imagePixels.width)) × \(Int(imagePixels.height)) pixels · not original detail")
         }

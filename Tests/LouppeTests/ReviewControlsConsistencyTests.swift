@@ -1,0 +1,321 @@
+import AppKit
+import SwiftUI
+import XCTest
+@testable import Louppe
+
+@MainActor
+final class ReviewControlsConsistencyTests: XCTestCase {
+    func testArchiveAndVideoControlFrames() async throws {
+        let fixture = try SelectionInteractionFixture()
+        defer { fixture.remove() }
+        let store = fixture.store()
+        store.archiveFolderIndex = ArchiveFolderIndex(root: fixture.root, directories: [
+            .init(id: "Year", parentID: "", name: "Year"),
+            .init(id: "Year/Shoot", parentID: "Year", name: "Shoot")
+        ], items: [])
+        let headerSize = CGSize(width: ArchiveFolderPaneWidth.range.lowerBound, height: 72)
+        let header = NSHostingView(rootView: VStack(spacing: 0) {
+            ArchiveNavigationHeader {
+                HStack(spacing: 6) {
+                    ArchivePaneSwitcher(store: store)
+                    Spacer(minLength: 0)
+                    ArchiveExpandAllButton(store: store)
+                }
+            }
+            Divider()
+            Spacer()
+        }.frame(width: headerSize.width, height: headerSize.height)
+            .environment(\.accessibilityEnabled, true))
+        let headerWindow = SelectionInteractionFixture.mount(header, size: headerSize)
+        defer { headerWindow.close() }
+        try await SelectionInteractionFixture.settle(header)
+        let expand = try frame("Expand All", in: header, window: headerWindow)
+        assertFullSize(expand)
+        for point in edgePoints(expand) {
+            try SelectionInteractionFixture.click(point, window: headerWindow)
+            XCTAssertTrue(store.archiveExpandedFolderIDs.contains("Year"))
+            try await SelectionInteractionFixture.settle(header)
+            let collapse = try frame("Collapse All", in: header, window: headerWindow)
+            XCTAssertEqual(collapse, expand, "The two glyphs should use the same target")
+            try SelectionInteractionFixture.click(point, window: headerWindow)
+            XCTAssertFalse(store.archiveExpandedFolderIDs.contains("Year"))
+            try await SelectionInteractionFixture.settle(header)
+        }
+
+        let source = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Fixtures/AccessibilityMedia/captioned-described.mov")
+        let item = PhotoItem(id: source.path, primaryURL: source, pairedURL: nil, captureDate: nil,
+                             cameraModel: nil, lensModel: nil, mediaKind: .video,
+                             duration: 8, videoIsPlayable: true, fileSize: 0)
+        let playback = VideoPlaybackController()
+        let videoSize = CGSize(width: 640, height: 360)
+        let video = NSHostingView(rootView: GalleryVideoPlayerView(item: item, playback: playback)
+            .frame(width: videoSize.width, height: videoSize.height)
+            .environment(\.accessibilityEnabled, true))
+        let videoWindow = SelectionInteractionFixture.mount(video, size: videoSize)
+        defer { playback.stop(); videoWindow.close() }
+        try await SelectionInteractionFixture.settle(video)
+        let fullScreen = try frame("Toggle full screen", in: video, window: videoWindow)
+        let pictureInPicture = try frame("Picture in Picture", in: video, window: videoWindow)
+        assertFullSize(fullScreen)
+        assertFullSize(pictureInPicture)
+        XCTAssertFalse(fullScreen.intersects(pictureInPicture))
+        print("Review control targets: expand \(expand.size), full screen \(fullScreen.size), PiP \(pictureInPicture.size)")
+    }
+
+    func testOpeningGridAndBrowserDeliverSelectionAndScrollEvents() async throws {
+        let fixture = try SelectionInteractionFixture()
+        defer { fixture.remove() }
+        let items = try fixture.readyStore(count: 36).items
+        let size = CGSize(width: 850, height: 620)
+        for mode in [ViewMode.grid, .gallery] {
+            let surface: OpeningViewportSurface = mode == .grid ? .grid : .browser
+            let state = OpeningSessionState(snapshot: .init(items: items), viewMode: mode, sourceAccess: nil)
+            let host = NSHostingView(rootView: OpeningSessionContent(state: state, showsBrowser: true,
+                showsInfo: false, gridThumbnailSize: 160).frame(width: size.width, height: size.height)
+                .environment(\.accessibilityEnabled, true))
+            let window = SelectionInteractionFixture.mount(host, size: size)
+            defer { window.close() }
+            try await SelectionInteractionFixture.settle(host)
+            let scroll = try XCTUnwrap(SelectionInteractionFixture.descendants(host)
+                .compactMap { $0 as? ReviewCollectionScrollView }.first)
+            let item = try frame(items[1].displayName, in: scroll, window: window)
+            // Grid captions and media both belong to the same opening target.
+            let point = CGPoint(x: item.midX, y: mode == .grid ? item.minY + 8 : item.midY)
+            let tile = try XCTUnwrap(host.hitTest(host.superview?.convert(point, from: nil) ?? point)
+                as? GridImmediateClickSurface.ClickView)
+            XCTAssertNil(tile.dragPlan)
+            if #available(macOS 27.0, *) {
+                let recognizers = tile.gestureRecognizers.compactMap { $0 as? NSClickGestureRecognizer }
+                XCTAssertEqual(recognizers.count, 2)
+                XCTAssertTrue(recognizers.allSatisfy { $0.isCancellableByScrollGesture && $0.allowedTouchTypes == .direct })
+            }
+            try SelectionInteractionFixture.click(point, window: window)
+            XCTAssertEqual(state.currentIndex, 1, "The first mouse-up selects immediately in \(mode)")
+            XCTAssertEqual(state.viewMode, mode)
+
+            let rangeEnd = try frame(items[3].displayName, in: scroll, window: window)
+            try SelectionInteractionFixture.click(CGPoint(x: rangeEnd.midX, y: rangeEnd.midY),
+                                                  window: window, modifiers: .shift)
+            XCTAssertEqual(state.currentIndex, 1)
+            XCTAssertEqual(state.selectedIDs, Set(items[1...3].map(\.id)))
+            try SelectionInteractionFixture.click(CGPoint(x: rangeEnd.midX, y: rangeEnd.midY),
+                                                  window: window, modifiers: .command)
+            XCTAssertEqual(state.selectedIDs, Set(items[1...2].map(\.id)))
+            XCTAssertEqual(state.handoff().selectedPhysicalFileIDs, Set(items[1...2].map { $0.primaryFile.id }))
+
+            let before = scroll.contentView.bounds.minY
+            try scrollOverTile(at: point, window: window)
+            try await SelectionInteractionFixture.settle(host)
+            XCTAssertGreaterThan(scroll.contentView.bounds.minY, before + 100)
+            XCTAssertEqual(scroll.contentView.bounds.minX, 0)
+            XCTAssertEqual(state.currentIndex, 1)
+            XCTAssertEqual(state.selectedIDs, Set(items[1...2].map(\.id)))
+            XCTAssertNotNil(state.handoff().viewportReceipts[surface])
+
+            scroll.contentView.scroll(to: .zero)
+            scroll.reflectScrolledClipView(scroll.contentView)
+            try await SelectionInteractionFixture.settle(host)
+            try SelectionInteractionFixture.click(point, window: window)
+            XCTAssertEqual(state.viewMode, mode, "Gallery opens only on the second Grid click")
+            try click(point, count: 2, window: window)
+            XCTAssertEqual(state.viewMode, .gallery)
+            XCTAssertEqual(state.handoff().currentPhysicalFileID, items[1].primaryFile.id)
+            XCTAssertTrue(state.selectedIDs.isEmpty)
+        }
+    }
+
+    func testHistogramToggleReceivesClicksAcrossItsTargetBesideTheChart() async throws {
+        let fixture = try SelectionInteractionFixture()
+        defer { fixture.remove() }
+        let store = try fixture.readyStore(count: 1)
+        store.viewMode = .gallery
+        store.showClippingWarnings = false
+        let item = try XCTUnwrap(store.currentItem)
+        let analysis = HistogramAnalysis(bins: [1], sampleCount: 1, shadowCount: 0, highlightCount: 0)
+        let size = CGSize(width: 250, height: 160)
+        let host = NSHostingView(rootView: HistogramSection(item: item, analysis: analysis,
+            source: .renderedPreview, loadFailed: false, store: store).frame(width: size.width, height: size.height)
+            .environment(\.accessibilityEnabled, true))
+        let window = SelectionInteractionFixture.mount(host, size: size)
+        defer { window.close() }
+        try await SelectionInteractionFixture.settle(host)
+        let target = try frame("Show Preview Clipping Overlay", in: host, window: window)
+        assertFullSize(target)
+        let chart = try frame("Luminance histogram", in: host, window: window)
+        XCTAssertFalse(target.intersects(chart))
+        let chartPoint = CGPoint(x: target.midX, y: chart.maxY - 2)
+        try SelectionInteractionFixture.click(chartPoint, window: window)
+        XCTAssertFalse(store.showClippingWarnings)
+        for point in edgePoints(target) {
+            try SelectionInteractionFixture.click(point, window: window)
+            XCTAssertTrue(store.showClippingWarnings, "Click at \(point) in \(target)")
+            try await SelectionInteractionFixture.settle(host)
+            try SelectionInteractionFixture.click(point, window: window)
+            XCTAssertFalse(store.showClippingWarnings)
+            try await SelectionInteractionFixture.settle(host)
+        }
+    }
+
+    func testPhotosOriginalFailureKeepsReviewImageAndBothRemedies() async throws {
+        let fixture = try SelectionInteractionFixture()
+        defer { fixture.remove() }
+        let store = fixture.store()
+        let provider = FailingOriginalProvider()
+        let session = PhotosMediaSession(provider: provider, folder: fixture.root)
+        let reference = PhotosMediaReference(assetID: "preview", session: session)
+        let item = PhotoItem(primaryFile: PhotoFile(id: reference.assetID,
+            url: fixture.root.appendingPathComponent("Review.jpg"), captureDate: nil,
+            cameraModel: nil, lensModel: nil, fileSize: 0, photosMedia: reference))
+        let size = CGSize(width: 370, height: 410)
+        for appearance in OffscreenCapture.Appearance.allCases {
+            store.zoomToFit()
+            let host = NSHostingView(rootView: PhotosGalleryView(store: store, item: item, reference: reference)
+                .environment(\.accessibilityEnabled, true)
+                .frame(width: size.width, height: size.height)
+                .background(Color.appBackground)
+                .tint(Color.louppeAccent)
+                .environment(\.colorScheme, appearance.scheme))
+            let window = SelectionInteractionFixture.mount(host, size: size)
+            window.appearance = appearance.native
+            defer { window.close() }
+            try await SelectionInteractionFixture.settle(host)
+            _ = try frame(item.displayName, in: host, window: window)
+            let initialRequests = await provider.requests
+            try SelectionInteractionFixture.clickControl("Open Original Detail", in: host, window: window)
+            try await SelectionInteractionFixture.settle(host)
+            let preview = try frame(item.displayName, in: host, window: window)
+            let retry = try frame("Retry Original", in: host, window: window)
+            let settings = try frame("Open Settings…", in: host, window: window)
+            XCTAssertFalse(preview.intersects(retry))
+            XCTAssertFalse(preview.intersects(settings))
+            XCTAssertFalse(retry.intersects(settings))
+            XCTAssertTrue(host.convert(host.bounds, to: nil).contains(retry.union(settings)))
+            try fixture.capture(host, name: "photos-original-error-\(appearance.rawValue)")
+            try SelectionInteractionFixture.clickControl("Retry Original", in: host, window: window)
+            try await SelectionInteractionFixture.settle(host)
+            _ = try frame(item.displayName, in: host, window: window)
+            let requests = await provider.requests
+            XCTAssertEqual(requests, initialRequests + 2)
+        }
+    }
+
+    func testCleanUpProgressLetsClicksReachTheReviewSurface() async throws {
+        let fixture = try SelectionInteractionFixture()
+        defer { fixture.remove() }
+        let progress = CleanUpProgress(action: .movingToTrash, done: 3, total: 8)
+        let size = CGSize(width: 450, height: 250)
+        for appearance in OffscreenCapture.Appearance.allCases {
+            var clicks = 0
+            let host = NSHostingView(rootView: Button { clicks += 1 } label: {
+                Color.clear
+                    .frame(width: 100, height: 32)
+                    .contentShape(Rectangle())
+            }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Review surface")
+                .frame(width: size.width, height: size.height)
+                .background(Color.appBackground)
+                .overlay { CleanUpProgressPanel(progress: progress) }
+                .environment(\.accessibilityEnabled, true)
+                .tint(Color.louppeAccent)
+                .environment(\.colorScheme, appearance.scheme))
+            let window = SelectionInteractionFixture.mount(host, size: size)
+            window.appearance = appearance.native
+            defer { window.close() }
+            try await SelectionInteractionFixture.settle(host)
+            let target = try frame("Review surface", in: host, window: window)
+            let panel = try frame(progress.title, in: host, window: window)
+            XCTAssertTrue(panel.contains(CGPoint(x: target.midX, y: target.midY)))
+            try SelectionInteractionFixture.clickControl("Review surface", in: host, window: window)
+            XCTAssertEqual(clicks, 1)
+            try fixture.capture(host, name: "cleanup-progress-\(appearance.rawValue)")
+        }
+    }
+
+    func testUndecidedRingKeepsQuietInkAndSupportsOpaqueBackdrop() {
+        let role = MediaBadgeBackdropRole.undecidedRing
+        XCTAssertEqual(role.opacity(increasedContrast: false, reduceTransparency: false), 0.40)
+        XCTAssertEqual(role.opacity(increasedContrast: true, reduceTransparency: false), 0.80)
+        for increasedContrast in [false, true] {
+            XCTAssertEqual(role.opacity(increasedContrast: increasedContrast, reduceTransparency: true), 1)
+        }
+    }
+
+    private func click(_ point: CGPoint, count: Int, window: NSWindow) throws {
+        for (type, pressure) in [(NSEvent.EventType.leftMouseDown, Float(1)), (.leftMouseUp, Float(0))] {
+            let event = try XCTUnwrap(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                context: nil, eventNumber: 1, clickCount: count, pressure: pressure))
+            window.sendEvent(event)
+        }
+    }
+
+    private func scrollOverTile(at point: CGPoint, window: NSWindow) throws {
+        let screen = window.convertPoint(toScreen: point)
+        let primaryHeight = NSScreen.screens.first?.frame.height ?? 0
+        for _ in 0..<3 {
+            let wheel = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .pixel,
+                                              wheelCount: 2, wheel1: -120, wheel2: 30, wheel3: 0))
+            wheel.location = CGPoint(x: screen.x, y: primaryHeight - screen.y)
+            wheel.setIntegerValueField(.mouseEventWindowUnderMousePointer, value: Int64(window.windowNumber))
+            wheel.setIntegerValueField(.mouseEventWindowUnderMousePointerThatCanHandleThisEvent,
+                                       value: Int64(window.windowNumber))
+            // Use a precise wheel event in the inactive window. AppKit's
+            // phase-based gesture tracking loop needs a visible window.
+            let probe = try XCTUnwrap(NSEvent(cgEvent: wheel))
+            wheel.location.x -= probe.locationInWindow.x - point.x
+            wheel.location.y += probe.locationInWindow.y - point.y
+            let event = try XCTUnwrap(NSEvent(cgEvent: wheel))
+            XCTAssertEqual(event.locationInWindow.x, point.x, accuracy: 1)
+            XCTAssertEqual(event.locationInWindow.y, point.y, accuracy: 1)
+            window.sendEvent(event)
+        }
+    }
+
+    private func edgePoints(_ frame: CGRect) -> [CGPoint] {
+        [CGPoint(x: frame.midX, y: frame.midY),
+         CGPoint(x: frame.minX + 3, y: frame.midY),
+         CGPoint(x: frame.maxX - 3, y: frame.midY),
+         CGPoint(x: frame.midX, y: frame.minY + 3),
+         CGPoint(x: frame.midX, y: frame.maxY - 3)]
+    }
+
+    private func assertFullSize(_ frame: CGRect, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertGreaterThanOrEqual(frame.width, 36, "\(frame)", file: file, line: line)
+        XCTAssertGreaterThanOrEqual(frame.height, 36, "\(frame)", file: file, line: line)
+    }
+
+    private func frame(_ label: String, in host: NSView, window: NSWindow) throws -> CGRect {
+        let labels = SelectionInteractionFixture.elements(host).compactMap { element in
+            SelectionInteractionFixture.label(element).map { ($0, element) }
+        }
+        let element = try XCTUnwrap(labels.first { $0.0 == label }?.1,
+            "Missing mounted accessibility label \(label) among \(labels.map { $0.0 })")
+        return window.convertFromScreen(try XCTUnwrap(element.value(forKey: "accessibilityFrame") as? NSValue).rectValue)
+    }
+}
+
+private actor FailingOriginalProvider: PhotosMediaProvider {
+    private(set) var requests = 0
+
+    func image(assetID: String, pixels: Int, network: Bool,
+               progress: @escaping @Sendable (Double) -> Void) -> PhotosReviewImage {
+        let size = CGSize(width: 320, height: 180)
+        let image = NSImage(size: size, flipped: false) { rect in
+            NSColor.systemIndigo.setFill()
+            rect.fill()
+            return true
+        }
+        return PhotosReviewImage(image: image, pixels: size)
+    }
+
+    func original(assetID: String, destination: URL, maximumBytes: Int64, network: Bool,
+                  progress: @escaping @Sendable (Double) -> Void) throws -> Int64 {
+        requests += 1
+        throw PhotosLibraryError.iCloudDownloadRequired
+    }
+
+    func preheat(assetIDs: [String]) {}
+    func stop() {}
+}

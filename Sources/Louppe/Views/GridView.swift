@@ -368,7 +368,7 @@ struct GridCell: View {
     @ViewBuilder
     private func playbackButton(item: PhotoItem) -> some View {
         if item.isPlayableMedia {
-            Button {
+            let button = Button {
                 if index != store.currentIndex {
                     store.setIndex(index)
                     onPointerCurrentChange()
@@ -378,13 +378,18 @@ struct GridCell: View {
                 Image(systemName: store.videoPlayback.isActive(item) && store.videoPlayback.isPlaying
                     ? "pause.fill"
                     : "play.fill")
-                    .frame(width: 18, height: 18)
+                    .foregroundStyle(.white)
+                    .frame(width: 24, height: 24)
             }
-            .buttonStyle(.borderedProminent)
+            Group {
+                if #available(macOS 26.0, *) {
+                    button.buttonStyle(.glass)
+                } else {
+                    button.buttonStyle(.borderedProminent)
+                }
+            }
             .tint(Color.louppeFilledAccent)
             .buttonBorderShape(.circle)
-            .tint(.black.opacity(0.62))
-            .foregroundStyle(.white)
             .controlSize(.large)
             .help(store.videoPlayback.isActive(item) && store.videoPlayback.isPlaying
                 ? L10n.text("Pause \(L10n.label(item.mediaKind.singularLabel))")

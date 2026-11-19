@@ -115,7 +115,7 @@ struct GalleryVideoPlayerView: View {
     ) -> some View {
         let button = Button(action: action) {
             Image(systemName: systemName)
-                .frame(width: 20, height: 20)
+                .frame(width: 36, height: 36)
                 .contentShape(Rectangle())
         }
         Group {

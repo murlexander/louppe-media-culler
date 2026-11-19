@@ -460,26 +460,16 @@ struct SessionView: View {
     }
 
     private var statusLabel: some View {
-        HStack(spacing: 8) {
-            VStack(spacing: 2) {
-                Text(subtitle)
-                    .font(.subheadline)
-                    .monospacedDigit()
-                    .lineLimit(1)
-                Text(store.sessionSaveStatus)
-                    .font(.caption)
-            }
-            .foregroundStyle(.secondary)
+        SessionPrincipalStatus(
+            title: Text(subtitle).monospacedDigit(),
+            detail: Text(store.sessionSaveStatus),
+            showsDisclosure: hasReviewStatusDetails
+        ) {
             // Background-work spinner. Always present (just invisible when
             // idle) so the status text doesn't shift when it appears.
             SessionActivitySpinner(activity: store.galleryActivity,
                                    isChangingRawJPEGPairingMode: store.isChangingRawJPEGPairingMode,
                                    isAnalyzingDuplicateBursts: store.isDuplicateBurstAnalysisRunning)
-            if hasReviewStatusDetails {
-                Image(systemName: "chevron.down")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-            }
         }
         .contentShape(Rectangle())
     }
@@ -512,10 +502,7 @@ struct SessionView: View {
                         ArchiveBreadcrumbView(store: store)
                         Divider()
                     }
-                    if store.archiveNavigationWarning != nil {
-                        ArchiveNavigationWarningView(store: store)
-                        Divider()
-                    }
+                    ArchiveNavigationWarningView(store: store)
                     Group {
                         switch store.viewMode {
                         case .gallery:
@@ -589,28 +576,7 @@ struct SessionView: View {
     @ViewBuilder
     private var cleanUpProgressOverlay: some View {
         if let progress = store.cleanUpProgress {
-            VStack(spacing: 8) {
-                Text(progress.title)
-                    .font(.headline)
-                ProgressView(value: Double(progress.done), total: Double(max(progress.total, 1)))
-                    .accessibilityLabel(progress.title)
-                    .accessibilityValue(L10n.plural("%@ of %lld files", progress.total, arguments: [L10n.number(progress.done)]))
-                    .frame(width: 280)
-                Text(L10n.plural("%@ of %lld files", progress.total, arguments: [L10n.number(progress.done)]))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .monospacedDigit()
-            }
-            .padding(18)
-            .background(Color.appBackground, in: RoundedRectangle(cornerRadius: 12))
-            .overlay {
-                RoundedRectangle(cornerRadius: 12)
-                    .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 1)
-            }
-            .shadow(radius: 12)
-            // The overlay reports progress without blocking scrolling or view
-            // inspection. SessionStore separately guards unsafe mutations.
-            .allowsHitTesting(false)
+            CleanUpProgressPanel(progress: progress)
         }
     }
 
@@ -807,7 +773,6 @@ struct SessionView: View {
             .buttonStyle(.borderedProminent)
             .tint(Color.louppeFilledAccent)
             .buttonBorderShape(.circle)
-            .tint(Color.louppeAccent)
             .accessibilityLabel(L10n.text("Export"))
             .help(store.photosBatch == nil
                   ? L10n.text("Copy or move selected media, or write Metadata (XMP) sidecars (\(toolbarShortcutHint(for: .export, command: .export)))")
@@ -1500,6 +1465,37 @@ private struct SessionKeyEventMonitor: NSViewRepresentable {
 #endif
         }
 
+    }
+}
+
+/// Reports progress without blocking the review surface.
+struct CleanUpProgressPanel: View {
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
+    let progress: CleanUpProgress
+
+    var body: some View {
+        let count = L10n.plural("%@ of %lld files", progress.total, arguments: [L10n.number(progress.done)])
+        VStack(spacing: 8) {
+            Text(progress.title)
+                .font(.headline)
+            ProgressView(value: Double(progress.done), total: Double(max(progress.total, 1)))
+                .accessibilityLabel(progress.title)
+                .accessibilityValue(count)
+                .frame(width: 280)
+            Text(count)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .monospacedDigit()
+        }
+        .padding(18)
+        .modifier(FloatingControlSurface(
+            shape: RoundedRectangle(cornerRadius: 12),
+            reduceTransparency: reduceTransparency,
+            contrast: contrast,
+            role: .panel
+        ))
+        .allowsHitTesting(false)
     }
 }
 

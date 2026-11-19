@@ -2,21 +2,25 @@ import SwiftUI
 
 /// The dark backdrop behind white badges drawn over media: duration, stars,
 /// color labels and quality cues use `.glyph`; color names use `.text`.
+/// The undecided ring uses a quieter backdrop.
 /// Each badge keeps its own shape.
 enum MediaBadgeBackdropRole {
     case glyph
     case text
+    case undecidedRing
 
     var opacity: Double {
         switch self {
         case .glyph: 0.70
         case .text: 0.85
+        case .undecidedRing: 0.40
         }
     }
 
     func opacity(increasedContrast: Bool, reduceTransparency: Bool) -> Double {
         if reduceTransparency { return 1 }
-        return increasedContrast ? max(opacity, Self.text.opacity) : opacity
+        if increasedContrast { return self == .undecidedRing ? 0.80 : Self.text.opacity }
+        return opacity
     }
 }
 

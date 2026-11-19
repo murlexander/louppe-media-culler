@@ -52,22 +52,40 @@ struct OpeningSessionStatus: View {
     }
 
     var body: some View {
-        HStack(spacing: 8) {
-            VStack(spacing: 2) {
-                Text(title)
-                    .font(.subheadline)
-                    .lineLimit(1)
-                // Cached observations may omit files, so their count would mislead.
-                if !state.isCached {
-                    Text(verbatim: "\(L10n.number(state.readyMetadataCount)) / \(L10n.number(state.items.count))")
-                        .font(.caption)
-                        .monospacedDigit()
-                }
-            }
-            .foregroundStyle(.secondary)
+        // Cached observations may omit files, so their count would mislead.
+        let count = state.isCached ? nil : Text(verbatim:
+            "\(L10n.number(state.readyMetadataCount)) / \(L10n.number(state.items.count))"
+        ).monospacedDigit()
+        SessionPrincipalStatus(title: Text(title), detail: count) {
             SessionActivityIndicator(isActive: true, label: title)
         }
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// Shared layout for the toolbar's opening and Ready status.
+struct SessionPrincipalStatus<Activity: View>: View {
+    let title: Text
+    let detail: Text?
+    var showsDisclosure = false
+    @ViewBuilder var activity: () -> Activity
+
+    var body: some View {
+        HStack(spacing: 8) {
+            VStack(spacing: 2) {
+                title
+                    .font(.subheadline)
+                    .lineLimit(1)
+                detail?.font(.caption)
+            }
+            .foregroundStyle(.secondary)
+            activity()
+            if showsDisclosure {
+                Image(systemName: "chevron.down")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+        }
     }
 }
 
@@ -213,11 +231,14 @@ private struct OpeningCell: View {
                 .openingTileFrame(surface)
             if surface == .grid { ReviewGridCaption(title: item.displayName) }
         }
-        .contentShape(Rectangle())
-        .onTapGesture(count: 2) { state.select(item.id); state.viewMode = .gallery }
-        .onTapGesture {
-            let modifiers = NSEvent.modifierFlags
-            state.select(item.id, extending: modifiers.contains(.shift), toggling: modifiers.contains(.command))
+        .overlay {
+            GridImmediateClickSurface(
+                onSingleClick: { modifiers in
+                    state.select(item.id, extending: modifiers.contains(.shift), toggling: modifiers.contains(.command))
+                },
+                onDoubleClick: showInGallery
+            )
+            .accessibilityHidden(true)
         }
         .mediaTileAccessibility(
             item: item,
@@ -225,13 +246,18 @@ private struct OpeningCell: View {
             isSelected: isSelected,
             showActionTitle: surface == .grid ? L10n.text("Make Current") : L10n.text("Show in Gallery"),
             show: { state.select(item.id) },
-            open: { state.select(item.id); state.viewMode = .gallery },
+            open: showInGallery,
             canRate: false,
             rate: { _ in },
             setStars: { _ in },
             setColor: { _ in },
             toggleSelection: { state.select(item.id, toggling: true) }
         )
+    }
+
+    private func showInGallery() {
+        state.select(item.id)
+        state.viewMode = .gallery
     }
 }
 

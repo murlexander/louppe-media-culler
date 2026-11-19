@@ -103,19 +103,23 @@ struct HistogramSection: View {
         }
     }
 
-    /// One overlay's state and switch: purple while its overlay is on.
+    /// One overlay's native toggle: purple while its overlay is on.
     private func overlayToggle(symbol: String, isOn: Bool, label: String, help: String, identifier: String,
                                action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(isOn ? Color.louppeAccent : Color.secondary)
-                .frame(width: 36, height: 36)
-                .contentShape(Rectangle())
+        Toggle(isOn: Binding(get: { isOn }, set: { if $0 != isOn { action() } })) {
+            Label {
+                Text(label)
+            } icon: {
+                Image(systemName: symbol)
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(isOn ? Color.louppeAccent : Color.secondary)
+                    .frame(width: 36, height: 36)
+                    .contentShape(Rectangle())
+            }
         }
+        .labelStyle(.iconOnly)
+        .toggleStyle(.button)
         .buttonStyle(.plain)
-        .accessibilityLabel(label)
-        .accessibilityValue(isOn ? L10n.text("On") : L10n.text("Off"))
         .accessibilityIdentifier(identifier)
         .help(help)
     }
