@@ -99,6 +99,55 @@ final class ToolbarPopoverTests: XCTestCase {
         }
     }
 
+    /// S1: the native scroller stays on the physical right in both layout
+    /// directions, fits the 14-point margin, and never moves the rows' edge,
+    /// with overlay and always-shown (legacy) scrollers.
+    func testPopoverScrollerFitsThePhysicalRightMarginInBothDirectionsAndStyles() throws {
+        _ = NSApplication.shared
+        for style in [NSScroller.Style.overlay, .legacy] {
+            // System Settings › Show scroll bars, without touching preferences:
+            // AppKit caches the system style, so answer it for this test only.
+            let restore = overridePreferredScrollerStyle(style)
+            defer { restore() }
+            XCTAssertEqual(NSScroller.preferredScrollerStyle, style)
+            for direction in [LayoutDirection.leftToRight, .rightToLeft] {
+                let host = NSHostingView(rootView: CompactToolbarPopover(title: "Rows", height: 400, done: {}) {
+                    PopoverScrollView {
+                        VStack(spacing: 0) {
+                            ForEach(0..<40, id: \.self) { row in
+                                Text(verbatim: "Row \(row)").frame(maxWidth: .infinity, minHeight: 30, alignment: .leading)
+                                Divider()
+                            }
+                        }
+                    }
+                }.environment(\.layoutDirection, direction))
+                let window = mountUnfocused(host)
+                defer { window.close() }
+                let label = "\(style == .legacy ? "legacy" : "overlay"), \(direction)"
+                let margin = CompactToolbarPopoverMetrics.margin
+                let width = host.bounds.width
+                let scrollView = try XCTUnwrap(descendants(host).compactMap { $0 as? NSScrollView }.first)
+                settle(host)
+                XCTAssertEqual(scrollView.scrollerStyle, style, label)
+                let scroller = try XCTUnwrap(scrollView.verticalScroller)
+                XCTAssertFalse(scroller.isHidden, label)
+                XCTAssertEqual(scroller.controlSize, .small, label)
+                let frame = scroller.convert(scroller.bounds, to: host)
+                XCTAssertEqual(frame.maxX, width, accuracy: 0.5, "Scroller on the physical right: \(label)")
+                // An always-shown scroller fits inside the margin; an overlay
+                // one is 15 points wide and floats with its knob in the margin.
+                let allowance = style == .legacy ? 0 : NSScroller.scrollerWidth(for: .small, scrollerStyle: .overlay) - margin
+                XCTAssertGreaterThanOrEqual(frame.minX, width - margin - allowance - 0.5, label)
+                let lines = try horizontalLines(in: host).filter { $0.y > 60 && $0.y < 380 }
+                XCTAssertGreaterThan(lines.count, 5, label)
+                for line in lines {
+                    XCTAssertEqual(line.minX, margin, accuracy: 1, "Row divider at y \(line.y): \(label)")
+                    XCTAssertEqual(line.maxX, width - margin, accuracy: 1, "Row divider at y \(line.y): \(label)")
+                }
+            }
+        }
+    }
+
     /// F6: Filter and Sort share one circled shape and show "active" the
     /// same way: the filled symbol in the accent.
     func testFilterAndSortToolbarIconsShareTheCircledShapeAndActiveFill() throws {
@@ -321,6 +370,19 @@ final class ToolbarPopoverTests: XCTestCase {
         window.makeKey()
         settle(host)
         return window
+    }
+
+    /// Answers `NSScroller.preferredScrollerStyle` with `style` until the
+    /// returned closure runs; AppKit and SwiftUI both read it when laying out.
+    private func overridePreferredScrollerStyle(_ style: NSScroller.Style) -> () -> Void {
+        let method = class_getClassMethod(NSScroller.self, #selector(getter: NSScroller.preferredScrollerStyle))!
+        let block: @convention(block) (AnyObject) -> Int = { _ in style.rawValue }
+        let original = method_setImplementation(method, imp_implementationWithBlock(block))
+        NotificationCenter.default.post(name: NSScroller.preferredScrollerStyleDidChangeNotification, object: nil)
+        return {
+            method_setImplementation(method, original)
+            NotificationCenter.default.post(name: NSScroller.preferredScrollerStyleDidChangeNotification, object: nil)
+        }
     }
 
     /// Mounts offscreen without making the window key.

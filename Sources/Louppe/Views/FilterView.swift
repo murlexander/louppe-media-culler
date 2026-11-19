@@ -1,4 +1,3 @@
-import AppKit
 import SwiftUI
 
 /// Only explicitly edited endpoints are parsed from their rounded display.
@@ -53,7 +52,6 @@ struct FilterView: View {
     @State private var camerasExpanded = false
     @State private var lensesExpanded = false
     @State private var filmSimulationsExpanded = false
-    @State private var scrollerStyle = NSScroller.preferredScrollerStyle
 
     @State private var apertureFromText = ""
     @State private var apertureToText = ""
@@ -146,7 +144,8 @@ struct FilterView: View {
     private var filterSections: some View {
         VStack(spacing: 0) {
             Divider()
-            ScrollView {
+            // Sections end on the search field and Decision control edge.
+            PopoverScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     // Second-pass filters (stars, labels) come first.
                     starsSection
@@ -207,24 +206,8 @@ struct FilterView: View {
                     }
                 }
             }
-            // The scroller sits in the popover's trailing margin, so sections
-            // end on the same edge as the search field and Decision control.
-            .contentMargins(.trailing, scrollGutter, for: .scrollContent)
-            .padding(.trailing, -CompactToolbarPopoverMetrics.margin)
-            .onReceive(NotificationCenter.default.publisher(
-                for: NSScroller.preferredScrollerStyleDidChangeNotification)) { _ in
-                scrollerStyle = NSScroller.preferredScrollerStyle
-            }
-
             Divider()
         }
-    }
-
-    /// Legacy scrollers already take their width from the content.
-    private var scrollGutter: CGFloat {
-        let scroller = scrollerStyle == .legacy
-            ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy) : 0
-        return max(0, CompactToolbarPopoverMetrics.margin - scroller)
     }
 
     private var qualitySection: some View {

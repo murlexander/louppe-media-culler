@@ -217,6 +217,11 @@ final class CaptureScenariosTests: XCTestCase {
             fixture.ready(mode: .grid)
             return Surface(view: AnyView(FilterView(store: fixture.store)), size: CGSize(width: 340, height: 560))
         },
+        Scenario(name: "popover-filter-rtl", description: "Production Filter popover content over disposable session data.") { fixture in
+            fixture.ready(mode: .grid)
+            return Surface(view: AnyView(FilterView(store: fixture.store).environment(\.layoutDirection, .rightToLeft)),
+                           size: CGSize(width: 340, height: 560))
+        },
         Scenario(name: "popover-sort", description: "Production Sort popover content over disposable session data.") { fixture in
             fixture.ready(mode: .grid)
             return Surface(view: AnyView(SortView(store: fixture.store)), size: CGSize(width: 340, height: 480))
