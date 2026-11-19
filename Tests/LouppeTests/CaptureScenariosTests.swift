@@ -314,7 +314,7 @@ final class CaptureScenariosTests: XCTestCase {
             fixture.ready(mode: .gallery)
             let exporter = ExportManager()
             let folder = fixture.media.deletingLastPathComponent().appendingPathComponent(
-                (1...40).map { "Line \($0)" }.joined(separator: "\n"), isDirectory: true)
+                (1...40).map { "L\($0)" }.joined(separator: "\n"), isDirectory: true)
             exporter.state = .finished(.init(mode: .copy, files: 10, failedPhotos: 0,
                 inconsistentPhotos: 0, cancelled: false, cancellationReason: nil,
                 journalFailure: false, recoveryRequired: false, failureMessage: nil,

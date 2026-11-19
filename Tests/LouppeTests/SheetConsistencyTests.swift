@@ -179,7 +179,7 @@ final class SheetConsistencyTests: XCTestCase {
         defer { fixture.remove() }
         let store = try fixture.readyStore(count: 3)
         // A valid folder name with many line breaks is printed verbatim.
-        let folder = fixture.root.appendingPathComponent((1...40).map { "Line \($0)" }.joined(separator: "\n"))
+        let folder = fixture.root.appendingPathComponent((1...40).map { "L\($0)" }.joined(separator: "\n"))
         let exporter = ExportManager()
         exporter.state = .finished(.init(mode: .copy, files: 10, failedPhotos: 0, inconsistentPhotos: 0,
             cancelled: false, cancellationReason: nil, journalFailure: false, recoveryRequired: false,
