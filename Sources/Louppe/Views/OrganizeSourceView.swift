@@ -178,17 +178,9 @@ struct OrganizeSourceView: View {
             }
 
             if level.kind.isAdditionalMetadata {
-                Button {
+                OrganizeMetadataRemoveButton(kind: level.kind) {
                     configuration.levels.removeAll { $0.kind == level.kind }
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(.secondary)
-                        .frame(width: 36, height: 36)
-                        .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
-                .help(L10n.text("Remove \(level.kind.label)"))
-                .accessibilityLabel(L10n.text("Remove \(level.kind.label)"))
             }
         }
         .contentShape(Rectangle())
@@ -500,5 +492,24 @@ struct OrganizeSourceView: View {
                 planningError = error.localizedDescription
             }
         }
+    }
+}
+
+struct OrganizeMetadataRemoveButton: View {
+    let kind: SourceOrganizationLevelKind
+    let action: () -> Void
+
+    var body: some View {
+        let title = L10n.text("Remove \(kind.label)")
+        Button(action: action) {
+            Image(systemName: "xmark")
+                .font(.body)
+                .frame(width: 24, height: 24)
+        }
+        .buttonStyle(.bordered)
+        .buttonBorderShape(.circle)
+        .controlSize(.large)
+        .help(title)
+        .accessibilityLabel(title)
     }
 }
