@@ -118,7 +118,7 @@ final class FocusPeakingTests: XCTestCase {
                           "Peaking is part of the tile key and its pixels")
 
         let context = CIContext(options: [.useSoftwareRenderer: false])
-        let overlay = FocusPeakingProcessor.overlay(for: image, keylineOpacity: FocusPeakingProcessor.linearKeylineOpacity)
+        let overlay = FocusPeakingProcessor.overlay(for: image, linearLight: true)
         let whole = try XCTUnwrap(context.createCGImage(overlay.composited(over: image),
                                                         from: image.extent, format: .RGBA8,
                                                         colorSpace: CGColorSpace(name: CGColorSpace.sRGB)))
@@ -145,31 +145,34 @@ final class FocusPeakingTests: XCTestCase {
     }
 
     /// The tint is too light to carry a thin stroke on white, skin or lilac,
-    /// so every stroke sits on a dark keyline one pixel wider: in the Fit
-    /// layer, and equally dark in 100% tiles.
-    func testStrokesSitOnADarkKeylineInTheFitLayerAndInTiles() async throws {
+    /// so strokes on light tones sit on a dark keyline one pixel wider: in the
+    /// Fit layer, and equally dark in 100% tiles. Its opacity follows the
+    /// photo under it, so it fades out on mid-grey and shadows.
+    func testKeylineFollowsTheLuminanceUnderItInTheFitLayerAndInTiles() async throws {
         let (width, height) = (1024, 1024)
         let bright = try XCTUnwrap(FocusPeakingFixture.detail(width: width, height: height, bright: true))
+        let photo = try XCTUnwrap(FocusPeakingFixture.rgba(bright))
         let layer = try XCTUnwrap(FocusPeakingFixture.rgba(XCTUnwrap(FocusPeakingProcessor.mask(for: bright))))
         func alpha(_ x: Int, _ y: Int) -> Int { Int(layer[(y * width + x) * 4 + 3]) }
-        let keylineAlpha = Int((FocusPeakingProcessor.keylineOpacity * 255).rounded())
-        var strokes = 0, bareNeighbours = 0
+        var strokes = 0, wrongKeyline = 0, fullKeyline = 0
         var keyline: [Int] = []
         for y in 1..<(height - 1) {
-            for x in 1..<(width - 1) {
-                let index = (y * width + x) * 4
-                if alpha(x, y) == 255 {
-                    strokes += 1
-                    for (dx, dy) in [(-1, -1), (0, -1), (1, -1), (-1, 0), (1, 0), (-1, 1), (0, 1), (1, 1)]
-                        where alpha(x + dx, y + dy) < keylineAlpha - 2 { bareNeighbours += 1 }
-                } else if abs(alpha(x, y) - keylineAlpha) <= 2, layer[index] == 0, layer[index + 1] == 0, layer[index + 2] == 0 {
-                    keyline.append(index)
+            for x in 1..<(width - 1) where alpha(x, y) == 255 {
+                strokes += 1
+                for (dx, dy) in [(-1, -1), (0, -1), (1, -1), (-1, 0), (1, 0), (-1, 1), (0, 1), (1, 1)] {
+                    let index = ((y + dy) * width + x + dx) * 4
+                    // Pure keyline pixels only: any tint means a partial stroke.
+                    guard layer[index + 2] == 0 else { continue }
+                    let expected = Self.expectedKeylineAlpha(photo, index)
+                    if abs(alpha(x + dx, y + dy) - expected) > 4 { wrongKeyline += 1 }
+                    if expected >= 150 { fullKeyline += 1 }
+                    if expected > 8 { keyline.append(index) }
                 }
             }
         }
         XCTAssertGreaterThan(strokes, 5_000)
-        XCTAssertEqual(bareNeighbours, 0, "Every stroke pixel is surrounded by stroke or keyline")
-        XCTAssertGreaterThan(keyline.count, strokes / 4, "Black keyline pixels at 60% beside the strokes")
+        XCTAssertEqual(wrongKeyline, 0, "Keyline opacity follows the photo's luminance beside every stroke")
+        XCTAssertGreaterThan(fullKeyline, strokes / 4, "Full 60% keylines on the bright background")
 
         let image = CIImage(cgImage: bright)
         let source = ZoomImageSource(key: "peaking-keyline-\(UUID())", image: image, pixelSize: image.extent.size)
@@ -178,14 +181,87 @@ final class FocusPeakingTests: XCTestCase {
         let plainTile = await pipeline.tile(for: source, coordinate: .init(column: 0, row: 0))
         let tile = try XCTUnwrap(FocusPeakingFixture.rgba(XCTUnwrap(peakingTile).image))
         let plain = try XCTUnwrap(FocusPeakingFixture.rgba(XCTUnwrap(plainTile).image))
-        // As displayed, the Fit layer leaves 40% of the photo's value.
-        var offTarget = 0, onBright = 0
-        for index in keyline {
-            for channel in 0..<3 where abs(Double(tile[index + channel]) - 0.4 * Double(plain[index + channel])) > 14 { offTarget += 1 }
-            if plain[index] > 200, tile[index] < 120 { onBright += 1 }
+        // As displayed, the Fit layer leaves (1 − a) of the photo's value.
+        var offTarget = 0
+        for index in Set(keyline) where layer[index] == 0 && layer[index + 1] == 0 && layer[index + 2] == 0 {
+            let kept = 1 - Double(layer[index + 3]) / 255
+            for channel in 0..<3 where abs(Double(tile[index + channel]) - kept * Double(plain[index + channel])) > 14 {
+                offTarget += 1
+            }
         }
-        XCTAssertEqual(offTarget, 0, "Tiles darken keyline pixels like the Fit layer does")
-        XCTAssertGreaterThan(onBright, 1_000, "The keyline is dark on the bright background")
+        XCTAssertGreaterThan(keyline.count, 1_000)
+        XCTAssertEqual(offTarget, 0, "Tiles darken keyline pixels like the Fit layer does, pixel by pixel")
+    }
+
+    /// Dense strokes on mid-grey must stay pink: no grey keyline filling the
+    /// gaps between them where the tint already contrasts.
+    func testNoKeylineOnMidGreyOrShadows() throws {
+        let (width, height) = (1200, 800)
+        let chart = try XCTUnwrap(FocusPeakingFixture.detail(width: width, height: height))
+        let photo = try XCTUnwrap(FocusPeakingFixture.rgba(chart))
+        let layer = try XCTUnwrap(FocusPeakingFixture.rgba(XCTUnwrap(FocusPeakingProcessor.mask(for: chart))))
+        var darkBeside = 0, darkened = 0
+        for index in stride(from: 0, to: layer.count, by: 4) where layer[index + 2] == 0 {
+            let luminance = Self.luminance(photo, index)
+            guard luminance < FocusPeakingProcessor.keylineFadeStart - 0.02 else { continue }
+            darkBeside += 1
+            if layer[index + 3] > 4 { darkened += 1 }
+        }
+        XCTAssertGreaterThan(darkBeside, 100_000)
+        XCTAssertEqual(darkened, 0, "Mid-grey and shadow pixels get no keyline")
+        // The fine-texture patch on mid-grey reads as the tint, not mauve.
+        let patch = FocusPeakingFixture.fineTextureRect(width: width, height: height)
+        var green = 0.0, blue = 0.0, count = 0.0
+        for row in (height - Int(patch.maxY))..<(height - Int(patch.minY)) {
+            for column in Int(patch.minX)..<Int(patch.maxX) {
+                let index = (row * width + column) * 4
+                let a = Double(layer[index + 3]) / 255
+                // Composite the premultiplied layer over the photo, as displayed.
+                green += Double(layer[index + 1]) + (1 - a) * Double(photo[index + 1])
+                blue += Double(layer[index + 2]) + (1 - a) * Double(photo[index + 2])
+                count += 1
+            }
+        }
+        XCTAssertGreaterThan(blue / count, 200, "The dense patch stays bright pink")
+        XCTAssertGreaterThan(blue / count - green / count, 70)
+    }
+
+    private static func luminance(_ pixels: [UInt8], _ index: Int) -> CGFloat {
+        (0.2126 * CGFloat(pixels[index]) + 0.7152 * CGFloat(pixels[index + 1]) + 0.0722 * CGFloat(pixels[index + 2])) / 255
+    }
+
+    private static func expectedKeylineAlpha(_ pixels: [UInt8], _ index: Int) -> Int {
+        let start = FocusPeakingProcessor.keylineFadeStart, end = FocusPeakingProcessor.keylineFadeEnd
+        let weight = min(max((luminance(pixels, index) - start) / (end - start), 0), 1)
+        return Int((weight * FocusPeakingProcessor.keylineOpacity * 255).rounded())
+    }
+
+    /// With X and P on, a tile renders its source once (with a margin) and
+    /// derives tint and strokes from it; the result matches tinting the
+    /// tile and drawing strokes measured on the whole image, across a seam.
+    func testClippingAndPeakingTilesRenderTheSourceOnceAndMatchTheTwoPassResult() async throws {
+        let chart = try XCTUnwrap(FocusPeakingFixture.detail(width: 2048, height: 1024))
+        let image = CIImage(cgImage: chart)
+        let source = ZoomImageSource(key: "peaking-clipping-once-\(UUID())", image: image, pixelSize: image.extent.size)
+        let pipeline = HighResolutionImagePipeline(testingSourceConcurrency: 2, source: { _, _, _ in nil })
+        let context = CIContext()
+        let sRGB = try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB))
+        var largest = 0
+        for column in 0..<2 {
+            let rendered = await pipeline.tile(for: source, coordinate: .init(column: column, row: 0),
+                                               showsClippingWarnings: true, showsFocusPeaking: true)
+            let tile = try XCTUnwrap(FocusPeakingFixture.rgba(XCTUnwrap(rendered).image))
+            let rect = CGRect(x: column * 1024, y: 0, width: 1024, height: 1024)
+            let plain = try XCTUnwrap(context.createCGImage(image, from: rect, format: .RGBA8, colorSpace: sRGB))
+            let tinted = CIImage(cgImage: try XCTUnwrap(ClippingWarningProcessor.overlay(on: plain)))
+                .transformed(by: CGAffineTransform(translationX: rect.minX, y: rect.minY))
+            let reference = try XCTUnwrap(context.createCGImage(
+                FocusPeakingProcessor.overlay(for: image, linearLight: true).composited(over: tinted),
+                from: rect, format: .RGBA8, colorSpace: sRGB))
+            let expected = try XCTUnwrap(FocusPeakingFixture.rgba(reference))
+            for index in tile.indices { largest = max(largest, abs(Int(tile[index]) - Int(expected[index]))) }
+        }
+        XCTAssertLessThanOrEqual(largest, 3)
     }
 
     func testClippingAndPeakingTogetherKeepBothMarks() async throws {
@@ -302,6 +378,105 @@ final class FocusPeakingTests: XCTestCase {
         XCTAssertTrue(marked, "Strokes appear over preview pixels just below 100%")
     }
 
+    /// Fit decodes are 3,840 pixels or more (4,096 for TIFF, HEIC, PNG and
+    /// RAW previews). The layer must be measured at the photo's displayed
+    /// size, or one-pixel strokes average away when drawn at a fraction.
+    @MainActor
+    func testFitLayerIsMeasuredAtTheDisplayedSizeNotTheDecodeSize() async throws {
+        _ = NSApplication.shared
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("FocusPeaking-\(UUID())")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent("LARGE.tiff")
+        let chart = try XCTUnwrap(FocusPeakingFixture.detail(width: 4096, height: 2731))
+        let destination = try XCTUnwrap(CGImageDestinationCreateWithURL(url as CFURL, "public.tiff" as CFString, 1, nil))
+        CGImageDestinationAddImage(destination, chart, nil)
+        XCTAssertTrue(CGImageDestinationFinalize(destination))
+        let values = try url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
+        let item = PhotoItem(id: "LARGE.tiff", primaryURL: url, pairedURL: nil, captureDate: nil, cameraModel: nil,
+                             lensModel: nil, primaryModificationDate: values.contentModificationDate,
+                             fileSize: Int64(try XCTUnwrap(values.fileSize)))
+        let pipeline = FocusPeakingPipeline.shared
+        let before = pipeline.renderedSizesForTesting.count
+        let view = FullImageView(item: item, zoomMode: .constant(.fit), showsFocusPeaking: true,
+                                 actualSizeViewport: ActualSizeViewport(), onZoomToActual: { _ in }, onZoomToFit: {})
+        let window = NSWindow(contentRect: CGRect(x: -20_000, y: -20_000, width: 700, height: 500),
+                              styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: view)
+        defer { window.contentView = nil; window.close() }
+        let deadline = ContinuousClock.now + .seconds(15)
+        while pipeline.renderedSizesForTesting.count == before, ContinuousClock.now < deadline {
+            window.contentView?.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        let layer = try XCTUnwrap(pipeline.renderedSizesForTesting.dropFirst(before).last, "A peaking layer was rendered")
+        let displayed = 700 * window.backingScaleFactor
+        print("FOCUS PEAKING Fit layer \(layer) for \(displayed) displayed pixels across")
+        XCTAssertLessThanOrEqual(layer.width, displayed * 1.25, "Measured at the displayed size (one 1.25× step)")
+        XCTAssertGreaterThanOrEqual(layer.width, displayed * 0.99)
+    }
+
+    /// The same chart shown at 0.32× of a 4,096-pixel decode: the layer
+    /// measured at the displayed size keeps visible strokes; the decode-size
+    /// layer, downscaled for display, loses most of them.
+    func testMeasuringAtDisplayedSizeKeepsStrokesVisibleWhenShownSmall() throws {
+        let chart = try XCTUnwrap(FocusPeakingFixture.detail(width: 4096, height: 2731))
+        let (width, height) = (1311, 874)   // 0.32×
+        let downscaled = try FocusPeakingFixture.visibleStrokes(XCTUnwrap(FocusPeakingProcessor.mask(for: chart)),
+                                                                width: width, height: height)
+        let measured = try FocusPeakingFixture.visibleStrokes(
+            XCTUnwrap(FocusPeakingProcessor.mask(for: chart, measuredLongEdge: CGFloat(width))), width: width, height: height)
+        print("FOCUS PEAKING visible at 0.32x: decode-size layer \(downscaled)% measured \(measured)%")
+        XCTAssertGreaterThan(measured, downscaled * 1.4)
+    }
+
+    /// At 100% and above a stretched Fit layer would draw thick soft bands,
+    /// so strokes wait for the tiles.
+    @MainActor
+    func testNoFitStrokesAtActualSizeBeforeTilesArrive() async throws {
+        _ = NSApplication.shared
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("FocusPeaking-\(UUID())")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent("WAIT.png")
+        let chart = try XCTUnwrap(FocusPeakingFixture.detail(width: 800, height: 600))
+        let destination = try XCTUnwrap(CGImageDestinationCreateWithURL(url as CFURL, "public.png" as CFString, 1, nil))
+        CGImageDestinationAddImage(destination, chart, nil)
+        XCTAssertTrue(CGImageDestinationFinalize(destination))
+        let item = PhotoItem(primaryFile: PhotoFile(id: UUID().uuidString, url: url, captureDate: nil, cameraModel: nil,
+                                                    lensModel: nil, fileSize: Int64(try Data(contentsOf: url).count)))
+        // Tiles never arrive: the renderer fails every request.
+        let pipeline = HighResolutionImagePipeline(testingSourceConcurrency: 1, tileRenderer: { _, _ in nil },
+                                                   source: { revision, key, decoder in
+            guard let image = CIImage(contentsOf: revision.url) else { return nil }
+            return ZoomImageSource(key: key, image: image, pixelSize: image.extent.size,
+                                   sourceRevision: revision, decoder: decoder)
+        })
+        let scroll = ActualSizeScrollView(tilePipeline: pipeline)
+        let window = NSWindow(contentRect: CGRect(x: -20_000, y: -20_000, width: 600, height: 450),
+                              styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = scroll
+        defer { scroll.prepareForRemoval(); window.contentView = nil; window.close() }
+        let preview = NSImage(cgImage: chart, size: .zero)
+        let layer = NSImage(cgImage: try XCTUnwrap(FocusPeakingProcessor.mask(for: chart)), size: .zero)
+        func configure(_ zoom: CGFloat) {
+            scroll.configure(item: item, preview: preview, showsClippingWarnings: false, showsFocusPeaking: true,
+                             peakingLayer: layer, viewport: ActualSizeViewport(), onLoading: { _ in }, zoomScale: zoom)
+            scroll.layoutSubtreeIfNeeded()
+        }
+        configure(1)
+        let deadline = ContinuousClock.now + .seconds(5)
+        while scroll.displayedSourceKey == nil, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        XCTAssertNotNil(scroll.displayedSourceKey)
+        XCTAssertEqual(try strokePixels(in: scroll), 0, "No stretched Fit strokes at 100% while tiles are missing")
+        configure(0.5)
+        XCTAssertGreaterThan(try strokePixels(in: scroll), 1_000, "Below 100% the preview carries the Fit strokes")
+    }
+
     @MainActor
     private func strokePixels(in scrollView: NSScrollView) throws -> Int {
         let view = try XCTUnwrap(scrollView.documentView)
@@ -324,9 +499,9 @@ final class FocusPeakingTests: XCTestCase {
         let calls = FocusPeakingCallCounter()
         let queue = OperationQueue()
         queue.isSuspended = true
-        let pipeline = FocusPeakingPipeline(operationQueue: queue) { image in
+        let pipeline = FocusPeakingPipeline(operationQueue: queue) { image, measured in
             calls.increment()
-            return FocusPeakingProcessor.mask(for: image)
+            return FocusPeakingProcessor.mask(for: image, measuredLongEdge: measured)
         }
         let key = FocusPeakingPipeline.key(representation: "item|rev", source: sharp)
         XCTAssertTrue(key.hasSuffix("|300x200"), "Keys carry the pixel size the layer was measured on")
@@ -354,9 +529,9 @@ final class FocusPeakingTests: XCTestCase {
         let sharp = try XCTUnwrap(FocusPeakingFixture.detail(width: 300, height: 200))
         let calls = FocusPeakingCallCounter()
         let queue = OperationQueue()
-        let pipeline = FocusPeakingPipeline(operationQueue: queue) { image in
+        let pipeline = FocusPeakingPipeline(operationQueue: queue) { image, measured in
             calls.increment()
-            return FocusPeakingProcessor.mask(for: image)
+            return FocusPeakingProcessor.mask(for: image, measuredLongEdge: measured)
         }
         let key = FocusPeakingPipeline.key(representation: "item|rev", source: sharp)
         let cached = await pipeline.mask(forKey: key, source: sharp)
@@ -422,9 +597,9 @@ final class FocusPeakingTests: XCTestCase {
         for row in (mask.height - Int(area.maxY))..<(mask.height - Int(area.minY)) {
             for column in Int(area.minX)..<Int(area.maxX) {
                 total += 1
-                // Half-strength strokes and up; the keyline around them
-                // (60% alpha, stronger under a partial stroke) is not a mark.
-                if pixels[(row * mask.width + column) * 4 + 3] >= 204 { marked += 1 }
+                // Half-strength strokes and up. The premultiplied blue comes
+                // from the tint alone (0xFF); the black keyline adds none.
+                if pixels[(row * mask.width + column) * 4 + 2] >= 128 { marked += 1 }
             }
         }
         return Double(marked) * 100 / Double(total)
@@ -538,6 +713,19 @@ enum FocusPeakingFixture {
         context.setFillColor(red: line, green: line, blue: line, alpha: 1)
         for step in 8..<(height - 8) { context.fill(CGRect(x: step + 20, y: step, width: 1, height: 1)) }
         return context.makeImage()
+    }
+
+    /// Share (percent) of displayed pixels where the stroke tint visibly
+    /// shows (about half strength or more) when `mask` is drawn at the given
+    /// size with high-quality resampling, as the window draws it.
+    static func visibleStrokes(_ mask: CGImage, width: Int, height: Int) -> Double {
+        guard let context = bitmap(width: width, height: height, clear: true), let data = context.data else { return 0 }
+        context.interpolationQuality = .high
+        context.draw(mask, in: CGRect(x: 0, y: 0, width: width, height: height))
+        let bytes = data.assumingMemoryBound(to: UInt8.self)
+        var visible = 0
+        for pixel in 0..<(width * height) where Int(bytes[pixel * 4 + 2]) - Int(bytes[pixel * 4 + 1]) >= 64 { visible += 1 }
+        return Double(visible) * 100 / Double(width * height)
     }
 
     static func flat(width: Int, height: Int, gray: Double, noise: Double) -> CGImage? {

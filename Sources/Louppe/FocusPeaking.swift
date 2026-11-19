@@ -147,21 +147,27 @@ enum FocusPeakingProcessor {
     }
 
     /// Opaque peaking strokes over `background` (transparent by default),
-    /// each on a dark keyline one pixel wider: the tint alone is too close
-    /// in lightness to white, skin, lilac and sunset tones to carry a thin
-    /// stroke there. The keyline reads the whole image like the strokes, so
-    /// 100% tiles still meet. Pass `linearKeylineOpacity` when Core Image
-    /// composites the result over the photo itself.
+    /// each on a dark keyline one pixel wider where the photo is light: the
+    /// tint alone is too close in lightness to white, skin, lilac and sunset
+    /// tones to carry a thin stroke there. On mid-grey and shadows the tint
+    /// is already the lightest thing around, and a keyline would only fill
+    /// the gaps between dense strokes with grey. The keyline reads the
+    /// whole image like the strokes, so 100% tiles still meet. Pass
+    /// `linearLight` when Core Image composites the result over the photo.
     static func overlay(for image: CIImage, over background: CIImage = .empty(),
-                        keylineOpacity: CGFloat = keylineOpacity) -> CIImage {
+                        linearLight: Bool = false) -> CIImage {
         let extent = image.extent
         let strokes = strength(of: image)
-        let keyline = CIImage(color: CIColor(red: 0, green: 0, blue: 0, alpha: keylineOpacity))
+        let keylineMask = strokes
+            .applyingFilter("CIMorphologyRectangleMaximum", parameters: ["inputWidth": 3, "inputHeight": 3])
+            .applyingFilter("CIMultiplyCompositing", parameters: [
+                kCIInputBackgroundImageKey: keylineAlpha(for: image, linearLight: linearLight),
+            ])
+        let keyline = CIImage(color: CIColor(red: 0, green: 0, blue: 0))
             .cropped(to: extent)
             .applyingFilter("CIBlendWithMask", parameters: [
                 kCIInputBackgroundImageKey: background,
-                kCIInputMaskImageKey: strokes.applyingFilter("CIMorphologyRectangleMaximum",
-                                                             parameters: ["inputWidth": 3, "inputHeight": 3]),
+                kCIInputMaskImageKey: keylineMask,
             ])
         return CIImage(color: strokeColor)
             .cropped(to: extent)
@@ -172,9 +178,54 @@ enum FocusPeakingProcessor {
             .cropped(to: extent)
     }
 
+    /// Keyline opacity per pixel (gray, opaque): none up to `keylineFadeStart`
+    /// perceptual luminance, rising to `keylineOpacity` at `keylineFadeEnd`.
+    /// In linear light the same darkening as displayed takes 1 − (1 − a)^2.2.
+    static func keylineAlpha(for image: CIImage, linearLight: Bool) -> CIImage {
+        let slope = keylineOpacity / (keylineFadeEnd - keylineFadeStart)
+        let weights = CIVector(x: 0.2126 * slope, y: 0.7152 * slope, z: 0.0722 * slope, w: 0)
+        let offset = -keylineFadeStart * slope
+        var alpha = matrix(image.applyingFilter("CILinearToSRGBToneCurve"), red: weights, green: weights, blue: weights,
+                           bias: CIVector(x: offset, y: offset, z: offset, w: 1))
+            .applyingFilter("CIColorClamp", parameters: [
+                "inputMaxComponents": CIVector(x: keylineOpacity, y: keylineOpacity, z: keylineOpacity, w: 1),
+            ])
+        if linearLight {
+            let invert = (red: CIVector(x: -1, y: 0, z: 0, w: 0), green: CIVector(x: 0, y: -1, z: 0, w: 0),
+                          blue: CIVector(x: 0, y: 0, z: -1, w: 0), bias: CIVector(x: 1, y: 1, z: 1, w: 1))
+            alpha = matrix(matrix(alpha, red: invert.red, green: invert.green, blue: invert.blue, bias: invert.bias)
+                .applyingFilter("CIGammaAdjust", parameters: ["inputPower": 2.2]),
+                           red: invert.red, green: invert.green, blue: invert.blue, bias: invert.bias)
+        }
+        return alpha.cropped(to: image.extent)
+    }
+
+    /// Measurement long edges step by 1.25×, so a layer is drawn at 0.8–1×
+    /// of its pixels and a live window resize recomputes only when the photo
+    /// crosses a step. Nil for an empty or unknown frame.
+    static func measuredLongEdge(forDisplayed pixels: CGFloat) -> CGFloat? {
+        guard pixels.isFinite, pixels >= 1 else { return nil }
+        var edge: CGFloat = 256
+        while edge < pixels { edge = (edge * 1.25).rounded(.up) }
+        return edge
+    }
+
     /// Renders the transparent stroke layer for a decoded display image.
-    static func mask(for source: CGImage) -> CGImage? {
-        let image = CIImage(cgImage: source)
+    /// Fit decodes are 3,840 pixels or more, so a photo shown smaller is
+    /// first resampled to `measuredLongEdge`: the thresholds are tuned for
+    /// display pixels, and a layer drawn at a fraction of its size would
+    /// average one-pixel strokes away.
+    static func mask(for source: CGImage, measuredLongEdge: CGFloat? = nil) -> CGImage? {
+        var image = CIImage(cgImage: source)
+        let long = CGFloat(max(source.width, source.height))
+        if let measuredLongEdge, measuredLongEdge < long {
+            let scale = measuredLongEdge / long
+            let measured = CGRect(x: 0, y: 0, width: max(1, (CGFloat(source.width) * scale).rounded()),
+                                  height: max(1, (CGFloat(source.height) * scale).rounded()))
+            image = image.clampedToExtent()
+                .applyingFilter("CILanczosScaleTransform", parameters: [kCIInputScaleKey: scale, kCIInputAspectRatioKey: 1])
+                .cropped(to: measured)
+        }
         let overlay = overlay(for: image)
         let extent = image.extent
         // Render now, off the main actor; a deferred image would do this work
@@ -192,13 +243,16 @@ enum FocusPeakingProcessor {
     static let strokeColor = CIColor(red: 0xEB / 255, green: 0x80 / 255, blue: 0xFF / 255,
                                      colorSpace: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB())
         ?? CIColor(red: 0xEB / 255, green: 0x80 / 255, blue: 0xFF / 255)
-    /// The keyline is black at 60% as displayed: 5.7:1 against white where
-    /// the tint alone had 2.3:1, without hiding the pixel beside a hairline.
-    /// The Fit layer is blended by the window in display (gamma-encoded)
-    /// values; 100% tiles are blended by Core Image in linear light, where
-    /// the same darkening takes 1 − 0.4^2.2.
+    /// On light tones the keyline is black at 60% as displayed: 5.7:1
+    /// against white where the tint alone had 2.3:1, without hiding the
+    /// pixel beside a hairline. The Fit layer is blended by the window in
+    /// display (gamma-encoded) values; 100% tiles are blended by Core Image
+    /// in linear light (see `keylineAlpha`).
     static let keylineOpacity: CGFloat = 0.6
-    static let linearKeylineOpacity: CGFloat = 1 - pow(1 - keylineOpacity, 2.2)
+    /// Perceptual luminance where the keyline starts, and where it is full:
+    /// the tint (about 0.67) keeps enough contrast below the start.
+    static let keylineFadeStart: CGFloat = 0.5
+    static let keylineFadeEnd: CGFloat = 0.75
 
     // Created on first use, so peaking costs nothing until it is turned on.
     private static let context = CIContext(options: [.cacheIntermediates: false, .name: "louppe.focus-peaking"])
@@ -241,8 +295,9 @@ final class FocusPeakingPipeline: @unchecked Sendable {
 
     /// Content revision and representation (`ImagePipeline.fullCacheKey`)
     /// plus the exact pixel size the layer was computed from.
-    static func key(representation: String, source: CGImage) -> String {
-        "\(representation)|focus-peaking-v1|\(source.width)x\(source.height)"
+    static func key(representation: String, source: CGImage, measuredLongEdge: CGFloat? = nil) -> String {
+        let measured = measuredLongEdge.map { "|measured-\(Int($0))" } ?? ""
+        return "\(representation)|focus-peaking-v1|\(source.width)x\(source.height)\(measured)"
     }
 
     private final class PendingMask {
@@ -262,15 +317,15 @@ final class FocusPeakingPipeline: @unchecked Sendable {
     /// the cost limit strictly.
     private let cache = NSCache<NSString, NSImage>()
     private let queue: OperationQueue
-    private let transform: @Sendable (CGImage) -> CGImage?
+    private let transform: @Sendable (CGImage, CGFloat?) -> CGImage?
     private let lock = NSLock()
     private var inFlight: [String: PendingMask] = [:]
 
     private convenience init() {
-        self.init(operationQueue: OperationQueue(), transform: FocusPeakingProcessor.mask(for:))
+        self.init(operationQueue: OperationQueue(), transform: FocusPeakingProcessor.mask(for:measuredLongEdge:))
     }
 
-    init(operationQueue: OperationQueue, transform: @escaping @Sendable (CGImage) -> CGImage?) {
+    init(operationQueue: OperationQueue, transform: @escaping @Sendable (CGImage, CGFloat?) -> CGImage?) {
         queue = operationQueue
         queue.name = "louppe.focus-peaking"
         queue.maxConcurrentOperationCount = 1
@@ -281,6 +336,10 @@ final class FocusPeakingPipeline: @unchecked Sendable {
     }
 
     #if LOUPPE_TEST_SEAMS
+    /// Pixel sizes of the layers this pipeline rendered, in order.
+    private var renderedSizes: [CGSize] = []
+    var renderedSizesForTesting: [CGSize] { lock.withLock { renderedSizes } }
+
     func waiterCountForTesting(key: String) -> Int {
         lock.withLock { inFlight[key]?.waiters.count ?? 0 }
     }
@@ -315,7 +374,7 @@ final class FocusPeakingPipeline: @unchecked Sendable {
         }
     }
 
-    func mask(forKey key: String, source: CGImage) async -> NSImage? {
+    func mask(forKey key: String, source: CGImage, measuredLongEdge: CGFloat? = nil) async -> NSImage? {
         guard !Task.isCancelled else { return nil }
         if let cached = cache.object(forKey: key as NSString) { return cached }
         let waiterID = UUID()
@@ -343,12 +402,16 @@ final class FocusPeakingPipeline: @unchecked Sendable {
                 operation.addExecutionBlock { [weak self, weak operation] in
                     guard let self, let operation,
                           let source = self.takeSource(key: key, operation: operation) else { return }
-                    let state = Self.signposter.beginInterval("mask", "\(source.width)x\(source.height)")
+                    let measured = Int(measuredLongEdge ?? 0)
+                    let state = Self.signposter.beginInterval("mask", "\(source.width)x\(source.height) measured \(measured)")
                     let start = ContinuousClock.now
-                    let mask = autoreleasepool { self.transform(source) }
+                    let mask = autoreleasepool { self.transform(source, measuredLongEdge) }
                     Self.signposter.endInterval("mask", state)
                     let elapsed = ContinuousClock.now - start
-                    Self.logger.debug("Peaking \(source.width)x\(source.height) in \(elapsed.milliseconds) ms")
+                    Self.logger.debug("Peaking \(source.width)x\(source.height) measured \(measured) in \(elapsed.milliseconds) ms")
+                    #if LOUPPE_TEST_SEAMS
+                    if let mask { self.lock.withLock { self.renderedSizes.append(CGSize(width: mask.width, height: mask.height)) } }
+                    #endif
                     self.finish(key: key, operation: operation,
                                 image: mask.map { NSImage(cgImage: $0, size: .zero) },
                                 cost: mask.map { $0.bytesPerRow * $0.height } ?? 0)

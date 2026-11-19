@@ -135,6 +135,11 @@ final class HighResolutionImagePipeline: @unchecked Sendable {
     private let outputColorSpace =
         CGColorSpace(name: CGColorSpace.sRGB)
         ?? CGColorSpaceCreateDeviceRGB()
+    /// Unclamped linear light, so a half-float intermediate keeps a RAW
+    /// recipe's values for the filters that read it.
+    private let linearColorSpace =
+        CGColorSpace(name: CGColorSpace.extendedLinearSRGB)
+        ?? CGColorSpaceCreateDeviceRGB()
     private let lock = NSLock()
     private var sourceCache: [String: ZoomImageSource] = [:]
     private var sourceCacheOrder: [String] = []
@@ -646,14 +651,16 @@ final class HighResolutionImagePipeline: @unchecked Sendable {
             width: topLeftRect.width,
             height: topLeftRect.height
         )
-        // Peaking reads the whole lazy recipe, so its filters see the
-        // neighbouring pixels and tiles meet without seams. Without clipping
-        // the strokes render in the same pass as the photo.
-        let peaking = showsFocusPeaking
-            ? FocusPeakingProcessor.overlay(for: source.image,
-                                            keylineOpacity: FocusPeakingProcessor.linearKeylineOpacity)
-            : nil
-        let photo = showsClippingWarnings ? source.image : peaking.map { $0.composited(over: source.image) } ?? source.image
+        // Peaking reads beyond the tile, so its filters see the neighbouring
+        // pixels and tiles meet without seams. Without clipping the strokes
+        // render in the same pass as the photo.
+        if showsClippingWarnings, showsFocusPeaking {
+            return clippingAndPeakingTile(source: source, rect: coreImageRect, topLeftRect: topLeftRect,
+                                          coordinate: coordinate)
+        }
+        let photo = showsFocusPeaking
+            ? FocusPeakingProcessor.overlay(for: source.image, linearLight: true).composited(over: source.image)
+            : source.image
         guard let rendered = render(photo, from: coreImageRect, decoder: source.decoder) else { return nil }
         var image = rendered
         if showsClippingWarnings {
@@ -661,16 +668,6 @@ final class HighResolutionImagePipeline: @unchecked Sendable {
                     ClippingWarningProcessor.overlay(on: rendered)
             else { return nil }
             image = warned
-            // Strokes go over the red clipping tint and are measured on the
-            // photo's own pixels, never on the tint.
-            if let peaking {
-                let tinted = CIImage(cgImage: warned).transformed(
-                    by: CGAffineTransform(translationX: coreImageRect.minX, y: coreImageRect.minY)
-                )
-                guard let combined = render(peaking.composited(over: tinted), from: coreImageRect,
-                                            decoder: source.decoder) else { return nil }
-                image = combined
-            }
         }
         return ZoomImageTile(
             coordinate: coordinate,
@@ -679,10 +676,41 @@ final class HighResolutionImagePipeline: @unchecked Sendable {
         )
     }
 
-    private func render(_ image: CIImage, from rect: CGRect, decoder: AppleRawDecoder) -> CGImage? {
-        context.createCGImage(image, from: rect, format: .RGBA8, colorSpace: outputColorSpace)
+    /// Peaking reaches this far beyond a tile: noise blur, Sobel, the
+    /// coherence blur and the keyline, with room to spare.
+    static let peakingTileMargin: CGFloat = 32
+
+    /// With both overlays on, the source (often a RAW recipe) is rendered
+    /// once, with a margin, in linear half floats. The clipping tint comes
+    /// from its tile area; strokes are measured on it, never on the tint,
+    /// and drawn over the tint.
+    private func clippingAndPeakingTile(
+        source: ZoomImageSource,
+        rect: CGRect,
+        topLeftRect: CGRect,
+        coordinate: ZoomTileCoordinate
+    ) -> ZoomImageTile? {
+        let padded = rect.insetBy(dx: -Self.peakingTileMargin, dy: -Self.peakingTileMargin)
+            .intersection(CGRect(origin: .zero, size: source.pixelSize))
+        guard let pixels = render(source.image, from: padded, decoder: source.decoder,
+                                  format: .RGBAf, colorSpace: linearColorSpace) else { return nil }
+        let photo = CIImage(cgImage: pixels)
+            .transformed(by: CGAffineTransform(translationX: padded.minX, y: padded.minY))
+        guard let rendered = render(photo, from: rect, decoder: source.decoder),
+              let warned = ClippingWarningProcessor.overlay(on: rendered) else { return nil }
+        let tinted = CIImage(cgImage: warned)
+            .transformed(by: CGAffineTransform(translationX: rect.minX, y: rect.minY))
+        guard let combined = render(FocusPeakingProcessor.overlay(for: photo, linearLight: true).composited(over: tinted),
+                                    from: rect, decoder: source.decoder) else { return nil }
+        return ZoomImageTile(coordinate: coordinate, pixelRect: topLeftRect, image: combined)
+    }
+
+    private func render(_ image: CIImage, from rect: CGRect, decoder: AppleRawDecoder,
+                        format: CIFormat = .RGBA8, colorSpace: CGColorSpace? = nil) -> CGImage? {
+        let colorSpace = colorSpace ?? outputColorSpace
+        return context.createCGImage(image, from: rect, format: format, colorSpace: colorSpace)
             ?? (decoder == .appleDefault
-                ? softwareContext.createCGImage(image, from: rect, format: .RGBA8, colorSpace: outputColorSpace)
+                ? softwareContext.createCGImage(image, from: rect, format: format, colorSpace: colorSpace)
                 : nil)
     }
 

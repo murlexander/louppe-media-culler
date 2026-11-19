@@ -686,15 +686,20 @@ precedence over remembered scope/position.
   prevents retired completions from consuming or caching replacement requests.
 - Focus peaking (`FocusPeaking.swift`) uses only stock Core Image filters on
   the GPU. Fit measures the decoded Fit pixels already on screen (never the
-  thumbnail or clipping tint), keyed by representation and pixel size, and
-  draws a transparent layer above the photo and clipping tint. While off, its
+  thumbnail or clipping tint), resampled to the photo's displayed size in
+  1.25× steps (Fit decodes are 3,840 pixels or more; thresholds are tuned for
+  display pixels), keyed by representation, pixel size and that step, and
+  draws a transparent layer above the photo and clipping tint. The 100%
+  canvas draws that layer only below 100%; from 100% up strokes wait for the
+  tiles. While off, its
   task ID is nil, so navigation starts no work and no context exists; turning
   it off empties the layer cache and retires queued work. 100%
   bakes strokes into tiles from the lazy recipe, so filters see neighbouring
-  pixels and seams match; with clipping, strokes go over the tinted tile.
-  Every stroke sits on a keyline one pixel wider, black at 60% as displayed
-  (`linearKeylineOpacity` where Core Image blends tiles in linear light), so
-  thin strokes hold on bright and lilac tones. The Info panel's Histogram
+  pixels and seams match; with clipping, the source renders once with a
+  margin and strokes go over the tinted tile. Strokes on light tones sit on a
+  keyline one pixel wider, black up to 60% as displayed, fading out below
+  luminance 0.75 and gone by 0.5 so dense strokes on mid-grey stay pink
+  (`keylineAlpha` gives tiles the linear-light equivalent). The Info panel's Histogram
   header shows and toggles peaking beside clipping; `SessionStore.announce`
   speaks either overlay's new state.
 - Keep `GalleryView`'s `FullImageView` persistent; do not add `.id(item.id)`.

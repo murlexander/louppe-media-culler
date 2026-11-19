@@ -926,10 +926,7 @@ private final class ActualSizeCanvasView: NSView {
                 respectFlipped: true,
                 hints: nil
             )
-            // Below 100% the canvas shows preview pixels, so their strokes
-            // come from the Fit layer; tiles carry their own above 100%.
-            peakingLayer?.draw(in: imageFrame, from: .zero, operation: .sourceOver,
-                               fraction: 1, respectFlipped: true, hints: nil)
+            drawPeakingOverPreview(in: imageFrame)
         }
         guard usesSourceTiles else { return }
         NSGraphicsContext.current?.imageInterpolation = .none
@@ -965,6 +962,15 @@ private final class ActualSizeCanvasView: NSView {
             respectFlipped: true,
             hints: nil
         )
+        drawPeakingOverPreview(in: rect)
+    }
+
+    /// Below 100% the canvas shows preview pixels, so their strokes come from
+    /// the Fit layer. From 100% up a stretched Fit layer would draw thick soft
+    /// bands that disagree with the tiles' one-pixel strokes, so strokes wait
+    /// for the tiles.
+    private func drawPeakingOverPreview(in rect: CGRect) {
+        guard !usesSourceTiles else { return }
         peakingLayer?.draw(in: rect, from: .zero, operation: .sourceOver,
                            fraction: 1, respectFlipped: true, hints: nil)
     }

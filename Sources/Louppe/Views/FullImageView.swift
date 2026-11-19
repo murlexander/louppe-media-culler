@@ -51,6 +51,9 @@ struct FullImageView: View {
     @State private var actualRenderingFailed = false
     @State private var clippingImage: NSImage?
     @State private var peaking: PeakingLayer?
+    /// Fit and phone-size layers are measured at the photo's displayed size
+    /// (in 1.25× steps), reported by the fitted view.
+    @State private var peakingMeasuredLongEdge: CGFloat?
     /// Low-res stand-in (the Browser thumbnail) shown while the real
     /// decode runs, so switching photos never flashes an empty pane.
     @State private var preview: NSImage?
@@ -86,6 +89,8 @@ struct FullImageView: View {
         let decoder: AppleRawDecoder
         let sizing: FitDecodeSizing
         let source: ObjectIdentifier
+        /// Nil at 100%: below it the canvas shows the decode itself.
+        let measuredLongEdge: CGFloat?
     }
 
     private struct ClippingLoadID: Hashable {
@@ -213,7 +218,8 @@ struct FullImageView: View {
         let peakingSource = showsFocusPeaking ? displayedImage ?? retainedTierImage : nil
         let peakingLoadID = peakingSource.map {
             PeakingLoadID(contentRevision: contentRevision, mode: mode, decoder: rawDecoder,
-                          sizing: sizing, source: ObjectIdentifier($0))
+                          sizing: sizing, source: ObjectIdentifier($0),
+                          measuredLongEdge: zoomMode == .actual ? nil : peakingMeasuredLongEdge)
         }
         let peakingLayer = showsFocusPeaking ? peaking.flatMap {
             $0.contentRevision == contentRevision && $0.mode == mode && $0.decoder == rawDecoder ? $0.image : nil
@@ -261,6 +267,8 @@ struct FullImageView: View {
                             mode: .fit,
                             image: presentationImage,
                             peakingLayer: peakingLayer,
+                            measuresPeaking: showsFocusPeaking,
+                            onPeakingMeasuredLongEdge: { if peakingMeasuredLongEdge != $0 { peakingMeasuredLongEdge = $0 } },
                             decoder: rawDecoder,
                             pinchResetGeneration: fittedPinchResetGeneration,
                             onMeasuredScale: onFittedScaleMeasured,
@@ -284,6 +292,8 @@ struct FullImageView: View {
                             mode: .small,
                             image: presentationImage,
                             peakingLayer: peakingLayer,
+                            measuresPeaking: showsFocusPeaking,
+                            onPeakingMeasuredLongEdge: { if peakingMeasuredLongEdge != $0 { peakingMeasuredLongEdge = $0 } },
                             decoder: rawDecoder,
                             maximumSize: CGSize(width: 400, height: 600),
                             pinchResetGeneration: fittedPinchResetGeneration,
@@ -312,6 +322,8 @@ struct FullImageView: View {
                             mode: zoomMode,
                             image: presentationPreview,
                             peakingLayer: peakingLayer,
+                            measuresPeaking: showsFocusPeaking,
+                            onPeakingMeasuredLongEdge: { if peakingMeasuredLongEdge != $0 { peakingMeasuredLongEdge = $0 } },
                             decoder: rawDecoder,
                             warmsZoomSource: false,
                             maximumSize: zoomMode == .small
@@ -503,7 +515,8 @@ struct FullImageView: View {
             return
         }
         let representation = ImagePipeline.fullCacheKey(for: item, mode: id.mode, decoder: id.decoder, sizing: id.sizing)
-        let key = FocusPeakingPipeline.key(representation: representation, source: cgImage)
+        let key = FocusPeakingPipeline.key(representation: representation, source: cgImage,
+                                           measuredLongEdge: id.measuredLongEdge)
         let pipeline = FocusPeakingPipeline.shared
         func publish(_ image: NSImage) {
             peaking = PeakingLayer(image: image, contentRevision: id.contentRevision, mode: id.mode, decoder: id.decoder)
@@ -514,7 +527,7 @@ struct FullImageView: View {
         // Same key-repeat protection as clipping: transient photos start no work.
         try? await Task.sleep(nanoseconds: Self.navigationDebounceNanoseconds)
         guard !Task.isCancelled,
-              let mask = await pipeline.mask(forKey: key, source: cgImage),
+              let mask = await pipeline.mask(forKey: key, source: cgImage, measuredLongEdge: id.measuredLongEdge),
               !Task.isCancelled else { return }
         publish(mask)
     }
@@ -634,6 +647,10 @@ private struct ZoomableFittedImage: View {
     let image: NSImage
     /// Transparent focus-peaking strokes for the same photo, scaled with it.
     var peakingLayer: NSImage? = nil
+    /// The peaking measurement size for the photo's displayed pixels,
+    /// reported only while peaking is on so navigation costs nothing extra.
+    var measuresPeaking = false
+    var onPeakingMeasuredLongEdge: (CGFloat?) -> Void = { _ in }
     var decoder: AppleRawDecoder = .appleDefault
     /// Only the settled full preview prepares the 100% recipe after a dwell.
     var warmsZoomSource = true
@@ -715,6 +732,11 @@ private struct ZoomableFittedImage: View {
                     )
             }
             Color.clear.frame(width: 0, height: 0)
+                .onChange(of: measuresPeaking ? FocusPeakingProcessor.measuredLongEdge(
+                    forDisplayed: max(imageFrame.width, imageFrame.height) * displayScale
+                ) : nil, initial: true) { _, edge in
+                    if let edge { onPeakingMeasuredLongEdge(edge) }
+                }
                 .onAppear { containerSize = geometry.size }
                 .onChange(of: geometry.size) { _, size in
                     containerSize = size

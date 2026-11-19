@@ -91,6 +91,9 @@ final class CaptureScenariosTests: XCTestCase {
         Scenario(name: "session-gallery-peaking-clipping", description: "Clipping and focus peaking together: strokes over the red tint.") { fixture in
             try CaptureScenariosTests.overlaySession(fixture, bright: false, clipping: true, peaking: true)
         },
+        Scenario(name: "session-gallery-peaking-large-tiff", description: "Focus peaking on a 4,096-pixel TIFF at Fit: strokes measured at the displayed size, not the decode size.") { fixture in
+            try CaptureScenariosTests.overlaySession(fixture, bright: false, clipping: false, peaking: true, width: 4096, format: .tiff)
+        },
         Scenario(name: "session-photos-timeout", description: "Playable disposable Photos original after a failed metadata scan.") { fixture in
             try await fixture.photosPortrait(scanFails: true)
         },
@@ -986,8 +989,9 @@ extension CaptureScenariosTests {
 
 /// Focus peaking (1.15): a sharp subject over a soft background.
 extension CaptureScenariosTests {
-    private static func overlaySession(_ fixture: Fixture, bright: Bool, clipping: Bool, peaking: Bool) throws -> Surface {
-        let width = 1800, height = 1200
+    private static func overlaySession(_ fixture: Fixture, bright: Bool, clipping: Bool, peaking: Bool,
+                                       width: Int = 1800, format: UTType = .jpeg) throws -> Surface {
+        let height = width * 2 / 3
         let sharp = try XCTUnwrap(FocusPeakingFixture.detail(width: width, height: height, noise: 0.01, bright: bright))
         let soft = try XCTUnwrap(FocusPeakingFixture.blurred(sharp, sigma: 5, noise: 0.01))
         let space = try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB))
@@ -1000,8 +1004,8 @@ extension CaptureScenariosTests {
         context.clip()
         context.draw(sharp, in: bounds)
         let image = try XCTUnwrap(context.makeImage())
-        let url = fixture.media.appendingPathComponent("PEAKING_0001.jpg")
-        let destination = try XCTUnwrap(CGImageDestinationCreateWithURL(url as CFURL, UTType.jpeg.identifier as CFString, 1, nil))
+        let url = fixture.media.appendingPathComponent("PEAKING_0001").appendingPathExtension(format == .jpeg ? "jpg" : "tiff")
+        let destination = try XCTUnwrap(CGImageDestinationCreateWithURL(url as CFURL, format.identifier as CFString, 1, nil))
         CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: 0.92] as CFDictionary)
         XCTAssertTrue(CGImageDestinationFinalize(destination))
         let first = fixture.items[0]
