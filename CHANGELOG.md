@@ -22,7 +22,7 @@
 - Choose what Export includes from a Preset menu (Keepers, 4–5 Stars, All Selected, or Custom once you change a checkbox); the Yes, No and Unmarked checkboxes sit in a Decisions row, with Yes and No marked by their green tick and red cross.
 - Shrink Export, Rename and Organize progress and result sheets to what they show instead of leaving an empty area; Export also asks you to keep Louppe open while it copies or moves.
 - Make Organize's round Remove button the same small size as other round buttons in sheets and popovers, line up the start screen's warning with the rest of its column, and show a centered message when Check Saved Decisions has nothing to check.
-- Line up Filter's search field, Decision buttons and section dividers on one edge, with the scroll bar in the margin beside them.
+- Line up Filter's search field, Decision buttons and section dividers on one edge, with the scroll bar in the margin beside them. Filter sections slide open (at once with Reduce Motion) and keep their title row the same height open or closed.
 
 ## 1.14.1 (19) — 2026-11-16
 

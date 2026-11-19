@@ -1297,6 +1297,7 @@ struct FilterSelectionActions: View {
 
 /// A Filter facet with a trailing status when it narrows the results.
 struct FilterDisclosureSection<Content: View>: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let title: String
     @Binding var isExpanded: Bool
     /// Shows that this section currently narrows the results.
@@ -1316,7 +1317,8 @@ struct FilterDisclosureSection<Content: View>: View {
     }
 
     var body: some View {
-        DisclosureGroup(isExpanded: $isExpanded) {
+        // Opening slides the controls in; Reduce Motion shows them at once.
+        DisclosureGroup(isExpanded: $isExpanded.animation(reduceMotion ? nil : .snappy(duration: 0.2))) {
             content
                 .padding(.bottom, 12)
         } label: {
@@ -1331,10 +1333,8 @@ struct FilterDisclosureSection<Content: View>: View {
                 }
             }
         }
-        // The native indicator already reserves vertical space around the title.
-        .disclosureGroupStyle(FullWidthDisclosureStyle(
-            minimumHeaderHeight: isExpanded ? nil : 38, headerPadding: 8, expandedBottomPadding: 2
-        ))
+        // One header height whether open or closed, so titles never jump.
+        .disclosureGroupStyle(FullWidthDisclosureStyle(minimumHeaderHeight: 38, headerPadding: 8))
     }
 }
 

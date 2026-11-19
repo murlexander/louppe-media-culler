@@ -5,7 +5,6 @@ import SwiftUI
 struct FullWidthDisclosureStyle: DisclosureGroupStyle {
     var minimumHeaderHeight: CGFloat? = 32
     var headerPadding: CGFloat = 0
-    var expandedBottomPadding: CGFloat? = nil
 
     func makeBody(configuration: Configuration) -> some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -17,8 +16,7 @@ struct FullWidthDisclosureStyle: DisclosureGroupStyle {
                 }
                 .disclosureGroupStyle(.automatic)
                 .allowsHitTesting(false)
-                .padding(.top, headerPadding)
-                .padding(.bottom, configuration.isExpanded ? expandedBottomPadding ?? headerPadding : headerPadding)
+                .padding(.vertical, headerPadding)
                 .frame(maxWidth: .infinity, minHeight: minimumHeaderHeight, alignment: .leading)
                 .contentShape(Rectangle())
             }

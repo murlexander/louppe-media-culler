@@ -72,6 +72,41 @@ final class FilterDisclosureNativeHitTests: XCTestCase {
         }
     }
 
+    /// O8: the header keeps one height open or closed, and a click animates
+    /// the change unless Reduce Motion is on.
+    func testHeaderKeepsOneHeightAndClickAnimatesUnlessReduceMotion() throws {
+        _ = NSApplication.shared
+        let state = NativeDisclosureHitState()
+        let host = NSHostingView(rootView: FilterDisclosureSection(title: "Quality cues", isExpanded: Binding(
+            get: { state.expanded },
+            set: { value, transaction in
+                state.expanded = value
+                state.toggleAnimated = transaction.animation != nil
+            }
+        )) {
+            Color.clear.frame(height: 50)
+        }.frame(width: 300))
+        let window = NSWindow(contentRect: NSRect(origin: NSPoint(x: -20_000, y: -20_000), size: host.fittingSize),
+                              styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        defer { window.close() }
+        window.setFrameOrigin(NSPoint(x: -20_000, y: -20_000))
+        window.orderBack(nil)
+        settle(host)
+        let collapsed = host.fittingSize.height
+        XCTAssertEqual(collapsed, 38, accuracy: 0.5)
+
+        try click(host, window: window, x: 45, fromTop: collapsed / 2)
+        XCTAssertTrue(state.expanded)
+        XCTAssertEqual(state.toggleAnimated, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
+        RunLoop.current.run(until: Date().addingTimeInterval(0.4))
+        settle(host)
+        // Header, then the 50-point content and its 12-point bottom padding.
+        XCTAssertEqual(host.fittingSize.height, collapsed + 50 + 12, accuracy: 0.5)
+        XCTAssertFalse(window.isKeyWindow)
+    }
+
     private func click(_ host: NSView, window: NSWindow, x: CGFloat, fromTop: CGFloat) throws {
         let y = host.isFlipped ? fromTop : host.bounds.height - fromTop
         let point = host.convert(NSPoint(x: x, y: y), to: nil)
@@ -101,4 +136,5 @@ final class FilterDisclosureNativeHitTests: XCTestCase {
 private final class NativeDisclosureHitState {
     var expanded = false
     var childPresses = 0
+    var toggleAnimated: Bool?
 }
