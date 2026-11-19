@@ -1220,7 +1220,16 @@ final class ClippingPreviewPipeline: @unchecked Sendable {
         }
         guard let cgImage = await sourceImage(for: item, mode: mode, decoder: decoder, sourceAccess: sourceAccess),
               !Task.isCancelled else { return nil }
+        return await image(forKey: key, source: cgImage)
+    }
 
+    /// The same transform, lane and cache for pixels another source already
+    /// decoded, such as a Photos review preview. The key names that source.
+    func image(forKey key: String, source cgImage: CGImage) async -> NSImage? {
+        guard !Task.isCancelled else { return nil }
+        if let cached = cache.object(forKey: key as NSString) {
+            return cached
+        }
         let waiterID = UUID()
         return await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in

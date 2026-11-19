@@ -160,6 +160,8 @@ groups use known Photos dates without downloading originals.
 
 This uses the System Photo Library. Review previews are unadjusted, excluding
 Photos edits; original detail and Copy use the primary original resource.
+Clipping (X) and focus peaking (P) draw on the review preview itself, with no
+original download.
 Live Photos use their still image; RAW+JPEG assets remain one primary-original
 review item. Hidden items are excluded. Libraries on unmounted drives and
 unavailable originals must be made accessible in Photos first.

@@ -66,7 +66,25 @@ struct PhotosGalleryView: View {
     @State private var retry: UInt64 = 0
     @State private var originalRetry: UInt64 = 0
     @State private var fraction: Double = 0
+    /// X and P drawn from the displayed review preview, never the original.
+    @State private var clipping: PreviewLayer?
+    @State private var peaking: PreviewLayer?
+    @State private var peakingMeasuredLongEdge: CGFloat?
     private var wantsOriginal: Bool { requestedOriginal || store.zoomMode == .actual }
+    // The menu gate, so a second selected item turns both off on either path.
+    private var showsClippingWarnings: Bool { store.showClippingWarnings && store.canToggleClippingWarnings }
+    private var showsFocusPeaking: Bool { store.showFocusPeaking && store.canToggleFocusPeaking }
+
+    /// A layer derived from one review preview image.
+    private struct PreviewLayer {
+        let source: ObjectIdentifier
+        let image: NSImage
+    }
+
+    private struct PreviewLayerLoadID: Hashable {
+        let source: ObjectIdentifier?
+        let measuredLongEdge: CGFloat?
+    }
     private var showsOriginalPlaceholder: Bool { wantsOriginal && originalFailure == nil }
 
     var body: some View {
@@ -101,8 +119,7 @@ struct PhotosGalleryView: View {
                                     .foregroundStyle(.secondary)
                             }
                         } else if let image {
-                            Image(nsImage: image).resizable().aspectRatio(contentMode: .fit)
-                                .accessibilityLabel(item.displayName)
+                            reviewPreview(image)
                         } else if imageFailure == nil {
                             VStack(spacing: 8) {
                                 ProgressView().controlSize(.small)
@@ -154,6 +171,14 @@ struct PhotosGalleryView: View {
                     image = result.image; imagePixels = result.pixels
                 } catch is CancellationError {} catch { if !Task.isCancelled { imageFailure = error.localizedDescription } }
             }
+            .task(id: PreviewLayerLoadID(source: showsClippingWarnings ? image.map(ObjectIdentifier.init) : nil,
+                                         measuredLongEdge: nil)) {
+                await loadClipping(from: showsClippingWarnings ? image : nil)
+            }
+            .task(id: PreviewLayerLoadID(source: showsFocusPeaking ? image.map(ObjectIdentifier.init) : nil,
+                                         measuredLongEdge: peakingMeasuredLongEdge)) {
+                await loadPeaking(from: showsFocusPeaking ? image : nil, measuredLongEdge: peakingMeasuredLongEdge)
+            }
             // Consent changes update the session, but only an explicit action
             // retries original detail/playback after a failure.
             .task(id: "\(item.id)|\(wantsOriginal)|\(originalRetry)") {
@@ -179,8 +204,76 @@ struct PhotosGalleryView: View {
         }
         .onChange(of: item.contentRevision) { _, _ in
             original = nil; image = nil; imageFailure = nil; originalFailure = nil; requestedOriginal = false
+            clipping = nil; peaking = nil; peakingMeasuredLongEdge = nil
         }
         .onDisappear { original = nil }
+    }
+
+    /// Gallery's Fit presentation for files: the clipping tint replaces the
+    /// pixels and peaking strokes measured at the displayed size lie on top.
+    private func reviewPreview(_ image: NSImage) -> some View {
+        let source = ObjectIdentifier(image)
+        let tinted = showsClippingWarnings ? clipping.flatMap { $0.source == source ? $0.image : nil } : nil
+        let strokes = showsFocusPeaking ? peaking.flatMap { $0.source == source ? $0.image : nil } : nil
+        return Image(nsImage: tinted ?? image).resizable().aspectRatio(contentMode: .fit)
+            .overlay {
+                if let strokes {
+                    Image(nsImage: strokes).resizable()
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
+            .background {
+                GeometryReader { geometry in
+                    Color.clear.onChange(of: showsFocusPeaking ? FocusPeakingProcessor.measuredLongEdge(
+                        forDisplayed: max(geometry.size.width, geometry.size.height) * displayScale
+                    ) : nil, initial: true) { _, edge in
+                        if let edge, edge != peakingMeasuredLongEdge { peakingMeasuredLongEdge = edge }
+                    }
+                }
+            }
+            .accessibilityLabel(item.displayName)
+    }
+
+    /// Photos previews have no file representation; the key names the asset,
+    /// library generation and exact preview pixels.
+    private func previewRepresentation(_ source: CGImage) -> String {
+        "photos-review|\(reference.assetID)|\(store.photosReviewGeneration)|\(source.width)x\(source.height)"
+    }
+
+    private func loadClipping(from image: NSImage?) async {
+        guard let image, let source = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
+            if clipping != nil { clipping = nil }
+            return
+        }
+        let id = ObjectIdentifier(image)
+        try? await Task.sleep(nanoseconds: FullImageView.navigationDebounceNanoseconds)
+        guard !Task.isCancelled,
+              let tinted = await ClippingPreviewPipeline.shared.image(
+                forKey: previewRepresentation(source) + "|clipping", source: source),
+              !Task.isCancelled else { return }
+        clipping = PreviewLayer(source: id, image: tinted)
+    }
+
+    private func loadPeaking(from image: NSImage?, measuredLongEdge: CGFloat?) async {
+        guard let image, let measuredLongEdge,
+              let source = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
+            if image == nil, peaking != nil { peaking = nil }
+            return
+        }
+        let id = ObjectIdentifier(image)
+        let pipeline = FocusPeakingPipeline.shared
+        let key = FocusPeakingPipeline.key(representation: previewRepresentation(source), source: source,
+                                           measuredLongEdge: measuredLongEdge)
+        if let cached = pipeline.cachedMask(forKey: key) {
+            peaking = PreviewLayer(source: id, image: cached)
+            return
+        }
+        try? await Task.sleep(nanoseconds: FullImageView.navigationDebounceNanoseconds)
+        guard !Task.isCancelled,
+              let mask = await pipeline.mask(forKey: key, source: source, measuredLongEdge: measuredLongEdge),
+              !Task.isCancelled else { return }
+        peaking = PreviewLayer(source: id, image: mask)
     }
 
     private var previewLabel: String {
@@ -196,8 +289,8 @@ struct PhotosGalleryView: View {
             GalleryVideoPlayerView(item: resolved, playback: store.videoPlayback)
         } else {
             FullImageView(item: resolved, zoomMode: $store.zoomMode,
-                showsClippingWarnings: store.showClippingWarnings,
-                showsFocusPeaking: store.showFocusPeaking,
+                showsClippingWarnings: showsClippingWarnings,
+                showsFocusPeaking: showsFocusPeaking,
                 actualSizeViewport: store.actualSizeViewport, zoomScale: store.photoZoomScale,
                 onZoomToActual: { store.zoomToActual(at: $0) }, onZoomToFit: { store.zoomToFit() },
                 onZoomScaleChanged: { store.reportPhotoZoomScaleFromGesture($0, ended: $1) },

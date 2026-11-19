@@ -4,7 +4,8 @@ import AppKit
 /// The big central image in the Gallery view, with fit / 100% / phone-size zoom.
 struct FullImageView: View {
     @Environment(\.mediaReadAccess) private var mediaReadAccess
-    private static let navigationDebounceNanoseconds: UInt64 = 40_000_000
+    /// Key-repeat protection before clipping or peaking work; Photos previews share it.
+    static let navigationDebounceNanoseconds: UInt64 = 40_000_000
     /// A preview change this long after the previous one is not key repeat.
     private static let isolatedStepInterval: Duration = .milliseconds(150)
     private static var fitRequestTiming: (debounceNanoseconds: UInt64, isolatedStepInterval: Duration) {
