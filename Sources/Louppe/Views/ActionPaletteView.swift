@@ -27,6 +27,7 @@ struct ActionPaletteView: View {
     }
 
     @Environment(\.appearsActive) private var appearsActive
+    @Environment(\.colorScheme) private var colorScheme
     @ObservedObject private var editorCatalog = PhotoEditorCatalog.shared
     @State private var query = ""
     @State private var selectedActionID: String?
@@ -150,6 +151,15 @@ struct ActionPaletteView: View {
                     RoundedRectangle(cornerRadius: 7)
                         .fill(emphasized
                             ? Color.louppeFilledAccent : Color(nsColor: .unemphasizedSelectedContentBackgroundColor))
+                        .overlay {
+                            // The filled purple sits near the dark palette's own
+                            // tone; the lighter adaptive accent keeps the row's
+                            // edge above 3:1 there.
+                            if emphasized && colorScheme == .dark {
+                                RoundedRectangle(cornerRadius: 7)
+                                    .strokeBorder(Color.louppeAccent, lineWidth: 1)
+                            }
+                        }
                         .padding(.horizontal, 8)
                 }
             }

@@ -88,14 +88,49 @@ final class PaletteWelcomeInteractionTests: XCTestCase {
         }
     }
 
+    /// In dark mode the filled purple sits near the palette's own tone, so the
+    /// highlighted row carries a lighter accent outline that keeps its edge
+    /// above 3:1 there.
+    func testDarkHighlightedRowHasALighterAccentOutline() async throws {
+        let fill = try await renderedColor(.louppeFilledAccentColor, appearance: .darkAqua)
+        let outline = try await renderedColor(.louppeAccentColor, appearance: .darkAqua)
+        let (_, _, host, field) = try await mountPalette(appearsActive: true, appearance: .darkAqua)
+        let editor = try XCTUnwrap(field.currentEditor() as? NSTextView)
+        editor.insertText("open folder", replacementRange: editor.selectedRange())
+        try await settle(host)
+        let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        host.cacheDisplay(in: host.bounds, to: bitmap)
+        let scale = CGFloat(bitmap.pixelsWide) / host.bounds.width
+        func rgb(_ x: Int, _ y: Int) -> [CGFloat]? {
+            guard let color = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { return nil }
+            return [color.redComponent, color.greenComponent, color.blueComponent]
+        }
+        func matches(_ a: [CGFloat]?, _ b: [CGFloat]) -> Bool {
+            guard let a else { return false }
+            return zip(a, b).allSatisfy { abs($0 - $1) < 0.04 }
+        }
+        var outlinePixels = 0
+        var fillPixels = 0
+        for y in Int(60 * scale)..<(bitmap.pixelsHigh - Int(40 * scale)) {
+            for x in 0..<bitmap.pixelsWide {
+                let color = rgb(x, y)
+                if matches(color, outline) { outlinePixels += 1 }
+                if matches(color, fill) { fillPixels += 1 }
+            }
+        }
+        XCTAssertGreaterThan(fillPixels, Int(400 * scale * scale), "The highlighted row keeps its filled purple")
+        // A 1-point outline around a ~300 × 40-point row.
+        XCTAssertGreaterThan(outlinePixels, Int(400 * scale), "A lighter accent outline rings the row in dark mode")
+    }
+
     /// The system color as this rendering path draws it in the light appearance.
-    private func renderedColor(_ color: NSColor) async throws -> [CGFloat] {
+    private func renderedColor(_ color: NSColor, appearance: NSAppearance.Name = .aqua) async throws -> [CGFloat] {
         let host = NSHostingView(rootView: Color(nsColor: color).frame(width: 40, height: 40))
         let window = OffscreenWindow(contentRect: CGRect(x: -20_000, y: -20_000, width: 40, height: 40),
                                      styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = host
-        window.appearance = NSAppearance(named: .aqua)
+        window.appearance = NSAppearance(named: appearance)
         defer { window.close() }
         try await settle(host)
         let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
@@ -242,7 +277,7 @@ final class PaletteWelcomeInteractionTests: XCTestCase {
         override var isKeyWindow: Bool { true }
     }
 
-    private func mountPalette(appearsActive: Bool? = nil) async throws -> (SessionStore, NSWindow, NSView, NSSearchField) {
+    private func mountPalette(appearsActive: Bool? = nil, appearance: NSAppearance.Name = .aqua) async throws -> (SessionStore, NSWindow, NSView, NSSearchField) {
         _ = NSApplication.shared
         let domain = "PaletteWelcomeInteractionTests.palette.\(UUID())"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: domain))
@@ -260,7 +295,7 @@ final class PaletteWelcomeInteractionTests: XCTestCase {
                                      styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = host
-        window.appearance = NSAppearance(named: .aqua)
+        window.appearance = NSAppearance(named: appearance)
         window.setFrameOrigin(CGPoint(x: -20_000, y: -20_000))
         window.orderBack(nil)
         addTeardownBlock { @MainActor in
