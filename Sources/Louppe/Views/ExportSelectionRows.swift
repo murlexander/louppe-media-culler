@@ -72,30 +72,15 @@ struct ExportDecisionsRow: View {
         }
     }
 
-    /// Yes and No carry the green tick and red cross used for decisions.
+    /// A plain checkbox and label: the box is the only mark, so a ticked box
+    /// never sits beside a second ✓ and an unticked No never reads as excluded.
     static func toggle(_ rating: Rating, count: Int, label: String, in selection: Binding<Set<Rating>>) -> some View {
         Toggle(isOn: Binding {
             selection.wrappedValue.contains(rating)
         } set: { isOn in
             if isOn { selection.wrappedValue.insert(rating) } else { selection.wrappedValue.remove(rating) }
         }) {
-            HStack(spacing: 4) {
-                switch rating {
-                case .yes:
-                    Image(systemName: "checkmark")
-                        .foregroundStyle(Color(nsColor: RatingBadge.yesFillColor))
-                        .accessibilityHidden(true)
-                case .no:
-                    Image(systemName: "xmark")
-                        .foregroundStyle(Color(nsColor: RatingBadge.noFillColor))
-                        .accessibilityHidden(true)
-                default:
-                    EmptyView()
-                }
-                Text("\(label) (\(L10n.number(count)))")
-            }
-            // The gap beside the mark toggles too, like the rest of the label.
-            .contentShape(Rectangle())
+            Text("\(label) (\(L10n.number(count)))")
         }
         .toggleStyle(LouppeToggleStyle(.checkbox))
     }

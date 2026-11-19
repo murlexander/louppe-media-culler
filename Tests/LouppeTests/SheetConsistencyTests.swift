@@ -58,6 +58,15 @@ final class SheetConsistencyTests: XCTestCase {
         let yesFrame = try frame(yes)
         XCTAssertLessThan(nameFrame.maxX, yesFrame.minX)
         XCTAssertEqual(nameFrame.midY, yesFrame.midY, accuracy: 6)
+        // Each checkbox is the only mark: as wide as a plain checkbox with the
+        // same label, with no ✓ or ✗ glyph beside it.
+        for (rating, label) in [(Rating.yes, "\(L10n.text("Yes")) (\(L10n.number(3)))"),
+                                (.no, "\(L10n.text("No")) (\(L10n.number(3)))"), (.undecided, unmarked)] {
+            let box = try XCTUnwrap(elements.first { SelectionInteractionFixture.label($0) == label }, label)
+            let plain = NSHostingView(rootView: Toggle(label, isOn: .constant(rating == .yes))
+                .toggleStyle(.checkbox).fixedSize()).fittingSize.width
+            XCTAssertEqual(try frame(box).width, plain, accuracy: 1.5, "\(label) has no extra decision glyph")
+        }
 
         // Keepers → Custom: a checkbox no longer matches the preset.
         try SelectionInteractionFixture.clickControl(unmarked, in: host, window: window)
