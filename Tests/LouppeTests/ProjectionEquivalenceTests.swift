@@ -67,6 +67,75 @@ final class ProjectionEquivalenceTests: XCTestCase {
         }
     }
 
+    /// Camera, subfolder and file-type groups split where Swift `==` on the
+    /// label differs, while their sorts compare labels with localized rules.
+    /// Nil and literal "Unknown"/"None" share a label; case and Unicode
+    /// spellings interleave under the sort; filters that remove a whole
+    /// intervening run join its neighbours.
+    func testLabelGroupEdgeSessions() {
+        let base = Date(timeIntervalSince1970: 1_700_000_000)
+        let cameras: [String?] = [nil, "Unknown", "unknown", "Canon", "canon", "CANON", "Café",
+                                  "Cafe\u{301}", "cafe", "Ｃａｎｏｎ", "Canon 2", "Canon 10"]
+        let folders: [String?] = [nil, "None", "none", "Trip", "trip", "Été", "E\u{301}te\u{301}",
+                                  "a/b", "A/B", "Trip 2", "Trip 10"]
+        let kinds: [(primary: String, paired: String?)] = [("RAF", nil), ("JPG", nil), ("RAF", "JPG"),
+                                                           ("RAF", "HEIC"), ("NEF", "jpg"), ("MOV", nil)]
+        var random = EquivalenceRandom(seed: 0x1ABE1)
+        var items: [PhotoItem] = []
+        for offset in 0..<360 {
+            let camera = cameras[Int(random.next() % UInt64(cameras.count))]
+            let folder = folders[Int(random.next() % UInt64(folders.count))]
+            let kind = kinds[Int(random.next() % UInt64(kinds.count))]
+            // Few distinct instants, so label ties fall back to date, then name.
+            let date: Date? = random.next() % 9 == 0 ? nil : base.addingTimeInterval(Double(random.next() % 5) * 60)
+            let stem = (folder.map { "\($0)/" } ?? "") + "F\(offset % 7)_\(offset)"
+            func file(_ ext: String, camera: String?) -> PhotoFile {
+                PhotoFile(id: "\(stem).\(ext)", url: URL(fileURLWithPath: "/private/tmp/louppe-equivalence/\(stem).\(ext)"),
+                          captureDate: date, cameraModel: camera, lensModel: nil,
+                          mediaKind: ext == "MOV" ? .video : .photo, fileSize: 1)
+            }
+            items.append(PhotoItem(primaryFile: file(kind.primary, camera: camera),
+                                   pairedFile: kind.paired.map { file($0, camera: nil) }))
+        }
+        func excluding(_ edit: (inout PhotoFilter) -> Void) -> PhotoFilter {
+            var filter = PhotoFilter()
+            edit(&filter)
+            return filter
+        }
+        let filters = [
+            PhotoFilter(),
+            excluding { $0.excludedCameras = ["canon", "CANON"] },
+            excluding { $0.excludedCameras = ["Unknown"] },
+            excluding { $0.excludedCameras = ["Cafe\u{301}"] }, // Canonically equal to "Café".
+            excluding { $0.excludedSubfolders = ["None"] },
+            excluding { $0.excludedSubfolders = ["trip", "none", "E\u{301}te\u{301}"] },
+            excluding { $0.excludedTypes = ["RAF"] },
+            excluding { $0.excludedTypes = ["RAW + JPEG", "JPEG"] },
+            excluding { $0.excludedTypes = ["RAW + HEIF"] },
+            excluding { $0.excludedMediaKinds = [.video] },
+        ]
+        var index = PreparedSessionIndex()
+        index.rebuildItems(items, sort: PhotoSort())
+        var groupCounts: [PhotoSort.Key: Int] = [:]
+        for key in [PhotoSort.Key.camera, .subfolder, .fileType] {
+            for ascending in [true, false] {
+                let sort = PhotoSort(key: key, ascending: ascending)
+                index.rebuildPreparedSort(items, sort: sort)
+                for (offset, filter) in filters.enumerated() {
+                    index.applyFilter(filter, to: items, sort: sort, isGroupingEnabled: true)
+                    let reference = referenceProjection(items, order: index.sortedIndices, filter: filter,
+                                                        sort: sort, grouping: true)
+                    assertEquivalent(index, reference, items: items, context: "\(key) \(ascending) filter \(offset)")
+                    groupCounts[key] = max(groupCounts[key] ?? 0, reference.groups.count)
+                }
+            }
+        }
+        // The fixture must actually interleave labels into many runs.
+        XCTAssertGreaterThan(groupCounts[.camera] ?? 0, 10)
+        XCTAssertGreaterThan(groupCounts[.subfolder] ?? 0, 9)
+        XCTAssertGreaterThan(groupCounts[.fileType] ?? 0, 4)
+    }
+
     // MARK: Search through items
 
     func testSearchThroughItemsMatchesReferencePredicate() {

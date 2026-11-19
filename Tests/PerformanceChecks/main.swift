@@ -86,6 +86,7 @@ struct PerformanceChecks {
         try preparedSessionIndexKeepsStableGroupIdentity()
         try preparedSessionIndexScaleBaselines()
         try dateGroupingAndSearchStayProportional()
+        try labelGroupingStaysProportional()
         try metadataFilterSortAndExportScaleBaseline()
         try ratingMutationScaleBaseline()
         try await sessionSnapshotScaleBaseline()
@@ -3354,6 +3355,82 @@ struct PerformanceChecks {
 #endif
         try expect(groupingRatio < groupingLimit, "date grouping should cost under ×\(groupingLimit) an ungrouped restore")
         try expect(searchRatio < searchLimit, "two ASCII search tokens should cost under ×\(searchLimit) an equal camera filter")
+    }
+
+    /// Camera, subfolder and file-type groups read one label per visible item
+    /// and slice `visibleIndices`, like date groups. Restoring every photo
+    /// under each grouped sort is compared with the same restore ungrouped.
+    private static func labelGroupingStaysProportional() throws {
+        let itemCount = 100_000
+        let base = Date(timeIntervalSince1970: 1_700_000_000)
+        let trips = ["alpha", "bravo", "charlie", "delta", "echo", "foxtrot",
+                     "golf", "hotel", "india", "juliett", "kilo", "lima"]
+        func file(_ id: String, _ offset: Int, camera: String?) -> PhotoFile {
+            PhotoFile(id: id, url: URL(fileURLWithPath: "/private/tmp/louppe-performance-labels/\(id)"),
+                      captureDate: base.addingTimeInterval(Double(offset) * 30),
+                      cameraModel: camera, lensModel: nil, fileSize: 1)
+        }
+        // Singles and RAW+JPEG / RAW+HEIF pairs; some cameras unknown.
+        let items = (0..<itemCount).map { offset in
+            let stem = String(format: "%@ shoot/DSC_%06d", trips[offset % 12], offset)
+            let camera = offset % 13 == 0 ? nil : "Camera \(offset % 12)"
+            switch offset % 4 {
+            case 0: return PhotoItem(primaryFile: file("\(stem).RAF", offset, camera: camera),
+                                     pairedFile: file("\(stem).JPG", offset, camera: nil))
+            case 1: return PhotoItem(primaryFile: file("\(stem).RAF", offset, camera: camera),
+                                     pairedFile: file("\(stem).HEIC", offset, camera: nil))
+            case 2: return PhotoItem(primaryFile: file("\(stem).RAF", offset, camera: camera))
+            default: return PhotoItem(primaryFile: file("\(stem).JPG", offset, camera: camera))
+            }
+        }
+        var index = PreparedSessionIndex()
+        index.rebuildItems(items, sort: PhotoSort())
+        let unrestricted = PhotoFilter()
+        var oneCamera = PhotoFilter()
+        oneCamera.excludedCameras = Set((0..<12).filter { $0 != 1 }.map { "Camera \($0)" }).union(["Unknown"])
+        let clock = ContinuousClock()
+        func median(prepare: () -> Void, _ operation: () -> Void) -> Duration {
+            var samples: [Duration] = []
+            for _ in 0..<7 {
+                prepare()
+                samples.append(clock.measure(operation))
+            }
+            return samples.sorted()[samples.count / 2]
+        }
+        var report: [String] = []
+        var ratios: [PhotoSort.Key: Double] = [:]
+        for (key, groupCount) in [(PhotoSort.Key.camera, 13), (.subfolder, 12), (.fileType, 4)] {
+            let sort = PhotoSort(key: key, ascending: true)
+            index.rebuildPreparedSort(items, sort: sort)
+            func apply(_ filter: PhotoFilter, grouped: Bool) {
+                index.applyFilter(filter, to: items, sort: sort, isGroupingEnabled: grouped)
+            }
+            let grouped = median(prepare: { apply(oneCamera, grouped: true) }) { apply(unrestricted, grouped: true) }
+            try expect(index.visibleGroups.count == groupCount, "\(key) should form \(groupCount) groups")
+            try expect(index.visibleLocations.count == itemCount, "restore should map every photo")
+            let ungrouped = median(prepare: { apply(oneCamera, grouped: false) }) {
+                apply(unrestricted, grouped: false)
+            }
+            let ratio = grouped / ungrouped
+            ratios[key] = ratio
+            report.append("\(key) \(milliseconds(grouped))/\(milliseconds(ungrouped)) ms "
+                          + "(×\(String(format: "%.2f", ratio)))")
+        }
+        print("Label groups 100k grouped/ungrouped restore: " + report.joined(separator: ", "))
+        // Measured camera/file type: ×1.4–1.7 optimized and ×1.6–1.7
+        // unoptimized; through `sameGroup` ×10–16 and ×2.4–2.5. Subfolder
+        // labels are bridged NSStrings whose `==` dominates either way
+        // (×11 and ×2.1 after, ×21–24 and ×2.9 before), so it is reported only.
+#if LOUPPE_PERFORMANCE_OPTIMIZED
+        let limit = 5.0
+#else
+        let limit = 2.3
+#endif
+        for key in [PhotoSort.Key.camera, .fileType] {
+            let ratio = ratios[key] ?? .infinity
+            try expect(ratio < limit, "\(key) grouping should cost under ×\(limit) an ungrouped restore: "
+                           + "×\(String(format: "%.2f", ratio))")
+        }
     }
 
     private static func metadataFilterSortAndExportScaleBaseline() throws {

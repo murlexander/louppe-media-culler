@@ -585,8 +585,13 @@ struct PreparedSessionIndex: Sendable {
             return groups
         }
 
-        if key == .captureDate {
-            return makeCaptureDayGroups(for: items)
+        // The labels `sameGroup` compares, read one per visible item.
+        switch key {
+        case .captureDate: return makeLabelGroups(for: items, key: key) { items[$0].captureDay }
+        case .camera: return makeLabelGroups(for: items, key: key) { items[$0].cameraLabel }
+        case .subfolder: return makeLabelGroups(for: items, key: key) { items[$0].subfolderLabel }
+        case .fileType: return makeLabelGroups(for: items, key: key) { items[$0].fileTypeLabel }
+        default: break
         }
 
         for index in visibleIndices {
@@ -602,15 +607,20 @@ struct PreparedSessionIndex: Sendable {
         return groups
     }
 
-    /// Same runs as `sameGroup` for capture dates: adjacent cached scan-time
-    /// day values split groups, and each group's ID and title come from its
-    /// first visible member. Reading only `captureDay` per photo and slicing
-    /// `visibleIndices` avoids copying every `PhotoItem` and growing runs.
-    private func makeCaptureDayGroups(for items: [PhotoItem]) -> [PhotoGroup] {
-        let key = PhotoSort.Key.captureDate
+    /// Same runs as `sameGroup` for keys that compare one label with `==`:
+    /// adjacent visible items with different labels split groups, and each
+    /// group's ID and title come from its first visible member. Reading one
+    /// label per item and slicing `visibleIndices` avoids copying every
+    /// `PhotoItem` and growing runs. Sort ranks can't stand in for labels:
+    /// camera ranks use localized comparison, grouping uses `==`.
+    private func makeLabelGroups<Label: Equatable>(
+        for items: [PhotoItem],
+        key: PhotoSort.Key,
+        label: (Int) -> Label
+    ) -> [PhotoGroup] {
         var groups: [PhotoGroup] = []
         var start = visibleIndices.startIndex
-        var previousDay = items[visibleIndices[start]].captureDay
+        var previous = label(visibleIndices[start])
 
         func closeGroup(endingAt end: Int) {
             let first = items[visibleIndices[start]]
@@ -624,12 +634,12 @@ struct PreparedSessionIndex: Sendable {
         }
 
         for position in visibleIndices.indices.dropFirst() {
-            let day = items[visibleIndices[position]].captureDay
-            if day != previousDay {
+            let current = label(visibleIndices[position])
+            if current != previous {
                 closeGroup(endingAt: position)
                 start = position
+                previous = current
             }
-            previousDay = day
         }
         closeGroup(endingAt: visibleIndices.endIndex)
         return groups

@@ -943,10 +943,14 @@ No per-volume tasks or recursive media scans.
 Cache locale-folded `PhotoItem.searchableText`, capture day/year, aperture, shutter,
 ISO, video resolution, frame rate, and codec at scan. Filters/sorts never reopen
 files. Compare `captureDay` directly in `sameGroup`; avoid per-pair
-`Calendar.current`. Date grouping reads only each visible photo's cached
-`captureDay`, splits where adjacent days differ, slices `visibleIndices`, and
-takes each group's ID and title from its first member. Other keys still copy
-items through `sameGroup`. Empty facets skip deriving their labels.
+`Calendar.current`. Date, camera, subfolder and file-type grouping read one
+label per visible item (`captureDay`, `cameraLabel`, `subfolderLabel`,
+`fileTypeLabel`), split where adjacent labels differ under `==` as `sameGroup`
+does, slice `visibleIndices`, and take each group's ID and title from its first
+member. Sort ranks can't mark boundaries: camera ranks compare localized, groups
+with `==`. Other keys still copy items through `sameGroup`. Subfolder labels are
+lazily bridged NSStrings (`deletingLastPathComponent`), so their `==` still costs
+~50 ms per 100k. Empty facets skip deriving their labels.
 `ProjectionEquivalenceTests` keeps the earlier projection as the reference.
 One `PreparedPhotoFilter` prepares query, whole-day bounds,
 and ranges before traversal. When folded text and every token are printable
