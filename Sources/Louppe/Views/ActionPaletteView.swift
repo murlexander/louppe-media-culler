@@ -26,6 +26,7 @@ struct ActionPaletteView: View {
         [shortcut(action), commandShortcut(command)].filter { !$0.isEmpty }.joined(separator: " / ")
     }
 
+    @Environment(\.appearsActive) private var appearsActive
     @ObservedObject private var editorCatalog = PhotoEditorCatalog.shared
     @State private var query = ""
     @State private var selectedActionID: String?
@@ -109,35 +110,43 @@ struct ActionPaletteView: View {
     }
 
     private func actionRow(_ action: ActionPaletteAction) -> some View {
-        Button {
+        let isHighlighted = selectedActionID == action.id
+        // Keyboard focus stays in the search field, so the highlighted row
+        // uses the focused selection colors, as in Spotlight; an inactive
+        // window shows the unemphasized selection like any native list.
+        let emphasized = isHighlighted && appearsActive
+        let ink = Color(nsColor: .alternateSelectedControlTextColor)
+        let primary = emphasized ? AnyShapeStyle(ink) : AnyShapeStyle(.primary)
+        let secondary = emphasized ? AnyShapeStyle(ink.opacity(0.8)) : AnyShapeStyle(.secondary)
+        return Button {
             run(action)
         } label: {
             HStack(spacing: 12) {
                 Image(systemName: action.symbol)
                     .frame(width: 20)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(secondary)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(action.title)
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(primary)
                     Text(action.isEnabled ? action.detail : unavailableReason(for: action))
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(secondary)
                         .lineLimit(1)
                 }
                 Spacer(minLength: 8)
                 if let shortcut = action.shortcut, !shortcut.isEmpty {
                     ShortcutHint(keys: shortcut, textStyle: .caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(secondary)
                 }
             }
             .padding(.horizontal, 18)
             .padding(.vertical, 8)
             .contentShape(Rectangle())
             .background {
-                if selectedActionID == action.id {
-                    // The search editor keeps focus while the row is selected.
+                if isHighlighted {
                     RoundedRectangle(cornerRadius: 7)
-                        .fill(Color(nsColor: .unemphasizedSelectedContentBackgroundColor))
+                        .fill(Color(nsColor: emphasized
+                            ? .selectedContentBackgroundColor : .unemphasizedSelectedContentBackgroundColor))
                         .padding(.horizontal, 8)
                 }
             }

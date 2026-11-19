@@ -20,6 +20,67 @@ final class PaletteWelcomeInteractionTests: XCTestCase {
         XCTAssertEqual(store.viewMode, .grid)
     }
 
+    /// O6: the highlighted row uses the focused selection color with white
+    /// ink in an active window, and the unemphasized gray when inactive.
+    func testHighlightedRowUsesFocusedSelectionColorsOnlyInAnActiveWindow() async throws {
+        let swatch = try await renderedColor(.selectedContentBackgroundColor)
+        for active in [true, false] {
+            let (_, _, host, _) = try await mountPalette(appearsActive: active)
+            let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: bitmap)
+            let scale = CGFloat(bitmap.pixelsWide) / host.bounds.width
+            // Between the search field and the footer.
+            let rows = Int(60 * scale)..<(bitmap.pixelsHigh - Int(40 * scale))
+            var selection = 0
+            var box: (minX: Int, maxX: Int, minY: Int, maxY: Int)?
+            for y in rows {
+                for x in 0..<bitmap.pixelsWide {
+                    guard let color = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
+                    let rgb = [color.redComponent, color.greenComponent, color.blueComponent]
+                    guard zip(rgb, swatch).allSatisfy({ abs($0 - $1) < 0.03 }) else { continue }
+                    selection += 1
+                    box = (min(box?.minX ?? x, x), max(box?.maxX ?? x, x), min(box?.minY ?? y, y), max(box?.maxY ?? y, y))
+                }
+            }
+            guard active else {
+                XCTAssertEqual(selection, 0, "Inactive windows keep the unemphasized selection")
+                continue
+            }
+            XCTAssertGreaterThan(selection, Int(400 * scale * scale), "Focused selection fill")
+            let fill = try XCTUnwrap(box)
+            XCTAssertLessThan(CGFloat(fill.maxY - fill.minY) / scale, 70, "One highlighted row")
+            var whiteInk = 0
+            // Skip the rounded corners, where the window background shows.
+            let corner = Int(8 * scale)
+            for y in fill.minY...fill.maxY {
+                for x in (fill.minX + corner)...(fill.maxX - corner) {
+                    guard let color = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
+                    if [color.redComponent, color.greenComponent, color.blueComponent].allSatisfy({ $0 > 0.9 }) {
+                        whiteInk += 1
+                    }
+                }
+            }
+            XCTAssertGreaterThan(whiteInk, Int(25 * scale * scale), "White title and detail ink on the fill")
+        }
+    }
+
+    /// The system color as this rendering path draws it in the light appearance.
+    private func renderedColor(_ color: NSColor) async throws -> [CGFloat] {
+        let host = NSHostingView(rootView: Color(nsColor: color).frame(width: 40, height: 40))
+        let window = OffscreenWindow(contentRect: CGRect(x: -20_000, y: -20_000, width: 40, height: 40),
+                                     styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        window.appearance = NSAppearance(named: .aqua)
+        defer { window.close() }
+        try await settle(host)
+        let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        host.cacheDisplay(in: host.bounds, to: bitmap)
+        let sample = try XCTUnwrap(bitmap.colorAt(x: bitmap.pixelsWide / 2, y: bitmap.pixelsHigh / 2)?
+            .usingColorSpace(.sRGB))
+        return [sample.redComponent, sample.greenComponent, sample.blueComponent]
+    }
+
     func testPaletteKeyboardScrollsAndSubmitsAfterEditingAndCancelsWithEscape() async throws {
         let (store, window, host, field) = try await mountPalette()
 
@@ -157,7 +218,7 @@ final class PaletteWelcomeInteractionTests: XCTestCase {
         override var isKeyWindow: Bool { true }
     }
 
-    private func mountPalette() async throws -> (SessionStore, NSWindow, NSView, NSSearchField) {
+    private func mountPalette(appearsActive: Bool? = nil) async throws -> (SessionStore, NSWindow, NSView, NSSearchField) {
         _ = NSApplication.shared
         let domain = "PaletteWelcomeInteractionTests.palette.\(UUID())"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: domain))
@@ -165,9 +226,12 @@ final class PaletteWelcomeInteractionTests: XCTestCase {
         store.phase = .ready
         store.viewMode = .gallery
         store.isActionPalettePresented = true
-        let host = NSHostingView(rootView: ActionPaletteView(store: store)
+        let palette = ActionPaletteView(store: store)
             .defaultAppStorage(defaults)
-            .environment(\.accessibilityEnabled, true))
+            .environment(\.accessibilityEnabled, true)
+        let host = NSHostingView(rootView: appearsActive.map {
+            AnyView(palette.environment(\.appearsActive, $0))
+        } ?? AnyView(palette))
         let window = OffscreenWindow(contentRect: CGRect(x: -20_000, y: -20_000, width: 560, height: 480),
                                      styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false

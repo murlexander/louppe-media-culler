@@ -179,6 +179,10 @@ final class UIConsistencyVisualTests: XCTestCase {
             try await capture(ActionPaletteView(store: store), name: "palette-\(suffix)",
                               size: CGSize(width: 560, height: 480), scheme: scheme,
                               defaults: defaults, output: output)
+            // Offscreen windows are inactive; this shows the focused highlight.
+            try await capture(ActionPaletteView(store: store).environment(\.appearsActive, true),
+                              name: "palette-active-\(suffix)", size: CGSize(width: 560, height: 480),
+                              scheme: scheme, defaults: defaults, output: output)
 
             await store.photosBrowser.load()
             try await capture(PhotosLibraryView(store: store, browser: store.photosBrowser),
