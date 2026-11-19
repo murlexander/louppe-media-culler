@@ -138,6 +138,12 @@ final class CaptureScenariosTests: XCTestCase {
             return Surface(view: AnyView(surface.view.environment(\._accessibilityDifferentiateWithoutColor, true)),
                            size: surface.size, requiresToolbar: surface.requiresToolbar)
         },
+        Scenario(name: "session-gallery-filmstrip-phone-cues", description: "Browser strip of 9:16 phone photos with stars and labels, alternating two cues and none: badges keep one side.") { fixture in
+            try await fixture.phoneStrip(direction: .leftToRight)
+        },
+        Scenario(name: "session-gallery-filmstrip-phone-cues-rtl", description: "Browser strip of 9:16 phone photos with stars and labels, alternating two cues and none: badges keep one side.") { fixture in
+            try await fixture.phoneStrip(direction: .rightToLeft)
+        },
         Scenario(name: "session-grid-filmstrip-cues", description: "Grid two size steps down with quality cues on: four cues on a 2:3 portrait.") { fixture in
             try await fixture.filmstripWithCues(direction: .leftToRight, mode: .grid)
         },
@@ -810,6 +816,46 @@ final class CaptureScenariosTests: XCTestCase {
             }
             XCTAssertEqual(store.qualityCues(for: portrait).count, 4)
             return surface
+        }
+
+        /// Eight 9:16 photos with stars and a label; every other one is shot
+        /// at ISO 12,800 and 1/2 s (two cues), the rest raise none.
+        func phoneStrip(direction: LayoutDirection) async throws -> Surface {
+            let labels = PhotoColorLabel.allCases
+            let stars = StarRating.allCases
+            items = try (0..<8).map { index in
+                let name = String(format: "PHONE_%02d.png", index + 1)
+                let url = media.appendingPathComponent(name)
+                let data = try Self.image(index: index, size: CGSize(width: 506, height: 900))
+                try data.write(to: url)
+                let cued = index.isMultiple(of: 2)
+                return PhotoItem(id: name, primaryURL: url, pairedURL: nil,
+                    captureDate: Date(timeIntervalSince1970: 1_792_430_000 + Double(index) * 60),
+                    cameraModel: "Synthetic phone", lensModel: nil,
+                    shutterSpeed: cued ? 0.5 : 1.0 / 250, iso: cued ? 12_800 : 100, fileSize: Int64(data.count),
+                    rating: index % 3 == 0 ? .no : .yes, starRating: stars[index % stars.count],
+                    colorLabel: labels[index % labels.count])
+            }
+            ready(mode: .gallery)
+            var preferences = store.qualityCuePreferences
+            preferences.isEnabled = true
+            preferences.isHighISOEnabled = true
+            preferences.isSlowShutterEnabled = true
+            preferences.isHighlightClippingEnabled = false
+            preferences.isShadowClippingEnabled = false
+            store.updateQualityCuePreferences(preferences)
+            store.startQualityCueAnalysis()
+            let cued = store.items.filter { $0.iso == 12_800 }
+            let deadline = ContinuousClock.now + .seconds(20)
+            while cued.contains(where: { store.qualityCues(for: $0).count < 2 }), ContinuousClock.now < deadline {
+                cued.forEach { store.prioritizeQualityCues(for: $0) }
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            XCTAssertTrue(cued.allSatisfy { store.qualityCues(for: $0).count == 2 })
+            XCTAssertTrue(store.items.filter { $0.iso != 12_800 }.allSatisfy { store.qualityCues(for: $0).isEmpty })
+            store.setIndex(1)
+            return Surface(view: AnyView(SessionView(store: store).environment(\.layoutDirection, direction)),
+                           size: CGSize(width: 1280, height: 800), requiresToolbar: true)
         }
 
         func filmstrip(direction: LayoutDirection, mode: ViewMode = .gallery, cues: Bool = false) throws -> Surface {

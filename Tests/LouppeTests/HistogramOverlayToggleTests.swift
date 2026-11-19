@@ -64,6 +64,29 @@ final class HistogramOverlayToggleTests: XCTestCase {
         return found
     }
 
+    /// The slot kept after a failed load is empty space, not a transparent
+    /// control: no AppKit view (focus ring, tooltip owner) stays behind in it.
+    func testKeptClippingSlotLeavesNoControlBehindAfterAFailedLoad() async throws {
+        let store = try galleryStore()
+        defer { store.beginTerminationPreparation() }
+        func viewsInSlot(loadFailed: Bool) async throws -> Int {
+            let (host, window) = mountHeader(store, loadFailed: loadFailed)
+            defer { window.contentView = nil; window.close() }
+            try await SelectionInteractionFixture.settle(host)
+            let screen = try XCTUnwrap(control(L10n.text("Focus Peaking"), in: host).value(forKey: "accessibilityFrame") as? NSValue).rectValue
+            // The clipping slot is the next 36 points.
+            let slot = window.convertFromScreen(screen).offsetBy(dx: 36, dy: 0)
+            return SelectionInteractionFixture.descendants(host).filter { view in
+                let frame = view.convert(view.bounds, to: nil)
+                return abs(frame.midX - slot.midX) < 1 && abs(frame.midY - slot.midY) < 1 && abs(frame.width - slot.width) < 1
+            }.count
+        }
+        let loaded = try await viewsInSlot(loadFailed: false)
+        let failed = try await viewsInSlot(loadFailed: true)
+        XCTAssertGreaterThan(loaded, 0, "The loaded slot holds the clipping toggle")
+        XCTAssertEqual(failed, 0)
+    }
+
     private func value(of label: String, in host: NSView) throws -> String? {
         // Native toggles report their state as a number; VoiceOver speaks it as on/off.
         let raw = try control(label, in: host).value(forKey: "accessibilityValue")

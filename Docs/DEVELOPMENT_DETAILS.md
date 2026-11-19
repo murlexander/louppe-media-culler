@@ -1076,10 +1076,11 @@ precedence over remembered scope/position.
   width past a narrow portrait's trailing edge, or wrap above the cue/duration
   row, and the top row rises above a short photo, so no badge covers another
   or the cues' whole 36-point target. The side column is always trailing, so
-  badges line up down the strip, and ends a badge gap above a duration or cue
-  icons that come within 3 points of that edge of the media: side by side
-  they would read as one line. Where two or more cue icons reach past a photo
-  narrower than 2:3, the column moves to the leading edge instead. A duration
+  badges line up down the strip, and ends a badge gap above a duration that
+  comes within 3 points of that edge of the media: side by side they would
+  read as one line. Cue icons end at the selection outline on that side;
+  where two need more than a narrow photo's width (9:16 and narrower), they
+  overhang its leading edge instead. A duration
   wider than the media is centered on it, and keeps its trailing inset when
   stars and label would otherwise have to pass it. The star capsule stacks
   upright only where the column is narrower than the capsule. With

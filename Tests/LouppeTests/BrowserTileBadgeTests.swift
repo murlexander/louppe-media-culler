@@ -142,6 +142,59 @@ final class BrowserTileBadgeTests: XCTestCase {
         }
     }
 
+    /// A strip of 9:16 phone photos, some with two cues and some with none:
+    /// stars and label keep one side and one position, in LTR and RTL, and
+    /// the cue button keeps its whole 36-point target inside the slot.
+    func testMixedPhoneStripKeepsOneBadgeSideWithAndWithoutCues() async throws {
+        let slot = CGRect(x: 0, y: 0, width: ReviewCollectionMetrics.browserTileWidth,
+                          height: ReviewCollectionMetrics.browserTileHeight)
+        let url = root.appendingPathComponent("PHONE.png")
+        let image = NSImage(size: CGSize(width: 450, height: 800), flipped: false) { rect in
+            NSColor(calibratedWhite: 0.35, alpha: 1).setFill()
+            rect.fill()
+            return true
+        }
+        let bitmap = try XCTUnwrap(NSBitmapImageRep(data: try XCTUnwrap(image.tiffRepresentation)))
+        try XCTUnwrap(bitmap.representation(using: .png, properties: [:])).write(to: url)
+        let photo = PhotoItem(id: "PHONE.png", primaryURL: url, pairedURL: nil, captureDate: nil, cameraModel: nil,
+                              lensModel: nil, fileSize: 1, rating: .yes, starRating: .four, colorLabel: .blue)
+        let media = TileMediaGeometry.fittedRect(in: slot, imageSize: CGSize(width: 9, height: 16))
+        let outline = ReviewTileMetrics.selectionLineWidth
+        for direction in [LayoutDirection.leftToRight, .rightToLeft] {
+            var columns: Set<CGFloat> = []
+            for cueCount in [0, 2] {
+                let cues = cueCount == 0 ? nil : AnyView(QualityCueIconRow(
+                    symbols: CameraQualityWarning.Kind.allCases.prefix(cueCount).map(\.symbol), wraps: true))
+                let (host, window) = mount(
+                    ThumbnailView(item: photo, isCurrent: false, badgePlacement: .browser(reservesCueRow: true), browserCues: cues),
+                    size: slot.size, direction: direction)
+                defer { window.contentView = nil; window.close() }
+                try await waitForThumbnail(host)
+                let context = "\(cueCount) cues \(direction)"
+                let badges = SelectionInteractionFixture.descendants(host).compactMap { $0 as? BrowserBadgeMarker.MarkerView }
+                    .map { ($0.role, frame(of: $0, in: host)) }
+                let side = badges.filter { $0.0 == .stars || $0.0 == .label }.map(\.1)
+                XCTAssertEqual(side.count, 2, context)
+                for rect in side {
+                    XCTAssertTrue(direction == .leftToRight ? rect.minX >= media.maxX : rect.maxX <= media.minX,
+                                  "\(rect) is not past the trailing edge: \(context)")
+                    columns.insert(direction == .leftToRight ? rect.minX : rect.maxX)
+                }
+                if cueCount > 0 {
+                    let target = try XCTUnwrap(badges.first { $0.0 == .cues }?.1, context)
+                    XCTAssertGreaterThanOrEqual(target.width, 36, context)
+                    XCTAssertGreaterThanOrEqual(target.height, TileBadgeLayout.cueTargetHeight, context)
+                    XCTAssertTrue(slot.insetBy(dx: -0.5, dy: -0.5).contains(target), "\(target): \(context)")
+                    // The icons end at the selection outline on the column's side.
+                    XCTAssertTrue(direction == .leftToRight ? target.maxX <= media.maxX - outline + 0.5
+                                                            : target.minX >= media.minX + outline - 0.5, "\(target): \(context)")
+                    for rect in side { XCTAssertFalse(rect.intersects(target), "\(rect) × \(target): \(context)") }
+                }
+            }
+            XCTAssertEqual(columns.count, 1, "\(direction): the column keeps its place with and without cues: \(columns)")
+        }
+    }
+
     /// A side column wide enough keeps Grid's horizontal star capsule (a 1:3
     /// video's); only a narrower one, as beside 9:16, stacks the star upright.
     func testSideColumnKeepsTheStarCapsuleWhereItFits() async throws {

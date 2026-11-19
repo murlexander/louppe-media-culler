@@ -134,11 +134,9 @@ final class ReviewCollectionMetricsTests: XCTestCase {
                         XCTAssertEqual(plan.cues != nil, cues != nil, context)
                         if let cueRect = plan.cues {
                             XCTAssertTrue(slot.insetBy(dx: -0.5, dy: -0.5).contains(cueRect), "cues \(cueRect) outside slot: \(context)")
-                            // Icons stop at the selection outline unless two don't fit before it.
-                            let twoIcons = 2 * TileBadgeLayout.height + TileBadgeLayout.spacing
-                            XCTAssertLessThanOrEqual(cueRect.maxX,
-                                max(media.maxX - ReviewTileMetrics.selectionLineWidth, media.minX + TileBadgeLayout.inset + twoIcons) + 0.5,
-                                "cues cross the outline: \(context)")
+                            // Icons stop at the selection outline.
+                            XCTAssertLessThanOrEqual(cueRect.maxX, media.maxX - ReviewTileMetrics.selectionLineWidth + 0.5,
+                                                     "cues cross the outline: \(context)")
                         }
                         for (index, rect) in rects.enumerated() {
                             XCTAssertTrue(column.insetBy(dx: -0.5, dy: -0.5).contains(rect), "\(rect) outside column: \(context)")
@@ -147,10 +145,8 @@ final class ReviewCollectionMetricsTests: XCTestCase {
                             }
                         }
                         assertSideColumnClearsBottomBadges(plan, media: media, context)
-                        // One side for every tile: the leading column is used
-                        // only where cue icons reach the trailing edge.
-                        let cuesReachTrailingEdge = (plan.cues?.maxX ?? 0) > media.maxX - ReviewTileMetrics.selectionLineWidth
-                        for rect in plan.metadata where !cuesReachTrailingEdge {
+                        // One side for every tile: nothing in the leading column.
+                        for rect in plan.metadata {
                             XCTAssertGreaterThan(rect.maxX, media.minX + 0.5, "leading column: \(context)")
                         }
                         if shape.width < shape.height {
@@ -283,7 +279,7 @@ final class ReviewCollectionMetricsTests: XCTestCase {
             (CGSize(width: 2, height: 3), nil, nil), (CGSize(width: 2, height: 3), nil, 4),
             (CGSize(width: 4, height: 5), nil, 1), (CGSize(width: 506, height: 900), nil, nil),
             (CGSize(width: 9, height: 16), 34, nil), (CGSize(width: 9, height: 16), 50, nil),
-            (CGSize(width: 9, height: 16), nil, 1), (CGSize(width: 1, height: 3), 50, nil),
+            (CGSize(width: 9, height: 16), nil, 4), (CGSize(width: 1, height: 3), 50, nil),
         ]
         for (shape, duration, cues) in tiles {
             for label: CGFloat in [20, 48] {
@@ -303,20 +299,37 @@ final class ReviewCollectionMetricsTests: XCTestCase {
         }
     }
 
-    /// Two or more cue icons reach past a photo narrower than 2:3. A badge
-    /// beside them would read as one more icon in their row, so the column
-    /// moves to the leading edge: the one exception to the trailing side.
-    func testCueIconsReachingTheTrailingEdgeMoveTheColumnToTheLeadingSide() throws {
+    /// A strip of 9:16 phone photos where some have two or more cues and some
+    /// none: stars and label stay past the trailing edge on every tile. Two
+    /// icons need more than the photo's width, so they end at the selection
+    /// outline and overhang the leading edge instead of the column's side.
+    func testCueIconsNeverMoveTheColumnOffTheTrailingSide() throws {
         let slot = CGRect(x: 0, y: 0, width: 102, height: 80)
-        for shape in [CGSize(width: 9, height: 16), CGSize(width: 1, height: 3)] {
+        for shape in [CGSize(width: 9, height: 16), CGSize(width: 1, height: 2), CGSize(width: 1, height: 3)] {
             let media = TileMediaGeometry.fittedRect(in: slot, imageSize: shape)
-            let plan = TileBadgeLayout.browserBadges(slot: slot, media: media, showsDecision: true,
-                metadata: sizing(stars: true, label: 20), durationWidth: nil, cues: cueButton(4),
-                reservesBottomRow: true, overhang: 6)
-            XCTAssertGreaterThan(try XCTUnwrap(plan.cues).maxX, media.maxX, "\(shape)")
-            XCTAssertEqual(plan.metadata.count, 2)
-            XCTAssertTrue(plan.metadata.allSatisfy { $0.maxX == media.minX - 3 && $0.minX >= slot.minX - 6 }, "\(shape): \(plan)")
+            var columns: Set<CGFloat> = []
+            for cues: Int? in [nil, 1, 2, 3, 4] {
+                let plan = TileBadgeLayout.browserBadges(slot: slot, media: media, showsDecision: true,
+                    metadata: sizing(stars: true, label: 20), durationWidth: nil, cues: cues.map(cueButton),
+                    reservesBottomRow: true, overhang: 6)
+                let context = "\(shape) \(String(describing: cues)): \(plan)"
+                XCTAssertEqual(plan.metadata.count, 2, context)
+                XCTAssertTrue(plan.metadata.allSatisfy { $0.minX >= media.maxX + 3 && $0.maxX <= slot.maxX + 6 }, context)
+                columns.formUnion(plan.metadata.map(\.minX))
+                if let target = plan.cues {
+                    XCTAssertLessThanOrEqual(target.maxX, media.maxX - ReviewTileMetrics.selectionLineWidth + 0.01, context)
+                    XCTAssertGreaterThanOrEqual(target.height, TileBadgeLayout.cueTargetHeight, context)
+                    XCTAssertGreaterThanOrEqual(target.width, 36, context)
+                    XCTAssertTrue(slot.contains(target), context)
+                }
+            }
+            XCTAssertEqual(columns, [media.maxX + 3], "\(shape): one column position with and without cues")
         }
+        // Icons that fit keep the leading inset.
+        let phone = TileMediaGeometry.fittedRect(in: slot, imageSize: CGSize(width: 9, height: 16))
+        let one = TileBadgeLayout.browserBadges(slot: slot, media: phone, showsDecision: true, metadata: [],
+            durationWidth: nil, cues: cueButton(1), reservesBottomRow: true, overhang: 6)
+        XCTAssertEqual(one.cues?.minX, phone.minX + 6)
     }
 
     /// The capsule keeps its Grid form wherever the overhang lets it fit

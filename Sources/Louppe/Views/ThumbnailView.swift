@@ -54,7 +54,10 @@ enum TileBadgeLayout {
     /// the media's inset width, so it overhangs both edges evenly; it keeps
     /// the trailing inset where the side column would otherwise pass it), the
     /// measured cue button at bottom leading, its icons wrapped to stay
-    /// inside the slot. With a bottom row the top row rises above a short
+    /// inside the slot (where two icons need more than a narrow photo's
+    /// width, the button ends at the selection outline and overhangs the
+    /// leading edge, away from the side column). With a bottom row the top
+    /// row rises above a short
     /// photo (and on a very short one the bottom row drops below it), so the
     /// rows never meet. Stars and color label, in order, then avoid all of
     /// those:
@@ -65,9 +68,8 @@ enum TileBadgeLayout {
     ///    keep their capsule when that fits, else stack upright; a color name
     ///    is always shortened there. The column ends a badge gap above a
     ///    duration or cue icons that come within the selection outline's
-    ///    width of its edge of the media, so the two never read as one
-    ///    line. Only where cue icons reach past a narrow photo and the
-    ///    column can't end above them does it move to the leading edge;
+    ///    width of the media's trailing edge, so the two never read as
+    ///    one line;
     /// 3. otherwise wrapped onto the media, first full forms, then compact
     ///    ones.
     /// Nothing overlaps unless even the compact forms can't fit (last resort).
@@ -78,11 +80,12 @@ enum TileBadgeLayout {
         let bottomY = media.maxY - inset - height
         var cueRect = cues.flatMap { fit -> CGRect? in
             // Up to the selection outline, but always room for two icons.
-            let end = min(slot.maxX, max(media.minX + inset + 2 * height + spacing + 0.5,
-                                         media.maxX - ReviewTileMetrics.selectionLineWidth))
-            let size = fit(end - media.minX - inset)
+            let end = media.maxX - ReviewTileMetrics.selectionLineWidth
+            let size = fit(max(2 * height + spacing + 0.5, end - media.minX - inset))
             guard size.width >= 1, size.height >= 1 else { return nil }
-            return CGRect(x: media.minX + inset, y: media.maxY - inset - size.height,
+            // Wider than a narrow photo: it still ends at the outline, clear
+            // of the side column, and overhangs the leading edge instead.
+            return CGRect(x: min(media.minX + inset, end - size.width), y: media.maxY - inset - size.height,
                           width: size.width, height: size.height)
         }
         var duration = durationWidth.map { width in
@@ -143,47 +146,31 @@ enum TileBadgeLayout {
             }
             return rects
         }
-        func besideMedia(trailing: Bool) -> [CGRect]? {
-            let reach = overhang - (overhang > 0 ? 0 : 1)
-            let end = trailing ? slot.maxX + reach : slot.minX - reach
-            // The column's edge nearest the media.
-            var edge = trailing ? media.maxX + spacing : media.minX - spacing
-            // A duration or cue icons reaching this edge of the media: side
-            // by side with them a badge reads as part of their line, so the
-            // column ends a gap above.
+        func besideMedia() -> [CGRect]? {
+            let end = slot.maxX + overhang - (overhang > 0 ? 0 : 1)
+            let edge = media.maxX + spacing
+            let available = end - edge
+            guard available >= height else { return nil }
+            // A duration reaching the media's trailing edge: side by side
+            // with it a badge reads as part of its line, so the column ends
+            // a gap above. (Cue icons stop at the selection outline.)
             let outline = ReviewTileMetrics.selectionLineWidth
-            let lowest = obstacles.filter { $0 != decision }
-                .filter { trailing ? $0.maxX > media.maxX - outline : $0.minX < media.minX + outline }
+            let lowest = obstacles.filter { $0 != decision && $0.maxX > media.maxX - outline }
                 .map { $0.minY - spacing }.min() ?? slot.maxY
-            while abs(end - edge) >= height {
-                let available = abs(end - edge)
-                var y = topY
-                var rects: [CGRect] = []
-                var blocker: CGRect?
-                for badge in metadata {
-                    let size = badge.isCompactBesideMedia ? badge.fitting(height)
-                        : badge.ideal.width <= available ? badge.ideal : badge.fitting(available)
-                    guard size.width <= available + 0.5 else { return nil }
-                    let rect = CGRect(x: trailing ? edge : edge - size.width, y: y, width: size.width, height: size.height)
-                    blocker = decision.flatMap { rect.insetBy(dx: 0.25, dy: 0.25).intersects($0) ? $0 : nil }
-                    if blocker != nil { break }
-                    rects.append(rect)
-                    y = rect.maxY + spacing
-                }
-                // The decision reaches past a very narrow photo's leading
-                // edge: the whole column starts beyond it.
-                if let blocker {
-                    edge = trailing ? blocker.maxX + spacing : blocker.minX - spacing
-                    continue
-                }
-                return y - spacing <= min(slot.maxY, lowest) + 0.5 ? rects : nil
+            var y = topY
+            var rects: [CGRect] = []
+            for badge in metadata {
+                let size = badge.isCompactBesideMedia ? badge.fitting(height)
+                    : badge.ideal.width <= available ? badge.ideal : badge.fitting(available)
+                guard size.width <= available + 0.5 else { return nil }
+                rects.append(CGRect(x: edge, y: y, width: size.width, height: size.height))
+                y += size.height + spacing
             }
-            return nil
+            return y - spacing <= min(slot.maxY, lowest) + 0.5 ? rects : nil
         }
         func placed() -> [CGRect]? {
             onMedia(rows: 1, compact: false, bounded: true)
-                ?? besideMedia(trailing: true)
-                ?? besideMedia(trailing: false)
+                ?? besideMedia()
                 ?? onMedia(rows: .max, compact: false, bounded: true)
                 ?? onMedia(rows: .max, compact: true, bounded: true)
         }

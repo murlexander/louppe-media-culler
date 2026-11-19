@@ -50,16 +50,15 @@ struct HistogramSection: View {
                         ) { store.toggleFocusPeaking(announce: false) }
                             .disabled(!store.canToggleFocusPeaking)
                         // Distinct from the half-filled "Mixed" decision symbol.
-                        // A failed histogram offers no overlay but keeps the
-                        // slot, so the peaking icon stays put between photos.
-                        overlayToggle(
+                        let clipping = overlayToggle(
                             symbol: "sun.max.trianglebadge.exclamationmark", isOn: store.showClippingWarnings,
                             label: L10n.text("Clipping Overlay"),
                             help: help(for: .clipping), identifier: "histogram.clipping"
                         ) { store.toggleClippingWarnings(announce: false) }
-                            .opacity(loadFailed ? 0 : 1)
-                            .disabled(loadFailed)
-                            .accessibilityHidden(loadFailed)
+                        // A failed histogram offers no overlay but keeps the
+                        // slot (no clicks, tooltip or VoiceOver element), so
+                        // the peaking icon stays put between photos.
+                        if loadFailed { clipping.hidden() } else { clipping }
                     }
                     // Full 36-point targets in a row that stays 16 points
                     // high, so Info doesn't shift between Grid and Gallery.
