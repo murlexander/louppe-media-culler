@@ -7,6 +7,43 @@ import XCTest
 /// and progress/result steps that fit their content.
 @MainActor
 final class SheetConsistencyTests: XCTestCase {
+    /// The grouped Form's rows aren't exposed to accessibility offscreen, so
+    /// this reads the rendered controls' key-view frames: every control in the
+    /// form, the Decisions checkboxes and the Preset menu included, sits on
+    /// the trailing side of its row, leaving the leading side for the row name.
+    func testExportDecisionsAndPresetAreOrdinaryNamedFormRows() async throws {
+        let fixture = try SelectionInteractionFixture()
+        defer { fixture.remove() }
+        let store = try fixture.readyStore(count: 3)
+        let host = NSHostingView(rootView: ExportView(store: store, exporter: ExportManager())
+            .environment(\.accessibilityEnabled, true))
+        let window = SelectionInteractionFixture.mount(host, size: CGSize(width: 640, height: 620))
+        defer { window.contentView = nil; window.close() }
+        try await SelectionInteractionFixture.settle(host)
+        host.window?.displayIfNeeded()
+
+        let controls = SelectionInteractionFixture.elements(host)
+            .filter { String(describing: type(of: $0)).hasSuffix("KeyViewProxy") }
+            .compactMap { (attribute("accessibilityFrame", of: $0) as? NSValue)?.rectValue }
+            .map { host.convert(window.convertFromScreen($0), from: nil) }
+            .filter { $0.height > 0 && $0.maxY < host.bounds.height - 70 } // the form, not the action row
+        let checkboxes = controls.filter { $0.height < 20 }
+        let decisions = try XCTUnwrap(checkboxes.lazy.map { box in checkboxes.filter { abs($0.midY - box.midY) < 3 } }
+            .first { $0.count == 3 }, "Yes, No and Unmarked share one row")
+        XCTAssertGreaterThan(decisions.map(\.minX).min() ?? 0, 200, "Decisions checkboxes trail their row name")
+
+        let menus = controls.filter { $0.height >= 20 && $0.height < 30 }
+        XCTAssertGreaterThanOrEqual(menus.count, 4, "Mode, Preset, Scope, Stars and Color menus")
+        let trailingEdge = try XCTUnwrap(menus.map(\.maxX).max())
+        for menu in menus {
+            XCTAssertEqual(menu.maxX, trailingEdge, accuracy: 4, "Every form value, Preset included, is trailing: \(menu)")
+            XCTAssertLessThan(menu.width, 250, "No full-width quick-pick buttons: \(menu)")
+        }
+        for menu in menus {
+            XCTAssertEqual(menus.filter { abs($0.midY - menu.midY) < 3 }.count, 1, "One menu per row: \(menu)")
+        }
+    }
+
     func testExportProgressAndResultFitTheirContent() async throws {
         let fixture = try SelectionInteractionFixture()
         defer { fixture.remove() }

@@ -280,6 +280,7 @@
 "Date taken from" = "Data de captura de";
 "Date taken to" = "Data de captura até";
 "Decision" = "Decisão";
+"Decisions" = "Decisões";
 "Decision No" = "Decisão Não";
 "Decision Yes" = "Decisão Sim";
 "Decision details" = "Detalhes da decisão";
@@ -722,7 +723,7 @@
 "Quality Cues" = "Indicadores de qualidade";
 "Quality cues" = "Indicadores de qualidade";
 "Quick Start and supported formats" = "Início rápido e formatos suportados";
-"Quick picks" = "Escolhas rápidas";
+"Preset" = "Predefinição";
 "Quit Without Saving" = "Sair sem salvar";
 "RAW 9 needs macOS 27, a supported file, and Apple’s model resources. Retry, or choose Apple Default in the RAW menu." = "RAW 9 requer macOS 27, um arquivo compatível e os recursos do modelo da Apple. Tente novamente ou escolha Padrão da Apple no menu RAW.";
 "RAW and JPEG photo" = "Foto RAW e JPEG";

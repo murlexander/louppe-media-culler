@@ -280,6 +280,7 @@
 "Date taken from" = "拍摄日期起点";
 "Date taken to" = "拍摄日期终点";
 "Decision" = "决定";
+"Decisions" = "决定";
 "Decision No" = "决定：否";
 "Decision Yes" = "决定：是";
 "Decision details" = "决定详情";
@@ -722,7 +723,7 @@
 "Quality Cues" = "画质提示";
 "Quality cues" = "画质提示";
 "Quick Start and supported formats" = "快速入门和支持的格式";
-"Quick picks" = "快速选择";
+"Preset" = "预设";
 "Quit Without Saving" = "不保存并退出";
 "RAW 9 needs macOS 27, a supported file, and Apple’s model resources. Retry, or choose Apple Default in the RAW menu." = "RAW 9 需要 macOS 27、受支持的文件和 Apple 的模型资源。请重试，或在 RAW 菜单中选择 Apple 默认。";
 "RAW and JPEG photo" = "RAW 和 JPEG 照片";

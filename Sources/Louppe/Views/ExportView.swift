@@ -238,7 +238,7 @@ struct ExportView: View {
 
                 Section(L10n.text("Media to include")) {
                     ArchiveActionScopeNote(store: store)
-                    quickPickRow
+                    presetRow
 
                     exportScopeRow
 
@@ -246,10 +246,12 @@ struct ExportView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
 
-                    HStack(spacing: 12) {
-                        ratingToggle(.yes, count: scopeRatingCount(.yes), label: L10n.text("Yes"), in: $selectedRatings)
-                        ratingToggle(.no, count: scopeRatingCount(.no), label: L10n.text("No"), in: $selectedRatings)
-                        ratingToggle(.undecided, count: scopeRatingCount(.undecided), label: L10n.text("Unmarked"), in: $selectedRatings)
+                    LabeledContent(L10n.text("Decisions")) {
+                        HStack(spacing: 12) {
+                            ratingToggle(.yes, count: scopeRatingCount(.yes), label: L10n.text("Yes"), in: $selectedRatings)
+                            ratingToggle(.no, count: scopeRatingCount(.no), label: L10n.text("No"), in: $selectedRatings)
+                            ratingToggle(.undecided, count: scopeRatingCount(.undecided), label: L10n.text("Unmarked"), in: $selectedRatings)
+                        }
                     }
 
                     LabeledContent(L10n.text("Stars")) {
@@ -462,48 +464,37 @@ struct ExportView: View {
         return nil
     }
 
-    private var quickPickRow: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text(L10n.text("Quick picks"))
-                    .font(.caption.weight(.semibold))
-                if activeQuickPick == nil {
-                    Text(L10n.text("Custom"))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            HStack(spacing: 8) {
-                quickPickButton(L10n.text("Keepers (Yes)"), pick: .keepers)
-                    .help(store.exportKeepersRequested
-                        ? L10n.text("Yes decisions, with any stars or colors, from the whole folder")
-                        : L10n.text("Yes decisions, with any stars or colors, from the current filter"))
-                quickPickButton(L10n.text("4–5 Stars"), pick: .fourFiveStars)
-                    .help(L10n.text("4 or 5 stars with any decision or color, from the current filter"))
-                quickPickButton(L10n.text("All Selected"), pick: .allSelected)
-                    .help(L10n.text("Every explicitly selected item, regardless of decision, stars, or color"))
-                    .disabled(store.selectedIndices.isEmpty)
+    /// One ordinary form row: the preset that matches the checkboxes, or
+    /// Custom once they no longer match one. Custom is shown, not chosen.
+    private var presetRow: some View {
+        Picker(L10n.text("Preset"), selection: Binding<ExportQuickPick?>(
+            get: { activeQuickPick },
+            set: { pick in if let pick { applyQuickPick(pick) } }
+        )) {
+            Text(L10n.text("Keepers (Yes)")).tag(ExportQuickPick?.some(.keepers))
+            Text(L10n.text("4–5 Stars")).tag(ExportQuickPick?.some(.fourFiveStars))
+            Text(L10n.text("All Selected")).tag(ExportQuickPick?.some(.allSelected))
+                .selectionDisabled(store.selectedIndices.isEmpty)
+            if activeQuickPick == nil {
+                Text(L10n.text("Custom")).tag(ExportQuickPick?.none)
             }
         }
+        .help(presetHelp)
     }
 
-    private func quickPickButton(
-        _ title: String,
-        pick: ExportQuickPick
-    ) -> some View {
-        let isActive = activeQuickPick == pick
-        return Button {
-            applyQuickPick(pick)
-        } label: {
-            HStack(spacing: 4) {
-                if isActive { Image(systemName: "checkmark") }
-                Text(title)
-            }
-            .frame(maxWidth: .infinity)
+    private var presetHelp: String {
+        switch activeQuickPick {
+        case .keepers:
+            store.exportKeepersRequested
+                ? L10n.text("Yes decisions, with any stars or colors, from the whole folder")
+                : L10n.text("Yes decisions, with any stars or colors, from the current filter")
+        case .fourFiveStars:
+            L10n.text("4 or 5 stars with any decision or color, from the current filter")
+        case .allSelected:
+            L10n.text("Every explicitly selected item, regardless of decision, stars, or color")
+        case nil:
+            L10n.text("Decisions, stars, and colors are independent. Items must match every chosen criterion.")
         }
-        .buttonStyle(.bordered)
-        .controlSize(.small)
-        .accessibilityAddTraits(isActive ? .isSelected : [])
     }
 
     private func applyQuickPick(_ pick: ExportQuickPick) {
@@ -1212,9 +1203,26 @@ struct ExportView: View {
         }
     }
 
+    /// Yes and No carry the green tick and red cross used for decisions.
     func ratingToggle(_ rating: Rating, count: Int, label: String, in selection: Binding<Set<Rating>>) -> some View {
         Toggle(isOn: membershipBinding(rating, in: selection)) {
-            Text("\(label) (\(L10n.number(count)))")
+            HStack(spacing: 4) {
+                switch rating {
+                case .yes:
+                    Image(systemName: "checkmark")
+                        .foregroundStyle(Color(nsColor: RatingBadge.yesFillColor))
+                        .accessibilityHidden(true)
+                case .no:
+                    Image(systemName: "xmark")
+                        .foregroundStyle(Color(nsColor: RatingBadge.noFillColor))
+                        .accessibilityHidden(true)
+                default:
+                    EmptyView()
+                }
+                Text("\(label) (\(L10n.number(count)))")
+            }
+            // The gap beside the mark toggles too, like the rest of the label.
+            .contentShape(Rectangle())
         }
         .toggleStyle(LouppeToggleStyle(.checkbox))
     }

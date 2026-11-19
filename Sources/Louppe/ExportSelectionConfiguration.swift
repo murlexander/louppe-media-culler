@@ -1,6 +1,6 @@
 /// The Export sheet's starting choices and quick picks. Keeping this pure
 /// makes the displayed count and the worker input follow the same selection.
-enum ExportQuickPick: Equatable {
+enum ExportQuickPick: Hashable {
     case keepers
     case fourFiveStars
     case allSelected
