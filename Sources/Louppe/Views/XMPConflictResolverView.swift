@@ -50,6 +50,8 @@ struct XMPConflictResolverView: View {
                     Button(L10n.text("Use RAW metadata for all")) { applyToAll(.useRAW) }
                     Button(L10n.text("Use JPEG metadata for all")) { applyToAll(.useJPEG) }
                 }
+                .menuStyle(.button)
+                .buttonStyle(.borderless)
             }
 
             Text(L10n.text("RAW or JPEG sets both files’ decision, stars, and color in one undoable action. XMP is written only after you review and confirm a new plan."))
@@ -80,24 +82,20 @@ struct XMPConflictResolverView: View {
     ) -> some View {
         let raw = conflict.rawMember
         let jpeg = conflict.jpegMember
+        let title = conflictTitle(conflict)
+        let resolutionLabel = L10n.text("Resolution for \(title)")
         return VStack(alignment: .leading, spacing: 9) {
-            Text(conflictTitle(conflict))
+            Text(title)
                 .font(.headline)
                 .lineLimit(2)
                 .truncationMode(.middle)
-                .help(conflictTitle(conflict))
+                .help(title)
                 .accessibilityAddTraits(.isHeader)
 
-            metadataHeader
-            if let raw {
-                metadataRow(raw, differing: conflict.differingDimensions)
-            }
-            if let jpeg {
-                metadataRow(jpeg, differing: conflict.differingDimensions)
-            }
+            metadataComparison([raw, jpeg].compactMap { $0 }, differing: conflict.differingDimensions)
 
             Picker(
-                L10n.text("Resolution for \(conflictTitle(conflict))"),
+                resolutionLabel,
                 selection: choiceBinding(for: conflict.id)
             ) {
                 Text(L10n.text("Keep separate and skip this XMP"))
@@ -114,59 +112,109 @@ struct XMPConflictResolverView: View {
                     )
             }
             .pickerStyle(.radioGroup)
+            .labelsHidden()
+            .accessibilityLabel(resolutionLabel)
         }
         .accessibilityElement(children: .contain)
     }
 
-    private var metadataHeader: some View {
-        HStack(spacing: 10) {
-            Text(L10n.text("Type"))
-                .frame(width: 38, alignment: .leading)
-            Text(L10n.text("File"))
-                .frame(maxWidth: .infinity, alignment: .leading)
-            Text(L10n.text("Decision"))
-                .frame(width: 92, alignment: .leading)
-            Text(L10n.text("Stars"))
-                .frame(width: 86, alignment: .leading)
-            Text(L10n.text("Color"))
-                .frame(minWidth: 86, alignment: .leading)
+    func metadataComparison(
+        _ members: [XMPSameStemConflictDescriptor.Member],
+        differing: Set<XMPMetadataDimension>
+    ) -> some View {
+        ViewThatFits(in: .horizontal) {
+            Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 9) {
+                GridRow {
+                    Text(L10n.text("Type"))
+                    Text(L10n.text("File"))
+                    Text(L10n.text("Decision"))
+                    Text(L10n.text("Stars"))
+                    Text(L10n.text("Color"))
+                }
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+
+                ForEach(members) { member in
+                    metadataRow(member, differing: differing)
+                }
+            }
+
+            VStack(alignment: .leading, spacing: 12) {
+                ForEach(members) { member in
+                    compactMetadata(member, differing: differing)
+                }
+            }
         }
-        .font(.caption2.weight(.semibold))
-        .foregroundStyle(.secondary)
-        .accessibilityHidden(true)
+        .font(.callout)
     }
 
     private func metadataRow(
         _ member: XMPSameStemConflictDescriptor.Member,
         differing: Set<XMPMetadataDimension>
     ) -> some View {
-        HStack(spacing: 10) {
-            Text(member.role == .raw ? "RAW" : "JPEG")
-                .font(.caption.weight(.semibold))
-                .frame(width: 38, alignment: .leading)
-            Text(member.filename)
+        GridRow {
+            mediaType(member)
+                .accessibilityHidden(true)
+            // GridRow applies modifiers to each cell. Speak the row once from its filename.
+            filename(member)
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .help(member.filename)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(metadataDescription(member))
             decisionValue(
                 member.metadata.rating,
                 differs: differing.contains(.decision)
             )
+            .accessibilityHidden(true)
             starValue(
                 member.metadata.starRating,
                 differs: differing.contains(.stars)
             )
+            .accessibilityHidden(true)
             colorValue(
                 member.metadata.colorLabel,
                 differs: differing.contains(.color)
             )
+            .accessibilityHidden(true)
         }
-        .font(.callout)
+    }
+
+    private func compactMetadata(
+        _ member: XMPSameStemConflictDescriptor.Member,
+        differing: Set<XMPMetadataDimension>
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            mediaType(member)
+            filename(member)
+                .fixedSize(horizontal: false, vertical: true)
+            LabeledContent(L10n.text("Decision")) {
+                decisionValue(member.metadata.rating, differs: differing.contains(.decision))
+            }
+            LabeledContent(L10n.text("Stars")) {
+                starValue(member.metadata.starRating, differs: differing.contains(.stars))
+            }
+            LabeledContent(L10n.text("Color")) {
+                colorValue(member.metadata.colorLabel, differs: differing.contains(.color))
+            }
+        }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(
-            L10n.text("\(member.role == .raw ? "RAW" : "JPEG"), \(member.filename), decision \(decisionLabel(member.metadata.rating)), \(starsLabel(member.metadata.starRating)), color \(colorLabel(member.metadata.colorLabel))")
-        )
+        .accessibilityLabel(metadataDescription(member))
+    }
+
+    private func mediaType(_ member: XMPSameStemConflictDescriptor.Member) -> some View {
+        Text(member.role == .raw ? "RAW" : "JPEG")
+            .font(.caption.weight(.semibold))
+    }
+
+    private func filename(_ member: XMPSameStemConflictDescriptor.Member) -> some View {
+        Text(member.filename)
+            .help(member.exactPath.url.path)
+    }
+
+    private func metadataDescription(_ member: XMPSameStemConflictDescriptor.Member) -> String {
+        L10n.text("\(member.role == .raw ? "RAW" : "JPEG"), \(member.filename), decision \(decisionLabel(member.metadata.rating)), \(starsLabel(member.metadata.starRating)), color \(colorLabel(member.metadata.colorLabel))")
     }
 
     private func decisionValue(_ rating: Rating, differs: Bool) -> some View {
@@ -178,7 +226,6 @@ struct XMPConflictResolverView: View {
         }
         .fontWeight(differs ? .semibold : .regular)
         .foregroundStyle(differs ? Color.primary : Color.secondary)
-        .frame(width: 92, alignment: .leading)
     }
 
     private func starValue(
@@ -195,7 +242,6 @@ struct XMPConflictResolverView: View {
         }
         .fontWeight(differs ? .semibold : .regular)
         .foregroundStyle(differs ? Color.primary : Color.secondary)
-        .frame(width: 86, alignment: .leading)
     }
 
     private func colorValue(
@@ -208,7 +254,6 @@ struct XMPConflictResolverView: View {
         }
         .fontWeight(differs ? .semibold : .regular)
         .foregroundStyle(differs ? Color.primary : Color.secondary)
-        .frame(minWidth: 86, alignment: .leading)
     }
 
     private func choiceBinding(

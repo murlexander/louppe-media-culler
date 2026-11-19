@@ -90,7 +90,6 @@ struct ExportView: View {
                 }
             }
         }
-        .padding(usesFormLayout ? 0 : 24)
         .frame(width: 640, height: 620)
         .background(Color.appBackground)
         .tint(Color.louppeAccent)
@@ -186,20 +185,6 @@ struct ExportView: View {
         }
     }
 
-    private var usesFormLayout: Bool {
-        if mode == .metadataXMP {
-            switch store.xmpPublicationState {
-            case .idle, .awaitingConfirmation, .finished, .failed: return true
-            default: return false
-            }
-        }
-        switch exporter.state {
-        case .summary, .awaitingXMPConfirmation, .awaitingMultiDestinationConfirmation, .finished, .failed:
-            return true
-        default: return false
-        }
-    }
-
     /// Only the editable summary follows live session changes; validation,
     /// confirmations and running work keep the inputs they captured.
     private var acceptsLiveScopeChanges: Bool {
@@ -253,9 +238,9 @@ struct ExportView: View {
                         .foregroundStyle(.secondary)
 
                     HStack(spacing: 12) {
-                        ratingTile(.yes, count: scopeRatingCount(.yes), label: L10n.text("Yes"), color: .green)
-                        ratingTile(.no, count: scopeRatingCount(.no), label: L10n.text("No"), color: .red)
-                        ratingTile(.undecided, count: scopeRatingCount(.undecided), label: L10n.text("Unmarked"), color: .secondary)
+                        ratingToggle(.yes, count: scopeRatingCount(.yes), label: L10n.text("Yes"), in: $selectedRatings)
+                        ratingToggle(.no, count: scopeRatingCount(.no), label: L10n.text("No"), in: $selectedRatings)
+                        ratingToggle(.undecided, count: scopeRatingCount(.undecided), label: L10n.text("Unmarked"), in: $selectedRatings)
                     }
 
                     LabeledContent(L10n.text("Stars")) {
@@ -901,17 +886,17 @@ struct ExportView: View {
     }
 
     private var multiDestinationPreparationView: some View {
-        VStack(spacing: 12) {
-            ProgressView()
-                .accessibilityLabel(L10n.text("Checking routing copy plan"))
-            Text(L10n.text("Checking routing copy plan…"))
-                .font(.headline)
-            Text(L10n.text("Checking destinations and filenames…"))
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-            Button(L10n.text("Cancel")) { exporter.cancelMultiDestinationPreparation() }
-                .keyboardShortcut(.cancelAction)
+        SheetForm(title: L10n.text("Route Copies")) {
+            indeterminateProgress(
+                headline: L10n.text("Checking routing copy plan…"),
+                accessibilityLabel: L10n.text("Checking routing copy plan"),
+                detail: L10n.text("Checking destinations and filenames…")
+            )
+        } actions: {
+            SheetActions {
+                Button(L10n.text("Cancel")) { exporter.cancelMultiDestinationPreparation() }
+                    .keyboardShortcut(.cancelAction)
+            }
         }
     }
 
@@ -1217,52 +1202,19 @@ struct ExportView: View {
         }
     }
 
-    func ratingTile(_ rating: Rating, count: Int, label: String, color: Color) -> some View {
-        let isSelected = selectedRatings.contains(rating)
-        return Button {
-            if isSelected {
-                selectedRatings.remove(rating)
-            } else {
-                selectedRatings.insert(rating)
-            }
-        } label: {
-            VStack(spacing: 2) {
-                Text(L10n.number(count))
-                    .font(.title.bold())
-                    .foregroundStyle(isSelected ? color : Color.secondary)
-                // A checkbox glyph states inclusion without relying on color.
-                Label {
-                    Text(label)
-                } icon: {
-                    Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                        .foregroundStyle(isSelected ? Color.louppeAccent : Color.secondary)
-                }
-                .labelStyle(.titleAndIcon)
-                .font(.caption)
-                .foregroundStyle(isSelected ? Color.primary : Color.secondary)
-            }
-            .frame(minWidth: 70, maxWidth: .infinity)
-            .padding(.vertical, 6)
-            .background(
-                RoundedRectangle(cornerRadius: 8)
-                    .fill(Color.appBackground)
-            )
-            .overlay {
-                RoundedRectangle(cornerRadius: 8)
-                    .strokeBorder(isSelected
-                        ? Color.louppeAccent.opacity(0.7)
-                        : Color(nsColor: .separatorColor),
-                        lineWidth: isSelected ? 1.5 : 1)
-            }
-            .opacity(isSelected ? 1 : 0.8)
-            .contentShape(RoundedRectangle(cornerRadius: 8))
+    func ratingToggle(_ rating: Rating, count: Int, label: String, in selection: Binding<Set<Rating>>) -> some View {
+        Toggle(isOn: membershipBinding(rating, in: selection)) {
+            Text("\(label) (\(L10n.number(count)))")
         }
-        .buttonStyle(.plain)
-        .help(isSelected ? L10n.text("Click to leave \(label) items out") : L10n.text("Click to include \(label) items"))
-        .accessibilityLabel(label)
-        .accessibilityValue(L10n.number(count))
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .toggleStyle(LouppeToggleStyle(.checkbox))
     }
+
+    #if LOUPPE_TEST_SEAMS
+    // LocalizationTests mounts this control with a fixture count outside the form.
+    func ratingTile(_ rating: Rating, count: Int, label: String, color _: Color) -> some View {
+        ratingToggle(rating, count: count, label: label, in: $selectedRatings)
+    }
+    #endif
 
     @ViewBuilder
     private var xmpContent: some View {
@@ -1286,26 +1238,18 @@ struct ExportView: View {
                 stopTitle: L10n.text("Stop Writing")
             )
         case .cancelling:
-            VStack(spacing: 12) {
-                ProgressView()
-                    .accessibilityLabel(L10n.text("Stopping metadata work"))
-                Text(L10n.text("Stopping at a safe boundary…"))
-                    .font(.headline)
-                Text(L10n.text("The current sidecar finishes safely first."))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
+            SheetForm(title: L10n.text("Metadata (XMP)")) {
+                indeterminateProgress(
+                    headline: L10n.text("Stopping at a safe boundary…"),
+                    accessibilityLabel: L10n.text("Stopping metadata work"),
+                    detail: L10n.text("The current sidecar finishes safely first.")
+                )
             }
         case .finished(let result):
             xmpFinishedView(result)
         case .failed(let message):
             SheetForm(title: L10n.text("Metadata (XMP)")) {
-                Image(systemName: "xmark.circle.fill")
-                    .font(.system(size: 40))
-                    .foregroundStyle(.secondary)
-                Text(message)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .textSelection(.enabled)
+                failureContent(message: message)
             } actions: {
                 SheetActions {
                     SheetPrimaryButton(L10n.text("OK"), runsOnReturn: true) { store.resetXMPPublication() }
@@ -1320,19 +1264,18 @@ struct ExportView: View {
         total: Int,
         stopTitle: String
     ) -> some View {
-        VStack(spacing: 12) {
-            Text(title)
-                .font(.headline)
-            ProgressView(
+        SheetForm(title: L10n.text("Metadata (XMP)")) {
+            determinateProgress(
+                headline: title,
                 value: Double(done),
-                total: Double(max(total, 1))
+                total: Double(max(total, 1)),
+                accessibilityLabel: title,
+                summary: L10n.plural("%@ of %lld sidecar families", total, arguments: [L10n.number(done)])
             )
-            .accessibilityLabel(title)
-            .accessibilityValue(L10n.plural("%@ of %lld sidecar families", total, arguments: [L10n.number(done)]))
-            Text(L10n.plural("%@ of %lld sidecar families", total, arguments: [L10n.number(done)]))
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            Button(stopTitle) { store.cancelXMPPublication() }
+        } actions: {
+            SheetActions {
+                Button(stopTitle) { store.cancelXMPPublication() }
+            }
         }
     }
 
@@ -1518,6 +1461,7 @@ struct ExportView: View {
         }
     }
 
+    @ViewBuilder
     private func workingView(
         mode: ExportMode,
         completedBytes: Int64,
@@ -1532,59 +1476,109 @@ struct ExportView: View {
             fromByteCount: max(0, totalBytes),
             countStyle: .file
         )
-        return VStack(spacing: 12) {
-            Text(isPhotos ? L10n.text("Downloading and copying originals…") : mode == .copy ? L10n.text("Copying media…") : L10n.text("Moving media…"))
-                .font(.headline)
-            ProgressView(
-                value: Double(max(0, completedBytes)) + (isPhotos ? exporter.photosOriginalProgress : 0),
-                total: Double(max(totalBytes, 1))
+        let progress = Double(max(0, completedBytes)) + (isPhotos ? exporter.photosOriginalProgress : 0)
+        let fullProgress = Double(max(totalBytes, 1))
+        let headline = isPhotos ? L10n.text("Downloading and copying originals…")
+            : mode == .copy ? L10n.text("Copying media…") : L10n.text("Moving media…")
+        let content = Group {
+            determinateProgress(
+                headline: headline,
+                value: progress,
+                total: fullProgress,
+                accessibilityLabel: mode == .copy ? L10n.text("Copying media") : L10n.text("Moving media"),
+                summary: mode == .copy ? L10n.text("\(completed) of \(total) copied") : L10n.text("\(completed) of \(total) moved")
             )
-            .accessibilityLabel(mode == .copy ? L10n.text("Copying media") : L10n.text("Moving media"))
-            .accessibilityValue((mode == .copy ? L10n.text("\(completed) of \(total) copied") : L10n.text("\(completed) of \(total) moved")))
-            Text((mode == .copy ? L10n.text("\(completed) of \(total) copied") : L10n.text("\(completed) of \(total) moved")))
-                .font(.caption)
-                .foregroundStyle(.secondary)
             if isPhotos {
                 Text(L10n.text("Progress counts original files. iCloud downloads may take longer."))
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
-            if mode == .copy {
-                Button(exporter.isCancellingCopy ? L10n.text("Stopping…") : L10n.text("Stop Copying…")) {
-                    exporter.requestCopyStopConfirmation()
+        }
+        if mode == .copy {
+            SheetForm(title: L10n.text("Export")) {
+                content
+            } actions: {
+                SheetActions {
+                    Button(exporter.isCancellingCopy ? L10n.text("Stopping…") : L10n.text("Stop Copying…")) {
+                        exporter.requestCopyStopConfirmation()
+                    }
+                    .disabled(exporter.isCancellingCopy)
+                    .accessibilityFocused($isStopCopyingFocused)
+                    .onAppear { isStopCopyingFocused = true }
                 }
-                .disabled(exporter.isCancellingCopy)
-                .accessibilityFocused($isStopCopyingFocused)
-                .onAppear { isStopCopyingFocused = true }
+            }
+        } else {
+            SheetForm(title: L10n.text("Export")) {
+                content
             }
         }
     }
 
     /// Read-only destination preflight; nothing has been written yet.
     private var destinationValidationView: some View {
-        VStack(spacing: 12) {
-            ProgressView()
-                .accessibilityLabel(L10n.text("Checking folder…"))
-            Text(L10n.text("Checking folder…"))
-                .font(.headline)
-            Button(L10n.text("Cancel")) { exporter.cancelDestinationValidation() }
-                .keyboardShortcut(.cancelAction)
+        SheetForm(title: L10n.text("Export")) {
+            indeterminateProgress(
+                headline: L10n.text("Checking folder…"),
+                accessibilityLabel: L10n.text("Checking folder…")
+            )
+        } actions: {
+            SheetActions {
+                Button(L10n.text("Cancel")) { exporter.cancelDestinationValidation() }
+                    .keyboardShortcut(.cancelAction)
+            }
         }
     }
 
     private func xmpExportPreparationView(mode: ExportMode) -> some View {
-        VStack(spacing: 12) {
-            ProgressView()
-                .accessibilityLabel(L10n.text("Checking XMP sidecars"))
-            Text(L10n.text("Checking XMP sidecars…"))
-                .font(.headline)
-            Text((mode == .copy ? L10n.text("Checking files and sidecars before copying.") : L10n.text("Checking files and sidecars before moving.")))
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-            Button(L10n.text("Stop Checking")) {
-                exporter.cancelXMPPreparation()
+        SheetForm(title: L10n.text("Export")) {
+            indeterminateProgress(
+                headline: L10n.text("Checking XMP sidecars…"),
+                accessibilityLabel: L10n.text("Checking XMP sidecars"),
+                detail: mode == .copy ? L10n.text("Checking files and sidecars before copying.") : L10n.text("Checking files and sidecars before moving.")
+            )
+        } actions: {
+            SheetActions {
+                Button(L10n.text("Stop Checking")) { exporter.cancelXMPPreparation() }
             }
         }
+    }
+
+    @ViewBuilder
+    private func indeterminateProgress(
+        headline: String,
+        accessibilityLabel: String,
+        detail: String? = nil
+    ) -> some View {
+        HStack(spacing: 10) {
+            ProgressView()
+                .controlSize(.small)
+                .accessibilityLabel(accessibilityLabel)
+            Text(headline)
+                .font(.headline)
+        }
+        if let detail {
+            Text(detail)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    @ViewBuilder
+    private func determinateProgress(
+        headline: String,
+        value: Double,
+        total: Double,
+        accessibilityLabel: String,
+        summary: String
+    ) -> some View {
+        Text(headline)
+            .font(.headline)
+        ProgressView(value: value, total: total)
+            .accessibilityLabel(accessibilityLabel)
+            .accessibilityValue(summary)
+        Text(summary)
+            .foregroundStyle(.secondary)
+            .monospacedDigit()
     }
 
     private func xmpExportPreflightView(
@@ -1822,20 +1816,30 @@ struct ExportView: View {
 
     private func failedView(message: String) -> some View {
         SheetForm(title: L10n.text("Export")) {
-            Image(systemName: "xmark.circle.fill")
-                .font(.system(size: 40))
-                .foregroundStyle(.secondary)
-            Text(message)
-                .fixedSize(horizontal: false, vertical: true)
-                .textSelection(.enabled)
-                .accessibilityFocused($isExportResultFocused)
-                .onAppear { isExportResultFocused = true }
+            failureContent(message: message, focusesMessage: true)
         } actions: {
             SheetActions {
                 SheetPrimaryButton(L10n.text("OK"), runsOnReturn: true) {
                     exporter.reset(keepingRoutingDestinations: true)
                 }
             }
+        }
+    }
+
+    @ViewBuilder
+    private func failureContent(message: String, focusesMessage: Bool = false) -> some View {
+        Image(systemName: "xmark.circle.fill")
+            .font(.title2)
+            .foregroundStyle(.secondary)
+        let diagnostic = Text(message)
+            .fixedSize(horizontal: false, vertical: true)
+            .textSelection(.enabled)
+        if focusesMessage {
+            diagnostic
+                .accessibilityFocused($isExportResultFocused)
+                .onAppear { isExportResultFocused = true }
+        } else {
+            diagnostic
         }
     }
 }
