@@ -74,11 +74,10 @@ struct MediaTrackSelectionControls: View {
             } else {
                 if playback.represents(item), let current = playback.player.currentItem {
                     if #available(macOS 26.4, *) {
-                        valueRow(L10n.text("Subtitles")) {
+                        InfoValueRow(title: L10n.text("Subtitles")) {
                             NativeSubtitleOptionsButton(player: playback.player, expectedItem: current,
                                                         fallbackGroup: loadedItem === current ? subtitles : nil,
                                                         value: nativeSubtitleValue(for: current))
-                                .fixedSize()
                         }
                     }
                 }
@@ -130,18 +129,6 @@ struct MediaTrackSelectionControls: View {
         }
     }
 
-    /// Info's value row, as Color label: caption on the leading side, the
-    /// current value and its menu indicator on the trailing side.
-    private func valueRow<Control: View>(_ title: String, @ViewBuilder control: () -> Control) -> some View {
-        HStack {
-            Text(verbatim: title)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            Spacer()
-            control()
-        }
-    }
-
     /// Before the item's groups load, AVPlayer applies automatic criteria.
     private func nativeSubtitleValue(for current: AVPlayerItem) -> String {
         guard loadedItem === current else { return L10n.text("Automatic") }
@@ -150,7 +137,7 @@ struct MediaTrackSelectionControls: View {
     }
 
     private func trackPicker(_ title: String, group: AVMediaSelectionGroup, choice: Binding<Choice>) -> some View {
-        valueRow(title) {
+        InfoValueRow(title: title) {
             ValueMenu(title, value: choiceTitle(choice.wrappedValue, in: group), selection: Binding(
                 get: { choice.wrappedValue },
                 set: { select($0, in: group) }
@@ -163,7 +150,6 @@ struct MediaTrackSelectionControls: View {
                     Text(verbatim: option.displayName).tag(Choice.option(option))
                 }
             }
-            .fixedSize()
         }
     }
 
@@ -215,6 +201,25 @@ struct MediaTrackSelectionControls: View {
     }
 }
 
+/// Info's value row, as Color label: caption on the leading side, the current
+/// value and its menu indicator on the trailing side. A long value is cut at
+/// its tail to fit the pane; menus and VoiceOver keep the full name.
+struct InfoValueRow<Control: View>: View {
+    let title: String
+    @ViewBuilder var control: () -> Control
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(verbatim: title)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize()
+            Spacer(minLength: 0)
+            control()
+        }
+    }
+}
+
 /// AVKit owns current subtitle choices, including generated options, on current
 /// macOS. A borderless pull-down, the control SwiftUI's `ValueMenu` uses, shows
 /// the current value and opens the framework's accessible menu.
@@ -241,6 +246,14 @@ struct NativeSubtitleOptionsButton: NSViewRepresentable {
                                       enabled: context.environment.isEnabled, value: value)
     }
 
+    /// Natural width when it fits, otherwise the offered width with the
+    /// title cut at its tail.
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView button: NSPopUpButton, context: Context) -> CGSize? {
+        let natural = button.intrinsicContentSize
+        guard let width = proposal.width, width.isFinite else { return natural }
+        return CGSize(width: min(natural.width, max(0, width)), height: natural.height)
+    }
+
     @MainActor
     final class Coordinator: NSObject, AVLegibleMediaOptionsMenuController.Delegate, NSMenuDelegate {
         let controller: AVLegibleMediaOptionsMenuController
@@ -261,6 +274,7 @@ struct NativeSubtitleOptionsButton: NSViewRepresentable {
             let button = NSPopUpButton(frame: .zero, pullsDown: true)
             button.isBordered = false
             (button.cell as? NSPopUpButtonCell)?.arrowPosition = .arrowAtCenter
+            button.cell?.lineBreakMode = .byTruncatingTail
             // A pull-down shows its first item as the button title.
             button.addItem(withTitle: L10n.text("Automatic"))
             button.menu?.delegate = self

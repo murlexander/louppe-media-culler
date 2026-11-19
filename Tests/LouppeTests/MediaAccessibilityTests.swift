@@ -117,6 +117,62 @@ final class MediaAccessibilityTests: XCTestCase {
                        "Reopening must not duplicate choices")
     }
 
+    func testLongTrackValuesFitTheNarrowestInfoRowAndKeepTheirFullName() async throws {
+        let item = try fixtureCopy()
+        let controller = configuredController()
+        defer { controller.stop() }
+        controller.prepare(item)
+        let (playerItem, _, _) = try await groups(for: controller)
+        let long = "Automatic — English (United States) Descriptive Audio Commentary, Director's Extended Cut"
+        // Info's narrowest pane (260) less its 12-point margins.
+        let width: CGFloat = 236
+        var choice = 0
+        let host = NSHostingView(rootView: VStack(alignment: .leading, spacing: 8) {
+            if #available(macOS 26.4, *) {
+                InfoValueRow(title: "Subtitles") {
+                    NativeSubtitleOptionsButton(player: controller.player, expectedItem: playerItem,
+                                                fallbackGroup: nil, value: long)
+                }
+            }
+            InfoValueRow(title: "Audio track") {
+                ValueMenu("Audio track", value: long, selection: Binding(get: { choice }, set: { choice = $0 })) {
+                    Text(verbatim: long).tag(0)
+                }
+            }
+        }
+        .frame(width: width)
+        .environment(\.accessibilityEnabled, true))
+        let window = SelectionInteractionFixture.mount(host, size: CGSize(width: width, height: 80))
+        defer { window.close() }
+        try await SelectionInteractionFixture.settle(host)
+        let popups = SelectionInteractionFixture.descendants(host).compactMap { $0 as? NSPopUpButton }
+        XCTAssertEqual(popups.count, ProcessInfo.processInfo.isOperatingSystemAtLeast(
+            OperatingSystemVersion(majorVersion: 26, minorVersion: 4, patchVersion: 0)) ? 2 : 1)
+        func captionFrame(_ title: String) throws -> CGRect {
+            let caption = try XCTUnwrap(SelectionInteractionFixture.elements(host).first { element in
+                !(element is NSPopUpButton) && [SelectionInteractionFixture.label(element),
+                    element.value(forKey: "accessibilityValue") as? String].contains(title)
+            }, "Missing caption \(title)")
+            return window.convertFromScreen(try XCTUnwrap(caption.value(forKey: "accessibilityFrame") as? NSValue).rectValue)
+        }
+        for popup in popups {
+            let frame = popup.convert(popup.bounds, to: nil)
+            let title = popup.accessibilityLabel() == "Subtitles" ? "Subtitles" : "Audio track"
+            let caption = try captionFrame(title)
+            XCTAssertGreaterThanOrEqual(caption.minX, -0.5, "\(title) caption \(caption)")
+            XCTAssertLessThanOrEqual(caption.maxX, frame.minX + 6, "\(title): value \(frame) covers its caption \(caption)")
+            XCTAssertLessThanOrEqual(frame.maxX, width + 0.5, "\(title): value \(frame) leaves the pane")
+            XCTAssertLessThan(popup.intrinsicContentSize.width, 2_000)
+        }
+        if let native = popups.first(where: { $0.accessibilityLabel() == "Subtitles" }) {
+            XCTAssertEqual(native.title, long, "The closed value is cut only when drawn")
+        }
+        let menuElement = try XCTUnwrap(SelectionInteractionFixture.elements(host).first {
+            SelectionInteractionFixture.label($0) == "Audio track" && ($0.value(forKey: "accessibilityValue") as? String) == long
+        }, "VoiceOver keeps the full audio track name")
+        _ = menuElement
+    }
+
     func testAutomaticSDHAndDescribedAudioSelectionsReachGalleryAndGrid() async throws {
         let item = try fixtureCopy()
         let controller = configuredController()
