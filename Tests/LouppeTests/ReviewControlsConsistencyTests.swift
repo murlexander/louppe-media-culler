@@ -57,9 +57,16 @@ final class ReviewControlsConsistencyTests: XCTestCase {
         try await SelectionInteractionFixture.settle(video)
         let fullScreen = try frame("Toggle full screen", in: video, window: videoWindow)
         let pictureInPicture = try frame("Picture in Picture", in: video, window: videoWindow)
-        assertFullSize(fullScreen)
-        assertFullSize(pictureInPicture)
+        // Native glass circles around the symbol's own size, as before the
+        // consistency pass (28 points), not around a 36-point label (44).
+        for circle in [fullScreen, pictureInPicture] {
+            XCTAssertLessThanOrEqual(max(circle.width, circle.height), 30, "\(circle)")
+            XCTAssertGreaterThanOrEqual(min(circle.width, circle.height), 20, "\(circle)")
+        }
         XCTAssertFalse(fullScreen.intersects(pictureInPicture))
+        // Each sits in a 36-point slot: centres 40 points apart, about 12 from the edges.
+        XCTAssertEqual(fullScreen.midX - pictureInPicture.midX, 40, accuracy: 0.5)
+        XCTAssertEqual(videoSize.width - fullScreen.midX, 26, accuracy: 0.5)
         print("Review control targets: expand \(expand.size), full screen \(fullScreen.size), PiP \(pictureInPicture.size)")
     }
 

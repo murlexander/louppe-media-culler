@@ -54,7 +54,9 @@ struct GalleryVideoPlayerView: View {
                     // Native transport stays visible during playback, so all
                     // controls remain reachable without moving the pointer.
                     VStack(spacing: 0) {
-                        HStack(spacing: 10) {
+                        // 36-point slots: 4 + 8 points keep the visible circles
+                        // about 12 points from the edge and apart.
+                        HStack(spacing: 4) {
                             Spacer()
                             controlButton(
                                 systemName: presentation.isPictureInPictureActive
@@ -73,7 +75,7 @@ struct GalleryVideoPlayerView: View {
                                 presentation.toggleFullScreen()
                             }
                         }
-                        .padding(12)
+                        .padding(8)
                         Spacer()
                         GalleryMediaTransportView(
                             item: item,
@@ -113,19 +115,21 @@ struct GalleryVideoPlayerView: View {
         help: String,
         action: @escaping () -> Void
     ) -> some View {
+        // The system sizes the circle around the symbol's natural size and
+        // adapts its touch target; the 36-point slot keeps the pair's layout.
         let button = Button(action: action) {
             Image(systemName: systemName)
-                .frame(width: 36, height: 36)
-                .contentShape(Rectangle())
         }
         Group {
             if #available(macOS 26.0, *) {
                 button.buttonStyle(.glass).buttonBorderShape(.circle)
+                    .controlSize(.large)
                     .tint(Color.primary)
             } else {
                 button.buttonStyle(.bordered).buttonBorderShape(.circle)
             }
         }
+        .frame(minWidth: 36, minHeight: 36)
         .help(help)
         .accessibilityLabel(help)
     }
