@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// Only explicitly edited endpoints are parsed from their rounded display.
@@ -52,6 +53,7 @@ struct FilterView: View {
     @State private var camerasExpanded = false
     @State private var lensesExpanded = false
     @State private var filmSimulationsExpanded = false
+    @State private var scrollerStyle = NSScroller.preferredScrollerStyle
 
     @State private var apertureFromText = ""
     @State private var apertureToText = ""
@@ -204,11 +206,25 @@ struct FilterView: View {
                         cameraSettingsSection
                     }
                 }
-                .padding(.trailing, 5)
+            }
+            // The scroller sits in the popover's trailing margin, so sections
+            // end on the same edge as the search field and Decision control.
+            .contentMargins(.trailing, scrollGutter, for: .scrollContent)
+            .padding(.trailing, -CompactToolbarPopoverMetrics.margin)
+            .onReceive(NotificationCenter.default.publisher(
+                for: NSScroller.preferredScrollerStyleDidChangeNotification)) { _ in
+                scrollerStyle = NSScroller.preferredScrollerStyle
             }
 
             Divider()
         }
+    }
+
+    /// Legacy scrollers already take their width from the content.
+    private var scrollGutter: CGFloat {
+        let scroller = scrollerStyle == .legacy
+            ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy) : 0
+        return max(0, CompactToolbarPopoverMetrics.margin - scroller)
     }
 
     private var qualitySection: some View {
@@ -287,7 +303,7 @@ struct FilterView: View {
             .tint(Color.louppeFilledAccent)
             .labelsHidden()
             .controlSize(.small)
-            .fixedSize()
+            .fullWidthSegments()
         }
     }
 
@@ -438,6 +454,7 @@ struct FilterView: View {
             clearAccessibilityLabel: L10n.text("Clear Search"),
             focusRequested: $isSearchFocusRequested
         )
+        .searchBezelInset()
     }
 
     // MARK: - Date
@@ -1318,5 +1335,29 @@ struct FilterDisclosureSection<Content: View>: View {
         .disclosureGroupStyle(FullWidthDisclosureStyle(
             minimumHeaderHeight: isExpanded ? nil : 38, headerPadding: 8, expandedBottomPadding: 2
         ))
+    }
+}
+
+private extension View {
+    /// The macOS 26 search bezel strokes 1 point outside the field's frame;
+    /// inset it so the visible outline ends on the content edge.
+    @ViewBuilder
+    func searchBezelInset() -> some View {
+        if #available(macOS 26.0, *) {
+            padding(.horizontal, 1)
+        } else {
+            self
+        }
+    }
+
+    /// Segments share the content width on macOS 26 and later; earlier
+    /// systems keep the native fitted control at the leading edge.
+    @ViewBuilder
+    func fullWidthSegments() -> some View {
+        if #available(macOS 26.0, *) {
+            buttonSizing(.flexible).frame(maxWidth: .infinity)
+        } else {
+            fixedSize()
+        }
     }
 }

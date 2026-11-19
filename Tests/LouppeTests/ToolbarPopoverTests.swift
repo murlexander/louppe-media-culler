@@ -37,6 +37,68 @@ final class ToolbarPopoverTests: XCTestCase {
         }
     }
 
+    /// F4: the search field, Decision control and every divider end on the
+    /// popover's 14-point content edge; the scroller uses the margin outside.
+    func testFilterRowsAndDividersEndOnOneContentEdgeInBothDirections() throws {
+        for direction in [LayoutDirection.leftToRight, .rightToLeft] {
+            let suite = "ToolbarPopoverTests.Edges.\(UUID())"
+            let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+            defer { defaults.removePersistentDomain(forName: suite) }
+            let store = SessionStore(reviewDefaults: defaults)
+            let host = NSHostingView(rootView: FilterView(store: store)
+                .environment(\.layoutDirection, direction))
+            let window = mountUnfocused(host)
+            defer { window.close() }
+            let margin = CompactToolbarPopoverMetrics.margin
+            let width = host.bounds.width
+            XCTAssertEqual(width, 340, accuracy: 0.1)
+            let content = (margin, width - margin)
+
+            func frame(of view: NSView) -> NSRect { view.convert(view.bounds, to: host) }
+            let decision = try XCTUnwrap(descendants(host).compactMap { $0 as? NSSegmentedControl }.first)
+            if #available(macOS 26.0, *) {
+                XCTAssertEqual(frame(of: decision).minX, content.0, accuracy: 0.5, "\(direction)")
+                XCTAssertEqual(frame(of: decision).maxX, content.1, accuracy: 0.5, "\(direction)")
+            } else {
+                // Before flexible button sizing, the fitted control stays leading.
+                let leading = direction == .leftToRight ? frame(of: decision).minX : width - frame(of: decision).maxX
+                XCTAssertEqual(leading, margin, accuracy: 0.5, "\(direction)")
+            }
+            let search = try XCTUnwrap(descendants(host).compactMap { $0 as? NSSearchField }.first)
+            // The macOS 26 bezel strokes 1 point outside the field's frame.
+            let bezel: CGFloat = if #available(macOS 26.0, *) { 1 } else { 0 }
+            XCTAssertEqual(frame(of: search).minX - bezel, content.0, accuracy: 0.5, "\(direction)")
+            XCTAssertEqual(frame(of: search).maxX + bezel, content.1, accuracy: 0.5, "\(direction)")
+
+            let lines = try horizontalLines(in: host)
+            XCTAssertGreaterThanOrEqual(lines.count, 6, "Top, bottom and section dividers: \(direction)")
+            for line in lines {
+                XCTAssertEqual(line.minX, content.0, accuracy: 1, "Divider at y \(line.y), \(direction)")
+                XCTAssertEqual(line.maxX, content.1, accuracy: 1, "Divider at y \(line.y), \(direction)")
+            }
+
+            // Sort shares the scaffold: its menus and dividers end on the same edge.
+            let sortHost = NSHostingView(rootView: SortView(store: store)
+                .environment(\.layoutDirection, direction))
+            let sortWindow = mountUnfocused(sortHost)
+            defer { sortWindow.close() }
+            let menus = descendants(sortHost).compactMap { $0 as? NSPopUpButton }
+            XCTAssertEqual(menus.count, 2)
+            for menu in menus {
+                // AppKit aligns controls by their alignment rect, not their frame.
+                let menuFrame = menu.superview!.convert(menu.alignmentRect(forFrame: menu.frame), to: sortHost)
+                let trailing = direction == .leftToRight ? menuFrame.maxX : width - menuFrame.minX
+                XCTAssertEqual(trailing, content.1, accuracy: 0.5, "Sort menu, \(direction)")
+            }
+            let sortLines = try horizontalLines(in: sortHost)
+            XCTAssertEqual(sortLines.count, 2, "\(direction)")
+            for line in sortLines {
+                XCTAssertEqual(line.minX, content.0, accuracy: 1, "Sort divider, \(direction)")
+                XCTAssertEqual(line.maxX, content.1, accuracy: 1, "Sort divider, \(direction)")
+            }
+        }
+    }
+
     func testValueMenuKeepsItsTargetAndAccessibleValueInBothDirections() async throws {
         for direction in [LayoutDirection.leftToRight, .rightToLeft] {
             let host = NSHostingView(rootView: ValueMenu("Order", value: "Newest", selection: .constant(true)) {
@@ -223,6 +285,59 @@ final class ToolbarPopoverTests: XCTestCase {
         window.makeKey()
         settle(host)
         return window
+    }
+
+    /// Mounts offscreen without making the window key.
+    private func mountUnfocused<V: View>(_ host: NSHostingView<V>) -> NSWindow {
+        _ = NSApplication.shared
+        let size = host.fittingSize
+        let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: size.width, height: size.height),
+                              styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        settle(host)
+        return window
+    }
+
+    /// One-point rules drawn across most of the view, in points from the top.
+    private func horizontalLines(in host: NSView) throws -> [(y: CGFloat, minX: CGFloat, maxX: CGFloat)] {
+        let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        host.cacheDisplay(in: host.bounds, to: bitmap)
+        let scale = CGFloat(bitmap.pixelsWide) / host.bounds.width
+        func pixel(_ x: Int, _ y: Int) -> [Int] {
+            var value = [Int](repeating: 0, count: 4)
+            bitmap.getPixel(&value, atX: x, y: y)
+            return Array(value.prefix(3))
+        }
+        // The longest run that differs from the row's own margin colour.
+        var runs: [(Int, Int)?] = []
+        for y in 0..<bitmap.pixelsHigh {
+            let background = pixel(1, y)
+            var best: (Int, Int)?
+            var start: Int?
+            for x in 0...bitmap.pixelsWide {
+                let differs = x < bitmap.pixelsWide
+                    && zip(pixel(x, y), background).map { abs($0 - $1) }.reduce(0, +) > 9
+                if differs, start == nil { start = x }
+                if !differs, let first = start {
+                    if (x - first) > (best.map { $0.1 - $0.0 } ?? 0) { best = (first, x) }
+                    start = nil
+                }
+            }
+            runs.append(best.flatMap { CGFloat($0.1 - $0.0) > CGFloat(bitmap.pixelsWide) * 0.6 ? $0 : nil })
+        }
+        var lines: [(y: CGFloat, minX: CGFloat, maxX: CGFloat)] = []
+        var y = 0
+        while y < runs.count {
+            guard let run = runs[y] else { y += 1; continue }
+            var end = y
+            while end + 1 < runs.count, runs[end + 1] != nil { end += 1 }
+            if CGFloat(end - y + 1) <= scale {
+                lines.append((CGFloat(y) / scale, CGFloat(run.0) / scale, CGFloat(run.1) / scale))
+            }
+            y = end + 1
+        }
+        return lines
     }
 
     private func settle(_ host: NSView) {

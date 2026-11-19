@@ -1,5 +1,10 @@
 import SwiftUI
 
+enum CompactToolbarPopoverMetrics {
+    /// Every row, divider and full-width control ends on this inset.
+    static let margin: CGFloat = 14
+}
+
 /// Use for compact toolbar configuration popovers. Choices apply at once, so
 /// there is no Done button: Esc or a click outside closes it. Reset sits beside
 /// the title. Callers own section dividers and scrolling; omit height to fit
@@ -55,7 +60,7 @@ struct CompactToolbarPopover<Content: View, Footer: View>: View {
                 .accessibilityHidden(true)
         }
         .toggleStyle(LouppeToggleStyle(.checkbox))
-        .padding(14)
+        .padding(CompactToolbarPopoverMetrics.margin)
         .frame(width: 340, height: height)
         .fixedSize(horizontal: false, vertical: height == nil)
         .louppePopoverSurface()
