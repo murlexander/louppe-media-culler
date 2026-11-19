@@ -255,6 +255,10 @@ final class CaptureScenariosTests: XCTestCase {
             fixture.store.isOrganizePresented = false
             return Surface(view: AnyView(OrganizeSourceView(store: fixture.store)), size: CGSize(width: 680, height: 650))
         },
+        Scenario(name: "sheet-saved-decisions-empty", description: "Check Saved Decisions with nothing waiting for recovery.") { fixture in
+            fixture.ready(mode: .gallery)
+            return fixture.sheet(SessionRecoveryView(store: fixture.store))
+        },
         Scenario(name: "session-recovery-warning", description: "Production interrupted-operation warning with distinct remedies over a disposable Gallery session.") { fixture in
             fixture.ready(mode: .gallery)
             var report = FileOperationJournal.RecoveryReport()

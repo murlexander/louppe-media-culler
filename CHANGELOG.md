@@ -19,6 +19,7 @@
 - At small Grid sizes, move stars and color labels to free space on narrow photos instead of cutting the stars short or hiding the label behind the Yes/No mark; a tile with no room beside its controls leaves out the label, then the stars. Audio tiles show Play on the waveform, with the caption below it.
 - Name the folder when a card can't be opened because a folder on it has a name macOS can't read (usually one made on Windows), instead of an empty path and an unrelated file name.
 - Mark a whole large folder at once without a long pause: Select All then F on 100,000 RAW+JPEG pairs took about 3 seconds and now takes about half a second, and undoing it takes half as long as before.
+- Make Organize's round Remove button the same small size as other round buttons in sheets and popovers, line up the start screen's warning with the rest of its column, and show a centered message when Check Saved Decisions has nothing to check.
 - Make Organize's round Remove button the same small size as other round buttons in sheets and popovers, and line up the start screen's warning with the rest of its column.
 - Make Organize's round Remove button the same small size as other round buttons in sheets and popovers.
 

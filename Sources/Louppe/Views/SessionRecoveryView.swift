@@ -74,8 +74,11 @@ struct SessionRecoveryView: View {
                     Divider()
                 }
                 if store.pendingSessionRecoveryEntries.isEmpty {
-                    Text(L10n.text("No saved decisions need attention."))
-                        .foregroundStyle(.secondary).padding(.vertical, 24)
+                    // The whole list is empty: the system's centered message.
+                    ContentUnavailableView(L10n.text("No saved decisions need attention."),
+                                           systemImage: "checkmark.circle")
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 40)
                 }
                 let history = store.sessionRecoveryEntries.filter { $0.resolvedFileID != nil }
                 if !history.isEmpty {
