@@ -316,10 +316,8 @@ struct CameraQualityThresholdField: View {
             get: { draft },
             set: { draft = $0; hasEdits = true }
         ))
-        .textFieldStyle(.roundedBorder)
+        .settingsNumericFieldAppearance()
         .labelsHidden()
-        .multilineTextAlignment(.trailing)
-        .frame(width: 76)
         .focused($isFocused)
         .accessibilityLabel(accessibilityName ?? kind.accessibilityLabel)
         .help(kind.inputHelp)

@@ -255,12 +255,17 @@ private struct CaptureBurstIntervalField: View {
     @Environment(\.locale) private var locale
     @FocusState private var isFocused: Bool
     @State private var draft = ""
+    @State private var hasEdits = false
 
     var body: some View {
-        TextField("", text: $draft)
-            .textFieldStyle(.roundedBorder)
-            .multilineTextAlignment(.trailing)
-            .frame(width: 76)
+        TextField("", text: Binding(
+            get: { draft },
+            set: {
+                draft = $0
+                hasEdits = true
+            }
+        ))
+            .settingsNumericFieldAppearance()
             .focused($isFocused)
             .accessibilityLabel(L10n.text("Capture burst interval"))
             .onAppear { refreshDraft() }
@@ -279,7 +284,7 @@ private struct CaptureBurstIntervalField: View {
     }
 
     private func commit() {
-        if let value = CaptureBurstIntervalInput.parse(draft, locale: locale) {
+        if hasEdits, let value = CaptureBurstIntervalInput.parse(draft, locale: locale) {
             store.setBurstGroupingInterval(value)
         }
         refreshDraft()
@@ -287,5 +292,6 @@ private struct CaptureBurstIntervalField: View {
 
     private func refreshDraft() {
         draft = CaptureBurstIntervalInput.format(store.burstGroupingInterval, locale: locale)
+        hasEdits = false
     }
 }

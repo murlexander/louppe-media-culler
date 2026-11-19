@@ -283,6 +283,7 @@ struct FilterView: View {
                 Text(L10n.text("No")).tag(Optional(QuickDecision.no))
             }
             .pickerStyle(.segmented)
+            .tint(Color.louppeFilledAccent)
             .labelsHidden()
             .controlSize(.small)
             .fixedSize()
@@ -759,15 +760,11 @@ struct FilterView: View {
     private var filmSimulationsSection: some View {
         FilterDisclosureSection(title: L10n.text("Film simulation"), isExpanded: $filmSimulationsExpanded) {
             VStack(alignment: .leading, spacing: 7) {
-                HStack {
-                    Button(L10n.text("All")) { store.filter.excludedFilmSimulations = [] }
-                    Button(L10n.text("None")) {
-                        store.filter.excludedFilmSimulations = Set(store.availableFilmSimulations)
-                    }
-                    Spacer()
+                FilterSelectionActions(selectAllTitle: L10n.text("All"), clearTitle: L10n.text("None")) {
+                    store.filter.excludedFilmSimulations = []
+                } clear: {
+                    store.filter.excludedFilmSimulations = Set(store.availableFilmSimulations)
                 }
-                .buttonStyle(.borderless)
-                .controlSize(.small)
                 ForEach(store.availableFilmSimulations, id: \.self) { simulation in
                     Toggle(isOn: Binding(
                         get: { !store.filter.excludedFilmSimulations.contains(simulation) },
@@ -1261,15 +1258,30 @@ struct FilterCountLabel: View {
     }
 }
 
-/// The header owns its spacing and hit shape so the full collapsed row between
-/// dividers is clickable. Expanded controls remain outside the header button.
+/// The two bulk choices in a facet checklist. The facet owns their effects.
+struct FilterSelectionActions: View {
+    let selectAllTitle: String
+    let clearTitle: String
+    let selectAll: () -> Void
+    let clear: () -> Void
+
+    var body: some View {
+        HStack {
+            Button(selectAllTitle, action: selectAll)
+            Button(clearTitle, action: clear)
+            Spacer()
+        }
+        .buttonStyle(.borderless)
+        .controlSize(.small)
+    }
+}
+
+/// A Filter facet with a trailing status when it narrows the results.
 struct FilterDisclosureSection<Content: View>: View {
     let title: String
     @Binding var isExpanded: Bool
-    /// Shows that this collapsed section currently narrows the results.
+    /// Shows that this section currently narrows the results.
     var isActive = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.layoutDirection) private var layoutDirection
     private let content: Content
 
     init(
@@ -1285,39 +1297,24 @@ struct FilterDisclosureSection<Content: View>: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Button {
-                isExpanded.toggle()
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: layoutDirection == .rightToLeft ? "chevron.left" : "chevron.right")
-                        .font(.caption.weight(.semibold))
-                        .rotationEffect(.degrees(isExpanded ? (layoutDirection == .rightToLeft ? -90 : 90) : 0))
-                        .animation(reduceMotion ? nil : .easeInOut(duration: 0.15), value: isExpanded)
-                        .frame(width: 12)
-                        .accessibilityHidden(true)
-                    Text(title)
-                        .font(.subheadline.weight(.semibold))
-                    Spacer(minLength: 0)
-                    if isActive {
-                        Text(L10n.text("Filtered"))
-                            .font(.caption)
-                            .foregroundStyle(Color.louppeAccent)
-                    }
+        DisclosureGroup(isExpanded: $isExpanded) {
+            content
+                .padding(.bottom, 12)
+        } label: {
+            HStack(spacing: 6) {
+                Text(title)
+                    .font(.subheadline.weight(.semibold))
+                Spacer(minLength: 0)
+                if isActive {
+                    Text(L10n.text("Filtered"))
+                        .font(.caption)
+                        .foregroundStyle(Color.louppeAccent)
                 }
-                .padding(.top, 12)
-                .padding(.bottom, isExpanded ? 6 : 12)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityValue(isExpanded ? L10n.text("Expanded") : L10n.text("Collapsed"))
-
-            if isExpanded {
-                content
-                    .padding(.bottom, 12)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        // The native indicator already reserves vertical space around the title.
+        .disclosureGroupStyle(FullWidthDisclosureStyle(
+            minimumHeaderHeight: isExpanded ? nil : 38, headerPadding: 8, expandedBottomPadding: 2
+        ))
     }
 }

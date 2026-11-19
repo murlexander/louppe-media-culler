@@ -204,8 +204,6 @@ struct ReviewKeyboardView: View {
     var focusedKey: FocusState<UInt16?>.Binding
     /// Keys of the editor row under the pointer; never a selection.
     var highlightedKeys: Set<UInt16> = []
-    @Environment(\.colorSchemeContrast) private var contrast
-    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         GeometryReader { geometry in
@@ -298,12 +296,8 @@ struct ReviewKeyboardView: View {
         "speaker.slash", "speaker.wave.1", "speaker.wave.3",
     ]
 
-    private var selectedForeground: Color {
-        colorScheme == .dark || contrast == .increased ? .appBackground : .white
-    }
-
     private func keyOutline() -> some View {
-        RoundedRectangle(cornerRadius: 4).strokeBorder(Color.primary.opacity(0.22), lineWidth: 1)
+        ReviewKeycapAppearance.shape.strokeBorder(Color.primary.opacity(0.22), lineWidth: 1)
     }
 
     private func fixedKey(_ label: String, units: CGFloat, unit: CGFloat) -> some View {
@@ -324,9 +318,8 @@ struct ReviewKeyboardView: View {
         }
         let label = map.label(for: code)
         let selected = selectedKey == code
-        let fill = selected ? Color.louppeAccent
-            : highlightedKeys.contains(code) ? Color.louppeAccent.opacity(0.2) : Color.clear
         let assigned = !titles.isEmpty
+        let unavailable = map.character(for: code) == nil && !assigned
         return Button {
             selectedKey = selected ? nil : code
         } label: {
@@ -336,14 +329,13 @@ struct ReviewKeyboardView: View {
                 .minimumScaleFactor(0.7)
                 .frame(maxWidth: .infinity)
                 .frame(height: height)
-                .foregroundStyle(selected ? selectedForeground : Color.primary)
-                .background(fill, in: RoundedRectangle(cornerRadius: 4))
-                .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(assigned ? Color.louppeAccent : Color.primary.opacity(0.22), lineWidth: 1))
-                .contentShape(RoundedRectangle(cornerRadius: 4))
+                .modifier(ReviewKeycapAppearance(isSelected: selected, isAssigned: assigned,
+                                                 isHighlighted: highlightedKeys.contains(code),
+                                                 isUnavailable: unavailable))
         }
         .buttonStyle(.plain)
         .focused(focusedKey, equals: code)
-        .disabled(map.character(for: code) == nil && !assigned)
+        .disabled(unavailable)
         .accessibilityLabel(map.layer.prefix + (code == 48 ? L10n.text("Tab") : label))
         .accessibilityValue(titles.isEmpty ? L10n.text("No shortcut assigned") : titles.joined(separator: ", "))
         .accessibilityAddTraits(selected ? [.isSelected] : [])
@@ -355,11 +347,7 @@ struct ReviewKeyboardView: View {
         Button(action: action) {
             Text(symbol).font(.system(size: 12))
                 .frame(maxWidth: .infinity).frame(height: Self.rowHeight)
-                .foregroundStyle(active ? selectedForeground : Color.primary)
-                .background(active ? Color.louppeAccent : Color.clear, in: RoundedRectangle(cornerRadius: 4))
-                .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(
-                    modifierIsAssigned(symbol) ? Color.louppeAccent : Color.primary.opacity(0.22), lineWidth: 1))
-                .contentShape(RoundedRectangle(cornerRadius: 4))
+                .modifier(ReviewKeycapAppearance(isSelected: active, isAssigned: modifierIsAssigned(symbol)))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(title)
@@ -382,5 +370,31 @@ struct ReviewKeyboardView: View {
         return ReviewKeyboardMap.rows.flatMap { $0 }.contains {
             !shiftedMap.actions(for: $0, preferences: preferences).isEmpty
         }
+    }
+}
+
+private struct ReviewKeycapAppearance: ViewModifier {
+    static let shape = RoundedRectangle(cornerRadius: 4)
+    let isSelected: Bool
+    let isAssigned: Bool
+    var isHighlighted = false
+    var isUnavailable = false
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.colorScheme) private var colorScheme
+
+    func body(content: Content) -> some View {
+        let increasedContrast = contrast == .increased
+        let selectedInk: Color = colorScheme == .dark || increasedContrast ? .appBackground : .white
+        let fill: Color = isSelected ? .louppeAccent
+            : isHighlighted ? .louppeAccent.opacity(increasedContrast ? 0.36 : 0.2) : .clear
+        let outline: Color = isAssigned ? .louppeAccent
+            : .primary.opacity(increasedContrast ? 0.55 : 0.22)
+        let stroke = StrokeStyle(lineWidth: increasedContrast && isAssigned ? 2 : 1,
+                                 dash: increasedContrast && isUnavailable ? [2, 2] : [])
+        content
+            .foregroundStyle(isSelected ? selectedInk : Color.primary)
+            .background(fill, in: Self.shape)
+            .overlay(Self.shape.strokeBorder(outline, style: stroke))
+            .contentShape(Self.shape)
     }
 }

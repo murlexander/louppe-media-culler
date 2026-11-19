@@ -105,7 +105,7 @@ struct ReviewShortcutsSettingsView: View {
         } header: {
             Text(L10n.text("Keyboard shortcuts"))
         }
-        .disclosureGroupStyle(ShortcutDisclosureStyle())
+        .disclosureGroupStyle(FullWidthDisclosureStyle())
         .background(ShortcutModifierObserver { layers.held = $0 })
         .onAppear {
             preferences = ReviewShortcutPreferences.decode(savedShortcuts)
@@ -708,36 +708,7 @@ private enum ShortcutEditorID: Equatable {
     case command(CommandShortcutAction)
 }
 
-/// Render the native disclosure indicator while the header button owns its
-/// entire padded rectangle. Expanded editors remain outside that button.
-struct ShortcutDisclosureStyle: DisclosureGroupStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Button { configuration.isExpanded.toggle() } label: {
-                DisclosureGroup(isExpanded: .constant(configuration.isExpanded)) {
-                    EmptyView()
-                } label: {
-                    configuration.label
-                }
-                .disclosureGroupStyle(.automatic)
-                .allowsHitTesting(false)
-                .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityRepresentation {
-                DisclosureGroup(isExpanded: configuration.$isExpanded) {
-                    EmptyView()
-                } label: {
-                    configuration.label
-                }
-                .disclosureGroupStyle(.automatic)
-            }
-            if configuration.isExpanded { configuration.content }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
+typealias ShortcutDisclosureStyle = FullWidthDisclosureStyle
 
 /// Shared by the real native Menu and unordered native visual fixtures.
 /// Draft recorders must mount after AppKit leaves its menu-tracking run loop.
@@ -768,25 +739,6 @@ struct ShortcutAddMenuItems: View {
         RunLoop.main.perform(inModes: [.default]) {
             MainActor.assumeIsolated { action(choice) }
         }
-    }
-}
-
-/// Fixed symbol bounds keep every native accessory button the same size.
-struct ShortcutAccessoryButton: View {
-    let symbol: String
-    let title: String
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.body)
-                .frame(width: 16, height: 16)
-        }
-        .buttonStyle(.bordered)
-        .buttonBorderShape(.circle)
-        .controlSize(.regular)
-        .accessibilityLabel(title)
     }
 }
 

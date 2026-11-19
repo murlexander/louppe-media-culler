@@ -78,23 +78,17 @@ struct FilterDateSection: View {
         excludesUnknown: WritableKeyPath<PhotoFilter, Bool>
     ) -> some View {
         VStack(alignment: .leading, spacing: 7) {
-            HStack {
-                Button(L10n.text("Select all")) {
-                    update {
-                        $0[keyPath: excluded] = []
-                        $0[keyPath: excludesUnknown] = false
-                    }
+            FilterSelectionActions(selectAllTitle: L10n.text("Select all"), clearTitle: L10n.text("Clear")) {
+                update {
+                    $0[keyPath: excluded] = []
+                    $0[keyPath: excludesUnknown] = false
                 }
-                Button(L10n.text("Clear")) {
-                    update {
-                        $0[keyPath: excluded] = Set(values)
-                        $0[keyPath: excludesUnknown] = true
-                    }
+            } clear: {
+                update {
+                    $0[keyPath: excluded] = Set(values)
+                    $0[keyPath: excludesUnknown] = true
                 }
-                Spacer()
             }
-            .buttonStyle(.borderless)
-            .controlSize(.small)
 
             LazyVStack(alignment: .leading, spacing: 7) {
                 ForEach(values, id: \.self) { value in
