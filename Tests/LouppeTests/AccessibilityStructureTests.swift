@@ -21,7 +21,7 @@ final class AccessibilityStructureTests: XCTestCase {
             }
             let state = OpeningSessionState(snapshot: .init(items: items), viewMode: mode, sourceAccess: nil)
             let host = NSHostingView(rootView: OpeningSessionContent(state: state, showsBrowser: true,
-                showsInfo: false, gridThumbnailSize: 170).environment(\.accessibilityEnabled, true))
+                gridThumbnailSize: 170).environment(\.accessibilityEnabled, true))
             let window = NSWindow(contentRect: CGRect(x: -20_000, y: -20_000, width: 700, height: 500),
                                   styleMask: [.titled], backing: .buffered, defer: false)
             window.isReleasedWhenClosed = false

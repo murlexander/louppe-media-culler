@@ -28,7 +28,6 @@ import AppKit
 /// validated publication; `store.items` stays empty meanwhile.
 struct SessionView: View {
     @ObservedObject var store: SessionStore
-    static let infoPanelWidth: CGFloat = 280
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.layoutDirection) private var layoutDirection
     @AppStorage("louppe.showQuickStart") private var showQuickStart = true
@@ -111,8 +110,15 @@ struct SessionView: View {
         mainContent
             // Guards Ready itself; the phase change starts it after opening.
             .onAppear { store.startQualityCueAnalysis() }
-            .overlay { cleanUpProgressOverlay }
             .toolbar { toolbarContent }
+            // One inspector host for Opening and Ready, outside the Gallery/Grid switch.
+            .inspector(isPresented: infoPresented) {
+                infoContent
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Color.appBackground)
+                    .inspectorColumnWidth(min: 260, ideal: 280, max: 380)
+            }
+            .overlay { cleanUpProgressOverlay }
             .navigationTitle("")
             // Menu commands stay unavailable until Ready, as before this
             // view rendered the opening.
@@ -480,10 +486,30 @@ struct SessionView: View {
         if let opening {
             OpeningSessionContent(state: opening,
                                   showsBrowser: isLeadingPaneVisible,
-                                  showsInfo: store.showMetadataPanel,
                                   gridThumbnailSize: store.gridThumbSize)
         } else {
             readyContent
+        }
+    }
+
+    private var hasInfoItem: Bool {
+        if let opening { return opening.currentItem != nil }
+        return store.currentItem != nil
+    }
+
+    private var infoPresented: Binding<Bool> {
+        Binding(
+            get: { hasInfoItem && store.showMetadataPanel },
+            set: { if hasInfoItem { store.showMetadataPanel = $0 } }
+        )
+    }
+
+    @ViewBuilder
+    private var infoContent: some View {
+        if let opening {
+            OpeningSessionInfo(state: opening)
+        } else if let item = store.currentItem {
+            MetadataPanel(store: store, item: item)
         }
     }
 
@@ -520,16 +546,6 @@ struct SessionView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-                // The Info panel is shared by both modes. Keeping it outside the
-                // mode switch preserves its metadata/histogram tasks instead of
-                // tearing them down and reopening the RAW on every toggle.
-                if store.showMetadataPanel, let item = store.currentItem {
-                    Divider()
-                    MetadataPanel(store: store, item: item)
-                        .frame(width: Self.infoPanelWidth)
-                        .transition(.move(edge: .trailing))
-                }
             }
             .overlay {
                 if store.isArchiveFoldersVisible { ArchivePaneResizeOverlay(store: store) }
@@ -705,7 +721,7 @@ struct SessionView: View {
 
         ToolbarItem {
             Button {
-                withAnimation(reduceMotion ? nil : .default) { store.showMetadataPanel.toggle() }
+                store.showMetadataPanel.toggle()
             } label: {
                 Image(systemName: "info.circle")
             }
@@ -1076,7 +1092,7 @@ struct SessionView: View {
         case .browser:
             withAnimation(reduceMotion ? nil : .default) { store.toggleOpeningBrowser() }
         case .info:
-            withAnimation(reduceMotion ? nil : .default) { store.showMetadataPanel.toggle() }
+            store.showMetadataPanel.toggle()
         default: return false
         }
         return true
@@ -1102,7 +1118,7 @@ struct SessionView: View {
             return true
         case .previousFolder: return store.selectPreviousArchiveFolder()
         case .nextFolder: return store.selectNextArchiveFolder()
-        case .info: withAnimation(reduceMotion ? nil : .default) { store.showMetadataPanel.toggle() }; return true
+        case .info: store.showMetadataPanel.toggle(); return true
         case .clipping: return store.toggleClippingWarnings()
         case .focusPeaking: return store.toggleFocusPeaking()
         case .grid: store.toggleViewMode(); return true

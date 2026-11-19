@@ -194,15 +194,20 @@ final class LiveArchivePerformanceTests: XCTestCase {
 @MainActor
 private final class ArchiveOpeningMount {
     let authority: MediaReadAccess
-    private var host: NSHostingView<OpeningSessionContent>?
+    private var host: NSView?
     private var window: NSWindow?
     private var revisions: Set<PhotoContentRevision> = []
     init(authority: MediaReadAccess) { self.authority = authority }
     func show(_ snapshot: OpeningSessionSnapshot) {
         revisions = Set(snapshot.items.map(\.contentRevision))
         let state = OpeningSessionState(snapshot: snapshot, viewMode: .grid, sourceAccess: authority)
-        let host = NSHostingView(rootView: OpeningSessionContent(state: state, showsBrowser: true,
-                                                                  showsInfo: true, gridThumbnailSize: 170))
+        let host = NSHostingView(rootView:
+            OpeningSessionContent(state: state, showsBrowser: true, gridThumbnailSize: 170)
+                .inspector(isPresented: .constant(true)) {
+                    OpeningSessionInfo(state: state)
+                        .inspectorColumnWidth(min: 260, ideal: 280, max: 380)
+                }
+        )
         let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 1100, height: 720),
             styleMask: [.titled, .resizable], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false

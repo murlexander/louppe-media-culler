@@ -2,13 +2,12 @@ import SwiftUI
 import AppKit
 
 /// SessionView's main content while a large folder opens: the Ready layout
-/// (Browser, fitted photo or Grid, Info) over the immutable opening inventory.
+/// (Browser, fitted photo or Grid) over the immutable opening inventory.
 /// It holds no store reference; SessionView passes in the view preferences.
 /// Ratings, file work and Ready-only media pipelines wait for publication.
 struct OpeningSessionContent: View {
     @ObservedObject var state: OpeningSessionState
     let showsBrowser: Bool
-    let showsInfo: Bool
     let gridThumbnailSize: CGFloat
 
     var body: some View {
@@ -30,12 +29,6 @@ struct OpeningSessionContent: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .clipped()
-            if showsInfo, let item = state.currentItem {
-                Divider()
-                OpeningDetails(item: item, isReady: state.metadataIsReady(for: item.id))
-                    .frame(width: SessionView.infoPanelWidth)
-                    .transition(.move(edge: .trailing))
-            }
         }
         .background(Color.appBackground)
         .accessibilityElement(children: .contain)
@@ -100,6 +93,16 @@ struct SessionActivityIndicator: View {
             .opacity(isActive ? 1 : 0)
             .accessibilityLabel(label)
             .accessibilityHidden(!isActive)
+    }
+}
+
+struct OpeningSessionInfo: View {
+    @ObservedObject var state: OpeningSessionState
+
+    var body: some View {
+        if let item = state.currentItem {
+            OpeningDetails(item: item, isReady: state.metadataIsReady(for: item.id))
+        }
     }
 }
 

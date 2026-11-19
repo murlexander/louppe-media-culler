@@ -8,6 +8,9 @@ struct MetadataPanel: View {
     private static let inspectionDebounceNanoseconds: UInt64 = 80_000_000
 
     @Environment(\.mediaReadAccess) private var sourceAccess
+    #if LOUPPE_TEST_SEAMS
+    @Environment(\.infoHistogramTaskStarted) private var infoHistogramTaskStarted
+    #endif
     @ObservedObject var store: SessionStore
     let item: PhotoItem
 
@@ -211,6 +214,9 @@ struct MetadataPanel: View {
         }
         .task(id: histogramLoadID) {
             let requestedRevision = histogramLoadID.contentRevision
+            #if LOUPPE_TEST_SEAMS
+            infoHistogramTaskStarted?(requestedRevision, .preview)
+            #endif
             histogram = nil
             histogramLoadFailed = false
             histogramRevision = requestedRevision
@@ -230,6 +236,9 @@ struct MetadataPanel: View {
         }
         .task(id: histogramLoadID) {
             let requestedRevision = histogramLoadID.contentRevision
+            #if LOUPPE_TEST_SEAMS
+            infoHistogramTaskStarted?(requestedRevision, .raw)
+            #endif
             let requestedItem = item
             rawHistogramRevision = requestedRevision
             rawHistogram = RawHistogramPipeline.shared.cachedAnalysis(
@@ -833,6 +842,23 @@ struct OpenInMapsTestMarker: NSViewRepresentable {
 
     final class MarkerView: NSView {
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    }
+}
+#endif
+
+#if LOUPPE_TEST_SEAMS
+enum InfoHistogramTask: Hashable {
+    case preview, raw
+}
+
+private struct InfoHistogramTaskStartedKey: EnvironmentKey {
+    static let defaultValue: (@MainActor (PhotoContentRevision, InfoHistogramTask) -> Void)? = nil
+}
+
+extension EnvironmentValues {
+    var infoHistogramTaskStarted: (@MainActor (PhotoContentRevision, InfoHistogramTask) -> Void)? {
+        get { self[InfoHistogramTaskStartedKey.self] }
+        set { self[InfoHistogramTaskStartedKey.self] = newValue }
     }
 }
 #endif

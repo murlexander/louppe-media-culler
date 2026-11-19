@@ -72,7 +72,7 @@ final class ReviewControlsConsistencyTests: XCTestCase {
             let surface: OpeningViewportSurface = mode == .grid ? .grid : .browser
             let state = OpeningSessionState(snapshot: .init(items: items), viewMode: mode, sourceAccess: nil)
             let host = NSHostingView(rootView: OpeningSessionContent(state: state, showsBrowser: true,
-                showsInfo: false, gridThumbnailSize: 160).frame(width: size.width, height: size.height)
+                gridThumbnailSize: 160).frame(width: size.width, height: size.height)
                 .environment(\.accessibilityEnabled, true))
             let window = SelectionInteractionFixture.mount(host, size: size)
             defer { window.close() }

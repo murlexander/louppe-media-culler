@@ -55,11 +55,17 @@ final class ViewSwitchTests: XCTestCase {
         store.sort = PhotoSort(key: .captureDate, ascending: true)
         store.phase = .ready
 
-        let hostingView = NSHostingView(
-            rootView: SessionView(store: store)
-                .defaultAppStorage(defaults)
-                .frame(width: 1_100, height: 720)
-        )
+        let tail = try XCTUnwrap(items.last)
+        let session = SessionView(store: store).defaultAppStorage(defaults)
+#if LOUPPE_TEST_SEAMS
+        var histogramStarts: [InfoHistogramTask: Int] = [:]
+        let observedSession = session.environment(\.infoHistogramTaskStarted, { revision, task in
+            if revision == tail.contentRevision { histogramStarts[task, default: 0] += 1 }
+        })
+#else
+        let observedSession = session
+#endif
+        let hostingView = NSHostingView(rootView: observedSession.frame(width: 1_100, height: 720))
         hostingView.frame = NSRect(x: 0, y: 0, width: 1_100, height: 720)
         let window = NSWindow(
             contentRect: hostingView.frame,
@@ -80,7 +86,6 @@ final class ViewSwitchTests: XCTestCase {
         // Change the current photo and the mode in one turn. Gallery's decode
         // debounce should cancel, while Grid must resolve and render the distant
         // lazy target before its thumbnail can enter the memory cache.
-        let tail = try XCTUnwrap(items.last)
         store.currentIndex = items.count - 1
         let clock = ContinuousClock()
         let renderStart = clock.now
@@ -133,6 +138,7 @@ final class ViewSwitchTests: XCTestCase {
         let metadataCallCount = MetadataExtractorTestProbe.shared.callCount(
             for: tail.contentRevision
         )
+        XCTAssertEqual(histogramStarts, [.preview: 1, .raw: 1])
 #endif
         let sharedMetadataMarker = try XCTUnwrap(
             renderMarker(.metadata, in: hostingView)
@@ -169,9 +175,11 @@ final class ViewSwitchTests: XCTestCase {
         XCTAssertEqual(store.viewMode, .gallery)
 
 #if LOUPPE_TEST_SEAMS
-        // If either mode owned a separate MetadataPanel, the final Gallery
-        // task would survive its 80 ms debounce and perform another file read.
+        // Check the task entries as well as actual reads. A cache hit can
+        // hide a restarted RAW task if only source reads are counted.
         try await Task.sleep(for: .milliseconds(150))
+        XCTAssertEqual(histogramStarts, [.preview: 1, .raw: 1],
+                       "Gallery/Grid switches must preserve both histogram tasks")
         XCTAssertEqual(
             MetadataExtractorTestProbe.shared.callCount(
                 for: tail.contentRevision

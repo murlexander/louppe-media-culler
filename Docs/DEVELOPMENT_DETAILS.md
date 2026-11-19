@@ -53,7 +53,7 @@ it to every view.
 | `Sources/Louppe/Models.swift` | Physical `PhotoFile` records, projected `PhotoItem` groups, ratings/filter models, sidecar codables |
 | `Sources/Louppe/Views/RootView.swift` | Phase switch (welcome/scanning/session), `Color.appBackground` |
 | `Sources/Louppe/Views/WelcomeView.swift` | Start screen + cancellable scanning progress |
-| `Sources/Louppe/Views/SessionView.swift` | Toolbar (incl. sort menu), export sheet, shared trailing Info panel, **all single-key hotkeys** (`handleKey`) |
+| `Sources/Louppe/Views/SessionView.swift` | Toolbar (incl. sort menu), export sheet, the shared Info inspector (native `.inspector`, 260–380 pt, default 280, hosted outside the Gallery/Grid switch so its tasks survive mode changes), **all single-key hotkeys** (`handleKey`) |
 | `Sources/Louppe/Views/FilterView.swift` | Toolbar filter popover: metadata search, subfolder / file-type / camera / lens toggles |
 | `Sources/Louppe/Views/FilterDateSection.swift` | Filter's Date taken section: range, year, or individual-date modes with independent choices |
 | `Sources/Louppe/Views/GalleryView.swift` | Gallery media layout: Browser / photo |
