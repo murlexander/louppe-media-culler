@@ -61,7 +61,10 @@ final class HistogramOverlayToggleTests: XCTestCase {
     }
 
     private func value(of label: String, in host: NSView) throws -> String? {
-        try control(label, in: host).value(forKey: "accessibilityValue") as? String
+        // Native toggles report their state as a number; VoiceOver speaks it as on/off.
+        let raw = try control(label, in: host).value(forKey: "accessibilityValue")
+        if let number = raw as? NSNumber { return number.boolValue ? L10n.text("On") : L10n.text("Off") }
+        return raw as? String
     }
 
     /// A real mouse click in the middle of the control.

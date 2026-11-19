@@ -41,7 +41,7 @@ struct HistogramSection: View {
                 }
                 Spacer(minLength: 4)
                 if store.viewMode == .gallery {
-                    // Keep the 36-point targets without growing the row.
+                    // Full 36-point targets; the row grows rather than overlapping the chart.
                     HStack(spacing: 0) {
                         // Peaking measures the photo, not the histogram.
                         overlayToggle(
@@ -61,11 +61,9 @@ struct HistogramSection: View {
                             ) { store.toggleClippingWarnings() }
                         }
                     }
-                    .padding(.vertical, -10)
-                    .padding(.trailing, -8)
                 }
             }
-            .frame(height: 16)
+            .frame(minHeight: 16)
 
             chart
                 .frame(height: Self.chartHeight)
