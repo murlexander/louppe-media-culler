@@ -82,6 +82,7 @@ struct ActionPaletteView: View {
                             Text(action.category)
                                 .font(.caption.weight(.semibold))
                                 .foregroundStyle(.secondary)
+                                .accessibilityAddTraits(.isHeader)
                                 .padding(.top, index == 0 ? 10 : 16)
                                 .padding(.horizontal, 18)
                         }
@@ -126,7 +127,8 @@ struct ActionPaletteView: View {
                 }
                 Spacer(minLength: 8)
                 if let shortcut = action.shortcut, !shortcut.isEmpty {
-                    PaletteKeycaps(shortcut: shortcut)
+                    ShortcutHint(keys: shortcut, textStyle: .caption)
+                        .foregroundStyle(.secondary)
                 }
             }
             .padding(.horizontal, 18)
@@ -134,8 +136,9 @@ struct ActionPaletteView: View {
             .contentShape(Rectangle())
             .background {
                 if selectedActionID == action.id {
+                    // The search editor keeps focus while the row is selected.
                     RoundedRectangle(cornerRadius: 7)
-                        .fill(Color.louppeAccent.opacity(0.14))
+                        .fill(Color(nsColor: .unemphasizedSelectedContentBackgroundColor))
                         .padding(.horizontal, 8)
                 }
             }
@@ -204,7 +207,7 @@ struct ActionPaletteView: View {
 
     private func footerHint(_ keys: String, _ title: String) -> some View {
         HStack(spacing: 5) {
-            PaletteKeycaps(shortcut: keys)
+            ShortcutHint(keys: keys, textStyle: .caption)
             Text(title)
         }
     }
@@ -1219,29 +1222,5 @@ enum ActionPaletteSearch {
             .lowercased()
             .split(whereSeparator: { !$0.isLetter && !$0.isNumber })
             .map(String.init)
-    }
-}
-
-/// Shortcut hints drawn as small keycaps, one per alternative ("E / ⌘E").
-private struct PaletteKeycaps: View {
-    let shortcut: String
-
-    var body: some View {
-        HStack(spacing: 4) {
-            ForEach(Array(shortcut.components(separatedBy: " / ").enumerated()), id: \.offset) { _, key in
-                Text(key)
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 5)
-                    .frame(minWidth: 20, minHeight: 18)
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 4)
-                            .strokeBorder(Color(nsColor: .separatorColor))
-                    }
-            }
-        }
-        .environment(\.layoutDirection, .leftToRight)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(shortcut)
     }
 }

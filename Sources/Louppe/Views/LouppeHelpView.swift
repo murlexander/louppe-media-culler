@@ -63,16 +63,14 @@ struct LouppeHelpView: View {
                     Text(L10n.text("Get started"))
                         .font(.title2.bold())
                     LouppeQuickStartContent()
+                        .textSelection(.enabled)
                     Link(L10n.text("User guide (English)"), destination: AppBuildInfo.userGuideURL)
                         .foregroundStyle(Color.louppeAccent)
                 }
 
                 Divider()
 
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(L10n.text("Folders"))
-                        .font(.headline)
-                        .accessibilityAddTraits(.isHeader)
+                readingSection(L10n.text("Folders")) {
                     Text(L10n.text("Switch the sidebar between Browser and Folders with the buttons at its top; in Grid, use the sidebar button. Browse without reopening the archive; positions are remembered."))
                     Text(L10n.text("Use View or the Command Palette to switch sidebar content, expand folders, or go to a folder. Folder navigation skips folders without direct media."))
                     Text(L10n.text("File actions, Clear All Decisions and Clear Stars and Labels follow the chosen folder. Choose All Media for archive-wide actions. RAW + JPEG pairs stay together."))
@@ -80,10 +78,7 @@ struct LouppeHelpView: View {
 
                 Divider()
 
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(L10n.text("Apple Photos"))
-                        .font(.headline)
-                        .accessibilityAddTraits(.isHeader)
+                readingSection(L10n.text("Apple Photos")) {
                     Text(L10n.text("File → Open Apple Photos… opens your System Photo Library or an album, with an optional date range. Review images load as you browse and exclude Photos edits."))
                     Text(L10n.text("Settings → General → iCloud Access has separate choices for review images and originals. Photos may download source data for a review image. Open Original Detail, video playback, and Copy request originals separately."))
                     Text(L10n.text("Ratings stay local. File → Add to Album… adds items only after confirmation and preserves existing memberships. Copy exports primary originals; Move, Rename, Organize, XMP, and Trash are unavailable for Photos."))
@@ -91,10 +86,7 @@ struct LouppeHelpView: View {
 
                 Divider()
 
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(L10n.text("File safety and saved decisions"))
-                        .font(.headline)
-                        .accessibilityAddTraits(.isHeader)
+                readingSection(L10n.text("File safety and saved decisions")) {
                     Text(L10n.text("Export copies by default. Move transfers originals and cannot be undone. Rename and Organize change file names or locations only after confirmation."))
                     Text(L10n.text("Clean Up asks before moving files to Trash. ⌘⌫ trashes the selection without a dialog. ⌘Z restores trashed files during the open session while they remain in Trash."))
                     Text(L10n.text("Folder ratings save to .louppe_session.json; File → Check Saved Decisions… offers recovery. Photos ratings save locally by asset ID."))
@@ -102,10 +94,7 @@ struct LouppeHelpView: View {
 
                 Divider()
 
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(L10n.text("Look closer and find similar photos"))
-                        .font(.headline)
-                        .accessibilityAddTraits(.isHeader)
+                readingSection(L10n.text("Look closer and find similar photos")) {
                     Text(L10n.text("Zoom with the slider or pinch; pan with two-finger scrolling or dragging. Double-click a point to inspect it at 100%. Use the photo size controls to return to Fit, 100%, or Phone size."))
                     Text(L10n.text("View → Review Groups finds exact duplicates, similar photos, and capture bursts locally. Ratings and files stay unchanged. Normal Review exits groups."))
                     Text(L10n.text("Review matching RAW + JPEG files together or separately in Filter or the Command Palette. Search for RAW, JPEG, or pairing."))
@@ -113,10 +102,7 @@ struct LouppeHelpView: View {
 
                 Divider()
 
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(L10n.text("Supported media"))
-                        .font(.headline)
-                        .accessibilityAddTraits(.isHeader)
+                readingSection(L10n.text("Supported media")) {
                     Text(L10n.text("Photos: RAW, JPEG, HEIC, PNG, TIFF, and other ImageIO formats. Video: MOV, MP4, M4V, and other macOS formats. Audio: MP3, M4A, WAV, FLAC, and more."))
                     Text(L10n.text("Text previews are read-only and selectable: plain text, Markdown, JSON, XML, CSV, TSV, logs, and YAML, up to 1 MiB per file."))
                     Text(L10n.text("Files macOS cannot decode appear without a preview."))
@@ -146,21 +132,20 @@ struct LouppeHelpView: View {
                     if matchingShortcuts.isEmpty {
                         ContentUnavailableView.search(text: shortcutSearch)
                     } else {
-                        ForEach(matchingShortcuts) { shortcut in
-                            HStack(alignment: .firstTextBaseline, spacing: 14) {
-                                Text(shortcut.keys)
-                                    .environment(\.layoutDirection, .leftToRight)
-                                    .font(.system(.body, design: .monospaced))
-                                    .frame(width: 122, alignment: .leading)
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(shortcut.action)
-                                    if !shortcut.context.isEmpty {
-                                        Text(shortcut.context)
-                                            .font(.caption)
-                                            .foregroundStyle(.secondary)
+                        Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 12) {
+                            ForEach(matchingShortcuts) { shortcut in
+                                GridRow(alignment: .firstTextBaseline) {
+                                    ShortcutHint(keys: shortcut.keys, textStyle: .body)
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(shortcut.action)
+                                        if !shortcut.context.isEmpty {
+                                            Text(shortcut.context)
+                                                .font(.caption)
+                                                .foregroundStyle(.secondary)
+                                        }
                                     }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
                                 }
-                                .frame(maxWidth: .infinity, alignment: .leading)
                             }
                         }
                     }
@@ -175,6 +160,19 @@ struct LouppeHelpView: View {
         }
         .background(Color.appBackground)
         .tint(Color.louppeAccent)
+    }
+
+    private func readingSection<Content: View>(
+        _ title: String,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title)
+                .font(.headline)
+                .accessibilityAddTraits(.isHeader)
+            content()
+                .textSelection(.enabled)
+        }
     }
 }
 

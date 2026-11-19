@@ -148,16 +148,9 @@ struct WelcomeView: View {
             .accessibilityLabel(L10n.text("Source"))
 
             if let error = store.scanError {
-                VStack(spacing: 8) {
+                StatusBanner(systemImage: "exclamationmark.triangle", emphasis: .warning) {
                     Text(error)
-                        .font(.callout)
-                        .foregroundStyle(
-                            store.canOpenMismatchedSessionAnyway
-                                ? Color.secondary
-                                : Color.orange
-                        )
-                        .multilineTextAlignment(.center)
-
+                } actions: {
                     if store.canOpenMismatchedSessionAnyway {
                         Button(L10n.text("Open Anyway")) {
                             store.openMismatchedSessionAnyway()
@@ -174,9 +167,10 @@ struct WelcomeView: View {
                         )
                     }
                 }
+            } else {
+                Divider()
             }
 
-            Divider()
             PinnedFoldersSection(
                 pins: store.pinnedFolders,
                 open: store.openPinnedFolder,
