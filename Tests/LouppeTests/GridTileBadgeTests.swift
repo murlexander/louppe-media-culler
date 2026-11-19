@@ -75,10 +75,11 @@ final class GridTileBadgeTests: XCTestCase {
             ("1:3", CGSize(width: 1, height: 3), nil, .init()),
             ("1:1 cues", CGSize(width: 1, height: 1), nil, .init(reservesCueRow: true)),
             ("4:1 cues", CGSize(width: 4, height: 1), nil, .init(reservesCueRow: true)),
+            ("10:1", CGSize(width: 10, height: 1), nil, .init()),
             ("16:9 video", CGSize(width: 16, height: 9), 8, .init(showsPlayback: true)),
             ("9:16 video", CGSize(width: 9, height: 16), 8, .init(showsPlayback: true)),
             ("9:16 hour video", CGSize(width: 9, height: 16), 3_600, .init(showsPlayback: true)),
-            ("1:1 audio", CGSize(width: 1, height: 1), 1, .init(showsPlayback: true)),
+            ("1:1 audio", CGSize(width: 1, height: 1), 1, .init(showsPlayback: true, reservesCaption: true)),
         ]
         var columns = 0
         var drops: [String] = []
@@ -99,6 +100,13 @@ final class GridTileBadgeTests: XCTestCase {
                              width: TileBadgeLayout.maximumCueRowWidth, height: TileBadgeLayout.cueTargetHeight) : nil
                 let cueIcons = cueTarget.map {
                     CGRect(x: $0.minX, y: $0.maxY - TileBadgeLayout.height, width: $0.width, height: TileBadgeLayout.height)
+                }
+                // The audio caption's band below Play.
+                let caption = play.flatMap { play -> CGRect? in
+                    guard item.controls.reservesCaption else { return nil }
+                    let top = play.maxY + TileBadgeLayout.spacing
+                    return CGRect(x: TileBadgeLayout.inset, y: top, width: size.width - 2 * TileBadgeLayout.inset,
+                                  height: size.height - TileBadgeLayout.inset - top)
                 }
                 for differentiate in [false, true] {
                     var ltr: Placed?
@@ -129,8 +137,11 @@ final class GridTileBadgeTests: XCTestCase {
                         // default size, one size down (except beside an hour-long
                         // pill under Play on a 9:16 video), and two sizes down on
                         // photos without the cue row.
-                        if side >= 170 || (side >= 136 && item.name != "9:16 hour video")
-                            || (side >= 108 && !item.controls.showsPlayback && !item.controls.reservesCueRow) {
+                        // A 170 × 17 panorama can't hold a 20-point badge; a 4:1
+                        // panorama's row would sit on its cue row.
+                        if (side >= 170 && !["10:1", "4:1 cues"].contains(item.name))
+                            || (side >= 136 && !["9:16 hour video", "10:1", "4:1 cues"].contains(item.name))
+                            || (side >= 108 && !item.controls.showsPlayback && !item.controls.reservesCueRow && item.name != "10:1") {
                             XCTAssertEqual(metadata.count, 2, "both badges: \(context)")
                         }
                         // The contact-sheet row: stars at the corner, the label after them.
@@ -140,11 +151,21 @@ final class GridTileBadgeTests: XCTestCase {
                             && placed.label.minY == placed.stars.minY
                             && placed.stars.height <= TileBadgeLayout.height + 0.5
                         if !isRow, direction == .leftToRight { columns += 1 }
-                        let drawn = [decision, placed.duration, play].compactMap { $0 }
+                        let drawn = [decision, placed.duration, play, caption].compactMap { $0 }
                         for rect in metadata {
+                            // Inside the photo on every path.
+                            XCTAssertTrue(local.insetBy(dx: -0.5, dy: -0.5).contains(rect),
+                                          "\(rect) is not inside the media \(size): \(context)")
                             XCTAssertTrue(local.insetBy(dx: 2.5, dy: 0).contains(rect) || isRow,
                                           "\(rect) is not inside the media \(size): \(context)")
-                            XCTAssertLessThanOrEqual(rect.maxY, size.height + 0.5, "\(rect) below the media: \(context)")
+                            // The row too keeps off the cue icons and their target.
+                            if let cueIcons {
+                                XCTAssertFalse(cueIcons.insetBy(dx: 0.5, dy: 0.5).intersects(rect), "\(rect) × cues: \(context)")
+                            }
+                            if let cueTarget {
+                                XCTAssertFalse(cueTarget.contains(CGPoint(x: rect.midX, y: rect.midY)),
+                                               "\(rect) centered on the cue target: \(context)")
+                            }
                             for control in drawn {
                                 // The decision symbol's circle sits 2 points inside its frame.
                                 let visible = control == decision ? control.insetBy(dx: 2, dy: 2) : control

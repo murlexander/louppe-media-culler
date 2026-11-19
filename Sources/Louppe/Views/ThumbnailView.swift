@@ -198,6 +198,8 @@ enum TileBadgeLayout {
         var reservesCueRow = false
         /// Play sits at the media's center.
         var showsPlayback = false
+        /// An audio tile's caption ("Audio", its type) sits below Play.
+        var reservesCaption = false
     }
 
     /// A Grid badge's two forms: full (the star capsule, a color name or
@@ -209,8 +211,10 @@ enum TileBadgeLayout {
 
     /// Grid stars and color label (in priority order) in the fitted media's
     /// leading-to-trailing frame; nil drops a badge.
+    /// Every badge stays inside the media.
     /// 1. The contact-sheet row at the top leading corner, kept wherever its
-    ///    badges clear the drawn decision, Play and duration.
+    ///    badges clear the drawn decision, Play, the duration, an audio
+    ///    caption and the cue icons, and no badge is centered on a cue target.
     /// 2. Otherwise a layout of their own on the media: each badge full or
     ///    compact, down the leading edge or beside the badge before it, a
     ///    badge gap from the decision, Play, the duration and the cue icons,
@@ -229,20 +233,6 @@ enum TileBadgeLayout {
                      width: playbackButtonSize, height: playbackButtonSize)
             : nil
 
-        var x = media.minX + inset
-        let row = metadata.map { forms -> CGRect in
-            defer { x += forms.full.width + spacing }
-            return CGRect(origin: CGPoint(x: x, y: media.minY + inset), size: forms.full)
-        }
-        let drawn = [decision, duration, play].compactMap { $0 }
-        // The decision symbol's circle sits about 2 points inside its frame.
-        let mark = decision.insetBy(dx: 2, dy: 2)
-        if row.allSatisfy({ rect in
-            rect.maxY <= media.maxY + 0.5 && !([mark, duration, play].compactMap { $0 }).contains {
-                $0.insetBy(dx: 0.5, dy: 0.5).intersects(rect)
-            }
-        }) { return row }
-
         let cueIcons = controls.reservesCueRow
             ? CGRect(x: media.minX + inset, y: media.maxY - inset - height, width: maximumCueRowWidth, height: height)
             : nil
@@ -250,11 +240,33 @@ enum TileBadgeLayout {
             ? CGRect(x: media.minX + inset, y: media.maxY - inset - cueTargetHeight,
                      width: maximumCueRowWidth, height: cueTargetHeight)
             : nil
+        // The audio caption's whole band below Play (AudioUnderPlaybackLayout).
+        let caption = play.flatMap { play -> CGRect? in
+            guard controls.reservesCaption else { return nil }
+            let top = play.maxY + spacing
+            return CGRect(x: media.minX + inset, y: top, width: media.width - 2 * inset, height: media.maxY - inset - top)
+        }
+        let drawn = [decision, duration, play, caption].compactMap { $0 }
+
+        var x = media.minX + inset
+        let row = metadata.map { forms -> CGRect in
+            defer { x += forms.full.width + spacing }
+            return CGRect(origin: CGPoint(x: x, y: media.minY + inset), size: forms.full)
+        }
+        // The decision symbol's circle sits about 2 points inside its frame.
+        let mark = decision.insetBy(dx: 2, dy: 2)
+        let rowObstacles = [mark, duration, play, caption, cueIcons].compactMap { $0 }
+        if row.allSatisfy({ rect in
+            media.insetBy(dx: -0.5, dy: -0.5).contains(rect)
+                && !rowObstacles.contains { $0.insetBy(dx: 0.5, dy: 0.5).intersects(rect) }
+                && !(cueTarget?.contains(CGPoint(x: rect.midX, y: rect.midY)) ?? false)
+        }) { return row }
+
         let visible = drawn + [cueIcons].compactMap { $0 }
         let targets = [decisionTarget(inPhoto: media), play, cueTarget].compactMap { $0 }
         // A compact badge's center stays outside the decision's 40-point target where it can.
         let edge = max(3, min(inset, media.width - decisionTargetSize - inset - height / 2 - 1))
-        let top = decision.minY
+        let top = max(decision.minY, media.minY)
         let bottom = media.maxY - 2
 
         func fits(_ rect: CGRect, beside placed: [CGRect]) -> Bool {
@@ -271,7 +283,8 @@ enum TileBadgeLayout {
             for size in [forms.full, forms.compact] {
                 let ys = [top] + (visible + placed).map { $0.maxY + spacing }
                     + targets.map { $0.maxY - size.height / 2 + 0.5 }
-                let xs = [media.minX + edge] + placed.map { $0.maxX + spacing }
+                // The leading edge, or just past a placed badge or a control.
+                let xs = [media.minX + edge] + (placed + visible + targets).map { $0.maxX + spacing }
                 for y in ys where y >= top {
                     for x in xs { rects.append(CGRect(origin: CGPoint(x: x, y: y), size: size)) }
                 }

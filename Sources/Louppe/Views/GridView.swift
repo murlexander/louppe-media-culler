@@ -279,7 +279,8 @@ struct GridCell: View {
                         mediaAlignment: .bottom,
                         gridControls: .init(reservesCueRow: item.mediaKind == .photo
                                                 && store.qualityCuePreferences.hasEnabledRules,
-                                            showsPlayback: item.isPlayableMedia),
+                                            showsPlayback: item.isPlayableMedia,
+                                            reservesCaption: item.isAudio && item.isPlayableMedia),
                         tileOverlay: AnyView(tileControls(item: item, actions: actions)),
                         onImageSizeChange: { revision, size in
                             tileImageSizes.sizes[revision] = size
