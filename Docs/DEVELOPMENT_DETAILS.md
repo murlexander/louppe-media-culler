@@ -1316,7 +1316,7 @@ or font token scale. `SourceConventionsTests` guards these conventions.
 | [`SessionPrincipalStatus`](../Sources/Louppe/Views/OpeningSessionContent.swift) | Toolbar status shared by opening and Ready sessions. |
 | [`SheetForm`](../Sources/Louppe/Views/SheetForm.swift) | Dialog title/subtitle, body and fixed action area; grouped setup, scrolling reading content, or `.fitted` progress and result steps that `operationSheetFrame` sizes to their content (body up to 420 points, then it scrolls above the fixed actions). |
 | [`LouppeSettingsForm`](../Sources/Louppe/Views/LouppeSettingsForm.swift) | One native grouped form for Settings and setup sheets. |
-| [`FloatingControlSurface`](../Sources/Louppe/Views/FloatingControlSurface.swift) | Interactive control glass, passive panel glass, older-system material and accessibility fallbacks. |
+| [`FloatingControlSurface`](../Sources/Louppe/Views/FloatingControlSurface.swift) | Interactive control glass, passive panel glass, an opaque hairline card for text-heavy messages over photos (`.message`), older-system material and accessibility fallbacks. |
 | [`NativeSearchField`](../Sources/Louppe/Views/NativeSearchField.swift) | Native search editing, IME and scoped focus without another key monitor. |
 | [`ArchiveNavigationHeader`](../Sources/Louppe/Views/ArchiveNavigationViews.swift) | Folder navigation and breadcrumb header. |
 | [`ReviewCollection`](../Sources/Louppe/Views/ReviewCollection.swift) / [`PersistentVerticalScroller`](../Sources/Louppe/Views/PersistentVerticalScroller.swift) | Reused native review cells and vertical scrolling with a stable gutter. |

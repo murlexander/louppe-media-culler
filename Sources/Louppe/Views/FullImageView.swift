@@ -358,15 +358,18 @@ struct FullImageView: View {
         .overlay(alignment: .top) {
             if zoomMode == .actual, item.isRaw, actualRenderingFailed {
                 // Leave the inspection point and the rest of the tile viewport exposed.
-                // The floating card shared with Clean Up and recovery progress.
+                // An opaque message card: its text must read over any photo.
                 renderingFailure(rendersRAW: true, contentRevision: contentRevision, isActualSize: true)
+                    // ContentUnavailableView's secondary ink falls below 4.5:1 on
+                    // the light card; the card's text reads in primary ink.
+                    .foregroundStyle(.primary)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: 420)
                     .modifier(FloatingControlSurface(
                         shape: RoundedRectangle(cornerRadius: 12),
                         reduceTransparency: reduceTransparency,
                         contrast: contrast,
-                        role: .panel
+                        role: .message
                     ))
                     .padding(12)
             }
