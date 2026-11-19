@@ -83,6 +83,43 @@ final class SheetConsistencyTests: XCTestCase {
         }
     }
 
+    func testExportPreparationStepsFitAndKeepTheirCancelActions() async throws {
+        let fixture = try SelectionInteractionFixture()
+        defer { fixture.remove() }
+        let store = try fixture.readyStore(count: 3)
+        let steps: [(ExportManager.State, String)] = [
+            (.preparingXMP(.copy), L10n.text("Stop Checking")),
+            (.preparingMultiDestination, L10n.text("Cancel")),
+        ]
+        for (state, cancel) in steps {
+            let exporter = ExportManager()
+            exporter.state = state
+            let host = NSHostingView(rootView: ExportView(store: store, exporter: exporter)
+                .environment(\.accessibilityEnabled, true))
+            let window = SelectionInteractionFixture.mount(host, size: CGSize(width: 640, height: 400))
+            defer { window.contentView = nil; window.close() }
+            try await SelectionInteractionFixture.settle(host)
+            let size = host.fittingSize
+            XCTAssertEqual(size.width, 640, "\(state)")
+            XCTAssertLessThan(size.height, 330, "\(state) must not leave a gap above its actions")
+            let button = try XCTUnwrap(elements(in: host).first { SelectionInteractionFixture.label($0) == cancel },
+                                       "\(state) keeps \(cancel)")
+            XCTAssertEqual(attribute("accessibilityRole", of: button) as? String, NSAccessibility.Role.button.rawValue)
+        }
+        // Escape still cancels the routed-plan check (Return never starts it).
+        let exporter = ExportManager()
+        exporter.state = .preparingMultiDestination
+        let host = NSHostingView(rootView: ExportView(store: store, exporter: exporter))
+        let window = SelectionInteractionFixture.mount(host, size: CGSize(width: 640, height: 400))
+        defer { window.contentView = nil; window.close() }
+        try await SelectionInteractionFixture.settle(host)
+        let escape = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
+            characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53))
+        XCTAssertTrue(host.performKeyEquivalent(with: escape))
+        XCTAssertEqual(exporter.state, .summary)
+    }
+
     func testRenameAndOrganizeProgressAndResultFitTheirContent() async throws {
         let fixture = try SelectionInteractionFixture()
         defer { fixture.remove() }

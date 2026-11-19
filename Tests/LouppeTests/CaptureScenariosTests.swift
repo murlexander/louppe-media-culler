@@ -298,6 +298,18 @@ final class CaptureScenariosTests: XCTestCase {
                 destination: fixture.media, destinations: [fixture.media], xmpSummary: nil))
             return fixture.sheet(ExportView(store: fixture.store, exporter: exporter))
         },
+        Scenario(name: "sheet-export-xmp-preparing", description: "Export checking XMP sidecars before Copy with XMP.") { fixture in
+            fixture.ready(mode: .gallery)
+            let exporter = ExportManager()
+            exporter.state = .preparingXMP(.copy)
+            return fixture.sheet(ExportView(store: fixture.store, exporter: exporter))
+        },
+        Scenario(name: "sheet-export-routing-preparing", description: "Export preparing a routed Copy plan.") { fixture in
+            fixture.ready(mode: .gallery)
+            let exporter = ExportManager()
+            exporter.state = .preparingMultiDestination
+            return fixture.sheet(ExportView(store: fixture.store, exporter: exporter))
+        },
         Scenario(name: "sheet-rename-progress", description: "Rename progress in the production sheet with disposable media.") { fixture in
             fixture.ready(mode: .gallery)
             fixture.store.presentSourceFileOperationForTesting(progress: .init(action: .organizing, done: 4, total: 10))

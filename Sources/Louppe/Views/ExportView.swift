@@ -199,7 +199,8 @@ struct ExportView: View {
     private var fitsContent: Bool {
         guard mode != .metadataXMP else { return false }
         switch exporter.state {
-        case .validatingDestination, .working, .finished, .failed: return true
+        case .validatingDestination, .preparingXMP, .preparingMultiDestination,
+             .working, .finished, .failed: return true
         default: return false
         }
     }
@@ -887,7 +888,7 @@ struct ExportView: View {
     }
 
     private var multiDestinationPreparationView: some View {
-        SheetForm(title: L10n.text("Route Copies")) {
+        SheetForm(title: L10n.text("Route Copies"), layout: .fitted) {
             indeterminateProgress(
                 headline: L10n.text("Checking routing copy plan…"),
                 accessibilityLabel: L10n.text("Checking routing copy plan"),
@@ -1544,7 +1545,7 @@ struct ExportView: View {
     }
 
     private func xmpExportPreparationView(mode: ExportMode) -> some View {
-        SheetForm(title: L10n.text("Export")) {
+        SheetForm(title: L10n.text("Export"), layout: .fitted) {
             indeterminateProgress(
                 headline: L10n.text("Checking XMP sidecars…"),
                 accessibilityLabel: L10n.text("Checking XMP sidecars"),
