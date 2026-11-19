@@ -104,7 +104,7 @@ final class ShortcutSettingsInteractionTests: XCTestCase {
                         .contentShape(Rectangle())
                 }.buttonStyle(.plain)
             } label: { Text("Review") }
-                .disclosureGroupStyle(ShortcutDisclosureStyle())
+                .disclosureGroupStyle(FullWidthDisclosureStyle())
                 .frame(width: 400)
                 .environment(\.layoutDirection, direction))
             let window = mount(host)

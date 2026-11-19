@@ -700,8 +700,8 @@ final class LocalizationTests: XCTestCase {
         let views: [(String, AnyView, [Int])] = [
             ("Photos scope", AnyView(photosView(setup).setup), [17021]),
             ("Photos result", AnyView(photosView(result).result(report)), Array(17015...17020)),
-            ("Export decisions", AnyView(ExportView(store: store).ratingTile(.yes, count: 17015,
-                label: "Yes", color: .green)), [17015]),
+            ("Export decisions", AnyView(ExportView(store: store).ratingToggle(.yes, count: 17015,
+                label: "Yes", in: .constant([.yes]))), [17015]),
             ("Filter facet", AnyView(FilterCountLabel(label: "Fixture", count: 17015)), [17015])
         ]
         for (name, view, counts) in views {

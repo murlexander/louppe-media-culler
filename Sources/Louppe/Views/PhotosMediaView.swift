@@ -64,6 +64,7 @@ struct PhotosGalleryView: View {
     @State private var requestedOriginal = false
     @State private var loadingOriginal = false
     @State private var retry: UInt64 = 0
+    @State private var originalRetry: UInt64 = 0
     @State private var fraction: Double = 0
     private var wantsOriginal: Bool { requestedOriginal || store.zoomMode == .actual }
     private var showsOriginalPlaceholder: Bool { wantsOriginal && originalFailure == nil }
@@ -81,10 +82,10 @@ struct PhotosGalleryView: View {
                         Button(L10n.text("Use Review Preview")) { original = nil; requestedOriginal = false; store.zoomToFit() }
                     } else if loadingOriginal {
                         ProgressView(value: fraction).frame(width: 75)
-                        Button(L10n.text("Cancel")) { requestedOriginal = false; store.zoomToFit(); retry &+= 1 }
+                        Button(L10n.text("Cancel")) { requestedOriginal = false; store.zoomToFit(); originalRetry &+= 1 }
                     } else if originalFailure == nil {
                         Button(item.isVideo ? L10n.text("Load Original Video") : L10n.text("Open Original Detail")) {
-                            requestedOriginal = true; retry &+= 1
+                            requestedOriginal = true; originalRetry &+= 1
                         }
                     }
                 }
@@ -127,7 +128,7 @@ struct PhotosGalleryView: View {
                     StatusBanner(systemImage: "icloud.slash", emphasis: .warning) {
                         Text(originalFailure)
                     } actions: {
-                        Button(L10n.text("Retry Original")) { requestedOriginal = true; retry &+= 1 }
+                        Button(L10n.text("Retry Original")) { requestedOriginal = true; originalRetry &+= 1 }
                         SettingsLink { Text(L10n.text("Open Settings…")) }
                     }
                 }
@@ -155,7 +156,7 @@ struct PhotosGalleryView: View {
             }
             // Consent changes update the session, but only an explicit action
             // retries original detail/playback after a failure.
-            .task(id: "\(item.id)|\(wantsOriginal)|\(retry)") {
+            .task(id: "\(item.id)|\(wantsOriginal)|\(originalRetry)") {
                 originalFailure = nil
                 guard wantsOriginal, original == nil else { return }
                 loadingOriginal = true; fraction = 0

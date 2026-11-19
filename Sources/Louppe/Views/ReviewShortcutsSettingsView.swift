@@ -708,8 +708,6 @@ private enum ShortcutEditorID: Equatable {
     case command(CommandShortcutAction)
 }
 
-typealias ShortcutDisclosureStyle = FullWidthDisclosureStyle
-
 /// Shared by the real native Menu and unordered native visual fixtures.
 /// Draft recorders must mount after AppKit leaves its menu-tracking run loop.
 struct ShortcutAddMenuItems: View {

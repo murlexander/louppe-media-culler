@@ -1209,13 +1209,6 @@ struct ExportView: View {
         .toggleStyle(LouppeToggleStyle(.checkbox))
     }
 
-    #if LOUPPE_TEST_SEAMS
-    // LocalizationTests mounts this control with a fixture count outside the form.
-    func ratingTile(_ rating: Rating, count: Int, label: String, color _: Color) -> some View {
-        ratingToggle(rating, count: count, label: label, in: $selectedRatings)
-    }
-    #endif
-
     @ViewBuilder
     private var xmpContent: some View {
         switch store.xmpPublicationState {
