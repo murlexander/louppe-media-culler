@@ -96,7 +96,7 @@ struct NativeTextPreview: NSViewRepresentable {
         view.textContainer?.containerSize = NSSize(width: scroll.contentSize.width, height: .greatestFiniteMagnitude)
         view.textContainerInset = NSSize(width: 20, height: 28)
         view.linkTextAttributes = [
-            .foregroundColor: NSColor(Color.louppeAccent),
+            .foregroundColor: NSColor.labelColor,
             .underlineStyle: NSUnderlineStyle.single.rawValue,
         ]
         view.setAccessibilityLabel(filename)

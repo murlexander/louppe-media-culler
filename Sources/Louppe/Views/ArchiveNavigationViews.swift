@@ -263,6 +263,7 @@ struct ArchiveBreadcrumbView: View {
                     }
                     .menuStyle(.button)
                     .buttonStyle(.borderless)
+                    .tint(Color.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 4)

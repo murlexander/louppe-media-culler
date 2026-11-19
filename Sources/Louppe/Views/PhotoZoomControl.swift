@@ -42,11 +42,13 @@ struct PhotoZoomControl: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.borderless)
+            .tint(store.zoomMode == .fit ? Color.louppeAccent : .primary)
             .fontWeight(store.zoomMode == .fit ? .semibold : .regular)
             .accessibilityLabel(L10n.text("Fit photo in window"))
             .accessibilityAddTraits(store.zoomMode == .fit ? .isSelected : [])
 
             Slider(value: sliderValue, in: 0...1)
+                .tint(Color.louppeAccent)
                 .frame(minWidth: 64, idealWidth: 120, maxWidth: 120)
                 .disabled(displayedScale == nil)
                 .accessibilityLabel(L10n.text("Photo zoom"))
@@ -74,7 +76,6 @@ struct PhotoZoomControl: View {
             .fixedSize()
         }
         .controlSize(.small)
-        .tint(Color.louppeAccent)
     }
 
     private var isLoadingFittedDetail: Bool {

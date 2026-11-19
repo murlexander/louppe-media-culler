@@ -65,7 +65,7 @@ struct LouppeHelpView: View {
                     LouppeQuickStartContent()
                         .textSelection(.enabled)
                     Link(L10n.text("User guide (English)"), destination: AppBuildInfo.userGuideURL)
-                        .foregroundStyle(Color.louppeAccent)
+                        .tint(Color.primary)
                 }
 
                 Divider()
@@ -154,12 +154,12 @@ struct LouppeHelpView: View {
                 Divider()
 
                 Link(L10n.text("Contact Alex · a@alex-markin.com"), destination: URL(string: "mailto:a@alex-markin.com")!)
+                    .tint(Color.primary)
             }
             .frame(maxWidth: 570, alignment: .leading)
             .padding(24)
         }
         .background(Color.appBackground)
-        .tint(Color.louppeAccent)
     }
 
     private func readingSection<Content: View>(

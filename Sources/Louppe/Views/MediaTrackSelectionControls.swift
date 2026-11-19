@@ -68,6 +68,7 @@ struct MediaTrackSelectionControls: View {
                         .foregroundStyle(.secondary)
                     Button(L10n.text("Try Again")) { retryGeneration &+= 1 }
                         .buttonStyle(.borderless)
+                        .tint(Color.primary)
                         .accessibilityLabel(L10n.text("Try Again"))
                 }
             } else {
@@ -237,7 +238,7 @@ struct NativeSubtitleOptionsButton: NSViewRepresentable {
             button.controlSize = .regular
             button.image = NSImage(systemSymbolName: "chevron.down", accessibilityDescription: nil)
             button.imagePosition = .imageTrailing
-            button.contentTintColor = .louppeAccentColor
+            button.contentTintColor = .secondaryLabelColor
             button.setAccessibilityLabel(L10n.text("Subtitles"))
             self.button = button
             refreshEnabled()

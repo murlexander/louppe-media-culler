@@ -30,6 +30,7 @@ struct SessionView: View {
     @ObservedObject var store: SessionStore
     static let infoPanelWidth: CGFloat = 280
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.layoutDirection) private var layoutDirection
     @AppStorage("louppe.showQuickStart") private var showQuickStart = true
     @AppStorage(ReviewShortcutPreferences.preferenceKey) private var shortcutSettings = ""
     @AppStorage(CommandShortcutPreferences.preferenceKey) private var commandShortcutSettings = ""
@@ -583,12 +584,18 @@ struct SessionView: View {
     // MARK: - Toolbar
 
     /// Toolbar order and Liquid Glass groups (2026-07-15):
-    /// {folder} {filter · sort · view picker} = status =
-    /// {undo · clear all} {browser · info} {clean up} {export}.
+    /// {sidebar · folder} {filter · sort · view picker} = status =
+    /// {undo · clear all} {info} {clean up} {export}.
     /// On macOS 26, fixed ToolbarSpacers are Apple's native separator between
     /// neighbouring glass groups. Earlier systems keep the same control order.
     @ToolbarContentBuilder
     private var toolbarContent: some ToolbarContent {
+        if toolbarAvailability.leadingPaneToggle && paneUsesNativeLeadingEdge {
+            ToolbarItem(placement: .navigation) {
+                leadingPaneButton
+            }
+        }
+
         ToolbarItemGroup(placement: .navigation) {
             // Current folder: click it to return to the start screen and pick
             // another folder (the session is saved first).
@@ -696,24 +703,7 @@ struct SessionView: View {
             ToolbarSpacer(.fixed)
         }
 
-        ToolbarItemGroup {
-            // Grid exposes the folder tree; Gallery shares the pane with Browser.
-            if toolbarAvailability.leadingPaneToggle {
-                Button {
-                    withAnimation(reduceMotion ? nil : .default) {
-                        if isOpening { store.toggleOpeningBrowser() } else { store.toggleLeadingPane() }
-                    }
-                } label: {
-                    Image(systemName: isLeadingPaneVisible ? "sidebar.squares.left" : "sidebar.left")
-                }
-                .accessibilityLabel((hasLeadingPaneFolders && store.archiveLeadingPane == .folders) || effectiveViewMode == .grid
-                    ? (isLeadingPaneVisible ? L10n.text("Hide Folders") : L10n.text("Show Folders"))
-                    : (store.showBrowser ? L10n.text("Hide Browser") : L10n.text("Show Browser")))
-                .help((hasLeadingPaneFolders && store.archiveLeadingPane == .folders) || effectiveViewMode == .grid
-                    ? L10n.text("Show or hide Folders (\(toolbarShortcutHint(for: .folders)))")
-                    : L10n.text("Show or hide the Browser in the Gallery view (\(toolbarShortcutHint(for: .browser)))"))
-            }
-
+        ToolbarItem {
             Button {
                 withAnimation(reduceMotion ? nil : .default) { store.showMetadataPanel.toggle() }
             } label: {
@@ -730,13 +720,39 @@ struct SessionView: View {
             ToolbarSpacer(.fixed)
         }
 
-        cleanUpAndExportToolbarContent
+        trailingActionToolbarContent
+    }
+
+    // The AppKit toolbar follows the system direction even when Louppe's
+    // language puts the SwiftUI pane on the opposite edge.
+    private var paneUsesNativeLeadingEdge: Bool {
+        (layoutDirection == .rightToLeft) == (NSApp.userInterfaceLayoutDirection == .rightToLeft)
+    }
+
+    private var leadingPaneButton: some View {
+        let showsFolders = (hasLeadingPaneFolders && store.archiveLeadingPane == .folders) || effectiveViewMode == .grid
+        let title = showsFolders
+            ? (isLeadingPaneVisible ? L10n.text("Hide Folders") : L10n.text("Show Folders"))
+            : (isLeadingPaneVisible ? L10n.text("Hide Browser") : L10n.text("Show Browser"))
+        let side = layoutDirection == .rightToLeft ? "right" : "left"
+        return Button {
+            withAnimation(reduceMotion ? nil : .default) {
+                if isOpening { store.toggleOpeningBrowser() } else { store.toggleLeadingPane() }
+            }
+        } label: {
+            Label(title, systemImage: isLeadingPaneVisible ? "sidebar.squares.\(side)" : "sidebar.\(side)")
+                .labelStyle(.iconOnly)
+        }
+        .accessibilityLabel(title)
+        .help(showsFolders
+            ? L10n.text("Show or hide Folders (\(toolbarShortcutHint(for: .folders)))")
+            : L10n.text("Show or hide the Browser in the Gallery view (\(toolbarShortcutHint(for: .browser)))"))
     }
 
     /// Kept as a nested builder so the parent toolbar stays below Swift 5.9's
     /// result-builder arity limit while these remain two distinct capsules.
     @ToolbarContentBuilder
-    private var cleanUpAndExportToolbarContent: some ToolbarContent {
+    private var trailingActionToolbarContent: some ToolbarContent {
         // Clean Up sits in its own capsule between inspection controls and
         // Export. The menu body is shared with the File menu. Clean Up is the
         // app's only Trash path; Export's explicit Move mode can instead move
@@ -777,6 +793,12 @@ struct SessionView: View {
             .help(store.photosBatch == nil
                   ? L10n.text("Copy or move selected media, or write Metadata (XMP) sidecars (\(toolbarShortcutHint(for: .export, command: .export)))")
                   : L10n.text("Copy selected Photos originals to another folder (\(toolbarShortcutHint(for: .export, command: .export)))"))
+        }
+
+        if toolbarAvailability.leadingPaneToggle && !paneUsesNativeLeadingEdge {
+            ToolbarItem {
+                leadingPaneButton
+            }
         }
     }
 

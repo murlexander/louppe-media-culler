@@ -55,11 +55,11 @@ struct TipView: View {
 
             Link(L10n.text("Contact Alex"), destination: URL(string: "mailto:a@alex-markin.com")!)
                 .font(.callout)
+                .tint(Color.primary)
         }
         .padding(24)
         .frame(width: 380, alignment: .leading)
         .background(Color.appBackground)
-        .tint(Color.louppeAccent)
         .task { await store.load() }
     }
 }

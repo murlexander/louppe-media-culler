@@ -236,7 +236,7 @@ struct AudioWaveformView: View {
                 }
                 context.stroke(
                     waveform,
-                    with: .color(Color.louppeAccent.opacity(0.88)),
+                    with: .color(Color.secondary),
                     lineWidth: max(1, columnWidth * 0.76)
                 )
             }

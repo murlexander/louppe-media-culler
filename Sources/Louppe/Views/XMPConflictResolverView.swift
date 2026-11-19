@@ -52,6 +52,7 @@ struct XMPConflictResolverView: View {
                 }
                 .menuStyle(.button)
                 .buttonStyle(.borderless)
+                .tint(Color.secondary)
             }
 
             Text(L10n.text("RAW or JPEG sets both files’ decision, stars, and color in one undoable action. XMP is written only after you review and confirm a new plan."))

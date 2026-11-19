@@ -42,7 +42,6 @@ struct ActionPaletteView: View {
         }
         .frame(width: 560, height: 480)
         .background(Color.appBackground)
-        .tint(Color.louppeAccent)
         .onAppear {
             editorCatalog.refreshIfStale()
             chooseFirstEnabledAction()
@@ -116,7 +115,7 @@ struct ActionPaletteView: View {
             HStack(spacing: 12) {
                 Image(systemName: action.symbol)
                     .frame(width: 20)
-                    .foregroundStyle(action.isEnabled ? Color.louppeAccent : .secondary)
+                    .foregroundStyle(.secondary)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(action.title)
                         .foregroundStyle(.primary)

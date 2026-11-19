@@ -52,7 +52,7 @@ struct StatusBanner<Message: View, Actions: View>: View {
                                       minimumLeadingWidth: 240) {
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
                         Image(systemName: systemImage)
-                            .foregroundStyle(emphasis == .warning ? Color.orange : Color.louppeAccent)
+                            .foregroundStyle(emphasis == .warning ? Color.orange : .secondary)
                             .accessibilityHidden(true)
                         accessibleMessage
                             .frame(maxWidth: .infinity, alignment: .leading)

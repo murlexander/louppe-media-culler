@@ -38,6 +38,7 @@ struct QualityCueDetailsView: View {
                         store.showMetadataPanel = true
                     }
                     .buttonStyle(.borderless)
+                    .tint(Color.primary)
                 }
             }
             .foregroundStyle(.primary)

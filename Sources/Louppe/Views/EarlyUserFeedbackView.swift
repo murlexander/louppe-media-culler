@@ -36,6 +36,5 @@ struct EarlyUserFeedbackView: View {
         .padding(24)
         .frame(width: 460)
         .background(Color.appBackground)
-        .tint(Color.louppeAccent)
     }
 }

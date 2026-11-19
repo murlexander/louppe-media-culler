@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// A current value outside a grouped Form. Keep choices in the native inline
-/// picker, with primary value ink and the system-tinted menu indicator.
+/// picker, with primary value ink and a neutral menu indicator.
 struct ValueMenu<Selection: Hashable, Options: View>: View {
     let title: String
     let value: String
@@ -35,6 +35,7 @@ struct ValueMenu<Selection: Hashable, Options: View>: View {
         }
         .menuStyle(.button)
         .buttonStyle(.borderless)
+        .tint(Color.secondary)
         // Native Menu can use its intrinsic label height; keep the composed
         // control's layout and hit region at the same minimum too.
         .frame(minHeight: 22)

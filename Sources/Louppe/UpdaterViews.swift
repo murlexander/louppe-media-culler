@@ -175,7 +175,7 @@ struct LouppeSettingsView: View {
                 }
                 #endif
                 Link(L10n.text("Version History"), destination: AppBuildInfo.releaseHistoryURL)
-                    .foregroundStyle(Color.louppeAccent)
+                    .tint(Color.primary)
             } header: {
                 Text(L10n.text("Updates"))
             }
@@ -192,7 +192,7 @@ struct LouppeSettingsView: View {
                     }
                     #else
                     Link(L10n.text("Support Louppe…"), destination: AppBuildInfo.directTipURL)
-                        .foregroundStyle(Color.louppeAccent)
+                        .tint(Color.primary)
                     #endif
                     Text(L10n.text("Louppe is always free and open source. Tips are optional."))
                         .font(.callout)
@@ -208,7 +208,7 @@ struct LouppeSettingsView: View {
                         .frame(maxWidth: .infinity, alignment: .trailing)
                 }
                 .font(.callout)
-                .foregroundStyle(Color.louppeAccent)
+                .tint(Color.primary)
             } header: {
                 Text(L10n.text("Louppe info"))
             }
@@ -238,8 +238,8 @@ struct LouppeGetStartedSettingsView: View {
             Button(L10n.text("Get started")) {
                 openWindow(LouppeHelpWindow.id)
             }
-            .buttonStyle(.link)
-            .foregroundStyle(Color.louppeAccent)
+            .buttonStyle(.borderless)
+            .tint(Color.primary)
             .accessibilityIdentifier("louppe.settings.getStarted")
             Toggle(L10n.text("Show quick-start tips while reviewing"), isOn: $showQuickStart)
                 .accessibilityIdentifier("louppe.settings.quickStartTips")

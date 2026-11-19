@@ -6,13 +6,11 @@ extension Color {
     /// pane, info panel, Grid view) so there's one consistent shade.
     static let appBackground = Color(nsColor: .windowBackgroundColor)
 
-    /// Louppe's brand purple (#9853A6). The one accent color for everything
-    /// that isn't a yes/no rating (those stay green/red): selection borders,
-    /// the export button, links, toggles, and the app-icon glyph.
+    /// Louppe's brand purple (#9853A6) for active states and primary actions.
     static let louppeAccent = Color(nsColor: .louppeAccentColor)
 
     /// Native filled controls keep white ink, so their purple must stay dark
-    /// even when links and other foreground accents brighten in dark mode.
+    /// even when foreground accents brighten in dark mode.
     static let louppeFilledAccent = Color(nsColor: .louppeFilledAccentColor)
 }
 

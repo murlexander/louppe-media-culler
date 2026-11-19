@@ -51,6 +51,49 @@ final class MainWindowLayoutTests: XCTestCase {
         }
     }
 
+    func testLeadingPaneToolbarStaysAboveThePaneAndHasAnOverflowAction() async throws {
+        for direction in [LayoutDirection.leftToRight, .rightToLeft] {
+            let store = SessionStore()
+            store.viewMode = .gallery
+            store.showBrowser = true
+            let controller = NSHostingController(rootView: SessionView(store: store)
+                .environment(\.layoutDirection, direction))
+            controller.sceneBridgingOptions = [.toolbars, .title]
+            let window = NSWindow(
+                contentRect: CGRect(x: -20_000, y: -20_000, width: 1280, height: 640),
+                styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false
+            )
+            window.isReleasedWhenClosed = false
+            window.contentViewController = controller
+            defer { window.close() }
+
+            for width in [1280.0, 900.0, 420.0] {
+                window.setContentSize(CGSize(width: width, height: 640))
+                try await Task.sleep(for: .milliseconds(150))
+                window.contentView?.superview?.layoutSubtreeIfNeeded()
+                let toolbar = try XCTUnwrap(window.toolbar)
+                let title = L10n.text("Hide Browser")
+                let matches = toolbar.items.filter { $0.label == title }
+                XCTAssertEqual(matches.count, 1)
+                let item = try XCTUnwrap(matches.first)
+                let visible = try XCTUnwrap(toolbar.visibleItems)
+                if width >= 900 {
+                    XCTAssertTrue(visible.contains(item))
+                    let view = try XCTUnwrap(item.view)
+                    let midpoint = view.convert(view.bounds, to: nil).midX
+                    XCTAssertEqual(midpoint < window.frame.width / 2, direction == .leftToRight)
+                } else {
+                    XCTAssertLessThan(visible.count, toolbar.items.count)
+                    let command = try XCTUnwrap(item.menuFormRepresentation)
+                    XCTAssertEqual(command.title, title)
+                    let action = try XCTUnwrap(command.action)
+                    XCTAssertTrue(NSApp.sendAction(action, to: command.target, from: command))
+                    XCTAssertFalse(store.isLeadingPaneVisible)
+                }
+            }
+        }
+    }
+
     func testWelcomeMinimumIncludesIntrinsicContentAndWarnings() {
         XCTAssertEqual(
             MainWindowLayout.welcome.minimumContentSize(measuredWelcome: .zero, warningHeight: 0),

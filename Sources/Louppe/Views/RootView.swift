@@ -66,8 +66,7 @@ struct RootView: View {
             }
         }
         .accessibilityHidden(store.isRecoveringInterruptedOperations)
-        // Tint every standard control (buttons, links, pickers, toggles,
-        // progress bars — including sheets and popovers) with the brand purple.
+        // Give native selection and active controls the app accent.
         .tint(Color.louppeAccent)
         .toggleStyle(LouppeToggleStyle())
         .safeAreaInset(edge: .top, spacing: 0) {

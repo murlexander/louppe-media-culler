@@ -119,6 +119,8 @@ struct WelcomeView: View {
                     Label(L10n.text("Open Folder…"), systemImage: "folder")
                         .frame(maxWidth: .infinity)
                 }
+                .buttonStyle(.borderedProminent)
+                .tint(Color.louppeFilledAccent)
                 .controlSize(.large)
                 .frame(maxWidth: 320)
                 .keyboardShortcut("o")
@@ -297,6 +299,7 @@ private struct PinnedFoldersSection: View {
                     }
                     .menuStyle(.button)
                     .buttonStyle(.borderless)
+                    .tint(Color.secondary)
                     .fixedSize()
                     .accessibilityLabel(L10n.text("Actions for \(pin.name)"))
                     .help(L10n.text("Open, locate, or unpin this folder"))
@@ -411,7 +414,7 @@ private struct WelcomeSourceRow: View {
             .frame(width: 24)
             VStack(alignment: .leading, spacing: 3) {
                 Text(name)
-                    .foregroundStyle(Color.louppeAccent)
+                    .foregroundStyle(.primary)
                     .lineLimit(1)
                     .truncationMode(.middle)
                 Text(detail)

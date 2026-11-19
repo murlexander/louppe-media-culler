@@ -347,6 +347,7 @@ struct ExportView: View {
                                     .foregroundStyle(.secondary)
                                 Button(L10n.text("Try Again"), action: xmpInspection.retry)
                                     .buttonStyle(.borderless)
+                                    .tint(Color.primary)
                             }
                             .font(.caption)
                         } else {

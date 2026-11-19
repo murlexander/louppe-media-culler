@@ -400,7 +400,6 @@ struct ArchiveFoldersView: NSViewRepresentable {
             super.init(frame: .zero)
             let icon = NSImageView()
             icon.image = NSImage(systemSymbolName: "folder", accessibilityDescription: nil)
-            icon.contentTintColor = .louppeAccentColor
             icon.setAccessibilityElement(false)
             imageView = icon
             textField = nameField

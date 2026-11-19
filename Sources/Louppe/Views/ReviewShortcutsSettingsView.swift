@@ -523,6 +523,7 @@ struct ReviewShortcutsSettingsView: View {
                     Image(systemName: "xmark.circle.fill")
                 }
                 .buttonStyle(.borderless)
+                .tint(Color.secondary)
                 .help(L10n.text("Clear selection"))
                 .accessibilityLabel(L10n.text("Clear selection"))
             } else {
@@ -579,6 +580,7 @@ struct ReviewShortcutsSettingsView: View {
         }
         .menuStyle(.button)
         .buttonStyle(.bordered)
+        .tint(Color.secondary)
         .fixedSize()
         .help(L10n.text("Assign \(keyName) to an action"))
         .accessibilityLabel(L10n.text("Assign \(keyName) to an action"))

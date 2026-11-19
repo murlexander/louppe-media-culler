@@ -368,6 +368,10 @@ struct GridCell: View {
     @ViewBuilder
     private func playbackButton(item: PhotoItem) -> some View {
         if item.isPlayableMedia {
+            let isPlaying = store.videoPlayback.isActive(item) && store.videoPlayback.isPlaying
+            let title = isPlaying
+                ? L10n.text("Pause \(L10n.label(item.mediaKind.singularLabel))")
+                : L10n.text("Play \(L10n.label(item.mediaKind.singularLabel))")
             let button = Button {
                 if index != store.currentIndex {
                     store.setIndex(index)
@@ -375,9 +379,7 @@ struct GridCell: View {
                 }
                 store.videoPlayback.toggle(item)
             } label: {
-                Image(systemName: store.videoPlayback.isActive(item) && store.videoPlayback.isPlaying
-                    ? "pause.fill"
-                    : "play.fill")
+                Image(systemName: isPlaying ? "pause.fill" : "play.fill")
                     .foregroundStyle(.white)
                     .frame(width: 24, height: 24)
             }
@@ -388,15 +390,11 @@ struct GridCell: View {
                     button.buttonStyle(.borderedProminent)
                 }
             }
-            .tint(Color.louppeFilledAccent)
+            .tint(isPlaying ? Color.louppeFilledAccent : Color(nsColor: .darkGray))
             .buttonBorderShape(.circle)
             .controlSize(.large)
-            .help(store.videoPlayback.isActive(item) && store.videoPlayback.isPlaying
-                ? L10n.text("Pause \(L10n.label(item.mediaKind.singularLabel))")
-                : L10n.text("Play \(L10n.label(item.mediaKind.singularLabel))"))
-            .accessibilityLabel(store.videoPlayback.isActive(item) && store.videoPlayback.isPlaying
-                ? L10n.text("Pause \(L10n.label(item.mediaKind.singularLabel))")
-                : L10n.text("Play \(L10n.label(item.mediaKind.singularLabel))"))
+            .help(title)
+            .accessibilityLabel(title)
         }
     }
 }

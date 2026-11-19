@@ -234,6 +234,7 @@ struct FilterView: View {
                         else { store.pauseQualityCueAnalysis(userInitiated: true) }
                     }
                     .buttonStyle(.borderless)
+                    .tint(Color.primary)
                 }
             }
         }
@@ -1272,6 +1273,7 @@ struct FilterSelectionActions: View {
             Spacer()
         }
         .buttonStyle(.borderless)
+        .tint(Color.primary)
         .controlSize(.small)
     }
 }

@@ -64,6 +64,7 @@ struct SortView: View {
                         store.exitGroupedReview()
                     }
                     .buttonStyle(.borderless)
+                    .tint(Color.primary)
                 }
                 if store.groupedReviewMode == .likelySimilarPhotos {
                     similarityControl
@@ -85,6 +86,7 @@ struct SortView: View {
                             store.cancelDuplicateBurstAnalysis()
                         }
                         .buttonStyle(.borderless)
+                        .tint(Color.primary)
                     }
                 } else {
                     Button(
@@ -95,6 +97,7 @@ struct SortView: View {
                         store.analyzeDuplicateAndBurstGroups()
                     }
                     .buttonStyle(.borderless)
+                    .tint(Color.primary)
                     .disabled(store.items.isEmpty || store.isFileOperationRunning || store.photosBatch?.mediaSession != nil)
                 }
                 caption(store.duplicateBurstAnalysisSummary)
@@ -143,6 +146,7 @@ struct SortView: View {
             }
         }
         .buttonStyle(.borderless)
+        .tint(Color.primary)
         .disabled(store.items.isEmpty || store.isFileOperationRunning || store.photosBatch?.mediaSession != nil)
         .help(mode.shortDescription)
         .accessibilityAddTraits(store.groupedReviewMode == mode ? .isSelected : [])

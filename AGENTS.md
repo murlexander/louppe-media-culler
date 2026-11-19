@@ -120,6 +120,7 @@ The owner and several agents often work on this checkout at the same time.
   `Sources/Louppe/Views/Design/Palette.swift`. Green and red mean yes/no in
   ratings; elsewhere they appear only as content colors (color labels), red
   validation errors and audio-meter zones. Never blue chrome or `Color.accentColor`.
+  Purple means on, selected, active or the main action of a screen or dialog and stays off decorative elements and links.
 - Settings and configuration sheets use the native grouped Form: leading labels,
   trailing values, automatic picker and toggle styling. Toolbar popovers (Sort,
   Filter) share Filter's compact layout: bold title, compact rows and

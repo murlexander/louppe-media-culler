@@ -121,7 +121,7 @@ struct GalleryVideoPlayerView: View {
         Group {
             if #available(macOS 26.0, *) {
                 button.buttonStyle(.glass).buttonBorderShape(.circle)
-                    .tint(Color.louppeFilledAccent)
+                    .tint(Color.primary)
             } else {
                 button.buttonStyle(.bordered).buttonBorderShape(.circle)
             }
