@@ -67,7 +67,7 @@ it to every view.
 | `Sources/Louppe/Views/FullImageView.swift` | Large photo with fit / 100% / phone-size zoom |
 | `Sources/Louppe/Views/ActualSizeImageView.swift` | Persistent AppKit scroll view that displays source-pixel tiles and carries pan position across photos |
 | `Sources/Louppe/Views/VideoPlayerView.swift` | Native AVPlayerView bridge for Gallery/Grid playback |
-| `Sources/Louppe/Views/ExportView.swift` | Export dialog (mode + rating tiles → progress → done) |
+| `Sources/Louppe/Views/ExportView.swift` | Export dialog (mode + decision checkboxes → progress → done) |
 | `Sources/Louppe/Views/OrganizeSourceView.swift` | Source-folder scope, draggable folder levels, preview, confirmation, progress, and outcome sheet |
 | `Sources/Louppe/Views/RenameFilesView.swift` | Single-family and metadata-batch source rename preview, confirmation, progress, and outcome sheet |
 | `Sources/Louppe/Views/ReorderableRows.swift` | Shared drag-to-reorder for form rows: accent insertion line at the target gap and the matching move |
@@ -1285,6 +1285,10 @@ or font token scale. `SourceConventionsTests` guards these conventions.
 | [`LouppeToggleStyle`](../Sources/Louppe/Views/Design/LouppeToggleStyle.swift) | Native automatic, checkbox or switch toggles with readable white ink. |
 | [`CompactToolbarPopover`](../Sources/Louppe/Views/Design/CompactToolbarPopover.swift) | Sort/Filter heading with Reset icon, compact margins and width; no Done button, Esc closes. |
 | [`louppePopoverSurface()`](../Sources/Louppe/Views/Design/PopoverSurface.swift) | Every popover's background (thick material filling the popover, arrow included) and accent; applied last, after padding and frame; 14-point margins. |
+| [`FullWidthDisclosureStyle`](../Sources/Louppe/Views/Design/FullWidthDisclosureStyle.swift) | Native `DisclosureGroup` rows (Filter, Keyboard shortcuts) whose whole header row toggles, in LTR and RTL. |
+| [`ShortcutAccessoryButton`](../Sources/Louppe/Views/Design/AccessoryButton.swift) | Bordered circular accessory button shared by popovers, cue settings and shortcut rows. |
+| [`settingsNumericFieldAppearance()`](../Sources/Louppe/Views/Design/NumericFieldAppearance.swift) | Trailing 76-point rounded numeric fields in Settings; callers own their drafts and commits. |
+| [`ShortcutHint`](../Sources/Louppe/Views/Design/ShortcutHint.swift) | Read-only, left-to-right monospaced shortcut hints for the palette and Help. |
 | [`ValueMenu`](../Sources/Louppe/Views/Design/ValueMenu.swift) | Borderless current-value picker with primary ink and a 22-point minimum label target. |
 | [`LabeledReadout`](../Sources/Louppe/Views/Design/LabeledReadout.swift) | Caption/value pairs read as one accessibility element. |
 | [`MediaBadgeBackdrop`](../Sources/Louppe/Views/Design/MediaBadgeBackdrop.swift) | Dark media-overlay badge surfaces respecting contrast and transparency preferences. |
@@ -1296,6 +1300,7 @@ or font token scale. `SourceConventionsTests` guards these conventions.
 | [`SourceFileOperationProgressView`](../Sources/Louppe/Views/Design/SourceFileOperationProgressView.swift) | Rename/Organize worker progress and keep-open instruction. |
 | [`SourceFileOperationOutcomeView`](../Sources/Louppe/Views/Design/SourceFileOperationOutcomeView.swift) | Confirmed Rename/Organize results, errors and gated Undo. |
 | [`StatusBanner`](../Sources/Louppe/Views/Design/StatusBanner.swift) | Notice/warning strips with remedies alongside or below the message, paired dismissal label/action, optional VoiceOver label and explicit focus on appear. |
+| [`SessionPrincipalStatus`](../Sources/Louppe/Views/OpeningSessionContent.swift) | Toolbar status shared by opening and Ready sessions. |
 | [`SheetForm`](../Sources/Louppe/Views/SheetForm.swift) | Dialog title/subtitle, body and fixed action area; grouped setup or scrolling reading content. |
 | [`LouppeSettingsForm`](../Sources/Louppe/Views/LouppeSettingsForm.swift) | One native grouped form for Settings and setup sheets. |
 | [`FloatingControlSurface`](../Sources/Louppe/Views/FloatingControlSurface.swift) | Interactive control glass, passive panel glass, older-system material and accessibility fallbacks. |
