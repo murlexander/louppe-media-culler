@@ -18,6 +18,8 @@ struct FullImageView: View {
     static var fitRequestTimingForTesting: (debounceNanoseconds: UInt64, isolatedStepInterval: Duration)?
     #endif
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
     @AppStorage(RawDisplayMode.preferenceKey) private var rawDisplayMode = RawDisplayMode.fast
     @AppStorage(AppleRawDecoder.preferenceKey) private var rawDecoder = AppleRawDecoder.appleDefault
 
@@ -355,10 +357,16 @@ struct FullImageView: View {
         .overlay(alignment: .top) {
             if zoomMode == .actual, item.isRaw, actualRenderingFailed {
                 // Leave the inspection point and the rest of the tile viewport exposed.
+                // The floating card shared with Clean Up and recovery progress.
                 renderingFailure(rendersRAW: true, contentRevision: contentRevision, isActualSize: true)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: 420)
-                    .background(Color.appBackground)
+                    .modifier(FloatingControlSurface(
+                        shape: RoundedRectangle(cornerRadius: 12),
+                        reduceTransparency: reduceTransparency,
+                        contrast: contrast,
+                        role: .panel
+                    ))
                     .padding(12)
             }
         }
