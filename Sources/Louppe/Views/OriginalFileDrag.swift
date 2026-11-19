@@ -83,7 +83,8 @@ enum OriginalFileDragItems {
         let leaderFrame = frame(for: plan.mediaFrame, grabPoint: grabPoint)
         // The leader first, then its neighbours in payload order.
         var imaged = [targets.leaderFileIndex]
-        for fileIndex in targets.files.indices where imaged.count < maximumImages {
+        for fileIndex in targets.files.indices {
+            guard imaged.count < maximumImages else { break }
             if fileIndex != targets.leaderFileIndex { imaged.append(fileIndex) }
         }
         let leaderItem = targets.files[targets.leaderFileIndex].itemIndex
