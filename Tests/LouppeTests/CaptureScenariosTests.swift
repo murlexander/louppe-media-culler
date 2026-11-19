@@ -195,6 +195,10 @@ final class CaptureScenariosTests: XCTestCase {
         Scenario(name: "welcome-drives", description: "Welcome with synthetic connected drives and no recent folders.") { try $0.welcome(recent: false, drives: true) },
         Scenario(name: "welcome-both", description: "Welcome with recent folders and synthetic connected drives.") { try $0.welcome(recent: true, drives: true) },
         Scenario(name: "welcome-empty", description: "Welcome with no recent folders, pins or connected drives.") { try $0.welcome(recent: false, drives: false) },
+        Scenario(name: "welcome-warning", description: "Welcome with a folder-opening warning above recent folders and drives.") { fixture in
+            fixture.store.scanError = "Louppe couldn't open this folder. Check that the drive is connected and try again."
+            return try fixture.welcome(recent: true, drives: true)
+        },
         Scenario(name: "settings-general", description: "Native Settings window on its General page (scrollable content starts at top).") { fixture in
             Surface(view: fixture.settings(), size: CGSize(width: 620, height: 600), settingsTab: 0)
         },

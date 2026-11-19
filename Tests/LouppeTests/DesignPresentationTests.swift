@@ -97,6 +97,26 @@ final class DesignPresentationTests: XCTestCase {
         }
     }
 
+    func testColumnBannerDropsItsSideMarginInsideAPaddedColumn() async throws {
+        var messageX: [CGFloat] = []
+        for isColumn in [false, true] {
+            let host = NSHostingView(rootView: StatusBanner(systemImage: "exclamationmark.triangle",
+                                                            emphasis: .warning, placement: isColumn ? .column : .strip) {
+                Text("Louppe couldn't open this folder.").background(Probe(id: 0))
+            }.frame(width: 400))
+            let window = mount(host)
+            defer { window.close() }
+            try await Task.sleep(for: .milliseconds(50))
+            host.layoutSubtreeIfNeeded()
+            let probe = try XCTUnwrap(OffscreenCapture.descendants(of: host).compactMap { $0 as? Probe.View }.first)
+            messageX.append(probe.convert(probe.bounds, to: host).minX)
+        }
+        // Welcome's column already has margins: the warning symbol starts at
+        // the column edge, 14 points left of a full-width strip's symbol.
+        XCTAssertEqual(messageX[0] - messageX[1], 14, accuracy: 0.5)
+        XCTAssertLessThan(messageX[1], 30, "Only the symbol and its spacing precede the message")
+    }
+
     func testSelectionOutlinesReservePurpleForActiveWindows() throws {
         for scheme in [ColorScheme.light, .dark] {
             for increasedContrast in [false, true] {

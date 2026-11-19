@@ -150,7 +150,7 @@ struct WelcomeView: View {
             .accessibilityLabel(L10n.text("Source"))
 
             if let error = store.scanError {
-                StatusBanner(systemImage: "exclamationmark.triangle", emphasis: .warning) {
+                StatusBanner(systemImage: "exclamationmark.triangle", emphasis: .warning, placement: .column) {
                     Text(error)
                 } actions: {
                     if store.canOpenMismatchedSessionAnyway {

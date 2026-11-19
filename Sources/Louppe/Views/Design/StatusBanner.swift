@@ -9,7 +9,9 @@ import SwiftUI
 /// `focusOnAppear` only when a warning needs immediate attention.
 /// `.inline` is for a notice below content inside a pane (a Photos original
 /// failure under its preview): no divider, and buttons keep their natural
-/// width when the actions stack.
+/// width when the actions stack. `.column` is a strip inside a column that
+/// already has side margins (Welcome): no side margin of its own, so its
+/// symbol lines up with the column's other content.
 struct StatusBanner<Message: View, Actions: View>: View {
     enum Emphasis {
         case notice
@@ -19,6 +21,11 @@ struct StatusBanner<Message: View, Actions: View>: View {
     enum Placement {
         case strip
         case inline
+        case column
+
+        /// Side margin of the strip; a padded column supplies its own.
+        var horizontalPadding: CGFloat { self == .column ? 0 : 14 }
+        var showsDivider: Bool { self != .inline }
     }
 
     let systemImage: String
@@ -70,7 +77,7 @@ struct StatusBanner<Message: View, Actions: View>: View {
                     }
                     actions()
                 }
-                .bannerButtonSizing(placement == .strip)
+                .bannerButtonSizing(placement != .inline)
                 .frame(maxWidth: .infinity)
                 if let dismissal {
                     Button(action: dismissal.action) {
@@ -84,10 +91,10 @@ struct StatusBanner<Message: View, Actions: View>: View {
                     .accessibilityLabel(dismissal.label)
                 }
             }
-            .padding(.horizontal, 14)
+            .padding(.horizontal, placement.horizontalPadding)
             .padding(.vertical, 8)
             .frame(maxWidth: .infinity)
-            if placement == .strip { Divider() }
+            if placement.showsDivider { Divider() }
         }
         .background(Color.appBackground)
         .accessibilityElement(children: .contain)
@@ -126,6 +133,7 @@ extension StatusBanner where Actions == EmptyView {
     init(
         systemImage: String,
         emphasis: Emphasis = .notice,
+        placement: Placement = .strip,
         voiceOverLabel: String? = nil,
         focusOnAppear: Bool = false,
         dismissal: Dismissal? = nil,
@@ -134,6 +142,7 @@ extension StatusBanner where Actions == EmptyView {
         self.init(
             systemImage: systemImage,
             emphasis: emphasis,
+            placement: placement,
             voiceOverLabel: voiceOverLabel,
             focusOnAppear: focusOnAppear,
             dismissal: dismissal,
