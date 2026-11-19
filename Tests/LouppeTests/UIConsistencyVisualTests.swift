@@ -81,8 +81,8 @@ final class UIConsistencyVisualTests: XCTestCase {
                               name: "accessibility-rating-targets-\(suffix)",
                               size: CGSize(width: 280, height: 180), scheme: scheme,
                               defaults: defaults, output: output)
-            try await capture(MetadataBadgeStrip(starRatingState: .stars(.four),
-                                                colorLabelState: .label(.purple), showsColorNames: true).padding(12),
+            try await capture(GridTileBadges(starRatingState: .stars(.four), colorLabelState: .label(.purple),
+                                             showsColorNames: true, duration: nil, controls: .init()).padding(12),
                               name: "accessibility-differentiate-color-\(suffix)",
                               size: CGSize(width: 260, height: 140), scheme: scheme,
                               defaults: defaults, output: output)

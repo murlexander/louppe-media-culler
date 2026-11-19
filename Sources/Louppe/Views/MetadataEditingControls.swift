@@ -201,33 +201,6 @@ struct ColorLabelMark: View {
     }
 }
 
-/// Small noninteractive summary for Grid thumbnails: one row at the photo's
-/// top leading corner. Browser places the same badges with
-/// `BrowserTileBadges`.
-struct MetadataBadgeStrip: View {
-    let starRatingState: PhotoItemStarRatingState
-    let colorLabelState: PhotoItemColorLabelState
-    var showsColorNames = false
-
-    var body: some View {
-        if starRatingState != .unrated || colorLabelState != .none {
-            HStack(spacing: TileBadgeLayout.spacing) {
-                if starRatingState != .unrated {
-                    TileStarBadge(state: starRatingState)
-                }
-                if colorLabelState != .none {
-                    TileColorLabelBadge(state: colorLabelState, showsName: showsColorNames)
-                }
-            }
-            .frame(height: TileBadgeLayout.height)
-            .foregroundStyle(.white)
-            .shadow(radius: 1)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-        }
-    }
-}
-
 /// The color label as a swatch, or its name with Differentiate Without Color.
 /// `isCompact` shortens the name to the swatch's size (Browser's narrow
 /// places), so that setting never leaves color as the only cue.
