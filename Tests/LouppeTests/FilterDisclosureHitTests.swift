@@ -95,7 +95,9 @@ final class FilterDisclosureHitTests: XCTestCase {
         let document = try XCTUnwrap(scroll.documentView)
         let collapsedHeight = document.bounds.height
         try snapshot(host, name: "filter-collapsed")
-        let point = scroll.convert(NSPoint(x: scroll.bounds.width - 10, y: scroll.isFlipped ? 2 : scroll.bounds.height - 2), to: host)
+        // Rows end 14 points before the scroll view's physical right edge;
+        // that margin belongs to the scroller, so click inside the row.
+        let point = scroll.convert(NSPoint(x: scroll.bounds.width - 30, y: scroll.isFlipped ? 2 : scroll.bounds.height - 2), to: host)
         try click(host, window: window, x: point.x,
                   fromTop: host.isFlipped ? point.y : host.bounds.height - point.y)
         XCTAssertGreaterThan(document.bounds.height, collapsedHeight + 40,
