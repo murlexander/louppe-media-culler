@@ -22,7 +22,8 @@ struct AudioLevelsSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(L10n.text("Audio levels"))
-                .font(.subheadline.weight(.semibold))
+                .font(.caption)
+                .foregroundStyle(.secondary)
                 .accessibilityAddTraits(.isHeader)
 
             if let analysis {

@@ -213,6 +213,16 @@ final class ReviewControlsConsistencyTests: XCTestCase {
         }
     }
 
+    func testInfoMediaSectionsUseTheCaptionHeadingOfStarsAndColorLabel() throws {
+        let views = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("Sources/Louppe/Views")
+        for file in ["MetadataPanel.swift", "AudioLevelView.swift", "MediaTrackSelectionControls.swift"] {
+            let source = try String(contentsOf: views.appendingPathComponent(file), encoding: .utf8)
+            XCTAssertFalse(source.contains(".subheadline.weight(.semibold)"),
+                           "\(file): Info section headings are caption-sized secondary labels")
+        }
+    }
+
     func testCleanUpProgressLetsClicksReachTheReviewSurface() async throws {
         let fixture = try SelectionInteractionFixture()
         defer { fixture.remove() }

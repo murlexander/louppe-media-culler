@@ -47,6 +47,76 @@ final class MediaAccessibilityTests: XCTestCase {
                       "An old menu's Off action must not change the replacement, even after the coordinator updates")
     }
 
+    func testSubtitlesRowHasTheColorLabelShapeAndFillsItsMenuFromAVKit() async throws {
+        guard #available(macOS 26.4, *) else {
+            throw XCTSkip("The native AVKit subtitle menu requires macOS 26.4")
+        }
+        let item = try fixtureCopy()
+        let controller = configuredController()
+        defer { controller.stop() }
+        controller.prepare(item)
+        let (playerItem, subtitles, _) = try await groups(for: controller)
+
+        // The pull-down SwiftUI mounts for ValueMenu (Color label's control).
+        var color = 0
+        let reference = NSHostingView(rootView: ValueMenu("Color label", value: "Purple", selection: Binding(
+            get: { color }, set: { color = $0 })) { Text("Purple").tag(0) }.fixedSize())
+        let referenceWindow = SelectionInteractionFixture.mount(reference, size: CGSize(width: 200, height: 60))
+        defer { referenceWindow.close() }
+        try await SelectionInteractionFixture.settle(reference)
+        let valueMenu = try XCTUnwrap(SelectionInteractionFixture.descendants(reference)
+            .compactMap { $0 as? NSPopUpButton }.first)
+
+        let width: CGFloat = 300
+        var loaded = false
+        let host = NSHostingView(rootView: MediaTrackSelectionControls(
+            item: item, playback: controller, onOptionsLoadFinishedForTesting: { _ in loaded = true })
+            .frame(width: width).padding(.vertical, 8).environment(\.accessibilityEnabled, true))
+        let window = SelectionInteractionFixture.mount(host, size: CGSize(width: width, height: 120))
+        defer { window.close() }
+        try await waitUntil { loaded }
+        try await SelectionInteractionFixture.settle(host)
+        let popups = SelectionInteractionFixture.descendants(host).compactMap { $0 as? NSPopUpButton }
+        let subtitlesButton = try XCTUnwrap(popups.first { $0.accessibilityLabel() == "Subtitles" },
+                                            "Subtitles must be a pull-down like ValueMenu")
+        XCTAssertEqual(subtitlesButton.pullsDown, valueMenu.pullsDown)
+        XCTAssertEqual(subtitlesButton.isBordered, valueMenu.isBordered)
+        XCTAssertEqual(subtitlesButton.controlSize, valueMenu.controlSize)
+        XCTAssertEqual(subtitlesButton.font, valueMenu.font)
+        XCTAssertEqual((subtitlesButton.cell as? NSPopUpButtonCell)?.arrowPosition,
+                       (valueMenu.cell as? NSPopUpButtonCell)?.arrowPosition)
+
+        // Caption on the leading side, the value at its natural width trailing.
+        let frame = subtitlesButton.convert(subtitlesButton.bounds, to: host)
+        XCTAssertEqual(frame.width, subtitlesButton.intrinsicContentSize.width, accuracy: 6,
+                       "\(frame) for \(subtitlesButton.title)")
+        XCTAssertLessThan(frame.width, width - 60, "\(frame) for \(subtitlesButton.title)")
+        XCTAssertGreaterThan(frame.maxX, width - 12, "\(frame)")
+        let caption = try XCTUnwrap(SelectionInteractionFixture.elements(host).first { element in
+            !(element is NSPopUpButton) && [SelectionInteractionFixture.label(element),
+                element.value(forKey: "accessibilityValue") as? String].contains("Subtitles")
+        })
+        let captionFrame = window.convertFromScreen(
+            try XCTUnwrap(caption.value(forKey: "accessibilityFrame") as? NSValue).rectValue)
+        XCTAssertLessThan(captionFrame.minX, 12, "\(captionFrame)")
+        let sdh = try XCTUnwrap(playerItem.currentMediaSelection.selectedMediaOption(in: subtitles))
+        XCTAssertEqual(subtitlesButton.titleOfSelectedItem ?? subtitlesButton.title,
+                       L10n.text("Automatic") + " — " + sdh.displayName)
+
+        let menu = try XCTUnwrap(subtitlesButton.menu)
+        let coordinator = try XCTUnwrap(menu.delegate)
+        coordinator.menuNeedsUpdate?(menu)
+        XCTAssertEqual(menu.item(at: 0)?.title, subtitlesButton.title, "Item 0 stays the pull-down's title")
+        func titles(_ items: [NSMenuItem]) -> [String] {
+            items.flatMap { [$0.title] + ($0.submenu.map { titles($0.items) } ?? []) }
+        }
+        let choices = titles(Array(menu.items.dropFirst()))
+        XCTAssertTrue(choices.contains { $0.localizedCaseInsensitiveContains("French") }, choices.description)
+        coordinator.menuNeedsUpdate?(menu)
+        XCTAssertEqual(titles(Array(menu.items.dropFirst())).filter { $0 == "French" }.count, 1,
+                       "Reopening must not duplicate choices")
+    }
+
     func testAutomaticSDHAndDescribedAudioSelectionsReachGalleryAndGrid() async throws {
         let item = try fixtureCopy()
         let controller = configuredController()

@@ -808,7 +808,9 @@ private struct MediaPlaybackSpeedControl: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(L10n.text("Playback speed"))
-                .font(.subheadline.weight(.semibold))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .accessibilityAddTraits(.isHeader)
             Picker(
                 L10n.text("Media playback speed"),
                 selection: Binding(

@@ -74,9 +74,12 @@ struct MediaTrackSelectionControls: View {
             } else {
                 if playback.represents(item), let current = playback.player.currentItem {
                     if #available(macOS 26.4, *) {
-                        NativeSubtitleOptionsButton(player: playback.player, expectedItem: current,
-                                                    fallbackGroup: loadedItem === current ? subtitles : nil)
-                            .fixedSize(horizontal: false, vertical: true)
+                        valueRow(L10n.text("Subtitles")) {
+                            NativeSubtitleOptionsButton(player: playback.player, expectedItem: current,
+                                                        fallbackGroup: loadedItem === current ? subtitles : nil,
+                                                        value: nativeSubtitleValue(for: current))
+                                .fixedSize()
+                        }
                     }
                 }
                 if loadedItem === playback.player.currentItem, playback.represents(item) {
@@ -127,9 +130,27 @@ struct MediaTrackSelectionControls: View {
         }
     }
 
+    /// Info's value row, as Color label: caption on the leading side, the
+    /// current value and its menu indicator on the trailing side.
+    private func valueRow<Control: View>(_ title: String, @ViewBuilder control: () -> Control) -> some View {
+        HStack {
+            Text(verbatim: title)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Spacer()
+            control()
+        }
+    }
+
+    /// Before the item's groups load, AVPlayer applies automatic criteria.
+    private func nativeSubtitleValue(for current: AVPlayerItem) -> String {
+        guard loadedItem === current else { return L10n.text("Automatic") }
+        guard let subtitles, !subtitles.options.isEmpty else { return L10n.text("Off") }
+        return choiceTitle(subtitleChoice, in: subtitles)
+    }
+
     private func trackPicker(_ title: String, group: AVMediaSelectionGroup, choice: Binding<Choice>) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(verbatim: title).font(.subheadline.weight(.semibold))
+        valueRow(title) {
             ValueMenu(title, value: choiceTitle(choice.wrappedValue, in: group), selection: Binding(
                 get: { choice.wrappedValue },
                 set: { select($0, in: group) }
@@ -142,7 +163,7 @@ struct MediaTrackSelectionControls: View {
                     Text(verbatim: option.displayName).tag(Choice.option(option))
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .fixedSize()
         }
     }
 
@@ -195,33 +216,37 @@ struct MediaTrackSelectionControls: View {
 }
 
 /// AVKit owns current subtitle choices, including generated options, on current
-/// macOS. An ordinary native button opens the framework's accessible NSMenu.
+/// macOS. A borderless pull-down, the control SwiftUI's `ValueMenu` uses, shows
+/// the current value and opens the framework's accessible menu.
 @available(macOS 26.4, *)
 struct NativeSubtitleOptionsButton: NSViewRepresentable {
     let player: AVPlayer
     let expectedItem: AVPlayerItem
     let fallbackGroup: AVMediaSelectionGroup?
+    var value: String = L10n.text("Automatic")
 
     func makeCoordinator() -> Coordinator {
         Coordinator(player: player, expectedItem: expectedItem, fallbackGroup: fallbackGroup)
     }
 
-    func makeNSView(context: Context) -> NSButton {
+    func makeNSView(context: Context) -> NSPopUpButton {
         let button = context.coordinator.makeButton()
-        context.coordinator.configure(player: player, item: expectedItem, group: fallbackGroup, enabled: context.environment.isEnabled)
+        context.coordinator.configure(player: player, item: expectedItem, group: fallbackGroup,
+                                      enabled: context.environment.isEnabled, value: value)
         return button
     }
 
-    func updateNSView(_ button: NSButton, context: Context) {
-        context.coordinator.configure(player: player, item: expectedItem, group: fallbackGroup, enabled: context.environment.isEnabled)
+    func updateNSView(_ button: NSPopUpButton, context: Context) {
+        context.coordinator.configure(player: player, item: expectedItem, group: fallbackGroup,
+                                      enabled: context.environment.isEnabled, value: value)
     }
 
     @MainActor
-    final class Coordinator: NSObject, AVLegibleMediaOptionsMenuController.Delegate {
+    final class Coordinator: NSObject, AVLegibleMediaOptionsMenuController.Delegate, NSMenuDelegate {
         let controller: AVLegibleMediaOptionsMenuController
         private weak var expectedItem: AVPlayerItem?
         private var fallbackGroup: AVMediaSelectionGroup?
-        private weak var button: NSButton?
+        private weak var button: NSPopUpButton?
         private var environmentEnabled = true
 
         init(player: AVPlayer, expectedItem: AVPlayerItem, fallbackGroup: AVMediaSelectionGroup?) {
@@ -232,25 +257,41 @@ struct NativeSubtitleOptionsButton: NSViewRepresentable {
             controller.delegate = self
         }
 
-        func makeButton() -> NSButton {
-            let button = NSButton(title: L10n.text("Subtitles"), target: self, action: #selector(showOptions(_:)))
-            button.bezelStyle = .rounded
-            button.controlSize = .regular
-            button.image = NSImage(systemSymbolName: "chevron.down", accessibilityDescription: nil)
-            button.imagePosition = .imageTrailing
-            button.contentTintColor = .secondaryLabelColor
+        func makeButton() -> NSPopUpButton {
+            let button = NSPopUpButton(frame: .zero, pullsDown: true)
+            button.isBordered = false
+            (button.cell as? NSPopUpButtonCell)?.arrowPosition = .arrowAtCenter
+            // A pull-down shows its first item as the button title.
+            button.addItem(withTitle: L10n.text("Automatic"))
+            button.menu?.delegate = self
             button.setAccessibilityLabel(L10n.text("Subtitles"))
             self.button = button
             refreshEnabled()
             return button
         }
 
-        func configure(player: AVPlayer, item: AVPlayerItem, group: AVMediaSelectionGroup?, enabled: Bool) {
+        func configure(player: AVPlayer, item: AVPlayerItem, group: AVMediaSelectionGroup?, enabled: Bool,
+                       value: String = L10n.text("Automatic")) {
             if controller.player !== player { controller.player = player }
             expectedItem = item
             fallbackGroup = group
             environmentEnabled = enabled
+            if let title = button?.item(at: 0), title.title != value {
+                title.title = value
+                button?.invalidateIntrinsicContentSize()
+            }
             refreshEnabled()
+        }
+
+        /// Fills the pull-down from AVKit just before it opens, so its choices
+        /// always describe the current item. Item 0 stays the title.
+        func menuNeedsUpdate(_ menu: NSMenu) {
+            while menu.numberOfItems > 1 { menu.removeItem(at: 1) }
+            guard let options = menuForCurrentItem() else { return }
+            menu.autoenablesItems = options.autoenablesItems
+            let entries = options.items
+            options.removeAllItems()
+            entries.forEach(menu.addItem)
         }
 
         func menuForCurrentItem() -> NSMenu? {
@@ -322,10 +363,6 @@ struct NativeSubtitleOptionsButton: NSViewRepresentable {
             else if let option = choice.option, group.options.contains(option) {
                 expectedItem.select(option, in: group)
             }
-        }
-
-        @objc private func showOptions(_ sender: NSButton) {
-            menuForCurrentItem()?.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.minY - 2), in: sender)
         }
 
         private func refreshEnabled() {
