@@ -110,6 +110,16 @@ final class CaptureScenariosTests: XCTestCase {
         Scenario(name: "session-photos-portrait", description: "Exact rotated Photos original through production acquisition and Gallery playback.") { fixture in
             try await fixture.photosPortrait()
         },
+        Scenario(name: "session-gallery-video", description: "Landscape video in Gallery, paused at 0.5 s on a white frame: corner buttons and transport over a bright frame.") { fixture in
+            try fixture.brightVideo()
+        },
+        Scenario(name: "session-gallery-video-accessibility", description: "The paused white video with Reduce Transparency and Increase Contrast: opaque, outlined corner and transport surfaces.") { fixture in
+            let surface = try fixture.brightVideo()
+            return Surface(view: AnyView(surface.view
+                .environment(\._accessibilityReduceTransparency, true)
+                .environment(\._colorSchemeContrast, .increased)),
+                           size: surface.size, requiresToolbar: surface.requiresToolbar)
+        },
         Scenario(name: "session-audio-fallback", description: "Default audio levels for an explicit fallback-track association.") { fixture in
             try await fixture.audioAlternatives(fallback: true)
         },
@@ -744,6 +754,11 @@ final class CaptureScenariosTests: XCTestCase {
                         // Its section header above and the next section below.
                         well.scrollToVisible(well.bounds.insetBy(dx: 0, dy: -150))
                     }
+                    if scenario.name.hasPrefix("session-gallery-video"), let video = fixture.store.currentItem {
+                        // A fixed paused timestamp keeps the still deterministic.
+                        fixture.store.videoPlayback.pause()
+                        XCTAssertTrue(fixture.store.videoPlayback.seek(video, to: 0.5))
+                    }
                     if scenario.name.hasPrefix("session-sorted-") { fixture.store.sort.ascending = false }
                     if scenario.name.hasPrefix("session-grid-scroller-date") {
                         try Self.scrollGrid(in: controller, showsKnobLabel: scenario.name != "session-grid-scroller-date-plain",
@@ -786,6 +801,8 @@ final class CaptureScenariosTests: XCTestCase {
                 if scenario.name == "session-photos-portrait" {
                     await fixture.closePortrait()
                 }
+                if scenario.name.hasPrefix("session-gallery-video") { fixture.store.videoPlayback.stop() }
+
                 entries.append((file, scenario.name, scenario.description, appearance.rawValue))
             }
             if let pair {
@@ -1010,6 +1027,21 @@ final class CaptureScenariosTests: XCTestCase {
             portraitLease = lease
             items = [lease.item]
             ready(mode: .gallery)
+            return Surface(view: AnyView(SessionView(store: store)),
+                size: CGSize(width: 1280, height: 800), requiresToolbar: true)
+        }
+
+        /// A white 640 × 360 movie selected in Gallery, before the fixture photos.
+        func brightVideo() throws -> Surface {
+            let url = media.appendingPathComponent("WHITE_VIDEO.mov")
+            try Self.writeWhiteMovie(to: url, size: CGSize(width: 640, height: 360))
+            let video = PhotoItem(id: url.lastPathComponent, primaryURL: url, pairedURL: nil,
+                captureDate: Date(timeIntervalSince1970: 1_792_439_000), cameraModel: "Synthetic camera", lensModel: nil,
+                mediaKind: .video, duration: 1, videoDimensions: CGSize(width: 640, height: 360),
+                videoIsPlayable: true, fileSize: 1)
+            items = [video] + items.prefix(items.count - 1)
+            ready(mode: .gallery)
+            store.setIndex(0)
             return Surface(view: AnyView(SessionView(store: store)),
                 size: CGSize(width: 1280, height: 800), requiresToolbar: true)
         }
