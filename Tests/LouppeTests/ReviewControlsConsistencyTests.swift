@@ -57,17 +57,69 @@ final class ReviewControlsConsistencyTests: XCTestCase {
         try await SelectionInteractionFixture.settle(video)
         let fullScreen = try frame("Toggle full screen", in: video, window: videoWindow)
         let pictureInPicture = try frame("Picture in Picture", in: video, window: videoWindow)
-        // Native glass circles around the symbol's own size, as before the
-        // consistency pass (28 points), not around a 36-point label (44).
-        for circle in [fullScreen, pictureInPicture] {
-            XCTAssertLessThanOrEqual(max(circle.width, circle.height), 30, "\(circle)")
-            XCTAssertGreaterThanOrEqual(min(circle.width, circle.height), 20, "\(circle)")
+        if #available(macOS 26.0, *) {
+            // One 80 × 36 capsule: two adjacent 36-point targets inside 4-point
+            // side padding, 12 points from the top and trailing edges.
+            for target in [fullScreen, pictureInPicture] {
+                XCTAssertEqual(target.width, 36, accuracy: 0.5, "\(target)")
+                XCTAssertEqual(target.height, 36, accuracy: 0.5, "\(target)")
+            }
+            XCTAssertEqual(fullScreen.minX, pictureInPicture.maxX, accuracy: 0.5)
+            XCTAssertEqual(videoSize.width - fullScreen.maxX, 16, accuracy: 0.5)
+            XCTAssertEqual(videoSize.height - fullScreen.maxY, 12, accuracy: 0.5)
+            XCTAssertEqual(pictureInPicture.midY, fullScreen.midY, accuracy: 0.5)
+        } else {
+            XCTAssertFalse(fullScreen.intersects(pictureInPicture))
+            XCTAssertEqual(fullScreen.midX - pictureInPicture.midX, 40, accuracy: 0.5)
+            XCTAssertEqual(videoSize.width - fullScreen.midX, 26, accuracy: 0.5)
         }
-        XCTAssertFalse(fullScreen.intersects(pictureInPicture))
-        // Each sits in a 36-point slot: centres 40 points apart, about 12 from the edges.
-        XCTAssertEqual(fullScreen.midX - pictureInPicture.midX, 40, accuracy: 0.5)
-        XCTAssertEqual(videoSize.width - fullScreen.midX, 26, accuracy: 0.5)
         print("Review control targets: expand \(expand.size), full screen \(fullScreen.size), PiP \(pictureInPicture.size)")
+    }
+
+    func testVideoCornerControlsKeepTwoSeparateFullTargets() async throws {
+        let size = CGSize(width: 200, height: 80)
+        for direction in [LayoutDirection.leftToRight, .rightToLeft] {
+            for supported in [true, false] {
+                var pictureInPictureClicks = 0
+                var fullScreenClicks = 0
+                let host = NSHostingView(rootView: GalleryVideoCornerControls(
+                    isPictureInPictureActive: false, pictureInPictureSupported: supported,
+                    togglePictureInPicture: { pictureInPictureClicks += 1 },
+                    toggleFullScreen: { fullScreenClicks += 1 }
+                )
+                    .frame(width: size.width, height: size.height)
+                    .environment(\.layoutDirection, direction)
+                    .environment(\.accessibilityEnabled, true))
+                let window = SelectionInteractionFixture.mount(host, size: size)
+                defer { window.close() }
+                try await SelectionInteractionFixture.settle(host)
+                let pictureInPicture = try frame("Picture in Picture", in: host, window: window)
+                let fullScreen = try frame("Toggle full screen", in: host, window: window)
+                assertFullSize(pictureInPicture)
+                assertFullSize(fullScreen)
+                XCTAssertFalse(pictureInPicture.insetBy(dx: 0.5, dy: 0.5).intersects(fullScreen))
+                // Full Screen stays at the trailing end in either direction.
+                if direction == .leftToRight {
+                    XCTAssertLessThan(pictureInPicture.midX, fullScreen.midX)
+                } else {
+                    XCTAssertGreaterThan(pictureInPicture.midX, fullScreen.midX)
+                }
+                for point in edgePoints(fullScreen) + [seamPoint(in: fullScreen, beside: pictureInPicture)] {
+                    let before = fullScreenClicks
+                    try SelectionInteractionFixture.click(point, window: window)
+                    try await SelectionInteractionFixture.settle(host)
+                    XCTAssertEqual(fullScreenClicks, before + 1, "Click at \(point) in \(fullScreen) (\(direction))")
+                }
+                for point in edgePoints(pictureInPicture) + [seamPoint(in: pictureInPicture, beside: fullScreen)] {
+                    let before = pictureInPictureClicks
+                    try SelectionInteractionFixture.click(point, window: window)
+                    try await SelectionInteractionFixture.settle(host)
+                    XCTAssertEqual(pictureInPictureClicks, before + (supported ? 1 : 0),
+                                   "Click at \(point) in \(pictureInPicture) (\(direction), supported \(supported))")
+                }
+                XCTAssertEqual(fullScreenClicks, 6, "Picture in Picture clicks never reach Full Screen")
+            }
+        }
     }
 
     func testOlderSystemsVideoCornerButtonTakesClicksAcrossItsWholeTarget() async throws {
@@ -378,6 +430,11 @@ final class ReviewControlsConsistencyTests: XCTestCase {
             XCTAssertEqual(event.locationInWindow.y, point.y, accuracy: 1)
             window.sendEvent(event)
         }
+    }
+
+    /// One point inside `frame`, a point from its edge shared with `neighbor`.
+    private func seamPoint(in frame: CGRect, beside neighbor: CGRect) -> CGPoint {
+        CGPoint(x: frame.midX < neighbor.midX ? frame.maxX - 1 : frame.minX + 1, y: frame.midY)
     }
 
     private func edgePoints(_ frame: CGRect) -> [CGPoint] {

@@ -54,28 +54,15 @@ struct GalleryVideoPlayerView: View {
                     // Native transport stays visible during playback, so all
                     // controls remain reachable without moving the pointer.
                     VStack(spacing: 0) {
-                        // 36-point slots: 4 + 8 points keep the visible circles
-                        // about 12 points from the edge and apart.
-                        HStack(spacing: 4) {
+                        HStack(spacing: 0) {
                             Spacer()
-                            controlButton(
-                                systemName: presentation.isPictureInPictureActive
-                                    ? "pip.exit" : "pip.enter",
-                                help: presentation.isPictureInPictureActive
-                                    ? L10n.text("Close Picture in Picture")
-                                    : L10n.text("Picture in Picture")
-                            ) {
-                                presentation.togglePictureInPicture()
-                            }
-                            .disabled(!presentation.pictureInPictureSupported)
-                            controlButton(
-                                systemName: "arrow.up.left.and.arrow.down.right",
-                                help: L10n.text("Toggle full screen")
-                            ) {
-                                presentation.toggleFullScreen()
-                            }
+                            GalleryVideoCornerControls(
+                                isPictureInPictureActive: presentation.isPictureInPictureActive,
+                                pictureInPictureSupported: presentation.pictureInPictureSupported,
+                                togglePictureInPicture: { presentation.togglePictureInPicture() },
+                                toggleFullScreen: { presentation.toggleFullScreen() }
+                            )
                         }
-                        .padding(8)
                         Spacer()
                         GalleryMediaTransportView(
                             item: item,
@@ -109,14 +96,6 @@ struct GalleryVideoPlayerView: View {
         .onChange(of: item.contentRevision) { playback.prepare(item, sourceAccess: sourceAccess) }
     }
 
-    private func controlButton(
-        systemName: String,
-        help: String,
-        action: @escaping () -> Void
-    ) -> some View {
-        GalleryVideoCornerButton(systemName: systemName, help: help, action: action)
-    }
-
     private var videoPresentationSize: CGSize {
         guard let size = item.videoDimensions,
               size.width.isFinite, size.height.isFinite,
@@ -135,18 +114,65 @@ struct GalleryVideoPlayerView: View {
     }
 }
 
-/// Full Screen and Picture in Picture above Gallery video.
+/// Picture in Picture and Full Screen above Gallery video's top trailing corner.
+/// macOS 26+: one 80 × 36-point glass capsule (the transport's surface,
+/// including its accessibility fallbacks) holding two adjacent 36-point
+/// buttons. Earlier systems: two bordered circles.
+struct GalleryVideoCornerControls: View {
+    let isPictureInPictureActive: Bool
+    let pictureInPictureSupported: Bool
+    var style = GalleryVideoCornerButton.Style.native
+    let togglePictureInPicture: () -> Void
+    let toggleFullScreen: () -> Void
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    var body: some View {
+        if style == .capsule {
+            buttons
+                .padding(.horizontal, 4)
+                .modifier(FloatingControlSurface(
+                    shape: Capsule(), reduceTransparency: reduceTransparency, contrast: contrast
+                ))
+                .padding(12)
+        } else {
+            // 36-point slots: 4 + 8 points keep the visible circles about
+            // 12 points from the edge and apart.
+            buttons.padding(8)
+        }
+    }
+
+    private var buttons: some View {
+        HStack(spacing: style == .capsule ? 0 : 4) {
+            GalleryVideoCornerButton(
+                systemName: isPictureInPictureActive ? "pip.exit" : "pip.enter",
+                help: isPictureInPictureActive
+                    ? L10n.text("Close Picture in Picture")
+                    : L10n.text("Picture in Picture"),
+                style: style,
+                action: togglePictureInPicture
+            )
+            .disabled(!pictureInPictureSupported)
+            GalleryVideoCornerButton(
+                systemName: "arrow.up.left.and.arrow.down.right",
+                help: L10n.text("Toggle full screen"),
+                style: style,
+                action: toggleFullScreen
+            )
+        }
+    }
+}
+
+/// One corner action. Both styles take clicks across a 36 × 36-point label.
 struct GalleryVideoCornerButton: View {
     enum Style {
-        /// macOS 26+: the system sizes the glass circle around the symbol's
-        /// natural size and adapts its touch target.
-        case glass
-        /// Earlier systems: a bordered circle around a 36-point framed label,
-        /// so the whole target takes clicks.
+        /// macOS 26+: a plain segment of the shared glass capsule.
+        case capsule
+        /// Earlier systems: a bordered circle around the framed label.
         case bordered
 
         static var native: Style {
-            if #available(macOS 26.0, *) { return .glass }
+            if #available(macOS 26.0, *) { return .capsule }
             return .bordered
         }
     }
@@ -155,27 +181,29 @@ struct GalleryVideoCornerButton: View {
     let help: String
     var style = Style.native
     let action: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Group {
-            if #available(macOS 26.0, *), style == .glass {
-                Button(action: action) { Image(systemName: systemName) }
-                    .buttonStyle(.glass).buttonBorderShape(.circle)
-                    .controlSize(.large)
-                    .tint(Color.primary)
+            if style == .capsule {
+                Button(action: action) { label }
+                    .buttonStyle(.plain)
             } else {
-                Button(action: action) {
-                    Image(systemName: systemName)
-                        .frame(width: 36, height: 36)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.bordered).buttonBorderShape(.circle)
+                Button(action: action) { label }
+                    .buttonStyle(.bordered).buttonBorderShape(.circle)
             }
         }
-        // The 36-point slot keeps the pair's layout in both styles.
-        .frame(minWidth: 36, minHeight: 36)
         .help(help)
         .accessibilityLabel(help)
+    }
+
+    private var label: some View {
+        // Entering and leaving Picture in Picture swaps the glyph in place.
+        Image(systemName: systemName)
+            .contentTransition(.symbolEffect(.replace))
+            .animation(reduceMotion ? nil : .default, value: systemName)
+            .frame(width: 36, height: 36)
+            .contentShape(Rectangle())
     }
 }
 
