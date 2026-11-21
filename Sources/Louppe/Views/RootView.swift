@@ -45,7 +45,8 @@ struct RootView: View {
                         warningHeight: warningHeight,
                         availableContentSize: availableContentSize
                     ),
-                    isFolderDropTarget: isFolderDropTarget
+                    isFolderDropTarget: isFolderDropTarget,
+                    onContentSizeChange: { welcomeContentSize = $0 }
                 )
             }
         }
@@ -213,7 +214,6 @@ struct RootView: View {
             // Let Welcome measure its current sources again on Back.
             if layout != .welcome { welcomeContentSize = .zero }
         }
-        .onPreferenceChange(WelcomeContentSizeKey.self) { welcomeContentSize = $0 }
         .onPreferenceChange(WindowWarningSizeKey.self) { warningHeight = $0.height }
         // After the inset, like the recovery overlay, so the panel centers
         // on the whole window; recovery follows the job and sits above it.
@@ -455,18 +455,6 @@ private struct PersistenceWarningBanner: View {
                 Button(L10n.text("Retry Saving"), action: retry)
             }
         }
-    }
-}
-
-/// Welcome reports its padded intrinsic content before its outer fill frame.
-/// The measurement therefore describes needed space, not the current window.
-struct WelcomeContentSizeKey: PreferenceKey {
-    static let defaultValue: CGSize = .zero
-
-    static func reduce(value: inout CGSize, nextValue: () -> CGSize) {
-        let next = nextValue()
-        value.width = max(value.width, next.width)
-        value.height = max(value.height, next.height)
     }
 }
 

@@ -436,8 +436,8 @@ final class MainWindowLayoutTests: XCTestCase {
         var measured = CGSize.zero
         let host = NSHostingView(rootView: WelcomeView(
             store: store, availableScreenWidth: retainedWidth,
-            connectedDrives: drives
-        ).onPreferenceChange(WelcomeContentSizeKey.self) { measured = $0 })
+            connectedDrives: drives, onContentSizeChange: { measured = $0 }
+        ))
         host.frame = window.contentLayoutRect
         window.contentView?.addSubview(host)
         for _ in 0..<40 where drives.drives.count != fixtures.count {
@@ -457,6 +457,45 @@ final class MainWindowLayoutTests: XCTestCase {
         controller.apply()
         XCTAssertEqual(window.contentLayoutRect.width, ceil(measured.width), accuracy: 1)
         XCTAssertLessThanOrEqual(window.frame.width, frameBeforeBack.width)
+    }
+
+    /// Welcome reports its padded intrinsic content, independent of the
+    /// window it sits in; the fitted window follows from that size.
+    func testWelcomeMeasuresItsIntrinsicContentForEachSourceMix() async throws {
+        let cases: [(name: String, recents: Int, drives: Int, warning: Bool, width: CGFloat)] = [
+            ("empty", 0, 0, false, 456), ("recent", 3, 0, false, 456), ("drives", 0, 2, false, 456),
+            ("both", 3, 2, false, 644), ("warning", 3, 2, true, 644),
+        ]
+        for entry in cases {
+            let fixture = try SelectionInteractionFixture()
+            defer { fixture.remove() }
+            let store = fixture.store()
+            store.recentFolders = (0..<entry.recents).map { fixture.root.appendingPathComponent("Recent \($0)") }
+            if entry.warning {
+                store.scanError = "Louppe couldn't open this folder. Check that the drive is connected and try again."
+            }
+            let mounted = (0..<entry.drives).map { index in
+                ConnectedDrive(id: .init(volumeUUID: "measure-\(index)", mediaUUID: nil, bsdName: "measure\(index)",
+                                         mountURL: fixture.root.appendingPathComponent("Drive \(index)")),
+                               name: "Drive \(index)", availableBytes: 1_000_000, totalBytes: 2_000_000,
+                               isRemovable: index == 0)
+            }
+            let drives = ConnectedDrivesStore { mounted }
+            defer { drives.stop() }
+            var measured = CGSize.zero
+            let host = NSHostingView(rootView: WelcomeView(store: store, availableScreenWidth: 900, connectedDrives: drives,
+                                                           onContentSizeChange: { measured = $0 }))
+            let window = SelectionInteractionFixture.mount(host, size: CGSize(width: 900, height: 700))
+            defer { window.contentView = nil; window.close() }
+            for _ in 0..<40 where drives.drives.count != mounted.count {
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            try await SelectionInteractionFixture.settle(host)
+            XCTAssertEqual(measured.width, entry.width, accuracy: 0.5, entry.name)
+            XCTAssertGreaterThan(measured.height, 200, entry.name)
+            let fitted = MainWindowLayout.welcome.minimumContentSize(measuredWelcome: measured, warningHeight: 0)
+            print("WELCOME SIZE \(entry.name) measured=\(measured) fitted=\(fitted)")
+        }
     }
 
     func testSessionKeepsManualResizeUntilDisplayChanges() throws {

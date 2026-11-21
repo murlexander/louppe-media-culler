@@ -208,8 +208,8 @@ final class PaletteWelcomeInteractionTests: XCTestCase {
         )
         let drives = ConnectedDrivesStore { [] }
         var measured = CGSize.zero
-        let host = NSHostingView(rootView: WelcomeView(store: store, connectedDrives: drives)
-            .onPreferenceChange(WelcomeContentSizeKey.self) { measured = $0 }
+        let host = NSHostingView(rootView: WelcomeView(store: store, connectedDrives: drives,
+                                                       onContentSizeChange: { measured = $0 })
             .background(Color.appBackground)
             .environment(\.accessibilityEnabled, true))
         let window = NSWindow(contentRect: CGRect(x: -20_000, y: -20_000, width: 456, height: 380),

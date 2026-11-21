@@ -11,6 +11,9 @@ struct WelcomeView: View {
     @StateObject private var connectedDrives: ConnectedDrivesStore
     @Environment(\.openWindow) private var openWindow
     var isFolderDropTarget = false
+    /// Receives the padded intrinsic content size, measured before the outer
+    /// fill frame, so it describes the space needed, not the current window.
+    private let onContentSizeChange: (CGSize) -> Void
     @State private var isNewSessionConfirmationPresented = false
 
     init(
@@ -18,12 +21,14 @@ struct WelcomeView: View {
         availableScreenWidth: CGFloat = NSScreen.main?.visibleFrame.width ?? 1280,
         connectedDrives: ConnectedDrivesStore = ConnectedDrivesStore(),
         scrollsVertically: Bool = false,
-        isFolderDropTarget: Bool = false
+        isFolderDropTarget: Bool = false,
+        onContentSizeChange: @escaping (CGSize) -> Void = { _ in }
     ) {
         self.store = store
         self.availableScreenWidth = availableScreenWidth
         self.scrollsVertically = scrollsVertically
         self.isFolderDropTarget = isFolderDropTarget
+        self.onContentSizeChange = onContentSizeChange
         _connectedDrives = StateObject(wrappedValue: connectedDrives)
     }
 
@@ -60,10 +65,8 @@ struct WelcomeView: View {
             .padding(.top, 20)
             .padding(.bottom, helpFooterHeight)
             .fixedSize(horizontal: false, vertical: true)
-            .background {
-                GeometryReader { geometry in
-                    Color.clear.preference(key: WelcomeContentSizeKey.self, value: geometry.size)
-                }
+            .onGeometryChange(for: CGSize.self, of: { $0.size }) { size in
+                onContentSizeChange(size)
             }
     }
 
