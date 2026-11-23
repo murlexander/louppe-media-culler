@@ -10,8 +10,9 @@ struct PopoverScrollView<Content: View>: View {
     static var scrollerSize: NSControl.ControlSize { .small }
 
     @Environment(\.layoutDirection) private var layoutDirection
-    /// The style of the scroller AppKit actually installed.
-    @State private var scrollerStyle = NSScroller.preferredScrollerStyle
+    /// Whether an always-shown (legacy) scroller is on screen and takes width
+    /// from the content. AppKit hides it while the content fits.
+    @State private var reservesScroller = NSScroller.preferredScrollerStyle == .legacy
     private let content: Content
 
     init(@ViewBuilder content: () -> Content) {
@@ -21,45 +22,50 @@ struct PopoverScrollView<Content: View>: View {
     var body: some View {
         let edge: Edge.Set = layoutDirection == .rightToLeft ? .leading : .trailing
         ScrollView {
-            content.background(PopoverScrollerConfigurator(size: Self.scrollerSize) { style in
-                if scrollerStyle != style { scrollerStyle = style }
+            content.background(PopoverScrollerConfigurator(size: Self.scrollerSize) { reserves in
+                if reservesScroller != reserves { reservesScroller = reserves }
             })
         }
         .contentMargins(edge, contentInset, for: .scrollContent)
         // Overlay scrollers sit at the popover edge; legacy ones at the clip's.
-        .contentMargins(edge, scrollerStyle == .legacy ? contentInset : 0, for: .scrollIndicators)
+        .contentMargins(edge, reservesScroller ? contentInset : 0, for: .scrollIndicators)
         .padding(edge, -CompactToolbarPopoverMetrics.margin)
     }
 
     /// An overlay scroller floats over the margin. For an always-shown one,
     /// SwiftUI reserves the regular legacy width (17 points) whatever the
     /// scroller's size, so the margin gives back what the small one leaves.
+    /// A hidden one reserves nothing, so the full margin stays.
     private var contentInset: CGFloat {
-        let scroller = scrollerStyle == .legacy
+        let scroller = reservesScroller
             ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy) : 0
         return CompactToolbarPopoverMetrics.margin - scroller
     }
 }
 
-/// Sizes the enclosing NSScrollView's own vertical scroller and reports its
-/// style, which AppKit changes when Show scroll bars changes in System Settings.
+/// Sizes the enclosing NSScrollView's own vertical scroller and reports
+/// whether an always-shown one is visible. AppKit changes the style when Show
+/// scroll bars changes in System Settings, and hides a legacy scroller while
+/// the content fits (Filter with its sections collapsed).
 private struct PopoverScrollerConfigurator: NSViewRepresentable {
     let size: NSControl.ControlSize
-    let styleChanged: (NSScroller.Style) -> Void
+    let reservesChanged: (Bool) -> Void
 
     func makeNSView(context: Context) -> Configurator { Configurator() }
 
     func updateNSView(_ nsView: Configurator, context: Context) {
         nsView.size = size
-        nsView.styleChanged = styleChanged
+        nsView.reservesChanged = reservesChanged
         nsView.bind()
     }
 
     final class Configurator: NSView {
         var size: NSControl.ControlSize = .regular
-        var styleChanged: ((NSScroller.Style) -> Void)?
+        var reservesChanged: ((Bool) -> Void)?
         private weak var scrollView: NSScrollView?
+        private weak var scroller: NSScroller?
         private var observation: NSKeyValueObservation?
+        private var visibility: NSKeyValueObservation?
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
@@ -83,12 +89,20 @@ private struct PopoverScrollerConfigurator: NSViewRepresentable {
 
         private func apply() {
             guard let scrollView else { return }
-            if let scroller = scrollView.verticalScroller, scroller.controlSize != size {
-                scroller.controlSize = size
+            let current = scrollView.verticalScroller
+            if let current, current.controlSize != size {
+                current.controlSize = size
                 scrollView.tile()
             }
-            let style = scrollView.scrollerStyle
-            DispatchQueue.main.async { [weak self] in self?.styleChanged?(style) }
+            if scroller !== current {
+                // A style change installs a new scroller.
+                scroller = current
+                visibility = current?.observe(\.isHidden) { [weak self] _, _ in
+                    DispatchQueue.main.async { self?.apply() }
+                }
+            }
+            let reserves = scrollView.scrollerStyle == .legacy && !(current?.isHidden ?? true)
+            DispatchQueue.main.async { [weak self] in self?.reservesChanged?(reserves) }
         }
     }
 }
