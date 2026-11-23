@@ -3272,7 +3272,11 @@ struct PerformanceChecks {
     /// process tolerate a busy Mac better than absolute bounds. Before these
     /// paths (19 November 2026, M2 Pro): grouped/ungrouped restore ×2.4
     /// unoptimized, ×11 optimized; search/equal camera filter ×3.3 and ×11.
-    /// After: grouping ×1.7/×3.1, search ×2.4/×1.6 at most. Search items carry
+    /// After: grouping ×1.7/×3.1, search ×2.4/×1.6 at most. The ratios depend
+    /// on the machine: CI's virtual Mac (GitHub xcode-27 runner) measures
+    /// unoptimized grouping at about ×2.0. The ×2.35 limit sits between that
+    /// and the date path without its day-value fast path, ×2.64 on the M2 Pro
+    /// (23 November 2026). Search items carry
     /// no date, so a localized day label (for example Arabic digits) cannot
     /// push them off the fast path; the check fails if any item would leave it.
     private static func dateGroupingAndSearchStayProportional() throws {
@@ -3366,9 +3370,11 @@ struct PerformanceChecks {
 #if LOUPPE_PERFORMANCE_OPTIMIZED
         let groupingLimit = 6.0, searchLimit = 3.5
 #else
-        let groupingLimit = 2.05, searchLimit = 2.85
+        let groupingLimit = 2.35, searchLimit = 2.85
 #endif
-        try expect(groupingRatio < groupingLimit, "date grouping should cost under ×\(groupingLimit) an ungrouped restore")
+        try expect(groupingRatio < groupingLimit,
+                   "date grouping should cost under ×\(groupingLimit) an ungrouped restore: "
+                       + "measured ×\(String(format: "%.2f", groupingRatio))")
         try expect(searchRatio < searchLimit,
                    "two ASCII search tokens should cost under ×\(searchLimit) an equal camera filter: "
                        + "median ratio \(String(format: "%.2f", searchRatio))")
