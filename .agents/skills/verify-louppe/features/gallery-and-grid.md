@@ -1,0 +1,44 @@
+# Gallery and Grid
+
+A user reviews items one at a time in Gallery, with the Browser strip and the Info panel, or compares many items in Grid. G or the toolbar's Gallery and Grid control switches views. Arrows, J and L move between items.
+
+## Sub-features
+
+- `view-gallery` shows the current item large, with Browser and Info.
+- `view-grid` shows thumbnails with decision, star and label badges.
+- `view-switch` switches views with G, the toolbar control or View, Gallery or Grid.
+- `view-navigate` moves with arrows and J and L. Up and down move by row in Grid.
+- `view-panels` shows or hides Browser with Q, Folders with T and Info with W.
+- `view-scroll` scrolls Browser and Grid vertically only.
+
+## How to get to it (user POV)
+
+- The toolbar control whose segments are named `Gallery` and `Grid`.
+- Keys G, Tab (unless macOS Keyboard Navigation is on), Q, T and W.
+- The View menu and the Command Palette.
+
+## Driving it with verify.sh
+
+Preconditions:
+
+- A fresh launch with `--video`.
+
+Tier A:
+
+- **Gallery.** Run `verify.sh shot view-gallery`. Gallery shows `VERIFY 01`, the Browser strip on the leading side and Info on the trailing side.
+
+Tier B:
+
+- **Grid and scrolling.** Run `Scripts/test.sh --gates`, which includes `BrowserScrollTests`, `GridScrollTests` and `PersistentVerticalScrollerTests`. All pass.
+- **Rendered views.** Run `Scripts/capture_ui.sh --topic verify --pair session-gallery-ready session-grid-ready`. The pair shows the same session in both views, light and dark.
+
+Tier C (handover):
+
+- **Switch.** Run `verify.sh press g`, then `verify.sh shot view-grid`. Grid shows nine tiles and the toolbar's `Grid` segment is selected.
+- **Navigate.** Run `verify.sh press right` twice, then `verify.sh press g`. Gallery shows `VERIFY 03`.
+
+## Gotchas
+
+- Tab moves focus instead of switching views when macOS Keyboard Navigation is on. Use G.
+- Offscreen captures show the inactive window look, with grey traffic lights and muted selection.
+- Layout changes need RTL captures too. Add the `-rtl` scenarios.

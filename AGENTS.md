@@ -20,6 +20,7 @@ exit code, and never take the user's focus.
 | Install the local build | `Scripts/install_local.sh` |
 | Screenshots of UI states | `Scripts/capture_ui.sh --topic <name> [<scenario>…]` (`--list`, `--pair A B`) |
 | Live screenshots (desktop handed over) | `Scripts/capture_ui.sh --live --foreground --topic <name> [<scenario>…]` |
+| Run the real app and save proof | `verify-louppe` skill (`.agents/skills/verify-louppe/`) |
 | Louppe copies on this Mac | `Scripts/list_louppe_copies.sh` (lists, never deletes) |
 | Release packaging | `build_app.sh`, `Scripts/verify_release.sh`, then [Updates](Docs/UPDATES.md) and [App Store](Docs/APP_STORE.md) |
 
@@ -155,6 +156,8 @@ The owner and several agents often work on this checkout at the same time.
 
 ## Reporting UI work
 
+- Prove a user-facing change with the `verify-louppe` skill, and update its
+  `features/` map in the same commit as the change.
 - A visible change ends with screenshots from `capture_ui.sh`, light and dark,
   next to the closest existing pane (`--pair`), shown before any test counts.
   Offscreen captures show the inactive window appearance; say so, and never use
