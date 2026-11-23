@@ -53,10 +53,13 @@ final class SelectionInteractionFixture {
         return store
     }
 
-    static func mount(_ host: NSView, size: CGSize) -> NSWindow {
+    /// `scale` pins the backing scale (text measures in whole points at 1x
+    /// and half points at 2x); nil follows the test Mac's screen.
+    static func mount(_ host: NSView, size: CGSize, scale: CGFloat? = nil) -> NSWindow {
         _ = NSApplication.shared
-        let window = NSWindow(contentRect: CGRect(origin: CGPoint(x: -20_000, y: -20_000), size: size),
-            styleMask: [.titled, .resizable], backing: .buffered, defer: false)
+        let frame = CGRect(origin: CGPoint(x: -20_000, y: -20_000), size: size)
+        let window = scale.map { FixedScaleTestWindow(contentRect: frame, scale: $0) }
+            ?? NSWindow(contentRect: frame, styleMask: [.titled, .resizable], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = host
         window.setFrameOrigin(CGPoint(x: -20_000, y: -20_000))
@@ -133,4 +136,17 @@ final class SelectionInteractionFixture {
         host.cacheDisplay(in: host.bounds, to: bitmap)
         try XCTUnwrap(bitmap.representation(using: .png, properties: [:])).write(to: directory.appendingPathComponent(name + ".png"))
     }
+}
+
+/// An offscreen test window with a fixed backing scale, so layout measured
+/// in pixels doesn't depend on the test Mac's screen (CI has a 1x display).
+final class FixedScaleTestWindow: NSWindow {
+    private let scale: CGFloat
+
+    init(contentRect: CGRect, scale: CGFloat) {
+        self.scale = scale
+        super.init(contentRect: contentRect, styleMask: [.titled, .resizable], backing: .buffered, defer: false)
+    }
+
+    override var backingScaleFactor: CGFloat { scale }
 }

@@ -16,13 +16,13 @@ final class GridTileBadgeTests: XCTestCase {
     }
 
     private func mount(_ view: some View, size: CGSize, direction: LayoutDirection,
-                       differentiate: Bool = false) -> (NSHostingView<AnyView>, NSWindow) {
+                       differentiate: Bool = false, scale: CGFloat? = nil) -> (NSHostingView<AnyView>, NSWindow) {
         let host = NSHostingView(rootView: AnyView(view.frame(width: size.width, height: size.height)
             .environment(\.layoutDirection, direction)
             .environment(\._accessibilityDifferentiateWithoutColor, differentiate)
             .preferredColorScheme(.light)))
         host.frame = CGRect(origin: .zero, size: size)
-        return (host, SelectionInteractionFixture.mount(host, size: size))
+        return (host, SelectionInteractionFixture.mount(host, size: size, scale: scale))
     }
 
     /// Top-left-origin frame of `view` in `host`.
@@ -41,11 +41,13 @@ final class GridTileBadgeTests: XCTestCase {
     /// lays them over the fitted media) and returns their frames.
     private func place(size: CGSize, stars: StarRating = .five, label: PhotoColorLabel = .yellow,
                        duration: TimeInterval?, controls: TileBadgeLayout.GridControls,
-                       direction: LayoutDirection, differentiate: Bool) async throws -> Placed {
+                       direction: LayoutDirection, differentiate: Bool,
+                       scale: CGFloat? = nil) async throws -> Placed {
         let view = GridTileBadges(starRatingState: .stars(stars), colorLabelState: .label(label),
                                   showsColorNames: differentiate,
                                   duration: duration.map { ($0, MediaKind.video) }, controls: controls)
-        let (host, window) = mount(view, size: size, direction: direction, differentiate: differentiate)
+        let (host, window) = mount(view, size: size, direction: direction, differentiate: differentiate,
+                                   scale: scale)
         defer { window.contentView = nil; window.close() }
         try await SelectionInteractionFixture.settle(host)
         XCTAssertFalse(window.isKeyWindow)
@@ -207,7 +209,9 @@ final class GridTileBadgeTests: XCTestCase {
     /// Where stars and label clear the drawn decision on a wide tile, Grid
     /// keeps its contact-sheet row at the top leading corner, as before:
     /// also with Differentiate Without Color, where "Purple" can end right
-    /// at the Yes/No mark (a 3:2 photo two sizes down).
+    /// at the Yes/No mark (a 3:2 photo two sizes down). That fit is a Retina
+    /// one: at 1x text measures in whole points, "Purple" would cross the mark
+    /// and the label shortens instead, still named and still clear of it.
     func testWideTilesKeepOneRowAtTheTopLeadingCorner() async throws {
         let small: CGFloat = 170 / 1.25 / 1.25
         let cases: [(CGFloat, CGSize, TileBadgeLayout.GridControls, Bool)] = [
@@ -218,19 +222,28 @@ final class GridTileBadgeTests: XCTestCase {
             (small, CGSize(width: 3, height: 2), .init(reservesCueRow: true), false),
             (small, CGSize(width: 3, height: 2), .init(reservesCueRow: true), true),
         ]
-        for (side, shape, controls, differentiate) in cases {
-            let media = TileMediaGeometry.fittedRect(in: CGRect(x: 0, y: 0, width: side, height: side),
-                                                     imageSize: shape, alignment: .bottom)
-            let placed = try await place(size: CGSize(width: media.width.rounded(), height: media.height.rounded()),
-                                         label: .purple, duration: controls.showsPlayback ? 8 : nil, controls: controls,
-                                         direction: .leftToRight, differentiate: differentiate)
-            let context = "\(side) \(shape) DWC \(differentiate)"
-            XCTAssertEqual(placed.stars.origin.x, TileBadgeLayout.inset, accuracy: 0.01, context)
-            XCTAssertEqual(placed.stars.origin.y, TileBadgeLayout.inset, accuracy: 0.01, context)
-            XCTAssertEqual(placed.label.origin.y, TileBadgeLayout.inset, accuracy: 0.01, context)
-            XCTAssertEqual(placed.label.minX, placed.stars.maxX + TileBadgeLayout.spacing, accuracy: 0.01, context)
-            if differentiate {
-                XCTAssertGreaterThan(placed.label.width, TileBadgeLayout.height + 10, "the full name: \(context)")
+        for scale: CGFloat in [2, 1] {
+            for (side, shape, controls, differentiate) in cases {
+                let media = TileMediaGeometry.fittedRect(in: CGRect(x: 0, y: 0, width: side, height: side),
+                                                         imageSize: shape, alignment: .bottom)
+                let size = CGSize(width: media.width.rounded(), height: media.height.rounded())
+                let placed = try await place(size: size, label: .purple, duration: controls.showsPlayback ? 8 : nil,
+                                             controls: controls, direction: .leftToRight,
+                                             differentiate: differentiate, scale: scale)
+                let context = "\(side) \(shape) DWC \(differentiate) @\(scale)x"
+                XCTAssertEqual(placed.stars.origin.x, TileBadgeLayout.inset, accuracy: 0.01, context)
+                XCTAssertEqual(placed.stars.origin.y, TileBadgeLayout.inset, accuracy: 0.01, context)
+                XCTAssertEqual(placed.label.origin.y, TileBadgeLayout.inset, accuracy: 0.01, context)
+                XCTAssertEqual(placed.label.minX, placed.stars.maxX + TileBadgeLayout.spacing, accuracy: 0.01, context)
+                let mark = TileBadgeLayout.decisionBadge(inPhoto: CGRect(origin: .zero, size: size)).insetBy(dx: 2, dy: 2)
+                XCTAssertFalse(placed.label.intersects(mark.insetBy(dx: 0.5, dy: 0.5)), "clear of the mark: \(context)")
+                guard differentiate else { continue }
+                if scale == 2 || side == 170 {
+                    XCTAssertGreaterThan(placed.label.width, TileBadgeLayout.height + 10, "the full name: \(context)")
+                } else {
+                    // Never a bare swatch.
+                    XCTAssertGreaterThanOrEqual(placed.label.width, TileBadgeLayout.height - 0.5, context)
+                }
             }
         }
     }
