@@ -540,18 +540,28 @@ final class OriginalFileDragTests: XCTestCase {
         let targets = OriginalFileTargets(files: files, leaderFileIndex: 5)
         let active = DragReadCounter(), peak = DragReadCounter()
         let lock = NSLock()
+        nonisolated(unsafe) var sequential = Duration.zero
         let start = ContinuousClock.now
         let present = targets.existing(isPresent: { file in
             lock.withLock {
                 active.increment()
                 if active.value > peak.value { peak.increment() }
             }
-            usleep(10_000) // 10 ms per metadata round trip; sequential would take 800 ms.
-            lock.withLock { active.decrement() }
+            // A 10 ms metadata round trip. Virtual machines oversleep (about
+            // 70 ms on CI), so compare with what the sleeps actually took.
+            let slept = ContinuousClock.now
+            usleep(10_000)
+            let took = ContinuousClock.now - slept
+            lock.withLock {
+                active.decrement()
+                sequential += took
+            }
             return Int(file.fileID)! % 10 != 0
         })
         let elapsed = ContinuousClock.now - start
-        XCTAssertLessThan(elapsed, .milliseconds(400), "Overlapped checks finish well under the sequential 800 ms")
+        // 8 lanes ideally take an eighth of the sequential time.
+        XCTAssertLessThan(elapsed, sequential / 4,
+                          "Overlapped checks finish well under the sequential \(sequential)")
         XCTAssertLessThanOrEqual(peak.value, OriginalFileTargets.checkConcurrency, "At most 8 checks at once")
         XCTAssertGreaterThan(peak.value, 1)
         XCTAssertEqual(present?.files.count, 72, "Order and results are kept per file")
