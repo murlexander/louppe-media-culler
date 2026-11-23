@@ -93,9 +93,9 @@
 			<key>NSStringFormatValueTypeKey</key>
 			<string>lld</string>
 			<key>one</key>
-			<string>%2$@ item couldn't be restored from the Trash — it may have been deleted there.</string>
+			<string>%2$@ item couldn't be restored from the Trash. It may have been deleted there.</string>
 			<key>other</key>
-			<string>%2$@ items couldn't be restored from the Trash — they may have been deleted there.</string>
+			<string>%2$@ items couldn't be restored from the Trash. They may have been deleted there.</string>
 		</dict>
 	</dict>
 	<key>%lld stars</key>
@@ -461,9 +461,9 @@
 			<key>NSStringFormatValueTypeKey</key>
 			<string>lld</string>
 			<key>one</key>
-			<string>%3$@ %2$@ group is visible. Review only — nothing is changed automatically.</string>
+			<string>%3$@ %2$@ group is visible. Review only. Nothing changes automatically.</string>
 			<key>other</key>
-			<string>%3$@ %2$@ groups are visible. Review only — nothing is changed automatically.</string>
+			<string>%3$@ %2$@ groups are visible. Review only. Nothing changes automatically.</string>
 		</dict>
 	</dict>
 	<key>Clear Yes/No decisions from %lld items. Stars and color labels stay unchanged. Undo with ⌘Z.</key>
@@ -621,9 +621,9 @@
 			<key>NSStringFormatValueTypeKey</key>
 			<string>lld</string>
 			<key>one</key>
-			<string>Only %2$@ selected item is considered — every unselected item stays in the folder.</string>
+			<string>Only %2$@ selected item is considered. Every unselected item stays in the folder.</string>
 			<key>other</key>
-			<string>Only %2$@ selected items are considered — every unselected item stays in the folder.</string>
+			<string>Only %2$@ selected items are considered. Every unselected item stays in the folder.</string>
 		</dict>
 	</dict>
 	<key>%lld items changed after this folder was scanned%@. </key>
@@ -1284,9 +1284,9 @@
 			<key>NSStringFormatValueTypeKey</key>
 			<string>lld</string>
 			<key>one</key>
-			<string> — Copy failed for %2$@ item.</string>
+			<string>. Copy failed for %2$@ item.</string>
 			<key>other</key>
-			<string> — Copy failed for %2$@ items.</string>
+			<string>. Copy failed for %2$@ items.</string>
 		</dict>
 	</dict>
 	<key> — %lld items couldn't be moved and stayed in the session.</key>
@@ -1300,9 +1300,9 @@
 			<key>NSStringFormatValueTypeKey</key>
 			<string>lld</string>
 			<key>one</key>
-			<string> — %2$@ item couldn't be moved and stayed in the session.</string>
+			<string>. %2$@ item couldn't be moved and stayed in the session.</string>
 			<key>other</key>
-			<string> — %2$@ items couldn't be moved and stayed in the session.</string>
+			<string>. %2$@ items couldn't be moved and stayed in the session.</string>
 		</dict>
 	</dict>
 	<key>%lld sidecar families are skipped after safety checks; listed media files still copy.</key>
@@ -1516,7 +1516,7 @@
 	<key>Copied files: %lld. Destination folders: %lld.</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
-		<string>%1$#@count1@. %3$#@count2@.</string>
+		<string>%1$#@count1@. %3$#@count2@</string>
 		<key>count1</key>
 		<dict>
 			<key>NSStringFormatSpecTypeKey</key>
@@ -1559,7 +1559,7 @@
 	<key>Moved files: %lld. Destination folders: %lld.</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
-		<string>%1$#@count1@. %3$#@count2@.</string>
+		<string>%1$#@count1@. %3$#@count2@</string>
 		<key>count1</key>
 		<dict>
 			<key>NSStringFormatSpecTypeKey</key>

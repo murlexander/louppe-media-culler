@@ -16,10 +16,10 @@
 " Try adjusting the normal filter to include more media." = " 尝试调整常规筛选条件，以包含更多媒体。";
 " and " = "和";
 " and {0} more" = "，另有 {0} 项";
-" — {0} item couldn't be copied and rolled back." = " — {0} 个项目复制失败。";
-" — {0} item couldn't be moved and stayed in the session." = " — {0} 个项目无法移动，仍留在会话中。";
-" — {0} items couldn't be copied and rolled back." = " — {0} 个项目复制失败。";
-" — {0} items couldn't be moved and stayed in the session." = " — {0} 个项目无法移动，仍留在会话中。";
+" — {0} item couldn't be copied and rolled back." = "。{0} 个项目复制失败。";
+" — {0} item couldn't be moved and stayed in the session." = "。{0} 个项目无法移动，仍留在会话中。";
+" — {0} items couldn't be copied and rolled back." = "。{0} 个项目复制失败。";
+" — {0} items couldn't be moved and stayed in the session." = "。{0} 个项目无法移动，仍留在会话中。";
 "% near black or white" = "接近黑色或白色的百分比";
 ", and {0} more" = "，另有 {0} 项";
 ". Completed photos stay at the destination; the photo in progress rolled back." = "。已完成的照片留在目标位置；正在处理的照片已回退。";
@@ -316,7 +316,7 @@
 "Everything in this scope is already organized." = "此范围内的所有项目均已整理。";
 "Everything is in the Trash" = "全部项目均已移到废纸篓";
 "Everything was moved" = "已全部移动";
-"ExFAT card — keep it connected" = "ExFAT 存储卡 — 请保持连接";
+"ExFAT card — keep it connected" = "请保持此 ExFAT 存储卡处于连接状态";
 "Exact Duplicates" = "完全重复的文件";
 "Exact duplicates" = "完全重复的文件";
 "Exact duplicates · {0} {1} · matching file fingerprints" = "完全重复 · {0} {1} · 文件指纹相同";
@@ -324,7 +324,7 @@
 "Existing folder" = "现有文件夹";
 "Existing folder depth" = "现有文件夹深度";
 "Existing folder is off: files use only the new levels. Previous folders remain, even when empty." = "现有文件夹已关闭：文件只使用新级别。原文件夹会保留，即使为空。";
-"Existing non-empty values will change — stars: {0}, colors: {1}, flags: {2}, reserved decision keywords: {3}." = "现有非空值将更改 — 星级：{0}，颜色：{1}，标记：{2}，保留的决定关键词：{3}。";
+"Existing non-empty values will change — stars: {0}, colors: {1}, flags: {2}, reserved decision keywords: {3}." = "现有非空值将更改。星级：{0}，颜色：{1}，标记：{2}，保留的决定关键词：{3}。";
 "Existing recognized sidecars" = "现有的已识别附属文件";
 "Existing sidecars will stay at the source and will not be copied." = "现有附属文件留在源位置，不会被复制。";
 "Existing values to update: {0} star, {1} color, {2} decision flag, {3} keyword set." = "待更新的现有值：{0} 个星级值，{1} 个颜色值，{2} 个决定标记，{3} 组关键词。";
@@ -620,7 +620,7 @@
 "No new ratings are waiting to be saved. The folder session file still couldn't be repaired." = "没有等待保存的新评分。文件夹会话文件仍无法修复。";
 "No new ratings are waiting to be saved. The session file changed outside Louppe and remains untouched. Restore the version you want before repair." = "没有等待保存的新评分。会话文件在 Louppe 之外发生了变化，未被修改。修复前，请恢复您要保留的版本。";
 "No photos were moved. {0}" = "未移动任何照片。{0}";
-"No preview for {0}. You can still rate it — {1}" = "无法预览 {0}。仍可为其评分 — {1}";
+"No preview for {0}. You can still rate it — {1}" = "无法预览 {0}。仍可为 {1} 评分。";
 "Audio levels unavailable" = "音频电平不可用";
 "No recognised media was found in “{0}”. Choose another folder or check Supported Formats." = "“{0}”中没有已识别的媒体。请选择另一个文件夹或查看支持的格式。";
 "No review group is active" = "当前未启用审阅分组";
@@ -732,7 +732,7 @@
 "RAW and JPEG photo" = "RAW 和 JPEG 照片";
 "RAW at all zoom levels" = "所有缩放级别均使用 RAW";
 "RAW decode" = "RAW 解码";
-"RAW decode — scaled Core Image decode of sensor data, not a camera-maker per-photosite histogram." = "RAW 解码 — 使用 Core Image 对传感器数据进行缩放解码，并非相机厂商逐感光单元的直方图。";
+"RAW decode — scaled Core Image decode of sensor data, not a camera-maker per-photosite histogram." = "RAW 解码。使用 Core Image 对传感器数据进行缩放解码，并非相机厂商逐感光单元的直方图。";
 "RAW display" = "RAW 显示";
 "RAW display and decoder. RAW 9 requires a supported macOS 27 file and uses more time and memory." = "RAW 显示和解码器。RAW 9 需要 macOS 27 和受支持的文件，且使用更多时间和内存。";
 "RAW from 1 RAW + JPEG pair" = "1 对 RAW + JPEG 配对中的 RAW";
@@ -777,7 +777,7 @@
 "Renaming files…" = "正在重命名文件…";
 "Renaming {0}" = "正在重命名 {0}";
 "Rendered image estimate" = "渲染图像估算值";
-"Rendered image estimate — measured from the displayed preview." = "渲染图像估算值：根据当前显示的预览测量。";
+"Rendered image estimate — measured from the displayed preview." = "渲染图像估算值，根据当前显示的预览测量。";
 "Rescan Folder" = "重新扫描文件夹";
 "Rescan the current folder" = "重新扫描当前文件夹";
 "Reset" = "重设";
@@ -1133,8 +1133,8 @@
 "Unknown resolution" = "未知分辨率";
 "Unknown shutter speed" = "快门速度未知";
 "Unknown video codec" = "视频编解码器未知";
-"Unmatched — not copied" = "未匹配 — 未复制";
-"Unmatched — will stay in the source folder" = "不匹配：将留在源文件夹中";
+"Unmatched — not copied" = "未匹配的项目不会被复制";
+"Unmatched — will stay in the source folder" = "未匹配的项目将留在源文件夹中";
 "Unmute" = "取消静音";
 "Unrated" = "未评分";
 "Unsupported media" = "不支持的媒体";
@@ -1277,8 +1277,8 @@
 "leave folder" = "离开文件夹";
 "leave groups" = "退出分组";
 "local analysis" = "本机分析";
-"macOS can’t play this audio format. You can still rate and export it — {0}" = "macOS 无法播放此音频格式。仍可评分和导出 — {0}";
-"macOS can’t play this video format. You can still rate and export it — {0}" = "macOS 无法播放此视频格式。仍可评分和导出 — {0}";
+"macOS can’t play this audio format. You can still rate and export it — {0}" = "macOS 无法播放此音频格式。仍可对 {0} 评分和导出。";
+"macOS can’t play this video format. You can still rate and export it — {0}" = "macOS 无法播放此视频格式。仍可对 {0} 评分和导出。";
 "media item" = "媒体项目";
 "media items" = "媒体项目";
 "metadata rename" = "元数据重命名";
@@ -1514,7 +1514,7 @@
 "Quality cues for {0}. {1}. {2}" = "{0} 的画质提示。{1}。{2}";
 "RAW measurement unavailable; preview evidence only." = "RAW 测量不可用；仅有预览证据。";
 "Recorded date/time" = "记录的日期与时间";
-"Rendered image estimate — measured from a scaled rendered preview." = "渲染图像估算值：根据缩放后的渲染预览测量。";
+"Rendered image estimate — measured from a scaled rendered preview." = "渲染图像估算值，根据缩放后的渲染预览测量。";
 "Resume checks" = "继续检查";
 "Rules" = "规则";
 "Show capture bursts" = "显示连拍组";
@@ -1953,8 +1953,8 @@
 
 /* Pinned folders. */
 "Available" = "可用";
-"Unavailable — reconnect the drive or locate the folder" = "不可用 — 请重新连接驱动器或定位文件夹";
-"Access needed — locate the folder" = "需要访问权限 — 请定位文件夹";
+"Unavailable — reconnect the drive or locate the folder" = "不可用。请重新连接驱动器或定位文件夹。";
+"Access needed — locate the folder" = "需要访问权限。请定位文件夹。";
 "This is a different folder or drive. Locate the original pinned folder." = "这不是原来的文件夹或驱动器。请定位原来固定的文件夹。";
 "Folder access could not be saved. Locate the folder and try again." = "无法保存文件夹访问权限。请定位文件夹后重试。";
 "Pinned-folder storage is full. Unpin a folder and try again." = "固定文件夹的存储空间已满。请取消固定一个文件夹后重试。";

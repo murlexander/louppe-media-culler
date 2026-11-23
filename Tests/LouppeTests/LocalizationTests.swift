@@ -174,8 +174,8 @@ final class LocalizationTests: XCTestCase {
                                           (17015, 1, "17,015 items · 1 media file")] {
             XCTAssertEqual(L10n.renderPlural("%lld items · %lld media files", counts: [items, files], language: "en"), expected)
         }
-        for (files, folders, expected) in [(1, 2, "Copied file: 1. Destination folders: 2."),
-                                            (2, 1, "Copied files: 2. Destination folder: 1.")] {
+        for (files, folders, expected) in [(1, 2, "Copied file: 1. Destination folders: 2"),
+                                            (2, 1, "Copied files: 2. Destination folder: 1")] {
             XCTAssertEqual(L10n.renderPlural("Copied files: %lld. Destination folders: %lld.",
                                             counts: [files, folders], language: "en"), expected)
         }

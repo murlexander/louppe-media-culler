@@ -1932,17 +1932,17 @@
 			<key>NSStringFormatValueTypeKey</key>
 			<string>lld</string>
 			<key>zero</key>
-			<string> — تعذّر نسخ %2$@ عناصر.</string>
+			<string>. تعذّر نسخ %2$@ عناصر.</string>
 			<key>one</key>
-			<string> — تعذّر نسخ عنصر واحد.</string>
+			<string>. تعذّر نسخ عنصر واحد.</string>
 			<key>two</key>
-			<string> — تعذّر نسخ عنصرين.</string>
+			<string>. تعذّر نسخ عنصرين.</string>
 			<key>few</key>
-			<string> — تعذّر نسخ %2$@ عناصر.</string>
+			<string>. تعذّر نسخ %2$@ عناصر.</string>
 			<key>many</key>
-			<string> — تعذّر نسخ %2$@ عنصرًا.</string>
+			<string>. تعذّر نسخ %2$@ عنصرًا.</string>
 			<key>other</key>
-			<string> — تعذّر نسخ %2$@ عنصر.</string>
+			<string>. تعذّر نسخ %2$@ عنصر.</string>
 		</dict>
 	</dict>
 	<key> — %lld items couldn't be moved and stayed in the session.</key>
@@ -1956,17 +1956,17 @@
 			<key>NSStringFormatValueTypeKey</key>
 			<string>lld</string>
 			<key>zero</key>
-			<string> — تعذّر نقل %2$@ عناصر؛ وتبقى العناصر المعنية في الجلسة.</string>
+			<string>. تعذّر نقل %2$@ عناصر؛ وتبقى العناصر المعنية في الجلسة.</string>
 			<key>one</key>
-			<string> — تعذّر نقل عنصر واحد؛ وتبقى العناصر المعنية في الجلسة.</string>
+			<string>. تعذّر نقل عنصر واحد؛ وتبقى العناصر المعنية في الجلسة.</string>
 			<key>two</key>
-			<string> — تعذّر نقل عنصرين؛ وتبقى العناصر المعنية في الجلسة.</string>
+			<string>. تعذّر نقل عنصرين؛ وتبقى العناصر المعنية في الجلسة.</string>
 			<key>few</key>
-			<string> — تعذّر نقل %2$@ عناصر؛ وتبقى العناصر المعنية في الجلسة.</string>
+			<string>. تعذّر نقل %2$@ عناصر؛ وتبقى العناصر المعنية في الجلسة.</string>
 			<key>many</key>
-			<string> — تعذّر نقل %2$@ عنصرًا؛ وتبقى العناصر المعنية في الجلسة.</string>
+			<string>. تعذّر نقل %2$@ عنصرًا؛ وتبقى العناصر المعنية في الجلسة.</string>
 			<key>other</key>
-			<string> — تعذّر نقل %2$@ عنصر؛ وتبقى العناصر المعنية في الجلسة.</string>
+			<string>. تعذّر نقل %2$@ عنصر؛ وتبقى العناصر المعنية في الجلسة.</string>
 		</dict>
 	</dict>
 	<key>%lld sidecar families are skipped after safety checks; listed media files still copy.</key>
@@ -2284,7 +2284,7 @@
 	<key>Copied files: %lld. Destination folders: %lld.</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
-		<string>%1$#@count1@. %3$#@count2@.</string>
+		<string>%1$#@count1@. %3$#@count2@</string>
 		<key>count1</key>
 		<dict>
 			<key>NSStringFormatSpecTypeKey</key>
@@ -2351,7 +2351,7 @@
 	<key>Moved files: %lld. Destination folders: %lld.</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
-		<string>%1$#@count1@. %3$#@count2@.</string>
+		<string>%1$#@count1@. %3$#@count2@</string>
 		<key>count1</key>
 		<dict>
 			<key>NSStringFormatSpecTypeKey</key>

@@ -16,10 +16,10 @@
 " Try adjusting the normal filter to include more media." = " Prueba a ajustar el filtro normal para incluir más medios.";
 " and " = " y ";
 " and {0} more" = " y {0} más";
-" — {0} item couldn't be copied and rolled back." = " — No se pudo copiar {0} elemento.";
-" — {0} item couldn't be moved and stayed in the session." = " — {0} elemento no pudo trasladarse y sigue en la sesión.";
-" — {0} items couldn't be copied and rolled back." = " — No se pudieron copiar {0} elementos.";
-" — {0} items couldn't be moved and stayed in the session." = " — {0} elementos no pudieron trasladarse y siguen en la sesión.";
+" — {0} item couldn't be copied and rolled back." = ". No se pudo copiar {0} elemento.";
+" — {0} item couldn't be moved and stayed in the session." = ". {0} elemento no pudo trasladarse y sigue en la sesión.";
+" — {0} items couldn't be copied and rolled back." = ". No se pudieron copiar {0} elementos.";
+" — {0} items couldn't be moved and stayed in the session." = ". {0} elementos no pudieron trasladarse y siguen en la sesión.";
 "% near black or white" = "% cerca de blanco o negro";
 ", and {0} more" = ", y {0} más";
 ". Completed photos stay at the destination; the photo in progress rolled back." = ". Las fotos completadas siguen en el destino; la foto en curso volvió al origen.";
@@ -316,7 +316,7 @@
 "Everything in this scope is already organized." = "Todo lo incluido ya está organizado.";
 "Everything is in the Trash" = "Todo está en la Papelera";
 "Everything was moved" = "Se movió todo";
-"ExFAT card — keep it connected" = "Tarjeta ExFAT: mantenla conectada";
+"ExFAT card — keep it connected" = "Mantén conectada esta tarjeta ExFAT";
 "Exact Duplicates" = "Duplicados exactos";
 "Exact duplicates" = "Duplicados exactos";
 "Exact duplicates · {0} {1} · matching file fingerprints" = "Duplicados exactos · {0} {1} · huellas digitales de archivos coincidentes";
@@ -324,7 +324,7 @@
 "Existing folder" = "Carpeta existente";
 "Existing folder depth" = "Profundidad de carpetas existentes";
 "Existing folder is off: files use only the new levels. Previous folders remain, even when empty." = "Carpeta existente está desactivada: los archivos usan solo los niveles nuevos. Las carpetas anteriores quedan, incluso vacías.";
-"Existing non-empty values will change — stars: {0}, colors: {1}, flags: {2}, reserved decision keywords: {3}." = "Cambiarán los valores existentes no vacíos — estrellas: {0}, colores: {1}, indicadores: {2}, palabras clave reservadas de decisión: {3}.";
+"Existing non-empty values will change — stars: {0}, colors: {1}, flags: {2}, reserved decision keywords: {3}." = "Cambiarán los valores existentes no vacíos. Estrellas: {0}, colores: {1}, indicadores: {2}, palabras clave reservadas de decisión: {3}.";
 "Existing recognized sidecars" = "Archivos auxiliares reconocidos existentes";
 "Existing sidecars will stay at the source and will not be copied." = "Los archivos auxiliares existentes quedan en el origen y no se copian.";
 "Existing values to update: {0} star, {1} color, {2} decision flag, {3} keyword set." = "Valores existentes por actualizar: {0} de estrellas, {1} de color, {2} indicadores de decisión, {3} conjuntos de palabras clave.";
@@ -620,7 +620,7 @@
 "No new ratings are waiting to be saved. The folder session file still couldn't be repaired." = "No quedan valoraciones nuevas por guardar. Aún no se pudo reparar el archivo de sesión de la carpeta.";
 "No new ratings are waiting to be saved. The session file changed outside Louppe and remains untouched. Restore the version you want before repair." = "No quedan valoraciones nuevas por guardar. El archivo de sesión cambió fuera de Louppe y no se modificó. Restaura la versión que quieras antes de repararlo.";
 "No photos were moved. {0}" = "No se movió ninguna foto. {0}";
-"No preview for {0}. You can still rate it — {1}" = "No hay vista previa de {0}. Aún puedes valorarlo — {1}";
+"No preview for {0}. You can still rate it — {1}" = "No hay vista previa de {0}. Aún puedes valorar {1}.";
 "Audio levels unavailable" = "Niveles de audio no disponibles";
 "No recognised media was found in “{0}”. Choose another folder or check Supported Formats." = "No se encontraron medios reconocidos en «{0}». Elige otra carpeta o consulta Formatos compatibles.";
 "No review group is active" = "No hay ningún grupo de revisión activo";
@@ -732,7 +732,7 @@
 "RAW and JPEG photo" = "Foto RAW y JPEG";
 "RAW at all zoom levels" = "RAW en todos los niveles de zoom";
 "RAW decode" = "Decodificación RAW";
-"RAW decode — scaled Core Image decode of sensor data, not a camera-maker per-photosite histogram." = "Decodificación RAW — Core Image decodifica los datos del sensor a escala reducida; no es un histograma del fabricante por fotosito.";
+"RAW decode — scaled Core Image decode of sensor data, not a camera-maker per-photosite histogram." = "Decodificación RAW. Core Image decodifica los datos del sensor a escala reducida; no es un histograma del fabricante por fotosito.";
 "RAW display" = "Visualización RAW";
 "RAW display and decoder. RAW 9 requires a supported macOS 27 file and uses more time and memory." = "Visualización y decodificador RAW. RAW 9 requiere un archivo compatible con macOS 27 y utiliza más tiempo y memoria.";
 "RAW from 1 RAW + JPEG pair" = "RAW de 1 par RAW + JPEG";
@@ -777,7 +777,7 @@
 "Renaming files…" = "Cambiando nombres de archivos…";
 "Renaming {0}" = "Cambiando nombre de {0}";
 "Rendered image estimate" = "Estimación de imagen renderizada";
-"Rendered image estimate — measured from the displayed preview." = "Estimación de imagen renderizada: medida a partir de la vista previa mostrada.";
+"Rendered image estimate — measured from the displayed preview." = "Estimación de imagen renderizada, medida a partir de la vista previa mostrada.";
 "Rescan Folder" = "Volver a escanear carpeta";
 "Rescan the current folder" = "Volver a escanear la carpeta actual";
 "Reset" = "Restablecer";
@@ -1133,8 +1133,8 @@
 "Unknown resolution" = "Resolución desconocida";
 "Unknown shutter speed" = "Velocidad de obturación desconocida";
 "Unknown video codec" = "Códec de vídeo desconocido";
-"Unmatched — not copied" = "Sin coincidencia — no se copió";
-"Unmatched — will stay in the source folder" = "Sin coincidencia: queda en la carpeta de origen";
+"Unmatched — not copied" = "Los elementos sin coincidencia no se copian";
+"Unmatched — will stay in the source folder" = "Los elementos sin coincidencia quedan en la carpeta de origen";
 "Unmute" = "Activar sonido";
 "Unrated" = "Sin valorar";
 "Unsupported media" = "Medio no compatible";
@@ -1277,8 +1277,8 @@
 "leave folder" = "salir de la carpeta";
 "leave groups" = "salir de grupos";
 "local analysis" = "análisis local";
-"macOS can’t play this audio format. You can still rate and export it — {0}" = "macOS no puede reproducir este formato de audio. Aún puedes valorarlo y exportarlo — {0}";
-"macOS can’t play this video format. You can still rate and export it — {0}" = "macOS no puede reproducir este formato de vídeo. Aún puedes valorarlo y exportarlo — {0}";
+"macOS can’t play this audio format. You can still rate and export it — {0}" = "macOS no puede reproducir este formato de audio. Aún puedes valorar y exportar {0}.";
+"macOS can’t play this video format. You can still rate and export it — {0}" = "macOS no puede reproducir este formato de vídeo. Aún puedes valorar y exportar {0}.";
 "media item" = "elemento de medios";
 "media items" = "elementos de medios";
 "metadata rename" = "cambiar nombres con metadatos";
@@ -1375,7 +1375,7 @@
 "{0} (about {1}) will be moved to the Trash. The matching {2} files will stay in the folder." = "{0} (unos {1}) irá a la Papelera. Los archivos {2} correspondientes quedarán en la carpeta.";
 "{0} (prepared XMP sidecar)" = "{0} (archivo XMP auxiliar preparado)";
 "{0} (warning at {1}s or slower)" = "{0} (aviso a partir de {1}s o más lento)";
-"{0} 1 group is visible. Review only — nothing is changed automatically." = "{0} Hay 1 grupo visible. Solo revisión: no se cambia nada automáticamente.";
+"{0} 1 group is visible. Review only — nothing is changed automatically." = "{0} Hay 1 grupo visible. Solo revisión. No se cambia nada automáticamente.";
 "{0} Help" = "Ayuda de {0}";
 "{0} Lightroom .acr companion will remain in place." = "{0} archivo Lightroom .acr permanecerá en su lugar.";
 "{0} Lightroom .acr companion will stay in the source folder, unexported." = "{0} archivo Lightroom .acr quedará en la carpeta de origen, sin exportar.";
@@ -1462,7 +1462,7 @@
 "{0} total · Available space unknown" = "{0} en total · Espacio disponible desconocido";
 "{0} will be moved to the Trash (a RAW+JPEG pair counts as two), totaling about {1}. Undo with ⌘Z before closing this session, while files remain in Trash. Emptying Trash permanently deletes them and may free that space." = "{0} irá a la Papelera (un par RAW+JPEG cuenta como dos), con unos {1} en total. Deshaz con ⌘Z antes de cerrar esta sesión, mientras los archivos sigan en la Papelera. Vaciarla los elimina permanentemente y puede liberar ese espacio.";
 "{0} {1} RAW + JPEG" = "{0} {1} RAW + JPEG";
-"{0} {1} groups are visible. Review only — nothing is changed automatically." = "{0} Hay {1} grupos visibles. Solo revisión: no se cambia nada automáticamente.";
+"{0} {1} groups are visible. Review only — nothing is changed automatically." = "{0} Hay {1} grupos visibles. Solo revisión. No se cambia nada automáticamente.";
 "{0} {1} selected · {2} files" = "{0} {1} seleccionados · {2} archivos";
 "{0} {1}s without a capture date" = "{0} sin fecha de captura ({1})";
 "{0}% view of {1}" = "Vista de {1} al {0}%";
@@ -1514,7 +1514,7 @@
 "Quality cues for {0}. {1}. {2}" = "Indicadores de calidad de {0}. {1}. {2}";
 "RAW measurement unavailable; preview evidence only." = "Medición RAW no disponible; solo evidencia de la vista previa.";
 "Recorded date/time" = "Fecha y hora registradas";
-"Rendered image estimate — measured from a scaled rendered preview." = "Estimación de imagen renderizada: medida a partir de una vista previa renderizada y escalada.";
+"Rendered image estimate — measured from a scaled rendered preview." = "Estimación de imagen renderizada, medida a partir de una vista previa renderizada y escalada.";
 "Resume checks" = "Reanudar comprobaciones";
 "Rules" = "Reglas";
 "Show capture bursts" = "Mostrar ráfagas";
@@ -1936,8 +1936,8 @@
 
 /* Pinned folders. */
 "Available" = "Disponible";
-"Unavailable — reconnect the drive or locate the folder" = "No disponible — vuelve a conectar la unidad o localiza la carpeta";
-"Access needed — locate the folder" = "Se requiere acceso — localiza la carpeta";
+"Unavailable — reconnect the drive or locate the folder" = "No disponible. Vuelve a conectar la unidad o localiza la carpeta.";
+"Access needed — locate the folder" = "Se requiere acceso. Localiza la carpeta.";
 "This is a different folder or drive. Locate the original pinned folder." = "Esta es otra carpeta o unidad. Localiza la carpeta fijada original.";
 "Folder access could not be saved. Locate the folder and try again." = "No se pudo guardar el acceso a la carpeta. Localízala e inténtalo de nuevo.";
 "Pinned-folder storage is full. Unpin a folder and try again." = "El almacenamiento de carpetas fijadas está lleno. Desfija una carpeta e inténtalo de nuevo.";

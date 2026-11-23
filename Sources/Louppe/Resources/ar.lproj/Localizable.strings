@@ -16,10 +16,10 @@
 " Try adjusting the normal filter to include more media." = " حاول تعديل التصفية العادية لتشمل المزيد من الوسائط.";
 " and " = " و ";
 " and {0} more" = " و{0} إضافية";
-" — {0} item couldn't be copied and rolled back." = " — تعذّر نسخ {0} عنصر.";
-" — {0} item couldn't be moved and stayed in the session." = " — تعذّر نقل {0} عنصر وبقي في الجلسة.";
-" — {0} items couldn't be copied and rolled back." = " — تعذّر نسخ {0} عناصر.";
-" — {0} items couldn't be moved and stayed in the session." = " — تعذّر نقل {0} عناصر وبقيت في الجلسة.";
+" — {0} item couldn't be copied and rolled back." = ". تعذّر نسخ {0} عنصر.";
+" — {0} item couldn't be moved and stayed in the session." = ". تعذّر نقل {0} عنصر وبقي في الجلسة.";
+" — {0} items couldn't be copied and rolled back." = ". تعذّر نسخ {0} عناصر.";
+" — {0} items couldn't be moved and stayed in the session." = ". تعذّر نقل {0} عناصر وبقيت في الجلسة.";
 "% near black or white" = "% من المناطق شبه السوداء أو شبه البيضاء";
 ", and {0} more" = "، و{0} إضافية";
 ". Completed photos stay at the destination; the photo in progress rolled back." = ". تبقى الصور المكتملة في الوجهة؛ أُعيدت الصورة التي كانت قيد المعالجة إلى المصدر.";
@@ -316,7 +316,7 @@
 "Everything in this scope is already organized." = "كل ما في هذا النطاق منظّم بالفعل.";
 "Everything is in the Trash" = "كل العناصر في سلة المهملات";
 "Everything was moved" = "نُقل كل شيء";
-"ExFAT card — keep it connected" = "بطاقة ExFAT — أبقها متصلة";
+"ExFAT card — keep it connected" = "أبقِ بطاقة ExFAT هذه متصلة";
 "Exact Duplicates" = "النسخ المتطابقة";
 "Exact duplicates" = "النسخ المتطابقة";
 "Exact duplicates · {0} {1} · matching file fingerprints" = "نسخ متطابقة · {0} {1} · بصمات ملفات متطابقة";
@@ -324,7 +324,7 @@
 "Existing folder" = "المجلد الموجود";
 "Existing folder depth" = "عمق المجلدات الموجودة";
 "Existing folder is off: files use only the new levels. Previous folders remain, even when empty." = "خيار المجلد الموجود معطّل: تستخدم الملفات المستويات الجديدة فقط. تبقى المجلدات السابقة حتى لو كانت فارغة.";
-"Existing non-empty values will change — stars: {0}, colors: {1}, flags: {2}, reserved decision keywords: {3}." = "ستتغير القيم الموجودة غير الفارغة — النجوم: {0}، الألوان: {1}، العلامات: {2}، الكلمات المفتاحية المحجوزة للقرار: {3}.";
+"Existing non-empty values will change — stars: {0}, colors: {1}, flags: {2}, reserved decision keywords: {3}." = "ستتغير القيم الموجودة غير الفارغة. النجوم: {0}، الألوان: {1}، العلامات: {2}، الكلمات المفتاحية المحجوزة للقرار: {3}.";
 "Existing recognized sidecars" = "الملفات المصاحبة الموجودة والمعروفة";
 "Existing sidecars will stay at the source and will not be copied." = "تبقى الملفات المصاحبة الموجودة في المصدر ولا تُنسخ.";
 "Existing values to update: {0} star, {1} color, {2} decision flag, {3} keyword set." = "القيم الموجودة المطلوب تحديثها: {0} تقييم نجوم، {1} لون، {2} علامة قرار، {3} مجموعة كلمات مفتاحية.";
@@ -620,7 +620,7 @@
 "No new ratings are waiting to be saved. The folder session file still couldn't be repaired." = "لا توجد تقييمات جديدة بانتظار الحفظ. ما زال يتعذر إصلاح ملف جلسة المجلد.";
 "No new ratings are waiting to be saved. The session file changed outside Louppe and remains untouched. Restore the version you want before repair." = "لا توجد تقييمات جديدة بانتظار الحفظ. تغيّر ملف الجلسة خارج Louppe ولم يُعدّل. استعد النسخة التي تريدها قبل الإصلاح.";
 "No photos were moved. {0}" = "لم تُنقل أي صور. {0}";
-"No preview for {0}. You can still rate it — {1}" = "لا تتوفر معاينة لـ{0}. لا يزال بإمكانك تقييمه — {1}";
+"No preview for {0}. You can still rate it — {1}" = "لا تتوفر معاينة لـ{0}. لا يزال بإمكانك تقييم {1}.";
 "Audio levels unavailable" = "مستويات الصوت غير متاحة";
 "No recognised media was found in “{0}”. Choose another folder or check Supported Formats." = "لم يُعثر على وسائط معروفة في «{0}». اختر مجلدًا آخر أو تحقق من التنسيقات المدعومة.";
 "No review group is active" = "لا توجد مجموعة مراجعة نشطة";
@@ -732,7 +732,7 @@
 "RAW and JPEG photo" = "صورة RAW وJPEG";
 "RAW at all zoom levels" = "RAW في جميع مستويات التكبير";
 "RAW decode" = "فك ترميز RAW";
-"RAW decode — scaled Core Image decode of sensor data, not a camera-maker per-photosite histogram." = "فك ترميز RAW — فك بيانات المستشعر بمقياس مصغّر عبر Core Image، وليس مدرجًا تكراريًا من الشركة المصنّعة للكاميرا لكل موقع ضوئي.";
+"RAW decode — scaled Core Image decode of sensor data, not a camera-maker per-photosite histogram." = "فك ترميز RAW. فك بيانات المستشعر بمقياس مصغّر عبر Core Image، وليس مدرجًا تكراريًا من الشركة المصنّعة للكاميرا لكل موقع ضوئي.";
 "RAW display" = "عرض RAW";
 "RAW display and decoder. RAW 9 requires a supported macOS 27 file and uses more time and memory." = "عرض RAW ومُفكّك الترميز. يتطلب RAW 9 ملفًا مدعومًا على macOS 27 ويستخدم وقتًا وذاكرة أكثر.";
 "RAW from 1 RAW + JPEG pair" = "ملف RAW من زوج RAW + JPEG واحد";
@@ -777,7 +777,7 @@
 "Renaming files…" = "إعادة تسمية الملفات…";
 "Renaming {0}" = "إعادة تسمية {0}";
 "Rendered image estimate" = "تقدير من الصورة المعروضة";
-"Rendered image estimate — measured from the displayed preview." = "تقدير من الصورة المعروضة — مقاس من المعاينة المعروضة.";
+"Rendered image estimate — measured from the displayed preview." = "تقدير من الصورة المعروضة، مقاس من المعاينة المعروضة.";
 "Rescan Folder" = "إعادة فحص المجلد";
 "Rescan the current folder" = "إعادة فحص المجلد الحالي";
 "Reset" = "إعادة ضبط";
@@ -1133,8 +1133,8 @@
 "Unknown resolution" = "دقة غير معروفة";
 "Unknown shutter speed" = "سرعة غالق غير معروفة";
 "Unknown video codec" = "برنامج ترميز فيديو غير معروف";
-"Unmatched — not copied" = "غير مطابق — لم يُنسخ";
-"Unmatched — will stay in the source folder" = "غير مطابق — سيبقى في المجلد المصدر";
+"Unmatched — not copied" = "لا تُنسخ العناصر غير المطابقة";
+"Unmatched — will stay in the source folder" = "تبقى العناصر غير المطابقة في المجلد المصدر";
 "Unmute" = "إلغاء كتم الصوت";
 "Unrated" = "بلا تقييم";
 "Unsupported media" = "وسائط غير مدعومة";
@@ -1277,8 +1277,8 @@
 "leave folder" = "مغادرة المجلد";
 "leave groups" = "مغادرة المجموعات";
 "local analysis" = "التحليل المحلي";
-"macOS can’t play this audio format. You can still rate and export it — {0}" = "لا يستطيع macOS تشغيل تنسيق الصوت هذا. ما زال بإمكانك تقييمه وتصديره — {0}";
-"macOS can’t play this video format. You can still rate and export it — {0}" = "لا يستطيع macOS تشغيل تنسيق الفيديو هذا. ما زال بإمكانك تقييمه وتصديره — {0}";
+"macOS can’t play this audio format. You can still rate and export it — {0}" = "لا يستطيع macOS تشغيل تنسيق الصوت هذا. ما زال بإمكانك تقييم {0} وتصديره.";
+"macOS can’t play this video format. You can still rate and export it — {0}" = "لا يستطيع macOS تشغيل تنسيق الفيديو هذا. ما زال بإمكانك تقييم {0} وتصديره.";
 "media item" = "عنصر وسائط";
 "media items" = "عناصر وسائط";
 "metadata rename" = "إعادة تسمية بالبيانات الوصفية";
@@ -1514,7 +1514,7 @@
 "Quality cues for {0}. {1}. {2}" = "مؤشرات الجودة لـ {0}. {1}. {2}";
 "RAW measurement unavailable; preview evidence only." = "قياس RAW غير متاح؛ الأدلة من المعاينة فقط.";
 "Recorded date/time" = "التاريخ والوقت المسجلان";
-"Rendered image estimate — measured from a scaled rendered preview." = "تقدير من الصورة المعروضة — مقاس من معاينة معروضة بمقياس مصغّر.";
+"Rendered image estimate — measured from a scaled rendered preview." = "تقدير من الصورة المعروضة، مقاس من معاينة معروضة بمقياس مصغّر.";
 "Resume checks" = "استئناف التحقق";
 "Rules" = "القواعد";
 "Show capture bursts" = "إظهار تتابعات الصور";
@@ -1936,8 +1936,8 @@
 
 /* Pinned folders. */
 "Available" = "متاح";
-"Unavailable — reconnect the drive or locate the folder" = "غير متاح — أعد توصيل محرك الأقراص أو حدد موقع المجلد";
-"Access needed — locate the folder" = "يلزم الوصول — حدد موقع المجلد";
+"Unavailable — reconnect the drive or locate the folder" = "غير متاح. أعد توصيل محرك الأقراص أو حدد موقع المجلد.";
+"Access needed — locate the folder" = "يلزم الوصول. حدد موقع المجلد.";
 "This is a different folder or drive. Locate the original pinned folder." = "هذا مجلد أو محرك أقراص مختلف. حدد موقع المجلد المثبت الأصلي.";
 "Folder access could not be saved. Locate the folder and try again." = "تعذر حفظ إذن الوصول إلى المجلد. حدد موقع المجلد وحاول مجددًا.";
 "Pinned-folder storage is full. Unpin a folder and try again." = "مساحة تخزين المجلدات المثبتة ممتلئة. ألغِ تثبيت مجلد وحاول مجددًا.";

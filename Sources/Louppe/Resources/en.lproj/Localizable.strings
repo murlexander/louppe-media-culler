@@ -16,10 +16,10 @@
 " Try adjusting the normal filter to include more media." = " Try adjusting the normal filter to include more media.";
 " and " = " and ";
 " and {0} more" = " and {0} more";
-" — {0} item couldn't be copied and rolled back." = " — Copy failed for {0} item.";
-" — {0} item couldn't be moved and stayed in the session." = " — {0} item couldn't be moved and stayed in the session.";
-" — {0} items couldn't be copied and rolled back." = " — Copy failed for {0} items.";
-" — {0} items couldn't be moved and stayed in the session." = " — {0} items couldn't be moved and stayed in the session.";
+" — {0} item couldn't be copied and rolled back." = ". Copy failed for {0} item.";
+" — {0} item couldn't be moved and stayed in the session." = ". {0} item couldn't be moved and stayed in the session.";
+" — {0} items couldn't be copied and rolled back." = ". Copy failed for {0} items.";
+" — {0} items couldn't be moved and stayed in the session." = ". {0} items couldn't be moved and stayed in the session.";
 "% near black or white" = "% near black or white";
 ", and {0} more" = ", and {0} more";
 ". Completed photos stay at the destination; the photo in progress rolled back." = ". Completed photos stay at the destination; the photo in progress rolled back.";
@@ -28,7 +28,7 @@
 "1 file" = "1 file";
 "1 item" = "1 item";
 "1 item couldn't be moved to the Trash and stayed in the folder." = "1 item couldn't be moved to the Trash and stayed in the folder.";
-"1 item couldn't be restored from the Trash — it may have been deleted there." = "1 item couldn't be restored from the Trash — it may have been deleted there.";
+"1 item couldn't be restored from the Trash — it may have been deleted there." = "1 item couldn't be restored from the Trash. It may have been deleted there.";
 "1 item found" = "1 item found";
 "1 item has" = "1 item has";
 "1 item will be copied" = "1 item will be copied";
@@ -316,7 +316,7 @@
 "Everything in this scope is already organized." = "Everything in this scope is already organized.";
 "Everything is in the Trash" = "Everything is in the Trash";
 "Everything was moved" = "Everything was moved";
-"ExFAT card — keep it connected" = "ExFAT card — keep it connected";
+"ExFAT card — keep it connected" = "Keep this ExFAT card connected";
 "Exact Duplicates" = "Exact Duplicates";
 "Exact duplicates" = "Exact duplicates";
 "Exact duplicates · {0} {1} · matching file fingerprints" = "Exact duplicates · {0} {1} · matching file fingerprints";
@@ -324,7 +324,7 @@
 "Existing folder" = "Existing folder";
 "Existing folder depth" = "Existing folder depth";
 "Existing folder is off: files use only the new levels. Previous folders remain, even when empty." = "Existing folder is off: files use only the new levels. Previous folders remain, even when empty.";
-"Existing non-empty values will change — stars: {0}, colors: {1}, flags: {2}, reserved decision keywords: {3}." = "Existing non-empty values will change — stars: {0}, colors: {1}, flags: {2}, reserved decision keywords: {3}.";
+"Existing non-empty values will change — stars: {0}, colors: {1}, flags: {2}, reserved decision keywords: {3}." = "Existing non-empty values will change. Stars: {0}, colors: {1}, flags: {2}, reserved decision keywords: {3}.";
 "Existing recognized sidecars" = "Existing recognized sidecars";
 "Existing sidecars will stay at the source and will not be copied." = "Existing sidecars will stay at the source and will not be copied.";
 "Existing values to update: {0} star, {1} color, {2} decision flag, {3} keyword set." = "Existing values to update: {0} star, {1} color, {2} decision flag, {3} keyword set.";
@@ -620,7 +620,7 @@
 "No new ratings are waiting to be saved. The folder session file still couldn't be repaired." = "No new ratings are waiting to be saved. The folder session file still couldn't be repaired.";
 "No new ratings are waiting to be saved. The session file changed outside Louppe and remains untouched. Restore the version you want before repair." = "No new ratings are waiting to be saved. The session file changed outside Louppe and remains untouched. Restore the version you want before repair.";
 "No photos were moved. {0}" = "No photos were moved. {0}";
-"No preview for {0}. You can still rate it — {1}" = "No preview for {0}. You can still rate it — {1}";
+"No preview for {0}. You can still rate it — {1}" = "No preview for {0}. You can still rate {1}.";
 "Audio levels unavailable" = "Audio levels unavailable";
 "No recognised media was found in “{0}”. Choose another folder or check Supported Formats." = "No recognised media was found in “{0}”. Choose another folder or check Supported Formats.";
 "No review group is active" = "No review group is active";
@@ -651,7 +651,7 @@
 "Only paired {0} files in the current selection are included." = "Only paired {0} files in the current selection are included.";
 "Only paired {0} files shown by the current filter are included." = "Only paired {0} files shown by the current filter are included.";
 "Only selected items leave the folder." = "Only selected items leave the folder.";
-"Only {0} considered — every unselected item stays in the folder." = "Only {0} considered — every unselected item stays in the folder.";
+"Only {0} considered — every unselected item stays in the folder." = "Only {0} considered. Every unselected item stays in the folder.";
 "Only {0} visible items are considered; {1} hidden items stay untouched." = "Only {0} visible items are considered; {1} hidden items stay untouched.";
 "Open Anyway" = "Open Anyway";
 "Open Command Palette" = "Open Command Palette";
@@ -732,7 +732,7 @@
 "RAW and JPEG photo" = "RAW and JPEG photo";
 "RAW at all zoom levels" = "RAW at all zoom levels";
 "RAW decode" = "RAW decode";
-"RAW decode — scaled Core Image decode of sensor data, not a camera-maker per-photosite histogram." = "RAW decode — scaled Core Image decode of sensor data, not a camera-maker per-photosite histogram.";
+"RAW decode — scaled Core Image decode of sensor data, not a camera-maker per-photosite histogram." = "RAW decode, a scaled Core Image decode of sensor data, not a camera-maker per-photosite histogram.";
 "RAW display" = "RAW display";
 "RAW display and decoder. RAW 9 requires a supported macOS 27 file and uses more time and memory." = "RAW display and decoder. RAW 9 requires a supported macOS 27 file and uses more time and memory.";
 "RAW from 1 RAW + JPEG pair" = "RAW from 1 RAW + JPEG pair";
@@ -777,7 +777,7 @@
 "Renaming files…" = "Renaming files…";
 "Renaming {0}" = "Renaming {0}";
 "Rendered image estimate" = "Rendered image estimate";
-"Rendered image estimate — measured from the displayed preview." = "Rendered image estimate — measured from the displayed preview.";
+"Rendered image estimate — measured from the displayed preview." = "Rendered image estimate, measured from the displayed preview.";
 "Rescan Folder" = "Rescan Folder";
 "Rescan the current folder" = "Rescan the current folder";
 "Reset" = "Reset";
@@ -1133,8 +1133,8 @@
 "Unknown resolution" = "Unknown resolution";
 "Unknown shutter speed" = "Unknown shutter speed";
 "Unknown video codec" = "Unknown video codec";
-"Unmatched — not copied" = "Unmatched — not copied";
-"Unmatched — will stay in the source folder" = "Unmatched — will stay in the source folder";
+"Unmatched — not copied" = "Unmatched items are not copied";
+"Unmatched — will stay in the source folder" = "Unmatched items stay in the source folder";
 "Unmute" = "Unmute";
 "Unrated" = "Unrated";
 "Unsupported media" = "Unsupported media";
@@ -1277,8 +1277,8 @@
 "leave folder" = "leave folder";
 "leave groups" = "leave groups";
 "local analysis" = "local analysis";
-"macOS can’t play this audio format. You can still rate and export it — {0}" = "macOS can’t play this audio format. You can still rate and export it — {0}";
-"macOS can’t play this video format. You can still rate and export it — {0}" = "macOS can’t play this video format. You can still rate and export it — {0}";
+"macOS can’t play this audio format. You can still rate and export it — {0}" = "macOS can’t play this audio format. You can still rate and export {0}.";
+"macOS can’t play this video format. You can still rate and export it — {0}" = "macOS can’t play this video format. You can still rate and export {0}.";
 "media item" = "media item";
 "media items" = "media items";
 "metadata rename" = "metadata rename";
@@ -1375,7 +1375,7 @@
 "{0} (about {1}) will be moved to the Trash. The matching {2} files will stay in the folder." = "{0} (about {1}) will be moved to the Trash. The matching {2} files will stay in the folder.";
 "{0} (prepared XMP sidecar)" = "{0} (prepared XMP sidecar)";
 "{0} (warning at {1}s or slower)" = "{0} (warning at {1}s or slower)";
-"{0} 1 group is visible. Review only — nothing is changed automatically." = "{0} 1 group is visible. Review only — nothing is changed automatically.";
+"{0} 1 group is visible. Review only — nothing is changed automatically." = "{0} 1 group is visible. Review only. Nothing changes automatically.";
 "{0} Help" = "{0} Help";
 "{0} Lightroom .acr companion will remain in place." = "{0} Lightroom .acr companion will remain in place.";
 "{0} Lightroom .acr companion will stay in the source folder, unexported." = "{0} Lightroom .acr companion will stay in the source folder, unexported.";
@@ -1417,7 +1417,7 @@
 "{0} items" = "{0} items";
 "{0} items couldn't be moved completely. " = "{0} items couldn't be moved completely. ";
 "{0} items couldn't be moved to the Trash and stayed in the folder." = "{0} items couldn't be moved to the Trash and stayed in the folder.";
-"{0} items couldn't be restored from the Trash — they may have been deleted there." = "{0} items couldn't be restored from the Trash — they may have been deleted there.";
+"{0} items couldn't be restored from the Trash — they may have been deleted there." = "{0} items couldn't be restored from the Trash. They may have been deleted there.";
 "{0} items found" = "{0} items found";
 "{0} items have" = "{0} items have";
 "{0} items match more than one route: {1}." = "{0} items match more than one route: {1}.";
@@ -1462,7 +1462,7 @@
 "{0} total · Available space unknown" = "{0} total · Available space unknown";
 "{0} will be moved to the Trash (a RAW+JPEG pair counts as two), totaling about {1}. Undo with ⌘Z before closing this session, while files remain in Trash. Emptying Trash permanently deletes them and may free that space." = "{0} will be moved to the Trash (a RAW+JPEG pair counts as two), totaling about {1}. Undo with ⌘Z before closing this session, while files remain in Trash. Emptying Trash permanently deletes them and may free that space.";
 "{0} {1} RAW + JPEG" = "{0} {1} RAW + JPEG";
-"{0} {1} groups are visible. Review only — nothing is changed automatically." = "{0} {1} groups are visible. Review only — nothing is changed automatically.";
+"{0} {1} groups are visible. Review only — nothing is changed automatically." = "{0} {1} groups are visible. Review only. Nothing changes automatically.";
 "{0} {1} selected · {2} files" = "{0} {1} selected · {2} files";
 "{0} {1}s without a capture date" = "{0} {1}s without a capture date";
 "{0}% view of {1}" = "{0}% view of {1}";
@@ -1514,7 +1514,7 @@
 "Quality cues for {0}. {1}. {2}" = "Quality cues for {0}. {1}. {2}";
 "RAW measurement unavailable; preview evidence only." = "RAW measurement unavailable; preview evidence only.";
 "Recorded date/time" = "Recorded date/time";
-"Rendered image estimate — measured from a scaled rendered preview." = "Rendered image estimate — measured from a scaled rendered preview.";
+"Rendered image estimate — measured from a scaled rendered preview." = "Rendered image estimate, measured from a scaled rendered preview.";
 "Resume checks" = "Resume checks";
 "Rules" = "Rules";
 "Show capture bursts" = "Show capture bursts";
@@ -1936,8 +1936,8 @@
 
 /* Pinned folders. */
 "Available" = "Available";
-"Unavailable — reconnect the drive or locate the folder" = "Unavailable — reconnect the drive or locate the folder";
-"Access needed — locate the folder" = "Access needed — locate the folder";
+"Unavailable — reconnect the drive or locate the folder" = "Unavailable. Reconnect the drive or locate the folder.";
+"Access needed — locate the folder" = "Access needed. Locate the folder.";
 "This is a different folder or drive. Locate the original pinned folder." = "This is a different folder or drive. Locate the original pinned folder.";
 "Folder access could not be saved. Locate the folder and try again." = "Folder access could not be saved. Locate the folder and try again.";
 "Pinned-folder storage is full. Unpin a folder and try again." = "Pinned-folder storage is full. Unpin a folder and try again.";

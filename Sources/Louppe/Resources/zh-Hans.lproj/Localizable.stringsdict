@@ -1122,7 +1122,7 @@
 			<key>NSStringFormatValueTypeKey</key>
 			<string>lld</string>
 			<key>other</key>
-			<string> — %2$@ 个项目复制失败。</string>
+			<string>。%2$@ 个项目复制失败。</string>
 		</dict>
 	</dict>
 	<key> — %lld items couldn't be moved and stayed in the session.</key>
@@ -1136,7 +1136,7 @@
 			<key>NSStringFormatValueTypeKey</key>
 			<string>lld</string>
 			<key>other</key>
-			<string> — %2$@ 个项目无法移动，仍留在会话中。</string>
+			<string>。%2$@ 个项目无法移动，仍留在会话中。</string>
 		</dict>
 	</dict>
 	<key>%lld sidecar families are skipped after safety checks; listed media files still copy.</key>
@@ -1324,7 +1324,7 @@
 	<key>Copied files: %lld. Destination folders: %lld.</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
-		<string>%1$#@count1@。%3$#@count2@。</string>
+		<string>%1$#@count1@。%3$#@count2@</string>
 		<key>count1</key>
 		<dict>
 			<key>NSStringFormatSpecTypeKey</key>
@@ -1361,7 +1361,7 @@
 	<key>Moved files: %lld. Destination folders: %lld.</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
-		<string>%1$#@count1@。%3$#@count2@。</string>
+		<string>%1$#@count1@。%3$#@count2@</string>
 		<key>count1</key>
 		<dict>
 			<key>NSStringFormatSpecTypeKey</key>

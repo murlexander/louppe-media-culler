@@ -16,10 +16,10 @@
 " Try adjusting the normal filter to include more media." = " अधिक मीडिया को शामिल करने के लिए सामान्य फ़िल्टर को समायोजित करने की कोशिश करें।";
 " and " = " और ";
 " and {0} more" = " और {0} अन्य";
-" — {0} item couldn't be copied and rolled back." = " — {0} आइटम कॉपी नहीं हो सका।";
-" — {0} item couldn't be moved and stayed in the session." = " — {0} आइटम स्थानांतरित नहीं हो सका और सत्र में ही है।";
-" — {0} items couldn't be copied and rolled back." = " — {0} आइटम कॉपी नहीं हो सके।";
-" — {0} items couldn't be moved and stayed in the session." = " — {0} आइटम स्थानांतरित नहीं हो सके और सत्र में ही हैं।";
+" — {0} item couldn't be copied and rolled back." = "। {0} आइटम कॉपी नहीं हो सका।";
+" — {0} item couldn't be moved and stayed in the session." = "। {0} आइटम स्थानांतरित नहीं हो सका और सत्र में ही है।";
+" — {0} items couldn't be copied and rolled back." = "। {0} आइटम कॉपी नहीं हो सके।";
+" — {0} items couldn't be moved and stayed in the session." = "। {0} आइटम स्थानांतरित नहीं हो सके और सत्र में ही हैं।";
 "% near black or white" = "% लगभग काला या सफ़ेद क्षेत्र";
 ", and {0} more" = ", और {0} अन्य";
 ". Completed photos stay at the destination; the photo in progress rolled back." = "। पूरी हो चुकी तस्वीरें गंतव्य पर हैं; चालू तस्वीर वापस रख दी गई।";
@@ -316,7 +316,7 @@
 "Everything in this scope is already organized." = "इस दायरे के सभी आइटम पहले से व्यवस्थित हैं।";
 "Everything is in the Trash" = "सब कुछ कूड़ेदान में है";
 "Everything was moved" = "सब स्थानांतरित हो गया";
-"ExFAT card — keep it connected" = "ExFAT कार्ड - इसे कनेक्ट रखें";
+"ExFAT card — keep it connected" = "इस ExFAT कार्ड को कनेक्ट रखें";
 "Exact Duplicates" = "हूबहू डुप्लिकेट";
 "Exact duplicates" = "हूबहू डुप्लिकेट";
 "Exact duplicates · {0} {1} · matching file fingerprints" = "हूबहू डुप्लिकेट · {0} {1} · मेल खाते फ़ाइल फिंगरप्रिंट";
@@ -324,7 +324,7 @@
 "Existing folder" = "मौजूदा फ़ोल्डर";
 "Existing folder depth" = "मौजूदा फ़ोल्डर की गहराई";
 "Existing folder is off: files use only the new levels. Previous folders remain, even when empty." = "मौजूदा फ़ोल्डर विकल्प बंद है: फ़ाइलें केवल नए स्तर इस्तेमाल करेंगी। पुराने फ़ोल्डर खाली होने पर भी रहेंगे।";
-"Existing non-empty values will change — stars: {0}, colors: {1}, flags: {2}, reserved decision keywords: {3}." = "मौजूदा गैर-खाली मान बदलेंगे — स्टार: {0}, रंग: {1}, फ़्लैग: {2}, आरक्षित निर्णय कीवर्ड: {3}।";
+"Existing non-empty values will change — stars: {0}, colors: {1}, flags: {2}, reserved decision keywords: {3}." = "मौजूदा गैर-खाली मान बदलेंगे। स्टार: {0}, रंग: {1}, फ़्लैग: {2}, आरक्षित निर्णय कीवर्ड: {3}।";
 "Existing recognized sidecars" = "मौजूदा पहचाने गए साइडकार";
 "Existing sidecars will stay at the source and will not be copied." = "मौजूदा साइडकार स्रोत पर रहेंगे और कॉपी नहीं होंगे।";
 "Existing values to update: {0} star, {1} color, {2} decision flag, {3} keyword set." = "बदलने वाले मौजूदा मान: {0} स्टार, {1} रंग, {2} निर्णय फ़्लैग, {3} कीवर्ड समूह।";
@@ -620,7 +620,7 @@
 "No new ratings are waiting to be saved. The folder session file still couldn't be repaired." = "कोई नई रेटिंग सहेजना बाकी नहीं है। फ़ोल्डर की सत्र फ़ाइल अभी भी ठीक नहीं हो सकी।";
 "No new ratings are waiting to be saved. The session file changed outside Louppe and remains untouched. Restore the version you want before repair." = "कोई नई रेटिंग सहेजना बाकी नहीं है। सत्र फ़ाइल Louppe के बाहर बदली है और उसे नहीं छुआ गया। ठीक करने से पहले मनचाहा संस्करण वापस लाएँ।";
 "No photos were moved. {0}" = "कोई फोटो स्थानांतरित नहीं हुई। {0}";
-"No preview for {0}. You can still rate it — {1}" = "{0} का पूर्वावलोकन नहीं है। आप फिर भी रेटिंग दे सकते हैं — {1}";
+"No preview for {0}. You can still rate it — {1}" = "{0} का पूर्वावलोकन नहीं है। आप फिर भी {1} को रेटिंग दे सकते हैं।";
 "Audio levels unavailable" = "ऑडियो स्तर उपलब्ध नहीं हैं";
 "No recognised media was found in “{0}”. Choose another folder or check Supported Formats." = "“{0}” में पहचाना जाने वाला मीडिया नहीं मिला। दूसरा फ़ोल्डर चुनें या समर्थित प्रारूप देखें।";
 "No review group is active" = "कोई समीक्षा समूह सक्रिय नहीं है";
@@ -732,7 +732,7 @@
 "RAW and JPEG photo" = "RAW और JPEG तस्वीर";
 "RAW at all zoom levels" = "सभी ज़ूम स्तरों पर RAW";
 "RAW decode" = "RAW डिकोडिंग";
-"RAW decode — scaled Core Image decode of sensor data, not a camera-maker per-photosite histogram." = "RAW डिकोडिंग — सेंसर डेटा का स्केल किया गया Core Image डिकोड, कैमरा निर्माता का प्रति फोटोसाइट हिस्टोग्राम नहीं।";
+"RAW decode — scaled Core Image decode of sensor data, not a camera-maker per-photosite histogram." = "RAW डिकोडिंग। सेंसर डेटा का स्केल किया गया Core Image डिकोड, कैमरा निर्माता का प्रति फोटोसाइट हिस्टोग्राम नहीं।";
 "RAW display" = "RAW प्रदर्शन";
 "RAW display and decoder. RAW 9 requires a supported macOS 27 file and uses more time and memory." = "RAW प्रदर्शन और डिकोडर। RAW 9 के लिए macOS 27 और समर्थित फ़ाइल चाहिए; इसमें अधिक समय और मेमोरी लगती है।";
 "RAW from 1 RAW + JPEG pair" = "1 RAW + JPEG जोड़ी से RAW";
@@ -777,7 +777,7 @@
 "Renaming files…" = "फ़ाइलों के नाम बदल रहे हैं…";
 "Renaming {0}" = "{0} का नाम बदल रहा है";
 "Rendered image estimate" = "प्रस्तुत छवि अनुमान";
-"Rendered image estimate — measured from the displayed preview." = "प्रस्तुत छवि अनुमान - प्रदर्शित पूर्वावलोकन से मापा गया।";
+"Rendered image estimate — measured from the displayed preview." = "रेंडर की गई इमेज का अनुमान, प्रदर्शित पूर्वावलोकन से मापा गया।";
 "Rescan Folder" = "फ़ोल्डर फिर स्कैन करें";
 "Rescan the current folder" = "वर्तमान फ़ोल्डर फिर स्कैन करें";
 "Reset" = "रीसेट करें";
@@ -1133,8 +1133,8 @@
 "Unknown resolution" = "अज्ञात रिज़ॉल्यूशन";
 "Unknown shutter speed" = "अज्ञात शटर गति";
 "Unknown video codec" = "अज्ञात वीडियो कोडेक";
-"Unmatched — not copied" = "मेल नहीं खाता — कॉपी नहीं हुई";
-"Unmatched — will stay in the source folder" = "मेल नहीं खाता — स्रोत फ़ोल्डर में रहेगा";
+"Unmatched — not copied" = "मेल न खाने वाले आइटम कॉपी नहीं होंगे";
+"Unmatched — will stay in the source folder" = "मेल न खाने वाले आइटम स्रोत फ़ोल्डर में रहेंगे";
 "Unmute" = "आवाज़ चालू करें";
 "Unrated" = "बिना रेटिंग";
 "Unsupported media" = "असमर्थित मीडिया";
@@ -1277,8 +1277,8 @@
 "leave folder" = "फ़ोल्डर से बाहर जाएँ";
 "leave groups" = "समूह छोड़ें";
 "local analysis" = "स्थानीय विश्लेषण";
-"macOS can’t play this audio format. You can still rate and export it — {0}" = "macOS यह ऑडियो प्रारूप नहीं चला सकता। आप फिर भी रेटिंग दे सकते हैं और निर्यात कर सकते हैं — {0}";
-"macOS can’t play this video format. You can still rate and export it — {0}" = "macOS यह वीडियो प्रारूप नहीं चला सकता। आप फिर भी रेटिंग दे सकते हैं और निर्यात कर सकते हैं — {0}";
+"macOS can’t play this audio format. You can still rate and export it — {0}" = "macOS यह ऑडियो प्रारूप नहीं चला सकता। आप फिर भी {0} को रेटिंग दे सकते हैं और निर्यात कर सकते हैं।";
+"macOS can’t play this video format. You can still rate and export it — {0}" = "macOS यह वीडियो प्रारूप नहीं चला सकता। आप फिर भी {0} को रेटिंग दे सकते हैं और निर्यात कर सकते हैं।";
 "media item" = "मीडिया आइटम";
 "media items" = "मीडिया आइटम";
 "metadata rename" = "मेटाडेटा से नाम बदलें";
@@ -1375,7 +1375,7 @@
 "{0} (about {1}) will be moved to the Trash. The matching {2} files will stay in the folder." = "{0} (लगभग {1}) कूड़ेदान में जाएगा। मेल खाने वाली {2} फ़ाइलें फ़ोल्डर में रहेंगी।";
 "{0} (prepared XMP sidecar)" = "{0} (तैयार XMP साइडकार)";
 "{0} (warning at {1}s or slower)" = "{0} ({1}s या धीमा होने पर चेतावनी)";
-"{0} 1 group is visible. Review only — nothing is changed automatically." = "{0} 1 समूह दिख रहा है। केवल समीक्षा — कुछ भी अपने आप नहीं बदलता।";
+"{0} 1 group is visible. Review only — nothing is changed automatically." = "{0} 1 समूह दिख रहा है। केवल समीक्षा। कुछ भी अपने आप नहीं बदलता।";
 "{0} Help" = "{0} की सहायता";
 "{0} Lightroom .acr companion will remain in place." = "{0} Lightroom .acr साथी जगह पर बने रहेंगे।";
 "{0} Lightroom .acr companion will stay in the source folder, unexported." = "{0} Lightroom .acr सहायक फ़ाइल स्रोत फ़ोल्डर में रहेगी और निर्यात नहीं होगी।";
@@ -1462,7 +1462,7 @@
 "{0} total · Available space unknown" = "कुल {0} · खाली जगह अज्ञात";
 "{0} will be moved to the Trash (a RAW+JPEG pair counts as two), totaling about {1}. Undo with ⌘Z before closing this session, while files remain in Trash. Emptying Trash permanently deletes them and may free that space." = "{0} कूड़ेदान में जाएगा (RAW+JPEG जोड़ी दो गिनी जाती है), कुल लगभग {1}। फ़ाइलें कूड़ेदान में रहते हुए, सत्र बंद करने से पहले ⌘Z से पूर्ववत करें। कूड़ेदान खाली करना उन्हें हमेशा के लिए मिटाता है और वह जगह खाली कर सकता है।";
 "{0} {1} RAW + JPEG" = "{0} {1} RAW + JPEG";
-"{0} {1} groups are visible. Review only — nothing is changed automatically." = "{0} {1} समूह दिख रहे हैं। केवल समीक्षा — कुछ भी अपने आप नहीं बदलता।";
+"{0} {1} groups are visible. Review only — nothing is changed automatically." = "{0} {1} समूह दिख रहे हैं। केवल समीक्षा। कुछ भी अपने आप नहीं बदलता।";
 "{0} {1} selected · {2} files" = "{0} {1} चयनित · {2} फाइलें";
 "{0} {1}s without a capture date" = "{0} {1} बिना किसी कैप्चर डेट के";
 "{0}% view of {1}" = "{1} का {0}% दृश्य";
@@ -1514,7 +1514,7 @@
 "Quality cues for {0}. {1}. {2}" = "{0} के गुणवत्ता संकेत। {1}। {2}";
 "RAW measurement unavailable; preview evidence only." = "RAW की माप उपलब्ध नहीं है; केवल पूर्वावलोकन का साक्ष्य है।";
 "Recorded date/time" = "दर्ज तारीख और समय";
-"Rendered image estimate — measured from a scaled rendered preview." = "रेंडर की गई इमेज का अनुमान — स्केल किए गए रेंडर पूर्वावलोकन से मापा गया।";
+"Rendered image estimate — measured from a scaled rendered preview." = "रेंडर की गई इमेज का अनुमान, स्केल किए गए रेंडर पूर्वावलोकन से मापा गया।";
 "Resume checks" = "जाँच फिर शुरू करें";
 "Rules" = "नियम";
 "Show capture bursts" = "फ़ोटो बर्स्ट दिखाएँ";
@@ -1936,8 +1936,8 @@
 
 /* Pinned folders. */
 "Available" = "उपलब्ध";
-"Unavailable — reconnect the drive or locate the folder" = "उपलब्ध नहीं है — ड्राइव फिर से कनेक्ट करें या फ़ोल्डर ढूँढें";
-"Access needed — locate the folder" = "पहुँच चाहिए — फ़ोल्डर ढूँढें";
+"Unavailable — reconnect the drive or locate the folder" = "उपलब्ध नहीं है। ड्राइव फिर से कनेक्ट करें या फ़ोल्डर ढूँढें।";
+"Access needed — locate the folder" = "पहुँच चाहिए। फ़ोल्डर ढूँढें।";
 "This is a different folder or drive. Locate the original pinned folder." = "यह कोई दूसरा फ़ोल्डर या ड्राइव है। मूल पिन किया गया फ़ोल्डर ढूँढें।";
 "Folder access could not be saved. Locate the folder and try again." = "फ़ोल्डर की पहुँच सहेजी नहीं जा सकी। फ़ोल्डर ढूँढकर फिर कोशिश करें।";
 "Pinned-folder storage is full. Unpin a folder and try again." = "पिन किए गए फ़ोल्डरों का संग्रहण भर गया है। किसी फ़ोल्डर को अनपिन करके फिर कोशिश करें।";

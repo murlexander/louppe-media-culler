@@ -517,11 +517,11 @@
 			<key>NSStringFormatValueTypeKey</key>
 			<string>lld</string>
 			<key>one</key>
-			<string>%3$@ Há %2$@ grupo visível. Apenas revisão — nada muda automaticamente.</string>
+			<string>%3$@ Há %2$@ grupo visível. Apenas revisão. Nada muda automaticamente.</string>
 			<key>many</key>
-			<string>%3$@ Há %2$@ grupos visíveis. Apenas revisão — nada muda automaticamente.</string>
+			<string>%3$@ Há %2$@ grupos visíveis. Apenas revisão. Nada muda automaticamente.</string>
 			<key>other</key>
-			<string>%3$@ Há %2$@ grupos visíveis. Apenas revisão — nada muda automaticamente.</string>
+			<string>%3$@ Há %2$@ grupos visíveis. Apenas revisão. Nada muda automaticamente.</string>
 		</dict>
 	</dict>
 	<key>Clear Yes/No decisions from %lld items. Stars and color labels stay unchanged. Undo with ⌘Z.</key>
@@ -1446,11 +1446,11 @@
 			<key>NSStringFormatValueTypeKey</key>
 			<string>lld</string>
 			<key>one</key>
-			<string> — Não foi possível copiar %2$@ item.</string>
+			<string>. Não foi possível copiar %2$@ item.</string>
 			<key>many</key>
-			<string> — Não foi possível copiar %2$@ itens.</string>
+			<string>. Não foi possível copiar %2$@ itens.</string>
 			<key>other</key>
-			<string> — Não foi possível copiar %2$@ itens.</string>
+			<string>. Não foi possível copiar %2$@ itens.</string>
 		</dict>
 	</dict>
 	<key> — %lld items couldn't be moved and stayed in the session.</key>
@@ -1464,11 +1464,11 @@
 			<key>NSStringFormatValueTypeKey</key>
 			<string>lld</string>
 			<key>one</key>
-			<string> — %2$@ item não pôde ser movido e continua na sessão.</string>
+			<string>. %2$@ item não pôde ser movido e continua na sessão.</string>
 			<key>many</key>
-			<string> — %2$@ itens não puderam ser movidos e continuam na sessão.</string>
+			<string>. %2$@ itens não puderam ser movidos e continuam na sessão.</string>
 			<key>other</key>
-			<string> — %2$@ itens não puderam ser movidos e continuam na sessão.</string>
+			<string>. %2$@ itens não puderam ser movidos e continuam na sessão.</string>
 		</dict>
 	</dict>
 	<key>%lld sidecar families are skipped after safety checks; listed media files still copy.</key>
@@ -1708,7 +1708,7 @@
 	<key>Copied files: %lld. Destination folders: %lld.</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
-		<string>%1$#@count1@. %3$#@count2@.</string>
+		<string>%1$#@count1@. %3$#@count2@</string>
 		<key>count1</key>
 		<dict>
 			<key>NSStringFormatSpecTypeKey</key>
@@ -1757,7 +1757,7 @@
 	<key>Moved files: %lld. Destination folders: %lld.</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
-		<string>%1$#@count1@. %3$#@count2@.</string>
+		<string>%1$#@count1@. %3$#@count2@</string>
 		<key>count1</key>
 		<dict>
 			<key>NSStringFormatSpecTypeKey</key>
