@@ -40,15 +40,17 @@ final class ToolbarPopoverTests: XCTestCase {
     /// F4: the search field, Decision control and every divider end on the
     /// popover's 14-point content edge; the scroller uses the margin outside.
     func testFilterRowsAndDividersEndOnOneContentEdgeInBothDirections() throws {
-        for direction in [LayoutDirection.leftToRight, .rightToLeft] {
+        for (direction, appearance) in Self.directionsAndAppearances {
             let suite = "ToolbarPopoverTests.Edges.\(UUID())"
             let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
             defer { defaults.removePersistentDomain(forName: suite) }
             let store = SessionStore(reviewDefaults: defaults)
             let host = NSHostingView(rootView: FilterView(store: store)
                 .environment(\.layoutDirection, direction))
+            host.appearance = NSAppearance(named: appearance)
             let window = mountUnfocused(host)
             defer { window.close() }
+            let label = "\(direction), \(appearance.rawValue)"
             let margin = CompactToolbarPopoverMetrics.margin
             let width = host.bounds.width
             XCTAssertEqual(width, 340, accuracy: 0.1)
@@ -57,29 +59,30 @@ final class ToolbarPopoverTests: XCTestCase {
             func frame(of view: NSView) -> NSRect { view.convert(view.bounds, to: host) }
             let decision = try XCTUnwrap(descendants(host).compactMap { $0 as? NSSegmentedControl }.first)
             if #available(macOS 26.0, *) {
-                XCTAssertEqual(frame(of: decision).minX, content.0, accuracy: 0.5, "\(direction)")
-                XCTAssertEqual(frame(of: decision).maxX, content.1, accuracy: 0.5, "\(direction)")
+                XCTAssertEqual(frame(of: decision).minX, content.0, accuracy: 0.5, label)
+                XCTAssertEqual(frame(of: decision).maxX, content.1, accuracy: 0.5, label)
             } else {
                 // Before flexible button sizing, the fitted control stays leading.
                 let leading = direction == .leftToRight ? frame(of: decision).minX : width - frame(of: decision).maxX
-                XCTAssertEqual(leading, margin, accuracy: 0.5, "\(direction)")
+                XCTAssertEqual(leading, margin, accuracy: 0.5, label)
             }
             let search = try XCTUnwrap(descendants(host).compactMap { $0 as? NSSearchField }.first)
             // The macOS 26 bezel strokes 1 point outside the field's frame.
             let bezel: CGFloat = if #available(macOS 26.0, *) { 1 } else { 0 }
-            XCTAssertEqual(frame(of: search).minX - bezel, content.0, accuracy: 0.5, "\(direction)")
-            XCTAssertEqual(frame(of: search).maxX + bezel, content.1, accuracy: 0.5, "\(direction)")
+            XCTAssertEqual(frame(of: search).minX - bezel, content.0, accuracy: 0.5, label)
+            XCTAssertEqual(frame(of: search).maxX + bezel, content.1, accuracy: 0.5, label)
 
             let lines = try horizontalLines(in: host)
-            XCTAssertGreaterThanOrEqual(lines.count, 6, "Top, bottom and section dividers: \(direction)")
+            XCTAssertGreaterThanOrEqual(lines.count, 6, "Top, bottom and section dividers: \(label)")
             for line in lines {
-                XCTAssertEqual(line.minX, content.0, accuracy: 1, "Divider at y \(line.y), \(direction)")
-                XCTAssertEqual(line.maxX, content.1, accuracy: 1, "Divider at y \(line.y), \(direction)")
+                XCTAssertEqual(line.minX, content.0, accuracy: 1, "Divider at y \(line.y), \(label)")
+                XCTAssertEqual(line.maxX, content.1, accuracy: 1, "Divider at y \(line.y), \(label)")
             }
 
             // Sort shares the scaffold: its menus and dividers end on the same edge.
             let sortHost = NSHostingView(rootView: SortView(store: store)
                 .environment(\.layoutDirection, direction))
+            sortHost.appearance = NSAppearance(named: appearance)
             let sortWindow = mountUnfocused(sortHost)
             defer { sortWindow.close() }
             let menus = descendants(sortHost).compactMap { $0 as? NSPopUpButton }
@@ -88,13 +91,13 @@ final class ToolbarPopoverTests: XCTestCase {
                 // AppKit aligns controls by their alignment rect, not their frame.
                 let menuFrame = menu.superview!.convert(menu.alignmentRect(forFrame: menu.frame), to: sortHost)
                 let trailing = direction == .leftToRight ? menuFrame.maxX : width - menuFrame.minX
-                XCTAssertEqual(trailing, content.1, accuracy: 0.5, "Sort menu, \(direction)")
+                XCTAssertEqual(trailing, content.1, accuracy: 0.5, "Sort menu, \(label)")
             }
             let sortLines = try horizontalLines(in: sortHost)
-            XCTAssertEqual(sortLines.count, 2, "\(direction)")
+            XCTAssertEqual(sortLines.count, 2, label)
             for line in sortLines {
-                XCTAssertEqual(line.minX, content.0, accuracy: 1, "Sort divider, \(direction)")
-                XCTAssertEqual(line.maxX, content.1, accuracy: 1, "Sort divider, \(direction)")
+                XCTAssertEqual(line.minX, content.0, accuracy: 1, "Sort divider, \(label)")
+                XCTAssertEqual(line.maxX, content.1, accuracy: 1, "Sort divider, \(label)")
             }
         }
     }
@@ -110,7 +113,7 @@ final class ToolbarPopoverTests: XCTestCase {
             let restore = overridePreferredScrollerStyle(style)
             defer { restore() }
             XCTAssertEqual(NSScroller.preferredScrollerStyle, style)
-            for direction in [LayoutDirection.leftToRight, .rightToLeft] {
+            for (direction, appearance) in Self.directionsAndAppearances {
                 let host = NSHostingView(rootView: CompactToolbarPopover(title: "Rows", height: 400, done: {}) {
                     PopoverScrollView {
                         VStack(spacing: 0) {
@@ -121,9 +124,10 @@ final class ToolbarPopoverTests: XCTestCase {
                         }
                     }
                 }.environment(\.layoutDirection, direction))
+                host.appearance = NSAppearance(named: appearance)
                 let window = mountUnfocused(host)
                 defer { window.close() }
-                let label = "\(style == .legacy ? "legacy" : "overlay"), \(direction)"
+                let label = "\(style == .legacy ? "legacy" : "overlay"), \(direction), \(appearance.rawValue)"
                 let margin = CompactToolbarPopoverMetrics.margin
                 let width = host.bounds.width
                 let scrollView = try XCTUnwrap(descendants(host).compactMap { $0 as? NSScrollView }.first)
@@ -385,6 +389,13 @@ final class ToolbarPopoverTests: XCTestCase {
         }
     }
 
+    /// Pixel checks run in both appearances: Light dividers are dark and
+    /// translucent, Dark ones light, so neither depends on the Mac's setting.
+    private static let directionsAndAppearances: [(LayoutDirection, NSAppearance.Name)] =
+        [LayoutDirection.leftToRight, .rightToLeft].flatMap { direction in
+            [NSAppearance.Name.aqua, .darkAqua].map { (direction, $0) }
+        }
+
     /// Mounts offscreen without making the window key.
     private func mountUnfocused<V: View>(_ host: NSHostingView<V>) -> NSWindow {
         _ = NSApplication.shared
@@ -405,9 +416,11 @@ final class ToolbarPopoverTests: XCTestCase {
         func pixel(_ x: Int, _ y: Int) -> [Int] {
             var value = [Int](repeating: 0, count: 4)
             bitmap.getPixel(&value, atX: x, y: y)
-            return Array(value.prefix(3))
+            return value
         }
-        // The longest run that differs from the row's own margin colour.
+        // The longest run that differs from the row's own margin colour. The
+        // popover's material isn't drawn here, so the background is clear and
+        // alpha counts: a Light divider is black at low alpha.
         var runs: [(Int, Int)?] = []
         for y in 0..<bitmap.pixelsHigh {
             let background = pixel(1, y)
