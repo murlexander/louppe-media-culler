@@ -10,8 +10,8 @@ or Homebrew.
 
 Email [a@alex-markin.com](mailto:a@alex-markin.com) with the affected version,
 where you installed it, steps to reproduce, and the impact. Please don't open a
-public issue for security problems. Louppe is maintained by one person; there
-is no bug bounty.
+public issue for security problems. One person maintains Louppe, and there is no
+bug bounty.
 
 ## Scope
 

@@ -1,8 +1,8 @@
 # Louppe documentation
 
-- [User guide](USER_GUIDE.md) — getting started, Apple Photos, review, file
+- [User guide](USER_GUIDE.md): getting started, Apple Photos, review, file
   handling, media inspection, keyboard shortcuts, and languages.
-- [Development and release](DEVELOPMENT.md) — contributing, build/test commands,
+- [Development and release](DEVELOPMENT.md): contributing, build/test commands,
   packaging, engineering guides, and historical records.
 - [Version history](../CHANGELOG.md)
 

@@ -31,7 +31,7 @@ It reports complete-job time, census directory-entry visits, cancellation
 latency during already-current publication, and initial/retained/peak process RSS.
 The cancellation probe isolates ownership checks; it does not bound an in-flight
 durable write. RSS includes
-allocator/framework retention, not only live Swift objects. Move has no Stop
+allocator/framework retention as well as live Swift objects. Move has no Stop
 API; its cancellation metric is explicitly unavailable. Set
 `LOUPPE_XMP_SIZES='4000'` to restrict a repeat to one size. Fixtures are removed
 after each case. Release packaging excludes the census accounting seam.
@@ -1350,7 +1350,7 @@ Follow [AGENTS.md](../AGENTS.md) for build, test, and real launch. Performance
 changes also run `./Tests/run_performance_checks.sh` on disposable media with
 macOS Trash access for round trips. Never test Clean Up on irreplaceable originals.
 
-## Cue refresh lifecycle — 12 October 2026 review
+## Cue refresh lifecycle, 12 October 2026 review
 
 Each quality-check generation retains its own folder-access lease through worker
 exit. Folder transitions, file operations, recovery and Quit retire that generation;

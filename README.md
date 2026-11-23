@@ -13,24 +13,24 @@ text alongside your photos. [Watch the walkthrough](https://louppe.eu/#review-de
 Requires **Apple silicon and macOS 14 or newer**. Intel Macs are unsupported.
 
 - [Mac App Store](https://apps.apple.com/app/louppe/id6820131477?pt=128797295&ct=github-readme&mt=12)
-- [Direct download](https://github.com/murlexander/louppe-media-culler/releases/latest)
-  — download `Louppe.zip`, unzip it, and drag `Louppe.app` into Applications.
+- [Direct download](https://github.com/murlexander/louppe-media-culler/releases/latest).
+  Download `Louppe.zip`, unzip it, and drag `Louppe.app` into Applications.
   The public download is signed and notarized by Apple; macOS may ask you to
   confirm its first launch. Updates use the built-in updater.
-- [Homebrew](Docs/HOMEBREW.md#install) — install the same signed direct-download app.
+- [Homebrew](Docs/HOMEBREW.md#install) installs the same signed direct-download app.
 
 ## Before installing
 
 - **Free and local.** No account, subscription, ads, or app analytics. Local media works offline.
-- **Your files.** Marking No never trashes files. Export copies by default; file changes require your actions.
+- **Your files.** Marking No never trashes files. Export copies by default, and files change only through commands you choose.
 - **Apple Photos.** Requires permission; iCloud downloads are opt-in. Ratings stay local.
 - **Media.** RAW, common image formats, video, audio, and text. Previews depend on macOS.
 - **Languages and access.** English, Spanish, Simplified Chinese, Hindi, Portuguese, Arabic; keyboard and VoiceOver support.
 
 ## Documentation
 
-- [User guide](Docs/USER_GUIDE.md) — usage, Apple Photos, file handling, and shortcuts.
-- [Developer docs](Docs/DEVELOPMENT.md) — setup, architecture, tests, and releases.
+- [User guide](Docs/USER_GUIDE.md): usage, Apple Photos, file handling, and shortcuts.
+- [Developer docs](Docs/DEVELOPMENT.md): setup, architecture, tests, and releases.
 - [Version history](CHANGELOG.md)
 - [Contact Alex](mailto:a@alex-markin.com) · [Privacy](https://louppe.eu/privacy/#app) · [Security](SECURITY.md)
 

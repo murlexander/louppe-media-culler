@@ -32,7 +32,7 @@ switching and keeps your chosen review-window size.
 On Welcome, choose **Pin Folder…** to keep a folder shortcut without opening it.
 Pinned folders remember the current photo and browsing position. Disconnected
 folders stay visible; their menu offers Locate and Unpin. While Welcome is open,
-Louppe quietly reads a pinned folder when its drive connects, so it opens faster.
+Louppe reads a pinned folder in the background when its drive connects, so it opens faster.
 Previously opened pins can show cached photos immediately, with the toolbar's
 loading indicator while Louppe checks the folder. Photos added or removed since
 the last visit appear correctly when checking finishes; decisions and file
@@ -52,7 +52,7 @@ of the photos you're passing, or “Unknown date” for items without a capture 
 
 The toolbar shows the item position, Yes and No totals (No appears once
 something is marked No) and save status. Unmarked is a normal state, not
-unfinished work. Clicking the status shows review tips while they are enabled. The floating photo control provides Fit and 30–400% zoom.
+unfinished work. Clicking the status shows review tips while they are enabled. The floating photo control has Fit and zoom from 30% to 400%.
 Double-click anywhere on the zoom control to Fit.
 Pinch to zoom; pan with two-finger scrolling or dragging.
 **S** returns custom zoom to centered 100%, then toggles Fit; **A** toggles
@@ -60,8 +60,8 @@ Phone size. **Help → Louppe Help** has searchable shortcuts. Restore dismissed
 tips with **Settings → General → Show quick-start tips while reviewing**.
 
 Yes/No, stars, and color labels are independent. **No never trashes files.**
-**Mark Yes** (**F**) and **Mark No** (**D**) on an item already marked that
-way: press again to make it Unmarked; that never moves on. With several items
+Pressing **Mark Yes** (**F**) or **Mark No** (**D**) on an item already marked
+that way makes it Unmarked and stays on that item. With several items
 selected, they become Unmarked only when all have that decision; otherwise all
 are marked (a Mixed RAW+JPEG pair is marked). A new mark moves to the item after
 the marked ones and stops at the last one; holding a key never repeats it. Ratings save automatically; reopen the folder
@@ -85,8 +85,8 @@ Browser/Grid layout without folder controls. Louppe remembers whether you last
 used Browser or Folders.
 
 Select a folder to browse it without rescanning or opening another session.
-A click hands the keyboard back to the media, so arrows keep moving through
-items. With keyboard navigation turned on, Tab moves focus into the tree, where
+After a click, the keyboard controls the media again, so arrows keep moving
+through items. With keyboard navigation turned on, Tab moves focus into the tree, where
 arrows move between folders. The button at the pane's top right expands or
 collapses every folder (Option-click a disclosure triangle for one branch).
 Collapse All keeps the current folder visible and never changes the folder
@@ -143,7 +143,8 @@ Requests show progress and can be canceled. Original staging remains limited
 to 5 GB, including any open original detail. Copy downloads, validates and
 copies one exact original at a time, then releases its temporary file. Total
 export size is unknown until originals load; space is checked for each file.
-Temporary files retire when released or when switching/closing the review.
+Louppe removes each temporary file when it is released or when you switch or
+close the review.
 
 Choose a different Photos selection from **Filter → Choose Photos…**.
 Yes/No, stars, and colors save locally by Photos asset ID across overlapping
@@ -355,7 +356,7 @@ assignments and their view/media contexts, including customized keys.
 |---|---|
 | **F** | Mark Yes; advance if enabled in Review settings. Press again to make it Unmarked |
 | **D** | Mark No; advance if enabled in Review settings. Press again to make it Unmarked |
-| **0–5** | Clear or assign a 1–5 star rating |
+| **0** to **5** | Clear the star rating or assign 1 to 5 stars |
 | **← / →** | Previous / next item; in Gallery video, seek 0.5 seconds |
 | **↑ / ↓** | Previous / next item in Gallery; previous / next row in Grid |
 | **J / L** | Previous / next item |

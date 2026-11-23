@@ -214,10 +214,10 @@ selected-folder entitlements in `Packaging/Louppe.entitlements`.
   never move without an explicit, confirmed command. Export's default mode only
   copies. Four owner-requested exceptions: (1) Clean Up in `SessionStore`
   (2026-07-13) moves rejected files to the macOS Trash via
-  `FileManager.trashItem` — never a permanent delete — behind a confirmation
+  `FileManager.trashItem`, never a permanent delete, behind a confirmation
   dialog, with ⌘Z restoring the whole batch; no *single-key* hotkey for it
   (⌘⌫ trashing the selection without a dialog is the one sanctioned
-  shortcut — Finder parallel, ⌘Z restores). (2) The Export dialog's
+  shortcut, as in Finder, and ⌘Z restores). (2) The Export dialog's
   **Move to…** mode (2026-07-21) transfers the chosen ratings' files to a
   user-selected folder after an explicit mode choice and an in-dialog
   warning; moved photos leave the session, the move is not undoable, and the

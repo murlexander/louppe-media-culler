@@ -106,7 +106,7 @@ Native control startup failed twice in the shared thread; active glass,
 open-menu compositing and VoiceOver were not live-verified. Offscreen fixtures
 and background process/sidecar evidence do not replace those remaining checks.
 
-## Full-library follow-up — 25 October 2026
+## Full-library follow-up, 25 October 2026
 
 Normal UI now opens the complete library/album/date selection, including the
 80,708-item live library used for acceptance. The pinned lazy fetch result and

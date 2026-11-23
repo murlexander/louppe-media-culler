@@ -138,7 +138,7 @@ None counts as passed until run in its stated environment. Owner: **Alex** unles
 
 ### Distribution
 
-- [ ] **TestFlight — out of scope (Alex, 4 November 2026).** Every delivery shows
+- [ ] **TestFlight is out of scope (Alex, 4 November 2026).** Every delivery shows
   ITMS-90889: the bundle has no provisioning profile. Enabling TestFlight needs a
   Mac App Store provisioning profile for `com.alexandermarkin.louppe` (team
   P6F95J4ZPA) embedded as `Contents/embedded.provisionprofile` before signing,
@@ -153,11 +153,11 @@ whole-job XMP measurements put ordinary Copy, Move and publication jobs within
 0.69–1.17× of 1.14.0, so the census redesign below waits. The 1.15 checks above
 remain unverified for 1.14.1.
 
-- [ ] **1.15 candidates — consistency review leftovers (Alex reviews them before 1.15 ships; don't start without his yes).** From the 19 November review (Opus + Fable, artifact `WHYu4ekaQePsAfMgg53Cc9`): the folder as the native window title with counts as its subtitle (F15); toolbar item priorities and Customize Toolbar (O13); one glass cluster for the video corner buttons (O14/F17); system symbol transitions on single icons (O15/F16); a size observer for Welcome (O17); native drag-to-reorder in Rename and Organize on macOS 27, with locked levels in their own non-reorderable group (O11).
-- [ ] **Proposal — unreadable folder names on cards.** A folder whose name isn't valid Unicode (made on Windows; macOS can't open it) fails the whole scan with an error naming it. Opening the rest of the card with that folder left out and a notice would need a notice banner and translations, and changes the rule that an unreadable folder fails visibly. Needs Alex's decision.
+- [ ] **1.15 candidates: consistency review leftovers (Alex reviews them before 1.15 ships; don't start without his yes).** From the 19 November review (Opus + Fable, artifact `WHYu4ekaQePsAfMgg53Cc9`): the folder as the native window title with counts as its subtitle (F15); toolbar item priorities and Customize Toolbar (O13); one glass cluster for the video corner buttons (O14/F17); system symbol transitions on single icons (O15/F16); a size observer for Welcome (O17); native drag-to-reorder in Rename and Organize on macOS 27, with locked levels in their own non-reorderable group (O11).
+- [ ] **Proposal: unreadable folder names on cards.** A folder whose name isn't valid Unicode (made on Windows; macOS can't open it) fails the whole scan with an error naming it. Opening the rest of the card with that folder left out and a notice would need a notice banner and translations, and changes the rule that an unreadable folder fails visibly. Needs Alex's decision.
 - [ ] **Live capture of dialog scenarios crashes the test host.** `capture_ui.sh --live` on `dialog-clean-up` or `dialog-clear-stars-labels` ends the XCTest process with SIGSEGV (an over-release while the autorelease pool drains). Offscreen captures work, and the installed 1.15 app shows both confirmations correctly.
 - [ ] **Custom accent color.** Let users pick the accent color in Settings, with Louppe purple (#9853A6) as the default and a reset to it. Every `louppeAccent` use (32 files) and `louppeFilledAccent` follow the choice; the dark and Increase Contrast variants in `Palette.swift` must be derived for custom colors with white-ink contrast kept on filled controls. Yes/no rating green and red stay fixed. Update the one-accent rule in `AGENTS.md` § UI conventions when it ships.
-- [ ] **Archive work — next.**
+- [ ] **Archive work, next.**
   - **Folder-first readiness.** Validate the folder you navigate to first and
     allow deciding there while the rest of the archive validates. Changes the
     "complete validation before any save" rule, so write the design first.
@@ -168,11 +168,11 @@ remain unverified for 1.14.1.
 - [x] **Photos staging cleanup:** yield bounded, freshly journal-checked chunks to pending file-command workers; retain recovery sources and retry markers.
 - [x] **Grid follow after filtering:** pointer decisions preserve browsing position without suppressing the next keyboard follow.
 - [x] **Opening modifier selection:** implicit current, range anchors and Command toggles match Ready through physical-file handoff.
-- [ ] **Later — XMP job cost:** census visits grow with families × folder size (4k flat-folder Move ≈ 6.4 min, as in 1.14.0). Whole-job runner: `Tests/run_xmp_job_cost.sh`. Candidate design: one census per directory per batch with a kqueue change proof on the verified descriptor and a full re-census on any event; local APFS/HFS only. Ship only with a confirmed ≥20% 4k flat-folder gain, keeping fresh descriptor-bound checks and the between-family regression.
-- [x] **Follow-up — suite isolation:** await visible Grid thumbnail pixels even after shared-cache eviction; isolate view preferences and close the host. Match the collection’s nonconcurrent document and await isolated native wheel bounds changes before mixed gestures. Keep viewport, media-read and timing assertions.
-- [ ] **Follow-up — connected-drive accessibility harness:** verify capacity and Choose through system accessibility when XCTest's hosted SwiftUI tree exposes no children.
+- [ ] **Later, XMP job cost:** census visits grow with families × folder size (4k flat-folder Move ≈ 6.4 min, as in 1.14.0). Whole-job runner: `Tests/run_xmp_job_cost.sh`. Candidate design: one census per directory per batch with a kqueue change proof on the verified descriptor and a full re-census on any event; local APFS/HFS only. Ship only with a confirmed ≥20% 4k flat-folder gain, keeping fresh descriptor-bound checks and the between-family regression.
+- [x] **Follow-up, suite isolation:** await visible Grid thumbnail pixels even after shared-cache eviction; isolate view preferences and close the host. Match the collection’s nonconcurrent document and await isolated native wheel bounds changes before mixed gestures. Keep viewport, media-read and timing assertions.
+- [ ] **Follow-up, connected-drive accessibility harness:** verify capacity and Choose through system accessibility when XCTest's hosted SwiftUI tree exposes no children.
 
-- [ ] **Later — alternate-track analysis:** the enabled default track is analyzed when disabled alternatives name it as fallback (spatial audio); language alternatives still report analysis unavailable.
+- [ ] **Later, alternate-track analysis:** the enabled default track is analyzed when disabled alternatives name it as fallback (spatial audio); language alternatives still report analysis unavailable.
 - [ ] **Verify** stereo/APAC fallback analysis with a real iPhone spatial recording; sandboxed Copy from a granted external-drive subfolder; XMP planning on a volume with unknown case sensitivity.
 - [ ] **Bound and drain** native video-header reads after `VideoMetadataExtractor.scanInfo`'s 15-second timeout (no hang reproduced; the inner task is cancelled, not joined, as in 1.14.0).
 
@@ -184,7 +184,7 @@ remain unverified for 1.14.1.
     live with the same error.
   - [x] Prevent hardened-runtime signature false failures from early-exit pipes; fixtures retain unsigned, wrong-team and missing-runtime rejection.
   - [x] Check native Filter search focus-ring coloring: retain the system keyboard-focus indicator. The macOS 27.2 SDK has no per-field color setter; suppressing/replacing the ring would lose native focus behavior.
-- [ ] **AUD-06 — Remaining projection costs.** At 100k (optimized), filter
+- [ ] **AUD-06: remaining projection costs.** At 100k (optimized), filter
   toggles take ≤ 28 ms, Name → date 12 ms, search apply 20 ms, and grouped
   restore under camera or file type 10–13 ms (ungrouped 6–8 ms). Remaining:
   - Subfolder grouped restore takes 60–80 ms: subfolder labels are lazily
@@ -206,7 +206,7 @@ remain unverified for 1.14.1.
 - [ ] **Toolchain.** Move packaging and the speed runner to SwiftPM's default
   backend: handle its release resource-bundle layout (`Contents/Info.plist`) and
   folder-derived bundle identifier, then retire `--build-system native`.
-- [ ] **AUD-20 — Expat 2.10.0.** Adopt it in the next dependency refresh (its four
+- [ ] **AUD-20: Expat 2.10.0.** Adopt it in the next dependency refresh (its four
   CVEs are unreachable in Louppe), with the vendored-file and license checks.
 - [ ] **Agent tooling follow-ups (audit of 20 agent threads, 9 November 2026).**
   The entry-point scripts landed; these remain, highest value first.
@@ -220,7 +220,7 @@ remain unverified for 1.14.1.
 
 These are deferred ideas, not committed implementation scope for 1.13.
 
-- [ ] **Archive gateway — Alex, 25 October 2026.** Make Louppe a familiar front
+- [ ] **Archive gateway, from Alex on 25 October 2026.** Make Louppe a familiar front
   door to existing media, with culling as one activity. Product ideas below are
   deferred; large-folder performance and remembered/pinned archives shipped in 1.13.
   - **Offline browsing.** Retain budgeted thumbnails/metadata for disconnected
@@ -279,14 +279,14 @@ These are deferred ideas, not committed implementation scope for 1.13.
 - [ ] Video/audio Quality Cues with timestamped evidence and seek-to-interval in
   existing Gallery. Report sampling/track/channel coverage; reuse bounded frame
   and PCM work. Collect audio overload evidence before waveform sanitization.
-- [ ] ML/AI Quality Cues research — 12 October 2026. Evaluate local pairwise
+- [ ] ML/AI Quality Cues research, 12 October 2026. Evaluate local pairwise
   preferences, Vision feature/face/aesthetics evidence, and optional OpenAI
   finalist comparison. Recheck models/pricing/privacy and validate usefulness;
   no models, cloud/API calls, uploads or automatic ratings in the first prototype.
 - [ ] Scenes / chronological-story review.
 - [ ] iPad Grid companion.
 - [ ] Embedded metadata in exported JPEG copies only, with a separate safety design.
-- [ ] **UI review follow-ups — post-1.13, Alex, 4 November 2026.** From the
+- [ ] **UI review follow-ups after 1.13, from Alex on 4 November 2026.** From the
   blind screenshot review of the 1.13 UI polish; not for 1.13.
   - **Decision filter counts.** Show All/Undecided/Yes/No totals with the
     segmented control. Segments are equal width, so counts inside labels overflow

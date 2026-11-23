@@ -21,7 +21,7 @@ popovers, or assume APIs from the forthcoming touch SDK exist in the installed
 
 Keep precise controls near the window edges and allow coarse pan/pinch gestures
 on media. Duplicate gesture and modifier-only actions in visible controls or
-menus. Hover can enhance feedback, but actions must remain available without
+menus. Hover can add feedback, but actions must remain available without
 hover. Tooltips alone do not need a touch equivalent. Keep native system gestures.
 
 ## AppKit implementation
