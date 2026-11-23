@@ -76,6 +76,15 @@ final class SecurityScopedFolderAccess {
     }
 }
 
+/// A stored pin or recent-folder bookmark that may cover an ancestor of the
+/// opened folder (`NestedSessionMerge`). `path` is the stored spelling and
+/// may be stale after a rename; candidates come from the resolved bookmark,
+/// verified against the opened folder's physical ancestry.
+struct NestedSessionGrant: Equatable, Sendable {
+    let path: String
+    let bookmark: Data
+}
+
 /// Persists only folders explicitly selected by the photographer. Failed
 /// resolution or bookmark refresh never discards the stored access record.
 enum SecurityScopedFolderBookmarks {

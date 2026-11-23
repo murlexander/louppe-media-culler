@@ -1,15 +1,6 @@
 import Darwin
 import Foundation
 
-/// A stored pin or recent-folder bookmark that may cover an ancestor of the
-/// opened folder. `path` is the stored spelling and may be stale after a
-/// rename; candidates come from the resolved bookmark, verified against the
-/// opened folder's physical ancestry.
-struct NestedSessionGrant: Equatable, Sendable {
-    let path: String
-    let bookmark: Data
-}
-
 /// Read-only import of decisions saved by other folder sessions that cover the
 /// opened folder's files: sidecars of descendant folders found by discovery,
 /// and of ancestors an existing pin or recent bookmark already grants.
