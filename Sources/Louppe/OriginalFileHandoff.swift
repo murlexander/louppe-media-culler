@@ -65,6 +65,12 @@ struct OriginalFileTargets: Equatable, Sendable {
     /// metadata round trips without an unbounded thread fan-out.
     static let checkConcurrency = 8
 
+    /// Runs the lanes. A private concurrent queue gives each blocked lane its
+    /// own thread; `concurrentPerform` runs no more lanes than there are
+    /// active CPUs, so a 3-core machine would overlap only 3 slow reads.
+    private static let checkQueue = DispatchQueue(label: "com.alexandermarkin.louppe.original-file-check",
+                                                  attributes: .concurrent)
+
     /// Only the reviewed originals still at their scanned paths with their
     /// scanned identity. Missing, offline or replaced files are left out,
     /// never substituted. Checks run on at most `checkConcurrency` lanes; a
@@ -94,13 +100,22 @@ struct OriginalFileTargets: Equatable, Sendable {
         flags.withUnsafeMutableBufferPointer { buffer in
             nonisolated(unsafe) let output = buffer
             let files = self.files
-            DispatchQueue.concurrentPerform(iterations: lanes) { lane in
-                // Interleaved lanes; each index is written by exactly one lane.
-                var index = lane
-                while index < files.count {
-                    if cancelled.isCancelled || isCancelled() { cancelled.cancel(); return }
-                    output[index] = isPresent(files[index])
-                    index += lanes
+            withoutActuallyEscaping(isCancelled) { isCancelled in
+                withoutActuallyEscaping(isPresent) { isPresent in
+                    let group = DispatchGroup()
+                    for lane in 0..<lanes {
+                        Self.checkQueue.async(group: group) {
+                            // Interleaved lanes; each index is written by exactly one lane.
+                            var index = lane
+                            while index < files.count {
+                                if cancelled.isCancelled || isCancelled() { cancelled.cancel(); return }
+                                output[index] = isPresent(files[index])
+                                index += lanes
+                            }
+                        }
+                    }
+                    // Every lane ends before the closures and buffer go out of scope.
+                    group.wait()
                 }
             }
         }
