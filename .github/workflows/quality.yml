@@ -22,7 +22,7 @@ jobs:
     name: Swift, filesystem, UI logic, and release package
     # RAW 9 resource APIs require the macOS 27 SDK.
     runs-on: xcode-27
-    timeout-minutes: 30
+    timeout-minutes: 40
 
     steps:
       - name: Check out source
