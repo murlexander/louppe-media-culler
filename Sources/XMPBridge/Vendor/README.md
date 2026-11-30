@@ -7,9 +7,13 @@ Pinned inputs:
 - Adobe XMP Toolkit SDK revision
   `7093513bd3caaad29da01db0f275d88a39d6bcc2` (BSD 3-Clause)
 - libexpat revision
-  `a70841d9ffa64ddde29ab824ed6305035ebe4c47` (MIT, Expat 2.10.0)
-  from upstream tag `R_2_10_0`; release archive SHA-256
-  `c624ba2998fc65df1163a49641ff3f9ab73138b11641d92c86bee0fb01b1bc7f`
+  `bbdb35e85b68284cb20ad8876c56e9b80175babb` (MIT, Expat 2.11.0)
+  from upstream tag `R_2_11_0`; release archive SHA-256
+  `61e7614b602201c28a189dafee78f5bceaee192bbde46a930752ff09cf5542fa`.
+  Upstream signs release archives (`.asc`) with subkey
+  `CB8DE70A90CFBF6C3BF5CC5696262ACFFBD3AEC6` of Sebastian Pipping's key
+  `3176EF7DB2367F1FCA4F306B1F9B0E909AF37285`, published by the `hartwork`
+  GitHub account.
 
 The `XMPToolkit` tree contains the headers required by the exact `.cpp` source
 manifest in `Package.swift`: the legacy XMPCore implementation, its common
@@ -42,5 +46,6 @@ asking the user to quit and reopen Louppe; `XMPBridge.mm` reports it as
 Built-in Adobe namespaces and those already read keep working. The callback stops Expat before
 allocating beyond a budget, then reports an ordinary parse error. Limits cover
 all bridge entry points and stream chunks. The macOS config keeps `XML_DTD` undefined,
-sets `XML_GE=0`, and uses the platform's `arc4random_buf`. Do not discard these
+sets `XML_GE=0`, and uses the platform's `arc4random_buf`. `Package.swift`
+compiles the target with `-fno-strict-aliasing`, as Expat asks embedders to. Do not discard these
 local changes when updating Adobe's unchanged upstream revision.

@@ -60,6 +60,10 @@ let package = Package(
                 .headerSearchPath("Vendor/XMPToolkit/public/include"),
                 .headerSearchPath("Vendor/XMPToolkit/XMPCore/resource/mac"),
                 .headerSearchPath("Vendor/Expat/expat/lib"),
+                // Expat 2.11.0 asks embedders to build its C files without
+                // strict aliasing to avoid miscompilation. The flag may also
+                // reach this target's C++ files, which lose only an optimization.
+                .unsafeFlags(["-fno-strict-aliasing"]),
             ],
             cxxSettings: [
                 .define("MAC_ENV", to: "1"),

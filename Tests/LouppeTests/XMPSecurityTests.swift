@@ -181,6 +181,63 @@ final class XMPSecurityTests: XCTestCase {
         assertParserStillWorks()
     }
 
+    /// Encodes template pieces split at `@@` as UTF-16 around raw code units,
+    /// so tests can place surrogates that `String` cannot hold.
+    private func utf16Data(
+        _ template: String, inserting units: [UInt16], bigEndian: Bool, byteOrderMark: Bool
+    ) -> Data {
+        var data = Data()
+        func append(_ unit: UInt16) {
+            let value = bigEndian ? unit.bigEndian : unit.littleEndian
+            withUnsafeBytes(of: value) { data.append(contentsOf: $0) }
+        }
+        if byteOrderMark { append(0xFEFF) }
+        for (index, part) in template.components(separatedBy: "@@").enumerated() {
+            if index > 0 { units.forEach(append) }
+            part.utf16.forEach(append)
+        }
+        return data
+    }
+
+    /// Regression check prompted by CVE-2026-134703 (Expat 2.11.0). The CVE's
+    /// converter writes UTF-16 output, which Louppe's UTF-8 build never uses,
+    /// so 2.10.0 also passed this test. Each template must parse with a valid
+    /// pair, so a rejection comes from the isolated surrogate itself.
+    func testUTF16SurrogatePairsParseAndIsolatedSurrogatesFail() throws {
+        let camera: [UInt16] = [0xD83D, 0xDCF7]
+        let isolated: [(String, [UInt16])] = [
+            ("high", [0xD800]), ("last high", [0xDBFF]), ("low", [0xDC00]), ("high high", [0xDBFF, 0xD800]),
+        ]
+        let text = packet("<t:value>A@@</t:value>")
+        let templates = [
+            ("text", text),
+            ("text after a pair", packet("<t:value>A\u{1F4F7}@@</t:value>")),
+            ("attribute", packet("<t:value t:a=\"A@@\"/>")),
+        ]
+        for bigEndian in [false, true] {
+            for byteOrderMark in [false, true] {
+                let form = "\(bigEndian ? "BE" : "LE")\(byteOrderMark ? " BOM" : "")"
+                let pair = utf16Data(text, inserting: camera, bigEndian: bigEndian, byteOrderMark: byteOrderMark)
+                XCTAssertEqual(
+                    try XMPFieldMapping.readProperty(namespace: testNamespace, path: "value", packet: pair),
+                    "A\u{1F4F7}", form
+                )
+                for (position, template) in templates {
+                    let valid = utf16Data(template, inserting: camera, bigEndian: bigEndian, byteOrderMark: byteOrderMark)
+                    let merged = try XMPFieldMapping.merge(packet: valid, metadata: metadata)
+                    try XMPFieldMapping.verify(packet: merged, metadata: metadata)
+                    for (label, units) in isolated {
+                        assertRejectedEverywhere(
+                            utf16Data(template, inserting: units, bigEndian: bigEndian, byteOrderMark: byteOrderMark),
+                            "\(label) surrogate in \(position), \(form)"
+                        )
+                    }
+                }
+            }
+        }
+        assertParserStillWorks()
+    }
+
     func testOversizedInputAndAmplifiedRepairAreBounded() throws {
         var oversized = Data(packet("<t:value>").utf8)
         oversized.append(Data(repeating: 0x41, count: XMPFieldMapping.maximumPacketBytes))

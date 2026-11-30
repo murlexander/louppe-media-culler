@@ -23,6 +23,7 @@
 - Shrink Export, Rename and Organize progress and result sheets to what they show instead of leaving an empty area; Export also asks you to keep Louppe open while it copies or moves.
 - Make Organize's round Remove button the same small size as other round buttons in sheets and popovers, line up the start screen's warning with the rest of its column, and show a centered message when Check Saved Decisions has nothing to check.
 - Line up Filter's search field, Decision buttons and section dividers on one edge, with the scroll bar in the margin beside them. Filter sections slide open (at once with Reduce Motion) and keep their title row the same height open or closed. The Sort toolbar button is a circled icon like Filter's, and both fill in purple while active. The Command Palette highlights the chosen action in purple with white text, like Spotlight, instead of gray.
+- Update Expat to 2.11.0 for upstream parser security fixes, keeping the existing XMP resource limits and disabled DTD and general entities.
 
 ## 1.14.1 (19) — 2026-11-16
 

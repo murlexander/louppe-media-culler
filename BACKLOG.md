@@ -209,8 +209,6 @@ remain unverified for 1.14.1.
 - [ ] **Toolchain.** Move packaging and the speed runner to SwiftPM's default
   backend: handle its release resource-bundle layout (`Contents/Info.plist`) and
   folder-derived bundle identifier, then retire `--build-system native`.
-- [ ] **AUD-20: Expat 2.10.0.** Adopt it in the next dependency refresh (its four
-  CVEs are unreachable in Louppe), with the vendored-file and license checks.
 - [ ] **Agent tooling follow-ups (audit of 20 agent threads, 9 November 2026).**
   The entry-point scripts landed; these remain, highest value first.
   - A guarded installed-app smoke driver (screen lock, frontmost app and point
