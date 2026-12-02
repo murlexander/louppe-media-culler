@@ -2,6 +2,9 @@ import Darwin
 import Foundation
 
 struct SourceOrganizationUndoRecord: Sendable {
+    /// Identifies this change on the undo stack, so its result panel offers
+    /// Undo only while this change is the next step.
+    let id = UUID()
     let sourceFolder: URL
     let sourceFolderIdentity: SessionPersistence.SourceFolderIdentity
     let storageSafety: SourceOrganizationStorageSafety

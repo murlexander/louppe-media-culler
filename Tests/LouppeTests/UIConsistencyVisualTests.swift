@@ -286,11 +286,14 @@ final class UIConsistencyVisualTests: XCTestCase {
         state.startSourceRename(renamePlan)
         try await waitUntil { state.organizationOutcome != nil && !state.isFileOperationRunning }
         XCTAssertTrue(state.organizationOutcome?.succeeded == true)
+        // A clean result closes the sheet; it shows in the status panel.
+        XCTAssertFalse(state.isRenamePresented)
+        XCTAssertNotNil(state.sourceOperationNotice)
+        try await waitUntil { if case .ready = state.phase { return true }; return false }
         for scheme in [ColorScheme.light, .dark] {
-            try await capture(RenameFilesView(store: state), name: "rename-result-\(scheme)",
-                              size: CGSize(width: 540, height: 250), scheme: scheme, defaults: defaults, output: output)
+            try await capture(RootView(store: state), name: "rename-result-panel-\(scheme)",
+                              size: CGSize(width: 1100, height: 700), scheme: scheme, defaults: defaults, output: output)
         }
-        state.isRenamePresented = false
         state.presentSourceOrganization()
         let organize = try XCTUnwrap(state.sourceOrganizationPlanningSnapshot(scope: .all))
         let organizePlan = try SourceOrganizationPlanner.makePlan(
@@ -304,9 +307,12 @@ final class UIConsistencyVisualTests: XCTestCase {
         state.startSourceOrganization(organizePlan)
         try await waitUntil { state.organizationOutcome != nil && !state.isFileOperationRunning }
         XCTAssertTrue(state.organizationOutcome?.succeeded == true)
+        XCTAssertFalse(state.isOrganizePresented)
+        XCTAssertNotNil(state.sourceOperationNotice)
+        try await waitUntil { if case .ready = state.phase { return true }; return false }
         for scheme in [ColorScheme.light, .dark] {
-            try await capture(OrganizeSourceView(store: state), name: "organize-result-\(scheme)",
-                              size: CGSize(width: 680, height: 250), scheme: scheme, defaults: defaults, output: output)
+            try await capture(RootView(store: state), name: "organize-result-panel-\(scheme)",
+                              size: CGSize(width: 1100, height: 700), scheme: scheme, defaults: defaults, output: output)
         }
         _ = await state.saveSessionForTermination()
         _ = await state.waitForPersistenceIdleForTesting()

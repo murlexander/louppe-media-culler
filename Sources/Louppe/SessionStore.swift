@@ -211,8 +211,18 @@ final class SessionStore: ObservableObject {
             if sourceFolder != nil { startQualityCueAnalysis() }
             if case .welcome = phase { pinnedFolderPreparation.welcomeDidAppear() }
             else { pinnedFolderPreparation.cancel() }
-            // Closing, reopening or changing the folder retires the notice.
-            if case .ready = phase {} else { dismissExportCompletion() }
+            // Closing the folder or opening another retires the notice; a
+            // Rename or Organize notice stays through its same-folder
+            // refresh, an Export notice ends when the session leaves Ready.
+            if case .welcome = phase {
+                dismissStatusNotice()
+                retireSourceOperationSheets()
+            } else if let folder = statusNoticeFolder,
+                      sourceFolder?.standardizedFileURL != folder {
+                dismissStatusNotice()
+            } else if exportCompletionNotice != nil {
+                if case .ready = phase {} else { dismissStatusNotice() }
+            }
         }
     }
     @Published private(set) var openingProgress: SessionOpeningProgress?
@@ -412,15 +422,27 @@ final class SessionStore: ObservableObject {
     // force a redundant second grid redraw after every resize/thumbnail zoom.
     private(set) var gridColumnCount = 1
     @Published var isExportPresented = false
-    /// A clean Copy or Move result shown in the session's status panel after
-    /// the Export sheet closes. Reopening Export, starting another file
-    /// operation or leaving the folder dismisses it.
-    @Published private(set) var exportCompletionNotice: ExportCompletionNotice?
-    /// The notice between the clean result and the sheet's dismissal, so the
-    /// panel and its announcement don't compete with the closing sheet.
-    private var stagedExportCompletionNotice: ExportCompletionNotice?
-    /// How long the notice stays without a hovering pointer; captures and
-    /// tests lengthen it.
+    /// A clean Export, Rename, Organize or restore result shown in the
+    /// session's status panel after its sheet closes. Reopening one of those
+    /// sheets, starting another file operation or leaving the folder
+    /// dismisses it; a new notice replaces it.
+    @Published private(set) var statusNotice: SessionStatusNotice?
+    /// The folder the notice reports on.
+    private var statusNoticeFolder: URL?
+    /// The notice VoiceOver has heard; each notice is spoken once.
+    private var announcedStatusNoticeID: UUID?
+    /// A notice is showing; the Store review prompt waits.
+    var hasStatusNotice: Bool { statusNotice != nil }
+    var exportCompletionNotice: ExportCompletionNotice? {
+        if case .export(let notice) = statusNotice { return notice }
+        return nil
+    }
+    var sourceOperationNotice: SourceOperationNotice? {
+        if case .sourceOperation(let notice) = statusNotice { return notice }
+        return nil
+    }
+    /// How long the Export notice stays without a hovering pointer; captures
+    /// and tests lengthen it. Rename and Organize notices stay until closed.
     var exportCompletionVisibleDuration: Duration = .seconds(6)
     @Published var exportKeepersRequested = false
     @Published var isOrganizePresented = false
@@ -805,7 +827,7 @@ final class SessionStore: ObservableObject {
         didSet {
             updateFileOperationPowerActivity()
             if activeFileOperation != nil {
-                dismissExportCompletion()
+                dismissStatusNotice()
                 if activeFileOperation == .exportCopy || activeFileOperation == .photosOrganization {
                     pauseQualityCueAnalysis()
                 } else {
@@ -1281,6 +1303,16 @@ final class SessionStore: ObservableObject {
         SourceOrganizationOutcome?
     @Published var organizationError: String?
     #if LOUPPE_TEST_SEAMS
+    /// Captures show the panel's Undo without a real undo record.
+    var treatsNoticeAsNextUndoForTesting = false
+
+    /// Shows a source-operation notice as if its sheet had just closed.
+    func presentSourceFileOperationNoticeForTesting(kind: SourceFileChangeKind, outcome: SourceOrganizationOutcome,
+                                                    undoRecordID: UUID? = nil) {
+        guard let notice = SourceOperationNotice(kind: kind, outcome: outcome, error: nil, undoRecordID: undoRecordID) else { return }
+        publishStatusNotice(.sourceOperation(notice))
+    }
+
     func presentXMPPublicationForTesting(_ state: XMPPublicationLifecycleState) {
         xmpPublicationState = state
     }
@@ -3791,6 +3823,7 @@ final class SessionStore: ObservableObject {
         sourceOpenRequestGeneration &+= 1
         activePinnedOpeningIdentity = expectedPinnedIdentity
         let standardizedURL = url.standardizedFileURL
+        if sourceFolder?.standardizedFileURL != standardizedURL { retireSourceOperationSheets() }
         if let batch = photosBatch, batch.folder.standardizedFileURL != standardizedURL {
             photosBatch = nil
             Task { await self.photosLibrary.remove(batch) }
@@ -5653,31 +5686,60 @@ final class SessionStore: ObservableObject {
 
     func presentExport(keepersOnly: Bool = false) {
         guard canExport else { return }
-        dismissExportCompletion()
+        dismissStatusNotice()
         exportKeepersRequested = keepersOnly
         isExportPresented = true
     }
 
     /// Export's finished step: a clean Copy or Move closes the sheet and
-    /// reports in the status panel once the sheet is gone
-    /// (`exportSheetDidDismiss`); any other result stays in the sheet.
+    /// reports in the status panel; any other result stays in the sheet.
     func presentExportCompletion(_ outcome: ExportManager.Outcome) {
         guard isExportPresented, let notice = ExportCompletionNotice(outcome: outcome) else { return }
-        stagedExportCompletionNotice = notice
+        // A result arriving after a rescan or another session began closes
+        // the sheet but shows no panel.
+        guard case .ready = phase, scanGeneration == exportStartScanGeneration else {
+            isExportPresented = false
+            return
+        }
         isExportPresented = false
+        publishStatusNotice(.export(notice))
     }
 
-    /// The Export sheet's `onDismiss`: shows and announces a staged notice.
-    func exportSheetDidDismiss() {
-        guard let notice = stagedExportCompletionNotice else { return }
-        stagedExportCompletionNotice = nil
-        exportCompletionNotice = notice
-        announce(notice.announcement)
+    /// Shows the notice as soon as its operation's sheet flag clears,
+    /// whether or not a native sheet ever attached. RootView's
+    /// `StatusNoticeHosting` speaks it once that window has no sheet.
+    private func publishStatusNotice(_ notice: SessionStatusNotice) {
+        statusNotice = notice
+        statusNoticeFolder = sourceFolder?.standardizedFileURL
     }
 
-    func dismissExportCompletion() {
-        stagedExportCompletionNotice = nil
-        exportCompletionNotice = nil
+    /// Speaks the current notice once. A Rename or Organize reminder is
+    /// spoken only while its Undo is available, as it is shown.
+    func announceStatusNoticeIfNeeded() {
+        guard let notice = statusNotice, announcedStatusNoticeID != notice.id else { return }
+        announcedStatusNoticeID = notice.id
+        switch notice {
+        case .export(let export):
+            announce(export.announcement)
+        case .sourceOperation(let source):
+            announce(source.announcement(includingReminder: isNextUndo(of: source)))
+        }
+    }
+
+    func dismissStatusNotice() {
+        statusNotice = nil
+        statusNoticeFolder = nil
+    }
+
+    /// The Rename and Organize sheets belong to their folder's session:
+    /// returning to Welcome (Close, or a refresh that failed) or opening
+    /// another folder retires them and their result.
+    private func retireSourceOperationSheets() {
+        guard !isChangingSourceFiles else { return }
+        isRenamePresented = false
+        isOrganizePresented = false
+        organizationOutcome = nil
+        organizationError = nil
     }
 
     func revealExportCompletion() {
@@ -6303,6 +6365,7 @@ final class SessionStore: ObservableObject {
     ) {
         guard canOrganizeSource else { return }
         flushPendingFilter()
+        dismissStatusNotice()
         sourceOrganizationLaunchConfiguration = configuration
         organizationOutcome = nil
         organizationError = nil
@@ -6314,6 +6377,7 @@ final class SessionStore: ObservableObject {
               selectedIndices.count <= 1,
               items.contains(where: { $0.id == itemID }) else { return }
         flushPendingFilter()
+        dismissStatusNotice()
         fileRenamingPresentationMode = .single(itemID: itemID)
         organizationOutcome = nil
         organizationError = nil
@@ -6323,6 +6387,7 @@ final class SessionStore: ObservableObject {
     func presentMetadataFileRenaming() {
         guard canRenameSource else { return }
         flushPendingFilter()
+        dismissStatusNotice()
         fileRenamingPresentationMode = .metadata
         organizationOutcome = nil
         organizationError = nil
@@ -6558,6 +6623,7 @@ final class SessionStore: ObservableObject {
             beginInterruptedOperationRecovery(rescanOnSuccess: true)
             return
         }
+        defer { stageSourceOperationNotice(kind: plan.changeKind, undoRecordID: result.undoRecord?.id) }
         guard !result.movedItemIDs.isEmpty,
               let folder = sourceFolder else {
             if result.failedItems > 0 {
@@ -6588,6 +6654,46 @@ final class SessionStore: ObservableObject {
         deferredOrganizationUndo = result.undoRecord
         beginOpeningFolder(sourceFolderAccess?.makeReadAuthority().authorizedURL ?? folder,
                            expectedPinnedIdentity: activePinnedOpeningIdentity)
+    }
+
+    /// A clean result closes its sheet and shows in the status panel at
+    /// once, even if the sheet never attached (a fast restore). Problem
+    /// results, and a rename from Info without a sheet, keep their current
+    /// presentation.
+    private func stageSourceOperationNotice(kind: SourceFileChangeKind, undoRecordID: UUID?) {
+        guard let outcome = organizationOutcome,
+              let notice = SourceOperationNotice(kind: kind, outcome: outcome, error: organizationError,
+                                                 undoRecordID: undoRecordID) else { return }
+        switch kind {
+        case .rename:
+            guard isRenamePresented else { return }
+            isRenamePresented = false
+        case .organization:
+            guard isOrganizePresented else { return }
+            isOrganizePresented = false
+        }
+        publishStatusNotice(.sourceOperation(notice))
+    }
+
+    /// Whether ⌘Z would undo exactly this notice's change: its record is the
+    /// newest undo step. A later rating, or a reload that cleared the stack,
+    /// hides the panel's Undo.
+    /// The panel's Undo: restores exactly this notice's change, checked in
+    /// the same turn as the undo, and does nothing if anything else (a newer
+    /// rating, a reload) has become the next step.
+    func undoSourceOperation(of notice: SourceOperationNotice) {
+        guard sourceOperationNotice?.id == notice.id,
+              isNextUndo(of: notice), canUndo else { return }
+        undo()
+    }
+
+    func isNextUndo(of notice: SourceOperationNotice) -> Bool {
+        #if LOUPPE_TEST_SEAMS
+        if treatsNoticeAsNextUndoForTesting { return notice.undoRecordID != nil }
+        #endif
+        guard let recordID = notice.undoRecordID,
+              case .organization(let record)? = undoStack.last else { return false }
+        return record.id == recordID
     }
 
     private func undoSourceOrganization(
@@ -6696,6 +6802,7 @@ final class SessionStore: ObservableObject {
             beginInterruptedOperationRecovery(rescanOnSuccess: true)
             return
         }
+        defer { stageSourceOperationNotice(kind: record.changeKind, undoRecordID: nil) }
         guard result.movedFiles > 0, let folder = sourceFolder else {
             organizationError = result.failureMessage
                 ?? (record.changeKind == .rename
@@ -7098,6 +7205,9 @@ final class SessionStore: ObservableObject {
     /// IDs to a different session even though the active-operation guards
     /// already prevent folder replacement.
     private var activeExportFolder: URL?
+    /// The session generation the latest Export started in; a result from
+    /// an older session shows no panel.
+    private var exportStartScanGeneration: UInt64?
 
     /// Raises the shared file-operation state before Copy or Move touches the
     /// destination. Copy now receives the same Quit/update/folder-switch
@@ -7110,6 +7220,7 @@ final class SessionStore: ObservableObject {
         operationRecoveryCause = nil
         activeFileOperation = mode == .copy ? .exportCopy : .exportMove
         activeExportFolder = sourceFolder
+        exportStartScanGeneration = scanGeneration
         return true
     }
 

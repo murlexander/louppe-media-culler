@@ -51,17 +51,16 @@ final class ExportCompletionPanelTests: XCTestCase {
         store.isExportPresented = true
         try await SelectionInteractionFixture.settle(host)
 
+        store.simulateCopyLifecycleForTesting()
         exporter.state = .finished(outcome())
         try await SelectionInteractionFixture.settle(host)
         XCTAssertFalse(store.isExportPresented, "The sheet closes")
-        XCTAssertNil(store.exportCompletionNotice, "The panel waits for the sheet to go")
-        XCTAssertEqual(spoken, [])
-        store.exportSheetDidDismiss()
-        let notice = try XCTUnwrap(store.exportCompletionNotice)
+        let notice = try XCTUnwrap(store.exportCompletionNotice, "Shown as the sheet flag clears")
         XCTAssertEqual(notice.title, L10n.text("Export complete"))
-        XCTAssertEqual(spoken, [notice.announcement])
-        store.exportSheetDidDismiss()
-        XCTAssertEqual(spoken.count, 1, "Announced once")
+        XCTAssertEqual(spoken, [], "RootView's announcer speaks it, once the sheet has gone")
+        store.announceStatusNoticeIfNeeded()
+        store.announceStatusNoticeIfNeeded()
+        XCTAssertEqual(spoken, [notice.announcement], "Announced once")
     }
 
     func testProblemResultKeepsTheSheet() async throws {
@@ -93,13 +92,13 @@ final class ExportCompletionPanelTests: XCTestCase {
         store.announce = { _ in }
         func show() {
             store.isExportPresented = true
+            store.simulateCopyLifecycleForTesting()
             store.presentExportCompletion(outcome())
-            store.exportSheetDidDismiss()
             XCTAssertNotNil(store.exportCompletionNotice)
         }
 
         show()
-        store.dismissExportCompletion()
+        store.dismissStatusNotice()
         XCTAssertNil(store.exportCompletionNotice, "Close")
 
         show()
@@ -113,32 +112,40 @@ final class ExportCompletionPanelTests: XCTestCase {
         store.finishExport(mode: .copy, movedIDs: [], requiresRecovery: false)
 
         show()
+        store.phase = .scanning(found: 0)
+        XCTAssertNil(store.exportCompletionNotice, "Leaving Ready, even to reload the same folder")
+
+        store.phase = .ready
+        show()
         store.phase = .welcome
         XCTAssertNil(store.exportCompletionNotice, "Closing or changing the folder")
 
-        // A staged notice is dropped too: it never appears after the sheet goes.
+        // A result arriving after a rescan entered Scanning closes the sheet
+        // but publishes nothing, then or once the session is Ready again.
         store.phase = .ready
         store.isExportPresented = true
+        XCTAssertTrue(store.exportWillStart(mode: .copy))
+        store.phase = .scanning(found: 0)
+        store.finishExport(mode: .copy, movedIDs: [], requiresRecovery: false)
         store.presentExportCompletion(outcome())
-        store.dismissExportCompletion()
-        store.exportSheetDidDismiss()
-        XCTAssertNil(store.exportCompletionNotice)
+        XCTAssertNil(store.exportCompletionNotice, "Late result during the rescan")
+        XCTAssertFalse(store.isExportPresented)
     }
 
     func testTimerRunsOnlyWhileNobodyUsesThePanel() {
-        XCTAssertTrue(ExportCompletionPanel.closesItself(hovered: false, focused: false, voiceOver: false))
-        XCTAssertFalse(ExportCompletionPanel.closesItself(hovered: true, focused: false, voiceOver: false), "Pointer")
-        XCTAssertFalse(ExportCompletionPanel.closesItself(hovered: false, focused: true, voiceOver: false), "Keyboard focus")
-        XCTAssertFalse(ExportCompletionPanel.closesItself(hovered: false, focused: false, voiceOver: true), "VoiceOver")
+        XCTAssertTrue(SessionStatusPanel.closesItself(hovered: false, focused: false, voiceOver: false))
+        XCTAssertFalse(SessionStatusPanel.closesItself(hovered: true, focused: false, voiceOver: false), "Pointer")
+        XCTAssertFalse(SessionStatusPanel.closesItself(hovered: false, focused: true, voiceOver: false), "Keyboard focus")
+        XCTAssertFalse(SessionStatusPanel.closesItself(hovered: false, focused: false, voiceOver: true), "VoiceOver")
     }
 
     /// The composed panel: a real click on Close, and the timed dismissal.
     func testPanelClosesOnCloseAndAfterItsDuration() async throws {
         let notice = try XCTUnwrap(ExportCompletionNotice(outcome: outcome()))
         var closed = 0
-        let host = NSHostingView(rootView: ExportCompletionPanel(notice: notice, reveal: {
-            XCTFail("Show in Finder is not clicked here")
-        }, dismiss: { closed += 1 }, visibleDuration: .seconds(60))
+        let host = NSHostingView(rootView: SessionStatusPanel(title: notice.title, detail: notice.detail,
+            action: .init(title: notice.revealTitle) { XCTFail("Show in Finder is not clicked here") },
+            closesAfter: .seconds(60), dismiss: { closed += 1 })
             .environment(\.accessibilityEnabled, true)
             .frame(width: 420, height: 240))
         let window = SelectionInteractionFixture.mount(host, size: CGSize(width: 420, height: 240))
@@ -151,8 +158,8 @@ final class ExportCompletionPanelTests: XCTestCase {
         XCTAssertEqual(closed, 1)
 
         var timedOut = 0
-        let timed = NSHostingView(rootView: ExportCompletionPanel(notice: notice, reveal: {},
-            dismiss: { timedOut += 1 }, visibleDuration: .milliseconds(200)))
+        let timed = NSHostingView(rootView: SessionStatusPanel(title: notice.title, detail: notice.detail,
+            action: .init(title: notice.revealTitle) {}, closesAfter: .milliseconds(200), dismiss: { timedOut += 1 }))
         let timedWindow = SelectionInteractionFixture.mount(timed, size: CGSize(width: 420, height: 240))
         defer { timedWindow.contentView = nil; timedWindow.close() }
         try await SelectionInteractionFixture.settle(timed)

@@ -308,12 +308,36 @@ final class CaptureScenariosTests: XCTestCase {
             fixture.store.announce = { _ in }
             fixture.store.exportCompletionVisibleDuration = .seconds(600)
             fixture.store.isExportPresented = true
+            fixture.store.simulateCopyLifecycleForTesting()
             fixture.store.presentExportCompletion(.init(mode: .copy, files: 2, failedPhotos: 0,
                 inconsistentPhotos: 0, cancelled: false, cancellationReason: nil,
                 journalFailure: false, recoveryRequired: false, failureMessage: nil,
                 destination: fixture.media, destinations: [fixture.media], xmpSummary: nil))
-            fixture.store.exportSheetDidDismiss()
-            return Surface(view: AnyView(SessionView(store: fixture.store)), size: CGSize(width: 1280, height: 800), requiresToolbar: true)
+            return Surface(view: AnyView(RootView(store: fixture.store)), size: CGSize(width: 1280, height: 800), requiresToolbar: true)
+        },
+        Scenario(name: "panel-rename-complete", description: "Clean Rename result in the status panel: count, ⌘Z reminder, Undo and Close; it stays until closed.") { fixture in
+            fixture.ready(mode: .gallery)
+            fixture.store.announce = { _ in }
+            fixture.store.rate(.yes, at: 0) // ⌘Z can run, as after a real Rename's refresh.
+            fixture.store.treatsNoticeAsNextUndoForTesting = true
+            fixture.store.presentSourceFileOperationNoticeForTesting(kind: .rename,
+                outcome: .init(movedFiles: 10, failedItems: 0, message: nil, wasUndo: false), undoRecordID: UUID())
+            return Surface(view: AnyView(RootView(store: fixture.store)), size: CGSize(width: 1280, height: 800), requiresToolbar: true)
+        },
+        Scenario(name: "panel-organize-refreshing", description: "Clean Organize result in the status panel while the session refreshes.") { fixture in
+            fixture.ready(mode: .gallery)
+            fixture.store.announce = { _ in }
+            fixture.store.presentSourceFileOperationNoticeForTesting(kind: .organization,
+                outcome: .init(movedFiles: 10, failedItems: 0, message: nil, wasUndo: false))
+            fixture.store.phase = .scanning(found: 9)
+            return Surface(view: AnyView(RootView(store: fixture.store)), size: CGSize(width: 1280, height: 800), requiresToolbar: true)
+        },
+        Scenario(name: "panel-restore-complete", description: "Clean restore after Undo in the status panel: Close only.") { fixture in
+            fixture.ready(mode: .gallery)
+            fixture.store.announce = { _ in }
+            fixture.store.presentSourceFileOperationNoticeForTesting(kind: .rename,
+                outcome: .init(movedFiles: 10, failedItems: 0, message: nil, wasUndo: true))
+            return Surface(view: AnyView(RootView(store: fixture.store)), size: CGSize(width: 1280, height: 800), requiresToolbar: true)
         },
         Scenario(name: "panel-clean-up-progress", description: "Clean Up's progress panel over the same Gallery, for comparison with the Export panel.") { fixture in
             fixture.ready(mode: .gallery)
@@ -361,9 +385,9 @@ final class CaptureScenariosTests: XCTestCase {
             fixture.store.presentSourceFileOperationForTesting(progress: .init(action: .organizing, done: 4, total: 10))
             return fixture.sheet(RenameFilesView(store: fixture.store))
         },
-        Scenario(name: "sheet-rename-result", description: "Rename completion in the production sheet with disposable media.") { fixture in
+        Scenario(name: "sheet-rename-result", description: "Rename result with problems: it stays in the sheet (clean results go to the panel).") { fixture in
             fixture.ready(mode: .gallery)
-            fixture.store.presentSourceFileOperationForTesting(outcome: .init(movedFiles: 10, failedItems: 0, message: nil, wasUndo: false))
+            fixture.store.presentSourceFileOperationForTesting(outcome: .init(movedFiles: 8, failedItems: 2, message: nil, wasUndo: false))
             return fixture.sheet(RenameFilesView(store: fixture.store))
         },
         Scenario(name: "sheet-rename-partial", description: "Partial rename result with completed work and available Undo.") { fixture in
@@ -399,9 +423,9 @@ final class CaptureScenariosTests: XCTestCase {
             fixture.store.presentSourceFileOperationForTesting(progress: .init(action: .organizing, done: 4, total: 10))
             return fixture.sheet(OrganizeSourceView(store: fixture.store))
         },
-        Scenario(name: "sheet-organize-result", description: "Organize completion in the production sheet with disposable media.") { fixture in
+        Scenario(name: "sheet-organize-result", description: "Organize result with problems: it stays in the sheet (clean results go to the panel).") { fixture in
             fixture.ready(mode: .gallery)
-            fixture.store.presentSourceFileOperationForTesting(outcome: .init(movedFiles: 10, failedItems: 0, message: nil, wasUndo: false))
+            fixture.store.presentSourceFileOperationForTesting(outcome: .init(movedFiles: 8, failedItems: 2, message: nil, wasUndo: false))
             return fixture.sheet(OrganizeSourceView(store: fixture.store))
         },
         Scenario(name: "sheet-photos-open-preparing", description: "Apple Photos opening a selection: preparing items, with Cancel as the ✕.") { fixture in

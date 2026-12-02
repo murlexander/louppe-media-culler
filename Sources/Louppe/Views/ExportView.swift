@@ -146,7 +146,7 @@ struct ExportView: View {
             guard case .finished(let outcome) = exporter.state else { return }
             #if APP_STORE
             if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String {
-                store.appStoreReviewPrompt.recordCompletion(outcome, version: version)
+                store.appStoreReviewPrompt.recordCompletion(outcome, version: version, origin: store.sourceFolder)
             }
             #endif
             store.presentExportCompletion(outcome)

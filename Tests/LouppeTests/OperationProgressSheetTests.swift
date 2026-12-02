@@ -292,7 +292,7 @@ final class OperationProgressSheetTests: XCTestCase {
     /// The panel's Close and every progress ✕ are one component.
     func testCloseAndStopShareOneButton() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let panel = try String(contentsOf: root.appendingPathComponent("Sources/Louppe/Views/SessionView.swift"), encoding: .utf8)
+        let panel = try String(contentsOf: root.appendingPathComponent("Sources/Louppe/Views/Design/SessionStatusPanel.swift"), encoding: .utf8)
         XCTAssertTrue(panel.contains("RoundCloseButton(title: L10n.text(\"Close\")"))
         let sheet = try String(contentsOf: root.appendingPathComponent("Sources/Louppe/Views/Design/OperationProgressSheet.swift"), encoding: .utf8)
         XCTAssertTrue(sheet.contains("RoundCloseButton(title: stop.title"))

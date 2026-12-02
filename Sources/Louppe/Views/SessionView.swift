@@ -119,7 +119,6 @@ struct SessionView: View {
                     .inspectorColumnWidth(min: 260, ideal: 280, max: 380)
             }
             .overlay { cleanUpProgressOverlay }
-            .overlay { exportCompletionOverlay }
             .navigationTitle("")
             // Menu commands stay unavailable until Ready, as before this
             // view rendered the opening.
@@ -147,12 +146,6 @@ struct SessionView: View {
                     onCancelWork: { store.cancelPhotosOrganization() },
                     onDismiss: { store.dismissPhotosOrganization() },
                     onReload: { store.reloadPhotosOrganization() })
-            }
-            .sheet(isPresented: $store.isOrganizePresented) {
-                OrganizeSourceView(store: store)
-            }
-            .sheet(isPresented: $store.isRenamePresented) {
-                RenameFilesView(store: store)
             }
             .sheet(
                 isPresented: $store.isActionPalettePresented,
@@ -594,36 +587,10 @@ struct SessionView: View {
         }
     }
 
-    private var exportCompletionOverlay: some View {
-        ZStack {
-            if let notice = store.exportCompletionNotice {
-                ExportCompletionPanel(
-                    notice: notice,
-                    reveal: { store.revealExportCompletion() },
-                    dismiss: { store.dismissExportCompletion() },
-                    visibleDuration: store.exportCompletionVisibleDuration
-                )
-                .id(notice.id)
-                // A fade only, with or without Reduce Motion.
-                .transition(.opacity)
-            }
-        }
-        .animation(.easeOut(duration: 0.2), value: store.exportCompletionNotice?.id)
-        #if APP_STORE
-        // The review prompt waits for the result panel to close.
-        .onChange(of: store.exportCompletionNotice == nil) { _, isCleared in
-            if isCleared { store.appStoreReviewPrompt.exportDidDismiss(store: store) }
-        }
-        #endif
-    }
-
     private func exportSheetDidDismiss() {
-        store.exportSheetDidDismiss()
         #if APP_STORE
-        // With a result panel up, the review prompt waits until it closes.
-        if store.exportCompletionNotice == nil {
-            store.appStoreReviewPrompt.exportDidDismiss(store: store)
-        }
+        // With a result panel up, the prompt waits until it closes (RootView).
+        store.appStoreReviewPrompt.exportDidDismiss(store: store)
         #endif
     }
 
@@ -1560,73 +1527,6 @@ struct CleanUpProgressPanel: View {
             role: .panel
         ))
         .allowsHitTesting(false)
-    }
-}
-
-/// A clean Export result, built like `CleanUpProgressPanel`: the same glass,
-/// padding, position and type scale, plus Show in Finder and Close. It
-/// closes itself after a few seconds unless the pointer rests on it or a
-/// button has keyboard focus, and never on its own while VoiceOver runs.
-struct ExportCompletionPanel: View {
-    private enum Control: Hashable { case reveal, close }
-
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.colorSchemeContrast) private var contrast
-    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
-    @State private var isHovered = false
-    @FocusState private var focusedControl: Control?
-    let notice: ExportCompletionNotice
-    let reveal: () -> Void
-    let dismiss: () -> Void
-    /// How long the panel stays without a hovering pointer.
-    var visibleDuration: Duration = .seconds(6)
-
-    var body: some View {
-        VStack(spacing: 8) {
-            Text(notice.title)
-                .font(.headline)
-            Text(notice.detail)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .lineLimit(4)
-                .truncationMode(.middle)
-                .fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 8) {
-                Button(notice.revealTitle, action: reveal)
-                    .buttonStyle(.bordered)
-                    .focused($focusedControl, equals: .reveal)
-                RoundCloseButton(title: L10n.text("Close"), action: dismiss)
-                    .focused($focusedControl, equals: .close)
-            }
-            .padding(.top, 4)
-        }
-        // Clean Up's progress width, so the two panels read as one family.
-        .frame(width: 280)
-        .padding(18)
-        .modifier(FloatingControlSurface(
-            shape: RoundedRectangle(cornerRadius: 12),
-            reduceTransparency: reduceTransparency,
-            contrast: contrast,
-            role: .panel
-        ))
-        .accessibilityElement(children: .contain)
-        .onHover { isHovered = $0 }
-        .task(id: closesItself) {
-            guard closesItself else { return }
-            do { try await Task.sleep(for: visibleDuration) } catch { return }
-            dismiss()
-        }
-    }
-
-    private var closesItself: Bool {
-        Self.closesItself(hovered: isHovered, focused: focusedControl != nil, voiceOver: voiceOverEnabled)
-    }
-
-    /// The timer runs only while nobody is using the panel. Each pause
-    /// restarts the full duration once it ends.
-    static func closesItself(hovered: Bool, focused: Bool, voiceOver: Bool) -> Bool {
-        !hovered && !focused && !voiceOver
     }
 }
 

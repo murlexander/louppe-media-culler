@@ -40,3 +40,4 @@ Keep implementation details out. Name user paths, stable names, required state, 
 - [Gallery and Grid](./gallery-and-grid.md) covers switching views, Browser, Info and navigation.
 - [Clean Up](./clean-up.md) covers Trash No, its confirmation and Undo.
 - [Export](./export.md) covers copying Keepers (Yes) to a folder.
+- [Rename and Organize](./rename-and-organize.md) covers renaming, organizing, their result panel and Undo.

@@ -101,6 +101,7 @@ None counts as passed until run in its stated environment. Owner: **Alex** unles
 - [ ] **1.15 consistency pass, live:** drag the Info inspector's width by hand and with Reduce Motion; VoiceOver on the inspector, the Histogram toggles and the Export Preset menu; the Filter popover in Arabic with "Show scroll bars: Always" (its live capture fails with ScreenCaptureKit `InvalidTransition`); sheet resizing between fitted steps on macOS 14 and 15.
 - [ ] **Export result panel, live:** after a real Copy, the glass panel over photos in both appearances with Reduce Transparency and Increase Contrast; VoiceOver speaking "Export complete" and the detail as the sheet closes; hover pausing the 6-second close; Show in Finder from the Store (sandboxed) build after the sheet released folder access; the sheet shrinking live from setup to progress to a problem result on macOS 14, 15 and 26.
 - [ ] **Compact progress sheets, live:** the ✕ beside the bar in real Copy, Metadata (XMP), Photos album and checking sheets in both appearances, with Reduce Transparency and Increase Contrast; VoiceOver landing on Stop Copying… when Copy starts; Escape cancelling folder and routing checks in the real sheet; Arabic layout live.
+- [ ] **Rename/Organize result panel, live:** glass and Reduce Transparency in both appearances; VoiceOver announcing once after the sheet closes; ⌘Z and Undo from the panel during and after the refresh; the panel staying until Close.
 
 ### Hardware and environments
 

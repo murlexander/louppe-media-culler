@@ -108,3 +108,56 @@ extension ExportManager.Outcome {
         destinations.count > 1 ? L10n.text("Show First Folder") : L10n.text("Show in Finder")
     }
 }
+
+/// A clean Rename, Organize or restore result, shown in the session's status
+/// panel after its sheet closes. It stays until closed: the session refresh
+/// and the Undo offer follow it.
+struct SourceOperationNotice: Equatable, Identifiable {
+    let id = UUID()
+    let kind: SourceFileChangeKind
+    let outcome: SourceOrganizationOutcome
+    /// The undo step this change created; nil for a restore.
+    let undoRecordID: UUID?
+
+    init?(kind: SourceFileChangeKind, outcome: SourceOrganizationOutcome, error: String?, undoRecordID: UUID? = nil) {
+        guard outcome.succeeded, error == nil else { return nil }
+        self.kind = kind
+        self.outcome = outcome
+        self.undoRecordID = outcome.wasUndo ? nil : undoRecordID
+    }
+
+    var title: String { outcome.title(for: kind) }
+    var detail: String { outcome.fileCountDescription(for: kind) }
+
+    /// The ⌘Z reminder; a restore has nothing left to restore.
+    var reminder: String? {
+        guard !outcome.wasUndo else { return nil }
+        return kind == .rename
+            ? L10n.text("Restore previous filenames with ⌘Z before closing this session.")
+            : L10n.text("Restore the previous layout with ⌘Z before closing this session.")
+    }
+
+    /// Undo is offered as in the result sheet: something moved, and this is
+    /// not itself a restore. The store further requires this change to be
+    /// the next undo step (`SessionStore.isNextUndo(of:)`).
+    var offersUndo: Bool { outcome.movedFiles > 0 && !outcome.wasUndo && undoRecordID != nil }
+
+    /// The spoken notice; the ⌘Z reminder only while its Undo is available.
+    func announcement(includingReminder: Bool) -> String {
+        [title, detail, includingReminder ? reminder : nil].compactMap { $0 }.joined(separator: ", ")
+    }
+}
+
+/// The one status notice over the session; a new one replaces the current.
+enum SessionStatusNotice: Equatable, Identifiable {
+    case export(ExportCompletionNotice)
+    case sourceOperation(SourceOperationNotice)
+
+    var id: UUID {
+        switch self {
+        case .export(let notice): notice.id
+        case .sourceOperation(let notice): notice.id
+        }
+    }
+
+}

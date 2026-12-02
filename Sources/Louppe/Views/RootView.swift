@@ -12,6 +12,7 @@ struct RootView: View {
     @State private var welcomeContentSize: CGSize = .zero
     @State private var warningHeight: CGFloat = 0
     @State private var availableContentSize: CGSize?
+    @StateObject private var windowSheet = WindowSheetState()
 
     init(store: SessionStore, folderOpening: FolderOpening? = nil) {
         self.store = store
@@ -25,7 +26,12 @@ struct RootView: View {
             if windowLayout == .session {
                 SessionView(store: store)
             } else if case .scanning(let found) = store.phase {
-                ScanningView(store: store, found: found)
+                // A Rename or Organize result stays up through its refresh,
+                // below the scanning status rather than over it.
+                VStack(spacing: 32) {
+                    ScanningView(store: store, found: found)
+                    statusNoticeOverlay
+                }
             } else {
                 WelcomeView(
                     store: store,
@@ -52,6 +58,27 @@ struct RootView: View {
         )
         .overlay {
             if isFolderDropTarget, !OriginalFileDragSource.hasActiveSession { FolderDropTargetOverlay() }
+        }
+        // Hosted here rather than in SessionView, which the refresh after a
+        // Rename or Organize replaces with the scanning view (shown there).
+        .overlay { if windowLayout != .scanning { statusNoticeOverlay } }
+        // Each result panel shows, times and is spoken only once the window
+        // has no sheet (a closing sheet would cover it and own VoiceOver).
+        .modifier(StatusNoticeHosting(store: store, sheetState: windowSheet))
+        #if APP_STORE
+        // A queued review prompt waits for any result panel to close.
+        .onChange(of: store.statusNotice == nil) { _, isCleared in
+            if isCleared { store.appStoreReviewPrompt.exportDidDismiss(store: store) }
+        }
+        #endif
+        // Rename and Organize are presented here, not by SessionView: the
+        // refresh after a move swaps SessionView for the scanning view, and a
+        // result with problems must stay up through it.
+        .sheet(isPresented: $store.isOrganizePresented) {
+            OrganizeSourceView(store: store)
+        }
+        .sheet(isPresented: $store.isRenamePresented) {
+            RenameFilesView(store: store)
         }
         .sheet(isPresented: $store.isPhotosLibraryPresented) {
             PhotosLibraryView(store: store, browser: store.photosBrowser)
@@ -150,6 +177,12 @@ struct RootView: View {
             minimumContentSize: minimumContentSize,
             onAvailableContentSizeChange: { availableContentSize = $0 }
         ))
+    }
+
+    // MARK: - Status notice
+
+    private var statusNoticeOverlay: some View {
+        StatusNoticeLayer(store: store, sheetState: windowSheet)
     }
 
     private var welcomeLayoutWidth: CGFloat {

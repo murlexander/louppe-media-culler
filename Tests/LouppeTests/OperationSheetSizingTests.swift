@@ -158,11 +158,14 @@ final class OperationSheetSizingTests: XCTestCase {
     private struct ExportHost: View {
         @ObservedObject var store: SessionStore
         let exporter: ExportManager
+        @StateObject private var sheetState = WindowSheetState()
 
         var body: some View {
             Color.clear
                 .frame(width: 1000, height: 800)
-                .sheet(isPresented: $store.isExportPresented, onDismiss: { store.exportSheetDidDismiss() }) {
+                .overlay { StatusNoticeLayer(store: store, sheetState: sheetState) }
+                .modifier(StatusNoticeHosting(store: store, sheetState: sheetState))
+                .sheet(isPresented: $store.isExportPresented) {
                     ExportView(store: store, exporter: exporter)
                 }
         }
@@ -176,14 +179,18 @@ final class OperationSheetSizingTests: XCTestCase {
         defer { fixture.remove() }
         let store = try fixture.readyStore(count: 3)
         var spoken: [String] = []
-        store.announce = { spoken.append($0) }
         let exporter = ExportManager()
         let (window, close) = present(ExportHost(store: store, exporter: exporter))
         defer { close() }
+        store.announce = { [weak window] text in
+            XCTAssertNil(window?.attachedSheet, "Announced while the sheet was still attached")
+            spoken.append(text)
+        }
         store.isExportPresented = true
         let sheet = try await attachedSheet(of: window)
         try await waitUntil("setup height") { abs(sheet.contentLayoutRect.height - 620) < 1 }
 
+        store.simulateCopyLifecycleForTesting()
         exporter.state = .finished(.init(mode: .copy, files: 2, failedPhotos: 0, inconsistentPhotos: 0,
             cancelled: false, cancellationReason: nil, journalFailure: false, recoveryRequired: false,
             failureMessage: nil, destination: fixture.root, destinations: [fixture.root], xmpSummary: nil))

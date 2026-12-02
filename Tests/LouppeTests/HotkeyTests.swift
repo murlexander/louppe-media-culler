@@ -758,13 +758,21 @@ final class HotkeyTests: XCTestCase {
                 == baselineMonitorCount
         })
         XCTAssertTrue(store.isOrganizePresented)
-        XCTAssertTrue(waitForCondition { window.attachedSheet == nil })
+        // RootView presents Organize, so the sheet stays through the refresh
+        // that replaces SessionView (its result reads "Refreshing the session…").
+        XCTAssertNotNil(window.attachedSheet)
+        // A rating key reaches nothing while that sheet is up, during the
+        // refresh and after it.
+        sendKeyEvent(code: 3, characters: "f", in: window)
+        XCTAssertNotEqual(store.items[0].rating, .yes)
         store.phase = .ready
         XCTAssertTrue(waitForCondition {
             SessionKeyMonitorTestProbe.activeMonitorCount
                 == baselineMonitorCount + 1
         })
-        XCTAssertTrue(waitForCondition { window.attachedSheet != nil })
+        XCTAssertNotNil(window.attachedSheet)
+        sendKeyEvent(code: 3, characters: "f", in: window)
+        XCTAssertNotEqual(store.items[0].rating, .yes, "The sheet blocks review keys")
         store.isOrganizePresented = false
         XCTAssertTrue(waitForCondition { window.attachedSheet == nil })
 

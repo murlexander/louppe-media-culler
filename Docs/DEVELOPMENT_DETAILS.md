@@ -836,12 +836,33 @@ precedence over remembered scope/position.
   `operationSheetFrame` relies on the default sheet sizing, which follows each
   step's height; `presentationSizing(.fitted)` left the sheet window at its
   first height on macOS 27 (`OperationSheetSizingTests`). A clean Export Copy
-  or Move closes the sheet and reports in `ExportCompletionPanel`, built like
-  `CleanUpProgressPanel` (panel glass, same position and type scale) and held as
-  `SessionStore.exportCompletionNotice`, published and announced from the
-  sheet's `onDismiss`. Its 6-second close pauses for hover and keyboard focus
-  and is off under VoiceOver; the Store review prompt waits until it closes.
-  Results with problems, recovery and XMP counts stay in the sheet.
+  or Move, and a clean Rename, Organize or restore, closes its sheet and
+  reports in `SessionStatusPanel`, built like `CleanUpProgressPanel` (panel
+  glass, opaque under Reduce Transparency; same position and type scale) and
+  hosted in RootView (over the session, below the scanning status during a
+  refresh). RootView also presents the Rename and Organize sheets, so a
+  result with problems stays up through the refresh that swaps SessionView
+  for the scanning view; returning to Welcome or opening another folder
+  retires them and their outcome. The store holds one `statusNotice`,
+  published as soon as the operation clears its sheet flag, whether or not
+  a native sheet ever attached (an Export result that arrives after a
+  rescan began publishes nothing). `WindowSheetState` tracks whether the
+  window has no attached sheet (a closed window counts as busy); the panel
+  shows, starts its timer and is spoken once (`StatusNoticeHosting`) only
+  then, so a closing sheet never covers it or cuts the announcement off. A new notice replaces the current one;
+  reopening Export, Rename or Organize, another file operation, closing the
+  folder or opening another dismisses it. Export's notice also ends when the
+  session leaves Ready, closes after 6 seconds (paused for hover and keyboard
+  focus, off under VoiceOver) and defers the Store review prompt, which stays
+  with the folder its Copy came from. Rename and Organize notices stay
+  through their same-folder refresh and until closed, showing "Refreshing the
+  session…" meanwhile. Their Undo and ⌘Z reminder (shown and spoken) appear
+  only while the change's own undo record is the next step
+  (`isNextUndo(of:)`), and Undo runs `undoSourceOperation(of:)`, which
+  re-checks that record in the same turn; a later rating or a reload hides
+  both. Undo starts the restore, whose clean result is a new panel.
+  Results with problems, recovery, XMP counts and Info-panel renames keep
+  their current presentation.
   Welcome uses matching source buttons and the File menu's Open Folder wording.
   Help and independently presented controls retain the app's purple tint.
   `UIConsistencyVisualTests` provides opt-in, unordered native captures with
@@ -1333,7 +1354,8 @@ or font token scale. `SourceConventionsTests` guards these conventions.
 | [`SessionPrincipalStatus`](../Sources/Louppe/Views/OpeningSessionContent.swift) | Toolbar status shared by opening and Ready sessions. |
 | [`SheetForm`](../Sources/Louppe/Views/SheetForm.swift) | Dialog title/subtitle, body and fixed action area; grouped setup, scrolling reading content, or `.fitted` result steps that `operationSheetFrame` sizes to their content (body up to 420 points, then it scrolls above the fixed actions). |
 | [`LouppeSettingsForm`](../Sources/Louppe/Views/LouppeSettingsForm.swift) | One native grouped form for Settings and setup sheets. |
-| [`FloatingControlSurface`](../Sources/Louppe/Views/FloatingControlSurface.swift) | Interactive control glass, passive panel glass (Clean Up progress, the Export result panel, recovery), an opaque hairline card for text-heavy messages over photos (`.message`), older-system material and accessibility fallbacks. |
+| [`SessionStatusPanel`](../Sources/Louppe/Views/Design/SessionStatusPanel.swift) | Finished-operation panel over the session (Export, Rename, Organize, restore): title, detail, extra lines, a refreshing line, one action and the Close ✕; optional self-close. |
+| [`FloatingControlSurface`](../Sources/Louppe/Views/FloatingControlSurface.swift) | Interactive control glass, passive panel glass (Clean Up progress, `SessionStatusPanel`, recovery), an opaque hairline card for text-heavy messages over photos (`.message`), older-system material and accessibility fallbacks. |
 | [`NativeSearchField`](../Sources/Louppe/Views/NativeSearchField.swift) | Native search editing, IME and scoped focus without another key monitor. |
 | [`ArchiveNavigationHeader`](../Sources/Louppe/Views/ArchiveNavigationViews.swift) | Folder navigation and breadcrumb header. |
 | [`ReviewCollection`](../Sources/Louppe/Views/ReviewCollection.swift) / [`PersistentVerticalScroller`](../Sources/Louppe/Views/PersistentVerticalScroller.swift) | Reused native review cells and vertical scrolling with a stable gutter. |
