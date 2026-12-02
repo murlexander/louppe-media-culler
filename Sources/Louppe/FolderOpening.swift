@@ -115,6 +115,12 @@ final class FolderOpening: ObservableObject {
               providers.allSatisfy({ $0.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) }) else {
             return false
         }
+        // Refuse before loading: a drop made while Louppe is busy must not
+        // open its folder later, once the provider resolves.
+        if let message = openingGateError() {
+            error = message
+            return true
+        }
         let id = beginRequest()
         guard providers.count == 1, let provider = providers.first else {
             error = L10n.text("Open one folder at a time.")

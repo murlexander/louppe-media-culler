@@ -130,6 +130,7 @@ struct LouppeSettingsView: View {
         LouppeSettingsForm {
             ReviewPreferencesSettingsView()
 
+            // Settings that change the open session wait for a running job.
             Section {
                 Toggle(L10n.text("Allow iCloud Review Images"), isOn: $store.photosReviewNetwork)
                 Toggle(L10n.text("Allow iCloud Originals"), isOn: $store.photosOriginalNetwork)
@@ -139,8 +140,10 @@ struct LouppeSettingsView: View {
                 Text(L10n.text("Review images load as you browse. Photos may fetch source data to render a preview. Originals stream only when you request original detail, playback, or Copy. Each choice is remembered independently."))
                     .fixedSize(horizontal: false, vertical: true)
             }
+            .disabled(store.isProgressFlowLocking)
 
             CameraQualityWarningsSettingsView()
+                .disabled(store.isProgressFlowLocking)
 
             Section {
                 HStack {
@@ -154,6 +157,7 @@ struct LouppeSettingsView: View {
             } header: {
                 Text(L10n.text("Capture bursts"))
             }
+            .disabled(store.isProgressFlowLocking)
 
             Section {
                 LabeledContent(L10n.text("Version"), value: AppBuildInfo.versionDescription)
@@ -170,7 +174,8 @@ struct LouppeSettingsView: View {
                     Text(L10n.text("Updates are disabled in this review build."))
                         .foregroundStyle(.secondary)
                 } else {
-                    CheckForUpdatesView(updater: updater, isFileOperationRunning: store.isFileOperationRunning)
+                    CheckForUpdatesView(updater: updater,
+                                        isFileOperationRunning: store.isFileOperationRunning || store.isProgressFlowLocking)
                     UpdaterSettingsView(updater: updater)
                 }
                 #endif

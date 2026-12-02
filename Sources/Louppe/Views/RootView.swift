@@ -13,6 +13,7 @@ struct RootView: View {
     @State private var warningHeight: CGFloat = 0
     @State private var availableContentSize: CGSize?
     @StateObject private var windowSheet = WindowSheetState()
+    @State private var isProgressPanelShowing = false
 
     init(store: SessionStore, folderOpening: FolderOpening? = nil) {
         self.store = store
@@ -45,9 +46,12 @@ struct RootView: View {
                 )
             }
         }
-        // The progress panel's lock: nothing under it takes clicks or focus.
+        // The progress panel's lock: nothing under it takes clicks or focus,
+        // and once the panel shows, VoiceOver reaches only the panel.
         .disabled(store.isProgressFlowLocking)
         .allowsHitTesting(!store.isProgressFlowLocking)
+        .accessibilityHidden(isProgressPanelShowing)
+        .environment(\.isCoveredByProgressPanel, isProgressPanelShowing)
         .onAppear { folderOpening.store = store }
         .contentShape(Rectangle())
         .onDrop(
@@ -67,7 +71,15 @@ struct RootView: View {
         }
         // Hosted here rather than in SessionView, which the refresh after a
         // Rename or Organize replaces with the scanning view (shown there).
-        .overlay { if windowLayout != .scanning { statusNoticeOverlay } }
+        .overlay {
+            if windowLayout != .scanning {
+                // A result panel already showing when a job starts is locked too.
+                statusNoticeOverlay
+                    .disabled(store.isProgressFlowLocking)
+                    .allowsHitTesting(!store.isProgressFlowLocking)
+                    .accessibilityHidden(isProgressPanelShowing)
+            }
+        }
         // Each result panel shows, times and is spoken only once the window
         // has no sheet (a closing sheet would cover it and own VoiceOver).
         .modifier(StatusNoticeHosting(store: store, sheetState: windowSheet))
@@ -140,7 +152,7 @@ struct RootView: View {
                     )
                 }
             }
-            .accessibilityHidden(store.isRecoveringInterruptedOperations)
+            .accessibilityHidden(store.isRecoveringInterruptedOperations || isProgressPanelShowing)
             // The banners' Retry and Restore are part of the locked window.
             .disabled(store.isProgressFlowLocking)
             .background {
@@ -164,7 +176,9 @@ struct RootView: View {
         .onPreferenceChange(WindowWarningSizeKey.self) { warningHeight = $0.height }
         // After the inset, like the recovery overlay, so the panel centers
         // on the whole window; recovery follows the job and sits above it.
-        .overlay { ProgressPanelLayer(store: store, sheetState: windowSheet) }
+        .overlay {
+            ProgressPanelLayer(store: store, sheetState: windowSheet, isShowing: $isProgressPanelShowing)
+        }
         .overlay {
             if store.isRecoveringInterruptedOperations {
                 InterruptedOperationRecoveryOverlay()

@@ -96,7 +96,7 @@ struct LouppeApp: App {
                 if !AppBuildInfo.isReviewBuild {
                     CheckForUpdatesView(
                         updater: updaterController.updater,
-                        isFileOperationRunning: store.isFileOperationRunning
+                        isFileOperationRunning: store.isFileOperationRunning || store.isProgressFlowLocking
                     )
                 }
             }

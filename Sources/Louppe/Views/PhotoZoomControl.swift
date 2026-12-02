@@ -129,16 +129,20 @@ struct PhotoZoomControl: View {
 /// Ordinary clicks and drags pass through immediately to the native controls.
 private struct ZoomFitDoubleClickSurface: NSViewRepresentable {
     let fit: () -> Void
+    /// Off while the window is disabled, such as under a progress lock.
+    @Environment(\.isEnabled) private var isEnabled
 
     func makeNSView(context: Context) -> MonitorView {
         let view = MonitorView()
         view.fit = fit
+        view.isEnabled = isEnabled
         view.setAccessibilityElement(false)
         return view
     }
 
     func updateNSView(_ nsView: MonitorView, context: Context) {
         nsView.fit = fit
+        nsView.isEnabled = isEnabled
     }
 
     static func dismantleNSView(_ nsView: MonitorView, coordinator: Void) {
@@ -147,6 +151,7 @@ private struct ZoomFitDoubleClickSurface: NSViewRepresentable {
 
     final class MonitorView: NSView {
         var fit: () -> Void = {}
+        var isEnabled = true
         private var monitor: Any?
 
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
@@ -156,7 +161,7 @@ private struct ZoomFitDoubleClickSurface: NSViewRepresentable {
             removeMonitor()
             guard window != nil else { return }
             monitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
-                guard let self, event.clickCount == 2,
+                guard let self, self.isEnabled, event.clickCount == 2,
                       let window = self.window, event.window === window,
                       window.attachedSheet == nil, NSApp.modalWindow == nil,
                       !self.isHiddenOrHasHiddenAncestor else { return event }

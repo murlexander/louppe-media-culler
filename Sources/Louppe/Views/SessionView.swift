@@ -29,6 +29,7 @@ import AppKit
 struct SessionView: View {
     @ObservedObject var store: SessionStore
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.isCoveredByProgressPanel) private var isCoveredByProgressPanel
     @Environment(\.layoutDirection) private var layoutDirection
     @AppStorage("louppe.showQuickStart") private var showQuickStart = true
     @AppStorage(ReviewShortcutPreferences.preferenceKey) private var shortcutSettings = ""
@@ -116,6 +117,9 @@ struct SessionView: View {
             // One inspector host for Opening and Ready, outside the Gallery/Grid switch.
             .inspector(isPresented: infoPresented) {
                 infoContent
+                    // The inspector has its own hosting view: hide it under
+                    // the progress panel explicitly.
+                    .accessibilityHidden(isCoveredByProgressPanel)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(Color.appBackground)
                     .inspectorColumnWidth(min: 260, ideal: 280, max: 380)

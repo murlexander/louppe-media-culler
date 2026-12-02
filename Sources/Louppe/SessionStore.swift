@@ -5448,9 +5448,10 @@ final class SessionStore: ObservableObject {
             // Clean Up and its undo run as one progress flow each.
             switch (oldValue, cleanUpProgress) {
             case (nil, let progress?):
-                beginProgressFlow(.cleanUp, origin: progress.action == .restoring ? .undo : .sheet)
+                cleanUpFlow = beginProgressFlow(.cleanUp, origin: progress.action == .restoring ? .undo : .sheet)
             case (.some, nil):
-                endProgressFlow(kind: .cleanUp)
+                if let cleanUpFlow { endProgressFlow(cleanUpFlow) }
+                cleanUpFlow = nil
             default:
                 break
             }
@@ -5461,6 +5462,8 @@ final class SessionStore: ObservableObject {
     /// flag, identifies the job across sheet handoffs.
     @Published private(set) var progressFlow: ProgressFlow?
     private var progressFlowGeneration: UInt64 = 0
+    /// The running Clean Up's flow, ended by this exact token.
+    private var cleanUpFlow: ProgressFlow?
     /// How long a job runs before its panel shows: a quick job (⌘⌫ on one
     /// photo) never flashes a panel, takes VoiceOver focus or announces.
     var progressPanelMountDelay: Duration = .milliseconds(250)
@@ -5477,11 +5480,6 @@ final class SessionStore: ObservableObject {
     /// a newer job.
     func endProgressFlow(_ flow: ProgressFlow) {
         guard progressFlow == flow else { return }
-        progressFlow = nil
-    }
-
-    func endProgressFlow(kind: ProgressFlow.Kind) {
-        guard progressFlow?.kind == kind else { return }
         progressFlow = nil
     }
 

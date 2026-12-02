@@ -868,6 +868,15 @@ precedence over remembered scope/position.
   no target and is refused with "Wait for Louppe to finish…", and
   `ProgressPanelLayer` swallows every non-Command key aimed at the window
   (Tab, Space, review letters), passing Escape only to a showing, enabled ✕.
+  The status overlay (a result panel already showing) is disabled with the
+  content. AppKit monitors check the lock themselves: the zoom pill's
+  double-click reads `isEnabled`, and Grid's rubber band and wheel scrolling
+  stop (a drag in progress ends) while `ReviewCollection` cells are disabled.
+  A dropped folder checks the opening gate before its request starts, so it
+  can't open after the lock ends. Settings disables its session-changing
+  sections and Check for Updates waits too. Once the panel shows,
+  `isCoveredByProgressPanel` hides the content, inspector and banners from
+  VoiceOver. A flow ends by its exact token (`endProgressFlow(_:)`).
   `ReviewCollection` rebinds its cells when `isEnabled` changes, so tiles made
   under the lock take clicks after it. The layer shows the flow's
   `ProgressPanel` after `progressPanelMountDelay` (250 ms) once the window has

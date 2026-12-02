@@ -94,6 +94,9 @@ final class ReviewCollectionScrollView: NSScrollView {
     }
 
     override func scrollWheel(with event: NSEvent) {
+        // A disabled window (a progress lock) stops even a scroll already
+        // in motion: its momentum events come straight here.
+        if let document = documentView as? ReviewCollectionDocument, !document.acceptsUserInput { return }
         knobLabel?.noteWheel()
         ForegroundWorkCoordinator.shared.noteInteraction()
         super.scrollWheel(with: event)
@@ -142,6 +145,8 @@ final class ReviewCollectionDocument: NSView {
     private var isDismantled = false
     private var needsCellRebind = false
     private var cellsAreEnabled = true
+    /// Under the progress panel VoiceOver reaches no cell.
+    private var isCoveredForAccessibility = false
     private var measurement = NSHostingView(rootView: AnyView(EmptyView()))
     private var measuredTemplates: (width: CGFloat, style: ReviewCollectionStyle, caption: CGFloat, header: CGFloat)?
     private var realizedViewport: CGRect?
@@ -189,6 +194,11 @@ final class ReviewCollectionDocument: NSView {
         // EnvironmentValues copy doesn't keep `isEnabled`, so track it here.
         let enabledChanged = cellsAreEnabled != environment.isEnabled
         cellsAreEnabled = environment.isEnabled
+        if enabledChanged, !cellsAreEnabled { endRubberBand() }
+        if isCoveredForAccessibility != environment.isCoveredByProgressPanel {
+            isCoveredForAccessibility = environment.isCoveredByProgressPanel
+            NSAccessibility.post(element: self, notification: .layoutChanged)
+        }
         let receipt = changed || environmentChanged ? snapshotViewport() : nil
         let currentToKeepVisible = changed || environmentChanged ? visibleCurrentID() : nil
         if self.controller !== controller {
@@ -222,10 +232,11 @@ final class ReviewCollectionDocument: NSView {
     }
 
     override func accessibilityChildren() -> [Any]? {
+        if isCoveredForAccessibility { return [] }
         // Hosting views are ignored AX wrappers. Flatten them with AppKit's
         // public helper so the vended nodes report this group as their parent.
         // Projection order survives reuse and the Grid's mirrored RTL columns.
-        NSAccessibility.unignoredChildren(from: realizedElements.compactMap { hosts[$0.key] })
+        return NSAccessibility.unignoredChildren(from: realizedElements.compactMap { hosts[$0.key] })
     }
 
     override func accessibilityChildrenInNavigationOrder() -> [any NSAccessibilityElementProtocol]? {
@@ -550,9 +561,22 @@ final class ReviewCollectionDocument: NSView {
         })
     }
 
+    /// False while the window is disabled (a progress lock): no scrolling,
+    /// rubber band or click reaches the collection.
+    var acceptsUserInput: Bool { cellsAreEnabled }
+
+    /// Ends a rubber band in progress, keeping the selection it made.
+    private func endRubberBand() {
+        if dragIsActive { rubberBand?.ended() }
+        dragStart = nil
+        dragIsActive = false
+        selectionOverlay.selection = nil
+    }
+
     private func observePointer(_ event: NSEvent) {
         guard !isDismantled, event.window === window, window != nil,
               !isHiddenOrHasHiddenAncestor, let rubberBand else { return }
+        guard cellsAreEnabled else { return endRubberBand() }
         let point = convert(event.locationInWindow, from: nil)
         if visibleRect.contains(point) { ForegroundWorkCoordinator.shared.noteInteraction() }
         switch event.type {

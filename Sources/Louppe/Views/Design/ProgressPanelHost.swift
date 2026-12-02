@@ -1,6 +1,20 @@
 import AppKit
 import SwiftUI
 
+private struct CoveredByProgressPanelKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    /// True while the progress panel shows over this content. SwiftUI hides
+    /// covered SwiftUI views itself; AppKit-hosted ones (the review
+    /// collection, the inspector's own hosting view) read this.
+    var isCoveredByProgressPanel: Bool {
+        get { self[CoveredByProgressPanelKey.self] }
+        set { self[CoveredByProgressPanelKey.self] = newValue }
+    }
+}
+
 /// A running job's glass panel over the window (`SessionStore.progressFlow`),
 /// in Clean Up's layout (`OperationProgressContent` in `FloatingStatusPanel`).
 struct ProgressPanel: View {
@@ -30,6 +44,9 @@ struct ProgressPanel: View {
 struct ProgressPanelLayer: View {
     @ObservedObject var store: SessionStore
     @ObservedObject var sheetState: WindowSheetState
+    /// True while the panel shows; RootView hides the window's content from
+    /// VoiceOver meanwhile, so the panel is all it reaches.
+    @Binding var isShowing: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var delayedGeneration: UInt64?
     @State private var latchedGeneration: UInt64?
@@ -65,11 +82,14 @@ struct ProgressPanelLayer: View {
             ProgressLockKeyMonitor { event in handleLockedKey(event) }
         }
         .task(id: generation) {
-            guard let generation else { return }
+            // The job this task waits for; a newer one replaces the task.
+            guard let waiting = generation else { return }
             do { try await Task.sleep(for: store.progressPanelMountDelay) } catch { return }
-            delayedGeneration = generation
+            guard !Task.isCancelled, generation == waiting else { return }
+            delayedGeneration = waiting
             latchIfReady()
         }
+        .onChange(of: isMounted, initial: true) { _, mounted in isShowing = mounted }
         .onChange(of: sheetState.isSheetFree) { _, _ in latchIfReady() }
         .onChange(of: AnnouncedStep(generation: latchedGeneration ?? 0, headline: store.progressPanelState?.headline ?? ""),
                   initial: false) { _, _ in announceIfNeeded() }
