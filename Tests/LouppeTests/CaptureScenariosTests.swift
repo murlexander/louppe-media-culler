@@ -402,67 +402,79 @@ final class CaptureScenariosTests: XCTestCase {
                 destination: folder, destinations: [folder], xmpSummary: nil))
             return fixture.sheet(ExportView(store: fixture.store, exporter: exporter))
         },
-        Scenario(name: "sheet-rename-progress", description: "Rename progress in the production sheet with disposable media.") { fixture in
+        Scenario(name: "panel-rename-progress", description: "Rename's progress panel over the Gallery, after its sheet handed the job off.") { fixture in
             fixture.ready(mode: .gallery)
+            fixture.store.announce = { _ in }
+            fixture.store.progressPanelMountDelay = .zero
+            fixture.store.beginProgressFlow(.rename, origin: .sheet)
             fixture.store.presentSourceFileOperationForTesting(progress: .init(action: .organizing, done: 4, total: 10))
-            return fixture.sheet(RenameFilesView(store: fixture.store))
+            return Surface(view: AnyView(RootView(store: fixture.store)), size: CGSize(width: 1280, height: 800), requiresToolbar: true)
         },
-        Scenario(name: "sheet-rename-result", description: "Rename result with problems: it stays in the sheet (clean results go to the panel).") { fixture in
+        Scenario(name: "sheet-rename-result", description: "Rename result with problems in its own sheet after the panel (clean results go to the status panel).") { fixture in
             fixture.ready(mode: .gallery)
             fixture.store.rate(.no, at: 0)
             fixture.store.treatsNoticeAsNextUndoForTesting = true
-            fixture.store.presentSourceFileOperationForTesting(outcome: .init(movedFiles: 8, failedItems: 2, message: nil,
-                wasUndo: false, undoRecordID: UUID()))
-            return fixture.sheet(RenameFilesView(store: fixture.store))
+            let outcome = SourceOrganizationOutcome(movedFiles: 8, failedItems: 2, message: nil,
+                wasUndo: false, undoRecordID: UUID())
+            fixture.store.presentSourceOperationProblemForTesting(kind: .rename, outcome: outcome)
+            return fixture.sheet(SourceOperationProblemSheet(store: fixture.store, problem: .init(kind: .rename, outcome: outcome)))
         },
         Scenario(name: "sheet-rename-partial", description: "Partial rename result with completed work and available Undo.") { fixture in
             fixture.ready(mode: .gallery)
             fixture.store.rate(.no, at: 0)
             fixture.store.treatsNoticeAsNextUndoForTesting = true
-            fixture.store.presentSourceFileOperationForTesting(outcome: .init(movedFiles: 1, failedItems: 1,
+            let outcome = SourceOrganizationOutcome(movedFiles: 1, failedItems: 1,
                 message: "One file could not be changed and kept its original path.", wasUndo: false,
-                undoRecordID: UUID()))
-            return fixture.sheet(RenameFilesView(store: fixture.store).environment(\.layoutDirection, .leftToRight))
+                undoRecordID: UUID())
+            fixture.store.presentSourceOperationProblemForTesting(kind: .rename, outcome: outcome)
+            return fixture.sheet(SourceOperationProblemSheet(store: fixture.store, problem: .init(kind: .rename, outcome: outcome)).environment(\.layoutDirection, .leftToRight))
         },
         Scenario(name: "sheet-rename-partial-rtl", description: "Partial rename result with completed work and available Undo.") { fixture in
             fixture.ready(mode: .gallery)
             fixture.store.rate(.no, at: 0)
             fixture.store.treatsNoticeAsNextUndoForTesting = true
-            fixture.store.presentSourceFileOperationForTesting(outcome: .init(movedFiles: 1, failedItems: 1,
+            let outcome = SourceOrganizationOutcome(movedFiles: 1, failedItems: 1,
                 message: "One file could not be changed and kept its original path.", wasUndo: false,
-                undoRecordID: UUID()))
-            return fixture.sheet(RenameFilesView(store: fixture.store).environment(\.layoutDirection, .rightToLeft))
+                undoRecordID: UUID())
+            fixture.store.presentSourceOperationProblemForTesting(kind: .rename, outcome: outcome)
+            return fixture.sheet(SourceOperationProblemSheet(store: fixture.store, problem: .init(kind: .rename, outcome: outcome)).environment(\.layoutDirection, .rightToLeft))
         },
         Scenario(name: "sheet-organize-partial", description: "Partial organize result with completed work and available Undo.") { fixture in
             fixture.ready(mode: .gallery)
             fixture.store.rate(.no, at: 0)
             fixture.store.treatsNoticeAsNextUndoForTesting = true
-            fixture.store.presentSourceFileOperationForTesting(outcome: .init(movedFiles: 1, failedItems: 1,
+            let outcome = SourceOrganizationOutcome(movedFiles: 1, failedItems: 1,
                 message: "One file could not be changed and kept its original path.", wasUndo: false,
-                undoRecordID: UUID()))
-            return fixture.sheet(OrganizeSourceView(store: fixture.store).environment(\.layoutDirection, .leftToRight))
+                undoRecordID: UUID())
+            fixture.store.presentSourceOperationProblemForTesting(kind: .organization, outcome: outcome)
+            return fixture.sheet(SourceOperationProblemSheet(store: fixture.store, problem: .init(kind: .organization, outcome: outcome)).environment(\.layoutDirection, .leftToRight))
         },
         Scenario(name: "sheet-organize-partial-rtl", description: "Partial organize result with completed work and available Undo.") { fixture in
             fixture.ready(mode: .gallery)
             fixture.store.rate(.no, at: 0)
             fixture.store.treatsNoticeAsNextUndoForTesting = true
-            fixture.store.presentSourceFileOperationForTesting(outcome: .init(movedFiles: 1, failedItems: 1,
+            let outcome = SourceOrganizationOutcome(movedFiles: 1, failedItems: 1,
                 message: "One file could not be changed and kept its original path.", wasUndo: false,
-                undoRecordID: UUID()))
-            return fixture.sheet(OrganizeSourceView(store: fixture.store).environment(\.layoutDirection, .rightToLeft))
+                undoRecordID: UUID())
+            fixture.store.presentSourceOperationProblemForTesting(kind: .organization, outcome: outcome)
+            return fixture.sheet(SourceOperationProblemSheet(store: fixture.store, problem: .init(kind: .organization, outcome: outcome)).environment(\.layoutDirection, .rightToLeft))
         },
-        Scenario(name: "sheet-organize-progress", description: "Organize progress in the production sheet with disposable media.") { fixture in
+        Scenario(name: "panel-organize-progress", description: "Organize's progress panel over the Gallery, after its sheet handed the job off.") { fixture in
             fixture.ready(mode: .gallery)
+            fixture.store.announce = { _ in }
+            fixture.store.progressPanelMountDelay = .zero
+            fixture.store.beginProgressFlow(.organize, origin: .sheet)
             fixture.store.presentSourceFileOperationForTesting(progress: .init(action: .organizing, done: 4, total: 10))
-            return fixture.sheet(OrganizeSourceView(store: fixture.store))
+            return Surface(view: AnyView(RootView(store: fixture.store)), size: CGSize(width: 1280, height: 800), requiresToolbar: true)
         },
-        Scenario(name: "sheet-organize-result", description: "Organize result with problems: it stays in the sheet (clean results go to the panel).") { fixture in
+        Scenario(name: "sheet-organize-result", description: "Organize result with problems in its own sheet after the panel (clean results go to the status panel).") { fixture in
             fixture.ready(mode: .gallery)
             fixture.store.rate(.no, at: 0)
             fixture.store.treatsNoticeAsNextUndoForTesting = true
-            fixture.store.presentSourceFileOperationForTesting(outcome: .init(movedFiles: 8, failedItems: 2, message: nil,
-                wasUndo: false, undoRecordID: UUID()))
-            return fixture.sheet(OrganizeSourceView(store: fixture.store))
+            let outcome = SourceOrganizationOutcome(movedFiles: 8, failedItems: 2, message: nil,
+                wasUndo: false, undoRecordID: UUID())
+            fixture.store.presentSourceOperationProblemForTesting(kind: .organization, outcome: outcome)
+            return fixture.sheet(SourceOperationProblemSheet(store: fixture.store, problem: .init(kind: .organization, outcome: outcome)))
         },
         Scenario(name: "sheet-photos-open-preparing", description: "Apple Photos opening a selection: preparing items, with Cancel as the ✕.") { fixture in
             fixture.ready(mode: .gallery)

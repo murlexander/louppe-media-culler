@@ -68,8 +68,8 @@ it to every view.
 | `Sources/Louppe/Views/ActualSizeImageView.swift` | Persistent AppKit scroll view that displays source-pixel tiles and carries pan position across photos |
 | `Sources/Louppe/Views/VideoPlayerView.swift` | Native AVPlayerView bridge for Gallery/Grid playback |
 | `Sources/Louppe/Views/ExportView.swift` | Export dialog (mode + decision checkboxes → progress → done) |
-| `Sources/Louppe/Views/OrganizeSourceView.swift` | Source-folder scope, draggable folder levels, preview, confirmation, progress, and outcome sheet |
-| `Sources/Louppe/Views/RenameFilesView.swift` | Single-family and metadata-batch source rename preview, confirmation, progress, and outcome sheet |
+| `Sources/Louppe/Views/OrganizeSourceView.swift` | Source-folder scope, draggable folder levels, preview and confirmation sheet |
+| `Sources/Louppe/Views/RenameFilesView.swift` | Single-family and metadata-batch source rename preview and confirmation sheet |
 | `Sources/Louppe/Views/ReorderableRows.swift` | Shared drag-to-reorder for form rows: accent insertion line at the target gap and the matching move |
 | `Tests/PerformanceChecks/main.swift` | Dependency-free search, ordered persistence, restoration-merge, and export copy/move regression checks |
 
@@ -854,13 +854,18 @@ precedence over remembered scope/position.
   reports in `SessionStatusPanel`, built like `ProgressPanel` (panel
   glass, opaque under Reduce Transparency; same position and type scale) and
   hosted in RootView (over the session, below the scanning status during a
-  refresh). RootView also presents the Rename and Organize sheets, so a
-  result with problems stays up through the refresh that swaps SessionView
-  for the scanning view; returning to Welcome or opening another folder
-  retires them and their outcome. A running job is a progress flow
+  refresh). RootView also presents the Rename and Organize sheets and a
+  result with problems (`SourceOperationProblemSheet`, requested once the
+  window has no sheet), so it stays up through the refresh that swaps
+  SessionView for the scanning view; returning to Welcome or opening another
+  folder retires them and their outcome. A running job is a progress flow
   (`SessionStore.progressFlow`: kind, generation, origin), which is the job's
-  identity across sheet handoffs; only Clean Up and its undo run as flows so
-  far. A flow whose origin isn't the Info pencil locks the window
+  identity across sheet handoffs. Clean Up, Rename, Organize and their
+  restores run as flows. Rename and Organize hand off once the pre-move save
+  is durable (a failed save stays in the setup sheet); the worker's end
+  retires the flow in the same turn as recovery, the status panel or the
+  problem, which waits for recovery and its alert (panel, recovery overlay,
+  alert, problem sheet, with the window locked throughout). A flow whose origin isn't the Info pencil locks the window
   (`isProgressFlowLocking`, part of `isSessionCommandPresentationActive`):
   RootView disables its content and banners and stops their hit testing, the
   toolbar's availability turns off, the close button is disabled through
@@ -1390,8 +1395,8 @@ or font token scale. `SourceConventionsTests` guards these conventions.
 | [`AdaptiveControlLayout`](../Sources/Louppe/Views/Design/AdaptiveControlLayout.swift) | Native-width rows or one aligned action column, without replacing children. Wide layouts keep trailing actions together; narrow layouts put each action on its own row, using equal-width native buttons on macOS 26+ and fitted native buttons on older systems. Banners reserve readable message space. |
 | [`SheetActions` / `SheetCancelButton` / `SheetPrimaryButton`](../Sources/Louppe/Views/Design/SheetActions.swift) | Adaptive leading/trailing actions, cancel-role Escape, and primary actions with explicit `runsOnReturn` and caller-owned gates. |
 | [`ExportPresetPicker` / `ExportDecisionsRow`](../Sources/Louppe/Views/ExportSelectionRows.swift) | Export's Preset row (matching preset or Custom) and its Decisions row of checkboxes. |
-| [`OperationProgressSheet` / `RoundCloseButton`](../Sources/Louppe/Views/Design/OperationProgressSheet.swift) | Every running-operation sheet (Export checks, Copy/Move, Metadata (XMP), Apple Photos opening, reading and adding to albums, Rename, Organize), in the status panel's size: `OperationProgressContent` (centered headline that is the VoiceOver heading, bar with the stop ✕ beside it, count, centered notes) in `FloatingStatusPanelMetrics`, no header or action row. Escape runs every ✕; Copy's asks first. A step without a known total shows a moving bar. `ProgressPanel` shows the same `OperationProgressContent` on panel glass. `RoundCloseButton` is that ✕ and every status panel's Close: a 24-point bezel with a 36-point hit square; `RoundCloseButton.glyphTint` switches its color in one place. |
-| [`SourceFileOperationProgressView`](../Sources/Louppe/Views/Design/SourceFileOperationProgressView.swift) | Rename/Organize worker progress and keep-open instruction, in `OperationProgressSheet`. |
+| [`OperationProgressSheet` / `RoundCloseButton`](../Sources/Louppe/Views/Design/OperationProgressSheet.swift) | Every running-operation sheet (Export checks, Copy/Move, Metadata (XMP), Apple Photos opening, reading and adding to albums), in the status panel's size: `OperationProgressContent` (centered headline that is the VoiceOver heading, bar with the stop ✕ beside it, count, centered notes) in `FloatingStatusPanelMetrics`, no header or action row. Escape runs every ✕; Copy's asks first. A step without a known total shows a moving bar. `ProgressPanel` shows the same `OperationProgressContent` on panel glass. `RoundCloseButton` is that ✕ and every status panel's Close: a 24-point bezel with a 36-point hit square; `RoundCloseButton.glyphTint` switches its color in one place. |
+| [`SourceOperationProblemSheet`](../Sources/Louppe/Views/Design/SourceOperationProblemSheet.swift) | A Rename, Organize or restore result with problems, in its own RootView sheet; `KeepOpenNote` names each job's keep-open line. |
 | [`SourceFileOperationOutcomeView`](../Sources/Louppe/Views/Design/SourceFileOperationOutcomeView.swift) | Rename/Organize results with problems: errors, and Undo bound to the change's own undo record. |
 | [`StatusBanner`](../Sources/Louppe/Views/Design/StatusBanner.swift) | Notice/warning strips with remedies alongside or below the message, paired dismissal label/action, optional VoiceOver label and explicit focus on appear; `.inline` for a notice under pane content (no divider; actions in one trailing row, or an equal-width column); `.column` for a strip inside an already padded column (no side margin, e.g. Welcome). |
 | [`SessionPrincipalStatus`](../Sources/Louppe/Views/OpeningSessionContent.swift) | Toolbar status shared by opening and Ready sessions. |

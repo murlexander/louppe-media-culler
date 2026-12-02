@@ -14,6 +14,9 @@ struct RootView: View {
     @State private var availableContentSize: CGSize?
     @StateObject private var windowSheet = WindowSheetState()
     @State private var isProgressPanelShowing = false
+    /// The problem sheet requested once the window had no sheet, so it never
+    /// races a closing Rename or Organize sheet or the recovery alert.
+    @State private var requestedSourceProblemID: UUID?
 
     init(store: SessionStore, folderOpening: FolderOpening? = nil) {
         self.store = store
@@ -97,6 +100,19 @@ struct RootView: View {
         }
         .sheet(isPresented: $store.isRenamePresented) {
             RenameFilesView(store: store)
+        }
+        // A result with problems, after the panel, recovery and its alert.
+        .sheet(item: sourceOperationProblem) { problem in
+            SourceOperationProblemSheet(store: store, problem: problem)
+        }
+        .onChange(of: SourceProblemRequest(id: store.presentableSourceOperationProblem?.id,
+                                           isSheetFree: windowSheet.isSheetFree),
+                  initial: true) { _, request in
+            if request.id == nil {
+                requestedSourceProblemID = nil
+            } else if request.isSheetFree {
+                requestedSourceProblemID = request.id
+            }
         }
         .sheet(isPresented: $store.isPhotosLibraryPresented) {
             PhotosLibraryView(store: store, browser: store.photosBrowser)
@@ -247,6 +263,20 @@ struct RootView: View {
             warningHeight: warningHeight,
             availableContentSize: availableContentSize
         )
+    }
+
+    private var sourceOperationProblem: Binding<SourceOperationProblem?> {
+        Binding(
+            get: {
+                store.presentableSourceOperationProblem.flatMap { $0.id == requestedSourceProblemID ? $0 : nil }
+            },
+            set: { if $0 == nil { store.dismissSourceOperationProblem() } }
+        )
+    }
+
+    private struct SourceProblemRequest: Equatable {
+        let id: UUID?
+        let isSheetFree: Bool
     }
 
     private var operationRecoveryReportIsPresented: Binding<Bool> {

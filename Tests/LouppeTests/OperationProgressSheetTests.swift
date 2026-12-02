@@ -171,12 +171,11 @@ final class OperationProgressSheetTests: XCTestCase {
         let store = try fixture.readyStore(count: 3)
         let exporter = ExportManager()
         exporter.state = .working(mode: .move, completedBytes: 42_000_000, totalBytes: 100_000_000)
-        store.presentSourceFileOperationForTesting(progress: .init(action: .organizing, done: 4, total: 10))
-        defer { store.presentSourceFileOperationForTesting() }
+        let progress = SourceOrganizationProgress(action: .organizing, done: 4, total: 10)
         let views: [(String, AnyView)] = [
             ("Move", AnyView(ExportView(store: store, exporter: exporter))),
-            ("Rename", AnyView(RenameFilesView(store: store))),
-            ("Organize", AnyView(OrganizeSourceView(store: store))),
+            ("Rename", AnyView(ProgressPanel(state: .sourceOperation(.rename, progress)))),
+            ("Organize", AnyView(ProgressPanel(state: .sourceOperation(.organization, progress)))),
         ]
         for (name, view) in views {
             XCTAssertEqual(NSHostingView(rootView: view).fittingSize.width, panelWidth, accuracy: 0.5, "\(name) has the panel's width")
@@ -402,10 +401,9 @@ final class OperationProgressSheetTests: XCTestCase {
             XCTAssertEqual(a.height, b.height, accuracy: 0.5, what)
         }
 
-        // The production Rename step: the same width, headline and bar, plus its note.
-        store.presentSourceFileOperationForTesting(progress: .init(action: .organizing, done: 4, total: 10))
-        defer { store.presentSourceFileOperationForTesting() }
-        let rename = NSHostingView(rootView: RenameFilesView(store: store)).fittingSize
+        // The production Rename panel: the same width, headline and bar, plus its note.
+        let rename = NSHostingView(rootView: ProgressPanel(
+            state: .sourceOperation(.rename, .init(action: .organizing, done: 4, total: 10)))).fittingSize
         XCTAssertEqual(rename.width, NSHostingView(rootView: panel).fittingSize.width, accuracy: 0.5)
         XCTAssertGreaterThan(rename.height, NSHostingView(rootView: panel).fittingSize.height, "Rename adds its keep-open note")
     }

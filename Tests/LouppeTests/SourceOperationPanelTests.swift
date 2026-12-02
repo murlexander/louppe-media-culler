@@ -1,10 +1,12 @@
 import AppKit
+import Combine
 import SwiftUI
 import XCTest
 @testable import Louppe
 
-/// A clean Rename, Organize or restore result closes its sheet and stays in
-/// the session's status panel until closed; problem results keep the sheet.
+/// A Rename, Organize or restore hands its job from the setup sheet to the
+/// glass progress panel; a clean result stays in the session's status panel
+/// until closed, and a result with problems gets its own sheet.
 @MainActor
 final class SourceOperationPanelTests: XCTestCase {
     private func outcome(moved: Int = 3, failed: Int = 0, message: String? = nil, undo: Bool = false) -> SourceOrganizationOutcome {
@@ -180,8 +182,8 @@ final class SourceOperationPanelTests: XCTestCase {
         XCTAssertFalse(control(L10n.text("Undo"), in: window))
     }
 
-    /// A restore can finish before SwiftUI ever attaches its progress sheet:
-    /// the result still shows, with no sheet or dismissal callback involved.
+    /// A rename and its restore finish with no view attached: the result
+    /// still shows, with no sheet or dismissal callback involved.
     func testResultShowsWhenNoSheetEverAttaches() async throws {
         let (store, photos, root) = try await openDisposableFolder()
         defer { try? FileManager.default.removeItem(at: root) }
@@ -197,7 +199,10 @@ final class SourceOperationPanelTests: XCTestCase {
         let notice = try XCTUnwrap(store.sourceOperationNotice)
         XCTAssertFalse(store.isRenamePresented)
         store.undoSourceOperation(of: notice)
-        XCTAssertTrue(store.isRenamePresented, "The restore asks for its progress sheet")
+        XCTAssertFalse(store.isRenamePresented, "A restore has no sheet")
+        XCTAssertEqual(store.progressFlow?.kind, .rename)
+        XCTAssertEqual(store.progressFlow?.origin, .undo, "The panel reports the restore from the start")
+        XCTAssertTrue(store.isProgressFlowLocking)
         try await waitUntil("restore shown") {
             if case .ready = store.phase {
                 return store.sourceOperationNotice?.outcome.wasUndo == true && !store.isFileOperationRunning
@@ -339,9 +344,10 @@ final class SourceOperationPanelTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: root) }
         let problem = SourceOrganizationOutcome(movedFiles: 1, failedItems: 1, message: nil, wasUndo: false)
         store.isOrganizePresented = true
-        store.presentSourceFileOperationForTesting(outcome: problem)
+        store.presentSourceOperationProblemForTesting(kind: .organization, outcome: problem)
         store.phase = .welcome
         XCTAssertFalse(store.isOrganizePresented, "A failed refresh back to Welcome retires the sheet")
+        XCTAssertNil(store.sourceOperationProblem, "and the problem sheet")
         XCTAssertNil(store.organizationOutcome)
 
         let (other, _, otherRoot) = try await openDisposableFolder()
@@ -350,13 +356,14 @@ final class SourceOperationPanelTests: XCTestCase {
         let (second, _, secondRoot) = try await openDisposableFolder()
         defer { try? FileManager.default.removeItem(at: secondRoot) }
         second.isRenamePresented = true
-        second.presentSourceFileOperationForTesting(outcome: problem)
+        second.presentSourceOperationProblemForTesting(kind: .rename, outcome: problem)
         second.openFolder(otherFolder)
         try await waitUntil("other folder") {
             if case .ready = second.phase { return second.sourceFolder?.standardizedFileURL == otherFolder.standardizedFileURL }
             return false
         }
         XCTAssertFalse(second.isRenamePresented, "Opening another folder retires the sheet")
+        XCTAssertNil(second.sourceOperationProblem, "and the problem sheet")
         XCTAssertNil(second.organizationOutcome)
     }
 
@@ -539,16 +546,195 @@ final class SourceOperationPanelTests: XCTestCase {
         }
     }
 
+    /// A worker that reports in the handoff's own turn: the Rename sheet
+    /// closes, the panel never shows or speaks, and the problem sheet begins
+    /// only once the Rename sheet has ended. The window stays locked until
+    /// the problem sheet is done.
+    func testAZeroLatencyProblemWaitsForTheRenameSheetToEnd() async throws {
+        let (store, _, root) = try await openDisposableFolder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let (mounted, close) = mountRootView(store)
+        defer { close() }
+        let window = try XCTUnwrap(mounted as? SheetHidingWindow)
+        var spoken: [String] = []
+        store.announce = { spoken.append($0) }
+
+        store.presentSingleFileRenaming(itemID: try XCTUnwrap(store.currentItem?.id))
+        try await waitUntil("rename sheet") { window.attachedSheet != nil }
+        store.sourceOrganizationResultForTesting = problemResult(recovery: false)
+        store.startSourceRename(try renamePlan(store))
+        try await waitUntil("problem") { store.sourceOperationProblem != nil }
+        XCTAssertFalse(store.isRenamePresented)
+        XCTAssertNil(store.progressFlow, "The flow ended with the worker")
+        XCTAssertNil(store.statusNotice, "A problem is not a status panel")
+        XCTAssertTrue(store.isSessionCommandPresentationActive, "The problem keeps the window locked")
+
+        try await waitUntil("problem sheet") { window.sheetBeganOnFreeWindow.count == 2 && window.attachedSheet != nil }
+        XCTAssertEqual(window.sheetBeganOnFreeWindow, [true, true], "The problem sheet began after the Rename sheet ended")
+        let sheet = try XCTUnwrap(window.attachedSheet?.contentView)
+        XCTAssertTrue(SelectionInteractionFixture.elements(sheet).contains {
+            SelectionInteractionFixture.label($0) == L10n.text("Done")
+        }, "The problem sheet shows its result")
+        try await Task.sleep(for: store.progressPanelMountDelay + .milliseconds(100))
+        XCTAssertFalse(spoken.contains(L10n.text("Renaming files…")), "The panel never showed")
+
+        store.dismissSourceOperationProblem()
+        try await waitUntil("problem sheet ended") { window.attachedSheet == nil }
+        XCTAssertFalse(store.isSessionCommandPresentationActive)
+        XCTAssertEqual(window.sheetBeganOnFreeWindow.count, 2, "No sheet came back")
+    }
+
+    /// A result that needs recovery: the panel goes, the recovery overlay
+    /// runs, and the problem sheet comes only after it; the window stays
+    /// locked from the job to the problem sheet's end. A recovery report
+    /// that needs acknowledgement puts its alert before the problem sheet.
+    func testRecoveryThenItsAlertThenTheProblemSheetWithTheLockHeld() async throws {
+        let (store, _, root) = try await openDisposableFolder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let (mounted, close) = mountRootView(store)
+        defer { close() }
+        let window = try XCTUnwrap(mounted as? SheetHidingWindow)
+
+        store.presentSingleFileRenaming(itemID: try XCTUnwrap(store.currentItem?.id))
+        try await waitUntil("rename sheet") { window.attachedSheet != nil }
+        let log = LockLog(store)
+        store.sourceOrganizationResultForTesting = problemResult(recovery: true)
+        store.startSourceRename(try renamePlan(store))
+        try await waitUntil("recovered, refreshed and showing the problem") {
+            if case .ready = store.phase {
+                return !store.isFileOperationRunning && store.presentableSourceOperationProblem != nil
+                    && window.attachedSheet != nil && window.sheetBeganOnFreeWindow.count == 2
+            }
+            return false
+        }
+        let started = try XCTUnwrap(log.entries.firstIndex { $0.locked }, "The job locked the window")
+        XCTAssertTrue(log.entries[started...].allSatisfy(\.locked), "The lock held from the job to the problem sheet")
+        XCTAssertTrue(log.entries.contains { $0.recovering }, "Recovery ran")
+        XCTAssertFalse(log.entries.contains { $0.recovering && $0.problemPresentable }, "The problem waited for recovery")
+        XCTAssertEqual(window.sheetBeganOnFreeWindow, [true, true])
+        store.dismissSourceOperationProblem()
+        try await waitUntil("problem sheet ended") { window.attachedSheet == nil }
+
+        // A report that needs acknowledgement: its alert, then the problem sheet.
+        var report = FileOperationJournal.RecoveryReport()
+        report.discoveredOperations = 1
+        report.restoredOperations = 1
+        report.restoredFiles = 1
+        store.presentOperationRecoveryReportForTesting(report)
+        XCTAssertTrue(store.operationRecoveryReportRequiresAcknowledgement)
+        store.presentSourceOperationProblemForTesting(kind: .rename, outcome: outcome(moved: 0, failed: 1))
+        XCTAssertNil(store.presentableSourceOperationProblem, "The alert comes first")
+        try await waitUntil("recovery alert") { window.sheetBeganOnFreeWindow.count == 3 && window.attachedSheet != nil }
+        try await settleWindow(window)
+        XCTAssertEqual(window.sheetBeganOnFreeWindow.count, 3, "Only the alert")
+        store.dismissOperationRecoveryReport()
+        try await waitUntil("problem sheet after the alert") {
+            window.sheetBeganOnFreeWindow.count == 4 && window.attachedSheet != nil
+        }
+        XCTAssertEqual(window.sheetBeganOnFreeWindow, [true, true, true, true], "Each began on a window with no sheet")
+        XCTAssertTrue(store.isSessionCommandPresentationActive)
+        store.dismissSourceOperationProblem()
+        try await waitUntil("problem sheet ended") { window.attachedSheet == nil }
+    }
+
+    /// A rename from Info's pencil runs as a flow without a panel or lock,
+    /// and its problem stays in Info: no problem sheet, no status panel.
+    func testInfoPencilRenameShowsNoPanelOrSheet() async throws {
+        let (store, _, root) = try await openDisposableFolder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let log = LockLog(store)
+        store.sourceOrganizationResultForTesting = problemResult(recovery: false)
+        store.startSourceRename(try renamePlan(store), presentsSheet: false)
+        try await waitUntil("finished") { store.organizationOutcome != nil && !store.isFileOperationRunning }
+        XCTAssertEqual(log.flowOrigins, [.pencil], "The rename ran as a pencil flow")
+        XCTAssertFalse(log.entries.contains { $0.locked }, "The pencil's rename never locks the window")
+        XCTAssertNil(store.sourceOperationProblem)
+        XCTAssertNil(store.statusNotice)
+        XCTAssertEqual(store.organizationError, "Original.png could not be renamed.", "Info shows the error in place")
+        XCTAssertFalse(store.isRenamePresented)
+    }
+
+    /// A save that fails before the files move keeps the Rename sheet with
+    /// its error; no flow starts and nothing is renamed.
+    func testAFailedSaveKeepsTheRenameSheetAndStartsNoFlow() async throws {
+        let (store, photos, root) = try await openDisposableFolder()
+        let manager = FileManager.default
+        let backup = root.appendingPathComponent("Backup")
+        defer {
+            for url in [photos, backup] { try? manager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path) }
+            try? manager.removeItem(at: root)
+        }
+        store.presentSingleFileRenaming(itemID: try XCTUnwrap(store.currentItem?.id))
+        let plan = try renamePlan(store)
+        // Neither the folder's sidecar nor the backup can be written.
+        try manager.createDirectory(at: backup, withIntermediateDirectories: true)
+        for url in [photos, backup] { try manager.setAttributes([.posixPermissions: 0o555], ofItemAtPath: url.path) }
+        store.rate(.yes, at: 0)
+        let log = LockLog(store)
+        store.sourceOrganizationResultForTesting = problemResult(recovery: false)
+        store.startSourceRename(plan)
+        try await waitUntil("save refused") { store.organizationError != nil && !store.isFileOperationRunning }
+        XCTAssertTrue(store.isRenamePresented, "The error stays in the setup sheet")
+        XCTAssertTrue(log.flowOrigins.isEmpty, "No flow started")
+        XCTAssertNil(store.progressFlow)
+        XCTAssertNil(store.sourceOperationProblem)
+        XCTAssertNil(store.organizationOutcome)
+        XCTAssertTrue(manager.fileExists(atPath: photos.appendingPathComponent("Original.png").path))
+    }
+
     /// AppKit places a sheet of an offscreen window on a display: keep it
     /// transparent and click-through.
     private final class SheetHidingWindow: NSWindow {
+        /// For each sheet begun, whether the window had no sheet then.
+        private(set) var sheetBeganOnFreeWindow: [Bool] = []
         override var canBecomeKey: Bool { false }
         override var canBecomeMain: Bool { false }
         override func beginSheet(_ sheetWindow: NSWindow, completionHandler handler: ((NSApplication.ModalResponse) -> Void)? = nil) {
+            sheetBeganOnFreeWindow.append(attachedSheet == nil)
             sheetWindow.alphaValue = 0
             sheetWindow.ignoresMouseEvents = true
             super.beginSheet(sheetWindow, completionHandler: handler)
         }
+        override func beginCriticalSheet(_ sheetWindow: NSWindow, completionHandler handler: ((NSApplication.ModalResponse) -> Void)? = nil) {
+            sheetBeganOnFreeWindow.append(attachedSheet == nil)
+            sheetWindow.alphaValue = 0
+            sheetWindow.ignoresMouseEvents = true
+            super.beginCriticalSheet(sheetWindow, completionHandler: handler)
+        }
+    }
+
+    /// The store's lock state after each turn that changed it.
+    @MainActor
+    private final class LockLog {
+        struct Entry {
+            let locked: Bool
+            let recovering: Bool
+            let problemPresentable: Bool
+        }
+        private(set) var entries: [Entry] = []
+        /// Every flow begun, seen as it begins (even one that ends in the same turn).
+        private(set) var flowOrigins: [ProgressFlow.Origin] = []
+        private var subscription: AnyCancellable?
+        private var flowSubscription: AnyCancellable?
+
+        init(_ store: SessionStore) {
+            flowSubscription = store.$progressFlow.dropFirst().sink { [weak self] flow in
+                MainActor.assumeIsolated { if let flow { self?.flowOrigins.append(flow.origin) } }
+            }
+            subscription = store.objectWillChange.sink { [weak self, weak store] _ in
+                Task { @MainActor [weak self, weak store] in
+                    guard let self, let store else { return }
+                    self.entries.append(Entry(locked: store.isSessionCommandPresentationActive,
+                                              recovering: store.isRecoveringInterruptedOperations,
+                                              problemPresentable: store.presentableSourceOperationProblem != nil))
+                }
+            }
+        }
+    }
+
+    private func problemResult(recovery: Bool) -> SourceOrganizationResult {
+        SourceOrganizationResult(movedItemIDs: [], movedFiles: 0, failedItems: 1, requiresRecovery: recovery,
+                                 failureMessage: "Original.png could not be renamed.", undoRecord: nil)
     }
 
     private func waitUntil(_ what: String, _ condition: () -> Bool) async throws {

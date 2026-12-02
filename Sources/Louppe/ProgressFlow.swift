@@ -7,6 +7,12 @@ import Foundation
 struct ProgressFlow: Equatable {
     enum Kind: Equatable {
         case cleanUp
+        case rename
+        case organize
+
+        init(_ change: SourceFileChangeKind) {
+            self = change == .rename ? .rename : .organize
+        }
     }
 
     /// Where the job started. The Info pencil's rename shows no panel and
@@ -24,6 +30,14 @@ struct ProgressFlow: Equatable {
     let origin: Origin
 
     var showsPanel: Bool { origin != .pencil }
+}
+
+/// A Rename, Organize or restore result with problems: its own sheet at
+/// Root, after the panel and any recovery overlay and alert.
+struct SourceOperationProblem: Identifiable, Equatable {
+    let id = UUID()
+    let kind: SourceFileChangeKind
+    let outcome: SourceOrganizationOutcome
 }
 
 /// What the progress panel shows for the running job, derived from its
@@ -45,6 +59,24 @@ struct ProgressPanelState {
             accessibilityLabel: progress.title
         )
     }
+
+    /// Rename, Organize and their restore can't be stopped: no ✕, and a note
+    /// to keep Louppe open.
+    static func sourceOperation(_ kind: SourceFileChangeKind, _ progress: SourceOrganizationProgress) -> ProgressPanelState {
+        let headline = switch (kind, progress.action) {
+        case (.rename, .organizing): L10n.text("Renaming files…")
+        case (.rename, .restoring): L10n.text("Restoring previous filenames…")
+        case (.organization, _): progress.title
+        }
+        let count = L10n.plural("%@ of %lld files", progress.total, arguments: [L10n.number(progress.done)])
+        return ProgressPanelState(
+            headline: headline,
+            progress: .determinate(value: Double(progress.done), total: Double(max(progress.total, 1)),
+                                   summary: count),
+            accessibilityLabel: headline,
+            notes: [KeepOpenNote.sourceOperation(kind, action: progress.action)]
+        )
+    }
 }
 
 extension SessionStore {
@@ -53,10 +85,20 @@ extension SessionStore {
     /// pins and Open With wait for the job, as they do for a sheet.
     var isProgressFlowLocking: Bool { progressFlow?.showsPanel == true }
 
+    /// The problem sheet once recovery and its alert are done, so the
+    /// order is panel, recovery overlay, alert, problem sheet.
+    var presentableSourceOperationProblem: SourceOperationProblem? {
+        guard !isRecoveringInterruptedOperations,
+              !operationRecoveryReportRequiresAcknowledgement else { return nil }
+        return sourceOperationProblem
+    }
+
     var progressPanelState: ProgressPanelState? {
         guard let flow = progressFlow, flow.showsPanel else { return nil }
         switch flow.kind {
         case .cleanUp: return cleanUpProgress.map(ProgressPanelState.cleanUp)
+        case .rename: return organizationProgress.map { .sourceOperation(.rename, $0) }
+        case .organize: return organizationProgress.map { .sourceOperation(.organization, $0) }
         }
     }
 }

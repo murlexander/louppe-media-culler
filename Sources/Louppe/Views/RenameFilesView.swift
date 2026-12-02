@@ -39,29 +39,13 @@ struct RenameFilesView: View {
         _customBaseName = State(initialValue: initialName)
     }
 
-    /// Setup keeps its form height; progress and results fit their content.
-    private var sheetHeight: CGFloat? {
-        if store.organizationProgress != nil || store.organizationOutcome != nil {
-            return nil
-        }
-        return isSingle ? 460 : 650
-    }
+    /// Setup only: the running rename shows in the glass progress panel and
+    /// a result with problems in its own sheet (RootView).
+    private var sheetHeight: CGFloat { isSingle ? 460 : 650 }
 
     var body: some View {
         Group {
-            if let progress = store.organizationProgress {
-                SourceFileOperationProgressView(
-                    kind: .rename,
-                    progress: progress,
-                    headline: progress.action == .restoring
-                        ? L10n.text("Restoring previous filenames…")
-                        : L10n.text("Renaming files…")
-                )
-            } else if let outcome = store.organizationOutcome {
-                SourceFileOperationOutcomeView(
-                    store: store, outcome: outcome, kind: .rename
-                ) { store.isRenamePresented = false }
-            } else if isReviewing, let plan {
+            if isReviewing, let plan {
                 confirmationView(plan)
             } else if isSingle {
                 singleSetup
@@ -69,8 +53,7 @@ struct RenameFilesView: View {
                 metadataSetup
             }
         }
-        .operationSheetFrame(width: isSingle ? 540 : 680, height: sheetHeight,
-                             isProgress: store.organizationProgress != nil)
+        .operationSheetFrame(width: isSingle ? 540 : 680, height: sheetHeight)
         .background(Color.appBackground)
         .tint(Color.louppeAccent)
         .controlSize(.regular)

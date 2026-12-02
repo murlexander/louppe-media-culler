@@ -1,0 +1,39 @@
+import SwiftUI
+
+/// A Rename, Organize or restore result with problems, in its own sheet at
+/// RootView. The job itself showed in the glass progress panel.
+struct SourceOperationProblemSheet: View {
+    @ObservedObject var store: SessionStore
+    let problem: SourceOperationProblem
+
+    private var width: CGFloat {
+        if problem.kind == .rename, case .single = store.fileRenamingPresentationMode { return 540 }
+        return 680
+    }
+
+    var body: some View {
+        SourceFileOperationOutcomeView(store: store, outcome: problem.outcome, kind: problem.kind) {
+            store.dismissSourceOperationProblem()
+        }
+        .operationSheetFrame(width: width, height: nil)
+        .background(Color.appBackground)
+        .tint(Color.louppeAccent)
+        .controlSize(.regular)
+    }
+}
+
+/// The progress line that asks to keep Louppe open, naming the operation.
+enum KeepOpenNote {
+    static func export(_ mode: ExportMode) -> String {
+        mode == .move
+            ? L10n.text("Keep Louppe open until moving finishes.")
+            : L10n.text("Keep Louppe open until copying finishes.")
+    }
+
+    static func sourceOperation(_ kind: SourceFileChangeKind, action: SourceOrganizationProgress.Action) -> String {
+        if action == .restoring { return L10n.text("Keep Louppe open until restoring finishes.") }
+        return kind == .rename
+            ? L10n.text("Keep Louppe open until renaming finishes.")
+            : L10n.text("Keep Louppe open until moving finishes.")
+    }
+}

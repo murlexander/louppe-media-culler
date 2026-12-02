@@ -28,22 +28,15 @@ struct OrganizeSourceView: View {
 
     var body: some View {
         Group {
-            if let progress = store.organizationProgress {
-                SourceFileOperationProgressView(
-                    kind: .organization, progress: progress, headline: progress.title
-                )
-            } else if let outcome = store.organizationOutcome {
-                SourceFileOperationOutcomeView(
-                    store: store, outcome: outcome, kind: .organization
-                ) { store.isOrganizePresented = false }
-            } else if isReviewingMove, let plan {
+            // Setup only: the running move shows in the glass progress panel
+            // and a result with problems in its own sheet (RootView).
+            if isReviewingMove, let plan {
                 confirmationView(plan)
             } else {
                 setupView
             }
         }
-        .operationSheetFrame(width: 680, height: confirmationSheetHeight,
-                             isProgress: store.organizationProgress != nil)
+        .operationSheetFrame(width: 680, height: confirmationSheetHeight)
         .background(Color.appBackground)
         .tint(Color.louppeAccent)
         .controlSize(.regular)
@@ -379,12 +372,8 @@ struct OrganizeSourceView: View {
         }
     }
 
-    /// Setup and the move review keep fixed heights; progress and results
-    /// fit their content.
-    private var confirmationSheetHeight: CGFloat? {
-        if store.organizationProgress != nil || store.organizationOutcome != nil {
-            return nil
-        }
+    /// Setup and the move review keep fixed heights.
+    private var confirmationSheetHeight: CGFloat {
         if isReviewingMove, let plan {
             return plan.storageSafety.usesReducedDirectoryDurability ? 410 : 330
         }

@@ -144,10 +144,9 @@ final class SheetConsistencyTests: XCTestCase {
         // text sits in a scroll view, which offscreen accessibility can't read.)
         let moving = ExportManager()
         moving.state = .working(mode: .move, completedBytes: 42_000_000, totalBytes: 100_000_000)
-        store.presentSourceFileOperationForTesting(progress: .init(action: .organizing, done: 4, total: 10))
-        defer { store.presentSourceFileOperationForTesting() }
         let export = NSHostingView(rootView: ExportView(store: store, exporter: moving)).fittingSize.height
-        let rename = NSHostingView(rootView: RenameFilesView(store: store)).fittingSize.height
+        let rename = NSHostingView(rootView: ProgressPanel(
+            state: .sourceOperation(.rename, .init(action: .organizing, done: 4, total: 10)))).fittingSize.height
         XCTAssertEqual(export, rename, accuracy: 1, "Export reads the same as Rename and Organize while it works")
     }
 
@@ -237,36 +236,35 @@ final class SheetConsistencyTests: XCTestCase {
         }
     }
 
-    func testRenameAndOrganizeProgressAndResultFitTheirContent() async throws {
+    /// The setup sheets keep their form heights whatever the last result;
+    /// a result with problems gets its own sheet that fits its content.
+    func testRenameAndOrganizeSetupKeepTheirHeightAndProblemSheetsFit() async throws {
         let fixture = try SelectionInteractionFixture()
         defer { fixture.remove() }
         let store = try fixture.readyStore(count: 3)
-        let sheets: [(String, AnyView, CGFloat)] = [
-            ("Rename", AnyView(RenameFilesView(store: store)), 680),
-            ("Organize", AnyView(OrganizeSourceView(store: store)), 680),
+        let partial = SourceOrganizationOutcome(movedFiles: 1, failedItems: 1,
+            message: "One file could not be changed and kept its original path.", wasUndo: false)
+        let sheets: [(String, AnyView, SourceFileChangeKind)] = [
+            ("Rename", AnyView(RenameFilesView(store: store)), .rename),
+            ("Organize", AnyView(OrganizeSourceView(store: store)), .organization),
         ]
-        for (name, view, width) in sheets {
+        for (name, view, kind) in sheets {
             let host = NSHostingView(rootView: view)
-            let window = SelectionInteractionFixture.mount(host, size: CGSize(width: width, height: 650))
+            let window = SelectionInteractionFixture.mount(host, size: CGSize(width: 680, height: 650))
             defer { window.contentView = nil; window.close() }
-            store.presentSourceFileOperationForTesting(progress: nil, outcome: nil)
+            store.presentSourceFileOperationForTesting(progress: .init(action: .organizing, done: 4, total: 10),
+                                                       outcome: partial)
+            defer { store.presentSourceFileOperationForTesting() }
             try await SelectionInteractionFixture.settle(host)
-            XCTAssertEqual(host.fittingSize.height, 650, "\(name) setup keeps its form height")
+            XCTAssertEqual(host.fittingSize.width, 680, accuracy: 0.5, "\(name) setup keeps its width")
+            XCTAssertGreaterThanOrEqual(host.fittingSize.height, 330, "\(name) setup keeps its form height")
 
-            let steps: [(String, SourceOrganizationProgress?, SourceOrganizationOutcome?)] = [
-                ("progress", .init(action: .organizing, done: 4, total: 10), nil),
-                ("result", nil, .init(movedFiles: 10, failedItems: 0, message: nil, wasUndo: false)),
-                ("partial", nil, .init(movedFiles: 1, failedItems: 1,
-                    message: "One file could not be changed and kept its original path.", wasUndo: false)),
-            ]
-            for (step, progress, outcome) in steps {
-                store.presentSourceFileOperationForTesting(progress: progress, outcome: outcome)
-                try await SelectionInteractionFixture.settle(host)
-                let size = host.fittingSize
-                XCTAssertEqual(size.width, step == "progress" ? FloatingStatusPanelMetrics.outerWidth : width,
-                               accuracy: 0.5, "\(name) \(step)")
-                XCTAssertLessThan(size.height, step == "progress" ? 160 : 330, "\(name) \(step) must fit its content")
-                XCTAssertGreaterThan(size.height, step == "progress" ? 80 : 120, "\(name) \(step)")
+            for outcome in [partial, SourceOrganizationOutcome(movedFiles: 0, failedItems: 3, message: nil, wasUndo: true)] {
+                let problem = SourceOperationProblem(kind: kind, outcome: outcome)
+                let size = NSHostingView(rootView: SourceOperationProblemSheet(store: store, problem: problem)).fittingSize
+                XCTAssertEqual(size.width, 680, accuracy: 0.5, "\(name) problem")
+                XCTAssertLessThan(size.height, 330, "\(name) problem fits its content")
+                XCTAssertGreaterThan(size.height, 120, "\(name) problem")
             }
         }
     }

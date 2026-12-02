@@ -977,6 +977,7 @@ final class SessionStore: ObservableObject {
             || isRecoveringInterruptedOperations
             || operationRecoveryReportRequiresAcknowledgement
             || isProgressFlowLocking
+            || sourceOperationProblem != nil
     }
 
     /// Opens Filter for Command-F and lets its search field claim focus once.
@@ -1303,6 +1304,9 @@ final class SessionStore: ObservableObject {
     @Published private(set) var organizationOutcome:
         SourceOrganizationOutcome?
     @Published var organizationError: String?
+    /// A Rename, Organize or restore that finished with problems, shown in
+    /// its own sheet (`presentableSourceOperationProblem`).
+    @Published private(set) var sourceOperationProblem: SourceOperationProblem?
     #if LOUPPE_TEST_SEAMS
     /// Captures show the panel's Undo without a real undo record.
     var treatsNoticeAsNextUndoForTesting = false
@@ -1324,6 +1328,18 @@ final class SessionStore: ObservableObject {
     ) {
         organizationProgress = progress
         organizationOutcome = outcome
+    }
+
+    /// Replaces the Rename and Organize worker: its result arrives in the
+    /// same turn the setup sheet hands the job to the panel.
+    var sourceOrganizationResultForTesting: SourceOrganizationResult?
+
+    /// A result with problems in its Root sheet, as if its job had just ended.
+    func presentSourceOperationProblemForTesting(kind: SourceFileChangeKind, outcome: SourceOrganizationOutcome,
+                                                 error: String? = nil) {
+        organizationOutcome = outcome
+        organizationError = error
+        sourceOperationProblem = SourceOperationProblem(kind: kind, outcome: outcome)
     }
 
     /// Clean Up running (or, with nil, finished) without the worker: the flow,
@@ -5784,6 +5800,16 @@ final class SessionStore: ObservableObject {
         guard !isChangingSourceFiles else { return }
         isRenamePresented = false
         isOrganizePresented = false
+        sourceOperationProblem = nil
+        organizationOutcome = nil
+        organizationError = nil
+    }
+
+    /// Done on the problem sheet.
+    func dismissSourceOperationProblem() {
+        guard sourceOperationProblem != nil else { return }
+        sourceOperationProblem = nil
+        guard !isChangingSourceFiles else { return }
         organizationOutcome = nil
         organizationError = nil
     }
@@ -6585,35 +6611,38 @@ final class SessionStore: ObservableObject {
 
         organizationGeneration &+= 1
         let generation = organizationGeneration
-        if plan.changeKind == .organization {
-            isOrganizePresented = true
-        } else if presentsSheet {
-            isRenamePresented = true
-        }
+        // Organize always runs from its sheet; Rename also from Info's pencil.
+        let origin: ProgressFlow.Origin = plan.changeKind == .organization || presentsSheet ? .sheet : .pencil
+        sourceOperationProblem = nil
         organizationOutcome = nil
         organizationError = nil
         videoPlayback.stop()
         activeFileOperation = plan.changeKind == .rename
             ? .renameSource
             : .organizeSource
-        organizationProgress = SourceOrganizationProgress(
-            action: .organizing,
-            done: 0,
-            total: plan.workerPlan.totalFiles
-        )
 
         Task { @MainActor [weak self] in
             guard let self else { return }
             _ = await self.persistCurrentSessionIfNeededBeforeDiscard()
             guard self.organizationGeneration == generation,
                   self.isChangingSourceFiles else { return }
+            // A failed save stays in the setup sheet, which shows the error.
             guard self.currentSessionIsDurable else {
                 self.activeFileOperation = nil
-                self.organizationProgress = nil
                 self.organizationError = plan.changeKind == .rename
                     ? L10n.text("Louppe could not save the current ratings safely. Retry Saving before renaming files.")
                     : L10n.text("Louppe could not save the current ratings safely. Retry Saving before organizing the source folder.")
                 return
+            }
+            // The files start to move: the sheet hands the job to the panel.
+            let flow = self.beginProgressFlow(ProgressFlow.Kind(plan.changeKind), origin: origin)
+            self.organizationProgress = SourceOrganizationProgress(
+                action: .organizing,
+                done: 0,
+                total: plan.workerPlan.totalFiles
+            )
+            if origin == .sheet {
+                if plan.changeKind == .organization { self.isOrganizePresented = false } else { self.isRenamePresented = false }
             }
             let reporter: SourceOrganizationWorker.Progress = {
                 [weak self] done, total in
@@ -6628,6 +6657,12 @@ final class SessionStore: ObservableObject {
                     )
                 }
             }
+            #if LOUPPE_TEST_SEAMS
+            // A worker that reports in the handoff's own turn.
+            if let result = self.sourceOrganizationResultForTesting {
+                return self.finishSourceOrganization(result, plan: plan, generation: generation, flow: flow)
+            }
+            #endif
             let journalDirectory = self.operationJournalDirectory
             let task = Task.detached(priority: .userInitiated) {
                 SourceOrganizationWorker.organize(
@@ -6640,7 +6675,8 @@ final class SessionStore: ObservableObject {
             self.finishSourceOrganization(
                 result,
                 plan: plan,
-                generation: generation
+                generation: generation,
+                flow: flow
             )
         }
     }
@@ -6648,8 +6684,12 @@ final class SessionStore: ObservableObject {
     private func finishSourceOrganization(
         _ result: SourceOrganizationResult,
         plan: SourceOrganizationPlan,
-        generation: UInt64
+        generation: UInt64,
+        flow: ProgressFlow
     ) {
+        // The panel goes first; recovery, a result sheet or the status panel
+        // follow in this same turn, so the window stays locked between them.
+        endProgressFlow(flow)
         guard organizationGeneration == generation,
               isChangingSourceFiles else { return }
         activeFileOperation = nil
@@ -6668,9 +6708,10 @@ final class SessionStore: ObservableObject {
                     : L10n.text("The interrupted organization needs recovery before another file operation."))
             operationRecoveryCause = organizationError
             beginInterruptedOperationRecovery(rescanOnSuccess: true)
+            presentSourceOperationResult(kind: plan.changeKind, origin: flow.origin)
             return
         }
-        defer { stageSourceOperationNotice(kind: plan.changeKind) }
+        defer { presentSourceOperationResult(kind: plan.changeKind, origin: flow.origin) }
         guard !result.movedItemIDs.isEmpty,
               let folder = sourceFolder else {
             if result.failedItems > 0 {
@@ -6703,22 +6744,16 @@ final class SessionStore: ObservableObject {
                            expectedPinnedIdentity: activePinnedOpeningIdentity)
     }
 
-    /// A clean result closes its sheet and shows in the status panel at
-    /// once, even if the sheet never attached (a fast restore). Problem
-    /// results, and a rename from Info without a sheet, keep their current
-    /// presentation.
-    private func stageSourceOperationNotice(kind: SourceFileChangeKind) {
-        guard let outcome = organizationOutcome,
-              let notice = SourceOperationNotice(kind: kind, outcome: outcome, error: organizationError) else { return }
-        switch kind {
-        case .rename:
-            guard isRenamePresented else { return }
-            isRenamePresented = false
-        case .organization:
-            guard isOrganizePresented else { return }
-            isOrganizePresented = false
+    /// A clean result shows in the status panel; one with problems gets its
+    /// own sheet, after any recovery overlay and alert. A rename from Info's
+    /// pencil shows neither: Info reports its error in place.
+    private func presentSourceOperationResult(kind: SourceFileChangeKind, origin: ProgressFlow.Origin) {
+        guard origin != .pencil, let outcome = organizationOutcome else { return }
+        if let notice = SourceOperationNotice(kind: kind, outcome: outcome, error: organizationError) {
+            publishStatusNotice(.sourceOperation(notice))
+        } else {
+            sourceOperationProblem = SourceOperationProblem(kind: kind, outcome: outcome)
         }
-        publishStatusNotice(.sourceOperation(notice))
     }
 
     /// Whether ⌘Z would undo exactly this notice's change: its record is the
@@ -6763,17 +6798,16 @@ final class SessionStore: ObservableObject {
                 == record.sourceFolder.standardizedFileURL else { return }
         organizationGeneration &+= 1
         let generation = organizationGeneration
-        if record.changeKind == .rename {
-            isRenamePresented = true
-        } else {
-            isOrganizePresented = true
-        }
+        // Undo (⌘Z, a panel's or a problem sheet's) has no setup sheet: the
+        // panel reports the restore from the start.
+        sourceOperationProblem = nil
         organizationOutcome = nil
         organizationError = nil
         videoPlayback.stop()
         activeFileOperation = record.changeKind == .rename
             ? .renameSource
             : .organizeSource
+        let flow = beginProgressFlow(ProgressFlow.Kind(record.changeKind), origin: .undo)
         organizationProgress = SourceOrganizationProgress(
             action: .restoring,
             done: 0,
@@ -6801,12 +6835,15 @@ final class SessionStore: ObservableObject {
             guard self.organizationGeneration == generation,
                   self.isChangingSourceFiles else { return }
             guard self.currentSessionIsDurable else {
+                self.endProgressFlow(flow)
                 self.activeFileOperation = nil
                 self.organizationProgress = nil
                 self.pushUndo(.organization(record))
                 self.organizationError = record.changeKind == .rename
                     ? L10n.text("Louppe could not save the current ratings safely. Retry Saving before renaming files.")
                     : L10n.text("Louppe could not save the current ratings safely. Retry Saving before organizing the source folder.")
+                // Nothing moved: the error shows in the change's sheet.
+                if record.changeKind == .rename { self.isRenamePresented = true } else { self.isOrganizePresented = true }
                 return
             }
             let currentItems = self.items
@@ -6831,7 +6868,8 @@ final class SessionStore: ObservableObject {
                     result,
                     record: record,
                     resumeIdentity: resumeIdentity,
-                    generation: generation
+                    generation: generation,
+                    flow: flow
                 )
             }
         }
@@ -6841,8 +6879,10 @@ final class SessionStore: ObservableObject {
         _ result: SourceOrganizationResult,
         record: SourceOrganizationUndoRecord,
         resumeIdentity: ScanResumeIdentity,
-        generation: UInt64
+        generation: UInt64,
+        flow: ProgressFlow
     ) {
+        endProgressFlow(flow)
         guard organizationGeneration == generation,
               isChangingSourceFiles else { return }
         activeFileOperation = nil
@@ -6858,9 +6898,10 @@ final class SessionStore: ObservableObject {
                 ?? L10n.text("The interrupted restore needs recovery before another file operation.")
             operationRecoveryCause = organizationError
             beginInterruptedOperationRecovery(rescanOnSuccess: true)
+            presentSourceOperationResult(kind: record.changeKind, origin: flow.origin)
             return
         }
-        defer { stageSourceOperationNotice(kind: record.changeKind) }
+        defer { presentSourceOperationResult(kind: record.changeKind, origin: flow.origin) }
         guard result.movedFiles > 0, let folder = sourceFolder else {
             organizationError = result.failureMessage
                 ?? (record.changeKind == .rename
@@ -8914,6 +8955,7 @@ final class SessionStore: ObservableObject {
         isReviewStatusPresented = false
         isOrganizePresented = false
         isRenamePresented = false
+        sourceOperationProblem = nil
         isActionPalettePresented = false
         actionPaletteFollowUp = nil
         phase = .welcome
