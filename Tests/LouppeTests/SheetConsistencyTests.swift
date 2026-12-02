@@ -122,7 +122,17 @@ final class SheetConsistencyTests: XCTestCase {
             let size = host.fittingSize
             XCTAssertEqual(size.width, 640, "\(state)")
             XCTAssertLessThan(size.height, 330, "\(state) must not float above an empty area")
-            XCTAssertGreaterThan(size.height, 150, "\(state) keeps its header, content and actions")
+            if case .finished = state {
+                XCTAssertGreaterThan(size.height, 150, "\(state) keeps its header, content and actions")
+            } else if case .failed = state {
+                XCTAssertGreaterThan(size.height, 150, "\(state) keeps its header, content and actions")
+            } else {
+                // Progress has no title header or action row.
+                XCTAssertLessThan(size.height, 160, "\(state) is compact")
+                XCTAssertGreaterThan(size.height, 50, "\(state) keeps its headline and progress")
+                XCTAssertFalse(elements(in: host).contains { SelectionInteractionFixture.label($0) == L10n.text("Export")
+                    || attribute("accessibilityValue", of: $0) as? String == L10n.text("Export") }, "\(state) has no Export title")
+            }
         }
 
         // Moving has no action row, like Rename's progress: the same headline,
@@ -250,8 +260,8 @@ final class SheetConsistencyTests: XCTestCase {
                 try await SelectionInteractionFixture.settle(host)
                 let size = host.fittingSize
                 XCTAssertEqual(size.width, width, "\(name) \(step)")
-                XCTAssertLessThan(size.height, 330, "\(name) \(step) must fit its content")
-                XCTAssertGreaterThan(size.height, 120, "\(name) \(step)")
+                XCTAssertLessThan(size.height, step == "progress" ? 160 : 330, "\(name) \(step) must fit its content")
+                XCTAssertGreaterThan(size.height, step == "progress" ? 80 : 120, "\(name) \(step)")
             }
         }
     }

@@ -1281,6 +1281,10 @@ final class SessionStore: ObservableObject {
         SourceOrganizationOutcome?
     @Published var organizationError: String?
     #if LOUPPE_TEST_SEAMS
+    func presentXMPPublicationForTesting(_ state: XMPPublicationLifecycleState) {
+        xmpPublicationState = state
+    }
+
     func presentSourceFileOperationForTesting(
         progress: SourceOrganizationProgress? = nil,
         outcome: SourceOrganizationOutcome? = nil

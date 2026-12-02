@@ -1596,7 +1596,7 @@ struct ExportCompletionPanel: View {
                 Button(notice.revealTitle, action: reveal)
                     .buttonStyle(.bordered)
                     .focused($focusedControl, equals: .reveal)
-                RoundAccessoryButton(symbol: "xmark", title: L10n.text("Close"), action: dismiss)
+                RoundCloseButton(title: L10n.text("Close"), action: dismiss)
                     .focused($focusedControl, equals: .close)
             }
             .padding(.top, 4)

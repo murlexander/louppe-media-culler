@@ -7,6 +7,7 @@ A user copies chosen items to another folder. Export starts with Keepers (Yes), 
 - `export-open` opens the Export sheet with E, ⌘E, the toolbar or File, then Export….
 - `export-scope` shows Keepers (Yes), 4–5 stars, All selected and the other scopes with their counts.
 - `export-copy` copies originals and leaves the source unchanged.
+- `export-progress`: checking the folder, checking XMP sidecars, preparing a routed Copy, Copy, Move and Metadata (XMP) show a compact sheet with no title or button row: the headline, the bar (or a spinner beside the headline), a round ✕ at its trailing end that stops or cancels the step (Copy asks "Stop copying?" first; Move has no ✕), the count and notes.
 - `export-result`: a clean Copy or Move closes the sheet and shows a floating status panel over the session (title, counts and destination, Show in Finder, Close). It appears once the sheet has closed and closes itself after about 6 seconds unless the pointer rests on it or one of its buttons has keyboard focus (never by itself while VoiceOver runs), and when Export reopens, another file operation starts or the folder closes or changes. Results with problems, stopped copies, recovery and XMP exports stay in the sheet, which hugs its content.
 
 ## How to get to it (user POV)
@@ -30,7 +31,8 @@ Tier B:
 
 - **Copy safety.** Run `Scripts/test.sh --filter 'ExportWorkerSafetyTests|ExportSheetPresentationTests|ExportPreflightTests'`. All pass.
 - **Result and sheet size.** Run `Scripts/test.sh --filter 'ExportCompletionPanelTests|OperationSheetSizingTests'`. All pass. `OperationSheetSizingTests` presents real, invisible sheets on an offscreen window and checks the sheet window's height after each step.
-- **Sheet states.** Run `Scripts/capture_ui.sh --topic verify sheet-export sheet-export-progress sheet-export-result`.
+- **Sheet states.** Run `Scripts/capture_ui.sh --topic verify sheet-export sheet-export-progress sheet-export-copy-stopping sheet-export-xmp-preparing sheet-export-routing-preparing sheet-xmp-publishing sheet-export-result`.
+- **Progress ✕.** Run `Scripts/test.sh --filter 'OperationProgressSheetTests|SheetConsistencyTests'`. All pass: real clicks and Escape on the ✕, its place at the bar's trailing end in LTR and RTL, and no ✕ on Move.
 - **Result panel.** Run `Scripts/capture_ui.sh --topic verify --pair panel-export-complete panel-clean-up-progress`. Offscreen captures draw the glass as a plain surface.
 
 Tier C (handover):

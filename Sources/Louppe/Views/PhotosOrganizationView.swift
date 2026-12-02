@@ -26,28 +26,23 @@ struct PhotosOrganizationView: View {
     @State private var submitted = false
 
     var body: some View {
-        SheetForm(title: title, layout: isSetup ? .grouped : .scrolling) {
+        Group {
             switch model.phase {
             case .loading:
-                HStack(spacing: 10) {
-                    ProgressView().controlSize(.small)
-                    Text(L10n.text("Reading Photos albums and folders…"))
-                }
-            case .choosing:
-                if let review {
-                    confirmation(review)
-                } else {
-                    setup
-                }
+                OperationProgressSheet(
+                    headline: L10n.text("Reading Photos albums and folders…"),
+                    progress: .indeterminate,
+                    accessibilityLabel: L10n.text("Reading Photos albums and folders…"),
+                    stop: .init(title: L10n.text("Cancel"), isCancelAction: true) { onDismiss() }
+                )
             case .working(let message, let completed, let total):
                 progress(message: message, completed: completed, total: total)
-            case .finished(let report):
-                result(report)
+            case .choosing, .finished:
+                form
             }
-        } actions: {
-            actions
         }
-        .frame(width: 560, height: 510)
+        // Setup, review and results keep their height; progress hugs its content.
+        .operationSheetFrame(width: 560, height: isProgress ? nil : 510)
         .interactiveDismissDisabled(isWorking || submitted)
         .onChange(of: model.phase) { _, phase in
             if case .working = phase { return }
@@ -56,9 +51,34 @@ struct PhotosOrganizationView: View {
         }
     }
 
+    private var form: some View {
+        SheetForm(title: title, layout: isSetup ? .grouped : .scrolling) {
+            switch model.phase {
+            case .loading, .working:
+                EmptyView()
+            case .choosing:
+                if let review {
+                    confirmation(review)
+                } else {
+                    setup
+                }
+            case .finished(let report):
+                result(report)
+            }
+        } actions: {
+            actions
+        }
+    }
+
     private var isWorking: Bool {
         if case .working = model.phase { return true }
         return false
+    }
+
+    /// Reading albums and adding to one show the compact progress sheet.
+    private var isProgress: Bool {
+        if case .loading = model.phase { return true }
+        return isWorking
     }
 
     private var isSetup: Bool {
@@ -68,11 +88,11 @@ struct PhotosOrganizationView: View {
 
     private var title: String {
         switch model.phase {
-        case .loading: return L10n.text("Add to Album")
         case .choosing:
             return review == nil ? L10n.text("Add to Album") : L10n.text("Review Album Addition")
-        case .working: return L10n.text("Adding to Album")
         case .finished(let report): return resultTitle(report)
+        // Progress steps have no title.
+        case .loading, .working: return ""
         }
     }
 
@@ -159,16 +179,26 @@ struct PhotosOrganizationView: View {
     }
 
     private func progress(message: String, completed: Int, total: Int) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            if total > 0 {
-                ProgressView(value: Double(max(0, min(completed, total))), total: Double(total))
-                    .accessibilityLabel(L10n.text("Album update progress"))
-                Text(L10n.plural("%@ of %lld items processed", total, arguments: [L10n.number(max(0, completed))]))
-                    .monospacedDigit()
-            } else {
-                ProgressView().controlSize(.small)
+        OperationProgressSheet(
+            headline: message,
+            progress: total > 0
+                ? .determinate(
+                    value: Double(max(0, min(completed, total))),
+                    total: Double(total),
+                    summary: L10n.plural("%@ of %lld items processed", total, arguments: [L10n.number(max(0, completed))])
+                )
+                : .indeterminate,
+            accessibilityLabel: L10n.text("Album update progress"),
+            stop: .init(
+                title: cancellationRequested ? L10n.text("Cancelling…") : L10n.text("Cancel"),
+                isEnabled: !cancellationRequested,
+                isCancelAction: true
+            ) {
+                guard !cancellationRequested else { return }
+                cancellationRequested = true
+                onCancelWork()
             }
-            Text(verbatim: message).fixedSize(horizontal: false, vertical: true)
+        ) {
             if cancellationRequested {
                 Text(L10n.text("Finishing and checking the current update…"))
                     .font(.callout)
@@ -215,8 +245,8 @@ struct PhotosOrganizationView: View {
             }
         } trailing: {
             switch model.phase {
-            case .loading:
-                SheetCancelButton { onDismiss() }
+            case .loading, .working:
+                EmptyView()
             case .choosing:
                 SheetCancelButton { onDismiss() }.disabled(submitted)
                 if let review {
@@ -230,13 +260,6 @@ struct PhotosOrganizationView: View {
                     SheetPrimaryButton(L10n.text("Review"), runsOnReturn: true) { review = currentReview }
                         .disabled(currentReview == nil || submitted)
                 }
-            case .working:
-                SheetCancelButton(cancellationRequested ? L10n.text("Cancelling…") : L10n.text("Cancel")) {
-                    guard !cancellationRequested else { return }
-                    cancellationRequested = true
-                    onCancelWork()
-                }
-                .disabled(cancellationRequested)
             case .finished:
                 SheetPrimaryButton(L10n.text("Done"), runsOnReturn: true) { onDismiss() }
             }

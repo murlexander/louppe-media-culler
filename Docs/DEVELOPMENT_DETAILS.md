@@ -822,8 +822,14 @@ precedence over remembered scope/position.
   use `layout: .grouped`, sharing `LouppeSettingsForm` with Settings: one native
   Form owns scrolling, picker values align trailing, and standalone toggles use
   the system presentation. Supply direct rows and Sections, with no nested
-  ScrollView/Form or custom card imitation. Reading, confirmation, progress,
-  and result bodies retain the default scrolling layout. Photos and
+  ScrollView/Form or custom card imitation. Reading, confirmation and result
+  bodies retain the default scrolling layout. Running operations use
+  `OperationProgressSheet` instead: no title header or action row, just the
+  headline, the bar (or a spinner beside the headline) with a stop ✕ at its
+  trailing end, the count and notes. The ✕ is `RoundCloseButton`, shared with
+  the Export result panel's Close; it keeps the old button's name as its
+  label and tooltip, its Escape shortcut and confirmation, and steps that
+  can't stop (Move, Rename, Organize) have none. Photos and
   saved-decision recovery follow the same structure as Export, Rename, and
   Organize, including setup and result states. Keep primary actions at the
   trailing edge and preserve each operation's warnings and confirmation gates.
@@ -1320,11 +1326,12 @@ or font token scale. `SourceConventionsTests` guards these conventions.
 | [`AdaptiveControlLayout`](../Sources/Louppe/Views/Design/AdaptiveControlLayout.swift) | Native-width rows or one aligned action column, without replacing children. Wide layouts keep trailing actions together; narrow layouts put each action on its own row, using equal-width native buttons on macOS 26+ and fitted native buttons on older systems. Banners reserve readable message space. |
 | [`SheetActions` / `SheetCancelButton` / `SheetPrimaryButton`](../Sources/Louppe/Views/Design/SheetActions.swift) | Adaptive leading/trailing actions, cancel-role Escape, and primary actions with explicit `runsOnReturn` and caller-owned gates. |
 | [`ExportPresetPicker` / `ExportDecisionsRow`](../Sources/Louppe/Views/ExportSelectionRows.swift) | Export's Preset row (matching preset or Custom) and its Decisions row of checkboxes. |
-| [`SourceFileOperationProgressView`](../Sources/Louppe/Views/Design/SourceFileOperationProgressView.swift) | Rename/Organize worker progress and keep-open instruction. |
+| [`OperationProgressSheet` / `RoundCloseButton`](../Sources/Louppe/Views/Design/OperationProgressSheet.swift) | Every running-operation sheet (Export checks, Copy/Move, Metadata (XMP), Apple Photos opening, reading and adding to albums, Rename, Organize): headline (the VoiceOver heading), bar or spinner row with the stop ✕ at its trailing end, count, notes; 24-point margins, no header or action row. A step without a known total shows the spinner row. `RoundCloseButton` is that ✕ and the Export result panel's Close: a 24-point bezel with a 36-point hit square; `RoundCloseButton.glyphTint` switches its color in one place. |
+| [`SourceFileOperationProgressView`](../Sources/Louppe/Views/Design/SourceFileOperationProgressView.swift) | Rename/Organize worker progress and keep-open instruction, in `OperationProgressSheet`. |
 | [`SourceFileOperationOutcomeView`](../Sources/Louppe/Views/Design/SourceFileOperationOutcomeView.swift) | Confirmed Rename/Organize results, errors and gated Undo. |
 | [`StatusBanner`](../Sources/Louppe/Views/Design/StatusBanner.swift) | Notice/warning strips with remedies alongside or below the message, paired dismissal label/action, optional VoiceOver label and explicit focus on appear; `.inline` for a notice under pane content (no divider; actions in one trailing row, or an equal-width column); `.column` for a strip inside an already padded column (no side margin, e.g. Welcome). |
 | [`SessionPrincipalStatus`](../Sources/Louppe/Views/OpeningSessionContent.swift) | Toolbar status shared by opening and Ready sessions. |
-| [`SheetForm`](../Sources/Louppe/Views/SheetForm.swift) | Dialog title/subtitle, body and fixed action area; grouped setup, scrolling reading content, or `.fitted` progress and result steps that `operationSheetFrame` sizes to their content (body up to 420 points, then it scrolls above the fixed actions). |
+| [`SheetForm`](../Sources/Louppe/Views/SheetForm.swift) | Dialog title/subtitle, body and fixed action area; grouped setup, scrolling reading content, or `.fitted` result steps that `operationSheetFrame` sizes to their content (body up to 420 points, then it scrolls above the fixed actions). |
 | [`LouppeSettingsForm`](../Sources/Louppe/Views/LouppeSettingsForm.swift) | One native grouped form for Settings and setup sheets. |
 | [`FloatingControlSurface`](../Sources/Louppe/Views/FloatingControlSurface.swift) | Interactive control glass, passive panel glass (Clean Up progress, the Export result panel, recovery), an opaque hairline card for text-heavy messages over photos (`.message`), older-system material and accessibility fallbacks. |
 | [`NativeSearchField`](../Sources/Louppe/Views/NativeSearchField.swift) | Native search editing, IME and scoped focus without another key monitor. |

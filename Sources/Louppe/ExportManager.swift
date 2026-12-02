@@ -149,6 +149,11 @@ final class ExportManager: ObservableObject {
         category: "export.copy"
     )
 
+    #if LOUPPE_TEST_SEAMS
+    /// Captures and tests show the stopping Copy without a worker.
+    func setCancellingCopyForTesting() { isCancellingCopy = true }
+    #endif
+
     func reset(keepingRoutingDestinations: Bool = false) {
         destinationValidationTask?.cancel()
         destinationValidationTask = nil

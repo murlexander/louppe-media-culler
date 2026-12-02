@@ -110,6 +110,51 @@ final class OperationSheetSizingTests: XCTestCase {
         try await waitUntil("dismissal") { window.attachedSheet == nil }
     }
 
+    /// Metadata (XMP) and Photos Add to Album: the fitted progress step grows
+    /// back to the fixed result height in the presented sheet.
+    func testXMPAndPhotosProgressGrowBackToTheirResultHeight() async throws {
+        let fixture = try SelectionInteractionFixture()
+        defer { fixture.remove() }
+        let store = try fixture.readyStore(count: 3)
+        store.presentXMPPublicationForTesting(.publishing(done: 4, total: 10))
+        defer { store.presentXMPPublicationForTesting(.idle) }
+        let xmpModel = Model()
+        let (xmpWindow, closeXMP) = present(Host(model: xmpModel, sheet:
+            ExportView(store: store, exporter: ExportManager(), mode: .metadataXMP)))
+        defer { closeXMP() }
+        xmpModel.isPresented = true
+        let xmpSheet = try await attachedSheet(of: xmpWindow)
+        try await waitUntil("XMP progress fits, got \(xmpSheet.contentLayoutRect.height)") {
+            xmpSheet.contentLayoutRect.height > 40 && xmpSheet.contentLayoutRect.height < 200
+        }
+        store.presentXMPPublicationForTesting(.failed("The sidecar folder is read-only."))
+        try await waitUntil("XMP result at 620, got \(xmpSheet.contentLayoutRect.height)") {
+            abs(xmpSheet.contentLayoutRect.height - 620) < 1
+        }
+        XCTAssertEqual(xmpSheet.alphaValue, 0, "The test sheet stayed invisible")
+        xmpModel.isPresented = false
+        try await waitUntil("dismissal") { xmpWindow.attachedSheet == nil }
+
+        let albums = PhotosOrganizationReviewModel(phase: .working(message: "Adding to Album…", completed: 4, total: 10))
+        let photosModel = Model()
+        let (photosWindow, closePhotos) = present(Host(model: photosModel, sheet: PhotosOrganizationView(
+            model: albums, onConfirm: { _ in }, onCancelWork: {}, onDismiss: {}, onReload: {})))
+        defer { closePhotos() }
+        photosModel.isPresented = true
+        let photosSheet = try await attachedSheet(of: photosWindow)
+        try await waitUntil("album progress fits, got \(photosSheet.contentLayoutRect.height)") {
+            photosSheet.contentLayoutRect.height > 40 && photosSheet.contentLayoutRect.height < 220
+        }
+        albums.phase = .finished(.init(disposition: .completed, requested: 10, verified: 10, alreadyPresent: 0,
+            missing: 0, uncertain: 0, unprocessed: 0, message: nil, destinationPath: "Trips"))
+        try await waitUntil("album result at 510, got \(photosSheet.contentLayoutRect.height)") {
+            abs(photosSheet.contentLayoutRect.height - 510) < 1
+        }
+        XCTAssertEqual(photosSheet.alphaValue, 0, "The test sheet stayed invisible")
+        photosModel.isPresented = false
+        try await waitUntil("dismissal") { photosWindow.attachedSheet == nil }
+    }
+
     private struct ExportHost: View {
         @ObservedObject var store: SessionStore
         let exporter: ExportManager

@@ -14,7 +14,6 @@ private struct XMPConflictResolverPresentation: Identifiable {
 struct ExportView: View {
     @ObservedObject var store: SessionStore
     @StateObject private var exporter = ExportManager()
-    @AccessibilityFocusState private var isStopCopyingFocused: Bool
     @AccessibilityFocusState private var isExportResultFocused: Bool
     // The sheet's content is recreated per presentation. An explicit selection
     // starts with all its items; otherwise Copy starts with keepers.
@@ -48,13 +47,14 @@ struct ExportView: View {
 
     #if LOUPPE_TEST_SEAMS
     init(
-        store: SessionStore, exporter: ExportManager,
+        store: SessionStore, exporter: ExportManager, mode: ExportMode = .copy,
         xmpInspector: @escaping ExportXMPInspectionState.Inspector = { selected, context in
             try XMPExportPlanner.inspectSources(selected: selected, familyContextItems: context)
         }
     ) {
         self.store = store
         _exporter = StateObject(wrappedValue: exporter)
+        _mode = State(initialValue: mode)
         _xmpInspection = StateObject(wrappedValue: ExportXMPInspectionState(inspector: xmpInspector))
     }
     #endif
@@ -201,7 +201,12 @@ struct ExportView: View {
 
     /// Progress and result steps shrink the sheet to their content.
     private var fitsContent: Bool {
-        guard mode != .metadataXMP else { return false }
+        guard mode != .metadataXMP else {
+            switch store.xmpPublicationState {
+            case .preflighting, .publishing, .cancelling: return true
+            default: return false
+            }
+        }
         switch exporter.state {
         case .validatingDestination, .preparingXMP, .preparingMultiDestination,
              .working, .finished, .failed: return true
@@ -832,17 +837,15 @@ struct ExportView: View {
     }
 
     private var multiDestinationPreparationView: some View {
-        SheetForm(title: L10n.text("Route Copies"), layout: .fitted) {
-            indeterminateProgress(
-                headline: L10n.text("Checking routing copy plan…"),
-                accessibilityLabel: L10n.text("Checking routing copy plan"),
-                detail: L10n.text("Checking destinations and filenames…")
-            )
-        } actions: {
-            SheetActions {
-                Button(L10n.text("Cancel")) { exporter.cancelMultiDestinationPreparation() }
-                    .keyboardShortcut(.cancelAction)
+        OperationProgressSheet(
+            headline: L10n.text("Checking routing copy plan…"),
+            progress: .indeterminate,
+            accessibilityLabel: L10n.text("Checking routing copy plan"),
+            stop: .init(title: L10n.text("Cancel"), isCancelAction: true) {
+                exporter.cancelMultiDestinationPreparation()
             }
+        ) {
+            progressNote(L10n.text("Checking destinations and filenames…"))
         }
     }
 
@@ -1174,12 +1177,12 @@ struct ExportView: View {
                 stopTitle: L10n.text("Stop Writing")
             )
         case .cancelling:
-            SheetForm(title: L10n.text("Metadata (XMP)")) {
-                indeterminateProgress(
-                    headline: L10n.text("Stopping at a safe boundary…"),
-                    accessibilityLabel: L10n.text("Stopping metadata work"),
-                    detail: L10n.text("The current sidecar finishes safely first.")
-                )
+            OperationProgressSheet(
+                headline: L10n.text("Stopping at a safe boundary…"),
+                progress: .indeterminate,
+                accessibilityLabel: L10n.text("Stopping metadata work")
+            ) {
+                progressNote(L10n.text("The current sidecar finishes safely first."))
             }
         case .finished(let result):
             xmpFinishedView(result)
@@ -1200,19 +1203,19 @@ struct ExportView: View {
         total: Int,
         stopTitle: String
     ) -> some View {
-        SheetForm(title: L10n.text("Metadata (XMP)")) {
-            determinateProgress(
-                headline: title,
-                value: Double(done),
-                total: Double(max(total, 1)),
-                accessibilityLabel: title,
-                summary: L10n.plural("%@ of %lld sidecar families", total, arguments: [L10n.number(done)])
-            )
-        } actions: {
-            SheetActions {
-                Button(stopTitle) { store.cancelXMPPublication() }
-            }
-        }
+        // Until the planner knows its total, a spinner rather than "0 of 0".
+        OperationProgressSheet(
+            headline: title,
+            progress: total > 0
+                ? .determinate(
+                    value: Double(done),
+                    total: Double(total),
+                    summary: L10n.plural("%@ of %lld sidecar families", total, arguments: [L10n.number(done)])
+                )
+                : .indeterminate,
+            accessibilityLabel: title,
+            stop: .init(title: stopTitle) { store.cancelXMPPublication() }
+        )
     }
 
     private func xmpPreflightView(_ plan: XMPPublicationPlan) -> some View {
@@ -1416,108 +1419,62 @@ struct ExportView: View {
         let fullProgress = Double(max(totalBytes, 1))
         let headline = isPhotos ? L10n.text("Downloading and copying originals…")
             : mode == .copy ? L10n.text("Copying media…") : L10n.text("Moving media…")
-        let content = Group {
-            determinateProgress(
-                headline: headline,
+        let isStopping = mode == .copy && exporter.isCancellingCopy
+        // Move can't be stopped: no ✕. Copy asks first ("Stop copying?").
+        let stop: OperationProgressSheet<AnyView>.Stop? = mode == .copy
+            ? .init(
+                title: isStopping ? L10n.text("Stopping…") : L10n.text("Stop Copying…"),
+                isEnabled: !isStopping,
+                focusesOnAppear: true
+            ) { exporter.requestCopyStopConfirmation() }
+            : nil
+        OperationProgressSheet(
+            headline: isStopping ? L10n.text("Stopping…") : headline,
+            progress: .determinate(
                 value: progress,
                 total: fullProgress,
-                accessibilityLabel: mode == .copy ? L10n.text("Copying media") : L10n.text("Moving media"),
                 summary: mode == .copy ? L10n.text("\(completed) of \(total) copied") : L10n.text("\(completed) of \(total) moved")
-            )
-            if isPhotos {
-                Text(L10n.text("Progress counts original files. iCloud downloads may take longer."))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            Text(KeepOpenNote.export(mode))
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
-        if mode == .copy {
-            SheetForm(title: L10n.text("Export"), layout: .fitted) {
-                content
-            } actions: {
-                SheetActions {
-                    Button(exporter.isCancellingCopy ? L10n.text("Stopping…") : L10n.text("Stop Copying…")) {
-                        exporter.requestCopyStopConfirmation()
-                    }
-                    .disabled(exporter.isCancellingCopy)
-                    .accessibilityFocused($isStopCopyingFocused)
-                    .onAppear { isStopCopyingFocused = true }
+            ),
+            accessibilityLabel: mode == .copy ? L10n.text("Copying media") : L10n.text("Moving media"),
+            stop: stop
+        ) {
+            AnyView(Group {
+                if isPhotos {
+                    progressNote(L10n.text("Progress counts original files. iCloud downloads may take longer."))
                 }
-            }
-        } else {
-            SheetForm(title: L10n.text("Export"), layout: .fitted) {
-                content
-            }
+                progressNote(KeepOpenNote.export(mode))
+            })
         }
     }
 
     /// Read-only destination preflight; nothing has been written yet.
     private var destinationValidationView: some View {
-        SheetForm(title: L10n.text("Export"), layout: .fitted) {
-            indeterminateProgress(
-                headline: L10n.text("Checking folder…"),
-                accessibilityLabel: L10n.text("Checking folder…")
-            )
-        } actions: {
-            SheetActions {
-                Button(L10n.text("Cancel")) { exporter.cancelDestinationValidation() }
-                    .keyboardShortcut(.cancelAction)
+        OperationProgressSheet(
+            headline: L10n.text("Checking folder…"),
+            progress: .indeterminate,
+            accessibilityLabel: L10n.text("Checking folder…"),
+            stop: .init(title: L10n.text("Cancel"), isCancelAction: true) {
+                exporter.cancelDestinationValidation()
             }
-        }
+        )
     }
 
     private func xmpExportPreparationView(mode: ExportMode) -> some View {
-        SheetForm(title: L10n.text("Export"), layout: .fitted) {
-            indeterminateProgress(
-                headline: L10n.text("Checking XMP sidecars…"),
-                accessibilityLabel: L10n.text("Checking XMP sidecars"),
-                detail: mode == .copy ? L10n.text("Checking files and sidecars before copying.") : L10n.text("Checking files and sidecars before moving.")
-            )
-        } actions: {
-            SheetActions {
-                Button(L10n.text("Stop Checking")) { exporter.cancelXMPPreparation() }
-            }
+        OperationProgressSheet(
+            headline: L10n.text("Checking XMP sidecars…"),
+            progress: .indeterminate,
+            accessibilityLabel: L10n.text("Checking XMP sidecars"),
+            stop: .init(title: L10n.text("Stop Checking")) { exporter.cancelXMPPreparation() }
+        ) {
+            progressNote(mode == .copy ? L10n.text("Checking files and sidecars before copying.") : L10n.text("Checking files and sidecars before moving."))
         }
     }
 
-    @ViewBuilder
-    private func indeterminateProgress(
-        headline: String,
-        accessibilityLabel: String,
-        detail: String? = nil
-    ) -> some View {
-        HStack(spacing: 10) {
-            ProgressView()
-                .controlSize(.small)
-                .accessibilityLabel(accessibilityLabel)
-            Text(headline)
-                .font(.headline)
-        }
-        if let detail {
-            Text(detail)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
-    }
-
-    @ViewBuilder
-    private func determinateProgress(
-        headline: String,
-        value: Double,
-        total: Double,
-        accessibilityLabel: String,
-        summary: String
-    ) -> some View {
-        Text(headline)
-            .font(.headline)
-        ProgressView(value: value, total: total)
-            .accessibilityLabel(accessibilityLabel)
-            .accessibilityValue(summary)
-        Text(summary)
+    private func progressNote(_ text: String) -> some View {
+        Text(text)
+            .font(.caption)
             .foregroundStyle(.secondary)
-            .monospacedDigit()
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     private func xmpExportPreflightView(

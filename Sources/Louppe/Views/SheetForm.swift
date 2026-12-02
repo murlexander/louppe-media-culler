@@ -124,8 +124,8 @@ extension View {
 }
 
 extension SheetForm where Actions == EmptyView {
-    /// A step with nothing to choose, such as progress that can't be cancelled,
-    /// keeps the header without an empty action row.
+    /// A step with nothing to choose keeps the header without an empty
+    /// action row. (Running operations use `OperationProgressSheet`.)
     init(
         title: String,
         subtitle: String? = nil,

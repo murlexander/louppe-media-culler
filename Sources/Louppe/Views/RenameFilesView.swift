@@ -51,7 +51,6 @@ struct RenameFilesView: View {
         Group {
             if let progress = store.organizationProgress {
                 SourceFileOperationProgressView(
-                    title: isSingle ? L10n.text("Rename File") : L10n.text("Rename Files"),
                     kind: .rename,
                     progress: progress,
                     headline: progress.action == .restoring

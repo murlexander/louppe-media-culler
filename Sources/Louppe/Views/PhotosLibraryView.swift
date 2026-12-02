@@ -9,39 +9,15 @@ struct PhotosLibraryView: View {
     @State private var through = Date()
 
     var body: some View {
-        SheetForm(title: L10n.text("Apple Photos"), layout: browser.isOpening ? .scrolling : .grouped) {
+        Group {
             if browser.isOpening {
                 loading
             } else {
-                if let failure = browser.failure {
-                    Section {
-                        Text(failure.message).font(.callout).foregroundStyle(.orange).textSelection(.enabled)
-                        if failure.isSelectionFailure {
-                            Button(L10n.text("Retry")) { Task { await browser.load() } }
-                        }
-                        if failure.requiresDownload {
-                            SettingsLink { Text(L10n.text("Open Settings…")) }
-                        }
-                    }
-                }
-                selection
-            }
-        } actions: {
-            SheetActions {
-                SheetCancelButton {
-                    if browser.isOpening { store.cancelPhotosOpening() }
-                    else { dismiss() }
-                }
-                if !browser.isOpening {
-                    SheetPrimaryButton(L10n.text("Open"), runsOnReturn: true) {
-                        store.openPhotosSelection()
-                    }
-                        .disabled(browser.isLoading || browser.snapshot?.count == nil || browser.snapshot?.count == 0
-                                  || browser.snapshot?.query != browser.query)
-                }
+                chooser
             }
         }
-        .frame(width: 540, height: 560)
+        // The chooser keeps its height; opening progress hugs its content.
+        .operationSheetFrame(width: 540, height: browser.isOpening ? nil : 560)
         .interactiveDismissDisabled(browser.isOpening)
         .task { if !browser.isOpening { await browser.load() } }
         .onAppear {
@@ -53,6 +29,32 @@ struct PhotosLibraryView: View {
             guard !browser.isOpening, browser.snapshot?.query != browser.query else { return }
             browser.page = 0
             Task { await browser.load() }
+        }
+    }
+
+    private var chooser: some View {
+        SheetForm(title: L10n.text("Apple Photos"), layout: .grouped) {
+            if let failure = browser.failure {
+                Section {
+                    Text(failure.message).font(.callout).foregroundStyle(.orange).textSelection(.enabled)
+                    if failure.isSelectionFailure {
+                        Button(L10n.text("Retry")) { Task { await browser.load() } }
+                    }
+                    if failure.requiresDownload {
+                        SettingsLink { Text(L10n.text("Open Settings…")) }
+                    }
+                }
+            }
+            selection
+        } actions: {
+            SheetActions {
+                SheetCancelButton { dismiss() }
+                SheetPrimaryButton(L10n.text("Open"), runsOnReturn: true) {
+                    store.openPhotosSelection()
+                }
+                    .disabled(browser.isLoading || browser.snapshot?.count == nil || browser.snapshot?.count == 0
+                              || browser.snapshot?.query != browser.query)
+            }
         }
     }
 
@@ -97,19 +99,33 @@ struct PhotosLibraryView: View {
         }
     }
 
+    /// Opening the chosen selection: saving decisions, then preparing items.
     private var loading: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        let stop = OperationProgressSheet<AnyView>.Stop(title: L10n.text("Cancel"), isCancelAction: true) {
+            store.cancelPhotosOpening()
+        }
+        let note = AnyView(Text(L10n.text("Opening the selection does not download its originals."))
+            .font(.callout).foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true))
+        return Group {
             if let progress = browser.progress {
-                ProgressView(value: Double(progress.completed) + progress.downloadFraction,
-                             total: Double(max(1, progress.total)))
-                .accessibilityLabel(L10n.plural("Preparing %@ of %lld items…", progress.total, arguments: [L10n.number(progress.completed)]))
-                Text(L10n.plural("Preparing %@ of %lld items…", progress.total, arguments: [L10n.number(progress.completed)]))
+                let preparing = L10n.plural("Preparing %@ of %lld items…", progress.total, arguments: [L10n.number(progress.completed)])
+                // The headline is the count, so there is no separate count line.
+                OperationProgressSheet(
+                    headline: preparing,
+                    progress: .determinate(value: Double(progress.completed) + progress.downloadFraction,
+                                           total: Double(max(1, progress.total)), summary: nil),
+                    accessibilityLabel: preparing,
+                    stop: stop
+                ) { note }
             } else {
-                ProgressView().controlSize(.small)
-                Text(L10n.text("Saving decisions before opening Photos…"))
+                OperationProgressSheet(
+                    headline: L10n.text("Saving decisions before opening Photos…"),
+                    progress: .indeterminate,
+                    accessibilityLabel: L10n.text("Saving decisions before opening Photos…"),
+                    stop: stop
+                ) { note }
             }
-            Text(L10n.text("Opening the selection does not download its originals."))
-                .font(.callout).foregroundStyle(.secondary)
         }
     }
 

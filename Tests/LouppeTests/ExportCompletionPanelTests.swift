@@ -156,7 +156,8 @@ final class ExportCompletionPanelTests: XCTestCase {
         let timedWindow = SelectionInteractionFixture.mount(timed, size: CGSize(width: 420, height: 240))
         defer { timedWindow.contentView = nil; timedWindow.close() }
         try await SelectionInteractionFixture.settle(timed)
-        try await Task.sleep(for: .milliseconds(400))
+        let deadline = ContinuousClock.now.advanced(by: .seconds(3))
+        while timedOut == 0, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(50)) }
         XCTAssertEqual(timedOut, 1)
     }
 }

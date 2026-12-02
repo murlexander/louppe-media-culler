@@ -288,7 +288,7 @@ final class CaptureScenariosTests: XCTestCase {
                 throw CocoaError(.fileReadNoPermission)
             }))
         },
-        Scenario(name: "sheet-export-progress", description: "Copy progress with the existing safe-stop action.") { fixture in
+        Scenario(name: "sheet-export-progress", description: "Compact Copy progress: headline, bar with its stop ✕, count and notes.") { fixture in
             fixture.ready(mode: .gallery)
             let exporter = ExportManager()
             exporter.state = .working(mode: .copy, completedBytes: 42_000_000, totalBytes: 100_000_000)
@@ -331,6 +331,18 @@ final class CaptureScenariosTests: XCTestCase {
             fixture.ready(mode: .gallery)
             let exporter = ExportManager()
             exporter.state = .preparingMultiDestination
+            return fixture.sheet(ExportView(store: fixture.store, exporter: exporter))
+        },
+        Scenario(name: "sheet-xmp-publishing", description: "Metadata (XMP) writing sidecars, with its stop ✕.") { fixture in
+            fixture.ready(mode: .gallery)
+            fixture.store.presentXMPPublicationForTesting(.publishing(done: 4, total: 10))
+            return fixture.sheet(ExportView(store: fixture.store, exporter: ExportManager(), mode: .metadataXMP))
+        },
+        Scenario(name: "sheet-export-copy-stopping", description: "Copy progress after Stop: a disabled ✕ and the Stopping… headline.") { fixture in
+            fixture.ready(mode: .gallery)
+            let exporter = ExportManager()
+            exporter.state = .working(mode: .copy, completedBytes: 42_000_000, totalBytes: 100_000_000)
+            exporter.setCancellingCopyForTesting()
             return fixture.sheet(ExportView(store: fixture.store, exporter: exporter))
         },
         Scenario(name: "sheet-export-result-long", description: "Export result with problems naming a destination folder with many line breaks.") { fixture in
@@ -391,6 +403,27 @@ final class CaptureScenariosTests: XCTestCase {
             fixture.ready(mode: .gallery)
             fixture.store.presentSourceFileOperationForTesting(outcome: .init(movedFiles: 10, failedItems: 0, message: nil, wasUndo: false))
             return fixture.sheet(OrganizeSourceView(store: fixture.store))
+        },
+        Scenario(name: "sheet-photos-open-preparing", description: "Apple Photos opening a selection: preparing items, with Cancel as the ✕.") { fixture in
+            fixture.ready(mode: .gallery)
+            fixture.store.photosBrowser.isOpening = true
+            fixture.store.photosBrowser.progress = PhotosBatchProgress(completed: 12, total: 100, downloadFraction: 0.4)
+            return fixture.sheet(PhotosLibraryView(store: fixture.store, browser: fixture.store.photosBrowser))
+        },
+        Scenario(name: "sheet-photos-open-saving", description: "Apple Photos opening a selection: saving decisions first (spinner).") { fixture in
+            fixture.ready(mode: .gallery)
+            fixture.store.photosBrowser.isOpening = true
+            return fixture.sheet(PhotosLibraryView(store: fixture.store, browser: fixture.store.photosBrowser))
+        },
+        Scenario(name: "sheet-photos-organize-loading", description: "Add to Album reading albums and folders, with Cancel as the ✕.") { fixture in
+            fixture.ready(mode: .gallery)
+            return fixture.sheet(PhotosOrganizationView(model: PhotosOrganizationReviewModel(phase: .loading),
+                onConfirm: { _ in }, onCancelWork: {}, onDismiss: {}, onReload: {}))
+        },
+        Scenario(name: "sheet-xmp-checking", description: "Metadata (XMP) checking before its total is known: spinner and Stop Checking.") { fixture in
+            fixture.ready(mode: .gallery)
+            fixture.store.presentXMPPublicationForTesting(.preflighting(done: 0, total: 0))
+            return fixture.sheet(ExportView(store: fixture.store, exporter: ExportManager(), mode: .metadataXMP))
         },
         Scenario(name: "sheet-photos-organize-progress", description: "Existing Photos progress sheet beside the file-operation sheets.") { fixture in
             fixture.ready(mode: .gallery)
@@ -561,6 +594,7 @@ final class CaptureScenariosTests: XCTestCase {
                         case "sheet-rename": fixture.store.isRenamePresented = true
                         case "sheet-organize": fixture.store.isOrganizePresented = true
                         case "sheet-export", "sheet-export-xmp-failure", "sheet-export-progress", "sheet-export-result",
+                             "sheet-export-xmp-preparing", "sheet-export-routing-preparing", "sheet-xmp-publishing",
                              "sheet-rename-progress", "sheet-rename-result", "sheet-organize-progress", "sheet-organize-result",
                              "sheet-photos-organize-progress":
                             fixture.sheetPresentation.isPresented = true
