@@ -818,7 +818,12 @@ precedence over remembered scope/position.
   Inline audio controls keep their reading layout.
 
 - `SheetForm` owns the shared dialog title/subtitle, 24-point side margins,
-  regular native controls, scrolling body, and fixed action row. Setup screens
+  regular native controls, scrolling body, and fixed action row. A sheet at
+  rest has no lines: the hairline under the header and the one above the
+  actions each show only while content is scrolled under that edge
+  (`SheetScrolledEdges`, read with `onScrollGeometryChange` on macOS 15+;
+  macOS 14 keeps both). The system scroll edge effect (`safeAreaBar`) draws
+  the same hairline at rest on macOS 27.2, so it isn't used. Setup screens
   use `layout: .grouped`, sharing `LouppeSettingsForm` with Settings: one native
   Form owns scrolling, picker values align trailing, and standalone toggles use
   the system presentation. Supply direct rows and Sections, with no nested
@@ -1363,8 +1368,8 @@ or font token scale. `SourceConventionsTests` guards these conventions.
 | [`SourceFileOperationOutcomeView`](../Sources/Louppe/Views/Design/SourceFileOperationOutcomeView.swift) | Rename/Organize results with problems: errors, and Undo bound to the change's own undo record. |
 | [`StatusBanner`](../Sources/Louppe/Views/Design/StatusBanner.swift) | Notice/warning strips with remedies alongside or below the message, paired dismissal label/action, optional VoiceOver label and explicit focus on appear; `.inline` for a notice under pane content (no divider; actions in one trailing row, or an equal-width column); `.column` for a strip inside an already padded column (no side margin, e.g. Welcome). |
 | [`SessionPrincipalStatus`](../Sources/Louppe/Views/OpeningSessionContent.swift) | Toolbar status shared by opening and Ready sessions. |
-| [`SheetForm`](../Sources/Louppe/Views/SheetForm.swift) | Dialog title/subtitle, body and fixed action area; grouped setup, scrolling reading content, or `.fitted` result steps that `operationSheetFrame` sizes to their content (body up to 420 points, then it scrolls above the fixed actions). `SheetCountRow` is the review and result sheets' one count row; `voiceOverFocusOnAppear` moves VoiceOver to a result's summary, which leaves out the title the heading reads (`SpokenSummary.belowHeading`). |
-| [`LouppeSettingsForm`](../Sources/Louppe/Views/LouppeSettingsForm.swift) | One native grouped form for Settings and setup sheets. |
+| [`SheetForm`](../Sources/Louppe/Views/SheetForm.swift) | Dialog title/subtitle, body and fixed action area, with a hairline at the header or the actions only while content is scrolled under it; grouped setup, scrolling reading content, or `.fitted` result steps that `operationSheetFrame` sizes to their content (body up to 420 points, then it scrolls above the fixed actions). `SheetCountRow` is the review and result sheets' one count row; `voiceOverFocusOnAppear` moves VoiceOver to a result's summary, which leaves out the title the heading reads (`SpokenSummary.belowHeading`). |
+| [`LouppeSettingsForm`](../Sources/Louppe/Views/LouppeSettingsForm.swift) | One native grouped form for Settings and setup sheets. `marginEdges` drops the top and bottom margin inside `SheetForm`, so rows leave at its hairlines. |
 | [`SessionStatusPanel`](../Sources/Louppe/Views/Design/SessionStatusPanel.swift) | Finished-operation panel over the session (Export, Rename, Organize, restore): title, detail, extra lines, a refreshing line, one action and the Close ✕; optional self-close. |
 | [`FloatingControlSurface`](../Sources/Louppe/Views/FloatingControlSurface.swift) | Interactive control glass, passive panel glass (Clean Up progress, `SessionStatusPanel`, recovery, folder drop, the Grid scroller's month label), an opaque hairline card for text-heavy messages over photos (`.message`). Before macOS 26 controls use regular material; panels use the opaque bordered card, as under Reduce Transparency. |
 | [`FloatingStatusPanel`](../Sources/Louppe/Views/Design/FloatingStatusPanel.swift) | The status panels' one container (280-point width, 8-point spacing, 18-point padding, 12-point corners) and their heading title, shared by Clean Up progress and `SessionStatusPanel`. `OperationProgressSheet` uses the same metrics, and a progress sheet is `outerWidth` (316 points) wide. |

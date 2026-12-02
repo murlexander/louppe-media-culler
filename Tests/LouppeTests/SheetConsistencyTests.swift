@@ -271,6 +271,100 @@ final class SheetConsistencyTests: XCTestCase {
         }
     }
 
+    func testScrolledEdgesIgnoreRoundingAndRubberBanding() {
+        func edges(_ minY: CGFloat, _ maxY: CGFloat, _ height: CGFloat) -> [Bool] {
+            let edges = SheetScrolledEdges(visibleMinY: minY, visibleMaxY: maxY, contentHeight: height)
+            return [edges.top, edges.bottom]
+        }
+        XCTAssertEqual(edges(0, 200, 200), [false, false], "Content that fits")
+        XCTAssertEqual(edges(0, 200, 600), [false, true], "At the top of long content")
+        XCTAssertEqual(edges(150, 350, 600), [true, true], "In the middle")
+        XCTAssertEqual(edges(400, 600, 600), [true, false], "At the end")
+        XCTAssertEqual(edges(0.3, 200.2, 200.5), [false, false], "Rounding")
+        XCTAssertEqual(edges(-30, 170, 200), [false, true], "Pulled past the top: content has moved under the actions")
+        XCTAssertEqual(edges(30, 230, 200), [true, false], "Pulled past the end")
+        XCTAssertEqual(SheetScrolledEdges(), SheetScrolledEdges(visibleMinY: 0, visibleMaxY: 10, contentHeight: 10))
+    }
+
+    /// A sheet at rest has no rules. One appears under the header or above
+    /// the actions only while content is scrolled under that edge, in every
+    /// layout. The rendered pixels of the production `SheetForm` are read.
+    func testSheetRulesShowOnlyWhereContentIsScrolledUnder() async throws {
+        guard SheetForm<EmptyView, EmptyView>.followsScrolling else {
+            throw XCTSkip("macOS 14 can't read the scroll position and keeps both rules")
+        }
+        for layout in [SheetFormLayout.scrolling, .fitted, .grouped] {
+            for rows in [2, 60] {
+                let view = SheetForm(title: "Title", layout: layout) {
+                    if layout == .grouped {
+                        Section { ForEach(0..<rows, id: \.self) { Text("Row \($0)") } }
+                    } else {
+                        ForEach(0..<rows, id: \.self) { Text("Line \($0)") }
+                    }
+                } actions: {
+                    Button("Done") {}
+                }
+                .operationSheetFrame(width: 480, height: layout == .fitted ? nil : 360)
+                let host = NSHostingView(rootView: view)
+                let window = SelectionInteractionFixture.mount(host, size: host.fittingSize)
+                defer { window.contentView = nil; window.close() }
+                try await SelectionInteractionFixture.settle(host)
+                let scroll = try XCTUnwrap(SelectionInteractionFixture.descendants(host).compactMap { $0 as? NSScrollView }.first,
+                                           "\(layout) \(rows)")
+                let document = try XCTUnwrap(scroll.documentView)
+
+                func rules() async throws -> [Bool] {
+                    // Past the rule's 0.15-second fade.
+                    try await Task.sleep(for: .milliseconds(400))
+                    host.layoutSubtreeIfNeeded()
+                    let rep = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+                    host.cacheDisplay(in: host.bounds, to: rep)
+                    let scale = CGFloat(rep.pixelsHigh) / host.bounds.height
+                    let body = scroll.convert(scroll.bounds, to: host)
+                    // Rows from the top of the bitmap, whichever way the host is flipped.
+                    func row(_ y: CGFloat) -> Int { Int((host.isFlipped ? y : host.bounds.height - y) * scale) }
+                    func differs(_ a: CGFloat, _ b: CGFloat) throws -> Bool {
+                        let x = rep.pixelsWide / 2
+                        let first = try XCTUnwrap(rep.colorAt(x: x, y: row(a))?.usingColorSpace(.deviceRGB))
+                        let second = try XCTUnwrap(rep.colorAt(x: x, y: row(b))?.usingColorSpace(.deviceRGB))
+                        return abs(first.redComponent - second.redComponent) + abs(first.greenComponent - second.greenComponent)
+                            + abs(first.blueComponent - second.blueComponent) > 0.03
+                    }
+                    let top = host.isFlipped ? body.minY : body.maxY, bottom = host.isFlipped ? body.maxY : body.minY
+                    let up: CGFloat = host.isFlipped ? -1 : 1
+                    // The rule is the point between the body and its neighbour;
+                    // four points further is that neighbour's plain padding.
+                    return [try differs(top + up * 0.5, top + up * 5), try differs(bottom - up * 0.5, bottom - up * 5)]
+                }
+                func scrollBody(to y: CGFloat) {
+                    let visible = scroll.contentView.bounds.height
+                    document.scroll(NSPoint(x: 0, y: document.isFlipped ? y : document.bounds.height - visible - y))
+                    scroll.reflectScrolledClipView(scroll.contentView)
+                }
+
+                let overflow = document.bounds.height - scroll.contentView.bounds.height
+                if rows == 2 {
+                    XCTAssertLessThan(overflow, 1, "\(layout): two rows fit")
+                    let visible = try await rules()
+                    XCTAssertEqual(visible, [false, false], "\(layout): no rules at rest")
+                } else {
+                    XCTAssertGreaterThan(overflow, 200, "\(layout): sixty rows overflow")
+                    var visible = try await rules()
+                    XCTAssertEqual(visible, [false, true], "\(layout): more below")
+                    scrollBody(to: 120)
+                    visible = try await rules()
+                    XCTAssertEqual(visible, [true, true], "\(layout): scrolled into the middle")
+                    scrollBody(to: overflow)
+                    visible = try await rules()
+                    XCTAssertEqual(visible, [true, false], "\(layout): at the end")
+                    scrollBody(to: 0)
+                    visible = try await rules()
+                    XCTAssertEqual(visible, [false, true], "\(layout): back at the top")
+                }
+            }
+        }
+    }
+
     // MARK: - Helpers
 
     private func attribute(_ name: String, of object: NSObject) -> Any? {

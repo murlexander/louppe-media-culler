@@ -33,6 +33,7 @@ Tier B:
 - **Result and sheet size.** Run `Scripts/test.sh --filter 'ExportCompletionPanelTests|OperationSheetSizingTests'`. All pass. `OperationSheetSizingTests` presents real, invisible sheets on an offscreen window and checks the sheet window's height after each step.
 - **Sheet states.** Run `Scripts/capture_ui.sh --topic verify sheet-export sheet-export-progress sheet-export-copy-stopping sheet-export-xmp-preparing sheet-export-routing-preparing sheet-xmp-publishing sheet-export-result`.
 - **Progress ✕.** Run `Scripts/test.sh --filter 'OperationProgressSheetTests|SheetConsistencyTests'`. All pass: real clicks and Escape on the ✕, its place beside the bar in LTR and RTL, the same size and layout as Clean Up's panel, and no ✕ on Move.
+- **Sheet lines.** Run `Scripts/test.sh --filter SheetConsistencyTests`. `testSheetRulesShowOnlyWhereContentIsScrolledUnder` passes: a sheet at rest has no hairline, and one shows under the header or above the actions only while content is scrolled under that edge, in the scrolling, fitted and grouped layouts.
 - **Result panel.** Run `Scripts/capture_ui.sh --topic verify --pair panel-export-complete panel-clean-up-progress`. Offscreen captures draw the glass as a plain surface.
 
 Tier C (handover):
