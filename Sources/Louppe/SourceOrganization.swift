@@ -24,6 +24,9 @@ struct SourceOrganizationOutcome: Equatable, Sendable {
     let failedItems: Int
     let message: String?
     let wasUndo: Bool
+    /// The undo step this change created (nil for a restore or when nothing
+    /// moved): its result offers Undo only while that step is next.
+    var undoRecordID: UUID? = nil
 
     var succeeded: Bool { failedItems == 0 && message == nil }
 

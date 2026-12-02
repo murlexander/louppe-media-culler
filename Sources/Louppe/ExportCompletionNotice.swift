@@ -123,7 +123,7 @@ struct SourceOperationNotice: Equatable, Identifiable {
         guard outcome.succeeded, error == nil else { return nil }
         self.kind = kind
         self.outcome = outcome
-        self.undoRecordID = outcome.wasUndo ? nil : undoRecordID
+        self.undoRecordID = outcome.wasUndo ? nil : (undoRecordID ?? outcome.undoRecordID)
     }
 
     var title: String { outcome.title(for: kind) }

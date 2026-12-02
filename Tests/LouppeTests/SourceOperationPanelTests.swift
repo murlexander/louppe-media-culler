@@ -360,6 +360,60 @@ final class SourceOperationPanelTests: XCTestCase {
         XCTAssertNil(second.organizationOutcome)
     }
 
+    /// The problem sheet's Undo is bound to its change like the panel's: a
+    /// later rating hides it and the reminder, and activation re-checks.
+    func testProblemSheetUndoFollowsItsOwnRecord() async throws {
+        let (store, photos, root) = try await openDisposableFolder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        store.presentSingleFileRenaming(itemID: try XCTUnwrap(store.currentItem?.id))
+        store.startSourceRename(try renamePlan(store))
+        try await waitUntil("renamed and refreshed") {
+            if case .ready = store.phase, let id = store.organizationOutcome?.undoRecordID {
+                return !store.isFileOperationRunning && store.isNextUndo(recordID: id)
+            }
+            return false
+        }
+        let recordID = try XCTUnwrap(store.organizationOutcome?.undoRecordID)
+        // The same change, reported with a problem: it stays in the sheet.
+        let partial = SourceOrganizationOutcome(movedFiles: 1, failedItems: 1, message: nil, wasUndo: false,
+                                                undoRecordID: recordID)
+        let reminder = "Restore previous filenames with ⌘Z before closing this session."
+        let host = NSHostingView(rootView: SourceFileOperationOutcomeView(store: store, outcome: partial,
+            kind: .rename, done: {}).frame(width: 540).environment(\.accessibilityEnabled, true))
+        let window = SelectionInteractionFixture.mount(host, size: CGSize(width: 540, height: host.fittingSize.height))
+        defer { window.contentView = nil; window.close() }
+        try await SelectionInteractionFixture.settle(host)
+        func has(_ text: String) -> Bool {
+            SelectionInteractionFixture.elements(host).contains {
+                SelectionInteractionFixture.label($0) == text
+                    || ($0.responds(to: NSSelectorFromString("accessibilityValue"))
+                        && $0.value(forKey: "accessibilityValue") as? String == text)
+            }
+        }
+        XCTAssertTrue(has(L10n.text("Undo")))
+
+        let ratedID = try XCTUnwrap(store.items.first?.id)
+        store.rate(.yes, at: 0)
+        try await SelectionInteractionFixture.settle(host)
+        XCTAssertFalse(has(L10n.text("Undo")), "A newer rating hides the sheet's Undo")
+        XCTAssertFalse(has(reminder))
+        store.undoSourceChange(recordID: recordID)
+        XCTAssertEqual(store.items.first { $0.id == ratedID }?.rating, .yes, "Activation re-checks: the rating stays")
+
+        store.undo() // ⌘Z undoes the rating.
+        try await SelectionInteractionFixture.settle(host)
+        XCTAssertTrue(has(L10n.text("Undo")))
+        try SelectionInteractionFixture.clickControl(L10n.text("Undo"), in: host, window: window)
+        XCTAssertTrue(store.isRenamingSource, "The sheet's Undo restores the rename")
+        try await waitUntil("restored") {
+            if case .ready = store.phase {
+                return !store.isFileOperationRunning
+                    && FileManager.default.fileExists(atPath: photos.appendingPathComponent("Original.png").path)
+            }
+            return false
+        }
+    }
+
     /// The Export panel and a Rename panel are one at a time.
     func testANewNoticeReplacesTheCurrentOne() throws {
         let fixture = try SelectionInteractionFixture()

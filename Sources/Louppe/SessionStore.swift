@@ -6612,7 +6612,8 @@ final class SessionStore: ObservableObject {
             movedFiles: result.movedFiles,
             failedItems: result.failedItems,
             message: result.failureMessage,
-            wasUndo: false
+            wasUndo: false,
+            undoRecordID: result.undoRecord?.id
         )
         if result.requiresRecovery {
             organizationError = result.failureMessage
@@ -6623,7 +6624,7 @@ final class SessionStore: ObservableObject {
             beginInterruptedOperationRecovery(rescanOnSuccess: true)
             return
         }
-        defer { stageSourceOperationNotice(kind: plan.changeKind, undoRecordID: result.undoRecord?.id) }
+        defer { stageSourceOperationNotice(kind: plan.changeKind) }
         guard !result.movedItemIDs.isEmpty,
               let folder = sourceFolder else {
             if result.failedItems > 0 {
@@ -6660,10 +6661,9 @@ final class SessionStore: ObservableObject {
     /// once, even if the sheet never attached (a fast restore). Problem
     /// results, and a rename from Info without a sheet, keep their current
     /// presentation.
-    private func stageSourceOperationNotice(kind: SourceFileChangeKind, undoRecordID: UUID?) {
+    private func stageSourceOperationNotice(kind: SourceFileChangeKind) {
         guard let outcome = organizationOutcome,
-              let notice = SourceOperationNotice(kind: kind, outcome: outcome, error: organizationError,
-                                                 undoRecordID: undoRecordID) else { return }
+              let notice = SourceOperationNotice(kind: kind, outcome: outcome, error: organizationError) else { return }
         switch kind {
         case .rename:
             guard isRenamePresented else { return }
@@ -6682,17 +6682,29 @@ final class SessionStore: ObservableObject {
     /// the same turn as the undo, and does nothing if anything else (a newer
     /// rating, a reload) has become the next step.
     func undoSourceOperation(of notice: SourceOperationNotice) {
-        guard sourceOperationNotice?.id == notice.id,
-              isNextUndo(of: notice), canUndo else { return }
+        guard sourceOperationNotice?.id == notice.id else { return }
+        undoSourceChange(recordID: notice.undoRecordID)
+    }
+
+    /// The Undo of a Rename/Organize result, from its panel or its problem
+    /// sheet: restores exactly that change, checked in the same turn, and
+    /// does nothing if anything else has become the next undo step.
+    func undoSourceChange(recordID: UUID?) {
+        guard isNextUndo(recordID: recordID), canUndo else { return }
         undo()
     }
 
     func isNextUndo(of notice: SourceOperationNotice) -> Bool {
+        isNextUndo(recordID: notice.undoRecordID)
+    }
+
+    /// Whether ⌘Z would undo exactly this Rename/Organize change.
+    func isNextUndo(recordID: UUID?) -> Bool {
+        guard let recordID else { return false }
         #if LOUPPE_TEST_SEAMS
-        if treatsNoticeAsNextUndoForTesting { return notice.undoRecordID != nil }
+        if treatsNoticeAsNextUndoForTesting { return true }
         #endif
-        guard let recordID = notice.undoRecordID,
-              case .organization(let record)? = undoStack.last else { return false }
+        guard case .organization(let record)? = undoStack.last else { return false }
         return record.id == recordID
     }
 
@@ -6802,7 +6814,7 @@ final class SessionStore: ObservableObject {
             beginInterruptedOperationRecovery(rescanOnSuccess: true)
             return
         }
-        defer { stageSourceOperationNotice(kind: record.changeKind, undoRecordID: nil) }
+        defer { stageSourceOperationNotice(kind: record.changeKind) }
         guard result.movedFiles > 0, let folder = sourceFolder else {
             organizationError = result.failureMessage
                 ?? (record.changeKind == .rename
