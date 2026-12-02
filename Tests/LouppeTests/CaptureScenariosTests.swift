@@ -666,7 +666,8 @@ final class CaptureScenariosTests: XCTestCase {
                 if live, #available(macOS 14.4, *) {
                     try await LiveCapture.capture(controller, size: surface.size, title: "Louppe",
                         appearance: appearance, to: output.appendingPathComponent(file), requiresToolbar: surface.requiresToolbar,
-                        presentation: scenario.name.hasPrefix("popover-") ? .popover : scenario.name.hasPrefix("sheet-") ? .sheet : .window,
+                        presentation: scenario.name.hasPrefix("popover-") ? .popover
+                            : scenario.name.hasPrefix("sheet-") || scenario.name.hasPrefix("dialog-") ? .sheet : .window,
                         prepare: prepare)
                 } else {
                     try await OffscreenCapture.capture(controller, size: surface.size, title: scenario.name,

@@ -41,6 +41,10 @@ enum LiveCapture {
             if let parent = window.sheetParent { parent.endSheet(window) }
             window.orderOut(nil)
             window.contentViewController = nil
+            // AppKit's own windows, such as an alert's _NSGlassEffectWindow,
+            // release themselves on close; under ARC that release is one too
+            // many and crashed the next autorelease pool pop (signal 11).
+            window.isReleasedWhenClosed = false
             window.close()
         }
         NSApp.appearance = previousAppearance
@@ -87,7 +91,11 @@ enum LiveCapture {
         }
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
-        try await waitUntil("active session window") { NSApp.isActive && window.isKeyWindow }
+        // A dialog requested before the window appears opens as its sheet
+        // at once and takes key; the session window is still the active one.
+        try await waitUntil("active session window") {
+            NSApp.isActive && (window.isKeyWindow || window.attachedSheet?.isKeyWindow == true)
+        }
         await pause()
         // Let the real toolbar bridge mount before changing a presentation binding.
         _ = try await settledImage(window: window, screen: screen)
