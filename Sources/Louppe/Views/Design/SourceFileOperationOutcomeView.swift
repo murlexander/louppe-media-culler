@@ -15,7 +15,8 @@ struct SourceFileOperationOutcomeView: View {
     var body: some View {
         let message = store.organizationError ?? outcome.message
         SheetForm(title: outcome.title(for: kind), layout: .fitted) {
-            // Read like the status panel: title, count, then the problem.
+            // VoiceOver lands here: the heading reads the title, this the
+            // count, then the problem.
             VStack(alignment: .leading, spacing: 14) {
                 Text(outcome.fileCountDescription(for: kind))
                     .font(.headline)
@@ -26,8 +27,8 @@ struct SourceFileOperationOutcomeView: View {
                 }
             }
             .accessibilityElement(children: .combine)
-            .accessibilityLabel(SpokenSummary.compose(outcome.title(for: kind),
-                                                      outcome.fileCountDescription(for: kind), message))
+            .accessibilityLabel(Self.spokenSummary(outcome: outcome, kind: kind, message: message))
+            .voiceOverFocusOnAppear()
             if message == nil, !outcome.wasUndo, isNextUndo {
                 Text(kind == .rename
                     ? L10n.text("Restore previous filenames with ⌘Z before closing this session.")
@@ -49,5 +50,10 @@ struct SourceFileOperationOutcomeView: View {
                     .disabled(store.isFileOperationRunning)
             }
         }
+    }
+
+    static func spokenSummary(outcome: SourceOrganizationOutcome, kind: SourceFileChangeKind,
+                              message: String?) -> String {
+        SpokenSummary.belowHeading(outcome.fileCountDescription(for: kind), message)
     }
 }

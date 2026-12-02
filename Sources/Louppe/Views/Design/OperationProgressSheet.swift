@@ -15,13 +15,12 @@ struct OperationProgressSheet<Notes: View>: View {
     }
 
     /// The ✕ that stops or cancels the step, as the old action-row button did.
+    /// Escape runs every ✕; Copy's still asks first ("Stop copying?").
     struct Stop {
         /// The action's existing name ("Stop Copying…", "Cancel"); its
         /// accessibility label and tooltip.
         let title: String
         var isEnabled = true
-        /// Escape runs it, where the old button had `.cancelAction`.
-        var isCancelAction = false
         /// VoiceOver lands on it when the step appears.
         var focusesOnAppear = false
         let action: () -> Void
@@ -84,7 +83,7 @@ struct OperationProgressSheet<Notes: View>: View {
     private var stopButton: some View {
         if let stop {
             RoundCloseButton(title: stop.title, action: stop.action)
-                .keyboardShortcut(stop.isCancelAction ? .cancelAction : nil)
+                .keyboardShortcut(.cancelAction)
                 .disabled(!stop.isEnabled)
                 .accessibilityFocused($isStopFocused)
                 .onAppear { if stop.focusesOnAppear { isStopFocused = true } }
@@ -114,8 +113,22 @@ struct OperationProgressNote: View {
     }
 }
 
-/// The round ✕ that stops a running step in a progress sheet and closes the
-/// Export result panel. Its accessibility label and tooltip are `title`. The
+/// What the step is doing now, such as finishing after Cancel: primary and a
+/// size above the notes, so it doesn't read as help text.
+struct OperationProgressStatus: View {
+    let text: String
+
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
+        Text(text)
+            .font(.callout)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// The round ✕ that stops a running step in a progress sheet and closes
+/// every status panel. Its accessibility label and tooltip are `title`. The
 /// bezel stays 24 points; clicks land in a 36-point square around it
 /// (Docs/MACOS_INPUT.md), which the neighbours' spacing leaves free.
 struct RoundCloseButton: View {

@@ -59,6 +59,13 @@ final class OperationProgressSheetTests: XCTestCase {
         }
     }
 
+    private func pressEscape(_ host: NSView, window: NSWindow) throws -> Bool {
+        let escape = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
+            characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53))
+        return host.performKeyEquivalent(with: escape)
+    }
+
     /// Clicks at a window point, then asks for and closes the Stop dialog.
     private func clickRequestsStop(_ point: CGPoint, exporter: ExportManager, host: NSView,
                                    window: NSWindow) async throws -> Bool {
@@ -164,18 +171,18 @@ final class OperationProgressSheetTests: XCTestCase {
         }
     }
 
-    /// Spinner steps: the ✕ ends the spinner and headline row; Escape still
-    /// cancels where the old button had it.
+    /// Spinner steps: the ✕ ends the spinner and headline row, and Escape
+    /// runs it like every progress ✕.
     func testIndeterminateStepsEndTheirRowWithTheStop() async throws {
         let fixture = try SelectionInteractionFixture()
         defer { fixture.remove() }
         let store = try fixture.readyStore(count: 3)
-        let steps: [(ExportManager.State, String, String, Bool)] = [
-            (.validatingDestination(.copy), L10n.text("Cancel"), L10n.text("Checking folder…"), true),
-            (.preparingXMP(.copy), L10n.text("Stop Checking"), L10n.text("Checking XMP sidecars"), false),
-            (.preparingMultiDestination, L10n.text("Cancel"), L10n.text("Checking routing copy plan"), true),
+        let steps: [(ExportManager.State, String, String)] = [
+            (.validatingDestination(.copy), L10n.text("Cancel"), L10n.text("Checking folder…")),
+            (.preparingXMP(.copy), L10n.text("Stop Checking"), L10n.text("Checking XMP sidecars")),
+            (.preparingMultiDestination, L10n.text("Cancel"), L10n.text("Checking routing copy plan")),
         ]
-        for (state, stopTitle, spinnerLabel, escapes) in steps {
+        for (state, stopTitle, spinnerLabel) in steps {
             let exporter = ExportManager()
             exporter.state = state
             let (host, window) = try await mount(ExportView(store: store, exporter: exporter))
@@ -191,12 +198,50 @@ final class OperationProgressSheetTests: XCTestCase {
             // The 24-point bezel ends at the 24-point margin; its hit square reaches 6 further.
             XCTAssertEqual(hostFrame.maxX - stopFrame.maxX, 24 - (RoundCloseButton.hitTarget - RoundAccessoryButton.diameter) / 2,
                            accuracy: 2, "\(state): at the trailing margin")
-            let escape = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
-                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
-                characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53))
-            XCTAssertEqual(host.performKeyEquivalent(with: escape), escapes, "\(state): Escape")
-            if escapes { XCTAssertEqual(exporter.state, .summary, "\(state) cancels on Escape") }
+            XCTAssertTrue(try pressEscape(host, window: window), "\(state): Escape")
+            XCTAssertEqual(exporter.state, .summary, "\(state) cancels on Escape")
         }
+    }
+
+    /// One rule: Escape runs every progress ✕. Copy's still asks first.
+    func testEscapeRunsEveryStop() async throws {
+        let fixture = try SelectionInteractionFixture()
+        defer { fixture.remove() }
+        let store = try fixture.readyStore(count: 3)
+
+        let exporter = ExportManager()
+        exporter.state = .working(mode: .copy, completedBytes: 42_000_000, totalBytes: 100_000_000)
+        do {
+            let (host, window) = try await mount(ExportView(store: store, exporter: exporter))
+            defer { window.contentView = nil; window.close() }
+            XCTAssertTrue(try pressEscape(host, window: window), "Copy: Escape")
+            try await SelectionInteractionFixture.settle(host)
+            XCTAssertTrue(exporter.isCopyStopConfirmationPresented, "Copy asks Stop copying? first")
+            if case .working = exporter.state {} else { XCTFail("Copy keeps running until confirmed") }
+            if let dialog = window.attachedSheet { XCTAssertEqual(dialog.alphaValue, 0, "The dialog stays invisible") }
+            exporter.dismissCopyStopConfirmation()
+            let deadline = ContinuousClock.now.advanced(by: .seconds(3))
+            while window.attachedSheet != nil, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(20)) }
+            XCTAssertNil(window.attachedSheet)
+        }
+
+        for state in [XMPPublicationLifecycleState.preflighting(done: 2, total: 10), .preflighting(done: 0, total: 0),
+                      .publishing(done: 4, total: 10)] {
+            store.presentXMPPublicationForTesting(state)
+            let (host, window) = try await mount(ExportView(store: store, exporter: ExportManager(), mode: .metadataXMP))
+            defer { window.contentView = nil; window.close() }
+            XCTAssertTrue(try pressEscape(host, window: window), "\(state): Escape")
+            XCTAssertEqual(store.xmpPublicationState, .cancelling, "\(state) stops on Escape")
+        }
+        store.presentXMPPublicationForTesting(.idle)
+
+        let model = PhotosOrganizationReviewModel(phase: .working(message: "Adding…", completed: 4, total: 10))
+        var cancels = 0
+        let (host, window) = try await mount(PhotosOrganizationView(model: model, onConfirm: { _ in },
+            onCancelWork: { cancels += 1 }, onDismiss: {}, onReload: {}), width: 560)
+        defer { window.contentView = nil; window.close() }
+        XCTAssertTrue(try pressEscape(host, window: window))
+        XCTAssertEqual(cancels, 1, "Add to Album cancels on Escape")
     }
 
     /// Until the planner reports a total, checking shows a spinner, not "0 of 0".
@@ -238,10 +283,7 @@ final class OperationProgressSheetTests: XCTestCase {
         XCTAssertLessThan(NSHostingView(rootView: albums).fittingSize.height, 160)
         let (host, window) = try await mount(albums, width: 560)
         defer { window.contentView = nil; window.close() }
-        let escape = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
-            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
-            characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53))
-        XCTAssertTrue(host.performKeyEquivalent(with: escape))
+        XCTAssertTrue(try pressEscape(host, window: window))
         XCTAssertEqual(dismissed, 1, "Escape cancels, as before")
     }
 
@@ -279,9 +321,13 @@ final class OperationProgressSheetTests: XCTestCase {
         XCTAssertLessThan(fitting.height, 220, "Progress hugs its content, not the 510-point setup")
         let (host, window) = try await mount(view, width: 560)
         defer { window.contentView = nil; window.close() }
-        XCTAssertFalse(SelectionInteractionFixture.elements(host).contains {
-            attribute("accessibilityValue", of: $0) as? String == "Adding to Album"
-        }, "No title header")
+        if #available(macOS 26.0, *) {
+            // The headline is the one heading: no title header above it.
+            let headings = SelectionInteractionFixture.elements(host).filter { role($0) == "AXHeading" }
+                .map { [SelectionInteractionFixture.label($0), attribute("accessibilityValue", of: $0) as? String]
+                    .compactMap { $0 }.first { !$0.isEmpty } ?? "" }
+            XCTAssertEqual(headings, ["Adding to Album…"])
+        }
         try SelectionInteractionFixture.clickControl(L10n.text("Cancel"), in: host, window: window)
         try await SelectionInteractionFixture.settle(host)
         XCTAssertEqual(cancels, 1)

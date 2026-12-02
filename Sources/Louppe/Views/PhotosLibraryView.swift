@@ -101,7 +101,7 @@ struct PhotosLibraryView: View {
 
     /// Opening the chosen selection: saving decisions, then preparing items.
     private var loading: some View {
-        let stop = OperationProgressSheet<AnyView>.Stop(title: L10n.text("Cancel"), isCancelAction: true) {
+        let stop = OperationProgressSheet<AnyView>.Stop(title: L10n.text("Cancel")) {
             store.cancelPhotosOpening()
         }
         let note = AnyView(OperationProgressNote(L10n.text("Opening the selection does not download its originals.")))

@@ -60,7 +60,7 @@ final class ExportSheetPresentationTests: XCTestCase {
         try assertSelection([true, true, true], previewCount: 2)
     }
 
-    func testProgressKeepsItsCancelShortcutsAndNeverMakesStopDefault() async throws {
+    func testProgressStopsRunOnEscapeAndNeverOnReturn() async throws {
         let fixture = try SelectionInteractionFixture()
         defer { fixture.remove() }
         let store = fixture.store()
@@ -71,7 +71,9 @@ final class ExportSheetPresentationTests: XCTestCase {
         let enter = try key("\r", code: 36, in: window)
         let escape = try key("\u{1b}", code: 53, in: window)
 
-        for state in [ExportManager.State.validatingDestination(.copy), .preparingMultiDestination] {
+        // Escape runs every progress ✕ (`OperationProgressSheetTests`);
+        // Return never does.
+        for state in [ExportManager.State.validatingDestination(.copy), .preparingMultiDestination, .preparingXMP(.copy)] {
             exporter.state = state
             try await SelectionInteractionFixture.settle(host)
             _ = host.performKeyEquivalent(with: enter)
@@ -80,20 +82,22 @@ final class ExportSheetPresentationTests: XCTestCase {
             XCTAssertEqual(exporter.state, .summary)
         }
 
-        let withoutKeyboardAction: [ExportManager.State] = [
-            .preparingXMP(.copy),
-            .working(mode: .copy, completedBytes: 42, totalBytes: 100),
-            .working(mode: .move, completedBytes: 42, totalBytes: 100),
-        ]
-        for state in withoutKeyboardAction {
-            exporter.state = state
-            try await SelectionInteractionFixture.settle(host)
-            _ = host.performKeyEquivalent(with: enter)
-            _ = host.performKeyEquivalent(with: escape)
-            XCTAssertEqual(exporter.state, state)
-            XCTAssertFalse(exporter.isCopyStopConfirmationPresented)
-            XCTAssertFalse(exporter.isCancellingCopy)
-        }
+        // Copy's Escape asks first; that dialog is checked in a window that
+        // hides sheets (`OperationProgressSheetTests.testEscapeRunsEveryStop`).
+        exporter.state = .working(mode: .copy, completedBytes: 42, totalBytes: 100)
+        try await SelectionInteractionFixture.settle(host)
+        _ = host.performKeyEquivalent(with: enter)
+        XCTAssertFalse(exporter.isCopyStopConfirmationPresented, "Return never stops Copy")
+
+        // Move can't stop: no ✕, so neither key does anything.
+        let move = ExportManager.State.working(mode: .move, completedBytes: 42, totalBytes: 100)
+        exporter.state = move
+        try await SelectionInteractionFixture.settle(host)
+        _ = host.performKeyEquivalent(with: enter)
+        _ = host.performKeyEquivalent(with: escape)
+        XCTAssertEqual(exporter.state, move)
+        XCTAssertFalse(exporter.isCopyStopConfirmationPresented)
+        XCTAssertFalse(exporter.isCancellingCopy)
 
         exporter.state = .failed("The destination is unavailable.")
         try await SelectionInteractionFixture.settle(host)

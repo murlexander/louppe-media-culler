@@ -1,9 +1,19 @@
 import Foundation
 
-/// One spoken form for a result: title, detail and any extra line, joined
-/// as VoiceOver reads a list. Status panels and problem sheets share it.
+/// One spoken form for a result, joined as VoiceOver reads a list. A status
+/// panel announces its title with the detail (`announcement`). A result
+/// sheet's heading already reads its title, so the summary VoiceOver lands
+/// on below it starts after the title (`belowHeading`).
 enum SpokenSummary {
-    static func compose(_ parts: String?...) -> String {
+    static func announcement(title: String, _ parts: String?...) -> String {
+        join([title] + parts)
+    }
+
+    static func belowHeading(_ parts: String?...) -> String {
+        join(parts)
+    }
+
+    private static func join(_ parts: [String?]) -> String {
         parts.compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
     }
 }
@@ -19,6 +29,9 @@ extension ExportManager.Outcome {
         if cancelled { return L10n.text("Copy stopped") }
         return isClean ? L10n.text("Export complete") : L10n.text("Export finished with problems")
     }
+
+    /// The result sheet's spoken summary below its heading.
+    var sheetSummary: String { SpokenSummary.belowHeading(resultMessage) }
 
     /// The result's detail: counts, destination and any problem.
     var resultMessage: String {
@@ -107,7 +120,7 @@ struct ExportCompletionNotice: Equatable, Identifiable {
     }
 
     /// Spoken once when the panel appears.
-    var announcement: String { SpokenSummary.compose(title, detail) }
+    var announcement: String { SpokenSummary.announcement(title: title, detail) }
 }
 
 extension ExportManager.Outcome {
@@ -152,7 +165,7 @@ struct SourceOperationNotice: Equatable, Identifiable {
 
     /// The spoken notice; the ⌘Z reminder only while its Undo is available.
     func announcement(includingReminder: Bool) -> String {
-        SpokenSummary.compose(title, detail, includingReminder ? reminder : nil)
+        SpokenSummary.announcement(title: title, detail, includingReminder ? reminder : nil)
     }
 }
 

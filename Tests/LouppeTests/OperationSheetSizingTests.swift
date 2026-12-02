@@ -179,6 +179,61 @@ final class OperationSheetSizingTests: XCTestCase {
         try await waitUntil("dismissal") { photosWindow.attachedSheet == nil }
     }
 
+    /// Long Metadata (XMP) results scroll under the fitted cap: a failure
+    /// with a long message, and a result with Show Details open on many rows.
+    func testLongXMPResultsScrollUnderTheCap() async throws {
+        let fixture = try SelectionInteractionFixture()
+        defer { fixture.remove() }
+        let store = try fixture.readyStore(count: 3)
+        store.presentXMPPublicationForTesting(.failed("The sidecar folder is read-only."))
+        defer { store.presentXMPPublicationForTesting(.idle) }
+        let model = Model()
+        let (window, close) = present(Host(model: model, sheet:
+            ExportView(store: store, exporter: ExportManager(), mode: .metadataXMP)
+                .environment(\.accessibilityEnabled, true)))
+        defer { close() }
+        model.isPresented = true
+        let sheet = try await attachedSheet(of: window)
+        let cap = SheetForm<EmptyView, EmptyView>.maximumFittedBodyHeight + 200
+        try await waitUntil("short XMP failure fits, got \(sheet.contentLayoutRect.height)") {
+            sheet.contentLayoutRect.height > 120 && sheet.contentLayoutRect.height < 330
+        }
+        let shortFailure = sheet.contentLayoutRect.height
+        let longMessage = (1...80).map { "Line \($0) of a long sidecar failure." }.joined(separator: "\n")
+        store.presentXMPPublicationForTesting(.failed(longMessage))
+        try await waitUntil("long XMP failure capped, got \(sheet.contentLayoutRect.height)") {
+            sheet.contentLayoutRect.height > shortFailure + 100 && sheet.contentLayoutRect.height <= cap
+        }
+
+        let details = (1...60).map { index in
+            XMPPublicationPlanEntry(id: "\(index)", filenames: ["IMG_\(index).CR3"], canonicalSidecar: nil,
+                metadata: nil, category: .readOnlyPermissionFailure, message: "The folder is read-only.",
+                fingerprint: nil, changeCounts: .init(), bestEffortFilenames: [], applicationPacketCount: 0,
+                excludedACRCompanionCount: 0, sameStemConflict: nil, sourceValidation: nil,
+                canonicalSidecarExisted: false)
+        }
+        store.presentXMPPublicationForTesting(.finished(XMPPublicationResult(created: 0, updated: 0,
+            alreadyCurrent: 0, skipped: 60, conflicts: 0, failed: 0, cancelled: false, details: details)))
+        try await waitUntil("XMP result fits, got \(sheet.contentLayoutRect.height)") {
+            sheet.contentLayoutRect.height > 150 && sheet.contentLayoutRect.height < 420
+        }
+        let closed = sheet.contentLayoutRect.height
+        let content = try XCTUnwrap(sheet.contentView)
+        let showDetails = try XCTUnwrap(SelectionInteractionFixture.elements(content).first {
+            SelectionInteractionFixture.label($0) == L10n.text("Show Details")
+        })
+        _ = showDetails.perform(NSSelectorFromString("accessibilityPerformPress"))
+        try await waitUntil("details open and capped, got \(sheet.contentLayoutRect.height)") {
+            sheet.contentLayoutRect.height > closed + 100 && sheet.contentLayoutRect.height <= cap
+        }
+        XCTAssertNotNil(SelectionInteractionFixture.elements(content).first {
+            SelectionInteractionFixture.label($0) == L10n.text("Done")
+        }, "Done stays below the scrolling details")
+        XCTAssertEqual(sheet.alphaValue, 0, "The test sheet stayed invisible")
+        model.isPresented = false
+        try await waitUntil("dismissal") { window.attachedSheet == nil }
+    }
+
     private struct ExportHost: View {
         @ObservedObject var store: SessionStore
         let exporter: ExportManager

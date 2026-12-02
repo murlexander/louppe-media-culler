@@ -33,7 +33,7 @@ struct PhotosOrganizationView: View {
                     headline: L10n.text("Reading Photos albums and folders…"),
                     progress: .indeterminate,
                     accessibilityLabel: L10n.text("Reading Photos albums and folders…"),
-                    stop: .init(title: L10n.text("Cancel"), isCancelAction: true) { onDismiss() }
+                    stop: .init(title: L10n.text("Cancel")) { onDismiss() }
                 )
             case .working(let message, let completed, let total):
                 progress(message: message, completed: completed, total: total)
@@ -197,8 +197,7 @@ struct PhotosOrganizationView: View {
             accessibilityLabel: L10n.text("Album update progress"),
             stop: .init(
                 title: cancellationRequested ? L10n.text("Cancelling…") : L10n.text("Cancel"),
-                isEnabled: !cancellationRequested,
-                isCancelAction: true
+                isEnabled: !cancellationRequested
             ) {
                 guard !cancellationRequested else { return }
                 cancellationRequested = true
@@ -206,7 +205,7 @@ struct PhotosOrganizationView: View {
             }
         ) {
             if cancellationRequested {
-                OperationProgressNote(L10n.text("Finishing and checking the current update…"))
+                OperationProgressStatus(L10n.text("Finishing and checking the current update…"))
             }
             OperationProgressNote(L10n.text("Cancel finishes and checks the current update. Completed additions remain in Photos."))
         }
@@ -219,16 +218,23 @@ struct PhotosOrganizationView: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
             }
-            LabeledContent(L10n.text("Requested"), value: L10n.number(report.requested))
-            LabeledContent(L10n.text("Verified in album"), value: L10n.number(report.verified))
-            LabeledContent(L10n.text("Already in album (included above)"), value: L10n.number(report.alreadyPresent))
-            LabeledContent(L10n.text("Unavailable items"), value: L10n.number(report.missing))
-            LabeledContent(L10n.text("Uncertain memberships"), value: L10n.number(report.uncertain))
-            LabeledContent(L10n.text("Not processed"), value: L10n.number(report.unprocessed))
+            // VoiceOver lands on the problem, or else on the counts; the
+            // heading reads the title.
+            VStack(spacing: 6) {
+                SheetCountRow(L10n.text("Requested"), report.requested)
+                SheetCountRow(L10n.text("Verified in album"), report.verified)
+                SheetCountRow(L10n.text("Already in album (included above)"), report.alreadyPresent)
+                SheetCountRow(L10n.text("Unavailable items"), report.missing)
+                SheetCountRow(L10n.text("Uncertain memberships"), report.uncertain)
+                SheetCountRow(L10n.text("Not processed"), report.unprocessed)
+            }
+            .accessibilityElement(children: .combine)
+            .voiceOverFocusOnAppear(report.message == nil)
             if let message = report.message {
                 Text(verbatim: message)
                     .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
+                    .voiceOverFocusOnAppear()
             }
             if report.uncertain > 0 {
                 Text(L10n.text("Some additions could not be verified. Check the album in Photos before trying again."))

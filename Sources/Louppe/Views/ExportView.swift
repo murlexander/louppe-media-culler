@@ -14,7 +14,6 @@ private struct XMPConflictResolverPresentation: Identifiable {
 struct ExportView: View {
     @ObservedObject var store: SessionStore
     @StateObject private var exporter = ExportManager()
-    @AccessibilityFocusState private var isExportResultFocused: Bool
     // The sheet's content is recreated per presentation. An explicit selection
     // starts with all its items; otherwise Copy starts with keepers.
     @State private var mode: ExportMode = .copy
@@ -841,11 +840,11 @@ struct ExportView: View {
             headline: L10n.text("Checking routing copy plan…"),
             progress: .indeterminate,
             accessibilityLabel: L10n.text("Checking routing copy plan"),
-            stop: .init(title: L10n.text("Cancel"), isCancelAction: true) {
+            stop: .init(title: L10n.text("Cancel")) {
                 exporter.cancelMultiDestinationPreparation()
             }
         ) {
-            progressNote(L10n.text("Checking destinations and filenames…"))
+            OperationProgressNote(L10n.text("Checking destinations and filenames…"))
         }
     }
 
@@ -1182,7 +1181,7 @@ struct ExportView: View {
                 progress: .indeterminate,
                 accessibilityLabel: L10n.text("Stopping metadata work")
             ) {
-                progressNote(L10n.text("The current sidecar finishes safely first."))
+                OperationProgressNote(L10n.text("The current sidecar finishes safely first."))
             }
         case .finished(let result):
             xmpFinishedView(result)
@@ -1226,12 +1225,12 @@ struct ExportView: View {
                 .font(.headline)
 
             VStack(spacing: 6) {
-                xmpCountRow(L10n.text("Selected Louppe items"), plan.selectedItemCount)
-                xmpCountRow(L10n.text("Physical photo files"), plan.physicalFileCount)
-                xmpCountRow(L10n.text("Sidecars to create"), plan.count(.create))
-                xmpCountRow(L10n.text("Sidecars to update"), plan.count(.update))
-                xmpCountRow(L10n.text("Already current"), plan.count(.alreadyCurrent))
-                xmpCountRow(
+                SheetCountRow(L10n.text("Selected Louppe items"), plan.selectedItemCount)
+                SheetCountRow(L10n.text("Physical photo files"), plan.physicalFileCount)
+                SheetCountRow(L10n.text("Sidecars to create"), plan.count(.create))
+                SheetCountRow(L10n.text("Sidecars to update"), plan.count(.update))
+                SheetCountRow(L10n.text("Already current"), plan.count(.alreadyCurrent))
+                SheetCountRow(
                     L10n.text("Existing recognized sidecars"),
                     plan.existingRecognizedSidecarCount
                 )
@@ -1243,7 +1242,7 @@ struct ExportView: View {
                     },
                     id: \.rawValue
                 ) { category in
-                    xmpCountRow(category.label, plan.count(category))
+                    SheetCountRow(category.label, plan.count(category))
                 }
             }
 
@@ -1322,13 +1321,16 @@ struct ExportView: View {
                 : L10n.text("Metadata (XMP) finished with problems")
         return SheetForm(title: title, layout: .fitted) {
             VStack(spacing: 6) {
-                xmpCountRow(L10n.text("Created"), result.created)
-                xmpCountRow(L10n.text("Updated"), result.updated)
-                xmpCountRow(L10n.text("Already current"), result.alreadyCurrent)
-                xmpCountRow(L10n.text("Skipped"), result.skipped)
-                xmpCountRow(L10n.text("Conflicts"), result.conflicts)
-                xmpCountRow(L10n.text("Failed"), result.failed)
+                SheetCountRow(L10n.text("Created"), result.created)
+                SheetCountRow(L10n.text("Updated"), result.updated)
+                SheetCountRow(L10n.text("Already current"), result.alreadyCurrent)
+                SheetCountRow(L10n.text("Skipped"), result.skipped)
+                SheetCountRow(L10n.text("Conflicts"), result.conflicts)
+                SheetCountRow(L10n.text("Failed"), result.failed)
             }
+            // VoiceOver lands on the counts; the heading reads the title.
+            .accessibilityElement(children: .combine)
+            .voiceOverFocusOnAppear()
 
             if result.cancelled {
                 Text(L10n.text("Completed sidecars stay written. No packet was partly replaced."))
@@ -1359,17 +1361,6 @@ struct ExportView: View {
                 }
             }
         }
-    }
-
-    private func xmpCountRow(_ label: String, _ count: Int) -> some View {
-        HStack {
-            Text(label)
-                .foregroundStyle(.secondary)
-            Spacer()
-            Text(L10n.number(count))
-                .monospacedDigit()
-        }
-        .font(.callout)
     }
 
     private func warningText(_ text: String) -> some View {
@@ -1440,9 +1431,9 @@ struct ExportView: View {
         ) {
             AnyView(Group {
                 if isPhotos {
-                    progressNote(L10n.text("Progress counts original files. iCloud downloads may take longer."))
+                    OperationProgressNote(L10n.text("Progress counts original files. iCloud downloads may take longer."))
                 }
-                progressNote(KeepOpenNote.export(mode))
+                OperationProgressNote(KeepOpenNote.export(mode))
             })
         }
     }
@@ -1453,7 +1444,7 @@ struct ExportView: View {
             headline: L10n.text("Checking folder…"),
             progress: .indeterminate,
             accessibilityLabel: L10n.text("Checking folder…"),
-            stop: .init(title: L10n.text("Cancel"), isCancelAction: true) {
+            stop: .init(title: L10n.text("Cancel")) {
                 exporter.cancelDestinationValidation()
             }
         )
@@ -1466,12 +1457,8 @@ struct ExportView: View {
             accessibilityLabel: L10n.text("Checking XMP sidecars"),
             stop: .init(title: L10n.text("Stop Checking")) { exporter.cancelXMPPreparation() }
         ) {
-            progressNote(mode == .copy ? L10n.text("Checking files and sidecars before copying.") : L10n.text("Checking files and sidecars before moving."))
+            OperationProgressNote(mode == .copy ? L10n.text("Checking files and sidecars before copying.") : L10n.text("Checking files and sidecars before moving."))
         }
-    }
-
-    private func progressNote(_ text: String) -> some View {
-        OperationProgressNote(text)
     }
 
     private func xmpExportPreflightView(
@@ -1484,20 +1471,20 @@ struct ExportView: View {
                 .font(.headline)
 
             VStack(spacing: 6) {
-                xmpCountRow(L10n.text("Selected Louppe items"), plan.selectedItemCount)
-                xmpCountRow(L10n.text("Physical media files"), plan.physicalFileCount)
-                xmpCountRow(
+                SheetCountRow(L10n.text("Selected Louppe items"), plan.selectedItemCount)
+                SheetCountRow(L10n.text("Physical media files"), plan.physicalFileCount)
+                SheetCountRow(
                     L10n.text("Existing recognized sidecars"),
                     plan.existingRecognizedPacketCount
                 )
-                xmpCountRow(L10n.text("Sidecars to create"), plan.count(.create))
-                xmpCountRow(L10n.text("Sidecars to update"), plan.count(.update))
-                xmpCountRow(
+                SheetCountRow(L10n.text("Sidecars to create"), plan.count(.create))
+                SheetCountRow(L10n.text("Sidecars to update"), plan.count(.update))
+                SheetCountRow(
                     L10n.text("Already current"),
                     plan.count(.alreadyCurrent)
                 )
                 if plan.applicationPacketCount > 0 {
-                    xmpCountRow(
+                    SheetCountRow(
                         L10n.text("Application packets copied unchanged"),
                         plan.applicationPacketCount
                     )
@@ -1510,10 +1497,10 @@ struct ExportView: View {
                     },
                     id: \.rawValue
                 ) { category in
-                    xmpCountRow(category.label, plan.count(category))
+                    SheetCountRow(category.label, plan.count(category))
                 }
                 if plan.excludedACRCompanionCount > 0 {
-                    xmpCountRow(
+                    SheetCountRow(
                         L10n.text("Lightroom .acr companions excluded"),
                         plan.excludedACRCompanionCount
                     )
@@ -1594,32 +1581,31 @@ struct ExportView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             .accessibilityElement(children: .combine)
-            .accessibilityLabel(SpokenSummary.compose(outcome.resultTitle, outcome.resultMessage))
-            .accessibilityFocused($isExportResultFocused)
+            .accessibilityLabel(outcome.sheetSummary)
             // A clean result closes the sheet and speaks from the status
             // panel; focusing it here would make VoiceOver read it twice.
-            .onAppear { isExportResultFocused = ExportCompletionNotice(outcome: outcome) == nil }
+            .voiceOverFocusOnAppear(ExportCompletionNotice(outcome: outcome) == nil)
             if let xmp = outcome.xmpSummary {
                 VStack(spacing: 6) {
-                    xmpCountRow((outcome.mode == .copy ? L10n.text("Media copied") : L10n.text("Media moved")), xmp.mediaFiles)
-                    xmpCountRow(L10n.text("Sidecars created"), xmp.created)
-                    xmpCountRow(L10n.text("Sidecars updated"), xmp.updated)
-                    xmpCountRow(L10n.text("Sidecars already current"), xmp.alreadyCurrent)
-                    xmpCountRow(
+                    SheetCountRow((outcome.mode == .copy ? L10n.text("Media copied") : L10n.text("Media moved")), xmp.mediaFiles)
+                    SheetCountRow(L10n.text("Sidecars created"), xmp.created)
+                    SheetCountRow(L10n.text("Sidecars updated"), xmp.updated)
+                    SheetCountRow(L10n.text("Sidecars already current"), xmp.alreadyCurrent)
+                    SheetCountRow(
                         L10n.text("Application packets copied unchanged"),
                         xmp.copiedUnchanged
                     )
                     if xmp.unsupported > 0 {
-                        xmpCountRow(L10n.text("Unsupported media"), xmp.unsupported)
+                        SheetCountRow(L10n.text("Unsupported media"), xmp.unsupported)
                     }
                     if xmp.skipped > 0 {
-                        xmpCountRow(L10n.text("Skipped"), xmp.skipped)
+                        SheetCountRow(L10n.text("Skipped"), xmp.skipped)
                     }
                     if xmp.conflicts > 0 {
-                        xmpCountRow(L10n.text("Conflicts"), xmp.conflicts)
+                        SheetCountRow(L10n.text("Conflicts"), xmp.conflicts)
                     }
                     if xmp.failed > 0 {
-                        xmpCountRow(L10n.text("XMP failures"), xmp.failed)
+                        SheetCountRow(L10n.text("XMP failures"), xmp.failed)
                     }
                 }
             }
@@ -1639,7 +1625,7 @@ struct ExportView: View {
 
     private func failedView(message: String) -> some View {
         SheetForm(title: L10n.text("Export"), layout: .fitted) {
-            failureContent(message: message, focusesMessage: true)
+            failureContent(message: message)
         } actions: {
             SheetActions {
                 SheetPrimaryButton(L10n.text("OK"), runsOnReturn: true) {
@@ -1649,21 +1635,18 @@ struct ExportView: View {
         }
     }
 
+    /// A failed Export or Metadata (XMP) step. The triangle, unlike an ✕,
+    /// can't be mistaken for a button; VoiceOver lands on the message.
     @ViewBuilder
-    private func failureContent(message: String, focusesMessage: Bool = false) -> some View {
-        Image(systemName: "xmark.circle.fill")
+    private func failureContent(message: String) -> some View {
+        Image(systemName: "exclamationmark.triangle.fill")
             .font(.title2)
             .foregroundStyle(.secondary)
-        let diagnostic = Text(message)
+            .accessibilityHidden(true)
+        Text(message)
             .fixedSize(horizontal: false, vertical: true)
             .textSelection(.enabled)
-        if focusesMessage {
-            diagnostic
-                .accessibilityFocused($isExportResultFocused)
-                .onAppear { isExportResultFocused = true }
-        } else {
-            diagnostic
-        }
+            .voiceOverFocusOnAppear()
     }
 }
 

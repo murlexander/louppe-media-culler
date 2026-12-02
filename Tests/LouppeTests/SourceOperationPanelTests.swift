@@ -377,7 +377,6 @@ final class SourceOperationPanelTests: XCTestCase {
         // The same change, reported with a problem: it stays in the sheet.
         let partial = SourceOrganizationOutcome(movedFiles: 1, failedItems: 1, message: nil, wasUndo: false,
                                                 undoRecordID: recordID)
-        let reminder = "Restore previous filenames with ⌘Z before closing this session."
         let host = NSHostingView(rootView: SourceFileOperationOutcomeView(store: store, outcome: partial,
             kind: .rename, done: {}).frame(width: 540).environment(\.accessibilityEnabled, true))
         let window = SelectionInteractionFixture.mount(host, size: CGSize(width: 540, height: host.fittingSize.height))
@@ -390,13 +389,16 @@ final class SourceOperationPanelTests: XCTestCase {
                         && $0.value(forKey: "accessibilityValue") as? String == text)
             }
         }
+        // The reminder sits in the sheet's scroll view, which offscreen
+        // accessibility can't reach; it follows the same `isNextUndo`.
+        XCTAssertTrue(store.isNextUndo(recordID: recordID))
         XCTAssertTrue(has(L10n.text("Undo")))
 
         let ratedID = try XCTUnwrap(store.items.first?.id)
         store.rate(.yes, at: 0)
         try await SelectionInteractionFixture.settle(host)
+        XCTAssertFalse(store.isNextUndo(recordID: recordID), "A newer rating hides the reminder")
         XCTAssertFalse(has(L10n.text("Undo")), "A newer rating hides the sheet's Undo")
-        XCTAssertFalse(has(reminder))
         store.undoSourceChange(recordID: recordID)
         XCTAssertEqual(store.items.first { $0.id == ratedID }?.rating, .yes, "Activation re-checks: the rating stays")
 
@@ -414,16 +416,29 @@ final class SourceOperationPanelTests: XCTestCase {
         }
     }
 
-    /// Panels and problem sheets compose their spoken result one way:
-    /// title, detail, then any extra line. (Offscreen accessibility can't
-    /// reach the sheet body inside its scroll view, so this checks the
-    /// shared composition the sheet's label and the panels use.)
-    func testResultSpeechSharesOneComposition() throws {
-        XCTAssertEqual(SpokenSummary.compose("Rename finished with problems", "2 files renamed", "One file kept its name."),
-                       "Rename finished with problems, 2 files renamed, One file kept its name.")
-        XCTAssertEqual(SpokenSummary.compose("Files renamed", "2 files renamed", nil), "Files renamed, 2 files renamed")
+    /// A panel announces its title with the detail. A result sheet's heading
+    /// reads the title, so the summary VoiceOver lands on starts after it.
+    /// (Offscreen accessibility can't reach a sheet body inside its scroll
+    /// view, so this checks the labels the sheets set.)
+    func testResultSpeechReadsTheTitleOnce() throws {
         let notice = try XCTUnwrap(SourceOperationNotice(kind: .rename, outcome: outcome(moved: 2), error: nil))
-        XCTAssertEqual(notice.announcement(includingReminder: false), "Files renamed, 2 files renamed")
+        XCTAssertEqual(notice.announcement(includingReminder: false), "\(notice.title), \(notice.detail)")
+
+        let problem = SourceOrganizationOutcome(movedFiles: 2, failedItems: 1, message: "One file kept its name.",
+                                                wasUndo: false)
+        let title = problem.title(for: .rename)
+        let sheet = SourceFileOperationOutcomeView.spokenSummary(outcome: problem, kind: .rename, message: problem.message)
+        XCTAssertEqual(sheet, "\(problem.fileCountDescription(for: .rename)), One file kept its name.")
+        XCTAssertFalse(sheet.contains(title), "The heading reads \(title); the summary doesn't repeat it")
+
+        let folder = URL(fileURLWithPath: "/Volumes/Card/Picks")
+        for failed in [0, 1] {
+            let export = ExportManager.Outcome(mode: .copy, files: 2, failedPhotos: failed, inconsistentPhotos: 0,
+                cancelled: false, cancellationReason: nil, journalFailure: false, recoveryRequired: false,
+                failureMessage: nil, destination: folder, destinations: [folder], xmpSummary: nil)
+            XCTAssertEqual(export.sheetSummary, export.resultMessage)
+            XCTAssertFalse(export.sheetSummary.contains(export.resultTitle), "\(failed): no repeated title")
+        }
     }
 
     /// The Export panel and a Rename panel are one at a time.

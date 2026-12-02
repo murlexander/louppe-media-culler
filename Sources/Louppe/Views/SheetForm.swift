@@ -89,6 +89,50 @@ struct SheetForm<Content: View, Actions: View>: View {
     }
 }
 
+/// One count in a review or result sheet: secondary label, trailing number.
+/// Metadata (XMP), Export's sidecar summary and Add to Album share it.
+struct SheetCountRow: View {
+    let label: String
+    let count: Int
+
+    init(_ label: String, _ count: Int) {
+        self.label = label
+        self.count = count
+    }
+
+    var body: some View {
+        HStack {
+            Text(label)
+                .foregroundStyle(.secondary)
+            Spacer()
+            Text(L10n.number(count))
+                .monospacedDigit()
+        }
+        .font(.callout)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+extension View {
+    /// Moves VoiceOver to a result sheet's summary when it appears, as an
+    /// alert reads its message. The heading above reads the title, so the
+    /// summary leaves it out (`SpokenSummary.belowHeading`).
+    func voiceOverFocusOnAppear(_ isEnabled: Bool = true) -> some View {
+        modifier(VoiceOverFocusOnAppear(isEnabled: isEnabled))
+    }
+}
+
+private struct VoiceOverFocusOnAppear: ViewModifier {
+    let isEnabled: Bool
+    @AccessibilityFocusState private var isFocused: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .accessibilityFocused($isFocused)
+            .onAppear { if isEnabled { isFocused = true } }
+    }
+}
+
 /// Sizes its one child to the child's ideal height, at most `maxHeight`, so a
 /// scroll view hugs short content and scrolls long content.
 private struct CappedHeightLayout: Layout {
