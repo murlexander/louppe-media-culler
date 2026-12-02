@@ -139,14 +139,18 @@ struct ExportView: View {
             refreshSelectionSnapshot()
         }
         .onChange(of: isRoutingCopies) { refreshRoutingEvaluation() }
-        #if APP_STORE
+        // A clean Copy or Move closes the sheet and reports in the session's
+        // status panel; problem results stay here to be read. The review
+        // prompt records the result first, so the sheet's dismissal finds it.
         .onChange(of: exporter.state) {
-            if case .finished(let outcome) = exporter.state,
-               let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String {
+            guard case .finished(let outcome) = exporter.state else { return }
+            #if APP_STORE
+            if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String {
                 store.appStoreReviewPrompt.recordCompletion(outcome, version: version)
             }
+            #endif
+            store.presentExportCompletion(outcome)
         }
-        #endif
         .onChange(of: routingRoutes) { refreshRoutingEvaluation() }
         .onChange(of: selectedRatings) { refreshSelectionSnapshot() }
         .onChange(of: selectedStars) { refreshSelectionSnapshot() }
@@ -1628,17 +1632,19 @@ struct ExportView: View {
     }
 
     private func finishedView(outcome: ExportManager.Outcome) -> some View {
-        SheetForm(title: finishedTitle(for: outcome), layout: .fitted) {
+        SheetForm(title: outcome.resultTitle, layout: .fitted) {
             VStack(spacing: 14) {
-                Text(finishedMessage(for: outcome))
+                Text(outcome.resultMessage)
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .accessibilityElement(children: .combine)
-            .accessibilityLabel("\(finishedTitle(for: outcome)), \(finishedMessage(for: outcome))")
+            .accessibilityLabel("\(outcome.resultTitle), \(outcome.resultMessage)")
             .accessibilityFocused($isExportResultFocused)
-            .onAppear { isExportResultFocused = true }
+            // A clean result closes the sheet and speaks from the status
+            // panel; focusing it here would make VoiceOver read it twice.
+            .onAppear { isExportResultFocused = ExportCompletionNotice(outcome: outcome) == nil }
             if let xmp = outcome.xmpSummary {
                 VStack(spacing: 6) {
                     xmpCountRow((outcome.mode == .copy ? L10n.text("Media copied") : L10n.text("Media moved")), xmp.mediaFiles)
@@ -1665,7 +1671,7 @@ struct ExportView: View {
             }
         } actions: {
             SheetActions {
-                Button(outcome.destinations.count > 1 ? L10n.text("Show First Folder") : L10n.text("Show in Finder")) {
+                Button(outcome.revealTitle) {
                     exporter.revealInFinder(outcome.destination)
                 }
             } trailing: {
@@ -1675,78 +1681,6 @@ struct ExportView: View {
                 }
             }
         }
-    }
-
-    private func finishedTitle(for outcome: ExportManager.Outcome) -> String {
-        if outcome.recoveryRequired {
-            return outcome.mode == .copy
-                ? L10n.text("Securing copied files")
-                : L10n.text("Securing moved files")
-        }
-        if outcome.cancelled { return L10n.text("Copy stopped") }
-        return outcome.isClean ? L10n.text("Export complete") : L10n.text("Export finished with problems")
-    }
-
-    private func finishedMessage(for outcome: ExportManager.Outcome) -> String {
-        if outcome.recoveryRequired {
-            let cause = outcome.failureMessage.map {
-                $0.hasSuffix(".") ? "\($0) " : "\($0). "
-            } ?? ""
-            if outcome.mode == .copy {
-                return cause
-                    + L10n.text("Louppe recorded the interruption and keeps verified completed copies. Wait for recovery to check unfinished work before another file operation.")
-            }
-            return cause
-                + L10n.text("Completed groups stay at the destination; incomplete groups return to the source. Wait for recovery before another file operation.")
-        }
-        let count = outcome.files
-        var text: String
-        if outcome.destinations.count > 1 {
-            text = outcome.mode == .copy
-                ? L10n.plural("Copied files: %lld. Destination folders: %lld.", counts: [count, outcome.destinations.count])
-                : L10n.plural("Moved files: %lld. Destination folders: %lld.", counts: [count, outcome.destinations.count])
-        } else {
-            let folder = outcome.destination.lastPathComponent
-            text = outcome.mode == .copy
-                ? L10n.plural("Copied files: %lld. Destination: %@", count, arguments: [folder])
-                : L10n.plural("Moved files: %lld. Destination: %@", count, arguments: [folder])
-        }
-        switch outcome.mode {
-        case .copy:
-            if outcome.cancelled {
-                text += L10n.text(". Completed photos stay at the destination; the photo in progress rolled back.")
-                if let reason = outcome.cancellationReason {
-                    text += " \(reason.userMessage)"
-                } else {
-                    text += L10n.text(" The stop reason is missing. Send the diagnostic log with this report.")
-                }
-            } else if outcome.failedPhotos > 0 {
-                text += L10n.plural(" — %lld items couldn't be copied and rolled back.", outcome.failedPhotos)
-            } else {
-                text += "."
-            }
-            if outcome.inconsistentPhotos > 0 {
-                text += L10n.text(" For \(L10n.number(outcome.inconsistentPhotos)), rollback also failed; check the destination for a partial pair.")
-            }
-        case .move:
-            if outcome.failedPhotos > 0 {
-                text += L10n.plural(" — %lld items couldn't be moved and stayed in the session.", outcome.failedPhotos)
-            } else {
-                text += "."
-            }
-            if outcome.inconsistentPhotos > 0 {
-                text += L10n.text(" For \(L10n.number(outcome.inconsistentPhotos)), rollback also failed; check both the source folder and the destination.")
-            }
-        case .metadataXMP:
-            break
-        }
-        if outcome.journalFailure {
-            text += L10n.text(" Safety checks stopped the operation before the next file. Affected originals remain at their last verified location.")
-        }
-        if let failure = outcome.failureMessage {
-            text += failure.hasSuffix(".") ? " \(failure)" : " \(failure)."
-        }
-        return text
     }
 
     private func failedView(message: String) -> some View {

@@ -294,14 +294,32 @@ final class CaptureScenariosTests: XCTestCase {
             exporter.state = .working(mode: .copy, completedBytes: 42_000_000, totalBytes: 100_000_000)
             return fixture.sheet(ExportView(store: fixture.store, exporter: exporter))
         },
-        Scenario(name: "sheet-export-result", description: "Export result with the original completion wording and actions.") { fixture in
+        Scenario(name: "sheet-export-result", description: "Export result with problems: it stays in the sheet, which hugs its content.") { fixture in
             fixture.ready(mode: .gallery)
             let exporter = ExportManager()
-            exporter.state = .finished(.init(mode: .copy, files: 10, failedPhotos: 0,
+            exporter.state = .finished(.init(mode: .copy, files: 9, failedPhotos: 1,
                 inconsistentPhotos: 0, cancelled: false, cancellationReason: nil,
                 journalFailure: false, recoveryRequired: false, failureMessage: nil,
                 destination: fixture.media, destinations: [fixture.media], xmpSummary: nil))
             return fixture.sheet(ExportView(store: fixture.store, exporter: exporter))
+        },
+        Scenario(name: "panel-export-complete", description: "Clean Copy result in the floating status panel over the Gallery, after the Export sheet closes.") { fixture in
+            fixture.ready(mode: .gallery)
+            fixture.store.announce = { _ in }
+            fixture.store.exportCompletionVisibleDuration = .seconds(600)
+            fixture.store.isExportPresented = true
+            fixture.store.presentExportCompletion(.init(mode: .copy, files: 2, failedPhotos: 0,
+                inconsistentPhotos: 0, cancelled: false, cancellationReason: nil,
+                journalFailure: false, recoveryRequired: false, failureMessage: nil,
+                destination: fixture.media, destinations: [fixture.media], xmpSummary: nil))
+            fixture.store.exportSheetDidDismiss()
+            return Surface(view: AnyView(SessionView(store: fixture.store)), size: CGSize(width: 1280, height: 800), requiresToolbar: true)
+        },
+        Scenario(name: "panel-clean-up-progress", description: "Clean Up's progress panel over the same Gallery, for comparison with the Export panel.") { fixture in
+            fixture.ready(mode: .gallery)
+            let view = SessionView(store: fixture.store)
+                .overlay { CleanUpProgressPanel(progress: CleanUpProgress(action: .movingToTrash, done: 3, total: 8)) }
+            return Surface(view: AnyView(view), size: CGSize(width: 1280, height: 800), requiresToolbar: true)
         },
         Scenario(name: "sheet-export-xmp-preparing", description: "Export checking XMP sidecars before Copy with XMP.") { fixture in
             fixture.ready(mode: .gallery)
@@ -315,12 +333,12 @@ final class CaptureScenariosTests: XCTestCase {
             exporter.state = .preparingMultiDestination
             return fixture.sheet(ExportView(store: fixture.store, exporter: exporter))
         },
-        Scenario(name: "sheet-export-result-long", description: "Export result naming a destination folder with many line breaks.") { fixture in
+        Scenario(name: "sheet-export-result-long", description: "Export result with problems naming a destination folder with many line breaks.") { fixture in
             fixture.ready(mode: .gallery)
             let exporter = ExportManager()
             let folder = fixture.media.deletingLastPathComponent().appendingPathComponent(
                 (1...40).map { "L\($0)" }.joined(separator: "\n"), isDirectory: true)
-            exporter.state = .finished(.init(mode: .copy, files: 10, failedPhotos: 0,
+            exporter.state = .finished(.init(mode: .copy, files: 9, failedPhotos: 1,
                 inconsistentPhotos: 0, cancelled: false, cancellationReason: nil,
                 journalFailure: false, recoveryRequired: false, failureMessage: nil,
                 destination: folder, destinations: [folder], xmpSummary: nil))

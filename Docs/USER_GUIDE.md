@@ -71,7 +71,11 @@ Export starts with **All selected** when you select items, otherwise with
 filtered **Keepers (Yes)**. **4–5 stars** includes either decision. Check the
 matching count before choosing a destination. Export copies by default;
 Move transfers originals and cannot be undone; Metadata (XMP) writes ratings
-to sidecars for other apps. **Clean Up** sends files to macOS Trash.
+to sidecars for other apps. When a Copy or Move finishes without problems,
+the sheet closes and a short notice with **Show in Finder** (**Show First
+Folder** for routed copies) appears over your photos for a few seconds;
+results with problems stay in the sheet.
+**Clean Up** sends files to macOS Trash.
 **Organize Source Folder** builds folders from decisions, dates, ratings,
 and other metadata.
 

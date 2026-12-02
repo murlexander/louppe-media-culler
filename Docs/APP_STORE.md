@@ -74,7 +74,7 @@ Apple checkout, sandbox networking, receipt verification, or settlement.
 ## Rating requests
 
 The Store build may request Apple's standard rating prompt after a successful,
-nonempty Copy and dismissal of its result sheet. It waits for at least three
+nonempty Copy, once the Export sheet closes. It waits for at least three
 successful Copies on two different days in the current app version, with at
 most one request per version. Failed, partial, cancelled, Move, and Trash
 operations never count. Requests wait for an active app with no file operation,

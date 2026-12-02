@@ -211,6 +211,8 @@ final class SessionStore: ObservableObject {
             if sourceFolder != nil { startQualityCueAnalysis() }
             if case .welcome = phase { pinnedFolderPreparation.welcomeDidAppear() }
             else { pinnedFolderPreparation.cancel() }
+            // Closing, reopening or changing the folder retires the notice.
+            if case .ready = phase {} else { dismissExportCompletion() }
         }
     }
     @Published private(set) var openingProgress: SessionOpeningProgress?
@@ -410,6 +412,16 @@ final class SessionStore: ObservableObject {
     // force a redundant second grid redraw after every resize/thumbnail zoom.
     private(set) var gridColumnCount = 1
     @Published var isExportPresented = false
+    /// A clean Copy or Move result shown in the session's status panel after
+    /// the Export sheet closes. Reopening Export, starting another file
+    /// operation or leaving the folder dismisses it.
+    @Published private(set) var exportCompletionNotice: ExportCompletionNotice?
+    /// The notice between the clean result and the sheet's dismissal, so the
+    /// panel and its announcement don't compete with the closing sheet.
+    private var stagedExportCompletionNotice: ExportCompletionNotice?
+    /// How long the notice stays without a hovering pointer; captures and
+    /// tests lengthen it.
+    var exportCompletionVisibleDuration: Duration = .seconds(6)
     @Published var exportKeepersRequested = false
     @Published var isOrganizePresented = false
     @Published var isRenamePresented = false
@@ -793,6 +805,7 @@ final class SessionStore: ObservableObject {
         didSet {
             updateFileOperationPowerActivity()
             if activeFileOperation != nil {
+                dismissExportCompletion()
                 if activeFileOperation == .exportCopy || activeFileOperation == .photosOrganization {
                     pauseQualityCueAnalysis()
                 } else {
@@ -5636,8 +5649,36 @@ final class SessionStore: ObservableObject {
 
     func presentExport(keepersOnly: Bool = false) {
         guard canExport else { return }
+        dismissExportCompletion()
         exportKeepersRequested = keepersOnly
         isExportPresented = true
+    }
+
+    /// Export's finished step: a clean Copy or Move closes the sheet and
+    /// reports in the status panel once the sheet is gone
+    /// (`exportSheetDidDismiss`); any other result stays in the sheet.
+    func presentExportCompletion(_ outcome: ExportManager.Outcome) {
+        guard isExportPresented, let notice = ExportCompletionNotice(outcome: outcome) else { return }
+        stagedExportCompletionNotice = notice
+        isExportPresented = false
+    }
+
+    /// The Export sheet's `onDismiss`: shows and announces a staged notice.
+    func exportSheetDidDismiss() {
+        guard let notice = stagedExportCompletionNotice else { return }
+        stagedExportCompletionNotice = nil
+        exportCompletionNotice = notice
+        announce(notice.announcement)
+    }
+
+    func dismissExportCompletion() {
+        stagedExportCompletionNotice = nil
+        exportCompletionNotice = nil
+    }
+
+    func revealExportCompletion() {
+        guard let notice = exportCompletionNotice else { return }
+        NSWorkspace.shared.activateFileViewerSelecting([notice.revealURL])
     }
 
     /// Computed from the same generation authority used by Close and Quit.

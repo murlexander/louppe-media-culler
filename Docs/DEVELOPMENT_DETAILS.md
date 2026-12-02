@@ -827,6 +827,15 @@ precedence over remembered scope/position.
   saved-decision recovery follow the same structure as Export, Rename, and
   Organize, including setup and result states. Keep primary actions at the
   trailing edge and preserve each operation's warnings and confirmation gates.
+  `operationSheetFrame` relies on the default sheet sizing, which follows each
+  step's height; `presentationSizing(.fitted)` left the sheet window at its
+  first height on macOS 27 (`OperationSheetSizingTests`). A clean Export Copy
+  or Move closes the sheet and reports in `ExportCompletionPanel`, built like
+  `CleanUpProgressPanel` (panel glass, same position and type scale) and held as
+  `SessionStore.exportCompletionNotice`, published and announced from the
+  sheet's `onDismiss`. Its 6-second close pauses for hover and keyboard focus
+  and is off under VoiceOver; the Store review prompt waits until it closes.
+  Results with problems, recovery and XMP counts stay in the sheet.
   Welcome uses matching source buttons and the File menu's Open Folder wording.
   Help and independently presented controls retain the app's purple tint.
   `UIConsistencyVisualTests` provides opt-in, unordered native captures with
@@ -1317,7 +1326,7 @@ or font token scale. `SourceConventionsTests` guards these conventions.
 | [`SessionPrincipalStatus`](../Sources/Louppe/Views/OpeningSessionContent.swift) | Toolbar status shared by opening and Ready sessions. |
 | [`SheetForm`](../Sources/Louppe/Views/SheetForm.swift) | Dialog title/subtitle, body and fixed action area; grouped setup, scrolling reading content, or `.fitted` progress and result steps that `operationSheetFrame` sizes to their content (body up to 420 points, then it scrolls above the fixed actions). |
 | [`LouppeSettingsForm`](../Sources/Louppe/Views/LouppeSettingsForm.swift) | One native grouped form for Settings and setup sheets. |
-| [`FloatingControlSurface`](../Sources/Louppe/Views/FloatingControlSurface.swift) | Interactive control glass, passive panel glass, an opaque hairline card for text-heavy messages over photos (`.message`), older-system material and accessibility fallbacks. |
+| [`FloatingControlSurface`](../Sources/Louppe/Views/FloatingControlSurface.swift) | Interactive control glass, passive panel glass (Clean Up progress, the Export result panel, recovery), an opaque hairline card for text-heavy messages over photos (`.message`), older-system material and accessibility fallbacks. |
 | [`NativeSearchField`](../Sources/Louppe/Views/NativeSearchField.swift) | Native search editing, IME and scoped focus without another key monitor. |
 | [`ArchiveNavigationHeader`](../Sources/Louppe/Views/ArchiveNavigationViews.swift) | Folder navigation and breadcrumb header. |
 | [`ReviewCollection`](../Sources/Louppe/Views/ReviewCollection.swift) / [`PersistentVerticalScroller`](../Sources/Louppe/Views/PersistentVerticalScroller.swift) | Reused native review cells and vertical scrolling with a stable gutter. |

@@ -112,17 +112,14 @@ private struct CappedHeightLayout: Layout {
 extension View {
     /// The operation sheet's size: a fixed setup height, or — for progress
     /// and result steps (`height == nil`) — exactly the content's height, so
-    /// a few lines never float above an empty area. macOS 15+ also asks the
-    /// sheet presentation to fit; on 14 the fixed fitted frame sizes it.
-    @ViewBuilder
+    /// a few lines never float above an empty area. The default sheet sizing
+    /// follows this frame whenever a step changes height. Don't add
+    /// `presentationSizing(.fitted)`: on macOS 27 it pins the sheet window
+    /// to its first height and then only updates the window's size limits, so
+    /// a short result floats in the setup height (`OperationSheetSizingTests`).
     func operationSheetFrame(width: CGFloat, height: CGFloat?) -> some View {
-        let framed = frame(width: width, height: height)
+        frame(width: width, height: height)
             .fixedSize(horizontal: false, vertical: height == nil)
-        if #available(macOS 15, *) {
-            framed.presentationSizing(.fitted)
-        } else {
-            framed
-        }
     }
 }
 

@@ -1,0 +1,110 @@
+import Foundation
+
+extension ExportManager.Outcome {
+    /// The result's headline, shared by the Export sheet and the completion panel.
+    var resultTitle: String {
+        if recoveryRequired {
+            return mode == .copy
+                ? L10n.text("Securing copied files")
+                : L10n.text("Securing moved files")
+        }
+        if cancelled { return L10n.text("Copy stopped") }
+        return isClean ? L10n.text("Export complete") : L10n.text("Export finished with problems")
+    }
+
+    /// The result's detail: counts, destination and any problem.
+    var resultMessage: String {
+        if recoveryRequired {
+            let cause = failureMessage.map {
+                $0.hasSuffix(".") ? "\($0) " : "\($0). "
+            } ?? ""
+            if mode == .copy {
+                return cause
+                    + L10n.text("Louppe recorded the interruption and keeps verified completed copies. Wait for recovery to check unfinished work before another file operation.")
+            }
+            return cause
+                + L10n.text("Completed groups stay at the destination; incomplete groups return to the source. Wait for recovery before another file operation.")
+        }
+        let count = files
+        var text: String
+        if destinations.count > 1 {
+            text = mode == .copy
+                ? L10n.plural("Copied files: %lld. Destination folders: %lld.", counts: [count, destinations.count])
+                : L10n.plural("Moved files: %lld. Destination folders: %lld.", counts: [count, destinations.count])
+        } else {
+            let folder = destination.lastPathComponent
+            text = mode == .copy
+                ? L10n.plural("Copied files: %lld. Destination: %@", count, arguments: [folder])
+                : L10n.plural("Moved files: %lld. Destination: %@", count, arguments: [folder])
+        }
+        switch mode {
+        case .copy:
+            if cancelled {
+                text += L10n.text(". Completed photos stay at the destination; the photo in progress rolled back.")
+                if let reason = cancellationReason {
+                    text += " \(reason.userMessage)"
+                } else {
+                    text += L10n.text(" The stop reason is missing. Send the diagnostic log with this report.")
+                }
+            } else if failedPhotos > 0 {
+                text += L10n.plural(" — %lld items couldn't be copied and rolled back.", failedPhotos)
+            } else {
+                text += "."
+            }
+            if inconsistentPhotos > 0 {
+                text += L10n.text(" For \(L10n.number(inconsistentPhotos)), rollback also failed; check the destination for a partial pair.")
+            }
+        case .move:
+            if failedPhotos > 0 {
+                text += L10n.plural(" — %lld items couldn't be moved and stayed in the session.", failedPhotos)
+            } else {
+                text += "."
+            }
+            if inconsistentPhotos > 0 {
+                text += L10n.text(" For \(L10n.number(inconsistentPhotos)), rollback also failed; check both the source folder and the destination.")
+            }
+        case .metadataXMP:
+            break
+        }
+        if journalFailure {
+            text += L10n.text(" Safety checks stopped the operation before the next file. Affected originals remain at their last verified location.")
+        }
+        if let failure = failureMessage {
+            text += failure.hasSuffix(".") ? " \(failure)" : " \(failure)."
+        }
+        return text
+    }
+}
+
+/// A clean Copy or Move result, shown as a floating status panel over the
+/// session after the Export sheet closes. It carries its own text and folder
+/// because the sheet's ExportManager is gone by then. Problem results
+/// (stopped, failed, recovery, XMP) stay in the sheet, which has room to read
+/// them; so does an XMP export, whose sidecar counts don't fit a compact panel.
+struct ExportCompletionNotice: Equatable, Identifiable {
+    let id = UUID()
+    let title: String
+    let detail: String
+    /// The folder Show in Finder reveals: the first one for a routed Copy.
+    let revealURL: URL
+    let revealTitle: String
+
+    init?(outcome: ExportManager.Outcome) {
+        guard outcome.isClean, outcome.xmpSummary == nil,
+              outcome.mode == .copy || outcome.mode == .move else { return nil }
+        title = outcome.resultTitle
+        detail = outcome.resultMessage
+        revealURL = outcome.destination
+        revealTitle = outcome.revealTitle
+    }
+
+    /// Spoken once when the panel appears.
+    var announcement: String { "\(title), \(detail)" }
+}
+
+extension ExportManager.Outcome {
+    /// Show in Finder, or Show First Folder for a routed Copy.
+    var revealTitle: String {
+        destinations.count > 1 ? L10n.text("Show First Folder") : L10n.text("Show in Finder")
+    }
+}
