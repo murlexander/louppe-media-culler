@@ -36,8 +36,11 @@ final class SourceOperationOutcomeUITests: XCTestCase {
             // The result view accepts the worker's partial-success value. Use
             // its existing presentation seam without introducing filesystem
             // failures into this UI test (worker failures have separate owners).
+            // It carries the real change's undo record, as the worker's does.
+            let recordID = try XCTUnwrap(store.organizationOutcome?.undoRecordID,
+                                         "The completed change names its undo record")
             let outcome = SourceOrganizationOutcome(movedFiles: 2, failedItems: 1,
-                message: "Another item could not be changed.", wasUndo: false)
+                message: "Another item could not be changed.", wasUndo: false, undoRecordID: recordID)
             store.presentSourceFileOperationForTesting(outcome: outcome)
             let host = NSHostingView(rootView: SourceFileOperationOutcomeView(store: store, outcome: outcome, kind: kind, done: {})
                 .frame(width: 680, height: 400).environment(\.accessibilityEnabled, true))
