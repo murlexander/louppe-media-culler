@@ -1501,31 +1501,20 @@ private struct SessionKeyEventMonitor: NSViewRepresentable {
 
 /// Reports progress without blocking the review surface.
 struct CleanUpProgressPanel: View {
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.colorSchemeContrast) private var contrast
     let progress: CleanUpProgress
 
     var body: some View {
         let count = L10n.plural("%@ of %lld files", progress.total, arguments: [L10n.number(progress.done)])
-        VStack(spacing: 8) {
-            Text(progress.title)
-                .font(.headline)
+        FloatingStatusPanel {
+            FloatingStatusPanelTitle(text: progress.title)
             ProgressView(value: Double(progress.done), total: Double(max(progress.total, 1)))
                 .accessibilityLabel(progress.title)
                 .accessibilityValue(count)
-                .frame(width: 280)
             Text(count)
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .monospacedDigit()
         }
-        .padding(18)
-        .modifier(FloatingControlSurface(
-            shape: RoundedRectangle(cornerRadius: 12),
-            reduceTransparency: reduceTransparency,
-            contrast: contrast,
-            role: .panel
-        ))
         .allowsHitTesting(false)
     }
 }

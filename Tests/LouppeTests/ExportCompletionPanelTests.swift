@@ -167,4 +167,29 @@ final class ExportCompletionPanelTests: XCTestCase {
         while timedOut == 0, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(50)) }
         XCTAssertEqual(timedOut, 1)
     }
+
+    /// Clean Up's progress and the result notices are one panel: the same
+    /// width, and a VoiceOver heading for each title.
+    func testStatusPanelsShareTheirContainerAndHeadings() async throws {
+        let progress = NSHostingView(rootView: CleanUpProgressPanel(progress: CleanUpProgress(action: .movingToTrash, done: 3, total: 8))
+            .environment(\.accessibilityEnabled, true))
+        let notice = NSHostingView(rootView: SessionStatusPanel(title: "Export complete", detail: "Copied files: 2.",
+            dismiss: {}).environment(\.accessibilityEnabled, true))
+        let expected = FloatingStatusPanelMetrics.width + 2 * FloatingStatusPanelMetrics.padding
+        XCTAssertEqual(progress.fittingSize.width, expected, accuracy: 0.5)
+        XCTAssertEqual(notice.fittingSize.width, expected, accuracy: 0.5)
+        guard #available(macOS 26.0, *) else { return }
+        for (host, title) in [(progress as NSView, CleanUpProgress(action: .movingToTrash, done: 3, total: 8).title),
+                              (notice as NSView, "Export complete")] {
+            let window = SelectionInteractionFixture.mount(host, size: host.fittingSize)
+            defer { window.contentView = nil; window.close() }
+            try await SelectionInteractionFixture.settle(host)
+            XCTAssertTrue(SelectionInteractionFixture.elements(host).contains {
+                $0.responds(to: NSSelectorFromString("accessibilityRole"))
+                    && $0.value(forKey: "accessibilityRole") as? String == "AXHeading"
+                    && (SelectionInteractionFixture.label($0) == title
+                        || $0.value(forKey: "accessibilityValue") as? String == title)
+            }, "\(title) is a heading")
+        }
+    }
 }

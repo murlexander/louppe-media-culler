@@ -300,7 +300,12 @@ final class ReviewControlsConsistencyTests: XCTestCase {
             defer { window.close() }
             try await SelectionInteractionFixture.settle(host)
             let target = try frame("Review surface", in: host, window: window)
-            let panel = try frame(progress.title, in: host, window: window)
+            // The heading and the bar share the title; together they span the panel.
+            let panel = SelectionInteractionFixture.elements(host)
+                .filter { SelectionInteractionFixture.label($0) == progress.title }
+                .compactMap { ($0.value(forKey: "accessibilityFrame") as? NSValue)?.rectValue }
+                .map(window.convertFromScreen)
+                .reduce(CGRect.null) { $0.union($1) }
             XCTAssertTrue(panel.contains(CGPoint(x: target.midX, y: target.midY)))
             try SelectionInteractionFixture.clickControl("Review surface", in: host, window: window)
             XCTAssertEqual(clicks, 1)

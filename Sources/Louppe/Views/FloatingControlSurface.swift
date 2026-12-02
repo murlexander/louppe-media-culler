@@ -2,9 +2,10 @@ import SwiftUI
 
 /// One adaptive surface for controls floating above photo or video content.
 /// Input remains owned by the native buttons and sliders inside the surface.
-/// `.panel` is for passive status floating over the window (recovery, folder
-/// drop): it uses non-interactive glass on macOS 26+ and shares the
-/// Reduce Transparency and Increase Contrast fallbacks. `.message` is for
+/// `.panel` is for passive status floating over the window (Clean Up and
+/// result panels, recovery, folder drop): non-interactive glass on macOS
+/// 26+, otherwise the opaque bordered card used under Reduce Transparency,
+/// never another blur. `.message` is for
 /// text-heavy cards over photos (the 100% RAW failure): clear glass takes on
 /// the photo behind it, so it always uses the opaque, hairline-bordered card.
 struct FloatingControlSurface<Surface: InsettableShape>: ViewModifier {
@@ -37,11 +38,13 @@ struct FloatingControlSurface<Surface: InsettableShape>: ViewModifier {
                         if contrast == .increased { border }
                     }
             }
+        } else if role == .panel {
+            // Panels are Liquid Glass or the opaque card, never another blur.
+            content.background(Color.appBackground, in: shape)
+                .overlay { border }
         } else {
             content.background(.regularMaterial, in: shape)
-                .overlay {
-                    if role == .controls || contrast == .increased { border }
-                }
+                .overlay { border }
         }
     }
 

@@ -16,8 +16,6 @@ struct SessionStatusPanel: View {
 
     private enum Control: Hashable { case action, close }
 
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
     @State private var isHovered = false
     @FocusState private var focusedControl: Control?
@@ -32,9 +30,8 @@ struct SessionStatusPanel: View {
     let dismiss: () -> Void
 
     var body: some View {
-        VStack(spacing: 8) {
-            Text(title)
-                .font(.headline)
+        FloatingStatusPanel {
+            FloatingStatusPanelTitle(text: title)
             Text(detail)
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -71,15 +68,6 @@ struct SessionStatusPanel: View {
             }
             .padding(.top, 4)
         }
-        // Clean Up's progress width, so the panels read as one family.
-        .frame(width: 280)
-        .padding(18)
-        .modifier(FloatingControlSurface(
-            shape: RoundedRectangle(cornerRadius: 12),
-            reduceTransparency: reduceTransparency,
-            contrast: contrast,
-            role: .panel
-        ))
         .accessibilityElement(children: .contain)
         .onHover { isHovered = $0 }
         .task(id: closesItself) {
