@@ -17,6 +17,9 @@ final class CaptureScenariosTests: XCTestCase {
         let size: CGSize
         var requiresToolbar = false
         var settingsTab: Int?
+        /// Live only: the content is a sheet over the session
+        /// (`Fixture.sheet`), presented once the window is up.
+        var presentsSheet = false
     }
 
     private struct Scenario {
@@ -610,9 +613,14 @@ final class CaptureScenariosTests: XCTestCase {
                 let fixture = try Fixture()
                 defer { fixture.cleanUp() }
                 let surface: Surface
-                if live && ["popover-sort", "popover-filter", "sheet-rename", "sheet-organize"].contains(scenario.name) {
-                    fixture.ready(mode: scenario.name.hasPrefix("sheet-") ? .gallery : .grid)
+                if live && ["popover-sort", "popover-filter"].contains(scenario.name) {
+                    fixture.ready(mode: .grid)
                     surface = Surface(view: AnyView(SessionView(store: fixture.store)),
+                                      size: CGSize(width: 1280, height: 800), requiresToolbar: true)
+                } else if live && ["sheet-rename", "sheet-organize"].contains(scenario.name) {
+                    // RootView presents Rename and Organize, as in the app.
+                    fixture.ready(mode: .gallery)
+                    surface = Surface(view: AnyView(RootView(store: fixture.store)),
                                       size: CGSize(width: 1280, height: 800), requiresToolbar: true)
                 } else {
                     surface = try await scenario.builder(fixture)
@@ -649,12 +657,9 @@ final class CaptureScenariosTests: XCTestCase {
                         case "popover-filter": fixture.store.isFilterPresented = true
                         case "sheet-rename": fixture.store.isRenamePresented = true
                         case "sheet-organize": fixture.store.isOrganizePresented = true
-                        case "sheet-export", "sheet-export-xmp-failure", "sheet-export-progress", "sheet-export-result",
-                             "sheet-export-xmp-preparing", "sheet-export-routing-preparing", "sheet-xmp-publishing",
-                             "sheet-rename-progress", "sheet-rename-result", "sheet-organize-progress", "sheet-organize-result",
-                             "sheet-photos-organize-progress":
-                            fixture.sheetPresentation.isPresented = true
-                        default: break
+                        default:
+                            // Every `Fixture.sheet` scenario, not a hand-kept list.
+                            if surface.presentsSheet { fixture.sheetPresentation.isPresented = true }
                         }
                     }
                 }
@@ -839,7 +844,7 @@ final class CaptureScenariosTests: XCTestCase {
                     ? fitting : CGSize(width: 680, height: 650))
             }
             return Surface(view: AnyView(CaptureSheetHost(presentation: sheetPresentation, store: store, content: AnyView(content))),
-                    size: CGSize(width: 1280, height: 800), requiresToolbar: true)
+                    size: CGSize(width: 1280, height: 800), requiresToolbar: true, presentsSheet: true)
         }
 
         init() throws {
