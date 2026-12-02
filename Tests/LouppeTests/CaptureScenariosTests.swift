@@ -405,35 +405,46 @@ final class CaptureScenariosTests: XCTestCase {
         },
         Scenario(name: "sheet-rename-result", description: "Rename result with problems: it stays in the sheet (clean results go to the panel).") { fixture in
             fixture.ready(mode: .gallery)
-            fixture.store.presentSourceFileOperationForTesting(outcome: .init(movedFiles: 8, failedItems: 2, message: nil, wasUndo: false))
+            fixture.store.rate(.no, at: 0)
+            fixture.store.treatsNoticeAsNextUndoForTesting = true
+            fixture.store.presentSourceFileOperationForTesting(outcome: .init(movedFiles: 8, failedItems: 2, message: nil,
+                wasUndo: false, undoRecordID: UUID()))
             return fixture.sheet(RenameFilesView(store: fixture.store))
         },
         Scenario(name: "sheet-rename-partial", description: "Partial rename result with completed work and available Undo.") { fixture in
             fixture.ready(mode: .gallery)
             fixture.store.rate(.no, at: 0)
+            fixture.store.treatsNoticeAsNextUndoForTesting = true
             fixture.store.presentSourceFileOperationForTesting(outcome: .init(movedFiles: 1, failedItems: 1,
-                message: "One file could not be changed and kept its original path.", wasUndo: false))
+                message: "One file could not be changed and kept its original path.", wasUndo: false,
+                undoRecordID: UUID()))
             return fixture.sheet(RenameFilesView(store: fixture.store).environment(\.layoutDirection, .leftToRight))
         },
         Scenario(name: "sheet-rename-partial-rtl", description: "Partial rename result with completed work and available Undo.") { fixture in
             fixture.ready(mode: .gallery)
             fixture.store.rate(.no, at: 0)
+            fixture.store.treatsNoticeAsNextUndoForTesting = true
             fixture.store.presentSourceFileOperationForTesting(outcome: .init(movedFiles: 1, failedItems: 1,
-                message: "One file could not be changed and kept its original path.", wasUndo: false))
+                message: "One file could not be changed and kept its original path.", wasUndo: false,
+                undoRecordID: UUID()))
             return fixture.sheet(RenameFilesView(store: fixture.store).environment(\.layoutDirection, .rightToLeft))
         },
         Scenario(name: "sheet-organize-partial", description: "Partial organize result with completed work and available Undo.") { fixture in
             fixture.ready(mode: .gallery)
             fixture.store.rate(.no, at: 0)
+            fixture.store.treatsNoticeAsNextUndoForTesting = true
             fixture.store.presentSourceFileOperationForTesting(outcome: .init(movedFiles: 1, failedItems: 1,
-                message: "One file could not be changed and kept its original path.", wasUndo: false))
+                message: "One file could not be changed and kept its original path.", wasUndo: false,
+                undoRecordID: UUID()))
             return fixture.sheet(OrganizeSourceView(store: fixture.store).environment(\.layoutDirection, .leftToRight))
         },
         Scenario(name: "sheet-organize-partial-rtl", description: "Partial organize result with completed work and available Undo.") { fixture in
             fixture.ready(mode: .gallery)
             fixture.store.rate(.no, at: 0)
+            fixture.store.treatsNoticeAsNextUndoForTesting = true
             fixture.store.presentSourceFileOperationForTesting(outcome: .init(movedFiles: 1, failedItems: 1,
-                message: "One file could not be changed and kept its original path.", wasUndo: false))
+                message: "One file could not be changed and kept its original path.", wasUndo: false,
+                undoRecordID: UUID()))
             return fixture.sheet(OrganizeSourceView(store: fixture.store).environment(\.layoutDirection, .rightToLeft))
         },
         Scenario(name: "sheet-organize-progress", description: "Organize progress in the production sheet with disposable media.") { fixture in
@@ -443,7 +454,10 @@ final class CaptureScenariosTests: XCTestCase {
         },
         Scenario(name: "sheet-organize-result", description: "Organize result with problems: it stays in the sheet (clean results go to the panel).") { fixture in
             fixture.ready(mode: .gallery)
-            fixture.store.presentSourceFileOperationForTesting(outcome: .init(movedFiles: 8, failedItems: 2, message: nil, wasUndo: false))
+            fixture.store.rate(.no, at: 0)
+            fixture.store.treatsNoticeAsNextUndoForTesting = true
+            fixture.store.presentSourceFileOperationForTesting(outcome: .init(movedFiles: 8, failedItems: 2, message: nil,
+                wasUndo: false, undoRecordID: UUID()))
             return fixture.sheet(OrganizeSourceView(store: fixture.store))
         },
         Scenario(name: "sheet-photos-open-preparing", description: "Apple Photos opening a selection: preparing items, with Cancel as the ✕.") { fixture in
