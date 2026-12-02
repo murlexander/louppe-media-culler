@@ -1497,10 +1497,10 @@
 			<string>"%3$@" के अंदर %2$@ फ़ोल्डर्स में</string>
 		</dict>
 	</dict>
-	<key>Copied files: %lld. Destination: %@</key>
+	<key>%lld files copied to %@</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
-		<string>%1$#@count1@। गंतव्य: %3$@</string>
+		<string>%3$@ में %1$#@count1@</string>
 		<key>count1</key>
 		<dict>
 			<key>NSStringFormatSpecTypeKey</key>
@@ -1508,15 +1508,15 @@
 			<key>NSStringFormatValueTypeKey</key>
 			<string>lld</string>
 			<key>one</key>
-			<string>कॉपी हुई फ़ाइल: %2$@</string>
+			<string>%2$@ फ़ाइल कॉपी हुई</string>
 			<key>other</key>
-			<string>कॉपी हुई फ़ाइलें: %2$@</string>
+			<string>%2$@ फ़ाइलें कॉपी हुईं</string>
 		</dict>
 	</dict>
-	<key>Copied files: %lld. Destination folders: %lld.</key>
+	<key>%lld files copied to %lld folders</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
-		<string>%1$#@count1@। %3$#@count2@</string>
+		<string>%3$#@count2@ में %1$#@count1@</string>
 		<key>count1</key>
 		<dict>
 			<key>NSStringFormatSpecTypeKey</key>
@@ -1524,9 +1524,9 @@
 			<key>NSStringFormatValueTypeKey</key>
 			<string>lld</string>
 			<key>one</key>
-			<string>कॉपी हुई फ़ाइल: %2$@</string>
+			<string>%2$@ फ़ाइल कॉपी हुई</string>
 			<key>other</key>
-			<string>कॉपी हुई फ़ाइलें: %2$@</string>
+			<string>%2$@ फ़ाइलें कॉपी हुईं</string>
 		</dict>
 		<key>count2</key>
 		<dict>
@@ -1535,15 +1535,15 @@
 			<key>NSStringFormatValueTypeKey</key>
 			<string>lld</string>
 			<key>one</key>
-			<string>गंतव्य फ़ोल्डर: %4$@</string>
+			<string>%4$@ फ़ोल्डर</string>
 			<key>other</key>
-			<string>गंतव्य फ़ोल्डर: %4$@</string>
+			<string>%4$@ फ़ोल्डरों</string>
 		</dict>
 	</dict>
-	<key>Moved files: %lld. Destination: %@</key>
+	<key>%lld files moved to %@</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
-		<string>%1$#@count1@। गंतव्य: %3$@</string>
+		<string>%3$@ में %1$#@count1@</string>
 		<key>count1</key>
 		<dict>
 			<key>NSStringFormatSpecTypeKey</key>
@@ -1551,15 +1551,15 @@
 			<key>NSStringFormatValueTypeKey</key>
 			<string>lld</string>
 			<key>one</key>
-			<string>स्थानांतरित फ़ाइल: %2$@</string>
+			<string>%2$@ फ़ाइल स्थानांतरित हुई</string>
 			<key>other</key>
-			<string>स्थानांतरित फ़ाइलें: %2$@</string>
+			<string>%2$@ फ़ाइलें स्थानांतरित हुईं</string>
 		</dict>
 	</dict>
-	<key>Moved files: %lld. Destination folders: %lld.</key>
+	<key>%lld files moved to %lld folders</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
-		<string>%1$#@count1@। %3$#@count2@</string>
+		<string>%3$#@count2@ में %1$#@count1@</string>
 		<key>count1</key>
 		<dict>
 			<key>NSStringFormatSpecTypeKey</key>
@@ -1567,9 +1567,9 @@
 			<key>NSStringFormatValueTypeKey</key>
 			<string>lld</string>
 			<key>one</key>
-			<string>स्थानांतरित फ़ाइल: %2$@</string>
+			<string>%2$@ फ़ाइल स्थानांतरित हुई</string>
 			<key>other</key>
-			<string>स्थानांतरित फ़ाइलें: %2$@</string>
+			<string>%2$@ फ़ाइलें स्थानांतरित हुईं</string>
 		</dict>
 		<key>count2</key>
 		<dict>
@@ -1578,9 +1578,9 @@
 			<key>NSStringFormatValueTypeKey</key>
 			<string>lld</string>
 			<key>one</key>
-			<string>गंतव्य फ़ोल्डर: %4$@</string>
+			<string>%4$@ फ़ोल्डर</string>
 			<key>other</key>
-			<string>गंतव्य फ़ोल्डर: %4$@</string>
+			<string>%4$@ फ़ोल्डरों</string>
 		</dict>
 	</dict>
 	<key>%lld items · %lld media files</key>

@@ -2257,10 +2257,10 @@
 			<string>في %2$@ مجلد داخل «%3$@»</string>
 		</dict>
 	</dict>
-	<key>Copied files: %lld. Destination: %@</key>
+	<key>%lld files copied to %@</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
-		<string>%1$#@count1@. الوجهة: %3$@</string>
+		<string>%1$#@count1@ إلى %3$@</string>
 		<key>count1</key>
 		<dict>
 			<key>NSStringFormatSpecTypeKey</key>
@@ -2281,10 +2281,10 @@
 			<string>نُسخ %2$@ ملف</string>
 		</dict>
 	</dict>
-	<key>Copied files: %lld. Destination folders: %lld.</key>
+	<key>%lld files copied to %lld folders</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
-		<string>%1$#@count1@. %3$#@count2@</string>
+		<string>%1$#@count1@ إلى %3$#@count2@</string>
 		<key>count1</key>
 		<dict>
 			<key>NSStringFormatSpecTypeKey</key>
@@ -2311,23 +2311,23 @@
 			<key>NSStringFormatValueTypeKey</key>
 			<string>lld</string>
 			<key>zero</key>
-			<string>مجلدات الوجهة: %4$@ مجلدات</string>
+			<string>%4$@ مجلدات</string>
 			<key>one</key>
-			<string>مجلدات الوجهة: مجلد واحد</string>
+			<string>مجلد واحد</string>
 			<key>two</key>
-			<string>مجلدات الوجهة: مجلدان</string>
+			<string>مجلدين</string>
 			<key>few</key>
-			<string>مجلدات الوجهة: %4$@ مجلدات</string>
+			<string>%4$@ مجلدات</string>
 			<key>many</key>
-			<string>مجلدات الوجهة: %4$@ مجلدًا</string>
+			<string>%4$@ مجلدًا</string>
 			<key>other</key>
-			<string>مجلدات الوجهة: %4$@ مجلد</string>
+			<string>%4$@ مجلد</string>
 		</dict>
 	</dict>
-	<key>Moved files: %lld. Destination: %@</key>
+	<key>%lld files moved to %@</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
-		<string>%1$#@count1@. الوجهة: %3$@</string>
+		<string>%1$#@count1@ إلى %3$@</string>
 		<key>count1</key>
 		<dict>
 			<key>NSStringFormatSpecTypeKey</key>
@@ -2348,10 +2348,10 @@
 			<string>نُقل %2$@ ملف</string>
 		</dict>
 	</dict>
-	<key>Moved files: %lld. Destination folders: %lld.</key>
+	<key>%lld files moved to %lld folders</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
-		<string>%1$#@count1@. %3$#@count2@</string>
+		<string>%1$#@count1@ إلى %3$#@count2@</string>
 		<key>count1</key>
 		<dict>
 			<key>NSStringFormatSpecTypeKey</key>
@@ -2378,17 +2378,17 @@
 			<key>NSStringFormatValueTypeKey</key>
 			<string>lld</string>
 			<key>zero</key>
-			<string>مجلدات الوجهة: %4$@ مجلدات</string>
+			<string>%4$@ مجلدات</string>
 			<key>one</key>
-			<string>مجلدات الوجهة: مجلد واحد</string>
+			<string>مجلد واحد</string>
 			<key>two</key>
-			<string>مجلدات الوجهة: مجلدان</string>
+			<string>مجلدين</string>
 			<key>few</key>
-			<string>مجلدات الوجهة: %4$@ مجلدات</string>
+			<string>%4$@ مجلدات</string>
 			<key>many</key>
-			<string>مجلدات الوجهة: %4$@ مجلدًا</string>
+			<string>%4$@ مجلدًا</string>
 			<key>other</key>
-			<string>مجلدات الوجهة: %4$@ مجلد</string>
+			<string>%4$@ مجلد</string>
 		</dict>
 	</dict>
 	<key>%lld items · %lld media files</key>

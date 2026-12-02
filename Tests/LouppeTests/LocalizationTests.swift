@@ -174,13 +174,36 @@ final class LocalizationTests: XCTestCase {
                                           (17015, 1, "17,015 items · 1 media file")] {
             XCTAssertEqual(L10n.renderPlural("%lld items · %lld media files", counts: [items, files], language: "en"), expected)
         }
-        for (files, folders, expected) in [(1, 2, "Copied file: 1. Destination folders: 2"),
-                                            (2, 1, "Copied files: 2. Destination folder: 1")] {
-            XCTAssertEqual(L10n.renderPlural("Copied files: %lld. Destination folders: %lld.",
+        // Export results lead with the count, like "%lld files renamed".
+        for (files, folders, expected) in [(1, 2, "1 file copied to 2 folders"),
+                                            (2, 1, "2 files copied to 1 folder"),
+                                            (17015, 3, "17,015 files copied to 3 folders")] {
+            XCTAssertEqual(L10n.renderPlural("%lld files copied to %lld folders",
                                             counts: [files, folders], language: "en"), expected)
         }
-        XCTAssertEqual(withoutDirectionIsolates(L10n.renderPlural("Moved files: %lld. Destination: %@", counts: [1],
-                                        arguments: [name], language: "en")), "Moved file: 1. Destination: \(name)")
+        XCTAssertEqual(L10n.renderPlural("%lld files moved to %lld folders", counts: [2, 2], language: "en"),
+                       "2 files moved to 2 folders")
+        XCTAssertEqual(withoutDirectionIsolates(L10n.renderPlural("%lld files copied to %@", counts: [2],
+                                        arguments: ["Disposable photos"], language: "en")), "2 files copied to Disposable photos")
+        XCTAssertEqual(withoutDirectionIsolates(L10n.renderPlural("%lld files moved to %@", counts: [1],
+                                        arguments: [name], language: "en")), "1 file moved to \(name)")
+        // Each language keeps the folder name literal and agrees with each count.
+        let folder = "Disposable photos"
+        for (language, files, expected) in [
+            ("es", 1, "1 archivo copiado en \(folder)"), ("es", 2, "2 archivos copiados en \(folder)"),
+            ("pt", 2, "2 arquivos copiados para \(folder)"), ("zh-Hans", 2, "已将 2 个文件复制到 \(folder)"),
+            ("hi", 1, "\(folder) में 1 फ़ाइल कॉपी हुई"), ("hi", 2, "\(folder) में 2 फ़ाइलें कॉपी हुईं"),
+            ("ar", 1, "نُسخ ملف واحد إلى \(folder)"), ("ar", 2, "نُسخ ملفان إلى \(folder)"),
+        ] {
+            XCTAssertEqual(withoutDirectionIsolates(L10n.renderPlural("%lld files copied to %@", counts: [files],
+                                            arguments: [folder], language: language)), expected, language)
+        }
+        for (language, expected) in [("es", "2 archivos trasladados a 3 carpetas"), ("pt", "2 arquivos movidos para 3 pastas"),
+                                     ("zh-Hans", "已将 2 个文件移动到 3 个文件夹"), ("hi", "3 फ़ोल्डरों में 2 फ़ाइलें स्थानांतरित हुईं"),
+                                     ("ar", "نُقل ملفان إلى 3 مجلدات")] {
+            XCTAssertEqual(withoutDirectionIsolates(L10n.renderPlural("%lld files moved to %lld folders", counts: [2, 3],
+                                            language: language)), expected, language)
+        }
         XCTAssertEqual(withoutDirectionIsolates(L10n.renderPlural("Into %lld folders inside “%@”", counts: [17015],
                                         arguments: [name], language: "en")), "Into 17,015 folders inside “\(name)”")
         XCTAssertEqual(withoutDirectionIsolates(L10n.renderPlural("%lld items match more than one route: %@.", counts: [1],

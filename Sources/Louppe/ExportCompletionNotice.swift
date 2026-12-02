@@ -47,21 +47,31 @@ extension ExportManager.Outcome {
                 + L10n.text("Completed groups stay at the destination; incomplete groups return to the source. Wait for recovery before another file operation.")
         }
         let count = files
+        // Count first, like Rename's "2 files renamed": a clean result is
+        // this one phrase; problems follow as sentences.
         var text: String
         if destinations.count > 1 {
             text = mode == .copy
-                ? L10n.plural("Copied files: %lld. Destination folders: %lld.", counts: [count, destinations.count])
-                : L10n.plural("Moved files: %lld. Destination folders: %lld.", counts: [count, destinations.count])
+                ? L10n.plural("%lld files copied to %lld folders", counts: [count, destinations.count])
+                : L10n.plural("%lld files moved to %lld folders", counts: [count, destinations.count])
         } else {
             let folder = destination.lastPathComponent
             text = mode == .copy
-                ? L10n.plural("Copied files: %lld. Destination: %@", count, arguments: [folder])
-                : L10n.plural("Moved files: %lld. Destination: %@", count, arguments: [folder])
+                ? L10n.plural("%lld files copied to %@", count, arguments: [folder])
+                : L10n.plural("%lld files moved to %@", count, arguments: [folder])
+        }
+        // A sentence that follows the bare phrase needs its full stop first.
+        var phraseOpen = true
+        func appendSentence(_ sentence: String) {
+            if phraseOpen { text += "." }
+            phraseOpen = false
+            text += sentence
         }
         switch mode {
         case .copy:
             if cancelled {
                 text += L10n.text(". Completed photos stay at the destination; the photo in progress rolled back.")
+                phraseOpen = false
                 if let reason = cancellationReason {
                     text += " \(reason.userMessage)"
                 } else {
@@ -69,29 +79,27 @@ extension ExportManager.Outcome {
                 }
             } else if failedPhotos > 0 {
                 text += L10n.plural(" — %lld items couldn't be copied and rolled back.", failedPhotos)
-            } else {
-                text += "."
+                phraseOpen = false
             }
             if inconsistentPhotos > 0 {
-                text += L10n.text(" For \(L10n.number(inconsistentPhotos)), rollback also failed; check the destination for a partial pair.")
+                appendSentence(L10n.text(" For \(L10n.number(inconsistentPhotos)), rollback also failed; check the destination for a partial pair."))
             }
         case .move:
             if failedPhotos > 0 {
                 text += L10n.plural(" — %lld items couldn't be moved and stayed in the session.", failedPhotos)
-            } else {
-                text += "."
+                phraseOpen = false
             }
             if inconsistentPhotos > 0 {
-                text += L10n.text(" For \(L10n.number(inconsistentPhotos)), rollback also failed; check both the source folder and the destination.")
+                appendSentence(L10n.text(" For \(L10n.number(inconsistentPhotos)), rollback also failed; check both the source folder and the destination."))
             }
         case .metadataXMP:
             break
         }
         if journalFailure {
-            text += L10n.text(" Safety checks stopped the operation before the next file. Affected originals remain at their last verified location.")
+            appendSentence(L10n.text(" Safety checks stopped the operation before the next file. Affected originals remain at their last verified location."))
         }
         if let failure = failureMessage {
-            text += failure.hasSuffix(".") ? " \(failure)" : " \(failure)."
+            appendSentence(failure.hasSuffix(".") ? " \(failure)" : " \(failure).")
         }
         return text
     }

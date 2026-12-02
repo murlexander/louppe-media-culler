@@ -22,7 +22,7 @@ final class OperationSheetSizingTests: XCTestCase {
             VStack(spacing: 16) {
                 if model.fitsContent {
                     SheetForm(title: "Export complete", layout: .fitted) {
-                        Text("Copied files: 2. Destination: Desktop.")
+                        Text("2 files copied to Desktop")
                     } actions: {
                         Button("Done") {}
                     }

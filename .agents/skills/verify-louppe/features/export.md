@@ -40,7 +40,7 @@ Tier C (handover):
 
 - **Mark keepers.** Run `verify.sh press f` on `VERIFY 01` and `VERIFY 02`.
 - **Open.** Run `verify.sh press e`. The Export sheet shows Keepers (Yes) with a count of 2. Run `verify.sh shot export-sheet`.
-- **Copy.** Choose `Choose Destination…`, press ⌘⇧G in the panel, enter `/private/tmp/louppe-verify/export` and confirm. Within 6 seconds run `verify.sh shot export-result`: the sheet has closed and the status panel shows `Export complete` and `Copied files: 2`. Run `verify.sh record export-after`. The export listing holds `verify-01.jpg` and `verify-02.jpg`, and the media listing still holds all originals.
+- **Copy.** Choose `Choose Destination…`, press ⌘⇧G in the panel, enter `/private/tmp/louppe-verify/export` and confirm. Within 6 seconds run `verify.sh shot export-result`: the sheet has closed and the status panel shows `Export complete` and `2 files copied to export`. Run `verify.sh record export-after`. The export listing holds `verify-01.jpg` and `verify-02.jpg`, and the media listing still holds all originals.
 
 ## Gotchas
 

@@ -1687,10 +1687,10 @@
 			<string>En %2$@ carpetas dentro de “%3$@”</string>
 		</dict>
 	</dict>
-	<key>Copied files: %lld. Destination: %@</key>
+	<key>%lld files copied to %@</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
-		<string>%1$#@count1@. Destino: %3$@</string>
+		<string>%1$#@count1@ en %3$@</string>
 		<key>count1</key>
 		<dict>
 			<key>NSStringFormatSpecTypeKey</key>
@@ -1698,17 +1698,17 @@
 			<key>NSStringFormatValueTypeKey</key>
 			<string>lld</string>
 			<key>one</key>
-			<string>Archivo copiado: %2$@</string>
+			<string>%2$@ archivo copiado</string>
 			<key>many</key>
-			<string>Archivos copiados: %2$@</string>
+			<string>%2$@ archivos copiados</string>
 			<key>other</key>
-			<string>Archivos copiados: %2$@</string>
+			<string>%2$@ archivos copiados</string>
 		</dict>
 	</dict>
-	<key>Copied files: %lld. Destination folders: %lld.</key>
+	<key>%lld files copied to %lld folders</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
-		<string>%1$#@count1@. %3$#@count2@</string>
+		<string>%1$#@count1@ en %3$#@count2@</string>
 		<key>count1</key>
 		<dict>
 			<key>NSStringFormatSpecTypeKey</key>
@@ -1716,11 +1716,11 @@
 			<key>NSStringFormatValueTypeKey</key>
 			<string>lld</string>
 			<key>one</key>
-			<string>Archivo copiado: %2$@</string>
+			<string>%2$@ archivo copiado</string>
 			<key>many</key>
-			<string>Archivos copiados: %2$@</string>
+			<string>%2$@ archivos copiados</string>
 			<key>other</key>
-			<string>Archivos copiados: %2$@</string>
+			<string>%2$@ archivos copiados</string>
 		</dict>
 		<key>count2</key>
 		<dict>
@@ -1729,17 +1729,17 @@
 			<key>NSStringFormatValueTypeKey</key>
 			<string>lld</string>
 			<key>one</key>
-			<string>Carpeta de destino: %4$@</string>
+			<string>%4$@ carpeta</string>
 			<key>many</key>
-			<string>Carpetas de destino: %4$@</string>
+			<string>%4$@ carpetas</string>
 			<key>other</key>
-			<string>Carpetas de destino: %4$@</string>
+			<string>%4$@ carpetas</string>
 		</dict>
 	</dict>
-	<key>Moved files: %lld. Destination: %@</key>
+	<key>%lld files moved to %@</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
-		<string>%1$#@count1@. Destino: %3$@</string>
+		<string>%1$#@count1@ a %3$@</string>
 		<key>count1</key>
 		<dict>
 			<key>NSStringFormatSpecTypeKey</key>
@@ -1747,17 +1747,17 @@
 			<key>NSStringFormatValueTypeKey</key>
 			<string>lld</string>
 			<key>one</key>
-			<string>Archivo trasladado: %2$@</string>
+			<string>%2$@ archivo trasladado</string>
 			<key>many</key>
-			<string>Archivos trasladados: %2$@</string>
+			<string>%2$@ archivos trasladados</string>
 			<key>other</key>
-			<string>Archivos trasladados: %2$@</string>
+			<string>%2$@ archivos trasladados</string>
 		</dict>
 	</dict>
-	<key>Moved files: %lld. Destination folders: %lld.</key>
+	<key>%lld files moved to %lld folders</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
-		<string>%1$#@count1@. %3$#@count2@</string>
+		<string>%1$#@count1@ a %3$#@count2@</string>
 		<key>count1</key>
 		<dict>
 			<key>NSStringFormatSpecTypeKey</key>
@@ -1765,11 +1765,11 @@
 			<key>NSStringFormatValueTypeKey</key>
 			<string>lld</string>
 			<key>one</key>
-			<string>Archivo trasladado: %2$@</string>
+			<string>%2$@ archivo trasladado</string>
 			<key>many</key>
-			<string>Archivos trasladados: %2$@</string>
+			<string>%2$@ archivos trasladados</string>
 			<key>other</key>
-			<string>Archivos trasladados: %2$@</string>
+			<string>%2$@ archivos trasladados</string>
 		</dict>
 		<key>count2</key>
 		<dict>
@@ -1778,11 +1778,11 @@
 			<key>NSStringFormatValueTypeKey</key>
 			<string>lld</string>
 			<key>one</key>
-			<string>Carpeta de destino: %4$@</string>
+			<string>%4$@ carpeta</string>
 			<key>many</key>
-			<string>Carpetas de destino: %4$@</string>
+			<string>%4$@ carpetas</string>
 			<key>other</key>
-			<string>Carpetas de destino: %4$@</string>
+			<string>%4$@ carpetas</string>
 		</dict>
 	</dict>
 	<key>%lld items · %lld media files</key>

@@ -18,6 +18,30 @@ final class ExportCompletionPanelTests: XCTestCase {
             destinations: destinations, xmpSummary: xmpSummary)
     }
 
+    /// Count first: a clean result is one phrase; the stop, rollback and
+    /// safety details follow it as sentences.
+    func testResultLeadsWithTheCount() {
+        let phrase = L10n.plural("%lld files copied to %@", 2, arguments: ["Desktop"])
+        XCTAssertEqual(outcome().resultMessage, phrase)
+        XCTAssertEqual(outcome(mode: .move).resultMessage, L10n.plural("%lld files moved to %@", 2, arguments: ["Desktop"]))
+        let routed = [URL(fileURLWithPath: "/tmp/A"), URL(fileURLWithPath: "/tmp/B")]
+        XCTAssertEqual(outcome(destinations: routed).resultMessage,
+                       L10n.plural("%lld files copied to %lld folders", counts: [2, 2]))
+        XCTAssertEqual(outcome(mode: .move, destinations: routed).resultMessage,
+                       L10n.plural("%lld files moved to %lld folders", counts: [2, 2]))
+        XCTAssertEqual(outcome(failedPhotos: 1).resultMessage,
+                       phrase + L10n.plural(" — %lld items couldn't be copied and rolled back.", 1))
+        XCTAssertEqual(outcome(cancelled: true).resultMessage,
+                       phrase + L10n.text(". Completed photos stay at the destination; the photo in progress rolled back.")
+                       + " \(ExportWorker.CopyCancellationReason.userConfirmed.userMessage)")
+        let unsafe = ExportManager.Outcome(mode: .move, files: 2, failedPhotos: 0, inconsistentPhotos: 0,
+            cancelled: false, cancellationReason: nil, journalFailure: true, recoveryRequired: false,
+            failureMessage: "The journal is read-only", destination: routed[0], destinations: [routed[0]], xmpSummary: nil)
+        XCTAssertEqual(unsafe.resultMessage, L10n.plural("%lld files moved to %@", 2, arguments: ["A"]) + "."
+            + L10n.text(" Safety checks stopped the operation before the next file. Affected originals remain at their last verified location.")
+            + " The journal is read-only.")
+    }
+
     func testOnlyCleanCopyOrMoveWithoutXMPBecomesANotice() throws {
         let copy = try XCTUnwrap(ExportCompletionNotice(outcome: outcome()))
         XCTAssertEqual(copy.title, L10n.text("Export complete"))
@@ -173,7 +197,7 @@ final class ExportCompletionPanelTests: XCTestCase {
     func testStatusPanelsShareTheirContainerAndHeadings() async throws {
         let progress = NSHostingView(rootView: CleanUpProgressPanel(progress: CleanUpProgress(action: .movingToTrash, done: 3, total: 8))
             .environment(\.accessibilityEnabled, true))
-        let notice = NSHostingView(rootView: SessionStatusPanel(title: "Export complete", detail: "Copied files: 2.",
+        let notice = NSHostingView(rootView: SessionStatusPanel(title: "Export complete", detail: "2 files copied to Desktop",
             dismiss: {}).environment(\.accessibilityEnabled, true))
         let expected = FloatingStatusPanelMetrics.width + 2 * FloatingStatusPanelMetrics.padding
         XCTAssertEqual(progress.fittingSize.width, expected, accuracy: 0.5)

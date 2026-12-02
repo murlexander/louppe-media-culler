@@ -1307,10 +1307,10 @@
 			<string>放入“%3$@”中的 %2$@ 个文件夹</string>
 		</dict>
 	</dict>
-	<key>Copied files: %lld. Destination: %@</key>
+	<key>%lld files copied to %@</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
-		<string>%1$#@count1@。目标位置：%3$@</string>
+		<string>已将 %1$#@count1@复制到 %3$@</string>
 		<key>count1</key>
 		<dict>
 			<key>NSStringFormatSpecTypeKey</key>
@@ -1318,13 +1318,13 @@
 			<key>NSStringFormatValueTypeKey</key>
 			<string>lld</string>
 			<key>other</key>
-			<string>已复制文件：%2$@</string>
+			<string>%2$@ 个文件</string>
 		</dict>
 	</dict>
-	<key>Copied files: %lld. Destination folders: %lld.</key>
+	<key>%lld files copied to %lld folders</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
-		<string>%1$#@count1@。%3$#@count2@</string>
+		<string>已将 %1$#@count1@复制到 %3$#@count2@</string>
 		<key>count1</key>
 		<dict>
 			<key>NSStringFormatSpecTypeKey</key>
@@ -1332,7 +1332,7 @@
 			<key>NSStringFormatValueTypeKey</key>
 			<string>lld</string>
 			<key>other</key>
-			<string>已复制文件：%2$@</string>
+			<string>%2$@ 个文件</string>
 		</dict>
 		<key>count2</key>
 		<dict>
@@ -1341,13 +1341,13 @@
 			<key>NSStringFormatValueTypeKey</key>
 			<string>lld</string>
 			<key>other</key>
-			<string>目标文件夹：%4$@</string>
+			<string>%4$@ 个文件夹</string>
 		</dict>
 	</dict>
-	<key>Moved files: %lld. Destination: %@</key>
+	<key>%lld files moved to %@</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
-		<string>%1$#@count1@。目标位置：%3$@</string>
+		<string>已将 %1$#@count1@移动到 %3$@</string>
 		<key>count1</key>
 		<dict>
 			<key>NSStringFormatSpecTypeKey</key>
@@ -1355,13 +1355,13 @@
 			<key>NSStringFormatValueTypeKey</key>
 			<string>lld</string>
 			<key>other</key>
-			<string>已移动文件：%2$@</string>
+			<string>%2$@ 个文件</string>
 		</dict>
 	</dict>
-	<key>Moved files: %lld. Destination folders: %lld.</key>
+	<key>%lld files moved to %lld folders</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
-		<string>%1$#@count1@。%3$#@count2@</string>
+		<string>已将 %1$#@count1@移动到 %3$#@count2@</string>
 		<key>count1</key>
 		<dict>
 			<key>NSStringFormatSpecTypeKey</key>
@@ -1369,7 +1369,7 @@
 			<key>NSStringFormatValueTypeKey</key>
 			<string>lld</string>
 			<key>other</key>
-			<string>已移动文件：%2$@</string>
+			<string>%2$@ 个文件</string>
 		</dict>
 		<key>count2</key>
 		<dict>
@@ -1378,7 +1378,7 @@
 			<key>NSStringFormatValueTypeKey</key>
 			<string>lld</string>
 			<key>other</key>
-			<string>目标文件夹：%4$@</string>
+			<string>%4$@ 个文件夹</string>
 		</dict>
 	</dict>
 	<key>%lld items · %lld media files</key>
