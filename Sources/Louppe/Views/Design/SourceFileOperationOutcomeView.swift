@@ -13,14 +13,22 @@ struct SourceFileOperationOutcomeView: View {
     private var isNextUndo: Bool { store.isNextUndo(recordID: outcome.undoRecordID) }
 
     var body: some View {
+        let message = store.organizationError ?? outcome.message
         SheetForm(title: outcome.title(for: kind), layout: .fitted) {
-            Text(outcome.fileCountDescription(for: kind))
-                .font(.headline)
-            if let message = store.organizationError ?? outcome.message {
-                Text(message)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .textSelection(.enabled)
-            } else if !outcome.wasUndo, isNextUndo {
+            // Read like the status panel: title, count, then the problem.
+            VStack(alignment: .leading, spacing: 14) {
+                Text(outcome.fileCountDescription(for: kind))
+                    .font(.headline)
+                if let message {
+                    Text(message)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .textSelection(.enabled)
+                }
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(SpokenSummary.compose(outcome.title(for: kind),
+                                                      outcome.fileCountDescription(for: kind), message))
+            if message == nil, !outcome.wasUndo, isNextUndo {
                 Text(kind == .rename
                     ? L10n.text("Restore previous filenames with ⌘Z before closing this session.")
                     : L10n.text("Restore the previous layout with ⌘Z before closing this session."))
@@ -28,7 +36,6 @@ struct SourceFileOperationOutcomeView: View {
             }
             if case .scanning = store.phase {
                 ProgressView(L10n.text("Refreshing the session…"))
-                    .padding(.top, kind == .rename ? 0 : 8)
             }
         } actions: {
             SheetActions {

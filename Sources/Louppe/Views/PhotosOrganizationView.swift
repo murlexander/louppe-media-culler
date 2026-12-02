@@ -206,12 +206,9 @@ struct PhotosOrganizationView: View {
             }
         ) {
             if cancellationRequested {
-                Text(L10n.text("Finishing and checking the current update…"))
-                    .font(.callout)
+                OperationProgressNote(L10n.text("Finishing and checking the current update…"))
             }
-            Text(L10n.text("Cancel finishes and checks the current update. Completed additions remain in Photos."))
-                .font(.callout).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            OperationProgressNote(L10n.text("Cancel finishes and checks the current update. Completed additions remain in Photos."))
         }
     }
 

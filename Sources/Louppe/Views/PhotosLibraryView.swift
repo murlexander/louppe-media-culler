@@ -104,9 +104,7 @@ struct PhotosLibraryView: View {
         let stop = OperationProgressSheet<AnyView>.Stop(title: L10n.text("Cancel"), isCancelAction: true) {
             store.cancelPhotosOpening()
         }
-        let note = AnyView(Text(L10n.text("Opening the selection does not download its originals."))
-            .font(.callout).foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true))
+        let note = AnyView(OperationProgressNote(L10n.text("Opening the selection does not download its originals.")))
         return Group {
             if let progress = browser.progress {
                 let preparing = L10n.plural("Preparing %@ of %lld items…", progress.total, arguments: [L10n.number(progress.completed)])

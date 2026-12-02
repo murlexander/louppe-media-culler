@@ -1,5 +1,13 @@
 import Foundation
 
+/// One spoken form for a result: title, detail and any extra line, joined
+/// as VoiceOver reads a list. Status panels and problem sheets share it.
+enum SpokenSummary {
+    static func compose(_ parts: String?...) -> String {
+        parts.compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
+    }
+}
+
 extension ExportManager.Outcome {
     /// The result's headline, shared by the Export sheet and the completion panel.
     var resultTitle: String {
@@ -99,7 +107,7 @@ struct ExportCompletionNotice: Equatable, Identifiable {
     }
 
     /// Spoken once when the panel appears.
-    var announcement: String { "\(title), \(detail)" }
+    var announcement: String { SpokenSummary.compose(title, detail) }
 }
 
 extension ExportManager.Outcome {
@@ -144,7 +152,7 @@ struct SourceOperationNotice: Equatable, Identifiable {
 
     /// The spoken notice; the ⌘Z reminder only while its Undo is available.
     func announcement(includingReminder: Bool) -> String {
-        [title, detail, includingReminder ? reminder : nil].compactMap { $0 }.joined(separator: ", ")
+        SpokenSummary.compose(title, detail, includingReminder ? reminder : nil)
     }
 }
 

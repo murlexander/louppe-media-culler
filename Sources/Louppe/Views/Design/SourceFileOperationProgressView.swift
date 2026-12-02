@@ -19,9 +19,7 @@ struct SourceFileOperationProgressView: View {
             ),
             accessibilityLabel: headline
         ) {
-            Text(KeepOpenNote.sourceOperation(kind, action: progress.action))
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            OperationProgressNote(KeepOpenNote.sourceOperation(kind, action: progress.action))
         }
     }
 }

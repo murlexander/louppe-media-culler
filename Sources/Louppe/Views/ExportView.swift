@@ -1471,10 +1471,7 @@ struct ExportView: View {
     }
 
     private func progressNote(_ text: String) -> some View {
-        Text(text)
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
+        OperationProgressNote(text)
     }
 
     private func xmpExportPreflightView(
@@ -1597,7 +1594,7 @@ struct ExportView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             .accessibilityElement(children: .combine)
-            .accessibilityLabel("\(outcome.resultTitle), \(outcome.resultMessage)")
+            .accessibilityLabel(SpokenSummary.compose(outcome.resultTitle, outcome.resultMessage))
             .accessibilityFocused($isExportResultFocused)
             // A clean result closes the sheet and speaks from the status
             // panel; focusing it here would make VoiceOver read it twice.

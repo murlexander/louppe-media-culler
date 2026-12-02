@@ -99,6 +99,21 @@ extension OperationProgressSheet where Notes == EmptyView {
     }
 }
 
+/// A note under a running operation's progress (keep Louppe open, what Stop
+/// keeps): one type style for every progress sheet.
+struct OperationProgressNote: View {
+    let text: String
+
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
+        Text(text)
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
 /// The round ✕ that stops a running step in a progress sheet and closes the
 /// Export result panel. Its accessibility label and tooltip are `title`. The
 /// bezel stays 24 points; clicks land in a 36-point square around it

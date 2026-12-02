@@ -414,6 +414,18 @@ final class SourceOperationPanelTests: XCTestCase {
         }
     }
 
+    /// Panels and problem sheets compose their spoken result one way:
+    /// title, detail, then any extra line. (Offscreen accessibility can't
+    /// reach the sheet body inside its scroll view, so this checks the
+    /// shared composition the sheet's label and the panels use.)
+    func testResultSpeechSharesOneComposition() throws {
+        XCTAssertEqual(SpokenSummary.compose("Rename finished with problems", "2 files renamed", "One file kept its name."),
+                       "Rename finished with problems, 2 files renamed, One file kept its name.")
+        XCTAssertEqual(SpokenSummary.compose("Files renamed", "2 files renamed", nil), "Files renamed, 2 files renamed")
+        let notice = try XCTUnwrap(SourceOperationNotice(kind: .rename, outcome: outcome(moved: 2), error: nil))
+        XCTAssertEqual(notice.announcement(includingReminder: false), "Files renamed, 2 files renamed")
+    }
+
     /// The Export panel and a Rename panel are one at a time.
     func testANewNoticeReplacesTheCurrentOne() throws {
         let fixture = try SelectionInteractionFixture()
