@@ -695,38 +695,13 @@ final class ProgressLockTests: XCTestCase {
          "\(store.isFilterPresented)", "\(store.isSortPresented)", "\(store.isActionPalettePresented)"]
     }
 
-    /// RootView in a real window with its toolbar, key and offscreen.
     private func mountRoot(_ store: SessionStore, size: CGSize = CGSize(width: 1100, height: 720)) async throws -> NSWindow {
-        _ = NSApplication.shared
-        let controller = NSHostingController(rootView: RootView(store: store)
-            .environment(\.accessibilityEnabled, true))
-        controller.sceneBridgingOptions = [.toolbars, .title]
-        let origin = CGPoint(x: -20_000, y: -20_000)
-        let window = PinnedOffscreenWindow(contentRect: CGRect(origin: origin, size: size),
-                                           styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentViewController = controller
-        window.setContentSize(size)
-        window.setFrameOrigin(origin)
-        window.orderBack(nil)
-        window.makeKey()
-        SessionKeyMonitorTestProbe.overrideKeyWindow(with: window)
-        try await Task.sleep(for: .milliseconds(300))
-        try await settle(window)
-        return window
+        try await OffscreenRoot.mount(store, size: size)
     }
 
-    private func unmount(_ window: NSWindow) {
-        SessionKeyMonitorTestProbe.overrideKeyWindow(with: nil)
-        window.contentViewController = nil
-        window.close()
-    }
+    private func unmount(_ window: NSWindow) { OffscreenRoot.unmount(window) }
 
-    private func settle(_ window: NSWindow) async throws {
-        window.contentView?.layoutSubtreeIfNeeded()
-        try await Task.sleep(for: .milliseconds(150))
-        window.contentView?.layoutSubtreeIfNeeded()
-    }
+    private func settle(_ window: NSWindow) async throws { try await OffscreenRoot.settle(window) }
 
     /// Labels VoiceOver can reach: accessibility children only, no subviews.
     private func axLabels(_ root: NSView) -> Set<String> {
@@ -776,6 +751,42 @@ final class ProgressLockTests: XCTestCase {
     }
 }
 
+/// RootView in a real window with its toolbar, key and offscreen.
+@MainActor
+enum OffscreenRoot {
+    static func mount(_ store: SessionStore, size: CGSize = CGSize(width: 1100, height: 720)) async throws -> PinnedOffscreenWindow {
+        _ = NSApplication.shared
+        let controller = NSHostingController(rootView: RootView(store: store)
+            .environment(\.accessibilityEnabled, true))
+        controller.sceneBridgingOptions = [.toolbars, .title]
+        let origin = CGPoint(x: -20_000, y: -20_000)
+        let window = PinnedOffscreenWindow(contentRect: CGRect(origin: origin, size: size),
+                                           styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentViewController = controller
+        window.setContentSize(size)
+        window.setFrameOrigin(origin)
+        window.orderBack(nil)
+        window.makeKey()
+        SessionKeyMonitorTestProbe.overrideKeyWindow(with: window)
+        try await Task.sleep(for: .milliseconds(300))
+        try await settle(window)
+        return window
+    }
+
+    static func unmount(_ window: NSWindow) {
+        SessionKeyMonitorTestProbe.overrideKeyWindow(with: nil)
+        window.contentViewController = nil
+        window.close()
+    }
+
+    static func settle(_ window: NSWindow) async throws {
+        window.contentView?.layoutSubtreeIfNeeded()
+        try await Task.sleep(for: .milliseconds(150))
+        window.contentView?.layoutSubtreeIfNeeded()
+    }
+}
+
 /// A key-capable test window that AppKit never rescues onto a display, even
 /// when RootView sizes a ready session's window to the screen. SwiftUI
 /// sheets go through `beginSheet`, so they stay invisible too.
@@ -790,8 +801,12 @@ final class PinnedOffscreenWindow: NSWindow {
     override func setFrame(_ frameRect: NSRect, display flag: Bool) { super.setFrame(offscreen(frameRect), display: flag) }
     override func setFrameOrigin(_ point: NSPoint) { super.setFrameOrigin(offscreen(frame).origin) }
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { offscreen(frameRect) }
+    /// For each sheet begun, whether the window had no sheet then.
+    private(set) var sheetBeganOnFreeWindow: [Bool] = []
+
     /// AppKit places an offscreen window's sheet on the main display; keep it invisible.
     override func beginSheet(_ sheetWindow: NSWindow, completionHandler handler: ((NSApplication.ModalResponse) -> Void)? = nil) {
+        sheetBeganOnFreeWindow.append(attachedSheet == nil)
         sheetWindow.alphaValue = 0
         sheetWindow.ignoresMouseEvents = true
         super.beginSheet(sheetWindow, completionHandler: handler)

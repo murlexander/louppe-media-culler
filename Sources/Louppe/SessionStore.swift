@@ -751,6 +751,15 @@ final class SessionStore: ObservableObject {
     private var photosOrganizationTask: Task<Void, Never>?
     private var photosOrganizationCancellation: PhotosOrganizationCancellation?
     private var photosOrganizationGeneration = UUID()
+    /// Cancel was pressed on the album panel: the current update finishes
+    /// and is checked first.
+    @Published private(set) var isPhotosOrganizationCancelling = false
+    /// The album result waits for the window to have no sheet before its
+    /// sheet reopens (`RootView`), so it never races the setup sheet closing.
+    @Published private(set) var isPhotosOrganizationResultPending = false
+    /// The review sheet closed to hand its job to the panel; its dismissal
+    /// callback must not end the session's album context.
+    private var photosOrganizationSheetClosedForHandoff = false
 
     private struct PhotosOrganizationContext: Sendable {
         let source: URL?
@@ -769,6 +778,9 @@ final class SessionStore: ObservableObject {
     }
     private var photosChooserAfterFilter = false
     @Published var isPhotosLibraryPresented = false
+    /// An opening that ended without a review (Cancel or a failure) returns
+    /// to the chooser once the window has no sheet (`RootView`).
+    @Published private(set) var isPhotosChooserReturnPending = false
     @Published private(set) var photosBatch: PhotosReviewBatch?
     @Published var photosReviewNetwork = false {
         didSet {
@@ -979,6 +991,8 @@ final class SessionStore: ObservableObject {
             || isProgressFlowLocking
             || sourceOperationProblem != nil
             || sourceRestoreSaveFailure != nil
+            || isPhotosOrganizationResultPending
+            || isPhotosChooserReturnPending
     }
 
     /// Opens Filter for Command-F and lets its search field claim focus once.
@@ -3643,6 +3657,14 @@ final class SessionStore: ObservableObject {
         photosOpeningTask?.cancel()
     }
 
+    /// Reopens the chooser after an opening that ended without a review,
+    /// once the window has no sheet.
+    func presentPendingPhotosChooser() {
+        guard isPhotosChooserReturnPending else { return }
+        isPhotosChooserReturnPending = false
+        isPhotosLibraryPresented = true
+    }
+
     func openPhotosBatch(page: Int, continuing: Bool = false) {
         let snapshot = continuing ? photosBatch?.snapshot : photosBrowser.snapshot
         let size = continuing ? (photosBatch?.range.size ?? photosBrowser.batchSize) : photosBrowser.batchSize
@@ -3671,11 +3693,16 @@ final class SessionStore: ObservableObject {
         photosBrowser.failure = nil
         photosBrowser.progress = nil
         photosBrowser.stageOpening(snapshot: snapshot, selection: selection)
-        isPhotosLibraryPresented = true
+        // The chooser hands the job to the panel at once: saving decisions
+        // and preparing items both report there. Rescan starts without one.
+        let flow = beginProgressFlow(.photosOpen, origin: isPhotosLibraryPresented ? .sheet : .command)
+        isPhotosLibraryPresented = false
+        isPhotosChooserReturnPending = false
         isSessionTransitioning = true
         let recorder = PhotosBatchProgressRecorder()
         photosOpeningTask = Task { @MainActor [weak self] in
             guard let self else { return }
+            var adopted = false
             let progressTask = Task { @MainActor [weak self] in
                 while !Task.isCancelled {
                     do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
@@ -3685,11 +3712,18 @@ final class SessionStore: ObservableObject {
             }
             defer {
                 progressTask.cancel()
+                self.endProgressFlow(flow)
                 if self.photosOpeningGeneration == generation {
                     self.photosBrowser.isOpening = false
                     self.photosBrowser.progress = nil
                     self.isSessionTransitioning = false
                     self.photosOpeningTask = nil
+                    // Cancel or a failure goes back to the chooser, keeping its
+                    // failure and selection; Quit doesn't.
+                    if !adopted, !self.isPreparingForTermination {
+                        self.photosBrowser.keepsChooserStateOnce = true
+                        self.isPhotosChooserReturnPending = true
+                    }
                 }
             }
             do {
@@ -3731,6 +3765,7 @@ final class SessionStore: ObservableObject {
                 // Apply the latest consent before any new review is published.
                 do {
                     try await self.adoptPhotosBatch(batch, openingGeneration: generation)
+                    adopted = true
                 } catch {
                     await self.photosLibrary.remove(batch)
                     throw error
@@ -6239,6 +6274,7 @@ final class SessionStore: ObservableObject {
         guard canAddToPhotosAlbum, !isSessionCommandPresentationActive,
               let batch = photosBatch, let media = batch.mediaSession else { return }
         flushPendingFilter()
+        photosOrganizationSheetClosedForHandoff = false
         photosOrganizationGeneration = UUID()
         photosOrganizationContext = PhotosOrganizationContext(
             source: sourceFolder, snapshotID: batch.snapshot.id, media: media,
@@ -6296,6 +6332,16 @@ final class SessionStore: ObservableObject {
         }
     }
 
+    /// The album sheet's dismissal callback: a close that handed the job to
+    /// the panel keeps its context; any other close ends it.
+    func photosOrganizationSheetDidDismiss() {
+        if photosOrganizationSheetClosedForHandoff {
+            photosOrganizationSheetClosedForHandoff = false
+            return
+        }
+        dismissPhotosOrganization()
+    }
+
     func dismissPhotosOrganization() {
         guard activeFileOperation != .photosOrganization else { return }
         photosOrganizationLoadTask?.cancel()
@@ -6308,7 +6354,17 @@ final class SessionStore: ObservableObject {
     func cancelPhotosOrganization() {
         // PhotoKit's current transaction and fresh verification must finish before
         // releasing the shared operation gate. Never cancel its callback lifetime.
-        photosOrganizationCancellation?.cancel()
+        guard let cancellation = photosOrganizationCancellation, !isPhotosOrganizationCancelling else { return }
+        isPhotosOrganizationCancelling = true
+        cancellation.cancel()
+    }
+
+    /// Reopens the album sheet on its result once the window has no sheet.
+    func presentPendingPhotosOrganizationResult() {
+        guard isPhotosOrganizationResultPending else { return }
+        isPhotosOrganizationResultPending = false
+        photosOrganizationSheetClosedForHandoff = false
+        isPhotosOrganizationPresented = true
     }
 
     func confirmPhotosOrganization(_ draft: PhotosOrganizationDraft) {
@@ -6339,12 +6395,14 @@ final class SessionStore: ObservableObject {
         photosOrganizationGeneration = generation
         let cancellation = PhotosOrganizationCancellation()
         photosOrganizationCancellation = cancellation
-        photosOrganizationModel.phase = .working(
-            message: L10n.text("Saving review decisions…"), completed: 0, total: count)
+        // The review stays up, its buttons disabled, while decisions save and
+        // the selection is checked; PhotoKit work then moves to the panel.
+        isPhotosOrganizationCancelling = false
         activeFileOperation = .photosOrganization
         let recorder = PhotosOrganizationProgressRecorder()
         photosOrganizationTask = Task { @MainActor [weak self] in
             guard let self else { return }
+            var flow: ProgressFlow?
             let progressTask = Task { @MainActor [weak self] in
                 while !Task.isCancelled {
                     do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
@@ -6358,9 +6416,11 @@ final class SessionStore: ObservableObject {
             }
             defer {
                 progressTask.cancel()
+                if let flow { self.endProgressFlow(flow) }
                 if self.photosOrganizationGeneration == generation {
                     self.photosOrganizationCancellation = nil
                     self.photosOrganizationTask = nil
+                    self.isPhotosOrganizationCancelling = false
                     self.activeFileOperation = nil
                 }
             }
@@ -6394,12 +6454,22 @@ final class SessionStore: ObservableObject {
                     requested: count, message: L10n.text("The Photos selection could not be validated.")))
                 return
             }
+            guard self.photosOrganizationGeneration == generation, self.isPhotosOrganizationPresented else { return }
+            // PhotoKit work begins: the review sheet hands the job to the panel.
+            // Its dismissal callback finds the job running and keeps the context.
+            flow = self.beginProgressFlow(.addToAlbum, origin: .sheet)
+            self.photosOrganizationModel.phase = .working(
+                message: PhotosOrganizationPresentation.progressMessage(.preparing), completed: 0, total: count)
+            self.photosOrganizationSheetClosedForHandoff = true
+            self.isPhotosOrganizationPresented = false
             let result = await self.photosOrganization.execute(
                 PhotosOrganizationPlan(assetIdentifiers: identifiers, destination: destination),
                 cancellation: cancellation, progress: { recorder.record($0) })
             guard self.photosOrganizationGeneration == generation else { return }
             self.photosOrganizationModel.phase = .finished(PhotosOrganizationPresentation.report(
                 result, destinationPath: destinationPath))
+            // The count report reopens the album sheet after the panel.
+            self.isPhotosOrganizationResultPending = true
         }
     }
 
@@ -8979,6 +9049,7 @@ final class SessionStore: ObservableObject {
         isRenamePresented = false
         sourceOperationProblem = nil
         sourceRestoreSaveFailure = nil
+        isPhotosOrganizationResultPending = false
         isActionPalettePresented = false
         actionPaletteFollowUp = nil
         phase = .welcome

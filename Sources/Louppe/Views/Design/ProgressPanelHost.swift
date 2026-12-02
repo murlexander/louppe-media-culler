@@ -24,6 +24,7 @@ struct ProgressPanel: View {
         FloatingStatusPanel {
             OperationProgressContent(headline: state.headline, progress: state.progress,
                                      accessibilityLabel: state.accessibilityLabel, stop: state.stop) {
+                ForEach(state.statuses, id: \.self) { OperationProgressStatus($0) }
                 ForEach(state.notes, id: \.self) { OperationProgressNote($0) }
             }
         }
@@ -35,8 +36,8 @@ struct ProgressPanel: View {
 /// - The panel shows once per job (latched on its generation), after
 ///   `progressPanelMountDelay` and once the window has no sheet. A job that
 ///   ends sooner never shows, takes VoiceOver focus or announces.
-/// - When it shows, VoiceOver moves to it; each new headline is announced
-///   once, never a count tick.
+/// - When it shows, VoiceOver moves to it; each new step's headline is
+///   announced once, never a count tick (`ProgressPanelState.step`).
 /// - While the window is locked, every key aimed at the window is swallowed
 ///   except Command chords (whose menu items the lock disables) and Escape
 ///   when the panel's ✕ is showing and enabled, which runs it.
@@ -47,15 +48,26 @@ struct ProgressPanelLayer: View {
     /// True while the panel shows; RootView hides the window's content from
     /// VoiceOver meanwhile, so the panel is all it reaches.
     @Binding var isShowing: Bool
+    /// The album and Photos Open workers publish their progress here.
+    @ObservedObject private var albums: PhotosOrganizationReviewModel
+    @ObservedObject private var photos: PhotosLibraryBrowser
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var delayedGeneration: UInt64?
     @State private var latchedGeneration: UInt64?
     @State private var announcedStep: AnnouncedStep?
     @AccessibilityFocusState private var isPanelFocused: Bool
 
+    init(store: SessionStore, sheetState: WindowSheetState, isShowing: Binding<Bool>) {
+        self.store = store
+        self.sheetState = sheetState
+        _isShowing = isShowing
+        albums = store.photosOrganizationModel
+        photos = store.photosBrowser
+    }
+
     private struct AnnouncedStep: Equatable {
         let generation: UInt64
-        let headline: String
+        let step: String
     }
 
     private var generation: UInt64? {
@@ -91,7 +103,7 @@ struct ProgressPanelLayer: View {
         }
         .onChange(of: isMounted, initial: true) { _, mounted in isShowing = mounted }
         .onChange(of: sheetState.isSheetFree) { _, _ in latchIfReady() }
-        .onChange(of: AnnouncedStep(generation: latchedGeneration ?? 0, headline: store.progressPanelState?.headline ?? ""),
+        .onChange(of: AnnouncedStep(generation: latchedGeneration ?? 0, step: store.progressPanelState?.announcedStep ?? ""),
                   initial: false) { _, _ in announceIfNeeded() }
         .onChange(of: generation) { _, generation in
             if generation == nil { latchedGeneration = nil }
@@ -105,14 +117,14 @@ struct ProgressPanelLayer: View {
         announceIfNeeded()
     }
 
-    /// One announcement per semantic step: the headline, once per job and
-    /// headline, only while the panel shows.
+    /// One announcement per semantic step: its headline, once per job and
+    /// step, only while the panel shows.
     private func announceIfNeeded() {
-        guard isMounted, let generation, let headline = store.progressPanelState?.headline else { return }
-        let step = AnnouncedStep(generation: generation, headline: headline)
+        guard isMounted, let generation, let state = store.progressPanelState else { return }
+        let step = AnnouncedStep(generation: generation, step: state.announcedStep)
         guard announcedStep != step else { return }
         announcedStep = step
-        store.announce(headline)
+        store.announce(state.headline)
     }
 
     /// True swallows the event.

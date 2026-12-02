@@ -117,6 +117,15 @@ struct RootView: View {
         .sheet(isPresented: $store.isPhotosLibraryPresented) {
             PhotosLibraryView(store: store, browser: store.photosBrowser)
         }
+        // A job's follow-up sheet (the album count report, the Photos chooser
+        // after Cancel or a failure) opens once the window has no sheet.
+        .onChange(of: PendingSheets(albumResult: store.isPhotosOrganizationResultPending,
+                                    photosChooser: store.isPhotosChooserReturnPending,
+                                    isSheetFree: windowSheet.isSheetFree), initial: true) { _, pending in
+            guard pending.isSheetFree else { return }
+            if pending.albumResult { store.presentPendingPhotosOrganizationResult() }
+            if pending.photosChooser { store.presentPendingPhotosChooser() }
+        }
         .sheet(isPresented: $store.isEarlyUserFeedbackPresented) {
             EarlyUserFeedbackView()
                 .onAppear { hasShownEarlyUserFeedback = true }
@@ -287,6 +296,12 @@ struct RootView: View {
             },
             set: { if $0 == nil { store.dismissSourceOperationProblem() } }
         )
+    }
+
+    private struct PendingSheets: Equatable {
+        let albumResult: Bool
+        let photosChooser: Bool
+        let isSheetFree: Bool
     }
 
     private struct SourceProblemRequest: Equatable {

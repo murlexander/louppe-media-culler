@@ -209,7 +209,7 @@ final class UIConsistencyVisualTests: XCTestCase {
                 scopeCounts: [.all: 8_013, .filtered: 100, .selected: 1], phase: .choosing)
             organization.choices = try PhotosOrganizationChoices.prepare(organization.hierarchy)
             try await capture(PhotosOrganizationView(model: organization, onConfirm: { _ in },
-                              onCancelWork: {}, onDismiss: {}, onReload: {}),
+                              onDismiss: {}, onReload: {}),
                               name: "photos-album-organization-\(suffix)", size: CGSize(width: 560, height: 510),
                               scheme: scheme, defaults: defaults, output: output)
             await client.setAuthorizationDenied(true)

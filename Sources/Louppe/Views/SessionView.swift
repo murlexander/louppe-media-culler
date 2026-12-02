@@ -144,11 +144,10 @@ struct SessionView: View {
                 ExportView(store: store)
             }
             .sheet(isPresented: $store.isPhotosOrganizationPresented,
-                   onDismiss: { store.dismissPhotosOrganization() }) {
+                   onDismiss: { store.photosOrganizationSheetDidDismiss() }) {
                 PhotosOrganizationView(
                     model: store.photosOrganizationModel,
                     onConfirm: { store.confirmPhotosOrganization($0) },
-                    onCancelWork: { store.cancelPhotosOrganization() },
                     onDismiss: { store.dismissPhotosOrganization() },
                     onReload: { store.reloadPhotosOrganization() })
             }

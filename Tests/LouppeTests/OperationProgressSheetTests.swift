@@ -261,13 +261,12 @@ final class OperationProgressSheetTests: XCTestCase {
         }
         store.presentXMPPublicationForTesting(.idle)
 
-        let model = PhotosOrganizationReviewModel(phase: .working(message: "Adding…", completed: 4, total: 10))
         var cancels = 0
-        let (host, window) = try await mount(PhotosOrganizationView(model: model, onConfirm: { _ in },
-            onCancelWork: { cancels += 1 }, onDismiss: {}, onReload: {}))
+        let (host, window) = try await mount(ProgressPanel(state: .album(
+            message: "Adding…", completed: 4, total: 10, cancelling: false) { cancels += 1 }))
         defer { window.contentView = nil; window.close() }
         XCTAssertTrue(try pressEscape(host, window: window))
-        XCTAssertEqual(cancels, 1, "Add to Album cancels on Escape")
+        XCTAssertEqual(cancels, 1, "Add to Album's panel cancels on Escape")
     }
 
     /// Until the planner reports a total, checking shows a moving bar, not "0 of 0".
@@ -284,34 +283,36 @@ final class OperationProgressSheetTests: XCTestCase {
         XCTAssertNotNil(element(L10n.text("Stop Checking"), role: .button, in: host))
     }
 
-    /// Apple Photos opening and Add to Album's first read are progress too.
-    func testPhotosOpeningAndAlbumReadingAreCompactAndCancel() async throws {
-        let fixture = try SelectionInteractionFixture()
-        defer { fixture.remove() }
-        let store = try fixture.readyStore(count: 3)
-        store.photosBrowser.isOpening = true
-        defer { store.photosBrowser.isOpening = false; store.photosBrowser.progress = nil }
+    /// Apple Photos opening reports in the progress panel with Cancel; Add
+    /// to Album's first read is an inline row in its setup sheet, whose
+    /// Cancel (and Escape) closes it.
+    func testPhotosOpeningIsAPanelAndAlbumReadingIsInline() async throws {
         for progress in [nil, PhotosBatchProgress(completed: 12, total: 100, downloadFraction: 0.4)] {
-            store.photosBrowser.progress = progress
-            let view = PhotosLibraryView(store: store, browser: store.photosBrowser)
-            let fitting = NSHostingView(rootView: view).fittingSize
+            var cancels = 0
+            let panel = ProgressPanel(state: .photosOpening(progress) { cancels += 1 })
+            let fitting = NSHostingView(rootView: panel).fittingSize
             XCTAssertEqual(fitting.width, panelWidth, accuracy: 0.5, "\(String(describing: progress))")
             XCTAssertLessThan(fitting.height, 200, "\(String(describing: progress))")
-            let (host, window) = try await mount(view)
+            let (host, window) = try await mount(panel)
             defer { window.contentView = nil; window.close() }
             let buttons = SelectionInteractionFixture.elements(host).filter { role($0) == NSAccessibility.Role.button.rawValue }
                 .compactMap(SelectionInteractionFixture.label)
             XCTAssertEqual(buttons, [L10n.text("Cancel")])
+            XCTAssertTrue(try pressEscape(host, window: window))
+            XCTAssertEqual(cancels, 1, "Escape cancels the opening")
         }
 
         let model = PhotosOrganizationReviewModel(phase: .loading)
         var dismissed = 0
-        let albums = PhotosOrganizationView(model: model, onConfirm: { _ in }, onCancelWork: {},
-                                            onDismiss: { dismissed += 1 }, onReload: {})
-        XCTAssertEqual(NSHostingView(rootView: albums).fittingSize.width, panelWidth, accuracy: 0.5)
-        XCTAssertLessThan(NSHostingView(rootView: albums).fittingSize.height, 160)
-        let (host, window) = try await mount(albums)
+        let albums = PhotosOrganizationView(model: model, onConfirm: { _ in }, onDismiss: { dismissed += 1 }, onReload: {})
+        XCTAssertEqual(NSHostingView(rootView: albums).fittingSize.width, 560, accuracy: 0.5, "The setup sheet's width")
+        let (host, window) = try await mount(albums, width: 560)
         defer { window.contentView = nil; window.close() }
+        XCTAssertTrue(SelectionInteractionFixture.elements(host).contains {
+            [SelectionInteractionFixture.label($0), attribute("accessibilityValue", of: $0) as? String]
+                .contains(L10n.text("Reading Photos albums and folders…"))
+        }, "Reading shows inline")
+        XCTAssertNil(element(L10n.text("Album update progress"), role: .progressIndicator, in: host), "No progress card")
         XCTAssertTrue(try pressEscape(host, window: window))
         XCTAssertEqual(dismissed, 1, "Escape cancels, as before")
     }
@@ -342,17 +343,16 @@ final class OperationProgressSheetTests: XCTestCase {
     }
 
     func testPhotosAlbumProgressCancelsFromItsStop() async throws {
-        let model = PhotosOrganizationReviewModel(phase: .working(message: "Adding to Album…", completed: 4, total: 10))
         var cancels = 0
-        let view = PhotosOrganizationView(model: model, onConfirm: { _ in }, onCancelWork: { cancels += 1 },
-                                          onDismiss: {}, onReload: {})
-        let fitting = NSHostingView(rootView: view).fittingSize
-        XCTAssertEqual(fitting.width, panelWidth, accuracy: 0.5, "Progress has the panel's width, not the 560-point setup")
-        XCTAssertLessThan(fitting.height, 220, "Progress hugs its content, not the 510-point setup")
-        let (host, window) = try await mount(view)
+        let panel = ProgressPanel(state: .album(message: "Adding to Album…", completed: 4, total: 10,
+                                                cancelling: false) { cancels += 1 })
+        let fitting = NSHostingView(rootView: panel).fittingSize
+        XCTAssertEqual(fitting.width, panelWidth, accuracy: 0.5)
+        XCTAssertLessThan(fitting.height, 220)
+        let (host, window) = try await mount(panel)
         defer { window.contentView = nil; window.close() }
         if #available(macOS 26.0, *) {
-            // The headline is the one heading: no title header above it.
+            // The headline is the one heading.
             let headings = SelectionInteractionFixture.elements(host).filter { role($0) == "AXHeading" }
                 .map { [SelectionInteractionFixture.label($0), attribute("accessibilityValue", of: $0) as? String]
                     .compactMap { $0 }.first { !$0.isEmpty } ?? "" }
@@ -361,7 +361,11 @@ final class OperationProgressSheetTests: XCTestCase {
         try SelectionInteractionFixture.clickControl(L10n.text("Cancel"), in: host, window: window)
         try await SelectionInteractionFixture.settle(host)
         XCTAssertEqual(cancels, 1)
-        let stopping = try XCTUnwrap(element(L10n.text("Cancelling…"), role: .button, in: host))
+
+        let (cancelling, cancellingWindow) = try await mount(ProgressPanel(state: .album(
+            message: "Adding to Album…", completed: 4, total: 10, cancelling: true) { cancels += 1 }))
+        defer { cancellingWindow.contentView = nil; cancellingWindow.close() }
+        let stopping = try XCTUnwrap(element(L10n.text("Cancelling…"), role: .button, in: cancelling))
         XCTAssertEqual(attribute("isAccessibilityEnabled", of: stopping) as? Bool, false)
     }
 

@@ -716,7 +716,7 @@ final class LocalizationTests: XCTestCase {
         let setup = PhotosOrganizationReviewModel(scopeCounts: [.selected: 17021], phase: .choosing)
         let result = PhotosOrganizationReviewModel(phase: .finished(report))
         func photosView(_ model: PhotosOrganizationReviewModel) -> PhotosOrganizationView {
-            PhotosOrganizationView(model: model, onConfirm: { _ in }, onCancelWork: {}, onDismiss: {}, onReload: {})
+            PhotosOrganizationView(model: model, onConfirm: { _ in }, onDismiss: {}, onReload: {})
         }
         // Mount the production count controls directly: offscreen ScrollViews
         // omit their body from the accessibility tree on some macOS versions.

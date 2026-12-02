@@ -154,16 +154,17 @@ final class OperationSheetSizingTests: XCTestCase {
         xmpModel.isPresented = false
         try await waitUntil("dismissal") { xmpWindow.attachedSheet == nil }
 
-        let albums = PhotosOrganizationReviewModel(phase: .working(message: "Adding to Album…", completed: 4, total: 10))
+        let albums = PhotosOrganizationReviewModel(phase: .loading)
         let photosModel = Model()
         let (photosWindow, closePhotos) = present(Host(model: photosModel, sheet: PhotosOrganizationView(
-            model: albums, onConfirm: { _ in }, onCancelWork: {}, onDismiss: {}, onReload: {})))
+            model: albums, onConfirm: { _ in }, onDismiss: {}, onReload: {})))
         defer { closePhotos() }
         photosModel.isPresented = true
         let photosSheet = try await attachedSheet(of: photosWindow)
-        try await waitUntil("album progress has the panel's size, got \(photosSheet.contentLayoutRect.size)") {
-            photosSheet.contentLayoutRect.height > 40 && photosSheet.contentLayoutRect.height < 220
-                && abs(photosSheet.contentLayoutRect.width - FloatingStatusPanelMetrics.outerWidth) < 1
+        // Reading albums is an inline row in the setup, at the setup's size;
+        // adding to the album reports in the progress panel, not this sheet.
+        try await waitUntil("album reading at the setup's size, got \(photosSheet.contentLayoutRect.size)") {
+            abs(photosSheet.contentLayoutRect.height - 510) < 1 && abs(photosSheet.contentLayoutRect.width - 560) < 1
         }
         albums.phase = .finished(.init(disposition: .completed, requested: 10, verified: 10, alreadyPresent: 0,
             missing: 0, uncertain: 0, unprocessed: 0, message: nil, destinationPath: "Trips"))

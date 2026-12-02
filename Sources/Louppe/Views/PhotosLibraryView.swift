@@ -9,27 +9,27 @@ struct PhotosLibraryView: View {
     @State private var through = Date()
 
     var body: some View {
-        Group {
-            if browser.isOpening {
-                loading
-            } else {
-                chooser
+        // Setup only: opening the selection shows in the progress panel, and
+        // Cancel or a failure brings the chooser back.
+        chooser
+            .operationSheetFrame(width: 540, height: 560)
+            .task {
+                if browser.keepsChooserStateOnce {
+                    browser.keepsChooserStateOnce = false
+                } else if !browser.isOpening {
+                    await browser.load()
+                }
             }
-        }
-        // The chooser keeps its height; opening progress takes the panel's size.
-        .operationSheetFrame(width: 540, height: 560, isProgress: browser.isOpening)
-        .interactiveDismissDisabled(browser.isOpening)
-        .task { if !browser.isOpening { await browser.load() } }
-        .onAppear {
-            useDates = browser.query.startDate != nil
-            from = browser.query.startDate ?? from
-            if let end = browser.query.endDate { through = end.addingTimeInterval(-1) }
-        }
-        .onChange(of: browser.query) { _, _ in
-            guard !browser.isOpening, browser.snapshot?.query != browser.query else { return }
-            browser.page = 0
-            Task { await browser.load() }
-        }
+            .onAppear {
+                useDates = browser.query.startDate != nil
+                from = browser.query.startDate ?? from
+                if let end = browser.query.endDate { through = end.addingTimeInterval(-1) }
+            }
+            .onChange(of: browser.query) { _, _ in
+                guard !browser.isOpening, browser.snapshot?.query != browser.query else { return }
+                browser.page = 0
+                Task { await browser.load() }
+            }
     }
 
     private var chooser: some View {
@@ -95,34 +95,6 @@ struct PhotosLibraryView: View {
             } footer: {
                 Text(L10n.text("Review images load as you browse. Photos may download source data for previews. Original detail and Copy request originals separately. Decisions stay in Louppe. Add to Album requires confirmation. Live Photos use their still image."))
                     .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-    }
-
-    /// Opening the chosen selection: saving decisions, then preparing items.
-    private var loading: some View {
-        let stop = OperationProgressSheet<AnyView>.Stop(title: L10n.text("Cancel")) {
-            store.cancelPhotosOpening()
-        }
-        let note = AnyView(OperationProgressNote(L10n.text("Opening the selection does not download its originals.")))
-        return Group {
-            if let progress = browser.progress {
-                let preparing = L10n.plural("Preparing %@ of %lld items…", progress.total, arguments: [L10n.number(progress.completed)])
-                // The headline is the count, so there is no separate count line.
-                OperationProgressSheet(
-                    headline: preparing,
-                    progress: .determinate(value: Double(progress.completed) + progress.downloadFraction,
-                                           total: Double(max(1, progress.total)), summary: nil),
-                    accessibilityLabel: preparing,
-                    stop: stop
-                ) { note }
-            } else {
-                OperationProgressSheet(
-                    headline: L10n.text("Saving decisions before opening Photos…"),
-                    progress: .indeterminate,
-                    accessibilityLabel: L10n.text("Saving decisions before opening Photos…"),
-                    stop: stop
-                ) { note }
             }
         }
     }

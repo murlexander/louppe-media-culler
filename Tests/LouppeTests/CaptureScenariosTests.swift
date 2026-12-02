@@ -377,7 +377,7 @@ final class CaptureScenariosTests: XCTestCase {
             let model = PhotosOrganizationReviewModel(phase: .finished(.init(disposition: .completed, requested: 10,
                 verified: 10, alreadyPresent: 0, missing: 0, uncertain: 0, unprocessed: 0, message: nil, destinationPath: "Trips")))
             return fixture.sheet(PhotosOrganizationView(model: model, onConfirm: { _ in },
-                onCancelWork: {}, onDismiss: {}, onReload: {}))
+                onDismiss: {}, onReload: {}))
         },
         Scenario(name: "sheet-xmp-publishing", description: "Metadata (XMP) writing sidecars, with its stop ✕.") { fixture in
             fixture.ready(mode: .gallery)
@@ -492,32 +492,40 @@ final class CaptureScenariosTests: XCTestCase {
             fixture.store.presentSourceOperationProblemForTesting(kind: .organization, outcome: outcome)
             return fixture.sheet(SourceOperationProblemSheet(store: fixture.store, problem: .init(kind: .organization, outcome: outcome)))
         },
-        Scenario(name: "sheet-photos-open-preparing", description: "Apple Photos opening a selection: preparing items, with Cancel as the ✕.") { fixture in
+        Scenario(name: "panel-photos-open-preparing", description: "Apple Photos opening a selection in the progress panel: preparing items, with Cancel as the ✕.") { fixture in
             fixture.ready(mode: .gallery)
+            fixture.store.announce = { _ in }
+            fixture.store.progressPanelMountDelay = .zero
+            fixture.store.beginProgressFlow(.photosOpen, origin: .sheet)
             fixture.store.photosBrowser.isOpening = true
             fixture.store.photosBrowser.progress = PhotosBatchProgress(completed: 12, total: 100, downloadFraction: 0.4)
-            return fixture.sheet(PhotosLibraryView(store: fixture.store, browser: fixture.store.photosBrowser))
+            return Surface(view: AnyView(RootView(store: fixture.store)), size: CGSize(width: 1280, height: 800), requiresToolbar: true)
         },
-        Scenario(name: "sheet-photos-open-saving", description: "Apple Photos opening a selection: saving decisions first (moving bar).") { fixture in
+        Scenario(name: "panel-photos-open-saving", description: "Apple Photos opening a selection in the progress panel: saving decisions first (moving bar).") { fixture in
             fixture.ready(mode: .gallery)
+            fixture.store.announce = { _ in }
+            fixture.store.progressPanelMountDelay = .zero
+            fixture.store.beginProgressFlow(.photosOpen, origin: .sheet)
             fixture.store.photosBrowser.isOpening = true
-            return fixture.sheet(PhotosLibraryView(store: fixture.store, browser: fixture.store.photosBrowser))
+            return Surface(view: AnyView(RootView(store: fixture.store)), size: CGSize(width: 1280, height: 800), requiresToolbar: true)
         },
-        Scenario(name: "sheet-photos-organize-loading", description: "Add to Album reading albums and folders, with Cancel as the ✕.") { fixture in
+        Scenario(name: "sheet-photos-organize-loading", description: "Add to Album reading albums and folders: an inline row in the setup, with Cancel.") { fixture in
             fixture.ready(mode: .gallery)
             return fixture.sheet(PhotosOrganizationView(model: PhotosOrganizationReviewModel(phase: .loading),
-                onConfirm: { _ in }, onCancelWork: {}, onDismiss: {}, onReload: {}))
+                onConfirm: { _ in }, onDismiss: {}, onReload: {}))
         },
         Scenario(name: "sheet-xmp-checking", description: "Metadata (XMP) checking before its total is known: moving bar and Stop Checking.") { fixture in
             fixture.ready(mode: .gallery)
             fixture.store.presentXMPPublicationForTesting(.preflighting(done: 0, total: 0))
             return fixture.sheet(ExportView(store: fixture.store, exporter: ExportManager(), mode: .metadataXMP))
         },
-        Scenario(name: "sheet-photos-organize-progress", description: "Existing Photos progress sheet beside the file-operation sheets.") { fixture in
+        Scenario(name: "panel-photos-organize-progress", description: "Add to Album in the progress panel, after its review sheet handed the job off.") { fixture in
             fixture.ready(mode: .gallery)
-            let model = PhotosOrganizationReviewModel(phase: .working(message: "Adding to Album…", completed: 4, total: 10))
-            return fixture.sheet(PhotosOrganizationView(model: model, onConfirm: { _ in },
-                onCancelWork: {}, onDismiss: {}, onReload: {}))
+            fixture.store.announce = { _ in }
+            fixture.store.progressPanelMountDelay = .zero
+            fixture.store.beginProgressFlow(.addToAlbum, origin: .sheet)
+            fixture.store.photosOrganizationModel.phase = .working(message: "Adding to Album…", completed: 4, total: 10)
+            return Surface(view: AnyView(RootView(store: fixture.store)), size: CGSize(width: 1280, height: 800), requiresToolbar: true)
         },
         // Picks, not progress (1.15): Yes/No totals, Unmarked, no completion marks.
         Scenario(name: "session-gallery-totals-yes-only", description: "Gallery toolbar totals with Yes only: No stays hidden at zero.") { fixture in

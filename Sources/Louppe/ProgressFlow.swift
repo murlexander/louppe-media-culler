@@ -9,6 +9,11 @@ struct ProgressFlow: Equatable {
         case cleanUp
         case rename
         case organize
+        /// Adding to an Apple Photos album, once PhotoKit work begins.
+        case addToAlbum
+        /// Opening an Apple Photos selection: saving decisions, then
+        /// preparing its items.
+        case photosOpen
 
         init(_ change: SourceFileChangeKind) {
             self = change == .rename ? .rename : .organize
@@ -21,6 +26,8 @@ struct ProgressFlow: Equatable {
         case sheet
         case pencil
         case undo
+        /// A command with no setup sheet (Rescan continuing a Photos review).
+        case command
     }
 
     let kind: Kind
@@ -56,7 +63,14 @@ struct ProgressPanelState {
     /// The bar's spoken name.
     let accessibilityLabel: String
     var stop: OperationProgressStop? = nil
+    /// What the job is doing now, above the notes ("Finishing and checking…").
+    var statuses: [String] = []
     var notes: [String] = []
+    /// Identifies the step for VoiceOver, which hears each step's headline
+    /// once; a headline that carries a count names its step here.
+    var step: String?
+
+    var announcedStep: String { step ?? headline }
 
     static func cleanUp(_ progress: CleanUpProgress) -> ProgressPanelState {
         let count = L10n.plural("%@ of %lld files", progress.total, arguments: [L10n.number(progress.done)])
@@ -87,14 +101,58 @@ struct ProgressPanelState {
     }
 }
 
+extension ProgressPanelState {
+    /// Adding to an album: the worker's step and count, and Cancel, which
+    /// finishes and checks the current update.
+    static func album(message: String, completed: Int, total: Int, cancelling: Bool,
+                      cancel: @escaping () -> Void) -> ProgressPanelState {
+        ProgressPanelState(
+            headline: message,
+            progress: total > 0
+                ? .determinate(value: Double(max(0, min(completed, total))), total: Double(total),
+                               summary: L10n.plural("%@ of %lld items processed", total,
+                                                    arguments: [L10n.number(max(0, completed))]))
+                : .indeterminate,
+            accessibilityLabel: L10n.text("Album update progress"),
+            stop: OperationProgressStop(title: cancelling ? L10n.text("Cancelling…") : L10n.text("Cancel"),
+                                        isEnabled: !cancelling, action: cancel),
+            statuses: cancelling ? [L10n.text("Finishing and checking the current update…")] : [],
+            notes: [L10n.text("Cancel finishes and checks the current update. Completed additions remain in Photos.")]
+        )
+    }
+
+    /// Opening a Photos selection: saving decisions (moving bar), then
+    /// preparing items, whose count is the headline.
+    static func photosOpening(_ progress: PhotosBatchProgress?, cancel: @escaping () -> Void) -> ProgressPanelState {
+        let stop = OperationProgressStop(title: L10n.text("Cancel"), action: cancel)
+        let note = L10n.text("Opening the selection does not download its originals.")
+        guard let progress else {
+            let saving = L10n.text("Saving decisions before opening Photos…")
+            return ProgressPanelState(headline: saving, progress: .indeterminate, accessibilityLabel: saving,
+                                      stop: stop, notes: [note])
+        }
+        let preparing = L10n.plural("Preparing %@ of %lld items…", progress.total, arguments: [L10n.number(progress.completed)])
+        // The headline is the count, so there is no separate count line.
+        return ProgressPanelState(
+            headline: preparing,
+            progress: .determinate(value: Double(progress.completed) + progress.downloadFraction,
+                                   total: Double(max(1, progress.total)), summary: nil),
+            accessibilityLabel: preparing, stop: stop, notes: [note], step: "photos.preparing")
+    }
+}
+
 extension SessionStore {
     /// The window lock: part of `isSessionCommandPresentationActive`, so
     /// menus, ⌘O, the Command Palette, the key monitor, Finder opens, drops,
     /// pins and Open With wait for the job, as they do for a sheet.
-    /// Also held from a job's end until its problem sheet is done, through
-    /// recovery, its alert and the sheet handoff; the problem sheet is its
-    /// own window, so its Done and Undo still work.
-    var isProgressFlowLocking: Bool { progressFlow?.showsPanel == true || sourceOperationProblem != nil }
+    /// Also held from a job's end until its follow-up sheet (a problem, the
+    /// album report, the Photos chooser) attaches, and through a problem
+    /// sheet, recovery and its alert; a sheet is its own window, so its
+    /// buttons still work.
+    var isProgressFlowLocking: Bool {
+        progressFlow?.showsPanel == true || sourceOperationProblem != nil
+            || isPhotosOrganizationResultPending || isPhotosChooserReturnPending
+    }
 
     /// The problem sheet once recovery and its alert are done, so the
     /// order is panel, recovery overlay, alert, problem sheet.
@@ -110,6 +168,12 @@ extension SessionStore {
         case .cleanUp: return cleanUpProgress.map(ProgressPanelState.cleanUp)
         case .rename: return organizationProgress.map { .sourceOperation(.rename, $0) }
         case .organize: return organizationProgress.map { .sourceOperation(.organization, $0) }
+        case .addToAlbum:
+            guard case .working(let message, let completed, let total) = photosOrganizationModel.phase else { return nil }
+            return .album(message: message, completed: completed, total: total,
+                          cancelling: isPhotosOrganizationCancelling) { [weak self] in self?.cancelPhotosOrganization() }
+        case .photosOpen:
+            return .photosOpening(photosBrowser.progress) { [weak self] in self?.cancelPhotosOpening() }
         }
     }
 }

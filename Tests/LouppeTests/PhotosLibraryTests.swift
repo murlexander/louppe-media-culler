@@ -218,6 +218,85 @@ final class PhotosLibraryTests: XCTestCase {
         XCTAssertEqual(networkChoices, [false, true])
     }
 
+    func testOpeningRunsOnThePanelAndCancelReturnsToTheChooserWithItsSelection() async throws {
+        let fixture = try Fixture(total: 2)
+        defer { fixture.remove() }
+        let store = fixture.store()
+        await store.photosBrowser.load()
+        let snapshotID = store.photosBrowser.snapshot?.id
+        store.isPhotosLibraryPresented = true
+        await fixture.library.setMode(.slow)
+        store.openPhotosBatch(page: 0)
+        // The chooser hands the job to the panel at once.
+        XCTAssertFalse(store.isPhotosLibraryPresented)
+        XCTAssertEqual(store.progressFlow?.kind, .photosOpen)
+        XCTAssertEqual(store.progressFlow?.origin, .sheet)
+        XCTAssertTrue(store.isProgressFlowLocking)
+        XCTAssertNotNil(store.progressPanelState?.stop)
+        try await wait { store.photosBrowser.isOpening }
+        store.cancelPhotosOpening()
+        try await wait { !store.photosBrowser.isOpening }
+        XCTAssertNil(store.progressFlow)
+        XCTAssertTrue(store.isPhotosChooserReturnPending, "Cancel goes back to the chooser")
+        XCTAssertTrue(store.isProgressFlowLocking, "The window stays locked until the chooser opens")
+        XCTAssertTrue(store.photosBrowser.keepsChooserStateOnce)
+        XCTAssertEqual(store.photosBrowser.snapshot?.id, snapshotID)
+        XCTAssertNil(store.photosBrowser.failure)
+        store.presentPendingPhotosChooser()
+        XCTAssertTrue(store.isPhotosLibraryPresented)
+        XCTAssertFalse(store.isPhotosChooserReturnPending)
+        XCTAssertFalse(store.isProgressFlowLocking)
+    }
+
+    /// The chooser that returns after a failure shows it: it opens only once
+    /// the window has no sheet, and its first task skips the reload that
+    /// would clear the failure and the selection.
+    func testAFailedOpeningReturnsToTheChooserWithItsFailureAfterTheSheetEnds() async throws {
+        let fixture = try Fixture(total: 2)
+        defer { fixture.remove() }
+        let store = fixture.store()
+        let window = try await OffscreenRoot.mount(store, size: CGSize(width: 900, height: 640))
+        defer { OffscreenRoot.unmount(window) }
+        store.isPhotosLibraryPresented = true
+        try await wait { window.attachedSheet != nil && store.photosBrowser.snapshot != nil && !store.photosBrowser.isLoading }
+        let chooser = window.attachedSheet
+        let snapshotID = store.photosBrowser.snapshot?.id
+        await fixture.library.setMode(.failure)
+        store.openPhotosBatch(page: 0)
+        try await wait {
+            !store.photosBrowser.isOpening && store.isPhotosLibraryPresented
+                && window.attachedSheet != nil && window.attachedSheet !== chooser
+        }
+        try await OffscreenRoot.settle(window)
+        XCTAssertEqual(window.sheetBeganOnFreeWindow, [true, true])
+        XCTAssertNotNil(store.photosBrowser.failure)
+        XCTAssertEqual(store.photosBrowser.snapshot?.id, snapshotID, "The returning chooser does not reload")
+        XCTAssertFalse(store.photosBrowser.keepsChooserStateOnce)
+        XCTAssertFalse(store.isProgressFlowLocking)
+        store.isPhotosLibraryPresented = false
+        try await wait { window.attachedSheet == nil }
+    }
+
+    func testRescanRunsOnThePanelAndQuitLeavesNoChooserBehind() async throws {
+        let fixture = try Fixture(total: 2)
+        defer { fixture.remove() }
+        let store = fixture.store()
+        await store.photosBrowser.load()
+        store.openPhotosBatch(page: 0)
+        try await wait { store.photosBatch != nil && !store.photosBrowser.isOpening }
+        await fixture.library.setMode(.slow)
+        store.openPhotosBatch(page: 0, continuing: true)
+        XCTAssertEqual(store.progressFlow?.kind, .photosOpen)
+        XCTAssertEqual(store.progressFlow?.origin, .command, "Rescan starts without a chooser")
+        XCTAssertTrue(store.isProgressFlowLocking)
+        try await wait { store.photosBrowser.isOpening }
+        store.beginTerminationPreparation()
+        try await wait { !store.photosBrowser.isOpening }
+        XCTAssertNil(store.progressFlow)
+        XCTAssertFalse(store.isPhotosChooserReturnPending, "Quit shows no chooser")
+        XCTAssertFalse(store.isProgressFlowLocking)
+    }
+
     func testNextBatchDownloadRetryKeepsRequestedPageAndPinnedSelection() async throws {
         let fixture = try Fixture(total: 102)
         defer { fixture.remove() }

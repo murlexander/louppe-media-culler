@@ -3,7 +3,6 @@ import SwiftUI
 struct PhotosOrganizationView: View {
     @ObservedObject var model: PhotosOrganizationReviewModel
     let onConfirm: (PhotosOrganizationDraft) -> Void
-    let onCancelWork: () -> Void
     let onDismiss: () -> Void
     let onReload: () -> Void
 
@@ -22,42 +21,28 @@ struct PhotosOrganizationView: View {
     @State private var parentFolderIdentifier: String?
     @State private var albumTitle = ""
     @State private var review: Review?
-    @State private var cancellationRequested = false
     @State private var submitted = false
 
     var body: some View {
-        Group {
-            switch model.phase {
-            case .loading:
-                OperationProgressSheet(
-                    headline: L10n.text("Reading Photos albums and folders…"),
-                    progress: .indeterminate,
-                    accessibilityLabel: L10n.text("Reading Photos albums and folders…"),
-                    stop: .init(title: L10n.text("Cancel")) { onDismiss() }
-                )
-            case .working(let message, let completed, let total):
-                progress(message: message, completed: completed, total: total)
-            case .choosing, .finished:
-                form
-            }
-        }
         // Setup and review keep their height; the result hugs its content (a
-        // long result scrolls above Done); progress takes the panel's size.
-        .operationSheetFrame(width: 560, height: fitsContent ? nil : 510, isProgress: showsProgress)
-        .interactiveDismissDisabled(isWorking || submitted)
-        .onChange(of: model.phase) { _, phase in
-            if case .working = phase { return }
-            cancellationRequested = false
-            submitted = false
-        }
+        // long result scrolls above Done). Reading albums and saving
+        // decisions show inline; adding to the album shows in the progress
+        // panel, and the result reopens this sheet.
+        form
+            .operationSheetFrame(width: 560, height: isFinished ? nil : 510)
+            .interactiveDismissDisabled(isWorking || submitted)
+            .onChange(of: model.phase) { _, phase in
+                if case .working = phase { return }
+                submitted = false
+            }
     }
 
     private var form: some View {
         SheetForm(title: title, layout: isSetup ? .grouped : isFinished ? .fitted : .scrolling) {
             switch model.phase {
-            case .loading, .working:
-                EmptyView()
-            case .choosing:
+            case .loading:
+                setup.disabled(true)
+            case .choosing, .working:
                 if let review {
                     confirmation(review)
                 } else {
@@ -76,32 +61,39 @@ struct PhotosOrganizationView: View {
         return false
     }
 
+    private var isLoading: Bool {
+        if case .loading = model.phase { return true }
+        return false
+    }
+
     private var isFinished: Bool {
         if case .finished = model.phase { return true }
         return false
     }
 
-    /// Reading albums and adding to one: `OperationProgressSheet` steps.
-    private var showsProgress: Bool {
-        if case .loading = model.phase { return true }
-        return isWorking
-    }
-
-    /// Progress and the result fit their content.
-    private var fitsContent: Bool { showsProgress || isFinished }
-
     private var isSetup: Bool {
-        if case .choosing = model.phase { return review == nil }
-        return false
+        switch model.phase {
+        case .loading: return true
+        case .choosing, .working: return review == nil
+        case .finished: return false
+        }
     }
 
     private var title: String {
         switch model.phase {
-        case .choosing:
+        case .loading: return L10n.text("Add to Album")
+        case .choosing, .working:
             return review == nil ? L10n.text("Add to Album") : L10n.text("Review Album Addition")
         case .finished(let report): return resultTitle(report)
-        // Progress steps have no title.
-        case .loading, .working: return ""
+        }
+    }
+
+    /// The step before the panel, inline beside the actions.
+    private var inlineStatus: String? {
+        switch model.phase {
+        case .loading: return L10n.text("Reading Photos albums and folders…")
+        case .choosing where submitted, .working: return L10n.text("Saving review decisions…")
+        case .choosing, .finished: return nil
         }
     }
 
@@ -127,7 +119,7 @@ struct PhotosOrganizationView: View {
                             Text(verbatim: option.label).tag(Optional(option.id))
                         }
                     }
-                    if albumOptions.isEmpty, model.hierarchyError == nil {
+                    if albumOptions.isEmpty, model.hierarchyError == nil, !isLoading {
                         Text(L10n.text("No writable albums. Create a new album instead."))
                             .font(.callout).foregroundStyle(.secondary)
                     }
@@ -187,33 +179,6 @@ struct PhotosOrganizationView: View {
         }
     }
 
-    private func progress(message: String, completed: Int, total: Int) -> some View {
-        OperationProgressSheet(
-            headline: message,
-            progress: total > 0
-                ? .determinate(
-                    value: Double(max(0, min(completed, total))),
-                    total: Double(total),
-                    summary: L10n.plural("%@ of %lld items processed", total, arguments: [L10n.number(max(0, completed))])
-                )
-                : .indeterminate,
-            accessibilityLabel: L10n.text("Album update progress"),
-            stop: .init(
-                title: cancellationRequested ? L10n.text("Cancelling…") : L10n.text("Cancel"),
-                isEnabled: !cancellationRequested
-            ) {
-                guard !cancellationRequested else { return }
-                cancellationRequested = true
-                onCancelWork()
-            }
-        ) {
-            if cancellationRequested {
-                OperationProgressStatus(L10n.text("Finishing and checking the current update…"))
-            }
-            OperationProgressNote(L10n.text("Cancel finishes and checks the current update. Completed additions remain in Photos."))
-        }
-    }
-
     func result(_ report: PhotosOrganizationReport) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             if let path = report.destinationPath {
@@ -251,26 +216,32 @@ struct PhotosOrganizationView: View {
 
     private var actions: some View {
         SheetActions {
-            if case .choosing = model.phase, review != nil {
+            if review != nil, !isFinished {
                 Button(L10n.text("Back")) { review = nil }
-                    .disabled(submitted)
+                    .disabled(submitted || isWorking)
+            }
+            if let inlineStatus {
+                ProgressView().controlSize(.small)
+                Text(inlineStatus).font(.caption).foregroundStyle(.secondary)
             }
         } trailing: {
             switch model.phase {
-            case .loading, .working:
-                EmptyView()
-            case .choosing:
-                SheetCancelButton { onDismiss() }.disabled(submitted)
+            case .loading:
+                SheetCancelButton { onDismiss() }
+                SheetPrimaryButton(L10n.text("Review"), runsOnReturn: true) {}
+                    .disabled(true)
+            case .choosing, .working:
+                SheetCancelButton { onDismiss() }.disabled(submitted || isWorking)
                 if let review {
                     SheetPrimaryButton(L10n.text("Add to Album"), runsOnReturn: true) {
                         guard !submitted, currentReview == review else { return }
                         submitted = true
                         onConfirm(review.draft)
                     }
-                    .disabled(submitted || currentReview != review)
+                    .disabled(submitted || isWorking || currentReview != review)
                 } else {
                     SheetPrimaryButton(L10n.text("Review"), runsOnReturn: true) { review = currentReview }
-                        .disabled(currentReview == nil || submitted)
+                        .disabled(currentReview == nil || submitted || isWorking)
                 }
             case .finished:
                 SheetPrimaryButton(L10n.text("Done"), runsOnReturn: true) { onDismiss() }

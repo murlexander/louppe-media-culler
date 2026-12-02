@@ -35,6 +35,9 @@ final class PhotosLibraryBrowser: ObservableObject {
     @Published var isOpening = false
     @Published var progress: PhotosBatchProgress?
     @Published var failure: PhotosLibraryFailure?
+    /// The chooser reopens after an opening ended without a review: its next
+    /// appearance keeps the failure and selection instead of loading again.
+    var keepsChooserStateOnce = false
     @Published private(set) var openingSelection: PhotosReviewSelection = .entireSelection
     var error: String? { failure?.message }
     private var generation = UUID()

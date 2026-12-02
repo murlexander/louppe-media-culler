@@ -122,6 +122,12 @@ fetch source bytes to make an uncached representation: target size bounds
 requested pixels, not network-transfer bytes. Per-item loading, cloud/error,
 retry and original progress remain visible. Failed/cancelled preparation keeps
 the outgoing review; closed batches cancel admitted media work.
+Opening a selection is a `.photosOpen` progress flow: the chooser closes at
+once and the decision save and item preparation both report in the panel
+(origin `.command` for Rescan, which starts without a chooser). Cancel or a
+failure sets `isPhotosChooserReturnPending`; RootView reopens the chooser once
+the window has no sheet, and `keepsChooserStateOnce` stops its first `load()`
+from clearing the failure and the snapshot. Quit returns to no chooser.
 
 Original detail/RAW rendering and original video playback acquire a private
 file lease. Video originals reuse `VideoMetadataExtractor` on a detached worker
@@ -178,7 +184,14 @@ SessionStore captures immutable scope/items plus source, snapshot and media-acto
 identity at presentation, saves decisions before submitting, and holds shared
 `activeFileOperation` through callback/verification. The operation blocks Quit,
 source changes and conflicting operations, retaining the sleep assertion. It
-preserves local selection, grouping, decisions and Undo. Progress uses one
+preserves local selection, grouping, decisions and Undo. Reading albums and
+the decision save show inline in the sheet ("Reading Photos albums and
+folders…", "Saving review decisions…"). Once the selection is validated the
+review sheet hands the `.addToAlbum` flow to the panel; its dismissal callback
+(`photosOrganizationSheetDidDismiss`) keeps the context after that handoff.
+The panel's Cancel shows "Cancelling…" until PhotoKit's update is checked, and
+the count report reopens the album sheet once the window has no sheet
+(`isPhotosOrganizationResultPending`). Progress uses one
 replaceable recorder value with 100 ms UI publication; errors and partial results
 retain verified/missing/uncertain/unprocessed distinctions. PhotoKit owns these
 metadata transactions; filesystem journals never claim authority over them.
@@ -861,7 +874,10 @@ precedence over remembered scope/position.
   folder retires them and their outcome. A running job is a progress flow
   (`SessionStore.progressFlow`: kind, generation, origin), which is the job's
   identity across sheet handoffs. Clean Up, Rename, Organize and their
-  restores run as flows. Rename and Organize hand off once the pre-move save
+  restores, Add to Album and Apple Photos opening run as flows; a job's
+  follow-up sheet (a problem result, the album report, the Photos chooser
+  after Cancel or a failure) opens only once the window has no sheet, and
+  the lock holds until it does. Rename and Organize hand off once the pre-move save
   is durable; while it runs the setup sheet's actions wait
   (`isSourceChangeSaving`, "Saving review decisions…"), and a failed save
   stays in the sheet (`SourceOperationSaveError`). Undo starts its restore
@@ -892,8 +908,8 @@ precedence over remembered scope/position.
   under the lock take clicks after it. The layer shows the flow's
   `ProgressPanel` after `progressPanelMountDelay` (250 ms) once the window has
   no sheet, then latches it for that generation; a job that ends sooner never
-  shows, takes VoiceOver focus or announces. Each new headline is announced
-  once, and the panel fades (at once with Reduce Motion). It sits after the
+  shows, takes VoiceOver focus or announces. Each new step's headline is
+  announced once (`ProgressPanelState.step`; count ticks are not steps), and the panel fades (at once with Reduce Motion). It sits after the
   `safeAreaInset`, below the recovery overlay (`ProgressLockTests`).
   The store holds one `statusNotice`,
   published as soon as the operation clears its sheet flag, whether or not
@@ -1401,7 +1417,7 @@ or font token scale. `SourceConventionsTests` guards these conventions.
 | [`AdaptiveControlLayout`](../Sources/Louppe/Views/Design/AdaptiveControlLayout.swift) | Native-width rows or one aligned action column, without replacing children. Wide layouts keep trailing actions together; narrow layouts put each action on its own row, using equal-width native buttons on macOS 26+ and fitted native buttons on older systems. Banners reserve readable message space. |
 | [`SheetActions` / `SheetCancelButton` / `SheetPrimaryButton`](../Sources/Louppe/Views/Design/SheetActions.swift) | Adaptive leading/trailing actions, cancel-role Escape, and primary actions with explicit `runsOnReturn` and caller-owned gates. |
 | [`ExportPresetPicker` / `ExportDecisionsRow`](../Sources/Louppe/Views/ExportSelectionRows.swift) | Export's Preset row (matching preset or Custom) and its Decisions row of checkboxes. |
-| [`OperationProgressSheet` / `RoundCloseButton`](../Sources/Louppe/Views/Design/OperationProgressSheet.swift) | Every running-operation sheet (Export checks, Copy/Move, Metadata (XMP), Apple Photos opening, reading and adding to albums), in the status panel's size: `OperationProgressContent` (centered headline that is the VoiceOver heading, bar with the stop ✕ beside it, count, centered notes) in `FloatingStatusPanelMetrics`, no header or action row. Escape runs every ✕; Copy's asks first. A step without a known total shows a moving bar. `ProgressPanel` shows the same `OperationProgressContent` on panel glass. `RoundCloseButton` is that ✕ and every status panel's Close: a 24-point bezel with a 36-point hit square; `RoundCloseButton.glyphTint` switches its color in one place. |
+| [`OperationProgressSheet` / `RoundCloseButton`](../Sources/Louppe/Views/Design/OperationProgressSheet.swift) | Every running-operation sheet still in a sheet (Export checks, Copy/Move, Metadata (XMP)), in the status panel's size: `OperationProgressContent` (centered headline that is the VoiceOver heading, bar with the stop ✕ beside it, count, centered notes) in `FloatingStatusPanelMetrics`, no header or action row. Escape runs every ✕; Copy's asks first. A step without a known total shows a moving bar. `ProgressPanel` shows the same `OperationProgressContent` on panel glass. `RoundCloseButton` is that ✕ and every status panel's Close: a 24-point bezel with a 36-point hit square; `RoundCloseButton.glyphTint` switches its color in one place. |
 | [`SourceOperationProblemSheet`](../Sources/Louppe/Views/Design/SourceOperationProblemSheet.swift) | A Rename, Organize or restore result with problems, in its own RootView sheet; `KeepOpenNote` names each job's keep-open line. |
 | [`SourceFileOperationOutcomeView`](../Sources/Louppe/Views/Design/SourceFileOperationOutcomeView.swift) | Rename/Organize results with problems: errors, and Undo bound to the change's own undo record. |
 | [`StatusBanner`](../Sources/Louppe/Views/Design/StatusBanner.swift) | Notice/warning strips with remedies alongside or below the message, paired dismissal label/action, optional VoiceOver label and explicit focus on appear; `.inline` for a notice under pane content (no divider; actions in one trailing row, or an equal-width column); `.column` for a strip inside an already padded column (no side margin, e.g. Welcome). |

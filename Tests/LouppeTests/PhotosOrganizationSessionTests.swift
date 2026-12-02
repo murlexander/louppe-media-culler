@@ -21,9 +21,15 @@ final class PhotosOrganizationSessionTests: XCTestCase {
         XCTAssertTrue(store.isPreventingIdleSystemSleep)
         XCTAssertFalse(store.canRate)
         XCTAssertFalse(store.canExport)
+        // PhotoKit work runs on the progress panel; the review sheet closed.
+        XCTAssertFalse(store.isPhotosOrganizationPresented)
+        XCTAssertEqual(store.progressFlow?.kind, .addToAlbum)
+        XCTAssertTrue(store.isProgressFlowLocking)
         store.cancelPhotosOrganization()
+        XCTAssertTrue(store.isPhotosOrganizationCancelling, "The panel's ✕ shows Cancelling…")
+        // The closing sheet's dismissal callback keeps the running job.
+        store.photosOrganizationSheetDidDismiss()
         store.dismissPhotosOrganization()
-        XCTAssertTrue(store.isPhotosOrganizationPresented)
         XCTAssertEqual(store.activeFileOperation, .photosOrganization,
                        "Cancellation must not release the gate before a submitted update settles")
         let requestedIDs = await client.identifiers()
@@ -35,7 +41,46 @@ final class PhotosOrganizationSessionTests: XCTestCase {
         guard case .finished(let report) = store.photosOrganizationModel.phase else { return XCTFail() }
         XCTAssertEqual(report.disposition, .cancelled)
         XCTAssertEqual(report.unprocessed, 1)
+        XCTAssertNil(store.progressFlow)
+        XCTAssertTrue(store.isPhotosOrganizationResultPending, "The report waits for a sheet-free window")
+        XCTAssertTrue(store.isProgressFlowLocking, "and the window stays locked until it opens")
+        store.presentPendingPhotosOrganizationResult()
+        XCTAssertTrue(store.isPhotosOrganizationPresented, "The album sheet reopens on its report")
+        XCTAssertFalse(store.isProgressFlowLocking)
         store.dismissPhotosOrganization()
+        XCTAssertFalse(store.isSessionCommandPresentationActive)
+    }
+
+    /// Attack 5: a job that finishes during the review sheet's dismissal
+    /// reopens its report only once that sheet has ended.
+    func testAZeroLatencyAlbumJobReopensItsReportOnlyAfterTheReviewSheetEnds() async throws {
+        let fixture = try LazyPhotosFixture()
+        defer { fixture.remove() }
+        let client = SessionAlbumClient()
+        let store = makeStore(fixture, client)
+        try await open(store)
+        let window = try await OffscreenRoot.mount(store)
+        defer { OffscreenRoot.unmount(window) }
+        store.presentPhotosOrganization()
+        try await choosing(store)
+        try await wait { window.attachedSheet != nil }
+        let sheet = try XCTUnwrap(window.attachedSheet)
+        store.confirmPhotosOrganization(draft(.selected))
+        try await wait {
+            guard case .finished = store.photosOrganizationModel.phase else { return false }
+            return store.isPhotosOrganizationPresented && window.attachedSheet != nil && window.attachedSheet !== sheet
+        }
+        try await OffscreenRoot.settle(window)
+        XCTAssertEqual(window.sheetBeganOnFreeWindow, [true, true],
+                       "The report sheet waits for the review sheet to end")
+        guard case .finished(let report) = store.photosOrganizationModel.phase else { return XCTFail() }
+        XCTAssertEqual(report.disposition, .completed)
+        XCTAssertTrue(store.isPhotosOrganizationPresented, "The handoff dismissal leaves the report up")
+        XCTAssertFalse(store.isPhotosOrganizationResultPending)
+        XCTAssertNil(store.progressFlow)
+        XCTAssertFalse(store.isProgressFlowLocking)
+        store.dismissPhotosOrganization()
+        try await wait { window.attachedSheet == nil }
         XCTAssertFalse(store.isSessionCommandPresentationActive)
     }
 
