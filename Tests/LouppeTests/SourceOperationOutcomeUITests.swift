@@ -30,18 +30,17 @@ final class SourceOperationOutcomeUITests: XCTestCase {
                 configuration: configuration, knownOriginFolderPathBytesByFileID: [:])
             XCTAssertTrue(plan.canExecute, "\(plan.collisions)")
             if kind == .rename { store.startSourceRename(plan) } else { store.startSourceOrganization(plan) }
-            try await until { store.organizationOutcome != nil && isReady(store) && !store.isFileOperationRunning }
-            XCTAssertEqual(store.organizationOutcome?.movedFiles, 2, store.organizationOutcome?.message ?? "")
+            try await until { store.lastSourceOperationOutcomeForTesting != nil && isReady(store) && !store.isFileOperationRunning }
+            XCTAssertEqual(store.lastSourceOperationOutcomeForTesting?.movedFiles, 2, store.lastSourceOperationOutcomeForTesting?.message ?? "")
             XCTAssertTrue(store.canUndo, "The completed files have a real undo record")
             // The result view accepts the worker's partial-success value. Use
             // its existing presentation seam without introducing filesystem
             // failures into this UI test (worker failures have separate owners).
             // It carries the real change's undo record, as the worker's does.
-            let recordID = try XCTUnwrap(store.organizationOutcome?.undoRecordID,
+            let recordID = try XCTUnwrap(store.lastSourceOperationOutcomeForTesting?.undoRecordID,
                                          "The completed change names its undo record")
             let outcome = SourceOrganizationOutcome(movedFiles: 2, failedItems: 1,
                 message: "Another item could not be changed.", wasUndo: false, undoRecordID: recordID)
-            store.presentSourceFileOperationForTesting(outcome: outcome)
             let host = NSHostingView(rootView: SourceFileOperationOutcomeView(store: store, outcome: outcome, kind: kind, done: {})
                 .frame(width: 680, height: 400).environment(\.accessibilityEnabled, true))
             let window = mount(host, size: CGSize(width: 680, height: 400))
@@ -52,7 +51,7 @@ final class SourceOperationOutcomeUITests: XCTestCase {
             let screen = try XCTUnwrap(undo.value(forKey: "accessibilityFrame") as? NSValue).rectValue
             let frame = window.convertFromScreen(screen)
             try click(CGPoint(x: frame.midX, y: frame.midY), window: window)
-            try await until { store.organizationOutcome?.wasUndo == true && isReady(store) && !store.isFileOperationRunning }
+            try await until { store.lastSourceOperationOutcomeForTesting?.wasUndo == true && isReady(store) && !store.isFileOperationRunning }
             XCTAssertEqual(try Data(contentsOf: media.appendingPathComponent("A.txt")), Data("A.txt".utf8))
             XCTAssertEqual(try Data(contentsOf: media.appendingPathComponent("B.txt")), Data("B.txt".utf8))
         }

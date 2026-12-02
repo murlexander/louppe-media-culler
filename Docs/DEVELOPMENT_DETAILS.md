@@ -862,10 +862,16 @@ precedence over remembered scope/position.
   (`SessionStore.progressFlow`: kind, generation, origin), which is the job's
   identity across sheet handoffs. Clean Up, Rename, Organize and their
   restores run as flows. Rename and Organize hand off once the pre-move save
-  is durable (a failed save stays in the setup sheet); the worker's end
-  retires the flow in the same turn as recovery, the status panel or the
-  problem, which waits for recovery and its alert (panel, recovery overlay,
-  alert, problem sheet, with the window locked throughout). A flow whose origin isn't the Info pencil locks the window
+  is durable; while it runs the setup sheet's actions wait
+  (`isSourceChangeSaving`, "Saving review decisions…"), and a failed save
+  stays in the sheet (`SourceOperationSaveError`). Undo starts its restore
+  flow only after that save; a failed one keeps the ⌘Z step and shows an
+  alert with Retry (`sourceRestoreSaveFailure`). The worker's end retires the
+  flow in the same turn as recovery, the status panel or the problem, which
+  waits for recovery and its alert (panel, recovery overlay, alert, problem
+  sheet). `isProgressFlowLocking` holds from the job's start until the
+  problem sheet is done, so the window stays locked through the handoffs;
+  the problem sheet is its own window, so its Done and Undo work. A flow whose origin isn't the Info pencil locks the window
   (`isProgressFlowLocking`, part of `isSessionCommandPresentationActive`):
   RootView disables its content and banners and stops their hit testing, the
   toolbar's availability turns off, the close button is disabled through

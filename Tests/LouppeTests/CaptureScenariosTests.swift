@@ -472,6 +472,17 @@ final class CaptureScenariosTests: XCTestCase {
             fixture.store.organizationError = L10n.text("Louppe could not save the current ratings safely. Retry Saving before organizing the source folder.")
             return fixture.sheet(OrganizeSourceView(store: fixture.store))
         },
+        Scenario(name: "sheet-organize-review-save-failed", description: "Organize's move review after the save before the move failed: the error at the top, with Retry Saving.") { fixture in
+            fixture.ready(mode: .gallery)
+            fixture.store.organizationError = L10n.text("Louppe could not save the current ratings safely. Retry Saving before organizing the source folder.")
+            let snapshot = fixture.store.sourceOrganizationPlanningSnapshot(scope: .all)!
+            let plan = try! SourceOrganizationPlanner.makePlan(sourceFolder: snapshot.sourceFolder,
+                selectedItems: snapshot.selectedItems, familyContextItems: snapshot.familyContextItems,
+                configuration: SourceOrganizationConfiguration.initial(hasMultipleTopLevelFolders: false),
+                knownOriginFolderPathBytesByFileID: snapshot.knownOriginFolderPathBytesByFileID)
+            return fixture.sheet(OrganizeSourceView(store: fixture.store).confirmationView(plan)
+                .operationSheetFrame(width: 680, height: 330))
+        },
         Scenario(name: "sheet-organize-result", description: "Organize result with problems in its own sheet after the panel (clean results go to the status panel).") { fixture in
             fixture.ready(mode: .gallery)
             fixture.store.rate(.no, at: 0)

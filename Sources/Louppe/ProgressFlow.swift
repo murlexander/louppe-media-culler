@@ -40,6 +40,14 @@ struct SourceOperationProblem: Identifiable, Equatable {
     let outcome: SourceOrganizationOutcome
 }
 
+/// Undo's save failed before its restore began: nothing moved, the step
+/// stays next for ⌘Z, and an alert offers Retry.
+struct SourceRestoreSaveFailure: Identifiable, Equatable {
+    let id = UUID()
+    let kind: SourceFileChangeKind
+    let recordID: UUID
+}
+
 /// What the progress panel shows for the running job, derived from its
 /// worker's state: headline, bar or moving bar, count, notes and the ✕.
 struct ProgressPanelState {
@@ -83,7 +91,10 @@ extension SessionStore {
     /// The window lock: part of `isSessionCommandPresentationActive`, so
     /// menus, ⌘O, the Command Palette, the key monitor, Finder opens, drops,
     /// pins and Open With wait for the job, as they do for a sheet.
-    var isProgressFlowLocking: Bool { progressFlow?.showsPanel == true }
+    /// Also held from a job's end until its problem sheet is done, through
+    /// recovery, its alert and the sheet handoff; the problem sheet is its
+    /// own window, so its Done and Undo still work.
+    var isProgressFlowLocking: Bool { progressFlow?.showsPanel == true || sourceOperationProblem != nil }
 
     /// The problem sheet once recovery and its alert are done, so the
     /// order is panel, recovery overlay, alert, problem sheet.

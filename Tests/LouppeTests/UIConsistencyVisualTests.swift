@@ -284,8 +284,8 @@ final class UIConsistencyVisualTests: XCTestCase {
             knownOriginFolderPathBytesByFileID: rename.knownOriginFolderPathBytesByFileID)
         XCTAssertTrue(renamePlan.canExecute)
         state.startSourceRename(renamePlan)
-        try await waitUntil { state.organizationOutcome != nil && !state.isFileOperationRunning }
-        XCTAssertTrue(state.organizationOutcome?.succeeded == true)
+        try await waitUntil { state.lastSourceOperationOutcomeForTesting != nil && !state.isFileOperationRunning }
+        XCTAssertTrue(state.lastSourceOperationOutcomeForTesting?.succeeded == true)
         // A clean result closes the sheet; it shows in the status panel.
         XCTAssertFalse(state.isRenamePresented)
         XCTAssertNotNil(state.sourceOperationNotice)
@@ -305,8 +305,8 @@ final class UIConsistencyVisualTests: XCTestCase {
             knownOriginFolderPathBytesByFileID: organize.knownOriginFolderPathBytesByFileID)
         XCTAssertTrue(organizePlan.canExecute)
         state.startSourceOrganization(organizePlan)
-        try await waitUntil { state.organizationOutcome != nil && !state.isFileOperationRunning }
-        XCTAssertTrue(state.organizationOutcome?.succeeded == true)
+        try await waitUntil { state.lastSourceOperationOutcomeForTesting != nil && !state.isFileOperationRunning }
+        XCTAssertTrue(state.lastSourceOperationOutcomeForTesting?.succeeded == true)
         XCTAssertFalse(state.isOrganizePresented)
         XCTAssertNotNil(state.sourceOperationNotice)
         try await waitUntil { if case .ready = state.phase { return true }; return false }

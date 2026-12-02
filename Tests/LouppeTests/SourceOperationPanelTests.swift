@@ -75,6 +75,8 @@ final class SourceOperationPanelTests: XCTestCase {
             XCTAssertNil(window?.attachedSheet, "Announced while the sheet was still attached")
             spoken.append(text)
         }
+        // The real workers' speed doesn't decide what is spoken: no panel shows.
+        store.progressPanelMountDelay = .seconds(600)
         let gate = ScanGate()
         defer { gate.release.signal() }
         let reminder = "Restore previous filenames with ⌘Z before closing this session."
@@ -198,11 +200,10 @@ final class SourceOperationPanelTests: XCTestCase {
         }
         let notice = try XCTUnwrap(store.sourceOperationNotice)
         XCTAssertFalse(store.isRenamePresented)
+        let log = LockLog(store)
         store.undoSourceOperation(of: notice)
         XCTAssertFalse(store.isRenamePresented, "A restore has no sheet")
-        XCTAssertEqual(store.progressFlow?.kind, .rename)
-        XCTAssertEqual(store.progressFlow?.origin, .undo, "The panel reports the restore from the start")
-        XCTAssertTrue(store.isProgressFlowLocking)
+        XCTAssertNil(store.progressFlow, "The panel waits for the save before the restore")
         try await waitUntil("restore shown") {
             if case .ready = store.phase {
                 return store.sourceOperationNotice?.outcome.wasUndo == true && !store.isFileOperationRunning
@@ -210,6 +211,7 @@ final class SourceOperationPanelTests: XCTestCase {
             return false
         }
         XCTAssertFalse(store.isRenamePresented)
+        XCTAssertEqual(log.flowOrigins, [.undo], "The restore reported in the panel")
         XCTAssertTrue(FileManager.default.fileExists(atPath: photos.appendingPathComponent("Original.png").path))
     }
 
@@ -348,7 +350,6 @@ final class SourceOperationPanelTests: XCTestCase {
         store.phase = .welcome
         XCTAssertFalse(store.isOrganizePresented, "A failed refresh back to Welcome retires the sheet")
         XCTAssertNil(store.sourceOperationProblem, "and the problem sheet")
-        XCTAssertNil(store.organizationOutcome)
 
         let (other, _, otherRoot) = try await openDisposableFolder()
         defer { try? FileManager.default.removeItem(at: otherRoot) }
@@ -364,7 +365,6 @@ final class SourceOperationPanelTests: XCTestCase {
         }
         XCTAssertFalse(second.isRenamePresented, "Opening another folder retires the sheet")
         XCTAssertNil(second.sourceOperationProblem, "and the problem sheet")
-        XCTAssertNil(second.organizationOutcome)
     }
 
     /// The problem sheet's Undo is bound to its change like the panel's: a
@@ -375,12 +375,12 @@ final class SourceOperationPanelTests: XCTestCase {
         store.presentSingleFileRenaming(itemID: try XCTUnwrap(store.currentItem?.id))
         store.startSourceRename(try renamePlan(store))
         try await waitUntil("renamed and refreshed") {
-            if case .ready = store.phase, let id = store.organizationOutcome?.undoRecordID {
+            if case .ready = store.phase, let id = store.lastSourceOperationOutcomeForTesting?.undoRecordID {
                 return !store.isFileOperationRunning && store.isNextUndo(recordID: id)
             }
             return false
         }
-        let recordID = try XCTUnwrap(store.organizationOutcome?.undoRecordID)
+        let recordID = try XCTUnwrap(store.lastSourceOperationOutcomeForTesting?.undoRecordID)
         // The same change, reported with a problem: it stays in the sheet.
         let partial = SourceOrganizationOutcome(movedFiles: 1, failedItems: 1, message: nil, wasUndo: false,
                                                 undoRecordID: recordID)
@@ -466,7 +466,7 @@ final class SourceOperationPanelTests: XCTestCase {
         XCTAssertNotNil(store.sourceOperationNotice)
     }
 
-    private func openDisposableFolder() async throws -> (SessionStore, URL, URL) {
+    private func openDisposableFolder(holding saves: HeldSaves? = nil) async throws -> (SessionStore, URL, URL) {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("Louppe-SourcePanel-\(UUID().uuidString)", isDirectory: true)
         let photos = root.appendingPathComponent("Photos", isDirectory: true)
@@ -475,8 +475,10 @@ final class SourceOperationPanelTests: XCTestCase {
             "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="))
         try png.write(to: photos.appendingPathComponent("Original.png"))
         try png.write(to: photos.appendingPathComponent("Second.png"))
+        let persistence = SessionPersistence(backupDirectory: root.appendingPathComponent("Backup"))
+        await saves?.wrap(persistence)
         let store = SessionStore(
-            persistence: SessionPersistence(backupDirectory: root.appendingPathComponent("Backup")),
+            persistence: saves ?? persistence,
             saveTrailingDelay: 0.01, saveMaximumDelay: 0.02,
             operationJournalDirectory: root.appendingPathComponent("Journals"))
         store.announce = { _ in }
@@ -499,7 +501,7 @@ final class SourceOperationPanelTests: XCTestCase {
 
     private func mountRootView(_ store: SessionStore) -> (NSWindow, () -> Void) {
         let window = SheetHidingWindow(contentRect: CGRect(x: -20_000, y: -20_000, width: 1100, height: 760),
-                                       styleMask: [.titled], backing: .buffered, defer: false)
+                                       styleMask: [.titled, .closable], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: RootView(store: store).environment(\.accessibilityEnabled, true))
         window.setFrameOrigin(CGPoint(x: -20_000, y: -20_000))
@@ -568,6 +570,9 @@ final class SourceOperationPanelTests: XCTestCase {
         XCTAssertNil(store.progressFlow, "The flow ended with the worker")
         XCTAssertNil(store.statusNotice, "A problem is not a status panel")
         XCTAssertTrue(store.isSessionCommandPresentationActive, "The problem keeps the window locked")
+        XCTAssertTrue(store.isProgressFlowLocking, "and the window itself, until its sheet is done")
+        try await settleWindow(window)
+        XCTAssertEqual(window.standardWindowButton(.closeButton)?.isEnabled, false)
 
         try await waitUntil("problem sheet") { window.sheetBeganOnFreeWindow.count == 2 && window.attachedSheet != nil }
         XCTAssertEqual(window.sheetBeganOnFreeWindow, [true, true], "The problem sheet began after the Rename sheet ended")
@@ -584,57 +589,176 @@ final class SourceOperationPanelTests: XCTestCase {
         XCTAssertEqual(window.sheetBeganOnFreeWindow.count, 2, "No sheet came back")
     }
 
-    /// A result that needs recovery: the panel goes, the recovery overlay
-    /// runs, and the problem sheet comes only after it; the window stays
-    /// locked from the job to the problem sheet's end. A recovery report
-    /// that needs acknowledgement puts its alert before the problem sheet.
-    func testRecoveryThenItsAlertThenTheProblemSheetWithTheLockHeld() async throws {
-        let (store, _, root) = try await openDisposableFolder()
+    /// A result that needs recovery, with a real journal whose recovery
+    /// restores a file: the panel goes, recovery runs (held here), its alert
+    /// follows, and only then the problem sheet. The window stays locked
+    /// throughout: Escape, a click and the close button do nothing until the
+    /// problem sheet is done.
+    func testRecoveryThenItsAlertThenTheProblemSheetWithTheWindowLocked() async throws {
+        let (store, photos, root) = try await openDisposableFolder()
         defer { try? FileManager.default.removeItem(at: root) }
         let (mounted, close) = mountRootView(store)
         defer { close() }
         let window = try XCTUnwrap(mounted as? SheetHidingWindow)
+        // An interrupted rename of Second.png that recovery puts back.
+        let journals = root.appendingPathComponent("Journals")
+        try FileManager.default.createDirectory(at: journals, withIntermediateDirectories: true)
+        let second = photos.appendingPathComponent("Second.png")
+        let moved = photos.appendingPathComponent("Second-moved.png")
+        let writer = try FileOperationJournal.start(kind: .renameSource, seeds: [
+            .init(itemID: "Second", source: second, destination: moved,
+                  expectedIdentity: try FileOperationJournal.captureIdentity(at: second)),
+        ], directory: journals)
+        try writer.mark(.started, fileAt: 0)
+        try DurableFileIO.atomicExclusiveRename(from: second, to: moved)
+        try writer.mark(.completed, fileAt: 0, identityAt: moved,
+                        expectedIdentity: try FileOperationJournal.captureIdentity(at: moved))
+        XCTAssertTrue(FileOperationJournal.finalize(writer, operationIsConsistent: false))
 
+        let hold = RecoveryHold()
+        store.operationRecoveryWillFinishForTesting = { await hold.wait() }
         store.presentSingleFileRenaming(itemID: try XCTUnwrap(store.currentItem?.id))
         try await waitUntil("rename sheet") { window.attachedSheet != nil }
         let log = LockLog(store)
+        let index = store.currentIndex
         store.sourceOrganizationResultForTesting = problemResult(recovery: true)
         store.startSourceRename(try renamePlan(store))
-        try await waitUntil("recovered, refreshed and showing the problem") {
-            if case .ready = store.phase {
-                return !store.isFileOperationRunning && store.presentableSourceOperationProblem != nil
-                    && window.attachedSheet != nil && window.sheetBeganOnFreeWindow.count == 2
+        try await waitUntil("recovery held, Rename sheet gone") {
+            hold.isWaiting && window.attachedSheet == nil
+        }
+        XCTAssertNotNil(store.sourceOperationProblem)
+        XCTAssertNil(store.presentableSourceOperationProblem, "The problem waits for recovery")
+        XCTAssertTrue(store.isProgressFlowLocking)
+        try await settleWindow(window)
+        XCTAssertEqual(window.standardWindowButton(.closeButton)?.isEnabled, false, "Close waits too")
+        // Real input before the problem sheet: none of it reaches the session.
+        sendKey(53, "\u{1b}", in: window)
+        let content = try XCTUnwrap(window.contentView)
+        sendClick(at: CGPoint(x: content.bounds.midX, y: content.bounds.midY), in: window)
+        sendClick(at: CGPoint(x: 60, y: content.bounds.height - 140), in: window)
+        try await settleWindow(window)
+        XCTAssertNotNil(store.sourceOperationProblem, "Escape didn't clear the result")
+        XCTAssertEqual(store.currentIndex, index, "The click didn't reach the session")
+        if case .welcome = store.phase { XCTFail("Escape didn't leave the session") }
+
+        hold.release()
+        try await waitUntil("recovery alert") { window.sheetBeganOnFreeWindow.count == 2 && window.attachedSheet != nil }
+        XCTAssertTrue(store.operationRecoveryReportRequiresAcknowledgement, "The real recovery reported its journal")
+        XCTAssertNil(store.presentableSourceOperationProblem, "The alert comes before the problem")
+        XCTAssertTrue(store.isProgressFlowLocking)
+        let ok = try XCTUnwrap(Self.button(L10n.text("OK"), in: try XCTUnwrap(window.attachedSheet?.contentView)))
+        ok.performClick(nil)
+        try await waitUntil("problem sheet after the alert") {
+            window.sheetBeganOnFreeWindow.count == 3 && window.attachedSheet != nil
+                && store.presentableSourceOperationProblem != nil
+        }
+        XCTAssertEqual(window.sheetBeganOnFreeWindow, [true, true, true], "Each sheet began on a window with no sheet")
+        let started = try XCTUnwrap(log.entries.firstIndex { $0.locked }, "The job locked the window")
+        XCTAssertTrue(log.entries[started...].allSatisfy(\.locked), "The command gate held from the job to the problem sheet")
+        XCTAssertTrue(log.entries.contains { $0.recovering })
+        XCTAssertFalse(log.entries.contains { $0.recovering && $0.problemPresentable })
+        XCTAssertTrue(store.isProgressFlowLocking)
+
+        store.dismissSourceOperationProblem()
+        try await waitUntil("problem sheet ended") { window.attachedSheet == nil }
+        XCTAssertFalse(store.isProgressFlowLocking)
+        try await settleWindow(window)
+        XCTAssertEqual(window.standardWindowButton(.closeButton)?.isEnabled, true)
+    }
+
+    /// The setup sheet's actions wait for the save before the move: Escape
+    /// and Cancel do nothing, and the files move only once the save lands.
+    func testTheSetupSheetWaitsForTheSaveBeforeTheMove() async throws {
+        let saves = HeldSaves()
+        let (store, photos, root) = try await openDisposableFolder(holding: saves)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let (mounted, close) = mountRootView(store)
+        defer { close() }
+        let window = try XCTUnwrap(mounted as? SheetHidingWindow)
+        store.presentSingleFileRenaming(itemID: try XCTUnwrap(store.currentItem?.id))
+        try await waitUntil("rename sheet") { window.attachedSheet != nil }
+        let plan = try renamePlan(store)
+        await saves.hold()
+        store.rate(.yes, at: 0)
+        let log = LockLog(store)
+        store.startSourceRename(plan)
+        try await waitUntil("save held") { saves.heldNow > 0 }
+        XCTAssertTrue(store.isSourceChangeSaving)
+        let sheet = try XCTUnwrap(window.attachedSheet)
+        try await settleWindow(sheet)
+        let cancel = try XCTUnwrap(SelectionInteractionFixture.elements(try XCTUnwrap(sheet.contentView)).first {
+            SelectionInteractionFixture.label($0) == L10n.text("Cancel")
+        })
+        XCTAssertEqual((cancel as AnyObject).value(forKey: "isAccessibilityEnabled") as? Bool, false, "Cancel waits")
+        XCTAssertTrue(SelectionInteractionFixture.elements(try XCTUnwrap(sheet.contentView)).contains {
+            [SelectionInteractionFixture.label($0), ($0 as AnyObject).value(forKey: "accessibilityValue") as? String]
+                .contains(L10n.text("Saving review decisions…"))
+        }, "The sheet says it is saving")
+        sendKey(53, "\u{1b}", in: sheet)
+        try await settleWindow(window)
+        XCTAssertTrue(store.isRenamePresented, "Escape waits")
+
+        XCTAssertTrue(log.flowOrigins.isEmpty, "Nothing moves while the save runs")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: photos.appendingPathComponent("Original.png").path))
+
+        await saves.release()
+        try await waitUntil("renamed") {
+            if case .ready = store.phase { return store.lastSourceOperationOutcomeForTesting != nil && !store.isFileOperationRunning }
+            return false
+        }
+        XCTAssertFalse(store.isSourceChangeSaving)
+        XCTAssertEqual(log.flowOrigins, [.sheet], "The rename ran on the panel after the save")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: photos.appendingPathComponent("Renamed.png").path))
+    }
+
+    /// Undo whose save fails moves nothing and starts no panel: the step
+    /// stays next, the alert offers Retry, and Retry restores once the save
+    /// works.
+    func testUndoWithAFailedSaveOffersRetryAndKeepsTheStep() async throws {
+        let (store, photos, root) = try await openDisposableFolder()
+        let manager = FileManager.default
+        let backup = root.appendingPathComponent("Backup")
+        defer {
+            for url in [photos, backup] { try? manager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path) }
+            try? manager.removeItem(at: root)
+        }
+        store.presentSingleFileRenaming(itemID: try XCTUnwrap(store.currentItem?.id))
+        store.startSourceRename(try renamePlan(store))
+        try await waitUntil("renamed and refreshed") {
+            if case .ready = store.phase, let id = store.lastSourceOperationOutcomeForTesting?.undoRecordID {
+                return !store.isFileOperationRunning && store.isNextUndo(recordID: id)
             }
             return false
         }
-        let started = try XCTUnwrap(log.entries.firstIndex { $0.locked }, "The job locked the window")
-        XCTAssertTrue(log.entries[started...].allSatisfy(\.locked), "The lock held from the job to the problem sheet")
-        XCTAssertTrue(log.entries.contains { $0.recovering }, "Recovery ran")
-        XCTAssertFalse(log.entries.contains { $0.recovering && $0.problemPresentable }, "The problem waited for recovery")
-        XCTAssertEqual(window.sheetBeganOnFreeWindow, [true, true])
-        store.dismissSourceOperationProblem()
-        try await waitUntil("problem sheet ended") { window.attachedSheet == nil }
+        let recordID = try XCTUnwrap(store.lastSourceOperationOutcomeForTesting?.undoRecordID)
+        store.dismissStatusNotice()
+        try manager.createDirectory(at: backup, withIntermediateDirectories: true)
+        for url in [photos, backup] { try manager.setAttributes([.posixPermissions: 0o555], ofItemAtPath: url.path) }
+        store.rate(.no, at: 0)
+        store.undo() // the rating
+        store.rate(.yes, at: 1)
+        store.undo()
+        XCTAssertTrue(store.isNextUndo(recordID: recordID))
+        let log = LockLog(store)
+        store.undo() // the rename, with a save that fails
+        try await waitUntil("save failure") { store.sourceRestoreSaveFailure != nil && !store.isFileOperationRunning }
+        XCTAssertTrue(log.flowOrigins.isEmpty, "No restore panel")
+        XCTAssertFalse(store.isRenamePresented, "No setup sheet")
+        XCTAssertTrue(store.isNextUndo(recordID: recordID), "The step stays next for ⌘Z")
+        XCTAssertTrue(store.isSessionCommandPresentationActive, "The alert holds the session")
+        XCTAssertTrue(manager.fileExists(atPath: photos.appendingPathComponent("Renamed.png").path))
 
-        // A report that needs acknowledgement: its alert, then the problem sheet.
-        var report = FileOperationJournal.RecoveryReport()
-        report.discoveredOperations = 1
-        report.restoredOperations = 1
-        report.restoredFiles = 1
-        store.presentOperationRecoveryReportForTesting(report)
-        XCTAssertTrue(store.operationRecoveryReportRequiresAcknowledgement)
-        store.presentSourceOperationProblemForTesting(kind: .rename, outcome: outcome(moved: 0, failed: 1))
-        XCTAssertNil(store.presentableSourceOperationProblem, "The alert comes first")
-        try await waitUntil("recovery alert") { window.sheetBeganOnFreeWindow.count == 3 && window.attachedSheet != nil }
-        try await settleWindow(window)
-        XCTAssertEqual(window.sheetBeganOnFreeWindow.count, 3, "Only the alert")
-        store.dismissOperationRecoveryReport()
-        try await waitUntil("problem sheet after the alert") {
-            window.sheetBeganOnFreeWindow.count == 4 && window.attachedSheet != nil
+        for url in [photos, backup] { try manager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path) }
+        store.retrySourceRestore()
+        try await waitUntil("restored") {
+            if case .ready = store.phase {
+                return store.lastSourceOperationOutcomeForTesting?.wasUndo == true && !store.isFileOperationRunning
+            }
+            return false
         }
-        XCTAssertEqual(window.sheetBeganOnFreeWindow, [true, true, true, true], "Each began on a window with no sheet")
-        XCTAssertTrue(store.isSessionCommandPresentationActive)
-        store.dismissSourceOperationProblem()
-        try await waitUntil("problem sheet ended") { window.attachedSheet == nil }
+        XCTAssertNil(store.sourceRestoreSaveFailure)
+        XCTAssertEqual(log.flowOrigins, [.undo])
+        XCTAssertTrue(manager.fileExists(atPath: photos.appendingPathComponent("Original.png").path))
     }
 
     /// A rename from Info's pencil runs as a flow without a panel or lock,
@@ -645,7 +769,7 @@ final class SourceOperationPanelTests: XCTestCase {
         let log = LockLog(store)
         store.sourceOrganizationResultForTesting = problemResult(recovery: false)
         store.startSourceRename(try renamePlan(store), presentsSheet: false)
-        try await waitUntil("finished") { store.organizationOutcome != nil && !store.isFileOperationRunning }
+        try await waitUntil("finished") { store.lastSourceOperationOutcomeForTesting != nil && !store.isFileOperationRunning }
         XCTAssertEqual(log.flowOrigins, [.pencil], "The rename ran as a pencil flow")
         XCTAssertFalse(log.entries.contains { $0.locked }, "The pencil's rename never locks the window")
         XCTAssertNil(store.sourceOperationProblem)
@@ -691,7 +815,7 @@ final class SourceOperationPanelTests: XCTestCase {
             XCTAssertTrue(log.flowOrigins.isEmpty, "\(kind): no flow started")
             XCTAssertNil(store.progressFlow)
             XCTAssertNil(store.sourceOperationProblem)
-            XCTAssertNil(store.organizationOutcome)
+            XCTAssertNil(store.lastSourceOperationOutcomeForTesting)
             XCTAssertTrue(manager.fileExists(atPath: photos.appendingPathComponent("Original.png").path))
 
             // Offscreen accessibility can't read a Form's rows: the row itself,
@@ -713,6 +837,84 @@ final class SourceOperationPanelTests: XCTestCase {
                        "Rename's preview, shown in setup and review")
         XCTAssertEqual(organize.components(separatedBy: "SourceOperationSaveError(").count - 1, 2,
                        "Organize's preview and its move review")
+    }
+
+    /// Holds the session's saves on demand, around the real persistence.
+    private final class HeldSaves: SessionPersistenceClient, @unchecked Sendable {
+        private let lock = NSLock()
+        private var real: SessionPersistence?
+        private var holding = false
+        private var held: [CheckedContinuation<Void, Never>] = []
+
+        var heldNow: Int { lock.withLock { held.count } }
+
+        func wrap(_ persistence: SessionPersistence) async { lock.withLock { real = persistence } }
+        func hold() async { lock.withLock { holding = true } }
+        func release() async {
+            let waiting = lock.withLock { () -> [CheckedContinuation<Void, Never>] in
+                holding = false
+                defer { held = [] }
+                return held
+            }
+            waiting.forEach { $0.resume() }
+        }
+
+        func save(_ session: SessionFile, for folder: URL, sequence: UInt64,
+                  access: SessionPersistence.AccessContext) async -> SessionPersistence.SaveResult {
+            if lock.withLock({ holding }) {
+                await withCheckedContinuation { continuation in
+                    let resumeNow = lock.withLock { () -> Bool in
+                        guard holding else { return true }
+                        held.append(continuation)
+                        return false
+                    }
+                    if resumeNow { continuation.resume() }
+                }
+            }
+            return await lock.withLock { real! }.save(session, for: folder, sequence: sequence, access: access)
+        }
+
+        func read(for folder: URL, folderIdentity: SessionPersistence.SourceFolderIdentity,
+                  legacySidecarRelocationAuthorization: SessionPersistence.LegacySidecarRelocationAuthorization?)
+            async -> SessionPersistence.ReadResult {
+            await lock.withLock { real! }.read(for: folder, folderIdentity: folderIdentity,
+                legacySidecarRelocationAuthorization: legacySidecarRelocationAuthorization)
+        }
+    }
+
+    /// Holds recovery after its worker, before its report lands.
+    @MainActor
+    private final class RecoveryHold {
+        private(set) var isWaiting = false
+        private var released = false
+
+        func wait() async {
+            isWaiting = true
+            while !released { try? await Task.sleep(for: .milliseconds(10)) }
+            isWaiting = false
+        }
+
+        func release() { released = true }
+    }
+
+    private static func button(_ title: String, in view: NSView) -> NSButton? {
+        if let button = view as? NSButton, button.title == title { return button }
+        for subview in view.subviews { if let found = button(title, in: subview) { return found } }
+        return nil
+    }
+
+    private func sendKey(_ code: UInt16, _ characters: String, in window: NSWindow) {
+        NSApp.sendEvent(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
+            characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code)!)
+    }
+
+    private func sendClick(at point: CGPoint, in window: NSWindow) {
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            NSApp.sendEvent(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
+                eventNumber: 0, clickCount: 1, pressure: type == .leftMouseDown ? 1 : 0)!)
+        }
     }
 
     /// AppKit places a sheet of an offscreen window on a display: keep it

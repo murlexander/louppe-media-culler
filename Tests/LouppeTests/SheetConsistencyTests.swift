@@ -252,8 +252,7 @@ final class SheetConsistencyTests: XCTestCase {
             let host = NSHostingView(rootView: view)
             let window = SelectionInteractionFixture.mount(host, size: CGSize(width: 680, height: 650))
             defer { window.contentView = nil; window.close() }
-            store.presentSourceFileOperationForTesting(progress: .init(action: .organizing, done: 4, total: 10),
-                                                       outcome: partial)
+            store.presentSourceFileOperationForTesting(progress: .init(action: .organizing, done: 4, total: 10))
             defer { store.presentSourceFileOperationForTesting() }
             try await SelectionInteractionFixture.settle(host)
             XCTAssertEqual(host.fittingSize.width, 680, accuracy: 0.5, "\(name) setup keeps its width")

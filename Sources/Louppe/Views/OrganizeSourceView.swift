@@ -37,6 +37,8 @@ struct OrganizeSourceView: View {
             }
         }
         .operationSheetFrame(width: 680, height: confirmationSheetHeight)
+        // The pre-move save: nothing in the sheet acts until it lands.
+        .disabled(store.isSourceChangeSaving)
         .background(Color.appBackground)
         .tint(Color.louppeAccent)
         .controlSize(.regular)
@@ -369,6 +371,7 @@ struct OrganizeSourceView: View {
         } actions: {
             SheetActions {
                 Button(L10n.text("Back")) { isReviewingMove = false }
+                SourceOperationSavingStatus(store: store)
             } trailing: {
                 SheetCancelButton { store.isOrganizePresented = false }
                 SheetPrimaryButton(L10n.text("Move Files"), runsOnReturn: true) {

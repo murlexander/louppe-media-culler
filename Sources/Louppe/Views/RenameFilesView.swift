@@ -57,6 +57,8 @@ struct RenameFilesView: View {
         .background(Color.appBackground)
         .tint(Color.louppeAccent)
         .controlSize(.regular)
+        // The pre-move save: nothing in the sheet acts until it lands.
+        .disabled(store.isSourceChangeSaving)
         .interactiveDismissDisabled(store.isFileOperationRunning)
         .onAppear {
             refreshPlan()
@@ -266,6 +268,7 @@ struct RenameFilesView: View {
         } actions: {
             SheetActions {
                 Button(L10n.text("Back")) { isReviewing = false }
+                SourceOperationSavingStatus(store: store)
             } trailing: {
                 SheetCancelButton { store.isRenamePresented = false }
                 SheetPrimaryButton(
@@ -282,7 +285,9 @@ struct RenameFilesView: View {
 
     @ViewBuilder
     private var planningIndicator: some View {
-        if isPlanning {
+        if store.isSourceChangeSaving {
+            SourceOperationSavingStatus(store: store)
+        } else if isPlanning {
             ProgressView().controlSize(.small)
                 .accessibilityLabel(L10n.text("Checking filenames and sidecars…"))
         }

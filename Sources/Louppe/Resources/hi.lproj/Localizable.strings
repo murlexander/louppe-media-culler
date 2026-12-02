@@ -2198,3 +2198,4 @@
 "Color label abbreviation: Green" = "ह";
 "Color label abbreviation: Blue" = "न";
 "Color label abbreviation: Purple" = "ब";
+"Louppe could not save the current ratings safely, so nothing was restored. Retry, or restore later with ⌘Z." = "Louppe वर्तमान रेटिंग सुरक्षित रूप से नहीं सहेज सका, इसलिए कुछ भी वापस नहीं हुआ। फिर आज़माएँ, या बाद में ⌘Z से वापस लाएँ।";

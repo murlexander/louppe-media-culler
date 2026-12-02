@@ -976,9 +976,7 @@ final class SourceOrganizationTests: XCTestCase {
         XCTAssertEqual(repeatedPlan.alreadyOrganizedItemCount, 1)
 
         store.undo()
-        XCTAssertFalse(store.isOrganizePresented, "The restore reports in the progress panel")
-        XCTAssertEqual(store.progressFlow?.kind, .organize)
-        XCTAssertEqual(store.progressFlow?.origin, .undo)
+        XCTAssertFalse(store.isOrganizePresented, "The restore opens no sheet")
         try await waitUntil {
             if case .ready = store.phase {
                 return !store.isFileOperationRunning
@@ -1055,9 +1053,7 @@ final class SourceOrganizationTests: XCTestCase {
         XCTAssertTrue(store.canUndo)
 
         store.undo()
-        XCTAssertFalse(store.isRenamePresented, "The restore reports in the progress panel")
-        XCTAssertEqual(store.progressFlow?.kind, .rename)
-        XCTAssertEqual(store.progressFlow?.origin, .undo)
+        XCTAssertFalse(store.isRenamePresented, "The restore opens no sheet")
         try await waitUntil {
             if case .ready = store.phase {
                 return !store.isFileOperationRunning

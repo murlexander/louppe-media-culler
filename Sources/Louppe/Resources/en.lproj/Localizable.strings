@@ -2198,3 +2198,4 @@
 "Color label abbreviation: Green" = "G";
 "Color label abbreviation: Blue" = "B";
 "Color label abbreviation: Purple" = "P";
+"Louppe could not save the current ratings safely, so nothing was restored. Retry, or restore later with ⌘Z." = "Louppe could not save the current ratings safely, so nothing was restored. Retry, or restore later with ⌘Z.";

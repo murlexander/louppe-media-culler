@@ -43,6 +43,21 @@ struct SourceOperationSaveError: View {
     }
 }
 
+/// The save before Rename or Organize moves files, inline beside the
+/// sheet's actions, which wait for it.
+struct SourceOperationSavingStatus: View {
+    @ObservedObject var store: SessionStore
+
+    var body: some View {
+        if store.isSourceChangeSaving {
+            ProgressView().controlSize(.small)
+            Text(L10n.text("Saving review decisions…"))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+}
+
 /// The progress line that asks to keep Louppe open, naming the operation.
 enum KeepOpenNote {
     static func export(_ mode: ExportMode) -> String {

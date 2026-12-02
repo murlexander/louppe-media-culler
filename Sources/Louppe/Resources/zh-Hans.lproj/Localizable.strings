@@ -2215,3 +2215,4 @@
 "Color label abbreviation: Green" = "绿";
 "Color label abbreviation: Blue" = "蓝";
 "Color label abbreviation: Purple" = "紫";
+"Louppe could not save the current ratings safely, so nothing was restored. Retry, or restore later with ⌘Z." = "Louppe 无法安全保存当前评分，因此未恢复任何内容。请重试，或稍后用 ⌘Z 恢复。";

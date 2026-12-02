@@ -2198,3 +2198,4 @@
 "Color label abbreviation: Green" = "Vd";
 "Color label abbreviation: Blue" = "Az";
 "Color label abbreviation: Purple" = "R";
+"Louppe could not save the current ratings safely, so nothing was restored. Retry, or restore later with ⌘Z." = "O Louppe não conseguiu salvar as avaliações atuais com segurança, então nada foi restaurado. Tente novamente ou restaure depois com ⌘Z.";

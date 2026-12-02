@@ -210,6 +210,21 @@ struct RootView: View {
         } message: {
             Text(recoveryMessage)
         }
+        // Undo's save failed before the restore began: nothing moved.
+        .alert(
+            store.sourceRestoreSaveFailure?.kind == .organization
+                ? L10n.text("The previous folder layout could not be restored.")
+                : L10n.text("The previous filenames could not be restored."),
+            isPresented: Binding(
+                get: { store.sourceRestoreSaveFailure != nil },
+                set: { if !$0 { store.dismissSourceRestoreSaveFailure() } }
+            )
+        ) {
+            Button(L10n.text("Retry")) { store.retrySourceRestore() }
+            Button(L10n.text("Cancel"), role: .cancel) { store.dismissSourceRestoreSaveFailure() }
+        } message: {
+            Text(L10n.text("Louppe could not save the current ratings safely, so nothing was restored. Retry, or restore later with ⌘Z."))
+        }
         // The same NSWindow survives all three phases. Welcome/Scanning use a
         // compact full-size-content layout; the active session expands and
         // opts out so photos cannot scroll behind the glass toolbar.
@@ -612,6 +627,7 @@ struct WindowContentLayout: NSViewRepresentable {
                 self.onCurrentContentSizeChange(size)
             }
         }
+
 
         func apply() {
             guard let window, !isApplying else { return }
