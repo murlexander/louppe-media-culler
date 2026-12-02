@@ -132,24 +132,18 @@ struct OperationProgressStatus: View {
 /// bezel stays 24 points; clicks land in a 36-point square around it
 /// (Docs/MACOS_INPUT.md), which the neighbours' spacing leaves free.
 struct RoundCloseButton: View {
-    /// The one switch for the ✕'s color: `nil` keeps the native gray glyph;
-    /// `Color.louppeAccent` would make it purple everywhere it appears.
-    static let glyphTint: Color? = nil
+    /// The one switch for the ✕'s color, everywhere it appears. A bordered
+    /// button's glyph otherwise takes the window's purple `.tint` while the
+    /// window is active, so the gray is set here rather than inherited.
+    static let glyphTint: Color = .secondary
     static let hitTarget: CGFloat = 36
 
     let title: String
     let action: () -> Void
 
     var body: some View {
-        if let tint = Self.glyphTint {
-            button.foregroundStyle(tint)
-        } else {
-            button
-        }
-    }
-
-    private var button: some View {
         RoundAccessoryButton(symbol: "xmark", title: title, hitTarget: Self.hitTarget, action: action)
+            .tint(Self.glyphTint)
             .help(title)
     }
 }
