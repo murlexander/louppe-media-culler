@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import XCTest
 @testable import Louppe
@@ -46,8 +47,42 @@ final class PhotosOrganizationSessionTests: XCTestCase {
         XCTAssertTrue(store.isProgressFlowLocking, "and the window stays locked until it opens")
         store.presentPendingPhotosOrganizationResult()
         XCTAssertTrue(store.isPhotosOrganizationPresented, "The album sheet reopens on its report")
+        XCTAssertTrue(store.isProgressFlowLocking, "The lock holds until the report attaches")
+        store.followUpSheetDidAttach()
+        XCTAssertFalse(store.isPhotosOrganizationResultPending)
         XCTAssertFalse(store.isProgressFlowLocking)
         store.dismissPhotosOrganization()
+        XCTAssertFalse(store.isSessionCommandPresentationActive)
+    }
+
+    /// The review sheet's dismissal callback can arrive after the job ends;
+    /// the report waits for it, so that late callback can't close the report.
+    func testTheReportWaitsForALateReviewDismissalCallback() async throws {
+        let fixture = try LazyPhotosFixture()
+        defer { fixture.remove() }
+        let client = SessionAlbumClient()
+        let store = makeStore(fixture, client)
+        try await open(store)
+        store.presentPhotosOrganization()
+        try await choosing(store)
+        store.confirmPhotosOrganization(draft(.selected))
+        try await finished(store)
+        XCTAssertTrue(store.isPhotosOrganizationResultPending)
+        XCTAssertFalse(store.isPhotosOrganizationResultPresentable, "The review's callback hasn't arrived")
+        store.presentPendingPhotosOrganizationResult()
+        XCTAssertFalse(store.isPhotosOrganizationPresented)
+        XCTAssertTrue(store.isProgressFlowLocking)
+        store.photosOrganizationSheetDidDismiss()
+        XCTAssertTrue(store.isPhotosOrganizationResultPresentable)
+        store.presentPendingPhotosOrganizationResult()
+        store.followUpSheetDidAttach()
+        XCTAssertTrue(store.isPhotosOrganizationPresented)
+        XCTAssertFalse(store.isProgressFlowLocking)
+        guard case .finished(let report) = store.photosOrganizationModel.phase else { return XCTFail() }
+        XCTAssertEqual(report.disposition, .completed)
+        // The report's own dismissal ends the context.
+        store.photosOrganizationSheetDidDismiss()
+        XCTAssertFalse(store.isPhotosOrganizationPresented)
         XCTAssertFalse(store.isSessionCommandPresentationActive)
     }
 
@@ -65,6 +100,12 @@ final class PhotosOrganizationSessionTests: XCTestCase {
         try await choosing(store)
         try await wait { window.attachedSheet != nil }
         let sheet = try XCTUnwrap(window.attachedSheet)
+        // Whether a sheet was attached each time the pending report cleared.
+        let releases = AttachLog()
+        let watch = store.$isPhotosOrganizationResultPending.dropFirst().sink { pending in
+            MainActor.assumeIsolated { if !pending { releases.values.append(window.attachedSheet != nil) } }
+        }
+        defer { watch.cancel() }
         store.confirmPhotosOrganization(draft(.selected))
         try await wait {
             guard case .finished = store.photosOrganizationModel.phase else { return false }
@@ -77,6 +118,7 @@ final class PhotosOrganizationSessionTests: XCTestCase {
         XCTAssertEqual(report.disposition, .completed)
         XCTAssertTrue(store.isPhotosOrganizationPresented, "The handoff dismissal leaves the report up")
         XCTAssertFalse(store.isPhotosOrganizationResultPending)
+        XCTAssertEqual(releases.values, [true], "The lock passes to the report once it attaches")
         XCTAssertNil(store.progressFlow)
         XCTAssertFalse(store.isProgressFlowLocking)
         store.dismissPhotosOrganization()
@@ -307,6 +349,8 @@ final class PhotosOrganizationSessionTests: XCTestCase {
 }
 
 private enum SessionAlbumError: Error { case timeout }
+
+@MainActor final class AttachLog { var values: [Bool] = [] }
 private actor SessionAlbumClient: PhotosLibraryOrganizationClient {
     private var continuation: CheckedContinuation<Void, Never>?
     private var requested: [String] = []

@@ -128,7 +128,8 @@ once and the decision save and item preparation both report in the panel
 (origin `.command` for Rescan, which starts without a chooser). Cancel or a
 failure sets `isPhotosChooserReturnPending`; RootView reopens the chooser once
 the window has no sheet, and `keepsChooserStateOnce` stops its first `load()`
-from clearing the failure and the snapshot. Quit returns to no chooser.
+from clearing the failure and the snapshot. Quit clears a queued chooser and
+shows none.
 
 Original detail/RAW rendering and original video playback acquire a private
 file lease. Video originals reuse `VideoMetadataExtractor` on a detached worker
@@ -189,7 +190,8 @@ preserves local selection, grouping, decisions and Undo. Reading albums and
 the decision save show inline in the sheet ("Reading Photos albums and
 folders…", "Saving review decisions…"). Once the selection is validated the
 review sheet hands the `.addToAlbum` flow to the panel; its dismissal callback
-(`photosOrganizationSheetDidDismiss`) keeps the context after that handoff.
+(`photosOrganizationSheetDidDismiss`) keeps the context after that handoff,
+and the report waits for that callback so a late one can't close it.
 The panel's Cancel shows "Cancelling…" until PhotoKit's update is checked, and
 the count report reopens the album sheet once the window has no sheet
 (`isPhotosOrganizationResultPending`). Progress uses one
@@ -878,7 +880,7 @@ precedence over remembered scope/position.
   restores, Add to Album and Apple Photos opening run as flows; a job's
   follow-up sheet (a problem result, the album report, the Photos chooser
   after Cancel or a failure) opens only once the window has no sheet, and
-  the lock holds until it does. Rename and Organize hand off once the pre-move save
+  the lock holds until it attaches (`followUpSheetDidAttach`). Rename and Organize hand off once the pre-move save
   is durable; while it runs the setup sheet's actions wait
   (`isSourceChangeSaving`, "Saving review decisions…"), and a failed save
   stays in the sheet (`SourceOperationSaveError`). Undo starts its restore
@@ -909,8 +911,9 @@ precedence over remembered scope/position.
   under the lock take clicks after it. The layer shows the flow's
   `ProgressPanel` after `progressPanelMountDelay` (250 ms) once the window has
   no sheet, then latches it for that generation; a job that ends sooner never
-  shows, takes VoiceOver focus or announces. Each new step's headline is
-  announced once (`ProgressPanelState.step`; count ticks are not steps), and the panel fades (at once with Reduce Motion). It sits after the
+  shows, takes VoiceOver focus or announces. Each step's headline is
+  announced once per job, even when the job returns to it
+  (`ProgressPanelState.step`; count ticks are not steps), and the panel fades (at once with Reduce Motion). It sits after the
   `safeAreaInset`, below the recovery overlay (`ProgressLockTests`).
   The store holds one `statusNotice`,
   published as soon as the operation clears its sheet flag, whether or not

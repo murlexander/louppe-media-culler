@@ -759,9 +759,10 @@ final class SessionStore: ObservableObject {
     /// The album result waits for the window to have no sheet before its
     /// sheet reopens (`RootView`), so it never races the setup sheet closing.
     @Published private(set) var isPhotosOrganizationResultPending = false
-    /// The review sheet closed to hand its job to the panel; its dismissal
-    /// callback must not end the session's album context.
-    private var photosOrganizationSheetClosedForHandoff = false
+    /// The review sheet closed to hand its job to the panel and its
+    /// dismissal callback hasn't arrived yet. That callback must not end the
+    /// album context, and the report waits for it.
+    @Published private(set) var photosOrganizationSheetClosedForHandoff = false
 
     private struct PhotosOrganizationContext: Sendable {
         let source: URL?
@@ -991,10 +992,7 @@ final class SessionStore: ObservableObject {
             || isRecoveringInterruptedOperations
             || operationRecoveryReportRequiresAcknowledgement
             || isProgressFlowLocking
-            || sourceOperationProblem != nil
             || sourceRestoreSaveFailure != nil
-            || isPhotosOrganizationResultPending
-            || isPhotosChooserReturnPending
     }
 
     /// Opens Filter for Command-F and lets its search field claim focus once.
@@ -3661,9 +3659,9 @@ final class SessionStore: ObservableObject {
 
     /// Reopens the chooser after an opening that ended without a review,
     /// once the window has no sheet.
+    /// Like the album report, the lock holds until the chooser attaches.
     func presentPendingPhotosChooser() {
-        guard isPhotosChooserReturnPending else { return }
-        isPhotosChooserReturnPending = false
+        guard isPhotosChooserReturnPending, !isPhotosLibraryPresented, !isPreparingForTermination else { return }
         isPhotosLibraryPresented = true
     }
 
@@ -6371,12 +6369,28 @@ final class SessionStore: ObservableObject {
         cancellation.cancel()
     }
 
+    /// The album report can open: the job ended and the review sheet's
+    /// dismissal callback has arrived, so a late one can't close the report.
+    var isPhotosOrganizationResultPresentable: Bool {
+        isPhotosOrganizationResultPending && !photosOrganizationSheetClosedForHandoff
+    }
+
     /// Reopens the album sheet on its result once the window has no sheet.
+    /// The pending flag, and the lock with it, stays until the sheet
+    /// attaches (`followUpSheetDidAttach`).
     func presentPendingPhotosOrganizationResult() {
-        guard isPhotosOrganizationResultPending else { return }
-        isPhotosOrganizationResultPending = false
-        photosOrganizationSheetClosedForHandoff = false
+        guard isPhotosOrganizationResultPresentable, !isPhotosOrganizationPresented else { return }
         isPhotosOrganizationPresented = true
+    }
+
+    /// A follow-up sheet attached to the window: the lock hands over to it.
+    func followUpSheetDidAttach() {
+        if isPhotosOrganizationResultPending, isPhotosOrganizationPresented {
+            isPhotosOrganizationResultPending = false
+        }
+        if isPhotosChooserReturnPending, isPhotosLibraryPresented {
+            isPhotosChooserReturnPending = false
+        }
     }
 
     func confirmPhotosOrganization(_ draft: PhotosOrganizationDraft) {
@@ -8408,6 +8422,9 @@ final class SessionStore: ObservableObject {
     func beginTerminationPreparation() {
         capturePinnedPosition()
         photosOpeningTask?.cancel()
+        // Quit shows no chooser, even one already queued.
+        isPhotosChooserReturnPending = false
+        photosBrowser.keepsChooserStateOnce = false
         pauseQualityCueAnalysis()
         pauseSessionContentChecks()
         isPreparingForTermination = true

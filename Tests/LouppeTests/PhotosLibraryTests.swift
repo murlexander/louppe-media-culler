@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import XCTest
 import AppKit
@@ -244,8 +245,30 @@ final class PhotosLibraryTests: XCTestCase {
         XCTAssertNil(store.photosBrowser.failure)
         store.presentPendingPhotosChooser()
         XCTAssertTrue(store.isPhotosLibraryPresented)
+        XCTAssertTrue(store.isProgressFlowLocking, "The lock holds until the chooser attaches")
+        store.followUpSheetDidAttach()
         XCTAssertFalse(store.isPhotosChooserReturnPending)
         XCTAssertFalse(store.isProgressFlowLocking)
+    }
+
+    func testQuitAfterTheChooserReturnIsQueuedShowsNoChooser() async throws {
+        let fixture = try Fixture(total: 2)
+        defer { fixture.remove() }
+        let store = fixture.store()
+        await store.photosBrowser.load()
+        store.isPhotosLibraryPresented = true
+        await fixture.library.setMode(.slow)
+        store.openPhotosBatch(page: 0)
+        try await wait { store.photosBrowser.isOpening }
+        store.cancelPhotosOpening()
+        try await wait { !store.photosBrowser.isOpening }
+        XCTAssertTrue(store.isPhotosChooserReturnPending)
+        store.beginTerminationPreparation()
+        XCTAssertFalse(store.isPhotosChooserReturnPending)
+        XCTAssertFalse(store.photosBrowser.keepsChooserStateOnce)
+        XCTAssertFalse(store.isProgressFlowLocking)
+        store.presentPendingPhotosChooser()
+        XCTAssertFalse(store.isPhotosLibraryPresented, "Quit shows no chooser")
     }
 
     /// The chooser that returns after a failure shows it: it opens only once
@@ -261,6 +284,12 @@ final class PhotosLibraryTests: XCTestCase {
         try await wait { window.attachedSheet != nil && store.photosBrowser.snapshot != nil && !store.photosBrowser.isLoading }
         let chooser = window.attachedSheet
         let snapshotID = store.photosBrowser.snapshot?.id
+        // Whether a sheet was attached each time the queued chooser cleared.
+        let releases = AttachLog()
+        let watch = store.$isPhotosChooserReturnPending.dropFirst().sink { pending in
+            MainActor.assumeIsolated { if !pending { releases.values.append(window.attachedSheet != nil) } }
+        }
+        defer { watch.cancel() }
         await fixture.library.setMode(.failure)
         store.openPhotosBatch(page: 0)
         try await wait {
@@ -269,6 +298,10 @@ final class PhotosLibraryTests: XCTestCase {
         }
         try await OffscreenRoot.settle(window)
         XCTAssertEqual(window.sheetBeganOnFreeWindow, [true, true])
+        // openPhotos clears the flag once as it starts; then the attach does.
+        XCTAssertFalse(releases.values.isEmpty)
+        XCTAssertFalse(releases.values.contains(false), "The lock passes to the chooser once it attaches")
+        XCTAssertFalse(store.isPhotosChooserReturnPending)
         XCTAssertNotNil(store.photosBrowser.failure)
         XCTAssertEqual(store.photosBrowser.snapshot?.id, snapshotID, "The returning chooser does not reload")
         XCTAssertFalse(store.photosBrowser.keepsChooserStateOnce)
@@ -294,6 +327,7 @@ final class PhotosLibraryTests: XCTestCase {
         try await wait { !store.photosBrowser.isOpening }
         XCTAssertNil(store.progressFlow)
         XCTAssertFalse(store.isPhotosChooserReturnPending, "Quit shows no chooser")
+        XCTAssertFalse(store.photosBrowser.keepsChooserStateOnce)
         XCTAssertFalse(store.isProgressFlowLocking)
     }
 

@@ -36,8 +36,8 @@ struct ProgressPanel: View {
 /// - The panel shows once per job (latched on its generation), after
 ///   `progressPanelMountDelay` and once the window has no sheet. A job that
 ///   ends sooner never shows, takes VoiceOver focus or announces.
-/// - When it shows, VoiceOver moves to it; each new step's headline is
-///   announced once, never a count tick (`ProgressPanelState.step`).
+/// - When it shows, VoiceOver moves to it; each step's headline is
+///   announced once per job, never a count tick (`ProgressPanelState.step`).
 /// - While the window is locked, every key aimed at the window is swallowed
 ///   except Command chords (whose menu items the lock disables) and Escape
 ///   when the panel's ✕ is showing and enabled, which runs it.
@@ -54,7 +54,9 @@ struct ProgressPanelLayer: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var delayedGeneration: UInt64?
     @State private var latchedGeneration: UInt64?
-    @State private var announcedStep: AnnouncedStep?
+    /// Steps already spoken: each is heard once per job, even when a job
+    /// returns to it (an album update alternates between steps per batch).
+    @State private var announcedSteps: Set<AnnouncedStep> = []
     @AccessibilityFocusState private var isPanelFocused: Bool
 
     init(store: SessionStore, sheetState: WindowSheetState, isShowing: Binding<Bool>) {
@@ -65,7 +67,7 @@ struct ProgressPanelLayer: View {
         photos = store.photosBrowser
     }
 
-    private struct AnnouncedStep: Equatable {
+    private struct AnnouncedStep: Hashable {
         let generation: UInt64
         let step: String
     }
@@ -106,7 +108,10 @@ struct ProgressPanelLayer: View {
         .onChange(of: AnnouncedStep(generation: latchedGeneration ?? 0, step: store.progressPanelState?.announcedStep ?? ""),
                   initial: false) { _, _ in announceIfNeeded() }
         .onChange(of: generation) { _, generation in
-            if generation == nil { latchedGeneration = nil }
+            if generation == nil {
+                latchedGeneration = nil
+                announcedSteps = []
+            }
         }
     }
 
@@ -121,9 +126,8 @@ struct ProgressPanelLayer: View {
     /// step, only while the panel shows.
     private func announceIfNeeded() {
         guard isMounted, let generation, let state = store.progressPanelState else { return }
-        let step = AnnouncedStep(generation: generation, step: state.announcedStep)
-        guard announcedStep != step else { return }
-        announcedStep = step
+        guard announcedSteps.insert(AnnouncedStep(generation: generation, step: state.announcedStep)).inserted
+        else { return }
         store.announce(state.headline)
     }
 

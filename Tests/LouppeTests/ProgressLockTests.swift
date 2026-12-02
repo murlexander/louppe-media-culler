@@ -314,6 +314,55 @@ final class ProgressLockTests: XCTestCase {
         store.presentCleanUpProgressForTesting(nil)
     }
 
+    /// Each step is heard once per job, even when an album update returns to
+    /// it for the next batch; count ticks are never heard.
+    func testPhotosPanelsAnnounceEachStepOncePerJob() async throws {
+        let store = SessionStore()
+        var spoken: [String] = []
+        store.announce = { spoken.append($0) }
+        store.progressPanelMountDelay = .milliseconds(10)
+        let sheet = WindowSheetState()
+        sheet.setSheetFreeForTesting(true)
+        let size = CGSize(width: 600, height: 400)
+        let host = NSHostingView(rootView: ProgressPanelLayer(store: store, sheetState: sheet, isShowing: .constant(false))
+            .frame(width: size.width, height: size.height))
+        let window = SelectionInteractionFixture.mount(host, size: size)
+        defer { window.contentView = nil; window.close() }
+        func step() async throws {
+            host.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(120))
+            host.layoutSubtreeIfNeeded()
+        }
+        let checking = PhotosOrganizationPresentation.progressMessage(.preparing)
+        let updating = PhotosOrganizationPresentation.progressMessage(.committing)
+        let verifying = PhotosOrganizationPresentation.progressMessage(.verifying)
+        let model = store.photosOrganizationModel
+
+        let album = store.beginProgressFlow(.addToAlbum, origin: .sheet)
+        for (message, completed) in [(checking, 0), (updating, 0), (updating, 100), (verifying, 200),
+                                     (updating, 200), (updating, 300), (verifying, 400)] {
+            model.phase = .working(message: message, completed: completed, total: 400)
+            try await step()
+        }
+        XCTAssertEqual(spoken, [checking, updating, verifying])
+        store.endProgressFlow(album)
+        try await step()
+
+        spoken = []
+        let opening = store.beginProgressFlow(.photosOpen, origin: .sheet)
+        let saving = L10n.text("Saving decisions before opening Photos…")
+        try await step()
+        for completed in [1, 2, 3] {
+            store.photosBrowser.progress = PhotosBatchProgress(completed: completed, total: 10, downloadFraction: 0)
+            try await step()
+        }
+        let preparing = L10n.plural("Preparing %@ of %lld items…", 10, arguments: [L10n.number(1)])
+        XCTAssertEqual(spoken, [saving, preparing], "The count headline is heard once, at its first value")
+        store.endProgressFlow(opening)
+        store.photosBrowser.progress = nil
+        model.phase = .choosing
+    }
+
     func testCleanUpLocksTheWindowUnderItsPanel() async throws {
         let fixture = try SelectionInteractionFixture()
         defer { fixture.remove() }

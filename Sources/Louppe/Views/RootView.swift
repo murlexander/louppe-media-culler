@@ -118,11 +118,15 @@ struct RootView: View {
             PhotosLibraryView(store: store, browser: store.photosBrowser)
         }
         // A job's follow-up sheet (the album count report, the Photos chooser
-        // after Cancel or a failure) opens once the window has no sheet.
-        .onChange(of: PendingSheets(albumResult: store.isPhotosOrganizationResultPending,
+        // after Cancel or a failure) opens once the window has no sheet, and
+        // the lock passes to it once it attaches.
+        .onChange(of: PendingSheets(albumResult: store.isPhotosOrganizationResultPresentable,
                                     photosChooser: store.isPhotosChooserReturnPending,
                                     isSheetFree: windowSheet.isSheetFree), initial: true) { _, pending in
-            guard pending.isSheetFree else { return }
+            guard pending.isSheetFree else {
+                store.followUpSheetDidAttach()
+                return
+            }
             if pending.albumResult { store.presentPendingPhotosOrganizationResult() }
             if pending.photosChooser { store.presentPendingPhotosChooser() }
         }
