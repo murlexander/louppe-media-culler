@@ -1,6 +1,6 @@
 # Rename and Organize
 
-A user renames files (Rename Files… or the Info pencil) or organizes the source folder into new folders. Both preview, then move originals after confirmation. A clean result closes the sheet and shows a status panel over the session with the count, the ⌘Z reminder, Undo and Close; it stays until closed, shows "Refreshing the session…" while the folder reloads, and a restore shows its own panel with Close only. Results with problems stay in the sheet.
+A user renames files (Rename Files… or the Info pencil) or organizes the source folder into new folders. Both preview, then move originals after confirmation. A clean result from the Rename or Organize sheet closes it and shows a status panel over the session with the count, the ⌘Z reminder, Undo and Close (a rename from the Info pencil has no sheet and shows no panel; ⌘Z still restores it); it stays until closed, shows "Refreshing the session…" while the folder reloads, and a restore shows its own panel with Close only. Results with problems stay in the sheet.
 
 ## Sub-features
 

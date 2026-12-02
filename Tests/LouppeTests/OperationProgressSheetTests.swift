@@ -280,7 +280,7 @@ final class OperationProgressSheetTests: XCTestCase {
         let (host, window) = try await mount(view, width: 560)
         defer { window.contentView = nil; window.close() }
         XCTAssertFalse(SelectionInteractionFixture.elements(host).contains {
-            attribute("accessibilityValue", of: $0) as? String == L10n.text("Adding to Album")
+            attribute("accessibilityValue", of: $0) as? String == "Adding to Album"
         }, "No title header")
         try SelectionInteractionFixture.clickControl(L10n.text("Cancel"), in: host, window: window)
         try await SelectionInteractionFixture.settle(host)

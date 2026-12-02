@@ -17,7 +17,6 @@ struct SheetForm<Content: View, Actions: View>: View {
     let layout: SheetFormLayout
     @ViewBuilder var content: () -> Content
     @ViewBuilder var actions: () -> Actions
-    private var showsActions = true
 
     init(
         title: String,
@@ -65,14 +64,12 @@ struct SheetForm<Content: View, Actions: View>: View {
                 ScrollView { bodyColumn }
                     .scrollBounceBehavior(.basedOnSize)
             }
-            if showsActions {
-                Divider()
-                actions()
-                    .frame(maxWidth: .infinity, alignment: .trailing)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 24)
-                    .padding(.vertical, 14)
-            }
+            Divider()
+            actions()
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 24)
+                .padding(.vertical, 14)
         }
         .background(Color.appBackground)
         .tint(Color.louppeAccent)
@@ -120,19 +117,5 @@ extension View {
     func operationSheetFrame(width: CGFloat, height: CGFloat?) -> some View {
         frame(width: width, height: height)
             .fixedSize(horizontal: false, vertical: height == nil)
-    }
-}
-
-extension SheetForm where Actions == EmptyView {
-    /// A step with nothing to choose keeps the header without an empty
-    /// action row. (Running operations use `OperationProgressSheet`.)
-    init(
-        title: String,
-        subtitle: String? = nil,
-        layout: SheetFormLayout = .scrolling,
-        @ViewBuilder content: @escaping () -> Content
-    ) {
-        self.init(title: title, subtitle: subtitle, layout: layout, content: content) { EmptyView() }
-        showsActions = false
     }
 }
