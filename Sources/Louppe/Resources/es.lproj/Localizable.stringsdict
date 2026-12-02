@@ -2200,7 +2200,7 @@
 			<string>%2$@ ya al día</string>
 		</dict>
 	</dict>
-	<key>%lld photos added to %@</key>
+	<key>%lld items added to %@</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
 		<string>%1$#@count1@ a %3$@</string>
@@ -2211,11 +2211,11 @@
 			<key>NSStringFormatValueTypeKey</key>
 			<string>lld</string>
 			<key>one</key>
-			<string>%2$@ foto añadida</string>
+			<string>%2$@ elemento añadido</string>
 			<key>many</key>
-			<string>%2$@ fotos añadidas</string>
+			<string>%2$@ elementos añadidos</string>
 			<key>other</key>
-			<string>%2$@ fotos añadidas</string>
+			<string>%2$@ elementos añadidos</string>
 		</dict>
 	</dict>
 </dict>

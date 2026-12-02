@@ -193,7 +193,7 @@ review sheet hands the `.addToAlbum` flow to the panel; its dismissal callback
 (`photosOrganizationSheetDidDismiss`) keeps the context after that handoff,
 and the report waits for that callback so a late one can't close it.
 The panel's Cancel shows "Cancelling…" until PhotoKit's update is checked. A
-clean addition reports in the status panel ("N photos added to <album>",
+clean addition reports in the status panel ("N items added to <album>",
 `CountReportNotice`); any other report reopens the album sheet once the
 window has no sheet (`isPhotosOrganizationResultPending`). Progress uses one
 replaceable recorder value with 100 ms UI publication; errors and partial results

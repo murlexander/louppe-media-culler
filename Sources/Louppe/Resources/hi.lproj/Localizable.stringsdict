@@ -1948,7 +1948,7 @@
 			<string>%2$@ पहले से अपडेट</string>
 		</dict>
 	</dict>
-	<key>%lld photos added to %@</key>
+	<key>%lld items added to %@</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
 		<string>%3$@ में %1$#@count1@</string>
@@ -1959,9 +1959,9 @@
 			<key>NSStringFormatValueTypeKey</key>
 			<string>lld</string>
 			<key>one</key>
-			<string>%2$@ फ़ोटो जोड़ी गई</string>
+			<string>%2$@ आइटम जोड़ा गया</string>
 			<key>other</key>
-			<string>%2$@ फ़ोटो जोड़ी गईं</string>
+			<string>%2$@ आइटम जोड़े गए</string>
 		</dict>
 	</dict>
 </dict>

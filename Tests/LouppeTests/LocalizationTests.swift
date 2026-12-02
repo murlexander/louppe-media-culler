@@ -254,13 +254,14 @@ final class LocalizationTests: XCTestCase {
         XCTAssertEqual(L10n.renderPlural("%lld already current", counts: [1], language: "en"), "1 already current")
         let album = "Photos Library › Keepers"
         for (language, count, expected) in [
-            ("en", 1, "1 photo added to \(album)"), ("en", 12, "12 photos added to \(album)"),
-            ("es", 1, "1 foto añadida a \(album)"), ("es", 2, "2 fotos añadidas a \(album)"),
-            ("pt", 2, "2 fotos adicionadas a \(album)"), ("zh-Hans", 2, "已将 2 张照片添加到 \(album)"),
-            ("hi", 1, "\(album) में 1 फ़ोटो जोड़ी गई"), ("ar", 1, "أُضيفت صورة واحدة إلى \(album)"),
-            ("ar", 2, "أُضيفت صورتان إلى \(album)"),
+            ("en", 1, "1 item added to \(album)"), ("en", 12, "12 items added to \(album)"),
+            ("es", 1, "1 elemento añadido a \(album)"), ("es", 2, "2 elementos añadidos a \(album)"),
+            ("pt", 1, "1 item adicionado a \(album)"), ("pt", 2, "2 itens adicionados a \(album)"),
+            ("zh-Hans", 2, "已将 2 个项目添加到 \(album)"),
+            ("hi", 1, "\(album) में 1 आइटम जोड़ा गया"), ("hi", 2, "\(album) में 2 आइटम जोड़े गए"),
+            ("ar", 1, "أُضيف عنصر واحد إلى \(album)"), ("ar", 2, "أُضيف عنصران إلى \(album)"),
         ] {
-            XCTAssertEqual(withoutDirectionIsolates(L10n.renderPlural("%lld photos added to %@", counts: [count],
+            XCTAssertEqual(withoutDirectionIsolates(L10n.renderPlural("%lld items added to %@", counts: [count],
                                             arguments: [album], language: language)), expected, language)
         }
         for language in L10n.supportedLanguages {

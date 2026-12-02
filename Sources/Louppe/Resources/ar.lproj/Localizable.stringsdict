@@ -2956,7 +2956,7 @@
 			<string>%2$@ محدَّثة مسبقًا</string>
 		</dict>
 	</dict>
-	<key>%lld photos added to %@</key>
+	<key>%lld items added to %@</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
 		<string>%1$#@count1@ إلى %3$@</string>
@@ -2967,17 +2967,17 @@
 			<key>NSStringFormatValueTypeKey</key>
 			<string>lld</string>
 			<key>zero</key>
-			<string>أُضيفت %2$@ صور</string>
+			<string>أُضيف %2$@ عنصر</string>
 			<key>one</key>
-			<string>أُضيفت صورة واحدة</string>
+			<string>أُضيف عنصر واحد</string>
 			<key>two</key>
-			<string>أُضيفت صورتان</string>
+			<string>أُضيف عنصران</string>
 			<key>few</key>
-			<string>أُضيفت %2$@ صور</string>
+			<string>أُضيفت %2$@ عناصر</string>
 			<key>many</key>
-			<string>أُضيفت %2$@ صورة</string>
+			<string>أُضيف %2$@ عنصرًا</string>
 			<key>other</key>
-			<string>أُضيفت %2$@ صورة</string>
+			<string>أُضيف %2$@ عنصر</string>
 		</dict>
 	</dict>
 </dict>

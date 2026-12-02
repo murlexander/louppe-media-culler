@@ -1948,7 +1948,7 @@
 			<string>%2$@ already current</string>
 		</dict>
 	</dict>
-	<key>%lld photos added to %@</key>
+	<key>%lld items added to %@</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
 		<string>%1$#@count1@ to %3$@</string>
@@ -1959,9 +1959,9 @@
 			<key>NSStringFormatValueTypeKey</key>
 			<string>lld</string>
 			<key>one</key>
-			<string>%2$@ photo added</string>
+			<string>%2$@ item added</string>
 			<key>other</key>
-			<string>%2$@ photos added</string>
+			<string>%2$@ items added</string>
 		</dict>
 	</dict>
 </dict>

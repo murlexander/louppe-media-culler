@@ -1696,7 +1696,7 @@
 			<string>%2$@ 个已是最新</string>
 		</dict>
 	</dict>
-	<key>%lld photos added to %@</key>
+	<key>%lld items added to %@</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
 		<string>已将 %1$#@count1@添加到 %3$@</string>
@@ -1707,7 +1707,7 @@
 			<key>NSStringFormatValueTypeKey</key>
 			<string>lld</string>
 			<key>other</key>
-			<string>%2$@ 张照片</string>
+			<string>%2$@ 个项目</string>
 		</dict>
 	</dict>
 </dict>

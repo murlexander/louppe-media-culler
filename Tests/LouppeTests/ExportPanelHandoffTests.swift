@@ -239,7 +239,7 @@ final class ExportPanelHandoffTests: XCTestCase {
         }
         let added = try XCTUnwrap(album())
         XCTAssertEqual(added.title, L10n.text("Album addition complete"))
-        XCTAssertEqual(added.detail, L10n.plural("%lld photos added to %@", 12, arguments: ["Keepers"]))
+        XCTAssertEqual(added.detail, L10n.plural("%lld items added to %@", 12, arguments: ["Keepers"]))
         XCTAssertNil(album(.partial, verified: 6))
         XCTAssertNil(album(.cancelled, verified: 6))
         XCTAssertNil(album(.failed, verified: 0))
