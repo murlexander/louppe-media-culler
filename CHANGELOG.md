@@ -20,7 +20,7 @@
 - Name the folder when a card can't be opened because a folder on it has a name macOS can't read (usually one made on Windows), instead of an empty path and an unrelated file name.
 - Mark a whole large folder at once without a long pause: Select All then F on 100,000 RAW+JPEG pairs took about 3 seconds and now takes about half a second, and undoing it takes half as long as before.
 - Choose what Export includes from a Preset menu (Keepers, 4–5 Stars, All Selected, or Custom once you change a checkbox); the Yes, No and Unmarked checkboxes sit in a Decisions row.
-- Shrink Export, Rename and Organize progress and result sheets to what they show instead of leaving an empty area; Export also asks you to keep Louppe open while it copies or moves.
+- Show Export, Rename, Organize, Metadata (XMP) and Apple Photos progress in the small centered layout Clean Up's progress uses, and shrink result sheets to what they show instead of leaving an empty area; Export also asks you to keep Louppe open while it copies or moves.
 - Show a clean Export result in a glass panel over the session that closes after 6 seconds. Clean Rename and Organize results stay in the panel until you close it, with Undo.
 - Stop a running step with the ✕ beside its progress bar, or with Escape. Copy still asks first.
 - Make Organize's round Remove button the same small size as other round buttons in sheets and popovers, line up the start screen's warning with the rest of its column, and show a centered message when Check Saved Decisions has nothing to check.

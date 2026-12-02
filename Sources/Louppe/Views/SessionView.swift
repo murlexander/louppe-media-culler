@@ -1499,21 +1499,20 @@ private struct SessionKeyEventMonitor: NSViewRepresentable {
     }
 }
 
-/// Reports progress without blocking the review surface.
+/// Reports progress without blocking the review surface, in the layout
+/// every progress step shares (`OperationProgressContent`).
 struct CleanUpProgressPanel: View {
     let progress: CleanUpProgress
 
     var body: some View {
         let count = L10n.plural("%@ of %lld files", progress.total, arguments: [L10n.number(progress.done)])
         FloatingStatusPanel {
-            FloatingStatusPanelTitle(text: progress.title)
-            ProgressView(value: Double(progress.done), total: Double(max(progress.total, 1)))
-                .accessibilityLabel(progress.title)
-                .accessibilityValue(count)
-            Text(count)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .monospacedDigit()
+            OperationProgressContent(
+                headline: progress.title,
+                progress: .determinate(value: Double(progress.done), total: Double(max(progress.total, 1)),
+                                       summary: count),
+                accessibilityLabel: progress.title
+            )
         }
         .allowsHitTesting(false)
     }

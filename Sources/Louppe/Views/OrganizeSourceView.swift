@@ -42,7 +42,8 @@ struct OrganizeSourceView: View {
                 setupView
             }
         }
-        .operationSheetFrame(width: 680, height: confirmationSheetHeight)
+        .operationSheetFrame(width: 680, height: confirmationSheetHeight,
+                             isProgress: store.organizationProgress != nil)
         .background(Color.appBackground)
         .tint(Color.louppeAccent)
         .controlSize(.regular)

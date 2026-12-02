@@ -41,9 +41,9 @@ struct PhotosOrganizationView: View {
                 form
             }
         }
-        // Setup and review keep their height; progress and the result hug
-        // their content (a long result scrolls above Done).
-        .operationSheetFrame(width: 560, height: fitsContent ? nil : 510)
+        // Setup and review keep their height; the result hugs its content (a
+        // long result scrolls above Done); progress takes the panel's size.
+        .operationSheetFrame(width: 560, height: fitsContent ? nil : 510, isProgress: showsProgress)
         .interactiveDismissDisabled(isWorking || submitted)
         .onChange(of: model.phase) { _, phase in
             if case .working = phase { return }
@@ -81,11 +81,14 @@ struct PhotosOrganizationView: View {
         return false
     }
 
-    /// Reading albums, adding to one and the result fit their content.
-    private var fitsContent: Bool {
+    /// Reading albums and adding to one: `OperationProgressSheet` steps.
+    private var showsProgress: Bool {
         if case .loading = model.phase { return true }
-        return isWorking || isFinished
+        return isWorking
     }
+
+    /// Progress and the result fit their content.
+    private var fitsContent: Bool { showsProgress || isFinished }
 
     private var isSetup: Bool {
         if case .choosing = model.phase { return review == nil }

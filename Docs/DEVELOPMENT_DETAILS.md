@@ -826,9 +826,16 @@ precedence over remembered scope/position.
   retain the default scrolling layout; result steps (Export, Metadata (XMP),
   Add to Album, Rename, Organize) use `.fitted` and hug their content, with
   long details scrolling under a 420-point cap. Running operations use
-  `OperationProgressSheet` instead: no title header or action row, just the
-  headline, the bar (or a spinner beside the headline) with a stop ✕ at its
-  trailing end, the count and notes (`OperationProgressNote`). The ✕ is
+  `OperationProgressSheet` instead: no title header or action row. It lays
+  out `OperationProgressContent`, the content Clean Up's panel also shows, in
+  `FloatingStatusPanelMetrics`: centered headline, the bar with a stop ✕
+  beside it, the count and centered notes (`OperationProgressNote`). A step
+  without a known total shows a moving bar. The sheet takes the panel's
+  316-point outer width (`operationSheetFrame(…isProgress:)`) and is the
+  surface itself, in `Color.appBackground`. It can't be panel glass: on
+  macOS 27.2 `presentationBackground(.clear)`, `containerBackground(.clear,
+  for: .window)` and a clear window color all leave AppKit's sheet material
+  behind the content, and only hiding that private view removes it. The ✕ is
   `RoundCloseButton`, shared with every status panel's Close; it keeps the old button's name as its
   label and tooltip, its Escape shortcut and confirmation, and steps that
   can't stop (Move, Rename, Organize) have none. Photos and
@@ -1351,7 +1358,7 @@ or font token scale. `SourceConventionsTests` guards these conventions.
 | [`AdaptiveControlLayout`](../Sources/Louppe/Views/Design/AdaptiveControlLayout.swift) | Native-width rows or one aligned action column, without replacing children. Wide layouts keep trailing actions together; narrow layouts put each action on its own row, using equal-width native buttons on macOS 26+ and fitted native buttons on older systems. Banners reserve readable message space. |
 | [`SheetActions` / `SheetCancelButton` / `SheetPrimaryButton`](../Sources/Louppe/Views/Design/SheetActions.swift) | Adaptive leading/trailing actions, cancel-role Escape, and primary actions with explicit `runsOnReturn` and caller-owned gates. |
 | [`ExportPresetPicker` / `ExportDecisionsRow`](../Sources/Louppe/Views/ExportSelectionRows.swift) | Export's Preset row (matching preset or Custom) and its Decisions row of checkboxes. |
-| [`OperationProgressSheet` / `RoundCloseButton`](../Sources/Louppe/Views/Design/OperationProgressSheet.swift) | Every running-operation sheet (Export checks, Copy/Move, Metadata (XMP), Apple Photos opening, reading and adding to albums, Rename, Organize): headline (the VoiceOver heading), bar or spinner row with the stop ✕ at its trailing end (Escape runs every ✕; Copy's asks first), count, notes; 24-point margins, no header or action row. A step without a known total shows the spinner row. `RoundCloseButton` is that ✕ and every status panel's Close: a 24-point bezel with a 36-point hit square; `RoundCloseButton.glyphTint` switches its color in one place. |
+| [`OperationProgressSheet` / `RoundCloseButton`](../Sources/Louppe/Views/Design/OperationProgressSheet.swift) | Every running-operation sheet (Export checks, Copy/Move, Metadata (XMP), Apple Photos opening, reading and adding to albums, Rename, Organize), in the status panel's size: `OperationProgressContent` (centered headline that is the VoiceOver heading, bar with the stop ✕ beside it, count, centered notes) in `FloatingStatusPanelMetrics`, no header or action row. Escape runs every ✕; Copy's asks first. A step without a known total shows a moving bar. `CleanUpProgressPanel` shows the same `OperationProgressContent` on panel glass. `RoundCloseButton` is that ✕ and every status panel's Close: a 24-point bezel with a 36-point hit square; `RoundCloseButton.glyphTint` switches its color in one place. |
 | [`SourceFileOperationProgressView`](../Sources/Louppe/Views/Design/SourceFileOperationProgressView.swift) | Rename/Organize worker progress and keep-open instruction, in `OperationProgressSheet`. |
 | [`SourceFileOperationOutcomeView`](../Sources/Louppe/Views/Design/SourceFileOperationOutcomeView.swift) | Rename/Organize results with problems: errors, and Undo bound to the change's own undo record. |
 | [`StatusBanner`](../Sources/Louppe/Views/Design/StatusBanner.swift) | Notice/warning strips with remedies alongside or below the message, paired dismissal label/action, optional VoiceOver label and explicit focus on appear; `.inline` for a notice under pane content (no divider; actions in one trailing row, or an equal-width column); `.column` for a strip inside an already padded column (no side margin, e.g. Welcome). |
@@ -1360,7 +1367,7 @@ or font token scale. `SourceConventionsTests` guards these conventions.
 | [`LouppeSettingsForm`](../Sources/Louppe/Views/LouppeSettingsForm.swift) | One native grouped form for Settings and setup sheets. |
 | [`SessionStatusPanel`](../Sources/Louppe/Views/Design/SessionStatusPanel.swift) | Finished-operation panel over the session (Export, Rename, Organize, restore): title, detail, extra lines, a refreshing line, one action and the Close ✕; optional self-close. |
 | [`FloatingControlSurface`](../Sources/Louppe/Views/FloatingControlSurface.swift) | Interactive control glass, passive panel glass (Clean Up progress, `SessionStatusPanel`, recovery, folder drop, the Grid scroller's month label), an opaque hairline card for text-heavy messages over photos (`.message`). Before macOS 26 controls use regular material; panels use the opaque bordered card, as under Reduce Transparency. |
-| [`FloatingStatusPanel`](../Sources/Louppe/Views/Design/FloatingStatusPanel.swift) | The status panels' one container (280-point width, 8-point spacing, 18-point padding, 12-point corners) and their heading title, shared by Clean Up progress and `SessionStatusPanel`. |
+| [`FloatingStatusPanel`](../Sources/Louppe/Views/Design/FloatingStatusPanel.swift) | The status panels' one container (280-point width, 8-point spacing, 18-point padding, 12-point corners) and their heading title, shared by Clean Up progress and `SessionStatusPanel`. `OperationProgressSheet` uses the same metrics, and a progress sheet is `outerWidth` (316 points) wide. |
 | [`NativeSearchField`](../Sources/Louppe/Views/NativeSearchField.swift) | Native search editing, IME and scoped focus without another key monitor. |
 | [`ArchiveNavigationHeader`](../Sources/Louppe/Views/ArchiveNavigationViews.swift) | Folder navigation and breadcrumb header. |
 | [`ReviewCollection`](../Sources/Louppe/Views/ReviewCollection.swift) / [`PersistentVerticalScroller`](../Sources/Louppe/Views/PersistentVerticalScroller.swift) | Reused native review cells and vertical scrolling with a stable gutter. |

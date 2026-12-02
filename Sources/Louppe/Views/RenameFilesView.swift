@@ -69,7 +69,8 @@ struct RenameFilesView: View {
                 metadataSetup
             }
         }
-        .operationSheetFrame(width: isSingle ? 540 : 680, height: sheetHeight)
+        .operationSheetFrame(width: isSingle ? 540 : 680, height: sheetHeight,
+                             isProgress: store.organizationProgress != nil)
         .background(Color.appBackground)
         .tint(Color.louppeAccent)
         .controlSize(.regular)

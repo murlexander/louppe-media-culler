@@ -3,9 +3,10 @@ import SwiftUI
 import XCTest
 @testable import Louppe
 
-/// Every operation progress sheet is compact: headline, bar or spinner with a
-/// stop ✕ at its trailing end when the step can be stopped, count and notes.
-/// Real clicks and keys reach the production views in offscreen windows.
+/// Every progress step has Clean Up's panel layout and size: centered
+/// headline, bar with a stop ✕ beside it when the step can be stopped, count
+/// and notes. Real clicks and keys reach the production views in offscreen
+/// windows.
 @MainActor
 final class OperationProgressSheetTests: XCTestCase {
     private func attribute(_ name: String, of object: NSObject) -> Any? {
@@ -24,7 +25,9 @@ final class OperationProgressSheetTests: XCTestCase {
         }
     }
 
-    private func mount(_ view: some View, width: CGFloat = 640,
+    private let panelWidth = FloatingStatusPanelMetrics.outerWidth
+
+    private func mount(_ view: some View, width: CGFloat = FloatingStatusPanelMetrics.outerWidth,
                        direction: LayoutDirection = .leftToRight) async throws -> (NSHostingView<AnyView>, NSWindow) {
         let host = NSHostingView(rootView: AnyView(view
             .environment(\.layoutDirection, direction)
@@ -99,6 +102,19 @@ final class OperationProgressSheetTests: XCTestCase {
             } else {
                 XCTAssertLessThan(stopFrame.maxX, barFrame.minX, "The ✕ trails the bar in RTL")
             }
+            // The panel's metrics: the bar starts at the 18-point padding and
+            // the ✕'s 24-point bezel ends at it.
+            let hostFrame = host.window!.convertToScreen(host.convert(host.bounds, to: nil))
+            XCTAssertEqual(hostFrame.width, panelWidth, accuracy: 0.5, "\(direction): the panel's width")
+            let bezelInset = (RoundCloseButton.hitTarget - RoundAccessoryButton.diameter) / 2
+            let padding = FloatingStatusPanelMetrics.padding
+            if direction == .leftToRight {
+                XCTAssertEqual(barFrame.minX - hostFrame.minX, padding, accuracy: 1, "\(direction): bar at the padding")
+                XCTAssertEqual(hostFrame.maxX - stopFrame.maxX, padding - bezelInset, accuracy: 1, "\(direction): ✕ at the padding")
+            } else {
+                XCTAssertEqual(hostFrame.maxX - barFrame.maxX, padding, accuracy: 1, "\(direction): bar at the padding")
+                XCTAssertEqual(stopFrame.minX - hostFrame.minX, padding - bezelInset, accuracy: 1, "\(direction): ✕ at the padding")
+            }
             XCTAssertEqual(attribute("accessibilityHelp", of: stop) as? String, L10n.text("Stop Copying…"))
             // The accessibility frame is the 36-point hit square around the
             // 24-point bezel; it clears the bar and the headline.
@@ -109,6 +125,7 @@ final class OperationProgressSheetTests: XCTestCase {
                 role($0) == "AXHeading" || (attribute("accessibilityValue", of: $0) as? String == L10n.text("Copying media…"))
             }, "\(direction): headline")
             XCTAssertFalse(hitSquare.intersects(try frame(heading)), "\(direction): hit area clears the headline")
+            XCTAssertEqual(try frame(heading).midX, hostFrame.midX, accuracy: 1, "\(direction): the headline is centered")
             if #available(macOS 26.0, *) {
                 XCTAssertTrue(SelectionInteractionFixture.elements(host).contains {
                     role($0) == "AXHeading" && [SelectionInteractionFixture.label($0), attribute("accessibilityValue", of: $0) as? String]
@@ -156,24 +173,28 @@ final class OperationProgressSheetTests: XCTestCase {
         exporter.state = .working(mode: .move, completedBytes: 42_000_000, totalBytes: 100_000_000)
         store.presentSourceFileOperationForTesting(progress: .init(action: .organizing, done: 4, total: 10))
         defer { store.presentSourceFileOperationForTesting() }
-        let views: [(String, AnyView, CGFloat)] = [
-            ("Move", AnyView(ExportView(store: store, exporter: exporter)), 640),
-            ("Rename", AnyView(RenameFilesView(store: store)), 680),
-            ("Organize", AnyView(OrganizeSourceView(store: store)), 680),
+        let views: [(String, AnyView)] = [
+            ("Move", AnyView(ExportView(store: store, exporter: exporter))),
+            ("Rename", AnyView(RenameFilesView(store: store))),
+            ("Organize", AnyView(OrganizeSourceView(store: store))),
         ]
-        for (name, view, width) in views {
-            let (host, window) = try await mount(view, width: width)
+        for (name, view) in views {
+            XCTAssertEqual(NSHostingView(rootView: view).fittingSize.width, panelWidth, accuracy: 0.5, "\(name) has the panel's width")
+            let (host, window) = try await mount(view)
             defer { window.contentView = nil; window.close() }
             let buttons = SelectionInteractionFixture.elements(host).filter { role($0) == NSAccessibility.Role.button.rawValue }
             XCTAssertTrue(buttons.isEmpty, "\(name) has no stop: \(buttons.compactMap(SelectionInteractionFixture.label))")
-            XCTAssertTrue(SelectionInteractionFixture.elements(host).contains { role($0) == NSAccessibility.Role.progressIndicator.rawValue },
-                          "\(name) keeps its bar")
+            let bar = try XCTUnwrap(SelectionInteractionFixture.elements(host).first {
+                role($0) == NSAccessibility.Role.progressIndicator.rawValue
+            }, "\(name) keeps its bar")
+            // Without a ✕ the bar spans the panel's content width, as Clean Up's does.
+            XCTAssertEqual(try frame(bar).width, FloatingStatusPanelMetrics.width, accuracy: 1, "\(name)")
         }
     }
 
-    /// Spinner steps: the ✕ ends the spinner and headline row, and Escape
-    /// runs it like every progress ✕.
-    func testIndeterminateStepsEndTheirRowWithTheStop() async throws {
+    /// Steps without a known total show a moving bar where the filling bar
+    /// goes, with the ✕ beside it; Escape runs it like every progress ✕.
+    func testIndeterminateStepsShowABarWithTheStopBesideIt() async throws {
         let fixture = try SelectionInteractionFixture()
         defer { fixture.remove() }
         let store = try fixture.readyStore(count: 3)
@@ -195,9 +216,15 @@ final class OperationProgressSheetTests: XCTestCase {
             let stopFrame = try frame(stop), spinnerFrame = try frame(spinner)
             XCTAssertEqual(stopFrame.midY, spinnerFrame.midY, accuracy: 4, "\(state): one row")
             let hostFrame = host.window!.convertToScreen(host.convert(host.bounds, to: nil))
-            // The 24-point bezel ends at the 24-point margin; its hit square reaches 6 further.
-            XCTAssertEqual(hostFrame.maxX - stopFrame.maxX, 24 - (RoundCloseButton.hitTarget - RoundAccessoryButton.diameter) / 2,
-                           accuracy: 2, "\(state): at the trailing margin")
+            XCTAssertEqual(hostFrame.width, panelWidth, accuracy: 0.5, "\(state): the panel's width")
+            // A bar from the padding to the ✕, not a spinner.
+            let spacing = FloatingStatusPanelMetrics.spacing, padding = FloatingStatusPanelMetrics.padding
+            XCTAssertEqual(spinnerFrame.minX - hostFrame.minX, padding, accuracy: 1, "\(state): bar at the padding")
+            XCTAssertEqual(spinnerFrame.width, FloatingStatusPanelMetrics.width - spacing - RoundAccessoryButton.diameter,
+                           accuracy: 1, "\(state): the bar fills the row up to the ✕")
+            // The 24-point bezel ends at the padding; its hit square reaches 6 further.
+            XCTAssertEqual(hostFrame.maxX - stopFrame.maxX, padding - (RoundCloseButton.hitTarget - RoundAccessoryButton.diameter) / 2,
+                           accuracy: 2, "\(state): at the trailing padding")
             XCTAssertTrue(try pressEscape(host, window: window), "\(state): Escape")
             XCTAssertEqual(exporter.state, .summary, "\(state) cancels on Escape")
         }
@@ -238,14 +265,14 @@ final class OperationProgressSheetTests: XCTestCase {
         let model = PhotosOrganizationReviewModel(phase: .working(message: "Adding…", completed: 4, total: 10))
         var cancels = 0
         let (host, window) = try await mount(PhotosOrganizationView(model: model, onConfirm: { _ in },
-            onCancelWork: { cancels += 1 }, onDismiss: {}, onReload: {}), width: 560)
+            onCancelWork: { cancels += 1 }, onDismiss: {}, onReload: {}))
         defer { window.contentView = nil; window.close() }
         XCTAssertTrue(try pressEscape(host, window: window))
         XCTAssertEqual(cancels, 1, "Add to Album cancels on Escape")
     }
 
-    /// Until the planner reports a total, checking shows a spinner, not "0 of 0".
-    func testMetadataXMPCheckingSpinsUntilItKnowsItsTotal() async throws {
+    /// Until the planner reports a total, checking shows a moving bar, not "0 of 0".
+    func testMetadataXMPCheckingHasNoCountUntilItKnowsItsTotal() async throws {
         let fixture = try SelectionInteractionFixture()
         defer { fixture.remove() }
         let store = try fixture.readyStore(count: 3)
@@ -268,8 +295,10 @@ final class OperationProgressSheetTests: XCTestCase {
         for progress in [nil, PhotosBatchProgress(completed: 12, total: 100, downloadFraction: 0.4)] {
             store.photosBrowser.progress = progress
             let view = PhotosLibraryView(store: store, browser: store.photosBrowser)
-            XCTAssertLessThan(NSHostingView(rootView: view).fittingSize.height, 200, "\(String(describing: progress))")
-            let (host, window) = try await mount(view, width: 540)
+            let fitting = NSHostingView(rootView: view).fittingSize
+            XCTAssertEqual(fitting.width, panelWidth, accuracy: 0.5, "\(String(describing: progress))")
+            XCTAssertLessThan(fitting.height, 200, "\(String(describing: progress))")
+            let (host, window) = try await mount(view)
             defer { window.contentView = nil; window.close() }
             let buttons = SelectionInteractionFixture.elements(host).filter { role($0) == NSAccessibility.Role.button.rawValue }
                 .compactMap(SelectionInteractionFixture.label)
@@ -280,8 +309,9 @@ final class OperationProgressSheetTests: XCTestCase {
         var dismissed = 0
         let albums = PhotosOrganizationView(model: model, onConfirm: { _ in }, onCancelWork: {},
                                             onDismiss: { dismissed += 1 }, onReload: {})
+        XCTAssertEqual(NSHostingView(rootView: albums).fittingSize.width, panelWidth, accuracy: 0.5)
         XCTAssertLessThan(NSHostingView(rootView: albums).fittingSize.height, 160)
-        let (host, window) = try await mount(albums, width: 560)
+        let (host, window) = try await mount(albums)
         defer { window.contentView = nil; window.close() }
         XCTAssertTrue(try pressEscape(host, window: window))
         XCTAssertEqual(dismissed, 1, "Escape cancels, as before")
@@ -300,6 +330,7 @@ final class OperationProgressSheetTests: XCTestCase {
             store.presentXMPPublicationForTesting(state)
             let host = NSHostingView(rootView: ExportView(store: store, exporter: ExportManager(), mode: .metadataXMP)
                 .environment(\.accessibilityEnabled, true))
+            XCTAssertEqual(host.fittingSize.width, panelWidth, accuracy: 0.5, "\(state) has the panel's width")
             XCTAssertLessThan(host.fittingSize.height, 160, "\(state) hugs its content")
             let window = SelectionInteractionFixture.mount(host, size: host.fittingSize)
             defer { window.contentView = nil; window.close() }
@@ -317,9 +348,9 @@ final class OperationProgressSheetTests: XCTestCase {
         let view = PhotosOrganizationView(model: model, onConfirm: { _ in }, onCancelWork: { cancels += 1 },
                                           onDismiss: {}, onReload: {})
         let fitting = NSHostingView(rootView: view).fittingSize
-        XCTAssertEqual(fitting.width, 560)
+        XCTAssertEqual(fitting.width, panelWidth, accuracy: 0.5, "Progress has the panel's width, not the 560-point setup")
         XCTAssertLessThan(fitting.height, 220, "Progress hugs its content, not the 510-point setup")
-        let (host, window) = try await mount(view, width: 560)
+        let (host, window) = try await mount(view)
         defer { window.contentView = nil; window.close() }
         if #available(macOS 26.0, *) {
             // The headline is the one heading: no title header above it.
@@ -335,12 +366,61 @@ final class OperationProgressSheetTests: XCTestCase {
         XCTAssertEqual(attribute("isAccessibilityEnabled", of: stopping) as? Bool, false)
     }
 
-    /// The panel's Close and every progress ✕ are one component.
+    /// A sheet's progress step and Clean Up's panel are one layout: the same
+    /// size for the same content, with the headline and bar in the same place.
+    func testSheetProgressMatchesCleanUpsPanel() async throws {
+        let fixture = try SelectionInteractionFixture()
+        defer { fixture.remove() }
+        let store = try fixture.readyStore(count: 3)
+        let title = CleanUpProgress(action: .movingToTrash, done: 4, total: 10).title
+        let count = L10n.plural("%@ of %lld files", 10, arguments: [L10n.number(4)])
+        let panel = CleanUpProgressPanel(progress: CleanUpProgress(action: .movingToTrash, done: 4, total: 10))
+        let sheet = OperationProgressSheet(headline: title,
+            progress: .determinate(value: 4, total: 10, summary: count), accessibilityLabel: title)
+        XCTAssertEqual(NSHostingView(rootView: sheet).fittingSize, NSHostingView(rootView: panel).fittingSize,
+                       "Same content, same size")
+
+        func layout(_ view: some View) async throws -> (headline: CGRect, bar: CGRect) {
+            let (host, window) = try await mount(view)
+            defer { window.contentView = nil; window.close() }
+            let hostFrame = host.window!.convertToScreen(host.convert(host.bounds, to: nil))
+            let heading = try XCTUnwrap(SelectionInteractionFixture.elements(host).first {
+                [SelectionInteractionFixture.label($0), attribute("accessibilityValue", of: $0) as? String].contains(title)
+                    && [NSAccessibility.Role.staticText.rawValue, "AXHeading"].contains(role($0))
+            })
+            let bar = try XCTUnwrap(SelectionInteractionFixture.elements(host).first {
+                role($0) == NSAccessibility.Role.progressIndicator.rawValue
+            })
+            return (try frame(heading).offsetBy(dx: -hostFrame.minX, dy: -hostFrame.minY),
+                    try frame(bar).offsetBy(dx: -hostFrame.minX, dy: -hostFrame.minY))
+        }
+        let inPanel = try await layout(panel), inSheet = try await layout(sheet)
+        for (a, b, what) in [(inPanel.headline, inSheet.headline, "headline"), (inPanel.bar, inSheet.bar, "bar")] {
+            XCTAssertEqual(a.minX, b.minX, accuracy: 0.5, what)
+            XCTAssertEqual(a.minY, b.minY, accuracy: 0.5, what)
+            XCTAssertEqual(a.width, b.width, accuracy: 0.5, what)
+            XCTAssertEqual(a.height, b.height, accuracy: 0.5, what)
+        }
+
+        // The production Rename step: the same width, headline and bar, plus its note.
+        store.presentSourceFileOperationForTesting(progress: .init(action: .organizing, done: 4, total: 10))
+        defer { store.presentSourceFileOperationForTesting() }
+        let rename = NSHostingView(rootView: RenameFilesView(store: store)).fittingSize
+        XCTAssertEqual(rename.width, NSHostingView(rootView: panel).fittingSize.width, accuracy: 0.5)
+        XCTAssertGreaterThan(rename.height, NSHostingView(rootView: panel).fittingSize.height, "Rename adds its keep-open note")
+    }
+
+    /// The panel's Close and every progress ✕ are one component, and Clean
+    /// Up's panel and the sheets' progress steps one content view.
     func testCloseAndStopShareOneButton() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let panel = try String(contentsOf: root.appendingPathComponent("Sources/Louppe/Views/Design/SessionStatusPanel.swift"), encoding: .utf8)
         XCTAssertTrue(panel.contains("RoundCloseButton(title: L10n.text(\"Close\")"))
         let sheet = try String(contentsOf: root.appendingPathComponent("Sources/Louppe/Views/Design/OperationProgressSheet.swift"), encoding: .utf8)
         XCTAssertTrue(sheet.contains("RoundCloseButton(title: stop.title"))
+        XCTAssertTrue(sheet.contains("OperationProgressContent(headline: headline"))
+        let session = try String(contentsOf: root.appendingPathComponent("Sources/Louppe/Views/SessionView.swift"), encoding: .utf8)
+        let cleanUp = try XCTUnwrap(session.range(of: "struct CleanUpProgressPanel"))
+        XCTAssertTrue(session[cleanUp.lowerBound...].prefix(700).contains("OperationProgressContent("))
     }
 }

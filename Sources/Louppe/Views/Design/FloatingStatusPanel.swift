@@ -6,10 +6,14 @@ enum FloatingStatusPanelMetrics {
     static let spacing: CGFloat = 8
     static let padding: CGFloat = 18
     static let cornerRadius: CGFloat = 12
+    /// The panel's width with its padding; a progress step's sheet takes it.
+    static let outerWidth: CGFloat = width + 2 * padding
 }
 
 /// The shared container of status panels floating over the session: Clean
 /// Up's progress and the finished-operation notices (`SessionStatusPanel`).
+/// A progress step in a sheet (`OperationProgressSheet`) uses the same
+/// metrics on the sheet's own surface.
 /// One width, spacing, padding and corner radius, on the panel surface
 /// (Liquid Glass on macOS 26+, otherwise the opaque bordered card).
 struct FloatingStatusPanel<Content: View>: View {

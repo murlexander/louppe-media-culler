@@ -16,8 +16,8 @@ struct PhotosLibraryView: View {
                 chooser
             }
         }
-        // The chooser keeps its height; opening progress hugs its content.
-        .operationSheetFrame(width: 540, height: browser.isOpening ? nil : 560)
+        // The chooser keeps its height; opening progress takes the panel's size.
+        .operationSheetFrame(width: 540, height: 560, isProgress: browser.isOpening)
         .interactiveDismissDisabled(browser.isOpening)
         .task { if !browser.isOpening { await browser.load() } }
         .onAppear {

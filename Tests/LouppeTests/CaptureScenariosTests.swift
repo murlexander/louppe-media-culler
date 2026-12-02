@@ -291,7 +291,7 @@ final class CaptureScenariosTests: XCTestCase {
                 throw CocoaError(.fileReadNoPermission)
             }))
         },
-        Scenario(name: "sheet-export-progress", description: "Compact Copy progress: headline, bar with its stop ✕, count and notes.") { fixture in
+        Scenario(name: "sheet-export-progress", description: "Copy progress in the status panel's layout: centered headline, bar with its stop ✕, count and notes.") { fixture in
             fixture.ready(mode: .gallery)
             let exporter = ExportManager()
             exporter.state = .working(mode: .copy, completedBytes: 42_000_000, totalBytes: 100_000_000)
@@ -469,7 +469,7 @@ final class CaptureScenariosTests: XCTestCase {
             fixture.store.photosBrowser.progress = PhotosBatchProgress(completed: 12, total: 100, downloadFraction: 0.4)
             return fixture.sheet(PhotosLibraryView(store: fixture.store, browser: fixture.store.photosBrowser))
         },
-        Scenario(name: "sheet-photos-open-saving", description: "Apple Photos opening a selection: saving decisions first (spinner).") { fixture in
+        Scenario(name: "sheet-photos-open-saving", description: "Apple Photos opening a selection: saving decisions first (moving bar).") { fixture in
             fixture.ready(mode: .gallery)
             fixture.store.photosBrowser.isOpening = true
             return fixture.sheet(PhotosLibraryView(store: fixture.store, browser: fixture.store.photosBrowser))
@@ -479,7 +479,7 @@ final class CaptureScenariosTests: XCTestCase {
             return fixture.sheet(PhotosOrganizationView(model: PhotosOrganizationReviewModel(phase: .loading),
                 onConfirm: { _ in }, onCancelWork: {}, onDismiss: {}, onReload: {}))
         },
-        Scenario(name: "sheet-xmp-checking", description: "Metadata (XMP) checking before its total is known: spinner and Stop Checking.") { fixture in
+        Scenario(name: "sheet-xmp-checking", description: "Metadata (XMP) checking before its total is known: moving bar and Stop Checking.") { fixture in
             fixture.ready(mode: .gallery)
             fixture.store.presentXMPPublicationForTesting(.preflighting(done: 0, total: 0))
             return fixture.sheet(ExportView(store: fixture.store, exporter: ExportManager(), mode: .metadataXMP))

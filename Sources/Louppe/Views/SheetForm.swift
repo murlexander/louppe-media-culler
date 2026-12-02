@@ -158,8 +158,12 @@ extension View {
     /// `presentationSizing(.fitted)`: on macOS 27 it pins the sheet window
     /// to its first height and then only updates the window's size limits, so
     /// a short result floats in the setup height (`OperationSheetSizingTests`).
-    func operationSheetFrame(width: CGFloat, height: CGFloat?) -> some View {
-        frame(width: width, height: height)
+    ///
+    /// A progress step (`isProgress`) takes the status panel's outer width
+    /// and its content's height instead, so it has Clean Up's panel size.
+    func operationSheetFrame(width: CGFloat, height: CGFloat?, isProgress: Bool = false) -> some View {
+        let height = isProgress ? nil : height
+        return frame(width: isProgress ? FloatingStatusPanelMetrics.outerWidth : width, height: height)
             .fixedSize(horizontal: false, vertical: height == nil)
     }
 }

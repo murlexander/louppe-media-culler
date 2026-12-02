@@ -74,8 +74,9 @@ final class OperationSheetSizingTests: XCTestCase {
         try await waitUntil("dismissal") { window.attachedSheet == nil }
     }
 
-    /// Export's own steps in a presented sheet: setup, progress, then a
-    /// result with problems, which stays in the sheet and hugs its content.
+    /// Export's own steps in a presented sheet: setup, progress at the
+    /// status panel's size, then a result with problems, which stays in the
+    /// sheet at the setup width and hugs its content.
     func testExportProgressAndProblemResultResizeThePresentedSheet() async throws {
         let fixture = try SelectionInteractionFixture()
         defer { fixture.remove() }
@@ -97,10 +98,14 @@ final class OperationSheetSizingTests: XCTestCase {
             .finished(problem),
         ] {
             exporter.state = state
-            let fitted = NSHostingView(rootView: ExportView(store: store, exporter: exporter)).fittingSize.height
-            XCTAssertLessThan(fitted, 330, "\(state)")
-            try await waitUntil("\(state): fitted height \(fitted), got \(sheet.contentLayoutRect.height)") {
-                abs(sheet.contentLayoutRect.height - fitted) < 2
+            let fitted = NSHostingView(rootView: ExportView(store: store, exporter: exporter)).fittingSize
+            XCTAssertLessThan(fitted.height, 330, "\(state)")
+            // Progress narrows the sheet to the status panel; the result widens it again.
+            var isProgress = false
+            if case .working = state { isProgress = true }
+            XCTAssertEqual(fitted.width, isProgress ? FloatingStatusPanelMetrics.outerWidth : 640, accuracy: 0.5, "\(state)")
+            try await waitUntil("\(state): fitted size \(fitted), got \(sheet.contentLayoutRect.size)") {
+                abs(sheet.contentLayoutRect.height - fitted.height) < 2 && abs(sheet.contentLayoutRect.width - fitted.width) < 1
             }
         }
         XCTAssertTrue(store.isExportPresented, "A result with problems stays in the sheet")
@@ -126,12 +131,14 @@ final class OperationSheetSizingTests: XCTestCase {
         defer { closeXMP() }
         xmpModel.isPresented = true
         let xmpSheet = try await attachedSheet(of: xmpWindow)
-        try await waitUntil("XMP progress fits, got \(xmpSheet.contentLayoutRect.height)") {
+        try await waitUntil("XMP progress has the panel's size, got \(xmpSheet.contentLayoutRect.size)") {
             xmpSheet.contentLayoutRect.height > 40 && xmpSheet.contentLayoutRect.height < 200
+                && abs(xmpSheet.contentLayoutRect.width - FloatingStatusPanelMetrics.outerWidth) < 1
         }
         store.presentXMPPublicationForTesting(.failed("The sidecar folder is read-only."))
-        try await waitUntil("XMP failure fits, got \(xmpSheet.contentLayoutRect.height)") {
+        try await waitUntil("XMP failure fits, got \(xmpSheet.contentLayoutRect.size)") {
             xmpSheet.contentLayoutRect.height > 120 && xmpSheet.contentLayoutRect.height < 330
+                && abs(xmpSheet.contentLayoutRect.width - 640) < 1
         }
         store.presentXMPPublicationForTesting(.finished(XMPPublicationResult(created: 3, updated: 2,
             alreadyCurrent: 1, skipped: 0, conflicts: 0, failed: 0, cancelled: false, details: [])))
@@ -154,13 +161,15 @@ final class OperationSheetSizingTests: XCTestCase {
         defer { closePhotos() }
         photosModel.isPresented = true
         let photosSheet = try await attachedSheet(of: photosWindow)
-        try await waitUntil("album progress fits, got \(photosSheet.contentLayoutRect.height)") {
+        try await waitUntil("album progress has the panel's size, got \(photosSheet.contentLayoutRect.size)") {
             photosSheet.contentLayoutRect.height > 40 && photosSheet.contentLayoutRect.height < 220
+                && abs(photosSheet.contentLayoutRect.width - FloatingStatusPanelMetrics.outerWidth) < 1
         }
         albums.phase = .finished(.init(disposition: .completed, requested: 10, verified: 10, alreadyPresent: 0,
             missing: 0, uncertain: 0, unprocessed: 0, message: nil, destinationPath: "Trips"))
-        try await waitUntil("album result fits, got \(photosSheet.contentLayoutRect.height)") {
+        try await waitUntil("album result fits, got \(photosSheet.contentLayoutRect.size)") {
             photosSheet.contentLayoutRect.height > 120 && photosSheet.contentLayoutRect.height < 400
+                && abs(photosSheet.contentLayoutRect.width - 560) < 1
         }
         let short = photosSheet.contentLayoutRect.height
         let longMessage = (1...80).map { "Line \($0) of a long Photos report." }.joined(separator: "\n")

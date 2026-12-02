@@ -1,82 +1,69 @@
 import SwiftUI
 
-/// A running operation in a sheet: the headline, the progress bar with its
-/// stop ✕ at the trailing end, the count, then any notes. No title header or
-/// action row; the sheet hugs this content (`operationSheetFrame`). A step
-/// without a measurable total shows a spinner beside the headline, with the
-/// ✕ at the end of that row. Steps that can't be stopped pass no `stop`.
-struct OperationProgressSheet<Notes: View>: View {
-    enum Progress {
-        /// A bar, read by VoiceOver as `summary`, with `summary` shown below it.
-        /// A nil summary is for a headline that already gives the count.
-        case determinate(value: Double, total: Double, summary: String?)
-        /// A spinner beside the headline.
-        case indeterminate
-    }
+/// How far a running operation has come.
+enum OperationProgress {
+    /// A bar, read by VoiceOver as `summary`, with `summary` shown below it.
+    /// A nil summary is for a headline that already gives the count.
+    case determinate(value: Double, total: Double, summary: String?)
+    /// A moving bar, until the step knows its total.
+    case indeterminate
+}
 
-    /// The ✕ that stops or cancels the step, as the old action-row button did.
-    /// Escape runs every ✕; Copy's still asks first ("Stop copying?").
-    struct Stop {
-        /// The action's existing name ("Stop Copying…", "Cancel"); its
-        /// accessibility label and tooltip.
-        let title: String
-        var isEnabled = true
-        /// VoiceOver lands on it when the step appears.
-        var focusesOnAppear = false
-        let action: () -> Void
-    }
+/// The ✕ that stops or cancels a running step. Escape runs every ✕;
+/// Copy's still asks first ("Stop copying?").
+struct OperationProgressStop {
+    /// The action's name ("Stop Copying…", "Cancel"); its accessibility
+    /// label and tooltip.
+    let title: String
+    var isEnabled = true
+    /// VoiceOver lands on it when the step appears.
+    var focusesOnAppear = false
+    let action: () -> Void
+}
 
+/// The one progress layout, for Clean Up's panel and every progress step in
+/// a sheet: centered headline, the bar with its stop ✕ beside it when the
+/// step can be stopped, the count, then any notes. Place it in a
+/// `FloatingStatusPanel` or an `OperationProgressSheet`, which supply the
+/// width, spacing and padding.
+struct OperationProgressContent<Notes: View>: View {
     let headline: String
-    let progress: Progress
-    /// The spinner's or bar's spoken name.
+    let progress: OperationProgress
+    /// The bar's spoken name.
     let accessibilityLabel: String
-    var stop: Stop?
+    var stop: OperationProgressStop?
     @ViewBuilder var notes: () -> Notes
 
     @AccessibilityFocusState private var isStopFocused: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            switch progress {
-            case .determinate(let value, let total, let summary):
-                headlineText
-                HStack(spacing: 10) {
-                    ProgressView(value: value, total: total)
-                        .accessibilityLabel(accessibilityLabel)
-                        .accessibilityValue(summary ?? "")
-                    stopButton
-                }
-                if let summary {
-                    Text(summary)
-                        .foregroundStyle(.secondary)
-                        .monospacedDigit()
-                }
-            case .indeterminate:
-                HStack(spacing: 10) {
-                    ProgressView()
-                        .controlSize(.small)
-                        .accessibilityLabel(accessibilityLabel)
-                    headlineText
-                    Spacer(minLength: 0)
-                    stopButton
-                }
-            }
-            notes()
+        // The step's heading for VoiceOver.
+        FloatingStatusPanelTitle(text: headline)
+        HStack(spacing: FloatingStatusPanelMetrics.spacing) {
+            bar
+            stopButton
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 24)
-        .padding(.vertical, 22)
-        .background(Color.appBackground)
-        .tint(Color.louppeAccent)
-        .controlSize(.regular)
+        if case .determinate(_, _, let summary?) = progress {
+            Text(summary)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .monospacedDigit()
+        }
+        notes()
     }
 
-    /// The sheet's heading for VoiceOver, as SheetForm's title was.
-    private var headlineText: some View {
-        Text(headline)
-            .font(.headline)
-            .fixedSize(horizontal: false, vertical: true)
-            .accessibilityAddTraits(.isHeader)
+    @ViewBuilder
+    private var bar: some View {
+        switch progress {
+        case .determinate(let value, let total, let summary):
+            ProgressView(value: value, total: total)
+                .accessibilityLabel(accessibilityLabel)
+                .accessibilityValue(summary ?? "")
+        case .indeterminate:
+            ProgressView()
+                .progressViewStyle(.linear)
+                .accessibilityLabel(accessibilityLabel)
+        }
     }
 
     @ViewBuilder
@@ -91,6 +78,44 @@ struct OperationProgressSheet<Notes: View>: View {
     }
 }
 
+extension OperationProgressContent where Notes == EmptyView {
+    init(headline: String, progress: OperationProgress, accessibilityLabel: String,
+         stop: OperationProgressStop? = nil) {
+        self.init(headline: headline, progress: progress, accessibilityLabel: accessibilityLabel,
+                  stop: stop) { EmptyView() }
+    }
+}
+
+/// A running operation in a sheet, laid out as Clean Up's status panel
+/// (`OperationProgressContent` in `FloatingStatusPanelMetrics`). No title
+/// header or action row. The sheet is the surface: it takes the panel's
+/// outer width and hugs this content (`operationSheetFrame(…isProgress:)`).
+/// Steps that can't be stopped pass no `stop`.
+struct OperationProgressSheet<Notes: View>: View {
+    typealias Progress = OperationProgress
+    typealias Stop = OperationProgressStop
+    typealias Metrics = FloatingStatusPanelMetrics
+
+    let headline: String
+    let progress: Progress
+    /// The bar's spoken name.
+    let accessibilityLabel: String
+    var stop: Stop?
+    @ViewBuilder var notes: () -> Notes
+
+    var body: some View {
+        VStack(spacing: Metrics.spacing) {
+            OperationProgressContent(headline: headline, progress: progress,
+                                     accessibilityLabel: accessibilityLabel, stop: stop, notes: notes)
+        }
+        .frame(width: Metrics.width)
+        .padding(Metrics.padding)
+        .background(Color.appBackground)
+        .tint(Color.louppeAccent)
+        .controlSize(.regular)
+    }
+}
+
 extension OperationProgressSheet where Notes == EmptyView {
     init(headline: String, progress: Progress, accessibilityLabel: String, stop: Stop? = nil) {
         self.init(headline: headline, progress: progress, accessibilityLabel: accessibilityLabel,
@@ -99,7 +124,7 @@ extension OperationProgressSheet where Notes == EmptyView {
 }
 
 /// A note under a running operation's progress (keep Louppe open, what Stop
-/// keeps): one type style for every progress sheet.
+/// keeps): one centered type style for every progress step.
 struct OperationProgressNote: View {
     let text: String
 
@@ -109,6 +134,7 @@ struct OperationProgressNote: View {
         Text(text)
             .font(.caption)
             .foregroundStyle(.secondary)
+            .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
     }
 }
@@ -123,6 +149,7 @@ struct OperationProgressStatus: View {
     var body: some View {
         Text(text)
             .font(.callout)
+            .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
     }
 }

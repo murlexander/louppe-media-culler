@@ -89,7 +89,7 @@ struct ExportView: View {
                 }
             }
         }
-        .operationSheetFrame(width: 640, height: fitsContent ? nil : 620)
+        .operationSheetFrame(width: 640, height: fitsContent ? nil : 620, isProgress: showsProgress)
         .background(Color.appBackground)
         .tint(Color.louppeAccent)
         .controlSize(.regular)
@@ -198,17 +198,32 @@ struct ExportView: View {
         }
     }
 
-    /// Progress and result steps shrink the sheet to their content.
-    private var fitsContent: Bool {
+    /// The steps `OperationProgressSheet` draws: the sheet takes the status
+    /// panel's size.
+    private var showsProgress: Bool {
         guard mode != .metadataXMP else {
             switch store.xmpPublicationState {
-            case .preflighting, .publishing, .cancelling, .finished, .failed: return true
-            case .idle, .awaitingConfirmation: return false
+            case .preflighting, .publishing, .cancelling: return true
+            case .idle, .awaitingConfirmation, .finished, .failed: return false
             }
         }
         switch exporter.state {
-        case .validatingDestination, .preparingXMP, .preparingMultiDestination,
-             .working, .finished, .failed: return true
+        case .validatingDestination, .preparingXMP, .preparingMultiDestination, .working: return true
+        default: return false
+        }
+    }
+
+    /// Progress and result steps shrink the sheet to their content.
+    private var fitsContent: Bool {
+        if showsProgress { return true }
+        guard mode != .metadataXMP else {
+            switch store.xmpPublicationState {
+            case .finished, .failed: return true
+            default: return false
+            }
+        }
+        switch exporter.state {
+        case .finished, .failed: return true
         default: return false
         }
     }
@@ -1202,7 +1217,7 @@ struct ExportView: View {
         total: Int,
         stopTitle: String
     ) -> some View {
-        // Until the planner knows its total, a spinner rather than "0 of 0".
+        // Until the planner knows its total, a moving bar rather than "0 of 0".
         OperationProgressSheet(
             headline: title,
             progress: total > 0

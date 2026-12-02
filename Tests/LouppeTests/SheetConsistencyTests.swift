@@ -3,8 +3,9 @@ import SwiftUI
 import XCTest
 @testable import Louppe
 
-/// Export, Rename and Organize follow the same sheet rules: named form rows
-/// and progress/result steps that fit their content.
+/// Export, Rename and Organize follow the same sheet rules: named form rows,
+/// progress steps the size of the status panel and results that fit their
+/// content.
 @MainActor
 final class SheetConsistencyTests: XCTestCase {
     /// Export's Preset and Decisions rows, mounted outside the grouped Form:
@@ -120,14 +121,17 @@ final class SheetConsistencyTests: XCTestCase {
             defer { window.contentView = nil; window.close() }
             try await SelectionInteractionFixture.settle(host)
             let size = host.fittingSize
-            XCTAssertEqual(size.width, 640, "\(state)")
             XCTAssertLessThan(size.height, 330, "\(state) must not float above an empty area")
             if case .finished = state {
+                XCTAssertEqual(size.width, 640, "\(state)")
                 XCTAssertGreaterThan(size.height, 150, "\(state) keeps its header, content and actions")
             } else if case .failed = state {
+                XCTAssertEqual(size.width, 640, "\(state)")
                 XCTAssertGreaterThan(size.height, 150, "\(state) keeps its header, content and actions")
             } else {
-                // Progress has no title header or action row.
+                // Progress has the status panel's width, and no title header
+                // or action row.
+                XCTAssertEqual(size.width, FloatingStatusPanelMetrics.outerWidth, accuracy: 0.5, "\(state)")
                 XCTAssertLessThan(size.height, 160, "\(state) is compact")
                 XCTAssertGreaterThan(size.height, 50, "\(state) keeps its headline and progress")
                 XCTAssertFalse(elements(in: host).contains { SelectionInteractionFixture.label($0) == L10n.text("Export")
@@ -164,8 +168,8 @@ final class SheetConsistencyTests: XCTestCase {
             defer { window.contentView = nil; window.close() }
             try await SelectionInteractionFixture.settle(host)
             let size = host.fittingSize
-            XCTAssertEqual(size.width, 640, "\(state)")
-            XCTAssertLessThan(size.height, 330, "\(state) must not leave a gap above its actions")
+            XCTAssertEqual(size.width, FloatingStatusPanelMetrics.outerWidth, accuracy: 0.5, "\(state) has the panel's width")
+            XCTAssertLessThan(size.height, 160, "\(state) is compact")
             let button = try XCTUnwrap(elements(in: host).first { SelectionInteractionFixture.label($0) == cancel },
                                        "\(state) keeps \(cancel)")
             XCTAssertEqual(attribute("accessibilityRole", of: button) as? String, NSAccessibility.Role.button.rawValue)
@@ -259,7 +263,8 @@ final class SheetConsistencyTests: XCTestCase {
                 store.presentSourceFileOperationForTesting(progress: progress, outcome: outcome)
                 try await SelectionInteractionFixture.settle(host)
                 let size = host.fittingSize
-                XCTAssertEqual(size.width, width, "\(name) \(step)")
+                XCTAssertEqual(size.width, step == "progress" ? FloatingStatusPanelMetrics.outerWidth : width,
+                               accuracy: 0.5, "\(name) \(step)")
                 XCTAssertLessThan(size.height, step == "progress" ? 160 : 330, "\(name) \(step) must fit its content")
                 XCTAssertGreaterThan(size.height, step == "progress" ? 80 : 120, "\(name) \(step)")
             }
