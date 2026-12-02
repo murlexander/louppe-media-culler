@@ -22,6 +22,27 @@ struct SourceOperationProblemSheet: View {
     }
 }
 
+/// The save that must succeed before Rename or Organize moves files failed:
+/// the setup or review sheet keeps it, with Retry Saving.
+struct SourceOperationSaveError: View {
+    @ObservedObject var store: SessionStore
+    let message: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label(message, systemImage: "exclamationmark.triangle")
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Button(L10n.text("Retry Saving")) {
+                store.organizationError = nil
+                store.retryPersistence()
+            }
+            .disabled(!store.canRetryPersistence)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
 /// The progress line that asks to keep Louppe open, naming the operation.
 enum KeepOpenNote {
     static func export(_ mode: ExportMode) -> String {

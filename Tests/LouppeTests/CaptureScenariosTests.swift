@@ -467,6 +467,11 @@ final class CaptureScenariosTests: XCTestCase {
             fixture.store.presentSourceFileOperationForTesting(progress: .init(action: .organizing, done: 4, total: 10))
             return Surface(view: AnyView(RootView(store: fixture.store)), size: CGSize(width: 1280, height: 800), requiresToolbar: true)
         },
+        Scenario(name: "sheet-organize-save-failed", description: "Organize setup after the save before the move failed: the error and Retry Saving.") { fixture in
+            fixture.ready(mode: .gallery)
+            fixture.store.organizationError = L10n.text("Louppe could not save the current ratings safely. Retry Saving before organizing the source folder.")
+            return fixture.sheet(OrganizeSourceView(store: fixture.store))
+        },
         Scenario(name: "sheet-organize-result", description: "Organize result with problems in its own sheet after the panel (clean results go to the status panel).") { fixture in
             fixture.ready(mode: .gallery)
             fixture.store.rate(.no, at: 0)

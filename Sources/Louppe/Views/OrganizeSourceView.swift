@@ -242,7 +242,9 @@ struct OrganizeSourceView: View {
     @ViewBuilder
     private var previewSection: some View {
         Section(L10n.text("Preview")) {
-            if let planningError {
+            if let operationError = store.organizationError {
+                SourceOperationSaveError(store: store, message: operationError)
+            } else if let planningError {
                 Label(planningError, systemImage: "exclamationmark.triangle")
                     .foregroundStyle(.secondary)
             } else if let plan {
@@ -338,6 +340,10 @@ struct OrganizeSourceView: View {
             title: L10n.plural("Move %lld files?", plan.movingFileCount),
             subtitle: L10n.plural("Into %lld folders inside “%@”", plan.previewGroups.count, arguments: [plan.configuration.containerName])
         ) {
+            if let operationError = store.organizationError {
+                SourceOperationSaveError(store: store, message: operationError)
+                Divider()
+            }
             Text(L10n.text("Names and contents stay unchanged. Existing files are never overwritten."))
                 .fixedSize(horizontal: false, vertical: true)
 

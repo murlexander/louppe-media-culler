@@ -654,32 +654,65 @@ final class SourceOperationPanelTests: XCTestCase {
         XCTAssertFalse(store.isRenamePresented)
     }
 
-    /// A save that fails before the files move keeps the Rename sheet with
-    /// its error; no flow starts and nothing is renamed.
-    func testAFailedSaveKeepsTheRenameSheetAndStartsNoFlow() async throws {
-        let (store, photos, root) = try await openDisposableFolder()
-        let manager = FileManager.default
-        let backup = root.appendingPathComponent("Backup")
-        defer {
-            for url in [photos, backup] { try? manager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path) }
-            try? manager.removeItem(at: root)
+    /// A save that fails before the files move keeps the Rename or Organize
+    /// sheet with its error and Retry Saving; no flow starts and nothing moves.
+    func testAFailedSaveKeepsTheSetupSheetAndStartsNoFlow() async throws {
+        for kind in [SourceFileChangeKind.rename, .organization] {
+            let (store, photos, root) = try await openDisposableFolder()
+            let manager = FileManager.default
+            let backup = root.appendingPathComponent("Backup")
+            defer {
+                for url in [photos, backup] { try? manager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path) }
+                try? manager.removeItem(at: root)
+            }
+            let plan: SourceOrganizationPlan
+            if kind == .rename {
+                store.presentSingleFileRenaming(itemID: try XCTUnwrap(store.currentItem?.id))
+                plan = try renamePlan(store)
+            } else {
+                store.presentSourceOrganization()
+                let snapshot = try XCTUnwrap(store.sourceOrganizationPlanningSnapshot(scope: .all))
+                plan = try SourceOrganizationPlanner.makePlan(sourceFolder: snapshot.sourceFolder,
+                    selectedItems: snapshot.selectedItems, familyContextItems: snapshot.familyContextItems,
+                    configuration: SourceOrganizationConfiguration.initial(hasMultipleTopLevelFolders: false),
+                    knownOriginFolderPathBytesByFileID: snapshot.knownOriginFolderPathBytesByFileID)
+                XCTAssertTrue(plan.canExecute, "\(plan.collisions)")
+            }
+            // Neither the folder's sidecar nor the backup can be written.
+            try manager.createDirectory(at: backup, withIntermediateDirectories: true)
+            for url in [photos, backup] { try manager.setAttributes([.posixPermissions: 0o555], ofItemAtPath: url.path) }
+            store.rate(.yes, at: 0)
+            let log = LockLog(store)
+            store.sourceOrganizationResultForTesting = problemResult(recovery: false)
+            if kind == .rename { store.startSourceRename(plan) } else { store.startSourceOrganization(plan) }
+            try await waitUntil("save refused") { store.organizationError != nil && !store.isFileOperationRunning }
+            XCTAssertTrue(kind == .rename ? store.isRenamePresented : store.isOrganizePresented,
+                          "\(kind): the error stays in the setup sheet")
+            XCTAssertTrue(log.flowOrigins.isEmpty, "\(kind): no flow started")
+            XCTAssertNil(store.progressFlow)
+            XCTAssertNil(store.sourceOperationProblem)
+            XCTAssertNil(store.organizationOutcome)
+            XCTAssertTrue(manager.fileExists(atPath: photos.appendingPathComponent("Original.png").path))
+
+            // Offscreen accessibility can't read a Form's rows: the row itself,
+            // then each sheet's use of it.
+            let row = NSHostingView(rootView: SourceOperationSaveError(store: store, message: try XCTUnwrap(store.organizationError))
+                .environment(\.accessibilityEnabled, true))
+            let window = SelectionInteractionFixture.mount(row, size: CGSize(width: 600, height: 120))
+            defer { window.contentView = nil; window.close() }
+            try await SelectionInteractionFixture.settle(row)
+            XCTAssertTrue(SelectionInteractionFixture.elements(row).contains {
+                SelectionInteractionFixture.label($0)?.contains(L10n.text("Retry Saving")) == true
+            }, "\(kind): the error offers Retry Saving")
         }
-        store.presentSingleFileRenaming(itemID: try XCTUnwrap(store.currentItem?.id))
-        let plan = try renamePlan(store)
-        // Neither the folder's sidecar nor the backup can be written.
-        try manager.createDirectory(at: backup, withIntermediateDirectories: true)
-        for url in [photos, backup] { try manager.setAttributes([.posixPermissions: 0o555], ofItemAtPath: url.path) }
-        store.rate(.yes, at: 0)
-        let log = LockLog(store)
-        store.sourceOrganizationResultForTesting = problemResult(recovery: false)
-        store.startSourceRename(plan)
-        try await waitUntil("save refused") { store.organizationError != nil && !store.isFileOperationRunning }
-        XCTAssertTrue(store.isRenamePresented, "The error stays in the setup sheet")
-        XCTAssertTrue(log.flowOrigins.isEmpty, "No flow started")
-        XCTAssertNil(store.progressFlow)
-        XCTAssertNil(store.sourceOperationProblem)
-        XCTAssertNil(store.organizationOutcome)
-        XCTAssertTrue(manager.fileExists(atPath: photos.appendingPathComponent("Original.png").path))
+        let sources = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("Sources/Louppe/Views")
+        let rename = try String(contentsOf: sources.appendingPathComponent("RenameFilesView.swift"), encoding: .utf8)
+        let organize = try String(contentsOf: sources.appendingPathComponent("OrganizeSourceView.swift"), encoding: .utf8)
+        XCTAssertEqual(rename.components(separatedBy: "SourceOperationSaveError(").count - 1, 1,
+                       "Rename's preview, shown in setup and review")
+        XCTAssertEqual(organize.components(separatedBy: "SourceOperationSaveError(").count - 1, 2,
+                       "Organize's preview and its move review")
     }
 
     /// AppKit places a sheet of an offscreen window on a display: keep it

@@ -177,17 +177,7 @@ struct RenameFilesView: View {
     @ViewBuilder
     private var preview: some View {
         if let operationError = store.organizationError {
-            VStack(alignment: .leading, spacing: 8) {
-                Label(operationError, systemImage: "exclamationmark.triangle")
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                Button(L10n.text("Retry Saving")) {
-                    store.organizationError = nil
-                    store.retryPersistence()
-                }
-                .disabled(!store.canRetryPersistence)
-            }
-            .accessibilityElement(children: .combine)
+            SourceOperationSaveError(store: store, message: operationError)
         } else if let planningError {
             Label(planningError, systemImage: "exclamationmark.triangle")
                 .foregroundStyle(.secondary)
