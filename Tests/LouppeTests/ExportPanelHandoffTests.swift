@@ -5,9 +5,9 @@ import XCTest
 @testable import Louppe
 
 /// Export and Metadata (XMP) hand their job to the progress panel when
-/// files start to change. A clean Copy or Move reports in the status panel;
-/// any other result, and every XMP count report, reopens the sheet once the
-/// setup sheet has gone. Quit shows none of them.
+/// files start to change. A clean Copy, Move or XMP run reports in the
+/// status panel; any other result reopens the sheet once the setup sheet
+/// has gone. Quit shows none of them.
 @MainActor
 final class ExportPanelHandoffTests: XCTestCase {
     private func outcome(cancelled: Bool = false, failed: Int = 0, root: URL) -> ExportManager.Outcome {
@@ -142,6 +142,47 @@ final class ExportPanelHandoffTests: XCTestCase {
         try await wait("result closes") { window.attachedSheet == nil && store.exportFlow == nil }
     }
 
+    /// Real key events while Copy runs on the panel: Space alone and every
+    /// other key are swallowed; Tab moves keyboard focus to the panel's ✕ and
+    /// Space then presses it ("Stop copying?").
+    func testTabAndSpaceReachThePanelsStopAndNothingElse() async throws {
+        let fixture = try SelectionInteractionFixture()
+        defer { fixture.remove() }
+        let store = try fixture.readyStore(count: 3)
+        store.announce = { _ in }
+        store.progressPanelMountDelay = .milliseconds(50)
+        let window = try await OffscreenRoot.mount(store)
+        defer { OffscreenRoot.unmount(window) }
+        let exporter = ExportManager()
+        store.presentExportForTesting(exporter: exporter)
+        try await wait("setup sheet") { window.attachedSheet != nil }
+        XCTAssertTrue(store.exportWillStart(mode: .copy))
+        exporter.state = .working(mode: .copy, completedBytes: 10, totalBytes: 100)
+        try await wait("setup sheet ends") { window.attachedSheet == nil && !store.exportSheetClosedForHandoff }
+        try await Task.sleep(for: .milliseconds(250))
+        try await OffscreenRoot.settle(window)
+        let index = store.currentIndex
+
+        func send(_ code: UInt16, _ characters: String) {
+            NSApp.sendEvent(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
+                characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code)!)
+        }
+        send(49, " ")
+        send(124, "\u{F703}")
+        send(3, "f")
+        try await OffscreenRoot.settle(window)
+        XCTAssertFalse(exporter.isCopyStopConfirmationPresented, "Space before Tab presses nothing")
+        XCTAssertEqual(store.currentIndex, index, "No key reached the session")
+
+        send(48, "\t")
+        send(49, " ")
+        try await wait("Space pressed the focused ✕") { exporter.isCopyStopConfirmationPresented }
+        exporter.dismissCopyStopConfirmation()
+        try await wait("dialog ends") { window.attachedSheet == nil }
+        XCTAssertEqual(store.currentIndex, index)
+    }
+
     /// A worker that reports a problem in the handoff's own turn: the result
     /// waits for the setup sheet's dismissal and opens exactly once.
     func testAnImmediateProblemWaitsForTheSetupSheetAndOpensOnce() async throws {
@@ -168,6 +209,44 @@ final class ExportPanelHandoffTests: XCTestCase {
         XCTAssertFalse(store.isProgressFlowLocking)
         store.isExportPresented = false
         try await wait("result closes") { window.attachedSheet == nil && store.exportFlow == nil }
+    }
+
+    /// Only a clean Metadata (XMP) or Add to Album run becomes a status
+    /// panel: a title and one count line, zero counts left out. Stopped,
+    /// partial and failed runs keep their detailed sheet.
+    func testOnlyCleanCountReportsBecomeStatusPanels() throws {
+        func xmp(_ created: Int, _ updated: Int, _ current: Int, skipped: Int = 0, conflicts: Int = 0,
+                 failed: Int = 0, cancelled: Bool = false) -> CountReportNotice? {
+            CountReportNotice(xmp: XMPPublicationResult(created: created, updated: updated, alreadyCurrent: current,
+                skipped: skipped, conflicts: conflicts, failed: failed, cancelled: cancelled, details: []))
+        }
+        let clean = try XCTUnwrap(xmp(3, 2, 1))
+        XCTAssertEqual(clean.title, L10n.text("Metadata (XMP) complete"))
+        XCTAssertEqual(clean.detail, [L10n.plural("%lld created", 3), L10n.plural("%lld updated", 2),
+                                      L10n.plural("%lld already current", 1)].joined(separator: " · "))
+        XCTAssertEqual(try XCTUnwrap(xmp(0, 2, 0)).detail, L10n.plural("%lld updated", 2), "Zero counts are left out")
+        XCTAssertNil(xmp(3, 0, 0, skipped: 1))
+        XCTAssertNil(xmp(3, 0, 0, conflicts: 1))
+        XCTAssertNil(xmp(3, 0, 0, failed: 1))
+        XCTAssertNil(xmp(3, 0, 0, cancelled: true))
+        XCTAssertNil(xmp(0, 0, 0), "Nothing to count stays a sheet")
+
+        func album(_ disposition: PhotosOrganizationReport.Disposition = .completed, verified: Int = 12,
+                   missing: Int = 0, message: String? = nil, path: String? = "Keepers") -> CountReportNotice? {
+            CountReportNotice(album: PhotosOrganizationReport(disposition: disposition, requested: 12,
+                verified: verified, alreadyPresent: 0, missing: missing, uncertain: 0, unprocessed: 0,
+                message: message, destinationPath: path))
+        }
+        let added = try XCTUnwrap(album())
+        XCTAssertEqual(added.title, L10n.text("Album addition complete"))
+        XCTAssertEqual(added.detail, L10n.plural("%lld photos added to %@", 12, arguments: ["Keepers"]))
+        XCTAssertNil(album(.partial, verified: 6))
+        XCTAssertNil(album(.cancelled, verified: 6))
+        XCTAssertNil(album(.failed, verified: 0))
+        XCTAssertNil(album(verified: 11))
+        XCTAssertNil(album(missing: 1))
+        XCTAssertNil(album(message: "The destination album or its location could not be verified."))
+        XCTAssertNil(album(path: nil))
     }
 
     /// A clean Copy reports in the status panel, ends its flow and opens no
@@ -233,8 +312,9 @@ final class ExportPanelHandoffTests: XCTestCase {
         store.cancelTerminationPreparation()
     }
 
-    /// Writing sidecars runs on the panel; its count report reopens the
-    /// sheet in XMP mode. A folder change or Quit retires it with no result.
+    /// Writing sidecars runs on the panel. A clean run reports its counts in
+    /// the status panel; a run with problems reopens the sheet in XMP mode on
+    /// its counts. A folder change or Quit retires it with no result.
     func testMetadataXMPWritesOnThePanelAndReopensOnItsReport() async throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("LouppeXMPPanel-\(UUID())")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -261,17 +341,42 @@ final class ExportPanelHandoffTests: XCTestCase {
             return plan.id
         }
 
+        store.announce = { _ in }
         store.presentExportForTesting(exporter: ExportManager(), mode: .metadataXMP)
         store.startXMPPublication(planID: try await preflight())
         XCTAssertEqual(store.progressFlow?.kind, .xmp)
         XCTAssertFalse(store.isExportPresented)
         XCTAssertTrue(store.isProgressFlowLocking)
-        try await wait("written") {
+        try await wait("written clean") { store.statusNotice != nil }
+        guard case .countReport(let report) = store.statusNotice else { return XCTFail("A clean run is a status panel") }
+        XCTAssertEqual(report.title, L10n.text("Metadata (XMP) complete"))
+        XCTAssertEqual(report.detail, L10n.plural("%lld created", 1), "One count line, zero counts left out")
+        XCTAssertNil(store.progressFlow)
+        XCTAssertNil(store.exportFlow, "The flow ends with the clean report")
+        XCTAssertFalse(store.isExportResultPending)
+        XCTAssertFalse(store.isProgressFlowLocking)
+        XCTAssertEqual(store.xmpPublicationState, .idle)
+        store.dismissStatusNotice()
+
+        // A run that can't write its sidecar: the counts reopen the sheet.
+        for sidecar in try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
+        where sidecar.pathExtension.lowercased() == "xmp" {
+            try FileManager.default.removeItem(at: sidecar)
+        }
+        store.presentExportForTesting(exporter: ExportManager(), mode: .metadataXMP)
+        let planID = try await preflight()
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path) }
+        store.startXMPPublication(planID: planID)
+        try await wait("written with problems") {
             if case .finished = store.xmpPublicationState { return true }
             return false
         }
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path)
+        if case .finished(let result) = store.xmpPublicationState { XCTAssertFalse(result.isClean, "\(result)") }
         XCTAssertNil(store.progressFlow)
-        XCTAssertTrue(store.isExportResultPending, "The count report is a sheet")
+        XCTAssertNil(store.statusNotice)
+        XCTAssertTrue(store.isExportResultPending, "A report with problems is a sheet")
         XCTAssertFalse(store.isExportResultPresentable, "after the setup sheet's dismissal")
         store.exportSheetDidDismiss()
         store.presentPendingExportResult()

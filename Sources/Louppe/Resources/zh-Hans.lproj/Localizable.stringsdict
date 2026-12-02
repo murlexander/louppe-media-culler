@@ -1654,5 +1654,61 @@
 			<string>要在默认应用中打开 %2$@ 个文件吗？</string>
 		</dict>
 	</dict>
+	<key>%lld created</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>other</key>
+			<string>已创建 %2$@ 个</string>
+		</dict>
+	</dict>
+	<key>%lld updated</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>other</key>
+			<string>已更新 %2$@ 个</string>
+		</dict>
+	</dict>
+	<key>%lld already current</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>other</key>
+			<string>%2$@ 个已是最新</string>
+		</dict>
+	</dict>
+	<key>%lld photos added to %@</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>已将 %1$#@count1@添加到 %3$@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>other</key>
+			<string>%2$@ 张照片</string>
+		</dict>
+	</dict>
 </dict>
 </plist>

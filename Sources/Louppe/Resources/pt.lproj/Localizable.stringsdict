@@ -2146,5 +2146,77 @@
 			<string>Abrir %2$@ arquivos nos respectivos apps padrão?</string>
 		</dict>
 	</dict>
+	<key>%lld created</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%2$@ criado</string>
+			<key>many</key>
+			<string>%2$@ criados</string>
+			<key>other</key>
+			<string>%2$@ criados</string>
+		</dict>
+	</dict>
+	<key>%lld updated</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%2$@ atualizado</string>
+			<key>many</key>
+			<string>%2$@ atualizados</string>
+			<key>other</key>
+			<string>%2$@ atualizados</string>
+		</dict>
+	</dict>
+	<key>%lld already current</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%2$@ já em dia</string>
+			<key>many</key>
+			<string>%2$@ já em dia</string>
+			<key>other</key>
+			<string>%2$@ já em dia</string>
+		</dict>
+	</dict>
+	<key>%lld photos added to %@</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@ a %3$@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%2$@ foto adicionada</string>
+			<key>many</key>
+			<string>%2$@ fotos adicionadas</string>
+			<key>other</key>
+			<string>%2$@ fotos adicionadas</string>
+		</dict>
+	</dict>
 </dict>
 </plist>

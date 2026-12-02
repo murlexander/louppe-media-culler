@@ -192,9 +192,10 @@ folders…", "Saving review decisions…"). Once the selection is validated the
 review sheet hands the `.addToAlbum` flow to the panel; its dismissal callback
 (`photosOrganizationSheetDidDismiss`) keeps the context after that handoff,
 and the report waits for that callback so a late one can't close it.
-The panel's Cancel shows "Cancelling…" until PhotoKit's update is checked, and
-the count report reopens the album sheet once the window has no sheet
-(`isPhotosOrganizationResultPending`). Progress uses one
+The panel's Cancel shows "Cancelling…" until PhotoKit's update is checked. A
+clean addition reports in the status panel ("N photos added to <album>",
+`CountReportNotice`); any other report reopens the album sheet once the
+window has no sheet (`isPhotosOrganizationResultPending`). Progress uses one
 replaceable recorder value with 100 ms UI publication; errors and partial results
 retain verified/missing/uncertain/unprocessed distinctions. PhotoKit owns these
 metadata transactions; filesystem journals never claim authority over them.
@@ -838,7 +839,7 @@ precedence over remembered scope/position.
   rest has no lines: the hairline under the header and the one above the
   actions each show only while content is scrolled under that edge
   (`SheetScrolledEdges`, read with `onScrollGeometryChange` on macOS 15+;
-  macOS 14 keeps both). The system scroll edge effect (`safeAreaBar`) draws
+  macOS 14 shows neither). The system scroll edge effect (`safeAreaBar`) draws
   the same hairline at rest on macOS 27.2, so it isn't used. Setup screens
   use `layout: .grouped`, sharing `LouppeSettingsForm` with Settings: one native
   Form owns scrolling, picker values align trailing, and standalone toggles use
@@ -924,6 +925,8 @@ precedence over remembered scope/position.
   no target and is refused with "Wait for Louppe to finish…", and
   `ProgressPanelLayer` swallows every non-Command key aimed at the window
   (Tab, Space, review letters), passing Escape only to a showing, enabled ✕.
+  With that ✕, Tab moves keyboard focus to it and Space then presses it, so
+  Full Keyboard Access reaches it; nothing under the panel takes focus.
   The status overlay (a result panel already showing) is disabled with the
   content. AppKit monitors check the lock themselves: the zoom pill's
   double-click reads `isEnabled`, and Grid's rubber band and wheel scrolling
@@ -961,8 +964,13 @@ precedence over remembered scope/position.
   both. Undo starts the restore, whose clean result is a new panel.
   A result with problems stays in its sheet, which applies the same check to
   its own record (`SourceOrganizationOutcome.undoRecordID`,
-  `isNextUndo(recordID:)`, `undoSourceChange(recordID:)`). Recovery, XMP
-  counts and Info-panel renames keep their current presentation.
+  `isNextUndo(recordID:)`, `undoSourceChange(recordID:)`). A clean Metadata
+  (XMP) or Add to Album run reports in the same panel as a title and one
+  count line (`CountReportNotice`, zero counts left out), closing itself like
+  Export's; stopped, partial and failed runs keep their detailed sheet.
+  Recovery and Info-panel renames keep their current presentation. The
+  Photos chooser reads its selection with an inline row in its action bar,
+  like Export's checks.
   Welcome uses matching source buttons and the File menu's Open Folder wording.
   Help and independently presented controls retain the app's purple tint.
   `UIConsistencyVisualTests` provides opt-in, unordered native captures with

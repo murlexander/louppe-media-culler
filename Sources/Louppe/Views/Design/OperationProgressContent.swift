@@ -33,6 +33,8 @@ struct OperationProgressContent<Notes: View>: View {
     /// The bar's spoken name.
     let accessibilityLabel: String
     var stop: OperationProgressStop?
+    /// The progress panel's keyboard focus on the ✕ (Tab moves it there).
+    var stopKeyboardFocus: FocusState<Bool>.Binding?
     @ViewBuilder var notes: () -> Notes
 
     @AccessibilityFocusState private var isStopFocused: Bool
@@ -74,7 +76,16 @@ struct OperationProgressContent<Notes: View>: View {
                 .keyboardShortcut(stop.handlesEscape ? .cancelAction : nil)
                 .disabled(!stop.isEnabled)
                 .accessibilityFocused($isStopFocused)
+                .modifier(KeyboardFocus(binding: stopKeyboardFocus))
                 .onAppear { if stop.focusesOnAppear { isStopFocused = true } }
+        }
+    }
+
+    private struct KeyboardFocus: ViewModifier {
+        let binding: FocusState<Bool>.Binding?
+
+        func body(content: Content) -> some View {
+            if let binding { content.focused(binding) } else { content }
         }
     }
 }

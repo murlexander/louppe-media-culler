@@ -55,12 +55,38 @@ final class PhotosOrganizationSessionTests: XCTestCase {
         XCTAssertFalse(store.isSessionCommandPresentationActive)
     }
 
+    /// A clean addition reports in the status panel: no sheet reopens, the
+    /// lock ends with the job, and the review's context is released.
+    func testACleanAdditionReportsInTheStatusPanel() async throws {
+        let fixture = try LazyPhotosFixture()
+        defer { fixture.remove() }
+        let client = SessionAlbumClient()
+        let store = makeStore(fixture, client)
+        store.announce = { _ in }
+        try await open(store)
+        store.presentPhotosOrganization()
+        try await choosing(store)
+        store.confirmPhotosOrganization(draft(.selected))
+        try await finished(store)
+        guard case .countReport(let notice) = store.statusNotice else { return XCTFail("A clean addition is a status panel") }
+        XCTAssertEqual(notice.title, L10n.text("Album addition complete"))
+        XCTAssertTrue(notice.detail.contains("Test Album"), notice.detail)
+        XCTAssertFalse(store.isPhotosOrganizationResultPending)
+        XCTAssertNil(store.progressFlow)
+        XCTAssertFalse(store.isProgressFlowLocking)
+        store.photosOrganizationSheetDidDismiss()
+        store.presentPendingPhotosOrganizationResult()
+        XCTAssertFalse(store.isPhotosOrganizationPresented, "No sheet reopens")
+        XCTAssertFalse(store.isSessionCommandPresentationActive)
+        store.dismissStatusNotice()
+    }
+
     /// The review sheet's dismissal callback can arrive after the job ends;
     /// the report waits for it, so that late callback can't close the report.
     func testTheReportWaitsForALateReviewDismissalCallback() async throws {
         let fixture = try LazyPhotosFixture()
         defer { fixture.remove() }
-        let client = SessionAlbumClient()
+        let client = SessionAlbumClient(unverifiedPlacement: true)
         let store = makeStore(fixture, client)
         try await open(store)
         store.presentPhotosOrganization()
@@ -79,7 +105,7 @@ final class PhotosOrganizationSessionTests: XCTestCase {
         XCTAssertTrue(store.isPhotosOrganizationPresented)
         XCTAssertFalse(store.isProgressFlowLocking)
         guard case .finished(let report) = store.photosOrganizationModel.phase else { return XCTFail() }
-        XCTAssertEqual(report.disposition, .completed)
+        XCTAssertEqual(report.disposition, .partial)
         // The report's own dismissal ends the context.
         store.photosOrganizationSheetDidDismiss()
         XCTAssertFalse(store.isPhotosOrganizationPresented)
@@ -91,7 +117,7 @@ final class PhotosOrganizationSessionTests: XCTestCase {
     func testAZeroLatencyAlbumJobReopensItsReportOnlyAfterTheReviewSheetEnds() async throws {
         let fixture = try LazyPhotosFixture()
         defer { fixture.remove() }
-        let client = SessionAlbumClient()
+        let client = SessionAlbumClient(unverifiedPlacement: true)
         let store = makeStore(fixture, client)
         try await open(store)
         let window = try await OffscreenRoot.mount(store)
@@ -115,7 +141,7 @@ final class PhotosOrganizationSessionTests: XCTestCase {
         XCTAssertEqual(window.sheetBeganOnFreeWindow, [true, true],
                        "The report sheet waits for the review sheet to end")
         guard case .finished(let report) = store.photosOrganizationModel.phase else { return XCTFail() }
-        XCTAssertEqual(report.disposition, .completed)
+        XCTAssertEqual(report.disposition, .partial)
         XCTAssertTrue(store.isPhotosOrganizationPresented, "The handoff dismissal leaves the report up")
         XCTAssertFalse(store.isPhotosOrganizationResultPending)
         XCTAssertEqual(releases.values, [true], "The lock passes to the report once it attaches")
@@ -358,8 +384,14 @@ private actor SessionAlbumClient: PhotosLibraryOrganizationClient {
     private var requested: [String] = []
     private var denied = false
     private let held: Bool
+    /// The album's location can't be verified: a partial report, which
+    /// keeps its sheet.
+    private let unverifiedPlacement: Bool
     private(set) var hasStarted = false
-    init(held: Bool = false) { self.held = held }
+    init(held: Bool = false, unverifiedPlacement: Bool = false) {
+        self.held = held
+        self.unverifiedPlacement = unverifiedPlacement
+    }
     func setHierarchyDenied(_ value: Bool) { denied = value }
     func hierarchy() throws -> [PhotosOrganizationCollection] {
         if denied { throw PhotosOrganizationIssue.permissionDenied }
@@ -382,7 +414,7 @@ private actor SessionAlbumClient: PhotosLibraryOrganizationClient {
         } else {
             result.verifiedAssetIdentifiers = requested
             result.destinationVerified = true
-            result.placementVerified = true
+            result.placementVerified = !unverifiedPlacement
         }
         return result
     }

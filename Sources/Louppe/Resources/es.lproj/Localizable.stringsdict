@@ -2146,5 +2146,77 @@
 			<string>¿Abrir %2$@ archivos en sus apps predeterminadas?</string>
 		</dict>
 	</dict>
+	<key>%lld created</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%2$@ creado</string>
+			<key>many</key>
+			<string>%2$@ creados</string>
+			<key>other</key>
+			<string>%2$@ creados</string>
+		</dict>
+	</dict>
+	<key>%lld updated</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%2$@ actualizado</string>
+			<key>many</key>
+			<string>%2$@ actualizados</string>
+			<key>other</key>
+			<string>%2$@ actualizados</string>
+		</dict>
+	</dict>
+	<key>%lld already current</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%2$@ ya al día</string>
+			<key>many</key>
+			<string>%2$@ ya al día</string>
+			<key>other</key>
+			<string>%2$@ ya al día</string>
+		</dict>
+	</dict>
+	<key>%lld photos added to %@</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@ a %3$@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%2$@ foto añadida</string>
+			<key>many</key>
+			<string>%2$@ fotos añadidas</string>
+			<key>other</key>
+			<string>%2$@ fotos añadidas</string>
+		</dict>
+	</dict>
 </dict>
 </plist>

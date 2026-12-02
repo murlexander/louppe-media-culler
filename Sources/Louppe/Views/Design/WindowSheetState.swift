@@ -127,6 +127,13 @@ struct StatusNoticeLayer: View {
                 closesAfter: store.exportCompletionVisibleDuration,
                 dismiss: { store.dismissStatusNotice() }
             )
+        case .countReport(let report):
+            SessionStatusPanel(
+                title: report.title,
+                detail: report.detail,
+                closesAfter: store.exportCompletionVisibleDuration,
+                dismiss: { store.dismissStatusNotice() }
+            )
         case .sourceOperation(let source):
             let isRefreshing: Bool = { if case .scanning = store.phase { return true }; return false }()
             SessionStatusPanel(

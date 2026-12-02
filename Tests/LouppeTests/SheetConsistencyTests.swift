@@ -277,7 +277,7 @@ final class SheetConsistencyTests: XCTestCase {
     /// layout. The rendered pixels of the production `SheetForm` are read.
     func testSheetRulesShowOnlyWhereContentIsScrolledUnder() async throws {
         guard SheetForm<EmptyView, EmptyView>.followsScrolling else {
-            throw XCTSkip("macOS 14 can't read the scroll position and keeps both rules")
+            throw XCTSkip("macOS 14 can't read the scroll position and shows no rules")
         }
         for layout in [SheetFormLayout.scrolling, .fitted, .grouped] {
             for rows in [2, 60] {

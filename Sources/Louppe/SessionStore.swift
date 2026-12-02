@@ -221,7 +221,7 @@ final class SessionStore: ObservableObject {
                 if case .ready = phase {} else { closeSetupSheetsForRefresh() }
                 if let folder = statusNoticeFolder, sourceFolder?.standardizedFileURL != folder {
                     dismissStatusNotice()
-                } else if exportCompletionNotice != nil {
+                } else if statusNotice?.closesItself == true {
                     if case .ready = phase {} else { dismissStatusNotice() }
                 }
             }
@@ -1348,6 +1348,11 @@ final class SessionStore: ObservableObject {
                                                     undoRecordID: UUID? = nil) {
         guard let notice = SourceOperationNotice(kind: kind, outcome: outcome, error: nil, undoRecordID: undoRecordID) else { return }
         publishStatusNotice(.sourceOperation(notice))
+    }
+
+    /// Shows a count report as if its job had just ended cleanly.
+    func presentCountReportForTesting(_ notice: CountReportNotice) {
+        publishStatusNotice(.countReport(notice))
     }
 
     /// Opens Export with a test's worker, as `presentExport` does.
@@ -5955,6 +5960,8 @@ final class SessionStore: ObservableObject {
             announce(export.announcement)
         case .sourceOperation(let source):
             announce(source.announcement(includingReminder: isNextUndo(of: source)))
+        case .countReport(let report):
+            announce(report.announcement)
         }
     }
 
@@ -6637,11 +6644,18 @@ final class SessionStore: ObservableObject {
                 PhotosOrganizationPlan(assetIdentifiers: identifiers, destination: destination),
                 cancellation: cancellation, progress: { recorder.record($0) })
             guard self.photosOrganizationGeneration == generation else { return }
-            self.photosOrganizationModel.phase = .finished(PhotosOrganizationPresentation.report(
-                result, destinationPath: destinationPath))
-            // The count report reopens the album sheet after the panel;
-            // Quit shows none.
-            if !self.isPreparingForTermination { self.isPhotosOrganizationResultPending = true }
+            let report = PhotosOrganizationPresentation.report(result, destinationPath: destinationPath)
+            self.photosOrganizationModel.phase = .finished(report)
+            // Quit shows nothing. A clean addition reports in the status
+            // panel and the flow ends; any other report reopens the album
+            // sheet after the panel.
+            guard !self.isPreparingForTermination else { return }
+            if let notice = CountReportNotice(album: report) {
+                self.photosOrganizationContext = nil
+                self.publishStatusNotice(.countReport(notice))
+            } else {
+                self.isPhotosOrganizationResultPending = true
+            }
         }
     }
 
@@ -7516,9 +7530,11 @@ final class SessionStore: ObservableObject {
                 return
             }
             self.xmpPublicationState = .finished(result)
-            // The count report is a sheet, even when clean.
+            // A clean run reports in the status panel; any other reopens
+            // the sheet on its counts.
             if self.exportJobFlow?.kind == .xmp {
-                self.finishHandedOffExportJob(notice: nil, sessionMatches: true)
+                self.finishHandedOffExportJob(notice: CountReportNotice(xmp: result).map(SessionStatusNotice.countReport),
+                                              sessionMatches: true)
             }
         }
     }

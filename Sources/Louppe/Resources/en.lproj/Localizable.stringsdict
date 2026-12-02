@@ -1900,5 +1900,69 @@
 			<string>Open %2$@ files in their default apps?</string>
 		</dict>
 	</dict>
+	<key>%lld created</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%2$@ created</string>
+			<key>other</key>
+			<string>%2$@ created</string>
+		</dict>
+	</dict>
+	<key>%lld updated</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%2$@ updated</string>
+			<key>other</key>
+			<string>%2$@ updated</string>
+		</dict>
+	</dict>
+	<key>%lld already current</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%2$@ already current</string>
+			<key>other</key>
+			<string>%2$@ already current</string>
+		</dict>
+	</dict>
+	<key>%lld photos added to %@</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@ to %3$@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%2$@ photo added</string>
+			<key>other</key>
+			<string>%2$@ photos added</string>
+		</dict>
+	</dict>
 </dict>
 </plist>

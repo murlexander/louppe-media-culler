@@ -41,10 +41,10 @@ struct SheetForm<Content: View, Actions: View>: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            rule(isVisible: !Self.followsScrolling || scrolledEdges.top)
+            rule(isVisible: Self.followsScrolling && scrolledEdges.top)
             scrollingBody
                 .modifier(SheetScrolledEdgesReader(edges: $scrolledEdges))
-            rule(isVisible: !Self.followsScrolling || scrolledEdges.bottom)
+            rule(isVisible: Self.followsScrolling && scrolledEdges.bottom)
             actionRow
         }
         .background(Color.appBackground)
@@ -54,7 +54,8 @@ struct SheetForm<Content: View, Actions: View>: View {
 
     /// macOS 15+ reports the body's scroll position, so the rules under the
     /// header and above the actions show only while content is scrolled
-    /// under them. macOS 14 can't, and keeps both rules.
+    /// under them. macOS 14 can't, and shows neither: a sheet at rest has
+    /// no lines.
     static var followsScrolling: Bool {
         if #available(macOS 15.0, *) { return true }
         return false

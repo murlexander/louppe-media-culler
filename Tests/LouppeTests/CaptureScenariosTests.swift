@@ -322,6 +322,27 @@ final class CaptureScenariosTests: XCTestCase {
                 destination: fixture.media, destinations: [fixture.media], xmpSummary: nil))
             return Surface(view: AnyView(RootView(store: fixture.store)), size: CGSize(width: 1280, height: 800), requiresToolbar: true)
         },
+        Scenario(name: "panel-xmp-complete", description: "Clean Metadata (XMP) result in the status panel: its title and one count line, zero counts left out.") { fixture in
+            fixture.ready(mode: .gallery)
+            fixture.store.announce = { _ in }
+            fixture.store.exportCompletionVisibleDuration = .seconds(600)
+            if let notice = CountReportNotice(xmp: XMPPublicationResult(created: 3, updated: 2, alreadyCurrent: 1,
+                    skipped: 0, conflicts: 0, failed: 0, cancelled: false, details: [])) {
+                fixture.store.presentCountReportForTesting(notice)
+            }
+            return Surface(view: AnyView(RootView(store: fixture.store)), size: CGSize(width: 1280, height: 800), requiresToolbar: true)
+        },
+        Scenario(name: "panel-photos-organize-complete", description: "Clean Add to Album result in the status panel: its title and the count added to the album.") { fixture in
+            fixture.ready(mode: .gallery)
+            fixture.store.announce = { _ in }
+            fixture.store.exportCompletionVisibleDuration = .seconds(600)
+            if let notice = CountReportNotice(album: PhotosOrganizationReport(disposition: .completed, requested: 12,
+                    verified: 12, alreadyPresent: 0, missing: 0, uncertain: 0, unprocessed: 0,
+                    destinationPath: "Photos Library › Keepers")) {
+                fixture.store.presentCountReportForTesting(notice)
+            }
+            return Surface(view: AnyView(RootView(store: fixture.store)), size: CGSize(width: 1280, height: 800), requiresToolbar: true)
+        },
         Scenario(name: "panel-rename-complete", description: "Clean Rename result in the status panel: count, ⌘Z reminder, Undo and Close; it stays until closed.") { fixture in
             fixture.ready(mode: .gallery)
             fixture.store.announce = { _ in }

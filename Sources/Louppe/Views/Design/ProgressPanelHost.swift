@@ -19,11 +19,14 @@ extension EnvironmentValues {
 /// in Clean Up's layout (`OperationProgressContent` in `FloatingStatusPanel`).
 struct ProgressPanel: View {
     let state: ProgressPanelState
+    /// The host's keyboard focus on the ✕, if it tracks one.
+    var stopKeyboardFocus: FocusState<Bool>.Binding?
 
     var body: some View {
         FloatingStatusPanel {
             OperationProgressContent(headline: state.headline, progress: state.progress,
-                                     accessibilityLabel: state.accessibilityLabel, stop: state.stop) {
+                                     accessibilityLabel: state.accessibilityLabel, stop: state.stop,
+                                     stopKeyboardFocus: stopKeyboardFocus) {
                 ForEach(state.statuses, id: \.self) { OperationProgressStatus($0) }
                 ForEach(state.notes, id: \.self) { OperationProgressNote($0) }
             }
@@ -40,7 +43,9 @@ struct ProgressPanel: View {
 ///   announced once per job, never a count tick (`ProgressPanelState.step`).
 /// - While the window is locked, every key aimed at the window is swallowed
 ///   except Command chords (whose menu items the lock disables) and Escape
-///   when the panel's ✕ is showing and enabled, which runs it.
+///   when the panel's ✕ is showing and enabled, which runs it. With that ✕,
+///   Tab moves keyboard focus to it and Space then presses it, so Full
+///   Keyboard Access reaches it; nothing under the panel takes focus.
 /// - It fades in and out (at once with Reduce Motion); nothing slides.
 struct ProgressPanelLayer: View {
     @ObservedObject var store: SessionStore
@@ -60,6 +65,9 @@ struct ProgressPanelLayer: View {
     /// returns to it (an album update alternates between steps per batch).
     @State private var announcedSteps: Set<AnnouncedStep> = []
     @AccessibilityFocusState private var isPanelFocused: Bool
+    @FocusState private var isStopKeyboardFocused: Bool
+    /// Tab put keyboard focus on this job's ✕; Space presses it then.
+    @State private var stopTargetGeneration: UInt64?
 
     init(store: SessionStore, sheetState: WindowSheetState, isShowing: Binding<Bool>) {
         self.store = store
@@ -87,7 +95,7 @@ struct ProgressPanelLayer: View {
     var body: some View {
         ZStack {
             if isMounted, let state = store.progressPanelState {
-                ProgressPanel(state: state)
+                ProgressPanel(state: state, stopKeyboardFocus: $isStopKeyboardFocused)
                     .accessibilityElement(children: .contain)
                     .accessibilityFocused($isPanelFocused)
                     .transition(.opacity)
@@ -141,11 +149,21 @@ struct ProgressPanelLayer: View {
         guard store.isProgressFlowLocking else { return false }
         let commandChord = !event.modifierFlags.intersection([.command]).isEmpty
         if commandChord { return false }
-        let isEscape = event.keyCode == 53
-        if isEscape, isMounted, let stop = store.progressPanelState?.stop, stop.isEnabled, stop.handlesEscape {
+        guard isMounted, let stop = store.progressPanelState?.stop, stop.isEnabled else { return true }
+        switch event.keyCode {
+        case 53 where stop.handlesEscape:
             return false
+        case 48:
+            // Tab or Shift-Tab: the ✕ is the only control that takes focus.
+            stopTargetGeneration = generation
+            isStopKeyboardFocused = true
+            return true
+        case 49 where stopTargetGeneration == generation:
+            stop.action()
+            return true
+        default:
+            return true
         }
-        return true
     }
 }
 

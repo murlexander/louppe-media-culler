@@ -243,6 +243,36 @@ final class LocalizationTests: XCTestCase {
                        "٠ من مجموعتي ملفات مصاحبة")
     }
 
+    /// Clean count reports in the status panel: Metadata (XMP)'s counts and
+    /// Add to Album's total agree with each count in every language and keep
+    /// the album name literal.
+    func testCountReportPluralsAgreeInEveryLanguage() {
+        for (count, expected) in [(1, "1 created"), (3, "3 created"), (17015, "17,015 created")] {
+            XCTAssertEqual(L10n.renderPlural("%lld created", counts: [count], language: "en"), expected)
+        }
+        XCTAssertEqual(L10n.renderPlural("%lld updated", counts: [2], language: "en"), "2 updated")
+        XCTAssertEqual(L10n.renderPlural("%lld already current", counts: [1], language: "en"), "1 already current")
+        let album = "Photos Library › Keepers"
+        for (language, count, expected) in [
+            ("en", 1, "1 photo added to \(album)"), ("en", 12, "12 photos added to \(album)"),
+            ("es", 1, "1 foto añadida a \(album)"), ("es", 2, "2 fotos añadidas a \(album)"),
+            ("pt", 2, "2 fotos adicionadas a \(album)"), ("zh-Hans", 2, "已将 2 张照片添加到 \(album)"),
+            ("hi", 1, "\(album) में 1 फ़ोटो जोड़ी गई"), ("ar", 1, "أُضيفت صورة واحدة إلى \(album)"),
+            ("ar", 2, "أُضيفت صورتان إلى \(album)"),
+        ] {
+            XCTAssertEqual(withoutDirectionIsolates(L10n.renderPlural("%lld photos added to %@", counts: [count],
+                                            arguments: [album], language: language)), expected, language)
+        }
+        for language in L10n.supportedLanguages {
+            for key in ["%lld created", "%lld updated", "%lld already current"] {
+                let text = L10n.renderPlural(key, counts: [2], language: language)
+                XCTAssertTrue(text.contains("2"), "\(language) \(key): \(text)")
+                XCTAssertFalse(text.contains("%"), "\(language) \(key): \(text)")
+                if language != "en" { XCTAssertNotEqual(text, L10n.renderPlural(key, counts: [2], language: "en"), language) }
+            }
+        }
+    }
+
     func testFileOperationArabicDualAndSafetyWording() {
         XCTAssertEqual(L10n.renderPlural("Rename %lld files?", counts: [2], language: "ar"), "إعادة تسمية ملفين؟")
         XCTAssertEqual(L10n.renderPlural("%lld media files", counts: [2], language: "ar"), "ملفا وسائط")

@@ -1900,5 +1900,69 @@
 			<string>%2$@ फ़ाइलें उनके डिफ़ॉल्ट ऐप में खोलें?</string>
 		</dict>
 	</dict>
+	<key>%lld created</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%2$@ बनाया गया</string>
+			<key>other</key>
+			<string>%2$@ बनाए गए</string>
+		</dict>
+	</dict>
+	<key>%lld updated</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%2$@ अपडेट किया गया</string>
+			<key>other</key>
+			<string>%2$@ अपडेट किए गए</string>
+		</dict>
+	</dict>
+	<key>%lld already current</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%2$@ पहले से अपडेट</string>
+			<key>other</key>
+			<string>%2$@ पहले से अपडेट</string>
+		</dict>
+	</dict>
+	<key>%lld photos added to %@</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%3$@ में %1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%2$@ फ़ोटो जोड़ी गई</string>
+			<key>other</key>
+			<string>%2$@ फ़ोटो जोड़ी गईं</string>
+		</dict>
+	</dict>
 </dict>
 </plist>

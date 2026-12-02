@@ -48,6 +48,13 @@ struct PhotosLibraryView: View {
             selection
         } actions: {
             SheetActions {
+                // The check before opening, inline beside the actions like
+                // Export's and Add to Album's.
+                if browser.isLoading {
+                    ProgressView().controlSize(.small)
+                    Text(L10n.text("Reading Photos selection…")).font(.caption).foregroundStyle(.secondary)
+                }
+            } trailing: {
                 SheetCancelButton { dismiss() }
                 SheetPrimaryButton(L10n.text("Open"), runsOnReturn: true) {
                     store.openPhotosSelection()
@@ -87,9 +94,7 @@ struct PhotosLibraryView: View {
                 }
             }
             Section {
-                if browser.isLoading {
-                    HStack { ProgressView().controlSize(.small); Text(L10n.text("Reading Photos selection…")) }
-                } else if let snapshot = browser.snapshot {
+                if !browser.isLoading, let snapshot = browser.snapshot {
                     Text(L10n.plural("%lld items match this selection.", snapshot.count))
                 }
             } footer: {

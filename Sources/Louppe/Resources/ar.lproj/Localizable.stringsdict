@@ -2884,5 +2884,101 @@
 			<string>فتح %2$@ ملف في تطبيقاتها الافتراضية؟</string>
 		</dict>
 	</dict>
+	<key>%lld created</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>zero</key>
+			<string>تم إنشاء %2$@</string>
+			<key>one</key>
+			<string>تم إنشاء %2$@</string>
+			<key>two</key>
+			<string>تم إنشاء %2$@</string>
+			<key>few</key>
+			<string>تم إنشاء %2$@</string>
+			<key>many</key>
+			<string>تم إنشاء %2$@</string>
+			<key>other</key>
+			<string>تم إنشاء %2$@</string>
+		</dict>
+	</dict>
+	<key>%lld updated</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>zero</key>
+			<string>تم تحديث %2$@</string>
+			<key>one</key>
+			<string>تم تحديث %2$@</string>
+			<key>two</key>
+			<string>تم تحديث %2$@</string>
+			<key>few</key>
+			<string>تم تحديث %2$@</string>
+			<key>many</key>
+			<string>تم تحديث %2$@</string>
+			<key>other</key>
+			<string>تم تحديث %2$@</string>
+		</dict>
+	</dict>
+	<key>%lld already current</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>zero</key>
+			<string>%2$@ محدَّثة مسبقًا</string>
+			<key>one</key>
+			<string>%2$@ محدَّثة مسبقًا</string>
+			<key>two</key>
+			<string>%2$@ محدَّثة مسبقًا</string>
+			<key>few</key>
+			<string>%2$@ محدَّثة مسبقًا</string>
+			<key>many</key>
+			<string>%2$@ محدَّثة مسبقًا</string>
+			<key>other</key>
+			<string>%2$@ محدَّثة مسبقًا</string>
+		</dict>
+	</dict>
+	<key>%lld photos added to %@</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@ إلى %3$@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>zero</key>
+			<string>أُضيفت %2$@ صور</string>
+			<key>one</key>
+			<string>أُضيفت صورة واحدة</string>
+			<key>two</key>
+			<string>أُضيفت صورتان</string>
+			<key>few</key>
+			<string>أُضيفت %2$@ صور</string>
+			<key>many</key>
+			<string>أُضيفت %2$@ صورة</string>
+			<key>other</key>
+			<string>أُضيفت %2$@ صورة</string>
+		</dict>
+	</dict>
 </dict>
 </plist>
