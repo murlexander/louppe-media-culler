@@ -13,35 +13,54 @@ private struct XMPConflictResolverPresentation: Identifiable {
 
 struct ExportView: View {
     @ObservedObject var store: SessionStore
-    @StateObject private var exporter = ExportManager()
-    // The sheet's content is recreated per presentation. An explicit selection
-    // starts with all its items; otherwise Copy starts with keepers.
-    @State private var mode: ExportMode = .copy
+    /// The flow's owner (`store.exportFlow`) holds the workers and the setup,
+    /// so they outlive this sheet; the setup below is seeded from it.
+    @StateObject private var flow: ExportFlowOwner
+    @State private var mode: ExportMode
     /// Routing is intentionally a Copy-only subflow. Keeping it out of the
     /// toolbar and separate from Move makes the non-destructive default clear.
-    @State private var isRoutingCopies = false
-    @State private var routingRoutes: [MultiDestinationExportRoute] = [
-        MultiDestinationExportRoute(predicate: .decision(.yes))
-    ]
-    @State private var routingIncludesXMP = false
+    @State private var isRoutingCopies: Bool
+    @State private var routingRoutes: [MultiDestinationExportRoute]
+    @State private var routingIncludesXMP: Bool
     @State private var routingEvaluation = MultiDestinationExportEvaluation
         .evaluate(routes: [], items: [])
-    @State private var selectedRatings: Set<Rating> = [.yes]
-    @State private var selectedStars = ExportSelectionPredicate.allStarStates
-    @State private var selectedColors = ExportSelectionPredicate.allColorStates
-    @State private var scope: CleanUpScope = .filtered
+    @State private var selectedRatings: Set<Rating>
+    @State private var selectedStars: Set<PhotoItemStarRatingState>
+    @State private var selectedColors: Set<PhotoItemColorLabelState>
+    @State private var scope: CleanUpScope
     @State private var selectionSnapshot = ExportSelectionSnapshot.empty
-    @State private var xmpProfile: XMPApplicationProfile = .universal
-    @State private var universalDecisionKeywords = false
-    @State private var allowExternalLabelReplacement = false
+    @State private var xmpProfile: XMPApplicationProfile
+    @State private var universalDecisionKeywords: Bool
+    @State private var allowExternalLabelReplacement: Bool
     @State private var showXMPDetails = false
     @State private var showEditingAppOptions = false
-    @StateObject private var xmpInspection = ExportXMPInspectionState()
     @State private var conflictResolver: XMPConflictResolverPresentation?
     @State private var conflictResolutionNotice: String?
 
+    private var exporter: ExportManager { flow.exporter }
+    private var xmpInspection: ExportXMPInspectionState { flow.xmpInspection }
+
+    /// A sheet mounted without a store flow (tests, previews) owns its own.
     init(store: SessionStore) {
+        self.init(store: store, owner: store.exportFlow ?? ExportFlowOwner(setup: .initial(
+            hasExplicitSelection: !store.selectedIndices.isEmpty, keepersOnly: store.exportKeepersRequested)))
+    }
+
+    private init(store: SessionStore, owner: ExportFlowOwner) {
         self.store = store
+        _flow = StateObject(wrappedValue: owner)
+        let setup = owner.setup
+        _mode = State(initialValue: setup.mode)
+        _isRoutingCopies = State(initialValue: setup.isRoutingCopies)
+        _routingRoutes = State(initialValue: setup.routingRoutes)
+        _routingIncludesXMP = State(initialValue: setup.routingIncludesXMP)
+        _selectedRatings = State(initialValue: setup.selection.predicate.decisions)
+        _selectedStars = State(initialValue: setup.selection.predicate.starStates)
+        _selectedColors = State(initialValue: setup.selection.predicate.colorStates)
+        _scope = State(initialValue: setup.selection.scope)
+        _xmpProfile = State(initialValue: setup.xmpProfile)
+        _universalDecisionKeywords = State(initialValue: setup.universalDecisionKeywords)
+        _allowExternalLabelReplacement = State(initialValue: setup.allowExternalLabelReplacement)
     }
 
     #if LOUPPE_TEST_SEAMS
@@ -51,12 +70,20 @@ struct ExportView: View {
             try XMPExportPlanner.inspectSources(selected: selected, familyContextItems: context)
         }
     ) {
-        self.store = store
-        _exporter = StateObject(wrappedValue: exporter)
-        _mode = State(initialValue: mode)
-        _xmpInspection = StateObject(wrappedValue: ExportXMPInspectionState(inspector: xmpInspector))
+        self.init(store: store, owner: ExportFlowOwner(
+            setup: .initial(hasExplicitSelection: !store.selectedIndices.isEmpty,
+                            keepersOnly: store.exportKeepersRequested, mode: mode),
+            exporter: exporter, xmpInspection: ExportXMPInspectionState(inspector: xmpInspector)))
     }
     #endif
+
+    /// The setup as edited, written back to the owner.
+    private var currentSetup: ExportSetup {
+        ExportSetup(mode: mode, isRoutingCopies: isRoutingCopies, routingRoutes: routingRoutes,
+                    routingIncludesXMP: routingIncludesXMP, selection: currentConfiguration,
+                    xmpProfile: xmpProfile, universalDecisionKeywords: universalDecisionKeywords,
+                    allowExternalLabelReplacement: allowExternalLabelReplacement)
+    }
 
     var body: some View {
         VStack(spacing: 16) {
@@ -114,22 +141,12 @@ struct ExportView: View {
             Text(L10n.text("Completed media stays at the destination. Only the file being copied rolls back."))
         }
         .onAppear {
-            xmpInspection.reset()
-            routingIncludesXMP = false
-            applyConfiguration(
-                .initial(
-                    hasExplicitSelection: !store.selectedIndices.isEmpty,
-                    keepersOnly: store.exportKeepersRequested
-                )
-            )
             refreshSelectionSnapshot()
             refreshRoutingEvaluation()
         }
-        .onDisappear {
-            cancelXMPInspection()
-            exporter.reset()
-            store.resetXMPPublication()
-        }
+        // The sheet is still the flow's boundary: progress runs in it.
+        .onDisappear { store.endExportFlow(flow) }
+        .onChange(of: currentSetup) { _, setup in flow.setup = setup }
         .onChange(of: mode) {
             showXMPDetails = false
             showEditingAppOptions = false

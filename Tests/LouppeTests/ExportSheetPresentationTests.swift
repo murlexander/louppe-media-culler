@@ -60,6 +60,38 @@ final class ExportSheetPresentationTests: XCTestCase {
         try assertSelection([true, true, true], previewCount: 2)
     }
 
+    /// Attack 7: the sheet seeds its setup from the store's flow owner, and a
+    /// sheet's disappearance ends only its own flow.
+    func testTheSheetSeedsFromTheStoreFlowAndItsDisappearanceEndsOnlyThatFlow() async throws {
+        let fixture = try SelectionInteractionFixture()
+        defer { fixture.remove() }
+        let store = try fixture.readyStore(count: 2)
+        store.presentExport()
+        let flow = try XCTUnwrap(store.exportFlow)
+        XCTAssertEqual(flow.setup.selection, .initial(hasExplicitSelection: false, keepersOnly: false))
+        XCTAssertEqual(flow.setup.mode, .copy)
+        flow.setup.mode = .metadataXMP
+        let seeded = flow.setup
+        let host = NSHostingView(rootView: ExportView(store: store).environment(\.accessibilityEnabled, true))
+        let window = SelectionInteractionFixture.mount(host, size: size)
+        defer { window.contentView = nil; window.close() }
+        try await SelectionInteractionFixture.settle(host)
+        let labels = accessibilityElements(in: host).compactMap(SelectionInteractionFixture.label)
+        XCTAssertTrue(labels.contains(L10n.text("Review Sidecars…")), "Seeded in XMP mode: \(labels)")
+        XCTAssertEqual(flow.setup, seeded, "Mounting writes nothing back")
+
+        // The next presentation's flow outlives the old sheet's disappearance.
+        store.presentExport(keepersOnly: true)
+        let next = try XCTUnwrap(store.exportFlow)
+        XCTAssertFalse(next === flow)
+        window.contentView = nil
+        try await SelectionInteractionFixture.settle(host)
+        XCTAssertTrue(store.exportFlow === next)
+        XCTAssertEqual(flow.exporter.state, .summary)
+        store.endExportFlow(next)
+        XCTAssertNil(store.exportFlow)
+    }
+
     func testProgressStopsRunOnEscapeAndNeverOnReturn() async throws {
         let fixture = try SelectionInteractionFixture()
         defer { fixture.remove() }

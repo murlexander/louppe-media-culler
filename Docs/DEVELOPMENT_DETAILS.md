@@ -68,6 +68,7 @@ it to every view.
 | `Sources/Louppe/Views/ActualSizeImageView.swift` | Persistent AppKit scroll view that displays source-pixel tiles and carries pan position across photos |
 | `Sources/Louppe/Views/VideoPlayerView.swift` | Native AVPlayerView bridge for Gallery/Grid playback |
 | `Sources/Louppe/Views/ExportView.swift` | Export dialog (mode + decision checkboxes → progress → done) |
+| `Sources/Louppe/ExportFlowOwner.swift` | One Export flow's owner (`SessionStore.exportFlow`): the `ExportManager`, the sidecar check and the sheet's setup, which the sheet seeds its state from and writes back; `presentExport` starts it and `endExportFlow(_:)` ends it |
 | `Sources/Louppe/Views/OrganizeSourceView.swift` | Source-folder scope, draggable folder levels, preview and confirmation sheet |
 | `Sources/Louppe/Views/RenameFilesView.swift` | Single-family and metadata-batch source rename preview and confirmation sheet |
 | `Sources/Louppe/Views/ReorderableRows.swift` | Shared drag-to-reorder for form rows: accent insertion line at the target gap and the matching move |

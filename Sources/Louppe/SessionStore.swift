@@ -445,6 +445,8 @@ final class SessionStore: ObservableObject {
     /// and tests lengthen it. Rename and Organize notices stay until closed.
     var exportCompletionVisibleDuration: Duration = .seconds(6)
     @Published var exportKeepersRequested = false
+    /// The running Export flow's owner, from `presentExport` to `endExportFlow`.
+    @Published private(set) var exportFlow: ExportFlowOwner?
     @Published var isOrganizePresented = false
     @Published var isRenamePresented = false
     @Published private(set) var fileRenamingPresentationMode:
@@ -5793,7 +5795,17 @@ final class SessionStore: ObservableObject {
         guard canExport else { return }
         dismissStatusNotice()
         exportKeepersRequested = keepersOnly
+        exportFlow = ExportFlowOwner(setup: .initial(
+            hasExplicitSelection: !selectedIndices.isEmpty, keepersOnly: keepersOnly))
         isExportPresented = true
+    }
+
+    /// Ends an Export flow: its workers stop, destination access is
+    /// released and a standalone XMP result is cleared.
+    func endExportFlow(_ flow: ExportFlowOwner) {
+        flow.end()
+        resetXMPPublication()
+        if exportFlow === flow { exportFlow = nil }
     }
 
     /// Export's finished step: a clean Copy or Move closes the sheet and
