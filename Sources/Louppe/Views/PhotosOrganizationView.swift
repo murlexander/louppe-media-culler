@@ -41,8 +41,9 @@ struct PhotosOrganizationView: View {
                 form
             }
         }
-        // Setup, review and results keep their height; progress hugs its content.
-        .operationSheetFrame(width: 560, height: isProgress ? nil : 510)
+        // Setup and review keep their height; progress and the result hug
+        // their content (a long result scrolls above Done).
+        .operationSheetFrame(width: 560, height: fitsContent ? nil : 510)
         .interactiveDismissDisabled(isWorking || submitted)
         .onChange(of: model.phase) { _, phase in
             if case .working = phase { return }
@@ -52,7 +53,7 @@ struct PhotosOrganizationView: View {
     }
 
     private var form: some View {
-        SheetForm(title: title, layout: isSetup ? .grouped : .scrolling) {
+        SheetForm(title: title, layout: isSetup ? .grouped : isFinished ? .fitted : .scrolling) {
             switch model.phase {
             case .loading, .working:
                 EmptyView()
@@ -75,10 +76,15 @@ struct PhotosOrganizationView: View {
         return false
     }
 
-    /// Reading albums and adding to one show the compact progress sheet.
-    private var isProgress: Bool {
+    private var isFinished: Bool {
+        if case .finished = model.phase { return true }
+        return false
+    }
+
+    /// Reading albums, adding to one and the result fit their content.
+    private var fitsContent: Bool {
         if case .loading = model.phase { return true }
-        return isWorking
+        return isWorking || isFinished
     }
 
     private var isSetup: Bool {

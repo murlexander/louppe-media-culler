@@ -357,6 +357,24 @@ final class CaptureScenariosTests: XCTestCase {
             exporter.state = .preparingMultiDestination
             return fixture.sheet(ExportView(store: fixture.store, exporter: exporter))
         },
+        Scenario(name: "sheet-xmp-result", description: "Metadata (XMP) complete: counts in a sheet that fits them.") { fixture in
+            fixture.ready(mode: .gallery)
+            fixture.store.presentXMPPublicationForTesting(.finished(XMPPublicationResult(created: 3, updated: 2,
+                alreadyCurrent: 1, skipped: 0, conflicts: 0, failed: 0, cancelled: false, details: [])))
+            return fixture.sheet(ExportView(store: fixture.store, exporter: ExportManager(), mode: .metadataXMP))
+        },
+        Scenario(name: "sheet-xmp-failed", description: "Metadata (XMP) failure in a fitted sheet; OK returns to setup.") { fixture in
+            fixture.ready(mode: .gallery)
+            fixture.store.presentXMPPublicationForTesting(.failed("The sidecar folder is read-only."))
+            return fixture.sheet(ExportView(store: fixture.store, exporter: ExportManager(), mode: .metadataXMP))
+        },
+        Scenario(name: "sheet-photos-organize-result", description: "Add to Album result in a sheet that fits it.") { fixture in
+            fixture.ready(mode: .gallery)
+            let model = PhotosOrganizationReviewModel(phase: .finished(.init(disposition: .completed, requested: 10,
+                verified: 10, alreadyPresent: 0, missing: 0, uncertain: 0, unprocessed: 0, message: nil, destinationPath: "Trips")))
+            return fixture.sheet(PhotosOrganizationView(model: model, onConfirm: { _ in },
+                onCancelWork: {}, onDismiss: {}, onReload: {}))
+        },
         Scenario(name: "sheet-xmp-publishing", description: "Metadata (XMP) writing sidecars, with its stop ✕.") { fixture in
             fixture.ready(mode: .gallery)
             fixture.store.presentXMPPublicationForTesting(.publishing(done: 4, total: 10))

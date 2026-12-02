@@ -203,8 +203,8 @@ struct ExportView: View {
     private var fitsContent: Bool {
         guard mode != .metadataXMP else {
             switch store.xmpPublicationState {
-            case .preflighting, .publishing, .cancelling: return true
-            default: return false
+            case .preflighting, .publishing, .cancelling, .finished, .failed: return true
+            case .idle, .awaitingConfirmation: return false
             }
         }
         switch exporter.state {
@@ -1187,7 +1187,7 @@ struct ExportView: View {
         case .finished(let result):
             xmpFinishedView(result)
         case .failed(let message):
-            SheetForm(title: L10n.text("Metadata (XMP)")) {
+            SheetForm(title: L10n.text("Metadata (XMP)"), layout: .fitted) {
                 failureContent(message: message)
             } actions: {
                 SheetActions {
@@ -1320,7 +1320,7 @@ struct ExportView: View {
             : result.isClean
                 ? L10n.text("Metadata (XMP) complete")
                 : L10n.text("Metadata (XMP) finished with problems")
-        return SheetForm(title: title) {
+        return SheetForm(title: title, layout: .fitted) {
             VStack(spacing: 6) {
                 xmpCountRow(L10n.text("Created"), result.created)
                 xmpCountRow(L10n.text("Updated"), result.updated)

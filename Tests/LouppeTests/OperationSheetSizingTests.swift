@@ -110,9 +110,11 @@ final class OperationSheetSizingTests: XCTestCase {
         try await waitUntil("dismissal") { window.attachedSheet == nil }
     }
 
-    /// Metadata (XMP) and Photos Add to Album: the fitted progress step grows
-    /// back to the fixed result height in the presented sheet.
-    func testXMPAndPhotosProgressGrowBackToTheirResultHeight() async throws {
+    /// Metadata (XMP) and Photos Add to Album: progress and the result fit
+    /// their content in the presented sheet (a long result scrolls under
+    /// SheetForm's cap); OK back to XMP setup and Photos' review grow it to
+    /// their fixed height.
+    func testXMPAndPhotosResultsFitAndSetupGrowsBack() async throws {
         let fixture = try SelectionInteractionFixture()
         defer { fixture.remove() }
         let store = try fixture.readyStore(count: 3)
@@ -128,7 +130,17 @@ final class OperationSheetSizingTests: XCTestCase {
             xmpSheet.contentLayoutRect.height > 40 && xmpSheet.contentLayoutRect.height < 200
         }
         store.presentXMPPublicationForTesting(.failed("The sidecar folder is read-only."))
-        try await waitUntil("XMP result at 620, got \(xmpSheet.contentLayoutRect.height)") {
+        try await waitUntil("XMP failure fits, got \(xmpSheet.contentLayoutRect.height)") {
+            xmpSheet.contentLayoutRect.height > 120 && xmpSheet.contentLayoutRect.height < 330
+        }
+        store.presentXMPPublicationForTesting(.finished(XMPPublicationResult(created: 3, updated: 2,
+            alreadyCurrent: 1, skipped: 0, conflicts: 0, failed: 0, cancelled: false, details: [])))
+        try await waitUntil("XMP result fits, got \(xmpSheet.contentLayoutRect.height)") {
+            xmpSheet.contentLayoutRect.height > 150 && xmpSheet.contentLayoutRect.height < 420
+        }
+        // OK on a failure returns to setup, at the setup height.
+        store.resetXMPPublication()
+        try await waitUntil("XMP setup at 620, got \(xmpSheet.contentLayoutRect.height)") {
             abs(xmpSheet.contentLayoutRect.height - 620) < 1
         }
         XCTAssertEqual(xmpSheet.alphaValue, 0, "The test sheet stayed invisible")
@@ -147,7 +159,19 @@ final class OperationSheetSizingTests: XCTestCase {
         }
         albums.phase = .finished(.init(disposition: .completed, requested: 10, verified: 10, alreadyPresent: 0,
             missing: 0, uncertain: 0, unprocessed: 0, message: nil, destinationPath: "Trips"))
-        try await waitUntil("album result at 510, got \(photosSheet.contentLayoutRect.height)") {
+        try await waitUntil("album result fits, got \(photosSheet.contentLayoutRect.height)") {
+            photosSheet.contentLayoutRect.height > 120 && photosSheet.contentLayoutRect.height < 400
+        }
+        let short = photosSheet.contentLayoutRect.height
+        let longMessage = (1...80).map { "Line \($0) of a long Photos report." }.joined(separator: "\n")
+        albums.phase = .finished(.init(disposition: .partial, requested: 10, verified: 4, alreadyPresent: 0,
+            missing: 0, uncertain: 2, unprocessed: 4, message: longMessage, destinationPath: "Trips"))
+        try await waitUntil("long album result capped, got \(photosSheet.contentLayoutRect.height)") {
+            photosSheet.contentLayoutRect.height > short + 100
+                && photosSheet.contentLayoutRect.height <= SheetForm<EmptyView, EmptyView>.maximumFittedBodyHeight + 200
+        }
+        albums.phase = .choosing
+        try await waitUntil("album setup at 510, got \(photosSheet.contentLayoutRect.height)") {
             abs(photosSheet.contentLayoutRect.height - 510) < 1
         }
         XCTAssertEqual(photosSheet.alphaValue, 0, "The test sheet stayed invisible")
