@@ -855,6 +855,12 @@
 "Search shortcuts or actions" = "Search shortcuts or actions";
 "Securing copied files" = "Securing copied files";
 "Securing moved files" = "Securing moved files";
+"Copy interrupted" = "Copy interrupted";
+"Move interrupted" = "Move interrupted";
+"Files need attention" = "Files need attention";
+"Recovery finished. Verified completed copies stay at the destination; unfinished copies were removed." = "Recovery finished. Verified completed copies stay at the destination; unfinished copies were removed.";
+"Recovery finished. Completed groups stay at the destination; incomplete groups returned to the source." = "Recovery finished. Completed groups stay at the destination; incomplete groups returned to the source.";
+"Some files still need attention. Check the destination and the source folder before another file operation." = "Some files still need attention. Check the destination and the source folder before another file operation.";
 "Seek Video Backward 0.5 Seconds" = "Seek Video Backward 0.5 Seconds";
 "Seek Video Backward 5 Seconds" = "Seek Video Backward 5 Seconds";
 "Seek Video Forward 0.5 Seconds" = "Seek Video Forward 0.5 Seconds";

@@ -149,6 +149,21 @@ final class OperationProgressPanelTests: XCTestCase {
         }
     }
 
+    /// VoiceOver lands on Copy's enabled ✕ when the panel mounts, as it did
+    /// in the sheet; Stopping… and Move leave it on the panel. Focus is set
+    /// once, on mount, so progress ticks never move it.
+    func testCopysEnabledStopTakesVoiceOverFocusOnMount() {
+        func state(_ mode: ExportMode, stopping: Bool) -> ProgressPanelState {
+            .export(mode: mode, completedBytes: 1, totalBytes: 10, isPhotos: false, photosOriginalProgress: 0,
+                    isStopping: stopping, isConfirmingStop: false, requestStop: {})
+        }
+        XCTAssertEqual(state(.copy, stopping: false).stop?.focusesOnAppear, true)
+        XCTAssertEqual(state(.copy, stopping: true).stop?.focusesOnAppear, false)
+        XCTAssertNil(state(.move, stopping: false).stop)
+        XCTAssertNotEqual(ProgressPanelState.cleanUp(CleanUpProgress(action: .movingToTrash, done: 1, total: 4))
+            .stop?.focusesOnAppear, true, "Other panels keep focus on the panel")
+    }
+
     func testStoppingCopyShowsADisabledStopAndTheStoppingHeadline() async throws {
         let exporter = ExportManager()
         exporter.state = .working(mode: .copy, completedBytes: 42_000_000, totalBytes: 100_000_000)

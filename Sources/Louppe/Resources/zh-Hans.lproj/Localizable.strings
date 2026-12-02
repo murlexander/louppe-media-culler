@@ -855,6 +855,12 @@
 "Search shortcuts or actions" = "搜索快捷键或操作";
 "Securing copied files" = "正在确保已复制文件的安全";
 "Securing moved files" = "正在确保已移动文件的安全";
+"Copy interrupted" = "复制被中断";
+"Move interrupted" = "移动被中断";
+"Files need attention" = "有文件需要处理";
+"Recovery finished. Verified completed copies stay at the destination; unfinished copies were removed." = "恢复已完成。验证完成的副本留在目标位置；未完成的副本已移除。";
+"Recovery finished. Completed groups stay at the destination; incomplete groups returned to the source." = "恢复已完成。完整的文件组留在目标位置；未完成的文件组已返回源位置。";
+"Some files still need attention. Check the destination and the source folder before another file operation." = "部分文件仍需处理。下一次文件操作前，请检查目标位置和源文件夹。";
 "Seek Video Backward 0.5 Seconds" = "视频后退 0.5 秒";
 "Seek Video Backward 5 Seconds" = "视频后退 5 秒";
 "Seek Video Forward 0.5 Seconds" = "视频前进 0.5 秒";

@@ -214,9 +214,11 @@ final class PhotosOrganizationSessionTests: XCTestCase {
         try await choosing(store)
         store.openPhotosSelection()
         try await wait { store.sourceFolder != old && !store.isFileOperationRunning }
+        // Opening the other selection retires the review with its session;
+        // a late confirmation of its scope does nothing.
+        XCTAssertFalse(store.isPhotosOrganizationPresented)
         store.confirmPhotosOrganization(draft(.selected))
-        guard case .finished(let report) = store.photosOrganizationModel.phase else { return XCTFail() }
-        XCTAssertEqual(report.disposition, .failed)
+        if case .working = store.photosOrganizationModel.phase { XCTFail("The old scope never runs") }
         let started = await client.hasStarted
         XCTAssertFalse(started)
         XCTAssertNil(store.activeFileOperation)

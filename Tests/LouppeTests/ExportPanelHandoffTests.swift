@@ -10,8 +10,8 @@ import XCTest
 /// setup sheet has gone. Quit shows none of them.
 @MainActor
 final class ExportPanelHandoffTests: XCTestCase {
-    private func outcome(cancelled: Bool = false, root: URL) -> ExportManager.Outcome {
-        .init(mode: .copy, files: 2, failedPhotos: 0, inconsistentPhotos: 0, cancelled: cancelled,
+    private func outcome(cancelled: Bool = false, failed: Int = 0, root: URL) -> ExportManager.Outcome {
+        .init(mode: .copy, files: 2, failedPhotos: failed, inconsistentPhotos: 0, cancelled: cancelled,
               cancellationReason: cancelled ? .userConfirmed : nil, journalFailure: false, recoveryRequired: false,
               failureMessage: nil, destination: root, destinations: [root], xmpSummary: nil)
     }
@@ -94,6 +94,80 @@ final class ExportPanelHandoffTests: XCTestCase {
         try await wait("result closes") { window.attachedSheet == nil && store.exportFlow == nil }
         XCTAssertEqual(exporter.state, .summary, "Ending the flow resets its worker")
         XCTAssertFalse(store.isSessionCommandPresentationActive)
+    }
+
+    /// "Stop copying?" at Root owns Escape: Escape on the dialog keeps
+    /// copying. A Copy that finishes while the dialog is open closes it, and
+    /// exactly one result sheet opens after it.
+    func testTheStopDialogTakesEscapeAndAFinishUnderItOpensOneResult() async throws {
+        let fixture = try SelectionInteractionFixture()
+        defer { fixture.remove() }
+        let store = try fixture.readyStore(count: 3)
+        store.announce = { _ in }
+        store.progressPanelMountDelay = .milliseconds(50)
+        let window = try await OffscreenRoot.mount(store)
+        defer { OffscreenRoot.unmount(window) }
+        let exporter = ExportManager()
+        store.presentExportForTesting(exporter: exporter)
+        try await wait("setup sheet") { window.attachedSheet != nil }
+        XCTAssertTrue(store.exportWillStart(mode: .copy))
+        exporter.state = .working(mode: .copy, completedBytes: 10, totalBytes: 100)
+        try await wait("setup sheet ends") { window.attachedSheet == nil && !store.exportSheetClosedForHandoff }
+        try await Task.sleep(for: .milliseconds(250))
+        try await OffscreenRoot.settle(window)
+
+        XCTAssertTrue(pressEscape(in: window))
+        try await wait("Stop copying? attaches") { window.attachedSheet != nil }
+        let dialog = try XCTUnwrap(window.attachedSheet)
+        try await OffscreenRoot.settle(window)
+        XCTAssertTrue(pressEscape(in: dialog), "The dialog takes Escape")
+        try await wait("dialog ends") { window.attachedSheet == nil }
+        XCTAssertFalse(exporter.isCopyStopConfirmationPresented)
+        if case .working = exporter.state {} else { XCTFail("Escape on the dialog keeps copying") }
+        XCTAssertEqual(store.progressFlow?.kind, .export)
+
+        XCTAssertTrue(pressEscape(in: window))
+        try await wait("asked again") { window.attachedSheet != nil && exporter.isCopyStopConfirmationPresented }
+        store.finishExport(mode: .copy, movedIDs: [], requiresRecovery: false)
+        exporter.state = .finished(outcome(failed: 1, root: fixture.root))
+        XCTAssertFalse(exporter.isCopyStopConfirmationPresented, "The finish closes the dialog")
+        try await wait("one result sheet") { window.sheetBeganOnFreeWindow.count == 4 && window.attachedSheet != nil }
+        try await Task.sleep(for: .milliseconds(300))
+        try await OffscreenRoot.settle(window)
+        XCTAssertEqual(window.sheetBeganOnFreeWindow, [true, true, true, true],
+                       "Setup, the dialog twice, then exactly one result")
+        XCTAssertTrue(store.isExportPresented)
+        XCTAssertFalse(store.isProgressFlowLocking)
+        store.isExportPresented = false
+        try await wait("result closes") { window.attachedSheet == nil && store.exportFlow == nil }
+    }
+
+    /// A worker that reports a problem in the handoff's own turn: the result
+    /// waits for the setup sheet's dismissal and opens exactly once.
+    func testAnImmediateProblemWaitsForTheSetupSheetAndOpensOnce() async throws {
+        let fixture = try SelectionInteractionFixture()
+        defer { fixture.remove() }
+        let store = try fixture.readyStore(count: 3)
+        store.announce = { _ in }
+        let window = try await OffscreenRoot.mount(store)
+        defer { OffscreenRoot.unmount(window) }
+        let exporter = ExportManager()
+        store.presentExportForTesting(exporter: exporter)
+        try await wait("setup sheet") { window.attachedSheet != nil }
+        XCTAssertTrue(store.exportWillStart(mode: .copy))
+        exporter.state = .working(mode: .copy, completedBytes: 0, totalBytes: 100)
+        store.finishExport(mode: .copy, movedIDs: [], requiresRecovery: false)
+        exporter.state = .finished(outcome(failed: 1, root: fixture.root))
+        XCTAssertTrue(store.isExportResultPending)
+        XCTAssertFalse(store.isExportResultPresentable, "It waits for the setup sheet's dismissal")
+        XCTAssertTrue(store.isProgressFlowLocking)
+        try await wait("result sheet") { window.sheetBeganOnFreeWindow.count == 2 && window.attachedSheet != nil }
+        try await Task.sleep(for: .milliseconds(300))
+        try await OffscreenRoot.settle(window)
+        XCTAssertEqual(window.sheetBeganOnFreeWindow, [true, true], "Exactly one result, after the setup sheet")
+        XCTAssertFalse(store.isProgressFlowLocking)
+        store.isExportPresented = false
+        try await wait("result closes") { window.attachedSheet == nil && store.exportFlow == nil }
     }
 
     /// A clean Copy reports in the status panel, ends its flow and opens no

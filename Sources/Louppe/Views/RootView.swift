@@ -117,6 +117,20 @@ struct RootView: View {
         .sheet(isPresented: $store.isPhotosLibraryPresented) {
             PhotosLibraryView(store: store, browser: store.photosBrowser)
         }
+        // Export and Add to Album are presented here too: a result that
+        // reopens after its job stays up through the refresh that follows
+        // recovery, and a lost session retires it (`retireSessionSheets`).
+        .sheet(isPresented: $store.isExportPresented, onDismiss: { store.exportSheetDidDismiss() }) {
+            ExportView(store: store)
+        }
+        .sheet(isPresented: $store.isPhotosOrganizationPresented,
+               onDismiss: { store.photosOrganizationSheetDidDismiss() }) {
+            PhotosOrganizationView(
+                model: store.photosOrganizationModel,
+                onConfirm: { store.confirmPhotosOrganization($0) },
+                onDismiss: { store.dismissPhotosOrganization() },
+                onReload: { store.reloadPhotosOrganization() })
+        }
         // A job's follow-up sheet (the album count report, the Photos chooser
         // after Cancel or a failure) opens once the window has no sheet, and
         // the lock passes to it once it attaches.

@@ -39,6 +39,8 @@ final class ExportManager: ObservableObject {
         /// the separately confirmed folders here for its result screen.
         let destinations: [URL]
         let xmpSummary: ExportWorker.XMPResultSummary?
+        /// What recovery did, once it finished (`recoveryRequired` only).
+        var recoveryDisposition: ExportRecoveryDisposition?
 
         var isClean: Bool {
             !cancelled && failedPhotos == 0 && inconsistentPhotos == 0
@@ -72,7 +74,14 @@ final class ExportManager: ObservableObject {
     }
 
     @Published var state: State = .summary {
-        didSet { onStateChange?(state) }
+        didSet {
+            // "Stop copying?" asks about a running Copy only; a finish
+            // closes it.
+            if case .working = state {} else if isCopyStopConfirmationPresented {
+                isCopyStopConfirmationPresented = false
+            }
+            onStateChange?(state)
+        }
     }
     /// Called after each state change, in the same turn (its flow owner
     /// hands off and routes the result here).

@@ -140,17 +140,6 @@ struct SessionView: View {
             .sheet(isPresented: $store.isSessionRecoveryPresented) {
                 SessionRecoveryView(store: store)
             }
-            .sheet(isPresented: $store.isExportPresented, onDismiss: exportSheetDidDismiss) {
-                ExportView(store: store)
-            }
-            .sheet(isPresented: $store.isPhotosOrganizationPresented,
-                   onDismiss: { store.photosOrganizationSheetDidDismiss() }) {
-                PhotosOrganizationView(
-                    model: store.photosOrganizationModel,
-                    onConfirm: { store.confirmPhotosOrganization($0) },
-                    onDismiss: { store.dismissPhotosOrganization() },
-                    onReload: { store.reloadPhotosOrganization() })
-            }
             .sheet(
                 isPresented: $store.isActionPalettePresented,
                 onDismiss: { store.finishActionPaletteDismissal() }
@@ -586,10 +575,6 @@ struct SessionView: View {
 
     /// The App Store prompt runs at the flow's end (`endExportFlow`); this
     /// only tells a waiting result sheet that the setup sheet has gone.
-    private func exportSheetDidDismiss() {
-        store.exportSheetDidDismiss()
-    }
-
     // MARK: - Toolbar
 
     /// Toolbar order and Liquid Glass groups (2026-07-15):

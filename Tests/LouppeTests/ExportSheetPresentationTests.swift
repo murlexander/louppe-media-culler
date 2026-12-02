@@ -80,14 +80,20 @@ final class ExportSheetPresentationTests: XCTestCase {
         XCTAssertTrue(labels.contains(L10n.text("Review Sidecars…")), "Seeded in XMP mode: \(labels)")
         XCTAssertEqual(flow.setup, seeded, "Mounting writes nothing back")
 
-        // The next presentation's flow outlives the old sheet's disappearance.
+        // The next presentation's flow, and its XMP review, outlive the old
+        // sheet's disappearance.
         store.presentExport(keepersOnly: true)
         let next = try XCTUnwrap(store.exportFlow)
         XCTAssertFalse(next === flow)
+        let plan = XMPPublicationPlan(id: UUID(), profile: .universal, visibleDecisionKeywords: false,
+                                      allowExternalLabelReplacement: false, selectedItemCount: 0,
+                                      physicalFileCount: 0, entries: [])
+        store.presentXMPPublicationForTesting(.awaitingConfirmation(plan))
         window.contentView = nil
         try await SelectionInteractionFixture.settle(host)
         XCTAssertTrue(store.exportFlow === next)
         XCTAssertEqual(flow.exporter.state, .summary)
+        XCTAssertEqual(store.xmpPublicationState, .awaitingConfirmation(plan), "The newer XMP review survives")
         store.endExportFlow(next)
         XCTAssertNil(store.exportFlow)
     }

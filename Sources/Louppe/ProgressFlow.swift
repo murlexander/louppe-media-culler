@@ -170,8 +170,8 @@ extension ProgressPanelState {
             accessibilityLabel: mode == .copy ? L10n.text("Copying media") : L10n.text("Moving media"),
             stop: mode == .copy
                 ? OperationProgressStop(title: stopping ? L10n.text("Stopping…") : L10n.text("Stop Copying…"),
-                                        isEnabled: !stopping, handlesEscape: !isConfirmingStop,
-                                        action: requestStop)
+                                        isEnabled: !stopping, focusesOnAppear: !stopping,
+                                        handlesEscape: !isConfirmingStop, action: requestStop)
                 : nil,
             notes: notes)
     }

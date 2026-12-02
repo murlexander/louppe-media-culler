@@ -891,10 +891,22 @@ precedence over remembered scope/position.
   and reopens the sheet on any other result once its dismissal callback has
   arrived (`exportSheetClosedForHandoff`) and recovery and its alert are
   done; a folder change or Quit shows nothing, and a pending XMP report is
-  dropped then. "Stop copying?" attaches at Root (`CopyStopConfirmation`);
-  while it is open the panel's ✕ gives up Escape to it. The flow's end
-  (`endExportFlow`) releases destination access and runs the Store review
-  prompt (App Store builds, not at Quit). Rename and Organize hand off once the pre-move save
+  dropped then. RootView presents the Export and Add to Album sheets, so a
+  reopened result stays up through the refresh that follows recovery (a
+  setup sheet still closes when the session refreshes,
+  `closeSetupSheetsForRefresh`); returning to Welcome or opening another
+  folder retires them, their pending results and the lock
+  (`retireSessionSheets`). After recovery the result says whether it
+  finished or files need attention (`ExportRecoveryDisposition`). Quit marks
+  termination first, then withdraws a requested result sheet and ends the
+  finished flow, releasing its destinations. "Stop copying?" attaches at
+  Root (`CopyStopConfirmation`); while it is open the panel's ✕ gives up
+  Escape to it, and a Copy that finishes closes it. VoiceOver starts on
+  Copy's enabled ✕ when the panel mounts. The flow ends when the
+  photographer closes its sheet (`exportSheetDidDismiss`) or the session
+  ends; it releases destination access and runs the Store review prompt
+  (App Store builds, not at Quit). A stale owner releases only its own
+  workers. Rename and Organize hand off once the pre-move save
   is durable; while it runs the setup sheet's actions wait
   (`isSourceChangeSaving`, "Saving review decisions…"), and a failed save
   stays in the sheet (`SourceOperationSaveError`). Undo starts its restore

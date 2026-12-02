@@ -216,12 +216,14 @@ final class SessionStore: ObservableObject {
             // refresh, an Export notice ends when the session leaves Ready.
             if case .welcome = phase {
                 dismissStatusNotice()
-                retireSourceOperationSheets()
-            } else if let folder = statusNoticeFolder,
-                      sourceFolder?.standardizedFileURL != folder {
-                dismissStatusNotice()
-            } else if exportCompletionNotice != nil {
-                if case .ready = phase {} else { dismissStatusNotice() }
+                retireSessionSheets()
+            } else {
+                if case .ready = phase {} else { closeSetupSheetsForRefresh() }
+                if let folder = statusNoticeFolder, sourceFolder?.standardizedFileURL != folder {
+                    dismissStatusNotice()
+                } else if exportCompletionNotice != nil {
+                    if case .ready = phase {} else { dismissStatusNotice() }
+                }
             }
         }
     }
@@ -3909,7 +3911,7 @@ final class SessionStore: ObservableObject {
         sourceOpenRequestGeneration &+= 1
         activePinnedOpeningIdentity = expectedPinnedIdentity
         let standardizedURL = url.standardizedFileURL
-        if sourceFolder?.standardizedFileURL != standardizedURL { retireSourceOperationSheets() }
+        if sourceFolder?.standardizedFileURL != standardizedURL { retireSessionSheets() }
         if let batch = photosBatch, batch.folder.standardizedFileURL != standardizedURL {
             photosBatch = nil
             Task { await self.photosLibrary.remove(batch) }
@@ -5819,12 +5821,15 @@ final class SessionStore: ObservableObject {
 
     /// Ends an Export flow: its workers stop, destination access is
     /// released and a standalone XMP result is cleared. The App Store
-    /// prompt gets its chance here, not at Quit.
+    /// prompt gets its chance here, not at Quit. A stale owner (an earlier
+    /// sheet's late disappearance) releases only its own workers; the
+    /// store's XMP state belongs to the current flow.
     func endExportFlow(_ flow: ExportFlowOwner) {
         flow.end()
         flow.isHandedOff = false
-        resetXMPPublication()
+        flow.showsHandedOffResult = false
         guard exportFlow === flow else { return }
+        resetXMPPublication()
         exportFlow = nil
         isExportResultPending = false
         exportPanelForwarding = nil
@@ -5858,9 +5863,14 @@ final class SessionStore: ObservableObject {
     }
 
     /// The Export sheet's dismissal callback: one that closed for the
-    /// handoff lets the result sheet open.
+    /// handoff lets the result sheet open; one the photographer closed ends
+    /// the flow (its content's disappearance can come later than this).
     func exportSheetDidDismiss() {
-        exportSheetClosedForHandoff = false
+        if exportSheetClosedForHandoff {
+            exportSheetClosedForHandoff = false
+        } else if !isExportPresented, let flow = exportFlow, !flow.isHandedOff {
+            endExportFlow(flow)
+        }
     }
 
     /// The sheet showing `flow` disappeared. A setup closed by the user
@@ -5880,8 +5890,14 @@ final class SessionStore: ObservableObject {
     /// Reopens Export on its result once the window has no sheet; the lock
     /// holds until it attaches (`followUpSheetDidAttach`).
     func presentPendingExportResult() {
-        guard isExportResultPresentable, !isExportPresented, !isPreparingForTermination else { return }
-        exportFlow?.isHandedOff = false
+        guard isExportResultPresentable, !isExportPresented, !isPreparingForTermination,
+              let flow = exportFlow else { return }
+        flow.isHandedOff = false
+        flow.showsHandedOffResult = true
+        // Recovery has finished by now; the result says what it did.
+        if case .finished(let outcome) = flow.exporter.state, outcome.recoveryRequired {
+            flow.recoveryDisposition = recoveryNeedsAttention ? .needsAttention : .finished
+        }
         isExportPresented = true
     }
 
@@ -5947,15 +5963,39 @@ final class SessionStore: ObservableObject {
         statusNoticeFolder = nil
     }
 
-    /// The Rename and Organize sheets belong to their folder's session:
-    /// returning to Welcome (Close, or a refresh that failed) or opening
-    /// another folder retires them and their result.
-    private func retireSourceOperationSheets() {
-        guard !isChangingSourceFiles else { return }
-        isRenamePresented = false
-        isOrganizePresented = false
-        sourceOperationProblem = nil
-        organizationError = nil
+    /// Root's sheets belong to their folder's session: returning to Welcome
+    /// (Close, or a refresh that failed, such as a source that is gone) or
+    /// opening another folder retires them and their results, and with them
+    /// the lock a requested result holds.
+    private func retireSessionSheets() {
+        if !isChangingSourceFiles {
+            isRenamePresented = false
+            isOrganizePresented = false
+            sourceOperationProblem = nil
+            organizationError = nil
+        }
+        if exportJobFlow == nil, let flow = exportFlow {
+            isExportPresented = false
+            endExportFlow(flow)
+        }
+        isExportResultPending = false
+        if activeFileOperation != .photosOrganization {
+            isPhotosOrganizationResultPending = false
+            if isPhotosOrganizationPresented { dismissPhotosOrganization() }
+        }
+    }
+
+    /// A same-folder refresh: SessionView gives way to the scanning view.
+    /// A setup sheet closes with it, as when SessionView presented it; a
+    /// result that reopened after its job (Export, Add to Album) stays up
+    /// through the refresh.
+    private func closeSetupSheetsForRefresh() {
+        if isExportPresented, exportFlow?.showsHandedOffResult != true {
+            isExportPresented = false
+        }
+        if isPhotosOrganizationPresented, activeFileOperation != .photosOrganization {
+            if case .finished = photosOrganizationModel.phase {} else { dismissPhotosOrganization() }
+        }
     }
 
     /// Done on the problem sheet.
@@ -8548,17 +8588,35 @@ final class SessionStore: ObservableObject {
     func beginTerminationPreparation() {
         capturePinnedPosition()
         photosOpeningTask?.cancel()
-        // Quit shows no chooser or result sheet, even one already queued.
-        isPhotosChooserReturnPending = false
-        photosBrowser.keepsChooserStateOnce = false
-        isPhotosOrganizationResultPending = false
-        isExportResultPending = false
         pauseQualityCueAnalysis()
         pauseSessionContentChecks()
         isPreparingForTermination = true
+        withdrawFollowUpSheetsForTermination()
         cancelNeighbourPrefetch()
         cancelMetadataIndexCommits()
         pinnedFolderPreparation.cancel()
+    }
+
+    /// Quit shows no chooser or result sheet, even one already requested
+    /// that hasn't attached: once termination is marked, each requested
+    /// sheet is withdrawn and a finished Export flow ends, releasing its
+    /// destinations. A running XMP writer keeps its safe wait
+    /// (`cancelAndAwaitXMPPublication`).
+    private func withdrawFollowUpSheetsForTermination() {
+        if isPhotosChooserReturnPending {
+            isPhotosChooserReturnPending = false
+            isPhotosLibraryPresented = false
+        }
+        photosBrowser.keepsChooserStateOnce = false
+        if isPhotosOrganizationResultPending {
+            isPhotosOrganizationResultPending = false
+            if activeFileOperation != .photosOrganization { dismissPhotosOrganization() }
+        }
+        if isExportResultPending {
+            isExportResultPending = false
+            isExportPresented = false
+            if exportJobFlow == nil, let flow = exportFlow { endExportFlow(flow) }
+        }
     }
 
     /// Called only when the photographer cancels Quit after a failed save.

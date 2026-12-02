@@ -855,6 +855,12 @@
 "Search shortcuts or actions" = "खोज शॉर्टकट या क्रियाएँ";
 "Securing copied files" = "कॉपी की गई फ़ाइलों को सुरक्षित करना";
 "Securing moved files" = "स्थानांतरित फ़ाइलें सुरक्षित कर रहे हैं";
+"Copy interrupted" = "कॉपी बीच में बाधित हुई";
+"Move interrupted" = "स्थानांतरण बीच में बाधित हुआ";
+"Files need attention" = "फ़ाइलों पर ध्यान देना ज़रूरी है";
+"Recovery finished. Verified completed copies stay at the destination; unfinished copies were removed." = "पुनर्प्राप्ति पूरी हुई। सत्यापित पूरी कॉपियाँ गंतव्य पर रहेंगी; अधूरी कॉपियाँ हटा दी गईं।";
+"Recovery finished. Completed groups stay at the destination; incomplete groups returned to the source." = "पुनर्प्राप्ति पूरी हुई। पूरे समूह गंतव्य पर रहेंगे; अधूरे समूह स्रोत पर लौट गए।";
+"Some files still need attention. Check the destination and the source folder before another file operation." = "कुछ फ़ाइलों पर अभी भी ध्यान देना ज़रूरी है। दूसरी फ़ाइल कार्रवाई से पहले गंतव्य और स्रोत फ़ोल्डर जाँचें।";
 "Seek Video Backward 0.5 Seconds" = "वीडियो बैकवर्ड 0.5 सेकंड";
 "Seek Video Backward 5 Seconds" = "वीडियो बैकवर्ड 5 सेकंड";
 "Seek Video Forward 0.5 Seconds" = "वीडियो फॉरवर्ड 0.5 सेकंड";

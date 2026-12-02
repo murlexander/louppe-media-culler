@@ -35,6 +35,12 @@ final class ExportFlowOwner: ObservableObject {
     var setup: ExportSetup
     /// The job runs on the panel; closing the setup sheet doesn't end it.
     var isHandedOff = false
+    /// The sheet reopened on the handed-off job's result, which stays up
+    /// through a same-folder refresh (a setup sheet closes then).
+    var showsHandedOffResult = false
+    /// An interrupted Copy or Move's recovery, once it finished; its result
+    /// says what recovery did.
+    var recoveryDisposition: ExportRecoveryDisposition?
     /// The sheet now showing this flow; a late disappearance of an
     /// earlier one is ignored.
     var mountedPresentation: UUID?

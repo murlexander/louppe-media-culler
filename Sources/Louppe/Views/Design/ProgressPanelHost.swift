@@ -91,7 +91,9 @@ struct ProgressPanelLayer: View {
                     .accessibilityElement(children: .contain)
                     .accessibilityFocused($isPanelFocused)
                     .transition(.opacity)
-                    .onAppear { isPanelFocused = true }
+                    // Once per mount, never on a progress tick: VoiceOver
+                    // lands on Copy's enabled ✕, otherwise on the panel.
+                    .onAppear { if state.stop?.focusesOnAppear != true { isPanelFocused = true } }
             }
         }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: isMounted)

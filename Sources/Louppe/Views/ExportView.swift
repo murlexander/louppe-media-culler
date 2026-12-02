@@ -104,7 +104,7 @@ struct ExportView: View {
                 case .awaitingMultiDestinationConfirmation(let plan):
                     multiDestinationConfirmationView(plan)
                 case .finished(let outcome):
-                    finishedView(outcome: outcome)
+                    finishedView(outcome: outcome.resolvingRecovery(flow.recoveryDisposition))
                 case .failed(let message):
                     failedView(message: message)
                 }

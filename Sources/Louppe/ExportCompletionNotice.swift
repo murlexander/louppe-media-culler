@@ -18,13 +18,36 @@ enum SpokenSummary {
     }
 }
 
+/// What recovery did for an interrupted Copy or Move, once it finished.
+enum ExportRecoveryDisposition: Equatable, Sendable {
+    /// Every file is accounted for.
+    case finished
+    /// Some files are left as they are for the photographer to check.
+    case needsAttention
+}
+
 extension ExportManager.Outcome {
+    /// The same result, once recovery has finished.
+    func resolvingRecovery(_ disposition: ExportRecoveryDisposition?) -> Self {
+        guard recoveryRequired, let disposition else { return self }
+        var outcome = self
+        outcome.recoveryDisposition = disposition
+        return outcome
+    }
+
     /// The result's headline, shared by the Export sheet and the completion panel.
     var resultTitle: String {
         if recoveryRequired {
-            return mode == .copy
-                ? L10n.text("Securing copied files")
-                : L10n.text("Securing moved files")
+            switch recoveryDisposition {
+            case .finished:
+                return mode == .copy ? L10n.text("Copy interrupted") : L10n.text("Move interrupted")
+            case .needsAttention:
+                return L10n.text("Files need attention")
+            case nil:
+                return mode == .copy
+                    ? L10n.text("Securing copied files")
+                    : L10n.text("Securing moved files")
+            }
         }
         if cancelled { return L10n.text("Copy stopped") }
         return isClean ? L10n.text("Export complete") : L10n.text("Export finished with problems")
@@ -39,6 +62,17 @@ extension ExportManager.Outcome {
             let cause = failureMessage.map {
                 $0.hasSuffix(".") ? "\($0) " : "\($0). "
             } ?? ""
+            switch recoveryDisposition {
+            case .finished:
+                return cause + (mode == .copy
+                    ? L10n.text("Recovery finished. Verified completed copies stay at the destination; unfinished copies were removed.")
+                    : L10n.text("Recovery finished. Completed groups stay at the destination; incomplete groups returned to the source."))
+            case .needsAttention:
+                return cause
+                    + L10n.text("Some files still need attention. Check the destination and the source folder before another file operation.")
+            case nil:
+                break
+            }
             if mode == .copy {
                 return cause
                     + L10n.text("Louppe recorded the interruption and keeps verified completed copies. Wait for recovery to check unfinished work before another file operation.")

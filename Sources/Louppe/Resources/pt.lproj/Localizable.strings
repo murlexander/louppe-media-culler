@@ -855,6 +855,12 @@
 "Search shortcuts or actions" = "Buscar atalhos ou ações";
 "Securing copied files" = "Protegendo arquivos copiados";
 "Securing moved files" = "Protegendo os arquivos movidos";
+"Copy interrupted" = "Cópia interrompida inesperadamente";
+"Move interrupted" = "Movimentação interrompida";
+"Files need attention" = "Arquivos precisam de atenção";
+"Recovery finished. Verified completed copies stay at the destination; unfinished copies were removed." = "A recuperação terminou. As cópias concluídas e verificadas ficam no destino; as cópias inacabadas foram removidas.";
+"Recovery finished. Completed groups stay at the destination; incomplete groups returned to the source." = "A recuperação terminou. Grupos concluídos ficam no destino; grupos incompletos voltaram à origem.";
+"Some files still need attention. Check the destination and the source folder before another file operation." = "Alguns arquivos ainda precisam de atenção. Verifique o destino e a pasta de origem antes de outra operação de arquivos.";
 "Seek Video Backward 0.5 Seconds" = "Retroceder 0.5 segundos no vídeo";
 "Seek Video Backward 5 Seconds" = "Retroceder 5 segundos no vídeo";
 "Seek Video Forward 0.5 Seconds" = "Avançar 0.5 segundos no vídeo";

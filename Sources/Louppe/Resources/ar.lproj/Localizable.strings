@@ -855,6 +855,12 @@
 "Search shortcuts or actions" = "البحث عن اختصارات أو إجراءات";
 "Securing copied files" = "تأمين الملفات المنسخة";
 "Securing moved files" = "جارٍ تأمين الملفات المنقولة";
+"Copy interrupted" = "انقطع النسخ";
+"Move interrupted" = "انقطع النقل";
+"Files need attention" = "ملفات تحتاج إلى انتباه";
+"Recovery finished. Verified completed copies stay at the destination; unfinished copies were removed." = "انتهى الاسترداد. تبقى النسخ المكتملة التي تم التحقق منها في الوجهة؛ وأُزيلت النسخ غير المكتملة.";
+"Recovery finished. Completed groups stay at the destination; incomplete groups returned to the source." = "انتهى الاسترداد. تبقى المجموعات المكتملة في الوجهة؛ وعادت غير المكتملة إلى المصدر.";
+"Some files still need attention. Check the destination and the source folder before another file operation." = "لا تزال بعض الملفات تحتاج إلى انتباه. تحقق من الوجهة ومجلد المصدر قبل عملية ملفات أخرى.";
 "Seek Video Backward 0.5 Seconds" = "إرجاع الفيديو 0.5 ثانية";
 "Seek Video Backward 5 Seconds" = "إرجاع الفيديو 5 ثوانٍ";
 "Seek Video Forward 0.5 Seconds" = "تقديم الفيديو 0.5 ثانية";
