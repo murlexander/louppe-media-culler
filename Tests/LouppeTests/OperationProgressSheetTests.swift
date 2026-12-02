@@ -374,7 +374,7 @@ final class OperationProgressSheetTests: XCTestCase {
         let store = try fixture.readyStore(count: 3)
         let title = CleanUpProgress(action: .movingToTrash, done: 4, total: 10).title
         let count = L10n.plural("%@ of %lld files", 10, arguments: [L10n.number(4)])
-        let panel = CleanUpProgressPanel(progress: CleanUpProgress(action: .movingToTrash, done: 4, total: 10))
+        let panel = ProgressPanel(state: .cleanUp(CleanUpProgress(action: .movingToTrash, done: 4, total: 10)))
         let sheet = OperationProgressSheet(headline: title,
             progress: .determinate(value: 4, total: 10, summary: count), accessibilityLabel: title)
         XCTAssertEqual(NSHostingView(rootView: sheet).fittingSize, NSHostingView(rootView: panel).fittingSize,
@@ -419,8 +419,8 @@ final class OperationProgressSheetTests: XCTestCase {
         let sheet = try String(contentsOf: root.appendingPathComponent("Sources/Louppe/Views/Design/OperationProgressSheet.swift"), encoding: .utf8)
         XCTAssertTrue(sheet.contains("RoundCloseButton(title: stop.title"))
         XCTAssertTrue(sheet.contains("OperationProgressContent(headline: headline"))
-        let session = try String(contentsOf: root.appendingPathComponent("Sources/Louppe/Views/SessionView.swift"), encoding: .utf8)
-        let cleanUp = try XCTUnwrap(session.range(of: "struct CleanUpProgressPanel"))
-        XCTAssertTrue(session[cleanUp.lowerBound...].prefix(700).contains("OperationProgressContent("))
+        let host = try String(contentsOf: root.appendingPathComponent("Sources/Louppe/Views/Design/ProgressPanelHost.swift"), encoding: .utf8)
+        let panelView = try XCTUnwrap(host.range(of: "struct ProgressPanel: View"))
+        XCTAssertTrue(host[panelView.lowerBound...].prefix(500).contains("OperationProgressContent("))
     }
 }

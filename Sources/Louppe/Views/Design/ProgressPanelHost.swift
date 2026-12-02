@@ -1,0 +1,150 @@
+import AppKit
+import SwiftUI
+
+/// A running job's glass panel over the window (`SessionStore.progressFlow`),
+/// in Clean Up's layout (`OperationProgressContent` in `FloatingStatusPanel`).
+struct ProgressPanel: View {
+    let state: ProgressPanelState
+
+    var body: some View {
+        FloatingStatusPanel {
+            OperationProgressContent(headline: state.headline, progress: state.progress,
+                                     accessibilityLabel: state.accessibilityLabel, stop: state.stop) {
+                ForEach(state.notes, id: \.self) { OperationProgressNote($0) }
+            }
+        }
+    }
+}
+
+/// Hosts the progress panel in RootView, over everything but the recovery
+/// overlay, and holds the window lock's keyboard side:
+/// - The panel shows once per job (latched on its generation), after
+///   `progressPanelMountDelay` and once the window has no sheet. A job that
+///   ends sooner never shows, takes VoiceOver focus or announces.
+/// - When it shows, VoiceOver moves to it; each new headline is announced
+///   once, never a count tick.
+/// - While the window is locked, every key aimed at the window is swallowed
+///   except Command chords (whose menu items the lock disables) and Escape
+///   when the panel's ✕ is showing and enabled, which runs it.
+/// - It fades in and out (at once with Reduce Motion); nothing slides.
+struct ProgressPanelLayer: View {
+    @ObservedObject var store: SessionStore
+    @ObservedObject var sheetState: WindowSheetState
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var delayedGeneration: UInt64?
+    @State private var latchedGeneration: UInt64?
+    @State private var announcedStep: AnnouncedStep?
+    @AccessibilityFocusState private var isPanelFocused: Bool
+
+    private struct AnnouncedStep: Equatable {
+        let generation: UInt64
+        let headline: String
+    }
+
+    private var generation: UInt64? {
+        guard let flow = store.progressFlow, flow.showsPanel else { return nil }
+        return flow.generation
+    }
+
+    /// Latched for this job: the panel stays while it runs, even if a sheet
+    /// such as "Stop copying?" opens over the window.
+    private var isMounted: Bool { generation != nil && latchedGeneration == generation }
+
+    var body: some View {
+        ZStack {
+            if isMounted, let state = store.progressPanelState {
+                ProgressPanel(state: state)
+                    .accessibilityElement(children: .contain)
+                    .accessibilityFocused($isPanelFocused)
+                    .transition(.opacity)
+                    .onAppear { isPanelFocused = true }
+            }
+        }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: isMounted)
+        .background {
+            ProgressLockKeyMonitor { event in handleLockedKey(event) }
+        }
+        .task(id: generation) {
+            guard let generation else { return }
+            do { try await Task.sleep(for: store.progressPanelMountDelay) } catch { return }
+            delayedGeneration = generation
+            latchIfReady()
+        }
+        .onChange(of: sheetState.isSheetFree) { _, _ in latchIfReady() }
+        .onChange(of: AnnouncedStep(generation: latchedGeneration ?? 0, headline: store.progressPanelState?.headline ?? ""),
+                  initial: false) { _, _ in announceIfNeeded() }
+        .onChange(of: generation) { _, generation in
+            if generation == nil { latchedGeneration = nil }
+        }
+    }
+
+    private func latchIfReady() {
+        guard let generation, delayedGeneration == generation, sheetState.isSheetFree,
+              latchedGeneration != generation else { return }
+        latchedGeneration = generation
+        announceIfNeeded()
+    }
+
+    /// One announcement per semantic step: the headline, once per job and
+    /// headline, only while the panel shows.
+    private func announceIfNeeded() {
+        guard isMounted, let generation, let headline = store.progressPanelState?.headline else { return }
+        let step = AnnouncedStep(generation: generation, headline: headline)
+        guard announcedStep != step else { return }
+        announcedStep = step
+        store.announce(headline)
+    }
+
+    /// True swallows the event.
+    private func handleLockedKey(_ event: NSEvent) -> Bool {
+        guard store.isProgressFlowLocking else { return false }
+        let commandChord = !event.modifierFlags.intersection([.command]).isEmpty
+        if commandChord { return false }
+        let isEscape = event.keyCode == 53
+        if isEscape, isMounted, store.progressPanelState?.stop?.isEnabled == true {
+            return false
+        }
+        return true
+    }
+}
+
+/// The lock's key monitor: sees key-downs aimed at its own window while that
+/// window has no sheet and no modal session runs (a sheet or alert keeps its
+/// own keys).
+private struct ProgressLockKeyMonitor: NSViewRepresentable {
+    let handle: (NSEvent) -> Bool
+
+    func makeNSView(context: Context) -> MonitorView {
+        let view = MonitorView()
+        view.handle = handle
+        return view
+    }
+
+    func updateNSView(_ view: MonitorView, context: Context) { view.handle = handle }
+
+    static func dismantleNSView(_ view: MonitorView, coordinator: ()) { view.removeMonitor() }
+
+    final class MonitorView: NSView {
+        var handle: (NSEvent) -> Bool = { _ in false }
+        private var monitor: Any?
+
+        /// Keys only: clicks pass through to the window below.
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            removeMonitor()
+            guard window != nil else { return }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+                guard let self, let window = self.window, event.window === window,
+                      window.attachedSheet == nil, NSApp.modalWindow == nil else { return event }
+                return self.handle(event) ? nil : event
+            }
+        }
+
+        func removeMonitor() {
+            if let monitor { NSEvent.removeMonitor(monitor) }
+            monitor = nil
+        }
+    }
+}

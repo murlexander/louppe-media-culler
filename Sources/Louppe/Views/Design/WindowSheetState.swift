@@ -9,6 +9,11 @@ import SwiftUI
 @MainActor
 final class WindowSheetState: ObservableObject {
     @Published fileprivate(set) var isSheetFree = false
+
+    #if LOUPPE_TEST_SEAMS
+    /// Offscreen host tests set the window's sheet state directly.
+    func setSheetFreeForTesting(_ isSheetFree: Bool) { self.isSheetFree = isSheetFree }
+    #endif
 }
 
 /// Feeds `WindowSheetState` from its window's sheet and close notifications.

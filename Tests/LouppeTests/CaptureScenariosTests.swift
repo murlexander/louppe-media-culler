@@ -344,9 +344,10 @@ final class CaptureScenariosTests: XCTestCase {
         },
         Scenario(name: "panel-clean-up-progress", description: "Clean Up's progress panel over the same Gallery, for comparison with the Export panel.") { fixture in
             fixture.ready(mode: .gallery)
-            let view = SessionView(store: fixture.store)
-                .overlay { CleanUpProgressPanel(progress: CleanUpProgress(action: .movingToTrash, done: 3, total: 8)) }
-            return Surface(view: AnyView(view), size: CGSize(width: 1280, height: 800), requiresToolbar: true)
+            fixture.store.announce = { _ in }
+            fixture.store.progressPanelMountDelay = .zero
+            fixture.store.presentCleanUpProgressForTesting(CleanUpProgress(action: .movingToTrash, done: 3, total: 8))
+            return Surface(view: AnyView(RootView(store: fixture.store)), size: CGSize(width: 1280, height: 800), requiresToolbar: true)
         },
         Scenario(name: "sheet-export-xmp-preparing", description: "Export checking XMP sidecars before Copy with XMP.") { fixture in
             fixture.ready(mode: .gallery)

@@ -275,41 +275,64 @@ final class ReviewControlsConsistencyTests: XCTestCase {
         XCTAssertLessThan(max(retry.width, settings.width), width - 28 - 20, "Not the full pane")
     }
 
-    func testCleanUpProgressLetsClicksReachTheReviewSurface() async throws {
+    /// Clean Up's panel locks the window: a click on a tile under the panel
+    /// or beside it reaches nothing until the job ends.
+    func testCleanUpProgressLocksTheReviewSurface() async throws {
         let fixture = try SelectionInteractionFixture()
         defer { fixture.remove() }
         let progress = CleanUpProgress(action: .movingToTrash, done: 3, total: 8)
-        let size = CGSize(width: 450, height: 250)
+        let size = CGSize(width: 900, height: 640)
         for appearance in OffscreenCapture.Appearance.allCases {
-            var clicks = 0
-            let host = NSHostingView(rootView: Button { clicks += 1 } label: {
-                Color.clear
-                    .frame(width: 100, height: 32)
-                    .contentShape(Rectangle())
-            }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Review surface")
-                .frame(width: size.width, height: size.height)
-                .background(Color.appBackground)
-                .overlay { CleanUpProgressPanel(progress: progress) }
+            let store = try fixture.readyStore(count: 24)
+            store.announce = { _ in }
+            store.progressPanelMountDelay = .zero
+            store.presentCleanUpProgressForTesting(progress)
+            let controller = NSHostingController(rootView: RootView(store: store)
                 .environment(\.accessibilityEnabled, true)
-                .tint(Color.louppeAccent)
                 .environment(\.colorScheme, appearance.scheme))
-            let window = SelectionInteractionFixture.mount(host, size: size)
+            // RootView sizes a session window to the screen; this one stays off it.
+            let window = PinnedOffscreenWindow(contentRect: CGRect(origin: CGPoint(x: -20_000, y: -20_000), size: size),
+                                               styleMask: [.titled, .resizable], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.contentViewController = controller
             window.appearance = appearance.native
-            defer { window.close() }
+            window.orderBack(nil)
+            window.makeKey()
+            defer { window.contentViewController = nil; window.close() }
+            let host = controller.view
             try await SelectionInteractionFixture.settle(host)
-            let target = try frame("Review surface", in: host, window: window)
             // The heading and the bar share the title; together they span the panel.
             let panel = SelectionInteractionFixture.elements(host)
                 .filter { SelectionInteractionFixture.label($0) == progress.title }
                 .compactMap { ($0.value(forKey: "accessibilityFrame") as? NSValue)?.rectValue }
                 .map(window.convertFromScreen)
                 .reduce(CGRect.null) { $0.union($1) }
-            XCTAssertTrue(panel.contains(CGPoint(x: target.midX, y: target.midY)))
-            try SelectionInteractionFixture.clickControl("Review surface", in: host, window: window)
-            XCTAssertEqual(clicks, 1)
+            XCTAssertFalse(panel.isNull, "The panel shows")
+            // Grid tiles' AppKit click surfaces: one under the panel, one beside it.
+            func tileSurfaces() -> [CGRect] {
+                SelectionInteractionFixture.descendants(host)
+                    .compactMap { $0 as? GridImmediateClickSurface.ClickView }
+                    .filter { $0.bounds.height > 100 }
+                    .map { $0.convert($0.bounds, to: nil) }
+                    .filter { host.convert(host.bounds, to: nil).contains($0) }
+            }
+            let surfaces = tileSurfaces()
+            let under = try XCTUnwrap(surfaces.lazy.map { $0.intersection(panel) }.first { !$0.isEmpty })
+            let beside = try XCTUnwrap(surfaces.last { !$0.intersects(panel) })
+            for point in [CGPoint(x: under.midX, y: under.midY), CGPoint(x: beside.midX, y: beside.midY)] {
+                try SelectionInteractionFixture.click(point, window: window)
+            }
+            try await SelectionInteractionFixture.settle(host)
+            XCTAssertEqual(store.currentIndex, 0, "No click reached the locked grid")
             try fixture.capture(host, name: "cleanup-progress-\(appearance.rawValue)")
+
+            store.presentCleanUpProgressForTesting(nil)
+            try await SelectionInteractionFixture.settle(host)
+            // The grid relays out when the job ends; click a tile as it is now.
+            let tile = try XCTUnwrap(tileSurfaces().last)
+            try SelectionInteractionFixture.click(CGPoint(x: tile.midX, y: tile.midY), window: window)
+            try await SelectionInteractionFixture.settle(host)
+            XCTAssertNotEqual(store.currentIndex, 0, "Clicks return after the job")
         }
     }
 

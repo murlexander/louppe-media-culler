@@ -195,7 +195,7 @@ final class ExportCompletionPanelTests: XCTestCase {
     /// Clean Up's progress and the result notices are one panel: the same
     /// width, and a VoiceOver heading for each title.
     func testStatusPanelsShareTheirContainerAndHeadings() async throws {
-        let progress = NSHostingView(rootView: CleanUpProgressPanel(progress: CleanUpProgress(action: .movingToTrash, done: 3, total: 8))
+        let progress = NSHostingView(rootView: ProgressPanel(state: .cleanUp(CleanUpProgress(action: .movingToTrash, done: 3, total: 8)))
             .environment(\.accessibilityEnabled, true))
         let notice = NSHostingView(rootView: SessionStatusPanel(title: "Export complete", detail: "2 files copied to Desktop",
             dismiss: {}).environment(\.accessibilityEnabled, true))

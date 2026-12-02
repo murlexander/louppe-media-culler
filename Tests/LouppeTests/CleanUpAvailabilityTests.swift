@@ -192,7 +192,15 @@ final class CleanUpAvailabilityTests: XCTestCase {
         XCTAssertEqual(store.cleanUpCounts(for: .trashNo).photos, 2)
         store.performCleanUp(.trashNo)
         XCTAssertTrue(store.isCleaningUp)
+        // The job is one progress flow that locks the window until it ends.
+        let flow = try XCTUnwrap(store.progressFlow)
+        XCTAssertEqual(flow.kind, .cleanUp)
+        XCTAssertEqual(flow.origin, .sheet)
+        XCTAssertTrue(store.isProgressFlowLocking)
+        XCTAssertTrue(store.isSessionCommandPresentationActive)
         try await wait { !store.isCleaningUp }
+        XCTAssertNil(store.progressFlow)
+        XCTAssertFalse(store.isProgressFlowLocking)
         XCTAssertEqual(Set(fileManager.attemptedNames), ["B.png", "C.png"])
         XCTAssertTrue(store.cleanUpStalePhotos.isEmpty)
         let removed = Set(["B.png", "C.png"]).subtracting(failingNames)
@@ -210,7 +218,12 @@ final class CleanUpAvailabilityTests: XCTestCase {
         if !removed.isEmpty {
             store.undo()
             XCTAssertTrue(store.isCleaningUp)
+            let restore = try XCTUnwrap(store.progressFlow)
+            XCTAssertEqual(restore.origin, .undo)
+            XCTAssertGreaterThan(restore.generation, flow.generation)
+            XCTAssertTrue(store.isProgressFlowLocking)
             try await wait { !store.isCleaningUp }
+            XCTAssertNil(store.progressFlow)
             XCTAssertNil(store.cleanUpError)
             XCTAssertEqual(Set(store.items.map(\.id)), ["A.png", "B.png", "C.png"])
             XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath: trash.path).isEmpty)

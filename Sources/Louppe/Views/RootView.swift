@@ -45,6 +45,9 @@ struct RootView: View {
                 )
             }
         }
+        // The progress panel's lock: nothing under it takes clicks or focus.
+        .disabled(store.isProgressFlowLocking)
+        .allowsHitTesting(!store.isProgressFlowLocking)
         .onAppear { folderOpening.store = store }
         .contentShape(Rectangle())
         .onDrop(
@@ -57,7 +60,10 @@ struct RootView: View {
             }
         )
         .overlay {
-            if isFolderDropTarget, !OriginalFileDragSource.hasActiveSession { FolderDropTargetOverlay() }
+            // A locked window offers no drop target; a drop still explains why.
+            if isFolderDropTarget, !OriginalFileDragSource.hasActiveSession, !store.isProgressFlowLocking {
+                FolderDropTargetOverlay()
+            }
         }
         // Hosted here rather than in SessionView, which the refresh after a
         // Rename or Organize replaces with the scanning view (shown there).
@@ -135,6 +141,8 @@ struct RootView: View {
                 }
             }
             .accessibilityHidden(store.isRecoveringInterruptedOperations)
+            // The banners' Retry and Restore are part of the locked window.
+            .disabled(store.isProgressFlowLocking)
             .background {
                 GeometryReader { geometry in
                     Color.clear.preference(
@@ -154,6 +162,9 @@ struct RootView: View {
         }
         .onPreferenceChange(WelcomeContentSizeKey.self) { welcomeContentSize = $0 }
         .onPreferenceChange(WindowWarningSizeKey.self) { warningHeight = $0.height }
+        // After the inset, like the recovery overlay, so the panel centers
+        // on the whole window; recovery follows the job and sits above it.
+        .overlay { ProgressPanelLayer(store: store, sheetState: windowSheet) }
         .overlay {
             if store.isRecoveringInterruptedOperations {
                 InterruptedOperationRecoveryOverlay()
@@ -175,6 +186,7 @@ struct RootView: View {
         .background(WindowContentLayout(
             layout: windowLayout,
             minimumContentSize: minimumContentSize,
+            locksClose: store.isProgressFlowLocking,
             onAvailableContentSizeChange: { availableContentSize = $0 }
         ))
     }
@@ -443,6 +455,9 @@ struct WindowContentLayout: NSViewRepresentable {
     let layout: MainWindowLayout
     /// Required usable area, excluding the native titlebar and toolbar.
     let minimumContentSize: CGSize
+    /// A running job's lock disables the close button, so neither it nor ⌘W
+    /// (`performClose`) closes the window mid-job.
+    var locksClose = false
     var onAvailableContentSizeChange: (CGSize) -> Void = { _ in }
     var onCurrentContentSizeChange: (CGSize) -> Void = { _ in }
 
@@ -450,6 +465,7 @@ struct WindowContentLayout: NSViewRepresentable {
         let view = Configurator()
         view.windowLayout = layout
         view.minimumContentSize = minimumContentSize
+        view.locksClose = locksClose
         view.onAvailableContentSizeChange = onAvailableContentSizeChange
         view.onCurrentContentSizeChange = onCurrentContentSizeChange
         return view
@@ -459,6 +475,7 @@ struct WindowContentLayout: NSViewRepresentable {
         guard let view = nsView as? Configurator else { return }
         view.windowLayout = layout
         view.minimumContentSize = minimumContentSize
+        view.locksClose = locksClose
         view.onAvailableContentSizeChange = onAvailableContentSizeChange
         view.onCurrentContentSizeChange = onCurrentContentSizeChange
         view.apply()
@@ -467,6 +484,7 @@ struct WindowContentLayout: NSViewRepresentable {
     final class Configurator: NSView {
         var windowLayout = MainWindowLayout.welcome
         var minimumContentSize = MainWindowLayout.welcome.minimumContentSize
+        var locksClose = false
         private var appliedLayout: MainWindowLayout?
         private var hasPresentedSession = false
         private var sessionFrame: CGRect?
@@ -555,6 +573,9 @@ struct WindowContentLayout: NSViewRepresentable {
             guard let window, !isApplying else { return }
             isApplying = true
             defer { isApplying = false }
+            if let close = window.standardWindowButton(.closeButton), close.isEnabled == locksClose {
+                close.isEnabled = !locksClose
+            }
             // Full-screen geometry belongs to AppKit. Retain the phase so
             // replacing a folder cannot resize or leave the full-screen space.
             if window.styleMask.contains(.fullScreen) {

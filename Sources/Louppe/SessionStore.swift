@@ -976,6 +976,7 @@ final class SessionStore: ObservableObject {
             || pendingOpenWith != nil
             || isRecoveringInterruptedOperations
             || operationRecoveryReportRequiresAcknowledgement
+            || isProgressFlowLocking
     }
 
     /// Opens Filter for Command-F and lets its search field claim focus once.
@@ -1323,6 +1324,13 @@ final class SessionStore: ObservableObject {
     ) {
         organizationProgress = progress
         organizationOutcome = outcome
+    }
+
+    /// Clean Up running (or, with nil, finished) without the worker: the flow,
+    /// the lock and the panel follow `cleanUpProgress` as in production.
+    func presentCleanUpProgressForTesting(_ progress: CleanUpProgress?) {
+        activeFileOperation = progress == nil ? nil : .cleanUp
+        cleanUpProgress = progress
     }
     #endif
     private var ratingTally = (yes: 0, no: 0, undecided: 0)
@@ -5435,7 +5443,47 @@ final class SessionStore: ObservableObject {
     /// default; the direct "Move Selected" action ignores this and always
     /// targets the effective selection.
     @Published var cleanUpScope: CleanUpScope = .filtered
-    @Published private(set) var cleanUpProgress: CleanUpProgress?
+    @Published private(set) var cleanUpProgress: CleanUpProgress? {
+        didSet {
+            // Clean Up and its undo run as one progress flow each.
+            switch (oldValue, cleanUpProgress) {
+            case (nil, let progress?):
+                beginProgressFlow(.cleanUp, origin: progress.action == .restoring ? .undo : .sheet)
+            case (.some, nil):
+                endProgressFlow(kind: .cleanUp)
+            default:
+                break
+            }
+        }
+    }
+    /// The running job that the glass progress panel reports and that locks
+    /// the window (`isProgressFlowLocking`). Its generation, not any sheet
+    /// flag, identifies the job across sheet handoffs.
+    @Published private(set) var progressFlow: ProgressFlow?
+    private var progressFlowGeneration: UInt64 = 0
+    /// How long a job runs before its panel shows: a quick job (⌘⌫ on one
+    /// photo) never flashes a panel, takes VoiceOver focus or announces.
+    var progressPanelMountDelay: Duration = .milliseconds(250)
+
+    @discardableResult
+    func beginProgressFlow(_ kind: ProgressFlow.Kind, origin: ProgressFlow.Origin) -> ProgressFlow {
+        progressFlowGeneration &+= 1
+        let flow = ProgressFlow(kind: kind, generation: progressFlowGeneration, origin: origin)
+        progressFlow = flow
+        return flow
+    }
+
+    /// Ends the current flow if it is still `flow`; a stale caller can't end
+    /// a newer job.
+    func endProgressFlow(_ flow: ProgressFlow) {
+        guard progressFlow == flow else { return }
+        progressFlow = nil
+    }
+
+    func endProgressFlow(kind: ProgressFlow.Kind) {
+        guard progressFlow?.kind == kind else { return }
+        progressFlow = nil
+    }
 
     /// The photos a scoped clean-up would consider. The direct selection
     /// action bypasses this property in `cleanUpTargets`.

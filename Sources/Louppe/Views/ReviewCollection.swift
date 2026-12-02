@@ -141,6 +141,7 @@ final class ReviewCollectionDocument: NSView {
     private var updating = false
     private var isDismantled = false
     private var needsCellRebind = false
+    private var cellsAreEnabled = true
     private var measurement = NSHostingView(rootView: AnyView(EmptyView()))
     private var measuredTemplates: (width: CGFloat, style: ReviewCollectionStyle, caption: CGFloat, header: CGFloat)?
     private var realizedViewport: CGRect?
@@ -183,6 +184,11 @@ final class ReviewCollectionDocument: NSView {
             || self.environment.accessibilityReduceMotion != environment.accessibilityReduceMotion
             || self.environment.accessibilityReduceTransparency != environment.accessibilityReduceTransparency
             || self.environment.accessibilityDifferentiateWithoutColor != environment.accessibilityDifferentiateWithoutColor
+        // Cells carry `isEnabled` (a progress lock disables the window); it
+        // changes no geometry, so the mounted cells only rebind. A stored
+        // EnvironmentValues copy doesn't keep `isEnabled`, so track it here.
+        let enabledChanged = cellsAreEnabled != environment.isEnabled
+        cellsAreEnabled = environment.isEnabled
         let receipt = changed || environmentChanged ? snapshotViewport() : nil
         let currentToKeepVisible = changed || environmentChanged ? visibleCurrentID() : nil
         if self.controller !== controller {
@@ -205,6 +211,7 @@ final class ReviewCollectionDocument: NSView {
             // keeps an earlier entry at the same numeric position.
             recycleAll()
         }
+        if enabledChanged { needsCellRebind = true }
         bind()
         updateViewport()
         if let receipt, controller?.pendingReceipt == nil, controller?.pendingFollowID == nil {

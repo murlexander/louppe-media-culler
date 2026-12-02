@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// A finished operation's status over the session, in the same
-/// `FloatingStatusPanel` as `CleanUpProgressPanel`: one panel surface,
+/// `FloatingStatusPanel` as `ProgressPanel`: one panel surface,
 /// width, padding, heading and position. Title, detail, optional
 /// extra lines and a refreshing line, one action and the Close ✕. Export's
 /// panel closes itself after `closesAfter` unless the pointer rests on it, a

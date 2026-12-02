@@ -832,7 +832,7 @@ precedence over remembered scope/position.
   Add to Album, Rename, Organize) use `.fitted` and hug their content, with
   long details scrolling under a 420-point cap. Running operations use
   `OperationProgressSheet` instead: no title header or action row. It lays
-  out `OperationProgressContent`, the content Clean Up's panel also shows, in
+  out `OperationProgressContent`, the content the glass `ProgressPanel` also shows, in
   `FloatingStatusPanelMetrics`: centered headline, the bar with a stop ✕
   beside it, the count and centered notes (`OperationProgressNote`). A step
   without a known total shows a moving bar. The sheet takes the panel's
@@ -851,13 +851,31 @@ precedence over remembered scope/position.
   step's height; `presentationSizing(.fitted)` left the sheet window at its
   first height on macOS 27 (`OperationSheetSizingTests`). A clean Export Copy
   or Move, and a clean Rename, Organize or restore, closes its sheet and
-  reports in `SessionStatusPanel`, built like `CleanUpProgressPanel` (panel
+  reports in `SessionStatusPanel`, built like `ProgressPanel` (panel
   glass, opaque under Reduce Transparency; same position and type scale) and
   hosted in RootView (over the session, below the scanning status during a
   refresh). RootView also presents the Rename and Organize sheets, so a
   result with problems stays up through the refresh that swaps SessionView
   for the scanning view; returning to Welcome or opening another folder
-  retires them and their outcome. The store holds one `statusNotice`,
+  retires them and their outcome. A running job is a progress flow
+  (`SessionStore.progressFlow`: kind, generation, origin), which is the job's
+  identity across sheet handoffs; only Clean Up and its undo run as flows so
+  far. A flow whose origin isn't the Info pencil locks the window
+  (`isProgressFlowLocking`, part of `isSessionCommandPresentationActive`):
+  RootView disables its content and banners and stops their hit testing, the
+  toolbar's availability turns off, the close button is disabled through
+  `WindowContentLayout` (so ⌘W's `performClose` is refused too), a drop shows
+  no target and is refused with "Wait for Louppe to finish…", and
+  `ProgressPanelLayer` swallows every non-Command key aimed at the window
+  (Tab, Space, review letters), passing Escape only to a showing, enabled ✕.
+  `ReviewCollection` rebinds its cells when `isEnabled` changes, so tiles made
+  under the lock take clicks after it. The layer shows the flow's
+  `ProgressPanel` after `progressPanelMountDelay` (250 ms) once the window has
+  no sheet, then latches it for that generation; a job that ends sooner never
+  shows, takes VoiceOver focus or announces. Each new headline is announced
+  once, and the panel fades (at once with Reduce Motion). It sits after the
+  `safeAreaInset`, below the recovery overlay (`ProgressLockTests`).
+  The store holds one `statusNotice`,
   published as soon as the operation clears its sheet flag, whether or not
   a native sheet ever attached (an Export result that arrives after a
   rescan began publishes nothing). `WindowSheetState` tracks whether the
@@ -1363,7 +1381,7 @@ or font token scale. `SourceConventionsTests` guards these conventions.
 | [`AdaptiveControlLayout`](../Sources/Louppe/Views/Design/AdaptiveControlLayout.swift) | Native-width rows or one aligned action column, without replacing children. Wide layouts keep trailing actions together; narrow layouts put each action on its own row, using equal-width native buttons on macOS 26+ and fitted native buttons on older systems. Banners reserve readable message space. |
 | [`SheetActions` / `SheetCancelButton` / `SheetPrimaryButton`](../Sources/Louppe/Views/Design/SheetActions.swift) | Adaptive leading/trailing actions, cancel-role Escape, and primary actions with explicit `runsOnReturn` and caller-owned gates. |
 | [`ExportPresetPicker` / `ExportDecisionsRow`](../Sources/Louppe/Views/ExportSelectionRows.swift) | Export's Preset row (matching preset or Custom) and its Decisions row of checkboxes. |
-| [`OperationProgressSheet` / `RoundCloseButton`](../Sources/Louppe/Views/Design/OperationProgressSheet.swift) | Every running-operation sheet (Export checks, Copy/Move, Metadata (XMP), Apple Photos opening, reading and adding to albums, Rename, Organize), in the status panel's size: `OperationProgressContent` (centered headline that is the VoiceOver heading, bar with the stop ✕ beside it, count, centered notes) in `FloatingStatusPanelMetrics`, no header or action row. Escape runs every ✕; Copy's asks first. A step without a known total shows a moving bar. `CleanUpProgressPanel` shows the same `OperationProgressContent` on panel glass. `RoundCloseButton` is that ✕ and every status panel's Close: a 24-point bezel with a 36-point hit square; `RoundCloseButton.glyphTint` switches its color in one place. |
+| [`OperationProgressSheet` / `RoundCloseButton`](../Sources/Louppe/Views/Design/OperationProgressSheet.swift) | Every running-operation sheet (Export checks, Copy/Move, Metadata (XMP), Apple Photos opening, reading and adding to albums, Rename, Organize), in the status panel's size: `OperationProgressContent` (centered headline that is the VoiceOver heading, bar with the stop ✕ beside it, count, centered notes) in `FloatingStatusPanelMetrics`, no header or action row. Escape runs every ✕; Copy's asks first. A step without a known total shows a moving bar. `ProgressPanel` shows the same `OperationProgressContent` on panel glass. `RoundCloseButton` is that ✕ and every status panel's Close: a 24-point bezel with a 36-point hit square; `RoundCloseButton.glyphTint` switches its color in one place. |
 | [`SourceFileOperationProgressView`](../Sources/Louppe/Views/Design/SourceFileOperationProgressView.swift) | Rename/Organize worker progress and keep-open instruction, in `OperationProgressSheet`. |
 | [`SourceFileOperationOutcomeView`](../Sources/Louppe/Views/Design/SourceFileOperationOutcomeView.swift) | Rename/Organize results with problems: errors, and Undo bound to the change's own undo record. |
 | [`StatusBanner`](../Sources/Louppe/Views/Design/StatusBanner.swift) | Notice/warning strips with remedies alongside or below the message, paired dismissal label/action, optional VoiceOver label and explicit focus on appear; `.inline` for a notice under pane content (no divider; actions in one trailing row, or an equal-width column); `.column` for a strip inside an already padded column (no side margin, e.g. Welcome). |

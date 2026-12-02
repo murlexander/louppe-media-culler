@@ -97,7 +97,8 @@ final class FolderOpening: ObservableObject {
             && store.sourceFolder == nil
         let application = NSApplication.shared
         let message: String?
-        if store.isFileOperationRunning && !canDeferForLaunchRecovery {
+        // A job's progress panel (`progressFlow`) counts as the operation.
+        if (store.isFileOperationRunning || store.isProgressFlowLocking) && !canDeferForLaunchRecovery {
             message = L10n.text("Wait for Louppe to finish its current operation, then try again.")
         } else if !canDeferForLaunchRecovery && (store.isSessionCommandPresentationActive
             || application.modalWindow != nil

@@ -70,19 +70,21 @@ struct SessionView: View {
     /// Enablement for toolbar controls. During opening only Folder (cancel),
     /// the view picker, Browser and Info stay live; everything that could
     /// rate, sort, filter, save or touch files is disabled.
+    /// While a job's progress panel locks the window, nothing is live.
     var toolbarAvailability: SessionToolbarAvailability {
         let opening = isOpening
+        let live = !store.isProgressFlowLocking
         return SessionToolbarAvailability(
-            folder: !store.isFileOperationRunning,
-            filter: !opening,
-            sort: !opening,
-            viewPicker: true,
-            undo: !opening && !store.isFileOperationRunning && store.canUndo,
-            clearAll: !opening && !store.isFileOperationRunning && store.archiveRatedCount > 0,
+            folder: live && !store.isFileOperationRunning,
+            filter: live && !opening,
+            sort: live && !opening,
+            viewPicker: live,
+            undo: live && !opening && !store.isFileOperationRunning && store.canUndo,
+            clearAll: live && !opening && !store.isFileOperationRunning && store.archiveRatedCount > 0,
             leadingPaneToggle: effectiveViewMode == .gallery || hasLeadingPaneFolders,
-            info: true,
-            cleanUp: !opening && store.canCleanUp,
-            export: !opening && store.canExport
+            info: live,
+            cleanUp: live && !opening && store.canCleanUp,
+            export: live && !opening && store.canExport
         )
     }
 
@@ -118,7 +120,6 @@ struct SessionView: View {
                     .background(Color.appBackground)
                     .inspectorColumnWidth(min: 260, ideal: 280, max: 380)
             }
-            .overlay { cleanUpProgressOverlay }
             .navigationTitle("")
             // Menu commands stay unavailable until Ready, as before this
             // view rendered the opening.
@@ -580,13 +581,6 @@ struct SessionView: View {
         }
     }
 
-    @ViewBuilder
-    private var cleanUpProgressOverlay: some View {
-        if let progress = store.cleanUpProgress {
-            CleanUpProgressPanel(progress: progress)
-        }
-    }
-
     private func exportSheetDidDismiss() {
         #if APP_STORE
         // With a result panel up, the prompt waits until it closes (RootView).
@@ -753,6 +747,8 @@ struct SessionView: View {
                 .labelStyle(.iconOnly)
         }
         .accessibilityLabel(title)
+        // Visible as before; locked like the rest while a job runs.
+        .disabled(store.isProgressFlowLocking)
         .help(showsFolders
             ? L10n.text("Show or hide Folders (\(toolbarShortcutHint(for: .folders)))")
             : L10n.text("Show or hide the Browser in the Gallery view (\(toolbarShortcutHint(for: .browser)))"))
@@ -1499,24 +1495,6 @@ private struct SessionKeyEventMonitor: NSViewRepresentable {
     }
 }
 
-/// Reports progress without blocking the review surface, in the layout
-/// every progress step shares (`OperationProgressContent`).
-struct CleanUpProgressPanel: View {
-    let progress: CleanUpProgress
-
-    var body: some View {
-        let count = L10n.plural("%@ of %lld files", progress.total, arguments: [L10n.number(progress.done)])
-        FloatingStatusPanel {
-            OperationProgressContent(
-                headline: progress.title,
-                progress: .determinate(value: Double(progress.done), total: Double(max(progress.total, 1)),
-                                       summary: count),
-                accessibilityLabel: progress.title
-            )
-        }
-        .allowsHitTesting(false)
-    }
-}
 
 /// Gallery decodes change the spinner several times per step; observing them
 /// here keeps those changes from redrawing the session window.
