@@ -318,12 +318,12 @@ struct PhotosOrganizationView: View {
         case .completed:
             guard report.requested > 0, report.verified == report.requested,
                   report.missing == 0, report.uncertain == 0, report.unprocessed == 0 else {
-                return L10n.text("Album Addition Incomplete")
+                return L10n.text("Album addition incomplete")
             }
-            return L10n.text("Album Addition Complete")
-        case .partial: return L10n.text("Album Addition Incomplete")
-        case .cancelled: return L10n.text("Album Addition Cancelled")
-        case .failed: return L10n.text("Album Addition Failed")
+            return L10n.text("Album addition complete")
+        case .partial: return L10n.text("Album addition incomplete")
+        case .cancelled: return L10n.text("Album addition cancelled")
+        case .failed: return L10n.text("Album addition failed")
         }
     }
 }

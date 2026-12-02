@@ -2013,10 +2013,10 @@
 "Verified memberships include items already in the album. Completed additions remain in Photos." = "सत्यापित सदस्यताओं में पहले से ऐल्बम में मौजूद आइटम भी शामिल हैं। जोड़े गए आइटम Photos में रहते हैं।";
 "Cancelling…" = "रद्द किया जा रहा है…";
 "{0} (ID: {1})" = "{0} (पहचान: {1})";
-"Album Addition Incomplete" = "ऐल्बम में जोड़ना अधूरा रहा";
-"Album Addition Complete" = "ऐल्बम में जोड़ना पूरा हुआ";
-"Album Addition Cancelled" = "ऐल्बम में जोड़ना रद्द हुआ";
-"Album Addition Failed" = "ऐल्बम में जोड़ना विफल हुआ";
+"Album addition incomplete" = "ऐल्बम में जोड़ना अधूरा रहा";
+"Album addition complete" = "ऐल्बम में जोड़ना पूरा हुआ";
+"Album addition cancelled" = "ऐल्बम में जोड़ना रद्द हुआ";
+"Album addition failed" = "ऐल्बम में जोड़ना विफल हुआ";
 "Membership could not be verified for {0} items." = "{0} आइटम की ऐल्बम सदस्यता सत्यापित नहीं हो सकी।";
 "A new album may have been created. Its location could not be verified. Check Photos before trying again." = "नया ऐल्बम बन गया हो सकता है। उसका स्थान सत्यापित नहीं हो सका। दोबारा कोशिश करने से पहले Photos जाँचें।";
 "The destination album or its location could not be verified." = "गंतव्य ऐल्बम या उसका स्थान सत्यापित नहीं हो सका।";

@@ -2013,10 +2013,10 @@
 "Verified memberships include items already in the album. Completed additions remain in Photos." = "As associações verificadas incluem itens já presentes no álbum. As adições concluídas permanecem no Fotos.";
 "Cancelling…" = "A cancelar…";
 "{0} (ID: {1})" = "{0} (identificador: {1})";
-"Album Addition Incomplete" = "Adição ao álbum incompleta";
-"Album Addition Complete" = "Adição ao álbum concluída";
-"Album Addition Cancelled" = "Adição ao álbum cancelada";
-"Album Addition Failed" = "Falha na adição ao álbum";
+"Album addition incomplete" = "Adição ao álbum incompleta";
+"Album addition complete" = "Adição ao álbum concluída";
+"Album addition cancelled" = "Adição ao álbum cancelada";
+"Album addition failed" = "Falha na adição ao álbum";
 "Membership could not be verified for {0} items." = "Não foi possível verificar a associação de {0} itens ao álbum.";
 "A new album may have been created. Its location could not be verified. Check Photos before trying again." = "Pode ter sido criado um novo álbum. Não foi possível verificar a sua localização. Verifique no Fotos antes de tentar novamente.";
 "The destination album or its location could not be verified." = "Não foi possível verificar o álbum de destino ou a sua localização.";

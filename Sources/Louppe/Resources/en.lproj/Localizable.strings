@@ -2013,10 +2013,10 @@
 "Verified memberships include items already in the album. Completed additions remain in Photos." = "Verified memberships include items already in the album. Completed additions remain in Photos.";
 "Cancelling…" = "Cancelling…";
 "{0} (ID: {1})" = "{0} (ID: {1})";
-"Album Addition Incomplete" = "Album Addition Incomplete";
-"Album Addition Complete" = "Album Addition Complete";
-"Album Addition Cancelled" = "Album Addition Cancelled";
-"Album Addition Failed" = "Album Addition Failed";
+"Album addition incomplete" = "Album addition incomplete";
+"Album addition complete" = "Album addition complete";
+"Album addition cancelled" = "Album addition cancelled";
+"Album addition failed" = "Album addition failed";
 "Membership could not be verified for {0} items." = "Membership could not be verified for {0} items.";
 "A new album may have been created. Its location could not be verified. Check Photos before trying again." = "A new album may have been created. Its location could not be verified. Check Photos before trying again.";
 "The destination album or its location could not be verified." = "The destination album or its location could not be verified.";

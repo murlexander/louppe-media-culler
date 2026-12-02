@@ -2030,10 +2030,10 @@
 "Verified memberships include items already in the album. Completed additions remain in Photos." = "已验证的项目包括原本就在相簿中的项目。已添加的项目会保留在照片中。";
 "Cancelling…" = "正在取消…";
 "{0} (ID: {1})" = "{0}（ID：{1}）";
-"Album Addition Incomplete" = "相簿添加未完成";
-"Album Addition Complete" = "相簿添加已完成";
-"Album Addition Cancelled" = "相簿添加已取消";
-"Album Addition Failed" = "相簿添加失败";
+"Album addition incomplete" = "相簿添加未完成";
+"Album addition complete" = "相簿添加已完成";
+"Album addition cancelled" = "相簿添加已取消";
+"Album addition failed" = "相簿添加失败";
 "Membership could not be verified for {0} items." = "无法验证 {0} 个项目是否在相簿中。";
 "A new album may have been created. Its location could not be verified. Check Photos before trying again." = "可能已创建新相簿，但无法验证其位置。重试前请检查照片。";
 "The destination album or its location could not be verified." = "无法验证目标相簿或其位置。";
