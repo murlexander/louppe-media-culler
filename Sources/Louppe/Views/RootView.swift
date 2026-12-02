@@ -122,6 +122,7 @@ struct RootView: View {
         // the lock passes to it once it attaches.
         .onChange(of: PendingSheets(albumResult: store.isPhotosOrganizationResultPresentable,
                                     photosChooser: store.isPhotosChooserReturnPending,
+                                    exportResult: store.isExportResultPresentable,
                                     isSheetFree: windowSheet.isSheetFree), initial: true) { _, pending in
             guard pending.isSheetFree else {
                 store.followUpSheetDidAttach()
@@ -129,7 +130,10 @@ struct RootView: View {
             }
             if pending.albumResult { store.presentPendingPhotosOrganizationResult() }
             if pending.photosChooser { store.presentPendingPhotosChooser() }
+            if pending.exportResult { store.presentPendingExportResult() }
         }
+        // Copy's ✕ on the panel asks here; the dialog owns Escape meanwhile.
+        .background { CopyStopConfirmation(store: store, relay: store.exportPanelRelay) }
         .sheet(isPresented: $store.isEarlyUserFeedbackPresented) {
             EarlyUserFeedbackView()
                 .onAppear { hasShownEarlyUserFeedback = true }
@@ -305,6 +309,7 @@ struct RootView: View {
     private struct PendingSheets: Equatable {
         let albumResult: Bool
         let photosChooser: Bool
+        let exportResult: Bool
         let isSheetFree: Bool
     }
 

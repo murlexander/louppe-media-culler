@@ -67,7 +67,7 @@ it to every view.
 | `Sources/Louppe/Views/FullImageView.swift` | Large photo with fit / 100% / phone-size zoom |
 | `Sources/Louppe/Views/ActualSizeImageView.swift` | Persistent AppKit scroll view that displays source-pixel tiles and carries pan position across photos |
 | `Sources/Louppe/Views/VideoPlayerView.swift` | Native AVPlayerView bridge for Gallery/Grid playback |
-| `Sources/Louppe/Views/ExportView.swift` | Export dialog (mode + decision checkboxes → progress → done) |
+| `Sources/Louppe/Views/ExportView.swift` | Export dialog: setup with inline checks, confirmations, and a result with problems; the job itself runs on the progress panel |
 | `Sources/Louppe/ExportFlowOwner.swift` | One Export flow's owner (`SessionStore.exportFlow`): the `ExportManager`, the sidecar check and the sheet's setup, which the sheet seeds its state from and writes back; `presentExport` starts it and `endExportFlow(_:)` ends it |
 | `Sources/Louppe/Views/OrganizeSourceView.swift` | Source-folder scope, draggable folder levels, preview and confirmation sheet |
 | `Sources/Louppe/Views/RenameFilesView.swift` | Single-family and metadata-batch source rename preview and confirmation sheet |
@@ -846,20 +846,19 @@ precedence over remembered scope/position.
   ScrollView/Form or custom card imitation. Reading and confirmation bodies
   retain the default scrolling layout; result steps (Export, Metadata (XMP),
   Add to Album, Rename, Organize) use `.fitted` and hug their content, with
-  long details scrolling under a 420-point cap. Running operations use
-  `OperationProgressSheet` instead: no title header or action row. It lays
-  out `OperationProgressContent`, the content the glass `ProgressPanel` also shows, in
-  `FloatingStatusPanelMetrics`: centered headline, the bar with a stop ✕
-  beside it, the count and centered notes (`OperationProgressNote`). A step
-  without a known total shows a moving bar. The sheet takes the panel's
-  316-point outer width (`operationSheetFrame(…isProgress:)`) and is the
-  surface itself, in `Color.appBackground`. It can't be panel glass: on
-  macOS 27.2 `presentationBackground(.clear)`, `containerBackground(.clear,
-  for: .window)` and a clear window color all leave AppKit's sheet material
-  behind the content, and only hiding that private view removes it. The ✕ is
-  `RoundCloseButton`, shared with every status panel's Close; it keeps the old button's name as its
-  label and tooltip, its Escape shortcut and confirmation, and steps that
-  can't stop (Move, Rename, Organize) have none. Photos and
+  long details scrolling under a 420-point cap. Running jobs report on the
+  glass `ProgressPanel`, never in a sheet: it shows `OperationProgressContent`
+  (`OperationProgressContent.swift`) in `FloatingStatusPanelMetrics`: centered
+  headline, the bar with a stop ✕ beside it, the count and centered notes
+  (`OperationProgressNote`). A step without a known total shows a moving bar.
+  The ✕ is `RoundCloseButton`, shared with every status panel's Close; it
+  keeps the old button's name as its label and tooltip and its Escape
+  shortcut (`OperationProgressStop.handlesEscape`), and steps that can't stop
+  (Move, Rename, Organize) have none. Checks before any file changes stay in
+  the setup sheet as an inline row in its action bar (spinner, status, count,
+  and Cancel or Stop Checking in Cancel's place, with the primary action
+  disabled and the setup frozen): Export's folder, XMP and routing checks,
+  and Metadata (XMP)'s sidecar check. Photos and
   saved-decision recovery follow the same structure as Export, Rename, and
   Organize, including setup and result states. Keep primary actions at the
   trailing edge and preserve each operation's warnings and confirmation gates.
@@ -877,10 +876,25 @@ precedence over remembered scope/position.
   folder retires them and their outcome. A running job is a progress flow
   (`SessionStore.progressFlow`: kind, generation, origin), which is the job's
   identity across sheet handoffs. Clean Up, Rename, Organize and their
-  restores, Add to Album and Apple Photos opening run as flows; a job's
-  follow-up sheet (a problem result, the album report, the Photos chooser
-  after Cancel or a failure) opens only once the window has no sheet, and
-  the lock holds until it attaches (`followUpSheetDidAttach`). Rename and Organize hand off once the pre-move save
+  restores, Add to Album, Apple Photos opening, Export Copy and Move, and
+  Metadata (XMP) writing run as flows; a job's follow-up sheet (a problem
+  result, the album report, the Photos chooser after Cancel or a failure,
+  the Export or XMP result) opens only once the window has no sheet, and
+  the lock holds until it attaches (`followUpSheetDidAttach`). At Quit
+  (`isPreparingForTermination`) no follow-up sheet opens: pending results
+  and the chooser are dropped. Export hands its flow (`ExportFlowOwner`) to
+  the panel when files start to change: `ExportManager.state`'s `didSet`
+  calls the owner in the same turn, `.working` starts the `.export` flow and
+  `.publishing` the `.xmp` one (`beginExportJob`), and the setup sheet closes
+  without ending the flow (`isHandedOff`). Its finish
+  (`presentExportCompletion`) shows a clean Copy or Move in the status panel
+  and reopens the sheet on any other result once its dismissal callback has
+  arrived (`exportSheetClosedForHandoff`) and recovery and its alert are
+  done; a folder change or Quit shows nothing, and a pending XMP report is
+  dropped then. "Stop copying?" attaches at Root (`CopyStopConfirmation`);
+  while it is open the panel's ✕ gives up Escape to it. The flow's end
+  (`endExportFlow`) releases destination access and runs the Store review
+  prompt (App Store builds, not at Quit). Rename and Organize hand off once the pre-move save
   is durable; while it runs the setup sheet's actions wait
   (`isSourceChangeSaving`, "Saving review decisions…"), and a failed save
   stays in the sheet (`SourceOperationSaveError`). Undo starts its restore
@@ -1421,7 +1435,7 @@ or font token scale. `SourceConventionsTests` guards these conventions.
 | [`AdaptiveControlLayout`](../Sources/Louppe/Views/Design/AdaptiveControlLayout.swift) | Native-width rows or one aligned action column, without replacing children. Wide layouts keep trailing actions together; narrow layouts put each action on its own row, using equal-width native buttons on macOS 26+ and fitted native buttons on older systems. Banners reserve readable message space. |
 | [`SheetActions` / `SheetCancelButton` / `SheetPrimaryButton`](../Sources/Louppe/Views/Design/SheetActions.swift) | Adaptive leading/trailing actions, cancel-role Escape, and primary actions with explicit `runsOnReturn` and caller-owned gates. |
 | [`ExportPresetPicker` / `ExportDecisionsRow`](../Sources/Louppe/Views/ExportSelectionRows.swift) | Export's Preset row (matching preset or Custom) and its Decisions row of checkboxes. |
-| [`OperationProgressSheet` / `RoundCloseButton`](../Sources/Louppe/Views/Design/OperationProgressSheet.swift) | Every running-operation sheet still in a sheet (Export checks, Copy/Move, Metadata (XMP)), in the status panel's size: `OperationProgressContent` (centered headline that is the VoiceOver heading, bar with the stop ✕ beside it, count, centered notes) in `FloatingStatusPanelMetrics`, no header or action row. Escape runs every ✕; Copy's asks first. A step without a known total shows a moving bar. `ProgressPanel` shows the same `OperationProgressContent` on panel glass. `RoundCloseButton` is that ✕ and every status panel's Close: a 24-point bezel with a 36-point hit square; `RoundCloseButton.glyphTint` switches its color in one place. |
+| [`OperationProgressContent` / `RoundCloseButton`](../Sources/Louppe/Views/Design/OperationProgressContent.swift) | Every running job's panel content, shown by `ProgressPanel` on panel glass: centered headline that is the VoiceOver heading, bar with the stop ✕ beside it, count, centered notes. Escape runs every ✕ unless a confirmation owns it (`handlesEscape`); Copy's asks first. A step without a known total shows a moving bar. `RoundCloseButton` is that ✕ and every status panel's Close: a 24-point bezel with a 36-point hit square; `RoundCloseButton.glyphTint` switches its color in one place. |
 | [`SourceOperationProblemSheet`](../Sources/Louppe/Views/Design/SourceOperationProblemSheet.swift) | A Rename, Organize or restore result with problems, in its own RootView sheet; `KeepOpenNote` names each job's keep-open line. |
 | [`SourceFileOperationOutcomeView`](../Sources/Louppe/Views/Design/SourceFileOperationOutcomeView.swift) | Rename/Organize results with problems: errors, and Undo bound to the change's own undo record. |
 | [`StatusBanner`](../Sources/Louppe/Views/Design/StatusBanner.swift) | Notice/warning strips with remedies alongside or below the message, paired dismissal label/action, optional VoiceOver label and explicit focus on appear; `.inline` for a notice under pane content (no divider; actions in one trailing row, or an equal-width column); `.column` for a strip inside an already padded column (no side margin, e.g. Welcome). |
@@ -1430,7 +1444,7 @@ or font token scale. `SourceConventionsTests` guards these conventions.
 | [`LouppeSettingsForm`](../Sources/Louppe/Views/LouppeSettingsForm.swift) | One native grouped form for Settings and setup sheets. `marginEdges` drops the top and bottom margin inside `SheetForm`, so rows leave at its hairlines. |
 | [`SessionStatusPanel`](../Sources/Louppe/Views/Design/SessionStatusPanel.swift) | Finished-operation panel over the session (Export, Rename, Organize, restore): title, detail, extra lines, a refreshing line, one action and the Close ✕; optional self-close. |
 | [`FloatingControlSurface`](../Sources/Louppe/Views/FloatingControlSurface.swift) | Interactive control glass, passive panel glass (Clean Up progress, `SessionStatusPanel`, recovery, folder drop, the Grid scroller's month label), an opaque hairline card for text-heavy messages over photos (`.message`). Before macOS 26 controls use regular material; panels use the opaque bordered card, as under Reduce Transparency. |
-| [`FloatingStatusPanel`](../Sources/Louppe/Views/Design/FloatingStatusPanel.swift) | The status panels' one container (280-point width, 8-point spacing, 18-point padding, 12-point corners) and their heading title, shared by Clean Up progress and `SessionStatusPanel`. `OperationProgressSheet` uses the same metrics, and a progress sheet is `outerWidth` (316 points) wide. |
+| [`FloatingStatusPanel`](../Sources/Louppe/Views/Design/FloatingStatusPanel.swift) | The status panels' one container (280-point width, 8-point spacing, 18-point padding, 12-point corners) and their heading title, shared by Clean Up progress and `SessionStatusPanel`. `ProgressPanel` uses it too. |
 | [`NativeSearchField`](../Sources/Louppe/Views/NativeSearchField.swift) | Native search editing, IME and scoped focus without another key monitor. |
 | [`ArchiveNavigationHeader`](../Sources/Louppe/Views/ArchiveNavigationViews.swift) | Folder navigation and breadcrumb header. |
 | [`ReviewCollection`](../Sources/Louppe/Views/ReviewCollection.swift) / [`PersistentVerticalScroller`](../Sources/Louppe/Views/PersistentVerticalScroller.swift) | Reused native review cells and vertical scrolling with a stable gutter. |

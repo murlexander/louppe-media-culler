@@ -92,7 +92,7 @@ final class ExportSheetPresentationTests: XCTestCase {
         XCTAssertNil(store.exportFlow)
     }
 
-    func testProgressStopsRunOnEscapeAndNeverOnReturn() async throws {
+    func testChecksStopOnEscapeAndNeverOnReturn() async throws {
         let fixture = try SelectionInteractionFixture()
         defer { fixture.remove() }
         let store = fixture.store()
@@ -103,8 +103,8 @@ final class ExportSheetPresentationTests: XCTestCase {
         let enter = try key("\r", code: 36, in: window)
         let escape = try key("\u{1b}", code: 53, in: window)
 
-        // Escape runs every progress ✕ (`OperationProgressSheetTests`);
-        // Return never does.
+        // Escape runs each inline check's Cancel or Stop
+        // (`OperationProgressPanelTests`); Return never does.
         for state in [ExportManager.State.validatingDestination(.copy), .preparingMultiDestination, .preparingXMP(.copy)] {
             exporter.state = state
             try await SelectionInteractionFixture.settle(host)
@@ -113,23 +113,7 @@ final class ExportSheetPresentationTests: XCTestCase {
             XCTAssertTrue(host.performKeyEquivalent(with: escape))
             XCTAssertEqual(exporter.state, .summary)
         }
-
-        // Copy's Escape asks first; that dialog is checked in a window that
-        // hides sheets (`OperationProgressSheetTests.testEscapeRunsEveryStop`).
-        exporter.state = .working(mode: .copy, completedBytes: 42, totalBytes: 100)
-        try await SelectionInteractionFixture.settle(host)
-        _ = host.performKeyEquivalent(with: enter)
-        XCTAssertFalse(exporter.isCopyStopConfirmationPresented, "Return never stops Copy")
-
-        // Move can't stop: no ✕, so neither key does anything.
-        let move = ExportManager.State.working(mode: .move, completedBytes: 42, totalBytes: 100)
-        exporter.state = move
-        try await SelectionInteractionFixture.settle(host)
-        _ = host.performKeyEquivalent(with: enter)
-        _ = host.performKeyEquivalent(with: escape)
-        XCTAssertEqual(exporter.state, move)
-        XCTAssertFalse(exporter.isCopyStopConfirmationPresented)
-        XCTAssertFalse(exporter.isCancellingCopy)
+        // A running Copy or Move is on the panel (`ExportPanelHandoffTests`).
 
         exporter.state = .failed("The destination is unavailable.")
         try await SelectionInteractionFixture.settle(host)

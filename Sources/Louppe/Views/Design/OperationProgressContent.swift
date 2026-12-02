@@ -18,14 +18,15 @@ struct OperationProgressStop {
     var isEnabled = true
     /// VoiceOver lands on it when the step appears.
     var focusesOnAppear = false
+    /// False while a dialog it opened ("Stop copying?") owns Escape.
+    var handlesEscape = true
     let action: () -> Void
 }
 
-/// The one progress layout, for Clean Up's panel and every progress step in
-/// a sheet: centered headline, the bar with its stop ✕ beside it when the
-/// step can be stopped, the count, then any notes. Place it in a
-/// `FloatingStatusPanel` or an `OperationProgressSheet`, which supply the
-/// width, spacing and padding.
+/// The one progress layout, for every job on the glass progress panel
+/// (`ProgressPanel`): centered headline, the bar with its stop ✕ beside it
+/// when the step can be stopped, the count, then any notes. Place it in a
+/// `FloatingStatusPanel`, which supplies the width, spacing and padding.
 struct OperationProgressContent<Notes: View>: View {
     let headline: String
     let progress: OperationProgress
@@ -70,7 +71,7 @@ struct OperationProgressContent<Notes: View>: View {
     private var stopButton: some View {
         if let stop {
             RoundCloseButton(title: stop.title, action: stop.action)
-                .keyboardShortcut(.cancelAction)
+                .keyboardShortcut(stop.handlesEscape ? .cancelAction : nil)
                 .disabled(!stop.isEnabled)
                 .accessibilityFocused($isStopFocused)
                 .onAppear { if stop.focusesOnAppear { isStopFocused = true } }
@@ -81,43 +82,6 @@ struct OperationProgressContent<Notes: View>: View {
 extension OperationProgressContent where Notes == EmptyView {
     init(headline: String, progress: OperationProgress, accessibilityLabel: String,
          stop: OperationProgressStop? = nil) {
-        self.init(headline: headline, progress: progress, accessibilityLabel: accessibilityLabel,
-                  stop: stop) { EmptyView() }
-    }
-}
-
-/// A running operation in a sheet, laid out as Clean Up's status panel
-/// (`OperationProgressContent` in `FloatingStatusPanelMetrics`). No title
-/// header or action row. The sheet is the surface: it takes the panel's
-/// outer width and hugs this content (`operationSheetFrame(…isProgress:)`).
-/// Steps that can't be stopped pass no `stop`.
-struct OperationProgressSheet<Notes: View>: View {
-    typealias Progress = OperationProgress
-    typealias Stop = OperationProgressStop
-    typealias Metrics = FloatingStatusPanelMetrics
-
-    let headline: String
-    let progress: Progress
-    /// The bar's spoken name.
-    let accessibilityLabel: String
-    var stop: Stop?
-    @ViewBuilder var notes: () -> Notes
-
-    var body: some View {
-        VStack(spacing: Metrics.spacing) {
-            OperationProgressContent(headline: headline, progress: progress,
-                                     accessibilityLabel: accessibilityLabel, stop: stop, notes: notes)
-        }
-        .frame(width: Metrics.width)
-        .padding(Metrics.padding)
-        .background(Color.appBackground)
-        .tint(Color.louppeAccent)
-        .controlSize(.regular)
-    }
-}
-
-extension OperationProgressSheet where Notes == EmptyView {
-    init(headline: String, progress: Progress, accessibilityLabel: String, stop: Stop? = nil) {
         self.init(headline: headline, progress: progress, accessibilityLabel: accessibilityLabel,
                   stop: stop) { EmptyView() }
     }
@@ -154,7 +118,7 @@ struct OperationProgressStatus: View {
     }
 }
 
-/// The round ✕ that stops a running step in a progress sheet and closes
+/// The round ✕ that stops a running job on the progress panel and closes
 /// every status panel. Its accessibility label and tooltip are `title`. The
 /// bezel stays 24 points; clicks land in a 36-point square around it
 /// (Docs/MACOS_INPUT.md), which the neighbours' spacing leaves free.

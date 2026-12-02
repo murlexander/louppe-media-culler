@@ -71,7 +71,12 @@ final class ExportManager: ObservableObject {
         case failed(String)
     }
 
-    @Published var state: State = .summary
+    @Published var state: State = .summary {
+        didSet { onStateChange?(state) }
+    }
+    /// Called after each state change, in the same turn (its flow owner
+    /// hands off and routes the result here).
+    var onStateChange: ((State) -> Void)?
     @Published private(set) var photosOriginalProgress: Double = 0
     @Published private(set) var isCancellingCopy = false
     @Published private(set) var isCopyStopConfirmationPresented = false

@@ -48,9 +48,11 @@ struct ProgressPanelLayer: View {
     /// True while the panel shows; RootView hides the window's content from
     /// VoiceOver meanwhile, so the panel is all it reaches.
     @Binding var isShowing: Bool
-    /// The album and Photos Open workers publish their progress here.
+    /// The album, Photos Open and Export workers publish their progress here.
     @ObservedObject private var albums: PhotosOrganizationReviewModel
     @ObservedObject private var photos: PhotosLibraryBrowser
+    /// The handed-off Export flow's worker changes.
+    @ObservedObject private var exports: ObservableRelay
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var delayedGeneration: UInt64?
     @State private var latchedGeneration: UInt64?
@@ -65,6 +67,7 @@ struct ProgressPanelLayer: View {
         _isShowing = isShowing
         albums = store.photosOrganizationModel
         photos = store.photosBrowser
+        exports = store.exportPanelRelay
     }
 
     private struct AnnouncedStep: Hashable {
@@ -137,7 +140,7 @@ struct ProgressPanelLayer: View {
         let commandChord = !event.modifierFlags.intersection([.command]).isEmpty
         if commandChord { return false }
         let isEscape = event.keyCode == 53
-        if isEscape, isMounted, store.progressPanelState?.stop?.isEnabled == true {
+        if isEscape, isMounted, let stop = store.progressPanelState?.stop, stop.isEnabled, stop.handlesEscape {
             return false
         }
         return true
@@ -182,5 +185,31 @@ private struct ProgressLockKeyMonitor: NSViewRepresentable {
             if let monitor { NSEvent.removeMonitor(monitor) }
             monitor = nil
         }
+    }
+}
+
+/// "Stop copying?" for the panel's Copy: attached at Root, since the Export
+/// sheet has closed. Only its Stop Copying sets the worker's cancel flag.
+struct CopyStopConfirmation: View {
+    @ObservedObject var store: SessionStore
+    /// Fires when the handed-off Export flow's worker changes.
+    @ObservedObject var relay: ObservableRelay
+
+    var body: some View {
+        let exporter = store.exportFlow?.exporter
+        Color.clear
+            .accessibilityHidden(true)
+            .confirmationDialog(
+                L10n.text("Stop copying?"),
+                isPresented: Binding(
+                    get: { exporter?.isCopyStopConfirmationPresented == true },
+                    set: { if !$0 { exporter?.dismissCopyStopConfirmation() } }),
+                titleVisibility: .visible
+            ) {
+                Button(L10n.text("Stop Copying")) { exporter?.confirmCopyStop() }
+                Button(L10n.text("Keep Copying"), role: .cancel) { exporter?.dismissCopyStopConfirmation() }
+            } message: {
+                Text(L10n.text("Completed media stays at the destination. Only the file being copied rolls back."))
+            }
     }
 }

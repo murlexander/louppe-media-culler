@@ -224,19 +224,16 @@ private struct CappedHeightLayout: Layout {
 }
 
 extension View {
-    /// The operation sheet's size: a fixed setup height, or — for progress
-    /// and result steps (`height == nil`) — exactly the content's height, so
+    /// The operation sheet's size: a fixed setup height, or — for result
+    /// steps (`height == nil`) — exactly the content's height, so
     /// a few lines never float above an empty area. The default sheet sizing
     /// follows this frame whenever a step changes height. Don't add
     /// `presentationSizing(.fitted)`: on macOS 27 it pins the sheet window
     /// to its first height and then only updates the window's size limits, so
     /// a short result floats in the setup height (`OperationSheetSizingTests`).
-    ///
-    /// A progress step (`isProgress`) takes the status panel's outer width
-    /// and its content's height instead, so it has Clean Up's panel size.
-    func operationSheetFrame(width: CGFloat, height: CGFloat?, isProgress: Bool = false) -> some View {
-        let height = isProgress ? nil : height
-        return frame(width: isProgress ? FloatingStatusPanelMetrics.outerWidth : width, height: height)
+    /// Progress is never in a sheet: it shows in the glass panel.
+    func operationSheetFrame(width: CGFloat, height: CGFloat?) -> some View {
+        frame(width: width, height: height)
             .fixedSize(horizontal: false, vertical: height == nil)
     }
 }

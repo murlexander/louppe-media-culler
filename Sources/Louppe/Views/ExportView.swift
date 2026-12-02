@@ -36,13 +36,15 @@ struct ExportView: View {
     @State private var showEditingAppOptions = false
     @State private var conflictResolver: XMPConflictResolverPresentation?
     @State private var conflictResolutionNotice: String?
+    /// This sheet's identity within its flow (`ExportFlowOwner.mountedPresentation`).
+    @State private var presentation = UUID()
 
     private var exporter: ExportManager { flow.exporter }
     private var xmpInspection: ExportXMPInspectionState { flow.xmpInspection }
 
     /// A sheet mounted without a store flow (tests, previews) owns its own.
     init(store: SessionStore) {
-        self.init(store: store, owner: store.exportFlow ?? ExportFlowOwner(setup: .initial(
+        self.init(store: store, owner: store.exportFlow ?? ExportFlowOwner(store: store, setup: .initial(
             hasExplicitSelection: !store.selectedIndices.isEmpty, keepersOnly: store.exportKeepersRequested)))
     }
 
@@ -71,6 +73,7 @@ struct ExportView: View {
         }
     ) {
         self.init(store: store, owner: ExportFlowOwner(
+            store: store,
             setup: .initial(hasExplicitSelection: !store.selectedIndices.isEmpty,
                             keepersOnly: store.exportKeepersRequested, mode: mode),
             exporter: exporter, xmpInspection: ExportXMPInspectionState(inspector: xmpInspector)))
@@ -91,24 +94,15 @@ struct ExportView: View {
                 xmpContent
             } else {
                 switch exporter.state {
-                case .summary:
+                // Checks before any file changes show inline in the setup;
+                // a running Copy or Move is on the panel, so the setup only
+                // shows here while the sheet closes.
+                case .summary, .validatingDestination, .preparingXMP, .preparingMultiDestination, .working:
                     summaryView
-                case .validatingDestination:
-                    destinationValidationView
-                case .preparingXMP(let mode):
-                    xmpExportPreparationView(mode: mode)
                 case .awaitingXMPConfirmation(let confirmation):
                     xmpExportPreflightView(confirmation)
-                case .preparingMultiDestination:
-                    multiDestinationPreparationView
                 case .awaitingMultiDestinationConfirmation(let plan):
                     multiDestinationConfirmationView(plan)
-                case .working(let mode, let completedBytes, let totalBytes):
-                    workingView(
-                        mode: mode,
-                        completedBytes: completedBytes,
-                        totalBytes: totalBytes
-                    )
                 case .finished(let outcome):
                     finishedView(outcome: outcome)
                 case .failed(let message):
@@ -116,36 +110,18 @@ struct ExportView: View {
                 }
             }
         }
-        .operationSheetFrame(width: 640, height: fitsContent ? nil : 620, isProgress: showsProgress)
+        .operationSheetFrame(width: 640, height: fitsContent ? nil : 620)
         .background(Color.appBackground)
         .tint(Color.louppeAccent)
         .controlSize(.regular)
         .interactiveDismissDisabled(isWorking)
-        .confirmationDialog(
-            L10n.text("Stop copying?"),
-            isPresented: Binding(
-                get: { exporter.isCopyStopConfirmationPresented },
-                set: { isPresented in
-                    if !isPresented {
-                        exporter.dismissCopyStopConfirmation()
-                    }
-                }
-            ),
-            titleVisibility: .visible
-        ) {
-            Button(L10n.text("Stop Copying")) { exporter.confirmCopyStop() }
-            Button(L10n.text("Keep Copying"), role: .cancel) {
-                exporter.dismissCopyStopConfirmation()
-            }
-        } message: {
-            Text(L10n.text("Completed media stays at the destination. Only the file being copied rolls back."))
-        }
         .onAppear {
+            flow.mountedPresentation = presentation
             refreshSelectionSnapshot()
             refreshRoutingEvaluation()
         }
-        // The sheet is still the flow's boundary: progress runs in it.
-        .onDisappear { store.endExportFlow(flow) }
+        // Closing the setup ends the flow; closing it for the panel doesn't.
+        .onDisappear { store.exportSheetDidDisappear(flow, presentation: presentation) }
         .onChange(of: currentSetup) { _, setup in flow.setup = setup }
         .onChange(of: mode) {
             showXMPDetails = false
@@ -155,18 +131,6 @@ struct ExportView: View {
             refreshSelectionSnapshot()
         }
         .onChange(of: isRoutingCopies) { refreshRoutingEvaluation() }
-        // A clean Copy or Move closes the sheet and reports in the session's
-        // status panel; problem results stay here to be read. The review
-        // prompt records the result first, so the sheet's dismissal finds it.
-        .onChange(of: exporter.state) {
-            guard case .finished(let outcome) = exporter.state else { return }
-            #if APP_STORE
-            if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String {
-                store.appStoreReviewPrompt.recordCompletion(outcome, version: version, origin: store.sourceFolder)
-            }
-            #endif
-            store.presentExportCompletion(outcome)
-        }
         .onChange(of: routingRoutes) { refreshRoutingEvaluation() }
         .onChange(of: selectedRatings) { refreshSelectionSnapshot() }
         .onChange(of: selectedStars) { refreshSelectionSnapshot() }
@@ -215,24 +179,8 @@ struct ExportView: View {
         }
     }
 
-    /// The steps `OperationProgressSheet` draws: the sheet takes the status
-    /// panel's size.
-    private var showsProgress: Bool {
-        guard mode != .metadataXMP else {
-            switch store.xmpPublicationState {
-            case .preflighting, .publishing, .cancelling: return true
-            case .idle, .awaitingConfirmation, .finished, .failed: return false
-            }
-        }
-        switch exporter.state {
-        case .validatingDestination, .preparingXMP, .preparingMultiDestination, .working: return true
-        default: return false
-        }
-    }
-
-    /// Progress and result steps shrink the sheet to their content.
+    /// Result steps shrink the sheet to their content.
     private var fitsContent: Bool {
-        if showsProgress { return true }
         guard mode != .metadataXMP else {
             switch store.xmpPublicationState {
             case .finished, .failed: return true
@@ -254,12 +202,88 @@ struct ExportView: View {
         return false
     }
 
+    /// A check before any file changes, shown inline in the setup: a
+    /// spinner, what it checks and a count, and its Cancel or Stop.
+    private struct InlineCheck {
+        let status: String
+        var count: String?
+        let stopTitle: String
+        var isStopEnabled = true
+        let stop: () -> Void
+    }
+
+    private var inlineCheck: InlineCheck? {
+        if mode == .metadataXMP {
+            switch store.xmpPublicationState {
+            case .preflighting(let done, let total):
+                return InlineCheck(
+                    status: L10n.text("Checking sidecars…"),
+                    count: total > 0 ? L10n.plural("%@ of %lld sidecar families", total, arguments: [L10n.number(done)]) : nil,
+                    stopTitle: L10n.text("Stop Checking")) { store.cancelXMPPublication() }
+            case .cancelling where !store.isProgressFlowLocking:
+                return InlineCheck(status: L10n.text("Stopping at a safe boundary…"),
+                                   stopTitle: L10n.text("Stop Checking"), isStopEnabled: false) {}
+            default:
+                return nil
+            }
+        }
+        switch exporter.state {
+        case .validatingDestination:
+            return InlineCheck(status: L10n.text("Checking folder…"), stopTitle: L10n.text("Cancel"),
+                               stop: exporter.cancelDestinationValidation)
+        case .preparingXMP:
+            return InlineCheck(status: L10n.text("Checking XMP sidecars…"), stopTitle: L10n.text("Stop Checking"),
+                               stop: exporter.cancelXMPPreparation)
+        case .preparingMultiDestination:
+            return InlineCheck(status: L10n.text("Checking routing copy plan…"), stopTitle: L10n.text("Cancel"),
+                               stop: exporter.cancelMultiDestinationPreparation)
+        default:
+            return nil
+        }
+    }
+
+    /// A check runs, or the sheet is closing for the panel: the setup can't
+    /// change.
+    private var isSetupFrozen: Bool {
+        if inlineCheck != nil || store.isProgressFlowLocking { return true }
+        if case .working = exporter.state { return true }
+        return false
+    }
+
+    /// The setup's action row: Cancel and the primary action, or during a
+    /// check its status with Cancel or Stop in Cancel's place.
+    @ViewBuilder
+    private func setupActions(primaryTitle: String, primaryDisabled: Bool,
+                              primary: @escaping () -> Void) -> some View {
+        if let check = inlineCheck {
+            SheetActions {
+                ProgressView().controlSize(.small)
+                Text(check.status).font(.caption).foregroundStyle(.secondary)
+                if let count = check.count {
+                    Text(count).font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                }
+            } trailing: {
+                SheetCancelButton(check.stopTitle, action: check.stop).disabled(!check.isStopEnabled)
+                SheetPrimaryButton(primaryTitle, runsOnReturn: true) {}.disabled(true)
+            }
+            // A new check is a new Cancel, never the previous one's action.
+            .id(check.status)
+        } else {
+            SheetActions {
+                SheetCancelButton { store.isExportPresented = false }
+                SheetPrimaryButton(primaryTitle, runsOnReturn: true, action: primary)
+                    .disabled(primaryDisabled || isSetupFrozen)
+            }
+        }
+    }
+
     @ViewBuilder
     private var summaryView: some View {
         if isRoutingCopies && mode == .copy {
             routingSummaryView
         } else {
             SheetForm(title: L10n.text("Export"), layout: .grouped) {
+                Group {
                 Section {
                     exportModePicker
 
@@ -417,10 +441,14 @@ struct ExportView: View {
                         }
                     }
                 }
+                }
+                .disabled(isSetupFrozen)
             } actions: {
-                SheetActions {
-                    SheetCancelButton { store.isExportPresented = false }
-                    SheetPrimaryButton(mode == .metadataXMP ? L10n.text("Review Sidecars…") : L10n.text("Choose Destination…"), runsOnReturn: true) {
+                setupActions(
+                    primaryTitle: mode == .metadataXMP ? L10n.text("Review Sidecars…") : L10n.text("Choose Destination…"),
+                    primaryDisabled: selectionSnapshot.itemCount == 0
+                        || (mode != .metadataXMP && xmpInspection.status == .checking)
+                ) {
                         if mode == .metadataXMP {
                             store.prepareXMPPublication(
                                 selected: selectionSnapshot.selectedItems(from: store.items),
@@ -451,11 +479,6 @@ struct ExportView: View {
                                 }
                             )
                         }
-                    }
-                    .disabled(
-                        selectionSnapshot.itemCount == 0
-                            || (mode != .metadataXMP && xmpInspection.status == .checking)
-                    )
                 }
             }
         }
@@ -549,6 +572,7 @@ struct ExportView: View {
 
     private var routingSummaryView: some View {
         SheetForm(title: L10n.text("Route Copies"), layout: .grouped) {
+            Group {
             Section {
                 exportModePicker
 
@@ -610,11 +634,10 @@ struct ExportView: View {
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.leading)
             }
-
+            }
+            .disabled(isSetupFrozen)
         } actions: {
-            SheetActions {
-                SheetCancelButton { store.isExportPresented = false }
-                SheetPrimaryButton(L10n.text("Review Copy Plan…"), runsOnReturn: true) {
+            setupActions(primaryTitle: L10n.text("Review Copy Plan…"), primaryDisabled: !routingCanReview) {
                     exporter.prepareMultiDestinationExport(
                         routes: routingRoutes,
                         items: scopedItems,
@@ -636,8 +659,6 @@ struct ExportView: View {
                             )
                         }
                     )
-                }
-                .disabled(!routingCanReview)
             }
         }
     }
@@ -865,19 +886,6 @@ struct ExportView: View {
         }
         exporter.retainRoutingDestinationAccess(destination, for: routeID)
         routingRoutes[index].destination = destination
-    }
-
-    private var multiDestinationPreparationView: some View {
-        OperationProgressSheet(
-            headline: L10n.text("Checking routing copy plan…"),
-            progress: .indeterminate,
-            accessibilityLabel: L10n.text("Checking routing copy plan"),
-            stop: .init(title: L10n.text("Cancel")) {
-                exporter.cancelMultiDestinationPreparation()
-            }
-        ) {
-            OperationProgressNote(L10n.text("Checking destinations and filenames…"))
-        }
     }
 
     private func multiDestinationConfirmationView(
@@ -1189,32 +1197,12 @@ struct ExportView: View {
     @ViewBuilder
     private var xmpContent: some View {
         switch store.xmpPublicationState {
-        case .idle:
+        // Checking shows inline in the setup; writing is on the panel, so
+        // the setup only shows here while the sheet closes.
+        case .idle, .preflighting, .publishing, .cancelling:
             summaryView
-        case .preflighting(let done, let total):
-            xmpProgressView(
-                title: L10n.text("Checking sidecars…"),
-                done: done,
-                total: total,
-                stopTitle: L10n.text("Stop Checking")
-            )
         case .awaitingConfirmation(let plan):
             xmpPreflightView(plan)
-        case .publishing(let done, let total):
-            xmpProgressView(
-                title: L10n.text("Writing Metadata (XMP)…"),
-                done: done,
-                total: total,
-                stopTitle: L10n.text("Stop Writing")
-            )
-        case .cancelling:
-            OperationProgressSheet(
-                headline: L10n.text("Stopping at a safe boundary…"),
-                progress: .indeterminate,
-                accessibilityLabel: L10n.text("Stopping metadata work")
-            ) {
-                OperationProgressNote(L10n.text("The current sidecar finishes safely first."))
-            }
         case .finished(let result):
             xmpFinishedView(result)
         case .failed(let message):
@@ -1226,27 +1214,6 @@ struct ExportView: View {
                 }
             }
         }
-    }
-
-    private func xmpProgressView(
-        title: String,
-        done: Int,
-        total: Int,
-        stopTitle: String
-    ) -> some View {
-        // Until the planner knows its total, a moving bar rather than "0 of 0".
-        OperationProgressSheet(
-            headline: title,
-            progress: total > 0
-                ? .determinate(
-                    value: Double(done),
-                    total: Double(total),
-                    summary: L10n.plural("%@ of %lld sidecar families", total, arguments: [L10n.number(done)])
-                )
-                : .indeterminate,
-            accessibilityLabel: title,
-            stop: .init(title: stopTitle) { store.cancelXMPPublication() }
-        )
     }
 
     private func xmpPreflightView(_ plan: XMPPublicationPlan) -> some View {
@@ -1420,76 +1387,6 @@ struct ExportView: View {
             return L10n.text("Bridge reads sidecar stars, colors, and Louppe decision keywords.")
         case .universal:
             return L10n.text("Universal XMP stores stars, colors, and the full Louppe decision in portable fields.")
-        }
-    }
-
-    @ViewBuilder
-    private func workingView(
-        mode: ExportMode,
-        completedBytes: Int64,
-        totalBytes: Int64
-    ) -> some View {
-        let isPhotos = store.photosBatch?.mediaSession != nil
-        let completed = isPhotos ? completedBytes.formatted(.number.locale(L10n.locale)) : ByteCountFormatter.string(
-            fromByteCount: max(0, completedBytes),
-            countStyle: .file
-        )
-        let total = isPhotos ? totalBytes.formatted(.number.locale(L10n.locale)) : ByteCountFormatter.string(
-            fromByteCount: max(0, totalBytes),
-            countStyle: .file
-        )
-        let progress = Double(max(0, completedBytes)) + (isPhotos ? exporter.photosOriginalProgress : 0)
-        let fullProgress = Double(max(totalBytes, 1))
-        let headline = isPhotos ? L10n.text("Downloading and copying originals…")
-            : mode == .copy ? L10n.text("Copying media…") : L10n.text("Moving media…")
-        let isStopping = mode == .copy && exporter.isCancellingCopy
-        // Move can't be stopped: no ✕. Copy asks first ("Stop copying?").
-        let stop: OperationProgressSheet<AnyView>.Stop? = mode == .copy
-            ? .init(
-                title: isStopping ? L10n.text("Stopping…") : L10n.text("Stop Copying…"),
-                isEnabled: !isStopping,
-                focusesOnAppear: true
-            ) { exporter.requestCopyStopConfirmation() }
-            : nil
-        OperationProgressSheet(
-            headline: isStopping ? L10n.text("Stopping…") : headline,
-            progress: .determinate(
-                value: progress,
-                total: fullProgress,
-                summary: mode == .copy ? L10n.text("\(completed) of \(total) copied") : L10n.text("\(completed) of \(total) moved")
-            ),
-            accessibilityLabel: mode == .copy ? L10n.text("Copying media") : L10n.text("Moving media"),
-            stop: stop
-        ) {
-            AnyView(Group {
-                if isPhotos {
-                    OperationProgressNote(L10n.text("Progress counts original files. iCloud downloads may take longer."))
-                }
-                OperationProgressNote(KeepOpenNote.export(mode))
-            })
-        }
-    }
-
-    /// Read-only destination preflight; nothing has been written yet.
-    private var destinationValidationView: some View {
-        OperationProgressSheet(
-            headline: L10n.text("Checking folder…"),
-            progress: .indeterminate,
-            accessibilityLabel: L10n.text("Checking folder…"),
-            stop: .init(title: L10n.text("Cancel")) {
-                exporter.cancelDestinationValidation()
-            }
-        )
-    }
-
-    private func xmpExportPreparationView(mode: ExportMode) -> some View {
-        OperationProgressSheet(
-            headline: L10n.text("Checking XMP sidecars…"),
-            progress: .indeterminate,
-            accessibilityLabel: L10n.text("Checking XMP sidecars"),
-            stop: .init(title: L10n.text("Stop Checking")) { exporter.cancelXMPPreparation() }
-        ) {
-            OperationProgressNote(mode == .copy ? L10n.text("Checking files and sidecars before copying.") : L10n.text("Checking files and sidecars before moving."))
         }
     }
 

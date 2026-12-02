@@ -92,7 +92,7 @@ final class SheetConsistencyTests: XCTestCase {
         XCTAssertEqual(try presetValue(), L10n.text("4–5 Stars"))
     }
 
-    func testExportProgressAndResultFitTheirContent() async throws {
+    func testExportChecksKeepTheSetupAndResultsFitTheirContent() async throws {
         let fixture = try SelectionInteractionFixture()
         defer { fixture.remove() }
         let store = try fixture.readyStore(count: 3)
@@ -103,10 +103,15 @@ final class SheetConsistencyTests: XCTestCase {
         try await SelectionInteractionFixture.settle(host)
         XCTAssertEqual(host.fittingSize, CGSize(width: 640, height: 620), "Setup keeps its form height")
 
+        // Checks before any file changes keep the setup and its height; a
+        // running Copy or Move shows the setup only while the sheet closes.
+        for state: ExportManager.State in [.validatingDestination(.copy), .preparingXMP(.copy), .preparingMultiDestination] {
+            let exporter = ExportManager()
+            exporter.state = state
+            let host = NSHostingView(rootView: ExportView(store: store, exporter: exporter))
+            XCTAssertEqual(host.fittingSize, CGSize(width: 640, height: 620), "\(state) stays in the setup")
+        }
         let states: [ExportManager.State] = [
-            .validatingDestination(.copy),
-            .working(mode: .copy, completedBytes: 42_000_000, totalBytes: 100_000_000),
-            .working(mode: .move, completedBytes: 42_000_000, totalBytes: 100_000_000),
             .finished(.init(mode: .copy, files: 10, failedPhotos: 0, inconsistentPhotos: 0, cancelled: false,
                 cancellationReason: nil, journalFailure: false, recoveryRequired: false, failureMessage: nil,
                 destination: fixture.root, destinations: [fixture.root], xmpSummary: nil)),
@@ -122,35 +127,21 @@ final class SheetConsistencyTests: XCTestCase {
             try await SelectionInteractionFixture.settle(host)
             let size = host.fittingSize
             XCTAssertLessThan(size.height, 330, "\(state) must not float above an empty area")
-            if case .finished = state {
-                XCTAssertEqual(size.width, 640, "\(state)")
-                XCTAssertGreaterThan(size.height, 150, "\(state) keeps its header, content and actions")
-            } else if case .failed = state {
-                XCTAssertEqual(size.width, 640, "\(state)")
-                XCTAssertGreaterThan(size.height, 150, "\(state) keeps its header, content and actions")
-            } else {
-                // Progress has the status panel's width, and no title header
-                // or action row.
-                XCTAssertEqual(size.width, FloatingStatusPanelMetrics.outerWidth, accuracy: 0.5, "\(state)")
-                XCTAssertLessThan(size.height, 160, "\(state) is compact")
-                XCTAssertGreaterThan(size.height, 50, "\(state) keeps its headline and progress")
-                XCTAssertFalse(elements(in: host).contains { SelectionInteractionFixture.label($0) == L10n.text("Export")
-                    || attribute("accessibilityValue", of: $0) as? String == L10n.text("Export") }, "\(state) has no Export title")
-            }
+            XCTAssertEqual(size.width, 640, "\(state)")
+            XCTAssertGreaterThan(size.height, 150, "\(state) keeps its header, content and actions")
         }
 
-        // Moving has no action row, like Rename's progress: the same headline,
-        // bar, count and "Keep Louppe open" line give the same height. (Body
-        // text sits in a scroll view, which offscreen accessibility can't read.)
-        let moving = ExportManager()
-        moving.state = .working(mode: .move, completedBytes: 42_000_000, totalBytes: 100_000_000)
-        let export = NSHostingView(rootView: ExportView(store: store, exporter: moving)).fittingSize.height
+        // Moving's panel reads like Rename's: the same headline, bar, count
+        // and "Keep Louppe open" line give the same height.
+        let move = ProgressPanelState.export(mode: .move, completedBytes: 42_000_000, totalBytes: 100_000_000,
+            isPhotos: false, photosOriginalProgress: 0, isStopping: false, isConfirmingStop: false) {}
+        let export = NSHostingView(rootView: ProgressPanel(state: move)).fittingSize.height
         let rename = NSHostingView(rootView: ProgressPanel(
             state: .sourceOperation(.rename, .init(action: .organizing, done: 4, total: 10)))).fittingSize.height
         XCTAssertEqual(export, rename, accuracy: 1, "Export reads the same as Rename and Organize while it works")
     }
 
-    func testExportPreparationStepsFitAndKeepTheirCancelActions() async throws {
+    func testExportChecksAreInlineAndKeepTheirCancelActions() async throws {
         let fixture = try SelectionInteractionFixture()
         defer { fixture.remove() }
         let store = try fixture.readyStore(count: 3)
@@ -163,12 +154,10 @@ final class SheetConsistencyTests: XCTestCase {
             exporter.state = state
             let host = NSHostingView(rootView: ExportView(store: store, exporter: exporter)
                 .environment(\.accessibilityEnabled, true))
-            let window = SelectionInteractionFixture.mount(host, size: CGSize(width: 640, height: 400))
+            let window = SelectionInteractionFixture.mount(host, size: CGSize(width: 640, height: 620))
             defer { window.contentView = nil; window.close() }
             try await SelectionInteractionFixture.settle(host)
-            let size = host.fittingSize
-            XCTAssertEqual(size.width, FloatingStatusPanelMetrics.outerWidth, accuracy: 0.5, "\(state) has the panel's width")
-            XCTAssertLessThan(size.height, 160, "\(state) is compact")
+            XCTAssertEqual(host.fittingSize, CGSize(width: 640, height: 620), "\(state) keeps the setup's size")
             let button = try XCTUnwrap(elements(in: host).first { SelectionInteractionFixture.label($0) == cancel },
                                        "\(state) keeps \(cancel)")
             XCTAssertEqual(attribute("accessibilityRole", of: button) as? String, NSAccessibility.Role.button.rawValue)
@@ -177,7 +166,7 @@ final class SheetConsistencyTests: XCTestCase {
         let exporter = ExportManager()
         exporter.state = .preparingMultiDestination
         let host = NSHostingView(rootView: ExportView(store: store, exporter: exporter))
-        let window = SelectionInteractionFixture.mount(host, size: CGSize(width: 640, height: 400))
+        let window = SelectionInteractionFixture.mount(host, size: CGSize(width: 640, height: 620))
         defer { window.contentView = nil; window.close() }
         try await SelectionInteractionFixture.settle(host)
         let escape = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],

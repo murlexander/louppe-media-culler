@@ -447,6 +447,18 @@ final class SessionStore: ObservableObject {
     @Published var exportKeepersRequested = false
     /// The running Export flow's owner, from `presentExport` to `endExportFlow`.
     @Published private(set) var exportFlow: ExportFlowOwner?
+    /// A Copy, Move or Metadata (XMP) result with problems waits for its
+    /// sheet; the window stays locked until it attaches.
+    @Published private(set) var isExportResultPending = false
+    /// The Export sheet closed to hand its job to the panel and its
+    /// dismissal callback hasn't arrived; the result sheet waits for it.
+    @Published private(set) var exportSheetClosedForHandoff = false
+    /// The panel's Copy, Move or XMP job.
+    private var exportJobFlow: ProgressFlow?
+    /// Fires when the handed-off flow's worker changes, for the panel and
+    /// the "Stop copying?" dialog.
+    let exportPanelRelay = ObservableRelay()
+    private var exportPanelForwarding: AnyCancellable?
     @Published var isOrganizePresented = false
     @Published var isRenamePresented = false
     @Published private(set) var fileRenamingPresentationMode:
@@ -1334,6 +1346,13 @@ final class SessionStore: ObservableObject {
                                                     undoRecordID: UUID? = nil) {
         guard let notice = SourceOperationNotice(kind: kind, outcome: outcome, error: nil, undoRecordID: undoRecordID) else { return }
         publishStatusNotice(.sourceOperation(notice))
+    }
+
+    /// Opens Export with a test's worker, as `presentExport` does.
+    func presentExportForTesting(exporter: ExportManager, mode: ExportMode = .copy) {
+        exportFlow = ExportFlowOwner(store: self, setup: .initial(
+            hasExplicitSelection: !selectedIndices.isEmpty, keepersOnly: false, mode: mode), exporter: exporter)
+        isExportPresented = true
     }
 
     func presentXMPPublicationForTesting(_ state: XMPPublicationLifecycleState) {
@@ -5793,31 +5812,113 @@ final class SessionStore: ObservableObject {
         guard canExport else { return }
         dismissStatusNotice()
         exportKeepersRequested = keepersOnly
-        exportFlow = ExportFlowOwner(setup: .initial(
+        exportFlow = ExportFlowOwner(store: self, setup: .initial(
             hasExplicitSelection: !selectedIndices.isEmpty, keepersOnly: keepersOnly))
         isExportPresented = true
     }
 
     /// Ends an Export flow: its workers stop, destination access is
-    /// released and a standalone XMP result is cleared.
+    /// released and a standalone XMP result is cleared. The App Store
+    /// prompt gets its chance here, not at Quit.
     func endExportFlow(_ flow: ExportFlowOwner) {
         flow.end()
+        flow.isHandedOff = false
         resetXMPPublication()
-        if exportFlow === flow { exportFlow = nil }
+        guard exportFlow === flow else { return }
+        exportFlow = nil
+        isExportResultPending = false
+        exportPanelForwarding = nil
+        #if APP_STORE
+        if !isPreparingForTermination { appStoreReviewPrompt.exportDidDismiss(store: self) }
+        #endif
     }
 
-    /// Export's finished step: a clean Copy or Move closes the sheet and
-    /// reports in the status panel; any other result stays in the sheet.
-    func presentExportCompletion(_ outcome: ExportManager.Outcome) {
-        guard isExportPresented, let notice = ExportCompletionNotice(outcome: outcome) else { return }
-        // A result arriving after a rescan or another session began closes
-        // the sheet but shows no panel.
-        guard case .ready = phase, scanGeneration == exportStartScanGeneration else {
+    /// Files (or sidecars) start to change: the Export sheet hands its flow
+    /// to the panel. Without a sheet (tests) the job still runs on it.
+    func beginExportJob(_ kind: ProgressFlow.Kind, owner: ExportFlowOwner?) {
+        guard exportJobFlow == nil else { return }
+        if let owner {
+            if let other = exportFlow, other !== owner { other.end() }
+            owner.isHandedOff = true
+            exportFlow = owner
+            exportPanelForwarding = owner.objectWillChange.sink { [relay = exportPanelRelay] _ in
+                MainActor.assumeIsolated { relay.objectWillChange.send() }
+            }
+        }
+        exportJobFlow = beginProgressFlow(kind, origin: .sheet)
+        if isExportPresented {
+            exportSheetClosedForHandoff = true
             isExportPresented = false
+        }
+    }
+
+    private func endExportJobFlow() {
+        if let flow = exportJobFlow { endProgressFlow(flow) }
+        exportJobFlow = nil
+    }
+
+    /// The Export sheet's dismissal callback: one that closed for the
+    /// handoff lets the result sheet open.
+    func exportSheetDidDismiss() {
+        exportSheetClosedForHandoff = false
+    }
+
+    /// The sheet showing `flow` disappeared. A setup closed by the user
+    /// ends the flow; a handoff, or an earlier sheet of the flow, doesn't.
+    func exportSheetDidDisappear(_ flow: ExportFlowOwner, presentation: UUID) {
+        guard flow.mountedPresentation == presentation, !flow.isHandedOff else { return }
+        endExportFlow(flow)
+    }
+
+    /// The result sheet can open: the job ended, the setup sheet's
+    /// dismissal callback arrived, and recovery and its alert are done.
+    var isExportResultPresentable: Bool {
+        isExportResultPending && !exportSheetClosedForHandoff
+            && !isRecoveringInterruptedOperations && !operationRecoveryReportRequiresAcknowledgement
+    }
+
+    /// Reopens Export on its result once the window has no sheet; the lock
+    /// holds until it attaches (`followUpSheetDidAttach`).
+    func presentPendingExportResult() {
+        guard isExportResultPresentable, !isExportPresented, !isPreparingForTermination else { return }
+        exportFlow?.isHandedOff = false
+        isExportPresented = true
+    }
+
+    /// A handed-off job ended: Quit or another session shows nothing, a
+    /// clean result reports in the status panel, anything else reopens the
+    /// sheet.
+    private func finishHandedOffExportJob(notice: SessionStatusNotice?, sessionMatches: Bool) {
+        endExportJobFlow()
+        guard !isPreparingForTermination, sessionMatches, notice == nil else {
+            if let notice, !isPreparingForTermination, sessionMatches { publishStatusNotice(notice) }
+            if let flow = exportFlow { endExportFlow(flow) }
             return
         }
+        isExportResultPending = true
+    }
+
+    /// Export's finished step. A clean Copy or Move reports in the status
+    /// panel. A handed-off job with problems reopens the sheet on its
+    /// result; a sheet still showing (no handoff) keeps it.
+    func presentExportCompletion(_ outcome: ExportManager.Outcome, owner: ExportFlowOwner? = nil) {
+        // A result arriving after a rescan or another session began shows
+        // no panel or sheet.
+        var sessionMatches = false
+        if case .ready = phase, scanGeneration == exportStartScanGeneration { sessionMatches = true }
+        let notice = ExportCompletionNotice(outcome: outcome).map(SessionStatusNotice.export)
+        #if APP_STORE
+        if sessionMatches, let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String {
+            appStoreReviewPrompt.recordCompletion(outcome, version: version, origin: sourceFolder)
+        }
+        #endif
+        if owner?.isHandedOff == true {
+            finishHandedOffExportJob(notice: notice, sessionMatches: sessionMatches)
+            return
+        }
+        guard isExportPresented, let notice else { return }
         isExportPresented = false
-        publishStatusNotice(.export(notice))
+        if sessionMatches, !isPreparingForTermination { publishStatusNotice(notice) }
     }
 
     /// Shows the notice as soon as its operation's sheet flag clears,
@@ -6379,12 +6480,16 @@ final class SessionStore: ObservableObject {
     /// The pending flag, and the lock with it, stays until the sheet
     /// attaches (`followUpSheetDidAttach`).
     func presentPendingPhotosOrganizationResult() {
-        guard isPhotosOrganizationResultPresentable, !isPhotosOrganizationPresented else { return }
+        guard isPhotosOrganizationResultPresentable, !isPhotosOrganizationPresented,
+              !isPreparingForTermination else { return }
         isPhotosOrganizationPresented = true
     }
 
     /// A follow-up sheet attached to the window: the lock hands over to it.
     func followUpSheetDidAttach() {
+        if isExportResultPending, isExportPresented {
+            isExportResultPending = false
+        }
         if isPhotosOrganizationResultPending, isPhotosOrganizationPresented {
             isPhotosOrganizationResultPending = false
         }
@@ -6494,8 +6599,9 @@ final class SessionStore: ObservableObject {
             guard self.photosOrganizationGeneration == generation else { return }
             self.photosOrganizationModel.phase = .finished(PhotosOrganizationPresentation.report(
                 result, destinationPath: destinationPath))
-            // The count report reopens the album sheet after the panel.
-            self.isPhotosOrganizationResultPending = true
+            // The count report reopens the album sheet after the panel;
+            // Quit shows none.
+            if !self.isPreparingForTermination { self.isPhotosOrganizationResultPending = true }
         }
     }
 
@@ -7343,6 +7449,7 @@ final class SessionStore: ObservableObject {
         xmpPublicationSessionToken = token
         xmpPublicationCancelFlag = cancelFlag
         xmpPublicationState = .publishing(done: 0, total: plan.publishableCount)
+        beginExportJob(.xmp, owner: exportFlow)
         let progress: XMPPublicationWorker.Progress = { [weak self] done, total in
             Task { @MainActor [weak self] in
                 guard let self,
@@ -7369,6 +7476,10 @@ final class SessionStore: ObservableObject {
                 return
             }
             self.xmpPublicationState = .finished(result)
+            // The count report is a sheet, even when clean.
+            if self.exportJobFlow?.kind == .xmp {
+                self.finishHandedOffExportJob(notice: nil, sessionMatches: true)
+            }
         }
     }
 
@@ -7400,6 +7511,10 @@ final class SessionStore: ObservableObject {
         let task = xmpPublicationTask
         await task?.value
         finishXMPPublicationLifecycle()
+        // A folder change or Quit also drops an XMP report not yet shown.
+        if isExportResultPending, let flow = exportFlow, flow.setup.mode == .metadataXMP {
+            endExportFlow(flow)
+        }
     }
 
     private func matchesCurrentSession(
@@ -7416,6 +7531,17 @@ final class SessionStore: ObservableObject {
         xmpPublicationTask = nil
         xmpPublicationSessionToken = nil
         xmpPublicationState = .idle
+        // Quit or a folder change cancelled the writing: the flow retires
+        // with no result.
+        if exportJobFlow?.kind == .xmp {
+            endExportJobFlow()
+            if let flow = exportFlow, flow.isHandedOff {
+                flow.end()
+                flow.isHandedOff = false
+                exportFlow = nil
+                exportPanelForwarding = nil
+            }
+        }
     }
 
     /// The folder the export started from. Completion refuses to apply moved
@@ -8422,9 +8548,11 @@ final class SessionStore: ObservableObject {
     func beginTerminationPreparation() {
         capturePinnedPosition()
         photosOpeningTask?.cancel()
-        // Quit shows no chooser, even one already queued.
+        // Quit shows no chooser or result sheet, even one already queued.
         isPhotosChooserReturnPending = false
         photosBrowser.keepsChooserStateOnce = false
+        isPhotosOrganizationResultPending = false
+        isExportResultPending = false
         pauseQualityCueAnalysis()
         pauseSessionContentChecks()
         isPreparingForTermination = true
@@ -9079,6 +9207,8 @@ final class SessionStore: ObservableObject {
         sourceOperationProblem = nil
         sourceRestoreSaveFailure = nil
         isPhotosOrganizationResultPending = false
+        if let exportFlow { endExportFlow(exportFlow) }
+        isExportResultPending = false
         isActionPalettePresented = false
         actionPaletteFollowUp = nil
         phase = .welcome

@@ -14,6 +14,10 @@ struct ProgressFlow: Equatable {
         /// Opening an Apple Photos selection: saving decisions, then
         /// preparing its items.
         case photosOpen
+        /// Export's Copy or Move, once files start to change.
+        case export
+        /// Metadata (XMP) writing sidecars, after its review.
+        case xmp
 
         init(_ change: SourceFileChangeKind) {
             self = change == .rename ? .rename : .organize
@@ -141,6 +145,64 @@ extension ProgressPanelState {
     }
 }
 
+extension ProgressPanelState {
+    /// Copy or Move. Copy's ✕ asks first ("Stop copying?"); while that
+    /// dialog is open Escape belongs to it. Move can't stop: no ✕.
+    static func export(mode: ExportMode, completedBytes: Int64, totalBytes: Int64, isPhotos: Bool,
+                       photosOriginalProgress: Double, isStopping: Bool, isConfirmingStop: Bool,
+                       requestStop: @escaping () -> Void) -> ProgressPanelState {
+        let completed = isPhotos ? completedBytes.formatted(.number.locale(L10n.locale))
+            : ByteCountFormatter.string(fromByteCount: max(0, completedBytes), countStyle: .file)
+        let total = isPhotos ? totalBytes.formatted(.number.locale(L10n.locale))
+            : ByteCountFormatter.string(fromByteCount: max(0, totalBytes), countStyle: .file)
+        let value = Double(max(0, completedBytes)) + (isPhotos ? photosOriginalProgress : 0)
+        let working = isPhotos ? L10n.text("Downloading and copying originals…")
+            : mode == .copy ? L10n.text("Copying media…") : L10n.text("Moving media…")
+        let stopping = mode == .copy && isStopping
+        var notes: [String] = []
+        if isPhotos { notes.append(L10n.text("Progress counts original files. iCloud downloads may take longer.")) }
+        notes.append(KeepOpenNote.export(mode))
+        return ProgressPanelState(
+            headline: stopping ? L10n.text("Stopping…") : working,
+            progress: .determinate(value: value, total: Double(max(totalBytes, 1)),
+                                   summary: mode == .copy ? L10n.text("\(completed) of \(total) copied")
+                                       : L10n.text("\(completed) of \(total) moved")),
+            accessibilityLabel: mode == .copy ? L10n.text("Copying media") : L10n.text("Moving media"),
+            stop: mode == .copy
+                ? OperationProgressStop(title: stopping ? L10n.text("Stopping…") : L10n.text("Stop Copying…"),
+                                        isEnabled: !stopping, handlesEscape: !isConfirmingStop,
+                                        action: requestStop)
+                : nil,
+            notes: notes)
+    }
+
+    /// Metadata (XMP) writing its sidecars; after Stop, the current sidecar
+    /// finishes first and nothing can be stopped again.
+    static func xmp(_ state: XMPPublicationLifecycleState, stop: @escaping () -> Void) -> ProgressPanelState? {
+        switch state {
+        case .publishing(let done, let total):
+            let title = L10n.text("Writing Metadata (XMP)…")
+            // Until the worker knows its total, a moving bar rather than "0 of 0".
+            return ProgressPanelState(
+                headline: title,
+                progress: total > 0
+                    ? .determinate(value: Double(done), total: Double(total),
+                                   summary: L10n.plural("%@ of %lld sidecar families", total,
+                                                        arguments: [L10n.number(done)]))
+                    : .indeterminate,
+                accessibilityLabel: title,
+                stop: OperationProgressStop(title: L10n.text("Stop Writing"), action: stop))
+        case .cancelling:
+            return ProgressPanelState(
+                headline: L10n.text("Stopping at a safe boundary…"), progress: .indeterminate,
+                accessibilityLabel: L10n.text("Stopping metadata work"),
+                notes: [L10n.text("The current sidecar finishes safely first.")])
+        default:
+            return nil
+        }
+    }
+}
+
 extension SessionStore {
     /// The window lock: part of `isSessionCommandPresentationActive`, so
     /// menus, ⌘O, the Command Palette, the key monitor, Finder opens, drops,
@@ -151,7 +213,7 @@ extension SessionStore {
     /// buttons still work.
     var isProgressFlowLocking: Bool {
         progressFlow?.showsPanel == true || sourceOperationProblem != nil
-            || isPhotosOrganizationResultPending || isPhotosChooserReturnPending
+            || isPhotosOrganizationResultPending || isPhotosChooserReturnPending || isExportResultPending
     }
 
     /// The problem sheet once recovery and its alert are done, so the
@@ -174,6 +236,18 @@ extension SessionStore {
                           cancelling: isPhotosOrganizationCancelling) { [weak self] in self?.cancelPhotosOrganization() }
         case .photosOpen:
             return .photosOpening(photosBrowser.progress) { [weak self] in self?.cancelPhotosOpening() }
+        case .export:
+            guard let exporter = exportFlow?.exporter,
+                  case .working(let mode, let completed, let total) = exporter.state else { return nil }
+            return .export(mode: mode, completedBytes: completed, totalBytes: total,
+                           isPhotos: photosBatch?.mediaSession != nil,
+                           photosOriginalProgress: exporter.photosOriginalProgress,
+                           isStopping: exporter.isCancellingCopy,
+                           isConfirmingStop: exporter.isCopyStopConfirmationPresented) { [weak exporter] in
+                exporter?.requestCopyStopConfirmation()
+            }
+        case .xmp:
+            return .xmp(xmpPublicationState) { [weak self] in self?.cancelXMPPublication() }
         }
     }
 }

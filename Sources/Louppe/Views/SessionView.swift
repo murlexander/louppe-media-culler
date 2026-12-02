@@ -584,11 +584,10 @@ struct SessionView: View {
         }
     }
 
+    /// The App Store prompt runs at the flow's end (`endExportFlow`); this
+    /// only tells a waiting result sheet that the setup sheet has gone.
     private func exportSheetDidDismiss() {
-        #if APP_STORE
-        // With a result panel up, the prompt waits until it closes (RootView).
-        store.appStoreReviewPrompt.exportDidDismiss(store: store)
-        #endif
+        store.exportSheetDidDismiss()
     }
 
     // MARK: - Toolbar

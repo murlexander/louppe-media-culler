@@ -93,17 +93,12 @@ final class OperationSheetSizingTests: XCTestCase {
         let problem = ExportManager.Outcome(mode: .copy, files: 9, failedPhotos: 1, inconsistentPhotos: 0,
             cancelled: false, cancellationReason: nil, journalFailure: false, recoveryRequired: false,
             failureMessage: nil, destination: fixture.root, destinations: [fixture.root], xmpSummary: nil)
-        for state: ExportManager.State in [
-            .working(mode: .copy, completedBytes: 42_000_000, totalBytes: 100_000_000),
-            .finished(problem),
-        ] {
+        // Progress is on the panel, never in this sheet; the result fits.
+        for state: ExportManager.State in [.finished(problem)] {
             exporter.state = state
             let fitted = NSHostingView(rootView: ExportView(store: store, exporter: exporter)).fittingSize
             XCTAssertLessThan(fitted.height, 330, "\(state)")
-            // Progress narrows the sheet to the status panel; the result widens it again.
-            var isProgress = false
-            if case .working = state { isProgress = true }
-            XCTAssertEqual(fitted.width, isProgress ? FloatingStatusPanelMetrics.outerWidth : 640, accuracy: 0.5, "\(state)")
+            XCTAssertEqual(fitted.width, 640, accuracy: 0.5, "\(state)")
             try await waitUntil("\(state): fitted size \(fitted), got \(sheet.contentLayoutRect.size)") {
                 abs(sheet.contentLayoutRect.height - fitted.height) < 2 && abs(sheet.contentLayoutRect.width - fitted.width) < 1
             }
@@ -115,15 +110,15 @@ final class OperationSheetSizingTests: XCTestCase {
         try await waitUntil("dismissal") { window.attachedSheet == nil }
     }
 
-    /// Metadata (XMP) and Photos Add to Album: progress and the result fit
-    /// their content in the presented sheet (a long result scrolls under
-    /// SheetForm's cap); OK back to XMP setup and Photos' review grow it to
-    /// their fixed height.
+    /// Metadata (XMP) and Photos Add to Album: a result fits its content in
+    /// the presented sheet (a long result scrolls under SheetForm's cap); OK
+    /// back to XMP setup and Photos' review grow it to their fixed height.
+    /// Their progress is on the panel.
     func testXMPAndPhotosResultsFitAndSetupGrowsBack() async throws {
         let fixture = try SelectionInteractionFixture()
         defer { fixture.remove() }
         let store = try fixture.readyStore(count: 3)
-        store.presentXMPPublicationForTesting(.publishing(done: 4, total: 10))
+        store.presentXMPPublicationForTesting(.preflighting(done: 4, total: 10))
         defer { store.presentXMPPublicationForTesting(.idle) }
         let xmpModel = Model()
         let (xmpWindow, closeXMP) = present(Host(model: xmpModel, sheet:
@@ -131,9 +126,8 @@ final class OperationSheetSizingTests: XCTestCase {
         defer { closeXMP() }
         xmpModel.isPresented = true
         let xmpSheet = try await attachedSheet(of: xmpWindow)
-        try await waitUntil("XMP progress has the panel's size, got \(xmpSheet.contentLayoutRect.size)") {
-            xmpSheet.contentLayoutRect.height > 40 && xmpSheet.contentLayoutRect.height < 200
-                && abs(xmpSheet.contentLayoutRect.width - FloatingStatusPanelMetrics.outerWidth) < 1
+        try await waitUntil("XMP checking is inline in the setup, got \(xmpSheet.contentLayoutRect.size)") {
+            abs(xmpSheet.contentLayoutRect.height - 620) < 1 && abs(xmpSheet.contentLayoutRect.width - 640) < 1
         }
         store.presentXMPPublicationForTesting(.failed("The sidecar folder is read-only."))
         try await waitUntil("XMP failure fits, got \(xmpSheet.contentLayoutRect.size)") {

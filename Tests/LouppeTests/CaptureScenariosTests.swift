@@ -281,7 +281,7 @@ final class CaptureScenariosTests: XCTestCase {
             fixture.store.nestedSessionMergeSummary = .init(changedFiles: 12, contributingSessions: 3)
             return Surface(view: AnyView(RootView(store: fixture.store)), size: CGSize(width: 1280, height: 800), requiresToolbar: true)
         },
-        Scenario(name: "sheet-export", description: "Export setup beside its progress and result states.") { fixture in
+        Scenario(name: "sheet-export", description: "Export setup beside its inline checks and result states.") { fixture in
             fixture.ready(mode: .gallery)
             return fixture.sheet(ExportView(store: fixture.store))
         },
@@ -291,11 +291,15 @@ final class CaptureScenariosTests: XCTestCase {
                 throw CocoaError(.fileReadNoPermission)
             }))
         },
-        Scenario(name: "sheet-export-progress", description: "Copy progress in the status panel's layout: centered headline, bar with its stop ✕, count and notes.") { fixture in
+        Scenario(name: "panel-export-progress", description: "Copy in the progress panel after the Export sheet handed it off: centered headline, bar with its stop ✕, count and notes.") { fixture in
             fixture.ready(mode: .gallery)
+            fixture.store.announce = { _ in }
+            fixture.store.progressPanelMountDelay = .zero
             let exporter = ExportManager()
+            fixture.store.presentExportForTesting(exporter: exporter)
+            _ = fixture.store.exportWillStart(mode: .copy)
             exporter.state = .working(mode: .copy, completedBytes: 42_000_000, totalBytes: 100_000_000)
-            return fixture.sheet(ExportView(store: fixture.store, exporter: exporter))
+            return Surface(view: AnyView(RootView(store: fixture.store)), size: CGSize(width: 1280, height: 800), requiresToolbar: true)
         },
         Scenario(name: "sheet-export-result", description: "Export result with problems: it stays in the sheet, which hugs its content.") { fixture in
             fixture.ready(mode: .gallery)
@@ -349,17 +353,20 @@ final class CaptureScenariosTests: XCTestCase {
             fixture.store.presentCleanUpProgressForTesting(CleanUpProgress(action: .movingToTrash, done: 3, total: 8))
             return Surface(view: AnyView(RootView(store: fixture.store)), size: CGSize(width: 1280, height: 800), requiresToolbar: true)
         },
-        Scenario(name: "sheet-export-xmp-preparing", description: "Export checking XMP sidecars before Copy with XMP.") { fixture in
+        Scenario(name: "sheet-export-xmp-preparing", description: "Export checking XMP sidecars before Copy with XMP: an inline row in the setup, with Stop Checking.") { fixture in
             fixture.ready(mode: .gallery)
             let exporter = ExportManager()
+            fixture.store.presentExportForTesting(exporter: exporter)
             exporter.state = .preparingXMP(.copy)
-            return fixture.sheet(ExportView(store: fixture.store, exporter: exporter))
+            return fixture.sheet(ExportView(store: fixture.store))
         },
-        Scenario(name: "sheet-export-routing-preparing", description: "Export preparing a routed Copy plan.") { fixture in
+        Scenario(name: "sheet-export-routing-preparing", description: "Export checking a routed Copy plan: an inline row in the setup, with Cancel.") { fixture in
             fixture.ready(mode: .gallery)
             let exporter = ExportManager()
+            fixture.store.presentExportForTesting(exporter: exporter)
+            fixture.store.exportFlow?.setup.isRoutingCopies = true
             exporter.state = .preparingMultiDestination
-            return fixture.sheet(ExportView(store: fixture.store, exporter: exporter))
+            return fixture.sheet(ExportView(store: fixture.store))
         },
         Scenario(name: "sheet-xmp-result", description: "Metadata (XMP) complete: counts in a sheet that fits them.") { fixture in
             fixture.ready(mode: .gallery)
@@ -379,17 +386,24 @@ final class CaptureScenariosTests: XCTestCase {
             return fixture.sheet(PhotosOrganizationView(model: model, onConfirm: { _ in },
                 onDismiss: {}, onReload: {}))
         },
-        Scenario(name: "sheet-xmp-publishing", description: "Metadata (XMP) writing sidecars, with its stop ✕.") { fixture in
+        Scenario(name: "panel-xmp-publishing", description: "Metadata (XMP) writing sidecars in the progress panel, with its stop ✕.") { fixture in
             fixture.ready(mode: .gallery)
+            fixture.store.announce = { _ in }
+            fixture.store.progressPanelMountDelay = .zero
             fixture.store.presentXMPPublicationForTesting(.publishing(done: 4, total: 10))
-            return fixture.sheet(ExportView(store: fixture.store, exporter: ExportManager(), mode: .metadataXMP))
+            fixture.store.beginExportJob(.xmp, owner: nil)
+            return Surface(view: AnyView(RootView(store: fixture.store)), size: CGSize(width: 1280, height: 800), requiresToolbar: true)
         },
-        Scenario(name: "sheet-export-copy-stopping", description: "Copy progress after Stop: a disabled ✕ and the Stopping… headline.") { fixture in
+        Scenario(name: "panel-export-copy-stopping", description: "Copy in the progress panel after Stop: a disabled ✕ and the Stopping… headline.") { fixture in
             fixture.ready(mode: .gallery)
+            fixture.store.announce = { _ in }
+            fixture.store.progressPanelMountDelay = .zero
             let exporter = ExportManager()
+            fixture.store.presentExportForTesting(exporter: exporter)
+            _ = fixture.store.exportWillStart(mode: .copy)
             exporter.state = .working(mode: .copy, completedBytes: 42_000_000, totalBytes: 100_000_000)
             exporter.setCancellingCopyForTesting()
-            return fixture.sheet(ExportView(store: fixture.store, exporter: exporter))
+            return Surface(view: AnyView(RootView(store: fixture.store)), size: CGSize(width: 1280, height: 800), requiresToolbar: true)
         },
         Scenario(name: "sheet-export-result-long", description: "Export result with problems naming a destination folder with many line breaks.") { fixture in
             fixture.ready(mode: .gallery)
@@ -514,7 +528,7 @@ final class CaptureScenariosTests: XCTestCase {
             return fixture.sheet(PhotosOrganizationView(model: PhotosOrganizationReviewModel(phase: .loading),
                 onConfirm: { _ in }, onDismiss: {}, onReload: {}))
         },
-        Scenario(name: "sheet-xmp-checking", description: "Metadata (XMP) checking before its total is known: moving bar and Stop Checking.") { fixture in
+        Scenario(name: "sheet-xmp-checking", description: "Metadata (XMP) checking before its total is known: an inline row in the setup, with Stop Checking and no count.") { fixture in
             fixture.ready(mode: .gallery)
             fixture.store.presentXMPPublicationForTesting(.preflighting(done: 0, total: 0))
             return fixture.sheet(ExportView(store: fixture.store, exporter: ExportManager(), mode: .metadataXMP))
@@ -869,6 +883,7 @@ final class CaptureScenariosTests: XCTestCase {
         var drives: ConnectedDrivesStore?
         var portraitFixture: PhotosVideoFixture?
         var portraitLease: PhotosOriginalLease?
+        private var measuringHosts: [NSView] = []
         #if !APP_STORE
         private let updater = SPUStandardUpdaterController(startingUpdater: false, updaterDelegate: nil, userDriverDelegate: nil)
         #endif
@@ -877,7 +892,11 @@ final class CaptureScenariosTests: XCTestCase {
             guard ProcessInfo.processInfo.environment["LOUPPE_CAPTURE_LIVE"] == "1" else {
                 // The sheet's own size, so fitted progress and result steps
                 // show the height the presented sheet takes.
-                let fitting = NSHostingView(rootView: content).fittingSize
+                // The measuring host stays alive with the fixture: its
+                // disappearance would end the sheet's Export flow.
+                let measuring = NSHostingView(rootView: content)
+                measuringHosts.append(measuring)
+                let fitting = measuring.fittingSize
                 return Surface(view: AnyView(content), size: fitting.width > 0 && fitting.height > 0
                     ? fitting : CGSize(width: 680, height: 650))
             }
