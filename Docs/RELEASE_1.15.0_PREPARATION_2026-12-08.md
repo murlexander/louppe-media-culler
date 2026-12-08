@@ -34,7 +34,7 @@ The retained 1.14.1 driver was gone, so a new headless driver (`headless-update.
 
 Package built from a detached checkout of `c16dd659`: `store/Louppe.pkg`, 8,632,843 bytes, SHA-256 `8e58ddb871b4b6cf81b216bc5284be5d4fe9d823a7d2eb9e70a4353095c04230`. Alex delivered it in Transporter on 8 December.
 
-Version `034909e7-1fdc-440a-81de-1365d78cbb88` (1.15.0, build 20, encryption "No") carries What's New for all 11 locales, inherited metadata and automatic release. Submission `cf45de5f-863c-4050-8395-c6e886db433f` is **WAITING_FOR_REVIEW** (submitted 19:58 UTC, 8 December).
+Version `034909e7-1fdc-440a-81de-1365d78cbb88` (1.15.0, build 20, encryption "No") carries What's New for all 11 locales, inherited metadata and automatic release. Submission `cf45de5f-863c-4050-8395-c6e886db433f` was submitted at 19:58 UTC on 8 December; Apple approved it and the App Store released 1.15.0 at 22:48 UTC the same day.
 
 The 1.14.1 review ZIP could not be downloaded from App Store Connect and was no longer on this Mac. A replacement `store/sample-media.zip` (33,274,293 bytes, SHA-256 `870b3bb1cbd01d4d259191879a42af780e0bce1dfc8051b0cf938f640458701d`) holds `Louppe sample media/XT508469.JPG` and `XT508522.JPG` from `media-library/2026-09-26/demo-media/September shoot/`. The review notes now name that folder and those two files and say the set has no video, audio or text files.
 
