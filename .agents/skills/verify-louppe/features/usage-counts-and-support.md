@@ -4,11 +4,11 @@ The start screen asks once whether to share three anonymous counts with Alex (`o
 
 ## Sub-features
 
-- `counts-consent` shows the Welcome row until it is answered there or in Settings, and hides it in a launch that already showed another ask.
+- `counts-consent` shows the Welcome section (a **Usage counts** heading in the Pinned folders section's weight, the two small buttons, a short question and a **What’s sent** link to the privacy page in the app language) until it is answered there or in Settings, and hides it in a launch that already showed another ask.
 - `counts-settings` is the Settings → General switch; off until Share, on sends what already happened, off stops sending.
 - `counts-events` records the first user Yes or No and a Yes or No on a later day 12 hours to 30 days after it, and sends them only after `opted_in`, each once.
 - `counts-no-send` never sends from debug or review builds, tests, captures or background launch checks.
-- `support-note` puts the note under a clean result panel's buttons once ever; the panel stays until closed while it shows, and its ✕ hides the note.
+- `support-note` puts the note under a clean result panel's buttons once ever; the panel stays until closed while it shows, and its ✕ (the panel's own round close control, labeled Hide This Note) hides the note. In Arabic the note reads right-to-left although it starts with “Louppe”.
 - `rating-gap` keeps Store rating requests at least 14 days apart.
 
 ## How to get to it (user POV)
@@ -26,9 +26,9 @@ Preconditions:
 Tier B:
 
 - **Rules.** Run `Scripts/test.sh --filter 'UsageCountsTests|SupportAsksTests|ReviewPromptPolicyTests'`. All pass: milestones, order and consent, payload, existing-install signals, no-send conditions, retry rules, the support note's thresholds and once-ever rule, one ask per launch and the 14-day gap.
-- **Welcome row.** Run `Scripts/capture_ui.sh --topic verify --pair welcome-usage-counts welcome-warning`, and `Scripts/capture_ui.sh --topic verify --language ar welcome-usage-counts` for RTL.
+- **Welcome row.** Run `Scripts/capture_ui.sh --topic verify --pair welcome-usage-counts welcome-warning`, and `Scripts/capture_ui.sh --topic verify --language ar welcome-usage-counts` for RTL. Check the other languages for wrapping the same way: Spanish and Portuguese take three lines.
 - **Settings switch.** Run `Scripts/capture_ui.sh --topic verify --pair settings-usage-counts settings-general`.
-- **Support note.** Run `Scripts/capture_ui.sh --topic verify --pair panel-export-complete-support panel-export-complete` and the same with `panel-export-complete-tip`. Offscreen captures draw the panel glass as a plain surface.
+- **Support note.** Run `Scripts/capture_ui.sh --topic verify --pair panel-export-complete-support panel-export-complete` and the same with `panel-export-complete-tip`. Offscreen captures draw the panel glass as a plain surface. Add `--language ar` for the note's direction and `--language es` for its stacked buttons.
 
 Tier C (handover):
 

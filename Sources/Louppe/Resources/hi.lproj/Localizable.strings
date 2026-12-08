@@ -186,7 +186,8 @@
 "Choose Media Folder…" = "मीडिया फ़ोल्डर चुनें…";
 "Share" = "साझा करें";
 "Share Anonymous Counts" = "गुमनाम गिनतियाँ साझा करें";
-"Share three anonymous counts with Alex, each sent once: that you chose Share, your first Yes or No, and a Yes or No on a later day. Each includes only the week and whether you got Louppe from the App Store or as a download." = "Alex के साथ तीन गुमनाम गिनतियाँ साझा करें, हर एक केवल एक बार भेजी जाती है: कि आपने साझा करें चुना, आपका पहला हाँ या नहीं, और किसी बाद के दिन का एक हाँ या नहीं। हर गिनती में केवल सप्ताह होता है और यह कि आपने Louppe App Store से लिया या डाउनलोड करके।";
+"Share three anonymous counts with Alex? Each is sent once, with no files or IDs. You can change this in Settings. [What’s sent]" = "Alex के साथ तीन गुमनाम गिनतियाँ साझा करें? हर गिनती केवल एक बार भेजी जाती है, बिना किसी फ़ाइल या ID के। आप इसे सेटिंग्स में बदल सकते हैं। [क्या भेजा जाता है]";
+"Sharing sends Alex three anonymous counts, once each: that you chose Share, your first Yes or No, and a Yes or No on a later day within 30 days. Each includes only the week and whether you got Louppe from the App Store or as a download. Louppe sends no files or IDs." = "साझा करने पर Louppe, Alex को तीन गुमनाम गिनतियाँ भेजता है, हर एक केवल एक बार: कि आपने साझा करें चुना, आपका पहला हाँ या नहीं, और 30 दिनों के भीतर किसी बाद के दिन का एक हाँ या नहीं। हर गिनती में केवल सप्ताह होता है और यह कि आपने Louppe App Store से लिया या डाउनलोड करके। Louppe कोई फ़ाइल या ID नहीं भेजता।";
 "Slower Playback" = "धीमा प्लेबैक";
 "Choose a destination folder for every route before reviewing the copy plan." = "कॉपी योजना की समीक्षा से पहले हर मार्ग का गंतव्य फ़ोल्डर चुनें।";
 "Choose a destination folder for every route." = "हर मार्ग का गंतव्य फ़ोल्डर चुनें।";

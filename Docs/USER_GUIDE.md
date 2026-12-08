@@ -243,7 +243,8 @@ The start screen asks once whether to share three anonymous counts with Alex:
 that you chose **Share**, your first Yes or No, and a Yes or No on a later day
 within 30 days. Each is sent once, with only the week and whether Louppe came
 from the App Store or as a download; never your photos, file names, folders or
-Mac. **Don’t Share** sends nothing, and Louppe works the same either way.
+Mac. **What’s sent** opens the privacy page with the full list. **Don’t Share**
+sends nothing, and Louppe works the same either way.
 **Settings → General → Share Anonymous Counts** changes the choice at any time;
 turning it on later sends what already happened. Once, after several finished
 jobs, a result panel may also mention that Louppe is free, with a link to tip

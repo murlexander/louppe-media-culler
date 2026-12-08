@@ -186,7 +186,8 @@
 "Choose Media Folder…" = "选择媒体文件夹…";
 "Share" = "共享";
 "Share Anonymous Counts" = "共享匿名计数";
-"Share three anonymous counts with Alex, each sent once: that you chose Share, your first Yes or No, and a Yes or No on a later day. Each includes only the week and whether you got Louppe from the App Store or as a download." = "与 Alex 共享三项匿名计数，每项只发送一次：你选择了“共享”、你的第一个“是”或“否”，以及之后某天的一个“是”或“否”。每项只包含所在的周，以及你是从 App Store 还是通过下载获得 Louppe。";
+"Share three anonymous counts with Alex? Each is sent once, with no files or IDs. You can change this in Settings. [What’s sent]" = "要与 Alex 共享三项匿名计数吗？每项只发送一次，不含文件或标识符。你可以在设置中更改。[发送的内容]";
+"Sharing sends Alex three anonymous counts, once each: that you chose Share, your first Yes or No, and a Yes or No on a later day within 30 days. Each includes only the week and whether you got Louppe from the App Store or as a download. Louppe sends no files or IDs." = "共享时，Louppe 会向 Alex 发送三项匿名计数，每项只发送一次：你选择了“共享”、你的第一个“是”或“否”，以及之后 30 天内另一天的一个“是”或“否”。每项只包含所在的周，以及你是从 App Store 还是通过下载获得 Louppe。Louppe 不会发送文件或标识符。";
 "Slower Playback" = "降低播放速度";
 "Choose a destination folder for every route before reviewing the copy plan." = "审阅复制方案前，请为每条路径选择目标文件夹。";
 "Choose a destination folder for every route." = "请为每条路径选择目标文件夹。";

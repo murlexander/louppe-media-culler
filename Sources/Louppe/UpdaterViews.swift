@@ -203,7 +203,7 @@ struct LouppeSettingsView: View {
                     Link(L10n.text("Support Louppe…"), destination: AppBuildInfo.directTipURL)
                         .tint(Color.primary)
                     #endif
-                    Text(L10n.text("Louppe is always free and open source. Tips are optional."))
+                    Text(L10n.paragraph(L10n.text("Louppe is always free and open source. Tips are optional.")))
                         .font(.callout)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)

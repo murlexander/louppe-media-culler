@@ -186,7 +186,8 @@
 "Choose Media Folder…" = "Choose Media Folder…";
 "Share" = "Share";
 "Share Anonymous Counts" = "Share Anonymous Counts";
-"Share three anonymous counts with Alex, each sent once: that you chose Share, your first Yes or No, and a Yes or No on a later day. Each includes only the week and whether you got Louppe from the App Store or as a download." = "Share three anonymous counts with Alex, each sent once: that you chose Share, your first Yes or No, and a Yes or No on a later day. Each includes only the week and whether you got Louppe from the App Store or as a download.";
+"Share three anonymous counts with Alex? Each is sent once, with no files or IDs. You can change this in Settings. [What’s sent]" = "Share three anonymous counts with Alex? Each is sent once, with no files or IDs. You can change this in Settings. [What’s sent]";
+"Sharing sends Alex three anonymous counts, once each: that you chose Share, your first Yes or No, and a Yes or No on a later day within 30 days. Each includes only the week and whether you got Louppe from the App Store or as a download. Louppe sends no files or IDs." = "Sharing sends Alex three anonymous counts, once each: that you chose Share, your first Yes or No, and a Yes or No on a later day within 30 days. Each includes only the week and whether you got Louppe from the App Store or as a download. Louppe sends no files or IDs.";
 "Slower Playback" = "Slower Playback";
 "Choose a destination folder for every route before reviewing the copy plan." = "Choose a destination folder for every route before reviewing the copy plan.";
 "Choose a destination folder for every route." = "Choose a destination folder for every route.";

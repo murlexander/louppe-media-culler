@@ -437,6 +437,27 @@ final class UsageCountsTests: XCTestCase {
 
     // MARK: - SessionStore
 
+    /// Welcome's question keeps its "What's sent" link in every language,
+    /// and the link opens that language's privacy page.
+    func testWelcomeQuestionLinksToThePrivacyPageInEveryLanguage() throws {
+        let key: L10n.Message = "Share three anonymous counts with Alex? Each is sent once, with no files or IDs. You can change this in Settings. [What’s sent]"
+        let paths = ["en": "/privacy/", "es": "/es/privacy/", "zh-Hans": "/zh/privacy/",
+                     "hi": "/hi/privacy/", "pt": "/pt/privacy/", "ar": "/ar/privacy/"]
+        for language in L10n.supportedLanguages {
+            let url = AppBuildInfo.usageCountsPrivacyURL(language: language)
+            XCTAssertEqual(url.absoluteString, paths[language].map { "https://louppe.eu\($0)#app" }, language)
+            let text = L10n.render(key, language: language)
+            let linked = UsageCountsText.linked(text, to: url)
+            let links = linked.runs.filter { $0.link != nil }
+            XCTAssertEqual(links.count, 1, language)
+            XCTAssertEqual(links.first?.link, url, language)
+            let shown = String(linked.characters)
+            XCTAssertFalse(shown.contains("[") || shown.contains("]"), language)
+            XCTAssertEqual(shown.count, text.count - 2, language)
+        }
+        XCTAssertTrue(UsageCountsText.linked("No link here.", to: AppBuildInfo.privacyPolicyURL).runs.allSatisfy { $0.link == nil })
+    }
+
     func testOnlyUserYesOrNoRecordsTheFirstMark() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("Louppe-UsageMarks-\(UUID())")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)

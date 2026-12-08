@@ -186,7 +186,8 @@
 "Choose Media Folder…" = "اختيار مجلد وسائط…";
 "Share" = "المشاركة";
 "Share Anonymous Counts" = "مشاركة أعداد مجهولة الهوية";
-"Share three anonymous counts with Alex, each sent once: that you chose Share, your first Yes or No, and a Yes or No on a later day. Each includes only the week and whether you got Louppe from the App Store or as a download." = "شارك مع Alex ثلاثة أعداد مجهولة الهوية، يُرسل كل منها مرة واحدة: أنك اخترت المشاركة، وأول نعم أو لا لك، ونعم أو لا في يوم لاحق. لا يتضمن كل منها سوى الأسبوع وما إذا كنت حصلت على Louppe من App Store أو بالتنزيل.";
+"Share three anonymous counts with Alex? Each is sent once, with no files or IDs. You can change this in Settings. [What’s sent]" = "هل تشارك مع Alex ثلاثة أعداد مجهولة الهوية؟ يُرسل كل منها مرة واحدة، دون ملفات أو معرّفات. يمكنك تغيير ذلك من الإعدادات. [ما الذي يُرسل]";
+"Sharing sends Alex three anonymous counts, once each: that you chose Share, your first Yes or No, and a Yes or No on a later day within 30 days. Each includes only the week and whether you got Louppe from the App Store or as a download. Louppe sends no files or IDs." = "عند المشاركة يرسل Louppe إلى Alex ثلاثة أعداد مجهولة الهوية، كلٌّ منها مرة واحدة: أنك اخترت المشاركة، وأول نعم أو لا لك، ونعم أو لا في يوم لاحق خلال 30 يومًا. لا يتضمن كل منها سوى الأسبوع وما إذا كنت حصلت على Louppe من App Store أو بالتنزيل. لا يرسل Louppe ملفات أو معرّفات.";
 "Slower Playback" = "إبطاء التشغيل";
 "Choose a destination folder for every route before reviewing the copy plan." = "اختر مجلد وجهة لكل مسار قبل مراجعة خطة النسخ.";
 "Choose a destination folder for every route." = "اختر مجلد وجهة لكل مسار.";

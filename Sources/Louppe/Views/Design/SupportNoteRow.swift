@@ -1,12 +1,11 @@
 import SwiftUI
 
 /// The one-time support note at the foot of a clean finished job's result
-/// panel: one line, its buttons and a ✕. No button is the default, so Return
-/// never opens a payment page; none is purple, since none is the panel's
-/// main action.
+/// panel: one line, its buttons and the panel's round ✕. No button is the
+/// default, so Return never opens a payment page; none is purple, since none
+/// is the panel's main action. Small buttons and caption text keep it under
+/// the result above the line.
 struct SupportNoteRow: View {
-    static let dismissHitTarget: CGFloat = 36
-
     let kind: SupportNoteKind
     /// Store: opens the tip window.
     let openTip: () -> Void
@@ -22,10 +21,14 @@ struct SupportNoteRow: View {
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
-            // Translated labels that don't fit side by side stack.
+            // Translated labels that don't fit side by side stack; the ✕
+            // stays beside them, never on a row of its own.
             ViewThatFits(in: .horizontal) {
-                HStack(spacing: 6) { actions }
-                VStack(spacing: 6) { actions }
+                HStack(spacing: 8) { actions; hideButton }
+                HStack(spacing: 8) {
+                    VStack(spacing: 6) { actions }
+                    hideButton
+                }
             }
         }
         .padding(.top, 4)
@@ -35,8 +38,8 @@ struct SupportNoteRow: View {
 
     private var message: String {
         switch kind {
-        case .tip: L10n.text("Louppe is free. Tips are optional and unlock nothing.")
-        case .starOrTip: L10n.text("Louppe is free and open source. Stars and tips are optional.")
+        case .tip: L10n.paragraph(L10n.text("Louppe is free. Tips are optional and unlock nothing."))
+        case .starOrTip: L10n.paragraph(L10n.text("Louppe is free and open source. Stars and tips are optional."))
         }
     }
 
@@ -56,27 +59,10 @@ struct SupportNoteRow: View {
         .buttonStyle(.bordered)
         .controlSize(.small)
         .tint(Color.primary)
-        dismissButton
     }
 
-    private var dismissButton: some View {
-        Button(action: dismiss) {
-            Image(systemName: "xmark")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
-                .frame(width: 22, height: 22)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.borderless)
-        .help(L10n.text("Hide This Note"))
-        .accessibilityLabel(L10n.text("Hide This Note"))
-        // A larger invisible hit area that doesn't grow the row.
-        .background {
-            Color.clear
-                .frame(width: Self.dismissHitTarget, height: Self.dismissHitTarget)
-                .contentShape(Rectangle())
-                .onTapGesture(perform: dismiss)
-                .accessibilityHidden(true)
-        }
+    /// The panel's own ✕: same bezel, gray glyph and 36-point target.
+    private var hideButton: some View {
+        RoundCloseButton(title: L10n.text("Hide This Note"), action: dismiss)
     }
 }

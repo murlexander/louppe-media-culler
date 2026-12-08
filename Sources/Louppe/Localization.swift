@@ -62,6 +62,15 @@ enum L10n {
         renderPlural(String(describing: key), counts: counts, arguments: arguments, language: language)
     }
 
+    /// A translated sentence shown as its own paragraph. An Arabic sentence
+    /// that starts with a Latin name ("Louppe مجاني…") would take
+    /// left-to-right order from that first word; a leading right-to-left
+    /// mark keeps it in the interface direction on every macOS version.
+    /// Never for filenames, paths or single labels.
+    static func paragraph(_ text: String) -> String {
+        isRightToLeft ? "\u{200F}" + text : text
+    }
+
     static func number(_ value: Int) -> String {
         value.formatted(.number.locale(locale))
     }

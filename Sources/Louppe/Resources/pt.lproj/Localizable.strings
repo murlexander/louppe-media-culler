@@ -186,7 +186,8 @@
 "Choose Media Folder…" = "Escolher pasta de mídia…";
 "Share" = "Compartilhar";
 "Share Anonymous Counts" = "Compartilhar contagens anônimas";
-"Share three anonymous counts with Alex, each sent once: that you chose Share, your first Yes or No, and a Yes or No on a later day. Each includes only the week and whether you got Louppe from the App Store or as a download." = "Compartilhe com Alex três contagens anônimas, cada uma enviada só uma vez: que você escolheu Compartilhar, seu primeiro Sim ou Não e um Sim ou Não em um dia posterior. Cada uma inclui apenas a semana e se você obteve o Louppe pela App Store ou por download.";
+"Share three anonymous counts with Alex? Each is sent once, with no files or IDs. You can change this in Settings. [What’s sent]" = "Compartilhar com Alex três contagens anônimas? Cada uma é enviada só uma vez, sem arquivos nem identificadores. Você pode mudar isso nos Ajustes. [O que é enviado]";
+"Sharing sends Alex three anonymous counts, once each: that you chose Share, your first Yes or No, and a Yes or No on a later day within 30 days. Each includes only the week and whether you got Louppe from the App Store or as a download. Louppe sends no files or IDs." = "Ao compartilhar, o Louppe envia a Alex três contagens anônimas, só uma vez cada: que você escolheu Compartilhar, seu primeiro Sim ou Não e um Sim ou Não em um dia posterior, em até 30 dias. Cada uma inclui apenas a semana e se você obteve o Louppe pela App Store ou por download. O Louppe não envia arquivos nem identificadores.";
 "Slower Playback" = "Reprodução mais lenta";
 "Choose a destination folder for every route before reviewing the copy plan." = "Escolha uma pasta de destino para cada rota antes de revisar o plano de cópia.";
 "Choose a destination folder for every route." = "Escolha uma pasta de destino para cada rota.";
