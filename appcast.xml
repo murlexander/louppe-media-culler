@@ -6,43 +6,45 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <channel>
         <title>Louppe</title>
         <item>
-            <title>1.14.1</title>
-            <pubDate>Mon, 16 Nov 2026 07:35:19 +0100</pubDate>
-            <link>https://github.com/murlexander/louppe-media-culler/releases/tag/v1.14.1</link>
-            <sparkle:version>19</sparkle:version>
-            <sparkle:shortVersionString>1.14.1</sparkle:shortVersionString>
+            <title>1.15.0</title>
+            <pubDate>Tue, 08 Dec 2026 18:38:51 +0100</pubDate>
+            <link>https://github.com/murlexander/louppe-media-culler/releases/tag/v1.15.0</link>
+            <sparkle:version>20</sparkle:version>
+            <sparkle:shortVersionString>1.15.0</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
             <description sparkle:format="markdown"><![CDATA[
-- Explain the chosen key under the Settings keyboard map, and assign a free key to an action from there. Pointing at a shortcut lights its key; a filtered shortcut group can be collapsed. Thanks to Andrey Markin (@Mark-Life) for the keyboard map refinements in this update.
-- Show audio levels for iPhone spatial-audio videos and other recordings whose extra tracks fall back to the main one.
-- Fit portrait and rotated Photos videos correctly, and keep them playable when their details are slow to read.
-- Keep Shift-click and Command-click selection the same while a folder opens and after it is ready. After browsing an opening folder, the first Esc no longer closes it; press Esc again to cancel.
-- Keep the next keyboard-selected Grid photo in view after a decision hides the current one.
-- Restore sharp 100% detail when panning away and back quickly, and free memory sooner when browsing fast.
-- Keep folders you use opening quickly, even after opening many others, and keep a first scan moving while you browse.
-- Step through photos in Gallery with less work per key, and decode JPEG XL photos half as often with Info open.
-- Open known folders quickly after a macOS update; photo and video details refresh in the background.
-- Show clipping cues soon after a folder opens: Louppe remembers earlier checks, estimates new photos from thumbnails, and measures a photo fully when you open it.
-- Save the folder's session file less often while rating quickly.
-- Drop the Done button from Filter and Sort: choices apply at once, and Esc or a click outside closes them. Reset is now an icon beside the title, and Sort has one too.
-- Keep dialog buttons and warning actions readable when labels are long, with the close button at the far right. Selection in inactive windows is neutral grey, and VoiceOver reads Sort and Filter titles as headings.
-
-- Let Organize move photos without XMP beside hidden or similarly named files, and move shared XMP when all its owners keep their names and move together.
-- Protect XMP sidecars that another photo could own, including files added during review.
-- Keep a hidden current photo out of Command-click selection and Trash.
-- Refuse redirected source and destination paths in Copy and Organize, and let Copy work from a permitted subfolder of a restricted drive.
-- Finish interrupted Move recovery even when an emptied source or destination folder was removed, and keep recovery pending until restored files are safely saved.
-- Keep Photos originals that interrupted Copy recovery still needs, respect turned-off iCloud downloads for waiting requests, and keep file commands available while old Photos temporary files are removed.
-- Keep folder pins and positions safe when saves overlap or a write is interrupted, and tie saved decisions to verified file content.
-- Pair RAW files, including Hasselblad .3FR, with a same-named HEIC/HEIF or JPEG XL file when there is no JPEG. The grouped item shows its real type, such as RAW + HEIC. Thanks to 人民艺术家 (@Wanguy) for reporting this.
+- Treat photos you haven't marked as Unmarked, a normal state rather than unfinished work. The toolbar counts Yes, and No when there are any, instead of review progress; the "Review complete" summary, the folder checkmark and Export's warning about unmarked items are gone.
+- Press F or D again to make a photo Unmarked without moving on. With several selected, the key unmarks them only if all already have that decision. Holding a key never toggles, and ⌘Z undoes.
+- After Yes or No, move to the next item and stop at the last one instead of jumping back to the first unmarked photo.
+- Clear stars and color labels with Edit → Clear Stars and Labels…, which keeps decisions; Clear All Decisions (R) still keeps stars and labels.
+- Include decisions, stars and color labels saved earlier in subfolders when you open their parent folder, and from a pinned or recent parent when you open a subfolder. The latest change wins, only the same verified file is updated, and other folders' session files stay untouched.
+- Drag photos and videos from Grid or Browser, and photos from Gallery, into Finder or another app to copy their originals. RAW+JPEG pairs bring both files, and the Trash refuses them.
+- Open the selected originals in Lightroom Classic, Capture One, Photoshop, Preview or each file's default app from File → Open With or an item's context menu. More than 50 files at once asks first.
+- Open a photo's location in Apple Maps from Info; nothing is looked up until you click.
+- Keep showing photos after another app opens them or their tags or permissions change; before, they could read as changed until the folder was scanned again.
+- Show the month beside the Grid scroll bar's knob while you drag it, when sorted by capture date.
+- Press P in Gallery to outline sharp, in-focus edges and see where focus landed without zooming. It works at Fit and 100%, with or without the clipping overlay. View → Focus Peaking and the focus icon in Info's Histogram header also turn it on, and the icon shows whether it is on.
+- Show the clipping overlay (X) and focus peaking (P) on Apple Photos review previews without downloading the original. Before, they drew only after Open Original Detail and kept drawing with several items selected.
+- Save decisions in folders whose file names contain a semicolon; since 1.7 such folders couldn't save. Renaming a photo to a name with a semicolon also keeps it selected and undoable.
+- Show about eleven photos in the Browser where eight fitted before. On narrow portraits, stars and color labels sit beside the photo, always on the same side, instead of covering the Yes/No mark or the video length.
+- At small Grid sizes, move stars and color labels to free space on narrow photos instead of cutting the stars short or hiding the label behind the Yes/No mark; a tile with no room beside its controls leaves out the label, then the stars. Audio tiles show Play on the waveform, with the caption below it.
+- Name the folder when a card can't be opened because a folder on it has a name macOS can't read (usually one made on Windows), instead of an empty path and an unrelated file name.
+- Mark a whole large folder at once without a long pause: Select All then F on 100,000 RAW+JPEG pairs took about 3 seconds and now takes about half a second, and undoing it takes half as long as before.
+- Choose what Export includes from a Preset menu (Keepers, 4–5 Stars, All Selected, or Custom once you change a checkbox); the Yes, No and Unmarked checkboxes sit in a Decisions row.
+- Show the progress of Clean Up, Export, Metadata (XMP), Rename, Organize, Add to Album and Apple Photos opening in one glass panel over the window. While a job runs, the window takes no clicks, keys, menus or drops until it ends; a job that finishes within a quarter second shows no panel. Result sheets shrink to what they show.
+- Show clean results in the same panel. Export's closes after 6 seconds, Rename and Organize results stay until you close them, with Undo, and Metadata (XMP) and Add to Album show their counts. A result with problems opens in a sheet.
+- Stop a running job with the ✕ beside its progress bar, or with Escape. Copy still asks first.
+- Make Organize's round Remove button the same small size as other round buttons in sheets and popovers, line up the start screen's warning with the rest of its column, and show a centered message when Check Saved Decisions has nothing to check.
+- Line up Filter's search field, Decision buttons and section dividers on one edge, with the scroll bar in the margin beside them. Filter sections slide open (at once with Reduce Motion) and keep their title row the same height open or closed. The Sort toolbar button is a circled icon like Filter's, and both fill in purple while active. The Command Palette highlights the chosen action in purple with white text, like Spotlight, instead of gray.
+- Update Expat to 2.11.0 for upstream parser security fixes, keeping the existing XMP resource limits and disabled DTD and general entities.
 
 ]]></description>
-            <enclosure url="https://github.com/murlexander/louppe-media-culler/releases/download/v1.14.1/Louppe.zip" length="9233355" type="application/octet-stream" sparkle:edSignature="JsMd8xkPCUIoixm3ibXfK1YyY7RHxKtljk5CxlyKjFA7P5+28oLdRAPZ27dBkDfH6n6RrEBN8UxrCvrJRBVVBQ=="/>
+            <enclosure url="https://github.com/murlexander/louppe-media-culler/releases/download/v1.15.0/Louppe.zip" length="9734488" type="application/octet-stream" sparkle:edSignature="DQ3i1oA00iBZXoLNb+Dqu+k65psaNvv5y14A7bWhgJuJz8NO3mdwWRp1wIQr91YXgrrczH1a5KzVjNlatFI+Bw=="/>
         </item>
     </channel>
 </rss>
 <!-- sparkle-signatures:
-edSignature: fwqOgw6PHgq8dm29CHnN0Qp+6Jo6LLBUiOLmynB0SriqcLMT/tRYPX8n9fHAS17n7aNdWNeauXtERDYIa2D1BA==
-length: 4332
+edSignature: EX24cVFf9oUU2LVjydN3AxQA8WcFRjdFj/xkBGejQsG/w0fYOG1ngzwG7OR1I3spgy869rnPQ8X2Tb+C4w3MBw==
+length: 6325
 -->
