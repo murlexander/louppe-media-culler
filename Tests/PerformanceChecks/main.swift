@@ -4,6 +4,8 @@ import Foundation
 @main
 struct PerformanceChecks {
     static func main() async throws {
+        // Line-buffered, so a failed check's measurements still reach the CI log.
+        setvbuf(stdout, nil, _IOLBF, 0)
         if let requested = ProcessInfo.processInfo.environment["LOUPPE_SNAPSHOT_REPETITIONS"],
            let repetitions = Int(requested), (1...30).contains(repetitions) {
             print("Snapshot warmup (excluded from samples)")
@@ -3414,7 +3416,7 @@ struct PerformanceChecks {
         let clock = ContinuousClock()
         func median(prepare: () -> Void, _ operation: () -> Void) -> Duration {
             var samples: [Duration] = []
-            for _ in 0..<7 {
+            for _ in 0..<3 {
                 prepare()
                 samples.append(clock.measure(operation))
             }
@@ -3428,18 +3430,27 @@ struct PerformanceChecks {
             func apply(_ filter: PhotoFilter, grouped: Bool) {
                 index.applyFilter(filter, to: items, sort: sort, isGroupingEnabled: grouped)
             }
-            let grouped = median(prepare: { apply(oneCamera, grouped: true) }) { apply(unrestricted, grouped: true) }
-            try expect(index.visibleGroups.count == groupCount, "\(key) should form \(groupCount) groups")
-            try expect(index.visibleLocations.count == itemCount, "restore should map every photo")
-            let ungrouped = median(prepare: { apply(oneCamera, grouped: false) }) {
-                apply(unrestricted, grouped: false)
+            // Alternate three grouped/ungrouped pairs and use the median
+            // ratio, as the search check does, so load that comes and goes
+            // on a CI runner can't land on one side only.
+            var pairs: [(grouped: Duration, ungrouped: Duration)] = []
+            for _ in 0..<3 {
+                let grouped = median(prepare: { apply(oneCamera, grouped: true) }) { apply(unrestricted, grouped: true) }
+                try expect(index.visibleGroups.count == groupCount, "\(key) should form \(groupCount) groups")
+                try expect(index.visibleLocations.count == itemCount, "restore should map every photo")
+                let ungrouped = median(prepare: { apply(oneCamera, grouped: false) }) {
+                    apply(unrestricted, grouped: false)
+                }
+                pairs.append((grouped, ungrouped))
             }
-            let ratio = grouped / ungrouped
+            let grouped = pairs.map(\.grouped).sorted()[1]
+            let ungrouped = pairs.map(\.ungrouped).sorted()[1]
+            let ratio = pairs.map { $0.grouped / $0.ungrouped }.sorted()[1]
             ratios[key] = ratio
             report.append("\(key) \(milliseconds(grouped))/\(milliseconds(ungrouped)) ms "
                           + "(×\(String(format: "%.2f", ratio)))")
         }
-        print("Label groups 100k grouped/ungrouped restore: " + report.joined(separator: ", "))
+        print("Label groups 100k grouped/ungrouped restore (median of 3 pairs): " + report.joined(separator: ", "))
         // Measured camera/file type: ×1.4–1.7 optimized and ×1.6–1.7
         // unoptimized; through `sameGroup` ×10–16 and ×2.4–2.5. Subfolder
         // labels are bridged NSStrings whose `==` dominates either way
