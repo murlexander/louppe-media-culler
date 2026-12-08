@@ -69,12 +69,20 @@ builds disable optional Keychain credential lookup and need no GitHub login.
    ./Scripts/verify_release.sh --publishing
    ```
 
-5. Publish `v<MARKETING_VERSION>` with the exact `dist/Louppe.zip`. Never
-   recompress or replace it after feed generation.
-6. Commit and push `appcast.xml`; check its enclosure downloads the release ZIP.
+5. Publish `v<MARKETING_VERSION>` with both exact archives, `dist/Louppe.zip`
+   and `dist/Louppe-update.zip`. Never recompress or replace either after feed
+   generation.
+6. Commit and push `appcast.xml`; check its enclosure downloads
+   `Louppe-update.zip` and that both assets have the same SHA-256.
 7. Complete a real update from the previous public version before announcing.
 
-The ZIP name stays `Louppe.zip`; the versioned tag makes its URL unique.
+Each release carries the same ZIP twice. `Louppe.zip` is the one the website,
+README and Homebrew cask download; `Louppe-update.zip` is only the feed's
+enclosure. Identical bytes keep one EdDSA signature, and GitHub's per-asset
+download counts then separate new downloads from Sparkle updates. The
+versioned tag makes both URLs unique. Publishing verification fails if
+`dist/Louppe-update.zip` is missing or differs from `dist/Louppe.zip`, or if
+the feed points anywhere else.
 The feed includes only the current changelog and no deltas. Publishing checks
 version/build, ZIP length/signature, feed signature, URL, minimum macOS,
 framework, Developer ID, hardened runtime, notarization, Gatekeeper, and app

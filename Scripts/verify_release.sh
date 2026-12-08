@@ -33,7 +33,10 @@ EXPECTED_DEVELOPER_TEAM_ID="P6F95J4ZPA"
 MARKETING_VERSION="$(awk -F= '$1 == "MARKETING_VERSION" { print $2 }' "$VERSION_FILE")"
 BUILD_NUMBER="$(awk -F= '$1 == "BUILD_NUMBER" { print $2 }' "$VERSION_FILE")"
 EXPECTED_TAG="v$MARKETING_VERSION"
-EXPECTED_DOWNLOAD_URL="https://github.com/murlexander/louppe-media-culler/releases/download/$EXPECTED_TAG/Louppe.zip"
+# The feed's enclosure is a byte-identical copy of Louppe.zip under its own
+# name, so GitHub's download counts tell updates from new downloads.
+UPDATE_ARCHIVE="$PWD/dist/Louppe-update.zip"
+EXPECTED_DOWNLOAD_URL="https://github.com/murlexander/louppe-media-culler/releases/download/$EXPECTED_TAG/Louppe-update.zip"
 
 fail() {
     echo "Release preflight failed: $1" >&2
@@ -285,6 +288,10 @@ elif ! $PUBLISHING; then
     # exact feed/archive matching remains mandatory in --publishing mode.
     echo "Signed feed contains published updates; routine build leaves it unchanged."
 else
+    [[ -f "$UPDATE_ARCHIVE" ]] \
+        || fail "dist/Louppe-update.zip is missing; run ./Scripts/prepare_update_feed.sh."
+    cmp -s "$ARCHIVE" "$UPDATE_ARCHIVE" \
+        || fail "dist/Louppe-update.zip differs from dist/Louppe.zip; both release assets need the same bytes."
     FEED_BUILD="$(xmllint --xpath \
         'string((//*[local-name()="enclosure"]/@*[local-name()="version"])[1])' \
         "$APPCAST" 2>/dev/null)"

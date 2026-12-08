@@ -1,11 +1,15 @@
 #!/bin/zsh
 # Signs dist/Louppe.zip and regenerates the signed Sparkle feed for a release.
 # Run only after VERSION and CHANGELOG.md are final for the release.
+# The feed's enclosure is dist/Louppe-update.zip, a byte-identical copy (so
+# the same EdDSA signature): GitHub then counts update downloads separately
+# from website and Homebrew downloads of Louppe.zip.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 VERSION_FILE="$PWD/VERSION"
 ARCHIVE="$PWD/dist/Louppe.zip"
+UPDATE_ARCHIVE="$PWD/dist/Louppe-update.zip"
 MARKETING_VERSION="$(awk -F= '$1 == "MARKETING_VERSION" { print $2 }' "$VERSION_FILE")"
 BUILD_NUMBER="$(awk -F= '$1 == "BUILD_NUMBER" { print $2 }' "$VERSION_FILE")"
 TAG="v$MARKETING_VERSION"
@@ -38,7 +42,7 @@ fi
 
 WORK_DIR="$(mktemp -d /private/tmp/Louppe-update.XXXXXX)"
 trap 'rm -rf "$WORK_DIR"' EXIT
-cp "$ARCHIVE" "$WORK_DIR/Louppe.zip"
+cp "$ARCHIVE" "$WORK_DIR/Louppe-update.zip"
 
 # Give Sparkle just the current release's notes. Embedding them keeps the
 # update window independent from a separate web page and signs the text as
@@ -47,9 +51,9 @@ awk -v heading="## $MARKETING_VERSION ($BUILD_NUMBER)" '
     index($0, heading) == 1 { copying = 1; next }
     copying && /^## / { exit }
     copying { print }
-' CHANGELOG.md > "$WORK_DIR/Louppe.md"
+' CHANGELOG.md > "$WORK_DIR/Louppe-update.md"
 
-if [[ ! -s "$WORK_DIR/Louppe.md" ]]; then
+if [[ ! -s "$WORK_DIR/Louppe-update.md" ]]; then
     echo "CHANGELOG.md has no notes for $MARKETING_VERSION ($BUILD_NUMBER)." >&2
     exit 1
 fi
@@ -68,9 +72,13 @@ fi
     --account "$ACCOUNT" \
     --verify "$PWD/appcast.xml"
 
+cp "$ARCHIVE" "$UPDATE_ARCHIVE"
+cmp -s "$ARCHIVE" "$UPDATE_ARCHIVE" || { echo "Could not copy the update archive." >&2; exit 1; }
+
 echo ""
 echo "Prepared signed update feed for Louppe $MARKETING_VERSION ($BUILD_NUMBER)."
-echo "Upload this exact archive to GitHub release $TAG:"
+echo "Upload both exact archives to GitHub release $TAG:"
 echo "  $ARCHIVE"
+echo "  $UPDATE_ARCHIVE"
 echo "Then commit and push:"
 echo "  appcast.xml"

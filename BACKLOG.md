@@ -53,7 +53,7 @@ submission replaces one still in review, so coordinate with the App Store sessio
    Keep the app, ZIP, notarization files and feed in
    `dist/release-preparation/<version>-<build>-<date>/direct/`.
 4. `git tag -a v<version> <commit>`, push the tag, `gh release create v<version>
-   <ZIP> --title "Louppe v<version>" --notes-file <notes> --verify-tag --latest`,
+   <Louppe.zip> <Louppe-update.zip> --title "Louppe v<version>" --notes-file <notes> --verify-tag --latest`,
    then commit and push `appcast.xml`. The Homebrew workflow retries its push if
    the feed commit lands first; rerun it only if all five attempts fail. Check the
    public ZIP hash, feed bytes, both Sparkle signatures, latest-download and the
