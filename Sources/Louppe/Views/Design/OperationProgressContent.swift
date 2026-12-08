@@ -1,28 +1,5 @@
 import SwiftUI
 
-/// How far a running operation has come.
-enum OperationProgress {
-    /// A bar, read by VoiceOver as `summary`, with `summary` shown below it.
-    /// A nil summary is for a headline that already gives the count.
-    case determinate(value: Double, total: Double, summary: String?)
-    /// A moving bar, until the step knows its total.
-    case indeterminate
-}
-
-/// The ✕ that stops or cancels a running step. Escape runs every ✕;
-/// Copy's still asks first ("Stop copying?").
-struct OperationProgressStop {
-    /// The action's name ("Stop Copying…", "Cancel"); its accessibility
-    /// label and tooltip.
-    let title: String
-    var isEnabled = true
-    /// VoiceOver lands on it when the step appears.
-    var focusesOnAppear = false
-    /// False while a dialog it opened ("Stop copying?") owns Escape.
-    var handlesEscape = true
-    let action: () -> Void
-}
-
 /// The one progress layout, for every job on the glass progress panel
 /// (`ProgressPanel`): centered headline, the bar with its stop ✕ beside it
 /// when the step can be stopped, the count, then any notes. Place it in a

@@ -57,19 +57,3 @@ struct SourceOperationSavingStatus: View {
         }
     }
 }
-
-/// The progress line that asks to keep Louppe open, naming the operation.
-enum KeepOpenNote {
-    static func export(_ mode: ExportMode) -> String {
-        mode == .move
-            ? L10n.text("Keep Louppe open until moving finishes.")
-            : L10n.text("Keep Louppe open until copying finishes.")
-    }
-
-    static func sourceOperation(_ kind: SourceFileChangeKind, action: SourceOrganizationProgress.Action) -> String {
-        if action == .restoring { return L10n.text("Keep Louppe open until restoring finishes.") }
-        return kind == .rename
-            ? L10n.text("Keep Louppe open until renaming finishes.")
-            : L10n.text("Keep Louppe open until moving finishes.")
-    }
-}

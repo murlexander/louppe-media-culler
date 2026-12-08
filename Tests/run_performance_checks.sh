@@ -21,6 +21,7 @@ swiftc "${optimization[@]}" \
     -sdk "$SDK" \
     -module-cache-path .build/performance-checks/module-cache \
     -D LOUPPE_TESTING \
+    -enable-upcoming-feature IsolatedDefaultValues \
     -parse-as-library \
     Sources/Louppe/Localization.swift \
     Sources/Louppe/Models.swift \
@@ -82,6 +83,14 @@ swiftc "${optimization[@]}" \
     Sources/Louppe/SessionOpeningWorker.swift \
     Sources/Louppe/OriginalFileHandoff.swift \
     Sources/Louppe/OpenWith.swift \
+    Sources/Louppe/ProgressFlow.swift \
+    Sources/Louppe/ExportFlowOwner.swift \
+    Sources/Louppe/ExportCompletionNotice.swift \
+    Sources/Louppe/ExportManager.swift \
+    Sources/Louppe/MultiDestinationExport.swift \
+    Sources/Louppe/XMP/ExportXMPInclusionChoice.swift \
+    Sources/Louppe/ExportXMPInspectionState.swift \
+    Sources/Louppe/PhotosCopyWorker.swift \
     Sources/Louppe/SessionStore.swift \
     Sources/Louppe/SessionStore+ArchiveNavigation.swift \
     Sources/Louppe/SessionStore+ArchiveFolderCommands.swift \

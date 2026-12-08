@@ -167,7 +167,31 @@ struct XMPExportPreparedFamily: Equatable, Sendable {
     }
 }
 
+enum XMPExportPlanner {
+    static func inspectSources(selected: [PhotoItem], familyContextItems: [PhotoItem]) throws -> XMPExportSourceInspection {
+        XMPExportSourceInspection(recognizedPacketCount: 0, excludedACRCompanionCount: 0)
+    }
+
+    static func prepare(_ input: XMPExportPreparationInput) async throws -> XMPExportPreparedPlan {
+        XMPExportPreparedPlan(families: [])
+    }
+
+    static func prepare(selected: [PhotoItem], familyContextItems: [PhotoItem], sessionGeneration: UInt64 = 0,
+                        profile: XMPApplicationProfile, visibleDecisionKeywords: Bool,
+                        allowExternalLabelReplacement: Bool) async throws -> XMPExportPreparedPlan {
+        XMPExportPreparedPlan(families: [])
+    }
+}
+
+struct XMPExportPreparationInput: Sendable {
+    init(selected: [PhotoItem], familyContextItems: [PhotoItem], sessionGeneration: UInt64 = 0,
+         profile: XMPApplicationProfile, visibleDecisionKeywords: Bool,
+         allowExternalLabelReplacement: Bool) throws {}
+}
+
 struct XMPExportPreparedPlan: Equatable, Sendable {
+    var selectedItemCount = 0
+    var physicalFileCount = 0
     let families: [XMPExportPreparedFamily]
 
     var issueFamilies: [XMPExportPreparedFamily] {
@@ -190,6 +214,10 @@ struct XMPPublicationPlan: Equatable, Sendable {
 
 struct XMPPublicationResult: Equatable, Sendable {
     let cancelled = false
+    let created = 0
+    let updated = 0
+    let alreadyCurrent = 0
+    let isClean = true
 }
 
 struct XMPPublicationInput: Sendable {
