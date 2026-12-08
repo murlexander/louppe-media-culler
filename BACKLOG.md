@@ -84,7 +84,7 @@ None counts as passed until run in its stated environment. Owner: **Alex** unles
 - [ ] **Usage counts end to end:** a release build (direct and signed Store) sends `opted_in`, `first_mark` and `second_day` once each to the deployed Worker, and Don’t Share sends nothing. Owner: agent with the Worker deployed.
 - [ ] **Store signing:** `package_app_store.sh` accepts the five entitlements, including outgoing network, with the real identities.
 - [ ] **VoiceOver reading order:** the Welcome usage-counts section (heading, question with its What’s sent link, then Share and Don’t Share), the Settings switch, and the support note in a result panel (result, panel buttons, then the note and its buttons; Return presses no note button).
-- [ ] **Note on dark glass with accessibility settings:** with Increase Contrast and with Reduce Transparency, the support note's caption text and secondary button labels stay readable on the dark result panel.
+- [ ] **Note on dark glass with accessibility settings:** with Increase Contrast and with Reduce Transparency, the support note's caption text and button labels stay readable on the dark result panel.
 
 ### 1.15 checks
 

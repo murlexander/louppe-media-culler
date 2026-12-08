@@ -95,8 +95,8 @@ free. Tips are optional and unlock nothing.” with **Leave a Tip…** (the Stor
 tip window) once finished jobs have happened on three different days and at
 least seven days after any rating request. The direct download shows **Star on
 GitHub** and **Support Louppe** (Revolut) after three finished jobs on two days.
-The note has no ✕ of its own and goes with the panel; neither button is the default, so Return never opens a
-payment page. Its counters are separate `louppe.supportNote.*` keys.
+The note has no ✕ of its own and goes with the panel; neither button is the
+default, so Return never opens a payment page. Its counters are separate `louppe.supportNote.*` keys.
 
 At most one ask shows per app launch: the usage-counts choice on the start
 screen, a rating request, or the support note. A request waiting for the

@@ -55,6 +55,8 @@ struct SupportNoteRow: View {
         }
         .buttonStyle(.bordered)
         .controlSize(.small)
-        .tint(Color.secondary)
+        // Primary labels: secondary fell below 3:1 on dark glass, and the
+        // default tint would make a second purple action beside Show in Finder.
+        .tint(Color.primary)
     }
 }
