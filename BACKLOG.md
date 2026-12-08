@@ -1,8 +1,8 @@
 # Louppe app backlog
 
-Updated on 18 November 2026. **1.14.1 (19) is published** on GitHub, Sparkle,
-Homebrew and the App Store (released 18 November; [release record](Docs/RELEASE_1.14.1_PREPARATION_2026-11-17.md)).
-1.15 work is in progress.
+Updated on 8 December 2026. **1.15.0 (20) is published** on GitHub, Sparkle and
+Homebrew (8 December; [release record](Docs/RELEASE_1.15.0_PREPARATION_2026-12-08.md)).
+Its App Store package waits for Alex to deliver it in Transporter.
 Implemented changes belong in [CHANGELOG.md](CHANGELOG.md); this backlog
 contains unfinished work only.
 
@@ -11,6 +11,7 @@ contains unfinished work only.
 [Agent work](#agent-work) · [Later and research](#later-and-research)
 
 [App guide](Docs/DEVELOPMENT.md) · [Website backlog](https://github.com/murlexander/louppe-website/blob/main/BACKLOG.md) ·
+[1.15.0 release record](Docs/RELEASE_1.15.0_PREPARATION_2026-12-08.md) ·
 [1.14.1 release record](Docs/RELEASE_1.14.1_PREPARATION_2026-11-17.md) ·
 [1.14.0 release record](Docs/RELEASE_1.14.0_PREPARATION_2026-11-13.md) ·
 [1.13.1 release record](Docs/RELEASE_1.13.1_PREPARATION_2026-11-04.md) ·
@@ -57,7 +58,9 @@ submission replaces one still in review, so coordinate with the App Store sessio
    six website pages.
 5. Idle-gated, upgrade an isolated copy of the previous public archive with the
    retained headless Sparkle driver (`headless-update.swift`, `run-idle-checks.sh`
-   in the newest release-preparation folder; update the paths) and compare `Contents/`.
+   in the newest release-preparation folder's `sparkle-check/`; update the paths),
+   linked to the previous archive's Sparkle and signed with the Developer ID
+   identity, outside iCloud, and compare `Contents/`.
 6. Replace `/Applications/Louppe.app` with the released archive after the install
    gates; quit Louppe by PID only if it is running; preserve preferences.
 7. In a detached checkout of the tag: `./build_app.sh --app-store`,
@@ -153,12 +156,11 @@ None counts as passed until run in its stated environment. Owner: **Alex** unles
 
 ## Agent work
 
-The 1.15 cycle's fixes ship as 1.14.1 (19) (Alex, 13 November 2026). Optimized
-whole-job XMP measurements put ordinary Copy, Move and publication jobs within
-0.69–1.17× of 1.14.0, so the census redesign below waits. The 1.15 checks above
-remain unverified for 1.14.1.
+Optimized whole-job XMP measurements put ordinary Copy, Move and publication
+jobs within 0.69–1.17× of 1.14.0, so the census redesign below waits. The 1.15
+checks above remain unverified for 1.15.0.
 
-- [ ] **1.15 candidates: consistency review leftovers (Alex reviews them before 1.15 ships; don't start without his yes).** From the 19 November review (Opus + Fable, artifact `WHYu4ekaQePsAfMgg53Cc9`): the folder as the native window title with counts as its subtitle (F15); toolbar item priorities and Customize Toolbar (O13); one glass cluster for the video corner buttons (O14/F17); system symbol transitions on single icons (O15/F16); a size observer for Welcome (O17); native drag-to-reorder in Rename and Organize on macOS 27, with locked levels in their own non-reorderable group (O11).
+- [ ] **Candidates after 1.15.0: consistency review leftovers (don't start without Alex's yes).** From the 19 November review (Opus + Fable, artifact `WHYu4ekaQePsAfMgg53Cc9`): the folder as the native window title with counts as its subtitle (F15); toolbar item priorities and Customize Toolbar (O13); one glass cluster for the video corner buttons (O14/F17); system symbol transitions on single icons (O15/F16); a size observer for Welcome (O17); native drag-to-reorder in Rename and Organize on macOS 27, with locked levels in their own non-reorderable group (O11).
 - [ ] **Proposal: unreadable folder names on cards.** A folder whose name isn't valid Unicode (made on Windows; macOS can't open it) fails the whole scan with an error naming it. Opening the rest of the card with that folder left out and a notice would need a notice banner and translations, and changes the rule that an unreadable folder fails visibly. Needs Alex's decision.
 - [ ] **Background relaunch on the same folder shows no window surface.** Quitting and relaunching Louppe with `LOUPPE_BACKGROUND_LAUNCH=1` on the same folder left the main window with only a window-server surface of about 200 × 165 points, while Accessibility saw the full window. It happened three times, including after deleting the decisions file. Fresh launches on a new folder work. Reproduce with `verify-louppe` and check whether a normal foreground relaunch is affected before changing code.
 - [ ] **Live capture of dialog scenarios crashes the test host.** `capture_ui.sh --live` on `dialog-clean-up` or `dialog-clear-stars-labels` ends the XCTest process with SIGSEGV (an over-release while the autorelease pool drains). Offscreen captures work, and the installed 1.15 app shows both confirmations correctly.
@@ -184,12 +186,22 @@ remain unverified for 1.14.1.
 
 - [ ] **1.15 follow-ups from the 1.14.0 release (13 November 2026).**
   - `PopoverSurfaceTests` fails with ScreenCaptureKit `InvalidTransition` when it
-    runs after `ConnectedDrivesTests` in one `--foreground` run (passes alone);
-    restoring the activation policy alone didn't fix it.
+    runs after `ConnectedDrivesTests` in one `--foreground` run (passes alone;
+    again in the 1.15.0 run); restoring the activation policy alone didn't fix it.
   - The `sheet-rename-partial` and `sheet-organize-partial` capture scenarios fail
     live with the same error.
   - [x] Prevent hardened-runtime signature false failures from early-exit pipes; fixtures retain unsigned, wrong-team and missing-runtime rejection.
   - [x] Check native Filter search focus-ring coloring: retain the system keyboard-focus indicator. The macOS 27.2 SDK has no per-field color setter; suppressing/replacing the ring would lose native focus behavior.
+- [ ] **Follow-ups from the 1.15.0 release (8 December 2026).**
+  - An offscreen `--full` run while Alex used the Mac failed
+    `GridScrollerDateLabelTests.testTrackClicksHoverWheelAndStillPressShowNothing`
+    (the track click didn't scroll) and
+    `OriginalFileDragTests.testGridMediaDragCopiesSelectionWithoutSelectingOrOpening`
+    (the drag session started from an earlier event). Both passed 4 of 4 alone.
+    Check whether real pointer input reaches the offscreen tracking loops.
+  - `verify-louppe`: add an Apple Photos feature file (opening a selection and
+    Add to Album on the progress panel; tier B only) and run the live pass of
+    the maintenance procedure, which needs Louppe closed or a handover.
 - [ ] **AUD-06: remaining projection costs.** At 100k (optimized), filter
   toggles take ≤ 28 ms, Name → date 12 ms, search apply 20 ms, and grouped
   restore under camera or file type 10–13 ms (ungrouped 6–8 ms). Remaining:
