@@ -240,7 +240,6 @@
 "Command Palette actions" = "命令面板操作";
 "Command Palette…" = "命令面板…";
 "Completed copies stay at their destinations after interruption. Originals stay unchanged." = "中断后，已完成的副本留在各自的目标位置。原始文件保持不变。";
-"Completed groups stay at the destination; incomplete groups return to the source. Wait for recovery before another file operation." = "完整的文件组留在目标位置；未完成的文件组返回源位置。下一次文件操作前，请等待恢复完成。";
 "Completed media stays at the destination. Only the file being copied rolls back." = "已完成的媒体留在目标位置。只有正在复制的文件会回退。";
 "Completed sidecars stay written. No packet was partly replaced." = "已完成的附属文件保留写入结果。没有数据包被部分替换。";
 "Confirmed: conflicting external xmp:Label values may be replaced or removed by the chosen Louppe color." = "已确认：所选的 Louppe 颜色可能替换或移除存在冲突的外部 xmp:Label 值。";
@@ -503,7 +502,6 @@
 "Louppe has read too many different XMP namespaces since it opened. Quit and reopen Louppe to read this sidecar. Its metadata was left unchanged; you can still export the media without XMP." = "Louppe 自打开以来已读取过多不同的 XMP 命名空间。请退出并重新打开 Louppe 以读取此附属文件。其元数据未被修改；仍可不带 XMP 导出媒体。";
 "Louppe is safely transferring files or writing metadata" = "Louppe 正在安全传输文件或写入元数据";
 "Louppe kept your saved ratings: the new snapshot failed a safety check. Cancel Quit to keep this session open. Quit without saving discards your latest changes." = "Louppe 保留了已保存的评分：新快照未通过安全检查。选择取消退出可保持此会话打开。不保存并退出会丢弃最新更改。";
-"Louppe recorded the interruption and keeps verified completed copies. Wait for recovery to check unfinished work before another file operation." = "Louppe 已记录中断并保留验证完成的副本。下一次文件操作前，请等待恢复检查未完成的工作。";
 "Louppe recovered the newest saved ratings from its backup. It will repair the folder's session file when it can." = "Louppe 已从备份恢复最新保存的评分。可行时将修复文件夹中的会话文件。";
 "Louppe refused a filename whose exact filesystem representation could not be preserved safely." = "Louppe 拒绝了无法安全保留确切文件系统表示的文件名。";
 "Louppe refused an unsafe destination path near {0}." = "Louppe 拒绝了 {0} 附近不安全的目标路径。";
@@ -853,8 +851,6 @@
 "Search media" = "搜索媒体";
 "Search name, type, camera, lens…" = "搜索名称、类型、相机、镜头…";
 "Search shortcuts or actions" = "搜索快捷键或操作";
-"Securing copied files" = "正在确保已复制文件的安全";
-"Securing moved files" = "正在确保已移动文件的安全";
 "Copy interrupted" = "复制被中断";
 "Move interrupted" = "移动被中断";
 "Files need attention" = "有文件需要处理";

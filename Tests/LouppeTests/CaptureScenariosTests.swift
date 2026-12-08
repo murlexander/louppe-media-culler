@@ -384,10 +384,8 @@ final class CaptureScenariosTests: XCTestCase {
         Scenario(name: "sheet-export-routing-preparing", description: "Export checking a routed Copy plan: an inline row in the setup, with Cancel.") { fixture in
             fixture.ready(mode: .gallery)
             let exporter = ExportManager()
-            fixture.store.presentExportForTesting(exporter: exporter)
-            fixture.store.exportFlow?.setup.isRoutingCopies = true
             exporter.state = .preparingMultiDestination
-            return fixture.sheet(ExportView(store: fixture.store))
+            return fixture.sheet(ExportView(store: fixture.store, exporter: exporter, routesCopies: true))
         },
         Scenario(name: "sheet-xmp-result", description: "Metadata (XMP) complete: counts in a sheet that fits them.") { fixture in
             fixture.ready(mode: .gallery)

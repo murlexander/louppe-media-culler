@@ -240,7 +240,6 @@
 "Command Palette actions" = "Ações da paleta de comandos";
 "Command Palette…" = "Paleta de comandos…";
 "Completed copies stay at their destinations after interruption. Originals stay unchanged." = "As cópias concluídas ficam em seus destinos após uma interrupção. Os originais não são alterados.";
-"Completed groups stay at the destination; incomplete groups return to the source. Wait for recovery before another file operation." = "Grupos concluídos ficam no destino; grupos incompletos voltam à origem. Aguarde a recuperação antes de outra operação de arquivos.";
 "Completed media stays at the destination. Only the file being copied rolls back." = "A mídia concluída fica no destino. Só o arquivo que estava sendo copiado é revertido.";
 "Completed sidecars stay written. No packet was partly replaced." = "Os arquivos auxiliares concluídos continuam gravados. Nenhum pacote foi substituído parcialmente.";
 "Confirmed: conflicting external xmp:Label values may be replaced or removed by the chosen Louppe color." = "Confirmado: os valores externos de xmp:Label em conflito podem ser substituídos ou removidos conforme a cor escolhida no Louppe.";
@@ -503,7 +502,6 @@
 "Louppe has read too many different XMP namespaces since it opened. Quit and reopen Louppe to read this sidecar. Its metadata was left unchanged; you can still export the media without XMP." = "O Louppe já leu namespaces XMP diferentes demais desde que foi aberto. Saia do Louppe e abra-o novamente para ler este arquivo auxiliar. Os metadados dele não foram alterados; você ainda pode exportar a mídia sem XMP.";
 "Louppe is safely transferring files or writing metadata" = "O Louppe está transferindo arquivos ou gravando metadados com segurança";
 "Louppe kept your saved ratings: the new snapshot failed a safety check. Cancel Quit to keep this session open. Quit without saving discards your latest changes." = "O Louppe manteve as avaliações salvas: o novo registro não passou na verificação de segurança. Escolha Cancelar saída para manter a sessão aberta. Sair sem salvar descarta as alterações recentes.";
-"Louppe recorded the interruption and keeps verified completed copies. Wait for recovery to check unfinished work before another file operation." = "O Louppe registrou a interrupção e mantém as cópias concluídas e verificadas. Aguarde a recuperação verificar o trabalho pendente antes de outra operação de arquivos.";
 "Louppe recovered the newest saved ratings from its backup. It will repair the folder's session file when it can." = "O Louppe recuperou do backup as avaliações salvas mais recentes. Ele reparará o arquivo de sessão da pasta quando possível.";
 "Louppe refused a filename whose exact filesystem representation could not be preserved safely." = "O Louppe recusou um nome cuja representação exata no sistema de arquivos não pôde ser preservada com segurança.";
 "Louppe refused an unsafe destination path near {0}." = "O Louppe recusou um caminho de destino inseguro perto de {0}.";
@@ -853,8 +851,6 @@
 "Search media" = "Buscar mídia";
 "Search name, type, camera, lens…" = "Buscar por nome, tipo, câmera, lente…";
 "Search shortcuts or actions" = "Buscar atalhos ou ações";
-"Securing copied files" = "Protegendo arquivos copiados";
-"Securing moved files" = "Protegendo os arquivos movidos";
 "Copy interrupted" = "Cópia interrompida inesperadamente";
 "Move interrupted" = "Movimentação interrompida";
 "Files need attention" = "Arquivos precisam de atenção";

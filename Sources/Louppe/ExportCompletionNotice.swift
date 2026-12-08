@@ -37,17 +37,11 @@ extension ExportManager.Outcome {
 
     /// The result's headline, shared by the Export sheet and the completion panel.
     var resultTitle: String {
+        // The result sheet opens on a recovered result only once recovery
+        // has finished (`SessionStore.presentPendingExportResult`).
         if recoveryRequired {
-            switch recoveryDisposition {
-            case .finished:
-                return mode == .copy ? L10n.text("Copy interrupted") : L10n.text("Move interrupted")
-            case .needsAttention:
-                return L10n.text("Files need attention")
-            case nil:
-                return mode == .copy
-                    ? L10n.text("Securing copied files")
-                    : L10n.text("Securing moved files")
-            }
+            if recoveryDisposition == .needsAttention { return L10n.text("Files need attention") }
+            return mode == .copy ? L10n.text("Copy interrupted") : L10n.text("Move interrupted")
         }
         if cancelled { return L10n.text("Copy stopped") }
         return isClean ? L10n.text("Export complete") : L10n.text("Export finished with problems")
@@ -62,23 +56,13 @@ extension ExportManager.Outcome {
             let cause = failureMessage.map {
                 $0.hasSuffix(".") ? "\($0) " : "\($0). "
             } ?? ""
-            switch recoveryDisposition {
-            case .finished:
-                return cause + (mode == .copy
-                    ? L10n.text("Recovery finished. Verified completed copies stay at the destination; unfinished copies were removed.")
-                    : L10n.text("Recovery finished. Completed groups stay at the destination; incomplete groups returned to the source."))
-            case .needsAttention:
+            if recoveryDisposition == .needsAttention {
                 return cause
                     + L10n.text("Some files still need attention. Check the destination and the source folder before another file operation.")
-            case nil:
-                break
             }
-            if mode == .copy {
-                return cause
-                    + L10n.text("Louppe recorded the interruption and keeps verified completed copies. Wait for recovery to check unfinished work before another file operation.")
-            }
-            return cause
-                + L10n.text("Completed groups stay at the destination; incomplete groups return to the source. Wait for recovery before another file operation.")
+            return cause + (mode == .copy
+                ? L10n.text("Recovery finished. Verified completed copies stay at the destination; unfinished copies were removed.")
+                : L10n.text("Recovery finished. Completed groups stay at the destination; incomplete groups returned to the source."))
         }
         let count = files
         // Count first, like Rename's "2 files renamed": a clean result is

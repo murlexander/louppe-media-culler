@@ -240,7 +240,6 @@
 "Command Palette actions" = "إجراءات لوحة الأوامر";
 "Command Palette…" = "لوحة الأوامر…";
 "Completed copies stay at their destinations after interruption. Originals stay unchanged." = "تبقى النسخ المكتملة في وجهاتها بعد الانقطاع. لا تتغير الملفات الأصلية.";
-"Completed groups stay at the destination; incomplete groups return to the source. Wait for recovery before another file operation." = "تبقى المجموعات المكتملة في الوجهة؛ وتعود غير المكتملة إلى المصدر. انتظر الاسترداد قبل إجراء عملية ملفات أخرى.";
 "Completed media stays at the destination. Only the file being copied rolls back." = "تبقى الوسائط المكتملة في الوجهة. يُتراجع عن الملف الذي كان يُنسخ فقط.";
 "Completed sidecars stay written. No packet was partly replaced." = "تبقى الملفات المصاحبة المكتملة مكتوبة. لم تُستبدل أي حزمة جزئيًا.";
 "Confirmed: conflicting external xmp:Label values may be replaced or removed by the chosen Louppe color." = "تم التأكيد: قد تُستبدل قيم xmp:Label الخارجية المتعارضة أو تُزال وفق اللون المختار في Louppe.";
@@ -503,7 +502,6 @@
 "Louppe has read too many different XMP namespaces since it opened. Quit and reopen Louppe to read this sidecar. Its metadata was left unchanged; you can still export the media without XMP." = "قرأ Louppe عددًا كبيرًا جدًا من مساحات أسماء XMP المختلفة منذ فتحه. أنهِ Louppe وأعد فتحه لقراءة هذا الملف المصاحب. لم تُغيَّر بياناته الوصفية؛ ولا يزال بإمكانك تصدير الوسائط دون XMP.";
 "Louppe is safely transferring files or writing metadata" = "ينقل Louppe الملفات أو يكتب البيانات الوصفية بأمان";
 "Louppe kept your saved ratings: the new snapshot failed a safety check. Cancel Quit to keep this session open. Quit without saving discards your latest changes." = "احتفظ Louppe بالتقييمات المحفوظة لأن النسخة الجديدة لم تجتز فحص الأمان. اختر إلغاء الخروج لإبقاء الجلسة مفتوحة. الخروج دون حفظ يتجاهل أحدث تغييراتك.";
-"Louppe recorded the interruption and keeps verified completed copies. Wait for recovery to check unfinished work before another file operation." = "سجّل Louppe الانقطاع ويحتفظ بالنسخ المكتملة التي تم التحقق منها. انتظر فحص العمل غير المكتمل أثناء الاسترداد قبل عملية ملفات أخرى.";
 "Louppe recovered the newest saved ratings from its backup. It will repair the folder's session file when it can." = "استعاد Louppe أحدث التقييمات المحفوظة من النسخة الاحتياطية. سيصلح ملف جلسة المجلد عندما يتمكن من ذلك.";
 "Louppe refused a filename whose exact filesystem representation could not be preserved safely." = "رفض Louppe اسم ملف تعذّر الحفاظ على تمثيله الدقيق في نظام الملفات بأمان.";
 "Louppe refused an unsafe destination path near {0}." = "رفض Louppe مسار وجهة غير آمن قرب {0}.";
@@ -853,8 +851,6 @@
 "Search media" = "البحث في الوسائط";
 "Search name, type, camera, lens…" = "ابحث بالاسم أو النوع أو الكاميرا أو العدسة…";
 "Search shortcuts or actions" = "البحث عن اختصارات أو إجراءات";
-"Securing copied files" = "تأمين الملفات المنسخة";
-"Securing moved files" = "جارٍ تأمين الملفات المنقولة";
 "Copy interrupted" = "انقطع النسخ";
 "Move interrupted" = "انقطع النقل";
 "Files need attention" = "ملفات تحتاج إلى انتباه";

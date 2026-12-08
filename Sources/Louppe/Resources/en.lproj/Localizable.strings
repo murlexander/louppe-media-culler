@@ -240,7 +240,6 @@
 "Command Palette actions" = "Command Palette actions";
 "Command Palette…" = "Command Palette…";
 "Completed copies stay at their destinations after interruption. Originals stay unchanged." = "Completed copies stay at their destinations after interruption. Originals stay unchanged.";
-"Completed groups stay at the destination; incomplete groups return to the source. Wait for recovery before another file operation." = "Completed groups stay at the destination; incomplete groups return to the source. Wait for recovery before another file operation.";
 "Completed media stays at the destination. Only the file being copied rolls back." = "Completed media stays at the destination. Only the file being copied rolls back.";
 "Completed sidecars stay written. No packet was partly replaced." = "Completed sidecars stay written. No packet was partly replaced.";
 "Confirmed: conflicting external xmp:Label values may be replaced or removed by the chosen Louppe color." = "Confirmed: conflicting external xmp:Label values may be replaced or removed by the chosen Louppe color.";
@@ -503,7 +502,6 @@
 "Louppe has read too many different XMP namespaces since it opened. Quit and reopen Louppe to read this sidecar. Its metadata was left unchanged; you can still export the media without XMP." = "Louppe has read too many different XMP namespaces since it opened. Quit and reopen Louppe to read this sidecar. Its metadata was left unchanged; you can still export the media without XMP.";
 "Louppe is safely transferring files or writing metadata" = "Louppe is safely transferring files or writing metadata";
 "Louppe kept your saved ratings: the new snapshot failed a safety check. Cancel Quit to keep this session open. Quit without saving discards your latest changes." = "Louppe kept your saved ratings: the new snapshot failed a safety check. Cancel Quit to keep this session open. Quit without saving discards your latest changes.";
-"Louppe recorded the interruption and keeps verified completed copies. Wait for recovery to check unfinished work before another file operation." = "Louppe recorded the interruption and keeps verified completed copies. Wait for recovery to check unfinished work before another file operation.";
 "Louppe recovered the newest saved ratings from its backup. It will repair the folder's session file when it can." = "Louppe recovered the newest saved ratings from its backup. It will repair the folder's session file when it can.";
 "Louppe refused a filename whose exact filesystem representation could not be preserved safely." = "Louppe refused a filename whose exact filesystem representation could not be preserved safely.";
 "Louppe refused an unsafe destination path near {0}." = "Louppe refused an unsafe destination path near {0}.";
@@ -853,8 +851,6 @@
 "Search media" = "Search media";
 "Search name, type, camera, lens…" = "Search name, type, camera, lens…";
 "Search shortcuts or actions" = "Search shortcuts or actions";
-"Securing copied files" = "Securing copied files";
-"Securing moved files" = "Securing moved files";
 "Copy interrupted" = "Copy interrupted";
 "Move interrupted" = "Move interrupted";
 "Files need attention" = "Files need attention";

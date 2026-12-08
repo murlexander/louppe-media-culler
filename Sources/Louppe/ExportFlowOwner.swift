@@ -1,38 +1,18 @@
 import Combine
 import Foundation
 
-/// The Export sheet's choices, kept by `ExportFlowOwner` so a sheet made
-/// again for the same flow starts where the last one stopped.
-struct ExportSetup: Equatable {
-    var mode: ExportMode = .copy
-    /// Routing is a Copy-only subflow, off by default.
-    var isRoutingCopies = false
-    var routingRoutes = [MultiDestinationExportRoute(predicate: .decision(.yes))]
-    var routingIncludesXMP = false
-    var selection: ExportSelectionConfiguration
-    var xmpProfile: XMPApplicationProfile = .universal
-    var universalDecisionKeywords = false
-    var allowExternalLabelReplacement = false
-
-    /// An explicit selection starts with all its items; otherwise Copy
-    /// starts with keepers.
-    static func initial(hasExplicitSelection: Bool, keepersOnly: Bool, mode: ExportMode = .copy) -> Self {
-        ExportSetup(mode: mode, selection: .initial(hasExplicitSelection: hasExplicitSelection,
-                                                    keepersOnly: keepersOnly))
-    }
-}
-
-/// One Export flow: its setup and its workers, owned by the store so they
-/// outlive the sheet. `SessionStore.presentExport` starts it and
-/// `SessionStore.endExportFlow(_:)` ends it, releasing destination access.
+/// One Export flow and its workers, owned by the store so they outlive the
+/// sheet. `SessionStore.presentExport` starts it and Root's sheet dismissal
+/// (`SessionStore.endExportFlow()`) ends it, releasing destination access.
 /// When files start to change the sheet hands the flow to the progress
 /// panel (`isHandedOff`); a result with problems reopens the sheet.
 @MainActor
 final class ExportFlowOwner: ObservableObject {
     let exporter: ExportManager
     let xmpInspection: ExportXMPInspectionState
-    /// The sheet writes its edits back here.
-    var setup: ExportSetup
+    /// The mode a sheet for this flow opens in: Metadata (XMP) once its
+    /// writing hands off, so its report reopens in that mode.
+    var mode: ExportMode
     /// The job runs on the panel; closing the setup sheet doesn't end it.
     var isHandedOff = false
     /// The sheet reopened on the handed-off job's result, which stays up
@@ -41,16 +21,13 @@ final class ExportFlowOwner: ObservableObject {
     /// An interrupted Copy or Move's recovery, once it finished; its result
     /// says what recovery did.
     var recoveryDisposition: ExportRecoveryDisposition?
-    /// The sheet now showing this flow; a late disappearance of an
-    /// earlier one is ignored.
-    var mountedPresentation: UUID?
     private weak var store: SessionStore?
     private var forwarding: [AnyCancellable] = []
 
-    init(store: SessionStore?, setup: ExportSetup, exporter: ExportManager = ExportManager(),
+    init(store: SessionStore?, mode: ExportMode = .copy, exporter: ExportManager = ExportManager(),
          xmpInspection: ExportXMPInspectionState = ExportXMPInspectionState()) {
         self.store = store
-        self.setup = setup
+        self.mode = mode
         self.exporter = exporter
         self.xmpInspection = xmpInspection
         // A sheet's `@StateObject` keeps its first owner, so the first owner

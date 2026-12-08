@@ -75,8 +75,8 @@ final class ExportManager: ObservableObject {
 
     @Published var state: State = .summary {
         didSet {
-            // "Stop copying?" asks about a running Copy only; a finish
-            // closes it.
+            // "Stop copying?" asks about a running Copy only; any other
+            // state (a finish, a reset) closes it.
             if case .working = state {} else if isCopyStopConfirmationPresented {
                 isCopyStopConfirmationPresented = false
             }
@@ -182,7 +182,6 @@ final class ExportManager: ObservableObject {
         pendingMultiDestinationExport = nil
         state = .summary
         isCancellingCopy = false
-        isCopyStopConfirmationPresented = false
         copyCancelFlag = nil
         copyOperationID = nil
         releaseDestinationFolderAccesses()
@@ -375,7 +374,6 @@ final class ExportManager: ObservableObject {
             self.recordCopyResult(copy)
             self.copyCancelFlag = nil
             self.isCancellingCopy = false
-            self.isCopyStopConfirmationPresented = false
             self.copyOperationID = nil
             pending.onOperationDidFinish(
                 .copy,
@@ -833,7 +831,6 @@ final class ExportManager: ObservableObject {
             defer {
                 sampling.cancel()
                 operationAccesses.forEach { $0.stop() }
-                self.isCopyStopConfirmationPresented = false
                 self.copyOperationID = nil
             }
             photosCopyTask = nil

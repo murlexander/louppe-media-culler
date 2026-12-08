@@ -103,7 +103,7 @@ final class ExportResultLifecycleTests: XCTestCase {
                            interruptionMessage: "The destination disconnected.")
         exporter.state = .finished(outcome(recovery: true, root: root))
         XCTAssertTrue(store.isExportResultPending)
-        try await wait("setup sheet ends") { window.attachedSheet == nil && !store.exportSheetClosedForHandoff }
+        try await wait("setup sheet ends") { window.attachedSheet == nil }
         try await OffscreenRoot.settle(window)
         XCTAssertFalse(store.isExportPresented, "The result waits for recovery")
         XCTAssertTrue(store.isProgressFlowLocking)
@@ -205,6 +205,37 @@ final class ExportResultLifecycleTests: XCTestCase {
             store.presentPendingExportResult()
             XCTAssertFalse(store.isExportPresented, "Nothing reappears")
             XCTAssertEqual(accesses.active, 0)
+        }
+    }
+
+    /// Root's sheet dismissal ends the flow: Cancel on the setup and Done
+    /// on a reopened result each release every destination it held.
+    func testCancelAndDoneReleaseTheFlowsDestinations() async throws {
+        let fixture = try SelectionInteractionFixture()
+        defer { fixture.remove() }
+        let store = try fixture.readyStore(count: 3)
+        store.announce = { _ in }
+        let window = try await OffscreenRoot.mount(store)
+        defer { OffscreenRoot.unmount(window) }
+        let accesses = AccessCounter()
+        for finishes in [false, true] {
+            let exporter = ExportManager(makeFolderAccess: { .init(url: $0, resourceAccess: accesses.access) })
+            exporter.retainRoutingDestinationAccess(fixture.root, for: UUID())
+            XCTAssertEqual(accesses.active, 1)
+            store.presentExportForTesting(exporter: exporter)
+            try await wait("setup sheet") { window.attachedSheet != nil }
+            if finishes {
+                XCTAssertTrue(store.exportWillStart(mode: .copy))
+                exporter.state = .working(mode: .copy, completedBytes: 0, totalBytes: 100)
+                try await wait("handed off") { window.attachedSheet == nil }
+                store.finishExport(mode: .copy, movedIDs: [], requiresRecovery: false)
+                exporter.state = .finished(outcome(recovery: false, root: fixture.root))
+                try await wait("result sheet") { window.attachedSheet != nil && store.isExportPresented }
+                XCTAssertEqual(accesses.active, 1, "The result keeps its destination until Done")
+            }
+            store.isExportPresented = false
+            try await wait("flow ends") { window.attachedSheet == nil && store.exportFlow == nil }
+            XCTAssertEqual(accesses.active, 0, finishes ? "Done releases" : "Cancel releases")
         }
     }
 

@@ -68,7 +68,7 @@ it to every view.
 | `Sources/Louppe/Views/ActualSizeImageView.swift` | Persistent AppKit scroll view that displays source-pixel tiles and carries pan position across photos |
 | `Sources/Louppe/Views/VideoPlayerView.swift` | Native AVPlayerView bridge for Gallery/Grid playback |
 | `Sources/Louppe/Views/ExportView.swift` | Export dialog: setup with inline checks, confirmations, and a result with problems; the job itself runs on the progress panel |
-| `Sources/Louppe/ExportFlowOwner.swift` | One Export flow's owner (`SessionStore.exportFlow`): the `ExportManager`, the sidecar check and the sheet's setup, which the sheet seeds its state from and writes back; `presentExport` starts it and `endExportFlow(_:)` ends it |
+| `Sources/Louppe/ExportFlowOwner.swift` | One Export flow's owner (`SessionStore.exportFlow`): the `ExportManager`, the sidecar check and the mode a reopened sheet starts in; `presentExport` starts it and Root's sheet dismissal (`endExportFlow()`) ends it |
 | `Sources/Louppe/Views/OrganizeSourceView.swift` | Source-folder scope, draggable folder levels, preview and confirmation sheet |
 | `Sources/Louppe/Views/RenameFilesView.swift` | Single-family and metadata-batch source rename preview and confirmation sheet |
 | `Sources/Louppe/Views/ReorderableRows.swift` | Shared drag-to-reorder for form rows: accent insertion line at the target gap and the matching move |
@@ -889,9 +889,9 @@ precedence over remembered scope/position.
   `.publishing` the `.xmp` one (`beginExportJob`), and the setup sheet closes
   without ending the flow (`isHandedOff`). Its finish
   (`presentExportCompletion`) shows a clean Copy or Move in the status panel
-  and reopens the sheet on any other result once its dismissal callback has
-  arrived (`exportSheetClosedForHandoff`) and recovery and its alert are
-  done; a folder change or Quit shows nothing, and a pending XMP report is
+  and reopens the sheet on any other result once the window has no sheet
+  and recovery and its alert are done (a recovered result says what
+  recovery did); a folder change or Quit shows nothing, and a pending XMP report is
   dropped then. RootView presents the Export and Add to Album sheets, so a
   reopened result stays up through the refresh that follows recovery (a
   setup sheet still closes when the session refreshes,
@@ -906,8 +906,7 @@ precedence over remembered scope/position.
   Copy's enabled ✕ when the panel mounts. The flow ends when the
   photographer closes its sheet (`exportSheetDidDismiss`) or the session
   ends; it releases destination access and runs the Store review prompt
-  (App Store builds, not at Quit). A stale owner releases only its own
-  workers. Rename and Organize hand off once the pre-move save
+  (App Store builds, not at Quit). Rename and Organize hand off once the pre-move save
   is durable; while it runs the setup sheet's actions wait
   (`isSourceChangeSaving`, "Saving review decisions…"), and a failed save
   stays in the sheet (`SourceOperationSaveError`). Undo starts its restore

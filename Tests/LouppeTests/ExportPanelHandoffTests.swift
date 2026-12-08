@@ -60,7 +60,7 @@ final class ExportPanelHandoffTests: XCTestCase {
         XCTAssertTrue(store.isProgressFlowLocking)
         XCTAssertNotNil(store.exportFlow, "The flow outlives its sheet")
         XCTAssertEqual(store.progressPanelState?.headline, L10n.text("Copying media…"))
-        try await wait("setup sheet ends") { window.attachedSheet == nil && !store.exportSheetClosedForHandoff }
+        try await wait("setup sheet ends") { window.attachedSheet == nil }
         try await Task.sleep(for: .milliseconds(250))
         try await OffscreenRoot.settle(window)
 
@@ -288,17 +288,15 @@ final class ExportPanelHandoffTests: XCTestCase {
         XCTAssertNil(store.progressFlow)
         XCTAssertNil(store.statusNotice)
         XCTAssertTrue(store.isExportResultPending, "A report with problems is a sheet")
-        XCTAssertFalse(store.isExportResultPresentable, "after the setup sheet's dismissal")
         store.exportSheetDidDismiss()
         store.presentPendingExportResult()
         XCTAssertTrue(store.isExportPresented)
-        XCTAssertEqual(store.exportFlow?.setup.mode, .metadataXMP, "The sheet reopens in XMP mode")
+        XCTAssertEqual(store.exportFlow?.mode, .metadataXMP, "The sheet reopens in XMP mode")
         store.followUpSheetDidAttach()
         XCTAssertFalse(store.isProgressFlowLocking)
-        let flow = try XCTUnwrap(store.exportFlow)
         store.resetXMPPublication()
         store.isExportPresented = false
-        store.endExportFlow(flow)
+        store.endExportFlow()
 
         // A folder change or Quit cancels the writing: no result, no flow.
         store.presentExportForTesting(exporter: ExportManager(), mode: .metadataXMP)
