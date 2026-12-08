@@ -7,7 +7,7 @@ import XCTest
 /// Export and Metadata (XMP) hand their job to the progress panel when
 /// files start to change. A clean Copy, Move or XMP run reports in the
 /// status panel; any other result reopens the sheet once the setup sheet
-/// has gone. Quit shows none of them.
+/// has gone.
 @MainActor
 final class ExportPanelHandoffTests: XCTestCase {
     private func outcome(cancelled: Bool = false, failed: Int = 0, root: URL) -> ExportManager.Outcome {
@@ -186,41 +186,6 @@ final class ExportPanelHandoffTests: XCTestCase {
         XCTAssertFalse(store.isExportPresented)
         XCTAssertEqual(window.sheetBeganOnFreeWindow, [true], "No result sheet")
         store.dismissStatusNotice()
-    }
-
-    /// Quit shows no result: one arriving during Quit, or one already queued.
-    func testQuitShowsNoExportResult() async throws {
-        let fixture = try SelectionInteractionFixture()
-        defer { fixture.remove() }
-        let store = try fixture.readyStore(count: 3)
-        let exporter = ExportManager()
-        store.presentExportForTesting(exporter: exporter)
-        XCTAssertTrue(store.exportWillStart(mode: .copy))
-        exporter.state = .working(mode: .copy, completedBytes: 0, totalBytes: 100)
-        store.exportSheetDidDismiss()
-        store.finishExport(mode: .copy, movedIDs: [], requiresRecovery: false)
-        exporter.state = .finished(outcome(cancelled: true, root: fixture.root))
-        XCTAssertTrue(store.isExportResultPresentable)
-        store.beginTerminationPreparation()
-        XCTAssertFalse(store.isExportResultPending, "A queued result is dropped")
-        store.presentPendingExportResult()
-        XCTAssertFalse(store.isExportPresented)
-        XCTAssertFalse(store.isProgressFlowLocking)
-        store.cancelTerminationPreparation()
-
-        let next = ExportManager()
-        store.presentExportForTesting(exporter: next)
-        XCTAssertTrue(store.exportWillStart(mode: .copy))
-        next.state = .working(mode: .copy, completedBytes: 0, totalBytes: 100)
-        store.exportSheetDidDismiss()
-        store.beginTerminationPreparation()
-        store.finishExport(mode: .copy, movedIDs: [], requiresRecovery: false)
-        next.state = .finished(outcome(cancelled: true, root: fixture.root))
-        XCTAssertFalse(store.isExportResultPending, "A result during Quit is not shown")
-        XCTAssertNil(store.exportCompletionNotice)
-        XCTAssertNil(store.exportFlow)
-        XCTAssertNil(store.progressFlow)
-        store.cancelTerminationPreparation()
     }
 
     /// Writing sidecars runs on the panel. A clean run reports its counts in

@@ -128,8 +128,7 @@ once and the decision save and item preparation both report in the panel
 (origin `.command` for Rescan, which starts without a chooser). Cancel or a
 failure sets `isPhotosChooserReturnPending`; RootView reopens the chooser once
 the window has no sheet, and `keepsChooserStateOnce` stops its first `load()`
-from clearing the failure and the snapshot. Quit clears a queued chooser and
-shows none.
+from clearing the failure and the snapshot.
 
 Original detail/RAW rendering and original video playback acquire a private
 file lease. Video originals reuse `VideoMetadataExtractor` on a detached worker
@@ -189,9 +188,8 @@ source changes and conflicting operations, retaining the sleep assertion. It
 preserves local selection, grouping, decisions and Undo. Reading albums and
 the decision save show inline in the sheet ("Reading Photos albums and
 folders…", "Saving review decisions…"). Once the selection is validated the
-review sheet hands the `.addToAlbum` flow to the panel; its dismissal callback
-(`photosOrganizationSheetDidDismiss`) keeps the context after that handoff,
-and the report waits for that callback so a late one can't close it.
+review sheet hands the `.addToAlbum` flow to the panel; its dismissal
+callback finds the job running and keeps the context.
 The panel's Cancel shows "Cancelling…" until PhotoKit's update is checked. A
 clean addition reports in the status panel ("N items added to <album>",
 `CountReportNotice`); any other report reopens the album sheet once the
@@ -875,15 +873,13 @@ precedence over remembered scope/position.
   window has no sheet), so it stays up through the refresh that swaps
   SessionView for the scanning view; returning to Welcome or opening another
   folder retires them and their outcome. A running job is a progress flow
-  (`SessionStore.progressFlow`: kind, generation, origin), which is the job's
+  (`SessionStore.progressFlow`: kind, origin, id), which is the job's
   identity across sheet handoffs. Clean Up, Rename, Organize and their
   restores, Add to Album, Apple Photos opening, Export Copy and Move, and
   Metadata (XMP) writing run as flows; a job's follow-up sheet (a problem
   result, the album report, the Photos chooser after Cancel or a failure,
   the Export or XMP result) opens only once the window has no sheet, and
-  the lock holds until it attaches (`followUpSheetDidAttach`). At Quit
-  (`isPreparingForTermination`) no follow-up sheet opens: pending results
-  and the chooser are dropped. Export hands its flow (`ExportFlowOwner`) to
+  the lock holds until it attaches (`followUpSheetDidAttach`). Export hands its flow (`ExportFlowOwner`) to
   the panel when files start to change: `ExportManager.state`'s `didSet`
   calls the owner in the same turn, `.working` starts the `.export` flow and
   `.publishing` the `.xmp` one (`beginExportJob`), and the setup sheet closes
@@ -891,22 +887,20 @@ precedence over remembered scope/position.
   (`presentExportCompletion`) shows a clean Copy or Move in the status panel
   and reopens the sheet on any other result once the window has no sheet
   and recovery and its alert are done (a recovered result says what
-  recovery did); a folder change or Quit shows nothing, and a pending XMP report is
-  dropped then. RootView presents the Export and Add to Album sheets, so a
+  recovery did); a folder change or Quit cancels XMP writing with no
+  report. RootView presents the Export and Add to Album sheets, so a
   reopened result stays up through the refresh that follows recovery (a
   setup sheet still closes when the session refreshes,
   `closeSetupSheetsForRefresh`); returning to Welcome or opening another
   folder retires them, their pending results and the lock
   (`retireSessionSheets`). After recovery the result says whether it
-  finished or files need attention (`ExportRecoveryDisposition`). Quit marks
-  termination first, then withdraws a requested result sheet and ends the
-  finished flow, releasing its destinations. "Stop copying?" attaches at
+  finished or files need attention (`ExportRecoveryDisposition`). "Stop copying?" attaches at
   Root (`CopyStopConfirmation`); while it is open the panel's ✕ gives up
   Escape to it, and a Copy that finishes closes it. VoiceOver starts on
   Copy's enabled ✕ when the panel mounts. The flow ends when the
   photographer closes its sheet (`exportSheetDidDismiss`) or the session
   ends; it releases destination access and runs the Store review prompt
-  (App Store builds, not at Quit). Rename and Organize hand off once the pre-move save
+  (App Store builds). Rename and Organize hand off once the pre-move save
   is durable; while it runs the setup sheet's actions wait
   (`isSourceChangeSaving`, "Saving review decisions…"), and a failed save
   stays in the sheet (`SourceOperationSaveError`). Undo starts its restore
@@ -934,31 +928,31 @@ precedence over remembered scope/position.
   can't open after the lock ends. Settings disables its session-changing
   sections and Check for Updates waits too. Once the panel shows,
   `isCoveredByProgressPanel` hides the content, inspector and banners from
-  VoiceOver. A flow ends by its exact token (`endProgressFlow(_:)`).
+  VoiceOver. Jobs are exclusive, so `endProgressFlow()` ends the current one.
   `ReviewCollection` rebinds its cells when `isEnabled` changes, so tiles made
   under the lock take clicks after it. The layer shows the flow's
   `ProgressPanel` after `progressPanelMountDelay` (250 ms) once the window has
-  no sheet, then latches it for that generation; a job that ends sooner never
+  no sheet, then latches it for that job's `id` (a job that starts in the
+  update another ends in waits its own delay); a job that ends sooner never
   shows, takes VoiceOver focus or announces. Each step's headline is
   announced once per job, even when the job returns to it
   (`ProgressPanelState.step`; count ticks are not steps), and the panel fades (at once with Reduce Motion). It sits after the
   `safeAreaInset`, below the recovery overlay (`ProgressLockTests`).
   The store holds one `statusNotice`,
   published as soon as the operation clears its sheet flag, whether or not
-  a native sheet ever attached (an Export result that arrives after a
-  rescan began publishes nothing). `WindowSheetState` tracks whether the
-  window has no attached sheet (a closed window counts as busy); the panel
+  a native sheet ever attached. `WindowSheetState` tracks whether the
+  window has no attached sheet; the panel
   shows, starts its timer and is spoken once (`StatusNoticeHosting`) only
   then, so a closing sheet never covers it or cuts the announcement off. A new notice replaces the current one;
   reopening Export, Rename or Organize, another file operation, closing the
   folder or opening another dismisses it. Export's notice also ends when the
   session leaves Ready, closes after 6 seconds (paused for hover and keyboard
-  focus, off under VoiceOver) and defers the Store review prompt, which stays
-  with the folder its Copy came from. Rename and Organize notices stay
+  focus, off under VoiceOver) and defers the Store review prompt until it
+  closes. Rename and Organize notices stay
   through their same-folder refresh and until closed, showing "Refreshing the
   session…" meanwhile. Their Undo and ⌘Z reminder (shown and spoken) appear
   only while the change's own undo record is the next step
-  (`isNextUndo(of:)`), and Undo runs `undoSourceOperation(of:)`, which
+  (`isNextUndo(of:)`), and Undo runs `undoSourceChange(recordID:)`, which
   re-checks that record in the same turn; a later rating or a reload hides
   both. Undo starts the restore, whose clean result is a new panel.
   A result with problems stays in its sheet, which applies the same check to

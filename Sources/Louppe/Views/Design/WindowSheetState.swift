@@ -4,8 +4,7 @@ import SwiftUI
 /// Whether the host window currently has no attached sheet. A sheet that is
 /// still attached (opening or closing) owns VoiceOver focus and covers the
 /// window, so status panels show, start their timer and are spoken only
-/// once this is true. A closed window counts as busy until its host is
-/// presented again.
+/// once this is true.
 @MainActor
 final class WindowSheetState: ObservableObject {
     @Published fileprivate(set) var isSheetFree = false
@@ -16,7 +15,7 @@ final class WindowSheetState: ObservableObject {
     #endif
 }
 
-/// Feeds `WindowSheetState` from its window's sheet and close notifications.
+/// Feeds `WindowSheetState` from its window's sheet notifications.
 struct WindowSheetProbe: NSViewRepresentable {
     let state: WindowSheetState
 
@@ -33,13 +32,10 @@ struct WindowSheetProbe: NSViewRepresentable {
     final class ProbeView: NSView {
         weak var state: WindowSheetState?
         private var tokens: [NSObjectProtocol] = []
-        private var windowIsClosed = false
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
             stopObserving()
-            // Presented (again): a previous close no longer applies.
-            windowIsClosed = false
             guard let window else { return publish(false) }
             let center = NotificationCenter.default
             func observe(_ name: Notification.Name, _ handle: @escaping @MainActor (ProbeView) -> Void) {
@@ -49,14 +45,6 @@ struct WindowSheetProbe: NSViewRepresentable {
             }
             observe(NSWindow.willBeginSheetNotification) { $0.publish(false) }
             observe(NSWindow.didEndSheetNotification) { $0.refresh() }
-            observe(NSWindow.willCloseNotification) { view in
-                view.windowIsClosed = true
-                view.publish(false)
-            }
-            observe(NSWindow.didBecomeMainNotification) { view in
-                view.windowIsClosed = false
-                view.refresh()
-            }
             refresh()
         }
 
@@ -66,7 +54,7 @@ struct WindowSheetProbe: NSViewRepresentable {
         }
 
         private func refresh() {
-            publish(window != nil && !windowIsClosed && window?.attachedSheet == nil)
+            publish(window?.attachedSheet == nil && window != nil)
         }
 
         private func publish(_ isSheetFree: Bool) {
@@ -143,7 +131,7 @@ struct StatusNoticeLayer: View {
                 lines: store.isNextUndo(of: source) ? source.reminder.map { [$0] } ?? [] : [],
                 activity: isRefreshing ? L10n.text("Refreshing the session…") : nil,
                 action: SessionStatusPanel.undoAction(for: source, isNextUndo: store.isNextUndo(of: source),
-                                                      canUndo: store.canUndo) { store.undoSourceOperation(of: source) },
+                                                      canUndo: store.canUndo) { store.undoSourceChange(recordID: source.undoRecordID) },
                 closesAfter: nil,
                 dismiss: { store.dismissStatusNotice() }
             )

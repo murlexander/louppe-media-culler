@@ -36,7 +36,7 @@ struct ProgressPanel: View {
 
 /// Hosts the progress panel in RootView, over everything but the recovery
 /// overlay, and holds the window lock's keyboard side:
-/// - The panel shows once per job (latched on its generation), after
+/// - The panel shows once per job (latched on its `id`), after
 ///   `progressPanelMountDelay` and once the window has no sheet. A job that
 ///   ends sooner never shows, takes VoiceOver focus or announces.
 /// - When it shows, VoiceOver moves to it; each step's headline is
@@ -59,15 +59,15 @@ struct ProgressPanelLayer: View {
     /// The handed-off Export flow's worker changes.
     @ObservedObject private var exports: ObservableRelay
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var delayedGeneration: UInt64?
-    @State private var latchedGeneration: UInt64?
+    @State private var delayedJob: UUID?
+    @State private var latchedJob: UUID?
     /// Steps already spoken: each is heard once per job, even when a job
     /// returns to it (an album update alternates between steps per batch).
-    @State private var announcedSteps: Set<AnnouncedStep> = []
+    @State private var announcedSteps: Set<String> = []
     @AccessibilityFocusState private var isPanelFocused: Bool
     @FocusState private var isStopKeyboardFocused: Bool
     /// Tab put keyboard focus on this job's ✕; Space presses it then.
-    @State private var stopTargetGeneration: UInt64?
+    @State private var stopTargetJob: UUID?
 
     init(store: SessionStore, sheetState: WindowSheetState, isShowing: Binding<Bool>) {
         self.store = store
@@ -78,19 +78,14 @@ struct ProgressPanelLayer: View {
         exports = store.exportPanelRelay
     }
 
-    private struct AnnouncedStep: Hashable {
-        let generation: UInt64
-        let step: String
-    }
-
-    private var generation: UInt64? {
+    private var job: UUID? {
         guard let flow = store.progressFlow, flow.showsPanel else { return nil }
-        return flow.generation
+        return flow.id
     }
 
     /// Latched for this job: the panel stays while it runs, even if a sheet
     /// such as "Stop copying?" opens over the window.
-    private var isMounted: Bool { generation != nil && latchedGeneration == generation }
+    private var isMounted: Bool { job != nil && latchedJob == job }
 
     var body: some View {
         ZStack {
@@ -108,39 +103,30 @@ struct ProgressPanelLayer: View {
         .background {
             ProgressLockKeyMonitor { event in handleLockedKey(event) }
         }
-        .task(id: generation) {
+        .task(id: job) {
             // The job this task waits for; a newer one replaces the task.
-            guard let waiting = generation else { return }
+            guard let waiting = job else { return }
             do { try await Task.sleep(for: store.progressPanelMountDelay) } catch { return }
-            guard !Task.isCancelled, generation == waiting else { return }
-            delayedGeneration = waiting
+            delayedJob = waiting
             latchIfReady()
         }
         .onChange(of: isMounted, initial: true) { _, mounted in isShowing = mounted }
         .onChange(of: sheetState.isSheetFree) { _, _ in latchIfReady() }
-        .onChange(of: AnnouncedStep(generation: latchedGeneration ?? 0, step: store.progressPanelState?.announcedStep ?? ""),
-                  initial: false) { _, _ in announceIfNeeded() }
-        .onChange(of: generation) { _, generation in
-            if generation == nil {
-                latchedGeneration = nil
-                announcedSteps = []
-            }
-        }
+        .onChange(of: store.progressPanelState?.announcedStep) { _, _ in announceIfNeeded() }
     }
 
     private func latchIfReady() {
-        guard let generation, delayedGeneration == generation, sheetState.isSheetFree,
-              latchedGeneration != generation else { return }
-        latchedGeneration = generation
+        guard let job, delayedJob == job, sheetState.isSheetFree, latchedJob != job else { return }
+        latchedJob = job
+        announcedSteps = []
         announceIfNeeded()
     }
 
     /// One announcement per semantic step: its headline, once per job and
     /// step, only while the panel shows.
     private func announceIfNeeded() {
-        guard isMounted, let generation, let state = store.progressPanelState else { return }
-        guard announcedSteps.insert(AnnouncedStep(generation: generation, step: state.announcedStep)).inserted
-        else { return }
+        guard isMounted, let state = store.progressPanelState,
+              announcedSteps.insert(state.announcedStep).inserted else { return }
         store.announce(state.headline)
     }
 
@@ -155,10 +141,10 @@ struct ProgressPanelLayer: View {
             return false
         case 48:
             // Tab or Shift-Tab: the ✕ is the only control that takes focus.
-            stopTargetGeneration = generation
+            stopTargetJob = job
             isStopKeyboardFocused = true
             return true
-        case 49 where stopTargetGeneration == generation:
+        case 49 where stopTargetJob == job:
             stop.action()
             return true
         default:

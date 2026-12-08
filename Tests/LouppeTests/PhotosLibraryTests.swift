@@ -251,26 +251,6 @@ final class PhotosLibraryTests: XCTestCase {
         XCTAssertFalse(store.isProgressFlowLocking)
     }
 
-    func testQuitAfterTheChooserReturnIsQueuedShowsNoChooser() async throws {
-        let fixture = try Fixture(total: 2)
-        defer { fixture.remove() }
-        let store = fixture.store()
-        await store.photosBrowser.load()
-        store.isPhotosLibraryPresented = true
-        await fixture.library.setMode(.slow)
-        store.openPhotosBatch(page: 0)
-        try await wait { store.photosBrowser.isOpening }
-        store.cancelPhotosOpening()
-        try await wait { !store.photosBrowser.isOpening }
-        XCTAssertTrue(store.isPhotosChooserReturnPending)
-        store.beginTerminationPreparation()
-        XCTAssertFalse(store.isPhotosChooserReturnPending)
-        XCTAssertFalse(store.photosBrowser.keepsChooserStateOnce)
-        XCTAssertFalse(store.isProgressFlowLocking)
-        store.presentPendingPhotosChooser()
-        XCTAssertFalse(store.isPhotosLibraryPresented, "Quit shows no chooser")
-    }
-
     /// The chooser that returns after a failure shows it: it opens only once
     /// the window has no sheet, and its first task skips the reload that
     /// would clear the failure and the selection.
@@ -310,7 +290,7 @@ final class PhotosLibraryTests: XCTestCase {
         try await wait { window.attachedSheet == nil }
     }
 
-    func testRescanRunsOnThePanelAndQuitLeavesNoChooserBehind() async throws {
+    func testRescanRunsOnThePanel() async throws {
         let fixture = try Fixture(total: 2)
         defer { fixture.remove() }
         let store = fixture.store()
@@ -323,12 +303,9 @@ final class PhotosLibraryTests: XCTestCase {
         XCTAssertEqual(store.progressFlow?.origin, .command, "Rescan starts without a chooser")
         XCTAssertTrue(store.isProgressFlowLocking)
         try await wait { store.photosBrowser.isOpening }
-        store.beginTerminationPreparation()
+        store.cancelPhotosOpening()
         try await wait { !store.photosBrowser.isOpening }
         XCTAssertNil(store.progressFlow)
-        XCTAssertFalse(store.isPhotosChooserReturnPending, "Quit shows no chooser")
-        XCTAssertFalse(store.photosBrowser.keepsChooserStateOnce)
-        XCTAssertFalse(store.isProgressFlowLocking)
     }
 
     func testNextBatchDownloadRetryKeepsRequestedPageAndPinnedSelection() async throws {

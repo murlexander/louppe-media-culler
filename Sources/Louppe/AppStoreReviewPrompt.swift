@@ -13,9 +13,6 @@ final class AppStoreReviewPrompt {
 
     private let defaults: UserDefaults
     private var pending = false
-    /// The session folder the pending request came from; a request never
-    /// follows the user into another folder.
-    private var pendingOrigin: URL?
     private var requestTask: Task<Void, Never>?
 
     init(defaults: UserDefaults) {
@@ -33,12 +30,10 @@ final class AppStoreReviewPrompt {
 
     /// Called once for a worker-confirmed finished result, including routing
     /// and Photos Copy. Failed/empty/stopped results never advance progress.
-    func recordCompletion(_ outcome: ExportManager.Outcome, version: String, date: Date = .now,
-                          origin: URL? = nil) {
+    func recordCompletion(_ outcome: ExportManager.Outcome, version: String, date: Date = .now) {
         requestTask?.cancel()
         var progress = policy
         pending = progress.record(outcome, version: version, date: date)
-        pendingOrigin = origin?.standardizedFileURL
         defaults.set(progress.version, forKey: Keys.version)
         defaults.set(progress.successfulCopies, forKey: Keys.successfulCopies)
         defaults.set(progress.successfulCopyDays, forKey: Keys.successfulCopyDays)
@@ -49,11 +44,6 @@ final class AppStoreReviewPrompt {
     /// successful Copy instead of presenting an unrelated prompt later.
     func exportDidDismiss(store: SessionStore) {
         guard pending else { return }
-        // Another folder since the Copy: drop the request.
-        guard isOriginSession(store) else {
-            pending = false
-            return
-        }
         // A result panel is up or about to show: keep the request until it
         // closes (RootView calls again then).
         guard !store.hasStatusNotice else { return }
@@ -63,14 +53,8 @@ final class AppStoreReviewPrompt {
         guard NSApp.isActive, let window = NSApp.mainWindow else { return }
         requestTask = Task { @MainActor [weak self, weak store, weak window] in
             do { try await Task.sleep(for: .seconds(1)) } catch { return }
-            guard let self, let store, let window else { return }
-            guard self.isOriginSession(store) else { return }
-            if store.hasStatusNotice {
-                // A panel appeared meanwhile; ask again when it closes.
-                self.pending = true
-                return
-            }
-            guard case .ready = store.phase,
+            guard let self, let store, let window,
+                  case .ready = store.phase,
                   store.sourceFolder == sourceFolder,
                   !store.isNewFileOperationBlocked,
                   !store.isSessionCommandPresentationActive,
@@ -86,10 +70,6 @@ final class AppStoreReviewPrompt {
             // Louppe's macOS 14 minimum needs no deprecated fallback.
             AppStore.requestReview(in: controller)
         }
-    }
-
-    private func isOriginSession(_ store: SessionStore) -> Bool {
-        store.sourceFolder?.standardizedFileURL == pendingOrigin
     }
 }
 #endif

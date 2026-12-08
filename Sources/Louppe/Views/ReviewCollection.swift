@@ -565,7 +565,7 @@ final class ReviewCollectionDocument: NSView {
     /// rubber band or click reaches the collection.
     var acceptsUserInput: Bool { cellsAreEnabled }
 
-    /// Ends a rubber band in progress, keeping the selection it made.
+    /// Ends a rubber band (mouse-up or the lock), keeping its selection.
     private func endRubberBand() {
         if dragIsActive { rubberBand?.ended() }
         dragStart = nil
@@ -594,10 +594,7 @@ final class ReviewCollectionDocument: NSView {
             selectionOverlay.selection = rect
             rubberBand.changed(rect, visibleTileFrames())
         case .leftMouseUp:
-            if dragIsActive { rubberBand.ended() }
-            dragStart = nil
-            dragIsActive = false
-            selectionOverlay.selection = nil
+            endRubberBand()
         default: break
         }
     }

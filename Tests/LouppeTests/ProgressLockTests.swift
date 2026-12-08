@@ -18,24 +18,14 @@ final class ProgressLockTests: XCTestCase {
 
     // MARK: Flow identity
 
-    func testFlowGenerationsGuardStaleEndsAndPencilFlowsDoNotLock() throws {
+    /// The Info pencil runs without a panel or a lock.
+    func testPencilFlowsDoNotLock() throws {
         let store = SessionStore()
-        let first = store.beginProgressFlow(.cleanUp, origin: .sheet)
-        let second = store.beginProgressFlow(.cleanUp, origin: .undo)
-        XCTAssertGreaterThan(second.generation, first.generation)
-        store.endProgressFlow(first)
-        XCTAssertEqual(store.progressFlow, second, "A stale job can't end a newer one")
-        XCTAssertTrue(store.isProgressFlowLocking)
-        store.endProgressFlow(second)
-        XCTAssertNil(store.progressFlow)
-        XCTAssertFalse(store.isProgressFlowLocking)
-
-        // The Info pencil runs without a panel or a lock.
-        let pencil = store.beginProgressFlow(.cleanUp, origin: .pencil)
+        store.beginProgressFlow(.cleanUp, origin: .pencil)
         XCTAssertFalse(store.isProgressFlowLocking)
         XCTAssertFalse(store.isSessionCommandPresentationActive)
         XCTAssertNil(store.progressPanelState)
-        store.endProgressFlow(pencil)
+        store.endProgressFlow()
     }
 
     // MARK: Keys
@@ -55,7 +45,7 @@ final class ProgressLockTests: XCTestCase {
         store.toggleSelection(of: 1)
         XCTAssertFalse(store.selectedIndices.isEmpty)
 
-        let flow = store.beginProgressFlow(.cleanUp, origin: .sheet)
+        store.beginProgressFlow(.cleanUp, origin: .sheet)
         XCTAssertFalse(store.isFileOperationRunning)
         try await settle(window)
         let locked = snapshot(store)
@@ -65,7 +55,7 @@ final class ProgressLockTests: XCTestCase {
         try await settle(window)
         XCTAssertEqual(snapshot(store), locked, "No key reached the locked window")
 
-        store.endProgressFlow(flow)
+        store.endProgressFlow()
         try await settle(window)
         // Escape works again: it drops the selection.
         sendKey(53, "\u{1B}", in: window)
@@ -102,7 +92,7 @@ final class ProgressLockTests: XCTestCase {
         let decisionPoint = CGPoint(x: column.maxX - 12 - 18, y: column.maxY - 12 - 18)
         XCTAssertEqual(store.currentIndex, 0)
 
-        let flow = store.beginProgressFlow(.cleanUp, origin: .sheet)
+        store.beginProgressFlow(.cleanUp, origin: .sheet)
         try await settle(window)
         let rating = store.items[0].rating
         try SelectionInteractionFixture.click(decisionPoint, window: window)
@@ -113,7 +103,7 @@ final class ProgressLockTests: XCTestCase {
 
         // The same two clicks act once the job ends, so they did aim at
         // live controls.
-        store.endProgressFlow(flow)
+        store.endProgressFlow()
         try await settle(window)
         try SelectionInteractionFixture.click(decisionPoint, window: window)
         try await settle(window)
@@ -130,7 +120,7 @@ final class ProgressLockTests: XCTestCase {
         defer { fixture.remove() }
         let store = try fixture.readyStore(count: 6)
         store.announce = { _ in }
-        let flow = store.beginProgressFlow(.cleanUp, origin: .sheet)
+        store.beginProgressFlow(.cleanUp, origin: .sheet)
         let window = try await mountRoot(store)
         defer { unmount(window) }
         func tilePoint() throws -> CGPoint {
@@ -143,7 +133,7 @@ final class ProgressLockTests: XCTestCase {
         try await settle(window)
         XCTAssertEqual(store.currentIndex, 0)
 
-        store.endProgressFlow(flow)
+        store.endProgressFlow()
         try await settle(window)
         try SelectionInteractionFixture.click(try tilePoint(), window: window)
         try await settle(window)
@@ -168,7 +158,7 @@ final class ProgressLockTests: XCTestCase {
         }
         for label in labels { XCTAssertEqual(try isEnabled(label), true) }
 
-        let flow = store.beginProgressFlow(.cleanUp, origin: .sheet)
+        store.beginProgressFlow(.cleanUp, origin: .sheet)
         try await settle(window)
         for label in labels {
             XCTAssertEqual(try isEnabled(label), false, label)
@@ -180,7 +170,7 @@ final class ProgressLockTests: XCTestCase {
         XCTAssertFalse(store.isFilterPresented)
         XCTAssertFalse(store.isSortPresented)
 
-        store.endProgressFlow(flow)
+        store.endProgressFlow()
         try await settle(window)
         for label in labels { XCTAssertEqual(try isEnabled(label), true, label) }
     }
@@ -199,7 +189,7 @@ final class ProgressLockTests: XCTestCase {
         opening.store = store
         let source = store.sourceFolder
 
-        let flow = store.beginProgressFlow(.cleanUp, origin: .sheet)
+        store.beginProgressFlow(.cleanUp, origin: .sheet)
         try await settle(window)
         // Every session menu command reads this gate (`actionableStore`), as
         // do Open Folder (⌘O) and Open Apple Photos.
@@ -220,7 +210,7 @@ final class ProgressLockTests: XCTestCase {
         XCTAssertTrue(opening.openDroppedFolder([provider]))
         XCTAssertEqual(opening.error, waitMessage)
 
-        store.endProgressFlow(flow)
+        store.endProgressFlow()
         try await settle(window)
         XCTAssertEqual(loads, 0, "Refused before the provider loads")
         XCTAssertEqual(store.sourceFolder, source)
@@ -323,18 +313,18 @@ final class ProgressLockTests: XCTestCase {
         let verifying = PhotosOrganizationPresentation.progressMessage(.verifying)
         let model = store.photosOrganizationModel
 
-        let album = store.beginProgressFlow(.addToAlbum, origin: .sheet)
+        store.beginProgressFlow(.addToAlbum, origin: .sheet)
         for (message, completed) in [(checking, 0), (updating, 0), (updating, 100), (verifying, 200),
                                      (updating, 200), (updating, 300), (verifying, 400)] {
             model.phase = .working(message: message, completed: completed, total: 400)
             try await step()
         }
         XCTAssertEqual(spoken, [checking, updating, verifying])
-        store.endProgressFlow(album)
+        store.endProgressFlow()
         try await step()
 
         spoken = []
-        let opening = store.beginProgressFlow(.photosOpen, origin: .sheet)
+        store.beginProgressFlow(.photosOpen, origin: .sheet)
         let saving = L10n.text("Saving decisions before opening Photos…")
         try await step()
         for completed in [1, 2, 3] {
@@ -343,7 +333,7 @@ final class ProgressLockTests: XCTestCase {
         }
         let preparing = L10n.plural("Preparing %@ of %lld items…", 10, arguments: [L10n.number(1)])
         XCTAssertEqual(spoken, [saving, preparing], "The count headline is heard once, at its first value")
-        store.endProgressFlow(opening)
+        store.endProgressFlow()
         store.photosBrowser.progress = nil
         model.phase = .choosing
     }
@@ -365,12 +355,12 @@ final class ProgressLockTests: XCTestCase {
             .first { String(reflecting: type(of: $0)).contains("ZoomFitDoubleClickSurface") })
         let pillPoint = pill.convert(CGPoint(x: pill.bounds.midX, y: pill.bounds.midY), to: nil)
 
-        var flow = store.beginProgressFlow(.cleanUp, origin: .sheet)
+        store.beginProgressFlow(.cleanUp, origin: .sheet)
         try await settle(window)
         sendClick(at: pillPoint, clickCount: 2, in: window)
         try await settle(window)
         XCTAssertEqual(store.zoomMode, .actual, "The double-click reached nothing")
-        store.endProgressFlow(flow)
+        store.endProgressFlow()
         try await settle(window)
         sendClick(at: pillPoint, clickCount: 2, in: window)
         try await settle(window)
@@ -391,14 +381,14 @@ final class ProgressLockTests: XCTestCase {
         store.clearSelection()
 
         // A drag that starts under the lock selects nothing.
-        flow = store.beginProgressFlow(.cleanUp, origin: .sheet)
+        store.beginProgressFlow(.cleanUp, origin: .sheet)
         try await settle(window)
         sendMouse(.leftMouseDown, at: start, in: window)
         sendMouse(.leftMouseDragged, at: middle, in: window)
         sendMouse(.leftMouseUp, at: middle, in: window)
         try await settle(window)
         XCTAssertTrue(store.selectedIndices.isEmpty, "No rubber band under the lock")
-        store.endProgressFlow(flow)
+        store.endProgressFlow()
         try await settle(window)
 
         // A drag in progress when a job starts stops where it was.
@@ -406,12 +396,12 @@ final class ProgressLockTests: XCTestCase {
         sendMouse(.leftMouseDragged, at: middle, in: window)
         let selected = store.selectedIndices
         XCTAssertFalse(selected.isEmpty, "The rubber band works after the job")
-        flow = store.beginProgressFlow(.cleanUp, origin: .sheet)
+        store.beginProgressFlow(.cleanUp, origin: .sheet)
         try await settle(window)
         sendMouse(.leftMouseDragged, at: end, in: window)
         sendMouse(.leftMouseUp, at: end, in: window)
         XCTAssertEqual(store.selectedIndices, selected, "The lock ends the drag")
-        store.endProgressFlow(flow)
+        store.endProgressFlow()
     }
 
     func testAResultPanelAlreadyShowingIsLockedWithTheWindow() async throws {
@@ -428,12 +418,12 @@ final class ProgressLockTests: XCTestCase {
         XCTAssertNotNil(store.statusNotice)
         let close = L10n.text("Close")
 
-        let flow = store.beginProgressFlow(.cleanUp, origin: .sheet)
+        store.beginProgressFlow(.cleanUp, origin: .sheet)
         try await settle(window)
         try SelectionInteractionFixture.clickControl(close, in: host, window: window)
         try await settle(window)
         XCTAssertNotNil(store.statusNotice, "The panel's Close is locked")
-        store.endProgressFlow(flow)
+        store.endProgressFlow()
         try await settle(window)
         try SelectionInteractionFixture.clickControl(close, in: host, window: window)
         try await settle(window)
@@ -461,10 +451,10 @@ final class ProgressLockTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(fields().count, 5)
         XCTAssertTrue(fields().allSatisfy(\.isEnabled))
         // Settings already open when a job starts.
-        let flow = store.beginProgressFlow(.cleanUp, origin: .sheet)
+        store.beginProgressFlow(.cleanUp, origin: .sheet)
         try await SelectionInteractionFixture.settle(host)
         XCTAssertTrue(fields().allSatisfy { !$0.isEnabled }, "Session settings wait for the job")
-        store.endProgressFlow(flow)
+        store.endProgressFlow()
         try await SelectionInteractionFixture.settle(host)
         XCTAssertTrue(fields().allSatisfy(\.isEnabled))
     }
@@ -557,50 +547,18 @@ final class ProgressLockTests: XCTestCase {
         let button = try XCTUnwrap(window.standardWindowButton(.closeButton))
         XCTAssertTrue(button.isEnabled)
 
-        let flow = store.beginProgressFlow(.cleanUp, origin: .sheet)
+        store.beginProgressFlow(.cleanUp, origin: .sheet)
         try await settle(window)
         XCTAssertFalse(button.isEnabled, "The close button is disabled")
         XCTAssertTrue(NSApp.sendAction(#selector(NSWindow.performClose(_:)), to: window, from: close))
         try await settle(window)
         XCTAssertTrue(window.isVisible, "Close Window is refused while locked")
-        store.endProgressFlow(flow)
+        store.endProgressFlow()
         try await settle(window)
         XCTAssertTrue(button.isEnabled)
         XCTAssertTrue(NSApp.sendAction(#selector(NSWindow.performClose(_:)), to: window, from: close))
         try await settle(window)
         XCTAssertFalse(window.isVisible, "Close Window works after the job")
-    }
-
-    /// A text edit in progress (Info's filename) ends when the lock starts,
-    /// so neither typing nor ⌘V reaches it.
-    func testLockEndsTheInfoFilenameEdit() async throws {
-        let fixture = try SelectionInteractionFixture()
-        defer { fixture.remove() }
-        let store = try fixture.readyStore(count: 3)
-        store.announce = { _ in }
-        store.viewMode = .gallery
-        store.showMetadataPanel = true
-        let window = try await mountRoot(store)
-        defer { unmount(window) }
-        let views = SelectionInteractionFixture.descendants(try XCTUnwrap(window.contentView?.superview))
-        let inspector = try XCTUnwrap(views.first { String(describing: type(of: $0)).contains("InspectorStyleContext") })
-        let column = inspector.convert(inspector.bounds, to: nil)
-        // The filename button leads the inspector's first row.
-        try SelectionInteractionFixture.click(CGPoint(x: column.minX + 12 + 40, y: column.maxY - 12 - 18), window: window)
-        try await settle(window)
-        let editor = try XCTUnwrap(window.firstResponder as? NSTextView, "The filename editor has focus")
-        XCTAssertTrue(editor.isFieldEditor)
-        let draft = editor.string
-
-        let flow = store.beginProgressFlow(.cleanUp, origin: .sheet)
-        try await settle(window)
-        XCTAssertFalse(window.firstResponder is NSText, "The edit ends with the lock")
-        XCTAssertNil(NSApp.target(forAction: #selector(NSText.paste(_:)), to: nil, from: nil) as? NSText,
-                     "No text view takes ⌘V")
-        sendKey(0, "a", in: window)
-        try await settle(window)
-        XCTAssertEqual(editor.string, draft, "Typing reaches nothing")
-        store.endProgressFlow(flow)
     }
 
     /// A Grid scroll already in motion stops when the lock starts: its
@@ -652,12 +610,12 @@ final class ProgressLockTests: XCTestCase {
 
         // The rest of a scroll in motion goes straight to its scroll view,
         // whatever the window's hit testing says.
-        let flow = store.beginProgressFlow(.cleanUp, origin: .sheet)
+        store.beginProgressFlow(.cleanUp, origin: .sheet)
         try await settle(window)
         for _ in 0..<2 { scroll.scrollWheel(with: try wheel()) }
         try await settle(window)
         XCTAssertEqual(scroll.contentView.bounds.minY, offset, "The lock stops it")
-        store.endProgressFlow(flow)
+        store.endProgressFlow()
         try await settle(window)
         for _ in 0..<2 { scroll.scrollWheel(with: try wheel()) }
         try await settle(window)

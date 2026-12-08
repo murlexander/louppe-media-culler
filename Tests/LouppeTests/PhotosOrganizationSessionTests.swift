@@ -29,7 +29,6 @@ final class PhotosOrganizationSessionTests: XCTestCase {
         store.cancelPhotosOrganization()
         XCTAssertTrue(store.isPhotosOrganizationCancelling, "The panel's ✕ shows Cancelling…")
         // The closing sheet's dismissal callback keeps the running job.
-        store.photosOrganizationSheetDidDismiss()
         store.dismissPhotosOrganization()
         XCTAssertEqual(store.activeFileOperation, .photosOrganization,
                        "Cancellation must not release the gate before a submitted update settles")
@@ -74,42 +73,10 @@ final class PhotosOrganizationSessionTests: XCTestCase {
         XCTAssertFalse(store.isPhotosOrganizationResultPending)
         XCTAssertNil(store.progressFlow)
         XCTAssertFalse(store.isProgressFlowLocking)
-        store.photosOrganizationSheetDidDismiss()
         store.presentPendingPhotosOrganizationResult()
         XCTAssertFalse(store.isPhotosOrganizationPresented, "No sheet reopens")
         XCTAssertFalse(store.isSessionCommandPresentationActive)
         store.dismissStatusNotice()
-    }
-
-    /// The review sheet's dismissal callback can arrive after the job ends;
-    /// the report waits for it, so that late callback can't close the report.
-    func testTheReportWaitsForALateReviewDismissalCallback() async throws {
-        let fixture = try LazyPhotosFixture()
-        defer { fixture.remove() }
-        let client = SessionAlbumClient(unverifiedPlacement: true)
-        let store = makeStore(fixture, client)
-        try await open(store)
-        store.presentPhotosOrganization()
-        try await choosing(store)
-        store.confirmPhotosOrganization(draft(.selected))
-        try await finished(store)
-        XCTAssertTrue(store.isPhotosOrganizationResultPending)
-        XCTAssertFalse(store.isPhotosOrganizationResultPresentable, "The review's callback hasn't arrived")
-        store.presentPendingPhotosOrganizationResult()
-        XCTAssertFalse(store.isPhotosOrganizationPresented)
-        XCTAssertTrue(store.isProgressFlowLocking)
-        store.photosOrganizationSheetDidDismiss()
-        XCTAssertTrue(store.isPhotosOrganizationResultPresentable)
-        store.presentPendingPhotosOrganizationResult()
-        store.followUpSheetDidAttach()
-        XCTAssertTrue(store.isPhotosOrganizationPresented)
-        XCTAssertFalse(store.isProgressFlowLocking)
-        guard case .finished(let report) = store.photosOrganizationModel.phase else { return XCTFail() }
-        XCTAssertEqual(report.disposition, .partial)
-        // The report's own dismissal ends the context.
-        store.photosOrganizationSheetDidDismiss()
-        XCTAssertFalse(store.isPhotosOrganizationPresented)
-        XCTAssertFalse(store.isSessionCommandPresentationActive)
     }
 
     /// Attack 5: a job that finishes during the review sheet's dismissal

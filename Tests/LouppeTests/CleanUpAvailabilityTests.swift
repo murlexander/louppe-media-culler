@@ -220,7 +220,6 @@ final class CleanUpAvailabilityTests: XCTestCase {
             XCTAssertTrue(store.isCleaningUp)
             let restore = try XCTUnwrap(store.progressFlow)
             XCTAssertEqual(restore.origin, .undo)
-            XCTAssertGreaterThan(restore.generation, flow.generation)
             XCTAssertTrue(store.isProgressFlowLocking)
             try await wait { !store.isCleaningUp }
             XCTAssertNil(store.progressFlow)

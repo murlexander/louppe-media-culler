@@ -172,42 +172,6 @@ final class ExportResultLifecycleTests: XCTestCase {
         XCTAssertFalse(second.isProgressFlowLocking)
     }
 
-    /// Quit withdraws a result that is waiting or requested but not
-    /// attached, and ends its finished flow at once, releasing every
-    /// destination it held, so a Quit cancelled after a failed save leaks
-    /// nothing and shows nothing.
-    func testQuitWithdrawsARequestedResultAndReleasesItsDestinations() async throws {
-        let fixture = try SelectionInteractionFixture()
-        defer { fixture.remove() }
-        let store = try fixture.readyStore(count: 3)
-        let accesses = AccessCounter()
-        for requestsSheet in [false, true] {
-            let exporter = ExportManager(makeFolderAccess: { .init(url: $0, resourceAccess: accesses.access) })
-            exporter.retainRoutingDestinationAccess(fixture.root, for: UUID())
-            XCTAssertEqual(accesses.active, 1)
-            runCopy(store, exporter: exporter, result: outcome(recovery: false, root: fixture.root))
-            store.exportSheetDidDismiss()
-            XCTAssertTrue(store.isExportResultPending)
-            if requestsSheet {
-                store.presentPendingExportResult()
-                XCTAssertTrue(store.isExportPresented, "Requested, not yet attached")
-            }
-            store.beginTerminationPreparation()
-            XCTAssertFalse(store.isExportPresented, "Quit withdraws the requested sheet")
-            XCTAssertFalse(store.isExportResultPending)
-            XCTAssertNil(store.exportFlow, "The finished flow ends")
-            XCTAssertEqual(accesses.active, 0, "Its destinations are released")
-            XCTAssertFalse(store.isProgressFlowLocking)
-
-            // The final save failed and the photographer cancelled Quit.
-            store.cancelTerminationPreparation()
-            await store.cancelAndAwaitXMPPublication()
-            store.presentPendingExportResult()
-            XCTAssertFalse(store.isExportPresented, "Nothing reappears")
-            XCTAssertEqual(accesses.active, 0)
-        }
-    }
-
     /// Root's sheet dismissal ends the flow: Cancel on the setup and Done
     /// on a reopened result each release every destination it held.
     func testCancelAndDoneReleaseTheFlowsDestinations() async throws {

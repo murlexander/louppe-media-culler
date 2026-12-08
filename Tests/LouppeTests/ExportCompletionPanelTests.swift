@@ -183,17 +183,6 @@ final class ExportCompletionPanelTests: XCTestCase {
         XCTAssertNil(store.exportCompletionNotice, "Closing or changing the folder")
         XCTAssertFalse(store.isOrganizePresented, "A failed refresh back to Welcome retires the sheet")
         XCTAssertNil(store.sourceOperationProblem, "and the problem sheet")
-
-        // A result arriving after a rescan entered Scanning closes the sheet
-        // but publishes nothing, then or once the session is Ready again.
-        store.phase = .ready
-        store.isExportPresented = true
-        XCTAssertTrue(store.exportWillStart(mode: .copy))
-        store.phase = .scanning(found: 0)
-        store.finishExport(mode: .copy, movedIDs: [], requiresRecovery: false)
-        store.presentExportCompletion(outcome())
-        XCTAssertNil(store.exportCompletionNotice, "Late result during the rescan")
-        XCTAssertFalse(store.isExportPresented)
     }
 
     func testTimerRunsOnlyWhileNobodyUsesThePanel() {

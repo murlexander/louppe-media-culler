@@ -770,10 +770,6 @@ final class SessionStore: ObservableObject {
     /// The album result waits for the window to have no sheet before its
     /// sheet reopens (`RootView`), so it never races the setup sheet closing.
     @Published private(set) var isPhotosOrganizationResultPending = false
-    /// The review sheet closed to hand its job to the panel and its
-    /// dismissal callback hasn't arrived yet. That callback must not end the
-    /// album context, and the report waits for it.
-    @Published private(set) var photosOrganizationSheetClosedForHandoff = false
 
     private struct PhotosOrganizationContext: Sendable {
         let source: URL?
@@ -3683,7 +3679,7 @@ final class SessionStore: ObservableObject {
     /// once the window has no sheet.
     /// Like the album report, the lock holds until the chooser attaches.
     func presentPendingPhotosChooser() {
-        guard isPhotosChooserReturnPending, !isPhotosLibraryPresented, !isPreparingForTermination else { return }
+        guard isPhotosChooserReturnPending, !isPhotosLibraryPresented else { return }
         isPhotosLibraryPresented = true
     }
 
@@ -3717,7 +3713,7 @@ final class SessionStore: ObservableObject {
         photosBrowser.stageOpening(snapshot: snapshot, selection: selection)
         // The chooser hands the job to the panel at once: saving decisions
         // and preparing items both report there. Rescan starts without one.
-        let flow = beginProgressFlow(.photosOpen, origin: isPhotosLibraryPresented ? .sheet : .command)
+        beginProgressFlow(.photosOpen, origin: isPhotosLibraryPresented ? .sheet : .command)
         isPhotosLibraryPresented = false
         isPhotosChooserReturnPending = false
         isSessionTransitioning = true
@@ -3734,15 +3730,15 @@ final class SessionStore: ObservableObject {
             }
             defer {
                 progressTask.cancel()
-                self.endProgressFlow(flow)
+                self.endProgressFlow()
                 if self.photosOpeningGeneration == generation {
                     self.photosBrowser.isOpening = false
                     self.photosBrowser.progress = nil
                     self.isSessionTransitioning = false
                     self.photosOpeningTask = nil
                     // Cancel or a failure goes back to the chooser, keeping its
-                    // failure and selection; Quit doesn't.
-                    if !adopted, !self.isPreparingForTermination {
+                    // failure and selection.
+                    if !adopted {
                         self.photosBrowser.keepsChooserStateOnce = true
                         self.isPhotosChooserReturnPending = true
                     }
@@ -5529,38 +5525,30 @@ final class SessionStore: ObservableObject {
             // Clean Up and its undo run as one progress flow each.
             switch (oldValue, cleanUpProgress) {
             case (nil, let progress?):
-                cleanUpFlow = beginProgressFlow(.cleanUp, origin: progress.action == .restoring ? .undo : .sheet)
+                beginProgressFlow(.cleanUp, origin: progress.action == .restoring ? .undo : .sheet)
             case (.some, nil):
-                if let cleanUpFlow { endProgressFlow(cleanUpFlow) }
-                cleanUpFlow = nil
+                endProgressFlow()
             default:
                 break
             }
         }
     }
     /// The running job that the glass progress panel reports and that locks
-    /// the window (`isProgressFlowLocking`). Its generation, not any sheet
-    /// flag, identifies the job across sheet handoffs.
+    /// the window (`isProgressFlowLocking`). Its `id`, not any sheet flag,
+    /// identifies the job across sheet handoffs.
     @Published private(set) var progressFlow: ProgressFlow?
-    private var progressFlowGeneration: UInt64 = 0
-    /// The running Clean Up's flow, ended by this exact token.
-    private var cleanUpFlow: ProgressFlow?
     /// How long a job runs before its panel shows: a quick job (⌘⌫ on one
     /// photo) never flashes a panel, takes VoiceOver focus or announces.
     var progressPanelMountDelay: Duration = .milliseconds(250)
 
     @discardableResult
     func beginProgressFlow(_ kind: ProgressFlow.Kind, origin: ProgressFlow.Origin) -> ProgressFlow {
-        progressFlowGeneration &+= 1
-        let flow = ProgressFlow(kind: kind, generation: progressFlowGeneration, origin: origin)
+        let flow = ProgressFlow(kind: kind, origin: origin)
         progressFlow = flow
         return flow
     }
 
-    /// Ends the current flow if it is still `flow`; a stale caller can't end
-    /// a newer job.
-    func endProgressFlow(_ flow: ProgressFlow) {
-        guard progressFlow == flow else { return }
+    func endProgressFlow() {
         progressFlow = nil
     }
 
@@ -5830,7 +5818,7 @@ final class SessionStore: ObservableObject {
         isExportResultPending = false
         exportPanelForwarding = nil
         #if APP_STORE
-        if !isPreparingForTermination { appStoreReviewPrompt.exportDidDismiss(store: self) }
+        appStoreReviewPrompt.exportDidDismiss(store: self)
         #endif
     }
 
@@ -5851,7 +5839,7 @@ final class SessionStore: ObservableObject {
     }
 
     private func endExportJobFlow() {
-        if let flow = exportJobFlow { endProgressFlow(flow) }
+        if exportJobFlow != nil { endProgressFlow() }
         exportJobFlow = nil
     }
 
@@ -5872,8 +5860,7 @@ final class SessionStore: ObservableObject {
     /// Reopens Export on its result once the window has no sheet; the lock
     /// holds until it attaches (`followUpSheetDidAttach`).
     func presentPendingExportResult() {
-        guard isExportResultPresentable, !isExportPresented, !isPreparingForTermination,
-              let flow = exportFlow else { return }
+        guard isExportResultPresentable, !isExportPresented, let flow = exportFlow else { return }
         flow.isHandedOff = false
         flow.showsHandedOffResult = true
         // Recovery has finished by now; the result says what it did.
@@ -5883,40 +5870,35 @@ final class SessionStore: ObservableObject {
         isExportPresented = true
     }
 
-    /// A handed-off job ended: Quit or another session shows nothing, a
-    /// clean result reports in the status panel, anything else reopens the
-    /// sheet.
-    private func finishHandedOffExportJob(notice: SessionStatusNotice?, sessionMatches: Bool) {
+    /// A handed-off job ended: a clean result reports in the status panel,
+    /// anything else reopens the sheet.
+    private func finishHandedOffExportJob(notice: SessionStatusNotice?) {
         endExportJobFlow()
-        guard !isPreparingForTermination, sessionMatches, notice == nil else {
-            if let notice, !isPreparingForTermination, sessionMatches { publishStatusNotice(notice) }
-            endExportFlow()
+        guard let notice else {
+            isExportResultPending = true
             return
         }
-        isExportResultPending = true
+        publishStatusNotice(notice)
+        endExportFlow()
     }
 
     /// Export's finished step. A clean Copy or Move reports in the status
     /// panel. A handed-off job with problems reopens the sheet on its
     /// result; a sheet still showing (no handoff) keeps it.
     func presentExportCompletion(_ outcome: ExportManager.Outcome, owner: ExportFlowOwner? = nil) {
-        // A result arriving after a rescan or another session began shows
-        // no panel or sheet.
-        var sessionMatches = false
-        if case .ready = phase, scanGeneration == exportStartScanGeneration { sessionMatches = true }
         let notice = ExportCompletionNotice(outcome: outcome).map(SessionStatusNotice.export)
         #if APP_STORE
-        if sessionMatches, let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String {
-            appStoreReviewPrompt.recordCompletion(outcome, version: version, origin: sourceFolder)
+        if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String {
+            appStoreReviewPrompt.recordCompletion(outcome, version: version)
         }
         #endif
         if owner?.isHandedOff == true {
-            finishHandedOffExportJob(notice: notice, sessionMatches: sessionMatches)
+            finishHandedOffExportJob(notice: notice)
             return
         }
         guard isExportPresented, let notice else { return }
         isExportPresented = false
-        if sessionMatches, !isPreparingForTermination { publishStatusNotice(notice) }
+        publishStatusNotice(notice)
     }
 
     /// Shows the notice as soon as its operation's sheet flag clears,
@@ -6409,7 +6391,6 @@ final class SessionStore: ObservableObject {
         guard canAddToPhotosAlbum, !isSessionCommandPresentationActive,
               let batch = photosBatch, let media = batch.mediaSession else { return }
         flushPendingFilter()
-        photosOrganizationSheetClosedForHandoff = false
         photosOrganizationGeneration = UUID()
         photosOrganizationContext = PhotosOrganizationContext(
             source: sourceFolder, snapshotID: batch.snapshot.id, media: media,
@@ -6467,16 +6448,6 @@ final class SessionStore: ObservableObject {
         }
     }
 
-    /// The album sheet's dismissal callback: a close that handed the job to
-    /// the panel keeps its context; any other close ends it.
-    func photosOrganizationSheetDidDismiss() {
-        if photosOrganizationSheetClosedForHandoff {
-            photosOrganizationSheetClosedForHandoff = false
-            return
-        }
-        dismissPhotosOrganization()
-    }
-
     func dismissPhotosOrganization() {
         guard activeFileOperation != .photosOrganization else { return }
         photosOrganizationLoadTask?.cancel()
@@ -6494,18 +6465,11 @@ final class SessionStore: ObservableObject {
         cancellation.cancel()
     }
 
-    /// The album report can open: the job ended and the review sheet's
-    /// dismissal callback has arrived, so a late one can't close the report.
-    var isPhotosOrganizationResultPresentable: Bool {
-        isPhotosOrganizationResultPending && !photosOrganizationSheetClosedForHandoff
-    }
-
     /// Reopens the album sheet on its result once the window has no sheet.
     /// The pending flag, and the lock with it, stays until the sheet
     /// attaches (`followUpSheetDidAttach`).
     func presentPendingPhotosOrganizationResult() {
-        guard isPhotosOrganizationResultPresentable, !isPhotosOrganizationPresented,
-              !isPreparingForTermination else { return }
+        guard isPhotosOrganizationResultPending, !isPhotosOrganizationPresented else { return }
         isPhotosOrganizationPresented = true
     }
 
@@ -6557,7 +6521,6 @@ final class SessionStore: ObservableObject {
         let recorder = PhotosOrganizationProgressRecorder()
         photosOrganizationTask = Task { @MainActor [weak self] in
             guard let self else { return }
-            var flow: ProgressFlow?
             let progressTask = Task { @MainActor [weak self] in
                 while !Task.isCancelled {
                     do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
@@ -6571,7 +6534,7 @@ final class SessionStore: ObservableObject {
             }
             defer {
                 progressTask.cancel()
-                if let flow { self.endProgressFlow(flow) }
+                self.endProgressFlow()
                 if self.photosOrganizationGeneration == generation {
                     self.photosOrganizationCancellation = nil
                     self.photosOrganizationTask = nil
@@ -6612,10 +6575,9 @@ final class SessionStore: ObservableObject {
             guard self.photosOrganizationGeneration == generation, self.isPhotosOrganizationPresented else { return }
             // PhotoKit work begins: the review sheet hands the job to the panel.
             // Its dismissal callback finds the job running and keeps the context.
-            flow = self.beginProgressFlow(.addToAlbum, origin: .sheet)
+            self.beginProgressFlow(.addToAlbum, origin: .sheet)
             self.photosOrganizationModel.phase = .working(
                 message: PhotosOrganizationPresentation.progressMessage(.preparing), completed: 0, total: count)
-            self.photosOrganizationSheetClosedForHandoff = true
             self.isPhotosOrganizationPresented = false
             let result = await self.photosOrganization.execute(
                 PhotosOrganizationPlan(assetIdentifiers: identifiers, destination: destination),
@@ -6623,10 +6585,8 @@ final class SessionStore: ObservableObject {
             guard self.photosOrganizationGeneration == generation else { return }
             let report = PhotosOrganizationPresentation.report(result, destinationPath: destinationPath)
             self.photosOrganizationModel.phase = .finished(report)
-            // Quit shows nothing. A clean addition reports in the status
-            // panel and the flow ends; any other report reopens the album
-            // sheet after the panel.
-            guard !self.isPreparingForTermination else { return }
+            // A clean addition reports in the status panel and the flow
+            // ends; any other report reopens the album sheet after the panel.
             if let notice = CountReportNotice(album: report) {
                 self.photosOrganizationContext = nil
                 self.publishStatusNotice(.countReport(notice))
@@ -6876,7 +6836,7 @@ final class SessionStore: ObservableObject {
                 return
             }
             // The files start to move: the sheet hands the job to the panel.
-            let flow = self.beginProgressFlow(ProgressFlow.Kind(plan.changeKind), origin: origin)
+            self.beginProgressFlow(ProgressFlow.Kind(plan.changeKind), origin: origin)
             self.organizationProgress = SourceOrganizationProgress(
                 action: .organizing,
                 done: 0,
@@ -6901,7 +6861,7 @@ final class SessionStore: ObservableObject {
             #if LOUPPE_TEST_SEAMS
             // A worker that reports in the handoff's own turn.
             if let result = self.sourceOrganizationResultForTesting {
-                return self.finishSourceOrganization(result, plan: plan, generation: generation, flow: flow)
+                return self.finishSourceOrganization(result, plan: plan, generation: generation, origin: origin)
             }
             #endif
             let journalDirectory = self.operationJournalDirectory
@@ -6913,12 +6873,7 @@ final class SessionStore: ObservableObject {
                 )
             }
             let result = await task.value
-            self.finishSourceOrganization(
-                result,
-                plan: plan,
-                generation: generation,
-                flow: flow
-            )
+            self.finishSourceOrganization(result, plan: plan, generation: generation, origin: origin)
         }
     }
 
@@ -6926,11 +6881,11 @@ final class SessionStore: ObservableObject {
         _ result: SourceOrganizationResult,
         plan: SourceOrganizationPlan,
         generation: UInt64,
-        flow: ProgressFlow
+        origin: ProgressFlow.Origin
     ) {
         // The panel goes first; recovery, a result sheet or the status panel
         // follow in this same turn, so the window stays locked between them.
-        endProgressFlow(flow)
+        endProgressFlow()
         guard organizationGeneration == generation,
               isChangingSourceFiles else { return }
         activeFileOperation = nil
@@ -6949,10 +6904,10 @@ final class SessionStore: ObservableObject {
                     : L10n.text("The interrupted organization needs recovery before another file operation."))
             operationRecoveryCause = organizationError
             beginInterruptedOperationRecovery(rescanOnSuccess: true)
-            presentSourceOperationResult(outcome, kind: plan.changeKind, origin: flow.origin)
+            presentSourceOperationResult(outcome, kind: plan.changeKind, origin: origin)
             return
         }
-        defer { presentSourceOperationResult(outcome, kind: plan.changeKind, origin: flow.origin) }
+        defer { presentSourceOperationResult(outcome, kind: plan.changeKind, origin: origin) }
         guard !result.movedItemIDs.isEmpty,
               let folder = sourceFolder else {
             if result.failedItems > 0 {
@@ -7011,17 +6966,6 @@ final class SessionStore: ObservableObject {
     }
 
     func dismissSourceRestoreSaveFailure() { sourceRestoreSaveFailure = nil }
-
-    /// Whether ⌘Z would undo exactly this notice's change: its record is the
-    /// newest undo step. A later rating, or a reload that cleared the stack,
-    /// hides the panel's Undo.
-    /// The panel's Undo: restores exactly this notice's change, checked in
-    /// the same turn as the undo, and does nothing if anything else (a newer
-    /// rating, a reload) has become the next step.
-    func undoSourceOperation(of notice: SourceOperationNotice) {
-        guard sourceOperationNotice?.id == notice.id else { return }
-        undoSourceChange(recordID: notice.undoRecordID)
-    }
 
     /// The Undo of a Rename/Organize result, from its panel or its problem
     /// sheet: restores exactly that change, checked in the same turn, and
@@ -7095,7 +7039,7 @@ final class SessionStore: ObservableObject {
                 self.sourceRestoreSaveFailure = SourceRestoreSaveFailure(kind: record.changeKind, recordID: record.id)
                 return
             }
-            let flow = self.beginProgressFlow(ProgressFlow.Kind(record.changeKind), origin: .undo)
+            self.beginProgressFlow(ProgressFlow.Kind(record.changeKind), origin: .undo)
             self.organizationProgress = SourceOrganizationProgress(
                 action: .restoring,
                 done: 0,
@@ -7123,8 +7067,7 @@ final class SessionStore: ObservableObject {
                     result,
                     record: record,
                     resumeIdentity: resumeIdentity,
-                    generation: generation,
-                    flow: flow
+                    generation: generation
                 )
             }
         }
@@ -7134,10 +7077,9 @@ final class SessionStore: ObservableObject {
         _ result: SourceOrganizationResult,
         record: SourceOrganizationUndoRecord,
         resumeIdentity: ScanResumeIdentity,
-        generation: UInt64,
-        flow: ProgressFlow
+        generation: UInt64
     ) {
-        endProgressFlow(flow)
+        endProgressFlow()
         guard organizationGeneration == generation,
               isChangingSourceFiles else { return }
         activeFileOperation = nil
@@ -7153,10 +7095,10 @@ final class SessionStore: ObservableObject {
                 ?? L10n.text("The interrupted restore needs recovery before another file operation.")
             operationRecoveryCause = organizationError
             beginInterruptedOperationRecovery(rescanOnSuccess: true)
-            presentSourceOperationResult(outcome, kind: record.changeKind, origin: flow.origin)
+            presentSourceOperationResult(outcome, kind: record.changeKind, origin: .undo)
             return
         }
-        defer { presentSourceOperationResult(outcome, kind: record.changeKind, origin: flow.origin) }
+        defer { presentSourceOperationResult(outcome, kind: record.changeKind, origin: .undo) }
         guard result.movedFiles > 0, let folder = sourceFolder else {
             organizationError = result.failureMessage
                 ?? (record.changeKind == .rename
@@ -7510,8 +7452,7 @@ final class SessionStore: ObservableObject {
             // A clean run reports in the status panel; any other reopens
             // the sheet on its counts.
             if self.exportJobFlow?.kind == .xmp {
-                self.finishHandedOffExportJob(notice: CountReportNotice(xmp: result).map(SessionStatusNotice.countReport),
-                                              sessionMatches: true)
+                self.finishHandedOffExportJob(notice: CountReportNotice(xmp: result).map(SessionStatusNotice.countReport))
             }
         }
     }
@@ -7574,9 +7515,6 @@ final class SessionStore: ObservableObject {
     /// IDs to a different session even though the active-operation guards
     /// already prevent folder replacement.
     private var activeExportFolder: URL?
-    /// The session generation the latest Export started in; a result from
-    /// an older session shows no panel.
-    private var exportStartScanGeneration: UInt64?
 
     /// Raises the shared file-operation state before Copy or Move touches the
     /// destination. Copy now receives the same Quit/update/folder-switch
@@ -7589,7 +7527,6 @@ final class SessionStore: ObservableObject {
         operationRecoveryCause = nil
         activeFileOperation = mode == .copy ? .exportCopy : .exportMove
         activeExportFolder = sourceFolder
-        exportStartScanGeneration = scanGeneration
         return true
     }
 
@@ -8577,32 +8514,9 @@ final class SessionStore: ObservableObject {
         pauseQualityCueAnalysis()
         pauseSessionContentChecks()
         isPreparingForTermination = true
-        withdrawFollowUpSheetsForTermination()
         cancelNeighbourPrefetch()
         cancelMetadataIndexCommits()
         pinnedFolderPreparation.cancel()
-    }
-
-    /// Quit shows no chooser or result sheet, even one already requested
-    /// that hasn't attached: once termination is marked, each requested
-    /// sheet is withdrawn and a finished Export flow ends, releasing its
-    /// destinations. A running XMP writer keeps its safe wait
-    /// (`cancelAndAwaitXMPPublication`).
-    private func withdrawFollowUpSheetsForTermination() {
-        if isPhotosChooserReturnPending {
-            isPhotosChooserReturnPending = false
-            isPhotosLibraryPresented = false
-        }
-        photosBrowser.keepsChooserStateOnce = false
-        if isPhotosOrganizationResultPending {
-            isPhotosOrganizationResultPending = false
-            if activeFileOperation != .photosOrganization { dismissPhotosOrganization() }
-        }
-        if isExportResultPending {
-            isExportResultPending = false
-            isExportPresented = false
-            if exportJobFlow == nil { endExportFlow() }
-        }
     }
 
     /// Called only when the photographer cancels Quit after a failed save.

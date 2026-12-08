@@ -108,7 +108,7 @@ final class SourceOperationPanelTests: XCTestCase {
         let ratedID = try XCTUnwrap(store.items.first?.id)
         store.rate(.yes, at: 0)
         XCTAssertFalse(store.isNextUndo(of: notice))
-        store.undoSourceOperation(of: notice)
+        store.undoSourceChange(recordID: notice.undoRecordID)
         XCTAssertEqual(store.items.first { $0.id == ratedID }?.rating, .yes, "The rating stays")
         try await settleWindow(window)
         XCTAssertFalse(control(L10n.text("Undo"), in: window))

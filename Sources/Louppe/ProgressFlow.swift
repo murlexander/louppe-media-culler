@@ -35,10 +35,10 @@ struct ProgressFlow: Equatable {
     }
 
     let kind: Kind
-    /// Increases with every job, so a late callback from an earlier one is
-    /// recognized and ignored.
-    let generation: UInt64
     let origin: Origin
+    /// This job, not an earlier one that ended in the same update: the
+    /// panel's delay and latch belong to it.
+    let id = UUID()
 
     var showsPanel: Bool { origin != .pencil }
 }

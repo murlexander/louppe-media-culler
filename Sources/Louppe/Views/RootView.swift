@@ -123,8 +123,7 @@ struct RootView: View {
         .sheet(isPresented: $store.isExportPresented, onDismiss: { store.exportSheetDidDismiss() }) {
             ExportView(store: store)
         }
-        .sheet(isPresented: $store.isPhotosOrganizationPresented,
-               onDismiss: { store.photosOrganizationSheetDidDismiss() }) {
+        .sheet(isPresented: $store.isPhotosOrganizationPresented, onDismiss: { store.dismissPhotosOrganization() }) {
             PhotosOrganizationView(
                 model: store.photosOrganizationModel,
                 onConfirm: { store.confirmPhotosOrganization($0) },
@@ -134,7 +133,7 @@ struct RootView: View {
         // A job's follow-up sheet (the album count report, the Photos chooser
         // after Cancel or a failure) opens once the window has no sheet, and
         // the lock passes to it once it attaches.
-        .onChange(of: PendingSheets(albumResult: store.isPhotosOrganizationResultPresentable,
+        .onChange(of: PendingSheets(albumResult: store.isPhotosOrganizationResultPending,
                                     photosChooser: store.isPhotosChooserReturnPending,
                                     exportResult: store.isExportResultPresentable,
                                     isSheetFree: windowSheet.isSheetFree), initial: true) { _, pending in
