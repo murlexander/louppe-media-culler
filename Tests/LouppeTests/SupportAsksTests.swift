@@ -152,9 +152,10 @@ final class SupportAsksTests: XCTestCase {
         XCTAssertEqual(store.supportNote(for: notice), .starOrTip)
         #endif
         store.supportNoteDidAppear()
-        store.dismissSupportNote()
+        XCTAssertNotNil(store.supportNote(for: notice), "appearing uses it up without hiding it")
+        store.dismissStatusNotice()
+        XCTAssertNil(store.statusNotice, "the panel's Close takes the note with it")
         XCTAssertNil(store.supportNote(for: notice))
-        XCTAssertNotNil(store.statusNotice, "the ✕ hides only the note")
 
         store.isExportPresented = true
         store.presentExportCompletion(exportOutcome())

@@ -6068,11 +6068,6 @@ final class SessionStore: ObservableObject {
         supportAsks.noteDidAppear()
     }
 
-    /// The note's ✕; the panel stays and may close itself again.
-    func dismissSupportNote() {
-        supportNote = nil
-    }
-
     /// Once per launch from the app delegate, before any folder opens:
     /// classifies the install for usage counts, sends anything pending and
     /// starts counting jobs for the support note.

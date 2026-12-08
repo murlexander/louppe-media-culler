@@ -95,7 +95,7 @@ free. Tips are optional and unlock nothing.” with **Leave a Tip…** (the Stor
 tip window) once finished jobs have happened on three different days and at
 least seven days after any rating request. The direct download shows **Star on
 GitHub** and **Support Louppe** (Revolut) after three finished jobs on two days.
-A ✕ hides the note; neither button is the default, so Return never opens a
+The note has no ✕ of its own and goes with the panel; neither button is the default, so Return never opens a
 payment page. Its counters are separate `louppe.supportNote.*` keys.
 
 At most one ask shows per app launch: the usage-counts choice on the start
@@ -112,7 +112,7 @@ Yes or No, and `second_day` for a Yes or No on a later calendar day, 12 hours to
 `{"event", "channel": "store"|"direct", "cohort": "<UTC ISO week>"|"existing"}`
 and nothing else: no version, device, locale, folder, file or count. Nothing is
 sent until the person chooses **Share** on the start screen or turns on
-**Settings → General → Share Anonymous Counts**; **Don’t Share** and turning the
+**Settings → General → Share anonymous counts**; **Don’t Share** and turning the
 switch off stop sending. Milestones are kept locally either way and go once
 sharing is on. Debug and review builds, tests, captures and background launch
 checks never send, and a background launch records nothing. Installs that were used before this version report the
@@ -124,7 +124,7 @@ Review-notes paragraph (paste into App Store Connect):
 > Louppe asks once, on its start screen, whether to share three anonymous
 > counts: that the person chose Share, their first Yes or No decision, and a
 > decision on a later day. Both buttons are equal and the app works fully
-> either way; Settings → General → Share Anonymous Counts changes the choice.
+> either way; Settings → General → Share anonymous counts changes the choice.
 > Each count is one HTTPS request to louppe-counts.alex-markin.com with only
 > the event name, the distribution channel and the week; no identifier,
 > version, file or photo data. This is the only use of the

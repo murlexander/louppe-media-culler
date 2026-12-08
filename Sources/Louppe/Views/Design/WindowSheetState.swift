@@ -110,7 +110,6 @@ struct StatusNoticeLayer: View {
     private func supportNote(for notice: SessionStatusNotice) -> SupportNoteRow? {
         store.supportNote(for: notice).map { kind in
             SupportNoteRow(kind: kind, openTip: openTip,
-                           dismiss: { store.dismissSupportNote() },
                            didAppear: { store.supportNoteDidAppear() })
         }
     }

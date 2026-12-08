@@ -245,10 +245,10 @@ within 30 days. Each is sent once, with only the week and whether Louppe came
 from the App Store or as a download; never your photos, file names, folders or
 Mac. **What’s sent** opens the privacy page with the full list. **Don’t Share**
 sends nothing, and Louppe works the same either way.
-**Settings → General → Share Anonymous Counts** changes the choice at any time;
+**Settings → General → Share anonymous counts** changes the choice at any time;
 turning it on later sends what already happened. Once, after several finished
 jobs, a result panel may also mention that Louppe is free, with a link to tip
-or star it; its ✕ hides the note for good.
+or star it. It shows once and goes when you close the panel.
 **Settings → Keyboard shortcuts** holds key assignments. Review and
 New folders set defaults for advancement,
 Gallery/Grid, sort, and dividers in new folders. Rescan keeps the current

@@ -105,9 +105,8 @@
 "Application packets copied unchanged" = "Paquetes de aplicación copiados sin cambios";
 "Applies to video and audio playback." = "Se aplica a la reproducción de vídeo y audio.";
 "Don’t Share" = "No compartir";
-"Hide This Note" = "Ocultar esta nota";
 "Leave a Tip…" = "Dejar una propina…";
-"Louppe is free and open source. Stars and tips are optional." = "Louppe es gratis y de código abierto. Las estrellas y las propinas son opcionales.";
+"Louppe is free and open source. Tips are optional." = "Louppe es gratis y de código abierto. Las propinas son opcionales.";
 "Louppe is free. Tips are optional and unlock nothing." = "Louppe es gratis. Las propinas son opcionales y no desbloquean nada.";
 "Mark No; advance if enabled in Review settings. Press again to make it Unmarked." = "Marcar No; avanzar si está activado en Ajustes → Revisión. Vuelve a pulsar para dejarlo sin marcar.";
 "Apply Resolutions" = "Aplicar soluciones";
@@ -185,7 +184,7 @@
 "Choose Folder…" = "Elegir carpeta…";
 "Choose Media Folder…" = "Elegir carpeta de medios…";
 "Share" = "Compartir";
-"Share Anonymous Counts" = "Compartir recuentos anónimos";
+"Share anonymous counts" = "Compartir recuentos anónimos";
 "Share three anonymous counts with Alex? Each is sent once, with no files or IDs. You can change this in Settings. [What’s sent]" = "¿Compartir con Alex tres recuentos anónimos? Cada uno se envía una sola vez, sin archivos ni identificadores. Puedes cambiarlo en Ajustes. [Qué se envía]";
 "Sharing sends Alex three anonymous counts, once each: that you chose Share, your first Yes or No, and a Yes or No on a later day within 30 days. Each includes only the week and whether you got Louppe from the App Store or as a download. Louppe sends no files or IDs." = "Al compartir, Louppe envía a Alex tres recuentos anónimos, una sola vez cada uno: que elegiste Compartir, tu primer Sí o No, y un Sí o No en un día posterior, dentro de 30 días. Cada uno incluye solo la semana y si obtuviste Louppe en la App Store o como descarga. Louppe no envía archivos ni identificadores.";
 "Slower Playback" = "Reproducción más lenta";

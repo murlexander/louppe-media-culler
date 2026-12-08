@@ -105,9 +105,8 @@
 "Application packets copied unchanged" = "Application packets copied unchanged";
 "Applies to video and audio playback." = "Applies to video and audio playback.";
 "Don’t Share" = "Don’t Share";
-"Hide This Note" = "Hide This Note";
 "Leave a Tip…" = "Leave a Tip…";
-"Louppe is free and open source. Stars and tips are optional." = "Louppe is free and open source. Stars and tips are optional.";
+"Louppe is free and open source. Tips are optional." = "Louppe is free and open source. Tips are optional.";
 "Louppe is free. Tips are optional and unlock nothing." = "Louppe is free. Tips are optional and unlock nothing.";
 "Mark No; advance if enabled in Review settings. Press again to make it Unmarked." = "Mark No; advance if enabled in Review settings. Press again to make it Unmarked.";
 "Apply Resolutions" = "Apply Resolutions";
@@ -185,7 +184,7 @@
 "Choose Folder…" = "Choose Folder…";
 "Choose Media Folder…" = "Choose Media Folder…";
 "Share" = "Share";
-"Share Anonymous Counts" = "Share Anonymous Counts";
+"Share anonymous counts" = "Share anonymous counts";
 "Share three anonymous counts with Alex? Each is sent once, with no files or IDs. You can change this in Settings. [What’s sent]" = "Share three anonymous counts with Alex? Each is sent once, with no files or IDs. You can change this in Settings. [What’s sent]";
 "Sharing sends Alex three anonymous counts, once each: that you chose Share, your first Yes or No, and a Yes or No on a later day within 30 days. Each includes only the week and whether you got Louppe from the App Store or as a download. Louppe sends no files or IDs." = "Sharing sends Alex three anonymous counts, once each: that you chose Share, your first Yes or No, and a Yes or No on a later day within 30 days. Each includes only the week and whether you got Louppe from the App Store or as a download. Louppe sends no files or IDs.";
 "Slower Playback" = "Slower Playback";

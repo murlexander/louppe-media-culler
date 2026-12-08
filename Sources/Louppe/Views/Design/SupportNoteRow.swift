@@ -1,15 +1,14 @@
 import SwiftUI
 
 /// The one-time support note at the foot of a clean finished job's result
-/// panel: one line, its buttons and the panel's round ✕. No button is the
-/// default, so Return never opens a payment page; none is purple, since none
-/// is the panel's main action. Small buttons and caption text keep it under
-/// the result above the line.
+/// panel: one line and its buttons, with no ✕ of its own. It shows once, and
+/// closing the panel retires it. No button is the default, so Return never
+/// opens a payment page. Caption text and small buttons with secondary
+/// labels keep it an aside under the result above the line.
 struct SupportNoteRow: View {
     let kind: SupportNoteKind
     /// Store: opens the tip window.
     let openTip: () -> Void
-    let dismiss: () -> Void
     let didAppear: () -> Void
     @Environment(\.openURL) private var openURL
 
@@ -21,14 +20,10 @@ struct SupportNoteRow: View {
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
-            // Translated labels that don't fit side by side stack; the ✕
-            // stays beside them, never on a row of its own.
+            // Translated labels that don't fit side by side stack.
             ViewThatFits(in: .horizontal) {
-                HStack(spacing: 8) { actions; hideButton }
-                HStack(spacing: 8) {
-                    VStack(spacing: 6) { actions }
-                    hideButton
-                }
+                HStack(spacing: 8) { actions }
+                VStack(spacing: 6) { actions }
             }
         }
         .padding(.top, 4)
@@ -40,7 +35,7 @@ struct SupportNoteRow: View {
         switch kind {
         case .tip: L10n.paragraph(L10n.text("Louppe is free. Tips are optional and unlock nothing."))
         #if !APP_STORE
-        case .starOrTip: L10n.paragraph(L10n.text("Louppe is free and open source. Stars and tips are optional."))
+        case .starOrTip: L10n.paragraph(L10n.text("Louppe is free and open source. Tips are optional."))
         #endif
         }
     }
@@ -60,11 +55,6 @@ struct SupportNoteRow: View {
         }
         .buttonStyle(.bordered)
         .controlSize(.small)
-        .tint(Color.primary)
-    }
-
-    /// The panel's own ✕: same bezel, gray glyph and 36-point target.
-    private var hideButton: some View {
-        RoundCloseButton(title: L10n.text("Hide This Note"), action: dismiss)
+        .tint(Color.secondary)
     }
 }

@@ -216,7 +216,7 @@ final class CaptureScenariosTests: XCTestCase {
             fixture.store.usageCounts.prepareForLaunch { false }
             return try fixture.welcome(recent: true, drives: false)
         },
-        Scenario(name: "settings-usage-counts", description: "Settings' Share Anonymous Counts switch, off, with what it sends.") { fixture in
+        Scenario(name: "settings-usage-counts", description: "Settings' Share anonymous counts switch, off, with what it sends.") { fixture in
             Surface(view: AnyView(LouppeSettingsForm { UsageCountsSettingsSection(usageCounts: fixture.store.usageCounts) }
                         .toggleStyle(LouppeToggleStyle()).frame(width: 620, height: 220)),
                     size: CGSize(width: 620, height: 220))
