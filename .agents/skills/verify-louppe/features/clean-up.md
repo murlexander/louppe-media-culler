@@ -1,6 +1,6 @@
 # Clean Up
 
-A user sends rejected items to the macOS Trash. Clean Up offers Trash No… and Trash No + Unmarked…, confirms with counts, and ⌘Z restores the batch while the session stays open. Marking No never trashes anything.
+A user sends rejected items to the macOS Trash. Clean Up offers Trash No…, Trash No + Unmarked…, Trash Selected… and Trash Paired JPEGs… or RAWs…, confirms with counts, and ⌘Z restores the batch while the session stays open. While files move, a glass progress panel locks the window; Clean Up shows no result panel afterwards. Marking No never trashes anything.
 
 ## Sub-features
 
@@ -12,7 +12,7 @@ A user sends rejected items to the macOS Trash. Clean Up offers Trash No… and 
 
 ## How to get to it (user POV)
 
-- The toolbar's `Clean Up` button (trash icon).
+- The toolbar's `Clean Up` menu (trash icon).
 - File, then Clean Up, then Trash No… or Trash No + Unmarked….
 - ⌘⌫ for the selection.
 - The Command Palette.
@@ -31,6 +31,7 @@ Tier B:
 
 - **Safety and availability.** Run `Scripts/test.sh --filter 'CleanUpWorkerSafetyTests|CleanUpAvailabilityTests'`. Both pass.
 - **Confirmation.** Run `Scripts/capture_ui.sh --topic verify dialog-clean-up`. The dialog shows separate No and Unmarked counts and a `Trash` button.
+- **Progress.** Run `Scripts/capture_ui.sh --topic verify panel-clean-up-progress`. The glass progress panel sits over the locked window.
 
 Tier C (handover):
 

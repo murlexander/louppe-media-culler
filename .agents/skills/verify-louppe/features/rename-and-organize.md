@@ -13,6 +13,7 @@ A user renames files (Rename Files… or the Info pencil) or organizes the sourc
 
 - File, then Rename Files… or Organize Source Folder….
 - The Info panel's filename pencil (single file; no sheet, so no result panel).
+- Info's `Rename Files…` button, shown while several items are selected; it opens the Rename sheet.
 - The Command Palette.
 
 ## Driving it with verify.sh

@@ -1,11 +1,11 @@
 # Export
 
-A user copies chosen items to another folder. Export starts with Keepers (Yes), or All selected when items are selected, shows the matching count, and copies after the user chooses a destination. Copy is the default. Move and Metadata (XMP) are separate modes.
+A user copies chosen items to another folder. Export starts with Keepers (Yes), or All Selected when items are selected, shows the matching count, and copies after the user chooses a destination. Copy is the default. Move and Metadata (XMP) are separate modes.
 
 ## Sub-features
 
 - `export-open` opens the Export sheet with E, ⌘E, the toolbar or File, then Export….
-- `export-scope` shows Keepers (Yes), 4–5 stars, All selected and the other scopes with their counts.
+- `export-scope` shows Keepers (Yes), 4–5 Stars, All Selected and the other scopes with their counts.
 - `export-copy` copies originals and leaves the source unchanged.
 - `export-progress`: checking the folder, checking XMP sidecars and preparing a routed Copy show inline in the setup sheet's action row (spinner, status, Cancel or Stop Checking, the primary action disabled and the setup frozen). Copy, Move and Metadata (XMP) writing close the sheet and run in the glass progress panel over the locked window, in Clean Up's layout: the centered headline, the bar (moving until the step knows its total), a round ✕ beside the bar that stops the step, the count and centered notes. Copy's ✕ asks "Stop copying?" first and that dialog owns Escape; Move has no ✕.
 - `export-result`: a clean Copy or Move shows the session's status panel (title, counts and destination, Show in Finder, and the ✕ Close every status panel has). It appears once the panel has gone and closes itself after about 6 seconds unless the pointer rests on it or one of its buttons has keyboard focus (never by itself while VoiceOver runs), and when Export reopens, another file operation starts or the session leaves its folder or reloads it. A clean Metadata (XMP) run shows the same status panel with its title and one count line. Results with problems, stopped copies, recovery, Copy or Move with XMP, and Metadata (XMP) runs with problems reopen the Export sheet after the panel, once recovery and its alert are done; it hugs its content and stays up through the refresh that follows recovery. After recovery it says whether recovery finished or files need attention.
