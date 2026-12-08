@@ -184,11 +184,6 @@ struct SourceOperationNotice: Equatable, Identifiable {
             : L10n.text("Restore the previous layout with ⌘Z before closing this session.")
     }
 
-    /// Undo is offered as in the result sheet: something moved, and this is
-    /// not itself a restore. The store further requires this change to be
-    /// the next undo step (`SessionStore.isNextUndo(of:)`).
-    var offersUndo: Bool { outcome.movedFiles > 0 && !outcome.wasUndo && undoRecordID != nil }
-
     /// The spoken notice; the ⌘Z reminder only while its Undo is available.
     func announcement(includingReminder: Bool) -> String {
         SpokenSummary.announcement(title: title, detail, includingReminder ? reminder : nil)

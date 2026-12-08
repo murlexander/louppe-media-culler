@@ -9162,11 +9162,7 @@ final class SessionStore: ObservableObject {
         isReviewStatusPresented = false
         isOrganizePresented = false
         isRenamePresented = false
-        sourceOperationProblem = nil
         sourceRestoreSaveFailure = nil
-        isPhotosOrganizationResultPending = false
-        endExportFlow()
-        isExportResultPending = false
         isActionPalettePresented = false
         actionPaletteFollowUp = nil
         phase = .welcome

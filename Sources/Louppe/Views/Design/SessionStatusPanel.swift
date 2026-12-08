@@ -95,7 +95,7 @@ extension SessionStatusPanel {
     /// disabled while ⌘Z can't run. A restore has none.
     static func undoAction(for notice: SourceOperationNotice, isNextUndo: Bool, canUndo: Bool,
                            undo: @escaping () -> Void) -> Action? {
-        guard notice.offersUndo, isNextUndo else { return nil }
+        guard notice.outcome.offersUndo, isNextUndo else { return nil }
         return Action(title: L10n.text("Undo"), isEnabled: canUndo, run: undo)
     }
 }

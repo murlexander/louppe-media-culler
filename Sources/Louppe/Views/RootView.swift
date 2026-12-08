@@ -105,15 +105,6 @@ struct RootView: View {
         .sheet(item: sourceOperationProblem) { problem in
             SourceOperationProblemSheet(store: store, problem: problem)
         }
-        .onChange(of: SourceProblemRequest(id: store.presentableSourceOperationProblem?.id,
-                                           isSheetFree: windowSheet.isSheetFree),
-                  initial: true) { _, request in
-            if request.id == nil {
-                requestedSourceProblemID = nil
-            } else if request.isSheetFree {
-                requestedSourceProblemID = request.id
-            }
-        }
         .sheet(isPresented: $store.isPhotosLibraryPresented) {
             PhotosLibraryView(store: store, browser: store.photosBrowser)
         }
@@ -130,17 +121,21 @@ struct RootView: View {
                 onDismiss: { store.dismissPhotosOrganization() },
                 onReload: { store.reloadPhotosOrganization() })
         }
-        // A job's follow-up sheet (the album count report, the Photos chooser
-        // after Cancel or a failure) opens once the window has no sheet, and
-        // the lock passes to it once it attaches.
-        .onChange(of: PendingSheets(albumResult: store.isPhotosOrganizationResultPending,
+        // A job's follow-up sheet (a problem result, the album count report,
+        // the Photos chooser after Cancel or a failure, the Export result)
+        // opens once the window has no sheet, and the lock passes to it once
+        // it attaches.
+        .onChange(of: PendingSheets(problem: store.presentableSourceOperationProblem?.id,
+                                    albumResult: store.isPhotosOrganizationResultPending,
                                     photosChooser: store.isPhotosChooserReturnPending,
                                     exportResult: store.isExportResultPresentable,
                                     isSheetFree: windowSheet.isSheetFree), initial: true) { _, pending in
+            if pending.problem == nil { requestedSourceProblemID = nil }
             guard pending.isSheetFree else {
                 store.followUpSheetDidAttach()
                 return
             }
+            if let problem = pending.problem { requestedSourceProblemID = problem }
             if pending.albumResult { store.presentPendingPhotosOrganizationResult() }
             if pending.photosChooser { store.presentPendingPhotosChooser() }
             if pending.exportResult { store.presentPendingExportResult() }
@@ -320,14 +315,10 @@ struct RootView: View {
     }
 
     private struct PendingSheets: Equatable {
+        let problem: UUID?
         let albumResult: Bool
         let photosChooser: Bool
         let exportResult: Bool
-        let isSheetFree: Bool
-    }
-
-    private struct SourceProblemRequest: Equatable {
-        let id: UUID?
         let isSheetFree: Bool
     }
 

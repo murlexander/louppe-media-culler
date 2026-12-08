@@ -29,6 +29,9 @@ struct SourceOrganizationOutcome: Equatable, Sendable {
     var undoRecordID: UUID? = nil
 
     var succeeded: Bool { failedItems == 0 && message == nil }
+    /// The panel and the problem sheet offer Undo when something moved and
+    /// this isn't itself a restore, while its step is next (`isNextUndo`).
+    var offersUndo: Bool { movedFiles > 0 && !wasUndo }
 
     func title(for kind: SourceFileChangeKind) -> String {
         if wasUndo {

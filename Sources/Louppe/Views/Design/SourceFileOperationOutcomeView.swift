@@ -41,7 +41,7 @@ struct SourceFileOperationOutcomeView: View {
         } actions: {
             SheetActions {
                 // The same step as ⌘Z, offered where the result is shown.
-                if outcome.movedFiles > 0, !outcome.wasUndo, isNextUndo {
+                if outcome.offersUndo, isNextUndo {
                     Button(L10n.text("Undo")) { store.undoSourceChange(recordID: outcome.undoRecordID) }
                         .disabled(!store.canUndo)
                 }
