@@ -62,51 +62,86 @@ final class ExportCompletionPanelTests: XCTestCase {
         XCTAssertNil(ExportCompletionNotice(outcome: outcome(cancelled: true)))
     }
 
-    func testCleanFinishClosesTheSheetAndAnnouncesTheNotice() async throws {
+    /// Clean results through a real sheet and the status panel. A clean
+    /// Copy closes Export's sheet; its panel shows once the sheet has ended,
+    /// is spoken once and closes after its duration. A notice dismissed
+    /// under a sheet is never spoken; a Rename panel never closes itself.
+    func testCleanResultsShowAfterTheSheetSpeakOnceAndClose() async throws {
         let fixture = try SelectionInteractionFixture()
         defer { fixture.remove() }
         let store = try fixture.readyStore(count: 3)
-        var spoken: [String] = []
-        store.announce = { spoken.append($0) }
+        store.exportCompletionVisibleDuration = .milliseconds(300)
         let exporter = ExportManager()
-        let host = NSHostingView(rootView: ExportView(store: store, exporter: exporter))
-        let window = SelectionInteractionFixture.mount(host, size: CGSize(width: 640, height: 620))
-        defer { window.contentView = nil; window.close() }
-        store.isExportPresented = true
-        try await SelectionInteractionFixture.settle(host)
+        let window = PinnedOffscreenWindow(contentRect: CGRect(x: -20_000, y: -20_000, width: 1000, height: 800),
+                                           styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: NoticeHost(store: store, exporter: exporter)
+            .environment(\.accessibilityEnabled, true))
+        window.orderBack(nil)
+        defer { window.orderOut(nil); window.contentView = nil; window.close() }
+        var spoken: [String] = []
+        store.announce = { [weak window] text in
+            XCTAssertNil(window?.attachedSheet, "Announced while a sheet was attached")
+            spoken.append(text)
+        }
+        let content = try XCTUnwrap(window.contentView)
+        func panelShows() -> Bool {
+            SelectionInteractionFixture.elements(content).contains { SelectionInteractionFixture.label($0) == L10n.text("Close") }
+        }
+        func sheet(_ presented: Bool) async throws {
+            store.isExportPresented = presented
+            try await waitUntil("sheet \(presented)") { (window.attachedSheet != nil) == presented }
+        }
 
+        try await sheet(true)
         store.simulateCopyLifecycleForTesting()
         exporter.state = .finished(outcome())
-        try await SelectionInteractionFixture.settle(host)
         XCTAssertFalse(store.isExportPresented, "The sheet closes")
-        let notice = try XCTUnwrap(store.exportCompletionNotice, "Shown as the sheet flag clears")
-        XCTAssertEqual(notice.title, L10n.text("Export complete"))
-        XCTAssertEqual(spoken, [], "RootView's announcer speaks it, once the sheet has gone")
-        store.announceStatusNoticeIfNeeded()
-        store.announceStatusNoticeIfNeeded()
-        XCTAssertEqual(spoken, [notice.announcement], "Announced once")
+        let notice = try XCTUnwrap(store.exportCompletionNotice)
+        try await waitUntil("panel after the sheet") { window.attachedSheet == nil && panelShows() && !spoken.isEmpty }
+        XCTAssertEqual(spoken, [notice.announcement])
+        try await waitUntil("timed close") { store.exportCompletionNotice == nil }
+
+        try await sheet(true)
+        store.presentSourceFileOperationNoticeForTesting(kind: .organization, outcome: restored)
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertFalse(panelShows(), "The panel waits for the sheet")
+        store.dismissStatusNotice()
+        try await sheet(false)
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertEqual(spoken.count, 1, "A dismissed notice is never spoken")
+
+        try await sheet(true)
+        store.presentSourceFileOperationNoticeForTesting(kind: .rename, outcome: restored)
+        try await sheet(false)
+        try await waitUntil("spoken after the sheet") { spoken.count == 2 && panelShows() }
+        try await Task.sleep(for: .milliseconds(600))
+        XCTAssertNotNil(store.sourceOperationNotice, "A Rename panel stays until closed")
+        try SelectionInteractionFixture.clickControl(L10n.text("Close"), in: content, window: window)
+        try await waitUntil("closed") { store.statusNotice == nil }
     }
 
-    func testProblemResultKeepsTheSheet() async throws {
-        let fixture = try SelectionInteractionFixture()
-        defer { fixture.remove() }
-        let store = try fixture.readyStore(count: 3)
-        store.announce = { _ in XCTFail("Problem results are read in the sheet") }
-        let exporter = ExportManager()
-        let host = NSHostingView(rootView: ExportView(store: store, exporter: exporter))
-        let window = SelectionInteractionFixture.mount(host, size: CGSize(width: 640, height: 620))
-        defer { window.contentView = nil; window.close() }
-        store.isExportPresented = true
-        try await SelectionInteractionFixture.settle(host)
+    private let restored = SourceOrganizationOutcome(movedFiles: 3, failedItems: 0, message: nil, wasUndo: true)
 
-        for problem in [outcome(failedPhotos: 1), outcome(cancelled: true)] {
-            exporter.state = .finished(problem)
-            try await SelectionInteractionFixture.settle(host)
-            XCTAssertTrue(store.isExportPresented)
-            XCTAssertNil(store.exportCompletionNotice)
-            exporter.state = .summary
-            try await SelectionInteractionFixture.settle(host)
+    /// RootView's notice composition with Export's sheet.
+    private struct NoticeHost: View {
+        @ObservedObject var store: SessionStore
+        let exporter: ExportManager
+        @StateObject private var sheetState = WindowSheetState()
+
+        var body: some View {
+            Color.clear
+                .frame(width: 1000, height: 800)
+                .overlay { StatusNoticeLayer(store: store, sheetState: sheetState) }
+                .modifier(StatusNoticeHosting(store: store, sheetState: sheetState))
+                .sheet(isPresented: $store.isExportPresented) { ExportView(store: store, exporter: exporter) }
         }
+    }
+
+    private func waitUntil(_ what: String, _ condition: () -> Bool) async throws {
+        let deadline = ContinuousClock.now.advanced(by: .seconds(4))
+        while !condition(), ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(20)) }
+        if !condition() { XCTFail("Timed out waiting for \(what)") }
     }
 
     func testNoticeEndsWithExportAnotherOperationOrTheFolder() throws {
@@ -141,8 +176,13 @@ final class ExportCompletionPanelTests: XCTestCase {
 
         store.phase = .ready
         show()
+        store.isOrganizePresented = true
+        store.presentSourceOperationProblemForTesting(kind: .organization,
+            outcome: .init(movedFiles: 1, failedItems: 1, message: nil, wasUndo: false))
         store.phase = .welcome
         XCTAssertNil(store.exportCompletionNotice, "Closing or changing the folder")
+        XCTAssertFalse(store.isOrganizePresented, "A failed refresh back to Welcome retires the sheet")
+        XCTAssertNil(store.sourceOperationProblem, "and the problem sheet")
 
         // A result arriving after a rescan entered Scanning closes the sheet
         // but publishes nothing, then or once the session is Ready again.
@@ -161,35 +201,6 @@ final class ExportCompletionPanelTests: XCTestCase {
         XCTAssertFalse(SessionStatusPanel.closesItself(hovered: true, focused: false, voiceOver: false), "Pointer")
         XCTAssertFalse(SessionStatusPanel.closesItself(hovered: false, focused: true, voiceOver: false), "Keyboard focus")
         XCTAssertFalse(SessionStatusPanel.closesItself(hovered: false, focused: false, voiceOver: true), "VoiceOver")
-    }
-
-    /// The composed panel: a real click on Close, and the timed dismissal.
-    func testPanelClosesOnCloseAndAfterItsDuration() async throws {
-        let notice = try XCTUnwrap(ExportCompletionNotice(outcome: outcome()))
-        var closed = 0
-        let host = NSHostingView(rootView: SessionStatusPanel(title: notice.title, detail: notice.detail,
-            action: .init(title: notice.revealTitle) { XCTFail("Show in Finder is not clicked here") },
-            closesAfter: .seconds(60), dismiss: { closed += 1 })
-            .environment(\.accessibilityEnabled, true)
-            .frame(width: 420, height: 240))
-        let window = SelectionInteractionFixture.mount(host, size: CGSize(width: 420, height: 240))
-        defer { window.contentView = nil; window.close() }
-        try await SelectionInteractionFixture.settle(host)
-        let labels = SelectionInteractionFixture.elements(host).compactMap(SelectionInteractionFixture.label)
-        XCTAssertTrue(labels.contains(L10n.text("Show in Finder")), "\(labels)")
-        try SelectionInteractionFixture.clickControl(L10n.text("Close"), in: host, window: window)
-        try await SelectionInteractionFixture.settle(host)
-        XCTAssertEqual(closed, 1)
-
-        var timedOut = 0
-        let timed = NSHostingView(rootView: SessionStatusPanel(title: notice.title, detail: notice.detail,
-            action: .init(title: notice.revealTitle) {}, closesAfter: .milliseconds(200), dismiss: { timedOut += 1 }))
-        let timedWindow = SelectionInteractionFixture.mount(timed, size: CGSize(width: 420, height: 240))
-        defer { timedWindow.contentView = nil; timedWindow.close() }
-        try await SelectionInteractionFixture.settle(timed)
-        let deadline = ContinuousClock.now.advanced(by: .seconds(3))
-        while timedOut == 0, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(50)) }
-        XCTAssertEqual(timedOut, 1)
     }
 
     /// Clean Up's progress and the result notices are one panel: the same

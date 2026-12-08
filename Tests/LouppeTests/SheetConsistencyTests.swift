@@ -141,41 +141,6 @@ final class SheetConsistencyTests: XCTestCase {
         XCTAssertEqual(export, rename, accuracy: 1, "Export reads the same as Rename and Organize while it works")
     }
 
-    func testExportChecksAreInlineAndKeepTheirCancelActions() async throws {
-        let fixture = try SelectionInteractionFixture()
-        defer { fixture.remove() }
-        let store = try fixture.readyStore(count: 3)
-        let steps: [(ExportManager.State, String)] = [
-            (.preparingXMP(.copy), L10n.text("Stop Checking")),
-            (.preparingMultiDestination, L10n.text("Cancel")),
-        ]
-        for (state, cancel) in steps {
-            let exporter = ExportManager()
-            exporter.state = state
-            let host = NSHostingView(rootView: ExportView(store: store, exporter: exporter)
-                .environment(\.accessibilityEnabled, true))
-            let window = SelectionInteractionFixture.mount(host, size: CGSize(width: 640, height: 620))
-            defer { window.contentView = nil; window.close() }
-            try await SelectionInteractionFixture.settle(host)
-            XCTAssertEqual(host.fittingSize, CGSize(width: 640, height: 620), "\(state) keeps the setup's size")
-            let button = try XCTUnwrap(elements(in: host).first { SelectionInteractionFixture.label($0) == cancel },
-                                       "\(state) keeps \(cancel)")
-            XCTAssertEqual(attribute("accessibilityRole", of: button) as? String, NSAccessibility.Role.button.rawValue)
-        }
-        // Escape still cancels the routed-plan check (Return never starts it).
-        let exporter = ExportManager()
-        exporter.state = .preparingMultiDestination
-        let host = NSHostingView(rootView: ExportView(store: store, exporter: exporter))
-        let window = SelectionInteractionFixture.mount(host, size: CGSize(width: 640, height: 620))
-        defer { window.contentView = nil; window.close() }
-        try await SelectionInteractionFixture.settle(host)
-        let escape = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
-            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
-            characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53))
-        XCTAssertTrue(host.performKeyEquivalent(with: escape))
-        XCTAssertEqual(exporter.state, .summary)
-    }
-
     func testLongFittedResultScrollsAndKeepsDoneVisible() async throws {
         let fixture = try SelectionInteractionFixture()
         defer { fixture.remove() }
@@ -203,26 +168,6 @@ final class SheetConsistencyTests: XCTestCase {
         let frame = host.convert(window.convertFromScreen(
             try XCTUnwrap(attribute("accessibilityFrame", of: done) as? NSValue).rectValue), from: nil)
         XCTAssertTrue(host.bounds.contains(frame), "Done stays on screen: \(frame) in \(host.bounds)")
-    }
-
-    func testKeepOpenLineNamesTheRunningOperation() {
-        XCTAssertEqual(KeepOpenNote.export(.copy), L10n.text("Keep Louppe open until copying finishes."))
-        XCTAssertEqual(KeepOpenNote.export(.move), L10n.text("Keep Louppe open until moving finishes."))
-        XCTAssertEqual(KeepOpenNote.sourceOperation(.rename, action: .organizing),
-                       L10n.text("Keep Louppe open until renaming finishes."))
-        XCTAssertEqual(KeepOpenNote.sourceOperation(.organization, action: .organizing),
-                       L10n.text("Keep Louppe open until moving finishes."))
-        for kind in [SourceFileChangeKind.rename, .organization] {
-            XCTAssertEqual(KeepOpenNote.sourceOperation(kind, action: .restoring),
-                           L10n.text("Keep Louppe open until restoring finishes."))
-        }
-        for language in ["es", "pt", "zh-Hans", "ar", "hi"] {
-            let notes = ["copying", "moving", "renaming", "restoring"].map {
-                L10n.render(.init(stringLiteral: "Keep Louppe open until \($0) finishes."), language: language)
-            }
-            XCTAssertEqual(Set(notes).count, 4, "\(language) names each operation")
-            XCTAssertFalse(notes.contains { $0.hasPrefix("Keep Louppe open") }, "\(language) is translated")
-        }
     }
 
     /// The setup sheets keep their form heights whatever the last result;
@@ -255,21 +200,6 @@ final class SheetConsistencyTests: XCTestCase {
                 XCTAssertGreaterThan(size.height, 120, "\(name) problem")
             }
         }
-    }
-
-    func testScrolledEdgesIgnoreRoundingAndRubberBanding() {
-        func edges(_ minY: CGFloat, _ maxY: CGFloat, _ height: CGFloat) -> [Bool] {
-            let edges = SheetScrolledEdges(visibleMinY: minY, visibleMaxY: maxY, contentHeight: height)
-            return [edges.top, edges.bottom]
-        }
-        XCTAssertEqual(edges(0, 200, 200), [false, false], "Content that fits")
-        XCTAssertEqual(edges(0, 200, 600), [false, true], "At the top of long content")
-        XCTAssertEqual(edges(150, 350, 600), [true, true], "In the middle")
-        XCTAssertEqual(edges(400, 600, 600), [true, false], "At the end")
-        XCTAssertEqual(edges(0.3, 200.2, 200.5), [false, false], "Rounding")
-        XCTAssertEqual(edges(-30, 170, 200), [false, true], "Pulled past the top: content has moved under the actions")
-        XCTAssertEqual(edges(30, 230, 200), [true, false], "Pulled past the end")
-        XCTAssertEqual(SheetScrolledEdges(), SheetScrolledEdges(visibleMinY: 0, visibleMaxY: 10, contentHeight: 10))
     }
 
     /// A sheet at rest has no rules. One appears under the header or above

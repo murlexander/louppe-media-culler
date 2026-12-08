@@ -35,9 +35,11 @@ final class ExportPanelHandoffTests: XCTestCase {
         return window.performKeyEquivalent(with: event)
     }
 
-    /// Copy runs on the panel: the sheet closes, Escape asks "Stop copying?"
-    /// at Root, and a stopped result reopens the sheet only after the setup
-    /// sheet ended, with the window locked until it attaches.
+    /// Copy runs on the panel: the sheet closes. Space and other keys do
+    /// nothing until Tab focuses the ✕; Space or Escape then asks "Stop
+    /// copying?" at Root, whose dialog owns Escape. A stopped Copy that
+    /// finishes under the dialog closes it and reopens the sheet once, on
+    /// its result, with the window locked until it attaches.
     func testCopyRunsOnThePanelAndAStoppedResultReopensTheSheetAfterIt() async throws {
         let fixture = try SelectionInteractionFixture()
         defer { fixture.remove() }
@@ -62,107 +64,8 @@ final class ExportPanelHandoffTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(250))
         try await OffscreenRoot.settle(window)
 
-        // The panel's ✕ takes Escape and asks at Root.
-        XCTAssertTrue(pressEscape(in: window))
-        try await wait("Stop copying? asks") { exporter.isCopyStopConfirmationPresented }
-        try await wait("its dialog attaches") { window.attachedSheet != nil }
-        XCTAssertEqual(store.progressPanelState?.stop?.handlesEscape, false, "The dialog owns Escape")
-        if case .working = exporter.state {} else { XCTFail("Copy keeps running until confirmed") }
-        exporter.dismissCopyStopConfirmation()
-        try await wait("dialog ends") { window.attachedSheet == nil }
-
-        // A stopped Copy: the panel retires and the sheet reopens on the result.
-        let releases = AttachLog()
-        let watch = store.$isExportResultPending.dropFirst().sink { pending in
-            MainActor.assumeIsolated { if !pending { releases.values.append(window.attachedSheet != nil) } }
-        }
-        defer { watch.cancel() }
-        store.finishExport(mode: .copy, movedIDs: [], requiresRecovery: false)
-        exporter.state = .finished(outcome(cancelled: true, root: fixture.root))
-        XCTAssertNil(store.progressFlow)
-        XCTAssertNil(store.exportCompletionNotice, "A stopped Copy is not a clean result")
-        XCTAssertTrue(store.isProgressFlowLocking, "Locked until the result sheet attaches")
-        try await wait("result sheet") { store.isExportPresented && window.attachedSheet != nil }
-        try await OffscreenRoot.settle(window)
-        XCTAssertFalse(window.attachedSheet === setup)
-        XCTAssertTrue(window.sheetBeganOnFreeWindow.allSatisfy { $0 }, "\(window.sheetBeganOnFreeWindow)")
-        XCTAssertEqual(releases.values, [true])
-        XCTAssertFalse(store.isProgressFlowLocking)
-        XCTAssertEqual(exporter.state, .finished(outcome(cancelled: true, root: fixture.root)), "The sheet shows the result")
-
-        store.isExportPresented = false
-        try await wait("result closes") { window.attachedSheet == nil && store.exportFlow == nil }
-        XCTAssertEqual(exporter.state, .summary, "Ending the flow resets its worker")
-        XCTAssertFalse(store.isSessionCommandPresentationActive)
-    }
-
-    /// "Stop copying?" at Root owns Escape: Escape on the dialog keeps
-    /// copying. A Copy that finishes while the dialog is open closes it, and
-    /// exactly one result sheet opens after it.
-    func testTheStopDialogTakesEscapeAndAFinishUnderItOpensOneResult() async throws {
-        let fixture = try SelectionInteractionFixture()
-        defer { fixture.remove() }
-        let store = try fixture.readyStore(count: 3)
-        store.announce = { _ in }
-        store.progressPanelMountDelay = .milliseconds(50)
-        let window = try await OffscreenRoot.mount(store)
-        defer { OffscreenRoot.unmount(window) }
-        let exporter = ExportManager()
-        store.presentExportForTesting(exporter: exporter)
-        try await wait("setup sheet") { window.attachedSheet != nil }
-        XCTAssertTrue(store.exportWillStart(mode: .copy))
-        exporter.state = .working(mode: .copy, completedBytes: 10, totalBytes: 100)
-        try await wait("setup sheet ends") { window.attachedSheet == nil && !store.exportSheetClosedForHandoff }
-        try await Task.sleep(for: .milliseconds(250))
-        try await OffscreenRoot.settle(window)
-
-        XCTAssertTrue(pressEscape(in: window))
-        try await wait("Stop copying? attaches") { window.attachedSheet != nil }
-        let dialog = try XCTUnwrap(window.attachedSheet)
-        try await OffscreenRoot.settle(window)
-        XCTAssertTrue(pressEscape(in: dialog), "The dialog takes Escape")
-        try await wait("dialog ends") { window.attachedSheet == nil }
-        XCTAssertFalse(exporter.isCopyStopConfirmationPresented)
-        if case .working = exporter.state {} else { XCTFail("Escape on the dialog keeps copying") }
-        XCTAssertEqual(store.progressFlow?.kind, .export)
-
-        XCTAssertTrue(pressEscape(in: window))
-        try await wait("asked again") { window.attachedSheet != nil && exporter.isCopyStopConfirmationPresented }
-        store.finishExport(mode: .copy, movedIDs: [], requiresRecovery: false)
-        exporter.state = .finished(outcome(failed: 1, root: fixture.root))
-        XCTAssertFalse(exporter.isCopyStopConfirmationPresented, "The finish closes the dialog")
-        try await wait("one result sheet") { window.sheetBeganOnFreeWindow.count == 4 && window.attachedSheet != nil }
-        try await Task.sleep(for: .milliseconds(300))
-        try await OffscreenRoot.settle(window)
-        XCTAssertEqual(window.sheetBeganOnFreeWindow, [true, true, true, true],
-                       "Setup, the dialog twice, then exactly one result")
-        XCTAssertTrue(store.isExportPresented)
-        XCTAssertFalse(store.isProgressFlowLocking)
-        store.isExportPresented = false
-        try await wait("result closes") { window.attachedSheet == nil && store.exportFlow == nil }
-    }
-
-    /// Real key events while Copy runs on the panel: Space alone and every
-    /// other key are swallowed; Tab moves keyboard focus to the panel's ✕ and
-    /// Space then presses it ("Stop copying?").
-    func testTabAndSpaceReachThePanelsStopAndNothingElse() async throws {
-        let fixture = try SelectionInteractionFixture()
-        defer { fixture.remove() }
-        let store = try fixture.readyStore(count: 3)
-        store.announce = { _ in }
-        store.progressPanelMountDelay = .milliseconds(50)
-        let window = try await OffscreenRoot.mount(store)
-        defer { OffscreenRoot.unmount(window) }
-        let exporter = ExportManager()
-        store.presentExportForTesting(exporter: exporter)
-        try await wait("setup sheet") { window.attachedSheet != nil }
-        XCTAssertTrue(store.exportWillStart(mode: .copy))
-        exporter.state = .working(mode: .copy, completedBytes: 10, totalBytes: 100)
-        try await wait("setup sheet ends") { window.attachedSheet == nil && !store.exportSheetClosedForHandoff }
-        try await Task.sleep(for: .milliseconds(250))
-        try await OffscreenRoot.settle(window)
+        // Real keys: only Tab, then Space, reach the panel's ✕.
         let index = store.currentIndex
-
         func send(_ code: UInt16, _ characters: String) {
             NSApp.sendEvent(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
                 timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
@@ -174,41 +77,49 @@ final class ExportPanelHandoffTests: XCTestCase {
         try await OffscreenRoot.settle(window)
         XCTAssertFalse(exporter.isCopyStopConfirmationPresented, "Space before Tab presses nothing")
         XCTAssertEqual(store.currentIndex, index, "No key reached the session")
-
         send(48, "\t")
         send(49, " ")
         try await wait("Space pressed the focused ✕") { exporter.isCopyStopConfirmationPresented }
-        exporter.dismissCopyStopConfirmation()
+        try await wait("its dialog attaches") { window.attachedSheet != nil }
+        let dialog = try XCTUnwrap(window.attachedSheet)
+        XCTAssertEqual(store.progressPanelState?.stop?.handlesEscape, false, "The dialog owns Escape")
+        try await OffscreenRoot.settle(window)
+        XCTAssertTrue(pressEscape(in: dialog), "The dialog takes Escape")
         try await wait("dialog ends") { window.attachedSheet == nil }
+        XCTAssertFalse(exporter.isCopyStopConfirmationPresented)
+        if case .working = exporter.state {} else { XCTFail("Escape on the dialog keeps copying") }
         XCTAssertEqual(store.currentIndex, index)
-    }
 
-    /// A worker that reports a problem in the handoff's own turn: the result
-    /// waits for the setup sheet's dismissal and opens exactly once.
-    func testAnImmediateProblemWaitsForTheSetupSheetAndOpensOnce() async throws {
-        let fixture = try SelectionInteractionFixture()
-        defer { fixture.remove() }
-        let store = try fixture.readyStore(count: 3)
-        store.announce = { _ in }
-        let window = try await OffscreenRoot.mount(store)
-        defer { OffscreenRoot.unmount(window) }
-        let exporter = ExportManager()
-        store.presentExportForTesting(exporter: exporter)
-        try await wait("setup sheet") { window.attachedSheet != nil }
-        XCTAssertTrue(store.exportWillStart(mode: .copy))
-        exporter.state = .working(mode: .copy, completedBytes: 0, totalBytes: 100)
+        // Escape on the panel asks again; the stopped Copy finishes under it.
+        XCTAssertTrue(pressEscape(in: window))
+        try await wait("asked again") { window.attachedSheet != nil && exporter.isCopyStopConfirmationPresented }
+        let releases = AttachLog()
+        let watch = store.$isExportResultPending.dropFirst().sink { pending in
+            MainActor.assumeIsolated { if !pending { releases.values.append(window.attachedSheet != nil) } }
+        }
+        defer { watch.cancel() }
         store.finishExport(mode: .copy, movedIDs: [], requiresRecovery: false)
-        exporter.state = .finished(outcome(failed: 1, root: fixture.root))
-        XCTAssertTrue(store.isExportResultPending)
-        XCTAssertFalse(store.isExportResultPresentable, "It waits for the setup sheet's dismissal")
-        XCTAssertTrue(store.isProgressFlowLocking)
-        try await wait("result sheet") { window.sheetBeganOnFreeWindow.count == 2 && window.attachedSheet != nil }
+        exporter.state = .finished(outcome(cancelled: true, root: fixture.root))
+        XCTAssertFalse(exporter.isCopyStopConfirmationPresented, "The finish closes the dialog")
+        XCTAssertNil(store.progressFlow)
+        XCTAssertNil(store.exportCompletionNotice, "A stopped Copy is not a clean result")
+        XCTAssertTrue(store.isProgressFlowLocking, "Locked until the result sheet attaches")
+        try await wait("result sheet") {
+            window.sheetBeganOnFreeWindow.count == 4 && store.isExportPresented && window.attachedSheet != nil
+        }
         try await Task.sleep(for: .milliseconds(300))
         try await OffscreenRoot.settle(window)
-        XCTAssertEqual(window.sheetBeganOnFreeWindow, [true, true], "Exactly one result, after the setup sheet")
+        XCTAssertFalse(window.attachedSheet === setup)
+        XCTAssertEqual(window.sheetBeganOnFreeWindow, [true, true, true, true],
+                       "Setup, the dialog twice, then exactly one result")
+        XCTAssertEqual(releases.values, [true])
         XCTAssertFalse(store.isProgressFlowLocking)
+        XCTAssertEqual(exporter.state, .finished(outcome(cancelled: true, root: fixture.root)), "The sheet shows the result")
+
         store.isExportPresented = false
         try await wait("result closes") { window.attachedSheet == nil && store.exportFlow == nil }
+        XCTAssertEqual(exporter.state, .summary, "Ending the flow resets its worker")
+        XCTAssertFalse(store.isSessionCommandPresentationActive)
     }
 
     /// Only a clean Metadata (XMP) or Add to Album run becomes a status

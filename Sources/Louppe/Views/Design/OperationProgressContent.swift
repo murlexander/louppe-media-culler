@@ -90,14 +90,6 @@ struct OperationProgressContent<Notes: View>: View {
     }
 }
 
-extension OperationProgressContent where Notes == EmptyView {
-    init(headline: String, progress: OperationProgress, accessibilityLabel: String,
-         stop: OperationProgressStop? = nil) {
-        self.init(headline: headline, progress: progress, accessibilityLabel: accessibilityLabel,
-                  stop: stop) { EmptyView() }
-    }
-}
-
 /// A note under a running operation's progress (keep Louppe open, what Stop
 /// keeps): one centered type style for every progress step.
 struct OperationProgressNote: View {

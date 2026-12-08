@@ -53,8 +53,7 @@ struct SourceOperationProblem: Identifiable, Equatable {
 
 /// Undo's save failed before its restore began: nothing moved, the step
 /// stays next for ⌘Z, and an alert offers Retry.
-struct SourceRestoreSaveFailure: Identifiable, Equatable {
-    let id = UUID()
+struct SourceRestoreSaveFailure: Equatable {
     let kind: SourceFileChangeKind
     let recordID: UUID
 }

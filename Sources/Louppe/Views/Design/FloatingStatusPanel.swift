@@ -6,8 +6,6 @@ enum FloatingStatusPanelMetrics {
     static let spacing: CGFloat = 8
     static let padding: CGFloat = 18
     static let cornerRadius: CGFloat = 12
-    /// The panel's width with its padding; a progress step's sheet takes it.
-    static let outerWidth: CGFloat = width + 2 * padding
 }
 
 /// The shared container of status panels floating over the session: every

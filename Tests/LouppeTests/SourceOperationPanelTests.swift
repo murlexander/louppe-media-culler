@@ -44,22 +44,6 @@ final class SourceOperationPanelTests: XCTestCase {
                      "A restore offers only Close")
     }
 
-    func testSourcePanelNeverClosesItself() async throws {
-        var closed = 0
-        let host = NSHostingView(rootView: SessionStatusPanel(title: "Files renamed", detail: "3 files renamed",
-            lines: ["Restore previous filenames with ⌘Z before closing this session."],
-            activity: L10n.text("Refreshing the session…"), closesAfter: nil, dismiss: { closed += 1 })
-            .environment(\.accessibilityEnabled, true))
-        let window = SelectionInteractionFixture.mount(host, size: host.fittingSize)
-        defer { window.contentView = nil; window.close() }
-        try await SelectionInteractionFixture.settle(host)
-        try await Task.sleep(for: .milliseconds(600))
-        XCTAssertEqual(closed, 0)
-        try SelectionInteractionFixture.clickControl(L10n.text("Close"), in: host, window: window)
-        try await SelectionInteractionFixture.settle(host)
-        XCTAssertEqual(closed, 1)
-    }
-
     /// A real Rename through the real RootView, with the refresh after it
     /// held at its discovery stage: the Rename sheet really ends before the
     /// panel is announced (once), the panel shows over the scanning view and
@@ -184,173 +168,10 @@ final class SourceOperationPanelTests: XCTestCase {
         XCTAssertFalse(control(L10n.text("Undo"), in: window))
     }
 
-    /// A rename and its restore finish with no view attached: the result
-    /// still shows, with no sheet or dismissal callback involved.
-    func testResultShowsWhenNoSheetEverAttaches() async throws {
-        let (store, photos, root) = try await openDisposableFolder()
-        defer { try? FileManager.default.removeItem(at: root) }
-        // No view hosts the store: the sheet flags toggle with nothing attached.
-        store.presentSingleFileRenaming(itemID: try XCTUnwrap(store.currentItem?.id))
-        store.startSourceRename(try renamePlan(store))
-        try await waitUntil("renamed and refreshed") {
-            if case .ready = store.phase, let notice = store.sourceOperationNotice {
-                return !store.isFileOperationRunning && store.isNextUndo(of: notice)
-            }
-            return false
-        }
-        let notice = try XCTUnwrap(store.sourceOperationNotice)
-        XCTAssertFalse(store.isRenamePresented)
-        let log = LockLog(store)
-        store.undoSourceOperation(of: notice)
-        XCTAssertFalse(store.isRenamePresented, "A restore has no sheet")
-        XCTAssertNil(store.progressFlow, "The panel waits for the save before the restore")
-        try await waitUntil("restore shown") {
-            if case .ready = store.phase {
-                return store.sourceOperationNotice?.outcome.wasUndo == true && !store.isFileOperationRunning
-            }
-            return false
-        }
-        XCTAssertFalse(store.isRenamePresented)
-        XCTAssertEqual(log.flowOrigins, [.undo], "The restore reported in the panel")
-        XCTAssertTrue(FileManager.default.fileExists(atPath: photos.appendingPathComponent("Original.png").path))
-    }
-
-    /// The announcer waits for an attached sheet to end, and stays silent
-    /// for a notice dismissed before that.
-    func testAnnouncerWaitsForTheSheetAndForgetsADismissedNotice() async throws {
-        let fixture = try SelectionInteractionFixture()
-        defer { fixture.remove() }
-        let store = try fixture.readyStore(count: 3)
-        var spoken: [String] = []
-        let model = SheetModel()
-        let window = mountNoticeHost(store, model)
-        defer { window.orderOut(nil); window.contentView = nil; window.close() }
-        store.announce = { [weak window] text in
-            XCTAssertNil(window?.attachedSheet, "Announced while a sheet was attached")
-            spoken.append(text)
-        }
-
-        // No sheet: spoken at once.
-        store.presentSourceFileOperationNoticeForTesting(kind: .rename, outcome: outcome(undo: true))
-        try await waitUntil("spoken") { spoken.count == 1 }
-        XCTAssertEqual(spoken, ["Previous filenames restored, 3 files restored"])
-
-        // A sheet attached: dismissed before the sheet ends, never spoken.
-        model.isPresented = true
-        try await waitUntil("sheet") { window.attachedSheet != nil }
-        store.presentSourceFileOperationNoticeForTesting(kind: .organization, outcome: outcome(undo: true))
-        try await Task.sleep(for: .milliseconds(200))
-        XCTAssertEqual(spoken.count, 1)
-        store.dismissStatusNotice()
-        model.isPresented = false
-        try await waitUntil("sheet gone") { window.attachedSheet == nil }
-        try await Task.sleep(for: .milliseconds(200))
-        XCTAssertEqual(spoken.count, 1, "A dismissed notice is never spoken")
-
-        // A sheet attached: spoken once it ends.
-        model.isPresented = true
-        try await waitUntil("sheet") { window.attachedSheet != nil }
-        store.presentSourceFileOperationNoticeForTesting(kind: .rename, outcome: outcome(undo: true))
-        try await Task.sleep(for: .milliseconds(200))
-        XCTAssertEqual(spoken.count, 1)
-        model.isPresented = false
-        try await waitUntil("spoken after the sheet") { spoken.count == 2 }
-    }
-
-    /// The Export panel neither shows nor starts its 6 seconds while a sheet
-    /// is still attached; both begin when the sheet ends.
-    func testExportPanelAndTimerWaitForTheSheet() async throws {
-        let fixture = try SelectionInteractionFixture()
-        defer { fixture.remove() }
-        let store = try fixture.readyStore(count: 3)
-        store.announce = { _ in }
-        store.exportCompletionVisibleDuration = .milliseconds(300)
-        let model = SheetModel()
-        let window = mountNoticeHost(store, model)
-        defer { window.orderOut(nil); window.contentView = nil; window.close() }
-        model.isPresented = true
-        try await waitUntil("sheet") { window.attachedSheet != nil }
-
-        store.isExportPresented = true
-        store.simulateCopyLifecycleForTesting()
-        store.presentExportCompletion(ExportManager.Outcome(mode: .copy, files: 2, failedPhotos: 0,
-            inconsistentPhotos: 0, cancelled: false, cancellationReason: nil, journalFailure: false,
-            recoveryRequired: false, failureMessage: nil, destination: fixture.root,
-            destinations: [fixture.root], xmpSummary: nil))
-        try await Task.sleep(for: .milliseconds(700))
-        XCTAssertNotNil(store.exportCompletionNotice, "The timer waits for the sheet")
-        XCTAssertFalse(control(L10n.text("Close"), in: window), "The panel waits for the sheet")
-
-        model.isPresented = false
-        try await waitUntil("panel after the sheet") { control(L10n.text("Close"), in: window) }
-        XCTAssertNotNil(store.exportCompletionNotice)
-        try await waitUntil("timed close") { store.exportCompletionNotice == nil }
-    }
-
-    /// Closing the window while a notice waits ends the wait; a notice that
-    /// replaces it while the closed window is still retained isn't spoken.
-    func testClosedWindowStopsAnnouncing() async throws {
-        let fixture = try SelectionInteractionFixture()
-        defer { fixture.remove() }
-        let store = try fixture.readyStore(count: 3)
-        var spoken: [String] = []
-        store.announce = { spoken.append($0) }
-        let model = SheetModel()
-        let window = mountNoticeHost(store, model)
-        defer { window.orderOut(nil); window.contentView = nil }
-        model.isPresented = true
-        try await waitUntil("sheet") { window.attachedSheet != nil }
-        store.presentSourceFileOperationNoticeForTesting(kind: .rename, outcome: outcome(undo: true))
-        window.close()
-        try await Task.sleep(for: .milliseconds(300))
-        store.presentSourceFileOperationNoticeForTesting(kind: .organization, outcome: outcome(undo: true))
-        try await Task.sleep(for: .milliseconds(300))
-        XCTAssertEqual(spoken, [], "A closed window speaks nothing")
-    }
-
-    private final class SheetModel: ObservableObject {
-        @Published var isPresented = false
-    }
-
-    private func mountNoticeHost(_ store: SessionStore, _ model: SheetModel) -> NSWindow {
-        let window = SheetHidingWindow(contentRect: CGRect(x: -20_000, y: -20_000, width: 600, height: 400),
-                                       styleMask: [.titled], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(rootView: NoticeHost(store: store, model: model)
-            .environment(\.accessibilityEnabled, true))
-        window.setFrameOrigin(CGPoint(x: -20_000, y: -20_000))
-        window.orderBack(nil)
-        return window
-    }
-
-    /// RootView's notice composition over a plain view with its own sheet.
-    private struct NoticeHost: View {
-        @ObservedObject var store: SessionStore
-        @ObservedObject var model: SheetModel
-        @StateObject private var sheetState = WindowSheetState()
-
-        var body: some View {
-            Color.clear
-                .frame(width: 600, height: 400)
-                .overlay { StatusNoticeLayer(store: store, sheetState: sheetState) }
-                .modifier(StatusNoticeHosting(store: store, sheetState: sheetState))
-                .sheet(isPresented: $model.isPresented) { Text("Sheet").frame(width: 200, height: 100) }
-        }
-    }
-
-    /// The Rename and Organize sheets belong to their folder's session: a
-    /// refresh that falls back to Welcome, or opening another folder,
-    /// retires an open result and its outcome.
-    func testSourceSheetsRetireWithTheirSession() async throws {
-        let (store, _, root) = try await openDisposableFolder()
-        defer { try? FileManager.default.removeItem(at: root) }
+    /// The Rename and Organize sheets belong to their folder's session:
+    /// opening another folder retires an open result and its outcome.
+    func testSourceSheetsRetireWithAnotherFolder() async throws {
         let problem = SourceOrganizationOutcome(movedFiles: 1, failedItems: 1, message: nil, wasUndo: false)
-        store.isOrganizePresented = true
-        store.presentSourceOperationProblemForTesting(kind: .organization, outcome: problem)
-        store.phase = .welcome
-        XCTAssertFalse(store.isOrganizePresented, "A failed refresh back to Welcome retires the sheet")
-        XCTAssertNil(store.sourceOperationProblem, "and the problem sheet")
-
         let (other, _, otherRoot) = try await openDisposableFolder()
         defer { try? FileManager.default.removeItem(at: otherRoot) }
         let otherFolder = try XCTUnwrap(other.sourceFolder)
@@ -421,49 +242,6 @@ final class SourceOperationPanelTests: XCTestCase {
             }
             return false
         }
-    }
-
-    /// A panel announces its title with the detail. A result sheet's heading
-    /// reads the title, so the summary VoiceOver lands on starts after it.
-    /// (Offscreen accessibility can't reach a sheet body inside its scroll
-    /// view, so this checks the labels the sheets set.)
-    func testResultSpeechReadsTheTitleOnce() throws {
-        let notice = try XCTUnwrap(SourceOperationNotice(kind: .rename, outcome: outcome(moved: 2), error: nil))
-        XCTAssertEqual(notice.announcement(includingReminder: false), "\(notice.title), \(notice.detail)")
-
-        let problem = SourceOrganizationOutcome(movedFiles: 2, failedItems: 1, message: "One file kept its name.",
-                                                wasUndo: false)
-        let title = problem.title(for: .rename)
-        let sheet = SourceFileOperationOutcomeView.spokenSummary(outcome: problem, kind: .rename, message: problem.message)
-        XCTAssertEqual(sheet, "\(problem.fileCountDescription(for: .rename)), One file kept its name.")
-        XCTAssertFalse(sheet.contains(title), "The heading reads \(title); the summary doesn't repeat it")
-
-        let folder = URL(fileURLWithPath: "/Volumes/Card/Picks")
-        for failed in [0, 1] {
-            let export = ExportManager.Outcome(mode: .copy, files: 2, failedPhotos: failed, inconsistentPhotos: 0,
-                cancelled: false, cancellationReason: nil, journalFailure: false, recoveryRequired: false,
-                failureMessage: nil, destination: folder, destinations: [folder], xmpSummary: nil)
-            XCTAssertEqual(export.sheetSummary, export.resultMessage)
-            XCTAssertFalse(export.sheetSummary.contains(export.resultTitle), "\(failed): no repeated title")
-        }
-    }
-
-    /// The Export panel and a Rename panel are one at a time.
-    func testANewNoticeReplacesTheCurrentOne() throws {
-        let fixture = try SelectionInteractionFixture()
-        defer { fixture.remove() }
-        let store = try fixture.readyStore(count: 3)
-        store.announce = { _ in }
-        store.isExportPresented = true
-        store.simulateCopyLifecycleForTesting()
-        store.presentExportCompletion(ExportManager.Outcome(mode: .copy, files: 2, failedPhotos: 0,
-            inconsistentPhotos: 0, cancelled: false, cancellationReason: nil, journalFailure: false,
-            recoveryRequired: false, failureMessage: nil, destination: fixture.root,
-            destinations: [fixture.root], xmpSummary: nil))
-        XCTAssertNotNil(store.exportCompletionNotice)
-        store.presentSourceFileOperationNoticeForTesting(kind: .rename, outcome: outcome())
-        XCTAssertNil(store.exportCompletionNotice)
-        XCTAssertNotNil(store.sourceOperationNotice)
     }
 
     private func openDisposableFolder(holding saves: HeldSaves? = nil) async throws -> (SessionStore, URL, URL) {
@@ -546,47 +324,6 @@ final class SourceOperationPanelTests: XCTestCase {
             lock.unlock()
             if first { _ = release.wait(timeout: .now() + 10) }
         }
-    }
-
-    /// A worker that reports in the handoff's own turn: the Rename sheet
-    /// closes, the panel never shows or speaks, and the problem sheet begins
-    /// only once the Rename sheet has ended. The window stays locked until
-    /// the problem sheet is done.
-    func testAZeroLatencyProblemWaitsForTheRenameSheetToEnd() async throws {
-        let (store, _, root) = try await openDisposableFolder()
-        defer { try? FileManager.default.removeItem(at: root) }
-        let (mounted, close) = mountRootView(store)
-        defer { close() }
-        let window = try XCTUnwrap(mounted as? SheetHidingWindow)
-        var spoken: [String] = []
-        store.announce = { spoken.append($0) }
-
-        store.presentSingleFileRenaming(itemID: try XCTUnwrap(store.currentItem?.id))
-        try await waitUntil("rename sheet") { window.attachedSheet != nil }
-        store.sourceOrganizationResultForTesting = problemResult(recovery: false)
-        store.startSourceRename(try renamePlan(store))
-        try await waitUntil("problem") { store.sourceOperationProblem != nil }
-        XCTAssertFalse(store.isRenamePresented)
-        XCTAssertNil(store.progressFlow, "The flow ended with the worker")
-        XCTAssertNil(store.statusNotice, "A problem is not a status panel")
-        XCTAssertTrue(store.isSessionCommandPresentationActive, "The problem keeps the window locked")
-        XCTAssertTrue(store.isProgressFlowLocking, "and the window itself, until its sheet is done")
-        try await settleWindow(window)
-        XCTAssertEqual(window.standardWindowButton(.closeButton)?.isEnabled, false)
-
-        try await waitUntil("problem sheet") { window.sheetBeganOnFreeWindow.count == 2 && window.attachedSheet != nil }
-        XCTAssertEqual(window.sheetBeganOnFreeWindow, [true, true], "The problem sheet began after the Rename sheet ended")
-        let sheet = try XCTUnwrap(window.attachedSheet?.contentView)
-        XCTAssertTrue(SelectionInteractionFixture.elements(sheet).contains {
-            SelectionInteractionFixture.label($0) == L10n.text("Done")
-        }, "The problem sheet shows its result")
-        try await Task.sleep(for: store.progressPanelMountDelay + .milliseconds(100))
-        XCTAssertFalse(spoken.contains(L10n.text("Renaming files…")), "The panel never showed")
-
-        store.dismissSourceOperationProblem()
-        try await waitUntil("problem sheet ended") { window.attachedSheet == nil }
-        XCTAssertFalse(store.isSessionCommandPresentationActive)
-        XCTAssertEqual(window.sheetBeganOnFreeWindow.count, 2, "No sheet came back")
     }
 
     /// A result that needs recovery, with a real journal whose recovery

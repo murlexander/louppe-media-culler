@@ -209,41 +209,26 @@ final class ProgressLockTests: XCTestCase {
         try await settle(window)
         XCTAssertFalse(store.isActionPalettePresented, "⌘K and the palette stay shut")
         XCTAssertEqual(opening.open([folder]), waitMessage, "⌘O's folder is refused")
-        let provider = NSItemProvider(item: folder as NSURL, typeIdentifier: UTType.fileURL.identifier)
+        // A Finder drop is refused with the reason before its provider
+        // loads, so it never opens its folder once the lock ends.
+        var loads = 0
+        let provider = NSItemProvider()
+        provider.registerItem(forTypeIdentifier: UTType.fileURL.identifier) { completion, _, _ in
+            loads += 1
+            completion?(folder as NSURL, nil)
+        }
         XCTAssertTrue(opening.openDroppedFolder([provider]))
-        for _ in 0..<200 where opening.error != waitMessage { try await Task.sleep(for: .milliseconds(10)) }
-        XCTAssertEqual(opening.error, waitMessage, "A Finder drop is refused with the reason")
-        XCTAssertEqual(store.sourceFolder, source)
+        XCTAssertEqual(opening.error, waitMessage)
 
         store.endProgressFlow(flow)
         try await settle(window)
+        XCTAssertEqual(loads, 0, "Refused before the provider loads")
+        XCTAssertEqual(store.sourceFolder, source)
         XCTAssertFalse(store.isSessionCommandPresentationActive)
         sendKey(40, "k", modifiers: .command, in: window)
         XCTAssertTrue(store.isActionPalettePresented, "⌘K returns after the job")
         store.dismissActionPalette()
         try await settle(window)
-    }
-
-    func testLockDisablesTheCloseButtonAndCloseWindow() async throws {
-        let fixture = try SelectionInteractionFixture()
-        defer { fixture.remove() }
-        let store = try fixture.readyStore(count: 3)
-        let window = try await mountRoot(store)
-        defer { unmount(window) }
-        let close = try XCTUnwrap(window.standardWindowButton(.closeButton))
-        XCTAssertTrue(close.isEnabled)
-
-        let flow = store.beginProgressFlow(.cleanUp, origin: .sheet)
-        try await settle(window)
-        XCTAssertFalse(close.isEnabled)
-        // ⌘W (File > Close) sends performClose:, which a disabled close
-        // button refuses.
-        window.performClose(nil)
-        XCTAssertTrue(window.isVisible, "Close Window is refused while locked")
-
-        store.endProgressFlow(flow)
-        try await settle(window)
-        XCTAssertTrue(close.isEnabled)
     }
 
     // MARK: The panel host
@@ -363,29 +348,6 @@ final class ProgressLockTests: XCTestCase {
         model.phase = .choosing
     }
 
-    func testCleanUpLocksTheWindowUnderItsPanel() async throws {
-        let fixture = try SelectionInteractionFixture()
-        defer { fixture.remove() }
-        let store = try fixture.readyStore(count: 3)
-        store.announce = { _ in }
-        store.progressPanelMountDelay = .zero
-        let window = try await mountRoot(store)
-        defer { unmount(window) }
-        let host = try XCTUnwrap(window.contentView)
-        let progress = CleanUpProgress(action: .movingToTrash, done: 3, total: 8)
-        store.presentCleanUpProgressForTesting(progress)
-        try await settle(window)
-        XCTAssertTrue(store.isProgressFlowLocking)
-        XCTAssertTrue(SelectionInteractionFixture.elements(host).contains {
-            SelectionInteractionFixture.label($0) == progress.title
-        })
-        XCTAssertFalse(try XCTUnwrap(window.standardWindowButton(.closeButton)).isEnabled)
-        store.presentCleanUpProgressForTesting(nil)
-        try await settle(window)
-        XCTAssertFalse(store.isProgressFlowLocking)
-        XCTAssertTrue(try XCTUnwrap(window.standardWindowButton(.closeButton)).isEnabled)
-    }
-
     // MARK: Review fixes: native monitors, result panels, drops, Settings
 
     /// The zoom pill's double-click and Grid's rubber band run from local
@@ -476,33 +438,6 @@ final class ProgressLockTests: XCTestCase {
         try SelectionInteractionFixture.clickControl(close, in: host, window: window)
         try await settle(window)
         XCTAssertNil(store.statusNotice, "Close returns after the job")
-    }
-
-    func testADropDuringTheLockNeverOpensItsFolderLater() async throws {
-        let fixture = try SelectionInteractionFixture()
-        defer { fixture.remove() }
-        let store = try fixture.readyStore(count: 3)
-        let folder = fixture.root.appendingPathComponent("Dropped", isDirectory: true)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let opening = FolderOpening()
-        opening.store = store
-        let source = store.sourceFolder
-        // The provider resolves only after the lock ends.
-        var loads = 0
-        let provider = NSItemProvider()
-        provider.registerItem(forTypeIdentifier: UTType.fileURL.identifier) { completion, _, _ in
-            loads += 1
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { completion?(folder as NSURL, nil) }
-        }
-
-        let flow = store.beginProgressFlow(.cleanUp, origin: .sheet)
-        XCTAssertTrue(opening.openDroppedFolder([provider]))
-        XCTAssertEqual(opening.error, waitMessage)
-        store.endProgressFlow(flow)
-        try await Task.sleep(for: .milliseconds(600))
-        XCTAssertEqual(loads, 0, "Refused before the provider loads")
-        XCTAssertEqual(store.sourceFolder, source)
-        XCTAssertEqual(opening.error, waitMessage)
     }
 
     func testSessionSettingsAndUpdatesWaitForTheJob() async throws {
@@ -608,24 +543,29 @@ final class ProgressLockTests: XCTestCase {
 
     // MARK: Real input: ⌘W, text editing, scrolling
 
-    /// ⌘W is File > Close, which sends `performClose:` to the key window.
+    /// The close button is disabled while locked. ⌘W is File > Close,
+    /// which sends `performClose:` to the key window.
     /// Offscreen, AppKit has no key window to route the menu's key
     /// equivalent to, so the test sends that action to the window itself.
-    func testCloseWindowActionIsRefusedWhileLocked() async throws {
+    func testLockDisablesTheCloseButtonAndCloseWindow() async throws {
         let fixture = try SelectionInteractionFixture()
         defer { fixture.remove() }
         let store = try fixture.readyStore(count: 3)
         let window = try await mountRoot(store)
         defer { unmount(window) }
         let close = NSMenuItem(title: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        let button = try XCTUnwrap(window.standardWindowButton(.closeButton))
+        XCTAssertTrue(button.isEnabled)
 
         let flow = store.beginProgressFlow(.cleanUp, origin: .sheet)
         try await settle(window)
+        XCTAssertFalse(button.isEnabled, "The close button is disabled")
         XCTAssertTrue(NSApp.sendAction(#selector(NSWindow.performClose(_:)), to: window, from: close))
         try await settle(window)
         XCTAssertTrue(window.isVisible, "Close Window is refused while locked")
         store.endProgressFlow(flow)
         try await settle(window)
+        XCTAssertTrue(button.isEnabled)
         XCTAssertTrue(NSApp.sendAction(#selector(NSWindow.performClose(_:)), to: window, from: close))
         try await settle(window)
         XCTAssertFalse(window.isVisible, "Close Window works after the job")
