@@ -86,6 +86,7 @@ swiftc "${optimization[@]}" \
     Sources/Louppe/ProgressFlow.swift \
     Sources/Louppe/ExportFlowOwner.swift \
     Sources/Louppe/ExportCompletionNotice.swift \
+    Sources/Louppe/ReviewPromptPolicy.swift \
     Sources/Louppe/ExportManager.swift \
     Sources/Louppe/MultiDestinationExport.swift \
     Sources/Louppe/XMP/ExportXMPInclusionChoice.swift \

@@ -1,39 +1,63 @@
-#if APP_STORE
 import Foundation
 
-/// Local, bounded progress for the current marketing version. A request is an
+/// A finished job that may count toward the Store build's rating request.
+/// Pure, so it compiles and is tested in every build.
+enum ReviewPromptJob {
+    /// Export's Copy or Move, including routing and Photos Copy.
+    case export(ExportManager.Outcome)
+    /// Rename or Organize from its sheet; restores never count.
+    case sourceOperation(SourceOrganizationOutcome)
+    /// `survivorsFailed`: Trash Paired RAWs couldn't read the JPEGs it kept.
+    case cleanUp(TrashBatchResult, mode: CleanUpMode, survivorsFailed: Bool = false)
+    case metadataXMP(XMPPublicationResult)
+    case addToAlbum(PhotosOrganizationReport)
+
+    /// Worker-confirmed, clean and nonempty. Failed, partial, stopped and
+    /// empty jobs never count, and neither does trashing the selection
+    /// (⌘⌫), which happens mid-review.
+    var counts: Bool {
+        switch self {
+        case .export(let outcome):
+            outcome.mode != .metadataXMP && outcome.files > 0
+                && outcome.isClean && outcome.failureMessage == nil
+        case .sourceOperation(let outcome):
+            outcome.succeeded && !outcome.wasUndo && outcome.movedFiles > 0
+        case .cleanUp(let result, let mode, let survivorsFailed):
+            mode != .selection && !survivorsFailed && !result.succeeded.isEmpty && result.stalePhotos.isEmpty
+                && result.failedPhotos == 0 && result.inconsistentPhotos == 0
+                && !result.journalFailure && !result.requiresRecovery
+        case .metadataXMP(let result):
+            CountReportNotice(xmp: result) != nil
+        case .addToAlbum(let report):
+            CountReportNotice(album: report) != nil
+        }
+    }
+}
+
+/// Local, bounded progress that persists across versions. A request is an
 /// attempt: StoreKit does not tell us whether Apple displayed its prompt.
 struct ReviewPromptPolicy: Equatable {
-    var version = ""
-    var successfulCopies = 0
-    var successfulCopyDays: [Date] = []
+    var finishedJobs = 0
+    var finishedJobDays: [Date] = []
     var lastRequestedVersion: String?
 
     mutating func record(
-        _ outcome: ExportManager.Outcome,
+        _ job: ReviewPromptJob,
         version: String,
         date: Date,
         calendar: Calendar = .current
     ) -> Bool {
-        guard !version.isEmpty, outcome.mode == .copy, outcome.files > 0,
-              outcome.isClean, outcome.failureMessage == nil else { return false }
-        if self.version != version {
-            self.version = version
-            successfulCopies = 0
-            successfulCopyDays = []
-        }
-        successfulCopies = min(successfulCopies + 1, 3)
-        if successfulCopyDays.count < 2,
-           !successfulCopyDays.contains(where: { calendar.isDate($0, inSameDayAs: date) }) {
-            successfulCopyDays.append(calendar.startOfDay(for: date))
+        guard !version.isEmpty, job.counts else { return false }
+        finishedJobs = min(finishedJobs + 1, 3)
+        if finishedJobDays.count < 2,
+           !finishedJobDays.contains(where: { calendar.isDate($0, inSameDayAs: date) }) {
+            finishedJobDays.append(calendar.startOfDay(for: date))
         }
         return isEligible(version: version)
     }
 
     func isEligible(version: String) -> Bool {
-        !version.isEmpty && self.version == version
-            && lastRequestedVersion != version
-            && successfulCopies >= 3 && successfulCopyDays.count >= 2
+        !version.isEmpty && lastRequestedVersion != version
+            && finishedJobs >= 3 && finishedJobDays.count >= 2
     }
 }
-#endif

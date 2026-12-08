@@ -5,10 +5,13 @@ import StoreKit
 @MainActor
 final class AppStoreReviewPrompt {
     enum Keys {
-        static let version = "louppe.appStoreReview.version"
-        static let successfulCopies = "louppe.appStoreReview.successfulCopies"
-        static let successfulCopyDays = "louppe.appStoreReview.successfulCopyDays"
+        // The stored names predate counting jobs other than Copy; keeping
+        // them carries existing progress over.
+        static let finishedJobs = "louppe.appStoreReview.successfulCopies"
+        static let finishedJobDays = "louppe.appStoreReview.successfulCopyDays"
         static let lastRequestedVersion = "louppe.appStoreReview.lastRequestedVersion"
+        /// Progress used to restart with each version; no longer read.
+        static let obsoleteVersion = "louppe.appStoreReview.version"
     }
 
     private let defaults: UserDefaults
@@ -21,28 +24,29 @@ final class AppStoreReviewPrompt {
 
     var policy: ReviewPromptPolicy {
         ReviewPromptPolicy(
-            version: defaults.string(forKey: Keys.version) ?? "",
-            successfulCopies: min(max(defaults.integer(forKey: Keys.successfulCopies), 0), 3),
-            successfulCopyDays: Array((defaults.array(forKey: Keys.successfulCopyDays) as? [Date] ?? []).prefix(2)),
+            finishedJobs: min(max(defaults.integer(forKey: Keys.finishedJobs), 0), 3),
+            finishedJobDays: Array((defaults.array(forKey: Keys.finishedJobDays) as? [Date] ?? []).prefix(2)),
             lastRequestedVersion: defaults.string(forKey: Keys.lastRequestedVersion)
         )
     }
 
-    /// Called once for a worker-confirmed finished result, including routing
-    /// and Photos Copy. Failed/empty/stopped results never advance progress.
-    func recordCompletion(_ outcome: ExportManager.Outcome, version: String, date: Date = .now) {
+    /// Called once for each worker-confirmed finished job. Jobs that don't
+    /// count (`ReviewPromptJob.counts`) leave progress alone and drop a
+    /// request still waiting.
+    func recordCompletion(_ job: ReviewPromptJob, version: String, date: Date = .now) {
         requestTask?.cancel()
         var progress = policy
-        pending = progress.record(outcome, version: version, date: date)
-        defaults.set(progress.version, forKey: Keys.version)
-        defaults.set(progress.successfulCopies, forKey: Keys.successfulCopies)
-        defaults.set(progress.successfulCopyDays, forKey: Keys.successfulCopyDays)
+        pending = progress.record(job, version: version, date: date)
+        defaults.set(progress.finishedJobs, forKey: Keys.finishedJobs)
+        defaults.set(progress.finishedJobDays, forKey: Keys.finishedJobDays)
+        defaults.removeObject(forKey: Keys.obsoleteVersion)
     }
 
-    /// Dismissing Export leaves its completion UI untouched. Try once after
-    /// the sheet settles; if anything else needs attention, wait for a future
-    /// successful Copy instead of presenting an unrelated prompt later.
-    func exportDidDismiss(store: SessionStore) {
+    /// The job's own UI has closed (Export's sheet, Clean Up's progress).
+    /// Try once after the window settles; if anything else needs attention,
+    /// wait for a future finished job instead of presenting an unrelated
+    /// prompt later.
+    func jobDidSettle(store: SessionStore) {
         guard pending else { return }
         // A result panel is up or about to show: keep the request until it
         // closes (RootView calls again then).

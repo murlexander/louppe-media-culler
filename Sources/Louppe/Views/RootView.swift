@@ -89,7 +89,7 @@ struct RootView: View {
         #if APP_STORE
         // A queued review prompt waits for any result panel to close.
         .onChange(of: store.statusNotice == nil) { _, isCleared in
-            if isCleared { store.appStoreReviewPrompt.exportDidDismiss(store: store) }
+            if isCleared { store.appStoreReviewPrompt.jobDidSettle(store: store) }
         }
         #endif
         // Rename and Organize are presented here, not by SessionView: the

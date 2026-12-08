@@ -73,13 +73,15 @@ Apple checkout, sandbox networking, receipt verification, or settlement.
 
 ## Rating requests
 
-The Store build may request Apple's standard rating prompt after a successful,
-nonempty Copy, once the Export sheet closes. It waits for at least three
-successful Copies on two different days in the current app version, with at
-most one request per version. Failed, partial, cancelled, Move, and Trash
-operations never count. Requests wait for an active app with no file operation,
-recovery, or modal UI; Apple also controls whether the prompt appears. The small
-UserDefaults counters stay on the Mac. The direct download has no review flow.
+The Store build may request Apple's standard rating prompt once a finished job's
+result panel closes (for Clean Up, once its progress closes). It waits for three
+clean, nonempty finished jobs on two different days, counted across app
+versions, and asks at most once per version. Jobs that count: Copy, Move,
+Rename, Organize, Clean Up (not ⌘⌫ on the selection), Metadata (XMP) and Add to
+Album. Failed, partial, stopped and empty jobs and restores never count. Requests
+wait for an active app with no file operation, recovery, or modal UI; Apple also
+controls whether the prompt appears. The small UserDefaults counters stay on the
+Mac. The direct download has no review flow.
 
 ## Build checks
 

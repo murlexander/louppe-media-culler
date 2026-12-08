@@ -5818,7 +5818,7 @@ final class SessionStore: ObservableObject {
         isExportResultPending = false
         exportPanelForwarding = nil
         #if APP_STORE
-        appStoreReviewPrompt.exportDidDismiss(store: self)
+        appStoreReviewPrompt.jobDidSettle(store: self)
         #endif
     }
 
@@ -5887,11 +5887,7 @@ final class SessionStore: ObservableObject {
     /// result; a sheet still showing (no handoff) keeps it.
     func presentExportCompletion(_ outcome: ExportManager.Outcome, owner: ExportFlowOwner? = nil) {
         let notice = ExportCompletionNotice(outcome: outcome).map(SessionStatusNotice.export)
-        #if APP_STORE
-        if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String {
-            appStoreReviewPrompt.recordCompletion(outcome, version: version)
-        }
-        #endif
+        recordFinishedJobForReviewPrompt(.export(outcome))
         if owner?.isHandedOff == true {
             finishHandedOffExportJob(notice: notice)
             return
@@ -5899,6 +5895,16 @@ final class SessionStore: ObservableObject {
         guard isExportPresented, let notice else { return }
         isExportPresented = false
         publishStatusNotice(notice)
+    }
+
+    /// Counts a finished job toward the App Store rating request (Store
+    /// build only); call before the job publishes its result.
+    private func recordFinishedJobForReviewPrompt(_ job: ReviewPromptJob) {
+        #if APP_STORE
+        if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String {
+            appStoreReviewPrompt.recordCompletion(job, version: version)
+        }
+        #endif
     }
 
     /// Shows the notice as soon as its operation's sheet flag clears,
@@ -6207,6 +6213,11 @@ final class SessionStore: ObservableObject {
             }
             cleanUpError = message
         }
+        // Clean Up reports no status panel: its progress has just closed.
+        recordFinishedJobForReviewPrompt(.cleanUp(result, mode: mode, survivorsFailed: survivorMetadataError != nil))
+        #if APP_STORE
+        appStoreReviewPrompt.jobDidSettle(store: self)
+        #endif
     }
 
     /// Rebuilds the current together/separate presentation from physical-file
@@ -6587,6 +6598,7 @@ final class SessionStore: ObservableObject {
             self.photosOrganizationModel.phase = .finished(report)
             // A clean addition reports in the status panel and the flow
             // ends; any other report reopens the album sheet after the panel.
+            self.recordFinishedJobForReviewPrompt(.addToAlbum(report))
             if let notice = CountReportNotice(album: report) {
                 self.photosOrganizationContext = nil
                 self.publishStatusNotice(.countReport(notice))
@@ -6950,6 +6962,7 @@ final class SessionStore: ObservableObject {
         #endif
         guard origin != .pencil else { return }
         if let notice = SourceOperationNotice(kind: kind, outcome: outcome, error: organizationError) {
+            recordFinishedJobForReviewPrompt(.sourceOperation(outcome))
             publishStatusNotice(.sourceOperation(notice))
         } else {
             sourceOperationProblem = SourceOperationProblem(kind: kind, outcome: outcome)
@@ -7452,6 +7465,7 @@ final class SessionStore: ObservableObject {
             // A clean run reports in the status panel; any other reopens
             // the sheet on its counts.
             if self.exportJobFlow?.kind == .xmp {
+                self.recordFinishedJobForReviewPrompt(.metadataXMP(result))
                 self.finishHandedOffExportJob(notice: CountReportNotice(xmp: result).map(SessionStatusNotice.countReport))
             }
         }
