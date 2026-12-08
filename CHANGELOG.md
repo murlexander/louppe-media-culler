@@ -1,6 +1,6 @@
 # Version History
 
-## 1.15.0 (20) — 2026-11-18
+## 1.15.0 (20) — 2026-12-08
 
 - Treat photos you haven't marked as Unmarked, a normal state rather than unfinished work. The toolbar counts Yes, and No when there are any, instead of review progress; the "Review complete" summary, the folder checkmark and Export's warning about unmarked items are gone.
 - Press F or D again to make a photo Unmarked without moving on. With several selected, the key unmarks them only if all already have that decision. Holding a key never toggles, and ⌘Z undoes.
@@ -20,9 +20,9 @@
 - Name the folder when a card can't be opened because a folder on it has a name macOS can't read (usually one made on Windows), instead of an empty path and an unrelated file name.
 - Mark a whole large folder at once without a long pause: Select All then F on 100,000 RAW+JPEG pairs took about 3 seconds and now takes about half a second, and undoing it takes half as long as before.
 - Choose what Export includes from a Preset menu (Keepers, 4–5 Stars, All Selected, or Custom once you change a checkbox); the Yes, No and Unmarked checkboxes sit in a Decisions row.
-- Show Export, Rename, Organize, Metadata (XMP) and Apple Photos progress in the small centered layout Clean Up's progress uses, and shrink result sheets to what they show instead of leaving an empty area; Export also asks you to keep Louppe open while it copies or moves.
-- Show a clean Export result in a glass panel over the session that closes after 6 seconds. Clean Rename and Organize results stay in the panel until you close it, with Undo.
-- Stop a running step with the ✕ beside its progress bar, or with Escape. Copy still asks first.
+- Show the progress of Clean Up, Export, Metadata (XMP), Rename, Organize, Add to Album and Apple Photos opening in one glass panel over the window. While a job runs, the window takes no clicks, keys, menus or drops until it ends; a job that finishes within a quarter second shows no panel. Result sheets shrink to what they show.
+- Show clean results in the same panel. Export's closes after 6 seconds, Rename and Organize results stay until you close them, with Undo, and Metadata (XMP) and Add to Album show their counts. A result with problems opens in a sheet.
+- Stop a running job with the ✕ beside its progress bar, or with Escape. Copy still asks first.
 - Make Organize's round Remove button the same small size as other round buttons in sheets and popovers, line up the start screen's warning with the rest of its column, and show a centered message when Check Saved Decisions has nothing to check.
 - Line up Filter's search field, Decision buttons and section dividers on one edge, with the scroll bar in the margin beside them. Filter sections slide open (at once with Reduce Motion) and keep their title row the same height open or closed. The Sort toolbar button is a circled icon like Filter's, and both fill in purple while active. The Command Palette highlights the chosen action in purple with white text, like Spotlight, instead of gray.
 - Update Expat to 2.11.0 for upstream parser security fixes, keeping the existing XMP resource limits and disabled DTD and general entities.
