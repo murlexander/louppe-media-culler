@@ -65,17 +65,29 @@ final class ExportSheetPresentationTests: XCTestCase {
         defer { fixture.remove() }
         let store = fixture.store()
         let exporter = ExportManager()
-        let host = NSHostingView(rootView: ExportView(store: store, exporter: exporter))
+        let host = NSHostingView(rootView: ExportView(store: store, exporter: exporter)
+            .environment(\.accessibilityEnabled, true))
         let window = SelectionInteractionFixture.mount(host, size: size)
         defer { window.contentView = nil; window.close() }
         let enter = try key("\r", code: 36, in: window)
         let escape = try key("\u{1b}", code: 53, in: window)
 
-        // Escape runs each inline check's Cancel or Stop
-        // (`OperationProgressPanelTests`); Return never does.
-        for state in [ExportManager.State.validatingDestination(.copy), .preparingMultiDestination, .preparingXMP(.copy)] {
+        // Each check before a job is an inline row in the setup, with Cancel
+        // or Stop in Cancel's place and no progress card. Escape runs it;
+        // Return never does.
+        for (state, stop, status) in [
+            (ExportManager.State.validatingDestination(.copy), L10n.text("Cancel"), L10n.text("Checking folder…")),
+            (.preparingMultiDestination, L10n.text("Cancel"), L10n.text("Checking routing copy plan…")),
+            (.preparingXMP(.copy), L10n.text("Stop Checking"), L10n.text("Checking XMP sidecars…")),
+        ] {
             exporter.state = state
             try await SelectionInteractionFixture.settle(host)
+            let shown = accessibilityElements(in: host).flatMap {
+                [SelectionInteractionFixture.label($0), $0.responds(to: NSSelectorFromString("accessibilityValue"))
+                    ? $0.value(forKey: "accessibilityValue") as? String : nil].compactMap { $0 }
+            }
+            XCTAssertTrue(shown.contains(stop) && shown.contains(status), "\(state): \(shown)")
+            XCTAssertFalse(shown.contains(L10n.text("Copying media")), "\(state): no progress card")
             _ = host.performKeyEquivalent(with: enter)
             XCTAssertEqual(exporter.state, state)
             XCTAssertTrue(host.performKeyEquivalent(with: escape))

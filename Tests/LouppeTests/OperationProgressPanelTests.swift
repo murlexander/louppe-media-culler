@@ -214,33 +214,6 @@ final class OperationProgressPanelTests: XCTestCase {
         copy.dismissCopyStopConfirmation()
     }
 
-    /// Checks before any file changes are inline rows in the setup sheet:
-    /// a spinner and what it checks, with Cancel or Stop in Cancel's place
-    /// and the primary action disabled. Escape runs it and the setup returns.
-    func testChecksBeforeAJobAreInlineRowsInTheSetup() async throws {
-        let fixture = try SelectionInteractionFixture()
-        defer { fixture.remove() }
-        let store = try fixture.readyStore(count: 3)
-        let steps: [(ExportManager.State, String, String)] = [
-            (.validatingDestination(.copy), L10n.text("Cancel"), L10n.text("Checking folder…")),
-            (.preparingXMP(.copy), L10n.text("Stop Checking"), L10n.text("Checking XMP sidecars…")),
-            (.preparingMultiDestination, L10n.text("Cancel"), L10n.text("Checking routing copy plan…")),
-        ]
-        for (state, stopTitle, status) in steps {
-            let exporter = ExportManager()
-            exporter.state = state
-            let (host, window) = try await mount(ExportView(store: store, exporter: exporter), width: 640)
-            defer { window.contentView = nil; window.close() }
-            XCTAssertNotNil(element(stopTitle, role: .button, in: host), "\(state)")
-            XCTAssertTrue(SelectionInteractionFixture.elements(host).contains {
-                [SelectionInteractionFixture.label($0), attribute("accessibilityValue", of: $0) as? String].contains(status)
-            }, "\(state): its status shows inline")
-            XCTAssertNil(element(L10n.text("Copying media"), role: .progressIndicator, in: host), "\(state): no progress card")
-            XCTAssertTrue(try pressEscape(host, window: window), "\(state): Escape")
-            XCTAssertEqual(exporter.state, .summary, "\(state) cancels on Escape")
-        }
-    }
-
     /// Until the planner reports a total, checking shows no "0 of 0" count;
     /// writing shows a moving bar until the worker knows its total.
     func testMetadataXMPHasNoCountUntilItKnowsItsTotal() async throws {

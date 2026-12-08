@@ -1335,10 +1335,8 @@ struct ExportView: View {
                     }
                 }
             } trailing: {
-                SheetPrimaryButton(L10n.text("Done"), runsOnReturn: true) {
-                    store.resetXMPPublication()
-                    store.isExportPresented = false
-                }
+                // Root's dismissal (`endExportFlow`) resets the flow.
+                SheetPrimaryButton(L10n.text("Done"), runsOnReturn: true) { store.isExportPresented = false }
             }
         }
     }
@@ -1525,10 +1523,7 @@ struct ExportView: View {
                     exporter.revealInFinder(outcome.destination)
                 }
             } trailing: {
-                SheetPrimaryButton(L10n.text("Done"), runsOnReturn: true) {
-                    store.isExportPresented = false
-                    exporter.reset()
-                }
+                SheetPrimaryButton(L10n.text("Done"), runsOnReturn: true) { store.isExportPresented = false }
             }
         }
     }

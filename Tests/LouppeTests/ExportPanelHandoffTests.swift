@@ -239,7 +239,8 @@ final class ExportPanelHandoffTests: XCTestCase {
         where sidecar.pathExtension.lowercased() == "xmp" {
             try FileManager.default.removeItem(at: sidecar)
         }
-        store.presentExportForTesting(exporter: ExportManager(), mode: .metadataXMP)
+        // The owner starts in Copy mode: the handoff itself switches it to XMP.
+        store.presentExportForTesting(exporter: ExportManager())
         let planID = try await preflight()
         try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder.path)
         defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path) }
