@@ -91,7 +91,9 @@ final class ExportPanelHandoffTests: XCTestCase {
         XCTAssertEqual(store.currentIndex, index)
 
         // Escape on the panel asks again; the stopped Copy finishes under it.
-        XCTAssertTrue(pressEscape(in: window))
+        // The ✕ takes Escape back on the next view update after the dialog
+        // ends, which a loaded runner hasn't drawn yet, so press until it does.
+        try await wait("the panel takes Escape again") { pressEscape(in: window) }
         try await wait("asked again") { window.attachedSheet != nil && exporter.isCopyStopConfirmationPresented }
         let releases = AttachLog()
         let watch = store.$isExportResultPending.dropFirst().sink { pending in
