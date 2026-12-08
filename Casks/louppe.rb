@@ -1,6 +1,6 @@
 cask "louppe" do
-  version "1.14.1"
-  sha256 "d4766fe6272cd72868fe251c128e7d9b5c8a2aa12ef0c9d0bd4aec566acee157"
+  version "1.15.0"
+  sha256 "ba2d58c286f59616be198388d9d09267b8150e1c4489805642e8d585ca319b93"
 
   url "https://github.com/murlexander/louppe-media-culler/releases/download/v#{version}/Louppe.zip",
       verified: "github.com/murlexander/louppe-media-culler/"
