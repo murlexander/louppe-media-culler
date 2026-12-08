@@ -1,5 +1,9 @@
 # Version History
 
+## 1.16.0 (21) — 2026-12-08
+
+- App Store version: every clean finished job now counts toward the rating request (Copy, Move, Rename, Organize, Clean Up, Metadata (XMP) and Add to Album), and progress carries over to the next version. Louppe still asks at most once per version, after three jobs on two different days.
+
 ## 1.15.0 (20) — 2026-12-08
 
 - Treat photos you haven't marked as Unmarked, a normal state rather than unfinished work. The toolbar counts Yes, and No when there are any, instead of review progress; the "Review complete" summary, the folder checkmark and Export's warning about unmarked items are gone.
