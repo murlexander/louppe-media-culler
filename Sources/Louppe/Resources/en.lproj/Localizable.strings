@@ -104,6 +104,11 @@
 "Application" = "Application";
 "Application packets copied unchanged" = "Application packets copied unchanged";
 "Applies to video and audio playback." = "Applies to video and audio playback.";
+"Don’t Share" = "Don’t Share";
+"Hide This Note" = "Hide This Note";
+"Leave a Tip…" = "Leave a Tip…";
+"Louppe is free and open source. Stars and tips are optional." = "Louppe is free and open source. Stars and tips are optional.";
+"Louppe is free. Tips are optional and unlock nothing." = "Louppe is free. Tips are optional and unlock nothing.";
 "Mark No; advance if enabled in Review settings. Press again to make it Unmarked." = "Mark No; advance if enabled in Review settings. Press again to make it Unmarked.";
 "Apply Resolutions" = "Apply Resolutions";
 "Mark Yes; advance if enabled in Review settings. Press again to make it Unmarked." = "Mark Yes; advance if enabled in Review settings. Press again to make it Unmarked.";
@@ -179,6 +184,9 @@
 "Faster Playback" = "Faster Playback";
 "Choose Folder…" = "Choose Folder…";
 "Choose Media Folder…" = "Choose Media Folder…";
+"Share" = "Share";
+"Share Anonymous Counts" = "Share Anonymous Counts";
+"Share three anonymous counts with Alex, each sent once: that you chose Share, your first Yes or No, and a Yes or No on a later day. Each includes only the week and whether you got Louppe from the App Store or as a download." = "Share three anonymous counts with Alex, each sent once: that you chose Share, your first Yes or No, and a Yes or No on a later day. Each includes only the week and whether you got Louppe from the App Store or as a download.";
 "Slower Playback" = "Slower Playback";
 "Choose a destination folder for every route before reviewing the copy plan." = "Choose a destination folder for every route before reviewing the copy plan.";
 "Choose a destination folder for every route." = "Choose a destination folder for every route.";
@@ -260,6 +268,8 @@
 "Could not read that folder." = "Could not read that folder.";
 "Couldn't prepare safe saving for this folder. Nothing was saved; open it again." = "Couldn't prepare safe saving for this folder. Nothing was saved; open it again.";
 "Couldn't read {0}. Nothing was saved. Check folder access and rescan. {1}" = "Couldn't read {0}. Nothing was saved. Check folder access and rescan. {1}";
+"Star on GitHub" = "Star on GitHub";
+"Usage counts" = "Usage counts";
 "macOS can't open {0}: its name isn't valid Unicode, probably because another computer named it. Rename it there and scan again. Nothing was saved." = "macOS can't open {0}: its name isn't valid Unicode, probably because another computer named it. Rename it there and scan again. Nothing was saved.";
 "Couldn’t save to the media folder or backup. Retry." = "Couldn’t save to the media folder or backup. Retry.";
 "Create" = "Create";
@@ -417,7 +427,7 @@
 "Highlight clipping" = "Highlight clipping";
 "Highlights" = "Highlights";
 "Histogram unavailable" = "Histogram unavailable";
-"I don’t collect usage data. Tell me how you found Louppe, how you use it, and what to improve." = "I don’t collect usage data. Tell me how you found Louppe, how you use it, and what to improve.";
+"Tell me how you found Louppe, how you use it, and what to improve." = "Tell me how you found Louppe, how you use it, and what to improve.";
 "ISO 100–1,000,000. Press Return to apply." = "ISO 100–1,000,000. Press Return to apply.";
 "ISO or above" = "ISO or above";
 "ISO {0} (warning at ISO {1} or above)" = "ISO {0} (warning at ISO {1} or above)";

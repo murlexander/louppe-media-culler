@@ -142,6 +142,17 @@ print("\n".join(key for key in plistlib.load(open(sys.argv[1], "rb"))
             "$bundle/Contents/Resources/PrivacyInfo.xcprivacy")" == "1" ]] \
             || fail "$label privacy manifest lacks $category reason $reason."
     done
+    # Anonymous usage counts: product interaction, unlinked, no tracking,
+    # analytics only; nothing else is collected.
+    local manifest="$bundle/Contents/Resources/PrivacyInfo.xcprivacy"
+    [[ "$(/usr/libexec/PlistBuddy -c 'Print :NSPrivacyTracking' "$manifest")" == "false" ]] \
+        || fail "$label privacy manifest declares tracking."
+    [[ "$(python3 -I -c 'import plistlib, sys
+types = plistlib.load(open(sys.argv[1], "rb"))["NSPrivacyCollectedDataTypes"]
+print(types == [{"NSPrivacyCollectedDataType": "NSPrivacyCollectedDataTypeProductInteraction",
+                 "NSPrivacyCollectedDataTypeLinked": False, "NSPrivacyCollectedDataTypeTracking": False,
+                 "NSPrivacyCollectedDataTypePurposes": ["NSPrivacyCollectedDataTypePurposeAnalytics"]}])' "$manifest")" == "True" ]] \
+        || fail "$label privacy manifest must declare only unlinked product-interaction analytics."
 
     if $DEVELOPER_ID || $PUBLISHING; then
         verify_developer_id_signatures "$bundle" "$label" "$EXPECTED_DEVELOPER_TEAM_ID"
@@ -173,6 +184,8 @@ print("\n".join(key for key in plistlib.load(open(sys.argv[1], "rb"))
             || fail "$label cannot write only to folders the person selected."
         [[ "$(/usr/libexec/PlistBuddy -c 'Print :com.apple.security.files.bookmarks.app-scope' "$entitlements")" == "true" ]] \
             || fail "$label cannot retain selected-folder access safely."
+        [[ "$(/usr/libexec/PlistBuddy -c 'Print :com.apple.security.network.client' "$entitlements")" == "true" ]] \
+            || fail "$label cannot send its anonymous usage counts."
         if /usr/libexec/PlistBuddy -c 'Print :SUFeedURL' "$bundle/Contents/Info.plist" >/dev/null 2>&1; then
             fail "$label includes a prohibited standalone update feed."
         fi

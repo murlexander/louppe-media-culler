@@ -193,8 +193,9 @@ Arabic Copy sheet keeps some LTR control order.
 
 ## Other next-version items (not done here)
 
-- **Ratings:** done in 1.13. The Store build asks once per version through
-  Apple's standard prompt after three successful Copies on two different days
+- **Ratings:** done in 1.13. The Store build asks at most once per version
+  through Apple's standard prompt after three clean finished jobs on two
+  different days, at least 14 days after any earlier request
   ([APP_STORE.md](APP_STORE.md#rating-requests)); there were 0 ratings before it.
 - Keep the website's App Store links tagged (`ct=`). Web Referrer is already the
   second-largest source.

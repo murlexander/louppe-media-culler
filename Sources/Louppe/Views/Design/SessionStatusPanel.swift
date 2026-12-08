@@ -27,6 +27,9 @@ struct SessionStatusPanel: View {
     var action: Action? = nil
     /// Nil: the panel stays until closed.
     var closesAfter: Duration? = nil
+    /// The one-time support note below the buttons; while it shows, pass a
+    /// nil `closesAfter`.
+    var supportNote: SupportNoteRow? = nil
     let dismiss: () -> Void
 
     var body: some View {
@@ -67,6 +70,7 @@ struct SessionStatusPanel: View {
                     .focused($focusedControl, equals: .close)
             }
             .padding(.top, 4)
+            if let supportNote { supportNote }
         }
         .accessibilityElement(children: .contain)
         .onHover { isHovered = $0 }

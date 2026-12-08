@@ -42,3 +42,4 @@ Keep implementation details out. Name user paths, stable names, required state, 
 - [Export](./export.md) covers copying or moving Keepers (Yes) to a folder and writing Metadata (XMP).
 - [Rename and Organize](./rename-and-organize.md) covers renaming, organizing, their result panel and Undo.
 - [Settings](./settings.md) covers the General and Keyboard shortcuts pages and the accent color.
+- [Usage counts and support asks](./usage-counts-and-support.md) covers the start screen's sharing choice, its Settings switch, the one-time support note and one ask per launch.

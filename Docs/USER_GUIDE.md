@@ -230,13 +230,24 @@ unavailable originals must be made accessible in Photos first.
   50 files at once asks first; a RAW+JPEG pair counts as two files.
 
 **Settings → General** holds review defaults, RAW display, the accent color,
-quality cues, iCloud access, getting-started tips, updates, and optional support.
+quality cues, iCloud access, getting-started tips, anonymous usage counts,
+updates, and optional support.
 **Appearance → Accent color** changes the color of selection, switches and
 main buttons at once: click a swatch, or the color well for any other color.
 The first swatch returns to Louppe purple.
 Louppe adjusts the color's brightness so it stays readable in light and dark,
 so a bright yellow turns mustard on a light background. Greys, black and white
 take a slight purple, so selection still stands out. Yes and No stay green and red.
+
+The start screen asks once whether to share three anonymous counts with Alex:
+that you chose **Share**, your first Yes or No, and a Yes or No on a later day
+within 30 days. Each is sent once, with only the week and whether Louppe came
+from the App Store or as a download; never your photos, file names, folders or
+Mac. **Don’t Share** sends nothing, and Louppe works the same either way.
+**Settings → General → Share Anonymous Counts** changes the choice at any time;
+turning it on later sends what already happened. Once, after several finished
+jobs, a result panel may also mention that Louppe is free, with a link to tip
+or star it; its ✕ hides the note for good.
 **Settings → Keyboard shortcuts** holds key assignments. Review and
 New folders set defaults for advancement,
 Gallery/Grid, sort, and dividers in new folders. Rescan keeps the current

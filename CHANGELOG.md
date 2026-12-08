@@ -9,6 +9,10 @@
 - Scrub, meter and see the waveform of a video or audio file whose length Louppe couldn't read while opening the folder; the length comes from the player instead. A few videos that hang no longer hold back photo thumbnails.
 - Finish checking saved decisions when a renamed photo already has a new decision of its own. The check could restart without end and keep the Mac busy; no decision was lost.
 - Open a large archive on the folder you were last in, and browse its photos while Louppe finishes checking the archive. With the archive pinned, on a 17,000-photo exFAT drive the folder's first photos appeared after about 0.7 seconds instead of 4. Marking and file commands wait until checking ends, and the toolbar says so.
+- Ask once on the start screen whether to share three anonymous counts with Alex: that you chose Share, your first Yes or No, and a Yes or No on a later day within 30 days. Each is sent once with only the week and whether Louppe came from the App Store or as a download. Nothing is sent unless you choose Share, Louppe works the same either way, and Settings → General → Share Anonymous Counts changes the choice.
+- Once per install, after several finished jobs, a clean result panel may say that Louppe is free, with Leave a Tip… in the App Store version or Star on GitHub and Support Louppe in the download. Its ✕ hides the note, and Louppe shows at most one such request per launch.
+- App Store version: rating requests are at least 14 days apart.
+- Drop the outdated “I don’t collect usage data” line from the early-user feedback note.
 
 ## 1.15.0 (20) — 2026-12-08
 

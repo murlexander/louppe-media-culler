@@ -1,0 +1,41 @@
+# Usage counts and support asks
+
+The start screen asks once whether to share three anonymous counts with Alex (`opted_in`, `first_mark`, `second_day`), with two equal buttons, **Share** and **Don’t Share**, and nothing blocked while it waits. Settings has the matching **Share Anonymous Counts** switch. Once per install a clean finished job's result panel can carry a one-line support note: **Leave a Tip…** in the App Store build, **Star on GitHub** and **Support Louppe** in the download. At most one of these asks, or the Store rating request, shows per launch.
+
+## Sub-features
+
+- `counts-consent` shows the Welcome row until it is answered there or in Settings, and hides it in a launch that already showed another ask.
+- `counts-settings` is the Settings → General switch; off until Share, on sends what already happened, off stops sending.
+- `counts-events` records the first user Yes or No and a Yes or No on a later day 12 hours to 30 days after it, and sends them only after `opted_in`, each once.
+- `counts-no-send` never sends from debug or review builds, tests, captures or background launch checks.
+- `support-note` puts the note under a clean result panel's buttons once ever; the panel stays until closed while it shows, and its ✕ hides the note.
+- `rating-gap` keeps Store rating requests at least 14 days apart.
+
+## How to get to it (user POV)
+
+- The start screen, before or after opening a folder, until the choice is made.
+- Settings → General → Usage counts → Share Anonymous Counts.
+- A clean Copy, Move, Rename, Organize, Metadata (XMP) or Add to Album result panel, after enough finished jobs on enough days.
+
+## Driving it with verify.sh
+
+Preconditions:
+
+- A free build lock. No network is used: tests inject the sender, and debug builds never send.
+
+Tier B:
+
+- **Rules.** Run `Scripts/test.sh --filter 'UsageCountsTests|SupportAsksTests|ReviewPromptPolicyTests'`. All pass: milestones, order and consent, payload, existing-install signals, no-send conditions, retry rules, the support note's thresholds and once-ever rule, one ask per launch and the 14-day gap.
+- **Welcome row.** Run `Scripts/capture_ui.sh --topic verify --pair welcome-usage-counts welcome-warning`, and `Scripts/capture_ui.sh --topic verify --language ar welcome-usage-counts` for RTL.
+- **Settings switch.** Run `Scripts/capture_ui.sh --topic verify --pair settings-usage-counts settings-general`.
+- **Support note.** Run `Scripts/capture_ui.sh --topic verify --pair panel-export-complete-support panel-export-complete` and the same with `panel-export-complete-tip`. Offscreen captures draw the panel glass as a plain surface.
+
+Tier C (handover):
+
+- **Live panel.** `Scripts/capture_ui.sh --live --foreground --topic verify panel-export-complete-tip panel-export-complete-support` shows the note on real glass in both appearances.
+
+## Gotchas
+
+- A test or capture store never records milestones or support-note progress until the app's launch step runs, so a fixture must call `prepareForLaunch` itself.
+- The Welcome row disappears for the rest of a launch once any other ask has shown; start fresh to see it again.
+- Never verify sending against the real endpoint from a debug build: it cannot send, by design.

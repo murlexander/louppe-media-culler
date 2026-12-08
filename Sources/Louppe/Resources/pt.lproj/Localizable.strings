@@ -104,6 +104,11 @@
 "Application" = "Aplicativo";
 "Application packets copied unchanged" = "Pacotes de aplicativo copiados sem alterações";
 "Applies to video and audio playback." = "Aplica-se à reprodução de vídeo e áudio.";
+"Don’t Share" = "Não compartilhar";
+"Hide This Note" = "Ocultar esta nota";
+"Leave a Tip…" = "Deixar uma gorjeta…";
+"Louppe is free and open source. Stars and tips are optional." = "O Louppe é gratuito e de código aberto. Estrelas e gorjetas são opcionais.";
+"Louppe is free. Tips are optional and unlock nothing." = "O Louppe é gratuito. As gorjetas são opcionais e não desbloqueiam nada.";
 "Mark No; advance if enabled in Review settings. Press again to make it Unmarked." = "Marcar Não; avançar se ativado em Ajustes → Revisão. Pressione de novo para deixá-lo sem marcação.";
 "Apply Resolutions" = "Aplicar soluções";
 "Mark Yes; advance if enabled in Review settings. Press again to make it Unmarked." = "Marcar Sim; avançar se ativado em Ajustes → Revisão. Pressione de novo para deixá-lo sem marcação.";
@@ -179,6 +184,9 @@
 "Faster Playback" = "Reprodução mais rápida";
 "Choose Folder…" = "Escolher pasta…";
 "Choose Media Folder…" = "Escolher pasta de mídia…";
+"Share" = "Compartilhar";
+"Share Anonymous Counts" = "Compartilhar contagens anônimas";
+"Share three anonymous counts with Alex, each sent once: that you chose Share, your first Yes or No, and a Yes or No on a later day. Each includes only the week and whether you got Louppe from the App Store or as a download." = "Compartilhe com Alex três contagens anônimas, cada uma enviada só uma vez: que você escolheu Compartilhar, seu primeiro Sim ou Não e um Sim ou Não em um dia posterior. Cada uma inclui apenas a semana e se você obteve o Louppe pela App Store ou por download.";
 "Slower Playback" = "Reprodução mais lenta";
 "Choose a destination folder for every route before reviewing the copy plan." = "Escolha uma pasta de destino para cada rota antes de revisar o plano de cópia.";
 "Choose a destination folder for every route." = "Escolha uma pasta de destino para cada rota.";
@@ -260,6 +268,8 @@
 "Could not read that folder." = "Não foi possível ler essa pasta.";
 "Couldn't prepare safe saving for this folder. Nothing was saved; open it again." = "Não foi possível preparar o salvamento seguro nesta pasta. Nada foi salvo; abra-a novamente.";
 "Couldn't read {0}. Nothing was saved. Check folder access and rescan. {1}" = "Não foi possível ler {0}. Nada foi salvo. Verifique o acesso à pasta e faça uma nova verificação. {1}";
+"Star on GitHub" = "Dar estrela no GitHub";
+"Usage counts" = "Contagens de uso";
 "macOS can't open {0}: its name isn't valid Unicode, probably because another computer named it. Rename it there and scan again. Nothing was saved." = "O macOS não consegue abrir {0}: o nome não é Unicode válido, provavelmente porque outro computador o nomeou. Renomeie-o lá e faça uma nova verificação. Nada foi salvo.";
 "Couldn’t save to the media folder or backup. Retry." = "Não foi possível salvar na pasta de mídia nem no backup. Tente novamente.";
 "Create" = "Criar";
@@ -417,7 +427,7 @@
 "Highlight clipping" = "Recorte de altas luzes";
 "Highlights" = "Altas luzes";
 "Histogram unavailable" = "Histograma indisponível";
-"I don’t collect usage data. Tell me how you found Louppe, how you use it, and what to improve." = "Não coleto dados de uso. Conte como encontrou o Louppe, como o usa e o que melhorar.";
+"Tell me how you found Louppe, how you use it, and what to improve." = "Conte como encontrou o Louppe, como o usa e o que melhorar.";
 "ISO 100–1,000,000. Press Return to apply." = "ISO 100–1.000.000. Pressione Return para aplicar.";
 "ISO or above" = "ISO ou superior";
 "ISO {0} (warning at ISO {1} or above)" = "ISO {0} (aviso em ISO {1} ou acima)";

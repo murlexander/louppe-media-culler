@@ -172,9 +172,9 @@ struct WelcomeView: View {
                         )
                     }
                 }
-            } else {
-                Divider()
             }
+            UsageCountsConsentSlot(usageCounts: store.usageCounts, asks: store.supportAsks,
+                                   showsDivider: store.scanError == nil)
 
             PinnedFoldersSection(
                 pins: store.pinnedFolders,

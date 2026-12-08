@@ -520,22 +520,18 @@ actor SessionPersistence: SessionPersistenceClient {
         // is unavailable; sidecar safety must not depend on backup permissions.
         self.lockDirectory = FileManager.default.temporaryDirectory
             .appendingPathComponent("Louppe/SessionLocks", isDirectory: true)
-        if let backupDirectory {
-            self.backupDirectory = backupDirectory
-        } else {
-            let support = FileManager.default.urls(
-                for: .applicationSupportDirectory,
-                in: .userDomainMask
-            ).first ?? FileManager.default.temporaryDirectory
-            let root = support.appendingPathComponent(
-                "Louppe",
-                isDirectory: true
-            )
-            self.backupDirectory = root.appendingPathComponent(
-                "Sessions",
-                isDirectory: true
-            )
-        }
+        self.backupDirectory = backupDirectory ?? Self.defaultBackupDirectory
+    }
+
+    /// `Application Support/Louppe/Sessions`.
+    nonisolated static var defaultBackupDirectory: URL {
+        let support = FileManager.default.urls(
+            for: .applicationSupportDirectory,
+            in: .userDomainMask
+        ).first ?? FileManager.default.temporaryDirectory
+        return support
+            .appendingPathComponent("Louppe", isDirectory: true)
+            .appendingPathComponent("Sessions", isDirectory: true)
     }
 
     /// One encoding policy for durable snapshots and direct CPU measurements.

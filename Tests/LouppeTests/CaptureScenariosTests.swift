@@ -212,6 +212,15 @@ final class CaptureScenariosTests: XCTestCase {
             fixture.store.scanError = "Louppe couldn't open this folder. Check that the drive is connected and try again."
             return try fixture.welcome(recent: true, drives: true)
         },
+        Scenario(name: "welcome-usage-counts", description: "Welcome's one-time usage-counts choice under the source buttons, with recent folders (pair with welcome-recent).") { fixture in
+            fixture.store.usageCounts.prepareForLaunch { false }
+            return try fixture.welcome(recent: true, drives: false)
+        },
+        Scenario(name: "settings-usage-counts", description: "Settings' Share Anonymous Counts switch, off, with what it sends.") { fixture in
+            Surface(view: AnyView(LouppeSettingsForm { UsageCountsSettingsSection(usageCounts: fixture.store.usageCounts) }
+                        .toggleStyle(LouppeToggleStyle()).frame(width: 620, height: 220)),
+                    size: CGSize(width: 620, height: 220))
+        },
         Scenario(name: "settings-general", description: "Native Settings window on its General page (scrollable content starts at top).") { fixture in
             Surface(view: fixture.settings(), size: CGSize(width: 620, height: 600), settingsTab: 0)
         },
@@ -356,6 +365,12 @@ final class CaptureScenariosTests: XCTestCase {
                 journalFailure: false, recoveryRequired: false, failureMessage: nil,
                 destination: fixture.media, destinations: [fixture.media], xmpSummary: nil))
             return Surface(view: AnyView(RootView(store: fixture.store)), size: CGSize(width: 1280, height: 800), requiresToolbar: true)
+        },
+        Scenario(name: "panel-export-complete-tip", description: "Clean Copy result with the Store build's one-time tip note; the panel stays until closed.") { fixture in
+            fixture.cleanCopyPanel(note: .tip)
+        },
+        Scenario(name: "panel-export-complete-support", description: "Clean Copy result with the direct download's one-time Star on GitHub and Support Louppe note.") { fixture in
+            fixture.cleanCopyPanel(note: .starOrTip)
         },
         Scenario(name: "panel-xmp-complete", description: "Clean Metadata (XMP) result in the status panel: its title and one count line, zero counts left out.") { fixture in
             fixture.ready(mode: .gallery)
@@ -1332,6 +1347,20 @@ final class CaptureScenariosTests: XCTestCase {
             self.drives = drives
             return Surface(view: AnyView(WelcomeView(store: store, availableScreenWidth: 900, connectedDrives: drives)),
                            size: CGSize(width: 760, height: 600))
+        }
+
+        /// A clean Copy's status panel over the Gallery, with a support note.
+        func cleanCopyPanel(note: SupportNoteKind) -> Surface {
+            ready(mode: .gallery)
+            store.announce = { _ in }
+            store.isExportPresented = true
+            store.simulateCopyLifecycleForTesting()
+            store.presentExportCompletion(.init(mode: .copy, files: 2, failedPhotos: 0,
+                inconsistentPhotos: 0, cancelled: false, cancellationReason: nil,
+                journalFailure: false, recoveryRequired: false, failureMessage: nil,
+                destination: media, destinations: [media], xmpSummary: nil))
+            store.showSupportNoteForTesting(note)
+            return Surface(view: AnyView(RootView(store: store)), size: CGSize(width: 1280, height: 800), requiresToolbar: true)
         }
 
         func settings() -> AnyView {

@@ -50,12 +50,27 @@ final class ReviewPromptPolicyTests: XCTestCase {
     func testAsksAtMostOncePerVersion() {
         var policy = eligiblePolicy()
         policy.lastRequestedVersion = "1.13.0"
-        XCTAssertFalse(policy.isEligible(version: "1.13.0"))
+        XCTAssertFalse(policy.isEligible(version: "1.13.0", at: firstDay))
         XCTAssertFalse(record(&policy, day: 2))
         XCTAssertEqual(policy.lastRequestedVersion, "1.13.0")
         // The next version may ask again at its next finished job.
-        XCTAssertTrue(policy.isEligible(version: "1.14.0"))
+        XCTAssertTrue(policy.isEligible(version: "1.14.0", at: firstDay))
         XCTAssertTrue(record(&policy, day: 3, version: "1.14.0"))
+    }
+
+    func testRequestsAreAtLeastFourteenDaysApart() {
+        var policy = eligiblePolicy()
+        let request = firstDay.addingTimeInterval(86_400)
+        policy.lastRequestedVersion = "1.15.0"
+        policy.lastRequestDate = request
+        XCTAssertFalse(policy.isEligible(version: "1.16.0", at: request.addingTimeInterval(13 * 86_400)))
+        XCTAssertFalse(policy.record(copy(), version: "1.16.0", date: request.addingTimeInterval(13 * 86_400), calendar: calendar))
+        XCTAssertTrue(policy.isEligible(version: "1.16.0", at: request.addingTimeInterval(14 * 86_400)))
+        XCTAssertFalse(policy.isEligible(version: "1.16.0", at: request.addingTimeInterval(-86_400)),
+                       "a clock set back before the request")
+        // A request from before 1.16 has no stored date: only the version rule applies.
+        policy.lastRequestDate = nil
+        XCTAssertTrue(policy.isEligible(version: "1.16.0", at: request))
     }
 
     func testEveryCleanFinishedJobTypeCounts() {
@@ -141,9 +156,9 @@ final class ReviewPromptPolicyTests: XCTestCase {
         let recreated = AppStoreReviewPrompt(defaults: defaults)
         XCTAssertEqual(recreated.policy.finishedJobs, 2)
         recreated.recordCompletion(copy(), version: "1.13.0", date: firstDay.addingTimeInterval(86_400))
-        XCTAssertTrue(recreated.policy.isEligible(version: "1.13.0"))
+        XCTAssertTrue(recreated.policy.isEligible(version: "1.13.0", at: firstDay))
         defaults.set("1.13.0", forKey: AppStoreReviewPrompt.Keys.lastRequestedVersion)
-        XCTAssertFalse(AppStoreReviewPrompt(defaults: defaults).policy.isEligible(version: "1.13.0"))
+        XCTAssertFalse(AppStoreReviewPrompt(defaults: defaults).policy.isEligible(version: "1.13.0", at: firstDay))
     }
 
     /// Progress stored under an older version, when each version restarted
@@ -159,7 +174,7 @@ final class ReviewPromptPolicyTests: XCTestCase {
         XCTAssertEqual(prompt.policy.finishedJobs, 2)
         prompt.recordCompletion(.cleanUp(trashResult(), mode: .trashNo), version: "1.15.0",
                                 date: firstDay.addingTimeInterval(86_400))
-        XCTAssertTrue(prompt.policy.isEligible(version: "1.15.0"))
+        XCTAssertTrue(prompt.policy.isEligible(version: "1.15.0", at: firstDay))
         XCTAssertNil(defaults.object(forKey: "louppe.appStoreReview.version"))
     }
 

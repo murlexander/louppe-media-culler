@@ -40,6 +40,11 @@ struct ReviewPromptPolicy: Equatable {
     var finishedJobs = 0
     var finishedJobDays: [Date] = []
     var lastRequestedVersion: String?
+    /// The last attempt; nil when there was none or it predates 1.16.
+    var lastRequestDate: Date?
+
+    /// No two requests closer than this, whatever the version.
+    static let minimumRequestInterval: TimeInterval = 14 * 86_400
 
     mutating func record(
         _ job: ReviewPromptJob,
@@ -53,11 +58,13 @@ struct ReviewPromptPolicy: Equatable {
            !finishedJobDays.contains(where: { calendar.isDate($0, inSameDayAs: date) }) {
             finishedJobDays.append(calendar.startOfDay(for: date))
         }
-        return isEligible(version: version)
+        return isEligible(version: version, at: date)
     }
 
-    func isEligible(version: String) -> Bool {
+    /// A clock set back before the last request counts as too soon.
+    func isEligible(version: String, at date: Date) -> Bool {
         !version.isEmpty && lastRequestedVersion != version
             && finishedJobs >= 3 && finishedJobDays.count >= 2
+            && lastRequestDate.map { date.timeIntervalSince($0) >= Self.minimumRequestInterval } ?? true
     }
 }

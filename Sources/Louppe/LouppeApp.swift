@@ -522,6 +522,9 @@ final class LouppeApplicationDelegate: NSObject, NSApplicationDelegate {
             menuShortcuts = MenuShortcutColumns(store: store)
         }
         self.showMainWindow = showMainWindow
+        // Before any folder opens, so usage counts classify the install
+        // from its state before this launch.
+        store.prepareUserAsksForLaunch()
         openPendingFolderIfNeeded()
     }
 

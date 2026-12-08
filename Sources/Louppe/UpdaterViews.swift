@@ -191,6 +191,8 @@ struct LouppeSettingsView: View {
                 openWindow(id: id)
             }
 
+            UsageCountsSettingsSection(usageCounts: store.usageCounts)
+
             Section {
                 VStack(alignment: .leading, spacing: 8) {
                     #if APP_STORE

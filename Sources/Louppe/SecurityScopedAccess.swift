@@ -131,6 +131,13 @@ enum SecurityScopedFolderBookmarks {
         let bookmark: Data?
     }
 
+    /// Recents were ever stored (bookmarks or legacy paths), without
+    /// resolving them. Usage counts use it to tell existing installs.
+    static func hasStoredRecents(in defaults: UserDefaults) -> Bool {
+        !(storedEntries(forKey: recentsKey, from: defaults) ?? []).isEmpty
+            || !(defaults.stringArray(forKey: legacyPathsKey) ?? []).isEmpty
+    }
+
     static func load(
         from defaults: UserDefaults = .standard,
         operations: Operations = .live,

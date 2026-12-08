@@ -79,6 +79,12 @@ submission replaces one still in review, so coordinate with the App Store sessio
 These are verification gaps, not evidence that each area needs new implementation.
 None counts as passed until run in its stated environment. Owner: **Alex** unless noted.
 
+### 1.16 checks
+
+- [ ] **Usage counts end to end:** a release build (direct and signed Store) sends `opted_in`, `first_mark` and `second_day` once each to the deployed Worker, and Don’t Share sends nothing. Owner: agent with the Worker deployed.
+- [ ] **Store signing:** `package_app_store.sh` accepts the five entitlements, including outgoing network, with the real identities.
+- [ ] **VoiceOver and live glass:** the Welcome sharing row, the Settings switch and the support note in a result panel (reading order, the note's ✕ label, Return not pressing a note button), and live captures of the note on panel glass in both appearances.
+
 ### 1.15 checks
 
 - [ ] **VoiceOver:** opening and Ready tile names, reading order and actions after scrolling; Undo after a partly failed Rename or Organize; Sort/Filter headings and focus while warning remedies stack.

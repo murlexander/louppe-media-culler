@@ -17,6 +17,9 @@ use security-scoped bookmarks. Export destinations retain access while a
 recovery journal needs it; completing or retiring that record releases access.
 Opening Apple Photos requests Photos library permission. The Photos entitlement
 and usage description are required; review never issues library change requests.
+The outgoing-network entitlement (`com.apple.security.network.client`) exists
+only for the anonymous usage counts below; Apple Photos' iCloud downloads go
+through PhotoKit and need no entitlement of Louppe's own.
 Edit the prompt in `Packaging/InfoPlist/*.lproj`; English fills Info.plist.
 Optional iCloud downloads use PhotoKit after the person enables them. The app
 requests no broad Pictures, Movies, Music, Full Disk Access, camera, microphone,
@@ -78,21 +81,69 @@ result panel closes (for Clean Up, once its progress closes). It waits for three
 clean, nonempty finished jobs on two different days, counted across app
 versions, and asks at most once per version. Jobs that count: Copy, Move,
 Rename, Organize, Clean Up (not ⌘⌫ on the selection), Metadata (XMP) and Add to
-Album. Failed, partial, stopped and empty jobs and restores never count. Requests
-wait for an active app with no file operation, recovery, or modal UI; Apple also
-controls whether the prompt appears. The small UserDefaults counters stay on the
-Mac. The direct download has no review flow.
+Album. Failed, partial, stopped and empty jobs and restores never count, and
+neither does a rename from Info's pencil. Two requests are at least 14 days
+apart. Requests wait for an active app with no file operation, recovery, or
+modal UI; Apple also controls whether the prompt appears. There is no
+pre-prompt. The small UserDefaults counters stay on the Mac.
+
+## Support note and one ask per launch
+
+Once per install, a clean finished job's result panel can carry one line about
+tips, and that panel then stays until closed. The Store build shows “Louppe is
+free. Tips are optional and unlock nothing.” with **Leave a Tip…** (the StoreKit
+tip window) once finished jobs have happened on three different days and at
+least seven days after any rating request. The direct download shows **Star on
+GitHub** and **Support Louppe** (Revolut) after three finished jobs on two days.
+A ✕ hides the note; neither button is the default, so Return never opens a
+payment page. Its counters are separate `louppe.supportNote.*` keys.
+
+At most one ask shows per app launch: the usage-counts choice on the start
+screen, a rating request, or the support note. A request waiting for the
+current panel to close goes before the support note.
+
+## Usage counts
+
+Both builds can send three anonymous counts, each at most once per install, to
+`https://louppe-counts.alex-markin.com/v1/count` (Alex's Cloudflare Worker):
+`opted_in` when the person first chooses Share, `first_mark` for their first
+Yes or No, and `second_day` for a Yes or No on a later calendar day, 12 hours to
+30 days after the first. Each request is
+`{"event", "channel": "store"|"direct", "cohort": "<UTC ISO week>"|"existing"}`
+and nothing else: no version, device, locale, folder, file or count. Nothing is
+sent until the person chooses **Share** on the start screen or turns on
+**Settings → General → Share Anonymous Counts**; **Don’t Share** and turning the
+switch off stop sending. Milestones are kept locally either way and go once
+sharing is on. Debug and review builds, tests, captures and background launch
+checks never send. Installs that were used before this version report the
+cohort `existing`. A 2xx response marks an event sent; 400 and 405 end it; other
+failures wait for the next launch, with no retry loop.
+
+Review-notes paragraph (paste into App Store Connect):
+
+> Louppe asks once, on its start screen, whether to share three anonymous
+> counts: that the person chose Share, their first Yes or No decision, and a
+> decision on a later day. Both buttons are equal and the app works fully
+> either way; Settings → General → Share Anonymous Counts changes the choice.
+> Each count is one HTTPS request to louppe-counts.alex-markin.com with only
+> the event name, the distribution channel and the week; no identifier,
+> version, file or photo data. This is the only use of the
+> com.apple.security.network.client entitlement. The rating request uses
+> Apple's standard prompt with no pre-prompt.
 
 ## Build checks
 
 `./Scripts/verify_release.sh --app-store` checks the loose app and archive
-independently: sandbox, selected-folder read/write and bookmark entitlements;
-valid `Packaging/PrivacyInfo.xcprivacy`; no Sparkle framework, link, or feed key;
-matching version/build, Photography category, and both third-party notices.
+independently: sandbox, selected-folder read/write, bookmark and outgoing-network
+entitlements; valid `Packaging/PrivacyInfo.xcprivacy`; no Sparkle framework,
+link, or feed key; matching version/build, Photography category, and both
+third-party notices. `package_app_store.sh` accepts exactly five entitlements:
+those four and Photos.
 
-The manifest declares no tracking or collection. Its reasons cover selected
-media and cache timestamps, capacity display/write checks, elapsed timers, and
-app preferences; all stay on the Mac.
+The manifest declares no tracking. Its one collected data type is Product
+Interaction, not linked to the person, for Analytics: the usage counts above.
+Its API reasons cover selected media and cache timestamps, capacity
+display/write checks, elapsed timers, and app preferences; all stay on the Mac.
 
 ## Before packaging
 
@@ -103,13 +154,15 @@ app preferences; all stay on the Mac.
 2. Check **Help → Privacy Policy** and About’s privacy link. Create the
    `com.alexandermarkin.louppe` App Store Connect record with `VERSION`,
    support URL `https://louppe.eu/`, and privacy URL
-   `https://louppe.eu/privacy/`. Declare “does not collect data” only while
-   true for every linked SDK. Set accurate age/category ratings and use media
-   you own or have permission to show.
+   `https://louppe.eu/privacy/`. In App Privacy, declare Product Interaction,
+   used for Analytics, not linked to identity and not used for tracking; no
+   other data type. Set accurate age/category ratings and use media you own or
+   have permission to show.
 3. Explain **Choose Media Folder…** and supply sample media in review notes.
    Analysis is local. Only explicit Rename, Move, Organize, or Trash commands
    change original names or locations; XMP writes affect sidecars. Mention optional
-   video/audio features and the Command Palette.
+   video/audio features and the Command Palette, and paste the usage-counts
+   review-notes paragraph above.
 4. Install SAMO DANNI EOOD’s (P6F95J4ZPA) Apple Distribution or Mac App
    Distribution application identity and Mac Installer Distribution identity.
    Check `security find-identity -v`; its codesigning filter hides installers.

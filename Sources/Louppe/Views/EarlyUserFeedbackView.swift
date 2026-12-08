@@ -20,7 +20,7 @@ struct EarlyUserFeedbackView: View {
         VStack(alignment: .leading, spacing: 12) {
             Text(L10n.text("You’re one of Louppe’s first users <3"))
                 .font(.headline)
-            Text(L10n.text("I don’t collect usage data. Tell me how you found Louppe, how you use it, and what to improve."))
+            Text(L10n.text("Tell me how you found Louppe, how you use it, and what to improve."))
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
             SheetActions {

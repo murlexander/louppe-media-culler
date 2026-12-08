@@ -848,6 +848,12 @@ final class SessionStore: ObservableObject {
     #if APP_STORE
     lazy var appStoreReviewPrompt = AppStoreReviewPrompt(defaults: reviewDefaults)
     #endif
+    /// Anonymous usage counts: consent, local milestones and sending.
+    let usageCounts: UsageCounts
+    /// The launch's one ask and the support note's progress.
+    let supportAsks: SupportAsks
+    /// The support note offered with the current result panel.
+    @Published private(set) var supportNote: SupportNotePresentation?
     @Published private(set) var activeFileOperation: FileOperationKind? {
         didSet {
             updateFileOperationPowerActivity()
@@ -1351,6 +1357,12 @@ final class SessionStore: ObservableObject {
         publishStatusNotice(.countReport(notice))
     }
 
+    /// Captures: offers the support note with the current panel.
+    func showSupportNoteForTesting(_ kind: SupportNoteKind) {
+        guard let notice = statusNotice else { return }
+        supportNote = SupportNotePresentation(kind: kind, noticeID: notice.id)
+    }
+
     /// Opens Export with a test's worker, as `presentExport` does.
     func presentExportForTesting(exporter: ExportManager, mode: ExportMode = .copy) {
         exportFlow = ExportFlowOwner(store: self, mode: mode, exporter: exporter)
@@ -1456,6 +1468,8 @@ final class SessionStore: ObservableObject {
         operationJournalDirectory: URL? = nil,
         automaticallyRecoversInterruptedOperations: Bool = false,
         reviewDefaults: UserDefaults = .standard,
+        /// Nil records milestones without sending them.
+        usageCountsSender: (any UsageCountsSending)? = UsageCountsTransmission.liveSender(),
         pinnedFolders: PinnedFoldersStore? = nil,
         /// Nil enables preparation only for the app's standard defaults outside XCTest.
         pinnedFolderPreparationConfiguration: PinnedFolderPreparation.Configuration? = nil,
@@ -1502,6 +1516,8 @@ final class SessionStore: ObservableObject {
         self.qualityCueRest = qualityCueRest
         self.duplicateBurstGrouping = duplicateBurstGrouping
         self.reviewDefaults = reviewDefaults
+        self.usageCounts = UsageCounts(defaults: reviewDefaults, sender: usageCountsSender)
+        self.supportAsks = SupportAsks(defaults: reviewDefaults)
         let photosNetworkSettings = PhotosNetworkPreferences.load(from: reviewDefaults)
         photosReviewNetwork = photosNetworkSettings.reviewImages
         photosOriginalNetwork = photosNetworkSettings.originals
@@ -5171,6 +5187,7 @@ final class SessionStore: ObservableObject {
             items[index].setRating(rating, ratedAt: now)
             transitionRatingCount(from: previousState, to: marked)
         }
+        if rating != .undecided { usageCounts.recordUserMark() }
         publishMetadataMutation(.decision, affectedFileIDs: before.changes.map { $0.previous.fileID },
                                 knownDecisions: KnownDecisions(itemIndices: before.targets, state: marked),
                                 keepsDecisionFilterMembership: keepsDecisionFilterMembership(from: before.states, to: marked))
@@ -5228,6 +5245,7 @@ final class SessionStore: ObservableObject {
         }
         let previousState = items[index].ratingState
         items[index].setRating(rating, ratedAt: Date())
+        if rating != .undecided { usageCounts.recordUserMark() }
         let newState = items[index].ratingState
         transitionRatingCount(from: previousState, to: newState)
         publishMetadataMutation(.decision, affectedFileIDs: items[index].individualFiles.map(\.id),
@@ -5982,13 +6000,13 @@ final class SessionStore: ObservableObject {
 
     /// A handed-off job ended: a clean result reports in the status panel,
     /// anything else reopens the sheet.
-    private func finishHandedOffExportJob(notice: SessionStatusNotice?) {
+    private func finishHandedOffExportJob(notice: SessionStatusNotice?, offersSupportNote: Bool = false) {
         endExportJobFlow()
         guard let notice else {
             isExportResultPending = true
             return
         }
-        publishStatusNotice(notice)
+        publishStatusNotice(notice, offersSupportNote: offersSupportNote)
         endExportFlow()
     }
 
@@ -5997,32 +6015,72 @@ final class SessionStore: ObservableObject {
     /// result; a sheet still showing (no handoff) keeps it.
     func presentExportCompletion(_ outcome: ExportManager.Outcome, owner: ExportFlowOwner? = nil) {
         let notice = ExportCompletionNotice(outcome: outcome).map(SessionStatusNotice.export)
-        recordFinishedJobForReviewPrompt(.export(outcome))
+        let counted = recordFinishedJobForReviewPrompt(.export(outcome))
         if owner?.isHandedOff == true {
-            finishHandedOffExportJob(notice: notice)
+            finishHandedOffExportJob(notice: notice, offersSupportNote: counted)
             return
         }
         guard isExportPresented, let notice else { return }
         isExportPresented = false
-        publishStatusNotice(notice)
+        publishStatusNotice(notice, offersSupportNote: counted)
     }
 
-    /// Counts a finished job toward the App Store rating request (Store
-    /// build only); call before the job publishes its result.
-    private func recordFinishedJobForReviewPrompt(_ job: ReviewPromptJob) {
+    /// Counts a finished job toward the Store build's rating request and
+    /// either build's support note; call before the job publishes its
+    /// result. True when the job counted (clean, nonempty, confirmed).
+    @discardableResult
+    private func recordFinishedJobForReviewPrompt(_ job: ReviewPromptJob) -> Bool {
         #if APP_STORE
         if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String {
             appStoreReviewPrompt.recordCompletion(job, version: version)
         }
         #endif
+        supportAsks.recordFinishedJob(job)
+        return job.counts
     }
 
     /// Shows the notice as soon as its operation's sheet flag clears,
     /// whether or not a native sheet ever attached. RootView's
     /// `StatusNoticeHosting` speaks it once that window has no sheet.
-    private func publishStatusNotice(_ notice: SessionStatusNotice) {
+    /// `offersSupportNote`: a counted job's clean result, which may carry
+    /// the one-time support note.
+    private func publishStatusNotice(_ notice: SessionStatusNotice, offersSupportNote: Bool = false) {
         statusNotice = notice
         statusNoticeFolder = sourceFolder?.standardizedFileURL
+        supportNote = offersSupportNote ? dueSupportNote().map { SupportNotePresentation(kind: $0, noticeID: notice.id) } : nil
+    }
+
+    private func dueSupportNote() -> SupportNoteKind? {
+        #if APP_STORE
+        supportAsks.note(.tip, ratingRequestPending: appStoreReviewPrompt.isPending,
+                         lastRatingRequest: appStoreReviewPrompt.policy.lastRequestDate)
+        #else
+        supportAsks.note(.starOrTip, ratingRequestPending: false, lastRatingRequest: nil)
+        #endif
+    }
+
+    /// The support note for this panel, while it shows.
+    func supportNote(for notice: SessionStatusNotice) -> SupportNoteKind? {
+        supportNote?.noticeID == notice.id ? supportNote?.kind : nil
+    }
+
+    func supportNoteDidAppear() {
+        supportAsks.noteDidAppear()
+    }
+
+    /// The note's ✕; the panel stays and may close itself again.
+    func dismissSupportNote() {
+        supportNote = nil
+    }
+
+    /// Once per launch from the app delegate, before any folder opens:
+    /// classifies the install for usage counts, sends anything pending and
+    /// starts counting jobs for the support note.
+    func prepareUserAsksForLaunch() {
+        usageCounts.prepareForLaunch {
+            UsageCountsInstallSignals.isExistingInstall(defaults: reviewDefaults)
+        }
+        supportAsks.activate()
     }
 
     /// Speaks the current notice once. A Rename or Organize reminder is
@@ -6043,6 +6101,7 @@ final class SessionStore: ObservableObject {
     func dismissStatusNotice() {
         statusNotice = nil
         statusNoticeFolder = nil
+        supportNote = nil
     }
 
     /// Root's sheets belong to their folder's session: returning to Welcome
@@ -6708,10 +6767,10 @@ final class SessionStore: ObservableObject {
             self.photosOrganizationModel.phase = .finished(report)
             // A clean addition reports in the status panel and the flow
             // ends; any other report reopens the album sheet after the panel.
-            self.recordFinishedJobForReviewPrompt(.addToAlbum(report))
+            let counted = self.recordFinishedJobForReviewPrompt(.addToAlbum(report))
             if let notice = CountReportNotice(album: report) {
                 self.photosOrganizationContext = nil
-                self.publishStatusNotice(.countReport(notice))
+                self.publishStatusNotice(.countReport(notice), offersSupportNote: counted)
             } else {
                 self.isPhotosOrganizationResultPending = true
             }
@@ -7072,8 +7131,8 @@ final class SessionStore: ObservableObject {
         #endif
         guard origin != .pencil else { return }
         if let notice = SourceOperationNotice(kind: kind, outcome: outcome, error: organizationError) {
-            recordFinishedJobForReviewPrompt(.sourceOperation(outcome))
-            publishStatusNotice(.sourceOperation(notice))
+            let counted = recordFinishedJobForReviewPrompt(.sourceOperation(outcome))
+            publishStatusNotice(.sourceOperation(notice), offersSupportNote: counted)
         } else {
             sourceOperationProblem = SourceOperationProblem(kind: kind, outcome: outcome)
         }
@@ -7575,8 +7634,9 @@ final class SessionStore: ObservableObject {
             // A clean run reports in the status panel; any other reopens
             // the sheet on its counts.
             if self.exportJobFlow?.kind == .xmp {
-                self.recordFinishedJobForReviewPrompt(.metadataXMP(result))
-                self.finishHandedOffExportJob(notice: CountReportNotice(xmp: result).map(SessionStatusNotice.countReport))
+                let counted = self.recordFinishedJobForReviewPrompt(.metadataXMP(result))
+                self.finishHandedOffExportJob(notice: CountReportNotice(xmp: result).map(SessionStatusNotice.countReport),
+                                              offersSupportNote: counted)
             }
         }
     }

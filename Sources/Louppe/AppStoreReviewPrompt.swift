@@ -10,6 +10,7 @@ final class AppStoreReviewPrompt {
         static let finishedJobs = "louppe.appStoreReview.successfulCopies"
         static let finishedJobDays = "louppe.appStoreReview.successfulCopyDays"
         static let lastRequestedVersion = "louppe.appStoreReview.lastRequestedVersion"
+        static let lastRequestDate = "louppe.appStoreReview.lastRequestDate"
         /// Progress used to restart with each version; no longer read.
         static let obsoleteVersion = "louppe.appStoreReview.version"
     }
@@ -26,9 +27,13 @@ final class AppStoreReviewPrompt {
         ReviewPromptPolicy(
             finishedJobs: min(max(defaults.integer(forKey: Keys.finishedJobs), 0), 3),
             finishedJobDays: Array((defaults.array(forKey: Keys.finishedJobDays) as? [Date] ?? []).prefix(2)),
-            lastRequestedVersion: defaults.string(forKey: Keys.lastRequestedVersion)
+            lastRequestedVersion: defaults.string(forKey: Keys.lastRequestedVersion),
+            lastRequestDate: defaults.object(forKey: Keys.lastRequestDate) as? Date
         )
     }
+
+    /// A request waits for the current job's panel to close.
+    var isPending: Bool { pending }
 
     /// Called once for each worker-confirmed finished job. Jobs that don't
     /// count (`ReviewPromptJob.counts`) leave progress alone and drop a
@@ -64,12 +69,15 @@ final class AppStoreReviewPrompt {
                   !store.isSessionCommandPresentationActive,
                   NSApp.isActive, NSApp.mainWindow === window, NSApp.keyWindow === window,
                   NSApp.modalWindow == nil,
+                  store.supportAsks.allows(.ratingRequest),
                   !NSApp.windows.contains(where: { $0.attachedSheet != nil || ($0.isVisible && $0.isSheet) }),
                   let controller = window.contentViewController,
                   let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
-                  self.policy.isEligible(version: version) else { return }
+                  self.policy.isEligible(version: version, at: .now) else { return }
             // Persist before requesting, even if Apple suppresses its UI.
             self.defaults.set(version, forKey: Keys.lastRequestedVersion)
+            self.defaults.set(Date.now, forKey: Keys.lastRequestDate)
+            store.supportAsks.didShow(.ratingRequest)
             // The selected SDK exposes the NSViewController API from macOS 13;
             // Louppe's macOS 14 minimum needs no deprecated fallback.
             AppStore.requestReview(in: controller)

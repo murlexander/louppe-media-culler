@@ -30,8 +30,9 @@ actor PhotosReviewDecisions {
         var version = 1
         var assets: [String: PhotosReviewDecision] = [:]
     }
-    init(directory: URL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        .appendingPathComponent("com.alexandermarkin.louppe/PhotosReview", isDirectory: true)) {
+    nonisolated static let defaultDirectory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("com.alexandermarkin.louppe/PhotosReview", isDirectory: true)
+    init(directory: URL = PhotosReviewDecisions.defaultDirectory) {
         self.directory = directory
     }
     func load(assetIDs: Set<String>? = nil) throws -> [String: PhotosReviewDecision] {
