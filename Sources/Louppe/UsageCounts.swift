@@ -329,7 +329,10 @@ final class UsageCounts: ObservableObject {
     /// A Yes or No the photographer applied by key, click, batch or Photos
     /// review. Restored, merged, imported and undone decisions never call this.
     func recordUserMark() {
-        guard isPrepared, state.recordMark(at: now(), channel: channel, calendar: calendar) != nil else { return }
+        // Publishes only when a milestone is recorded, not on every Yes or No.
+        var updated = state
+        guard isPrepared, updated.recordMark(at: now(), channel: channel, calendar: calendar) != nil else { return }
+        state = updated
         save()
         sendPending()
     }

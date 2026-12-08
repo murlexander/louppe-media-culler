@@ -9,8 +9,8 @@ final class AppStoreReviewPrompt {
         // them carries existing progress over.
         static let finishedJobs = "louppe.appStoreReview.successfulCopies"
         static let finishedJobDays = "louppe.appStoreReview.successfulCopyDays"
-        static let lastRequestedVersion = "louppe.appStoreReview.lastRequestedVersion"
-        static let lastRequestDate = "louppe.appStoreReview.lastRequestDate"
+        static let lastRequestedVersion = ReviewPromptHistory.lastRequestedVersionKey
+        static let lastRequestDate = ReviewPromptHistory.lastRequestDateKey
         /// Progress used to restart with each version; no longer read.
         static let obsoleteVersion = "louppe.appStoreReview.version"
     }

@@ -370,7 +370,11 @@ final class CaptureScenariosTests: XCTestCase {
             fixture.cleanCopyPanel(note: .tip)
         },
         Scenario(name: "panel-export-complete-support", description: "Clean Copy result with the direct download's one-time Star on GitHub and Support Louppe note.") { fixture in
-            fixture.cleanCopyPanel(note: .starOrTip)
+            #if APP_STORE
+            throw XCTSkip("The App Store build has no Star on GitHub note.")
+            #else
+            return fixture.cleanCopyPanel(note: .starOrTip)
+            #endif
         },
         Scenario(name: "panel-xmp-complete", description: "Clean Metadata (XMP) result in the status panel: its title and one count line, zero counts left out.") { fixture in
             fixture.ready(mode: .gallery)

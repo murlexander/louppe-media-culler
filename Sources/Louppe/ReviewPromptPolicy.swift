@@ -34,13 +34,30 @@ enum ReviewPromptJob {
     }
 }
 
+/// Stored rating-request history, readable in every build: the Store
+/// build's prompt writes it and the direct build never does.
+enum ReviewPromptHistory {
+    static let lastRequestedVersionKey = "louppe.appStoreReview.lastRequestedVersion"
+    static let lastRequestDateKey = "louppe.appStoreReview.lastRequestDate"
+
+    /// Before 1.16 a request stored only its version. The first launch that
+    /// finds such a request stores this launch as its date, once, so the
+    /// 14-day gap and the tip note's 7-day wait count from it.
+    static func dateRequestWithoutDate(in defaults: UserDefaults, now: Date) {
+        guard defaults.string(forKey: lastRequestedVersionKey) != nil,
+              defaults.object(forKey: lastRequestDateKey) == nil else { return }
+        defaults.set(now, forKey: lastRequestDateKey)
+    }
+}
+
 /// Local, bounded progress that persists across versions. A request is an
 /// attempt: StoreKit does not tell us whether Apple displayed its prompt.
 struct ReviewPromptPolicy: Equatable {
     var finishedJobs = 0
     var finishedJobDays: [Date] = []
     var lastRequestedVersion: String?
-    /// The last attempt; nil when there was none or it predates 1.16.
+    /// The last attempt; nil when there was none. A request from before
+    /// 1.16 gets its date at the first launch of 1.16.
     var lastRequestDate: Date?
 
     /// No two requests closer than this, whatever the version.

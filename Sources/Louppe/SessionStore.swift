@@ -6076,7 +6076,15 @@ final class SessionStore: ObservableObject {
     /// Once per launch from the app delegate, before any folder opens:
     /// classifies the install for usage counts, sends anything pending and
     /// starts counting jobs for the support note.
-    func prepareUserAsksForLaunch() {
+    /// A background smoke launch (`LOUPPE_BACKGROUND_LAUNCH=1`, which
+    /// `verify.sh` runs against the real preferences) prepares nothing, so
+    /// it never classifies the install or records a Yes or No as a mark.
+    func prepareUserAsksForLaunch(
+        environment: [String: String] = ProcessInfo.processInfo.environment,
+        now: Date = .now
+    ) {
+        guard !LouppeLaunchEnvironment.isBackgroundLaunch(in: environment) else { return }
+        ReviewPromptHistory.dateRequestWithoutDate(in: reviewDefaults, now: now)
         usageCounts.prepareForLaunch {
             UsageCountsInstallSignals.isExistingInstall(defaults: reviewDefaults)
         }

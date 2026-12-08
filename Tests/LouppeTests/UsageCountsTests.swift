@@ -1,3 +1,4 @@
+import Combine
 import XCTest
 @testable import Louppe
 
@@ -445,7 +446,7 @@ final class UsageCountsTests: XCTestCase {
                      "hi": "/hi/privacy/", "pt": "/pt/privacy/", "ar": "/ar/privacy/"]
         for language in L10n.supportedLanguages {
             let url = AppBuildInfo.usageCountsPrivacyURL(language: language)
-            XCTAssertEqual(url.absoluteString, paths[language].map { "https://louppe.eu\($0)#app" }, language)
+            XCTAssertEqual(url.absoluteString, paths[language].map { "https://louppe.eu\($0)#usage-counts" }, language)
             let text = L10n.render(key, language: language)
             let linked = UsageCountsText.linked(text, to: url)
             let links = linked.runs.filter { $0.link != nil }
@@ -477,7 +478,116 @@ final class UsageCountsTests: XCTestCase {
         XCTAssertNotNil(store.usageCounts.state.firstMark)
     }
 
+    /// `verify.sh` launches in the background against the real preferences.
+    /// Such a launch neither classifies the install nor records marks that
+    /// the next normal launch would send.
+    func testBackgroundLaunchPreparesNothingAndRecordsNoMarks() throws {
+        let defaults = try makeDefaults()
+        let (store, root) = try readyStore(defaults: defaults)
+        defer { try? FileManager.default.removeItem(at: root) }
+        store.prepareUserAsksForLaunch(environment: ["LOUPPE_BACKGROUND_LAUNCH": "1"])
+        XCTAssertFalse(store.usageCounts.isPrepared)
+        XCTAssertFalse(store.supportAsks.isActive)
+        store.rate(.no, at: 0)
+        store.rate(.yes, at: 1)
+        XCTAssertEqual(store.usageCounts.state, UsageCountsState())
+        XCTAssertNil(defaults.data(forKey: UsageCounts.stateKey))
+    }
+
+    func testAMarkThatRecordsNoMilestonePublishesNothing() throws {
+        let (counts, clock) = try make(sender: nil)
+        counts.recordUserMark()
+        var changes = 0
+        let observation = counts.objectWillChange.sink { changes += 1 }
+        defer { observation.cancel() }
+        counts.recordUserMark()
+        clock.advance(hours: 1)
+        counts.recordUserMark()
+        XCTAssertEqual(changes, 0)
+        clock.advance(hours: 30)
+        counts.recordUserMark()
+        XCTAssertEqual(changes, 1, "second_day publishes once")
+        XCTAssertNotNil(counts.state.secondDay)
+    }
+
+    /// Undo puts back an earlier Yes; that is not the photographer's mark.
+    /// Louppe has no Redo.
+    func testUndoRecordsNoMark() throws {
+        let (store, root) = try readyStore(defaults: try makeDefaults())
+        defer { try? FileManager.default.removeItem(at: root) }
+        store.rate(.yes, at: 0)
+        store.rate(.no, at: 0)
+        store.usageCounts.prepareForLaunch { false }
+        store.undo()
+        XCTAssertEqual(store.items[0].rating, .yes)
+        XCTAssertNil(store.usageCounts.state.firstMark)
+    }
+
+    /// A Yes read back from the folder's sidecar when it reopens is not a mark.
+    func testDecisionRestoredFromTheSidecarRecordsNoMark() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("Louppe-UsageSidecar-\(UUID())")
+        let photos = root.appendingPathComponent("Photos", isDirectory: true)
+        let backup = root.appendingPathComponent("Backup", isDirectory: true)
+        try FileManager.default.createDirectory(at: photos, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let png = try XCTUnwrap(Data(base64Encoded:
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="))
+        try png.write(to: photos.appendingPathComponent("A.png"))
+
+        let first = SessionStore(persistence: SessionPersistence(backupDirectory: backup),
+                                 saveTrailingDelay: 0.01, saveMaximumDelay: 0.02,
+                                 reviewDefaults: try makeDefaults(), usageCountsSender: nil)
+        first.openFolder(photos)
+        try await waitForOneReadyItem(first)
+        first.rate(.yes, at: 0)
+        let sidecar = photos.appendingPathComponent(SessionConstants.sidecarName)
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        try await waitUntil {
+            let saved = (try? Data(contentsOf: sidecar)).flatMap { try? decoder.decode(SessionFile.self, from: $0) }
+            return saved?.entries.first?.rating == Rating.yes.rawValue
+        }
+        let idle = await first.waitForPersistenceIdleForTesting()
+        XCTAssertTrue(idle)
+
+        let reopened = SessionStore(persistence: SessionPersistence(backupDirectory: backup),
+                                    reviewDefaults: try makeDefaults(), usageCountsSender: nil)
+        reopened.usageCounts.prepareForLaunch { false }
+        reopened.openFolder(photos)
+        try await waitForOneReadyItem(reopened)
+        XCTAssertEqual(reopened.items.first?.rating, .yes)
+        XCTAssertNil(reopened.usageCounts.state.firstMark)
+    }
+
     // MARK: - Helpers
+
+    private func readyStore(defaults: UserDefaults) throws -> (SessionStore, URL) {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("Louppe-UsageMarks-\(UUID())")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let store = SessionStore(reviewDefaults: defaults, usageCountsSender: nil)
+        store.items = (0..<3).map { index in
+            PhotoItem(id: "IMG_\(index).JPG", primaryURL: root.appendingPathComponent("IMG_\(index).JPG"),
+                      pairedURL: nil, captureDate: nil, cameraModel: nil, lensModel: nil, fileSize: 1)
+        }
+        store.phase = .ready
+        store.rebuildDerivedDataForTesting(sourceFolder: root)
+        return (store, root)
+    }
+
+    private func waitForOneReadyItem(_ store: SessionStore) async throws {
+        try await waitUntil {
+            if case .ready = store.phase { return store.items.count == 1 }
+            return false
+        }
+    }
+
+    private func waitUntil(_ condition: () -> Bool) async throws {
+        let deadline = ContinuousClock.now.advanced(by: .seconds(5))
+        while !condition() {
+            guard ContinuousClock.now < deadline else { return XCTFail("timed out") }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+    }
 
     private func make(sender: (any UsageCountsSending)?, defaults: UserDefaults? = nil)
         throws -> (UsageCounts, TestClock) {

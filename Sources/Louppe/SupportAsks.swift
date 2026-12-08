@@ -27,8 +27,10 @@ struct UserAskSession: Equatable {
 enum SupportNoteKind: Equatable, Sendable {
     /// Store build: "Leave a Tip…" opens the StoreKit tip window.
     case tip
-    /// Direct build: "Star on GitHub" and "Support Louppe" (Revolut).
+    #if !APP_STORE
+    /// Direct build only: "Star on GitHub" and "Support Louppe" (Revolut).
     case starOrTip
+    #endif
 
     static var current: Self {
         #if APP_STORE
@@ -69,8 +71,10 @@ struct SupportNoteProgress: Equatable {
         case .tip:
             return finishedJobDays.count >= 3
                 && lastRatingRequest.map { date.timeIntervalSince($0) >= Self.tipDelayAfterRatingRequest } ?? true
+        #if !APP_STORE
         case .starOrTip:
             return finishedJobs >= 3 && finishedJobDays.count >= 2
+        #endif
         }
     }
 }

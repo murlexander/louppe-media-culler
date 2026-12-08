@@ -469,6 +469,30 @@ final class PhotosLibraryTests: XCTestCase {
         XCTAssertEqual(saved[outside]?.color, .blue, "assets outside the loaded selection survive the merge")
     }
 
+    /// A Yes restored from the Photos decision store when a batch reopens is
+    /// not the photographer's mark.
+    func testRestoredPhotosDecisionRecordsNoUsageMark() async throws {
+        let fixture = try Fixture(total: 5)
+        defer { fixture.remove() }
+        let first = fixture.store()
+        await first.photosBrowser.load()
+        first.openPhotosBatch(page: 0)
+        try await wait { if case .ready = first.phase { return true }; return false }
+        first.rate(.yes, at: 0)
+        _ = await first.saveSessionForTermination()
+
+        let reopened = fixture.store()
+        reopened.usageCounts.prepareForLaunch { false }
+        await reopened.photosBrowser.load()
+        reopened.openPhotosBatch(page: 0)
+        try await wait {
+            guard case .ready = reopened.phase else { return false }
+            return reopened.items.count == 5 && !reopened.isFileOperationRunning
+        }
+        XCTAssertEqual(reopened.items.filter { $0.rating == .yes }.count, 1)
+        XCTAssertNil(reopened.usageCounts.state.firstMark)
+    }
+
     private struct Fixture {
         let root: URL
         let ordinaryFolder: URL
@@ -476,6 +500,7 @@ final class PhotosLibraryTests: XCTestCase {
         let decisions: PhotosReviewDecisions
         let library: FakePhotosLibrary
         let defaults: UserDefaults
+        private let suite: String
         init(total: Int) throws {
             root = URL(fileURLWithPath: "/private/tmp/LouppePhotos-\(UUID().uuidString)")
             ordinaryFolder = root.appendingPathComponent("Ordinary")
@@ -484,7 +509,8 @@ final class PhotosLibraryTests: XCTestCase {
             let image = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
                 .appendingPathComponent("Fixtures/ModernImages/square.webp")
             library = FakePhotosLibrary(root: root, image: image, total: total, decisions: decisions)
-            defaults = UserDefaults(suiteName: "LouppePhotosTests-\(UUID().uuidString)")!
+            suite = "LouppePhotosTests-\(UUID().uuidString)"
+            defaults = UserDefaults(suiteName: suite)!
             try FileManager.default.createDirectory(at: ordinaryFolder, withIntermediateDirectories: true)
             try FileManager.default.copyItem(at: image, to: ordinaryFolder.appendingPathComponent("Photo.webp"))
         }
@@ -494,7 +520,10 @@ final class PhotosLibraryTests: XCTestCase {
                 saveTrailingDelay: 60, saveMaximumDelay: 60,
                 operationJournalDirectory: root.appendingPathComponent("Operations"), reviewDefaults: defaults)
         }
-        func remove() { try? FileManager.default.removeItem(at: root) }
+        func remove() {
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: root)
+        }
     }
 }
 

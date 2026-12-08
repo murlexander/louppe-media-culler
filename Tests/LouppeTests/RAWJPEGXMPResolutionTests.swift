@@ -193,6 +193,39 @@ final class RAWJPEGXMPResolutionTests: XCTestCase {
         XCTAssertEqual(fixture.rawItem.primaryFile.metadataSnapshot, beforeRAW)
     }
 
+    /// Copying one member's metadata to its pair, and undoing it, writes
+    /// decisions the photographer made earlier: neither is a usage mark.
+    func testResolutionAndItsUndoRecordNoUsageMark() async throws {
+        let fixture = try makePair(
+            named: "ResolutionUsageMark",
+            rawMetadata: (.yes, .five, .green),
+            jpegMetadata: (.no, .two, .red)
+        )
+        defer { try? FileManager.default.removeItem(at: fixture.folder) }
+        let suite = "RAWJPEGXMPResolutionTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = SessionStore(reviewDefaults: defaults, usageCountsSender: nil)
+        store.usageCounts.prepareForLaunch { false }
+        store.items = [fixture.rawItem, fixture.jpegItem]
+        store.phase = .ready
+        store.rebuildDerivedDataForTesting()
+        let conflict = try await descriptor(
+            selected: [fixture.rawItem],
+            context: [fixture.rawItem, fixture.jpegItem],
+            generation: store.xmpConflictSessionGeneration
+        )
+        let outcome = store.applyXMPConflictResolutions([
+            XMPConflictResolutionRequest(conflict: conflict, choice: .useRAW)
+        ])
+        XCTAssertEqual(outcome.appliedCount, 1)
+        XCTAssertEqual(store.yesCount, 2)
+        XCTAssertNil(store.usageCounts.state.firstMark)
+        store.undo()
+        XCTAssertEqual(fixture.jpegItem.rating, .no)
+        XCTAssertNil(store.usageCounts.state.firstMark)
+    }
+
     /// A resolution restores all metadata at once (`.all`). Its Undo hands
     /// the read-back decision to the counts; they must equal a full recount.
     func testResolutionUndoKeepsDecisionCountsExact() async throws {

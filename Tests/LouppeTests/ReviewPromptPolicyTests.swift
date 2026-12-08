@@ -146,6 +146,47 @@ final class ReviewPromptPolicyTests: XCTestCase {
         }
     }
 
+    /// A request from before 1.16 stored only its version (the literal key
+    /// 1.13–1.15 shipped). The first launch of 1.16 dates it once, so the
+    /// 14-day gap and the tip note's 7-day wait count from that launch.
+    func testRequestWithoutADateIsDatedOnceAtLaunchAndBothGapsCountFromIt() throws {
+        let domain = "ReviewPromptPolicyTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: domain))
+        defer { defaults.removePersistentDomain(forName: domain) }
+        defaults.set("1.15.0", forKey: "louppe.appStoreReview.lastRequestedVersion")
+        SessionStore(reviewDefaults: defaults, usageCountsSender: nil)
+            .prepareUserAsksForLaunch(environment: [:], now: firstDay)
+        SessionStore(reviewDefaults: defaults, usageCountsSender: nil)
+            .prepareUserAsksForLaunch(environment: [:], now: firstDay.addingTimeInterval(86_400))
+        let dated = try XCTUnwrap(defaults.object(forKey: "louppe.appStoreReview.lastRequestDate") as? Date)
+        XCTAssertEqual(dated, firstDay, "the next launch keeps the first date")
+
+        var policy = eligiblePolicy()
+        policy.lastRequestedVersion = "1.15.0"
+        policy.lastRequestDate = dated
+        XCTAssertFalse(policy.isEligible(version: "1.16.0", at: firstDay.addingTimeInterval(13 * 86_400)))
+        XCTAssertTrue(policy.isEligible(version: "1.16.0", at: firstDay.addingTimeInterval(14 * 86_400)))
+
+        var tip = SupportNoteProgress()
+        for day in 0..<3 {
+            tip.record(copy(), date: firstDay.addingTimeInterval(Double(day) * 86_400), calendar: calendar)
+        }
+        XCTAssertFalse(tip.isEligible(.tip, lastRatingRequest: dated, at: firstDay.addingTimeInterval(6 * 86_400)))
+        XCTAssertTrue(tip.isEligible(.tip, lastRatingRequest: dated, at: firstDay.addingTimeInterval(7 * 86_400)))
+        #if APP_STORE
+        XCTAssertEqual(AppStoreReviewPrompt(defaults: defaults).policy.lastRequestDate, firstDay)
+        #endif
+    }
+
+    func testNoEarlierRequestStoresNoDate() throws {
+        let domain = "ReviewPromptPolicyTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: domain))
+        defer { defaults.removePersistentDomain(forName: domain) }
+        SessionStore(reviewDefaults: defaults, usageCountsSender: nil)
+            .prepareUserAsksForLaunch(environment: [:], now: firstDay)
+        XCTAssertNil(defaults.object(forKey: "louppe.appStoreReview.lastRequestDate"))
+    }
+
     #if APP_STORE
     func testProgressAndRequestAttemptSurviveCoordinatorRecreationInLocalDefaults() throws {
         let (defaults, domain) = try makeDefaults()

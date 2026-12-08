@@ -61,10 +61,14 @@ final class SupportAsksTests: XCTestCase {
         var progress = threeDayProgress()
         progress.wasShown = true
         XCTAssertFalse(progress.isEligible(.tip, lastRatingRequest: nil, at: day(10)))
+        #if !APP_STORE
         XCTAssertFalse(progress.isEligible(.starOrTip, lastRatingRequest: nil, at: day(10)))
+        #endif
     }
 
     // MARK: - Direct support note
+
+    #if !APP_STORE
 
     func testDirectNoteUsesTheRatingThresholds() {
         var progress = SupportNoteProgress()
@@ -76,6 +80,7 @@ final class SupportAsksTests: XCTestCase {
         record(&progress, day: 1)
         XCTAssertTrue(progress.isEligible(.starOrTip, lastRatingRequest: nil, at: day(1)))
     }
+    #endif
 
     func testJobsThatDontCountLeaveProgressAlone() {
         var progress = SupportNoteProgress()
@@ -94,32 +99,31 @@ final class SupportAsksTests: XCTestCase {
         let asks = SupportAsks(defaults: defaults, calendar: calendar)
         asks.recordFinishedJob(copy(), date: firstDay)
         XCTAssertEqual(asks.progress, SupportNoteProgress())
-        XCTAssertNil(asks.note(.starOrTip, ratingRequestPending: false, lastRatingRequest: nil, at: firstDay))
+        XCTAssertNil(asks.note(.current, ratingRequestPending: false, lastRatingRequest: nil, at: firstDay))
     }
 
     func testNoteIsOfferedOnceAndClaimsTheLaunch() throws {
         let defaults = try makeDefaults()
         let asks = eligibleAsks(defaults: defaults)
-        XCTAssertNil(asks.note(.starOrTip, ratingRequestPending: true, lastRatingRequest: nil, at: day(1)),
+        XCTAssertNil(asks.note(.current, ratingRequestPending: true, lastRatingRequest: nil, at: day(2)),
                      "a waiting rating request goes first")
-        XCTAssertEqual(asks.note(.starOrTip, ratingRequestPending: false, lastRatingRequest: nil, at: day(1)), .starOrTip)
+        XCTAssertEqual(asks.note(.current, ratingRequestPending: false, lastRatingRequest: nil, at: day(2)), .current)
         asks.noteDidAppear()
         XCTAssertFalse(asks.allows(.ratingRequest))
         XCTAssertFalse(asks.allows(.usageCountsConsent))
-        XCTAssertNil(asks.note(.starOrTip, ratingRequestPending: false, lastRatingRequest: nil, at: day(1)))
+        XCTAssertNil(asks.note(.current, ratingRequestPending: false, lastRatingRequest: nil, at: day(2)))
         // Next launch: the note is used up for good.
         let relaunched = SupportAsks(defaults: defaults, calendar: calendar)
         relaunched.activate()
         XCTAssertTrue(relaunched.progress.wasShown)
-        XCTAssertNil(relaunched.note(.starOrTip, ratingRequestPending: false, lastRatingRequest: nil, at: day(5)))
+        XCTAssertNil(relaunched.note(.current, ratingRequestPending: false, lastRatingRequest: nil, at: day(5)))
     }
 
     func testConsentRowOrRatingRequestBlocksTheNoteForThatLaunch() throws {
         for earlier in [UserAsk.usageCountsConsent, .ratingRequest] {
             let asks = eligibleAsks(defaults: try makeDefaults())
             asks.didShow(earlier)
-            XCTAssertNil(asks.note(.starOrTip, ratingRequestPending: false, lastRatingRequest: nil, at: day(1)), "\(earlier)")
-            XCTAssertNil(asks.note(.tip, ratingRequestPending: false, lastRatingRequest: nil, at: day(30)), "\(earlier)")
+            XCTAssertNil(asks.note(.current, ratingRequestPending: false, lastRatingRequest: nil, at: day(30)), "\(earlier)")
         }
     }
 

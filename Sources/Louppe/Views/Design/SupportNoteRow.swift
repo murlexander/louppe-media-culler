@@ -39,7 +39,9 @@ struct SupportNoteRow: View {
     private var message: String {
         switch kind {
         case .tip: L10n.paragraph(L10n.text("Louppe is free. Tips are optional and unlock nothing."))
+        #if !APP_STORE
         case .starOrTip: L10n.paragraph(L10n.text("Louppe is free and open source. Stars and tips are optional."))
+        #endif
         }
     }
 
@@ -49,11 +51,11 @@ struct SupportNoteRow: View {
             switch kind {
             case .tip:
                 Button(L10n.text("Leave a Tip…"), action: openTip)
+            #if !APP_STORE
             case .starOrTip:
                 Button(L10n.text("Star on GitHub")) { openURL(AppBuildInfo.sourceCodeURL) }
-                #if !APP_STORE
                 Button(L10n.text("Support Louppe")) { openURL(AppBuildInfo.directTipURL) }
-                #endif
+            #endif
             }
         }
         .buttonStyle(.bordered)

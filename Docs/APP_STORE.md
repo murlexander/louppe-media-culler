@@ -83,7 +83,7 @@ versions, and asks at most once per version. Jobs that count: Copy, Move,
 Rename, Organize, Clean Up (not ⌘⌫ on the selection), Metadata (XMP) and Add to
 Album. Failed, partial, stopped and empty jobs and restores never count, and
 neither does a rename from Info's pencil. Two requests are at least 14 days
-apart. Requests wait for an active app with no file operation, recovery, or
+apart; a request from before 1.16 counts from the first 1.16 launch. Requests wait for an active app with no file operation, recovery, or
 modal UI; Apple also controls whether the prompt appears. There is no
 pre-prompt. The small UserDefaults counters stay on the Mac.
 
@@ -115,7 +115,7 @@ sent until the person chooses **Share** on the start screen or turns on
 **Settings → General → Share Anonymous Counts**; **Don’t Share** and turning the
 switch off stop sending. Milestones are kept locally either way and go once
 sharing is on. Debug and review builds, tests, captures and background launch
-checks never send. Installs that were used before this version report the
+checks never send, and a background launch records nothing. Installs that were used before this version report the
 cohort `existing`. A 2xx response marks an event sent; 400 and 405 end it; other
 failures wait for the next launch, with no retry loop.
 

@@ -7,9 +7,9 @@ The start screen asks once whether to share three anonymous counts with Alex (`o
 - `counts-consent` shows the Welcome section (a **Usage counts** heading in the Pinned folders section's weight, the two small buttons, a short question and a **What’s sent** link to the privacy page in the app language) until it is answered there or in Settings, and hides it in a launch that already showed another ask.
 - `counts-settings` is the Settings → General switch; off until Share, on sends what already happened, off stops sending.
 - `counts-events` records the first user Yes or No and a Yes or No on a later day 12 hours to 30 days after it, and sends them only after `opted_in`, each once.
-- `counts-no-send` never sends from debug or review builds, tests, captures or background launch checks.
+- `counts-no-send` never sends from debug or review builds, tests, captures or background launch checks. A background launch (`LOUPPE_BACKGROUND_LAUNCH=1`) also records no marks and doesn't classify the install, so `verify.sh` runs leave the counts alone.
 - `support-note` puts the note under a clean result panel's buttons once ever; the panel stays until closed while it shows, and its ✕ (the panel's own round close control, labeled Hide This Note) hides the note. In Arabic the note reads right-to-left although it starts with “Louppe”.
-- `rating-gap` keeps Store rating requests at least 14 days apart.
+- `rating-gap` keeps Store rating requests at least 14 days apart. A request from before 1.16 has no stored date; the first 1.16 launch stores that launch as its date.
 
 ## How to get to it (user POV)
 
