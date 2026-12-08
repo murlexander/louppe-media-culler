@@ -478,9 +478,14 @@ final class ProgressLockTests: XCTestCase {
         XCTAssertTrue(axLabels(host).contains(tile))
 
         store.presentCleanUpProgressForTesting(progress)
+        let presented = ContinuousClock.now
         for _ in 0..<3 {
             try await Task.sleep(for: .milliseconds(30))
-            XCTAssertTrue(axLabels(host).contains(tile), "Before the panel shows, the tree stays")
+            let labels = axLabels(host)
+            // A loaded runner can oversleep past the delay; only a read made
+            // before the deadline proves anything.
+            guard ContinuousClock.now - presented < store.progressPanelMountDelay else { break }
+            XCTAssertTrue(labels.contains(tile), "Before the panel shows, the tree stays")
         }
         store.presentCleanUpProgressForTesting(nil)
         try await Task.sleep(for: .milliseconds(400))
@@ -500,35 +505,51 @@ final class ProgressLockTests: XCTestCase {
     /// A new job that replaces the old one at its mount deadline waits for
     /// its own delay.
     func testANewJobAtTheMountDeadlineWaitsForItsOwnDelay() async throws {
-        let store = SessionStore()
-        var spoken: [String] = []
-        store.announce = { spoken.append($0) }
-        store.progressPanelMountDelay = .milliseconds(250)
-        let sheet = WindowSheetState()
-        sheet.setSheetFreeForTesting(true)
-        var showing = false
-        let size = CGSize(width: 600, height: 400)
-        let host = NSHostingView(rootView: ProgressPanelLayer(store: store, sheetState: sheet,
-                                                              isShowing: Binding(get: { showing }, set: { showing = $0 }))
-            .frame(width: size.width, height: size.height)
-            .environment(\.accessibilityEnabled, true))
-        let window = SelectionInteractionFixture.mount(host, size: size)
-        defer { window.contentView = nil; window.close() }
-        let moving = CleanUpProgress(action: .movingToTrash, done: 0, total: 8)
-        let restoring = CleanUpProgress(action: .restoring, done: 0, total: 8)
+        let delay = Duration.milliseconds(250)
+        // A loaded runner can oversleep past a deadline, which shows a panel
+        // legitimately; such an attempt proves nothing, so run another.
+        for _ in 0..<5 {
+            let store = SessionStore()
+            var spoken: [String] = []
+            store.announce = { spoken.append($0) }
+            store.progressPanelMountDelay = delay
+            let sheet = WindowSheetState()
+            sheet.setSheetFreeForTesting(true)
+            var showing = false
+            let size = CGSize(width: 600, height: 400)
+            let host = NSHostingView(rootView: ProgressPanelLayer(store: store, sheetState: sheet,
+                                                                  isShowing: Binding(get: { showing }, set: { showing = $0 }))
+                .frame(width: size.width, height: size.height)
+                .environment(\.accessibilityEnabled, true))
+            let window = SelectionInteractionFixture.mount(host, size: size)
+            defer { window.contentView = nil; window.close() }
+            let moving = CleanUpProgress(action: .movingToTrash, done: 0, total: 8)
+            let restoring = CleanUpProgress(action: .restoring, done: 0, total: 8)
 
-        store.presentCleanUpProgressForTesting(moving)
-        try await Task.sleep(for: .milliseconds(230))
-        store.presentCleanUpProgressForTesting(nil)
-        store.presentCleanUpProgressForTesting(restoring)
-        try await Task.sleep(for: .milliseconds(120))
-        host.layoutSubtreeIfNeeded()
-        XCTAssertFalse(showing, "The first job's deadline doesn't show the second")
-        XCTAssertEqual(spoken, [])
-        for _ in 0..<50 where !showing { try await Task.sleep(for: .milliseconds(20)) }
-        XCTAssertTrue(showing)
-        XCTAssertEqual(spoken, [restoring.title])
-        store.presentCleanUpProgressForTesting(nil)
+            let started = ContinuousClock.now
+            store.presentCleanUpProgressForTesting(moving)
+            try await Task.sleep(for: .milliseconds(230))
+            let replacedAfter = ContinuousClock.now - started
+            store.presentCleanUpProgressForTesting(nil)
+            store.presentCleanUpProgressForTesting(restoring)
+            let replaced = ContinuousClock.now
+            try await Task.sleep(for: .milliseconds(120))
+            host.layoutSubtreeIfNeeded()
+            let showingEarly = showing
+            let spokenEarly = spoken
+            guard replacedAfter < delay, ContinuousClock.now - replaced < delay else {
+                store.presentCleanUpProgressForTesting(nil)
+                continue
+            }
+            XCTAssertFalse(showingEarly, "The first job's deadline doesn't show the second")
+            XCTAssertEqual(spokenEarly, [])
+            for _ in 0..<50 where !showing { try await Task.sleep(for: .milliseconds(20)) }
+            XCTAssertTrue(showing)
+            XCTAssertEqual(spoken, [restoring.title])
+            store.presentCleanUpProgressForTesting(nil)
+            return
+        }
+        XCTFail("Every attempt overslept the mount delay")
     }
 
     // MARK: Real input: ⌘W, text editing, scrolling
