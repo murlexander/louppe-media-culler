@@ -267,7 +267,7 @@ default sort's initial photo. Native user scroll receipts are distinct from
 programmatic follow/layout; a manual viewport can survive without selecting a photo.
 Each executing media read holds independent source access
 through worker exit, including cancelled waiters. See the
-[large-folder record](LARGE_FOLDERS_2026-10-22.md).
+[large-folder record](Archive/2026-10-22/LARGE_FOLDERS_2026-10-22.md).
 
 `LouppeSpeedOpeningSessionViewTests` mounts the full `SessionView` (bridged toolbar,
 Browser, Info) offscreen over a synthetic 1k/10k/100k opening and times each
@@ -401,7 +401,7 @@ selected native PHAsset materialization is limited to one batch. Progress uses
 one replaceable value sampled at 100 ms. Album/folder options prepare off-main
 once per hierarchy revision, with cached UI arrays/ID lookups, at most 50,000
 collections and 8 MiB of derived paths. Native Picker realization at extreme
-collection counts is unmeasured. See [acceptance](PHOTOS_ORGANIZATION_2026-10-25.md).
+collection counts is unmeasured. See [acceptance](Archive/2026-10-25/PHOTOS_ORGANIZATION_2026-10-25.md).
 
 ## Portable saved decisions
 
@@ -603,7 +603,7 @@ The inventory/order/geometry remain immutable while a separate ready-details ove
 accepts exact matching membership, revisions and restored decisions. A locked current
 interest promotes the next unclaimed metadata slot after already-running units.
 Only the final prepared session owns ratings, save and mutation capabilities.
-See [archive acceptance](ARCHIVES_2026-10-25.md) for current evidence and limits.
+See [archive acceptance](Archive/2026-10-25/ARCHIVES_2026-10-25.md) for current evidence and limits.
 
 ## Archive folder navigation
 
@@ -642,7 +642,7 @@ schedule a coalesced capture rather than rebuilding bounded UI memory per input.
 Position restoration checks at most three physical IDs through existing maps rather
 than scanning all files. Bounded UI memory coalesces writes at 500 ms; Close/Open/
 Quit take a finite checkpoint independently of decision durability. See
-[implementation evidence](ARCHIVE_FOLDER_NAVIGATION_2026-10-29.md).
+[implementation evidence](Archive/2026-10-29/ARCHIVE_FOLDER_NAVIGATION_2026-10-29.md).
 
 ## Image cache budgets
 

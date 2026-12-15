@@ -58,9 +58,9 @@ RAW-corpus, and release acceptance checks document their separate requirements.
 | [Homebrew](HOMEBREW.md) | Cask maintenance |
 | [XMPCore integration](XMP_TOOLKIT_INTEGRATION.md) | Parser pins, boundaries, and tests |
 
-[1.12 release preparation](RELEASE_1.12_PREPARATION_2026-10-21.md) records
+[1.12 release preparation](Archive/2026-10-21/RELEASE_1.12_PREPARATION_2026-10-21.md) records
 the review, verification, acceptance limits, and handoff for that release.
-The [1.11 record](RELEASE_1.11_PREPARATION_2026-10-15.md) retains its Store submission history.
+The [1.11 record](Archive/2026-10-15/RELEASE_1.11_PREPARATION_2026-10-15.md) retains its Store submission history.
 
 ## Local review build
 

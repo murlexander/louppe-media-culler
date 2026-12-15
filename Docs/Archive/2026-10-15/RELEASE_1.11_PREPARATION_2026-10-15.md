@@ -47,7 +47,7 @@ Earlier preparation details below are historical and superseded by this status.
 Alex reports manual checking complete, accepts preparation for release, and
 requests keeping the existing screenshots. This is owner acceptance, without
 independently captured per-case StoreKit, native-language, hardware, or energy
-measurements. Longer-term investigations stay in [BACKLOG.md](../BACKLOG.md).
+measurements. Longer-term investigations stay in [BACKLOG.md](../../../BACKLOG.md).
 
 GitHub [1.11.0 (13)](https://github.com/murlexander/louppe-media-culler/releases/tag/v1.11.0)
 is published with the signed, notarized archive. Apple accepted submission
@@ -66,7 +66,7 @@ translations are saved without Revolut or GitHub references. Existing screenshot
 and previews remain unchanged.
 
 Local outputs: `dist/release-preparation/1.11.0-13-2026-10-15/`.
-The [14 October record](RELEASE_1.11_READINESS_2026-10-14.md) is historical;
+The [14 October record](../2026-10-14/RELEASE_1.11_READINESS_2026-10-14.md) is historical;
 its candidates predate the compact-window title fix and are superseded.
 
 ## Verification and artifacts

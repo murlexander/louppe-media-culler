@@ -116,6 +116,6 @@ Initial ordinal Photo/Video labels avoid a resource sweep; original filename/typ
 resolve only for explicit detail/playback/Copy. Unknown formats remain unknown,
 while original-inspection controls and meaningful format facets remain available.
 
-See [the live SSD/Photos record](SSD_PHOTOS_2026-10-25.md) for final runtime
+See [the live SSD/Photos record](Archive/2026-10-25/SSD_PHOTOS_2026-10-25.md) for final runtime
 measurements, real permission/network acceptance, reviews and installation. The
 older batch checkpoints above retain their historical scope.

@@ -25,7 +25,7 @@ The reports preserve pre-fix behavior and 29 September verification.
 
 This table records the September transfer, not current open status. Completed
 IDs are retired from the live backlog; owner acceptance for the AUD-22–24 release
-holds is recorded in the [15 October release record](../../RELEASE_1.11_PREPARATION_2026-10-15.md).
+holds is recorded in the [15 October release record](../2026-10-15/RELEASE_1.11_PREPARATION_2026-10-15.md).
 M1 regressions cover source replacement. Use current code and the live backlog
 for further work; historical line numbers are review records.
 

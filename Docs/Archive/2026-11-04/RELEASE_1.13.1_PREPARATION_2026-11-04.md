@@ -76,7 +76,7 @@ and 3rd Party Mac Developer Installer: SAMO DANNI EOOD, P6F95J4ZPA). `Louppe.pkg
 `0488c0e6163c2ea328d748f1df2a79eff629ce52ee7b1f2eb49b8bb002e26245`. The payload is
 1.13.1 (16) with six localized `InfoPlist.strings` and no Sparkle. The App Store
 session owns delivery (Alex's Transporter click), attaching build 16 and
-submission; it records the outcome in [the listing record](APP_STORE_LISTING.md).
+submission; it records the outcome in [the listing record](../../APP_STORE_LISTING.md).
 
 Artifacts, validation logs, the driver and check script are retained in ignored
 `dist/release-preparation/1.13.1-16-2026-11-04/`.
@@ -86,4 +86,4 @@ Artifacts, validation logs, the driver and check script are retained in ignored
 Apple review of 1.13.1 is pending. The localized Photos prompt was verified in the
 bundle, not by triggering the system prompt in each language. The hardware,
 assistive-technology, older-macOS and people checks remain in the
-[backlog's manual acceptance section](../BACKLOG.md#manual-acceptance-needs-hardware-or-alex).
+[backlog's manual acceptance section](../../../BACKLOG.md#manual-acceptance-needs-hardware-or-alex).

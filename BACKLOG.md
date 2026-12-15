@@ -1,7 +1,7 @@
 # Louppe app backlog
 
 Updated on 8 December 2026. **1.15.0 (20) is published** on GitHub, Sparkle and
-Homebrew (8 December; [release record](Docs/RELEASE_1.15.0_PREPARATION_2026-12-08.md)).
+Homebrew (8 December; [release record](Docs/Archive/2026-12-08/RELEASE_1.15.0_PREPARATION_2026-12-08.md)).
 Its App Store package waits for Alex to deliver it in Transporter.
 Implemented changes belong in [CHANGELOG.md](CHANGELOG.md); this backlog
 contains unfinished work only.
@@ -11,12 +11,12 @@ contains unfinished work only.
 [Agent work](#agent-work) · [Later and research](#later-and-research)
 
 [App guide](Docs/DEVELOPMENT.md) · [Website backlog](https://github.com/murlexander/louppe-website/blob/main/BACKLOG.md) ·
-[1.15.0 release record](Docs/RELEASE_1.15.0_PREPARATION_2026-12-08.md) ·
-[1.14.1 release record](Docs/RELEASE_1.14.1_PREPARATION_2026-11-17.md) ·
-[1.14.0 release record](Docs/RELEASE_1.14.0_PREPARATION_2026-11-13.md) ·
-[1.13.1 release record](Docs/RELEASE_1.13.1_PREPARATION_2026-11-04.md) ·
-[1.13 release record](Docs/RELEASE_1.13_PREPARATION_2026-11-04.md) ·
-[1.13 backlog record](Docs/BACKLOG_1.13_2026-11-04.md)
+[1.15.0 release record](Docs/Archive/2026-12-08/RELEASE_1.15.0_PREPARATION_2026-12-08.md) ·
+[1.14.1 release record](Docs/Archive/2026-11-17/RELEASE_1.14.1_PREPARATION_2026-11-17.md) ·
+[1.14.0 release record](Docs/Archive/2026-11-13/RELEASE_1.14.0_PREPARATION_2026-11-13.md) ·
+[1.13.1 release record](Docs/Archive/2026-11-04/RELEASE_1.13.1_PREPARATION_2026-11-04.md) ·
+[1.13 release record](Docs/Archive/2026-11-04/RELEASE_1.13_PREPARATION_2026-11-04.md) ·
+[1.13 backlog record](Docs/Archive/2026-11-04/BACKLOG_1.13_2026-11-04.md)
 
 Keep audit IDs stable and each task in one list. Check current code and reproduce
 suspected bugs before changing behavior. Implementation alone does not close
@@ -33,7 +33,7 @@ listed once under Manual acceptance.
 
 The 1.13 and 1.13.1 releases followed these steps; reuse them for the next
 version (see [UPDATES.md](Docs/UPDATES.md), [APP_STORE.md](Docs/APP_STORE.md) and
-the [1.13.1 record](Docs/RELEASE_1.13.1_PREPARATION_2026-11-04.md)). A new Store
+the [1.13.1 record](Docs/Archive/2026-11-04/RELEASE_1.13.1_PREPARATION_2026-11-04.md)). A new Store
 submission replaces one still in review, so coordinate with the App Store session.
 
 1. Bump `VERSION` once, finalize `## <version> (<build>) — <date>`, push
@@ -69,7 +69,7 @@ submission replaces one still in review, so coordinate with the App Store sessio
    --installer-identity '3rd Party Mac Developer Installer: SAMO DANNI EOOD (P6F95J4ZPA)'`.
    Hand the pkg path, SHA-256, size and commit to the App Store session; Alex
    clicks Deliver in Transporter.
-8. Write `Docs/RELEASE_<version>_PREPARATION_<date>.md` and update this backlog.
+8. Write `Docs/Archive/<date>/RELEASE_<version>_PREPARATION_<date>.md` and update this backlog.
 
 ## Manual acceptance (needs hardware or Alex)
 
@@ -231,8 +231,6 @@ checks above remain unverified for 1.15.0.
   - A guarded installed-app smoke driver (screen lock, frontmost app and point
     ownership checked before every event) for folder click focus, view switching
     and playback; runs only when Alex hands over the desktop.
-  - Move the dated `Docs/*_2026-*.md` reports into `Docs/Archive/<date>/` with
-    a link pass.
 
 ## Later and research
 

@@ -1,7 +1,7 @@
 # Large-folder handling — 22 October 2026
 
 Implemented and installed locally as **1.13.0 (15)**. This record owns the
-implementation acceptance for the large-folder work in [BACKLOG.md](../BACKLOG.md).
+implementation acceptance for the large-folder work in [BACKLOG.md](../../../BACKLOG.md).
 Warm local measurements and regression checks are complete. RAW stress failures,
 representative storage acceptance and specific physical UI checks remain open.
 
@@ -171,7 +171,7 @@ The combined optimized runner completed ten tests before crashing during later
 RAW stage profiling. The six-test isolated JPEG/opening/scan/session run and the
 matching original mounted rerun passed. Failed runners are retained separately;
 their completion is never counted as a pass. See the
-[full comparison and raw samples](Archive/2026-10-22/performance/large-folders/comparison.md).
+[full comparison and raw samples](performance/large-folders/comparison.md).
 
 ## Installed native inspection
 
