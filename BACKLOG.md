@@ -166,12 +166,20 @@ checks above remain unverified for 1.15.0.
 - [ ] **Candidates after 1.15.0: consistency review leftovers (don't start without Alex's yes).** From the 19 November review (Opus + Fable, artifact `WHYu4ekaQePsAfMgg53Cc9`): the folder as the native window title with counts as its subtitle (F15); toolbar item priorities and Customize Toolbar (O13); one glass cluster for the video corner buttons (O14/F17); system symbol transitions on single icons (O15/F16); a size observer for Welcome (O17); native drag-to-reorder in Rename and Organize on macOS 27, with locked levels in their own non-reorderable group (O11).
 - [ ] **Proposal: unreadable folder names on cards.** A folder whose name isn't valid Unicode (made on Windows; macOS can't open it) fails the whole scan with an error naming it. Opening the rest of the card with that folder left out and a notice would need a notice banner and translations, and changes the rule that an unreadable folder fails visibly. Needs Alex's decision.
 - [ ] **Archive work, next.**
-  - **Folder-first readiness.** Validate the folder you navigate to first and
-    allow deciding there while the rest of the archive validates. Changes the
-    "complete validation before any save" rule, so write the design first.
-  - **Incremental reconnect.** Skip subtrees whose directory identity and
-    modification time are unchanged since the last validated scan; recheck
-    everything on any doubt. Measure on cold exFAT first.
+  - Design: [folder-first brief](Docs/Archive/2026-12-15/ARCHIVE_FOLDER_FIRST_2026-12-15.md).
+  - **Read-only folder navigation during opening (next).** Start on the
+    remembered folder when its identity checks out, show it through the
+    existing Grid/Gallery while the full scan and final barriers run, and hand
+    off scope, selection and viewport by exact identity. Measure first-target
+    pixels against today on a disposable cold exFAT image.
+  - **Proposal: deciding before the archive finishes checking (needs Alex).**
+    Buffered Yes/No and Undo for one validated scope, saved at Ready through
+    the normal root save. Trade-off: a crash before that first save loses the
+    early decisions, and leaving while dirty needs new "Decisions waiting to
+    save" and discard choices.
+  - **Incremental reconnect: not planned for exFAT.** A matching directory
+    mtime doesn't prove unchanged membership across a remount (2-second
+    resolution, ancestors unchanged, no FSKit guarantee); keep the full scan.
 
 - [x] **Photos staging cleanup:** yield bounded, freshly journal-checked chunks to pending file-command workers; retain recovery sources and retry markers.
 - [x] **Grid follow after filtering:** pointer decisions preserve browsing position without suppressing the next keyboard follow.
