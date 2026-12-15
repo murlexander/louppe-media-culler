@@ -165,7 +165,6 @@ checks above remain unverified for 1.15.0.
 - [ ] **Candidates after 1.15.0: consistency review leftovers (don't start without Alex's yes).** From the 19 November review (Opus + Fable, artifact `WHYu4ekaQePsAfMgg53Cc9`): the folder as the native window title with counts as its subtitle (F15); toolbar item priorities and Customize Toolbar (O13); one glass cluster for the video corner buttons (O14/F17); system symbol transitions on single icons (O15/F16); a size observer for Welcome (O17); native drag-to-reorder in Rename and Organize on macOS 27, with locked levels in their own non-reorderable group (O11).
 - [ ] **Proposal: unreadable folder names on cards.** A folder whose name isn't valid Unicode (made on Windows; macOS can't open it) fails the whole scan with an error naming it. Opening the rest of the card with that folder left out and a notice would need a notice banner and translations, and changes the rule that an unreadable folder fails visibly. Needs Alex's decision.
 - [ ] **Background relaunch on the same folder shows no window surface.** Quitting and relaunching Louppe with `LOUPPE_BACKGROUND_LAUNCH=1` on the same folder left the main window with only a window-server surface of about 200 × 165 points, while Accessibility saw the full window. It happened three times, including after deleting the decisions file. Fresh launches on a new folder work. Reproduce with `verify-louppe` and check whether a normal foreground relaunch is affected before changing code.
-- [ ] **Live capture of dialog scenarios crashes the test host.** `capture_ui.sh --live` on `dialog-clean-up` or `dialog-clear-stars-labels` ends the XCTest process with SIGSEGV (an over-release while the autorelease pool drains). Offscreen captures work, and the installed 1.15 app shows both confirmations correctly.
 - [ ] **Custom accent color.** Let users pick the accent color in Settings, with Louppe purple (#9853A6) as the default and a reset to it. Every `louppeAccent` use (32 files) and `louppeFilledAccent` follow the choice; the dark and Increase Contrast variants in `Palette.swift` must be derived for custom colors with white-ink contrast kept on filled controls. Yes/no rating green and red stay fixed. Update the one-accent rule in `AGENTS.md` § UI conventions when it ships.
 - [ ] **Archive work, next.**
   - **Folder-first readiness.** Validate the folder you navigate to first and
@@ -192,6 +191,9 @@ checks above remain unverified for 1.15.0.
     again in the 1.15.0 run); restoring the activation policy alone didn't fix it.
   - The `sheet-rename-partial` and `sheet-organize-partial` capture scenarios fail
     live with the same error.
+  - The `dialog-clean-up` and `dialog-clear-stars-labels` live-capture crash was
+    fixed in `50ad34b8` (1.15.0; the 2 December crops show both dialogs). Confirm
+    with one clean live run in a new topic at the next desktop handover.
   - [x] Prevent hardened-runtime signature false failures from early-exit pipes; fixtures retain unsigned, wrong-team and missing-runtime rejection.
   - [x] Check native Filter search focus-ring coloring: retain the system keyboard-focus indicator. The macOS 27.2 SDK has no per-field color setter; suppressing/replacing the ring would lose native focus behavior.
 - [ ] **Follow-ups from the 1.15.0 release (8 December 2026).**
