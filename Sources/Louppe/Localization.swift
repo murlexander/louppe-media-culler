@@ -28,8 +28,8 @@ enum L10n {
     static let resourceBundle = Bundle.main
     #else
     static let resourceBundle: Bundle = {
-        // SwiftPM's native accessor searches beside the executable and embeds
-        // a development-path fallback. A packaged app owns resources here.
+        // A packaged app owns its resource bundle in Contents/Resources; look
+        // there first. Bundle.module serves XCTest and unpackaged products.
         if let resources = Bundle.main.resourceURL,
            let bundled = Bundle(url: resources.appendingPathComponent("Louppe_Louppe.bundle")) {
             return bundled
@@ -41,7 +41,7 @@ enum L10n {
     private static let languageBundles: [String: Bundle] = {
         Dictionary(uniqueKeysWithValues: supportedLanguages.compactMap { language in
             guard let root = resourceBundle.resourceURL,
-                  let bundle = Bundle(url: root.appendingPathComponent(language.lowercased() + ".lproj")) else { return nil }
+                  let bundle = Bundle(url: root.appendingPathComponent(language + ".lproj")) else { return nil }
             return (language, bundle)
         })
     }()

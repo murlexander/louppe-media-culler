@@ -45,6 +45,11 @@ plist_value() {
 }
 
 source "$PWD/Scripts/lib/release_signatures.sh"
+# Sparkle's tools come from build_app.sh's scratch path: LOUPPE_SCRATCH_PATH
+# when set, otherwise the per-checkout release default.
+RELEASE_SCRATCH_OVERRIDE="${LOUPPE_SCRATCH_PATH:-}"
+source "$PWD/Scripts/lib/xcode_env.sh"
+RELEASE_SCRATCH_PATH="${RELEASE_SCRATCH_OVERRIDE:-$LOUPPE_RELEASE_SCRATCH_PATH}"
 
 verify_app_bundle() {
     local bundle="$1"
@@ -87,20 +92,11 @@ verify_app_bundle() {
         || fail "$label does not contain the reviewed Expat license."
     "$PWD/Scripts/resource_bundle_metadata.sh" --verify \
         "$bundle/Contents/Resources/Louppe_Louppe.bundle" \
-        || fail "$label resource bundle metadata or plural catalogs are invalid."
-    local locale
-    for locale in en es zh-Hans hi pt ar; do
-        local source_strings="Sources/Louppe/Resources/$locale.lproj/Localizable.strings"
-        local locale_directory="${locale:l}"
-        local bundled_strings="$bundle/Contents/Resources/Louppe_Louppe.bundle/$locale_directory.lproj/Localizable.strings"
-        [[ -f "$bundled_strings" ]] || fail "$label $locale localization is missing."
-        plutil -lint "$bundled_strings" >/dev/null || fail "$label $locale localization is malformed."
-        cmp -s "$source_strings" "$bundled_strings" || fail "$label $locale localization differs from source."
-    done
+        || fail "$label resource bundle metadata or localization catalogs are invalid."
     # macOS shows permission prompts from the main bundle's InfoPlist.strings.
     [[ "$(plist_value "$bundle" CFBundleDevelopmentRegion)" == "en" ]] \
         || fail "$label development region must be English."
-    local declared_languages usage_key usage_strings localized_usage
+    local locale declared_languages usage_key usage_strings localized_usage
     declared_languages="$(plutil -extract CFBundleLocalizations json -o - "$bundle/Contents/Info.plist")"
     local -a usage_keys
     usage_keys=(${(f)"$(python3 -I -c 'import plistlib, sys
@@ -222,7 +218,7 @@ xattr -cr "$VERIFIED_APP"
 verify_app_bundle "$VERIFIED_APP" "the loose app's"
 
 if ! $APP_STORE; then
-    SPARKLE_TOOLS="$(find "${LOUPPE_SCRATCH_PATH:-.build}/artifacts" -type d -path '*/Sparkle/bin' -print -quit)"
+    SPARKLE_TOOLS="$(find "$RELEASE_SCRATCH_PATH/artifacts" -type d -path '*/Sparkle/bin' -print -quit)"
     [[ -n "$SPARKLE_TOOLS" && -x "$SPARKLE_TOOLS/sign_update" ]] \
         || fail "Sparkle's verification tool is missing."
     if $PUBLISHING; then

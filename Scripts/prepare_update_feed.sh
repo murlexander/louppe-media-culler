@@ -22,10 +22,15 @@ fi
 # when this command or the publishing verifier is run again.
 python3 -I Scripts/check_release_build_order.py "$PWD/appcast.xml" "$MARKETING_VERSION" "$BUILD_NUMBER"
 
-SPARKLE_TOOLS="$(find "${LOUPPE_SCRATCH_PATH:-.build}/artifacts" -type d \
+# Use build_app.sh's scratch path: LOUPPE_SCRATCH_PATH when set, otherwise the
+# per-checkout release default.
+RELEASE_SCRATCH_OVERRIDE="${LOUPPE_SCRATCH_PATH:-}"
+source "$PWD/Scripts/lib/xcode_env.sh"
+RELEASE_SCRATCH_PATH="${RELEASE_SCRATCH_OVERRIDE:-$LOUPPE_RELEASE_SCRATCH_PATH}"
+SPARKLE_TOOLS="$(find "$RELEASE_SCRATCH_PATH/artifacts" -type d \
     -path '*/Sparkle/bin' -print -quit)"
 if [[ -z "$SPARKLE_TOOLS" || ! -x "$SPARKLE_TOOLS/generate_appcast" ]]; then
-    echo "Sparkle's release tools were not found. Run swift package --disable-keychain resolve first." >&2
+    echo "Sparkle's release tools were not found. Run ./build_app.sh first." >&2
     exit 1
 fi
 

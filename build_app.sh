@@ -59,9 +59,16 @@ else
 fi
 # Sparkle is a public, checksum-pinned binary. Do not ask macOS Keychain for
 # unrelated github.com credentials while downloading it.
-# LOUPPE_SCRATCH_PATH may keep build products outside a File Provider folder.
-SCRATCH_PATH="${LOUPPE_SCRATCH_PATH:-.build}"
-BUILD_ARGUMENTS=(--disable-keychain --build-system native --scratch-path "$SCRATCH_PATH" -c release)
+# Release products default to a per-checkout folder outside iCloud/File
+# Provider, which reattaches Finder metadata and breaks SwiftPM's signing.
+# LOUPPE_SCRATCH_PATH overrides it; capture it before xcode_env.sh fills in
+# the debug default.
+RELEASE_SCRATCH_OVERRIDE="${LOUPPE_SCRATCH_PATH:-}"
+source "$PWD/Scripts/lib/xcode_env.sh"
+SCRATCH_PATH="${RELEASE_SCRATCH_OVERRIDE:-$LOUPPE_RELEASE_SCRATCH_PATH}"
+# verify_release.sh below finds Sparkle's tools in the same scratch path.
+export LOUPPE_SCRATCH_PATH="$SCRATCH_PATH"
+BUILD_ARGUMENTS=(--disable-keychain --scratch-path "$SCRATCH_PATH" -c release)
 if $APP_STORE; then
     BUILD_ARGUMENTS+=(-Xswiftc -DAPP_STORE)
     export LOUPPE_APP_STORE=1
@@ -84,15 +91,16 @@ mkdir -p "$APP_DIR/Contents/MacOS" "$APP_DIR/Contents/Resources" \
 cp "$BIN_PATH/Louppe" "$APP_DIR/Contents/MacOS/Louppe"
 ditto --noextattr --noqtn "$BIN_PATH/Louppe_Louppe.bundle" \
     "$APP_DIR/Contents/Resources/Louppe_Louppe.bundle"
-# SwiftPM writes localization metadata but no resource-bundle identifier.
-# Stamp it before signing so App Store validation accepts the nested bundle.
+# SwiftPM's codeless resource bundle (Contents/Info.plist, Contents/Resources)
+# carries an identifier derived from the checkout folder name. Stamp the
+# shipped one before signing so App Store validation accepts the nested bundle.
 "$PWD/Scripts/resource_bundle_metadata.sh" --prepare \
     "$APP_DIR/Contents/Resources/Louppe_Louppe.bundle"
 
-# Xcode 27's SwiftPM linker can record the deployment target (14.0) as the
-# linked SDK even though compilation used the current SDK. macOS then presents
-# the app with the older toolbar appearance. Correct that load-command marker
-# before signing; keep the deployment target and linker version unchanged.
+# SwiftPM's default backend (Xcode 27) records the deployment target (14.0) as
+# the linked SDK even though compilation used the current SDK. macOS then
+# presents the app with the older toolbar appearance. Correct that load-command
+# marker before signing; keep the deployment target and linker version unchanged.
 CURRENT_SDK="$(xcrun --sdk macosx --show-sdk-version)"
 BUILD_VERSION="$(vtool -show-build "$APP_DIR/Contents/MacOS/Louppe")"
 LINKED_MINIMUM="$(print -r -- "$BUILD_VERSION" | awk '$1 == "minos" { print $2; exit }')"

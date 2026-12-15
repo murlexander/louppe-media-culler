@@ -107,7 +107,8 @@ otool -L dist/Louppe.app/Contents/MacOS/Louppe
 plutil -p dist/Louppe.app/Contents/Info.plist
 ./Scripts/verify_release.sh
 
-SPARKLE_TOOLS="$(find .build/artifacts -type d -path '*/Sparkle/bin' -print -quit)"
+source Scripts/lib/xcode_env.sh   # build_app.sh's default release scratch path
+SPARKLE_TOOLS="$(find "$LOUPPE_RELEASE_SCRATCH_PATH/artifacts" -type d -path '*/Sparkle/bin' -print -quit)"
 "$SPARKLE_TOOLS/sign_update" \
   --account com.alexandermarkin.louppe \
   --verify appcast.xml
