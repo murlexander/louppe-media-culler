@@ -4,7 +4,7 @@
 Usage: python3 Tests/run_file_volume_remount_check.py MOUNT apfs|exfat IMAGE
 Build the tests first into LOUPPE_TEST_SCRATCH (default
 /private/tmp/louppe-readiness-persistence-build):
-`swift build --disable-keychain --build-tests --scratch-path "$LOUPPE_TEST_SCRATCH"`. Only Louppe-named disposable mounts backed by /private/tmp/louppe-readiness
+`swift build --disable-keychain --build-tests --scratch-path "${LOUPPE_TEST_SCRATCH:-/private/tmp/louppe-readiness-persistence-build}"`. Only Louppe-named disposable mounts backed by /private/tmp/louppe-readiness
 images are accepted. No physical disks are detached or formatted.
 """
 import os, pathlib, plistlib, subprocess, sys, time, uuid

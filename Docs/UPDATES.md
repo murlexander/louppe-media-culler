@@ -32,7 +32,8 @@ Keep an encrypted private-key backup outside the repository. After a build,
 locate and export it (use the path returned by `find`):
 
 ```sh
-find .build/artifacts -path '*/Sparkle/bin/generate_keys' -print
+(scratch="${LOUPPE_SCRATCH_PATH:-}"; source Scripts/lib/xcode_env.sh
+  find "${scratch:-$LOUPPE_RELEASE_SCRATCH_PATH}/artifacts" -path '*/Sparkle/bin/generate_keys' -print)
 
 .build/artifacts/louppe/Sparkle/bin/generate_keys \
   --account com.alexandermarkin.louppe \
@@ -107,9 +108,10 @@ otool -L dist/Louppe.app/Contents/MacOS/Louppe
 plutil -p dist/Louppe.app/Contents/Info.plist
 ./Scripts/verify_release.sh
 
-scratch="${LOUPPE_SCRATCH_PATH:-}"   # the build's scratch path, as the scripts resolve it
-source Scripts/lib/xcode_env.sh
-SPARKLE_TOOLS="$(find "${scratch:-$LOUPPE_RELEASE_SCRATCH_PATH}/artifacts" -type d -path '*/Sparkle/bin' -print -quit)"
+# The build's scratch path, resolved as the scripts do, in a subshell so the
+# caller's environment stays unchanged.
+SPARKLE_TOOLS="$(scratch="${LOUPPE_SCRATCH_PATH:-}"; source Scripts/lib/xcode_env.sh
+  find "${scratch:-$LOUPPE_RELEASE_SCRATCH_PATH}/artifacts" -type d -path '*/Sparkle/bin' -print -quit)"
 "$SPARKLE_TOOLS/sign_update" \
   --account com.alexandermarkin.louppe \
   --verify appcast.xml
