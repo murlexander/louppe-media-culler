@@ -22,7 +22,7 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 # Compilation is outside the measurement lock and timed regions.
-swift build --build-system native --disable-keychain --scratch-path "$LOUPPE_SCRATCH_PATH" -c release --build-tests -Xswiftc -DLOUPPE_TEST_SEAMS -Xswiftc -enable-testing
+swift build --disable-keychain --scratch-path "$LOUPPE_SCRATCH_PATH" -c release --build-tests -Xswiftc -DLOUPPE_TEST_SEAMS -Xswiftc -enable-testing
 if [[ -e "$lock" ]]; then echo "Waiting for XMP measurement lock: $lock"; fi
 until mkdir "$lock" 2>/dev/null; do sleep 1; done
 owns_measurement=1
@@ -31,7 +31,7 @@ for count in ${=LOUPPE_XMP_SIZES:-1000 2000 4000}; do
     for layout in flat dispersed; do
         for operation in publication move; do
             export LOUPPE_XMP_FAMILIES="$count" LOUPPE_XMP_LAYOUT="$layout" LOUPPE_XMP_OPERATION="$operation"
-            swift test --build-system native --disable-keychain --scratch-path "$LOUPPE_SCRATCH_PATH" -c release --skip-build --filter XMPJobCostTests/testOptimizedWholeJob
+            swift test --disable-keychain --scratch-path "$LOUPPE_SCRATCH_PATH" -c release --skip-build --filter XMPJobCostTests/testOptimizedWholeJob
         done
     done
 done

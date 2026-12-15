@@ -64,9 +64,7 @@ edits, darktable history, writable packet padding, and malformed XML. Security
 tests also cover DOCTYPE/entity rejection and bounded hostile packets.
 
 ```sh
-DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer \
-  swift test --disable-keychain --build-system native \
-  --filter 'XMPPhase[567]Tests|XMPSecurityTests'
+Scripts/test.sh --filter 'XMPPhase[567]Tests|XMPSecurityTests'
 ```
 
 The standalone August prototype and its separate build runner were retired;

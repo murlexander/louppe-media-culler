@@ -8,7 +8,7 @@ import XCTest
 /// disposable folder first, so the source folder is only read.
 /// LOUPPE_UI_SNAPSHOTS=/private/tmp/louppe-ui-review \
 /// LOUPPE_UI_SAMPLE_PHOTOS=<folder of JPEGs> \
-/// swift test --disable-keychain --build-system native --filter CullingShowcaseVisualTests
+/// swift test --disable-keychain --scratch-path /private/tmp/louppe-build --filter CullingShowcaseVisualTests
 @MainActor
 final class CullingShowcaseVisualTests: XCTestCase {
     func testCaptureCullingSurfacesWithRealPhotos() async throws {

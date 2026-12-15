@@ -55,7 +55,9 @@ No private media or source filenames enter the JSON reports.
 
 ## Measurement contract
 
-- Full Xcode, SwiftPM native backend, release optimization, sequential tests.
+- Full Xcode, SwiftPM's default backend, release optimization, sequential
+  tests. Results recorded before 15 December 2026 used the native backend;
+  rerun the baseline rather than compare across backends.
   `-Xswiftc -DLOUPPE_TEST_SEAMS` compiles only the XCTest hooks; `DEBUG` is
   not defined. Those hooks include a few counters on measured paths, so this is
   still not an untouched shipping executable. The runner records exact

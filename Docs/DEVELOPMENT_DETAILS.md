@@ -1088,14 +1088,22 @@ precedence over remembered scope/position.
   applies Arabic RTL to main/Help/Settings. Shortcut glyphs retain LTR order;
   keyboard event and filesystem logic are language-independent. Locale is
   chosen at launch, following macOS's app-language relaunch behavior.
-- Resource bundles are packaged into `Contents/Resources` and verified against
-  source in both loose and archived apps. Packaging uses SwiftPM's native
-  backend because Xcode's default backend attempted to sign resource bundles
-  inside this File Provider workspace and failed on reattached Finder metadata.
-  Use `--build-system native` for focused `swift build`/`swift test` here. The
-  default backend matched native suite results on 4 November 2026 (Xcode 27.2)
-  only with `--scratch-path` outside File Provider; packaging remains native until
-  its release resource-bundle layout and identifier are handled.
+- SwiftPM's default backend builds `Louppe_Louppe.bundle` as a codeless macOS
+  bundle (`Contents/Info.plist`, `Contents/Resources/<locale>.lproj`, with the
+  source spelling `zh-Hans.lproj`). Its generated identifier comes from the
+  checkout folder name (`app.Louppe.resources`), so `build_app.sh` copies the
+  bundle into the app's `Contents/Resources` and stamps
+  `com.alexandermarkin.louppe.resources` before signing.
+  `Scripts/resource_bundle_metadata.sh --verify` requires that identifier,
+  `BNDL`, no executable, the exact locale folders, and both catalogs per locale
+  matching source after parsing (re-encoding passes, a changed key, value, type
+  or plural rule fails). `verify_release.sh` runs it on the loose and archived
+  apps; `Tests/run_resource_bundle_checks.sh` covers it.
+- Release products live outside iCloud/File Provider, which reattaches Finder
+  metadata and breaks signing: `build_app.sh`, `verify_release.sh` and
+  `prepare_update_feed.sh` use `LOUPPE_SCRATCH_PATH` when set, otherwise
+  `LOUPPE_RELEASE_SCRATCH_PATH` from `xcode_env.sh`. Run them in the same
+  environment so the verifier and feed find Sparkle's tools from that build.
 - The 2026-10-14 audit inspected all 1,600 existing entries per catalog and
   added complete messages for missed controls and operation summaries. Portuguese
   uses pt-BR consistently. Runtime template validation rejects stray braces as
@@ -1498,8 +1506,8 @@ live instead.
   build even when `DEVELOPER_DIR` is right. `Scripts/lib/xcode_env.sh` pins both;
   never work around toolchain errors with an older SDK, which compiles out
   current SwiftUI styling.
-- `swift build`/`swift test` use SwiftPM's default backend; Xcode 27 deprecates
-  `--build-system native`, which only `build_app.sh` and the speed runner keep.
+- `swift build`/`swift test`, packaging and the speed and XMP runners use
+  SwiftPM's default backend; Xcode 27 deprecates `--build-system native`.
   Build products must live outside the iCloud/File Provider folder
   (`--scratch-path`, set by `xcode_env.sh` per checkout).
 - iCloud reattaches Finder metadata to bundles in `dist/` after signing, which

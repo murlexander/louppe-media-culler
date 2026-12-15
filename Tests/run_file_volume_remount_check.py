@@ -2,8 +2,9 @@
 """Opt-in disk-image detach/remount coordinator for FileVolumeAcceptanceTests.
 
 Usage: python3 Tests/run_file_volume_remount_check.py MOUNT apfs|exfat IMAGE
-Build the tests first with `--build-system native` into LOUPPE_TEST_SCRATCH
-(default /private/tmp/louppe-readiness-persistence-build). Only Louppe-named disposable mounts backed by /private/tmp/louppe-readiness
+Build the tests first into LOUPPE_TEST_SCRATCH (default
+/private/tmp/louppe-readiness-persistence-build):
+`swift build --disable-keychain --build-tests --scratch-path "$LOUPPE_TEST_SCRATCH"`. Only Louppe-named disposable mounts backed by /private/tmp/louppe-readiness
 images are accepted. No physical disks are detached or formatted.
 """
 import os, pathlib, plistlib, subprocess, sys, time, uuid
@@ -22,7 +23,7 @@ logpath = root / ('remount-' + fs_name + '.log')
 env = dict(os.environ, DEVELOPER_DIR='/Applications/Xcode.app/Contents/Developer', LOUPPE_FILE_VOLUME_ROOT=mount, LOUPPE_FILE_VOLUME_FS=fs_name, LOUPPE_FILE_VOLUME_HANDOFF=str(handoff))
 scratch = os.environ.get('LOUPPE_TEST_SCRATCH', '/private/tmp/louppe-readiness-persistence-build')
 assert scratch.startswith('/private/tmp/')
-command = ['swift', 'test', '--disable-keychain', '--build-system', 'native', '--scratch-path', scratch, '--skip-build', '--filter', 'FileVolumeAcceptanceTests/testDiskImageRemountKeepsOfflineRatingsAndOriginalBytes']
+command = ['swift', 'test', '--disable-keychain', '--scratch-path', scratch, '--skip-build', '--filter', 'FileVolumeAcceptanceTests/testDiskImageRemountKeepsOfflineRatingsAndOriginalBytes']
 with logpath.open('w') as log:
     process = subprocess.Popen(command, cwd=str(pathlib.Path(__file__).resolve().parent.parent), env=env, stdout=log, stderr=subprocess.STDOUT)
     detached = False

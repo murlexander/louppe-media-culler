@@ -28,8 +28,8 @@ The scripts source `Scripts/lib/xcode_env.sh`, which sets `DEVELOPER_DIR` and
 `swift test --disable-keychain --scratch-path /private/tmp/louppe-build`. Keep
 `--scratch-path` when the checkout is in iCloud Documents or another File
 Provider folder, because the default backend ad-hoc signs debug and test
-bundles. Xcode 27 deprecates `--build-system native`; only `build_app.sh` and the
-speed runner still use it.
+bundles. Every script uses SwiftPM's default backend; Xcode 27 deprecates
+`--build-system native`.
 
 CI skips the build and tests when a change touches only top-level Markdown,
 `LICENSE` or `Docs/` (not `CHANGELOG.md` or `Docs/UPDATES.md`, which the build

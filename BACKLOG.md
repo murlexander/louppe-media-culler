@@ -240,9 +240,6 @@ checks above remain unverified for 1.15.0.
     physical/recovery maps, selection and saves.
   - Undo of that batch takes ~175 ms (was ~360 ms): mapping physical IDs, the
     before-Undo reads and the snapshot writes remain.
-- [ ] **Toolchain.** Move packaging and the speed runner to SwiftPM's default
-  backend: handle its release resource-bundle layout (`Contents/Info.plist`) and
-  folder-derived bundle identifier, then retire `--build-system native`.
 - [ ] **Agent tooling follow-ups (audit of 20 agent threads, 9 November 2026).**
   The entry-point scripts landed; these remain, highest value first.
   - A guarded installed-app smoke driver (screen lock, frontmost app and point

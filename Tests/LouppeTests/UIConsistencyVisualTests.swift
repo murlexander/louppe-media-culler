@@ -7,7 +7,7 @@ import XCTest
 /// activated, or made key. No input is sent and no real Photos library is used.
 /// Recovery and completed file-tool states use only generated disposable media.
 /// Parent runner: LOUPPE_UI_SNAPSHOTS=/private/tmp/louppe-ui-review
-/// swift test --disable-keychain --build-system native --filter UIConsistencyVisualTests
+/// swift test --disable-keychain --scratch-path /private/tmp/louppe-build --filter UIConsistencyVisualTests
 @MainActor
 final class UIConsistencyVisualTests: XCTestCase {
     func testCaptureRepresentativeSurfacesWithoutForegroundControl() async throws {
