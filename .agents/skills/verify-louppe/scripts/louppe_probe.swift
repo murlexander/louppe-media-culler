@@ -1,6 +1,7 @@
 // Helper for verify.sh. Reads window state, generates disposable photos and,
 // only during a desktop handover, posts keys to one Louppe process.
 import AppKit
+import ApplicationServices
 import CoreGraphics
 import Foundation
 import ImageIO
@@ -11,25 +12,180 @@ func fail(_ message: String, _ code: Int32 = 2) -> Never {
     exit(code)
 }
 
-/// Prints `id onscreen layer x y w h title` for each window owned by `pid`.
-func windows(pid: pid_t) {
-    let options: CGWindowListOption = [.optionAll, .excludeDesktopElements]
-    guard let list = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] else {
+/// One window-server row. Bounds use the top-left global origin, like Accessibility.
+struct WindowRow: Equatable {
+    var id: Int
+    var onscreen: Bool
+    var layer: Int
+    var frame: CGRect
+    var title: String
+}
+
+/// Every row owned by `pid`, all layers, desktop elements included.
+func windowRows(pid: pid_t) -> [WindowRow] {
+    guard let list = CGWindowListCopyWindowInfo(.optionAll, kCGNullWindowID) as? [[String: Any]] else {
         fail("window list unavailable", 1)
     }
-    for info in list where (info[kCGWindowOwnerPID as String] as? pid_t) == pid {
-        let id = info[kCGWindowNumber as String] as? Int ?? 0
-        let layer = info[kCGWindowLayer as String] as? Int ?? 0
-        let onscreen = (info[kCGWindowIsOnscreen as String] as? Bool) == true ? 1 : 0
+    return list.filter { ($0[kCGWindowOwnerPID as String] as? pid_t) == pid }.map { info in
         let bounds = info[kCGWindowBounds as String] as? [String: Double] ?? [:]
-        let title = info[kCGWindowName as String] as? String ?? ""
+        return WindowRow(
+            id: info[kCGWindowNumber as String] as? Int ?? 0,
+            onscreen: (info[kCGWindowIsOnscreen as String] as? Bool) == true,
+            layer: info[kCGWindowLayer as String] as? Int ?? 0,
+            frame: CGRect(
+                x: bounds["X"] ?? 0, y: bounds["Y"] ?? 0,
+                width: bounds["Width"] ?? 0, height: bounds["Height"] ?? 0),
+            title: info[kCGWindowName as String] as? String ?? "")
+    }
+}
+
+/// Prints `id onscreen layer x y w h title` for each window owned by `pid`.
+func windows(pid: pid_t) {
+    for row in windowRows(pid: pid) {
         let fields = [
-            String(id), String(onscreen), String(layer),
-            String(Int(bounds["X"] ?? 0)), String(Int(bounds["Y"] ?? 0)),
-            String(Int(bounds["Width"] ?? 0)), String(Int(bounds["Height"] ?? 0)), title,
+            String(row.id), row.onscreen ? "1" : "0", String(row.layer),
+            String(Int(row.frame.minX)), String(Int(row.frame.minY)),
+            String(Int(row.frame.width)), String(Int(row.frame.height)), row.title,
         ]
         print(fields.joined(separator: "\t"))
     }
+}
+
+/// The app's main window frame from Accessibility (top-left origin), read without raising it.
+func accessibilityMainWindowFrame(pid: pid_t) -> CGRect? {
+    let app = AXUIElementCreateApplication(pid)
+    var value: AnyObject?
+    guard AXUIElementCopyAttributeValue(app, kAXMainWindowAttribute as CFString, &value) == .success,
+          let window = value, CFGetTypeID(window) == AXUIElementGetTypeID() else { return nil }
+    let element = window as! AXUIElement
+    var position = CGPoint.zero, size = CGSize.zero
+    var raw: AnyObject?
+    guard AXUIElementCopyAttributeValue(element, kAXPositionAttribute as CFString, &raw) == .success,
+          let positionValue = raw, AXValueGetValue(positionValue as! AXValue, .cgPoint, &position),
+          AXUIElementCopyAttributeValue(element, kAXSizeAttribute as CFString, &raw) == .success,
+          let sizeValue = raw, AXValueGetValue(sizeValue as! AXValue, .cgSize, &size)
+    else { return nil }
+    return CGRect(origin: position, size: size)
+}
+
+enum MainWindowMatch: String, Equatable {
+    /// The row's bounds equal the Accessibility main window's frame.
+    case accessibility
+    /// Accessibility had no main window (a locked screen, or the host isn't trusted), so the
+    /// largest row at least as big as Louppe's smallest main window (Welcome) was taken.
+    case size
+}
+
+enum MainWindowSelection: Equatable {
+    /// The main window's window-server row: capturable by ID.
+    case surface(id: Int, frame: CGRect, match: MainWindowMatch)
+    /// Stage Manager shows the inactive window as a strip thumbnail; the server row is the
+    /// thumbnail, and neither `screencapture -l` nor ScreenCaptureKit can capture the window.
+    /// `window` is the Accessibility frame when Accessibility answered.
+    case stageManagerStrip(id: Int, thumbnail: CGRect, window: CGRect?)
+    /// Accessibility sees a main window that has no matching window-server surface.
+    case noSurface(window: CGRect)
+    /// Neither Accessibility nor the window list shows a main window.
+    case noMainWindow
+}
+
+/// `MainWindowLayout.welcome.minimumContentSize` in RootView.swift; every main-window
+/// layout is at least this big, and a Stage Manager thumbnail is smaller.
+let smallestMainWindow = CGSize(width: 456, height: 180)
+
+/// Picks the main window's row by its Accessibility frame instead of guessing by width, so a
+/// helper panel or a Stage Manager thumbnail can't pass as the session window. Whether the
+/// window shows the opened folder is `verify.sh launch`'s readiness check, not this one.
+func selectMainWindow(rows: [WindowRow], main: CGRect?, stageManager: Bool) -> MainWindowSelection {
+    let normal = rows.filter { $0.layer == 0 && $0.onscreen && $0.frame.width > 0 && $0.frame.height > 0 }
+    // Stage Manager scales the window into a thumbnail about 200 points wide that drifts with
+    // the strip's parallax, while Accessibility keeps the real frame.
+    let thumbnail = stageManager ? normal.first(where: { $0.frame.width < smallestMainWindow.width }) : nil
+    guard let main, main.width > 0, main.height > 0 else {
+        if let row = normal.filter({
+            $0.frame.width >= smallestMainWindow.width && $0.frame.height >= smallestMainWindow.height
+        }).max(by: { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }) {
+            return .surface(id: row.id, frame: row.frame, match: .size)
+        }
+        if let thumbnail { return .stageManagerStrip(id: thumbnail.id, thumbnail: thumbnail.frame, window: nil) }
+        return .noMainWindow
+    }
+    let close = { (a: CGFloat, b: CGFloat) in abs(a - b) <= 2 }
+    if let row = normal.first(where: {
+        close($0.frame.minX, main.minX) && close($0.frame.minY, main.minY)
+            && close($0.frame.width, main.width) && close($0.frame.height, main.height)
+    }) {
+        return .surface(id: row.id, frame: row.frame, match: .accessibility)
+    }
+    if let thumbnail { return .stageManagerStrip(id: thumbnail.id, thumbnail: thumbnail.frame, window: main) }
+    return .noSurface(window: main)
+}
+
+func stageManagerEnabled() -> Bool {
+    (CFPreferencesCopyAppValue("GloballyEnabled" as CFString, "com.apple.WindowManager" as CFString)
+        as? Bool) == true
+}
+
+func size(_ rect: CGRect) -> String { "\(Int(rect.width))x\(Int(rect.height))" }
+
+/// Prints `id w h match` of the main window's capturable surface, or explains why there is none.
+/// Exit 0 surface, 4 Stage Manager strip, 5 no surface, 6 no Accessibility main window.
+func mainWindow(pid: pid_t) -> Never {
+    switch selectMainWindow(
+        rows: windowRows(pid: pid), main: accessibilityMainWindowFrame(pid: pid),
+        stageManager: stageManagerEnabled())
+    {
+    case let .surface(id, frame, match):
+        print("\(id)\t\(Int(frame.width))\t\(Int(frame.height))\t\(match.rawValue)")
+        exit(0)
+    case let .stageManagerStrip(id, thumbnail, window):
+        let full = window.map { " (window \(size($0)))" } ?? ""
+        fail("Stage Manager shows window \(id) as a \(size(thumbnail)) strip thumbnail\(full); it can't be captured until Louppe is on stage", 4)
+    case let .noSurface(window):
+        fail("the \(size(window)) main window has no matching window-server surface", 5)
+    case .noMainWindow:
+        fail("no main window: Accessibility reports none and no window-server row is \(size(CGRect(origin: .zero, size: smallestMainWindow))) or larger", 6)
+    }
+}
+
+/// Regression cases for `selectMainWindow`, from the 15 December 2026 relaunch traces.
+func selfTest() {
+    let session = CGRect(x: 0, y: 33, width: 1512, height: 949)
+    func row(_ id: Int, _ x: Int, _ y: Int, _ w: Int, _ h: Int, layer: Int = 0, onscreen: Bool = true) -> WindowRow {
+        WindowRow(id: id, onscreen: onscreen, layer: layer, frame: CGRect(x: x, y: y, width: w, height: h), title: "")
+    }
+    let full = CGRect(x: 0, y: 33, width: 1512, height: 949)
+    let cases: [(String, [WindowRow], CGRect?, Bool, MainWindowSelection)] = [
+        ("session on stage", [row(5851, 0, 33, 1512, 949)], session, true,
+         .surface(id: 5851, frame: full, match: .accessibility)),
+        ("strip thumbnail, fresh folder", [row(5951, -271, 518, 200, 165)], session, true,
+         .stageManagerStrip(id: 5951, thumbnail: CGRect(x: -271, y: 518, width: 200, height: 165), window: session)),
+        ("strip thumbnail at the screen edge", [row(5868, 16, 146, 160, 187)], session, true,
+         .stageManagerStrip(id: 5868, thumbnail: CGRect(x: 16, y: 146, width: 160, height: 187), window: session)),
+        ("not yet ordered in", [row(5855, 0, 0, 0, 0, onscreen: false)], session, true, .noSurface(window: session)),
+        ("wide helper row is not the main window", [row(7, 0, 0, 1512, 24, layer: 25), row(8, 300, 300, 600, 400)],
+         session, false, .noSurface(window: session)),
+        ("small row without Stage Manager", [row(9, -271, 518, 200, 165)], session, false, .noSurface(window: session)),
+        ("Welcome window is selected by its own frame",
+         [row(3, 528, 380, 456, 220)], CGRect(x: 528, y: 380, width: 456, height: 220), true,
+         .surface(id: 3, frame: CGRect(x: 528, y: 380, width: 456, height: 220), match: .accessibility)),
+        ("locked screen: no Accessibility, session row by size",
+         [row(7, 0, 0, 1512, 24, layer: 25), row(30, 10, 10, 300, 120), row(6149, 0, 33, 1512, 949)], nil, true,
+         .surface(id: 6149, frame: full, match: .size)),
+        ("no Accessibility, strip thumbnail", [row(5951, -271, 518, 200, 165)], nil, true,
+         .stageManagerStrip(id: 5951, thumbnail: CGRect(x: -271, y: 518, width: 200, height: 165), window: nil)),
+        ("no Accessibility, only a small row", [row(9, -271, 518, 200, 165)], nil, false, .noMainWindow),
+    ]
+    var failures = 0
+    for (name, rows, main, stage, expected) in cases {
+        let actual = selectMainWindow(rows: rows, main: main, stageManager: stage)
+        if actual != expected {
+            failures += 1
+            print("FAIL \(name): \(actual) != \(expected)")
+        }
+    }
+    print(failures == 0 ? "selftest: \(cases.count) passed" : "selftest: \(failures) of \(cases.count) failed")
+    exit(failures == 0 ? 0 : 1)
 }
 
 /// Writes `count` labeled 3:2 and 2:3 JPEGs into `directory`.
@@ -109,6 +265,11 @@ switch arguments.first {
 case "windows" where arguments.count == 2:
     guard let pid = pid_t(arguments[1]) else { fail("bad pid") }
     windows(pid: pid)
+case "main" where arguments.count == 2:
+    guard let pid = pid_t(arguments[1]) else { fail("bad pid") }
+    mainWindow(pid: pid)
+case "selftest" where arguments.count == 1:
+    selfTest()
 case "fixtures" where arguments.count == 3:
     guard let count = Int(arguments[2]), (1...40).contains(count) else { fail("count must be 1-40") }
     fixtures(directory: URL(fileURLWithPath: arguments[1], isDirectory: true), count: count)
@@ -116,5 +277,5 @@ case "press" where arguments.count == 3 || arguments.count == 4:
     guard let pid = pid_t(arguments[1]) else { fail("bad pid") }
     press(pid: pid, key: arguments[2], command: arguments.count == 4 && arguments[3] == "--command")
 default:
-    fail("usage: louppe_probe windows <pid> | fixtures <dir> <count> | press <pid> <key> [--command]")
+    fail("usage: louppe_probe windows <pid> | main <pid> | selftest | fixtures <dir> <count> | press <pid> <key> [--command]")
 }

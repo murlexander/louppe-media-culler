@@ -24,10 +24,10 @@ Preconditions:
 
 Tier A:
 
-- **Launch.** Run `verify.sh launch --video`. It prints `verify: ready: pid …, window …`.
+- **Launch.** Run `verify.sh launch --video`. It prints `verify: ready: pid … (Opening ready logged), window …` or names the fresh sidecar as the signal.
 - **First view.** Run `verify.sh shot open-folder-gallery`. The screenshot shows the folder name `media` in the toolbar, “Item 1 of 9 · 0 Yes”, “Saved”, `VERIFY 01` large in Gallery, eight thumbnails and a video tile with its duration in the Browser, and `verify-01.jpg` in Info.
 - **Saved session.** Run `verify.sh record open-folder`. In `open-folder-sidecar.json`, `entries` has eight `verify-NN.jpg` entries and `verify-video.mov`, each with `"rating": "undecided"`, and `version` is 7.
-- **Relaunch.** Run `verify.sh quit`, then `verify.sh launch --reuse`, then `verify.sh record open-folder-relaunch`. The sidecar keeps the same entries. A screenshot may fail here (see Gotchas).
+- **Relaunch.** Run `verify.sh quit`, then `verify.sh launch --reuse`, then `verify.sh record open-folder-relaunch`. The sidecar keeps the same entries. The relaunch is ready only after the new PID opens the folder; the old sidecar doesn't count.
 
 Tier B:
 
@@ -41,5 +41,5 @@ Tier C (handover):
 
 - `-openFolder` skips Welcome, the Open panel and Finder's `public.folder` route. Report those entry points separately.
 - The background launch keeps the folder out of Recents, so Welcome won't list it afterward.
-- After `launch --reuse` the main window has had no window-server surface and `shot` fails. Use the sidecar as proof, or clean up and launch fresh.
+- With Stage Manager on, the window can land in the strip after any launch, and `shot` fails (SKILL.md Gotchas). Use the sidecar as proof.
 - Item order and the date header follow file dates. Generated files share today's date.

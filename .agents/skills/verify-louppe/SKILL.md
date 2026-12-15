@@ -33,9 +33,9 @@ Tier A starts the installed app, `/Applications/Louppe.app`. To prove uncommitte
 .agents/skills/verify-louppe/scripts/verify.sh launch [--topic <name>] [--count 8] [--video]
 ```
 
-The command generates `--count` labeled JPEGs (`verify-01.jpg`, …, every fourth one portrait), adds `verify-video.mov` with `--video` and creates an empty Export destination, `/private/tmp/louppe-verify/export`. It then starts the app with `-openFolder` and waits until our PID runs the right executable, `.louppe_session.json` exists and a main window has a window-server surface. Ready prints `verify: ready: pid …, window …`.
+The command generates `--count` labeled JPEGs (`verify-01.jpg`, …, every fourth one portrait), adds `verify-video.mov` with `--video` and creates an empty Export destination, `/private/tmp/louppe-verify/export`. It then starts the app with `-openFolder` and waits until our PID runs the right executable and has opened the folder: its own `Opening ready` log line, or a `.louppe_session.json` written after the launch. A sidecar left by an earlier launch or a Welcome window doesn't count. The main window is the window-server row whose frame matches the Accessibility main window, so a helper panel or a Stage Manager thumbnail can't pass for it. Accessibility answers nothing while the screen is locked, though `screencapture -l` still works; then the largest row at least 456 × 180 points, Louppe's smallest main window, is taken. Ready prints `verify: ready: pid … (<signal>), window <id> <width> <height> <accessibility|size>`. Exit code 4 means the folder opened but Stage Manager holds the window in its strip (see Gotchas).
 
-`verify.sh launch --reuse` relaunches on the same media after `verify.sh quit`, for persistence checks. See Gotchas before you rely on it.
+`verify.sh launch --reuse` relaunches on the same media after `verify.sh quit`, for persistence checks.
 
 ## Doctor
 
@@ -43,7 +43,7 @@ The command generates `--count` labeled JPEGs (`verify-01.jpg`, …, every fourt
 .agents/skills/verify-louppe/scripts/verify.sh doctor
 ```
 
-Run doctor first, after any failed step and whenever something looks wrong. It is read-only. It prints HEAD and dirty files, the frontmost app, every Louppe PID, our instance, its windows and sidecar, and the app version next to the checkout's `VERSION`. A PID that isn't "Our instance" belongs to someone else. Don't drive or quit it. `Scripts/doctor.sh` covers the toolchain, the build lock and permissions.
+Run doctor first, after any failed step and whenever something looks wrong. It is read-only. It prints HEAD and dirty files, the frontmost app, whether Stage Manager is on, every Louppe PID, our instance, its windows on every layer, the selected main window and the sidecar, and the app version next to the checkout's `VERSION`. A PID that isn't "Our instance" belongs to someone else. Don't drive or quit it. `Scripts/doctor.sh` covers the toolchain, the build lock and permissions.
 
 ## Drive
 
@@ -70,7 +70,7 @@ Cleanup quits only our recorded PID, waits up to 20 seconds and never force-kill
 
 ## Gotchas
 
-- Relaunching on the same media folder (`quit`, then `launch --reuse`) has left the main window without a window-server surface. Window lists show only a window of about 200 × 165 points, while Accessibility reports the full session window, so `shot` has nothing to capture. Prove relaunch state from `verify.sh record`, or run cleanup and launch fresh. Fresh launches captured normally.
+- With Stage Manager on, macOS may put the inactive Louppe window in the strip at the screen's left edge, on a fresh launch or a relaunch alike. The window-server row then shrinks to a thumbnail of about 200 × 165 points that drifts with the strip, while Accessibility keeps the full frame. Neither `screencapture -l` nor ScreenCaptureKit can capture it, and a background run can't bring it back on stage. `launch` exits with code 4 and `shot` refuses with that reason. Prove the state with `verify.sh record`, or ask for a handover to capture it. Never turn Stage Manager off yourself.
 - The window opens behind the frontmost app without taking focus. Alex may see it behind his windows, or it may sit off screen. `screencapture -l` captures it either way.
 - The background launch shares the official app's preferences. It keeps the folder out of Recents, but don't change Settings during a run.
 - UI labels in the feature files are English and can change. If a label isn't found, search `L10n.text(` in `Sources/` for the current one. Don't edit `Localizable.strings` for a verification run.
@@ -83,5 +83,6 @@ Cleanup quits only our recorded PID, waits up to 20 seconds and never force-kill
 ## Keeping this skill current
 
 - A commit that changes user-facing behavior updates the matching feature file in the same commit. Add a file for a new feature, and remove the file for a removed one.
+- After changing `louppe_probe.swift`, run `verify.sh selftest`. Add a case for any window layout a run got wrong.
 - Fix this skill when a run shows it is wrong: the doc, the helper or the map. A behavior that the map describes and the app no longer does is either map drift or a product regression. Report a regression; never weaken a recipe so it passes.
 - A periodic maintenance pass follows poteto's `maintain-verification-skill` (cursor/plugins, `pstack/skills/maintain-verification-skill`). Read each feature against the source, drive every feature once, and land proven fixes to this directory as one local commit. The outcome is clean, changed or blocked.
