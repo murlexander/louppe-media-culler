@@ -333,7 +333,8 @@ extension SessionStore {
     /// `restoresCurrent: false` keeps a selection handed off at Ready, which
     /// moving the current item would collapse; viewports restore regardless.
     @discardableResult
-    func restoreArchivePosition(restoresCurrent: Bool = true) -> Bool {
+    func restoreArchivePosition(restoresCurrent: Bool = true,
+                                keepingSurfaces: Set<OpeningViewportSurface> = []) -> Bool {
         guard let saved = archiveNavigationMemory?.position(for: archiveSelectedFolderID) else { return false }
         guard let restored = restoredArchivePosition(saved) else { return false }
         archiveIsRestoringPosition = true
@@ -342,7 +343,7 @@ extension SessionStore {
         if restoresCurrent, let id = restored.currentPhysicalFileID,
            let index = archiveVisibleIndex(for: id) { setIndex(index); restoredCurrent = true }
         for (surface, receipt) in [(OpeningViewportSurface.browser, restored.browser), (.grid, restored.grid)] {
-            guard let receipt else { continue }
+            guard let receipt, !keepingSurfaces.contains(surface) else { continue }
             installArchiveViewportReceipt(surface: surface, physicalFileID: receipt.physicalFileID, topOffset: receipt.topOffset)
         }
         return restoredCurrent

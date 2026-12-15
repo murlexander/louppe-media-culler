@@ -4736,8 +4736,11 @@ final class SessionStore: ObservableObject {
         for surface in [OpeningViewportSurface.browser, .grid] {
             pinnedViewportReceipts[surface] = pendingPinnedViewport(for: surface)
         }
-        if resumeIdentity == nil, readyHandoff?.currentPhysicalFileID == nil, readyHandoff?.viewportReceipts.isEmpty != false {
-            restoreArchivePosition(restoresCurrent: !handedOffSelection)
+        // A scroll during opening keeps its own surface; the folder's
+        // remembered current still applies when nothing was chosen.
+        if resumeIdentity == nil, readyHandoff?.currentPhysicalFileID == nil {
+            restoreArchivePosition(restoresCurrent: !handedOffSelection,
+                                   keepingSurfaces: readyHandoff.map { Set($0.viewportReceipts.keys) } ?? [])
         }
         phase = loaded.isEmpty ? .welcome : .ready
         startSessionContentChecks()

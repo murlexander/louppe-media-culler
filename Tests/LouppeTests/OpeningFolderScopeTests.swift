@@ -64,6 +64,25 @@ final class OpeningFolderScopeTests: XCTestCase {
         await finish(store)
     }
 
+    func testScrollOnlyOpeningKeepsRememberedCurrentAndTheScroll() async throws {
+        let fixture = try Fixture(); defer { fixture.remove() }
+        try await fixture.remember("B", includesDescendants: false, current: "A/X.NEF")
+        let gate = StageGate(.metadata)
+        let store = fixture.store(hooks: fixture.freshPreviewHooks(gate: gate))
+        store.openFolder(fixture.source)
+        let opening = try await waitForOpening(store)
+        XCTAssertEqual(opening.currentItem?.primaryFile.id, "A/X.NEF")
+        opening.recordViewport(.init(surface: .grid, physicalFileID: "B/three.JPG", topOffset: -12))
+        XCTAssertNil(opening.handoff().currentPhysicalFileID)
+        gate.release()
+        try await ready(store)
+        XCTAssertEqual(store.archiveSelectedFolderID, "B")
+        XCTAssertEqual(store.currentItem?.primaryFile.id, "A/X.NEF", "the photo shown while opening stays current")
+        XCTAssertEqual(store.pendingOpeningViewportReceipt(for: .grid)?.physicalFileID, "B/three.JPG")
+        XCTAssertEqual(store.pendingOpeningViewportReceipt(for: .grid)?.topOffset, -12)
+        await finish(store)
+    }
+
     func testEmptyRememberedFolderKeepsAllMediaUntilReady() async throws {
         let fixture = try Fixture(); defer { fixture.remove() }
         try FileManager.default.createDirectory(at: fixture.source.appendingPathComponent("Empty"),
