@@ -22,9 +22,24 @@ final class GridScrollerDateLabelTests: XCTestCase {
     /// AppKit treats a press in a non-key window as a first click, which a
     /// native scroller ignores. The offscreen app stays inactive, so report
     /// key status without activating anything.
+    ///
+    /// While `withholdsFixturePresses` is set, the fixture's numbered mouse
+    /// events reach NSApplication (and so the label's event monitor) but not
+    /// the window, so AppKit's scroller tracking never runs.
     private final class KeyedWindow: NSWindow {
         override var isKeyWindow: Bool { true }
+        var withholdsFixturePresses = false
+
+        override func sendEvent(_ event: NSEvent) {
+            if withholdsFixturePresses, [.leftMouseDown, .leftMouseDragged, .leftMouseUp].contains(event.type),
+               event.eventNumber >= GridScrollerDateLabelTests.fixtureEventNumber {
+                return
+            }
+            super.sendEvent(event)
+        }
     }
+
+    fileprivate static let fixtureEventNumber = 9_000
 
     private var samples: [Sample] = []
 
@@ -129,7 +144,90 @@ final class GridScrollerDateLabelTests: XCTestCase {
         samples = []
     }
 
+    /// The label's hit decision without AppKit's tracking loop: presses reach
+    /// the label's event monitor, and the clip moves as AppKit's paging,
+    /// jump-to-click and knob tracking would move it, inside the same
+    /// live-scroll lifecycle. Native paging, whose loop can read the real
+    /// pointer, is checked in `testNativeTrackClicksPageAndJump`.
     func testTrackClicksHoverWheelAndStillPressShowNothing() async throws {
+        _ = NSApplication.shared
+        let store = datedStore()
+        let (host, window) = mount(store, rightToLeft: false)
+        defer { window.close() }
+        try await settle(host)
+        let scroll = try gridScroll(in: host)
+        let scroller = try XCTUnwrap(scroll.verticalScroller)
+        let keyed = try XCTUnwrap(window as? KeyedWindow)
+        let label = try XCTUnwrap(scroll.knobLabel)
+        var shown = 0
+        ReviewCollectionKnobLabel.didUpdate = { _ in shown += 1 }
+
+        // A page click, then a jump-to-click that continues as a drag after
+        // the knob jumped under the pointer.
+        keyed.withholdsFixturePresses = true
+        for jump in [false, true] {
+            scroll.contentView.scroll(to: .zero)
+            scroll.reflectScrolledClipView(scroll.contentView)
+            let slot = scroller.rect(for: .knobSlot)
+            let trackPoint = CGPoint(x: slot.midX, y: slot.minY + slot.height * 0.85)
+            XCTAssertNotEqual(scroller.testPart(scroller.convert(trackPoint, to: nil)), .knob)
+            let before = scroll.contentView.bounds.minY
+            let drags = jump ? [0.9, 0.95].map { CGPoint(x: slot.midX, y: slot.minY + slot.height * $0) } : []
+            let offsets = jump
+                ? ([trackPoint] + drags).map { knobOffset(scroll, under: $0) }
+                : [min(before + scroll.contentView.bounds.height - scroll.verticalPageScroll, maxOffset(scroll))]
+            try withheldPress(scroll, at: trackPoint, drags: drags, offsets: offsets)
+            XCTAssertNotEqual(scroll.contentView.bounds.minY, before, jump ? "The jump scrolled" : "The page scrolled")
+            XCTAssertEqual(scroll.contentView.bounds.minX, 0, accuracy: 0.01)
+        }
+        // Press and release on the knob without moving.
+        let still = scroller.rect(for: .knob)
+        try withheldPress(scroll, at: CGPoint(x: still.midX, y: still.midY), drags: [],
+                          offsets: [scroll.contentView.bounds.minY])
+        keyed.withholdsFixturePresses = false
+        // Hover over the knob.
+        for offset in [CGFloat(0), 4, 8] {
+            let point = scroller.convert(CGPoint(x: still.midX, y: still.midY + offset), to: nil)
+            let moved = try XCTUnwrap(NSEvent.mouseEvent(with: .mouseMoved, location: point, modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                context: nil, eventNumber: 0, clickCount: 0, pressure: 0))
+            NSApp.sendEvent(moved)
+        }
+        // Wheel, trackpad phases and momentum.
+        try VerticalScrollRegression.assertWheelInputStaysVertical(scroll)
+        XCTAssertEqual(shown, 0, "Only a drag that began on the knob shows the label")
+        XCTAssertFalse(label.isShowing)
+
+        // Positive control: the same delivery starting on the knob shows it.
+        var showing = false
+        ReviewCollectionKnobLabel.didUpdate = { label in
+            shown += 1
+            showing = showing || label.isShowing
+        }
+        scroll.contentView.scroll(to: .zero)
+        scroll.reflectScrolledClipView(scroll.contentView)
+        keyed.withholdsFixturePresses = true
+        let knob = scroller.rect(for: .knob)
+        let start = CGPoint(x: knob.midX, y: knob.midY)
+        let knobDrags = [CGPoint(x: knob.midX, y: knob.midY + 40), CGPoint(x: knob.midX, y: knob.midY + 80)]
+        try withheldPress(scroll, at: start, drags: knobDrags,
+                          offsets: [scroll.contentView.bounds.minY] + knobDrags.map { knobOffset(scroll, under: $0) })
+        keyed.withholdsFixturePresses = false
+        XCTAssertGreaterThan(shown, 0, "A press on the knob arms the label")
+        XCTAssertTrue(showing, "The knob drag showed the label")
+        XCTAssertFalse(label.isShowing, "The end of the drag hides it")
+
+        // A native knob drag right after the wheel still works.
+        shown = 0
+        try dragKnob(scroll, to: [0.4, 0.6], diagonal: 0)
+        XCTAssertGreaterThan(shown, 0)
+    }
+
+    /// AppKit's own paging and Option jump-to-click. Its tracking loop may
+    /// read the real pointer and buttons, so this runs only while the desktop
+    /// is handed over.
+    func testNativeTrackClicksPageAndJump() async throws {
+        try requireForegroundUI()
         _ = NSApplication.shared
         let store = datedStore()
         let (host, window) = mount(store, rightToLeft: false)
@@ -143,37 +241,27 @@ final class GridScrollerDateLabelTests: XCTestCase {
         // Page and jump-to-click (Option flips the system preference), then a
         // drag that continues after the knob jumped under the pointer.
         for modifiers: NSEvent.ModifierFlags in [[], .option] {
-            scroll.contentView.scroll(to: .zero)
-            scroll.reflectScrolledClipView(scroll.contentView)
+            let clip = scroll.contentView
+            clip.scroll(to: .zero)
+            scroll.reflectScrolledClipView(clip)
             let slot = scroller.rect(for: .knobSlot)
             let trackPoint = CGPoint(x: slot.midX, y: slot.minY + slot.height * 0.85)
-            XCTAssertNotEqual(scroller.testPart(scroller.convert(trackPoint, to: nil)), .knob)
-            let before = scroll.contentView.bounds.minY
+            let part = scroller.testPart(scroller.convert(trackPoint, to: nil))
+            XCTAssertNotEqual(part, .knob)
+            let before = clip.bounds.minY
+            // Any movement counts, even a late one or one that later returns.
+            let moved = XCTNSNotificationExpectation(name: NSView.boundsDidChangeNotification, object: clip)
+            moved.handler = { _ in MainActor.assumeIsolated { clip.bounds.minY != before } }
             try press(scroll, at: trackPoint, drags: [0.9, 0.95].map { CGPoint(x: slot.midX, y: slot.minY + slot.height * $0) },
                       modifiers: modifiers)
-            try await settle(host)
-            XCTAssertNotEqual(scroll.contentView.bounds.minY, before, "Track click scrolls natively")
-            XCTAssertEqual(scroll.contentView.bounds.minX, 0, accuracy: 0.01)
+            await fulfillment(of: [moved], timeout: 2)
+            print("NATIVE TRACK CLICK modifiers=\(modifiers.rawValue) part=\(part.rawValue) "
+                  + "before=\(before) after=\(clip.bounds.minY)")
+            XCTAssertNotEqual(clip.bounds.minY, before, "Track click scrolls natively")
+            XCTAssertEqual(clip.bounds.minX, 0, accuracy: 0.01)
         }
-        // Press and release on the knob without moving.
-        let knob = scroller.rect(for: .knob)
-        try press(scroll, at: CGPoint(x: knob.midX, y: knob.midY), drags: [])
-        // Hover over the knob.
-        for offset in [CGFloat(0), 4, 8] {
-            let point = scroller.convert(CGPoint(x: knob.midX, y: knob.midY + offset), to: nil)
-            let moved = try XCTUnwrap(NSEvent.mouseEvent(with: .mouseMoved, location: point, modifierFlags: [],
-                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
-                context: nil, eventNumber: 0, clickCount: 0, pressure: 0))
-            NSApp.sendEvent(moved)
-        }
-        // Wheel, trackpad phases and momentum.
-        try VerticalScrollRegression.assertWheelInputStaysVertical(scroll)
         XCTAssertEqual(shown, 0, "Only a drag that began on the knob shows the label")
         XCTAssertFalse(try XCTUnwrap(scroll.knobLabel).isShowing)
-
-        // A knob drag right after the wheel still works.
-        try dragKnob(scroll, to: [0.4, 0.6], diagonal: 0)
-        XCTAssertGreaterThan(shown, 0)
     }
 
     func testOtherSortKeysShowNothingAndDescendingAndUndatedTailRead() async throws {
@@ -660,6 +748,62 @@ final class GridScrollerDateLabelTests: XCTestCase {
                               clip: scroll.contentView.frame, scroller: scroller.frame, visible: label.isShowing))
     }
 
+    private func maxOffset(_ scroll: NSScrollView) -> CGFloat {
+        max(0, (scroll.documentView?.frame.height ?? 0) - scroll.contentView.bounds.height)
+    }
+
+    /// The clip offset that puts the knob's center under `point`, as
+    /// jump-to-click and knob tracking do.
+    private func knobOffset(_ scroll: NSScrollView, under point: CGPoint) -> CGFloat {
+        guard let scroller = scroll.verticalScroller else { return 0 }
+        let knob = scroller.rect(for: .knob)
+        let slot = scroller.rect(for: .knobSlot)
+        let travel = slot.height - knob.height
+        guard travel > 0 else { return 0 }
+        let fraction = min(max((point.y - slot.minY - knob.height / 2) / travel, 0), 1)
+        return (fraction * maxOffset(scroll)).rounded()
+    }
+
+    /// Delivers a press, its drags and release through NSApplication while the
+    /// window withholds them, and moves the clip to `offsets` (one after the
+    /// press, one after each drag) inside the live-scroll lifecycle AppKit's
+    /// tracking posts.
+    private func withheldPress(_ scroll: NSScrollView, at point: CGPoint, drags: [CGPoint],
+                               offsets: [CGFloat]) throws {
+        XCTAssertEqual(offsets.count, drags.count + 1)
+        let scroller = try XCTUnwrap(scroll.verticalScroller)
+        let window = try XCTUnwrap(scroll.window as? KeyedWindow)
+        XCTAssertTrue(window.withholdsFixturePresses)
+        let time = ProcessInfo.processInfo.systemUptime
+        func deliver(_ type: NSEvent.EventType, _ point: CGPoint, _ step: Int) throws {
+            let event = try XCTUnwrap(NSEvent.mouseEvent(with: type, location: scroller.convert(point, to: nil),
+                modifierFlags: [], timestamp: time + Double(step) * 0.02, windowNumber: window.windowNumber,
+                context: nil, eventNumber: Self.fixtureEventNumber + step, clickCount: 1,
+                pressure: type == .leftMouseUp ? 0 : 1))
+            // Make it the current event, as the production pump does.
+            NSApp.postEvent(event, atStart: true)
+            NSApp.sendEvent(try XCTUnwrap(NSApp.nextEvent(matching: NSEvent.EventTypeMask(type: type),
+                                                          until: .distantPast, inMode: .default, dequeue: true)))
+        }
+        let center = NotificationCenter.default
+        let clip = scroll.contentView
+        func move(to y: CGFloat) {
+            clip.scroll(to: NSPoint(x: 0, y: y))
+            scroll.reflectScrolledClipView(clip)
+            center.post(name: NSScrollView.didLiveScrollNotification, object: scroll)
+        }
+        try deliver(.leftMouseDown, point, 0)
+        center.post(name: NSScrollView.willStartLiveScrollNotification, object: scroll)
+        move(to: offsets[0])
+        for (index, drag) in drags.enumerated() {
+            try deliver(.leftMouseDragged, drag, index + 1)
+            move(to: offsets[index + 1])
+        }
+        try deliver(.leftMouseUp, drags.last ?? point, drags.count + 1)
+        center.post(name: NSScrollView.didEndLiveScrollNotification, object: scroll)
+        scroll.layoutSubtreeIfNeeded()
+    }
+
     /// Down on the knob's center, drags to fractions of the knob's travel
     /// (with optional diagonal pointer movement), then up.
     private func dragKnob(_ scroll: NSScrollView, to fractions: [CGFloat], diagonal: CGFloat) throws {
@@ -687,7 +831,7 @@ final class GridScrollerDateLabelTests: XCTestCase {
         func event(_ type: NSEvent.EventType, _ point: CGPoint, _ step: Int) throws -> NSEvent {
             try XCTUnwrap(NSEvent.mouseEvent(with: type, location: scroller.convert(point, to: nil),
                 modifierFlags: modifiers, timestamp: time + Double(step) * 0.02, windowNumber: window.windowNumber,
-                context: nil, eventNumber: 9_000 + step, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1))
+                context: nil, eventNumber: Self.fixtureEventNumber + step, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1))
         }
         let down = try event(.leftMouseDown, point, 0)
         // AppKit's nested tracking loop coalesces queued drags. Feed one event
