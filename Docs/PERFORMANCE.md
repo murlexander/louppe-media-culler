@@ -51,12 +51,14 @@ uses separately selected disposable mounts.
 `NativeMediaHeaderRead` runs every scan-time `AVURLAsset` header read (video
 and standalone audio) for the scanner's synchronous workers and the Photos
 original lane. AVFoundation's async `load` ignores task cancellation, so the
-15-second timeout and a cancelled scan (Close, Rescan, another folder) call
-`cancelLoading()` and stop waiting within the 50 ms cancellation poll. A file
-open blocked in the kernel survives `cancelLoading()`, and the asset's
-deallocation waits for it, so the bridge owns the asset and drops it on its own
-concurrent release queue, never on a scan worker or the cooperative pool. A
-release that takes longer than one second is abandoned: its result is dropped
+15-second timeout and a cancelled scan (Close, Rescan, another folder) stop
+waiting within the 50 ms cancellation poll and call `cancelLoading()` on the
+bridge's own concurrent release queue. Asset loads requested after it fail at
+once; per-track loads don't, so the reader checks task cancellation before each.
+A file open blocked in the kernel survives `cancelLoading()`, and the asset's
+deallocation waits for it, so the bridge owns the asset and drops it on that
+queue (finished reads too), never on a scan worker or the cooperative pool. A
+cancellation that isn't released within one second is abandoned: its result is dropped
 and it counts in a global ledger until the asset is gone. With four abandoned
 reads, new header reads report metadata unavailable without opening the file
 (recorded as a failed extraction, so the next scan retries). Normal files keep

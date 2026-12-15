@@ -54,7 +54,9 @@ enum VideoMetadataExtractor {
             // the same track through concurrent `async let`s becomes a data
             // race error in Swift 6; these lightweight header reads stay on
             // the scanner's background worker and run sequentially instead.
+            try Task.checkCancellation()
             let size = try await track.load(.naturalSize)
+            try Task.checkCancellation()
             let preferredTransform = try await track.load(.preferredTransform)
             let transformed = size.applying(preferredTransform)
             let width = abs(transformed.width)
@@ -63,10 +65,12 @@ enum VideoMetadataExtractor {
                 width: width,
                 height: height
             )
+            try Task.checkCancellation()
             let frameRateValue = try await track.load(.nominalFrameRate)
             let frameRate = MediaNumeric.frameRate(
                 Double(frameRateValue)
             )
+            try Task.checkCancellation()
             let formatDescriptions = try await track.load(.formatDescriptions)
             let codec = formatDescriptions.first.map(codecLabel)
 
@@ -168,6 +172,7 @@ enum AudioMetadataExtractor {
                 // unsupported result, unlike a throwing/timed-out asset load.
                 return AudioScanInfo(duration: duration, codec: nil, isPlayable: false)
             }
+            try Task.checkCancellation()
             let formatDescriptions = try await track.load(.formatDescriptions)
             return AudioScanInfo(
                 duration: duration,

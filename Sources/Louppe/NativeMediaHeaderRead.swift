@@ -188,13 +188,19 @@ enum NativeMediaHeaderRead {
         while true {
             let slice = min(deadline, .now() + cancellationPollInterval)
             if read.done.wait(timeout: slice) == .success {
+                // Even a finished asset can still be draining native work.
+                releaseQueue.async { holder.release() }
                 return read.result ?? unavailable
             }
             if isCancelled() || DispatchTime.now() >= deadline { break }
         }
+        // `load` checks task cancellation before each per-track load, which
+        // the asset's `cancelLoading()` doesn't cover; asset loads requested
+        // after `cancelLoading()` fail at once. The grace starts here, so a
+        // stalled `cancelLoading()` also ends up abandoned and counted.
         task.cancel()
-        holder.use(cancel)
         releaseQueue.async {
+            holder.use(cancel)
             read.done.wait()
             holder.release()
             read.markReleased()

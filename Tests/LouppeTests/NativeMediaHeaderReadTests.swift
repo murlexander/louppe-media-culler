@@ -140,6 +140,38 @@ final class NativeMediaHeaderReadTests: XCTestCase {
         XCTAssertEqual(ledger.abandonedCount, 0)
     }
 
+    func testStalledCancelLoadingIsAbandonedWithoutPinningTheWorker() async {
+        let ledger = NativeMediaHeaderRead.Ledger(limit: 2)
+        let cancelStall = DispatchSemaphore(value: 0)
+        let gate = Gate()
+        let clock = ContinuousClock()
+        let start = clock.now
+        let value = await Self.read(timeout: 0.1, grace: 0.1, ledger: ledger, cancel: {
+            cancelStall.wait()
+            gate.open()
+        }, load: {
+            await gate.wait()
+            return "late header"
+        })
+        XCTAssertEqual(value, "unavailable")
+        XCTAssertLessThan(clock.now - start, .seconds(2), "cancelLoading() runs off the scan worker")
+        XCTAssertEqual(ledger.abandonedCount, 1)
+        cancelStall.signal()
+        await ledger.drained()
+        XCTAssertEqual(ledger.abandonedCount, 0)
+    }
+
+    func testFinishedReadReleasesOffTheWorker() async {
+        let ledger = NativeMediaHeaderRead.Ledger(limit: 1)
+        let deallocation = DispatchSemaphore(value: 0)
+        let clock = ContinuousClock()
+        let start = clock.now
+        let value = await Self.read(ledger: ledger, blockingDeallocation: deallocation) { "header" }
+        XCTAssertEqual(value, "header")
+        XCTAssertLessThan(clock.now - start, .seconds(2), "A slow release never delays the result")
+        deallocation.signal()
+    }
+
     func testCancelledScanStopsWaitingLongBeforeTheTimeout() async {
         let ledger = NativeMediaHeaderRead.Ledger(limit: 4)
         let gate = Gate()

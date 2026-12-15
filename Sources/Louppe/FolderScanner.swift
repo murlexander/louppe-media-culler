@@ -1476,6 +1476,7 @@ enum FolderScanner {
         let audioInfo = isAudio
             ? AudioMetadataExtractor.scanInfo(for: file.url, isCancelled: isCancelled)
             : nil
+        if isCancelled() { throw CancellationError() }
         try validateMetadataSource(file)
         if isCancelled() { throw CancellationError() }
         metadataIndex?.recordExtraction(for: file,
