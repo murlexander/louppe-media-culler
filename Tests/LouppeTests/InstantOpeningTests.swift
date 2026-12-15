@@ -95,6 +95,43 @@ final class InstantOpeningTests: XCTestCase, @unchecked Sendable {
         XCTAssertTrue(handoff.viewportReceipts.isEmpty)
     }
 
+    /// Ready's handoff resolves only the handed-off files. An index entry is a
+    /// shortcut, never trusted: a misaligned one, a pair split at Ready and a
+    /// paired file all resolve by physical ID, and a replacement is rejected.
+    @MainActor
+    func testHandoffChecksOnlyHandedOffFilesWhateverTheIndexSays() throws {
+        let fixture = try ArchiveMetadataFixture(names: ["A.JPG", "B.JPG", "C.JPG"])
+        defer { fixture.remove() }
+        let fresh = try FolderScanner.discoverInventory(fixture.source).items
+        let file = Dictionary(uniqueKeysWithValues: fresh.map { ($0.id, $0.primaryFile) })
+        let pair = PhotoItem(primaryFile: try XCTUnwrap(file["A.JPG"]), pairedFile: try XCTUnwrap(file["B.JPG"]))
+        let opening = OpeningSessionState(snapshot: .init(items: [pair, PhotoItem(primaryFile: try XCTUnwrap(file["C.JPG"]))]),
+            viewMode: .grid, sourceAccess: nil)
+        opening.select("A.JPG")
+        opening.select("C.JPG", toggling: true)
+        opening.recordViewport(.init(surface: .grid, physicalFileID: "C.JPG", topOffset: 4))
+        let position = Dictionary(uniqueKeysWithValues: fresh.enumerated().map { ($0.element.id, $0.offset) })
+        let misaligned = ["A.JPG": try XCTUnwrap(position["C.JPG"]), "C.JPG": try XCTUnwrap(position["A.JPG"])]
+        for index in [[:], position, misaligned] {
+            let handoff = opening.handoff(validatedItems: fresh, validatedIndexByID: index)
+            XCTAssertEqual(handoff.currentPhysicalFileID, "A.JPG")
+            XCTAssertEqual(handoff.selectedPhysicalFileIDs, ["A.JPG", "B.JPG", "C.JPG"])
+            XCTAssertEqual(handoff.viewportReceipts[.grid]?.physicalFileID, "C.JPG")
+        }
+        // Ready pairs differently: B is now A's paired file.
+        let repaired = [pair] + fresh.filter { $0.id == "C.JPG" }
+        XCTAssertEqual(opening.handoff(validatedItems: repaired, validatedIndexByID: ["A.JPG": 0, "C.JPG": 1])
+            .selectedPhysicalFileIDs, ["A.JPG", "B.JPG", "C.JPG"])
+        try ArchiveMetadataFixture.jpeg(camera: "Replacement").write(to: fixture.source.appendingPathComponent("B.JPG"), options: .atomic)
+        try ArchiveMetadataFixture.jpeg(camera: "Replacement").write(to: fixture.source.appendingPathComponent("C.JPG"), options: .atomic)
+        let changed = try FolderScanner.discoverInventory(fixture.source).items
+        let changedPosition = Dictionary(uniqueKeysWithValues: changed.enumerated().map { ($0.element.id, $0.offset) })
+        let handoff = opening.handoff(validatedItems: changed, validatedIndexByID: changedPosition)
+        XCTAssertEqual(handoff.currentPhysicalFileID, "A.JPG")
+        XCTAssertEqual(handoff.selectedPhysicalFileIDs, ["A.JPG"])
+        XCTAssertTrue(handoff.viewportReceipts.isEmpty)
+    }
+
     @MainActor
     func testStoreKeepsCachedBrowsingOutsideMutationAuthority() async throws {
         let fixture = try ArchiveMetadataFixture(names: ["A.JPG", "B.JPG"])

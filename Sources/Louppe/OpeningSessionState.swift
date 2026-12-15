@@ -235,27 +235,63 @@ final class OpeningSessionState: ObservableObject {
         if userInitiated { userViewportSurfaces.insert(receipt.surface) }
     }
 
-    func handoff(validatedItems: [PhotoItem]? = nil) -> OpeningSessionHandoff {
+    /// Only the handed-off files are checked against `validatedItems`: the
+    /// current, the selection's files and the viewport anchors.
+    /// `validatedIndexByID` (item ID to index in `validatedItems`) is an
+    /// optional shortcut; each hit is confirmed, and misses fall back to one
+    /// pass over `validatedItems`.
+    func handoff(validatedItems: [PhotoItem]? = nil,
+                 validatedIndexByID: [String: Int] = [:]) -> OpeningSessionHandoff {
+        let current = hasCurrentInteraction && items.indices.contains(currentIndex)
+            ? items[currentIndex].primaryFile : nil
+        let selectedFiles = selectedIDs.compactMap { indexByID[$0] }.flatMap { items[$0].individualFiles }
+        let receipts = viewportReceipts.filter { hasCurrentInteraction || userViewportSurfaces.contains($0.key) }
         // Provisional paths never transfer intent onto a replacement file.
         let validIDs: Set<String>?
         if let validatedItems {
-            let identities = Dictionary(uniqueKeysWithValues: validatedItems.flatMap(\.individualFiles).map { ($0.id, $0.scannedIdentity) })
-            validIDs = Set(items.flatMap(\.individualFiles).compactMap { file in
-                guard let old = file.scannedIdentity, let fresh = identities[file.id] ?? nil,
-                      ArchiveMetadataIndex.cachedIdentity(old, matches: fresh) else { return nil }
-                return file.id
+            var handedOff: [String: PhotoFile] = [:]
+            if let current { handedOff[current.id] = current }
+            for file in selectedFiles { handedOff[file.id] = file }
+            for receipt in receipts.values {
+                // Receipts name an item's primary file (`recordViewport`).
+                if let index = indexByID[receipt.physicalFileID] {
+                    handedOff[receipt.physicalFileID] = items[index].primaryFile
+                }
+            }
+            let fresh = Self.files(withIDs: Set(handedOff.keys), in: validatedItems, indexByID: validatedIndexByID)
+            validIDs = Set(handedOff.compactMap { id, file in
+                guard let old = file.scannedIdentity, let new = fresh[id]?.scannedIdentity,
+                      ArchiveMetadataIndex.cachedIdentity(old, matches: new) else { return nil }
+                return id
             })
         } else { validIDs = nil }
         func accepts(_ id: String) -> Bool { validIDs?.contains(id) ?? true }
-        let current = hasCurrentInteraction ? currentItem?.primaryFile.id : nil
         return OpeningSessionHandoff(
-            currentPhysicalFileID: current.flatMap { accepts($0) ? $0 : nil },
-            selectedPhysicalFileIDs: Set(selectedIDs.compactMap { indexByID[$0] }.flatMap { items[$0].individualFiles.map(\.id) }.filter(accepts)),
+            currentPhysicalFileID: current.flatMap { accepts($0.id) ? $0.id : nil },
+            selectedPhysicalFileIDs: Set(selectedFiles.map(\.id).filter(accepts)),
             viewMode: viewMode,
-            viewportReceipts: viewportReceipts.filter {
-                accepts($0.value.physicalFileID) && (hasCurrentInteraction || userViewportSurfaces.contains($0.key))
-            },
+            viewportReceipts: receipts.filter { accepts($0.value.physicalFileID) },
             scope: scope
         )
+    }
+
+    /// The files with these physical IDs, wherever they sit in `items`.
+    private static func files(withIDs ids: Set<String>, in items: [PhotoItem],
+                              indexByID: [String: Int]) -> [String: PhotoFile] {
+        var found: [String: PhotoFile] = [:]
+        var missing = ids
+        for id in ids {
+            if let index = indexByID[id], items.indices.contains(index), items[index].primaryFile.id == id {
+                found[id] = items[index].primaryFile
+                missing.remove(id)
+            }
+        }
+        guard !missing.isEmpty else { return found }
+        for item in items {
+            if missing.remove(item.primaryFile.id) != nil { found[item.primaryFile.id] = item.primaryFile }
+            if let paired = item.pairedFile, missing.remove(paired.id) != nil { found[paired.id] = paired }
+            if missing.isEmpty { break }
+        }
+        return found
     }
 }

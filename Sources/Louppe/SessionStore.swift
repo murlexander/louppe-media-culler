@@ -4565,7 +4565,8 @@ final class SessionStore: ObservableObject {
     ) {
         guard sourceFolder == url, scanGeneration == generation else { return }
         let openingHandoff = recorder.measure(.readyHandoff) {
-            openingSession?.handoff(validatedItems: restoration.items)
+            openingSession?.handoff(validatedItems: restoration.items,
+                                    validatedIndexByID: openingIndex.itemIndexByID)
         }
         openingSession = nil
         if let blockingMessage = persistenceResult.blockingMessage {
@@ -4693,17 +4694,13 @@ final class SessionStore: ObservableObject {
         var handedOffSelection = false
         if let readyHandoff {
             // Physical identities own the handoff even when chronology changes.
-            // This maps once at publication, never on metadata/scroll updates.
-            var itemIDByPhysicalID: [String: String] = [:]
-            for item in items {
-                for file in item.individualFiles { itemIDByPhysicalID[file.id] = item.id }
-            }
+            func itemID(_ physicalID: String) -> String? { itemIndexByFileID[physicalID].map { items[$0].id } }
             restoreCurrentItem(
-                itemID: readyHandoff.currentPhysicalFileID.flatMap { itemIDByPhysicalID[$0] },
+                itemID: readyHandoff.currentPhysicalFileID.flatMap(itemID),
                 fallbackIndex: visibleIndices.first(where: { items[$0].rating == .undecided })
                     ?? visibleIndices.first ?? firstUndecided
             )
-            restoreSelection(itemIDs: Set(readyHandoff.selectedPhysicalFileIDs.compactMap { itemIDByPhysicalID[$0] }),
+            restoreSelection(itemIDs: Set(readyHandoff.selectedPhysicalFileIDs.compactMap(itemID)),
                              visibleOnly: true)
             viewMode = readyHandoff.viewMode
             openingViewportReceipts = readyHandoff.viewportReceipts
