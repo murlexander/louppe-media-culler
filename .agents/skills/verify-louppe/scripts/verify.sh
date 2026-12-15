@@ -75,9 +75,13 @@ start_log_query() {
         >"$state/log.out" 2>"$state/log.err" &
 }
 stop_log_query() {
-    # $1: the query's pid, or empty. Kills it if it still runs, then reaps it.
+    # $1: the query's pid, or empty. Kills it if it still runs (SIGKILL if it
+    # ignores SIGTERM for a second), then reaps it.
     [[ -n "$1" ]] || return 0
     kill "$1" 2>/dev/null || true
+    local i
+    for i in {1..10}; do kill -0 "$1" 2>/dev/null || break; sleep 0.1; done
+    kill -KILL "$1" 2>/dev/null || true
     wait "$1" 2>/dev/null || true
 }
 stage_manager() { [[ "$(defaults read com.apple.WindowManager GloballyEnabled 2>/dev/null)" == 1 ]] && print on || print off; }
