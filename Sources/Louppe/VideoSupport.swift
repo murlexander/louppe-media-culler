@@ -21,7 +21,7 @@ enum VideoMetadataExtractor {
         isCancelled: @Sendable () -> Bool = { false }
     ) -> VideoScanInfo {
         NativeMediaHeaderRead.run(
-            unavailable: unavailable,
+            unavailable: unread,
             isCancelled: isCancelled,
             open: { AVURLAsset(url: url) },
             cancel: { $0.cancelLoading() },
@@ -110,6 +110,18 @@ enum VideoMetadataExtractor {
         extractionSucceeded: false
     )
 
+    /// A read refused at the abandoned-read limit, timed out or cancelled says
+    /// nothing about the format: the player may still try the file, and the
+    /// unsucceeded extraction isn't cached, so the next open reads it again.
+    private static let unread = VideoScanInfo(
+        duration: nil,
+        dimensions: nil,
+        codec: nil,
+        frameRate: nil,
+        isPlayable: true,
+        extractionSucceeded: false
+    )
+
     private static func codecLabel(_ description: CMFormatDescription) -> String {
         let code = CMFormatDescriptionGetMediaSubType(description)
         let bytes: [UInt8] = [
@@ -149,7 +161,7 @@ enum AudioMetadataExtractor {
         isCancelled: @Sendable () -> Bool = { false }
     ) -> AudioScanInfo {
         NativeMediaHeaderRead.run(
-            unavailable: unavailable,
+            unavailable: unread,
             isCancelled: isCancelled,
             open: { AVURLAsset(url: url) },
             cancel: { $0.cancelLoading() },
@@ -188,6 +200,14 @@ enum AudioMetadataExtractor {
         duration: nil,
         codec: nil,
         isPlayable: false,
+        extractionSucceeded: false
+    )
+
+    /// See `VideoMetadataExtractor.unread`.
+    private static let unread = AudioScanInfo(
+        duration: nil,
+        codec: nil,
+        isPlayable: true,
         extractionSucceeded: false
     )
 

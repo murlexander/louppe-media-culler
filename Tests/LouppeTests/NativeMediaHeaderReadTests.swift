@@ -67,6 +67,33 @@ final class NativeMediaHeaderReadTests: XCTestCase {
         }.value
     }
 
+    /// A read that never ran is no verdict on the format; a file that failed
+    /// to load is. Neither result is cached as a successful extraction.
+    func testUnreadMediaStaysPlayableAndUnreadableMediaDoesNot() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("louppe-header-verdict-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let movie = directory.appendingPathComponent("broken.mov")
+        let sound = directory.appendingPathComponent("broken.wav")
+        try Data("not media".utf8).write(to: movie)
+        try Data("not media".utf8).write(to: sound)
+
+        let skippedVideo = VideoMetadataExtractor.scanInfo(for: movie, isCancelled: { true })
+        XCTAssertTrue(skippedVideo.isPlayable)
+        XCTAssertFalse(skippedVideo.extractionSucceeded)
+        let skippedAudio = AudioMetadataExtractor.scanInfo(for: sound, isCancelled: { true })
+        XCTAssertTrue(skippedAudio.isPlayable)
+        XCTAssertFalse(skippedAudio.extractionSucceeded)
+
+        let brokenVideo = VideoMetadataExtractor.scanInfo(for: movie)
+        XCTAssertFalse(brokenVideo.isPlayable)
+        XCTAssertFalse(brokenVideo.extractionSucceeded)
+        let brokenAudio = AudioMetadataExtractor.scanInfo(for: sound)
+        XCTAssertFalse(brokenAudio.isPlayable)
+        XCTAssertFalse(brokenAudio.extractionSucceeded)
+    }
+
     func testPromptReadReturnsItsResult() async {
         let ledger = NativeMediaHeaderRead.Ledger(limit: 1)
         let value = await Self.read(ledger: ledger) { "header" }
