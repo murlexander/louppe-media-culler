@@ -2201,3 +2201,8 @@
 "Color label abbreviation: Blue" = "न";
 "Color label abbreviation: Purple" = "ब";
 "Louppe could not save the current ratings safely, so nothing was restored. Retry, or restore later with ⌘Z." = "Louppe वर्तमान रेटिंग सुरक्षित रूप से नहीं सहेज सका, इसलिए कुछ भी वापस नहीं हुआ। फिर आज़माएँ, या बाद में ⌘Z से वापस लाएँ।";
+
+"Appearance" = "दिखावट";
+"Accent color" = "ऐक्सेंट रंग";
+"Reset accent color" = "ऐक्सेंट रंग रीसेट करें";
+"Louppe adjusts the brightness so the color stays readable in light and dark." = "Louppe चमक को समायोजित करता है ताकि रंग लाइट और डार्क दोनों में पढ़ने योग्य रहे।";

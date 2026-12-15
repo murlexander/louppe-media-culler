@@ -130,6 +130,8 @@ struct LouppeSettingsView: View {
         LouppeSettingsForm {
             ReviewPreferencesSettingsView()
 
+            AppearanceSettingsView()
+
             // Settings that change the open session wait for a running job.
             Section {
                 Toggle(L10n.text("Allow iCloud Review Images"), isOn: $store.photosReviewNetwork)

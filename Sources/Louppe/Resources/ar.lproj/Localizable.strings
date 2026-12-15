@@ -2201,3 +2201,8 @@
 "Color label abbreviation: Blue" = "ز";
 "Color label abbreviation: Purple" = "ب";
 "Louppe could not save the current ratings safely, so nothing was restored. Retry, or restore later with ⌘Z." = "تعذّر على Louppe حفظ التقييمات الحالية بأمان، لذلك لم تتم استعادة أي شيء. أعد المحاولة، أو استعد لاحقًا باستخدام ⌘Z.";
+
+"Appearance" = "المظهر";
+"Accent color" = "لون التمييز";
+"Reset accent color" = "إعادة ضبط لون التمييز";
+"Louppe adjusts the brightness so the color stays readable in light and dark." = "يضبط Louppe السطوع ليبقى اللون مقروءًا في المظهرين الفاتح والداكن.";

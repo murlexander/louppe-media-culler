@@ -6,39 +6,72 @@ extension Color {
     /// pane, info panel, Grid view) so there's one consistent shade.
     static let appBackground = Color(nsColor: .windowBackgroundColor)
 
-    /// Louppe's brand purple (#9853A6) for active states and primary actions.
-    static let louppeAccent = Color(nsColor: .louppeAccentColor)
+    /// The accent for active states and primary actions: Louppe purple
+    /// (#9853A6) unless the user chose another color in Settings. A view body
+    /// that reads it re-runs when the choice changes (`LouppeAccentStore`).
+    static var louppeAccent: Color { Color(nsColor: .louppeAccentColor) }
 
-    /// Native filled controls keep white ink, so their purple must stay dark
+    /// Native filled controls keep white ink, so their accent must stay dark
     /// even when foreground accents brighten in dark mode.
-    static let louppeFilledAccent = Color(nsColor: .louppeFilledAccentColor)
+    static var louppeFilledAccent: Color { Color(nsColor: .louppeFilledAccentColor) }
+}
+
+extension AccentPalette {
+    /// Louppe purple, hand-tuned per appearance. Keep it in step with
+    /// Packaging/AppIcon/Appearance.xcassets/LouppeAccent.colorset.
+    static let louppe = AccentPalette(
+        choice: AccentRGB(0x9853A6), light: AccentRGB(0x9853A6), dark: AccentRGB(0xB980C6),
+        highContrastLight: AccentRGB(0x794087), highContrastDark: AccentRGB(0xCE99DA))
+
+    /// One color that follows the window's appearance. The name carries the
+    /// choice because AppKit compares dynamic colors by name, and SwiftUI
+    /// repaints a view only when its `Color` differs from the previous one.
+    func dynamicColor(named name: String, filled: Bool) -> NSColor {
+        NSColor(name: isDefault ? name : "\(name)-\(choice.hex)") { [self] appearance in
+            let variant = Variant(appearance.bestMatch(from: Variant.appearanceNames) ?? .aqua)
+            return NSColor(filled ? self.filled(variant) : accent(variant))
+        }
+    }
+}
+
+extension AccentRGB {
+    /// The color's sRGB form, with wide-gamut components clipped to sRGB.
+    /// Nil for a color that has none, such as a pattern.
+    init?(_ color: NSColor) {
+        guard let srgb = color.usingColorSpace(.sRGB) else { return nil }
+        self.init(red: min(max(srgb.redComponent, 0), 1), green: min(max(srgb.greenComponent, 0), 1),
+                  blue: min(max(srgb.blueComponent, 0), 1))
+    }
+}
+
+extension AccentPalette.Variant {
+    static let appearanceNames: [NSAppearance.Name] = [
+        .accessibilityHighContrastAqua, .accessibilityHighContrastDarkAqua, .aqua, .darkAqua]
+
+    init(_ appearance: NSAppearance.Name) {
+        switch appearance {
+        case .darkAqua: self = .dark
+        case .accessibilityHighContrastAqua: self = .highContrastLight
+        case .accessibilityHighContrastDarkAqua: self = .highContrastDark
+        default: self = .light
+        }
+    }
 }
 
 extension NSColor {
-    static let louppeFilledAccentColor = NSColor(name: "LouppeFilledAccent") { appearance in
-        louppeFilledAccentColor(for: appearance.bestMatch(from: [.accessibilityHighContrastAqua,
-            .accessibilityHighContrastDarkAqua, .aqua, .darkAqua]) ?? .aqua)
+    convenience init(_ color: AccentRGB) {
+        self.init(srgbRed: color.red, green: color.green, blue: color.blue, alpha: 1)
+    }
+
+    static var louppeAccentColor: NSColor { LouppeAccentStore.shared.colors.accent }
+
+    static var louppeFilledAccentColor: NSColor { LouppeAccentStore.shared.colors.filled }
+
+    static func louppeAccentColor(for appearance: NSAppearance.Name) -> NSColor {
+        NSColor(LouppeAccentStore.shared.palette.accent(.init(appearance)))
     }
 
     static func louppeFilledAccentColor(for appearance: NSAppearance.Name) -> NSColor {
-        // Dark glass adds a light reflection over its tint; retain extra
-        // contrast headroom for the native white labels and symbols.
-        louppeAccentColor(for: appearance == .aqua ? .aqua : .accessibilityHighContrastAqua)
-    }
-
-    static let louppeAccentColor = NSColor(name: "LouppeAccent") { appearance in
-        louppeAccentColor(for: appearance.bestMatch(from: [.accessibilityHighContrastAqua,
-            .accessibilityHighContrastDarkAqua, .aqua, .darkAqua]) ?? .aqua)
-    }
-
-    static func louppeAccentColor(for appearance: NSAppearance.Name) -> NSColor {
-        let color: (CGFloat, CGFloat, CGFloat)
-        switch appearance {
-        case .darkAqua: color = (0xB9, 0x80, 0xC6)
-        case .accessibilityHighContrastAqua: color = (0x79, 0x40, 0x87)
-        case .accessibilityHighContrastDarkAqua: color = (0xCE, 0x99, 0xDA)
-        default: color = (0x98, 0x53, 0xA6)
-        }
-        return NSColor(srgbRed: color.0 / 255, green: color.1 / 255, blue: color.2 / 255, alpha: 1)
+        NSColor(LouppeAccentStore.shared.palette.filled(.init(appearance)))
     }
 }

@@ -205,6 +205,9 @@ final class CaptureScenariosTests: XCTestCase {
         Scenario(name: "settings-general", description: "Native Settings window on its General page (scrollable content starts at top).") { fixture in
             Surface(view: fixture.settings(), size: CGSize(width: 620, height: 600), settingsTab: 0)
         },
+        Scenario(name: "settings-general-appearance", description: "General scrolled to Appearance: the accent color well and its Reset.") { fixture in
+            Surface(view: fixture.settings(), size: CGSize(width: 620, height: 600), settingsTab: 0)
+        },
         Scenario(name: "settings-shortcuts", description: "Native Settings window on its Keyboard shortcuts page.") { fixture in
             Surface(view: fixture.settings(), size: CGSize(width: 620, height: 600), settingsTab: 1)
         },
@@ -638,7 +641,15 @@ final class CaptureScenariosTests: XCTestCase {
             UserDefaults.standard.setVolatileDomain(["AppleLanguages": [language]], forName: UserDefaults.argumentDomain)
             XCTAssertEqual(L10n.language, language, "Unsupported capture language")
         }
-        let suffix = language.map { "-\($0)" } ?? ""
+        // `capture_ui.sh --accent`: a custom accent for this run, never saved.
+        let accent = env["LOUPPE_CAPTURE_ACCENT"].flatMap { $0.isEmpty ? nil : $0 }
+        let previousAccent = LouppeAccentStore.shared.palette
+        defer { LouppeAccentStore.shared.show(previousAccent) }
+        if let accent {
+            let hex = try XCTUnwrap(accent.count == 6 ? UInt32(accent, radix: 16) : nil, "Expected an accent such as 1F8A8A")
+            LouppeAccentStore.shared.show(AccentPalette(choice: AccentRGB(hex)))
+        }
+        let suffix = (language.map { "-\($0)" } ?? "") + (accent.map { "-accent-\($0)" } ?? "")
         if env["LOUPPE_CAPTURE_LIST"] == "1" {
             for scenario in Self.registry { print("\(scenario.name)\t\(scenario.description)") }
             return
@@ -704,6 +715,12 @@ final class CaptureScenariosTests: XCTestCase {
                         for surface in OffscreenCapture.descendants(of: controller.view).compactMap({ $0 as? GalleryVideoSurfaceView }) {
                             print("CAPTURE PHOTOS portrait metadata=\(String(describing: fixture.items.first?.videoDimensions)) presentation=\(surface.presentationSize) bounds=\(surface.bounds) layer=\(surface.playerLayer.frame)")
                         }
+                    }
+                    if scenario.name == "settings-general-appearance" {
+                        let root = controller.view.window?.contentView?.superview ?? controller.view
+                        let well = try XCTUnwrap(OffscreenCapture.descendants(of: root).compactMap { $0 as? NSColorWell }.first)
+                        // Its section header above and the next section below.
+                        well.scrollToVisible(well.bounds.insetBy(dx: 0, dy: -150))
                     }
                     if scenario.name.hasPrefix("session-sorted-") { fixture.store.sort.ascending = false }
                     if scenario.name.hasPrefix("session-grid-scroller-date") {

@@ -2201,3 +2201,8 @@
 "Color label abbreviation: Blue" = "B";
 "Color label abbreviation: Purple" = "P";
 "Louppe could not save the current ratings safely, so nothing was restored. Retry, or restore later with ⌘Z." = "Louppe could not save the current ratings safely, so nothing was restored. Retry, or restore later with ⌘Z.";
+
+"Appearance" = "Appearance";
+"Accent color" = "Accent color";
+"Reset accent color" = "Reset accent color";
+"Louppe adjusts the brightness so the color stays readable in light and dark." = "Louppe adjusts the brightness so the color stays readable in light and dark.";

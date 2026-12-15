@@ -41,3 +41,4 @@ Keep implementation details out. Name user paths, stable names, required state, 
 - [Clean Up](./clean-up.md) covers Trash No, its confirmation and Undo.
 - [Export](./export.md) covers copying or moving Keepers (Yes) to a folder and writing Metadata (XMP).
 - [Rename and Organize](./rename-and-organize.md) covers renaming, organizing, their result panel and Undo.
+- [Settings](./settings.md) covers the General and Keyboard shortcuts pages and the accent color.

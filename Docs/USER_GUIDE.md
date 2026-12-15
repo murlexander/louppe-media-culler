@@ -226,8 +226,13 @@ unavailable originals must be made accessible in Photos first.
   such as importing them into a catalog, is up to that app. Opening more than
   50 files at once asks first; a RAW+JPEG pair counts as two files.
 
-**Settings → General** holds review defaults, RAW display, quality cues,
-iCloud access, getting-started tips, updates, and optional support.
+**Settings → General** holds review defaults, RAW display, the accent color,
+quality cues, iCloud access, getting-started tips, updates, and optional support.
+**Appearance → Accent color** changes the color of selection, switches and
+main buttons at once; the round arrow beside it returns to Louppe purple.
+Louppe adjusts the color's brightness so it stays readable in light and dark,
+so a bright yellow turns mustard on a light background. Yes and No stay green
+and red.
 **Settings → Keyboard shortcuts** holds key assignments. Review and
 New folders set defaults for advancement,
 Gallery/Grid, sort, and dividers in new folders. Rescan keeps the current

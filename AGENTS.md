@@ -119,12 +119,18 @@ The owner and several agents often work on this checkout at the same time.
   included), never `Color.appBackground`. Sheets have no fixed
   lines: `SheetForm` shows a hairline under its header or above its actions
   only while content is scrolled under that edge, and progress steps have
-  none. One accent, `Color.louppeAccent`
-  (#9853A6, global `.tint`), defined in
-  `Sources/Louppe/Views/Design/Palette.swift`. Green and red mean yes/no in
-  ratings; elsewhere they appear only as content colors (color labels), red
-  validation errors and audio-meter zones. Never blue chrome or `Color.accentColor`.
-  Purple means on, selected, active or the main action of a screen or dialog and stays off decorative elements and links.
+  none. One accent, `Color.louppeAccent` (global `.tint`): Louppe purple
+  #9853A6 unless the user picks another in Settings → General → Appearance.
+  `Sources/Louppe/Views/Design/Palette.swift` holds the purple,
+  `AccentPalette.swift` derives a custom color's dark and Increase Contrast
+  variants, and `LouppeAccentStore` is its one owner. Never hard-code the
+  purple or cache the accent in a `static let`; read `Color.louppeAccent`, or
+  `louppeFilledAccent` under white ink, where it is drawn. Green and red mean
+  yes/no in ratings and never follow the accent; elsewhere they appear only as
+  content colors (color labels), red validation errors and audio-meter zones.
+  Never blue chrome or `Color.accentColor`. The accent means on, selected,
+  active or the main action of a screen or dialog and stays off decorative
+  elements and links.
 - Settings and configuration sheets use the native grouped Form: leading labels,
   trailing values, automatic picker and toggle styling. Toolbar popovers (Sort,
   Filter) share Filter's compact layout: bold title, compact rows and

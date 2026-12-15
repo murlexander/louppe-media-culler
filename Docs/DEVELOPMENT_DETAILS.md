@@ -791,7 +791,12 @@ precedence over remembered scope/position.
   values across hosting boundaries without copying private AX context. Refresh their
   environment when assistive technology, contrast or legibility settings change.
   Keep light/dark purple and Increase Contrast variants aligned with the
-  packaged native accent asset. Native filled buttons and segmented/glass
+  packaged native accent asset. A custom accent (Settings → General →
+  Appearance) gets the same four variants from `AccentDerivation`: hue and
+  chroma from the pick, OKLCH lightness moved only until the color reaches the
+  contrast the purple has (5:1 on the light background, 5.5:1 on the dark one,
+  7.2:1 with Increase Contrast). Grey picks gain a little chroma, colorless
+  ones take the purple's hue. Native filled buttons and segmented/glass
   controls use `louppeFilledAccent` to retain contrast with their native white
   ink; foreground accents brighten in dark appearance. General Settings owns
   document-preview text size.
@@ -976,12 +981,15 @@ precedence over remembered scope/position.
   selected-page title; the expanded native toolbar centers the title without the
   app name. The packaged LouppeAccent color and NSAccentColorName keep native
   toolbar selection consistent with the existing purple tint, respecting a
-  user's explicit system accent override. Native search focus rings use the
+  user's explicit system accent override. macOS reads that asset once, so
+  what it draws itself with the system accent (focus rings, text selection,
+  menu highlights, the Settings tab selection) stays purple when the user picks
+  a custom accent. Native search focus rings use the
   system keyboard-focus indicator color. AppKit exposes it read-only and offers
   ring type/mask controls, not a per-field color setter; preserve the native ring.
   Both pages share a 620 × 600-point content area and each owns one
   grouped scrolling form. General contains Review, new-folder defaults, RAW
-  display, Quality Cues, Capture bursts, Updates, Louppe Help, and Louppe info in
+  display, Accessibility, Appearance, iCloud Access, Quality Cues, Capture bursts, Updates, Louppe Help, and Louppe info in
   that order. Keyboard shortcuts contains the virtual keyboard and shortcut editor.
   RAW display and decoder preferences appear only in Settings; the Gallery zoom
   bar contains Fit, magnification and its loading indicator. All sections share
@@ -1430,7 +1438,9 @@ or font token scale. `SourceConventionsTests` guards these conventions.
 
 | Use | For |
 | --- | --- |
-| [`Palette.swift`](../Sources/Louppe/Views/Design/Palette.swift) | App background, foreground accent and filled-control accent, including appearance/contrast variants. |
+| [`Palette.swift`](../Sources/Louppe/Views/Design/Palette.swift) | App background, foreground accent and filled-control accent, including the hand-tuned purple's appearance/contrast variants. |
+| [`AccentPalette` / `AccentDerivation`](../Sources/Louppe/Views/Design/AccentPalette.swift) | The four variants of the accent; pure OKLCH derivation for a custom color, with its contrast targets and clamps. |
+| [`LouppeAccentStore`](../Sources/Louppe/Views/Design/LouppeAccentStore.swift) | The one owner of the accent choice (`appearance.accent`). `Color.louppeAccent` reads it, so view bodies re-run on a change; nothing else observes the preference. |
 | [`LouppeToggleStyle`](../Sources/Louppe/Views/Design/LouppeToggleStyle.swift) | Native automatic, checkbox or switch toggles with readable white ink. |
 | [`CompactToolbarPopover`](../Sources/Louppe/Views/Design/CompactToolbarPopover.swift) | Sort/Filter heading with Reset icon, compact margins and width; no Done button, Esc closes. |
 | [`louppePopoverSurface()`](../Sources/Louppe/Views/Design/PopoverSurface.swift) | Every popover's background (thick material filling the popover, arrow included) and accent; applied last, after padding and frame; 14-point margins. |
@@ -1494,6 +1504,7 @@ live instead.
   window appearance: grey traffic lights and muted selection. Session toolbars
   appear only when hosted in `NSHostingController` with
   `sceneBridgingOptions = [.toolbars, .title]`. `capture_ui.sh` handles both.
+  `--accent <RRGGBB>` captures any scenario in a custom accent without saving it.
   Default mode keeps its offscreen focus fuses even in CI. Opt-in
   `Scripts/capture_ui.sh --live --foreground` (or `LOUPPE_FOREGROUND_UI=1`)
   requires a desktop handover and macOS 14.4+. It centers and activates a real

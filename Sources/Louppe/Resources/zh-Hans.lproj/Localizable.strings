@@ -2218,3 +2218,8 @@
 "Color label abbreviation: Blue" = "蓝";
 "Color label abbreviation: Purple" = "紫";
 "Louppe could not save the current ratings safely, so nothing was restored. Retry, or restore later with ⌘Z." = "Louppe 无法安全保存当前评分，因此未恢复任何内容。请重试，或稍后用 ⌘Z 恢复。";
+
+"Appearance" = "外观";
+"Accent color" = "强调色";
+"Reset accent color" = "重设强调色";
+"Louppe adjusts the brightness so the color stays readable in light and dark." = "Louppe 会调整亮度，让颜色在浅色和深色外观下都清晰易读。";

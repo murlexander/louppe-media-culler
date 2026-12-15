@@ -7,13 +7,14 @@ source "$script_dir/lib/xcode_env.sh"
 cd "$LOUPPE_REPO_ROOT"
 
 usage() {
-    echo 'Usage: Scripts/capture_ui.sh [--list] [--live [--foreground]] [--topic <name>] [--out <dir>] [--appearance light|dark|both] [--language en|es|zh-Hans|hi|pt|ar] [--pair <A> <B>] [<scenario-or-glob> …]'
+    echo 'Usage: Scripts/capture_ui.sh [--list] [--live [--foreground]] [--topic <name>] [--out <dir>] [--appearance light|dark|both] [--language en|es|zh-Hans|hi|pt|ar] [--accent <RRGGBB>] [--pair <A> <B>] [<scenario-or-glob> …]'
 }
 fail() { echo "capture_ui: $*" >&2; exit 2; }
 topic=capture
 output=''
 appearance=both
 language=''
+accent=''
 pair=''
 list=0
 live=0
@@ -29,6 +30,7 @@ while (( $# )); do
         --out) (( $# >= 2 )) || fail '--out needs a directory'; output="$2"; shift 2 ;;
         --appearance) (( $# >= 2 )) || fail '--appearance needs light, dark or both'; appearance="$2"; shift 2 ;;
         --language) (( $# >= 2 )) || fail '--language needs a language code'; language="$2"; shift 2 ;;
+        --accent) (( $# >= 2 )) || fail '--accent needs a color such as 1F8A8A'; accent="${2#\#}"; shift 2 ;;
         --pair) (( $# >= 3 )) || fail '--pair needs two exact scenario names'; pair="$2,$3"; shift 3 ;;
         --help|-h) usage; exit 0 ;;
         --) shift; scenarios+=("$@"); break ;;
@@ -42,6 +44,7 @@ if (( list )); then
 fi
 case "$appearance" in light|dark|both) ;; *) fail '--appearance must be light, dark or both' ;; esac
 [[ -n "$topic" && "$topic" != *[^a-zA-Z0-9_-]* ]] || fail '--topic accepts letters, numbers, underscores and hyphens'
+[[ -z "$accent" || "$accent" == [0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F] ]] || fail '--accent takes six hex digits, such as 1F8A8A'
 [[ -z "$pair" || ${#scenarios} == 0 ]] || fail 'use --pair or scenario selections, not both'
 if (( live )); then
     (( foreground )) || [[ "${LOUPPE_FOREGROUND_UI:-}" == 1 ]] || fail '--live raises windows; use --foreground only while the desktop is handed over (or LOUPPE_FOREGROUND_UI=1)'
@@ -55,6 +58,8 @@ export LOUPPE_CAPTURE_OUTPUT="$output"
 export LOUPPE_CAPTURE_APPEARANCE="$appearance"
 # The app language for this run; file names gain "-<language>".
 export LOUPPE_CAPTURE_LANGUAGE="$language"
+# A custom accent color for this run only (never saved); file names gain "-accent-<RRGGBB>".
+export LOUPPE_CAPTURE_ACCENT="${accent:u}"
 export LOUPPE_CAPTURE_SCENARIOS="${(j:,:)scenarios}"
 [[ -n "$LOUPPE_CAPTURE_SCENARIOS" ]] || export LOUPPE_CAPTURE_SCENARIOS='*'
 export LOUPPE_CAPTURE_PAIR="$pair"

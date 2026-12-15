@@ -2,6 +2,7 @@
 
 ## 1.16.0 (21) — 2026-12-08
 
+- Choose your own accent color in Settings → General → Appearance. Selection, switches, main buttons and stars change at once, and the round arrow returns to Louppe purple. Louppe adjusts the color's brightness so it stays readable in light and dark and with Increase Contrast; Yes and No stay green and red.
 - App Store version: every clean finished job now counts toward the rating request (Copy, Move, Rename, Organize, Clean Up, Metadata (XMP) and Add to Album), and progress carries over to the next version. Louppe still asks at most once per version, after three jobs on two different days.
 
 ## 1.15.0 (20) — 2026-12-08
