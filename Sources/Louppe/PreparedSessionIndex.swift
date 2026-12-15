@@ -177,12 +177,12 @@ struct PreparedSessionIndex: Sendable {
         var values: [String] = []
         let itemValues: [Int?]
         if key == .subfolder {
-            // Subfolders are bridged NSStrings: NSString hashing and equality
-            // compare UTF-16 units literally, without copying bytes per item.
-            var valueIndices: [NSString: Int] = [:]
+            // Subfolders are bridged NSStrings: compare their UTF-16 units
+            // literally instead of copying UTF-8 bytes per item.
+            var valueIndices: [ExactUTF16: Int] = [:]
             itemValues = items.map { item -> Int? in
                 guard let value = item.subfolder else { return nil }
-                let identity = value as NSString
+                let identity = ExactUTF16(value as NSString)
                 if let index = valueIndices[identity] { return index }
                 let index = values.count
                 values.append(value)
@@ -223,6 +223,27 @@ struct PreparedSessionIndex: Sendable {
             return itemRank
         }
         return StringSortRanks(itemRanks: itemRanks, counts: counts)
+    }
+
+    /// Literal UTF-16 identity (composed and decomposed spellings differ).
+    /// `NSString.hash` samples only parts of long strings, so many long paths
+    /// differing in the middle would share one bucket; this hashes every unit.
+    private struct ExactUTF16: Hashable {
+        let string: NSString
+
+        init(_ string: NSString) { self.string = string }
+
+        static func == (lhs: Self, rhs: Self) -> Bool { lhs.string.isEqual(rhs.string) }
+
+        func hash(into hasher: inout Hasher) {
+            let length = string.length
+            withUnsafeTemporaryAllocation(of: unichar.self, capacity: length) { buffer in
+                guard let base = buffer.baseAddress else { return }
+                string.getCharacters(base, range: NSRange(location: 0, length: length))
+                hasher.combine(bytes: UnsafeRawBufferPointer(buffer))
+            }
+            hasher.combine(length)
+        }
     }
 
     private mutating func rebuildStringSort(_ items: [PhotoItem], sort: PhotoSort) {

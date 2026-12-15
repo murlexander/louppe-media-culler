@@ -86,6 +86,24 @@ final class PreparedSessionLargeFolderTests: XCTestCase {
         }
     }
 
+    /// `NSString.hash` reads only the first, middle and last 32 characters of
+    /// a long string. Folders differing elsewhere must still rank in linear time.
+    func testLongSubfolderPathsDifferingOutsideHashedWindowsRankByComparator() {
+        let prefix = "Clients/Shared archive, client work " // 36 characters: past the first window
+        let suffix = String(repeating: "deliverables/selects ", count: 10)
+        let items = (0..<2_000).map { offset in
+            photo(prefix + String(format: "job %04d ", 1_999 - offset) + suffix + "/IMG.JPG", date: Double(offset))
+        }
+        XCTAssertEqual(Set(items.map { ($0.subfolder! as NSString).hash }).count, 1,
+                       "The fixture must defeat NSString's sampled hash")
+        var index = PreparedSessionIndex()
+        for ascending in [true, false] {
+            let sort = PhotoSort(key: .subfolder, ascending: ascending)
+            index.rebuildSort(items, sort: sort)
+            XCTAssertEqual(index.sortedIndices, ascending ? Array(items.indices.reversed()) : Array(items.indices))
+        }
+    }
+
     func testSameCountReplacementAndExplicitInvalidationDiscardModelRanksAndPresentation() {
         let original = modelFixture()
         let replacement = original.enumerated().map { offset, item in
@@ -125,8 +143,9 @@ final class PreparedSessionLargeFolderTests: XCTestCase {
         XCTAssertNotEqual(index.visibleGroups.first?.id, oldID)
         XCTAssertEqual(index.visibleGroups.first?.title, "New")
         // Moving files between folders (organize, rename, rescan) keeps IDs and count.
-        let before = [photo("b/A.JPG", date: 1), photo("a/B.JPG", date: 2)]
-        let moved = [photo("a/A.JPG", date: 1), photo("b/B.JPG", date: 2)]
+        let before = [photo("A.JPG", date: 1, relativePath: "b/A.JPG"), photo("B.JPG", date: 2, relativePath: "a/B.JPG")]
+        let moved = [photo("A.JPG", date: 1, relativePath: "a/A.JPG"), photo("B.JPG", date: 2, relativePath: "b/B.JPG")]
+        XCTAssertEqual(before.map(\.id), moved.map(\.id))
         let subfolderSort = PhotoSort(key: .subfolder)
         index.rebuildItems(before, sort: subfolderSort)
         XCTAssertEqual(index.sortedIndices, [1, 0])
@@ -323,10 +342,11 @@ final class PreparedSessionLargeFolderTests: XCTestCase {
     }
 
     private func photo(_ id: String, name: String? = nil, date: TimeInterval? = 100,
-                       camera: String? = nil, lens: String? = nil) -> PhotoItem {
+                       camera: String? = nil, lens: String? = nil, relativePath: String? = nil) -> PhotoItem {
         PhotoItem(primaryFile: PhotoFile(
             id: id, url: URL(fileURLWithPath: "/private/tmp/louppe-large-index/\(id)").deletingLastPathComponent()
                 .appendingPathComponent(name ?? (id as NSString).lastPathComponent),
+            displayRelativePath: relativePath,
             captureDate: date.map(Date.init(timeIntervalSince1970:)), cameraModel: camera, lensModel: lens,
             fileSize: 1))
     }
