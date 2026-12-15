@@ -264,13 +264,17 @@ final class ConnectedDrivesTests: XCTestCase {
         XCTAssertNil(model.openingDriveID)
     }
 
+    /// The rows as VoiceOver reads them, in an offscreen window that is never
+    /// ordered in. Each row is one button with its own capacity, and pressing
+    /// it chooses that drive's folder.
     func testHostedDriveRowsExposeCapacityAndNativeChooseAction() async throws {
-        try requireForegroundUI()
         _ = NSApplication.shared
-        NSApp.setActivationPolicy(.regular)
         let card = drive()
-        let unknown = drive(uuid: "ssd", name: "Travel SSD", available: nil, total: nil)
-        let model = ConnectedDrivesStore { [card, unknown] }
+        let ssd = drive(uuid: "ssd", mediaUUID: "ssd-media", name: "Travel SSD", available: nil, total: nil,
+                        mount: "/Volumes/Travel SSD", bsd: "disk5s1")
+        XCTAssertNotEqual(card.url, ssd.url)
+        XCTAssertEqual(ssd.capacityDescription, L10n.text("Capacity unavailable"))
+        let model = ConnectedDrivesStore { [card, ssd] }
         model.start()
         defer { model.stop() }
         try await eventually { model.drives.count == 2 }
@@ -280,49 +284,94 @@ final class ConnectedDrivesTests: XCTestCase {
             .frame(width: 420, height: 220)
             .background(Color.appBackground)
             .accessibilityElement(children: .contain)
+            .environment(\.accessibilityEnabled, true)
         let host = NSHostingView(rootView: content)
-        let window = NSWindow(
-            contentRect: NSRect(x: 200, y: 200, width: 420, height: 220),
-            styleMask: [.titled, .closable], backing: .buffered, defer: false
-        )
+        let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 420, height: 220),
+                              styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
-        window.title = "Connected Drives — Test Preview"
         window.contentView = host
-        window.makeKeyAndOrderFront(nil)
-        defer { window.close() }
+        defer { window.contentView = nil; window.close() }
         host.layoutSubtreeIfNeeded()
-        window.displayIfNeeded()
-        NSApp.activate(ignoringOtherApps: true)
-        // SwiftUI may omit its in-process AX tree in an XCTest runner even
-        // while the native hosted window is visible to system accessibility.
-        // A test-only pause allows computer-use inspection without app flags.
-        if let seconds = ProcessInfo.processInfo.environment["LOUPPE_DRIVE_PREVIEW_SECONDS"]
-            .flatMap(Double.init), seconds > 0 {
-            try await Task.sleep(for: .seconds(min(seconds, 60)))
-        }
-        guard !(host.accessibilityChildren() ?? []).isEmpty else {
-            throw XCTSkip("SwiftUI's XCTest host has no in-process accessibility children; verify the native test preview with computer use.")
-        }
-        var cardButton: (any NSAccessibilityProtocol)?
+
+        var rows: [String: NSObject] = [:]
         try await eventually {
-            cardButton = self.accessibilityElements(host).first {
-                ($0.accessibilityLabel() ?? $0.accessibilityTitle()) == "Choose a media folder on Camera Card"
+            host.layoutSubtreeIfNeeded()
+            rows = [:]
+            for drive in [card, ssd] {
+                let matches = self.accessibilityElements(in: host,
+                                                         label: L10n.text("Choose a media folder on \(drive.name)"))
+                guard matches.count == 1 else { return false }
+                rows[drive.name] = matches[0]
             }
-            return cardButton != nil
+            return true
         }
-        XCTAssertEqual(cardButton?.accessibilityValue() as? String, card.capacityDescription)
-        let unknownButton = accessibilityElements(host).first {
-            ($0.accessibilityLabel() ?? $0.accessibilityTitle()) == "Choose a media folder on Travel SSD"
+        for drive in [card, ssd] {
+            let row = try XCTUnwrap(rows[drive.name], drive.name)
+            XCTAssertEqual(accessibilityValue(row, "accessibilityRole") as? String,
+                           NSAccessibility.Role.button.rawValue, drive.name)
+            XCTAssertEqual(accessibilityValue(row, "accessibilityValue") as? String, drive.capacityDescription, drive.name)
+            if let element = row as? any NSAccessibilityProtocol {
+                XCTAssertTrue(element.isAccessibilityEnabled(), drive.name)
+            }
         }
-        XCTAssertEqual(unknownButton?.accessibilityValue() as? String, "Capacity unavailable")
-        XCTAssertTrue(cardButton?.accessibilityPerformPress() == true)
-        try await eventually { chosen == card.url }
+        XCTAssertFalse(window.isVisible)
+        XCTAssertFalse(NSApp.isActive)
+
+        try press(XCTUnwrap(rows[card.name]))
+        try await eventually { chosen != nil && model.openingDriveID == nil }
+        XCTAssertEqual(chosen, card.url)
+        XCTAssertNotEqual(chosen, ssd.url)
+
+        chosen = nil
+        try await eventually {
+            host.layoutSubtreeIfNeeded()
+            return self.accessibilityElements(in: host, label: L10n.text("Choose a media folder on Travel SSD")).count == 1
+        }
+        try press(XCTUnwrap(accessibilityElements(in: host, label: L10n.text("Choose a media folder on Travel SSD")).first))
+        try await eventually { chosen != nil && model.openingDriveID == nil }
+        XCTAssertEqual(chosen, ssd.url)
+        XCTAssertFalse(window.isVisible)
+        XCTAssertFalse(NSApp.isActive)
     }
 
-    private func accessibilityElements(_ root: Any, depth: Int = 0) -> [any NSAccessibilityProtocol] {
-        guard depth < 20, let accessible = root as? any NSAccessibilityProtocol else { return [] }
-        let children = accessible.accessibilityChildren() ?? []
-        return [accessible] + children.flatMap { accessibilityElements($0, depth: depth + 1) }
+    /// Every distinct accessibility object under `root` whose label matches,
+    /// walking SwiftUI's nodes by selector (they need not cast to
+    /// `NSAccessibilityProtocol`) as well as AppKit's unignored children and subviews.
+    private func accessibilityElements(in root: NSView, label: String) -> [NSObject] {
+        var visited = Set<ObjectIdentifier>()
+        var matches: [NSObject] = []
+        func visit(_ object: NSObject, depth: Int) {
+            guard depth < 40, visited.insert(ObjectIdentifier(object)).inserted else { return }
+            if accessibilityValue(object, "accessibilityLabel") as? String == label { matches.append(object) }
+            if let children = accessibilityValue(object, "accessibilityChildren") as? [NSObject] {
+                for child in children { visit(child, depth: depth + 1) }
+            }
+            if let view = object as? NSView {
+                for child in NSAccessibility.unignoredChildren(from: [view]) {
+                    if let child = child as? NSObject { visit(child, depth: depth + 1) }
+                }
+                for child in view.subviews { visit(child, depth: depth + 1) }
+            }
+        }
+        visit(root, depth: 0)
+        return matches
+    }
+
+    /// An object-returning accessibility getter, called by selector.
+    private func accessibilityValue(_ object: NSObject, _ name: String) -> Any? {
+        let selector = NSSelectorFromString(name)
+        guard object.responds(to: selector) else { return nil }
+        return object.perform(selector)?.takeUnretainedValue()
+    }
+
+    private func press(_ row: NSObject) throws {
+        if let element = row as? any NSAccessibilityProtocol {
+            XCTAssertTrue(element.accessibilityPerformPress())
+        } else {
+            let press = NSSelectorFromString("accessibilityPerformPress")
+            XCTAssertTrue(row.responds(to: press))
+            row.perform(press)
+        }
     }
 
     private func eligible(
@@ -337,11 +386,12 @@ final class ConnectedDrivesTests: XCTestCase {
 
     private func drive(
         uuid: String = "camera-card", mediaUUID: String? = "camera-media",
-        name: String = "Camera Card",        available: Int64? = 32_000_000_000, total: Int64? = 128_000_000_000
+        name: String = "Camera Card", available: Int64? = 32_000_000_000, total: Int64? = 128_000_000_000,
+        mount: String = "/Volumes/Camera Card", bsd: String = "disk4s1"
     ) -> ConnectedDrive {
         ConnectedDrive(
             id: .init(volumeUUID: uuid, mediaUUID: mediaUUID,
-                      bsdName: "disk4s1", mountURL: URL(fileURLWithPath: "/Volumes/Camera Card")),
+                      bsdName: bsd, mountURL: URL(fileURLWithPath: mount)),
             name: name, availableBytes: available, totalBytes: total, isRemovable: true
         )
     }
