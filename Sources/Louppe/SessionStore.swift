@@ -4091,11 +4091,14 @@ final class SessionStore: ObservableObject {
                         // has the remembered identity. Folder memory is optional
                         // UI state: a read failure or an empty scope shows All Media.
                         let memory = if let root = snapshot.rootIdentity {
-                            try? await navigationPersistence.load(for: root)
+                            try? await navigationPersistence.load(for: PinnedFolderIdentity(source: root))
                         } else { ArchiveNavigationMemory?.none }
                         var shown = snapshot
                         var scope: OpeningArchiveScope?
-                        if let memory, let verified = OpeningArchiveScope.verified(memory: memory,
+                        // The root path may have been replaced while the memory read
+                        // waited; paths below it then name another tree.
+                        if let memory, snapshot.rootIdentity?.matches(folder: standardizedURL) == true,
+                           let verified = OpeningArchiveScope.verified(memory: memory,
                             root: standardizedURL, isCancelled: { Task.isCancelled }) {
                             let members = snapshot.items.filter(verified.contains)
                             if !members.isEmpty {
@@ -4107,11 +4110,20 @@ final class SessionStore: ObservableObject {
                         // Cached and remembered positioning is only a visual starting
                         // point; Ready restores it again against freshly captured files.
                         // A same-name replacement never becomes the starting point.
+                        // Cached identities can predate a change, so a cached file
+                        // also needs one live lstat that matches the anchor.
                         func shownFile(matching anchor: PinnedFolderFileAnchor?) -> String? {
-                            guard let anchor, let identity = shown.items.lazy.flatMap(\.individualFiles)
-                                    .first(where: { $0.id == anchor.physicalFileID })?.scannedIdentity,
+                            guard let anchor, let file = shown.items.lazy.flatMap(\.individualFiles)
+                                    .first(where: { $0.id == anchor.physicalFileID }),
+                                  let identity = file.scannedIdentity,
                                   anchor.matches(.init(physicalFileID: anchor.physicalFileID, identity: identity))
                             else { return nil }
+                            if shown.isCached {
+                                guard let live = try? FileOperationJournal.captureIdentity(
+                                        at: file.url, volumes: FileOperationJournal.VolumeLookup()),
+                                      anchor.matches(.init(physicalFileID: anchor.physicalFileID, identity: live))
+                                else { return nil }
+                            }
                             return anchor.physicalFileID
                         }
                         let initialID: String?
@@ -4669,6 +4681,9 @@ final class SessionStore: ObservableObject {
                 viewportReceipts: handoff.viewportReceipts.filter { isVisible($0.value.physicalFileID) },
                 scope: handoff.scope)
         }
+        // A selection made during opening that Ready still shows outranks a
+        // remembered current item, even when the handed-off current is hidden.
+        var handedOffSelection = false
         if let readyHandoff {
             // Physical identities own the handoff even when chronology changes.
             // This maps once at publication, never on metadata/scroll updates.
@@ -4685,6 +4700,7 @@ final class SessionStore: ObservableObject {
                              visibleOnly: true)
             viewMode = readyHandoff.viewMode
             openingViewportReceipts = readyHandoff.viewportReceipts
+            handedOffSelection = !selectedIndices.isEmpty
         } else if let resumeIdentity {
             restoreSelection(
                 itemIDs: resumeIdentity.selectedItemIDs,
@@ -4701,7 +4717,7 @@ final class SessionStore: ObservableObject {
         }
         if resumeIdentity == nil, let rememberedPosition {
             // Current and each surface have independent intent/precedence.
-            if readyHandoff?.currentPhysicalFileID == nil,
+            if readyHandoff?.currentPhysicalFileID == nil, !handedOffSelection,
                let physicalID = rememberedPosition.currentPhysicalFileID,
                let index = itemIndexByFileID[physicalID], visibleIndices.contains(index) {
                 currentIndex = index
@@ -4720,7 +4736,9 @@ final class SessionStore: ObservableObject {
         for surface in [OpeningViewportSurface.browser, .grid] {
             pinnedViewportReceipts[surface] = pendingPinnedViewport(for: surface)
         }
-        if resumeIdentity == nil, readyHandoff?.currentPhysicalFileID == nil, readyHandoff?.viewportReceipts.isEmpty != false { restoreArchivePosition() }
+        if resumeIdentity == nil, readyHandoff?.currentPhysicalFileID == nil, readyHandoff?.viewportReceipts.isEmpty != false {
+            restoreArchivePosition(restoresCurrent: !handedOffSelection)
+        }
         phase = loaded.isEmpty ? .welcome : .ready
         startSessionContentChecks()
         if !loaded.isEmpty, let organizationUndo = deferredOrganizationUndo {
@@ -7868,7 +7886,9 @@ final class SessionStore: ObservableObject {
     /// Q and the toolbar while a folder opens. Like `toggleBrowser`, it acts
     /// only in Gallery; there is no Folders pane before Ready.
     func toggleOpeningBrowser() {
-        guard case .scanning = phase, openingSession?.viewMode == .gallery else { return }
+        // A remembered folder's opening has Ready's Folders pane in both views.
+        guard case .scanning = phase,
+              openingSession?.viewMode == .gallery || openingSession?.scope != nil else { return }
         showBrowser.toggle()
     }
 

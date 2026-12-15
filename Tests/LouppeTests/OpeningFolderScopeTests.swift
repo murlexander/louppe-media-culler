@@ -185,6 +185,114 @@ final class OpeningFolderScopeTests: XCTestCase {
         await finish(store)
     }
 
+    /// A multi-selection that Ready still shows outranks the remembered
+    /// current even when the handed-off current (a split pair's RAW) is hidden.
+    func testSurvivingSelectionOutranksRememberedCurrentWhenHandedOffCurrentIsHidden() async throws {
+        let fixture = try Fixture(); defer { fixture.remove() }
+        try ArchiveMetadataFixture.jpeg(camera: "Fourth").write(to: fixture.source.appendingPathComponent("B/four.JPG"))
+        try await fixture.remember("B", includesDescendants: false, current: "B/four.JPG")
+        let gate = StageGate(.discovery)
+        var hooks = SessionOpeningWorker.Hooks(willBeginStage: gate.stage)
+        hooks.metadataIndex = try fixture.metadata.index()
+        let store = fixture.store(hooks: hooks)
+        store.openFolder(fixture.source, expectedPinnedIdentity: .init(source: try .capture(at: fixture.source)))
+        let opening = try await waitForOpening(store)
+        XCTAssertEqual(opening.scope?.folderID, "B")
+        let pair = try XCTUnwrap(opening.items.first { $0.individualFiles.map(\.id).contains("B/X.JPG") })
+        XCTAssertEqual(pair.primaryFile.id, "A/X.NEF", "fixture: the RAW leads the pair")
+        let three = try XCTUnwrap(opening.items.first { $0.primaryFile.id == "B/three.JPG" })
+        let four = try XCTUnwrap(opening.items.first { $0.primaryFile.id == "B/four.JPG" })
+        opening.select(pair.id)
+        opening.select(three.id, toggling: true)
+        opening.select(four.id, toggling: true)
+        XCTAssertEqual(opening.currentItem?.id, pair.id)
+        // The JPEG goes, so the RAW stands alone in A, outside B.
+        try FileManager.default.removeItem(at: fixture.source.appendingPathComponent("B/X.JPG"))
+        gate.release()
+        try await ready(store)
+        XCTAssertEqual(store.archiveSelectedFolderID, "B")
+        XCTAssertEqual(Set(store.selectedIndices.map { store.items[$0].primaryFile.id }),
+                       ["B/three.JPG", "B/four.JPG"], "the surviving selection is kept")
+        let current = try XCTUnwrap(store.currentItem?.primaryFile.id)
+        XCTAssertTrue(["B/three.JPG", "B/four.JPG"].contains(current))
+        await finish(store)
+    }
+
+    /// The root path replaced by a link to the original while the scope
+    /// lookup waits: paths below it name another tree, so no scope.
+    func testRootReplacedDuringScopeLookupShowsAllMedia() async throws {
+        let fixture = try Fixture(); defer { fixture.remove() }
+        try await fixture.remember("A")
+        let writes = WriteGate()
+        let persistence = ArchiveNavigationPersistence(fileURL: fixture.navigation, write: writes.write)
+        let entered = StageGate(.previewPublication, blocks: false)
+        let held = StageGate(.metadata)
+        let reads = ArchiveMetadataReads()
+        let hooks = SessionOpeningWorker.Hooks(willBeginStage: { stage in
+            try entered.stage(stage)
+            try held.stage(stage)
+        }, metadataReader: { reads.read($0) })
+        let store = fixture.store(hooks: hooks, navigation: persistence)
+        var scopes: [String] = []
+        let observation = store.$openingSession.sink { state in
+            if let state { scopes.append(state.scope?.folderID ?? "") }
+        }
+        defer { observation.cancel() }
+        writes.arm()
+        let unrelated = try PinnedFolderIdentity(source: .capture(at: fixture.root))
+        let blocker = Task.detached {
+            try? await persistence.save(ArchiveNavigationMemory(index: ArchiveFolderIndex(
+                root: fixture.root, directories: [], items: [])), for: unrelated)
+        }
+        try await writes.waitUntilBlocked()
+        store.openFolder(fixture.source)
+        try await entered.waitUntilEntered()
+        try await Task.sleep(for: .milliseconds(100))
+        let moved = fixture.root.appendingPathComponent("moved-source")
+        try FileManager.default.moveItem(at: fixture.source, to: moved)
+        try FileManager.default.createSymbolicLink(at: fixture.source, withDestinationURL: moved)
+        writes.release()
+        await blocker.value
+        _ = try await waitForOpening(store)
+        XCTAssertEqual(scopes, [""], "a replaced root never verifies a folder below it")
+        held.release()
+        let deadline = ContinuousClock.now + .seconds(15)
+        while ContinuousClock.now < deadline {
+            if case .scanning = store.phase { try await Task.sleep(for: .milliseconds(10)) } else { break }
+        }
+        await finish(store)
+    }
+
+    /// A cached identity can predate a change: the remembered current needs
+    /// a live match before it becomes the cached preview's starting point.
+    func testCachedStartingPointNeedsALiveMatch() async throws {
+        for changed in [false, true] {
+            let fixture = try Fixture(); defer { fixture.remove() }
+            try await fixture.remember("B", includesDescendants: false, current: "A/X.NEF")
+            if changed {
+                try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -3600)],
+                    ofItemAtPath: fixture.source.appendingPathComponent("A/X.NEF").path)
+            }
+            let gate = StageGate(.discovery)
+            var hooks = SessionOpeningWorker.Hooks(willBeginStage: gate.stage)
+            hooks.metadataIndex = try fixture.metadata.index()
+            let store = fixture.store(hooks: hooks)
+            store.openFolder(fixture.source, expectedPinnedIdentity: .init(source: try .capture(at: fixture.source)))
+            let opening = try await waitForOpening(store)
+            XCTAssertTrue(opening.isCached)
+            XCTAssertEqual(opening.scope?.folderID, "B")
+            XCTAssertNotEqual(opening.items.first?.primaryFile.id, "A/X.NEF", "fixture: not the default start")
+            if changed {
+                XCTAssertEqual(opening.currentItem?.id, opening.items.first?.id, "a changed file is not the start")
+            } else {
+                XCTAssertEqual(opening.currentItem?.primaryFile.id, "A/X.NEF", "an unchanged file is the start")
+            }
+            gate.release()
+            try await ready(store)
+            await finish(store)
+        }
+    }
+
     func testChangedRememberedCurrentIsNotThePreviewStartingPoint() async throws {
         let fixture = try Fixture(); defer { fixture.remove() }
         // Folder memory whose current names A/X.NEF with another revision,

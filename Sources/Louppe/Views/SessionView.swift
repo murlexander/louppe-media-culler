@@ -63,9 +63,12 @@ struct SessionView: View {
     /// The archive folder index is published only at Ready.
     private var hasLeadingPaneFolders: Bool { !isOpening && store.hasArchiveFolders }
 
+    /// A remembered folder shown during opening has Ready's Folders pane.
+    private var openingHasFolders: Bool { opening?.scope != nil }
+
     private var isLeadingPaneVisible: Bool {
         guard let opening else { return store.isLeadingPaneVisible }
-        return store.showBrowser && opening.viewMode == .gallery
+        return store.showBrowser && (opening.viewMode == .gallery || openingHasFolders)
     }
 
     /// Enablement for toolbar controls. During opening only Folder (cancel),
@@ -82,7 +85,7 @@ struct SessionView: View {
             viewPicker: live,
             undo: live && !opening && !store.isFileOperationRunning && store.canUndo,
             clearAll: live && !opening && !store.isFileOperationRunning && store.archiveRatedCount > 0,
-            leadingPaneToggle: effectiveViewMode == .gallery || hasLeadingPaneFolders,
+            leadingPaneToggle: effectiveViewMode == .gallery || hasLeadingPaneFolders || openingHasFolders,
             info: live,
             cleanUp: live && !opening && store.canCleanUp,
             export: live && !opening && store.canExport
@@ -469,7 +472,8 @@ struct SessionView: View {
         if let opening {
             OpeningSessionContent(state: opening,
                                   showsBrowser: isLeadingPaneVisible,
-                                  gridThumbnailSize: store.gridThumbSize)
+                                  gridThumbnailSize: store.gridThumbSize,
+                                  foldersPaneWidth: store.archiveFolderPaneWidth)
         } else {
             readyContent
         }
@@ -718,7 +722,8 @@ struct SessionView: View {
     }
 
     private var leadingPaneButton: some View {
-        let showsFolders = (hasLeadingPaneFolders && store.archiveLeadingPane == .folders) || effectiveViewMode == .grid
+        let showsFolders = (hasLeadingPaneFolders && store.archiveLeadingPane == .folders)
+            || effectiveViewMode == .grid || openingHasFolders
         let title = showsFolders
             ? (isLeadingPaneVisible ? L10n.text("Hide Folders") : L10n.text("Show Folders"))
             : (isLeadingPaneVisible ? L10n.text("Hide Browser") : L10n.text("Show Browser"))

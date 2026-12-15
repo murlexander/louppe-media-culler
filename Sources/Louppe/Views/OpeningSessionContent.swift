@@ -7,20 +7,28 @@ import AppKit
 /// Ratings, file work and Ready-only media pipelines wait for publication.
 struct OpeningSessionContent: View {
     @ObservedObject var state: OpeningSessionState
+    /// Ready's leading pane: the Browser in Gallery, or Folders for a scope.
     let showsBrowser: Bool
     let gridThumbnailSize: CGFloat
+    var foldersPaneWidth: CGFloat = ArchiveFolderPaneWidth.standard
 
     var body: some View {
         HStack(spacing: 0) {
-            if state.viewMode == .gallery, showsBrowser {
+            // Ready shows a remembered folder in the Folders pane, or in the
+            // breadcrumb when the pane is hidden. Both keep Ready's geometry
+            // here, disabled: choosing another folder waits for Ready.
+            if let scope = state.scope {
+                if showsBrowser {
+                    OpeningFoldersPane(scope: scope, width: foldersPaneWidth)
+                    Divider()
+                }
+            } else if state.viewMode == .gallery, showsBrowser {
                 OpeningCollection(state: state, surface: .browser, thumbnailSize: gridThumbnailSize)
                     .frame(width: BrowserView.width)
                 Divider()
             }
             VStack(spacing: 0) {
-                // Ready's breadcrumb row, disabled: the remembered folder is
-                // shown, and choosing another waits for Ready.
-                if let scope = state.scope {
+                if let scope = state.scope, !showsBrowser {
                     OpeningScopeBreadcrumb(scope: scope)
                     Divider()
                 }
@@ -44,6 +52,33 @@ struct OpeningSessionContent: View {
     }
 }
 
+/// `ArchiveLeadingPaneView`'s Folders pane at Ready's width, with its header
+/// disabled. The outline needs the full folder index, so it starts at Ready.
+struct OpeningFoldersPane: View {
+    let scope: OpeningArchiveScope
+    let width: CGFloat
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ArchiveNavigationHeader {
+                HStack(spacing: 6) {
+                    ArchivePaneSwitcher(selection: .constant(.folders))
+                    Spacer(minLength: 0)
+                    ArchiveExpandAllControl(collapses: false, isEnabled: false) {}
+                }
+            }
+            .disabled(true)
+            Divider()
+            Color.appBackground
+                .help(scope.helpText)
+        }
+        .frame(width: width)
+        .background(Color.appBackground)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("openingFoldersPane")
+    }
+}
+
 /// `ArchiveBreadcrumbView`'s layout over the opening scope, in the native
 /// disabled style: All Media and the folder menu work from Ready on.
 struct OpeningScopeBreadcrumb: View {
@@ -54,7 +89,9 @@ struct OpeningScopeBreadcrumb: View {
             HStack(spacing: 6) {
                 Button {} label: { Text(L10n.text("All Media")).font(.callout) }
                     .buttonStyle(.plain)
-                Image(systemName: "chevron.forward").foregroundStyle(.secondary)
+                Image(systemName: "chevron.forward")
+                    .foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
                 Menu {} label: {
                     Text(verbatim: scope.folderName)
                         .font(.callout)
@@ -69,8 +106,10 @@ struct OpeningScopeBreadcrumb: View {
             .font(.caption)
             .lineLimit(1)
             .padding(.horizontal, 4)
+            .help(scope.helpText)
             .disabled(true)
         }
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("openingScopeBreadcrumb")
     }
 }
@@ -79,13 +118,17 @@ struct OpeningScopeBreadcrumb: View {
 struct OpeningSessionStatus: View {
     @ObservedObject var state: OpeningSessionState
 
+    /// A folder shown before Ready is still being checked; its count covers
+    /// only that folder, so it would read as the archive's progress.
+    private var isChecking: Bool { state.isCached || state.scope != nil }
+
     private var title: String {
-        L10n.text(state.isCached ? "Checking folder…" : "Loading photo details…")
+        L10n.text(isChecking ? "Checking folder…" : "Loading photo details…")
     }
 
     var body: some View {
         // Cached observations may omit files, so their count would mislead.
-        let count = state.isCached ? nil : Text(verbatim:
+        let count = isChecking ? nil : Text(verbatim:
             "\(L10n.number(state.readyMetadataCount)) / \(L10n.number(state.items.count))"
         ).monospacedDigit()
         SessionPrincipalStatus(title: Text(title), detail: count) {

@@ -32,8 +32,8 @@ Tier A:
 
 Tier B:
 
-- **Opening states.** Run `Scripts/test.sh --filter 'FolderOpeningTests|InstantOpeningTests|OpeningFolderScopeTests'` and `Scripts/capture_ui.sh --topic verify session-opening session-opening-folder welcome-recent`.
-- **Remembered folder.** `OpeningFolderScopeTests` covers the scope, pairs across folders, empty and replaced folders, late results after Close or a new open, and the Ready handoff. For timing on a disposable exFAT image, see `LouppeSpeedFolderFirstOpeningTests` (Docs/PERFORMANCE.md).
+- **Opening states.** Run `Scripts/test.sh --filter 'FolderOpeningTests|InstantOpeningTests|OpeningFolderScopeTests'` and `Scripts/capture_ui.sh --topic verify session-opening session-opening-folder welcome-recent`. Nothing may move at Ready: compare `--pair session-opening-folder session-ready-folder` (also `-gallery` and `-breadcrumb`).
+- **Remembered folder.** `OpeningFolderScopeTests` covers the scope, pairs across folders, empty and replaced folders, late results after Close, Rescan or a new open, a root replaced during the lookup, stale cached starting points, and the Ready handoff. For timing on a disposable exFAT image, see `LouppeSpeedFolderFirstOpeningTests` (Docs/PERFORMANCE.md).
 
 Tier C (handover):
 

@@ -178,7 +178,12 @@ checks above remain unverified for 1.15.0.
     empty index ([numbers](Docs/PERFORMANCE.md#main-actor-rule)).
     Choosing another folder before Ready is not offered.
   - [ ] **Verify** the remembered-folder opening on the real exFAT archive
-    (read-only) and live in light and dark.
+    (read-only) and live in light and dark, and VoiceOver on its disabled
+    "All Media › folder" row (the chevron is hidden; the row isn't checked).
+  - [ ] **Known limit: case-only folder renames.** On a case-insensitive
+    volume a folder renamed only in case (`day1` → `Day1`) still verifies
+    during opening, but Ready looks it up by ID and lands in All Media.
+    Matching Ready's folder by directory identity would keep it.
   - **Proposal: deciding before the archive finishes checking (needs Alex).**
     Buffered Yes/No and Undo for one validated scope, saved at Ready through
     the normal root save. Trade-off: a crash before that first save loses the

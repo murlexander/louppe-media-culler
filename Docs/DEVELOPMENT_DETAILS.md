@@ -532,23 +532,27 @@ are independent; XCTest defaults use disposable storage.
   stale, contains no decisions, and shows the shared toolbar activity indicator.
   It is never used as discovery or persistence input. Either projection opens
   on the remembered archive folder (`OpeningArchiveScope`): just before
-  publication the folder memory is read for the opened root, and the
+  publication the folder memory is read for the opened root, the root path
+  must still match its captured identity after that read, and the
   remembered folder, or failing that its deepest remembered ancestor, must
   have the remembered directory identity, with every component below the
   root a real directory (one `lstat` each; a symlinked ancestor never
   verifies). The state then holds only that folder's items, pair-wide and
   with subfolders as remembered, starts on the folder's remembered current
-  only when that file's revision matches, and shows Ready's breadcrumb row
-  disabled. No verified folder, a failed memory read or an empty projection
-  keeps All Media. Rescan during opening retires the running generation at
-  once.
+  only when that file's revision matches (a cached file also needs one live
+  `lstat` that matches), and keeps Ready's layout disabled: the Folders pane
+  at its width with an empty outline, or the breadcrumb row when the pane is
+  hidden. The toolbar says "Checking folder…" without a count. No verified
+  folder, a failed memory read or an empty projection keeps All Media.
+  Rescan during opening retires the running generation at once.
   Final publication transfers
   user navigation only for exact matching physical revisions; automatic cached
   positioning never supersedes freshly validated saved positions. A folder
   shown during opening that the validated index no longer has as that exact
   directory lands in All Media, which holds every item; otherwise opening
   navigation keeps it. Handed-off current and viewport anchors count only
-  when Ready shows them. Opening uses
+  when Ready shows them; a selection Ready still shows outranks the
+  remembered current. Opening uses
   Ready's implicit-current selection: Shift ranges from current without moving
   it, Command includes the implicit current and keeps a surviving current when
   removing it, and plain navigation or clearing returns to implicit selection.

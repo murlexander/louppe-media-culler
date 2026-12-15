@@ -7,8 +7,10 @@ struct OpeningSessionSnapshot: Sendable {
     /// No metadata completion ever mutates this projection or its ordering.
     let items: [PhotoItem]
     var isCached = false
-    /// The opened folder's identity, which keys its folder memory.
-    var rootIdentity: PinnedFolderIdentity? = nil
+    /// The opened folder's identity with its path chain. It keys the folder
+    /// memory, and the preview rechecks it after that read before trusting
+    /// any path below the root.
+    var rootIdentity: SessionPersistence.SourceFolderIdentity? = nil
 }
 
 /// The remembered folder an opening shows before Ready. Its directory matched
@@ -24,6 +26,12 @@ struct OpeningArchiveScope: Equatable, Sendable {
     var folderName: String {
         let component = folderID.split(separator: "/").last.map(String.init) ?? folderID
         return component.removingPercentEncoding ?? component
+    }
+
+    /// Ready's breadcrumb help, from the same strings.
+    var helpText: String {
+        SessionStore.archiveScopeDescription(name: folderID.removingPercentEncoding ?? folderID,
+                                             includesDescendants: includesDescendants)
     }
 
     /// Pair-wide, like Ready: either physical parent places the item here.

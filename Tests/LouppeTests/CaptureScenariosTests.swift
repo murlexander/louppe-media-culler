@@ -250,22 +250,23 @@ final class CaptureScenariosTests: XCTestCase {
             fixture.store.presentOpeningSessionForTesting(opening)
             return Surface(view: AnyView(SessionView(store: fixture.store)), size: CGSize(width: 1280, height: 800), requiresToolbar: true)
         },
-        Scenario(name: "session-opening-folder", description: "Read-only opening on the remembered folder: disabled breadcrumb over that folder's photos only.") { fixture in
-            let folder = fixture.media.appendingPathComponent("Portraits", isDirectory: true)
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            let inventory = try fixture.items.filter { $0.mediaKind == .photo }.prefix(6).map { item in
-                let url = folder.appendingPathComponent(item.primaryURL.lastPathComponent)
-                try FileManager.default.copyItem(at: item.primaryURL, to: url)
-                return PhotoItem(primaryFile: PhotoFile(id: "Portraits/" + url.lastPathComponent, url: url,
-                    captureDate: nil, cameraModel: nil, lensModel: nil, fileSize: item.fileSize,
-                    scannedIdentity: try FileOperationJournal.captureIdentity(at: url), metadataIsLoaded: false))
-            }
-            let scope = OpeningArchiveScope(folderID: "Portraits", includesDescendants: true,
-                directoryIdentity: try FileOperationJournal.captureIdentity(at: folder))
-            let opening = OpeningSessionState(snapshot: .init(items: Array(inventory)), viewMode: .grid,
-                                              sourceAccess: nil, scope: scope)
-            fixture.store.presentOpeningSessionForTesting(opening)
-            return Surface(view: AnyView(SessionView(store: fixture.store)), size: CGSize(width: 1280, height: 800), requiresToolbar: true)
+        Scenario(name: "session-opening-folder", description: "Read-only opening on the remembered folder in Grid: Ready's Folders pane reserved, header disabled.") { fixture in
+            try await fixture.rememberedFolder(ready: false, mode: .grid)
+        },
+        Scenario(name: "session-ready-folder", description: "The same remembered folder at Ready in Grid, for the opening pair.") { fixture in
+            try await fixture.rememberedFolder(ready: true, mode: .grid)
+        },
+        Scenario(name: "session-opening-folder-gallery", description: "Read-only opening on the remembered folder in Gallery.") { fixture in
+            try await fixture.rememberedFolder(ready: false, mode: .gallery)
+        },
+        Scenario(name: "session-ready-folder-gallery", description: "The same remembered folder at Ready in Gallery, for the opening pair.") { fixture in
+            try await fixture.rememberedFolder(ready: true, mode: .gallery)
+        },
+        Scenario(name: "session-opening-folder-breadcrumb", description: "Read-only opening on the remembered folder with Folders hidden: disabled breadcrumb.") { fixture in
+            try await fixture.rememberedFolder(ready: false, mode: .grid, showsFolders: false)
+        },
+        Scenario(name: "session-ready-folder-breadcrumb", description: "The same remembered folder at Ready with Folders hidden.") { fixture in
+            try await fixture.rememberedFolder(ready: true, mode: .grid, showsFolders: false)
         },
         Scenario(name: "sheet-rename", description: "Rename setup with generated photos and video; native grouped form and fixed actions.") { fixture in
             fixture.ready(mode: .gallery)
@@ -1051,6 +1052,56 @@ final class CaptureScenariosTests: XCTestCase {
                 store.rate(.no, at: index)
             }
             store.setIndex(0)
+        }
+
+        /// One archive for the opening/Ready pair: "Portraits" is the
+        /// remembered folder. Ready comes from a real scan; the opening shows
+        /// the same files through a verified scope, as a large archive would.
+        func rememberedFolder(ready: Bool, mode: ViewMode, showsFolders: Bool = true) async throws -> Surface {
+            let photos = items.filter { $0.mediaKind == .photo }
+            for (folder, range) in [("Portraits", 0..<6), ("Ceremony", 6..<9)] {
+                let directory = media.appendingPathComponent(folder, isDirectory: true)
+                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+                for item in photos[range] {
+                    try FileManager.default.moveItem(at: item.primaryURL,
+                        to: directory.appendingPathComponent(item.primaryURL.lastPathComponent))
+                }
+            }
+            try FileManager.default.removeItem(at: media.appendingPathComponent("VIDEO_001.mov"))
+            store.showBrowser = showsFolders
+            store.showMetadataPanel = true
+            let folder = media.appendingPathComponent("Portraits", isDirectory: true)
+            if ready {
+                store.openFolder(media)
+                let deadline = ContinuousClock.now + .seconds(20)
+                while ContinuousClock.now < deadline {
+                    if case .ready = store.phase, !store.isSessionTransitioning { break }
+                    try await Task.sleep(for: .milliseconds(15))
+                }
+                guard case .ready = store.phase else { throw CaptureError.invalidSelection("Folder fixture did not open") }
+                store.isGroupingEnabled = false
+                store.viewMode = mode
+                store.showBrowser = showsFolders
+                // What Ready does after a scoped opening.
+                store.archiveLeadingPane = .folders
+                store.setArchiveExpandedFolders([""])
+                store.selectArchiveFolder("Portraits")
+                store.setIndex(store.visibleIndices.first ?? 0)
+            } else {
+                let files = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
+                    .sorted { $0.lastPathComponent < $1.lastPathComponent }
+                let inventory = try files.map { url in
+                    PhotoItem(primaryFile: PhotoFile(id: "Portraits/" + url.lastPathComponent, url: url,
+                        captureDate: nil, cameraModel: nil, lensModel: nil,
+                        fileSize: Int64(try Data(contentsOf: url).count),
+                        scannedIdentity: try FileOperationJournal.captureIdentity(at: url), metadataIsLoaded: false))
+                }
+                let scope = OpeningArchiveScope(folderID: "Portraits", includesDescendants: true,
+                    directoryIdentity: try FileOperationJournal.captureIdentity(at: folder))
+                store.presentOpeningSessionForTesting(OpeningSessionState(snapshot: .init(items: inventory),
+                    viewMode: mode, sourceAccess: nil, scope: scope))
+            }
+            return Surface(view: AnyView(SessionView(store: store)), size: CGSize(width: 1280, height: 800), requiresToolbar: true)
         }
 
         /// A real scan of nested folders, so the native outline and its

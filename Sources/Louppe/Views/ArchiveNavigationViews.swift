@@ -148,15 +148,19 @@ struct ArchivePaneSplitter: NSViewRepresentable {
 /// One click switches the pane's content. Grid has no Browser, so choosing it
 /// there returns to Gallery with the Browser showing.
 struct ArchivePaneSwitcher: View {
-    @ObservedObject var store: SessionStore
+    let selection: Binding<ArchiveLeadingPane>
     @AppStorage(ReviewShortcutPreferences.preferenceKey) private var shortcutSettings = ""
+
+    init(store: SessionStore) {
+        selection = Binding(get: { store.archiveLeadingPane }, set: { store.showLeadingPane($0) })
+    }
+
+    /// The opening's disabled copy, before the store has folders.
+    init(selection: Binding<ArchiveLeadingPane>) { self.selection = selection }
 
     var body: some View {
         let shortcuts = ReviewShortcutPreferences.decode(shortcutSettings)
-        Picker(L10n.text("Navigation"), selection: Binding(
-            get: { store.archiveLeadingPane },
-            set: { store.showLeadingPane($0) }
-        )) {
+        Picker(L10n.text("Navigation"), selection: selection) {
             Label(L10n.text("Browser"), systemImage: "photo.on.rectangle")
                 .labelStyle(.iconOnly)
                 .help(Self.help(L10n.text("Browser"), shortcuts.hint(for: .browser)))
@@ -185,9 +189,19 @@ struct ArchiveExpandAllButton: View {
     var body: some View {
         let summary = store.archiveExpansionSummary
         let collapses = summary.canCollapse
-        Button {
+        ArchiveExpandAllControl(collapses: collapses, isEnabled: summary.canCollapse || summary.canExpand) {
             if collapses { store.collapseAllArchiveFolders() } else { store.expandAllArchiveFolders() }
-        } label: {
+        }
+    }
+}
+
+struct ArchiveExpandAllControl: View {
+    let collapses: Bool
+    let isEnabled: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
             Group {
                 if collapses { CollapseAllGlyph() } else { Image(systemName: "chevron.up.chevron.down") }
             }
@@ -196,7 +210,7 @@ struct ArchiveExpandAllButton: View {
         }
         .buttonStyle(.borderless)
         .foregroundStyle(.secondary)
-        .disabled(!summary.canCollapse && !summary.canExpand)
+        .disabled(!isEnabled)
         .help(collapses ? L10n.text("Collapse All") : L10n.text("Expand All"))
         .accessibilityLabel(collapses ? L10n.text("Collapse All") : L10n.text("Expand All"))
     }

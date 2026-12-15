@@ -219,7 +219,12 @@ extension SessionStore {
         guard hasArchiveFolders, !archiveSelectedFolderID.isEmpty || !archiveIncludesDescendants else { return nil }
         let path = archiveSelectedFolderID.removingPercentEncoding ?? archiveSelectedFolderID
         let name = path.isEmpty ? archiveFolderIndex?.root.lastPathComponent ?? "" : path
-        return archiveIncludesDescendants
+        return Self.archiveScopeDescription(name: name, includesDescendants: archiveIncludesDescendants)
+    }
+
+    /// Shared with the opening's disabled breadcrumb.
+    nonisolated static func archiveScopeDescription(name: String, includesDescendants: Bool) -> String {
+        includesDescendants
             ? L10n.text("Folder: \(name), including subfolders")
             : L10n.text("Folder: \(name), direct items only")
     }
@@ -325,14 +330,16 @@ extension SessionStore {
     }
 
     /// Returns true when a remembered current item was restored.
+    /// `restoresCurrent: false` keeps a selection handed off at Ready, which
+    /// moving the current item would collapse; viewports restore regardless.
     @discardableResult
-    func restoreArchivePosition() -> Bool {
+    func restoreArchivePosition(restoresCurrent: Bool = true) -> Bool {
         guard let saved = archiveNavigationMemory?.position(for: archiveSelectedFolderID) else { return false }
         guard let restored = restoredArchivePosition(saved) else { return false }
         archiveIsRestoringPosition = true
         defer { archiveIsRestoringPosition = false }
         var restoredCurrent = false
-        if let id = restored.currentPhysicalFileID,
+        if restoresCurrent, let id = restored.currentPhysicalFileID,
            let index = archiveVisibleIndex(for: id) { setIndex(index); restoredCurrent = true }
         for (surface, receipt) in [(OpeningViewportSurface.browser, restored.browser), (.grid, restored.grid)] {
             guard let receipt else { continue }
