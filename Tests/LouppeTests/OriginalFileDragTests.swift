@@ -24,11 +24,17 @@ final class OriginalFileDragTests: XCTestCase {
         OriginalFileDragStarter.override = { [weak self] view, items, event, source in
             self?.started.append(Started(view: view, items: items, event: event, source: source))
         }
+        // Production reads the hardware button (`NSEvent.pressedMouseButtons`),
+        // which synthetic events never press but someone using the Mac may:
+        // a held button started this suite's sessions from an earlier event.
+        // Tests of the held-pointer path opt in.
+        OriginalFileDragArm.isPointerHeld = { false }
     }
 
     override func tearDown() async throws {
         started.forEach { $0.source.finish() }
         OriginalFileDragStarter.override = nil
+        OriginalFileDragArm.isPointerHeld = { NSEvent.pressedMouseButtons & 1 != 0 }
         try await super.tearDown()
     }
 
@@ -441,7 +447,6 @@ final class OriginalFileDragTests: XCTestCase {
         }
         defer { OriginalFileDragArm.presenceCheckForTesting = nil; gate.open() }
         OriginalFileDragArm.isPointerHeld = { true }
-        defer { OriginalFileDragArm.isPointerHeld = { NSEvent.pressedMouseButtons & 1 != 0 } }
         let scopes = DragReadCounter()
         let access = MediaReadAccess(authorizedURL: fixture.root, resourceAccess: SecurityScopedResourceAccess(
             start: { _ in scopes.increment(); return true }, stop: { _ in scopes.decrement() }))
@@ -506,7 +511,6 @@ final class OriginalFileDragTests: XCTestCase {
         let store = try fixture.readyStore(count: 8)
         store.setIndex(0)
         OriginalFileDragArm.isPointerHeld = { true }
-        defer { OriginalFileDragArm.isPointerHeld = { NSEvent.pressedMouseButtons & 1 != 0 } }
         let (host, window) = mount(GridView(store: store), size: CGSize(width: 700, height: 560))
         defer { close(store, window) }
         try await SelectionInteractionFixture.settle(host)
