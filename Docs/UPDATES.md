@@ -32,10 +32,10 @@ Keep an encrypted private-key backup outside the repository. After a build,
 locate and export it (use the path returned by `find`):
 
 ```sh
-(scratch="${LOUPPE_SCRATCH_PATH:-}"; source Scripts/lib/xcode_env.sh
-  find "${scratch:-$LOUPPE_RELEASE_SCRATCH_PATH}/artifacts" -path '*/Sparkle/bin/generate_keys' -print)
+GENERATE_KEYS="$(scratch="${LOUPPE_SCRATCH_PATH:-}"; source Scripts/lib/xcode_env.sh
+  find "${scratch:-$LOUPPE_RELEASE_SCRATCH_PATH}/artifacts" -path '*/Sparkle/bin/generate_keys' -print -quit)"
 
-.build/artifacts/louppe/Sparkle/bin/generate_keys \
+"$GENERATE_KEYS" \
   --account com.alexandermarkin.louppe \
   -x /secure/offline/location/louppe-sparkle-private-key
 ```

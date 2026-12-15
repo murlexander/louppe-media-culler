@@ -999,7 +999,7 @@ precedence over the remembered position; it keeps the opening's verified folder.
   Photos chooser reads its selection with an inline row in its action bar,
   like Export's checks.
   Welcome uses matching source buttons and the File menu's Open Folder wording.
-  Help and independently presented controls retain the app's purple tint.
+  Help and independently presented controls use the app's accent (`Color.louppeAccent`).
   `UIConsistencyVisualTests` provides opt-in, unordered native captures with
   disposable media: set `LOUPPE_UI_SNAPSHOTS` to an output directory. It includes
   populated recovery, completed file tools, and a scrolling Grid beside Info;

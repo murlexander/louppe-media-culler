@@ -58,7 +58,7 @@ Full Xcode, 23 October 2026:
 ```sh
 LOUPPE_PHOTOS_SNAPSHOTS=/private/tmp/louppe-photos-lazy-snapshots \
 DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer \
-swift test --disable-keychain --build-system native \
+swift test --disable-keychain \
   --scratch-path /private/tmp/louppe-photos-lazy-build \
   --filter 'PhotosImageRequestTests|PhotosLazyReviewTests|PhotosLibraryRangeTests|PhotosLibraryTests|PhotosResourceTransferTests|LocalizationTests'
 python3 Scripts/check_localization_sources.py
