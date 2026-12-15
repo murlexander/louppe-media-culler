@@ -58,8 +58,9 @@ once; per-track loads don't, so the reader checks task cancellation before each.
 A file open blocked in the kernel survives `cancelLoading()`, and the asset's
 deallocation waits for it, so the bridge owns the asset and drops it on that
 queue (finished reads too), never on a scan worker or the cooperative pool. A
-cancellation that isn't released within one second is abandoned: its result is dropped
-and it counts in a global ledger until the asset is gone. With four abandoned
+read not released within one second is abandoned and counts in a global
+ledger until the asset is gone; a timed-out or cancelled read's late result is
+dropped. With four abandoned
 reads, new header reads report metadata unavailable without opening the file
 (recorded as a failed extraction, so the next scan retries). Normal files keep
 the 1.14.0 results and timeout.

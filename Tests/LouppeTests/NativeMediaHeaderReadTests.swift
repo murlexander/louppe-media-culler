@@ -44,7 +44,8 @@ final class NativeMediaHeaderReadTests: XCTestCase {
     private final class Resource: Sendable {
         let deallocation: DispatchSemaphore?
         init(deallocation: DispatchSemaphore?) { self.deallocation = deallocation }
-        deinit { deallocation?.wait() }
+        // Bounded so a regression fails its assertions instead of hanging.
+        deinit { _ = deallocation?.wait(timeout: .now() + 10) }
     }
 
     /// Runs the synchronous bridge off the test's thread, as scan workers do.
@@ -147,7 +148,7 @@ final class NativeMediaHeaderReadTests: XCTestCase {
         let clock = ContinuousClock()
         let start = clock.now
         let value = await Self.read(timeout: 0.1, grace: 0.1, ledger: ledger, cancel: {
-            cancelStall.wait()
+            _ = cancelStall.wait(timeout: .now() + 10)
             gate.open()
         }, load: {
             await gate.wait()
@@ -161,15 +162,33 @@ final class NativeMediaHeaderReadTests: XCTestCase {
         XCTAssertEqual(ledger.abandonedCount, 0)
     }
 
-    func testFinishedReadReleasesOffTheWorker() async {
+    func testFinishedReadWithBlockedReleaseCountsAgainstTheLimit() async {
         let ledger = NativeMediaHeaderRead.Ledger(limit: 1)
         let deallocation = DispatchSemaphore(value: 0)
         let clock = ContinuousClock()
         let start = clock.now
-        let value = await Self.read(ledger: ledger, blockingDeallocation: deallocation) { "header" }
-        XCTAssertEqual(value, "header")
-        XCTAssertLessThan(clock.now - start, .seconds(2), "A slow release never delays the result")
+        let value = await Self.read(grace: 0.1, ledger: ledger, blockingDeallocation: deallocation) { "header" }
+        XCTAssertEqual(value, "header", "The result is not late; only its release is")
+        XCTAssertLessThan(clock.now - start, .seconds(2), "A slow release delays the result by the grace at most")
+        XCTAssertEqual(ledger.abandonedCount, 1)
+        let started = Counter()
+        let refused = await Self.read(ledger: ledger) { started.increment(); return "header" }
+        XCTAssertEqual(refused, "unavailable", "Blocked releases can't pile up past the limit")
+        XCTAssertEqual(started.count, 0)
         deallocation.signal()
+        await ledger.drained()
+        XCTAssertEqual(ledger.abandonedCount, 0)
+    }
+
+    func testReadCancelledAsItFinishesDropsItsResult() async {
+        let ledger = NativeMediaHeaderRead.Ledger(limit: 1)
+        let cancelled = FolderScanner.CancelFlag()
+        let value = await Self.read(ledger: ledger, isCancelled: { cancelled.isSet }) {
+            cancelled.set()
+            return "header"
+        }
+        XCTAssertEqual(value, "unavailable")
+        XCTAssertEqual(ledger.abandonedCount, 0)
     }
 
     func testCancelledScanStopsWaitingLongBeforeTheTimeout() async {
