@@ -114,7 +114,7 @@ final class NativeMediaHeaderReadTests: XCTestCase {
         XCTAssertLessThan(clock.now - start, .seconds(1), "A full ledger reports unavailable without waiting")
 
         gate.open()
-        await ledger.drained()
+        await Self.awaitDrained(ledger)
         XCTAssertEqual(ledger.abandonedCount, 0)
         let recovered = await Self.read(ledger: ledger) { "header" }
         XCTAssertEqual(recovered, "header", "Reads resume once abandoned reads finish")
@@ -137,7 +137,7 @@ final class NativeMediaHeaderReadTests: XCTestCase {
         XCTAssertLessThan(clock.now - start, .seconds(2), "The worker never waits for the blocked release")
         XCTAssertEqual(ledger.abandonedCount, 1, "A read counts until its resource is actually released")
         deallocation.signal()
-        await ledger.drained()
+        await Self.awaitDrained(ledger)
         XCTAssertEqual(ledger.abandonedCount, 0)
     }
 
@@ -158,7 +158,7 @@ final class NativeMediaHeaderReadTests: XCTestCase {
         XCTAssertLessThan(clock.now - start, .seconds(2), "cancelLoading() runs off the scan worker")
         XCTAssertEqual(ledger.abandonedCount, 1)
         cancelStall.signal()
-        await ledger.drained()
+        await Self.awaitDrained(ledger)
         XCTAssertEqual(ledger.abandonedCount, 0)
     }
 
@@ -176,7 +176,7 @@ final class NativeMediaHeaderReadTests: XCTestCase {
         XCTAssertEqual(refused, "unavailable", "Blocked releases can't pile up past the limit")
         XCTAssertEqual(started.count, 0)
         deallocation.signal()
-        await ledger.drained()
+        await Self.awaitDrained(ledger)
         XCTAssertEqual(ledger.abandonedCount, 0)
     }
 
@@ -213,7 +213,7 @@ final class NativeMediaHeaderReadTests: XCTestCase {
         XCTAssertLessThan(elapsed, .seconds(3), "Close and Rescan wait at most the grace period, not 15 s")
         XCTAssertEqual(ledger.abandonedCount, 1)
         gate.open()
-        await ledger.drained()
+        await Self.awaitDrained(ledger)
     }
 
     func testCancelledScanSkipsTheReadEntirely() async {
@@ -263,5 +263,15 @@ final class NativeMediaHeaderReadTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(50))
         }
         XCTAssertEqual(NativeMediaHeaderRead.Ledger.shared.abandonedCount, 0)
+    }
+
+    /// Fails instead of hanging when a regression never releases.
+    private static func awaitDrained(_ ledger: NativeMediaHeaderRead.Ledger,
+                                     file: StaticString = #filePath, line: UInt = #line) async {
+        let deadline = ContinuousClock.now + .seconds(10)
+        while ledger.abandonedCount > 0, ContinuousClock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertEqual(ledger.abandonedCount, 0, "Abandoned reads never drained", file: file, line: line)
     }
 }

@@ -43,9 +43,6 @@ enum NativeMediaHeaderRead {
         private let lock = NSLock()
         private var abandoned = 0
         private var refusalLogged = false
-#if LOUPPE_TEST_SEAMS
-        private var drainWaiters: [CheckedContinuation<Void, Never>] = []
-#endif
 
         init(limit: Int) { self.limit = limit }
 
@@ -67,37 +64,13 @@ enum NativeMediaHeaderRead {
         fileprivate func abandon() {
             let count = lock.withLock { abandoned += 1; return abandoned }
             NativeMediaHeaderRead.logger.error(
-                "Abandoned a media header read still running after cancellation (\(count, privacy: .public) abandoned)"
+                "Abandoned a media header read whose native resource is still unreleased (\(count, privacy: .public) abandoned)"
             )
         }
 
         fileprivate func release() {
-#if LOUPPE_TEST_SEAMS
-            let waiters: [CheckedContinuation<Void, Never>] = lock.withLock {
-                abandoned -= 1
-                guard abandoned == 0 else { return [] }
-                defer { drainWaiters.removeAll() }
-                return drainWaiters
-            }
-            for waiter in waiters { waiter.resume() }
-#else
             lock.withLock { abandoned -= 1 }
-#endif
         }
-
-#if LOUPPE_TEST_SEAMS
-        /// Returns once every abandoned read has finished.
-        func drained() async {
-            await withCheckedContinuation { continuation in
-                let ready = lock.withLock {
-                    if abandoned == 0 { return true }
-                    drainWaiters.append(continuation)
-                    return false
-                }
-                if ready { continuation.resume() }
-            }
-        }
-#endif
     }
 
     /// Sole strong owner of the native resource outside a running load.
@@ -197,7 +170,7 @@ enum NativeMediaHeaderRead {
         // share this release: the grace starts here, so a stalled
         // `cancelLoading()` or deallocation ends up abandoned and counted.
         if !finished { task.cancel() }
-        releaseQueue.async {
+        releaseQueue.async { [finished] in
             if !finished {
                 holder.use(cancel)
                 read.done.wait()
