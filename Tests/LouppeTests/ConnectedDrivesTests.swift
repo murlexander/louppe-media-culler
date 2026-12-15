@@ -325,9 +325,9 @@ final class ConnectedDrivesTests: XCTestCase {
         chosen = nil
         try await eventually {
             host.layoutSubtreeIfNeeded()
-            return self.accessibilityElements(in: host, label: L10n.text("Choose a media folder on Travel SSD")).count == 1
+            return self.accessibilityElements(in: host, label: L10n.text("Choose a media folder on \(ssd.name)")).count == 1
         }
-        try press(XCTUnwrap(accessibilityElements(in: host, label: L10n.text("Choose a media folder on Travel SSD")).first))
+        try press(XCTUnwrap(accessibilityElements(in: host, label: L10n.text("Choose a media folder on \(ssd.name)")).first))
         try await eventually { chosen != nil && model.openingDriveID == nil }
         XCTAssertEqual(chosen, ssd.url)
         XCTAssertFalse(window.isVisible)

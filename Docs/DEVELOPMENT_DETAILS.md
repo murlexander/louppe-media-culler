@@ -1335,7 +1335,9 @@ precedence over the remembered position; it keeps the opening's verified folder.
   Browser and Info stay live, and Filter, Sort, Undo, Clear All, Clean Up and
   Export are disabled (`SessionToolbarAvailability`). `handleKey` accepts only
   navigation, Gallery/Grid, Browser, Info and Esc (clear selection, then cancel);
-  every other key passes through. Info uses MetadataPanel's layout over
+  every other key passes through. A remembered folder's opening shows Ready's
+  Folders pane instead of the Browser: Folders (T) toggles it in Grid and
+  Gallery, and Browser (Q) passes through until Ready. Info uses MetadataPanel's layout over
   scan-time fields, disabled until Ready, without starting its pipelines.
 - Grid control drags use existing tile frames and fixed Rating/Play regions;
   avoid per-control `GeometryReader`. Every native multi-click Button activation

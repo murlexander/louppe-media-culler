@@ -7894,8 +7894,9 @@ final class SessionStore: ObservableObject {
         viewMode = (viewMode == .gallery) ? .grid : .gallery
     }
 
-    /// Q and the toolbar while a folder opens. Like `toggleBrowser`, it acts
-    /// only in Gallery; there is no Folders pane before Ready.
+    /// The leading pane while a folder opens: Q and the toolbar in Gallery,
+    /// or T and the toolbar in a remembered folder's opening, whose reserved
+    /// Folders pane shows in both views.
     func toggleOpeningBrowser() {
         // A remembered folder's opening has Ready's Folders pane in both views.
         guard case .scanning = phase,
