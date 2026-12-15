@@ -318,8 +318,6 @@ struct MetadataPanel: View {
             AudioLevelsSection(
                 item: item,
                 analysis: displayedAudioLevels,
-                isLoading: displayedAudioLevels == nil
-                    && !displayedAudioLevelsLoadFailed,
                 loadFailed: displayedAudioLevelsLoadFailed,
                 playback: store.videoPlayback
             )

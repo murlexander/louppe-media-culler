@@ -397,7 +397,7 @@ struct GalleryAudioPlayerView: View {
                                     .font(.callout)
                                     .foregroundStyle(.secondary)
                             }
-                        case .preparing, .idle:
+                        case .preparing:
                             VStack(spacing: 8) {
                                 ProgressView()
                                     .controlSize(.small)
@@ -455,8 +455,7 @@ struct GalleryAudioPlayerView: View {
 
     private var waveformPresentation: AudioLevelPresentation {
         let current = waveformRevision == item.contentRevision
-        return .resolve(analysis: current ? waveform : nil, isLoading: true,
-                        loadFailed: current && waveformLoadFailed,
+        return .resolve(analysis: current ? waveform : nil, loadFailed: current && waveformLoadFailed,
                         playerHoldsItem: playback.represents(item), audibleSelection: playback.audibleSelection)
     }
 

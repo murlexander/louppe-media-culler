@@ -7,7 +7,6 @@ import SwiftUI
 struct AudioLevelsSection: View {
     let item: PhotoItem
     let analysis: AudioLevelAnalysis?
-    let isLoading: Bool
     let loadFailed: Bool
     @ObservedObject var playback: VideoPlaybackController
 
@@ -20,7 +19,7 @@ struct AudioLevelsSection: View {
     }
 
     private var presentation: AudioLevelPresentation {
-        .resolve(analysis: analysis, isLoading: isLoading, loadFailed: loadFailed,
+        .resolve(analysis: analysis, loadFailed: loadFailed,
                  playerHoldsItem: playback.represents(item), audibleSelection: playback.audibleSelection)
     }
 
@@ -61,8 +60,6 @@ struct AudioLevelsSection: View {
                 Text(L10n.text("Audio levels unavailable"))
                     .font(.callout)
                     .foregroundStyle(.secondary)
-            case .idle:
-                EmptyView()
             }
         }
         .accessibilityElement(children: .contain)

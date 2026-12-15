@@ -641,9 +641,12 @@ precedence over remembered scope/position.
 
 - Audio levels measure the single enabled default audio track. A disabled
   alternative that names that default as its audio fallback (iPhone spatial
-  recordings) is the same recording. Other alternatives (languages, commentary)
-  are accepted only as options of one audible group whose default option is the
-  enabled track; that analysis carries `requiresDefaultAudibleOption`, and Info's
+  recordings) is the same recording. Other alternatives are accepted only when
+  every audio track shares the enabled track's QuickTime alternate group (by
+  track ID) and has a distinct language, and the audible group's default option
+  has the enabled track's language (options expose no track ID; the player
+  item's track `isEnabled` keeps the file's flags after a selection change).
+  That analysis carries `requiresDefaultAudibleOption`, and Info's
   meters and Gallery's waveform show it only while `VideoPlaybackController`
   reports the player on the default option (automatic criteria or Info's Audio
   track menu can pick another; then they read unavailable). No single enabled

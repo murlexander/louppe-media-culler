@@ -40,7 +40,7 @@ struct AudioLevelChannel: Equatable, Sendable {
 
 struct AudioLevelAnalysis: Equatable, Sendable {
     let channels: [AudioLevelChannel]
-    /// True when the analyzed track is the default option of an audible group
+    /// True when the measured track is the default option of an audible group
     /// with alternatives (usually languages). The player can choose another
     /// option, automatically or from Info's Audio track menu, so views show
     /// these levels only while it plays the default option.
@@ -54,20 +54,15 @@ enum AudioLevelPresentation: Equatable {
     case levels(AudioLevelAnalysis)
     case preparing
     case unavailable
-    /// Nothing loaded yet and nothing failed (the section's idle state).
-    case idle
 
     /// `audibleSelection` matters only while the shared player holds this item.
     static func resolve(
         analysis: AudioLevelAnalysis?,
-        isLoading: Bool,
         loadFailed: Bool,
         playerHoldsItem: Bool,
         audibleSelection: VideoPlaybackController.AudibleSelection
     ) -> Self {
-        guard let analysis else {
-            return loadFailed ? .unavailable : (isLoading ? .preparing : .idle)
-        }
+        guard let analysis else { return loadFailed ? .unavailable : .preparing }
         guard analysis.requiresDefaultAudibleOption, playerHoldsItem else { return .levels(analysis) }
         switch audibleSelection {
         case .defaultOption: return .levels(analysis)
@@ -381,6 +376,19 @@ final class AudioLevelPipeline: @unchecked Sendable {
         return isCancelled() ? nil : result.load()
     }
 
+    private static func languageKey(of track: AVAssetTrack) async -> String? {
+        if let tag = try? await track.load(.extendedLanguageTag), let key = languageKey(tag) { return key }
+        return languageKey(try? await track.load(.languageCode))
+    }
+
+    /// ISO 639 language ("eng" and "en" both give "en"); undetermined is nil.
+    private static func languageKey(_ identifier: String?) -> String? {
+        guard let identifier,
+              let code = Locale(identifier: identifier).language.languageCode?.identifier.lowercased(),
+              !code.isEmpty, code != "und" else { return nil }
+        return code
+    }
+
     private static func decodeAsync(
         url: URL,
         duration: TimeInterval?
@@ -400,24 +408,41 @@ final class AudioLevelPipeline: @unchecked Sendable {
               !Task.isCancelled,
               let reader = try? AVAssetReader(asset: asset)
         else { return nil }
-        var requiresDefaultAudibleOption = false
+        var hasSelectableAlternatives = false
         if tracks.count > 1 {
             for alternative in tracks where alternative.trackID != track.trackID {
                 // An explicit fallback association proves that the disabled
                 // track represents this same recording (spatial audio).
                 if let fallbacks = try? await alternative.loadAssociatedTracks(ofType: .audioFallback),
                    fallbacks.count == 1, fallbacks[0].trackID == track.trackID { continue }
-                requiresDefaultAudibleOption = true
+                hasSelectableAlternatives = true
             }
-            if requiresDefaultAudibleOption {
-                // Other alternatives (languages, commentary) are measured only
-                // as options of one audible group whose default option is the
-                // enabled track; views then follow the player's selection.
-                // Any other layout stays unavailable.
-                guard let group = try? await asset.loadMediaSelectionGroup(for: .audible),
-                      group.defaultOption != nil,
-                      group.options.count == tracks.count,
+            if hasSelectableAlternatives {
+                // Other alternatives (languages) are measured only when every
+                // audio track shares the enabled track's authored alternate
+                // group, checked by track ID, and the audible group's default
+                // option is the measured track. Options expose no track ID, so
+                // each track's language must be unique and match one option.
+                // Views then follow the player's selection (AVPlayerItemTrack's
+                // isEnabled keeps the file's flags after a selection change).
+                guard let movieTracks = try? await AVMovie(url: url).loadTracks(withMediaType: .audio),
+                      Set(movieTracks.map(\.trackID)) == Set(tracks.map(\.trackID)),
+                      let group = movieTracks.first(where: { $0.trackID == track.trackID })?.alternateGroupID,
+                      group != 0, movieTracks.allSatisfy({ $0.alternateGroupID == group }),
+                      let audible = try? await asset.loadMediaSelectionGroup(for: .audible),
+                      let defaultOption = audible.defaultOption,
                       !Task.isCancelled else { return nil }
+                var trackLanguages: [CMPersistentTrackID: String] = [:]
+                for candidate in tracks {
+                    guard let language = await Self.languageKey(of: candidate) else { return nil }
+                    trackLanguages[candidate.trackID] = language
+                }
+                let optionLanguages = audible.options.map { Self.languageKey($0.locale?.identifier) }
+                guard Set(trackLanguages.values).count == tracks.count,
+                      optionLanguages.count == tracks.count,
+                      Set(optionLanguages.compactMap { $0 }) == Set(trackLanguages.values),
+                      Self.languageKey(defaultOption.locale?.identifier) == trackLanguages[track.trackID]
+                else { return nil }
             }
         }
         let output = AVAssetReaderTrackOutput(
@@ -508,7 +533,7 @@ final class AudioLevelPipeline: @unchecked Sendable {
             }
         }
         guard reader.status == .completed, var analysis = accumulator?.analysis else { return nil }
-        analysis.requiresDefaultAudibleOption = requiresDefaultAudibleOption
+        analysis.requiresDefaultAudibleOption = hasSelectableAlternatives
         return analysis
     }
 
