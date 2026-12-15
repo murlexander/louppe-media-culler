@@ -322,6 +322,13 @@ range), open to first pixels of that folder: pinned with a warm index 4.01 s
 (3.92–4.19) → 0.67 s (0.66–0.68), Ready unchanged at about 3.9 s; unpinned
 with an empty index 11.9 s (5.6–12.7) → 5.8 s (3.0–6.8), Ready 10.8–11.9 s.
 
+Ready's main-actor turn has two opening stages of its own: `readyHandoff`
+(inside `mainPublication`) and `readyViewSwap`, from the end of publication to
+the next main-queue turn, which covers SwiftUI's build and layout of Ready's
+views. The same test records them with the largest polling gap. On 15 December
+2026 (same image, warm and pinned, five rounds) that gap was 284–308 ms at
+Ready, of which the view swap took 226–232 ms; an APFS copy matched it.
+
 Gallery retains cancellation ownership for four unique neighboring full previews;
 actual-size mode also retains source-recipe interest. Grid cancels full prefetch.
 Changing the neighborhood removes only its waiters, preserving foreground joins

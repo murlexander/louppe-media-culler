@@ -17,6 +17,12 @@ enum SessionOpeningStage: String, CaseIterable, Sendable {
     case finalIdentityValidation
     case derivedPreparation
     case mainPublication
+    /// Main actor, inside `mainPublication`: the opening view's interaction
+    /// handed to Ready by exact physical identity.
+    case readyHandoff
+    /// Main actor, after `mainPublication`: the rest of that turn, in which
+    /// SwiftUI replaces the opening view with Ready's and lays it out.
+    case readyViewSwap
 }
 
 struct SessionOpeningProgress: Equatable, Sendable {
@@ -72,6 +78,19 @@ final class SessionOpeningRecorder: @unchecked Sendable {
             record(stage, seconds: ProcessInfo.processInfo.systemUptime - start)
         }
         return try operation()
+    }
+
+    /// Measures from now until the main queue's next turn, so SwiftUI's update
+    /// and layout pass after this turn's publication fall inside the interval.
+    @MainActor
+    func measureUntilNextMainTurn(_ stage: SessionOpeningStage, then completion: @escaping @MainActor () -> Void) {
+        let start = ProcessInfo.processInfo.systemUptime
+        let interval = Self.signposter.beginInterval("Opening Stage", "\(stage.rawValue, privacy: .public)")
+        DispatchQueue.main.async {
+            Self.signposter.endInterval("Opening Stage", interval)
+            self.record(stage, seconds: ProcessInfo.processInfo.systemUptime - start)
+            completion()
+        }
     }
 
     func record(_ stage: SessionOpeningStage, seconds: TimeInterval) {

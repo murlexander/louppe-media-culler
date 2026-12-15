@@ -72,10 +72,22 @@ final class LouppeSpeedFolderFirstOpeningTests: XCTestCase {
         var targetPixelsPhase = ""
         var ready: Double?
         var maxGap = 0.0
+        // The largest gap splits into the harness's own forced layout and
+        // marker walk (previous iteration) and main-actor work between polls.
+        var maxGapLayout = 0.0, maxGapMarkers = 0.0, maxGapAt = 0.0
+        var maxGapAfterReady = false
+        var lastLayout = 0.0, lastMarkers = 0.0
         var previous = ContinuousClock.now
         let deadline = ContinuousClock.now.advanced(by: .seconds(120))
         while ContinuousClock.now < deadline {
-            maxGap = max(maxGap, SpeedBenchmark.milliseconds(previous))
+            let gap = SpeedBenchmark.milliseconds(previous)
+            if gap > maxGap {
+                maxGap = gap
+                maxGapLayout = lastLayout
+                maxGapMarkers = lastMarkers
+                maxGapAt = SpeedBenchmark.milliseconds(start)
+                maxGapAfterReady = ready != nil || { if case .ready = store.phase { return true }; return false }()
+            }
             previous = .now
             if firstPreview == nil, let opening = store.openingSession {
                 firstPreview = SpeedBenchmark.milliseconds(start)
@@ -83,7 +95,10 @@ final class LouppeSpeedFolderFirstOpeningTests: XCTestCase {
             }
             if ready == nil, case .ready = store.phase { ready = SpeedBenchmark.milliseconds(start) }
             if let error = store.scanError { XCTFail(error); break }
+            let layoutStart = ContinuousClock.now
             host.layoutSubtreeIfNeeded()
+            lastLayout = SpeedBenchmark.milliseconds(layoutStart)
+            let markersStart = ContinuousClock.now
             for marker in markers(in: host) where marker.hasImage && !marker.visibleRect.isEmpty
                 && !marker.isHiddenOrHasHiddenAncestor {
                 if firstAnyPixels == nil { firstAnyPixels = SpeedBenchmark.milliseconds(start) }
@@ -92,6 +107,7 @@ final class LouppeSpeedFolderFirstOpeningTests: XCTestCase {
                     targetPixelsPhase = ready == nil ? "opening" : "ready"
                 }
             }
+            lastMarkers = SpeedBenchmark.milliseconds(markersStart)
             if prime, ready != nil { break }
             if !prime, ready != nil, firstTargetPixels != nil { break }
             try await Task.sleep(for: .milliseconds(10))
@@ -104,10 +120,11 @@ final class LouppeSpeedFolderFirstOpeningTests: XCTestCase {
             try await Task.sleep(for: .seconds(8))
         }
         XCTAssertEqual(store.archiveSelectedFolderID, target, "the remembered folder must survive opening")
-        let metrics = store.openingMetrics
         store.beginTerminationPreparation()
         _ = await store.saveSessionForTermination()
         try await Task.sleep(for: .milliseconds(600))
+        // Read after the wait: Ready's view swap closes on a later main turn.
+        let metrics = store.openingMetrics
         guard !prime else { return }
         XCTAssertNotNil(firstTargetPixels, "remembered folder never showed pixels")
         let record: [String: Any] = [
@@ -120,6 +137,10 @@ final class LouppeSpeedFolderFirstOpeningTests: XCTestCase {
             "targetPixelsDuring": targetPixelsPhase,
             "openToReadyMS": ready.map { $0 as Any } ?? NSNull(),
             "maxMainActorSamplingGapMS": maxGap,
+            "maxGapHarnessLayoutMS": maxGapLayout,
+            "maxGapHarnessMarkersMS": maxGapMarkers,
+            "maxGapAtMS": maxGapAt,
+            "maxGapAtReady": maxGapAfterReady,
             "physicalFiles": metrics?.physicalFileCount ?? -1,
             "stagesMS": (metrics?.secondsByStage ?? [:]).reduce(into: [String: Double]()) {
                 $0[$1.key.rawValue] = ($1.value * 1000).rounded()

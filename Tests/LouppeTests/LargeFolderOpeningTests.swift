@@ -82,7 +82,8 @@ final class LargeFolderOpeningTests: XCTestCase, @unchecked Sendable {
     }
 
     func testCancellationAtEveryWorkerStageReturnsNoPreparationAndNeverSaves() async throws {
-        let stages = SessionOpeningStage.allCases.filter { $0 != .mainPublication }
+        let mainActorStages: Set<SessionOpeningStage> = [.mainPublication, .readyHandoff, .readyViewSwap]
+        let stages = SessionOpeningStage.allCases.filter { !mainActorStages.contains($0) }
         for stage in stages {
             let root = try fixture(["A.JPG", "PAIR.NEF", "PAIR.JPG"])
             defer { try? FileManager.default.removeItem(at: root) }

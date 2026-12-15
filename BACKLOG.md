@@ -184,13 +184,19 @@ checks above remain unverified for 1.15.0.
     volume a folder renamed only in case (`day1` → `Day1`) still verifies
     during opening, but Ready looks it up by ID and lands in All Media.
     Matching Ready's folder by directory identity would keep it.
-  - [ ] **Warm-open stall at Ready.** A warm-index open of the 16,848-photo
-    exFAT archive blocks the main thread ~300 ms (largest gap 301–436 ms),
-    with or without folder-first. Likely the Opening-to-Ready view swap
-    (new collection over every item, then layout), then duplicate identity
-    maps at handoff. Next: a signpost around `handoff(validatedItems:)` and
-    the view swap, then the fix the measurement points to (≥30% off the gap,
-    Ready no slower).
+  - [ ] **Warm-open stall at Ready.** A warm, pinned open of 16,848 JPEGs
+    blocks the main thread 284–308 ms at Ready, on exFAT and APFS alike, in a
+    remembered folder or All Media. The `readyHandoff` and `readyViewSwap`
+    opening stages split it: `mainPublication` 49–70 ms (handoff 13 ms in a
+    folder, 30 ms in All Media), then 226–232 ms in which SwiftUI builds and
+    lays out Ready's tree. Blanking one subtree at a time took about 105 ms
+    off for Grid (27 new cells), 90 ms for the Folders pane, 40 ms for Info
+    and left 54 ms for the toolbar and the rest. No single view costs enough
+    for a small fix. Reusing the opening grid's cell hosts made the swap
+    60 ms slower. Options: check only the handed-off IDs at handoff (13–30
+    ms), cache validated L10n templates (about 15 ms), or keep Opening and
+    Ready in the same view containers so Ready updates them instead of
+    rebuilding.
   - **Proposal: deciding before the archive finishes checking (needs Alex).**
     Buffered Yes/No and Undo for one validated scope, saved at Ready through
     the normal root save. Trade-off: a crash before that first save loses the

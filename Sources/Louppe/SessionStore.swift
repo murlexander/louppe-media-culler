@@ -4198,7 +4198,7 @@ final class SessionStore: ObservableObject {
                     self.scanTask = nil
                     recorder.measure(.mainPublication) {
                         self.finishScan(
-                            url: standardizedURL, generation: generation,
+                            url: standardizedURL, generation: generation, recorder: recorder,
                             restoration: result.restoration, physicalPairs: result.physicalPairs,
                             facets: result.facets,
                             openingIndex: result.preparedIndex, openingSort: result.preparedSort,
@@ -4217,6 +4217,10 @@ final class SessionStore: ObservableObject {
                     if case .ready = self.phase {
                         recorder.logReadiness()
                         if let commit = result.metadataCommit { self.startMetadataIndexCommit(commit) }
+                        recorder.measureUntilNextMainTurn(.readyViewSwap) { [weak self] in
+                            guard let self, self.scanGeneration == generation else { return }
+                            self.openingMetrics = recorder.snapshot()
+                        }
                     }
                 }
             } catch {
@@ -4544,6 +4548,7 @@ final class SessionStore: ObservableObject {
     private func finishScan(
         url: URL,
         generation: UInt64,
+        recorder: SessionOpeningRecorder,
         restoration: SessionOpeningRestoration,
         physicalPairs: [(raw: PhotoFile, jpeg: PhotoFile)],
         facets: SessionOpeningFacets,
@@ -4559,7 +4564,9 @@ final class SessionStore: ObservableObject {
         replaceSavedSession: Bool
     ) {
         guard sourceFolder == url, scanGeneration == generation else { return }
-        let openingHandoff = openingSession?.handoff(validatedItems: restoration.items)
+        let openingHandoff = recorder.measure(.readyHandoff) {
+            openingSession?.handoff(validatedItems: restoration.items)
+        }
         openingSession = nil
         if let blockingMessage = persistenceResult.blockingMessage {
             pendingLegacySidecarRelocationAuthorization =
