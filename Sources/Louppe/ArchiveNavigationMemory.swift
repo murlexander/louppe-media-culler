@@ -27,7 +27,13 @@ struct ArchiveNavigationMemory: Codable, Equatable, Sendable {
     private let directoryEvidence: [DirectoryEvidence]
 
     var selectedDirectoryIdentity: FileOperationJournal.FileIdentity? {
-        directoryEvidence.first { $0.folderID == selectedFolderID }?.identity
+        directoryIdentity(for: selectedFolderID)
+    }
+
+    /// Remembered identity of the selected folder, an ancestor or another
+    /// remembered folder; nil for folders this memory has no evidence for.
+    func directoryIdentity(for folderID: String) -> FileOperationJournal.FileIdentity? {
+        directoryEvidence.first { $0.folderID == folderID }?.identity
     }
 
     init(index: ArchiveFolderIndex, selectedFolderID: String = "",

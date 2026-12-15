@@ -7,6 +7,51 @@ struct OpeningSessionSnapshot: Sendable {
     /// No metadata completion ever mutates this projection or its ordering.
     let items: [PhotoItem]
     var isCached = false
+    /// The opened folder's identity, which keys its folder memory.
+    var rootIdentity: PinnedFolderIdentity? = nil
+}
+
+/// The remembered folder an opening shows before Ready. Its directory matched
+/// the folder memory's stable identity just before publication; Ready keeps
+/// it only if the freshly validated scan still has that same directory.
+/// It never carries decisions, save or file-operation authority.
+struct OpeningArchiveScope: Equatable, Sendable {
+    let folderID: String
+    let includesDescendants: Bool
+    let directoryIdentity: FileOperationJournal.FileIdentity
+
+    /// The folder's own name, as the Folders pane shows it.
+    var folderName: String {
+        let component = folderID.split(separator: "/").last.map(String.init) ?? folderID
+        return component.removingPercentEncoding ?? component
+    }
+
+    /// Pair-wide, like Ready: either physical parent places the item here.
+    func contains(_ item: PhotoItem) -> Bool {
+        item.individualFiles.contains { file in
+            let parent = ArchiveFolderIndex.folderID(containing: file.id)
+            return parent == folderID || (includesDescendants && parent.hasPrefix(folderID + "/"))
+        }
+    }
+
+    /// The remembered folder, or its deepest remembered ancestor, whose live
+    /// directory still has the remembered identity (as Ready's reconciliation
+    /// falls back). Nil when only All Media remains.
+    static func verified(memory: ArchiveNavigationMemory, root: URL,
+                         isCancelled: () -> Bool = { false }) -> OpeningArchiveScope? {
+        let volumes = FileOperationJournal.VolumeLookup()
+        var candidate = memory.selectedFolderID
+        while !candidate.isEmpty, !isCancelled() {
+            if let remembered = memory.directoryIdentity(for: candidate),
+               let live = FolderScanner.directoryIdentity(of: candidate, under: root, volumes: volumes),
+               ArchiveFolderIndex.sameDirectoryIdentity(remembered, live) {
+                return OpeningArchiveScope(folderID: candidate,
+                    includesDescendants: memory.includesDescendants, directoryIdentity: live)
+            }
+            candidate = ArchiveFolderIndex.folderID(containing: candidate)
+        }
+        return nil
+    }
 }
 
 enum OpeningViewportSurface: Hashable, Sendable { case browser, grid }
@@ -23,6 +68,8 @@ struct OpeningSessionHandoff {
     let selectedPhysicalFileIDs: Set<String>
     let viewMode: ViewMode
     let viewportReceipts: [OpeningViewportSurface: OpeningViewportReceipt]
+    /// The folder the opening showed; nil for All Media.
+    var scope: OpeningArchiveScope? = nil
 }
 
 /// Read-only browse projection. It has no SessionStore reference, persistence
@@ -32,6 +79,8 @@ final class OpeningSessionState: ObservableObject {
     let items: [PhotoItem]
     let isCached: Bool
     let sourceAccess: MediaReadAccess?
+    /// Nil shows All Media. Otherwise `items` holds only this folder's members.
+    let scope: OpeningArchiveScope?
     private let indexByID: [String: Int]
     private var readyItems: [String: PhotoItem] = [:]
     /// Observable without its own publisher: `applyMetadata` sends one
@@ -49,9 +98,10 @@ final class OpeningSessionState: ObservableObject {
     private var userViewportSurfaces: Set<OpeningViewportSurface> = []
 
     init(snapshot: OpeningSessionSnapshot, viewMode: ViewMode, sourceAccess: MediaReadAccess?,
-         initialPhysicalFileID: String? = nil) {
+         initialPhysicalFileID: String? = nil, scope: OpeningArchiveScope? = nil) {
         items = snapshot.items
         isCached = snapshot.isCached
+        self.scope = scope
         indexByID = Dictionary(uniqueKeysWithValues: snapshot.items.enumerated().map { ($0.element.id, $0.offset) })
         currentIndex = initialPhysicalFileID.flatMap { id in
             snapshot.items.firstIndex { $0.individualFiles.contains { $0.id == id } }
@@ -180,7 +230,8 @@ final class OpeningSessionState: ObservableObject {
             viewMode: viewMode,
             viewportReceipts: viewportReceipts.filter {
                 accepts($0.value.physicalFileID) && (hasCurrentInteraction || userViewportSurfaces.contains($0.key))
-            }
+            },
+            scope: scope
         )
     }
 }

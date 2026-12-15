@@ -188,7 +188,8 @@ enum SessionOpeningWorker {
                     guard identity.matches(folder: folder) else { throw FolderScanner.ScanError.filesChangedDuringScan }
                     try checkpoint(.previewPublication)
                     let started = ProcessInfo.processInfo.systemUptime
-                    await preview(OpeningSessionSnapshot(items: cached, isCached: true))
+                    await preview(OpeningSessionSnapshot(items: cached, isCached: true,
+                                                       rootIdentity: PinnedFolderIdentity(source: identity)))
                     recorder.record(.previewPublication, seconds: ProcessInfo.processInfo.systemUptime - started)
                     didPublishCachedPreview = true
                     if cancelFlag.isSet { throw CancellationError() }
@@ -262,7 +263,8 @@ enum SessionOpeningWorker {
                     }
                     try checkpoint(.previewPublication)
                     let started = ProcessInfo.processInfo.systemUptime
-                    await preview(OpeningSessionSnapshot(items: pendingRestoration.items))
+                    await preview(OpeningSessionSnapshot(items: pendingRestoration.items,
+                                                       rootIdentity: PinnedFolderIdentity(source: identity)))
                     didPublishPreview = true
                     recorder.record(.previewPublication, seconds: ProcessInfo.processInfo.systemUptime - started)
                     if cancelFlag.isSet { throw CancellationError() }

@@ -263,6 +263,9 @@ struct ArchiveFolderIndex: Sendable {
         ordinal < directRanges.count ? directRanges[ordinal].lowerBound : postings.count
     }
 
+    /// The folder ID holding a physical file or folder ID ("" for the root).
+    static func folderID(containing id: String) -> String { parent(of: id) ?? "" }
+
     private static func parent(of id: String) -> String? {
         guard !id.isEmpty else { return nil }
         return id.lastIndex(of: "/").map { String(id[..<$0]) } ?? ""

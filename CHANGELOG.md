@@ -6,6 +6,7 @@
 - App Store version: every clean finished job now counts toward the rating request (Copy, Move, Rename, Organize, Clean Up, Metadata (XMP) and Add to Album), and progress carries over to the next version. Louppe still asks at most once per version, after three jobs on two different days.
 - Close or rescan a folder without waiting on a video or audio file that hangs while Louppe reads its length and format; a few such files no longer pile up reads in the background, and their details show as unavailable.
 - Show audio levels and the waveform for recordings with tracks in several languages, measured on the default track. If playback uses another language, chosen automatically or in Info's Audio track menu, they show as unavailable instead of describing the wrong track.
+- Open a large archive on the folder you were last in, and browse its photos while Louppe finishes checking the archive. On a 17,000-photo exFAT drive the folder's first photos appeared after about 0.7 seconds instead of 4. Marking and file commands still wait until checking ends; if that folder was replaced in the meantime, you land in All Media.
 
 ## 1.15.0 (20) — 2026-12-08
 

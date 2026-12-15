@@ -310,6 +310,18 @@ restoration and final barriers still run; navigation handoff rejects changed
 physical revisions. One cached projection remains stable until Ready rather
 than replacing it with another preview during opening.
 
+Either preview opens on the remembered archive folder when its directory
+identity still matches the folder memory (one memory read and one `lstat` per
+candidate folder, about 20 ms for 17k cached items), so its pixels no longer
+wait for Ready. `LouppeSpeedFolderFirstOpeningTests` measures this on a
+disposable archive, one open per process right after a fresh attach; run it
+with `run_speed_tests.sh` settings and its `LOUPPE_FOLDER_FIRST_*` variables.
+15 December 2026, macOS 27.3 (26C60), optimized build, FSKit exFAT UDIF image, 16,848 JPEGs in 648 folders,
+remembered folder last in date order, five interleaved rounds each (median,
+range), open to first pixels of that folder: pinned with a warm index 4.01 s
+(3.92–4.19) → 0.67 s (0.66–0.68), Ready unchanged at about 3.9 s; unpinned
+with an empty index 11.9 s (5.6–12.7) → 5.8 s (3.0–6.8), Ready 10.8–11.9 s.
+
 Gallery retains cancellation ownership for four unique neighboring full previews;
 actual-size mode also retains source-recipe interest. Grid cancels full prefetch.
 Changing the neighborhood removes only its waiters, preserving foreground joins

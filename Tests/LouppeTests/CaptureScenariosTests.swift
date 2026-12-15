@@ -250,6 +250,23 @@ final class CaptureScenariosTests: XCTestCase {
             fixture.store.presentOpeningSessionForTesting(opening)
             return Surface(view: AnyView(SessionView(store: fixture.store)), size: CGSize(width: 1280, height: 800), requiresToolbar: true)
         },
+        Scenario(name: "session-opening-folder", description: "Read-only opening on the remembered folder: disabled breadcrumb over that folder's photos only.") { fixture in
+            let folder = fixture.media.appendingPathComponent("Portraits", isDirectory: true)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let inventory = try fixture.items.filter { $0.mediaKind == .photo }.prefix(6).map { item in
+                let url = folder.appendingPathComponent(item.primaryURL.lastPathComponent)
+                try FileManager.default.copyItem(at: item.primaryURL, to: url)
+                return PhotoItem(primaryFile: PhotoFile(id: "Portraits/" + url.lastPathComponent, url: url,
+                    captureDate: nil, cameraModel: nil, lensModel: nil, fileSize: item.fileSize,
+                    scannedIdentity: try FileOperationJournal.captureIdentity(at: url), metadataIsLoaded: false))
+            }
+            let scope = OpeningArchiveScope(folderID: "Portraits", includesDescendants: true,
+                directoryIdentity: try FileOperationJournal.captureIdentity(at: folder))
+            let opening = OpeningSessionState(snapshot: .init(items: Array(inventory)), viewMode: .grid,
+                                              sourceAccess: nil, scope: scope)
+            fixture.store.presentOpeningSessionForTesting(opening)
+            return Surface(view: AnyView(SessionView(store: fixture.store)), size: CGSize(width: 1280, height: 800), requiresToolbar: true)
+        },
         Scenario(name: "sheet-rename", description: "Rename setup with generated photos and video; native grouped form and fixed actions.") { fixture in
             fixture.ready(mode: .gallery)
             return Surface(view: AnyView(RenameFilesView(store: fixture.store)), size: CGSize(width: 680, height: 650))

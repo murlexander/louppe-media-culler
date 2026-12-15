@@ -811,6 +811,23 @@ enum FolderScanner {
         return sorted
     }
 
+    /// One `lstat` of a folder ID under the opened root, the spelling and
+    /// identity `validateDirectories` compares. Nil unless it is a directory.
+    static func directoryIdentity(of id: String, under root: URL,
+                                  volumes: FileOperationJournal.VolumeLookup) -> FileOperationJournal.FileIdentity? {
+        let base = root.absoluteString
+        let prefix = base.hasSuffix("/") ? base : base + "/"
+        guard let url = id.isEmpty ? root : URL(string: prefix + id) else { return nil }
+        var info = Darwin.stat()
+        let result = url.withUnsafeFileSystemRepresentation { path in
+            path.map { Darwin.lstat($0, &info) } ?? -1
+        }
+        guard result == 0, info.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR) else { return nil }
+        return volumes.volume(device: info.st_dev, containing: url).map {
+            FileOperationJournal.identity(from: info, volumeRootPath: $0.rootPath, volumeUUIDString: $0.uuid)
+        } ?? (try? FileOperationJournal.captureIdentity(at: url))
+    }
+
     /// Empty directories need identity validation too: otherwise a same-path
     /// replacement could inherit a remembered folder/viewport after opening.
     /// Directory contents and timestamps may legitimately change; only stable
@@ -830,16 +847,7 @@ enum FolderScanner {
                       let url = directory.id.isEmpty ? inventory.root : URL(string: prefix + directory.id) else {
                     throw IdentityMismatch(url: nil, expected: directory.identity, actual: nil)
                 }
-                var info = Darwin.stat()
-                let result = url.withUnsafeFileSystemRepresentation { path in
-                    path.map { Darwin.lstat($0, &info) } ?? -1
-                }
-                guard result == 0, info.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR) else {
-                    throw IdentityMismatch(url: url, expected: expected, actual: nil)
-                }
-                let current = volumes.volume(device: info.st_dev, containing: url).map {
-                    FileOperationJournal.identity(from: info, volumeRootPath: $0.rootPath, volumeUUIDString: $0.uuid)
-                } ?? (try? FileOperationJournal.captureIdentity(at: url))
+                let current = directoryIdentity(of: directory.id, under: inventory.root, volumes: volumes)
                 guard let current, ArchiveFolderIndex.sameDirectoryIdentity(expected, current) else {
                     throw IdentityMismatch(url: url, expected: expected, actual: current)
                 }

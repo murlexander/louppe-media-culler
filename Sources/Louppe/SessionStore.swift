@@ -4049,6 +4049,7 @@ final class SessionStore: ObservableObject {
         let metadataBuffer = SessionOpeningMetadataBuffer()
         let metadataInterest = OpeningMetadataInterest()
         let pins = pinnedFolders
+        let navigationPersistence = archiveNavigationPersistence
         let progressTask = Task { @MainActor [weak self] in
             while !Task.isCancelled {
                 do { try await Task.sleep(for: .milliseconds(100)) }
@@ -4086,10 +4087,29 @@ final class SessionStore: ObservableObject {
                     allowsPreview: allowsOpeningPreview,
                     photosBatch: openingPhotosBatch,
                     preview: { snapshot in
-                        // Cached positioning is only a visual starting point;
-                        // Ready restores it again against freshly captured files.
+                        // Start on the remembered folder when its directory still
+                        // has the remembered identity. Folder memory is optional
+                        // UI state: a read failure or an empty scope shows All Media.
+                        let memory = if let root = snapshot.rootIdentity {
+                            try? await navigationPersistence.load(for: root)
+                        } else { ArchiveNavigationMemory?.none }
+                        var shown = snapshot
+                        var scope: OpeningArchiveScope?
+                        if let memory, let verified = OpeningArchiveScope.verified(memory: memory,
+                            root: standardizedURL, isCancelled: { Task.isCancelled }) {
+                            let members = snapshot.items.filter(verified.contains)
+                            if !members.isEmpty {
+                                shown = OpeningSessionSnapshot(items: members, isCached: snapshot.isCached,
+                                                               rootIdentity: snapshot.rootIdentity)
+                                scope = verified
+                            }
+                        }
+                        // Cached and remembered positioning is only a visual starting
+                        // point; Ready restores it again against freshly captured files.
                         let initialID: String?
-                        if snapshot.isCached, let expectedPinnedIdentity {
+                        if let scope {
+                            initialID = memory?.position(for: scope.folderID)?.current?.physicalFileID
+                        } else if snapshot.isCached, let expectedPinnedIdentity {
                             initialID = await pins.position(for: expectedPinnedIdentity)?.current?.physicalFileID
                         } else { initialID = nil }
                         await MainActor.run {
@@ -4098,8 +4118,8 @@ final class SessionStore: ObservableObject {
                                   self.sourceFolder == standardizedURL,
                                   case .scanning = self.phase else { return }
                             self.openingSession = OpeningSessionState(
-                                snapshot: snapshot, viewMode: openingViewMode,
-                                sourceAccess: readAuthority, initialPhysicalFileID: initialID
+                                snapshot: shown, viewMode: openingViewMode,
+                                sourceAccess: readAuthority, initialPhysicalFileID: initialID, scope: scope
                             )
                         }
                     }, metadataReady: { metadataBuffer.append($0) },
@@ -4588,10 +4608,21 @@ final class SessionStore: ObservableObject {
         self.archiveNavigationWarning = archiveNavigationWarning
         self.archiveNavigationMemory = archiveNavigation
         self.archiveSelectedFolderID = archiveNavigation?.selectedFolderID ?? ""
+        var includesDescendants = archiveNavigation?.includesDescendants ?? true
         if openingHandoff?.currentPhysicalFileID != nil || openingHandoff?.viewportReceipts.isEmpty == false {
-            self.archiveSelectedFolderID = ""
+            // Browsing during opening owns the scope it happened in: the
+            // remembered folder only while the validated scan has that exact
+            // directory, otherwise All Media, which contains every item.
+            if let scope = openingHandoff?.scope,
+               let fresh = archiveFolderIndex?.node(for: scope.folderID)?.identity,
+               ArchiveFolderIndex.sameDirectoryIdentity(scope.directoryIdentity, fresh) {
+                self.archiveSelectedFolderID = scope.folderID
+                includesDescendants = scope.includesDescendants
+            } else {
+                self.archiveSelectedFolderID = ""
+            }
         }
-        self.archiveIncludesDescendants = self.archiveSelectedFolderID.isEmpty ? true : archiveNavigation?.includesDescendants ?? true
+        self.archiveIncludesDescendants = self.archiveSelectedFolderID.isEmpty ? true : includesDescendants
         self.archiveExpandedFolderIDs = archiveNavigation?.expandedFolderIDs ?? [""]
         if !self.archiveSelectedFolderID.isEmpty { archiveLeadingPane = .folders }
         items = loaded

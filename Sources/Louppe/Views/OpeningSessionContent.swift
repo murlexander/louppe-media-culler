@@ -17,22 +17,61 @@ struct OpeningSessionContent: View {
                     .frame(width: BrowserView.width)
                 Divider()
             }
-            Group {
-                if state.viewMode == .grid {
-                    OpeningCollection(state: state, surface: .grid, thumbnailSize: gridThumbnailSize)
-                } else if let item = state.currentItem {
-                    OpeningPhotoView(item: item, sourceAccess: state.sourceAccess, fitted: true)
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel(item.displayName)
-                        .accessibilityAddTraits(.isImage)
+            VStack(spacing: 0) {
+                // Ready's breadcrumb row, disabled: the remembered folder is
+                // shown, and choosing another waits for Ready.
+                if let scope = state.scope {
+                    OpeningScopeBreadcrumb(scope: scope)
+                    Divider()
                 }
+                Group {
+                    if state.viewMode == .grid {
+                        OpeningCollection(state: state, surface: .grid, thumbnailSize: gridThumbnailSize)
+                    } else if let item = state.currentItem {
+                        OpeningPhotoView(item: item, sourceAccess: state.sourceAccess, fitted: true)
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel(item.displayName)
+                            .accessibilityAddTraits(.isImage)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .clipped()
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .clipped()
         }
         .background(Color.appBackground)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("openingSession")
+    }
+}
+
+/// `ArchiveBreadcrumbView`'s layout over the opening scope, in the native
+/// disabled style: All Media and the folder menu work from Ready on.
+struct OpeningScopeBreadcrumb: View {
+    let scope: OpeningArchiveScope
+
+    var body: some View {
+        ArchiveNavigationHeader {
+            HStack(spacing: 6) {
+                Button {} label: { Text(L10n.text("All Media")).font(.callout) }
+                    .buttonStyle(.plain)
+                Image(systemName: "chevron.forward").foregroundStyle(.secondary)
+                Menu {} label: {
+                    Text(verbatim: scope.folderName)
+                        .font(.callout)
+                        .lineLimit(1)
+                }
+                .menuStyle(.button)
+                .buttonStyle(.borderless)
+                .tint(Color.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 4)
+            }
+            .font(.caption)
+            .lineLimit(1)
+            .padding(.horizontal, 4)
+            .disabled(true)
+        }
+        .accessibilityIdentifier("openingScopeBreadcrumb")
     }
 }
 

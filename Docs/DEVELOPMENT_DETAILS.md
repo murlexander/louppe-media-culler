@@ -530,9 +530,20 @@ are independent; XCTest defaults use disposable storage.
   Pinned opens can mount that state earlier from the existing metadata cache,
   after checking root identity. This provisional projection may be incomplete or
   stale, contains no decisions, and shows the shared toolbar activity indicator.
-  It is never used as discovery or persistence input. Final publication transfers
+  It is never used as discovery or persistence input. Either projection opens
+  on the remembered archive folder (`OpeningArchiveScope`): just before
+  publication the folder memory is read for the opened root, and the
+  remembered folder, or failing that its deepest remembered ancestor, must
+  have the remembered directory identity (one `lstat` each, no symlinks).
+  The state then holds only that folder's items, pair-wide and with
+  subfolders as remembered, starts on the folder's remembered current, and
+  shows Ready's breadcrumb row disabled. No verified folder, a failed memory
+  read or an empty projection keeps All Media.
+  Final publication transfers
   user navigation only for exact matching physical revisions; automatic cached
-  positioning never supersedes freshly validated saved positions. Opening uses
+  positioning never supersedes freshly validated saved positions. Opening
+  navigation keeps its folder at Ready only while the validated index has that
+  exact directory; otherwise it lands in All Media, which holds every item. Opening uses
   Ready's implicit-current selection: Shift ranges from current without moving
   it, Command includes the implicit current and keeps a surviving current when
   removing it, and plain navigation or clearing returns to implicit selection.
@@ -635,7 +646,7 @@ semantics. Folder navigation does not restart scanning or reset Pause. Structura
 Organize/Rename/Undo use their existing worker-confirmed rescan, refreshing directory
 identities before Ready. Native viewport callbacks carry a folder generation; retired
 callbacks cannot write another folder's position. Active opening interaction takes
-precedence over remembered scope/position.
+precedence over the remembered position; it keeps the opening's verified folder.
 
 ## Media rendering and caches
 

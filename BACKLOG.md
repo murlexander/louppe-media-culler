@@ -172,11 +172,13 @@ checks above remain unverified for 1.15.0.
 - [ ] **Proposal: unreadable folder names on cards.** A folder whose name isn't valid Unicode (made on Windows; macOS can't open it) fails the whole scan with an error naming it. Opening the rest of the card with that folder left out and a notice would need a notice banner and translations, and changes the rule that an unreadable folder fails visibly. Needs Alex's decision.
 - [ ] **Archive work, next.**
   - Design: [folder-first brief](Docs/Archive/2026-12-15/ARCHIVE_FOLDER_FIRST_2026-12-15.md).
-  - **Read-only folder navigation during opening (next).** Start on the
-    remembered folder when its identity checks out, show it through the
-    existing Grid/Gallery while the full scan and final barriers run, and hand
-    off scope, selection and viewport by exact identity. Measure first-target
-    pixels against today on a disposable cold exFAT image.
+  - [x] **Read-only folder navigation during opening.** Opening shows the
+    remembered folder (verified by directory identity) read-only until Ready;
+    cold exFAT first-folder pixels 4.0 s → 0.7 s pinned, 11.9 s → 5.8 s with an
+    empty index ([numbers](Docs/PERFORMANCE.md#main-actor-rule)).
+    Choosing another folder before Ready is not offered.
+  - [ ] **Verify** the remembered-folder opening on the real exFAT archive
+    (read-only) and live in light and dark.
   - **Proposal: deciding before the archive finishes checking (needs Alex).**
     Buffered Yes/No and Undo for one validated scope, saved at Ready through
     the normal root save. Trade-off: a crash before that first save loses the

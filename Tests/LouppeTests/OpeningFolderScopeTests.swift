@@ -1,0 +1,365 @@
+import Combine
+import Foundation
+import XCTest
+@testable import Louppe
+
+/// A large archive opens on its remembered folder, read-only, while the full
+/// scan runs; Ready keeps that scope only by exact directory identity.
+@MainActor
+final class OpeningFolderScopeTests: XCTestCase {
+    private static let names = ["root.JPG", "A/one.JPG", "A/Nested/two.JPG", "A/X.NEF", "B/X.JPG", "B/three.JPG"]
+
+    func testOpeningShowsRememberedFolderReadOnlyAndHandsOffScopeSelectionAndViewport() async throws {
+        let fixture = try Fixture(); defer { fixture.remove() }
+        try await fixture.remember("A")
+        let sidecar = try Data(contentsOf: fixture.sidecar)
+        let gate = StageGate(.metadata)
+        let store = fixture.store(hooks: fixture.freshPreviewHooks(gate: gate))
+        store.openFolder(fixture.source)
+        let opening = try await waitForOpening(store)
+        let scope = try XCTUnwrap(opening.scope)
+        XCTAssertEqual(scope.folderID, "A")
+        XCTAssertTrue(scope.includesDescendants)
+        // Pair-wide membership: the A/X.NEF + B/X.JPG pair belongs to A as well.
+        XCTAssertEqual(Set(opening.items.flatMap(\.individualFiles).map(\.id)),
+                       ["A/one.JPG", "A/Nested/two.JPG", "A/X.NEF", "B/X.JPG"])
+        XCTAssertFalse(opening.isCached)
+        XCTAssertTrue(store.items.isEmpty)
+        XCTAssertFalse(store.canRate)
+        store.rate(.yes)
+        let nested = try XCTUnwrap(opening.items.first { $0.primaryFile.id == "A/Nested/two.JPG" })
+        opening.select(nested.id)
+        opening.recordViewport(.init(surface: .grid, physicalFileID: "A/Nested/two.JPG", topOffset: -8))
+        XCTAssertEqual(try Data(contentsOf: fixture.sidecar), sidecar, "nothing is saved before Ready")
+        gate.release()
+        try await ready(store)
+        XCTAssertNil(store.openingSession)
+        XCTAssertEqual(store.archiveSelectedFolderID, "A", "browsing the remembered folder keeps its scope")
+        XCTAssertTrue(store.archiveIncludesDescendants)
+        XCTAssertEqual(store.currentItem?.primaryFile.id, "A/Nested/two.JPG")
+        XCTAssertEqual(store.currentItem?.rating, .undecided, "opening is read-only")
+        XCTAssertEqual(store.pendingOpeningViewportReceipt(for: .grid)?.physicalFileID, "A/Nested/two.JPG")
+        XCTAssertEqual(store.pendingOpeningViewportReceipt(for: .grid)?.topOffset, -8)
+        await finish(store)
+    }
+
+    func testDirectScopeAndCrossFolderPairWithoutInteractionRestoresRememberedPosition() async throws {
+        let fixture = try Fixture(); defer { fixture.remove() }
+        try await fixture.remember("B", includesDescendants: false, current: "B/three.JPG")
+        let gate = StageGate(.metadata)
+        let store = fixture.store(hooks: fixture.freshPreviewHooks(gate: gate))
+        store.openFolder(fixture.source)
+        let opening = try await waitForOpening(store)
+        XCTAssertEqual(opening.scope?.folderID, "B")
+        XCTAssertEqual(opening.scope?.includesDescendants, false)
+        XCTAssertEqual(Set(opening.items.flatMap(\.individualFiles).map(\.id)), ["B/three.JPG", "A/X.NEF", "B/X.JPG"])
+        XCTAssertEqual(opening.currentItem?.primaryFile.id, "B/three.JPG", "remembered current is the starting point")
+        XCTAssertNil(opening.handoff().currentPhysicalFileID, "a remembered starting point is not user intent")
+        gate.release()
+        try await ready(store)
+        XCTAssertEqual(store.archiveSelectedFolderID, "B")
+        XCTAssertFalse(store.archiveIncludesDescendants)
+        XCTAssertEqual(store.currentItem?.primaryFile.id, "B/three.JPG")
+        await finish(store)
+    }
+
+    func testEmptyRememberedFolderKeepsAllMediaUntilReady() async throws {
+        let fixture = try Fixture(); defer { fixture.remove() }
+        try FileManager.default.createDirectory(at: fixture.source.appendingPathComponent("Empty"),
+                                                withIntermediateDirectories: true)
+        try await fixture.remember("Empty")
+        let gate = StageGate(.metadata)
+        let store = fixture.store(hooks: fixture.freshPreviewHooks(gate: gate))
+        store.openFolder(fixture.source)
+        let opening = try await waitForOpening(store)
+        XCTAssertNil(opening.scope, "no verified member to show: keep the current opening view")
+        XCTAssertEqual(opening.items.flatMap(\.individualFiles).count, Self.names.count)
+        gate.release()
+        try await ready(store)
+        XCTAssertEqual(store.archiveSelectedFolderID, "Empty")
+        await finish(store)
+    }
+
+    func testReplacedRememberedFolderFallsBackToItsVerifiedAncestor() async throws {
+        let fixture = try Fixture(); defer { fixture.remove() }
+        try await fixture.remember("A/Nested")
+        try FileManager.default.moveItem(at: fixture.source.appendingPathComponent("A/Nested"),
+                                         to: fixture.root.appendingPathComponent("previous-nested"))
+        try FileManager.default.createDirectory(at: fixture.source.appendingPathComponent("A/Nested"),
+                                                withIntermediateDirectories: true)
+        try ArchiveMetadataFixture.jpeg(camera: "Replacement")
+            .write(to: fixture.source.appendingPathComponent("A/Nested/new.JPG"))
+        let gate = StageGate(.metadata)
+        let store = fixture.store(hooks: fixture.freshPreviewHooks(gate: gate))
+        store.openFolder(fixture.source)
+        let opening = try await waitForOpening(store)
+        XCTAssertEqual(opening.scope?.folderID, "A", "a replacement never inherits the remembered folder")
+        XCTAssertTrue(opening.items.contains { $0.primaryFile.id == "A/Nested/new.JPG" })
+        gate.release()
+        try await ready(store)
+        XCTAssertEqual(store.archiveSelectedFolderID, "A")
+        await finish(store)
+    }
+
+    /// The cached preview's scope is verified before discovery. A folder
+    /// replaced after that check is not the one the photographer browsed.
+    func testFolderReplacedAfterCachedScopeHandsOffToAllMedia() async throws {
+        let fixture = try Fixture(); defer { fixture.remove() }
+        try await fixture.remember("A")
+        let gate = StageGate(.discovery)
+        var hooks = SessionOpeningWorker.Hooks(willBeginStage: gate.stage)
+        hooks.metadataIndex = try fixture.metadata.index()
+        let store = fixture.store(hooks: hooks)
+        store.openFolder(fixture.source, expectedPinnedIdentity: .init(source: try .capture(at: fixture.source)))
+        let opening = try await waitForOpening(store)
+        XCTAssertTrue(opening.isCached)
+        XCTAssertEqual(opening.scope?.folderID, "A")
+        let one = try XCTUnwrap(opening.items.first { $0.primaryFile.id == "A/one.JPG" })
+        opening.select(one.id)
+        try FileManager.default.moveItem(at: fixture.source.appendingPathComponent("A"),
+                                         to: fixture.root.appendingPathComponent("previous-A"))
+        try FileManager.default.createDirectory(at: fixture.source.appendingPathComponent("A"),
+                                                withIntermediateDirectories: true)
+        try ArchiveMetadataFixture.jpeg(camera: "Replacement")
+            .write(to: fixture.source.appendingPathComponent("A/one.JPG"))
+        gate.release()
+        try await ready(store)
+        XCTAssertEqual(store.archiveSelectedFolderID, "", "the browsed folder no longer exists")
+        XCTAssertNotEqual(store.currentItem?.primaryFile.scannedIdentity, one.primaryFile.scannedIdentity)
+        await finish(store)
+    }
+
+    func testLateScopeResultAfterCloseRescanOrAnotherOpenNeverPublishes() async throws {
+        for action in ["close", "rescan", "other"] {
+            let fixture = try Fixture(); defer { fixture.remove() }
+            try await fixture.remember("A")
+            let other = try ArchiveMetadataFixture(names: ["other.JPG"])
+            defer { other.remove() }
+            let writes = WriteGate()
+            let persistence = ArchiveNavigationPersistence(fileURL: fixture.navigation, write: writes.write)
+            let entered = StageGate(.previewPublication, blocks: false)
+            let store = fixture.store(hooks: fixture.freshPreviewHooks(gate: entered), navigation: persistence)
+            // Only the retired opening's archive matters; another open may preview.
+            var published: [String] = []
+            let retired = fixture.source.standardizedFileURL.path + "/"
+            let observation = store.$openingSession.sink { state in
+                guard let state, state.items.contains(where: {
+                    $0.primaryFile.url.standardizedFileURL.path.hasPrefix(retired) }) else { return }
+                published.append(state.scope?.folderID ?? "")
+            }
+            defer { observation.cancel() }
+            // Occupy the navigation actor so the scope lookup waits behind it.
+            writes.arm()
+            let unrelated = try PinnedFolderIdentity(source: .capture(at: other.source))
+            let blocker = Task.detached {
+                try? await persistence.save(ArchiveNavigationMemory(index: ArchiveFolderIndex(
+                    root: other.source, directories: [], items: [])), for: unrelated)
+            }
+            try await writes.waitUntilBlocked()
+            store.openFolder(fixture.source)
+            try await entered.waitUntilEntered()
+            try await Task.sleep(for: .milliseconds(100))
+            switch action {
+            case "close": store.closeSession()
+            case "rescan": store.openFolder(fixture.source)
+            default: store.openFolder(other.source)
+            }
+            writes.release()
+            await blocker.value
+            if action == "close" {
+                try await Task.sleep(for: .milliseconds(300))
+                if case .welcome = store.phase {} else { XCTFail("\(action): close did not return to Welcome") }
+            } else {
+                try await ready(store)
+                XCTAssertEqual(store.sourceFolder, action == "rescan" ? fixture.source.standardizedFileURL
+                                                                    : other.source.standardizedFileURL, action)
+            }
+            XCTAssertTrue(published.isEmpty, "\(action): a retired opening published \(published)")
+            await finish(store)
+        }
+    }
+
+    func testScopeVerificationFollowsRememberedIdentityOnly() throws {
+        let fixture = try Fixture(); defer { fixture.remove() }
+        let inventory = try FolderScanner.discoverInventory(fixture.source)
+        let index = ArchiveFolderIndex(root: fixture.source, directories: inventory.directories, items: inventory.items)
+        let memory = ArchiveNavigationMemory(index: index, selectedFolderID: "A/Nested", includesDescendants: false)
+        let scope = try XCTUnwrap(OpeningArchiveScope.verified(memory: memory, root: fixture.source))
+        XCTAssertEqual(scope.folderID, "A/Nested")
+        XCTAssertFalse(scope.includesDescendants)
+        XCTAssertTrue(scope.contains(PhotoItem(primaryFile: try XCTUnwrap(inventory.items.first {
+            $0.primaryFile.id == "A/Nested/two.JPG" }).primaryFile)))
+        XCTAssertFalse(scope.contains(try XCTUnwrap(inventory.items.first { $0.primaryFile.id == "A/one.JPG" })))
+        // A sibling that only shares the prefix is never in scope.
+        let lookalike = ArchiveNavigationMemory(index: index, selectedFolderID: "A")
+        let aScope = try XCTUnwrap(OpeningArchiveScope.verified(memory: lookalike, root: fixture.source))
+        let prefixSibling = PhotoItem(primaryFile: PhotoFile(id: "AB/x.JPG",
+            url: fixture.source.appendingPathComponent("AB/x.JPG"), captureDate: nil, cameraModel: nil,
+            lensModel: nil, fileSize: 1, metadataIsLoaded: false))
+        XCTAssertFalse(aScope.contains(prefixSibling))
+        // A symlink where the folder was never verifies.
+        try FileManager.default.moveItem(at: fixture.source.appendingPathComponent("A/Nested"),
+                                         to: fixture.root.appendingPathComponent("moved"))
+        try FileManager.default.createSymbolicLink(at: fixture.source.appendingPathComponent("A/Nested"),
+                                                   withDestinationURL: fixture.root.appendingPathComponent("moved"))
+        XCTAssertEqual(OpeningArchiveScope.verified(memory: memory, root: fixture.source)?.folderID, "A")
+        XCTAssertNil(OpeningArchiveScope.verified(memory: ArchiveNavigationMemory(index: index), root: fixture.source))
+    }
+
+    // MARK: - Support
+
+    private func waitForOpening(_ store: SessionStore) async throws -> OpeningSessionState {
+        let deadline = ContinuousClock.now + .seconds(15)
+        while ContinuousClock.now < deadline {
+            if let opening = store.openingSession { return opening }
+            if let error = store.scanError { XCTFail(error); throw TestError.opening }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTFail("opening preview did not appear")
+        throw TestError.opening
+    }
+
+    private func ready(_ store: SessionStore) async throws {
+        let deadline = ContinuousClock.now + .seconds(15)
+        while ContinuousClock.now < deadline {
+            if case .ready = store.phase { return }
+            if let error = store.scanError { XCTFail(error); throw TestError.opening }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTFail("archive did not become ready")
+        throw TestError.opening
+    }
+
+    private func finish(_ store: SessionStore) async {
+        store.beginTerminationPreparation()
+        _ = await store.saveSessionForTermination()
+    }
+
+    private enum TestError: Error { case opening }
+
+    @MainActor
+    private final class Fixture {
+        let metadata: ArchiveMetadataFixture
+        let defaultsName = "Louppe-OpeningScope-\(UUID())"
+        let defaults: UserDefaults
+        var root: URL { metadata.root }
+        var source: URL { metadata.source }
+        var navigation: URL { root.appendingPathComponent("navigation.json") }
+        var sidecar: URL { source.appendingPathComponent(SessionConstants.sidecarName) }
+
+        init() throws {
+            metadata = try ArchiveMetadataFixture(names: OpeningFolderScopeTests.names)
+            defaults = try XCTUnwrap(UserDefaults(suiteName: defaultsName))
+            defaults.set(ViewMode.grid.rawValue, forKey: ReviewPreferences.Keys.defaultView)
+        }
+
+        func store(hooks: SessionOpeningWorker.Hooks? = nil,
+                   navigation persistence: ArchiveNavigationPersistence? = nil) -> SessionStore {
+            let store = SessionStore(
+                persistence: SessionPersistence(backupDirectory: root.appendingPathComponent("backups")),
+                reviewDefaults: defaults,
+                archiveNavigationPersistence: persistence ?? ArchiveNavigationPersistence(fileURL: navigation))
+            store.setRawJPEGPairingMode(.together)
+            if let hooks { store.openingWorkerHooksForTesting = hooks }
+            return store
+        }
+
+        /// Without a metadata index every primary misses, so the fresh
+        /// preview always mounts; `gate` holds the worker after it.
+        func freshPreviewHooks(gate: StageGate) -> SessionOpeningWorker.Hooks {
+            let reads = ArchiveMetadataReads()
+            return SessionOpeningWorker.Hooks(willBeginStage: gate.stage, metadataReader: { reads.read($0) })
+        }
+
+        /// One Ready session selects the folder and saves its memory and the
+        /// warm metadata cache used by pinned opens.
+        func remember(_ folderID: String, includesDescendants: Bool = true, current: String? = nil) async throws {
+            _ = try metadata.prepare(FolderScanner.discoverInventory(source), reads: ArchiveMetadataReads())
+            let store = store()
+            store.openFolder(source)
+            let deadline = ContinuousClock.now + .seconds(15)
+            while ContinuousClock.now < deadline {
+                if case .ready = store.phase { break }
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            guard case .ready = store.phase else { throw TestError.opening }
+            store.selectArchiveFolder(folderID)
+            store.setArchiveIncludesDescendants(includesDescendants)
+            if let current, let index = store.items.firstIndex(where: { $0.primaryFile.id == current }) {
+                store.setIndex(index)
+            }
+            store.beginTerminationPreparation()
+            _ = await store.saveSessionForTermination()
+        }
+
+        func remove() {
+            defaults.removePersistentDomain(forName: defaultsName)
+            metadata.remove()
+        }
+    }
+}
+
+/// Holds the opening worker at one stage until released.
+final class StageGate: @unchecked Sendable {
+    private let target: SessionOpeningStage
+    private let blocks: Bool
+    private let semaphore = DispatchSemaphore(value: 0)
+    private let lock = NSLock()
+    private var entered = false
+
+    init(_ target: SessionOpeningStage, blocks: Bool = true) {
+        self.target = target
+        self.blocks = blocks
+    }
+
+    var stage: @Sendable (SessionOpeningStage) throws -> Void {
+        { [self] stage in
+            guard stage == target else { return }
+            lock.withLock { entered = true }
+            if blocks { _ = semaphore.wait(timeout: .now() + 15) }
+        }
+    }
+
+    func release() { semaphore.signal() }
+
+    func waitUntilEntered() async throws {
+        let deadline = ContinuousClock.now + .seconds(15)
+        while !lock.withLock({ entered }), ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertTrue(lock.withLock { entered }, "worker never reached \(target)")
+    }
+}
+
+/// Blocks the navigation actor inside its durable write while armed.
+private final class WriteGate: @unchecked Sendable {
+    private let semaphore = DispatchSemaphore(value: 0)
+    private let lock = NSLock()
+    private var armed = false
+    private var blocked = false
+
+    var write: @Sendable (Data, URL) throws -> Void {
+        { [self] data, url in
+            if lock.withLock({ armed }) {
+                lock.withLock { blocked = true }
+                _ = semaphore.wait(timeout: .now() + 15)
+            }
+            try DurableFileIO.atomicWrite(data, to: url, fullSync: false)
+        }
+    }
+
+    func arm() { lock.withLock { armed = true } }
+
+    func release() {
+        lock.withLock { armed = false }
+        semaphore.signal()
+    }
+
+    func waitUntilBlocked() async throws {
+        let deadline = ContinuousClock.now + .seconds(15)
+        while !lock.withLock({ blocked }), ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertTrue(lock.withLock { blocked }, "navigation write never started")
+    }
+}

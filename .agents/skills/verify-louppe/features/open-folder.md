@@ -8,6 +8,7 @@ A user opens a folder of photos and videos. Louppe lists every item, shows the f
 - `open-scan` lists every supported file, photos and video, in the Browser and the toolbar count.
 - `open-sidecar` creates `.louppe_session.json` with one Unmarked entry per file.
 - `open-relaunch` reopens the same folder with its saved decisions.
+- `open-remembered-folder` opens a large archive on the folder last selected in it, read-only, with a disabled "All Media › folder" row until Ready.
 
 ## How to get to it (user POV)
 
@@ -31,13 +32,16 @@ Tier A:
 
 Tier B:
 
-- **Opening states.** Run `Scripts/test.sh --filter 'FolderOpeningTests|InstantOpeningTests'` and `Scripts/capture_ui.sh --topic verify session-opening welcome-recent`.
+- **Opening states.** Run `Scripts/test.sh --filter 'FolderOpeningTests|InstantOpeningTests|OpeningFolderScopeTests'` and `Scripts/capture_ui.sh --topic verify session-opening session-opening-folder welcome-recent`.
+- **Remembered folder.** `OpeningFolderScopeTests` covers the scope, pairs across folders, empty and replaced folders, late results after Close or a new open, and the Ready handoff. For timing on a disposable exFAT image, see `LouppeSpeedFolderFirstOpeningTests` (Docs/PERFORMANCE.md).
 
 Tier C (handover):
 
 - **Welcome and Open panel.** Quit, then open Louppe from the Dock, choose a folder on Welcome and pick `/private/tmp/louppe-verify/media` with ⌘⇧G in the Open panel. The same Gallery appears.
 
 ## Gotchas
+
+- The remembered-folder opening needs a preview: a reopened folder of at most 3,000 files with a warm index goes straight to Ready, so prove it with the tests and captures above.
 
 - `-openFolder` skips Welcome, the Open panel and Finder's `public.folder` route. Report those entry points separately.
 - The background launch keeps the folder out of Recents, so Welcome won't list it afterward.
