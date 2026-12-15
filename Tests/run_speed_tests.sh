@@ -3,10 +3,12 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 # Optimized products get their own scratch path (outside iCloud/File Provider,
-# apart from test.sh's debug builds). LOUPPE_SCRATCH_PATH overrides it.
+# apart from test.sh's debug builds; .build-speed in CI). LOUPPE_SCRATCH_PATH
+# overrides it.
 SPEED_SCRATCH_OVERRIDE="${LOUPPE_SCRATCH_PATH:-}"
-source "$PWD/Scripts/lib/xcode_env.sh"
-SPEED_SCRATCH_PATH="${SPEED_SCRATCH_OVERRIDE:-$LOUPPE_RELEASE_SCRATCH_PATH-speed}"
+# CI selects its own Xcode (not /Applications/Xcode.app); locally, pin full Xcode.
+[[ -n "${CI:-}" ]] || source "$PWD/Scripts/lib/xcode_env.sh"
+SPEED_SCRATCH_PATH="${SPEED_SCRATCH_OVERRIDE:-${LOUPPE_RELEASE_SCRATCH_PATH:-.build}-speed}"
 export LOUPPE_SPEED_TESTS=1
 export LOUPPE_SPEED_OUTPUT="${LOUPPE_SPEED_OUTPUT:-$(mktemp -d /private/tmp/louppe-speed-results.XXXXXX)}"
 mkdir -p "$LOUPPE_SPEED_OUTPUT"

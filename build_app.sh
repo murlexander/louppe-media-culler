@@ -60,12 +60,13 @@ fi
 # Sparkle is a public, checksum-pinned binary. Do not ask macOS Keychain for
 # unrelated github.com credentials while downloading it.
 # Release products default to a per-checkout folder outside iCloud/File
-# Provider, which reattaches Finder metadata and breaks SwiftPM's signing.
-# LOUPPE_SCRATCH_PATH overrides it; capture it before xcode_env.sh fills in
-# the debug default.
+# Provider, which reattaches Finder metadata and breaks SwiftPM's signing; CI
+# uses .build. LOUPPE_SCRATCH_PATH overrides both; capture it before
+# xcode_env.sh fills in the debug default.
 RELEASE_SCRATCH_OVERRIDE="${LOUPPE_SCRATCH_PATH:-}"
-source "$PWD/Scripts/lib/xcode_env.sh"
-SCRATCH_PATH="${RELEASE_SCRATCH_OVERRIDE:-$LOUPPE_RELEASE_SCRATCH_PATH}"
+# CI selects its own Xcode (not /Applications/Xcode.app); locally, pin full Xcode.
+[[ -n "${CI:-}" ]] || source "$PWD/Scripts/lib/xcode_env.sh"
+SCRATCH_PATH="${RELEASE_SCRATCH_OVERRIDE:-${LOUPPE_RELEASE_SCRATCH_PATH:-.build}}"
 # verify_release.sh below finds Sparkle's tools in the same scratch path.
 export LOUPPE_SCRATCH_PATH="$SCRATCH_PATH"
 BUILD_ARGUMENTS=(--disable-keychain --scratch-path "$SCRATCH_PATH" -c release)

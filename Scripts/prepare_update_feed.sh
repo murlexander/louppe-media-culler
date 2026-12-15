@@ -23,14 +23,16 @@ fi
 python3 -I Scripts/check_release_build_order.py "$PWD/appcast.xml" "$MARKETING_VERSION" "$BUILD_NUMBER"
 
 # Use build_app.sh's scratch path: LOUPPE_SCRATCH_PATH when set, otherwise the
-# per-checkout release default.
+# per-checkout release default (.build in CI).
 RELEASE_SCRATCH_OVERRIDE="${LOUPPE_SCRATCH_PATH:-}"
-source "$PWD/Scripts/lib/xcode_env.sh"
-RELEASE_SCRATCH_PATH="${RELEASE_SCRATCH_OVERRIDE:-$LOUPPE_RELEASE_SCRATCH_PATH}"
+# CI selects its own Xcode (not /Applications/Xcode.app); locally, pin full Xcode.
+[[ -n "${CI:-}" ]] || source "$PWD/Scripts/lib/xcode_env.sh"
+RELEASE_SCRATCH_PATH="${RELEASE_SCRATCH_OVERRIDE:-${LOUPPE_RELEASE_SCRATCH_PATH:-.build}}"
 SPARKLE_TOOLS="$(find "$RELEASE_SCRATCH_PATH/artifacts" -type d \
-    -path '*/Sparkle/bin' -print -quit)"
+    -path '*/Sparkle/bin' -print -quit 2>/dev/null || true)"
 if [[ -z "$SPARKLE_TOOLS" || ! -x "$SPARKLE_TOOLS/generate_appcast" ]]; then
-    echo "Sparkle's release tools were not found. Run ./build_app.sh first." >&2
+    echo "Sparkle's release tools are missing from $RELEASE_SCRATCH_PATH. Restore them without touching dist/:" >&2
+    echo "  swift package --disable-keychain --scratch-path \"$RELEASE_SCRATCH_PATH\" resolve" >&2
     exit 1
 fi
 

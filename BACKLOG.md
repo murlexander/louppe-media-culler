@@ -48,6 +48,8 @@ submission replaces one still in review, so coordinate with the App Store sessio
    `./build_app.sh --developer-id 'Developer ID Application: SAMO DANNI EOOD (P6F95J4ZPA)'`,
    `./Scripts/notarize_release.sh --keychain-profile louppe-notary`,
    `./Scripts/prepare_update_feed.sh`, `./Scripts/verify_release.sh --publishing`.
+   The release scratch is in `/private/tmp` (cleared at restart), so run these
+   commands in one session.
    Keep the app, ZIP, notarization files and feed in
    `dist/release-preparation/<version>-<build>-<date>/direct/`.
 4. `git tag -a v<version> <commit>`, push the tag, `gh release create v<version>
@@ -154,6 +156,9 @@ None counts as passed until run in its stated environment. Owner: **Alex** unles
   `com.apple.application-identifier` and `com.apple.developer.team-identifier`
   entitlements matching it, and `package_app_store.sh`/`verify_release.sh`
   changes to accept exactly that profile (they refuse unexpected profiles today).
+- [ ] **Store upload of the default-backend resource bundle.** Its plist now carries
+  `DT*` and `CFBundleSupportedPlatforms` keys from SwiftPM; only a real Store
+  upload proves App Store validation accepts them.
 
 ## Agent work
 

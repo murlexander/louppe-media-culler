@@ -71,6 +71,13 @@ expect_rejection 'application package type' 'package type must be BNDL'
 cp "$CHECK_ROOT/prepared.plist" "$RESOURCE_PLIST"
 plutil -insert CFBundleExecutable -string 'Louppe' "$RESOURCE_PLIST"
 expect_rejection 'resource bundle with an executable' 'must not declare an executable'
+cp "$CHECK_ROOT/prepared.plist" "$RESOURCE_PLIST"
+mkdir "$RESOURCE_BUNDLE/Contents/_CodeSignature"
+expect_rejection 'resource bundle with its own signature' 'must not carry its own code signature'
+rmdir "$RESOURCE_BUNDLE/Contents/_CodeSignature"
+mv "$RESOURCES" "$CHECK_ROOT/Resources-moved"
+expect_rejection 'bundle without Contents/Resources' 'no Contents/Resources folder'
+mv "$CHECK_ROOT/Resources-moved" "$RESOURCES"
 print -r -- 'not a plist' > "$RESOURCE_PLIST"
 expect_rejection 'malformed resource metadata' 'Info.plist is malformed'
 rm "$RESOURCE_PLIST"

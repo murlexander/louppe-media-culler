@@ -46,10 +46,11 @@ plist_value() {
 
 source "$PWD/Scripts/lib/release_signatures.sh"
 # Sparkle's tools come from build_app.sh's scratch path: LOUPPE_SCRATCH_PATH
-# when set, otherwise the per-checkout release default.
+# when set, otherwise the per-checkout release default (.build in CI).
 RELEASE_SCRATCH_OVERRIDE="${LOUPPE_SCRATCH_PATH:-}"
-source "$PWD/Scripts/lib/xcode_env.sh"
-RELEASE_SCRATCH_PATH="${RELEASE_SCRATCH_OVERRIDE:-$LOUPPE_RELEASE_SCRATCH_PATH}"
+# CI selects its own Xcode (not /Applications/Xcode.app); locally, pin full Xcode.
+[[ -n "${CI:-}" ]] || source "$PWD/Scripts/lib/xcode_env.sh"
+RELEASE_SCRATCH_PATH="${RELEASE_SCRATCH_OVERRIDE:-${LOUPPE_RELEASE_SCRATCH_PATH:-.build}}"
 
 verify_app_bundle() {
     local bundle="$1"
@@ -218,9 +219,9 @@ xattr -cr "$VERIFIED_APP"
 verify_app_bundle "$VERIFIED_APP" "the loose app's"
 
 if ! $APP_STORE; then
-    SPARKLE_TOOLS="$(find "$RELEASE_SCRATCH_PATH/artifacts" -type d -path '*/Sparkle/bin' -print -quit)"
+    SPARKLE_TOOLS="$(find "$RELEASE_SCRATCH_PATH/artifacts" -type d -path '*/Sparkle/bin' -print -quit 2>/dev/null || true)"
     [[ -n "$SPARKLE_TOOLS" && -x "$SPARKLE_TOOLS/sign_update" ]] \
-        || fail "Sparkle's verification tool is missing."
+        || fail "Sparkle's verification tool is missing from $RELEASE_SCRATCH_PATH; restore it without touching dist/ with: swift package --disable-keychain --scratch-path \"$RELEASE_SCRATCH_PATH\" resolve"
     if $PUBLISHING; then
         # Sparkle's verifier intentionally reads the matching private key from the
         # release owner's Keychain. This is the authoritative cryptographic check.

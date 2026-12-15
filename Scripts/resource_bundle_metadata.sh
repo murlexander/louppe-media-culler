@@ -37,6 +37,12 @@ if [[ "$MODE" == "--verify" ]]; then
     if plutil -extract CFBundleExecutable raw "$RESOURCE_PLIST" >/dev/null 2>&1; then
         fail "The resource bundle must not declare an executable."
     fi
+    # The app's signature seals this codeless bundle; a signature of its own
+    # would be stale after --prepare edits Info.plist.
+    [[ ! -e "$2/Contents/_CodeSignature" ]] \
+        || fail "The resource bundle must not carry its own code signature."
+    [[ -d "$RESOURCES" && ! -L "$RESOURCES" ]] \
+        || fail "The resource bundle has no Contents/Resources folder."
     SOURCE_RESOURCES="$(cd "$(dirname "$0")/../Sources/Louppe/Resources" && pwd)"
     # The build may re-encode catalogs (UTF-8, UTF-16 or binary), so compare
     # parsed content: every key, value, type and plural rule.
