@@ -183,6 +183,7 @@ checks above remain unverified for 1.15.0.
 - [x] **Alternate-track analysis:** language alternatives in one audible group measure the enabled default track; Info's meters and Gallery's waveform show it only while the player plays that default option.
 - [ ] **Verify** stereo/APAC fallback analysis with a real iPhone spatial recording; sandboxed Copy from a granted external-drive subfolder; XMP planning on a volume with unknown case sensitivity.
 - [x] **Bound and drain** native video-header reads: timeout and scan cancellation call `cancelLoading()`, the asset is released off the scan workers, and at most four abandoned reads stay counted before new reads report unavailable.
+- [ ] **Header-read follow-ups (review, 15 December 2026).** Admission counts only abandoned reads, so overlapping scans (a replacement scan, pin preparation, post-Ready rechecks) can each start a full wave; a process-wide slot held from open to release would bound them. The Photos original lane still waits on a semaphore from a detached task (cooperative pool), as before. Language alternatives that differ only by region (`pt-BR`/`pt-PT`) or share a language (commentary) report levels unavailable because only the primary language ties the player's default option to the measured track.
 
 - [ ] **1.15 follow-ups from the 1.14.0 release (13 November 2026).**
   - `PopoverSurfaceTests` fails when it runs after `ConnectedDrivesTests` in one
