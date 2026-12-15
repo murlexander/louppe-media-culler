@@ -184,6 +184,13 @@ checks above remain unverified for 1.15.0.
     volume a folder renamed only in case (`day1` → `Day1`) still verifies
     during opening, but Ready looks it up by ID and lands in All Media.
     Matching Ready's folder by directory identity would keep it.
+  - [ ] **Warm-open stall at Ready.** A warm-index open of the 16,848-photo
+    exFAT archive blocks the main thread ~300 ms (largest gap 301–436 ms),
+    with or without folder-first. Likely the Opening-to-Ready view swap
+    (new collection over every item, then layout), then duplicate identity
+    maps at handoff. Next: a signpost around `handoff(validatedItems:)` and
+    the view swap, then the fix the measurement points to (≥30% off the gap,
+    Ready no slower).
   - **Proposal: deciding before the archive finishes checking (needs Alex).**
     Buffered Yes/No and Undo for one validated scope, saved at Ready through
     the normal root save. Trade-off: a crash before that first save loses the
