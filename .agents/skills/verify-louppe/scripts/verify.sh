@@ -66,12 +66,19 @@ check_frontmost() {
 step_start() { control frontmost 2>/dev/null || true; }
 start_log_query() {
     # The new PID's own readiness line (SessionOpeningMetrics) since this launch's second
-    # (`log show` takes no fractions), so a recycled PID's older line can't match. Runs in
-    # the background: a slow query must not hold up the sidecar check or the deadline.
+    # (`log show` takes no fractions), so a recycled PID's older line can't match. Runs as a
+    # tracked background child: a slow query must not hold up the sidecar check or the
+    # deadline, and its exit status (not stderr) says whether the log could answer.
     # $1 pid, $2 launch time in whole epoch seconds.
     /usr/bin/log show --start "@$2" --style compact \
         --predicate "processIdentifier == $1 AND subsystem == \"com.alexandermarkin.louppe\" AND category == \"OpeningReadiness\"" \
-        >"$state/log.out" 2>"$state/log.err" &!
+        >"$state/log.out" 2>"$state/log.err" &
+}
+stop_log_query() {
+    # $1: the query's pid, or empty. Kills it if it still runs, then reaps it.
+    [[ -n "$1" ]] || return 0
+    kill "$1" 2>/dev/null || true
+    wait "$1" 2>/dev/null || true
 }
 stage_manager() { [[ "$(defaults read com.apple.WindowManager GloballyEnabled 2>/dev/null)" == 1 ]] && print on || print off; }
 
@@ -141,19 +148,23 @@ cmd_launch() {
     # nothing) and the main window,
     # matched by its Accessibility frame, has a capturable surface.
     local deadline=$(( SECONDS + 40 )) window='' opened='' next_log=0 main_status=0 strip_since=0
-    local log_pid='' log_since=0 log_problem=''
+    local log_pid='' log_since=0 log_problem='' log_status=0
     while (( SECONDS < deadline )); do
-        kill -0 "$pid" 2>/dev/null || fail "Louppe exited during launch (log: $state/launch.log)" 1
+        kill -0 "$pid" 2>/dev/null || { stop_log_query "$log_pid"; fail "Louppe exited during launch (log: $state/launch.log)" 1; }
         if [[ "$(ps -ww -p "$pid" -o comm= 2>/dev/null)" == "$executable" ]]; then
             if [[ -z "$opened" ]]; then
                 if [[ -n "$log_pid" ]]; then
                     if ! kill -0 "$log_pid" 2>/dev/null; then
+                        wait "$log_pid" && log_status=0 || log_status=$?
                         grep -q 'Opening ready:' "$state/log.out" && opened='Opening ready logged'
                         log_problem=''
-                        [[ ! -s "$state/log.err" ]] || log_problem="log show: $(head -n 1 "$state/log.err")"
+                        if (( log_status != 0 )); then
+                            log_problem="log show exited $log_status"
+                            [[ ! -s "$state/log.err" ]] || log_problem+=": $(head -n 1 "$state/log.err")"
+                        fi
                         log_pid=''; next_log=$(( SECONDS + 2 ))
                     elif (( SECONDS - log_since >= 10 )); then
-                        kill "$log_pid" 2>/dev/null || true
+                        stop_log_query "$log_pid"
                         log_problem='log show gave no answer within 10 seconds'
                         log_pid=''; next_log=$(( SECONDS + 2 ))
                     fi
@@ -181,7 +192,7 @@ cmd_launch() {
         fi
         sleep 0.3
     done
-    [[ -z "$log_pid" ]] || kill "$log_pid" 2>/dev/null || true
+    stop_log_query "$log_pid"
     check_frontmost "$before"
     [[ -n "$opened" ]] || fail "pid $pid neither logged Opening ready nor wrote the sidecar within 40 seconds${log_problem:+ ($log_problem)}; run doctor, then cleanup" 1
     if [[ -z "$window" ]]; then

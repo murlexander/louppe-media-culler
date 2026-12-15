@@ -95,10 +95,11 @@ let smallestMainWindow = CGSize(width: 456, height: 180)
 
 /// Stage Manager scales an inactive window into a strip thumbnail of about 160-200 x 165-187
 /// points (15 December traces) that drifts with the strip's parallax at a screen's left edge,
-/// from x = -271 to 16 on the main display, while Accessibility keeps the real frame.
+/// from x = -271 to 16 on the main display, while Accessibility keeps the real frame. The
+/// origin must lie at most 300 points left or 40 points right of a display's left edge.
 func looksLikeStripThumbnail(_ frame: CGRect, screenLeftEdges: [CGFloat]) -> Bool {
     (120...260).contains(frame.width) && (100...260).contains(frame.height)
-        && screenLeftEdges.contains { frame.minX <= $0 + 40 && frame.maxX >= $0 - 300 }
+        && screenLeftEdges.contains { (($0 - 300)...($0 + 40)).contains(frame.minX) }
 }
 
 /// Picks the main window's row by its Accessibility frame instead of guessing by width, so a
@@ -195,6 +196,8 @@ func selfTest() {
          [0, 1512]),
         ("a row at a display's right edge is no strip thumbnail", [row(32, 1500, 300, 190, 170)], session, true,
          .noSurface(window: session), [-1512, 0]),
+        ("a helper far left of the main display's edge is no strip thumbnail", [row(33, -450, 300, 200, 165)],
+         session, true, .noSurface(window: session), [-1512, 0]),
         ("offscreen row with the exact frame is still the main window",
          [row(5851, 0, 33, 1512, 949, onscreen: false)], session, true,
          .surface(id: 5851, frame: full, match: .accessibility), [0]),
