@@ -64,11 +64,14 @@ check_frontmost() {
     fi
 }
 step_start() { control frontmost 2>/dev/null || true; }
-opening_ready() {
-    # The new PID's own readiness line (SessionOpeningMetrics), never an earlier launch's.
-    /usr/bin/log show --last 2m --style compact \
+start_log_query() {
+    # The new PID's own readiness line (SessionOpeningMetrics) since this launch's second
+    # (`log show` takes no fractions), so a recycled PID's older line can't match. Runs in
+    # the background: a slow query must not hold up the sidecar check or the deadline.
+    # $1 pid, $2 launch time in whole epoch seconds.
+    /usr/bin/log show --start "@$2" --style compact \
         --predicate "processIdentifier == $1 AND subsystem == \"com.alexandermarkin.louppe\" AND category == \"OpeningReadiness\"" \
-        2>/dev/null | grep -q 'Opening ready:'
+        >"$state/log.out" 2>"$state/log.err" &!
 }
 stage_manager() { [[ "$(defaults read com.apple.WindowManager GloballyEnabled 2>/dev/null)" == 1 ]] && print on || print off; }
 
@@ -133,19 +136,36 @@ cmd_launch() {
     LOUPPE_BACKGROUND_LAUNCH=1 nohup "$executable" -openFolder "$media" >>"$state/launch.log" 2>&1 &!
     local pid=$!
     print -r -- "$pid" > "$state/pid"
-    # Ready means this PID opened the folder (its own log line or a sidecar written after
-    # launch; an old sidecar or the Welcome window proves nothing) and the main window,
+    # Ready means this PID published the session (its own Opening ready line, or a sidecar
+    # written after launch when `log show` fails; an old sidecar or the Welcome window proves
+    # nothing) and the main window,
     # matched by its Accessibility frame, has a capturable surface.
     local deadline=$(( SECONDS + 40 )) window='' opened='' next_log=0 main_status=0 strip_since=0
+    local log_pid='' log_since=0 log_problem=''
     while (( SECONDS < deadline )); do
         kill -0 "$pid" 2>/dev/null || fail "Louppe exited during launch (log: $state/launch.log)" 1
         if [[ "$(ps -ww -p "$pid" -o comm= 2>/dev/null)" == "$executable" ]]; then
             if [[ -z "$opened" ]]; then
-                if [[ -f "$sidecar" ]] && (( $(stat -f %Fm "$sidecar") > started )); then
-                    opened='sidecar written'
+                if [[ -n "$log_pid" ]]; then
+                    if ! kill -0 "$log_pid" 2>/dev/null; then
+                        grep -q 'Opening ready:' "$state/log.out" && opened='Opening ready logged'
+                        log_problem=''
+                        [[ ! -s "$state/log.err" ]] || log_problem="log show: $(head -n 1 "$state/log.err")"
+                        log_pid=''; next_log=$(( SECONDS + 2 ))
+                    elif (( SECONDS - log_since >= 10 )); then
+                        kill "$log_pid" 2>/dev/null || true
+                        log_problem='log show gave no answer within 10 seconds'
+                        log_pid=''; next_log=$(( SECONDS + 2 ))
+                    fi
                 elif (( SECONDS >= next_log )); then
-                    next_log=$(( SECONDS + 2 ))
-                    opening_ready "$pid" && opened='Opening ready logged'
+                    start_log_query "$pid" "${started%.*}"
+                    log_pid=$!; log_since=$SECONDS
+                fi
+                # The opening worker writes the sidecar before the session is published (the
+                # window may still be at its scanning size), so it counts only when the log
+                # can't answer.
+                if [[ -z "$opened" && -n "$log_problem" && -f "$sidecar" ]] && (( $(stat -f %Fm "$sidecar") > started )); then
+                    opened="sidecar written; $log_problem"
                 fi
             fi
             if [[ -n "$opened" ]]; then
@@ -161,8 +181,9 @@ cmd_launch() {
         fi
         sleep 0.3
     done
+    [[ -z "$log_pid" ]] || kill "$log_pid" 2>/dev/null || true
     check_frontmost "$before"
-    [[ -n "$opened" ]] || fail "pid $pid neither logged Opening ready nor wrote the sidecar within 40 seconds; run doctor, then cleanup" 1
+    [[ -n "$opened" ]] || fail "pid $pid neither logged Opening ready nor wrote the sidecar within 40 seconds${log_problem:+ ($log_problem)}; run doctor, then cleanup" 1
     if [[ -z "$window" ]]; then
         print -u2 -r -- "verify: $(sed 's/^louppe_probe: //' "$state/main.err")"
         (( main_status == 4 )) && fail "pid $pid opened the folder but Stage Manager holds its window in the strip: record works, shot doesn't; see SKILL.md Gotchas" 4

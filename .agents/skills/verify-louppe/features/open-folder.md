@@ -24,7 +24,7 @@ Preconditions:
 
 Tier A:
 
-- **Launch.** Run `verify.sh launch --video`. It prints `verify: ready: pid … (Opening ready logged), window …` or names the fresh sidecar as the signal.
+- **Launch.** Run `verify.sh launch --video`. It prints `verify: ready: pid … (Opening ready logged), window …`, or names a fresh sidecar when the log is unavailable.
 - **First view.** Run `verify.sh shot open-folder-gallery`. The screenshot shows the folder name `media` in the toolbar, “Item 1 of 9 · 0 Yes”, “Saved”, `VERIFY 01` large in Gallery, eight thumbnails and a video tile with its duration in the Browser, and `verify-01.jpg` in Info.
 - **Saved session.** Run `verify.sh record open-folder`. In `open-folder-sidecar.json`, `entries` has eight `verify-NN.jpg` entries and `verify-video.mov`, each with `"rating": "undecided"`, and `version` is 7.
 - **Relaunch.** Run `verify.sh quit`, then `verify.sh launch --reuse`, then `verify.sh record open-folder-relaunch`. The sidecar keeps the same entries. The relaunch is ready only after the new PID opens the folder; the old sidecar doesn't count.

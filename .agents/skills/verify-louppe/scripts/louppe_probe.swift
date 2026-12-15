@@ -93,14 +93,24 @@ enum MainWindowSelection: Equatable {
 /// layout is at least this big, and a Stage Manager thumbnail is smaller.
 let smallestMainWindow = CGSize(width: 456, height: 180)
 
+/// Stage Manager scales an inactive window into a strip thumbnail of about 160-200 x 165-187
+/// points (15 December traces) that drifts with the strip's parallax at a screen's left edge,
+/// from x = -271 to 16 on the main display, while Accessibility keeps the real frame.
+func looksLikeStripThumbnail(_ frame: CGRect, screenLeftEdges: [CGFloat]) -> Bool {
+    (120...260).contains(frame.width) && (100...260).contains(frame.height)
+        && screenLeftEdges.contains { frame.minX <= $0 + 40 && frame.maxX >= $0 - 300 }
+}
+
 /// Picks the main window's row by its Accessibility frame instead of guessing by width, so a
 /// helper panel or a Stage Manager thumbnail can't pass as the session window. Whether the
 /// window shows the opened folder is `verify.sh launch`'s readiness check, not this one.
-func selectMainWindow(rows: [WindowRow], main: CGRect?, stageManager: Bool) -> MainWindowSelection {
-    let normal = rows.filter { $0.layer == 0 && $0.onscreen && $0.frame.width > 0 && $0.frame.height > 0 }
-    // Stage Manager scales the window into a thumbnail about 200 points wide that drifts with
-    // the strip's parallax, while Accessibility keeps the real frame.
-    let thumbnail = stageManager ? normal.first(where: { $0.frame.width < smallestMainWindow.width }) : nil
+func selectMainWindow(
+    rows: [WindowRow], main: CGRect?, stageManager: Bool, screenLeftEdges: [CGFloat] = [0]
+) -> MainWindowSelection {
+    let sized = rows.filter { $0.layer == 0 && $0.frame.width > 0 && $0.frame.height > 0 }
+    let normal = sized.filter(\.onscreen)
+    let thumbnail = stageManager
+        ? normal.first(where: { looksLikeStripThumbnail($0.frame, screenLeftEdges: screenLeftEdges) }) : nil
     guard let main, main.width > 0, main.height > 0 else {
         if let row = normal.filter({
             $0.frame.width >= smallestMainWindow.width && $0.frame.height >= smallestMainWindow.height
@@ -111,7 +121,8 @@ func selectMainWindow(rows: [WindowRow], main: CGRect?, stageManager: Bool) -> M
         return .noMainWindow
     }
     let close = { (a: CGFloat, b: CGFloat) in abs(a - b) <= 2 }
-    if let row = normal.first(where: {
+    // An offscreen row with the exact frame still captures by ID (`screencapture -l`).
+    if let row = sized.first(where: {
         close($0.frame.minX, main.minX) && close($0.frame.minY, main.minY)
             && close($0.frame.width, main.width) && close($0.frame.height, main.height)
     }) {
@@ -133,7 +144,7 @@ func size(_ rect: CGRect) -> String { "\(Int(rect.width))x\(Int(rect.height))" }
 func mainWindow(pid: pid_t) -> Never {
     switch selectMainWindow(
         rows: windowRows(pid: pid), main: accessibilityMainWindowFrame(pid: pid),
-        stageManager: stageManagerEnabled())
+        stageManager: stageManagerEnabled(), screenLeftEdges: NSScreen.screens.map(\.frame.minX))
     {
     case let .surface(id, frame, match):
         print("\(id)\t\(Int(frame.width))\t\(Int(frame.height))\t\(match.rawValue)")
@@ -155,30 +166,42 @@ func selfTest() {
         WindowRow(id: id, onscreen: onscreen, layer: layer, frame: CGRect(x: x, y: y, width: w, height: h), title: "")
     }
     let full = CGRect(x: 0, y: 33, width: 1512, height: 949)
-    let cases: [(String, [WindowRow], CGRect?, Bool, MainWindowSelection)] = [
+    let cases: [(String, [WindowRow], CGRect?, Bool, MainWindowSelection, [CGFloat])] = [
         ("session on stage", [row(5851, 0, 33, 1512, 949)], session, true,
-         .surface(id: 5851, frame: full, match: .accessibility)),
+         .surface(id: 5851, frame: full, match: .accessibility), [0]),
         ("strip thumbnail, fresh folder", [row(5951, -271, 518, 200, 165)], session, true,
-         .stageManagerStrip(id: 5951, thumbnail: CGRect(x: -271, y: 518, width: 200, height: 165), window: session)),
+         .stageManagerStrip(id: 5951, thumbnail: CGRect(x: -271, y: 518, width: 200, height: 165), window: session), [0]),
         ("strip thumbnail at the screen edge", [row(5868, 16, 146, 160, 187)], session, true,
-         .stageManagerStrip(id: 5868, thumbnail: CGRect(x: 16, y: 146, width: 160, height: 187), window: session)),
-        ("not yet ordered in", [row(5855, 0, 0, 0, 0, onscreen: false)], session, true, .noSurface(window: session)),
+         .stageManagerStrip(id: 5868, thumbnail: CGRect(x: 16, y: 146, width: 160, height: 187), window: session), [0]),
+        ("not yet ordered in", [row(5855, 0, 0, 0, 0, onscreen: false)], session, true, .noSurface(window: session), [0]),
         ("wide helper row is not the main window", [row(7, 0, 0, 1512, 24, layer: 25), row(8, 300, 300, 600, 400)],
-         session, false, .noSurface(window: session)),
-        ("small row without Stage Manager", [row(9, -271, 518, 200, 165)], session, false, .noSurface(window: session)),
+         session, false, .noSurface(window: session), [0]),
+        ("small row without Stage Manager", [row(9, -271, 518, 200, 165)], session, false, .noSurface(window: session), [0]),
         ("Welcome window is selected by its own frame",
          [row(3, 528, 380, 456, 220)], CGRect(x: 528, y: 380, width: 456, height: 220), true,
-         .surface(id: 3, frame: CGRect(x: 528, y: 380, width: 456, height: 220), match: .accessibility)),
+         .surface(id: 3, frame: CGRect(x: 528, y: 380, width: 456, height: 220), match: .accessibility), [0]),
         ("locked screen: no Accessibility, session row by size",
          [row(7, 0, 0, 1512, 24, layer: 25), row(30, 10, 10, 300, 120), row(6149, 0, 33, 1512, 949)], nil, true,
-         .surface(id: 6149, frame: full, match: .size)),
+         .surface(id: 6149, frame: full, match: .size), [0]),
         ("no Accessibility, strip thumbnail", [row(5951, -271, 518, 200, 165)], nil, true,
-         .stageManagerStrip(id: 5951, thumbnail: CGRect(x: -271, y: 518, width: 200, height: 165), window: nil)),
-        ("no Accessibility, only a small row", [row(9, -271, 518, 200, 165)], nil, false, .noMainWindow),
+         .stageManagerStrip(id: 5951, thumbnail: CGRect(x: -271, y: 518, width: 200, height: 165), window: nil), [0]),
+        ("no Accessibility, only a small row", [row(9, -271, 518, 200, 165)], nil, false, .noMainWindow, [0]),
+        ("locked screen without the session row: a helper is no strip thumbnail",
+         [row(7, 0, 0, 1512, 24, layer: 25), row(30, 10, 10, 300, 120)], nil, true, .noMainWindow, [0]),
+        ("thumbnail-sized row mid-screen is no strip thumbnail", [row(31, 600, 400, 200, 165)], session, true,
+         .noSurface(window: session), [0]),
+        ("strip thumbnail at a second display's left edge", [row(32, 1500, 300, 190, 170)], session, true,
+         .stageManagerStrip(id: 32, thumbnail: CGRect(x: 1500, y: 300, width: 190, height: 170), window: session),
+         [0, 1512]),
+        ("a row at a display's right edge is no strip thumbnail", [row(32, 1500, 300, 190, 170)], session, true,
+         .noSurface(window: session), [-1512, 0]),
+        ("offscreen row with the exact frame is still the main window",
+         [row(5851, 0, 33, 1512, 949, onscreen: false)], session, true,
+         .surface(id: 5851, frame: full, match: .accessibility), [0]),
     ]
     var failures = 0
-    for (name, rows, main, stage, expected) in cases {
-        let actual = selectMainWindow(rows: rows, main: main, stageManager: stage)
+    for (name, rows, main, stage, expected, edges) in cases {
+        let actual = selectMainWindow(rows: rows, main: main, stageManager: stage, screenLeftEdges: edges)
         if actual != expected {
             failures += 1
             print("FAIL \(name): \(actual) != \(expected)")
