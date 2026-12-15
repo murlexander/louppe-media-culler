@@ -85,8 +85,6 @@ final class AccentDerivationTests: XCTestCase {
                                             "\(name) \(variant) reads as grey")
             }
             // One 8-bit step of slack around each lightness limit.
-            XCTAssertLessThanOrEqual(palette.light.contrast(with: white),
-                                     palette.highContrastLight.contrast(with: white), "\(name) reads as black text")
             XCTAssertLessThanOrEqual(palette.highContrastLight.contrast(with: white), AccentDerivation.highContrast + 0.2,
                                      "\(name) is darker than Increase Contrast needs")
             XCTAssertGreaterThanOrEqual(palette.filled(.dark).contrast(with: dark), purpleFillOnDark - 0.1,

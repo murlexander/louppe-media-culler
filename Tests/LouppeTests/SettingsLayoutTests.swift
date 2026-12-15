@@ -25,7 +25,7 @@ final class SettingsLayoutTests: XCTestCase {
                 : (dark ? .darkAqua : .aqua)
             let color = try XCTUnwrap(entry["color"] as? [String: Any])
             let components = try XCTUnwrap(color["components"] as? [String: String])
-            let tint = try XCTUnwrap(NSColor.louppeAccentColor(for: appearance).usingColorSpace(.sRGB))
+            let tint = try XCTUnwrap(NSColor(AccentPalette.louppe.accent(.init(appearance))).usingColorSpace(.sRGB))
             for (name, actual) in [("red", tint.redComponent), ("green", tint.greenComponent), ("blue", tint.blueComponent)] {
                 let hex = try XCTUnwrap(components[name]?.dropFirst(2))
                 let byte = try XCTUnwrap(UInt8(hex, radix: 16))
