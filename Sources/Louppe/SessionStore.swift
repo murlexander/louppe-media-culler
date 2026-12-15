@@ -4106,11 +4106,19 @@ final class SessionStore: ObservableObject {
                         }
                         // Cached and remembered positioning is only a visual starting
                         // point; Ready restores it again against freshly captured files.
+                        // A same-name replacement never becomes the starting point.
+                        func shownFile(matching anchor: PinnedFolderFileAnchor?) -> String? {
+                            guard let anchor, let identity = shown.items.lazy.flatMap(\.individualFiles)
+                                    .first(where: { $0.id == anchor.physicalFileID })?.scannedIdentity,
+                                  anchor.matches(.init(physicalFileID: anchor.physicalFileID, identity: identity))
+                            else { return nil }
+                            return anchor.physicalFileID
+                        }
                         let initialID: String?
                         if let scope {
-                            initialID = memory?.position(for: scope.folderID)?.current?.physicalFileID
+                            initialID = shownFile(matching: memory?.position(for: scope.folderID)?.current)
                         } else if snapshot.isCached, let expectedPinnedIdentity {
-                            initialID = await pins.position(for: expectedPinnedIdentity)?.current?.physicalFileID
+                            initialID = shownFile(matching: await pins.position(for: expectedPinnedIdentity)?.current)
                         } else { initialID = nil }
                         await MainActor.run {
                             guard !Task.isCancelled,
@@ -4609,18 +4617,24 @@ final class SessionStore: ObservableObject {
         self.archiveNavigationMemory = archiveNavigation
         self.archiveSelectedFolderID = archiveNavigation?.selectedFolderID ?? ""
         var includesDescendants = archiveNavigation?.includesDescendants ?? true
-        if openingHandoff?.currentPhysicalFileID != nil || openingHandoff?.viewportReceipts.isEmpty == false {
-            // Browsing during opening owns the scope it happened in: the
-            // remembered folder only while the validated scan has that exact
-            // directory, otherwise All Media, which contains every item.
-            if let scope = openingHandoff?.scope,
-               let fresh = archiveFolderIndex?.node(for: scope.folderID)?.identity,
+        let browsedDuringOpening = openingHandoff?.currentPhysicalFileID != nil
+            || openingHandoff?.viewportReceipts.isEmpty == false
+        if let scope = openingHandoff?.scope {
+            // The folder shown during opening stays only while the validated
+            // scan has that exact directory, whether or not any browsed anchor
+            // survived; otherwise All Media, which contains every item.
+            if let fresh = archiveFolderIndex?.node(for: scope.folderID)?.identity,
                ArchiveFolderIndex.sameDirectoryIdentity(scope.directoryIdentity, fresh) {
-                self.archiveSelectedFolderID = scope.folderID
-                includesDescendants = scope.includesDescendants
+                if browsedDuringOpening {
+                    self.archiveSelectedFolderID = scope.folderID
+                    includesDescendants = scope.includesDescendants
+                }
             } else {
                 self.archiveSelectedFolderID = ""
             }
+        } else if browsedDuringOpening {
+            // Browsing All Media during opening keeps All Media.
+            self.archiveSelectedFolderID = ""
         }
         self.archiveIncludesDescendants = self.archiveSelectedFolderID.isEmpty ? true : includesDescendants
         self.archiveExpandedFolderIDs = archiveNavigation?.expandedFolderIDs ?? [""]
@@ -4642,7 +4656,20 @@ final class SessionStore: ObservableObject {
         // Recompute visibility (a re-scan keeps the active filter; it may
         // also snap currentIndex onto a visible photo).
         if !filterAlreadyApplied { applyFilter() }
-        if let openingHandoff {
+        // Handed-off current and viewport anchors take precedence only when
+        // Ready shows them: a pair split at Ready can leave its surviving
+        // file outside the folder the opening showed.
+        func isVisible(_ physicalID: String) -> Bool {
+            itemIndexByFileID[physicalID].map { preparedIndex.location(forItemIndex: $0) != nil } ?? false
+        }
+        let readyHandoff = openingHandoff.map { handoff in
+            OpeningSessionHandoff(
+                currentPhysicalFileID: handoff.currentPhysicalFileID.flatMap { isVisible($0) ? $0 : nil },
+                selectedPhysicalFileIDs: handoff.selectedPhysicalFileIDs, viewMode: handoff.viewMode,
+                viewportReceipts: handoff.viewportReceipts.filter { isVisible($0.value.physicalFileID) },
+                scope: handoff.scope)
+        }
+        if let readyHandoff {
             // Physical identities own the handoff even when chronology changes.
             // This maps once at publication, never on metadata/scroll updates.
             var itemIDByPhysicalID: [String: String] = [:]
@@ -4650,14 +4677,14 @@ final class SessionStore: ObservableObject {
                 for file in item.individualFiles { itemIDByPhysicalID[file.id] = item.id }
             }
             restoreCurrentItem(
-                itemID: openingHandoff.currentPhysicalFileID.flatMap { itemIDByPhysicalID[$0] },
+                itemID: readyHandoff.currentPhysicalFileID.flatMap { itemIDByPhysicalID[$0] },
                 fallbackIndex: visibleIndices.first(where: { items[$0].rating == .undecided })
                     ?? visibleIndices.first ?? firstUndecided
             )
-            restoreSelection(itemIDs: Set(openingHandoff.selectedPhysicalFileIDs.compactMap { itemIDByPhysicalID[$0] }),
+            restoreSelection(itemIDs: Set(readyHandoff.selectedPhysicalFileIDs.compactMap { itemIDByPhysicalID[$0] }),
                              visibleOnly: true)
-            viewMode = openingHandoff.viewMode
-            openingViewportReceipts = openingHandoff.viewportReceipts
+            viewMode = readyHandoff.viewMode
+            openingViewportReceipts = readyHandoff.viewportReceipts
         } else if let resumeIdentity {
             restoreSelection(
                 itemIDs: resumeIdentity.selectedItemIDs,
@@ -4674,14 +4701,14 @@ final class SessionStore: ObservableObject {
         }
         if resumeIdentity == nil, let rememberedPosition {
             // Current and each surface have independent intent/precedence.
-            if openingHandoff?.currentPhysicalFileID == nil,
+            if readyHandoff?.currentPhysicalFileID == nil,
                let physicalID = rememberedPosition.currentPhysicalFileID,
                let index = itemIndexByFileID[physicalID], visibleIndices.contains(index) {
                 currentIndex = index
             }
             for (surface, receipt) in [(OpeningViewportSurface.browser, rememberedPosition.browser),
                                        (.grid, rememberedPosition.grid)] {
-                if openingHandoff?.viewportReceipts[surface] == nil,
+                if readyHandoff?.viewportReceipts[surface] == nil,
                    let receipt, itemIndexByFileID[receipt.physicalFileID] != nil {
                     openingViewportReceipts[surface] = OpeningViewportReceipt(
                         surface: surface, physicalFileID: receipt.physicalFileID, topOffset: receipt.topOffset)
@@ -4693,7 +4720,7 @@ final class SessionStore: ObservableObject {
         for surface in [OpeningViewportSurface.browser, .grid] {
             pinnedViewportReceipts[surface] = pendingPinnedViewport(for: surface)
         }
-        if resumeIdentity == nil, openingHandoff?.currentPhysicalFileID == nil, openingHandoff?.viewportReceipts.isEmpty != false { restoreArchivePosition() }
+        if resumeIdentity == nil, readyHandoff?.currentPhysicalFileID == nil, readyHandoff?.viewportReceipts.isEmpty != false { restoreArchivePosition() }
         phase = loaded.isEmpty ? .welcome : .ready
         startSessionContentChecks()
         if !loaded.isEmpty, let organizationUndo = deferredOrganizationUndo {
@@ -4789,6 +4816,12 @@ final class SessionStore: ObservableObject {
             return
         }
         guard !isFileOperationRunning, let folder = sourceFolder else { return }
+        if case .scanning = phase {
+            // Retire the running opening now: while this rescan awaits below,
+            // its late preview or result must not pass the generation guard.
+            scanTask?.cancel()
+            scanGeneration &+= 1
+        }
         isSessionTransitioning = true
         Task { @MainActor [weak self] in
             guard let self else { return }

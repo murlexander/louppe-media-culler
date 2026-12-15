@@ -534,16 +534,21 @@ are independent; XCTest defaults use disposable storage.
   on the remembered archive folder (`OpeningArchiveScope`): just before
   publication the folder memory is read for the opened root, and the
   remembered folder, or failing that its deepest remembered ancestor, must
-  have the remembered directory identity (one `lstat` each, no symlinks).
-  The state then holds only that folder's items, pair-wide and with
-  subfolders as remembered, starts on the folder's remembered current, and
-  shows Ready's breadcrumb row disabled. No verified folder, a failed memory
-  read or an empty projection keeps All Media.
+  have the remembered directory identity, with every component below the
+  root a real directory (one `lstat` each; a symlinked ancestor never
+  verifies). The state then holds only that folder's items, pair-wide and
+  with subfolders as remembered, starts on the folder's remembered current
+  only when that file's revision matches, and shows Ready's breadcrumb row
+  disabled. No verified folder, a failed memory read or an empty projection
+  keeps All Media. Rescan during opening retires the running generation at
+  once.
   Final publication transfers
   user navigation only for exact matching physical revisions; automatic cached
-  positioning never supersedes freshly validated saved positions. Opening
-  navigation keeps its folder at Ready only while the validated index has that
-  exact directory; otherwise it lands in All Media, which holds every item. Opening uses
+  positioning never supersedes freshly validated saved positions. A folder
+  shown during opening that the validated index no longer has as that exact
+  directory lands in All Media, which holds every item; otherwise opening
+  navigation keeps it. Handed-off current and viewport anchors count only
+  when Ready shows them. Opening uses
   Ready's implicit-current selection: Shift ranges from current without moving
   it, Command includes the implicit current and keeps a surviving current when
   removing it, and plain navigation or clearing returns to implicit selection.

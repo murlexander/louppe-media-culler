@@ -811,13 +811,18 @@ enum FolderScanner {
         return sorted
     }
 
-    /// One `lstat` of a folder ID under the opened root, the spelling and
-    /// identity `validateDirectories` compares. Nil unless it is a directory.
-    static func directoryIdentity(of id: String, under root: URL,
-                                  volumes: FileOperationJournal.VolumeLookup) -> FileOperationJournal.FileIdentity? {
+    /// A folder ID's URL under the opened root, spelled as discovery and
+    /// `validateDirectories` spell it.
+    static func directoryURL(of id: String, under root: URL) -> URL? {
         let base = root.absoluteString
         let prefix = base.hasSuffix("/") ? base : base + "/"
-        guard let url = id.isEmpty ? root : URL(string: prefix + id) else { return nil }
+        return id.isEmpty ? root : URL(string: prefix + id)
+    }
+
+    /// One `lstat` of a folder, the identity `validateDirectories` compares.
+    /// Nil unless the last component is a directory; ancestors are followed.
+    static func directoryIdentity(at url: URL,
+                                  volumes: FileOperationJournal.VolumeLookup) -> FileOperationJournal.FileIdentity? {
         var info = Darwin.stat()
         let result = url.withUnsafeFileSystemRepresentation { path in
             path.map { Darwin.lstat($0, &info) } ?? -1
@@ -836,18 +841,16 @@ enum FolderScanner {
     static func validateDirectories(in inventory: Inventory,
                                     isCancelled: @Sendable () -> Bool = { false },
                                     volumes: FileOperationJournal.VolumeLookup? = nil) throws {
-        let base = inventory.root.absoluteString
-        let prefix = base.hasSuffix("/") ? base : base + "/"
         let volumes = volumes ?? FileOperationJournal.VolumeLookup()
         let directories = inventory.directories
         do {
             try forEachInParallel(count: directories.count, minimumChunk: 64, isCancelled: isCancelled) { index in
                 let directory = directories[index]
                 guard let expected = directory.identity,
-                      let url = directory.id.isEmpty ? inventory.root : URL(string: prefix + directory.id) else {
+                      let url = directoryURL(of: directory.id, under: inventory.root) else {
                     throw IdentityMismatch(url: nil, expected: directory.identity, actual: nil)
                 }
-                let current = directoryIdentity(of: directory.id, under: inventory.root, volumes: volumes)
+                let current = directoryIdentity(at: url, volumes: volumes)
                 guard let current, ArchiveFolderIndex.sameDirectoryIdentity(expected, current) else {
                     throw IdentityMismatch(url: url, expected: expected, actual: current)
                 }

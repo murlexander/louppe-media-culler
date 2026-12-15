@@ -36,15 +36,31 @@ struct OpeningArchiveScope: Equatable, Sendable {
 
     /// The remembered folder, or its deepest remembered ancestor, whose live
     /// directory still has the remembered identity (as Ready's reconciliation
-    /// falls back). Nil when only All Media remains.
+    /// falls back). Discovery never follows links, so every component below
+    /// the root must be a real directory: a symlinked ancestor pointing at the
+    /// moved original never verifies. Nil when only All Media remains.
     static func verified(memory: ArchiveNavigationMemory, root: URL,
                          isCancelled: () -> Bool = { false }) -> OpeningArchiveScope? {
         let volumes = FileOperationJournal.VolumeLookup()
+        func identity(of id: String) -> FileOperationJournal.FileIdentity? {
+            FolderScanner.directoryURL(of: id, under: root).flatMap {
+                FolderScanner.directoryIdentity(at: $0, volumes: volumes)
+            }
+        }
+        func hasRealAncestors(_ id: String) -> Bool {
+            var ancestor = ArchiveFolderIndex.folderID(containing: id)
+            while !ancestor.isEmpty {
+                guard identity(of: ancestor) != nil else { return false }
+                ancestor = ArchiveFolderIndex.folderID(containing: ancestor)
+            }
+            return true
+        }
         var candidate = memory.selectedFolderID
         while !candidate.isEmpty, !isCancelled() {
             if let remembered = memory.directoryIdentity(for: candidate),
-               let live = FolderScanner.directoryIdentity(of: candidate, under: root, volumes: volumes),
-               ArchiveFolderIndex.sameDirectoryIdentity(remembered, live) {
+               let live = identity(of: candidate),
+               ArchiveFolderIndex.sameDirectoryIdentity(remembered, live),
+               hasRealAncestors(candidate) {
                 return OpeningArchiveScope(folderID: candidate,
                     includesDescendants: memory.includesDescendants, directoryIdentity: live)
             }

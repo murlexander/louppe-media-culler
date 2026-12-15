@@ -45,7 +45,7 @@ final class OpeningFolderScopeTests: XCTestCase {
 
     func testDirectScopeAndCrossFolderPairWithoutInteractionRestoresRememberedPosition() async throws {
         let fixture = try Fixture(); defer { fixture.remove() }
-        try await fixture.remember("B", includesDescendants: false, current: "B/three.JPG")
+        try await fixture.remember("B", includesDescendants: false, current: "A/X.NEF")
         let gate = StageGate(.metadata)
         let store = fixture.store(hooks: fixture.freshPreviewHooks(gate: gate))
         store.openFolder(fixture.source)
@@ -53,13 +53,14 @@ final class OpeningFolderScopeTests: XCTestCase {
         XCTAssertEqual(opening.scope?.folderID, "B")
         XCTAssertEqual(opening.scope?.includesDescendants, false)
         XCTAssertEqual(Set(opening.items.flatMap(\.individualFiles).map(\.id)), ["B/three.JPG", "A/X.NEF", "B/X.JPG"])
-        XCTAssertEqual(opening.currentItem?.primaryFile.id, "B/three.JPG", "remembered current is the starting point")
+        XCTAssertNotEqual(opening.items.first?.primaryFile.id, "A/X.NEF", "fixture: not the default start")
+        XCTAssertEqual(opening.currentItem?.primaryFile.id, "A/X.NEF", "remembered current is the starting point")
         XCTAssertNil(opening.handoff().currentPhysicalFileID, "a remembered starting point is not user intent")
         gate.release()
         try await ready(store)
         XCTAssertEqual(store.archiveSelectedFolderID, "B")
         XCTAssertFalse(store.archiveIncludesDescendants)
-        XCTAssertEqual(store.currentItem?.primaryFile.id, "B/three.JPG")
+        XCTAssertEqual(store.currentItem?.primaryFile.id, "A/X.NEF")
         await finish(store)
     }
 
@@ -129,6 +130,87 @@ final class OpeningFolderScopeTests: XCTestCase {
         await finish(store)
     }
 
+    /// The browsed folder was replaced after the cached scope check and every
+    /// browsed anchor went with it: Ready still lands in All Media, never in
+    /// the remembered parent.
+    func testReplacedScopeWithoutSurvivingAnchorsHandsOffToAllMedia() async throws {
+        let fixture = try Fixture(); defer { fixture.remove() }
+        try await fixture.remember("A/Nested")
+        let gate = StageGate(.discovery)
+        var hooks = SessionOpeningWorker.Hooks(willBeginStage: gate.stage)
+        hooks.metadataIndex = try fixture.metadata.index()
+        let store = fixture.store(hooks: hooks)
+        store.openFolder(fixture.source, expectedPinnedIdentity: .init(source: try .capture(at: fixture.source)))
+        let opening = try await waitForOpening(store)
+        XCTAssertEqual(opening.scope?.folderID, "A/Nested")
+        let two = try XCTUnwrap(opening.items.first { $0.primaryFile.id == "A/Nested/two.JPG" })
+        opening.select(two.id)
+        opening.recordViewport(.init(surface: .grid, physicalFileID: "A/Nested/two.JPG", topOffset: -4))
+        try FileManager.default.moveItem(at: fixture.source.appendingPathComponent("A/Nested"),
+                                         to: fixture.root.appendingPathComponent("previous-nested"))
+        try FileManager.default.createDirectory(at: fixture.source.appendingPathComponent("A/Nested"),
+                                                withIntermediateDirectories: true)
+        try ArchiveMetadataFixture.jpeg(camera: "Replacement")
+            .write(to: fixture.source.appendingPathComponent("A/Nested/two.JPG"))
+        gate.release()
+        try await ready(store)
+        XCTAssertEqual(store.archiveSelectedFolderID, "", "the folder shown during opening is gone")
+        XCTAssertNil(store.pendingOpeningViewportReceipt(for: .grid).flatMap {
+            $0.topOffset == -4 ? $0 : nil }, "the replaced file's viewport is not handed off")
+        await finish(store)
+    }
+
+    /// A pair split at Ready can leave its surviving RAW outside the folder
+    /// the opening showed; it must not become an invisible current item.
+    func testHandedOffCurrentOutsideReadyScopeFallsBackToAVisibleItem() async throws {
+        let fixture = try Fixture(); defer { fixture.remove() }
+        try await fixture.remember("B", includesDescendants: false)
+        let gate = StageGate(.discovery)
+        var hooks = SessionOpeningWorker.Hooks(willBeginStage: gate.stage)
+        hooks.metadataIndex = try fixture.metadata.index()
+        let store = fixture.store(hooks: hooks)
+        store.openFolder(fixture.source, expectedPinnedIdentity: .init(source: try .capture(at: fixture.source)))
+        let opening = try await waitForOpening(store)
+        XCTAssertEqual(opening.scope?.folderID, "B")
+        let pair = try XCTUnwrap(opening.items.first { $0.individualFiles.map(\.id).contains("B/X.JPG") })
+        XCTAssertEqual(pair.individualFiles.count, 2)
+        opening.select(pair.id)
+        opening.recordViewport(.init(surface: .grid, physicalFileID: pair.primaryFile.id, topOffset: -6))
+        try FileManager.default.removeItem(at: fixture.source.appendingPathComponent("B/X.JPG"))
+        gate.release()
+        try await ready(store)
+        XCTAssertEqual(store.archiveSelectedFolderID, "B")
+        XCTAssertEqual(store.currentItem?.primaryFile.id, "B/three.JPG", "fall back to what Ready shows")
+        XCTAssertNotEqual(store.pendingOpeningViewportReceipt(for: .grid)?.physicalFileID, pair.primaryFile.id)
+        await finish(store)
+    }
+
+    func testChangedRememberedCurrentIsNotThePreviewStartingPoint() async throws {
+        let fixture = try Fixture(); defer { fixture.remove() }
+        // Folder memory whose current names A/X.NEF with another revision,
+        // as after a same-name replacement.
+        let inventory = try FolderScanner.discoverInventory(fixture.source)
+        let index = ArchiveFolderIndex(root: fixture.source, directories: inventory.directories, items: inventory.items)
+        let other = try FileOperationJournal.captureIdentity(at: fixture.source.appendingPathComponent("B/three.JPG"))
+        let stale = PinnedFolderPosition(current: .init(physicalFileID: "A/X.NEF", identity: other),
+                                         browser: nil, grid: nil)
+        let memory = ArchiveNavigationMemory(index: index, selectedFolderID: "B", includesDescendants: false,
+            entries: [.init(folderID: "B", directoryIdentity: index.node(for: "B")?.identity, position: stale)])
+        try await ArchiveNavigationPersistence(fileURL: fixture.navigation)
+            .save(memory, for: PinnedFolderIdentity(source: .capture(at: fixture.source)))
+        let gate = StageGate(.metadata)
+        let store = fixture.store(hooks: fixture.freshPreviewHooks(gate: gate))
+        store.openFolder(fixture.source)
+        let opening = try await waitForOpening(store)
+        XCTAssertEqual(opening.scope?.folderID, "B")
+        XCTAssertNotEqual(opening.items.first?.primaryFile.id, "A/X.NEF", "fixture: the fallback differs")
+        XCTAssertEqual(opening.currentItem?.id, opening.items.first?.id,
+                       "a changed file never becomes the starting point")
+        gate.release()
+        try await ready(store)
+        await finish(store)
+    }
+
     func testLateScopeResultAfterCloseRescanOrAnotherOpenNeverPublishes() async throws {
         for action in ["close", "rescan", "other"] {
             let fixture = try Fixture(); defer { fixture.remove() }
@@ -161,7 +243,7 @@ final class OpeningFolderScopeTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(100))
             switch action {
             case "close": store.closeSession()
-            case "rescan": store.openFolder(fixture.source)
+            case "rescan": store.rescan()
             default: store.openFolder(other.source)
             }
             writes.release()
@@ -204,6 +286,20 @@ final class OpeningFolderScopeTests: XCTestCase {
                                                    withDestinationURL: fixture.root.appendingPathComponent("moved"))
         XCTAssertEqual(OpeningArchiveScope.verified(memory: memory, root: fixture.source)?.folderID, "A")
         XCTAssertNil(OpeningArchiveScope.verified(memory: ArchiveNavigationMemory(index: index), root: fixture.source))
+    }
+
+    /// lstat follows ancestor links: a symlinked ancestor pointing at the moved
+    /// original would match the remembered inode. Discovery never follows it.
+    func testSymlinkedAncestorNeverVerifies() throws {
+        let fixture = try Fixture(); defer { fixture.remove() }
+        let inventory = try FolderScanner.discoverInventory(fixture.source)
+        let index = ArchiveFolderIndex(root: fixture.source, directories: inventory.directories, items: inventory.items)
+        let memory = ArchiveNavigationMemory(index: index, selectedFolderID: "A/Nested")
+        XCTAssertEqual(OpeningArchiveScope.verified(memory: memory, root: fixture.source)?.folderID, "A/Nested")
+        let moved = fixture.root.appendingPathComponent("outside-A")
+        try FileManager.default.moveItem(at: fixture.source.appendingPathComponent("A"), to: moved)
+        try FileManager.default.createSymbolicLink(at: fixture.source.appendingPathComponent("A"), withDestinationURL: moved)
+        XCTAssertNil(OpeningArchiveScope.verified(memory: memory, root: fixture.source))
     }
 
     // MARK: - Support
