@@ -1069,6 +1069,12 @@ struct SessionView: View {
         case .nextRow: opening.moveVertically(by: 1)
         case .grid: opening.toggleViewMode()
         case .browser:
+            // A remembered folder opens with Ready's Folders pane; there is
+            // no Browser to show until Ready.
+            guard opening.scope == nil else { return false }
+            withAnimation(reduceMotion ? nil : .default) { store.toggleOpeningBrowser() }
+        case .folders:
+            guard opening.scope != nil else { return false }
             withAnimation(reduceMotion ? nil : .default) { store.toggleOpeningBrowser() }
         case .info:
             store.showMetadataPanel.toggle()

@@ -260,6 +260,7 @@ struct ArchiveBreadcrumbView: View {
                     }
                         .buttonStyle(.plain)
                     Image(systemName: "chevron.forward").foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
                     Menu {
                         ForEach(store.archiveBreadcrumbs) { node in
                             Button(node.id.isEmpty ? L10n.text("All Media") : node.name) {

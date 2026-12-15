@@ -1776,6 +1776,29 @@ final class HotkeyTests: XCTestCase {
         guard case .welcome = store.phase else { return XCTFail("Esc must cancel the opening") }
     }
 
+    /// A remembered folder's opening shows Ready's Folders pane: T toggles it
+    /// in both views, and Q has no Browser to show before Ready.
+    func testScopedOpeningRoutesFoldersNotBrowser() throws {
+        let items = readyStore(itemCount: 3, firstItemIsVideo: false).items
+        let store = SessionStore()
+        let scope = OpeningArchiveScope(folderID: "Portraits", includesDescendants: true,
+            directoryIdentity: try FileOperationJournal.captureIdentity(at: FileManager.default.temporaryDirectory))
+        let opening = OpeningSessionState(snapshot: OpeningSessionSnapshot(items: items),
+                                          viewMode: .gallery, sourceAccess: nil, scope: scope)
+        store.presentOpeningSessionForTesting(opening)
+        let view = SessionView(store: store)
+        for mode in [ViewMode.gallery, .grid] {
+            opening.viewMode = mode
+            let shown = store.showBrowser
+            XCTAssertFalse(view.handleKey(keyEvent(code: 12, characters: "q"), context: .focusedSession), "\(mode)")
+            XCTAssertEqual(store.showBrowser, shown, "\(mode)")
+            XCTAssertTrue(view.handleKey(keyEvent(code: 17, characters: "t"), context: .focusedSession), "\(mode)")
+            XCTAssertEqual(store.showBrowser, !shown, "\(mode)")
+            XCTAssertTrue(view.handleKey(keyEvent(code: 17, characters: "t"), context: .focusedSession), "\(mode)")
+            XCTAssertEqual(store.showBrowser, shown, "\(mode)")
+        }
+    }
+
     func testFirstEscapeAfterOpeningNavigationKeepsScanAndImplicitSelection() {
         for navigateByKey in [true, false] {
             let (store, opening) = openingStore(itemCount: 4)
