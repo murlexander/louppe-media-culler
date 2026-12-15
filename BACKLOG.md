@@ -242,16 +242,14 @@ checks above remain unverified for 1.15.0.
     the maintenance procedure, which needs Louppe closed or a handover.
 - [ ] **AUD-06: remaining projection costs.** At 100k (optimized), filter
   toggles take ≤ 28 ms, Name → date 12 ms, search apply 20 ms, grouped restore
-  under camera, file type or subfolder 5–13 ms, a decision-only predicate 8 ms,
-  and Select All → decision on 100k RAW+JPEG pairs ~100 ms whether or not the
+  under camera, file type or subfolder 5–13 ms, the first Subfolder sort
+  21–38 ms, a decision-only predicate 8 ms, and Select All → decision on 100k RAW+JPEG pairs ~100 ms whether or not the
   proof queue is running. Remaining:
   - Undo of that batch takes ~155 ms (×1.15 the decision): mapping physical IDs,
     the before-Undo reads and the snapshot writes. Fusing the reads into the
     decision writes under one lock is the next step if it beats ~125 ms (20%);
     it must handle Separate/regroup with one changed member of a Mixed pair, in
     both directions, without slowing small Undos.
-  - The first Subfolder sort still compares labels with `localizedStandardCompare`
-    per pair: ~400 ms at 12 folders and ~450 ms at 5,000.
   - Pausing a 200k-file proof pass releases its admitted file list on the main
     actor when the pass ends (~44 ms).
   - Folder transitions (`openFolder`, `rescan` and about six more) clear

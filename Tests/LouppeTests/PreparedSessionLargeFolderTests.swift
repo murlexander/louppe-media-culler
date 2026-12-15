@@ -3,15 +3,20 @@ import XCTest
 @testable import Louppe
 
 final class PreparedSessionLargeFolderTests: XCTestCase {
-    func testCameraAndLensRanksMatchComparatorAcrossPermutationsAndDirections() {
+    func testCameraLensAndSubfolderRanksMatchComparatorAcrossPermutationsAndDirections() {
         let fixture = modelFixture()
+        // Root files sort last, apart from a real folder named "None".
+        XCTAssertTrue(fixture.contains { $0.subfolder == nil })
+        XCTAssertTrue(fixture.contains { $0.subfolder == "None" })
+        XCTAssertEqual(Set(fixture.compactMap(\.subfolder).map { Data($0.utf8) }).count, folderValues.count - 1,
+                       "Each folder spelling, composed or decomposed, must survive into the item")
         let permutations = [fixture, Array(fixture.reversed()),
                             fixture.enumerated().filter { $0.offset.isMultiple(of: 2) }.map(\.element)
                                 + fixture.enumerated().filter { !$0.offset.isMultiple(of: 2) }.map(\.element)]
         for items in permutations {
             var index = PreparedSessionIndex()
             index.rebuildItems(items, sort: PhotoSort())
-            for key in [PhotoSort.Key.camera, .lens] {
+            for key in [PhotoSort.Key.camera, .lens, .subfolder] {
                 for ascending in [true, false, true] {
                     let sort = PhotoSort(key: key, ascending: ascending)
                     index.rebuildPreparedSort(items, sort: sort)
@@ -19,7 +24,11 @@ final class PreparedSessionLargeFolderTests: XCTestCase {
                     XCTAssertEqual(index.sortedIndices, expected, "\(key), ascending=\(ascending)")
                     XCTAssertEqual(Set(index.sortedIndices), Set(items.indices))
                     let nilIndices = expected.filter {
-                        (key == .camera ? items[$0].cameraModel : items[$0].lensModel) == nil
+                        switch key {
+                        case .camera: items[$0].cameraModel == nil
+                        case .lens: items[$0].lensModel == nil
+                        default: items[$0].subfolder == nil
+                        }
                     }
                     XCTAssertEqual(Array(expected.suffix(nilIndices.count)), nilIndices)
                     index.applyFilter(PhotoFilter(), to: items, sort: sort, isGroupingEnabled: true)
@@ -57,6 +66,24 @@ final class PreparedSessionLargeFolderTests: XCTestCase {
                 XCTAssertEqual(index.sortedIndices, [4, 3, 2, 1, 0])
             }
         }
+        // Subfolders: the same spellings, plus case and numeric runs.
+        let folders = [composed, decomposed, "caf\u{00e9} 2", "Caf\u{00e9} 10", decomposed, composed]
+        let foldered = items.enumerated().map { offset, item in
+            photo("\(folders[offset])/\(offset)~\(item.displayName)", name: item.displayName,
+                  date: item.captureDate?.timeIntervalSince1970)
+        }
+        XCTAssertNotEqual(Data(foldered[0].subfolder!.utf8), Data(foldered[1].subfolder!.utf8))
+        for ascending in [true, false] {
+            let sort = PhotoSort(key: .subfolder, ascending: ascending)
+            index.rebuildSort(foldered, sort: sort)
+            XCTAssertEqual(index.sortedIndices, foldered.indices.sorted { sort.areInOrder(foldered[$0], foldered[$1]) })
+            let sameFolder = foldered.map {
+                photo("\(composed)/\(($0.id as NSString).lastPathComponent)", name: $0.displayName,
+                      date: $0.captureDate?.timeIntervalSince1970)
+            }
+            index.rebuildSort(sameFolder, sort: sort)
+            XCTAssertEqual(index.sortedIndices, [4, 3, 1, 2, 0]) // Same name: the ID breaks the tie.
+        }
     }
 
     func testSameCountReplacementAndExplicitInvalidationDiscardModelRanksAndPresentation() {
@@ -66,7 +93,7 @@ final class PreparedSessionLargeFolderTests: XCTestCase {
                   camera: "Replacement \(offset % 3)", lens: offset.isMultiple(of: 2) ? nil : "New lens")
         }
         var index = PreparedSessionIndex()
-        for key in [PhotoSort.Key.camera, .lens] {
+        for key in [PhotoSort.Key.camera, .lens, .subfolder] {
             let sort = PhotoSort(key: key, ascending: false)
             index.rebuildItems(original, sort: sort)
             index.applyFilter(PhotoFilter(), to: original, sort: sort, isGroupingEnabled: true)
@@ -97,6 +124,18 @@ final class PreparedSessionLargeFolderTests: XCTestCase {
         index.applyFilter(PhotoFilter(), to: second, sort: sort, isGroupingEnabled: true)
         XCTAssertNotEqual(index.visibleGroups.first?.id, oldID)
         XCTAssertEqual(index.visibleGroups.first?.title, "New")
+        // Moving files between folders (organize, rename, rescan) keeps IDs and count.
+        let before = [photo("b/A.JPG", date: 1), photo("a/B.JPG", date: 2)]
+        let moved = [photo("a/A.JPG", date: 1), photo("b/B.JPG", date: 2)]
+        let subfolderSort = PhotoSort(key: .subfolder)
+        index.rebuildItems(before, sort: subfolderSort)
+        XCTAssertEqual(index.sortedIndices, [1, 0])
+        index.rebuildItems(moved, sort: subfolderSort)
+        XCTAssertEqual(index.sortedIndices, [0, 1])
+        index.rebuildItems(before, sort: subfolderSort)
+        index.invalidateItemOrder()
+        index.rebuildPreparedSort(moved, sort: subfolderSort)
+        XCTAssertEqual(index.sortedIndices, [0, 1])
         index.reset()
         index.rebuildItems([], sort: sort)
         index.applyFilter(PhotoFilter(), to: [], sort: sort, isGroupingEnabled: true)
@@ -267,12 +306,17 @@ final class PreparedSessionLargeFolderTests: XCTestCase {
         }
     }
 
+    /// Root files (nil) and a real folder named "None" share the "None" label.
+    private let folderValues: [String?] = [nil, "None", "Trip 2", "Trip 02", "Trip 10", "trip 2", "TRIP 2",
+                                           "Caf\u{00e9}", "Cafe\u{0301}", "Ｔｒｉｐ 2", "Å", "A\u{030a}", "a/b", "a b"]
+
     private func modelFixture() -> [PhotoItem] {
         let values: [String?] = [nil, "", "Camera 2", "Camera 02", "Camera 10", "camera 2",
                                  "CAMERA 2", "Caf\u{00e9}", "Cafe\u{0301}", "Ｃａｍｅｒａ 2", "Å", "A\u{030a}"]
         let names = ["Z.JPG", "A.JPG", "IMG_10.JPG", "IMG_2.JPG", "Same.JPG", "same.JPG", "caf\u{00e9}.JPG", "cafe\u{0301}.JPG"]
         return (0..<96).map { offset in
-            photo("folder\(offset)/\(names[offset % names.count])", name: names[offset % names.count],
+            let folder = folderValues[(offset / 2) % folderValues.count].map { "\($0)/" } ?? ""
+            return photo("\(folder)\(offset)~\(names[offset % names.count])", name: names[offset % names.count],
                   date: offset.isMultiple(of: 5) ? nil : Double(offset % 4),
                   camera: values[offset % values.count], lens: values[(offset / 3) % values.count])
         }

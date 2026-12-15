@@ -57,6 +57,9 @@ struct PreparedSessionIndex: Sendable {
     private var chronologicalIndices: [Int]?
     private var cameraRanks: StringSortRanks?
     private var lensRanks: StringSortRanks?
+    /// Built at the first Subfolder sort, so preparation and other sorts
+    /// never pay for it. Retired with the item structure.
+    private var subfolderRanks: StringSortRanks?
     /// Item-indexed bucket ranks from the latest finite metadata sort. Ranks map
     /// one-to-one to that key's group values, so grouping compares bytes
     /// instead of reading lock-backed metadata twice more per visible photo.
@@ -117,6 +120,7 @@ struct PreparedSessionIndex: Sendable {
         chronologicalIndices = nil
         cameraRanks = nil
         lensRanks = nil
+        subfolderRanks = nil
         metadataSortRanks = nil
         subfolderGroupIDs = nil
         hasPreparedPresentation = false
@@ -143,7 +147,7 @@ struct PreparedSessionIndex: Sendable {
             rebuildFolderHierarchySort(items, ascending: sort.ascending)
         case .decision, .starRating, .colorLabel:
             rebuildMetadataSort(items, sort: sort)
-        case .camera, .lens:
+        case .camera, .lens, .subfolder:
             rebuildStringSort(items, sort: sort)
         default:
             sortedIndices = items.indices.sorted {
@@ -161,7 +165,7 @@ struct PreparedSessionIndex: Sendable {
         return order
     }
 
-    /// Localized comparisons scale with distinct models, not photo pairs.
+    /// Localized comparisons scale with distinct values, not photo pairs.
     /// Equal localized values share a rank, including different spellings;
     /// their final order must come solely from canonical chronology/name/ID.
     private static func stringSortRanks(
@@ -169,17 +173,33 @@ struct PreparedSessionIndex: Sendable {
     ) -> StringSortRanks {
         // Swift String equality merges canonical Unicode spellings, whereas
         // localizedStandardCompare can distinguish their exact encodings.
-        // Deduplicate bytes first; merge only actual comparator-equal ranks.
-        var valueIndices: [Data: Int] = [:]
+        // Deduplicate exact encodings first; merge only comparator-equal ranks.
         var values: [String] = []
-        let itemValues = items.map { item -> Int? in
-            guard let value = key == .camera ? item.cameraModel : item.lensModel else { return nil }
-            let identity = Data(value.utf8)
-            if let index = valueIndices[identity] { return index }
-            let index = values.count
-            values.append(value)
-            valueIndices[identity] = index
-            return index
+        let itemValues: [Int?]
+        if key == .subfolder {
+            // Subfolders are bridged NSStrings: NSString hashing and equality
+            // compare UTF-16 units literally, without copying bytes per item.
+            var valueIndices: [NSString: Int] = [:]
+            itemValues = items.map { item -> Int? in
+                guard let value = item.subfolder else { return nil }
+                let identity = value as NSString
+                if let index = valueIndices[identity] { return index }
+                let index = values.count
+                values.append(value)
+                valueIndices[identity] = index
+                return index
+            }
+        } else {
+            var valueIndices: [Data: Int] = [:]
+            itemValues = items.map { item -> Int? in
+                guard let value = key == .camera ? item.cameraModel : item.lensModel else { return nil }
+                let identity = Data(value.utf8)
+                if let index = valueIndices[identity] { return index }
+                let index = values.count
+                values.append(value)
+                valueIndices[identity] = index
+                return index
+            }
         }
         let orderedValues = values.indices.sorted {
             values[$0].localizedStandardCompare(values[$1]) == .orderedAscending
@@ -207,16 +227,22 @@ struct PreparedSessionIndex: Sendable {
 
     private mutating func rebuildStringSort(_ items: [PhotoItem], sort: PhotoSort) {
         let ranks: StringSortRanks
-        if sort.key == .camera {
+        switch sort.key {
+        case .camera:
             if cameraRanks?.itemRanks.count != items.count {
                 cameraRanks = Self.stringSortRanks(for: items, key: .camera)
             }
             ranks = cameraRanks!
-        } else {
+        case .lens:
             if lensRanks?.itemRanks.count != items.count {
                 lensRanks = Self.stringSortRanks(for: items, key: .lens)
             }
             ranks = lensRanks!
+        default:
+            if subfolderRanks?.itemRanks.count != items.count {
+                subfolderRanks = Self.stringSortRanks(for: items, key: .subfolder)
+            }
+            ranks = subfolderRanks!
         }
         let missingRank = ranks.counts.count - 1
         var positions = Array(repeating: 0, count: ranks.counts.count)

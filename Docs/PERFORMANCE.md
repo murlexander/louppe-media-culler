@@ -976,6 +976,11 @@ Keep this observer local to its mounted clip and detach/rebind on lifecycle chan
 Hierarchy sort computes directory component order once, then uses cached integer
 ranks and chronological tie-breaks without I/O. Exact encoded parent bytes keep
 Unicode-equivalent display paths separate. Filter-only changes reuse that order.
+Camera, lens and subfolder sorts compare each distinct exact spelling once with
+`localizedStandardCompare`, then place items by rank in one pass over the
+chronological order (missing values last). Subfolder ranks dedupe bridged
+NSStrings literally and are built at the first Subfolder sort, not during
+preparation; all three are retired with the item structure.
 
 Welcome drive discovery has one serial actor/coalesced refreshes. While visible,
 refresh on topology/activation and every 30 seconds; stop polling on departure.
