@@ -137,4 +137,9 @@ actor SessionContentVerificationLane {
     func verify(_ file: PhotoFile, knownProof: SessionContentProof?) async throws -> SessionContentProof {
         try SessionContentVerifier.verify(file, knownProof: knownProof)
     }
+
+    /// Identity-only checks open the file too, so they share the lane.
+    func validateIdentity(_ file: PhotoFile) throws -> FileOperationJournal.FileIdentity {
+        try SessionContentVerifier.validateIdentity(file)
+    }
 }

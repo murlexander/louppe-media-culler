@@ -437,7 +437,7 @@ and final path identity reject replacements and symlinks. Cancellation is checke
 per chunk. Each task holds an independent folder-access lease until worker exit;
 scan/generation and live-state checks reject late results. File operations,
 folder transitions and Quit preparation pause checking. The serial actor prevents
-canceled/restarted hash reads from overlapping. Snapshot construction remains
+canceled/restarted hash reads and identity-only checks from overlapping. Snapshot construction remains
 off-main and carries old decisions separately from current files at reused paths.
 
 Use the existing physical-file index and incremental rating/star/color tallies
@@ -452,11 +452,14 @@ never hash or move whole files in the comparator, which took 2.7 s for 200k file
 (`run_performance_checks.sh` times it against a plain ID sort). Up to 512 pending
 IDs are ordered and admitted in the starting turn. A larger cohort (Select All,
 Resume) owns the content task at once and shows progress with Pause over the
-cohort size: a detached planner orders a copy of the pending set, then the main
-actor checks live eligibility 512 IDs per background-admitted turn, rechecking
-generation, scan and operation gates after every suspension, and publishes the
-exact admitted total before the first proof. Ineligible IDs leave the pending set;
-IDs marked meanwhile stay pending for the next pass. The Ready-session 100k
+cohort size: a detached planner orders a copy of the pending set. After one
+background admission for the whole cohort (a deferral per turn stalled it under
+sustained scrolling), the main actor checks live eligibility 512 IDs per turn,
+yielding between turns and rechecking generation, scan and operation gates after
+every suspension, and publishes the exact admitted total before the first proof.
+Each file is checked again just before its proof, so Undo after admission skips
+queued files; skipped files count toward the total. Ineligible IDs leave the
+pending set; IDs marked meanwhile stay pending for the next pass. The Ready-session 100k
 single-decision check measured 0.3 ms on 12 October 2026. Refresh
 only affected sort/filter projections, preserving the current photo. Reuse the
 existing save debounce/deadline. Fingerprint-only checkpoints do not advance the

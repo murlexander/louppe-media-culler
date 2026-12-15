@@ -4496,11 +4496,11 @@ struct PerformanceChecks {
     }
 
     /// Select All → decision on scanned RAW+JPEG pairs starts the serial
-    /// content-proof queue. Its preparation (one walk and one sort of the
-    /// pending files) must stay within a small multiple of sorting the same IDs
-    /// as plain strings: sorting whole `PhotoFile` values with two hashed
-    /// lookups per comparison took 2.7 s for 200,000 files. A ratio of two
-    /// measurements in the same build, not a time limit.
+    /// content-proof queue. Its preparation (ordering and admitting the pending
+    /// files, from Resume to the first proof) must stay within a small multiple
+    /// of sorting the same IDs as plain strings: sorting whole `PhotoFile`
+    /// values with two hashed lookups per comparison took 2.7 s for 200,000
+    /// files. A ratio of two measurements in the same build, not a time limit.
     @MainActor
     private static func proofQueuePreparationStaysNearAPlainIDSort() async throws {
         try await proofQueuePreparation(pairs: 50_000)
@@ -4620,18 +4620,20 @@ struct PerformanceChecks {
             reference.append(clock.measure { sorted = ids.sorted() })
             try expect(sorted.count == 2 * count, "the reference sorts every ID")
         }
-        // Resume measured 3.4× optimized and 4.0× unoptimized a plain ID sort
-        // when it walked and sorted synchronously; the old sort 23× and 12×.
-        let ratio = median(resume) / median(reference)
+        // Preparation runs from Resume until admission ends; the first proof
+        // bounds that end. Measured ×2.8 optimized. The synchronous walk and
+        // sort measured ×3.4 optimized and ×4.0 unoptimized; the old sort 23× and 12×.
+        let ratio = median(resumeFirst) / median(reference)
         try expect(ratio < 8,
-                   "Resume (\(milliseconds(median(resume))) ms) should stay within 8× a plain "
-                       + "sort of the same IDs (\(milliseconds(median(reference))) ms)")
+                   "Resume through the first proof (\(milliseconds(median(resumeFirst))) ms) should stay within "
+                       + "8× a plain sort of the same IDs (\(milliseconds(median(reference))) ms)")
         func ms(_ samples: [Duration]) -> String { milliseconds(median(samples)) }
         print("Proof queue for \(2 * count) files (median of 3): Select All → Yes with idle queue \(ms(idleDecision)) ms, "
               + "first proof after \(ms(idleFirst)) ms, worst turn \(ms(idleWorst)) ms, edit during preparation "
-              + "\(ms(edit)) ms; Resume \(ms(resume)) ms (×\(String(format: "%.1f", ratio)) plain ID sort "
-              + "\(ms(reference)) ms), first proof after \(ms(resumeFirst)) ms, worst turn \(ms(resumeWorst)) ms; "
+              + "\(ms(edit)) ms; Resume through first proof \(ms(resumeFirst)) ms (×\(String(format: "%.1f", ratio)) "
+              + "plain ID sort \(ms(reference)) ms), worst turn \(ms(resumeWorst)) ms; "
               + "decision with queue running \(ms(runningDecision)) ms, paused \(ms(pausedDecision)) ms")
+        print("Proof queue for \(2 * count) files: Resume call \(ms(resume)) ms")
     }
 
     /// Undo of Select All → decision on RAW+JPEG pairs in folders (some pairs

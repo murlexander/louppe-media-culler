@@ -124,8 +124,9 @@ final class ProjectionEquivalenceTests: XCTestCase {
             excluding { $0.excludedMediaKinds = [.video] },
         ]
         var groupCounts: [PhotoSort.Key: Int] = [:]
-        func assertLabelGroups(_ index: inout PreparedSessionIndex, _ items: [PhotoItem], _ variant: String) {
-            for key in [PhotoSort.Key.camera, .subfolder, .fileType] {
+        func assertLabelGroups(_ index: inout PreparedSessionIndex, _ items: [PhotoItem], _ variant: String,
+                               keys: [PhotoSort.Key] = [.subfolder]) {
+            for key in keys {
                 for ascending in [true, false] {
                     let sort = PhotoSort(key: key, ascending: ascending)
                     index.rebuildPreparedSort(items, sort: sort)
@@ -140,10 +141,11 @@ final class ProjectionEquivalenceTests: XCTestCase {
                 }
             }
         }
-        // Pure callers compare labels; sessions use the facet pass's group IDs.
+        // Pure callers compare labels; sessions use the facet pass's group IDs,
+        // which only Subfolder grouping reads.
         var labels = PreparedSessionIndex()
         labels.rebuildItems(items, sort: PhotoSort())
-        assertLabelGroups(&labels, items, "labels")
+        assertLabelGroups(&labels, items, "labels", keys: [.camera, .subfolder, .fileType])
         let facets = SessionOpeningFacets(items: items)
         XCTAssertEqual(facets.subfolderGroupIDs.count, items.count)
         XCTAssertEqual(Set(facets.subfolderGroupIDs).count, facets.subfolderCounts.count)

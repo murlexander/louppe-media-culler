@@ -187,6 +187,72 @@ final class DecisionPathEquivalenceTests: XCTestCase {
         store.beginTerminationPreparation()
     }
 
+    /// Under sustained foreground demand a large cohort waits for background
+    /// admission once, not once per admission turn.
+    func testSustainedForegroundDemandDefersACohortOnce() async throws {
+        let (photos, backups, names) = try await proofOrderFixture()
+        let gate = PlanningGate()
+        let verified = VerifiedOrder()
+        let store = gatedProofStore(backups: backups, gate: gate, verified: verified)
+        store.setSessionContentAdmissionTurnForTesting(1)
+        store.openFolder(photos)
+        try await waitAsync { await gate.parked == 1 }
+        let demand = ForegroundWorkCoordinator.shared.beginForegroundDemand()
+        defer { demand.finish() }
+        let released = ContinuousClock.now
+        await gate.release()
+        try await waitAsync { await verified.ids.isEmpty == false }
+        // One 750 ms deferral for the cohort and one before the first proof;
+        // seven one-file turns each deferred would take about 6 s.
+        let elapsed = ContinuousClock.now - released
+        XCTAssertLessThan(elapsed, .milliseconds(2_500), "\(elapsed)")
+        demand.finish()
+        try await wait { store.sessionContentCheck == .finished }
+        let order = await verified.ids
+        XCTAssertEqual(order.sorted(), names.sorted())
+        store.beginTerminationPreparation()
+    }
+
+    /// Undo after admission makes the queued files ineligible: none is read
+    /// after the one already in flight, and the check still finishes.
+    func testUndoAfterAdmissionSkipsQueuedFiles() async throws {
+        let root = URL(fileURLWithPath: "/private/tmp/Louppe-ProofUndo-\(UUID())")
+        let photos = root.appendingPathComponent("Photos")
+        try FileManager.default.createDirectory(at: photos, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: root) }
+        let bytes = try Data(contentsOf: URL(fileURLWithPath: "Packaging/AppIcon/AppIcon.iconset/icon_32x32.png"))
+        for name in ["A.png", "B.png", "C.png", "D.png", "E.png", "F.png"] {
+            try bytes.write(to: photos.appendingPathComponent(name))
+        }
+        let gate = PlanningGate()
+        let verified = VerifiedOrder()
+        let store = SessionStore(
+            persistence: SessionPersistence(backupDirectory: root.appendingPathComponent("Backups")),
+            sessionContentVerification: { file, proof in
+                await verified.enter(file.id)
+                await gate.wait()
+                let result = Result { try SessionContentVerifier.verify(file, knownProof: proof) }
+                await verified.leave()
+                return try result.get()
+            })
+        store.setSessionContentAdmissionTurnForTesting(2)
+        store.openFolder(photos)
+        try await wait { if case .ready = store.phase { return true }; return false }
+        try await wait { store.sessionContentCheck == .finished }
+        store.selectAllVisible()
+        store.rate(.yes)
+        // Every turn is admitted once the first file reaches the verifier.
+        try await waitAsync { await gate.parked == 1 }
+        XCTAssertEqual(store.sessionContentCheck, .checking(done: 0, total: 6))
+        store.undo()
+        await gate.release()
+        try await wait { store.sessionContentCheck == .finished }
+        let read = await verified.ids
+        XCTAssertEqual(read.count, 1, "only the file already in flight was read: \(read)")
+        XCTAssertTrue(store.items.allSatisfy { $0.ratingState == .undecided })
+        store.beginTerminationPreparation()
+    }
+
     private func gatedProofStore(backups: URL, gate: PlanningGate, verified: VerifiedOrder) -> SessionStore {
         let store = SessionStore(
             persistence: SessionPersistence(backupDirectory: backups),

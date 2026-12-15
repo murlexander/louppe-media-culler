@@ -8199,10 +8199,14 @@ final class SessionStore: ObservableObject {
                 let ordered = await withTaskCancellationHandler {
                     await planner.value
                 } onCancel: { planner.cancel() }
+                // One background admission for the whole cohort: a fresh
+                // deferral per turn would stall it under sustained scrolling.
+                // Later turns only yield the main actor.
+                guard await ForegroundWorkCoordinator.shared.waitForBackgroundAdmission() else { return }
                 var start = ordered.startIndex
                 while start < ordered.endIndex {
-                    guard await ForegroundWorkCoordinator.shared.waitForBackgroundAdmission(),
-                          let self, self.sessionContentPassIsCurrent(scan: scan, generation: generation)
+                    if start > ordered.startIndex { await Task.yield() }
+                    guard let self, self.sessionContentPassIsCurrent(scan: scan, generation: generation)
                     else { return }
                     let end = min(start + self.sessionContentAdmissionTurn, ordered.endIndex)
                     files += self.admitSessionContentFiles(ordered[start..<end])
@@ -8224,6 +8228,12 @@ final class SessionStore: ObservableObject {
                 guard let self, !Task.isCancelled,
                       self.scanGeneration == scan,
                       self.sessionContentGeneration == generation else { return }
+                // Undo or a recovery result since admission can make the file
+                // ineligible; skipping it still counts toward the total.
+                guard !self.admitSessionContentFiles([file.id]).isEmpty else {
+                    self.sessionContentCheck = .checking(done: offset + 1, total: files.count)
+                    continue
+                }
                 let cached = self.sessionContentProofs[file.id]
                 let verify = self.sessionContentVerification
                 let recordIndices = self.sessionRecoveryRecordIndicesByFileID[file.id] ?? []
@@ -8239,7 +8249,8 @@ final class SessionStore: ObservableObject {
                 }
                 let worker = Task.detached(priority: .utility) {
                     if isConfirmed || isPhysicalOriginal {
-                        return SessionVerifiedFile.identity(try SessionContentVerifier.validateIdentity(file))
+                        return SessionVerifiedFile.identity(
+                            try await SessionContentVerificationLane.shared.validateIdentity(file))
                     }
                     return SessionVerifiedFile.content(try await verify(file, cached))
                 }
