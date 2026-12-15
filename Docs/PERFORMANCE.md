@@ -446,10 +446,17 @@ targets and candidate records are indexed once per structural generation. Unique
 physical originals follow renames without a preliminary full-content read;
 copies still require same-path content proof or explicit confirmation. Subsequent
 fingerprint scheduling queues only touched physical IDs rather than flattening,
-sorting and walking the whole folder on every decision. Starting a check walks the
-pending IDs once and sorts precomputed keys (recovery history first, then exact
-ID); never hash or move whole files in the comparator, which took 2.7 s for
-200k files (`run_performance_checks.sh` bounds it against a plain ID sort). The Ready-session 100k
+sorting and walking the whole folder on every decision. Starting a check orders
+the pending IDs by precomputed keys (recovery history first, then exact ID);
+never hash or move whole files in the comparator, which took 2.7 s for 200k files
+(`run_performance_checks.sh` times it against a plain ID sort). Up to 512 pending
+IDs are ordered and admitted in the starting turn. A larger cohort (Select All,
+Resume) owns the content task at once and shows progress with Pause over the
+cohort size: a detached planner orders a copy of the pending set, then the main
+actor checks live eligibility 512 IDs per background-admitted turn, rechecking
+generation, scan and operation gates after every suspension, and publishes the
+exact admitted total before the first proof. Ineligible IDs leave the pending set;
+IDs marked meanwhile stay pending for the next pass. The Ready-session 100k
 single-decision check measured 0.3 ms on 12 October 2026. Refresh
 only affected sort/filter projections, preserving the current photo. Reuse the
 existing save debounce/deadline. Fingerprint-only checkpoints do not advance the

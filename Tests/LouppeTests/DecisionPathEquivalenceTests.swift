@@ -42,12 +42,41 @@ final class DecisionPathEquivalenceTests: XCTestCase {
             let order = SessionStore.sessionContentCheckOrder(ids: ids, hasRecoveryHistory: flags)
             XCTAssertEqual(order.map { ids[$0] }, previousProofOrder(ids, history: history), "round \(round)")
             XCTAssertEqual(Set(order).count, ids.count)
+            // The off-main planner orders the pending set by history membership.
+            let historyMap = Dictionary(uniqueKeysWithValues: history.map { ($0, [0]) })
+            XCTAssertEqual(SessionStore.sessionContentCheckOrder(Set(ids), history: historyMap),
+                           previousProofOrder(ids, history: history), "round \(round) planner")
         }
     }
 
     /// End to end: a replaced copy with saved history is proven before the
     /// rated files, which follow exact ID order across folders and pairs.
     func testStoreVerifiesRecoveryFirstThenExactIDOrderAcrossFolders() async throws {
+        let (photos, backups, names) = try await proofOrderFixture()
+        let verified = VerifiedOrder()
+        let store = SessionStore(
+            persistence: SessionPersistence(backupDirectory: backups),
+            sessionContentVerification: { file, proof in
+                await verified.append(file.id)
+                return try SessionContentVerifier.verify(file, knownProof: proof)
+            })
+        store.setRawJPEGPairingMode(.together)
+        store.openFolder(photos)
+        try await wait { if case .ready = store.phase { return true }; return false }
+        try await wait { store.sessionContentCheck == .finished }
+        let order = await verified.ids
+        XCTAssertEqual(order.first, "Z.png", "recovery history is proven first")
+        XCTAssertEqual(Array(order.dropFirst()), order.dropFirst().sorted(), "the rest follow exact ID order")
+        XCTAssertEqual(Set(order), Set(names))
+        XCTAssertEqual(store.automaticallyRestoredSessionFiles, 1)
+        _ = await store.saveSessionForTermination()
+        _ = await store.waitForPersistenceIdleForTesting()
+        store.beginTerminationPreparation()
+    }
+
+    /// Seven files with saved decisions across folders and a RAW+JPEG pair;
+    /// Z.png is an identical copy whose saved decision is history.
+    private func proofOrderFixture() async throws -> (photos: URL, backups: URL, names: [String]) {
         let root = URL(fileURLWithPath: "/private/tmp/Louppe-ProofOrder-\(UUID())")
         let photos = root.appendingPathComponent("Photos")
         let backups = root.appendingPathComponent("Backups")
@@ -75,26 +104,110 @@ final class DecisionPathEquivalenceTests: XCTestCase {
         let z = photos.appendingPathComponent("Z.png")
         try FileManager.default.moveItem(at: z, to: root.appendingPathComponent("Original.png"))
         try bytes.write(to: z)
+        return (photos, backups, names)
+    }
 
+    /// A cohort larger than one admission turn is ordered off the main actor.
+    /// With its planner parked: a mark and its Undo, Pause, then Resume, which
+    /// leaves the retired pass's planner to return late. One file at a time
+    /// reaches the verifier, each once, recovery history first, and the
+    /// decisions and history survive a reopen.
+    func testParkedProofPreparationSurvivesMarkUndoPauseAndResume() async throws {
+        let (photos, backups, names) = try await proofOrderFixture()
+        let gate = PlanningGate()
         let verified = VerifiedOrder()
-        let store = SessionStore(
-            persistence: SessionPersistence(backupDirectory: backups),
-            sessionContentVerification: { file, proof in
-                await verified.append(file.id)
-                return try SessionContentVerifier.verify(file, knownProof: proof)
-            })
-        store.setRawJPEGPairingMode(.together)
+        let store = gatedProofStore(backups: backups, gate: gate, verified: verified)
         store.openFolder(photos)
         try await wait { if case .ready = store.phase { return true }; return false }
+        try await waitAsync { await gate.parked == 1 }
+        guard case .checking(done: 0, _) = store.sessionContentCheck else {
+            return XCTFail("a parked preparation shows progress with Pause: \(store.sessionContentCheck)")
+        }
+        let a = try XCTUnwrap(store.items.firstIndex { $0.id == "A.png" })
+        store.rate(.no, at: a)
+        store.undo()
+        store.toggleSessionContentChecks()
+        XCTAssertEqual(store.sessionContentCheck, .paused)
+        store.toggleSessionContentChecks()
+        try await waitAsync { await gate.parked == 2 }
+        await gate.release()
         try await wait { store.sessionContentCheck == .finished }
         let order = await verified.ids
         XCTAssertEqual(order.first, "Z.png", "recovery history is proven first")
         XCTAssertEqual(Array(order.dropFirst()), order.dropFirst().sorted(), "the rest follow exact ID order")
-        XCTAssertEqual(Set(order), Set(names))
+        XCTAssertEqual(order.sorted(), names.sorted(), "each file once: the retired planner admitted nothing")
+        let concurrency = await verified.maximumInFlight
+        XCTAssertEqual(concurrency, 1)
         XCTAssertEqual(store.automaticallyRestoredSessionFiles, 1)
+        XCTAssertEqual(store.items[a].rating, .yes, "Undo restored the saved decision")
         _ = await store.saveSessionForTermination()
         _ = await store.waitForPersistenceIdleForTesting()
         store.beginTerminationPreparation()
+
+        let reopened = SessionStore(persistence: SessionPersistence(backupDirectory: backups))
+        reopened.openFolder(photos)
+        try await wait { if case .ready = reopened.phase { return true }; return false }
+        try await wait { reopened.sessionContentCheck == .finished }
+        for item in reopened.items {
+            XCTAssertEqual(item.rating, item.id == "M.png" ? .no : .yes, item.id)
+        }
+        XCTAssertEqual(reopened.sessionRecoveryEntries.compactMap(\.resolvedFileID), ["Z.png"])
+        reopened.beginTerminationPreparation()
+    }
+
+    /// A same-path rescan and Close retire a parked preparation: its planner
+    /// returns late without admitting or verifying anything.
+    func testParkedProofPreparationRetiresOnRescanAndClose() async throws {
+        let (photos, backups, names) = try await proofOrderFixture()
+        let gate = PlanningGate()
+        let verified = VerifiedOrder()
+        let store = gatedProofStore(backups: backups, gate: gate, verified: verified)
+        store.openFolder(photos)
+        try await waitAsync { await gate.parked == 1 }
+        store.rescan()
+        try await waitAsync { await gate.parked == 2 }
+        await gate.release()
+        try await wait { store.sessionContentCheck == .finished }
+        let order = await verified.ids
+        XCTAssertEqual(order.first, "Z.png")
+        XCTAssertEqual(order.sorted(), names.sorted(), "only the rescanned session's pass verifies")
+
+        await gate.arm()
+        let planned = await gate.parked
+        store.selectAllVisible()
+        store.rate(.no)
+        try await waitAsync { await gate.parked == planned + 1 }
+        store.closeSession()
+        try await wait { if case .welcome = store.phase { return true }; return false }
+        await gate.release()
+        try await Task.sleep(for: .milliseconds(300))
+        let afterClose = await verified.ids
+        XCTAssertEqual(afterClose, order, "a closed session's planner verifies nothing")
+        XCTAssertEqual(store.sessionContentCheck, .idle)
+        store.beginTerminationPreparation()
+    }
+
+    private func gatedProofStore(backups: URL, gate: PlanningGate, verified: VerifiedOrder) -> SessionStore {
+        let store = SessionStore(
+            persistence: SessionPersistence(backupDirectory: backups),
+            sessionContentVerification: { file, proof in
+                await verified.enter(file.id)
+                let result = Result { try SessionContentVerifier.verify(file, knownProof: proof) }
+                await verified.leave()
+                return try result.get()
+            })
+        store.setSessionContentAdmissionTurnForTesting(2)
+        store.sessionContentPlanningGateForTesting = { await gate.wait() }
+        store.setRawJPEGPairingMode(.together)
+        return store
+    }
+
+    private func waitAsync(_ condition: () async -> Bool, file: StaticString = #filePath,
+                           line: UInt = #line) async throws {
+        let deadline = ContinuousClock.now.advanced(by: .seconds(10))
+        while await !condition(), ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        let satisfied = await condition()
+        XCTAssertTrue(satisfied, file: file, line: line)
     }
 
     // MARK: - Counts from the known decision
@@ -589,5 +702,31 @@ final class DecisionPathEquivalenceTests: XCTestCase {
 
 private actor VerifiedOrder {
     private(set) var ids: [String] = []
+    private(set) var maximumInFlight = 0
+    private var inFlight = 0
     func append(_ id: String) { ids.append(id) }
+    func enter(_ id: String) {
+        ids.append(id)
+        inFlight += 1
+        maximumInFlight = max(maximumInFlight, inFlight)
+    }
+    func leave() { inFlight -= 1 }
+}
+
+/// Parks content-proof planners until released; `arm` parks later ones again.
+private actor PlanningGate {
+    private(set) var parked = 0
+    private var isReleased = false
+    private var continuations: [CheckedContinuation<Void, Never>] = []
+    func wait() async {
+        parked += 1
+        if isReleased { return }
+        await withCheckedContinuation { continuations.append($0) }
+    }
+    func release() {
+        isReleased = true
+        continuations.forEach { $0.resume() }
+        continuations = []
+    }
+    func arm() { isReleased = false }
 }

@@ -8149,54 +8149,76 @@ final class SessionStore: ObservableObject {
         automaticallyRestoredSessionFiles = 0
     }
 
+    /// Pending IDs checked for proof eligibility per main-actor turn. A cohort
+    /// this small is still admitted in the turn that starts the queue.
+    private var sessionContentAdmissionTurn = 512
+#if LOUPPE_TEST_SEAMS
+    func setSessionContentAdmissionTurnForTesting(_ count: Int) { sessionContentAdmissionTurn = count }
+    /// Awaited by each large cohort's planner before it orders the IDs.
+    var sessionContentPlanningGateForTesting: (@Sendable () async -> Void)?
+#endif
+
     func startSessionContentChecks() {
         // Photos decisions follow asset IDs, not disposable review-file hashes.
         guard photosBatch == nil, case .ready = phase, !isFileOperationRunning,
               !isPreparingForTermination, !sessionContentChecksPaused,
               !isLegacySessionMigrationConfirmationPresented,
               sessionContentTask == nil else { return }
-        var files: [PhotoFile] = []
-        var ids: [String] = []
-        var hasRecoveryHistory: [Bool] = []
-        let items = self.items
-        for id in sessionContentPendingFileIDs {
-            guard let index = itemIndexByFileID[id],
-                  let file = Self.physicalFile(id: id, at: index, in: items), file.scannedIdentity != nil,
-                  !sessionContentFailures.contains(id) else {
-                sessionContentPendingFileIDs.remove(id)
-                continue
-            }
-            let history = sessionRecoveryRecordIndicesByFileID[id]
-            let records = (history ?? []).filter {
-                sessionRecoveryEntries[$0].resolvedFileID == nil
-            }
-            let needsRecovery = records.contains { index in
-                let record = sessionRecoveryEntries[index]
-                if sessionRecoveryConfirmations.contains(record.id) { return true }
-                guard !sessionRecoveryAttemptedIDs.contains(record.id) else { return false }
-                return record.entry.contentSHA256 != nil || record.entry.fileIdentity.map {
-                    SessionRatingIndex.persistedIdentityMatches(expected: $0, actual: file.scannedIdentity!)
-                } == true
-            }
-            if needsRecovery || (!SessionRecoveryPolicy.isUntouched(file.metadataSnapshot)
-                && sessionContentProofs[id]?.identity != file.scannedIdentity) {
-                files.append(file)
-                ids.append(id)
-                hasRecoveryHistory.append(history != nil)
-            } else {
-                sessionContentPendingFileIDs.remove(id)
-            }
-        }
-        let todo = Self.sessionContentCheckOrder(ids: ids, hasRecoveryHistory: hasRecoveryHistory)
-        guard !todo.isEmpty else { sessionContentCheck = .finished; return }
         let generation = sessionContentGeneration
         let scan = scanGeneration
+        let pending = sessionContentPendingFileIDs
+        var admitted: [PhotoFile] = []
+        var planner: Task<[String], Never>?
+        if pending.count <= sessionContentAdmissionTurn {
+            admitted = admitSessionContentFiles(
+                Self.sessionContentCheckOrder(pending, history: sessionRecoveryRecordIndicesByFileID))
+            guard !admitted.isEmpty else { sessionContentCheck = .finished; return }
+            sessionContentCheck = .checking(done: 0, total: admitted.count)
+        } else {
+            // A large cohort (Select All, Resume) is ordered off the main
+            // actor, then admitted in bounded turns against live state. Until
+            // the admitted total is known, progress shows the cohort size,
+            // which it cannot exceed; Pause is available throughout.
+            let history = sessionRecoveryRecordIndicesByFileID
+#if LOUPPE_TEST_SEAMS
+            let gate = sessionContentPlanningGateForTesting
+#endif
+            planner = Task.detached(priority: .userInitiated) {
+#if LOUPPE_TEST_SEAMS
+                await gate?()
+#endif
+                return SessionStore.sessionContentCheckOrder(pending, history: history)
+            }
+            sessionContentCheck = .checking(done: 0, total: pending.count)
+        }
         let lease = sourceFolderAccess?.makeIndependentAccess()
-        sessionContentCheck = .checking(done: 0, total: todo.count)
-        sessionContentTask = Task { @MainActor [weak self, files] in
+        sessionContentTask = Task { @MainActor [weak self, admitted, planner] in
             defer { lease?.stop() }
-            for (offset, slot) in todo.enumerated() {
-                let file = files[slot]
+            var files = admitted
+            if let planner {
+                let ordered = await withTaskCancellationHandler {
+                    await planner.value
+                } onCancel: { planner.cancel() }
+                var start = ordered.startIndex
+                while start < ordered.endIndex {
+                    guard await ForegroundWorkCoordinator.shared.waitForBackgroundAdmission(),
+                          let self, self.sessionContentPassIsCurrent(scan: scan, generation: generation)
+                    else { return }
+                    let end = min(start + self.sessionContentAdmissionTurn, ordered.endIndex)
+                    files += self.admitSessionContentFiles(ordered[start..<end])
+                    start = end
+                }
+                guard let self, self.sessionContentPassIsCurrent(scan: scan, generation: generation) else { return }
+                guard !files.isEmpty else {
+                    self.sessionContentTask = nil
+                    self.sessionContentCheck = .finished
+                    // IDs marked during preparation, outside this cohort.
+                    self.startSessionContentChecks()
+                    return
+                }
+                self.sessionContentCheck = .checking(done: 0, total: files.count)
+            }
+            for (offset, file) in files.enumerated() {
                 guard await ForegroundWorkCoordinator.shared.waitForBackgroundAdmission(),
                       !Task.isCancelled else { return }
                 guard let self, !Task.isCancelled,
@@ -8233,7 +8255,7 @@ final class SessionStore: ObservableObject {
                 self.enqueueVerifiedContentResult(
                     VerifiedContentResult(file: file, result: result, recordIndices: recordIndices),
                     scan: scan, generation: generation, immediately: isConfirmed)
-                self.sessionContentCheck = .checking(done: offset + 1, total: todo.count)
+                self.sessionContentCheck = .checking(done: offset + 1, total: files.count)
             }
             guard let self, self.sessionContentGeneration == generation else { return }
             self.applyVerifiedContentResults()
@@ -8252,12 +8274,64 @@ final class SessionStore: ObservableObject {
         }
     }
 
+    /// Whether a content pass may continue after a suspension: its owner,
+    /// scan and the start gates still hold. Pause, file operations, folder
+    /// transitions and Quit retire the pass through its generation.
+    private func sessionContentPassIsCurrent(scan: UInt64, generation: UInt64) -> Bool {
+        guard !Task.isCancelled, scanGeneration == scan, sessionContentGeneration == generation,
+              !isFileOperationRunning, !isPreparingForTermination, case .ready = phase else { return false }
+        return true
+    }
+
+    /// The files among `ids` that need a proof, in order. Ineligible IDs leave
+    /// the pending set; IDs marked later stay pending for the next pass.
+    private func admitSessionContentFiles(_ ids: some Sequence<String>) -> [PhotoFile] {
+        var files: [PhotoFile] = []
+        let items = self.items
+        for id in ids {
+            guard let index = itemIndexByFileID[id],
+                  let file = Self.physicalFile(id: id, at: index, in: items), file.scannedIdentity != nil,
+                  !sessionContentFailures.contains(id) else {
+                sessionContentPendingFileIDs.remove(id)
+                continue
+            }
+            let records = (sessionRecoveryRecordIndicesByFileID[id] ?? []).filter {
+                sessionRecoveryEntries[$0].resolvedFileID == nil
+            }
+            let needsRecovery = records.contains { index in
+                let record = sessionRecoveryEntries[index]
+                if sessionRecoveryConfirmations.contains(record.id) { return true }
+                guard !sessionRecoveryAttemptedIDs.contains(record.id) else { return false }
+                return record.entry.contentSHA256 != nil || record.entry.fileIdentity.map {
+                    SessionRatingIndex.persistedIdentityMatches(expected: $0, actual: file.scannedIdentity!)
+                } == true
+            }
+            if needsRecovery || (!SessionRecoveryPolicy.isUntouched(file.metadataSnapshot)
+                && sessionContentProofs[id]?.identity != file.scannedIdentity) {
+                files.append(file)
+            } else {
+                sessionContentPendingFileIDs.remove(id)
+            }
+        }
+        return files
+    }
+
+    /// Pending IDs in serial proof order: files with recovery history (resolved
+    /// or not) first, then ascending exact ID.
+    nonisolated static func sessionContentCheckOrder(
+        _ pending: Set<String>, history: [String: [Int]]
+    ) -> [String] {
+        let ids = Array(pending)
+        return sessionContentCheckOrder(ids: ids, hasRecoveryHistory: ids.map { history[$0] != nil })
+            .map { ids[$0] }
+    }
+
     /// Serial proof order as positions into `ids`: files with recovery
     /// history first, then ascending exact ID. Pending IDs are unique, so the
     /// order is total and independent of the sorting algorithm. Keys are read
     /// once per file; hashing both sides in the comparator and moving whole
     /// `PhotoFile` values took 2.7 s for 200,000 files.
-    static func sessionContentCheckOrder(ids: [String], hasRecoveryHistory: [Bool]) -> [Int] {
+    nonisolated static func sessionContentCheckOrder(ids: [String], hasRecoveryHistory: [Bool]) -> [Int] {
         precondition(ids.count == hasRecoveryHistory.count)
         var order = Array(ids.indices)
         order.sort { left, right in

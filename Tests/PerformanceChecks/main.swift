@@ -33,7 +33,7 @@ struct PerformanceChecks {
                 case "labelGrouping": try labelGroupingStaysProportional()
                 case "metadataFilter": try metadataFilterSortAndExportScaleBaseline()
                 case "decisionFilter": try decisionFilterScaleBaseline()
-                case "proofQueue": try proofQueuePreparationStaysNearAPlainIDSort()
+                case "proofQueue": try await proofQueuePreparationStaysNearAPlainIDSort()
                 case "batchUndo": try batchDecisionUndoStaysNearTheDecision()
                 default: throw CheckFailure("unknown scenario \(name)")
                 }
@@ -117,7 +117,7 @@ struct PerformanceChecks {
         try await pairingToggleStaysReadyAndPersistsIndividualRatings()
         try clearAllRatingsPublishesOnceForLargeSessions()
         try batchRatingUndoRestoresEveryRating()
-        try proofQueuePreparationStaysNearAPlainIDSort()
+        try await proofQueuePreparationStaysNearAPlainIDSort()
         try batchDecisionUndoStaysNearTheDecision()
         try exportMoveRemovalUpdatesSessionState()
         if ProcessInfo.processInfo.environment["LOUPPE_SKIP_REAL_TRASH"] == "1" {
@@ -4502,9 +4502,31 @@ struct PerformanceChecks {
     /// lookups per comparison took 2.7 s for 200,000 files. A ratio of two
     /// measurements in the same build, not a time limit.
     @MainActor
-    private static func proofQueuePreparationStaysNearAPlainIDSort() throws {
-        let count = 50_000
+    private static func proofQueuePreparationStaysNearAPlainIDSort() async throws {
+        try await proofQueuePreparation(pairs: 50_000)
+        try await proofQueuePreparation(pairs: 100_000)
+    }
+
+    /// Records when the first file reaches the verifier.
+    private final class FirstVerification: @unchecked Sendable {
+        private let lock = NSLock()
+        private var instant: ContinuousClock.Instant?
+        var time: ContinuousClock.Instant? { lock.withLock { instant } }
+        func note() { lock.withLock { if instant == nil { instant = ContinuousClock.now } } }
+        func reset() { lock.withLock { instant = nil } }
+    }
+
+    /// Starting the proof queue on RAW+JPEG pairs: Resume, and Select All →
+    /// decision with an idle queue (which starts it), each timed as the
+    /// synchronous call, the time until the first file reaches the verifier,
+    /// and the longest main-actor turn meanwhile (the call itself or a gap
+    /// seen by a yielding probe). A decision while the queue runs and one
+    /// edit right after the idle-queue decision are controls.
+    @MainActor
+    private static func proofQueuePreparation(pairs count: Int) async throws {
+        let first = FirstVerification()
         let store = SessionStore(sessionContentVerification: { _, _ in
+            first.note()
             try await Task.sleep(for: .seconds(3_600))
             throw CancellationError()
         })
@@ -4526,33 +4548,90 @@ struct PerformanceChecks {
         store.sort.ascending = false
         store.phase = .ready
         store.pauseQualityCueAnalysis()
-        store.toggleSessionContentChecks() // Paused: the decision alone.
         let ids = Array(Set(store.items.flatMap { $0.individualFiles.map(\.id) }))
         let clock = ContinuousClock()
-        var decision = Duration.seconds(3_600)
-        var preparation = Duration.seconds(3_600)
-        var reference = Duration.seconds(3_600)
-        // Fastest of three each: concurrent builds slow single samples.
+        func waitForFirstVerification(since start: ContinuousClock.Instant) async throws
+            -> (first: Duration, worstGap: Duration) {
+            var worst = Duration.zero
+            var last = clock.now
+            while first.time == nil {
+                await Task.yield()
+                let now = clock.now
+                worst = max(worst, now - last)
+                last = now
+                try expect(now - start < .seconds(120), "the first file should reach the verifier")
+            }
+            return (first.time! - start, worst)
+        }
+        func waitUntilFinished() async throws {
+            let start = clock.now
+            while store.sessionContentCheck != .finished {
+                await Task.yield()
+                try expect(clock.now - start < .seconds(120), "pruning untouched files should finish the queue")
+            }
+        }
+        func median(_ samples: [Duration]) -> Duration { samples.sorted()[samples.count / 2] }
+        var pausedDecision: [Duration] = [], idleDecision: [Duration] = [], idleFirst: [Duration] = []
+        var idleWorst: [Duration] = [], edit: [Duration] = [], resume: [Duration] = []
+        var resumeFirst: [Duration] = [], resumeWorst: [Duration] = [], runningDecision: [Duration] = []
+        var reference: [Duration] = []
         for rating in [Rating.yes, .no, .yes] {
-            store.selectAllVisible() // A decision may advance and clear the selection.
-            decision = min(decision, clock.measure { store.rate(rating) })
+            // Idle queue: nothing pending, not paused. The decision starts it.
+            try expect(store.sessionContentCheck == .idle || store.sessionContentCheck == .finished,
+                       "the queue should be idle")
+            store.selectAllVisible()
+            first.reset()
+            let decided = clock.now
+            let decision = clock.measure { store.rate(rating) }
+            idleDecision.append(decision)
             try expect(store.items.allSatisfy { $0.rating == rating }, "every item should take the decision")
-            preparation = min(preparation, clock.measure { store.toggleSessionContentChecks() })
+            edit.append(clock.measure { store.setStarRating(.three, at: 0) })
+            let started = try await waitForFirstVerification(since: decided)
+            idleFirst.append(started.first)
+            idleWorst.append(max(decision, started.worstGap))
             try expect(store.sessionContentCheck == .checking(done: 0, total: 2 * count),
                        "every rated physical file should join the proof queue")
             store.toggleSessionContentChecks()
             try expect(store.sessionContentCheck == .paused, "pausing should cancel the queued proofs")
+            // Resume the same cohort.
+            first.reset()
+            let resumed = clock.now
+            let resumeCall = clock.measure { store.toggleSessionContentChecks() }
+            resume.append(resumeCall)
+            try expect(store.sessionContentCheck == .checking(done: 0, total: 2 * count),
+                       "Resume should queue every rated physical file")
+            let restarted = try await waitForFirstVerification(since: resumed)
+            resumeFirst.append(restarted.first)
+            resumeWorst.append(max(resumeCall, restarted.worstGap))
+            // A decision while the queue runs does not restart preparation.
+            store.selectAllVisible()
+            runningDecision.append(clock.measure { store.rate(rating == .yes ? .no : .yes) })
+            store.toggleSessionContentChecks()
+            try expect(store.sessionContentCheck == .paused, "pausing should cancel the queued proofs")
+            // The paused decision alone, then back to untouched files.
+            store.selectAllVisible()
+            pausedDecision.append(clock.measure { store.rate(rating) })
+            for _ in 0..<4 { store.undo() }
+            try expect(store.items.allSatisfy { $0.ratingState == .undecided && $0.starRatingState == .unrated },
+                       "Undo should leave every file untouched")
+            store.toggleSessionContentChecks()
+            try await waitUntilFinished()
             var sorted: [String] = []
-            reference = min(reference, clock.measure { sorted = ids.sorted() })
+            reference.append(clock.measure { sorted = ids.sorted() })
             try expect(sorted.count == 2 * count, "the reference sorts every ID")
         }
-        // Measured: 3.4× optimized and 4.0× unoptimized; the old sort 23× and 12×.
-        let ratio = preparation / reference
+        // Resume measured 3.4× optimized and 4.0× unoptimized a plain ID sort
+        // when it walked and sorted synchronously; the old sort 23× and 12×.
+        let ratio = median(resume) / median(reference)
         try expect(ratio < 8,
-                   "proof-queue preparation (\(milliseconds(preparation)) ms) should stay within 8× a plain "
-                       + "sort of the same IDs (\(milliseconds(reference)) ms)")
-        print("Proof queue for \(2 * count) files: \(milliseconds(preparation)) ms (\(String(format: "%.1f", ratio))× "
-              + "plain ID sort \(milliseconds(reference)) ms); Select All → Yes \(milliseconds(decision)) ms")
+                   "Resume (\(milliseconds(median(resume))) ms) should stay within 8× a plain "
+                       + "sort of the same IDs (\(milliseconds(median(reference))) ms)")
+        func ms(_ samples: [Duration]) -> String { milliseconds(median(samples)) }
+        print("Proof queue for \(2 * count) files (median of 3): Select All → Yes with idle queue \(ms(idleDecision)) ms, "
+              + "first proof after \(ms(idleFirst)) ms, worst turn \(ms(idleWorst)) ms, edit during preparation "
+              + "\(ms(edit)) ms; Resume \(ms(resume)) ms (×\(String(format: "%.1f", ratio)) plain ID sort "
+              + "\(ms(reference)) ms), first proof after \(ms(resumeFirst)) ms, worst turn \(ms(resumeWorst)) ms; "
+              + "decision with queue running \(ms(runningDecision)) ms, paused \(ms(pausedDecision)) ms")
     }
 
     /// Undo of Select All → decision on RAW+JPEG pairs in folders (some pairs
