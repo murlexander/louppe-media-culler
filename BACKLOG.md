@@ -102,7 +102,7 @@ None counts as passed until run in its stated environment. Owner: **Alex** unles
 - [ ] **1.15 focus peaking:** live P on real RAW at Fit and 100% (high-ISO shadows, low-key portraits, soft and sharp frames), the stroke color and its dark keyline over bright, dark and purple-heavy photos, P with Clipping in a live window, the Histogram header's peaking icon live, and VoiceOver speaking "Focus peaking on/off" and "Clipping overlay on/off" on P and X; thresholds were tuned on synthetic charts, JPEG previews and three NEFs.
 - [ ] **Custom accent color, in the installed app:** pick a swatch and a color from the color well while the color panel is open, relaunch, and return with the purple swatch; repeat with Increase Contrast, and with VoiceOver naming the swatches and the chosen one. Check the mix of the custom color with what macOS draws in the packaged purple (the Filter search field's focus ring, text selection, menu highlights, folder-list icons). Live captures on 15 December covered Settings, Grid selection, the Rename sheet and Filter in purple, teal and mustard, light and dark; their test host has no packaged accent, so its focus ring is blue.
 - [ ] **1.15 Browser filmstrip:** the 102 × 80 frames live with real thumbnails, cues and badges on portraits, panoramas and video, in LTR and RTL; Browser tap targets on touch hardware.
-- [ ] **1.15 consistency pass, live:** drag the Info inspector's width by hand and with Reduce Motion; VoiceOver on the inspector, the Histogram toggles and the Export Preset menu; the Filter popover in Arabic with "Show scroll bars: Always" (its live capture fails with ScreenCaptureKit `InvalidTransition`); sheet resizing between fitted steps on macOS 14 and 15.
+- [ ] **1.15 consistency pass, live:** drag the Info inspector's width by hand and with Reduce Motion; VoiceOver on the inspector, the Histogram toggles and the Export Preset menu; the Filter popover in Arabic with "Show scroll bars: Always" (its live capture fails; XCTest reports SwiftUI's `InvalidTransition` in place of the real error); sheet resizing between fitted steps on macOS 14 and 15.
 - [ ] **Export result panel, live:** after a real Copy, the glass panel over photos in both appearances with Reduce Transparency and Increase Contrast; VoiceOver speaking "Export complete" and the detail as the sheet closes; hover pausing the 6-second close; Show in Finder from the Store (sandboxed) build after the sheet released folder access; the sheet shrinking live from setup to progress to a problem result on macOS 14, 15 and 26.
 - [ ] **Glass progress panels, live:** real Copy, Move, Metadata (XMP), Rename, Organize, Clean Up, Photos Open and Add to Album panels over bright and dark photos with Reduce Transparency and Increase Contrast (secondary text measured about 2.6:1 on dark glass over one fixture); the opaque fallback on macOS 14 and 15; VoiceOver landing on Stop Copying… and announcing each step once; Full Keyboard Access Tab and Space to the ✕; the window lock against real clicks in the Info inspector and toolbar; Escape cancelling inline folder and routing checks; the "Reading Photos selection…" row in the chooser; Arabic layout live.
 - [ ] **Rename/Organize result panel, live:** glass and Reduce Transparency in both appearances; VoiceOver announcing once after the sheet closes; ⌘Z and Undo from the panel during and after the refresh; the panel staying until Close.
@@ -185,23 +185,29 @@ checks above remain unverified for 1.15.0.
 - [x] **Bound and drain** native video-header reads: timeout and scan cancellation call `cancelLoading()`, the asset is released off the scan workers, and at most four abandoned reads stay counted before new reads report unavailable.
 
 - [ ] **1.15 follow-ups from the 1.14.0 release (13 November 2026).**
-  - `PopoverSurfaceTests` fails with ScreenCaptureKit `InvalidTransition` when it
-    runs after `ConnectedDrivesTests` in one `--foreground` run (passes alone;
-    again in the 1.15.0 run); restoring the activation policy alone didn't fix it.
+  - `PopoverSurfaceTests` fails when it runs after `ConnectedDrivesTests` in one
+    `--foreground` run (passes alone; again in the 1.15.0 run); restoring the
+    activation policy alone didn't fix it. The reported `InvalidTransition` is
+    SwiftUI's `Gestures.GesturePhaseQueue` error, not ScreenCaptureKit's, and
+    hides the real one: a live capture that timed out waiting for activation
+    reported it too. The test now prints inherited state and each stage's real
+    error (`POPOVER SURFACE`). At the next handover run Popover alone, both
+    suites, and both with `--skip testHostedDriveRowsExposeCapacityAndNativeChooseAction`,
+    then fix the lifecycle.
   - The `sheet-rename-partial` and `sheet-organize-partial` capture scenarios fail
-    live with the same error.
+    live with the same reported error; rerun each alone with the stage logs.
   - The `dialog-clean-up` and `dialog-clear-stars-labels` live-capture crash was
     fixed in `50ad34b8` (1.15.0; the 2 December crops show both dialogs). Confirm
-    with one clean live run in a new topic at the next desktop handover.
+    with one clean live run in a new topic at the next desktop handover (the
+    15 December run found the screen locked).
   - [x] Prevent hardened-runtime signature false failures from early-exit pipes; fixtures retain unsigned, wrong-team and missing-runtime rejection.
   - [x] Check native Filter search focus-ring coloring: retain the system keyboard-focus indicator. The macOS 27.2 SDK has no per-field color setter; suppressing/replacing the ring would lose native focus behavior.
 - [ ] **Follow-ups from the 1.15.0 release (8 December 2026).**
   - An offscreen `--full` run while Alex used the Mac failed
     `GridScrollerDateLabelTests.testTrackClicksHoverWheelAndStillPressShowNothing`
-    (the track click didn't scroll) and
-    `OriginalFileDragTests.testGridMediaDragCopiesSelectionWithoutSelectingOrOpening`
-    (the drag session started from an earlier event). Both passed 4 of 4 alone.
-    Check whether real pointer input reaches the offscreen tracking loops.
+    (the track click didn't scroll). Not reproduced: 5 of 5 alone and 2 of 2
+    with the Gallery, Grid and Histogram suites. Check whether `NSScroller`'s
+    paging loop reads the real pointer or button state.
   - `verify-louppe`: add an Apple Photos feature file (opening a selection and
     Add to Album on the progress panel; tier B only) and run the live pass of
     the maintenance procedure, which needs Louppe closed or a handover.

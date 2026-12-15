@@ -17,6 +17,9 @@ final class PopoverSurfaceTests: XCTestCase {
         defer { defaults.removePersistentDomain(forName: suite) }
         let store = SessionStore(reviewDefaults: defaults)
         _ = NSApplication.shared
+        // Inherited state from earlier suites; XCTest has reported a SwiftUI
+        // Gestures `InvalidTransition` here in place of the thrown error.
+        log("start")
         let previousPolicy = NSApp.activationPolicy()
         NSApp.setActivationPolicy(.prohibited)
         defer { NSApp.setActivationPolicy(previousPolicy) }
@@ -29,7 +32,7 @@ final class PopoverSurfaceTests: XCTestCase {
             ("Filter", AnyView(FilterView(store: store))),
         ]
         for (name, surface) in surfaces {
-            let (arrow, body) = try await arrowAndBody(surface)
+            let (arrow, body) = try await stage("\(name) capture") { try await arrowAndBody(surface) }
             for (a, b) in zip(arrow, body) {
                 XCTAssertEqual(a, b, accuracy: 0.05, "\(name): arrow \(arrow) differs from the popover body \(body)")
             }
@@ -56,6 +59,7 @@ final class PopoverSurfaceTests: XCTestCase {
         })
         let existing = Set(NSApp.windows.map(ObjectIdentifier.init))
         window.orderFrontRegardless()
+        log("host window \(window.windowNumber) ordered")
         defer {
             for presented in NSApp.windows where !existing.contains(ObjectIdentifier(presented)) {
                 presented.orderOut(nil)
@@ -67,27 +71,37 @@ final class PopoverSurfaceTests: XCTestCase {
         var popover: NSWindow?
         for _ in 0..<40 where popover == nil {
             await pause()
-            popover = NSApp.windows.first { $0.isVisible && String(describing: type(of: $0)).contains("Popover") }
+            // This host's popover, never one left visible by an earlier test.
+            popover = NSApp.windows.first { !existing.contains(ObjectIdentifier($0)) && $0.isVisible
+                && String(describing: type(of: $0)).contains("Popover") }
         }
         let presented = try XCTUnwrap(popover, "The popover did not appear")
         for _ in 0..<15 { await pause() }
+        log("popover \(presented.windowNumber) frame \(presented.frame)")
 
         let frame = presented.frame
         let captured: CGImage
         do {
-            let content = try await SCShareableContent.currentProcess
+            let content = try await stage("shareable content") { try await SCShareableContent.currentProcess }
             let ids: Set<CGWindowID> = [CGWindowID(window.windowNumber), CGWindowID(presented.windowNumber)]
-            let filter = SCContentFilter(display: try XCTUnwrap(content.displays.first),
-                                         including: content.windows.filter { ids.contains($0.windowID) })
+            let windows = content.windows.filter { ids.contains($0.windowID) }
+            let displayID = try XCTUnwrap(screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID)
+            log("display \(displayID) of \(content.displays.map(\.displayID)); windows expected \(ids.sorted()) "
+                + "published \(windows.map { "\($0.windowID) onScreen=\($0.isOnScreen)" })")
+            XCTAssertEqual(Set(windows.map(\.windowID)), ids, "The window server has not published both windows")
+            let filter = SCContentFilter(display: try XCTUnwrap(content.displays.first { $0.displayID == displayID }),
+                                         including: windows)
             let config = SCStreamConfiguration()
             config.sourceRect = CGRect(x: frame.minX - screen.frame.minX, y: screen.frame.maxY - frame.maxY,
                                        width: frame.width, height: frame.height)
             config.width = Int(frame.width * 2)
             config.height = Int(frame.height * 2)
             config.showsCursor = false
-            captured = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
+            captured = try await stage("capture image") {
+                try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
+            }
         } catch where CITimingBudget.isCI {
-            // Hosted runners can't capture ("InvalidTransition"); on a Mac this stays a failure.
+            // Hosted runners can't capture; on a Mac this stays a failure.
             throw XCTSkip("ScreenCaptureKit is unavailable on this runner: \(error)")
         }
         let image = NSBitmapImageRep(cgImage: captured)
@@ -98,6 +112,27 @@ final class PopoverSurfaceTests: XCTestCase {
         // The arrow points at the anchor; the body sample sits right of the title.
         return (try rgb(x: window.frame.midX - frame.minX, yFromTop: 6),
                 try rgb(x: frame.width - 60, yFromTop: 24))
+    }
+
+    /// Prints the real error before XCTest reports it.
+    private func stage<T>(_ name: String, _ body: () async throws -> T) async throws -> T {
+        do {
+            return try await body()
+        } catch {
+            let ns = error as NSError
+            log("FAILED \(name): \(String(reflecting: type(of: error))) \(error) domain=\(ns.domain) code=\(ns.code) "
+                + "underlying=\(String(describing: ns.userInfo[NSUnderlyingErrorKey]))")
+            throw error
+        }
+    }
+
+    private func log(_ stage: String) {
+        let windows = NSApp.windows.filter(\.isVisible).map {
+            "\($0.windowNumber):\(type(of: $0))\($0.isKeyWindow ? "*key" : "")\($0.sheetParent != nil ? "+sheet" : "")"
+        }
+        print("POPOVER SURFACE \(stage): policy=\(NSApp.activationPolicy().rawValue) active=\(NSApp.isActive) "
+            + "frontmost=\(NSWorkspace.shared.frontmostApplication?.processIdentifier ?? -1) self=\(ProcessInfo.processInfo.processIdentifier) "
+            + "modal=\(NSApp.modalWindow?.windowNumber ?? -1) visible=\(windows)")
     }
 
     private func pause() async {
