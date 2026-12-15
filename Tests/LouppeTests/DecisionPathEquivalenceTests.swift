@@ -165,7 +165,12 @@ final class DecisionPathEquivalenceTests: XCTestCase {
         store.openFolder(photos)
         try await waitAsync { await gate.parked == 1 }
         store.rescan()
-        try await waitAsync { await gate.parked == 2 }
+        XCTAssertEqual(store.sessionContentCheck, .paused)
+        // Ending the transition restarts the outgoing session's pass for one
+        // turn before the rescan replaces it, so the planner count after a
+        // rescan is not fixed. Wait for the rescanned session's own pass,
+        // which the closed gate holds in preparation, then release both.
+        try await waitAsync { store.sessionContentCheck == .checking(done: 0, total: names.count) }
         await gate.release()
         try await wait { store.sessionContentCheck == .finished }
         let order = await verified.ids
@@ -176,7 +181,7 @@ final class DecisionPathEquivalenceTests: XCTestCase {
         let planned = await gate.parked
         store.selectAllVisible()
         store.rate(.no)
-        try await waitAsync { await gate.parked == planned + 1 }
+        try await waitAsync { await gate.parked > planned }
         store.closeSession()
         try await wait { if case .welcome = store.phase { return true }; return false }
         await gate.release()
