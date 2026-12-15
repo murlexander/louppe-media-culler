@@ -186,7 +186,7 @@ checks above remain unverified for 1.15.0.
 - [x] **Opening modifier selection:** implicit current, range anchors and Command toggles match Ready through physical-file handoff.
 - [ ] **Later, XMP job cost:** census visits grow with families × folder size (4k flat-folder Move ≈ 6.4 min, as in 1.14.0). Whole-job runner: `Tests/run_xmp_job_cost.sh`. Candidate design: one census per directory per batch with a kqueue change proof on the verified descriptor and a full re-census on any event; local APFS/HFS only. Ship only with a confirmed ≥20% 4k flat-folder gain, keeping fresh descriptor-bound checks and the between-family regression.
 - [x] **Follow-up, suite isolation:** await visible Grid thumbnail pixels even after shared-cache eviction; isolate view preferences and close the host. Match the collection’s nonconcurrent document and await isolated native wheel bounds changes before mixed gestures. Keep viewport, media-read and timing assertions.
-- [ ] **Follow-up, connected-drive accessibility harness:** verify capacity and Choose through system accessibility when XCTest's hosted SwiftUI tree exposes no children.
+- [x] **Follow-up, connected-drive accessibility harness:** the hosted rows' labels, capacity (including "Capacity unavailable") and Choose press are checked offscreen through SwiftUI's accessibility tree, one button per drive, each choosing its own folder.
 
 - [x] **Alternate-track analysis:** language alternatives in one audible group measure the enabled default track; Info's meters and Gallery's waveform show it only while the player plays that default option.
 - [ ] **Verify** stereo/APAC fallback analysis with a real iPhone spatial recording; sandboxed Copy from a granted external-drive subfolder; XMP planning on a volume with unknown case sensitivity.
@@ -212,11 +212,11 @@ checks above remain unverified for 1.15.0.
   - [x] Prevent hardened-runtime signature false failures from early-exit pipes; fixtures retain unsigned, wrong-team and missing-runtime rejection.
   - [x] Check native Filter search focus-ring coloring: retain the system keyboard-focus indicator. The macOS 27.2 SDK has no per-field color setter; suppressing/replacing the ring would lose native focus behavior.
 - [ ] **Follow-ups from the 1.15.0 release (8 December 2026).**
-  - An offscreen `--full` run while Alex used the Mac failed
-    `GridScrollerDateLabelTests.testTrackClicksHoverWheelAndStillPressShowNothing`
-    (the track click didn't scroll). Not reproduced: 5 of 5 alone and 2 of 2
-    with the Gallery, Grid and Histogram suites. Check whether `NSScroller`'s
-    paging loop reads the real pointer or button state.
+  - A track click once failed to scroll in an offscreen `--full` run while
+    Alex used the Mac. The offscreen test now checks the label without
+    AppKit's paging loop; native paging and the Option jump moved to
+    `testNativeTrackClicksPageAndJump` (foreground only). Run it at the next
+    handover and read its `NATIVE TRACK CLICK` lines.
   - `verify-louppe`: add an Apple Photos feature file (opening a selection and
     Add to Album on the progress panel; tier B only) and run the live pass of
     the maintenance procedure, which needs Louppe closed or a handover.
