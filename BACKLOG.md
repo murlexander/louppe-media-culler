@@ -180,7 +180,7 @@ checks above remain unverified for 1.15.0.
 - [x] **Follow-up, suite isolation:** await visible Grid thumbnail pixels even after shared-cache eviction; isolate view preferences and close the host. Match the collection’s nonconcurrent document and await isolated native wheel bounds changes before mixed gestures. Keep viewport, media-read and timing assertions.
 - [ ] **Follow-up, connected-drive accessibility harness:** verify capacity and Choose through system accessibility when XCTest's hosted SwiftUI tree exposes no children.
 
-- [ ] **Later, alternate-track analysis:** the enabled default track is analyzed when disabled alternatives name it as fallback (spatial audio); language alternatives still report analysis unavailable.
+- [x] **Alternate-track analysis:** language alternatives in one audible group measure the enabled default track; Info's meters and Gallery's waveform show it only while the player plays that default option.
 - [ ] **Verify** stereo/APAC fallback analysis with a real iPhone spatial recording; sandboxed Copy from a granted external-drive subfolder; XMP planning on a volume with unknown case sensitivity.
 - [x] **Bound and drain** native video-header reads: timeout and scan cancellation call `cancelLoading()`, the asset is released off the scan workers, and at most four abandoned reads stay counted before new reads report unavailable.
 

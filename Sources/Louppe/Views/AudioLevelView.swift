@@ -19,6 +19,11 @@ struct AudioLevelsSection: View {
         playback.normalizedPlaybackPosition(for: item.duration)
     }
 
+    private var presentation: AudioLevelPresentation {
+        .resolve(analysis: analysis, isLoading: isLoading, loadFailed: loadFailed,
+                 playerHoldsItem: playback.represents(item), audibleSelection: playback.audibleSelection)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(L10n.text("Audio levels"))
@@ -26,7 +31,8 @@ struct AudioLevelsSection: View {
                 .foregroundStyle(.secondary)
                 .accessibilityAddTraits(.isHeader)
 
-            if let analysis {
+            switch presentation {
+            case .levels(let analysis):
                 Text(isMetering ? L10n.text("Live playback loudness") : L10n.text("Play media to monitor loudness"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -43,7 +49,7 @@ struct AudioLevelsSection: View {
                         )
                     )
                 }
-            } else if isLoading {
+            case .preparing:
                 HStack(spacing: 7) {
                     ProgressView()
                         .controlSize(.small)
@@ -51,10 +57,12 @@ struct AudioLevelsSection: View {
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 }
-            } else if loadFailed {
+            case .unavailable:
                 Text(L10n.text("Audio levels unavailable"))
                     .font(.callout)
                     .foregroundStyle(.secondary)
+            case .idle:
+                EmptyView()
             }
         }
         .accessibilityElement(children: .contain)

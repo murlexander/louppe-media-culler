@@ -380,16 +380,15 @@ struct GalleryAudioPlayerView: View {
             } else {
                 VStack(spacing: 18) {
                     Group {
-                        if waveformRevision == item.contentRevision,
-                           let waveform {
+                        switch waveformPresentation {
+                        case .levels(let waveform):
                             AudioWaveformView(
                                 analysis: waveform,
                                 progress: playback.normalizedPlaybackPosition(
                                     for: item.duration
                                 )
                             )
-                        } else if waveformRevision == item.contentRevision,
-                                  waveformLoadFailed {
+                        case .unavailable:
                             VStack(spacing: 8) {
                                 Image(systemName: "waveform.badge.exclamationmark")
                                     .font(.title)
@@ -398,7 +397,7 @@ struct GalleryAudioPlayerView: View {
                                     .font(.callout)
                                     .foregroundStyle(.secondary)
                             }
-                        } else {
+                        case .preparing, .idle:
                             VStack(spacing: 8) {
                                 ProgressView()
                                     .controlSize(.small)
@@ -452,6 +451,13 @@ struct GalleryAudioPlayerView: View {
             waveform = loaded
             waveformLoadFailed = loaded == nil
         }
+    }
+
+    private var waveformPresentation: AudioLevelPresentation {
+        let current = waveformRevision == item.contentRevision
+        return .resolve(analysis: current ? waveform : nil, isLoading: true,
+                        loadFailed: current && waveformLoadFailed,
+                        playerHoldsItem: playback.represents(item), audibleSelection: playback.audibleSelection)
     }
 
     private var unsupportedView: some View {

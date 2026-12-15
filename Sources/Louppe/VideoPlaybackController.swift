@@ -80,9 +80,21 @@ final class VideoPlaybackController: ObservableObject {
     @Published private(set) var errorMessage: String?
     @Published private(set) var playbackRate = 1.0
     @Published private(set) var currentTimeSeconds = 0.0
+    /// Whether the current item plays its asset's default audible option.
+    /// Levels measured on a language group's default track show only then.
+    @Published private(set) var audibleSelection = AudibleSelection.pending
+
+    enum AudibleSelection: Equatable {
+        case pending
+        case defaultOption
+        /// Another option, or the selection couldn't be read.
+        case otherOption
+    }
 
     private let endObserver = NotificationObserverBox()
     private let failureObserver = NotificationObserverBox()
+    private let mediaSelectionObserver = NotificationObserverBox()
+    private var audibleGroupTask: Task<Void, Never>?
     private let periodicTimeObserver = PlayerTimeObserverBox()
     private var timeControlObservation: NSKeyValueObservation?
     private var rateObservation: NSKeyValueObservation?
@@ -397,6 +409,30 @@ final class VideoPlaybackController: ObservableObject {
                 self?.errorMessage = message ?? L10n.text("This media file couldn't be played.")
             }
         })
+        mediaSelectionObserver.replace(with: NotificationCenter.default.addObserver(
+            forName: AVPlayerItem.mediaSelectionDidChangeNotification,
+            object: playerItem,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                guard self?.playbackGeneration == observedGeneration else { return }
+                self?.refreshAudibleSelection()
+            }
+        })
+        audibleGroupTask = Task { @MainActor [weak self] in
+            let group: AVMediaSelectionGroup?
+            do {
+                group = try await playerItem.asset.loadMediaSelectionGroup(for: .audible)
+            } catch {
+                guard self?.playbackGeneration == observedGeneration else { return }
+                self?.audibleSelection = .otherOption
+                return
+            }
+            guard let self, self.playbackGeneration == observedGeneration else { return }
+            self.audibleGroup = group
+            self.audibleGroupLoaded = true
+            self.refreshAudibleSelection()
+        }
         itemStatusObservation = playerItem.observe(\.status, options: [.initial, .new]) { [weak self] item, _ in
             let status = item.status
             guard status == .failed || status == .readyToPlay else { return }
@@ -414,6 +450,8 @@ final class VideoPlaybackController: ObservableObject {
                         self?.isPlaying = false
                         self?.errorMessage = MediaSourceRevision.changedMessage
                     }
+                    // Automatic criteria apply once the item is ready.
+                    self?.refreshAudibleSelection()
                     return
                 }
                 guard self?.playbackGeneration == observedGeneration,
@@ -427,7 +465,36 @@ final class VideoPlaybackController: ObservableObject {
     private func removeObservers() {
         endObserver.remove()
         failureObserver.remove()
+        mediaSelectionObserver.remove()
+        audibleGroupTask?.cancel()
+        audibleGroupTask = nil
+        audibleGroup = nil
+        audibleGroupLoaded = false
+        if audibleSelection != .pending { audibleSelection = .pending }
         itemStatusObservation = nil
+    }
+
+    private var audibleGroup: AVMediaSelectionGroup?
+    private var audibleGroupLoaded = false
+
+    /// AVPlayer applies automatic criteria (preferred languages, accessibility)
+    /// and Info's Audio track menu changes the same item's selection.
+    private func refreshAudibleSelection() {
+        guard audibleGroupLoaded, let item = player.currentItem else { return }
+        let selection: AudibleSelection
+        if let group = audibleGroup {
+            switch item.currentMediaSelection.selectedMediaOption(in: group) {
+            case nil:
+                // No option yet means AVPlayer hasn't applied its criteria,
+                // unless the group lets the reviewer turn audio off.
+                selection = group.allowsEmptySelection ? .otherOption : .pending
+            case let selected:
+                selection = selected == group.defaultOption ? .defaultOption : .otherOption
+            }
+        } else {
+            selection = .defaultOption
+        }
+        if audibleSelection != selection { audibleSelection = selection }
     }
 
     private func rememberCurrentPosition() {

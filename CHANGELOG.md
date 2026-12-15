@@ -5,6 +5,7 @@
 - Choose your own accent color in Settings → General → Appearance. Selection, switches, main buttons and stars change at once. Pick one of six swatches or any color from the color well; the first swatch returns to Louppe purple. Louppe adjusts the color's brightness so it stays readable in light and dark and with Increase Contrast; Yes and No stay green and red.
 - App Store version: every clean finished job now counts toward the rating request (Copy, Move, Rename, Organize, Clean Up, Metadata (XMP) and Add to Album), and progress carries over to the next version. Louppe still asks at most once per version, after three jobs on two different days.
 - Close or rescan a folder without waiting on a video or audio file that hangs while Louppe reads its length and format; a few such files no longer pile up reads in the background, and their details show as unavailable.
+- Show audio levels and the waveform for recordings with tracks in several languages, measured on the default track. If playback uses another language, chosen automatically or in Info's Audio track menu, they show as unavailable instead of describing the wrong track.
 
 ## 1.15.0 (20) — 2026-12-08
 

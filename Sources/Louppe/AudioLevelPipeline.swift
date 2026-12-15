@@ -40,8 +40,41 @@ struct AudioLevelChannel: Equatable, Sendable {
 
 struct AudioLevelAnalysis: Equatable, Sendable {
     let channels: [AudioLevelChannel]
+    /// True when the analyzed track is the default option of an audible group
+    /// with alternatives (usually languages). The player can choose another
+    /// option, automatically or from Info's Audio track menu, so views show
+    /// these levels only while it plays the default option.
+    var requiresDefaultAudibleOption = false
 
     var isMono: Bool { channels.count == 1 }
+}
+
+/// What a levels or waveform view shows for one item.
+enum AudioLevelPresentation: Equatable {
+    case levels(AudioLevelAnalysis)
+    case preparing
+    case unavailable
+    /// Nothing loaded yet and nothing failed (the section's idle state).
+    case idle
+
+    /// `audibleSelection` matters only while the shared player holds this item.
+    static func resolve(
+        analysis: AudioLevelAnalysis?,
+        isLoading: Bool,
+        loadFailed: Bool,
+        playerHoldsItem: Bool,
+        audibleSelection: VideoPlaybackController.AudibleSelection
+    ) -> Self {
+        guard let analysis else {
+            return loadFailed ? .unavailable : (isLoading ? .preparing : .idle)
+        }
+        guard analysis.requiresDefaultAudibleOption, playerHoldsItem else { return .levels(analysis) }
+        switch audibleSelection {
+        case .defaultOption: return .levels(analysis)
+        case .pending: return .preparing
+        case .otherOption: return .unavailable
+        }
+    }
 }
 
 /// Pure PCM aggregation shared by the reader and focused regression tests.
@@ -367,13 +400,24 @@ final class AudioLevelPipeline: @unchecked Sendable {
               !Task.isCancelled,
               let reader = try? AVAssetReader(asset: asset)
         else { return nil }
+        var requiresDefaultAudibleOption = false
         if tracks.count > 1 {
             for alternative in tracks where alternative.trackID != track.trackID {
-                // A language or independent alternate can be selected manually
-                // by the player. Only an explicit fallback association proves
-                // that the disabled tracks represent this same recording.
-                guard let fallbacks = try? await alternative.loadAssociatedTracks(ofType: .audioFallback),
-                      fallbacks.count == 1, fallbacks[0].trackID == track.trackID else { return nil }
+                // An explicit fallback association proves that the disabled
+                // track represents this same recording (spatial audio).
+                if let fallbacks = try? await alternative.loadAssociatedTracks(ofType: .audioFallback),
+                   fallbacks.count == 1, fallbacks[0].trackID == track.trackID { continue }
+                requiresDefaultAudibleOption = true
+            }
+            if requiresDefaultAudibleOption {
+                // Other alternatives (languages, commentary) are measured only
+                // as options of one audible group whose default option is the
+                // enabled track; views then follow the player's selection.
+                // Any other layout stays unavailable.
+                guard let group = try? await asset.loadMediaSelectionGroup(for: .audible),
+                      group.defaultOption != nil,
+                      group.options.count == tracks.count,
+                      !Task.isCancelled else { return nil }
             }
         }
         let output = AVAssetReaderTrackOutput(
@@ -463,8 +507,9 @@ final class AudioLevelPipeline: @unchecked Sendable {
                 )
             }
         }
-        guard reader.status == .completed else { return nil }
-        return accumulator?.analysis
+        guard reader.status == .completed, var analysis = accumulator?.analysis else { return nil }
+        analysis.requiresDefaultAudibleOption = requiresDefaultAudibleOption
+        return analysis
     }
 
     private func finish(key: String, operation: BlockOperation, result: AudioLevelAnalysis?) {

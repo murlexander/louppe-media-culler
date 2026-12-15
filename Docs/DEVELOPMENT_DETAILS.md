@@ -639,10 +639,16 @@ precedence over remembered scope/position.
 
 ## Media rendering and caches
 
-- Audio levels measure the single enabled default audio track. Multiple tracks
-  require every disabled alternative to explicitly name that default as its audio
-  fallback, as in iPhone spatial recordings. Language/independent alternatives or
-  no single enabled track mean unavailable; analysis never changes playback selection.
+- Audio levels measure the single enabled default audio track. A disabled
+  alternative that names that default as its audio fallback (iPhone spatial
+  recordings) is the same recording. Other alternatives (languages, commentary)
+  are accepted only as options of one audible group whose default option is the
+  enabled track; that analysis carries `requiresDefaultAudibleOption`, and Info's
+  meters and Gallery's waveform show it only while `VideoPlaybackController`
+  reports the player on the default option (automatic criteria or Info's Audio
+  track menu can pick another; then they read unavailable). No single enabled
+  track, or tracks outside the group, mean unavailable; analysis never changes
+  playback selection.
 
 - `MediaKind.text` files remain standalone during pairing and use per-file review
   metadata/operations. The extension list excludes XMP and hidden sidecars.
