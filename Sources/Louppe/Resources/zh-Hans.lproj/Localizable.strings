@@ -2221,5 +2221,8 @@
 
 "Appearance" = "外观";
 "Accent color" = "强调色";
-"Reset accent color" = "重设强调色";
+"Louppe purple" = "Louppe 紫色";
+"Teal" = "蓝绿色";
+"Orange" = "橙色";
+"Pink" = "粉色";
 "Louppe adjusts the brightness so the color stays readable in light and dark." = "Louppe 会调整亮度，让颜色在浅色和深色外观下都清晰易读。";

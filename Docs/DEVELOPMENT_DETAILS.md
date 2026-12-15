@@ -982,9 +982,10 @@ precedence over remembered scope/position.
   app name. The packaged LouppeAccent color and NSAccentColorName keep native
   toolbar selection consistent with the existing purple tint, respecting a
   user's explicit system accent override. macOS reads that asset once, so
-  what it draws itself with the system accent (focus rings, text selection,
-  menu highlights, the Settings tab selection) stays purple when the user picks
-  a custom accent. Native search focus rings use the
+  what it draws itself with the system accent (focus rings such as the Filter
+  search field's, text selection, menu highlights) stays purple when the user
+  picks a custom accent. The Settings tab selection is a grey pill on macOS 26
+  and later. Native search focus rings use the
   system keyboard-focus indicator color. AppKit exposes it read-only and offers
   ring type/mask controls, not a per-field color setter; preserve the native ring.
   Both pages share a 620 × 600-point content area and each owns one

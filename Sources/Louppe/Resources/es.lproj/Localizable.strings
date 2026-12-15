@@ -2204,5 +2204,8 @@
 
 "Appearance" = "Apariencia";
 "Accent color" = "Color de énfasis";
-"Reset accent color" = "Restablecer color de énfasis";
+"Louppe purple" = "Morado Louppe";
+"Teal" = "Verde azulado";
+"Orange" = "Naranja";
+"Pink" = "Rosa";
 "Louppe adjusts the brightness so the color stays readable in light and dark." = "Louppe ajusta el brillo para que el color se lea bien en modo claro y oscuro.";

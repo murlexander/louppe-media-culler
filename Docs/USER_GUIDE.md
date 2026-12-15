@@ -229,7 +229,8 @@ unavailable originals must be made accessible in Photos first.
 **Settings → General** holds review defaults, RAW display, the accent color,
 quality cues, iCloud access, getting-started tips, updates, and optional support.
 **Appearance → Accent color** changes the color of selection, switches and
-main buttons at once; the round arrow beside it returns to Louppe purple.
+main buttons at once: click a swatch, or the color well for any other color.
+The first swatch returns to Louppe purple.
 Louppe adjusts the color's brightness so it stays readable in light and dark,
 so a bright yellow turns mustard on a light background. Yes and No stay green
 and red.

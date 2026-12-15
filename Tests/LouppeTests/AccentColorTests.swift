@@ -158,7 +158,7 @@ final class AccentStoreTests: XCTestCase {
         XCTAssertEqual(saved, teal.components)
         XCTAssertEqual(LouppeAccentStore(defaults: defaults).palette.choice, teal, "The next launch reads it back")
 
-        store.reset()
+        store.choose(AccentPalette.louppe.choice)
         XCTAssertTrue(store.palette.isDefault)
         XCTAssertNil(defaults.object(forKey: LouppeAccentStore.preferenceKey))
         XCTAssertTrue(LouppeAccentStore(defaults: defaults).palette.isDefault)
@@ -299,13 +299,14 @@ final class AccentStoreTests: XCTestCase {
         XCTAssertEqual(after.teal, 0)
     }
 
-    /// The Settings row through its native controls: the color well saves the
-    /// pick, and Reset is available only for a custom color.
-    func testSettingsRowSavesThePickedColorAndResets() async throws {
+    /// The Settings row through its rendered controls: a swatch chooses its
+    /// preset, the color well takes any color, and the purple swatch resets.
+    func testSettingsRowChoosesPresetsCustomColorsAndResets() async throws {
         let (defaults, suite) = try isolatedDefaults()
         defer { defaults.removePersistentDomain(forName: suite) }
         let store = LouppeAccentStore(defaults: defaults)
-        let host = NSHostingView(rootView: LouppeSettingsForm { AppearanceSettingsView(accent: store) })
+        let host = NSHostingView(rootView: LouppeSettingsForm { AppearanceSettingsView(accent: store) }
+            .environment(\.layoutDirection, .leftToRight))
         let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 520, height: 200),
                               styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
@@ -318,25 +319,48 @@ final class AccentStoreTests: XCTestCase {
 
         let well = try XCTUnwrap(descendants(host).compactMap { $0 as? NSColorWell }.first, "Native color well")
         XCTAssertEqual(AccentRGB(well.color)?.quantized, AccentPalette.louppe.choice)
-        // SwiftUI draws Reset without an NSButton: it sits 8 points before the well.
+        // SwiftUI draws the swatches without NSButtons: they end one spacing before the well.
         let wellFrame = host.convert(well.bounds, from: well)
-        let reset = NSPoint(x: wellFrame.minX - 8 - RoundAccessoryButton.diameter / 2, y: wellFrame.midY)
-        try click(host.convert(reset, to: nil), in: window)
-        try await settle(host)
-        XCTAssertTrue(store.palette.isDefault)
+        let presets = AccentPalette.Preset.allCases
+        func swatch(_ preset: AccentPalette.Preset) throws -> NSPoint {
+            let index = try XCTUnwrap(presets.firstIndex(of: preset))
+            let fromWell = CGFloat(presets.count - index) - 0.5
+            return host.convert(NSPoint(
+                x: wellFrame.minX - AppearanceSettingsView.wellSpacing - fromWell * AppearanceSettingsView.swatchTarget,
+                y: wellFrame.midY), to: nil)
+        }
 
-        well.color = NSColor(teal)
+        for preset in [AccentPalette.Preset.pink, .teal, .blue] {
+            try click(try swatch(preset), in: window)
+            try await settle(host)
+            XCTAssertEqual(store.palette.choice, preset.color, "\(preset)")
+            XCTAssertEqual(defaults.array(forKey: LouppeAccentStore.preferenceKey) as? [Double], preset.color.components)
+        }
+
+        let custom = AccentRGB(0xE0B000)
+        well.color = NSColor(custom)
         XCTAssertTrue(NSApp.sendAction(try XCTUnwrap(well.action), to: well.target, from: well))
         try await settle(host)
-        XCTAssertEqual(store.palette.choice, teal)
-        XCTAssertEqual(defaults.array(forKey: LouppeAccentStore.preferenceKey) as? [Double], teal.components)
+        XCTAssertEqual(store.palette.choice, custom)
+        XCTAssertEqual(defaults.array(forKey: LouppeAccentStore.preferenceKey) as? [Double], custom.components)
 
-        try click(host.convert(reset, to: nil), in: window)
+        try click(try swatch(.louppe), in: window)
         try await settle(host)
-        XCTAssertTrue(store.palette.isDefault, "Reset returns to Louppe purple")
+        XCTAssertTrue(store.palette.isDefault, "The purple swatch is the reset")
         XCTAssertNil(defaults.object(forKey: LouppeAccentStore.preferenceKey))
         let restored = try XCTUnwrap(descendants(host).compactMap { $0 as? NSColorWell }.first)
         XCTAssertEqual(AccentRGB(restored.color)?.quantized, AccentPalette.louppe.choice)
+    }
+
+    func testPresetsStartWithLouppePurpleAndHaveDistinctNames() {
+        let presets = AccentPalette.Preset.allCases
+        XCTAssertEqual(presets.first?.color, AccentPalette.louppe.choice)
+        XCTAssertEqual(Set(presets.map(\.color)).count, presets.count)
+        XCTAssertEqual(Set(presets.map(\.title)).count, presets.count)
+        // The white dot on the chosen swatch is a non-text mark.
+        for preset in presets {
+            XCTAssertGreaterThanOrEqual(preset.color.contrast(with: AccentRGB(0xFFFFFF)), 3, "\(preset)")
+        }
     }
 
     private func click(_ point: NSPoint, in window: NSWindow) throws {

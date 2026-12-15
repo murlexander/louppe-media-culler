@@ -61,11 +61,6 @@ final class LouppeAccentStore: Observable, Sendable {
         show(palette)
     }
 
-    @MainActor
-    func reset() {
-        choose(AccentPalette.louppe.choice)
-    }
-
     /// Repaints without saving; captures and tests call it directly.
     @MainActor
     func show(_ palette: AccentPalette) {
