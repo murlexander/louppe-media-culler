@@ -326,8 +326,11 @@ Ready's main-actor turn has two opening stages of its own: `readyHandoff`
 (inside `mainPublication`) and `readyViewSwap`, from the end of publication to
 the next main-queue turn, which covers SwiftUI's build and layout of Ready's
 views. The same test records them with the largest polling gap. On 15 December
-2026 (same image, warm and pinned, five rounds) that gap was 284–308 ms at
-Ready, of which the view swap took 226–232 ms; an APFS copy matched it.
+2026 (same image, warm and pinned, five rounds) that gap was 250–257 ms at
+Ready, of which the view swap took 216–218 ms. Before the handoff and L10n
+changes an APFS copy matched the exFAT figures.
+The handoff checks only the current, the selection's files and the viewport
+anchors against the validated scan, so it costs under 1 ms.
 
 Gallery retains cancellation ownership for four unique neighboring full previews;
 actual-size mode also retains source-recipe interest. Grid cancels full prefetch.

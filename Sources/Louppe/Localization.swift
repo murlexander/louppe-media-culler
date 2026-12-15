@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// Presentation only. English keys never replace stored identifiers, XMP values,
 /// filename recipes, or keyboard equivalents. Each message is translated as a
@@ -117,10 +118,28 @@ enum L10n {
     }
 
     static func render(_ message: Message, language: String) -> String {
+        substitute(message.arguments, into: template(forKey: message.key, language: language))
+    }
+
+    /// Validated templates by language and key. The language bundles are
+    /// loaded once per process and never change, so neither do these.
+    /// Keys are source strings, not interpolated values; the cap only guards
+    /// against a caller passing unbounded text.
+    private struct TemplateKey: Hashable { let language: String; let key: String }
+    private static let validatedTemplates = OSAllocatedUnfairLock(initialState: [TemplateKey: String]())
+    private static let validatedTemplateLimit = 8_192
+
+    private static func template(forKey key: String, language: String) -> String {
+        let cacheKey = TemplateKey(language: language, key: key)
+        if let cached = validatedTemplates.withLock({ $0[cacheKey] }) { return cached }
         let translated = languageBundles[language]?.localizedString(
-            forKey: message.key, value: message.key, table: "Localizable"
-        ) ?? message.key
-        return render(message, translation: translated)
+            forKey: key, value: key, table: "Localizable"
+        ) ?? key
+        let template = isValidTemplate(translated, for: key) ? translated : key
+        validatedTemplates.withLock {
+            if $0.count < validatedTemplateLimit { $0[cacheKey] = template }
+        }
+        return template
     }
 
     /// Also used by regression tests to exercise damaged catalog entries.
@@ -128,7 +147,10 @@ enum L10n {
         // Count matching slots AND reject stray braces: the old count-only check
         // accepted Arabic counters such as "{0} } {1} {مراجعة }".
         // Validate before substitution; braces in user filenames are literal data.
-        let template = isValidTemplate(translation, for: message.key) ? translation : message.key
+        substitute(message.arguments, into: isValidTemplate(translation, for: message.key) ? translation : message.key)
+    }
+
+    private static func substitute(_ arguments: [String], into template: String) -> String {
         // Scan the template once. Never interpret braces inside inserted filenames
         // or error descriptions as another slot; these values remain byte-for-byte.
         var output = ""
@@ -137,8 +159,8 @@ enum L10n {
             if template[cursor] == "{",
                let end = template[cursor...].firstIndex(of: "}"),
                let index = Int(template[template.index(after: cursor)..<end]),
-               message.arguments.indices.contains(index) {
-                output += message.arguments[index]
+               arguments.indices.contains(index) {
+                output += arguments[index]
                 cursor = template.index(after: end)
             } else {
                 output.append(template[cursor])
