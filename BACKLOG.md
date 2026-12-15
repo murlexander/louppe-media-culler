@@ -200,9 +200,10 @@ checks above remain unverified for 1.15.0.
     SwiftUI's `Gestures.GesturePhaseQueue` error, not ScreenCaptureKit's, and
     hides the real one: a live capture that timed out waiting for activation
     reported it too. The test now prints inherited state and each stage's real
-    error (`POPOVER SURFACE`). At the next handover run Popover alone, both
-    suites, and both with `--skip testHostedDriveRowsExposeCapacityAndNativeChooseAction`,
-    then fix the lifecycle.
+    error (`POPOVER SURFACE`). `ConnectedDrivesTests` no longer raises a window or
+    activates the app (15 December), so at the next handover run Popover alone
+    and both suites together; if it still fails, compare the `POPOVER SURFACE
+    start:` lines and fix the lifecycle.
   - The `sheet-rename-partial` and `sheet-organize-partial` capture scenarios fail
     live with the same reported error; rerun each alone with the stage logs.
   - The `dialog-clean-up` and `dialog-clear-stars-labels` live-capture crash was
