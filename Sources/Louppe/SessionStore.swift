@@ -4834,11 +4834,13 @@ final class SessionStore: ObservableObject {
             return
         }
         guard !isFileOperationRunning, let folder = sourceFolder else { return }
+        var retiredOpening = false
         if case .scanning = phase {
             // Retire the running opening now: while this rescan awaits below,
             // its late preview or result must not pass the generation guard.
             scanTask?.cancel()
             scanGeneration &+= 1
+            retiredOpening = true
         }
         isSessionTransitioning = true
         Task { @MainActor [weak self] in
@@ -4846,7 +4848,9 @@ final class SessionStore: ObservableObject {
             let result = await self
                 .persistCurrentSessionIfNeededBeforeDiscard()
             self.isSessionTransitioning = false
-            guard result?.canDiscardInMemoryState != false else { return }
+            // A retired opening has nothing to keep; it must restart rather
+            // than leave the window on an opening with no scan behind it.
+            guard result?.canDiscardInMemoryState != false || retiredOpening else { return }
             guard self.sourceFolder == folder else { return }
             self.beginOpeningFolder(self.sourceFolderAccess?.makeReadAuthority().authorizedURL ?? folder,
                                     expectedPinnedIdentity: self.activePinnedOpeningIdentity)
