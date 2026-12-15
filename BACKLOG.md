@@ -254,6 +254,11 @@ checks above remain unverified for 1.15.0.
     per pair: ~400 ms at 12 folders and ~450 ms at 5,000.
   - Pausing a 200k-file proof pass releases its admitted file list on the main
     actor when the pass ends (~44 ms).
+  - Folder transitions (`openFolder`, `rescan` and about six more) clear
+    `isSessionTransitioning` before `beginOpeningFolder`, so the outgoing
+    session restarts prefetch, quality cues and its proof pass for one turn;
+    above 512 pending proofs that starts a wasted off-main sort. Opening first
+    and ending the transition after would stop it; it reorders those paths.
 - [ ] **Agent tooling follow-ups (audit of 20 agent threads, 9 November 2026).**
   The entry-point scripts landed; these remain, highest value first.
   - A guarded installed-app smoke driver (screen lock, frontmost app and point
