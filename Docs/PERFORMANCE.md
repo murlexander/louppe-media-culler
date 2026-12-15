@@ -46,6 +46,22 @@ checkpoints/identities and original-byte assertions; production replacement
 checks and five-second waits remain unchanged. Actual volume/provider acceptance
 uses separately selected disposable mounts.
 
+## Native media header reads
+
+`NativeMediaHeaderRead` runs every scan-time `AVURLAsset` header read (video
+and standalone audio) for the scanner's synchronous workers and the Photos
+original lane. AVFoundation's async `load` ignores task cancellation, so the
+15-second timeout and a cancelled scan (Close, Rescan, another folder) call
+`cancelLoading()` and stop waiting within the 50 ms cancellation poll. A file
+open blocked in the kernel survives `cancelLoading()`, and the asset's
+deallocation waits for it, so the bridge owns the asset and drops it on its own
+concurrent release queue, never on a scan worker or the cooperative pool. A
+release that takes longer than one second is abandoned: its result is dropped
+and it counts in a global ledger until the asset is gone. With four abandoned
+reads, new header reads report metadata unavailable without opening the file
+(recorded as a failed extraction, so the next scan retries). Normal files keep
+the 1.14.0 results and timeout.
+
 ## Main-actor rule
 
 `SessionStore` is `@MainActor`: it owns UI state, freezes mutable file metadata,

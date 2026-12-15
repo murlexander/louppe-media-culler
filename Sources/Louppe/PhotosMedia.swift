@@ -126,7 +126,11 @@ actor PhotosMediaSession {
     private(set) var originalBytes: Int64 = 0
 
     init(provider: any PhotosMediaProvider, folder: URL, allowNetwork: Bool = false,
-         scanVideo: @escaping @Sendable (URL) -> VideoScanInfo = { VideoMetadataExtractor.scanInfo(for: $0) }) {
+         scanVideo: @escaping @Sendable (URL) -> VideoScanInfo = {
+             // Runs on the detached worker below, so `Task.isCancelled` sees
+             // that worker's cancellation and stops the native read early.
+             VideoMetadataExtractor.scanInfo(for: $0, isCancelled: { Task.isCancelled })
+         }) {
         self.provider = provider; self.folder = folder; self.imageNetwork = allowNetwork
         self.scanVideo = scanVideo
     }

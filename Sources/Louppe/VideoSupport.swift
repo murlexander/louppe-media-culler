@@ -14,42 +14,25 @@ struct VideoScanInfo: Sendable {
 }
 
 enum VideoMetadataExtractor {
-    private final class ResultBox: @unchecked Sendable {
-        private let lock = NSLock()
-        private var value: VideoScanInfo?
-
-        func store(_ value: VideoScanInfo) {
-            lock.lock()
-            self.value = value
-            lock.unlock()
-        }
-
-        func load() -> VideoScanInfo? {
-            lock.lock()
-            defer { lock.unlock() }
-            return value
-        }
-    }
-
-    static func scanInfo(for url: URL) -> VideoScanInfo {
-        let box = ResultBox()
-        let semaphore = DispatchSemaphore(value: 0)
-        let task = Task.detached(priority: .userInitiated) {
-            box.store(await loadScanInfo(for: url))
-            semaphore.signal()
-        }
-        guard semaphore.wait(timeout: .now() + 15) == .success else {
-            task.cancel()
-            return unavailable
-        }
-        return box.load() ?? unavailable
+    /// `isCancelled` lets a closed or replaced scan stop waiting at once
+    /// instead of after the 15-second timeout.
+    static func scanInfo(
+        for url: URL,
+        isCancelled: @Sendable () -> Bool = { false }
+    ) -> VideoScanInfo {
+        NativeMediaHeaderRead.run(
+            unavailable: unavailable,
+            isCancelled: isCancelled,
+            open: { AVURLAsset(url: url) },
+            cancel: { $0.cancelLoading() },
+            load: { await loadScanInfo(from: $0) }
+        )
     }
 
     /// FolderScanner owns synchronous bounded workers. This async inner load
-    /// uses AVFoundation's current APIs, while the small semaphore bridge
-    /// above keeps those workers bounded and prevents main-actor I/O.
-    private static func loadScanInfo(for url: URL) async -> VideoScanInfo {
-        let asset = AVURLAsset(url: url)
+    /// uses AVFoundation's current APIs, while `NativeMediaHeaderRead` keeps
+    /// those workers bounded and prevents main-actor I/O.
+    private static func loadScanInfo(from asset: AVURLAsset) async -> VideoScanInfo {
         do {
             async let loadedDuration = asset.load(.duration)
             async let loadedPlayable = asset.load(.isPlayable)
@@ -157,39 +140,20 @@ struct AudioScanInfo: Sendable {
 }
 
 enum AudioMetadataExtractor {
-    private final class ResultBox: @unchecked Sendable {
-        private let lock = NSLock()
-        private var value: AudioScanInfo?
-
-        func store(_ value: AudioScanInfo) {
-            lock.lock()
-            self.value = value
-            lock.unlock()
-        }
-
-        func load() -> AudioScanInfo? {
-            lock.lock()
-            defer { lock.unlock() }
-            return value
-        }
+    static func scanInfo(
+        for url: URL,
+        isCancelled: @Sendable () -> Bool = { false }
+    ) -> AudioScanInfo {
+        NativeMediaHeaderRead.run(
+            unavailable: unavailable,
+            isCancelled: isCancelled,
+            open: { AVURLAsset(url: url) },
+            cancel: { $0.cancelLoading() },
+            load: { await loadScanInfo(from: $0) }
+        )
     }
 
-    static func scanInfo(for url: URL) -> AudioScanInfo {
-        let box = ResultBox()
-        let semaphore = DispatchSemaphore(value: 0)
-        let task = Task.detached(priority: .userInitiated) {
-            box.store(await loadScanInfo(for: url))
-            semaphore.signal()
-        }
-        guard semaphore.wait(timeout: .now() + 15) == .success else {
-            task.cancel()
-            return unavailable
-        }
-        return box.load() ?? unavailable
-    }
-
-    private static func loadScanInfo(for url: URL) async -> AudioScanInfo {
-        let asset = AVURLAsset(url: url)
+    private static func loadScanInfo(from asset: AVURLAsset) async -> AudioScanInfo {
         do {
             async let loadedDuration = asset.load(.duration)
             async let loadedPlayable = asset.load(.isPlayable)

@@ -1471,10 +1471,10 @@ enum FolderScanner {
             info = MetadataExtractor.scanInfo(for: file.url)
         }
         let videoInfo = isVideo
-            ? VideoMetadataExtractor.scanInfo(for: file.url)
+            ? VideoMetadataExtractor.scanInfo(for: file.url, isCancelled: isCancelled)
             : nil
         let audioInfo = isAudio
-            ? AudioMetadataExtractor.scanInfo(for: file.url)
+            ? AudioMetadataExtractor.scanInfo(for: file.url, isCancelled: isCancelled)
             : nil
         try validateMetadataSource(file)
         if isCancelled() { throw CancellationError() }

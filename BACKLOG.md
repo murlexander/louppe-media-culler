@@ -182,7 +182,7 @@ checks above remain unverified for 1.15.0.
 
 - [ ] **Later, alternate-track analysis:** the enabled default track is analyzed when disabled alternatives name it as fallback (spatial audio); language alternatives still report analysis unavailable.
 - [ ] **Verify** stereo/APAC fallback analysis with a real iPhone spatial recording; sandboxed Copy from a granted external-drive subfolder; XMP planning on a volume with unknown case sensitivity.
-- [ ] **Bound and drain** native video-header reads after `VideoMetadataExtractor.scanInfo`'s 15-second timeout (no hang reproduced; the inner task is cancelled, not joined, as in 1.14.0).
+- [x] **Bound and drain** native video-header reads: timeout and scan cancellation call `cancelLoading()`, the asset is released off the scan workers, and at most four abandoned reads stay counted before new reads report unavailable.
 
 - [ ] **1.15 follow-ups from the 1.14.0 release (13 November 2026).**
   - `PopoverSurfaceTests` fails with ScreenCaptureKit `InvalidTransition` when it
