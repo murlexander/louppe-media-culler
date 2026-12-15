@@ -968,8 +968,11 @@ label per visible item (`captureDay`, `cameraLabel`, `subfolderLabel`,
 does, slice `visibleIndices`, and take each group's ID and title from its first
 member. Sort ranks can't mark boundaries: camera ranks compare localized, groups
 with `==`. Other keys still copy items through `sameGroup`. Subfolder labels are
-lazily bridged NSStrings (`deletingLastPathComponent`), so their `==` still costs
-~50 ms per 100k. Empty facets skip deriving their labels.
+lazily bridged NSStrings (`deletingLastPathComponent`) with costly `==`, so the
+facet pass's dictionary lookup also assigns each item a subfolder group ID
+(equal IDs mean `==` labels). Sessions hand these to `rebuildItems`, which retires
+them with the item structure; pure callers without IDs compare labels. Empty
+facets skip deriving their labels.
 `ProjectionEquivalenceTests` keeps the earlier projection as the reference.
 One `PreparedPhotoFilter` prepares query, whole-day bounds,
 and ranges before traversal. When folded text and every token are printable

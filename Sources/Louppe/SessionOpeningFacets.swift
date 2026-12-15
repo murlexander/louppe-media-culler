@@ -20,6 +20,9 @@ struct SessionOpeningFacets: Sendable {
     let videoResolutionCounts: [String: Int]
     let videoCodecCounts: [String: Int]
     let subfolderCounts: [String: Int]
+    /// Item-indexed subfolder group IDs: equal IDs mean `subfolderLabel`s
+    /// equal under `==`. Shorter than `items` when preparation was cancelled.
+    let subfolderGroupIDs: [UInt32]
     let availableTypes: [String]
     let availableMediaKinds: [MediaKind]
     let availableCameras: [String]
@@ -55,7 +58,9 @@ struct SessionOpeningFacets: Sendable {
         var hasFujiMetadata = false
         var videoResolutions: [String: Int] = [:]
         var videoCodecs: [String: Int] = [:]
-        var subfolders: [String: Int] = [:]
+        var subfolders: [String: SubfolderTally] = [:]
+        var subfolderGroupIDs: [UInt32] = []
+        subfolderGroupIDs.reserveCapacity(items.count)
         var dates: [Date: Int] = [:]
         var years: [CaptureYear: Int] = [:]
         var unknownDates = 0
@@ -101,7 +106,11 @@ struct SessionOpeningFacets: Sendable {
             lenses[item.lensLabel, default: 0] += 1
             filmSimulations[item.filmSimulationFacet, default: 0] += 1
             hasFujiMetadata = hasFujiMetadata || item.filmSimulation != nil
-            subfolders[item.subfolderLabel, default: 0] += 1
+            // One lookup counts the label and yields its group ID.
+            let nextSubfolderID = UInt32(subfolders.count)
+            subfolderGroupIDs.append(
+                subfolders[item.subfolderLabel, default: SubfolderTally(id: nextSubfolderID)].increment()
+            )
             if let day = item.captureDay {
                 dates[day, default: 0] += 1
                 if let year = item.captureYear { years[year, default: 0] += 1 }
@@ -162,7 +171,8 @@ struct SessionOpeningFacets: Sendable {
         } : []
         videoResolutionCounts = videoResolutions
         videoCodecCounts = videoCodecs
-        subfolderCounts = subfolders
+        subfolderCounts = subfolders.mapValues(\.count)
+        self.subfolderGroupIDs = subfolderGroupIDs
         availableTypes = types.keys.sorted()
         availableMediaKinds = [.photo, .video, .audio, .text].filter {
             mediaKinds[$0] != nil
@@ -193,6 +203,18 @@ struct SessionOpeningFacets: Sendable {
             minimum: minimumVideoFrameRate,
             maximum: maximumVideoFrameRate
         )
+    }
+
+    private struct SubfolderTally {
+        let id: UInt32
+        private(set) var count = 0
+
+        init(id: UInt32) { self.id = id }
+
+        mutating func increment() -> UInt32 {
+            count += 1
+            return id
+        }
     }
 
     private static func closedRange(minimum: Double?, maximum: Double?) -> ClosedRange<Double>? {

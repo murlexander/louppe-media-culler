@@ -170,7 +170,7 @@ enum SessionOpeningWorker {
                     isCancelled: { cancelFlag.isSet })
                 let facets = SessionOpeningFacets(items: reviewItems, isCancelled: { cancelFlag.isSet })
                 var index = PreparedSessionIndex()
-                index.rebuildItems(reviewItems, sort: sort)
+                index.rebuildItems(reviewItems, sort: sort, subfolderGroupIDs: facets.subfolderGroupIDs)
                 try Task.checkCancellation()
                 guard !cancelFlag.isSet, identity.matches(folder: folder) else {
                     throw CancellationError()
@@ -295,7 +295,9 @@ enum SessionOpeningWorker {
                 let pairs = inventory.physicalPairs(in: restoration.items)
                 let facets = SessionOpeningFacets(items: restoration.items, isCancelled: { cancelFlag.isSet })
                 var index = PreparedSessionIndex()
-                if !cancelFlag.isSet { index.rebuildItems(restoration.items, sort: sort) }
+                if !cancelFlag.isSet {
+                    index.rebuildItems(restoration.items, sort: sort, subfolderGroupIDs: facets.subfolderGroupIDs)
+                }
                 let folders = photosBatch == nil
                     ? ArchiveFolderIndex(root: folder, directories: inventory.directories, items: restoration.items) : nil
                 return (pairs, facets, index, folders)

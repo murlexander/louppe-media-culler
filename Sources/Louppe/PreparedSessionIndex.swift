@@ -62,6 +62,10 @@ struct PreparedSessionIndex: Sendable {
     /// instead of reading lock-backed metadata twice more per visible photo.
     /// Any sort rebuild replaces them; every review-metadata change re-sorts.
     private var metadataSortRanks: (key: PhotoSort.Key, ranks: [UInt8])?
+    /// Item-indexed IDs from the facet pass (`SessionOpeningFacets`): equal
+    /// IDs mean equal `subfolderLabel`s, so grouping compares integers instead
+    /// of bridged path strings. Retired with the item structure.
+    private var subfolderGroupIDs: [UInt32]?
     private var hasPreparedPresentation = false
     private var preparedGroupingKey: PhotoSort.Key?
     private(set) var itemIndexByID: [String: Int] = [:]
@@ -72,9 +76,12 @@ struct PreparedSessionIndex: Sendable {
     private(set) var visibleGroupTitles: [Int: String] = [:]
     private(set) var visibleLocations: [Int: VisibleLocation] = [:]
 
+    /// `subfolderGroupIDs` must come from the facet pass over these exact
+    /// items; an incomplete (cancelled) pass falls back to comparing labels.
     mutating func rebuildItems(
         _ items: [PhotoItem],
-        sort: PhotoSort
+        sort: PhotoSort,
+        subfolderGroupIDs: [UInt32]? = nil
     ) {
         let interval = Self.signposter.beginInterval("Rebuild Item Index")
         defer {
@@ -87,6 +94,9 @@ struct PreparedSessionIndex: Sendable {
         }
         itemIndexByID = indicesByID
         invalidateItemOrder()
+        if let subfolderGroupIDs, subfolderGroupIDs.count == items.count {
+            self.subfolderGroupIDs = subfolderGroupIDs
+        }
         chronologicalIndices = Self.chronologicalOrder(for: items)
         rebuildPreparedSort(items, sort: sort)
     }
@@ -108,6 +118,7 @@ struct PreparedSessionIndex: Sendable {
         cameraRanks = nil
         lensRanks = nil
         metadataSortRanks = nil
+        subfolderGroupIDs = nil
         hasPreparedPresentation = false
     }
 
@@ -589,7 +600,11 @@ struct PreparedSessionIndex: Sendable {
         switch key {
         case .captureDate: return makeLabelGroups(for: items, key: key) { items[$0].captureDay }
         case .camera: return makeLabelGroups(for: items, key: key) { items[$0].cameraLabel }
-        case .subfolder: return makeLabelGroups(for: items, key: key) { items[$0].subfolderLabel }
+        case .subfolder:
+            if let ids = subfolderGroupIDs, ids.count == items.count {
+                return makeLabelGroups(for: items, key: key) { ids[$0] }
+            }
+            return makeLabelGroups(for: items, key: key) { items[$0].subfolderLabel }
         case .fileType: return makeLabelGroups(for: items, key: key) { items[$0].fileTypeLabel }
         default: break
         }

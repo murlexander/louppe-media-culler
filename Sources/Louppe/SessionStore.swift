@@ -2837,9 +2837,10 @@ final class SessionStore: ObservableObject {
 #endif
     }
 
-    private func rebuildStructuralIndices() {
+    /// Pass `subfolderGroupIDs` only from a facet pass over the current items.
+    private func rebuildStructuralIndices(subfolderGroupIDs: [UInt32]? = nil) {
         rebuildFileItemIndex()
-        preparedIndex.rebuildItems(items, sort: sort)
+        preparedIndex.rebuildItems(items, sort: sort, subfolderGroupIDs: subfolderGroupIDs)
         itemStructureNeedsRebuild = false
 #if LOUPPE_TEST_SEAMS
         structuralIndexGenerationForTesting &+= 1
@@ -3390,7 +3391,7 @@ final class SessionStore: ObservableObject {
             structuralIndexGenerationForTesting &+= 1
 #endif
         } else {
-            rebuildStructuralIndices()
+            rebuildStructuralIndices(subfolderGroupIDs: facets.subfolderGroupIDs)
         }
         if openingIndex == nil, let index = archiveFolderIndex {
             replaceArchiveFolderIndex(index.reproject(items: items))

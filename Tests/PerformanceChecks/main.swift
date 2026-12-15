@@ -26,6 +26,20 @@ struct PerformanceChecks {
             print("Pairing fixture passed (\(repeats) repetitions)")
             return
         }
+        // Comma-separated scenario names for repeated before/after timing.
+        if let only = ProcessInfo.processInfo.environment["LOUPPE_PERFORMANCE_ONLY"] {
+            for name in only.split(separator: ",") {
+                switch name {
+                case "labelGrouping": try labelGroupingStaysProportional()
+                case "metadataFilter": try metadataFilterSortAndExportScaleBaseline()
+                case "proofQueue": try proofQueuePreparationStaysNearAPlainIDSort()
+                case "batchUndo": try batchDecisionUndoStaysNearTheDecision()
+                default: throw CheckFailure("unknown scenario \(name)")
+                }
+            }
+            print("Selected performance checks passed (\(only))")
+            return
+        }
         try preparedFilterMatchesFoldedMetadataTokens()
         try preparedFilterUsesWholeDayBounds()
         try preparedFilterUsesSpecificDateCheckboxes()
@@ -3384,8 +3398,15 @@ struct PerformanceChecks {
 
     /// Camera, subfolder and file-type groups read one label per visible item
     /// and slice `visibleIndices`, like date groups. Restoring every photo
-    /// under each grouped sort is compared with the same restore ungrouped.
+    /// under each grouped sort is compared with the same restore ungrouped,
+    /// with few and many subfolders. Facet preparation (which assigns the
+    /// subfolder group IDs) and the first subfolder sort are reported too.
     private static func labelGroupingStaysProportional() throws {
+        try labelGroupingStaysProportional(folderCount: 12)
+        try labelGroupingStaysProportional(folderCount: 5_000)
+    }
+
+    private static func labelGroupingStaysProportional(folderCount: Int) throws {
         let itemCount = 100_000
         let base = Date(timeIntervalSince1970: 1_700_000_000)
         let trips = ["alpha", "bravo", "charlie", "delta", "echo", "foxtrot",
@@ -3395,9 +3416,14 @@ struct PerformanceChecks {
                       captureDate: base.addingTimeInterval(Double(offset) * 30),
                       cameraModel: camera, lensModel: nil, fileSize: 1)
         }
+        func folder(_ offset: Int) -> String {
+            let folder = offset % folderCount
+            let trip = "\(trips[folder % 12]) shoot"
+            return folderCount <= 12 ? trip : "\(trip)/roll \(folder)"
+        }
         // Singles and RAW+JPEG / RAW+HEIF pairs; some cameras unknown.
         let items = (0..<itemCount).map { offset in
-            let stem = String(format: "%@ shoot/DSC_%06d", trips[offset % 12], offset)
+            let stem = String(format: "%@/DSC_%06d", folder(offset), offset)
             let camera = offset % 13 == 0 ? nil : "Camera \(offset % 12)"
             switch offset % 4 {
             case 0: return PhotoItem(primaryFile: file("\(stem).RAF", offset, camera: camera),
@@ -3408,23 +3434,35 @@ struct PerformanceChecks {
             default: return PhotoItem(primaryFile: file("\(stem).JPG", offset, camera: camera))
             }
         }
+        let clock = ContinuousClock()
+        func median(_ samples: [Duration]) -> Duration { samples.sorted()[samples.count / 2] }
+        var facets: SessionOpeningFacets?
+        let preparation = median((0..<3).map { _ in
+            clock.measure { facets = SessionOpeningFacets(items: items) }
+        })
+        try expect(facets?.subfolderCounts.count == folderCount, "facets should count \(folderCount) subfolders")
+        let subfolderSort = PhotoSort(key: .subfolder, ascending: true)
+        let firstSubfolderSort = median((0..<3).map { _ in
+            var fresh = PreparedSessionIndex()
+            fresh.rebuildItems(items, sort: PhotoSort())
+            return clock.measure { fresh.rebuildPreparedSort(items, sort: subfolderSort) }
+        })
         var index = PreparedSessionIndex()
-        index.rebuildItems(items, sort: PhotoSort())
+        index.rebuildItems(items, sort: PhotoSort(), subfolderGroupIDs: facets?.subfolderGroupIDs)
         let unrestricted = PhotoFilter()
         var oneCamera = PhotoFilter()
         oneCamera.excludedCameras = Set((0..<12).filter { $0 != 1 }.map { "Camera \($0)" }).union(["Unknown"])
-        let clock = ContinuousClock()
         func median(prepare: () -> Void, _ operation: () -> Void) -> Duration {
             var samples: [Duration] = []
             for _ in 0..<3 {
                 prepare()
                 samples.append(clock.measure(operation))
             }
-            return samples.sorted()[samples.count / 2]
+            return median(samples)
         }
         var report: [String] = []
         var ratios: [PhotoSort.Key: Double] = [:]
-        for (key, groupCount) in [(PhotoSort.Key.camera, 13), (.subfolder, 12), (.fileType, 4)] {
+        for (key, groupCount) in [(PhotoSort.Key.camera, 13), (.subfolder, folderCount), (.fileType, 4)] {
             let sort = PhotoSort(key: key, ascending: true)
             index.rebuildPreparedSort(items, sort: sort)
             func apply(_ filter: PhotoFilter, grouped: Bool) {
@@ -3450,11 +3488,12 @@ struct PerformanceChecks {
             report.append("\(key) \(milliseconds(grouped))/\(milliseconds(ungrouped)) ms "
                           + "(×\(String(format: "%.2f", ratio)))")
         }
-        print("Label groups 100k grouped/ungrouped restore (median of 3 pairs): " + report.joined(separator: ", "))
+        print("Label groups 100k, \(folderCount) subfolders: facet preparation \(milliseconds(preparation)) ms, "
+              + "first subfolder sort \(milliseconds(firstSubfolderSort)) ms; grouped/ungrouped restore "
+              + "(median of 3 pairs): " + report.joined(separator: ", "))
         // Measured camera/file type: ×1.4–1.7 optimized and ×1.6–1.7
         // unoptimized; through `sameGroup` ×10–16 and ×2.4–2.5. Subfolder
-        // labels are bridged NSStrings whose `==` dominates either way
-        // (×11 and ×2.1 after, ×21–24 and ×2.9 before), so it is reported only.
+        // ratios depend on the folder count, so they are reported only.
 #if LOUPPE_PERFORMANCE_OPTIMIZED
         let limit = 5.0
 #else

@@ -97,6 +97,15 @@ final class ProjectionEquivalenceTests: XCTestCase {
             items.append(PhotoItem(primaryFile: file(kind.primary, camera: camera),
                                    pairedFile: kind.paired.map { file($0, camera: nil) }))
         }
+        // Cross-parent pairs: the group follows the primary file's folder.
+        for (offset, parents) in [("Trip", "trip"), ("None", "Été"), ("a/b", "E\u{301}te\u{301}")].enumerated() {
+            func file(_ path: String) -> PhotoFile {
+                PhotoFile(id: path, url: URL(fileURLWithPath: "/private/tmp/louppe-equivalence/\(path)"),
+                          captureDate: base, cameraModel: "Canon", lensModel: nil, fileSize: 1)
+            }
+            items.insert(PhotoItem(primaryFile: file("\(parents.0)/X\(offset).RAF"),
+                                   pairedFile: file("\(parents.1)/X\(offset).JPG")), at: offset * 97)
+        }
         func excluding(_ edit: (inout PhotoFilter) -> Void) -> PhotoFilter {
             var filter = PhotoFilter()
             edit(&filter)
@@ -114,22 +123,52 @@ final class ProjectionEquivalenceTests: XCTestCase {
             excluding { $0.excludedTypes = ["RAW + HEIF"] },
             excluding { $0.excludedMediaKinds = [.video] },
         ]
-        var index = PreparedSessionIndex()
-        index.rebuildItems(items, sort: PhotoSort())
         var groupCounts: [PhotoSort.Key: Int] = [:]
-        for key in [PhotoSort.Key.camera, .subfolder, .fileType] {
-            for ascending in [true, false] {
-                let sort = PhotoSort(key: key, ascending: ascending)
-                index.rebuildPreparedSort(items, sort: sort)
-                for (offset, filter) in filters.enumerated() {
-                    index.applyFilter(filter, to: items, sort: sort, isGroupingEnabled: true)
-                    let reference = referenceProjection(items, order: index.sortedIndices, filter: filter,
-                                                        sort: sort, grouping: true)
-                    assertEquivalent(index, reference, items: items, context: "\(key) \(ascending) filter \(offset)")
-                    groupCounts[key] = max(groupCounts[key] ?? 0, reference.groups.count)
+        func assertLabelGroups(_ index: inout PreparedSessionIndex, _ items: [PhotoItem], _ variant: String) {
+            for key in [PhotoSort.Key.camera, .subfolder, .fileType] {
+                for ascending in [true, false] {
+                    let sort = PhotoSort(key: key, ascending: ascending)
+                    index.rebuildPreparedSort(items, sort: sort)
+                    for (offset, filter) in filters.enumerated() {
+                        index.applyFilter(filter, to: items, sort: sort, isGroupingEnabled: true)
+                        let reference = referenceProjection(items, order: index.sortedIndices, filter: filter,
+                                                            sort: sort, grouping: true)
+                        assertEquivalent(index, reference, items: items,
+                                         context: "\(variant) \(key) \(ascending) filter \(offset)")
+                        groupCounts[key] = max(groupCounts[key] ?? 0, reference.groups.count)
+                    }
                 }
             }
         }
+        // Pure callers compare labels; sessions use the facet pass's group IDs.
+        var labels = PreparedSessionIndex()
+        labels.rebuildItems(items, sort: PhotoSort())
+        assertLabelGroups(&labels, items, "labels")
+        let facets = SessionOpeningFacets(items: items)
+        XCTAssertEqual(facets.subfolderGroupIDs.count, items.count)
+        XCTAssertEqual(Set(facets.subfolderGroupIDs).count, facets.subfolderCounts.count)
+        var prepared = PreparedSessionIndex()
+        prepared.rebuildItems(items, sort: PhotoSort(), subfolderGroupIDs: facets.subfolderGroupIDs)
+        assertLabelGroups(&prepared, items, "group IDs")
+        // A same-count replacement retires the earlier items' IDs, whether
+        // rebuilt directly or invalidated first as `SessionStore.items` does.
+        var shuffled = EquivalenceRandom(seed: 0x5EED)
+        let replacement = items.map { item in
+            let folder = folders[Int(shuffled.next() % UInt64(folders.count))]
+            let path = (folder.map { "\($0)/" } ?? "") + item.primaryFile.url.lastPathComponent
+            return PhotoItem(primaryFile: PhotoFile(id: path, url: URL(fileURLWithPath: "/private/tmp/louppe-equivalence/\(path)"),
+                                                    captureDate: item.captureDate, cameraModel: item.cameraModel,
+                                                    lensModel: nil, fileSize: 1))
+        }
+        XCTAssertNotEqual(replacement.map(\.subfolderLabel), items.map(\.subfolderLabel))
+        prepared.invalidateItemOrder()
+        assertLabelGroups(&prepared, replacement, "invalidated replacement")
+        prepared.rebuildItems(items, sort: PhotoSort(), subfolderGroupIDs: facets.subfolderGroupIDs)
+        prepared.rebuildItems(replacement, sort: PhotoSort())
+        assertLabelGroups(&prepared, replacement, "rebuilt replacement")
+        // A cancelled facet pass yields too few IDs; grouping compares labels.
+        prepared.rebuildItems(items, sort: PhotoSort(), subfolderGroupIDs: Array(facets.subfolderGroupIDs.dropLast()))
+        assertLabelGroups(&prepared, items, "incomplete IDs")
         // The fixture must actually interleave labels into many runs.
         XCTAssertGreaterThan(groupCounts[.camera] ?? 0, 10)
         XCTAssertGreaterThan(groupCounts[.subfolder] ?? 0, 9)
