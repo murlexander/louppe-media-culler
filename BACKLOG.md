@@ -227,24 +227,19 @@ checks above remain unverified for 1.15.0.
     Add to Album on the progress panel; tier B only) and run the live pass of
     the maintenance procedure, which needs Louppe closed or a handover.
 - [ ] **AUD-06: remaining projection costs.** At 100k (optimized), filter
-  toggles take ≤ 28 ms, Name → date 12 ms, search apply 20 ms, and grouped
-  restore under camera or file type 10–13 ms (ungrouped 6–8 ms). Remaining:
-  - Subfolder grouped restore takes 60–80 ms: subfolder labels are lazily
-    bridged NSStrings (`deletingLastPathComponent`) whose `==` costs ~50 ms per
-    100k. Native labels cost ~30 ms more at scan and ~20% on the localized
-    subfolder sort; a label-rank cache reached 7–9 ms warm but cost 84–156 ms of
-    preparation.
-  - Decision-facet predicates read locked metadata; narrow reads measured
-    30 → 19 ms (small).
-  - Select All → decision on 100k RAW+JPEG pairs spends ~265 ms walking the 200k
-    pending proof IDs on the main actor when it starts the content-check queue
-    (~470 ms total, ~100 ms with the queue running). Compact admission positions
-    need rescan and late-result coverage; moving admission off the main actor
-    must keep proof order, pause/resume, close/rescan, decisions or Undo during
-    admission, and recovery priority. Preserve serial proofs, ties,
-    physical/recovery maps, selection and saves.
-  - Undo of that batch takes ~175 ms (was ~360 ms): mapping physical IDs, the
-    before-Undo reads and the snapshot writes remain.
+  toggles take ≤ 28 ms, Name → date 12 ms, search apply 20 ms, grouped restore
+  under camera, file type or subfolder 5–13 ms, a decision-only predicate 8 ms,
+  and Select All → decision on 100k RAW+JPEG pairs ~100 ms whether or not the
+  proof queue is running. Remaining:
+  - Undo of that batch takes ~155 ms (×1.15 the decision): mapping physical IDs,
+    the before-Undo reads and the snapshot writes. Fusing the reads into the
+    decision writes under one lock is the next step if it beats ~125 ms (20%);
+    it must handle Separate/regroup with one changed member of a Mixed pair, in
+    both directions, without slowing small Undos.
+  - The first Subfolder sort still compares labels with `localizedStandardCompare`
+    per pair: ~400 ms at 12 folders and ~450 ms at 5,000.
+  - Pausing a 200k-file proof pass releases its admitted file list on the main
+    actor when the pass ends (~44 ms).
 - [ ] **Agent tooling follow-ups (audit of 20 agent threads, 9 November 2026).**
   The entry-point scripts landed; these remain, highest value first.
   - A guarded installed-app smoke driver (screen lock, frontmost app and point

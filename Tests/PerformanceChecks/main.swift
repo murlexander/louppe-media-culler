@@ -121,12 +121,12 @@ struct PerformanceChecks {
         try batchDecisionUndoStaysNearTheDecision()
         try exportMoveRemovalUpdatesSessionState()
         if ProcessInfo.processInfo.environment["LOUPPE_SKIP_REAL_TRASH"] == "1" {
-            print("Performance checks passed (74/77; 3 real Trash checks explicitly skipped)")
+            print("Performance checks passed (75/78; 3 real Trash checks explicitly skipped)")
         } else {
             try cleanUpPairRoundTripsThroughTrash()
             try cleanUpPairFailureRollsBackFirstFile()
             try cleanUpRollbackPreservesRacingSourceReplacement()
-            print("Performance checks passed (77/77)")
+            print("Performance checks passed (78/78)")
         }
     }
 
