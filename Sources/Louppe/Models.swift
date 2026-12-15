@@ -179,6 +179,14 @@ private final class PhotoFileMetadataStorage: @unchecked Sendable {
         )
     }
 
+    /// The decision alone, for callers that need neither dates nor stars
+    /// and color: one lock, no snapshot.
+    var rating: Rating {
+        lock.lock()
+        defer { lock.unlock() }
+        return value.rating
+    }
+
     func set(rating: Rating, ratedAt: Date?) {
         lock.lock()
         value.rating = rating
@@ -407,7 +415,7 @@ struct PhotoFile: Identifiable, Sendable {
     private let metadataStorage: PhotoFileMetadataStorage
 
     var rating: Rating {
-        get { ratingSnapshot.rating }
+        get { metadataStorage.rating }
         nonmutating set { metadataStorage.setRating(newValue) }
     }
 
@@ -570,6 +578,29 @@ enum PhotoItemRatingState: Equatable, Hashable, Sendable {
         case .undecided, .mixed: return .undecided
         }
     }
+
+    /// One distinct bit per state, for prepared filter membership.
+    var filterBit: UInt8 {
+        switch self {
+        case .yes: return 1
+        case .no: return 2
+        case .undecided: return 4
+        case .mixed: return 8
+        }
+    }
+
+    /// A pair whose files differ is Mixed.
+    init(primary: Rating, paired: Rating?) {
+        if let paired, paired != primary {
+            self = .mixed
+            return
+        }
+        switch primary {
+        case .yes: self = .yes
+        case .no: self = .no
+        case .undecided: self = .undecided
+        }
+    }
 }
 
 enum PhotoItemStarRatingState: Equatable, Hashable, Sendable {
@@ -597,15 +628,7 @@ struct PhotoItemMetadataState: Equatable, Sendable {
         primary: PhotoFileMetadataSnapshot,
         paired: PhotoFileMetadataSnapshot?
     ) {
-        if let paired, paired.rating != primary.rating {
-            decision = .mixed
-        } else {
-            switch primary.rating {
-            case .yes: decision = .yes
-            case .no: decision = .no
-            case .undecided: decision = .undecided
-            }
-        }
+        decision = PhotoItemRatingState(primary: primary.rating, paired: paired?.rating)
 
         if let paired, paired.starRating != primary.starRating {
             stars = .mixed
@@ -842,7 +865,11 @@ struct PhotoItem: Identifiable, Sendable {
         )
     }
 
-    var ratingState: PhotoItemRatingState { metadataState.decision }
+    /// One narrow locked read per physical file; dates, stars and color
+    /// stay unread. Use `metadataState` when other dimensions are needed too.
+    var ratingState: PhotoItemRatingState {
+        PhotoItemRatingState(primary: primaryFile.rating, paired: pairedFile?.rating)
+    }
 
     /// Existing filtering/export code consumes the three-state rating. A
     /// mixed pair behaves conservatively as unresolved until the user rates
@@ -2146,6 +2173,8 @@ struct PreparedPhotoFilter {
     let excludedVideoCodecs: Set<String>
     let excludedSubfolders: Set<String>
     let excludedDecisionStates: Set<PhotoItemRatingState>
+    /// `excludedDecisionStates` as bits, so the decision-only path skips hashing.
+    private let excludedDecisionBits: UInt8
     let excludedStarStates: Set<PhotoItemStarRatingState>
     let excludedColorStates: Set<PhotoItemColorLabelState>
     let dateRange: Range<Date>?
@@ -2175,6 +2204,7 @@ struct PreparedPhotoFilter {
         excludedVideoCodecs = filter.excludedVideoCodecs
         excludedSubfolders = filter.excludedSubfolders
         excludedDecisionStates = filter.excludedDecisionStates
+        excludedDecisionBits = filter.excludedDecisionStates.reduce(0) { $0 | $1.filterBit }
         excludedStarStates = filter.excludedStarStates
         excludedColorStates = filter.excludedColorStates
         usesSpecificDates = filter.dateEnabled && filter.dateMode == .specificDates
@@ -2241,13 +2271,15 @@ struct PreparedPhotoFilter {
             }
         }
         if !excludedSubfolders.isEmpty, excludedSubfolders.contains(item.subfolderLabel) { return false }
-        if !excludedDecisionStates.isEmpty
-            || !excludedStarStates.isEmpty
-            || !excludedColorStates.isEmpty {
+        if !excludedStarStates.isEmpty || !excludedColorStates.isEmpty {
+            // Combined facets read one coherent snapshot per physical file.
             let metadata = item.metadataState
             if excludedDecisionStates.contains(metadata.decision) { return false }
             if excludedStarStates.contains(metadata.stars) { return false }
             if excludedColorStates.contains(metadata.color) { return false }
+        } else if excludedDecisionBits != 0,
+                  excludedDecisionBits & item.ratingState.filterBit != 0 {
+            return false
         }
         if let dateRange {
             guard let date = item.captureDate, dateRange.contains(date) else { return false }

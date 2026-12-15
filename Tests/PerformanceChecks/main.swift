@@ -32,6 +32,7 @@ struct PerformanceChecks {
                 switch name {
                 case "labelGrouping": try labelGroupingStaysProportional()
                 case "metadataFilter": try metadataFilterSortAndExportScaleBaseline()
+                case "decisionFilter": try decisionFilterScaleBaseline()
                 case "proofQueue": try proofQueuePreparationStaysNearAPlainIDSort()
                 case "batchUndo": try batchDecisionUndoStaysNearTheDecision()
                 default: throw CheckFailure("unknown scenario \(name)")
@@ -104,6 +105,7 @@ struct PerformanceChecks {
         try dateGroupingAndSearchStayProportional()
         try labelGroupingStaysProportional()
         try metadataFilterSortAndExportScaleBaseline()
+        try decisionFilterScaleBaseline()
         try ratingMutationScaleBaseline()
         try await sessionSnapshotScaleBaseline()
         try await nestedSessionMergeScaleBaseline()
@@ -3569,6 +3571,71 @@ struct PerformanceChecks {
                 + "sort \(milliseconds(sortDuration)) ms, "
                 + "export selection \(milliseconds(exportDuration)) ms"
         )
+    }
+
+    /// Decision facets on 100k items, half of them RAW+JPEG pairs with some
+    /// Mixed: the bare predicate (decision only, and decision with stars and
+    /// color as the one-snapshot control), then the full projection hiding
+    /// and restoring real members. Reported, not bounded.
+    private static func decisionFilterScaleBaseline() throws {
+        let itemCount = 100_000
+        let base = Date(timeIntervalSince1970: 1_700_000_000)
+        func file(_ id: String, _ offset: Int, rating: Rating) -> PhotoFile {
+            PhotoFile(id: id, url: URL(fileURLWithPath: "/private/tmp/louppe-performance-decisions/\(id)"),
+                      captureDate: base.addingTimeInterval(Double(offset)), cameraModel: "Camera",
+                      lensModel: nil, fileSize: 1, rating: rating,
+                      starRating: offset % 4 == 0 ? nil : .three,
+                      colorLabel: offset % 5 == 0 ? nil : .green)
+        }
+        let items = (0..<itemCount).map { offset in
+            let stem = String(format: "DECISION_%06d", offset)
+            let rating: Rating = offset % 3 == 0 ? .yes : (offset % 3 == 1 ? .undecided : .no)
+            guard offset.isMultiple(of: 2) else {
+                return PhotoItem(primaryFile: file("\(stem).JPG", offset, rating: rating))
+            }
+            // Every fifth pair is Mixed.
+            let paired: Rating = offset % 5 == 0 ? (rating == .yes ? .undecided : .yes) : rating
+            return PhotoItem(primaryFile: file("\(stem).RAF", offset, rating: rating),
+                             pairedFile: file("\(stem).JPG", offset, rating: paired))
+        }
+        let clock = ContinuousClock()
+        func median(_ count: Int = 7, _ operation: () -> Void) -> Duration {
+            (0..<count).map { _ in clock.measure(operation) }.sorted()[count / 2]
+        }
+        var decisionOnly = PhotoFilter()
+        decisionOnly.excludedDecisionStates = [.no, .mixed]
+        var combined = decisionOnly
+        combined.excludedStarStates = [.unrated]
+        combined.excludedColorStates = [.none]
+        var matched = 0
+        let decisionPredicate = PreparedPhotoFilter(decisionOnly)
+        let decisionDuration = median { matched = items.count(where: decisionPredicate.matches) }
+        let expected = items.count { $0.ratingState != .no && $0.ratingState != .mixed }
+        try expect(matched == expected && matched < itemCount, "decision predicate should hide No and Mixed")
+        let combinedPredicate = PreparedPhotoFilter(combined)
+        let combinedDuration = median { matched = items.count(where: combinedPredicate.matches) }
+        try expect(matched == items.count {
+            let state = $0.metadataState
+            return !decisionOnly.excludedDecisionStates.contains(state.decision)
+                && state.stars != .unrated && state.color != PhotoItemColorLabelState.none
+        }, "combined predicate should match one coherent snapshot per file")
+        var index = PreparedSessionIndex()
+        index.rebuildItems(items, sort: PhotoSort())
+        var hideYes = PhotoFilter()
+        hideYes.excludedDecisionStates = [.yes]
+        var samples: [Duration] = []
+        for _ in 0..<7 {
+            index.applyFilter(PhotoFilter(), to: items, sort: PhotoSort(), isGroupingEnabled: true)
+            samples.append(clock.measure {
+                index.applyFilter(hideYes, to: items, sort: PhotoSort(), isGroupingEnabled: true)
+            })
+            try expect(index.visibleIndices.count == items.count { $0.ratingState != .yes },
+                       "the projection should hide every Yes")
+        }
+        let projection = samples.sorted()[samples.count / 2]
+        print("Decision filter \(itemCount) items (median of 7): decision-only predicate "
+              + "\(milliseconds(decisionDuration)) ms, with stars and color \(milliseconds(combinedDuration)) ms, "
+              + "hide Yes projection \(milliseconds(projection)) ms")
     }
 
     /// Rating one photo is the culling hot path. Keep this separate from

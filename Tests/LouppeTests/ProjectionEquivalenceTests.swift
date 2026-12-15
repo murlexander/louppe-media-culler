@@ -175,6 +175,27 @@ final class ProjectionEquivalenceTests: XCTestCase {
         XCTAssertGreaterThan(groupCounts[.fileType] ?? 0, 4)
     }
 
+    /// Decision-only exclusions read the narrow rating; any star or color
+    /// exclusion reads one snapshot. Every subset must match the reference.
+    func testDecisionExclusionsMatchSnapshotReference() {
+        var random = EquivalenceRandom(seed: 0xDEC1)
+        let items = makeSession(count: 600, random: &random)
+        let states: [PhotoItemRatingState] = [.yes, .no, .undecided, .mixed]
+        XCTAssertEqual(Set(items.map(\.ratingState)), Set(states))
+        XCTAssertEqual(items.map(\.ratingState), items.map(\.metadataState.decision))
+        for mask in 0..<16 {
+            for combined in [false, true] {
+                var filter = PhotoFilter()
+                filter.excludedDecisionStates = Set(states.indices.filter { mask & (1 << $0) != 0 }.map { states[$0] })
+                if combined { filter.excludedColorStates = [.label(.green)] }
+                let prepared = PreparedPhotoFilter(filter)
+                XCTAssertEqual(items.indices.filter { prepared.matches(items[$0]) },
+                               items.indices.filter { referenceMatches(prepared, items[$0]) },
+                               "mask \(mask) combined \(combined)")
+            }
+        }
+    }
+
     // MARK: Search through items
 
     func testSearchThroughItemsMatchesReferencePredicate() {

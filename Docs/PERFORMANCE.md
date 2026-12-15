@@ -978,8 +978,9 @@ One `PreparedPhotoFilter` prepares query, whole-day bounds,
 and ranges before traversal. When folded text and every token are printable
 ASCII, search compares bytes; other strings use the general `contains`
 (`SearchMatchEquivalenceTests`). The performance checks bound date grouping
-and two-token search as ratios of an ungrouped restore and an equal camera filter. Decision/star/color exclusions use one mutable
-snapshot, never immutable `searchableText`. Decision/star/color sorts use finite
+and two-token search as ratios of an ungrouped restore and an equal camera filter. Decision-only exclusions read each file's decision
+alone (one lock, no snapshot); with a star or color exclusion, all three read one
+mutable snapshot per file. Never immutable `searchableText`. Decision/star/color sorts use finite
 buckets over a validated cached chronological permutation. Structural boundaries
 validate chronological order once and sort exceptional arbitrary input. Metadata
 edits reuse that permutation; missing/Mixed ordering and chronological ties stay
