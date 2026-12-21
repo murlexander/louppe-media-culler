@@ -127,6 +127,19 @@ final class SupportAsksTests: XCTestCase {
         }
     }
 
+    func testUnansweredConsentRowTakesOnlyTheFirstLaunchThatShowsIt() throws {
+        let defaults = try makeDefaults()
+        let first = eligibleAsks(defaults: defaults)
+        first.consentRowDidAppear()
+        first.consentRowDidAppear()
+        XCTAssertFalse(first.allows(.ratingRequest))
+        let next = SupportAsks(defaults: defaults, calendar: calendar)
+        next.activate()
+        next.consentRowDidAppear()
+        XCTAssertTrue(next.allows(.ratingRequest))
+        XCTAssertEqual(next.note(.current, ratingRequestPending: false, lastRatingRequest: nil, at: day(2)), .current)
+    }
+
     // MARK: - Result panel
 
     func testCleanFinishedJobPanelCarriesTheNoteAndOthersDont() throws {

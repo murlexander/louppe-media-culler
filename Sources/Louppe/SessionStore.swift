@@ -5187,7 +5187,7 @@ final class SessionStore: ObservableObject {
             items[index].setRating(rating, ratedAt: now)
             transitionRatingCount(from: previousState, to: marked)
         }
-        if rating != .undecided { usageCounts.recordUserMark() }
+        if rating != .undecided { userDidMark() }
         publishMetadataMutation(.decision, affectedFileIDs: before.changes.map { $0.previous.fileID },
                                 knownDecisions: KnownDecisions(itemIndices: before.targets, state: marked),
                                 keepsDecisionFilterMembership: keepsDecisionFilterMembership(from: before.states, to: marked))
@@ -5245,7 +5245,7 @@ final class SessionStore: ObservableObject {
         }
         let previousState = items[index].ratingState
         items[index].setRating(rating, ratedAt: Date())
-        if rating != .undecided { usageCounts.recordUserMark() }
+        if rating != .undecided { userDidMark() }
         let newState = items[index].ratingState
         transitionRatingCount(from: previousState, to: newState)
         publishMetadataMutation(.decision, affectedFileIDs: items[index].individualFiles.map(\.id),
@@ -6064,6 +6064,13 @@ final class SessionStore: ObservableObject {
         supportNote?.noticeID == notice.id ? supportNote?.kind : nil
     }
 
+    /// A Yes or No the photographer applied. Going back to culling also takes
+    /// the support note off the result panel, which then closes as usual.
+    private func userDidMark() {
+        usageCounts.recordUserMark()
+        if supportNote != nil { supportNote = nil }
+    }
+
     func supportNoteDidAppear() {
         supportAsks.noteDidAppear()
     }
@@ -6078,7 +6085,7 @@ final class SessionStore: ObservableObject {
         environment: [String: String] = ProcessInfo.processInfo.environment,
         now: Date = .now
     ) {
-        guard !LouppeLaunchEnvironment.isBackgroundLaunch(in: environment) else { return }
+        guard !supportAsks.isActive, !LouppeLaunchEnvironment.isBackgroundLaunch(in: environment) else { return }
         ReviewPromptHistory.dateRequestWithoutDate(in: reviewDefaults, now: now)
         usageCounts.prepareForLaunch {
             UsageCountsInstallSignals.isExistingInstall(defaults: reviewDefaults)

@@ -94,6 +94,7 @@ final class SupportAsks: ObservableObject {
         static let finishedJobs = "louppe.supportNote.finishedJobs"
         static let finishedJobDays = "louppe.supportNote.finishedJobDays"
         static let wasShown = "louppe.supportNote.shown"
+        static let consentWasShown = "louppe.usageCounts.asked"
     }
 
     @Published private(set) var session = UserAskSession()
@@ -118,6 +119,15 @@ final class SupportAsks: ObservableObject {
     func allows(_ ask: UserAsk) -> Bool { session.allows(ask) }
 
     func didShow(_ ask: UserAsk) { session.show(ask) }
+
+    /// The Welcome row stays until it is answered but takes only the first
+    /// launch that shows it, so leaving it unanswered never holds back a
+    /// rating request or the support note.
+    func consentRowDidAppear() {
+        guard !defaults.bool(forKey: Keys.consentWasShown) else { return }
+        defaults.set(true, forKey: Keys.consentWasShown)
+        session.show(.usageCountsConsent)
+    }
 
     func recordFinishedJob(_ job: ReviewPromptJob, date: Date = .now) {
         guard isActive, job.counts else { return }

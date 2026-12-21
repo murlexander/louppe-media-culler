@@ -195,6 +195,7 @@ final class UsageCountsTests: XCTestCase {
         XCTAssertEqual(request.httpMethod, "POST")
         XCTAssertEqual(request.value(forHTTPHeaderField: "Content-Type"), "application/json")
         XCTAssertEqual(request.value(forHTTPHeaderField: "User-Agent"), "Louppe")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Accept-Language"), "en", "never the Mac's languages")
         XCTAssertFalse(request.httpShouldHandleCookies)
         XCTAssertEqual(request.timeoutInterval, 10)
         XCTAssertEqual(request.httpBody, try payload.encoded())

@@ -65,7 +65,7 @@ struct UsageCountsConsentSlot: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("louppe.welcome.usageCounts")
-            .onAppear { asks.didShow(.usageCountsConsent) }
+            .onAppear { asks.consentRowDidAppear() }
             Divider()
         }
     }

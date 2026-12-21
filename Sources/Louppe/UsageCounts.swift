@@ -224,7 +224,8 @@ protocol UsageCountsSending: Sendable {
 }
 
 /// One POST per event: ephemeral session, no cookies or cache, 10 seconds,
-/// a fixed user agent so the request carries no app or system version.
+/// a fixed user agent so the request carries no app or system version, and a
+/// fixed language because URLSession otherwise adds the Mac's languages.
 struct URLSessionUsageCountsSender: UsageCountsSending {
     static let endpoint = URL(string: "https://louppe-counts.alex-markin.com/v1/count")!
     static let timeout: TimeInterval = 10
@@ -250,6 +251,7 @@ struct URLSessionUsageCountsSender: UsageCountsSending {
         request.httpShouldHandleCookies = false
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("Louppe", forHTTPHeaderField: "User-Agent")
+        request.setValue("en", forHTTPHeaderField: "Accept-Language")
         request.httpBody = try payload.encoded()
         return request
     }

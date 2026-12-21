@@ -121,12 +121,13 @@ failures wait for the next launch, with no retry loop.
 
 Review-notes paragraph (paste into App Store Connect):
 
-> Louppe asks once, on its start screen, whether to share three anonymous
+> Until the person answers, Louppe's start screen asks whether to share three anonymous
 > counts: that the person chose Share, their first Yes or No decision, and a
 > decision on a later day. Both buttons are equal and the app works fully
 > either way; Settings → General → Share anonymous counts changes the choice.
 > Each count is one HTTPS request to louppe-counts.alex-markin.com with only
-> the event name, the distribution channel and the week; no identifier,
+> the event name, the distribution channel and the week (or “existing” for
+> installs older than the counts); no identifier,
 > version, file or photo data. This is the only use of the
 > com.apple.security.network.client entitlement. The rating request uses
 > Apple's standard prompt with no pre-prompt.

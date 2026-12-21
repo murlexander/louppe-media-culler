@@ -21,7 +21,7 @@ Requires **Apple silicon and macOS 14 or newer**. Intel Macs are unsupported.
 
 ## Before installing
 
-- **Free and local.** No account, subscription, ads, or app analytics. Local media works offline.
+- **Free and local.** No account, subscription, or ads. Three anonymous usage counts are sent only if you choose Share. Local media works offline.
 - **Your files.** Marking No never trashes files. Export copies by default, and files change only through commands you choose.
 - **Apple Photos.** Requires permission; iCloud downloads are opt-in. Ratings stay local.
 - **Media.** RAW, common image formats, video, audio, and text. Previews depend on macOS.

@@ -1,6 +1,6 @@
 # Usage counts and support asks
 
-The start screen asks once whether to share three anonymous counts with Alex (`opted_in`, `first_mark`, `second_day`), with two equal buttons, **Share** and **Don’t Share**, and nothing blocked while it waits. Settings has the matching **Share anonymous counts** switch. Once per install a clean finished job's result panel can carry a one-line support note: **Leave a Tip…** in the App Store build, **Star on GitHub** and **Support Louppe** in the download. At most one of these asks, or the Store rating request, shows per launch.
+Until answered, the start screen asks whether to share three anonymous counts with Alex (`opted_in`, `first_mark`, `second_day`), with two equal buttons, **Share** and **Don’t Share**, and nothing blocked while it waits. Settings has the matching **Share anonymous counts** switch. Once per install a clean finished job's result panel can carry a one-line support note: **Leave a Tip…** in the App Store build, **Star on GitHub** and **Support Louppe** in the download. At most one of these asks, or the Store rating request, shows per launch.
 
 ## Sub-features
 
