@@ -236,11 +236,7 @@ struct GalleryMediaTransportView: View {
         .padding(.vertical, 10)
     }
 
-    private var duration: Double {
-        guard let value = item.duration,
-              value.isFinite, value > 0 else { return 0 }
-        return value
-    }
+    private var duration: Double { playback.duration(of: item) ?? 0 }
 
     private var displayedTime: Double {
         isScrubbing ? scrubPosition * duration : playback.currentTimeSeconds
@@ -251,7 +247,7 @@ struct GalleryMediaTransportView: View {
             get: {
                 isScrubbing
                     ? scrubPosition
-                    : playback.normalizedPlaybackPosition(for: item.duration)
+                    : playback.normalizedPlaybackPosition(in: item)
             },
             set: { value in
                 scrubPosition = min(max(value, 0), 1)
@@ -292,9 +288,7 @@ struct GalleryMediaTransportView: View {
                 in: 0...1,
                 onEditingChanged: { editing in
                     if editing {
-                        scrubPosition = playback.normalizedPlaybackPosition(
-                            for: item.duration
-                        )
+                        scrubPosition = playback.normalizedPlaybackPosition(in: item)
                     } else {
                         playback.seek(item, to: scrubPosition * duration)
                     }
@@ -303,8 +297,8 @@ struct GalleryMediaTransportView: View {
             )
             .disabled(duration <= 0)
             .accessibilityLabel(L10n.text("Timeline"))
-            .accessibilityValue(L10n.text("\(MediaDurationFormat.accessibility(displayedTime)) of \(MediaDurationFormat.accessibility(item.duration))"))
-            Text(MediaDurationFormat.display(item.duration))
+            .accessibilityValue(L10n.text("\(MediaDurationFormat.accessibility(displayedTime)) of \(MediaDurationFormat.accessibility(playback.duration(of: item)))"))
+            Text(MediaDurationFormat.display(playback.duration(of: item)))
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(.secondary)
                 .frame(minWidth: 42, alignment: .leading)
@@ -384,9 +378,7 @@ struct GalleryAudioPlayerView: View {
                         case .levels(let waveform):
                             AudioWaveformView(
                                 analysis: waveform,
-                                progress: playback.normalizedPlaybackPosition(
-                                    for: item.duration
-                                )
+                                progress: playback.normalizedPlaybackPosition(in: item)
                             )
                         case .unavailable:
                             VStack(spacing: 8) {
@@ -394,6 +386,15 @@ struct GalleryAudioPlayerView: View {
                                     .font(.title)
                                     .foregroundStyle(.secondary)
                                 Text(L10n.text("Waveform unavailable"))
+                                    .font(.callout)
+                                    .foregroundStyle(.secondary)
+                            }
+                        case .defaultTrackOnly:
+                            VStack(spacing: 8) {
+                                Image(systemName: "waveform")
+                                    .font(.title)
+                                    .foregroundStyle(.secondary)
+                                Text(L10n.text("Shown for the default audio track only"))
                                     .font(.callout)
                                     .foregroundStyle(.secondary)
                             }
@@ -415,7 +416,7 @@ struct GalleryAudioPlayerView: View {
                             .lineLimit(2)
                             .multilineTextAlignment(.center)
                             .textSelection(.enabled)
-                        Text(MediaDurationFormat.display(item.duration))
+                        Text(MediaDurationFormat.display(playback.duration(of: item)))
                             .font(.callout.monospacedDigit())
                             .foregroundStyle(.secondary)
                     }

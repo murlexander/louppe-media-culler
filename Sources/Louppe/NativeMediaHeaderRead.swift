@@ -9,7 +9,7 @@ import OSLog
 /// the asset's `cancelLoading()`, which ends the pending loads, but a file
 /// open blocked in the kernel keeps running on AVFoundation's queue and the
 /// asset's deallocation waits for it. So the bridge owns the asset and drops
-/// it on its own release queue, joining that release for a short grace
+/// it on a separate release queue, joining that release for a short grace
 /// period. A release still waiting after that is abandoned: the late result is
 /// discarded and the read counts against a small global limit until the
 /// asset (and its file descriptor) is gone. While the limit is reached, new
@@ -26,11 +26,13 @@ enum NativeMediaHeaderRead {
         category: "Media header reads"
     )
     /// Releases may block in AVFoundation's deallocation; never on a scan
-    /// worker or Swift's cooperative pool.
-    private static let releaseQueue = DispatchQueue(
-        label: "com.alexandermarkin.louppe.media-header-release",
-        qos: .utility, attributes: .concurrent
-    )
+    /// worker or Swift's cooperative pool. Each read gets its own serial
+    /// queue at the waiting worker's priority: on a busy Mac a shared
+    /// low-priority queue ran the release after the grace period, and healthy
+    /// reads then counted as abandoned until the ledger refused new ones.
+    private static func makeReleaseQueue() -> DispatchQueue {
+        DispatchQueue(label: "com.alexandermarkin.louppe.media-header-release", qos: .userInitiated)
+    }
 
     /// Counts abandoned reads until their native resource is released.
     /// Admission is checked before each read, so the count stays below
@@ -170,7 +172,7 @@ enum NativeMediaHeaderRead {
         // share this release: the grace starts here, so a stalled
         // `cancelLoading()` or deallocation ends up abandoned and counted.
         if !finished { task.cancel() }
-        releaseQueue.async { [finished] in
+        makeReleaseQueue().async { [finished] in
             if !finished {
                 holder.use(cancel)
                 read.done.wait()

@@ -160,6 +160,16 @@ final class ImagePipeline: @unchecked Sendable {
         queue.qualityOfService = .userInitiated
         return queue
     }()
+    /// A video whose length the scan couldn't read may hang the frame reader
+    /// for its full 15-second limit. Those wait here, so a few of them can't
+    /// hold every photo's thumbnail lane.
+    private let unreadVideoThumbnailQueue: OperationQueue = {
+        let queue = OperationQueue()
+        queue.name = "louppe.decode.thumbnail.unread-video"
+        queue.maxConcurrentOperationCount = 2
+        queue.qualityOfService = .userInitiated
+        return queue
+    }()
     static let wholeImageThumbnailExtensions: Set<String> = ["jxl"]
     /// The same rule for the other consumers: without an embedded preview or
     /// a reduced-size decode, a histogram or 100% recipe also costs the whole image.
@@ -208,7 +218,11 @@ final class ImagePipeline: @unchecked Sendable {
     private var activeMaintenancePasses = 0
     private var peakMaintenancePasses = 0
 
-    private enum DecodeKind: Hashable { case thumbnail, wholeImageThumbnail, full }
+    private enum DecodeKind: Hashable { case thumbnail, wholeImageThumbnail, unreadVideoThumbnail, full }
+    private static func thumbnailKind(for item: PhotoItem) -> DecodeKind {
+        if item.isVideo, item.duration == nil { return .unreadVideoThumbnail }
+        return decodesWholeImage(item) ? .wholeImageThumbnail : .thumbnail
+    }
     private struct DecodeRequest: Hashable {
         let kind: DecodeKind
         let key: String
@@ -432,9 +446,8 @@ final class ImagePipeline: @unchecked Sendable {
         let key = Self.cacheKey(for: item)
         if let cached = thumbCache.object(forKey: key as NSString) { return cached }
         let revision = MediaSourceRevision(item)
-        let wholeImage = Self.wholeImageThumbnailExtensions.contains(item.primaryURL.pathExtension.lowercased())
         return await decodeOnce(
-            kind: wholeImage ? .wholeImageThumbnail : .thumbnail,
+            kind: Self.thumbnailKind(for: item),
             key: key,
             qualityOfService: background ? .utility : .userInitiated,
             queuePriority: background ? .low : .normal,
@@ -619,7 +632,7 @@ final class ImagePipeline: @unchecked Sendable {
                 }
                 let cached: NSImage?
                 switch kind {
-                case .thumbnail, .wholeImageThumbnail: cached = thumbCache.object(forKey: key as NSString)
+                case .thumbnail, .wholeImageThumbnail, .unreadVideoThumbnail: cached = thumbCache.object(forKey: key as NSString)
                 case .full: cached = fullCache.object(forKey: key as NSString)
                 }
                 if let cached {
@@ -776,6 +789,7 @@ final class ImagePipeline: @unchecked Sendable {
         case .thumbnail: thumbnailDecodeQueue.addOperation(operation)
         case .wholeImageThumbnail:
             (yielding ? wholeImageThumbnailQueue : thumbnailDecodeQueue).addOperation(operation)
+        case .unreadVideoThumbnail: unreadVideoThumbnailQueue.addOperation(operation)
         case .full: fullDecodeQueue.addOperation(operation)
         }
     }
@@ -831,7 +845,7 @@ final class ImagePipeline: @unchecked Sendable {
         inFlight.removeValue(forKey: request)
         if let result, !operation.isCancelled {
             switch request.kind {
-            case .thumbnail, .wholeImageThumbnail:
+            case .thumbnail, .wholeImageThumbnail, .unreadVideoThumbnail:
                 if !pending.isBackgroundThumbnail {
                     thumbCache.setObject(result.image, forKey: request.key as NSString, cost: result.cost)
                 }
@@ -957,7 +971,7 @@ final class ImagePipeline: @unchecked Sendable {
 
     func decodeWaiterCountForTesting(for item: PhotoItem, full: Bool = false) -> Int {
         let key = full ? Self.fullCacheKey(for: item, mode: .fast) : Self.cacheKey(for: item)
-        let request = DecodeRequest(kind: full ? .full : (Self.decodesWholeImage(item) ? .wholeImageThumbnail : .thumbnail), key: key)
+        let request = DecodeRequest(kind: full ? .full : Self.thumbnailKind(for: item), key: key)
         return inFlightLock.withLock { inFlight[request]?.waiters.count ?? 0 }
     }
 

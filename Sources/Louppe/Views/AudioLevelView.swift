@@ -15,7 +15,7 @@ struct AudioLevelsSection: View {
     }
 
     private var normalizedPosition: Double {
-        playback.normalizedPlaybackPosition(for: item.duration)
+        playback.normalizedPlaybackPosition(in: item)
     }
 
     private var presentation: AudioLevelPresentation {
@@ -60,6 +60,11 @@ struct AudioLevelsSection: View {
                 Text(L10n.text("Audio levels unavailable"))
                     .font(.callout)
                     .foregroundStyle(.secondary)
+            case .defaultTrackOnly:
+                Text(L10n.text("Shown for the default audio track only"))
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .accessibilityElement(children: .contain)

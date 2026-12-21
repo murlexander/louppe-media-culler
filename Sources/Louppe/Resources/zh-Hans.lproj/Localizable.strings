@@ -620,6 +620,7 @@
 "No photos were moved. {0}" = "未移动任何照片。{0}";
 "No preview for {0}. You can still rate it — {1}" = "无法预览 {0}。仍可为 {1} 评分。";
 "Audio levels unavailable" = "音频电平不可用";
+"Shown for the default audio track only" = "仅针对默认音轨显示";
 "No recognised media was found in “{0}”. Choose another folder or check Supported Formats." = "“{0}”中没有已识别的媒体。请选择另一个文件夹或查看支持的格式。";
 "No review group is active" = "当前未启用审阅分组";
 "No saved filenames match this folder. Saved decisions remain untouched. Open as New Session replaces them and opens the current files as Unmarked." = "保存的文件名均不匹配此文件夹。保存的决定未被修改。作为新会话打开会替换这些决定，并以未标记状态打开当前文件。";

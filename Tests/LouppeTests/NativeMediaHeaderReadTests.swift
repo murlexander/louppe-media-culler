@@ -101,6 +101,27 @@ final class NativeMediaHeaderReadTests: XCTestCase {
         XCTAssertEqual(ledger.abandonedCount, 0)
     }
 
+    /// Export, similarity analysis or another app can keep every core busy
+    /// while a folder opens. Finished reads must not then count as abandoned.
+    func testBusyProcessorsNeverTurnFinishedReadsIntoAbandonedOnes() async {
+        let ledger = NativeMediaHeaderRead.Ledger(limit: 4)
+        let stop = FolderScanner.CancelFlag()
+        let burners = DispatchGroup()
+        for index in 0..<(ProcessInfo.processInfo.activeProcessorCount * 2) {
+            DispatchQueue(label: "burner.\(index)", qos: .userInitiated).async(group: burners) {
+                var value = 1.0
+                while !stop.isSet { for step in 0..<50_000 { value += sin(Double(step)) } }
+                withExtendedLifetime(value) {}
+            }
+        }
+        var unread = 0
+        for _ in 0..<12 where await Self.read(ledger: ledger, load: { "header" }) != "header" { unread += 1 }
+        XCTAssertEqual(ledger.abandonedCount, 0)
+        XCTAssertEqual(unread, 0)
+        stop.set()
+        await withCheckedContinuation { done in burners.notify(queue: .global()) { done.resume() } }
+    }
+
     func testTimeoutCancelsAndJoinsReadAndDropsItsLateResult() async {
         let ledger = NativeMediaHeaderRead.Ledger(limit: 1)
         let gate = Gate()

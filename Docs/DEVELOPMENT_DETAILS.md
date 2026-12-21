@@ -669,9 +669,15 @@ precedence over the remembered position; it keeps the opening's verified folder.
   That analysis carries `requiresDefaultAudibleOption`, and Info's
   meters and Gallery's waveform show it only while `VideoPlaybackController`
   reports the player on the default option (automatic criteria or Info's Audio
-  track menu can pick another; then they read unavailable). No single enabled
+  track menu can pick another; then they say they cover the default track only). No single enabled
   track, or tracks outside the group, mean unavailable; analysis never changes
   playback selection.
+
+- A scan can leave a playable video or audio file without a duration (header
+  read refused, timed out or cancelled). `VideoPlaybackController.duration(of:)`
+  then supplies the ready player's length to the timeline and meters, the
+  waveform loads it from the file, and such videos use their own two-wide
+  thumbnail queue so a hung file can't hold the photo lane.
 
 - `MediaKind.text` files remain standalone during pairing and use per-file review
   metadata/operations. The extension list excludes XMP and hidden sidecars.

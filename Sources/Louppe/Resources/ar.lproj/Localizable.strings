@@ -620,6 +620,7 @@
 "No photos were moved. {0}" = "لم تُنقل أي صور. {0}";
 "No preview for {0}. You can still rate it — {1}" = "لا تتوفر معاينة لـ{0}. لا يزال بإمكانك تقييم {1}.";
 "Audio levels unavailable" = "مستويات الصوت غير متاحة";
+"Shown for the default audio track only" = "تظهر للمسار الصوتي الافتراضي فقط";
 "No recognised media was found in “{0}”. Choose another folder or check Supported Formats." = "لم يُعثر على وسائط معروفة في «{0}». اختر مجلدًا آخر أو تحقق من التنسيقات المدعومة.";
 "No review group is active" = "لا توجد مجموعة مراجعة نشطة";
 "No saved filenames match this folder. Saved decisions remain untouched. Open as New Session replaces them and opens the current files as Unmarked." = "لا تطابق أسماء الملفات المحفوظة هذا المجلد. لم تتغير القرارات المحفوظة. فتح كجلسة جديدة يستبدلها ويفتح الملفات الحالية بلا تحديد.";

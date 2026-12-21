@@ -109,10 +109,10 @@ struct AlternateAudioFixture {
         try bytes.write(to: url)
     }
 
-    func item() throws -> PhotoItem {
+    func item(duration: Double? = 1) throws -> PhotoItem {
         let values = try url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
         return PhotoItem(id: url.path, primaryURL: url, pairedURL: nil, captureDate: nil,
-            cameraModel: nil, lensModel: nil, mediaKind: .audio, duration: 1,
+            cameraModel: nil, lensModel: nil, mediaKind: .audio, duration: duration,
             audioIsPlayable: true, primaryModificationDate: values.contentModificationDate,
             fileSize: Int64(try XCTUnwrap(values.fileSize)))
     }
@@ -147,7 +147,7 @@ final class AudibleSelectionPlaybackTests: XCTestCase {
                     language == measured ? .defaultOption : .otherOption
                 try await waitFor(automatic, in: playback, "\(enabled) automatic \(language)")
                 XCTAssertEqual(present(analysis, playback, item),
-                               automatic == .defaultOption ? .levels(analysis) : .unavailable)
+                               automatic == .defaultOption ? .levels(analysis) : .defaultTrackOnly)
 
                 let playerItem = try XCTUnwrap(playback.player.currentItem)
                 let loadedGroup = try await playerItem.asset.loadMediaSelectionGroup(for: .audible)
@@ -161,7 +161,7 @@ final class AudibleSelectionPlaybackTests: XCTestCase {
                     let isMeasured = option.extendedLanguageTag.map { String($0.prefix(2)) } == measured
                     try await waitFor(isMeasured ? .defaultOption : .otherOption, in: playback,
                                       "\(enabled) manual \(option.displayName)")
-                    XCTAssertEqual(present(analysis, playback, item), isMeasured ? .levels(analysis) : .unavailable)
+                    XCTAssertEqual(present(analysis, playback, item), isMeasured ? .levels(analysis) : .defaultTrackOnly)
                 }
                 playback.stop()
                 XCTAssertEqual(playback.audibleSelection, .pending)
@@ -176,11 +176,52 @@ final class AudibleSelectionPlaybackTests: XCTestCase {
     }
 
     private func waitFor(_ expected: VideoPlaybackController.AudibleSelection,
-                         in playback: VideoPlaybackController, _ message: String) async throws {
+                         in playback: VideoPlaybackController, _ message: String,
+                         or alternative: VideoPlaybackController.AudibleSelection? = nil) async throws {
         let reached = expectation(description: message)
-        let subscription = playback.$audibleSelection.sink { if $0 == expected { reached.fulfill() } }
+        let subscription = playback.$audibleSelection.sink { if $0 == expected || $0 == alternative { reached.fulfill() } }
         await fulfillment(of: [reached], timeout: 10)
         subscription.cancel()
+    }
+
+    /// A scan whose header read never ran leaves no length: the waveform and
+    /// the timeline take it from the file and the ready player instead.
+    func testMediaWithoutAScannedLengthKeepsItsWaveformAndTimeline() async throws {
+        let fixture = try AlternateAudioFixture(enabled: [true, false], groups: .shared)
+        defer { fixture.remove() }
+        let unread = try fixture.item(duration: nil)
+        let loaded = await AudioLevelPipeline().analysis(for: unread)
+        let envelope = try XCTUnwrap(loaded).channels[0].envelope
+        XCTAssertGreaterThanOrEqual(envelope.count, AudioLevelProcessor.minimumTemporalBinCount)
+        let measured = envelope.filter { $0.maximum > 0.01 }.count
+        XCTAssertGreaterThan(measured, envelope.count / 2, "Samples spread along the timeline")
+
+        let playback = VideoPlaybackController()
+        XCTAssertNil(playback.duration(of: unread))
+        playback.prepare(unread)
+        try await waitFor(.defaultOption, in: playback, "ready", or: .otherOption)
+        for _ in 0..<200 where playback.duration(of: unread) == nil { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertEqual(try XCTUnwrap(playback.duration(of: unread)), 1, accuracy: 0.1)
+        XCTAssertTrue(playback.seek(unread, to: 0.5))
+        XCTAssertEqual(playback.normalizedPlaybackPosition(in: unread), 0.5, accuracy: 0.05)
+        playback.stop()
+        XCTAssertNil(playback.duration(of: unread), "Another item never inherits this length")
+    }
+
+    /// A file the player can't open ends the levels spinner.
+    func testUnplayableItemReportsAnUnreadableSelection() async throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("LouppeBroken-\(UUID()).m4a")
+        try Data(repeating: 7, count: 4096).write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let values = try url.resourceValues(forKeys: [.contentModificationDateKey])
+        let playback = VideoPlaybackController()
+        playback.prepare(PhotoItem(id: url.path, primaryURL: url, pairedURL: nil, captureDate: nil,
+            cameraModel: nil, lensModel: nil, mediaKind: .audio, duration: nil, audioIsPlayable: true,
+            primaryModificationDate: values.contentModificationDate, fileSize: 4096))
+        for _ in 0..<500 where playback.errorMessage == nil { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertNotNil(playback.errorMessage)
+        XCTAssertEqual(playback.audibleSelection, .unreadable)
+        playback.stop()
     }
 
     func testPresentationFollowsThePlayersSelectionOnlyForLanguageDefaults() {
@@ -189,7 +230,7 @@ final class AudibleSelectionPlaybackTests: XCTestCase {
         language.requiresDefaultAudibleOption = true
         let plain = AudioLevelAnalysis(channels: [channel])
         typealias P = AudioLevelPresentation
-        for selection in [VideoPlaybackController.AudibleSelection.pending, .defaultOption, .otherOption] {
+        for selection in [VideoPlaybackController.AudibleSelection.pending, .defaultOption, .otherOption, .unreadable] {
             XCTAssertEqual(P.resolve(analysis: plain, loadFailed: false,
                                      playerHoldsItem: true, audibleSelection: selection), .levels(plain))
             XCTAssertEqual(P.resolve(analysis: language, loadFailed: false,
@@ -201,7 +242,9 @@ final class AudibleSelectionPlaybackTests: XCTestCase {
         XCTAssertEqual(P.resolve(analysis: language, loadFailed: false,
                                  playerHoldsItem: true, audibleSelection: .pending), .preparing)
         XCTAssertEqual(P.resolve(analysis: language, loadFailed: false,
-                                 playerHoldsItem: true, audibleSelection: .otherOption), .unavailable)
+                                 playerHoldsItem: true, audibleSelection: .otherOption), .defaultTrackOnly)
+        XCTAssertEqual(P.resolve(analysis: language, loadFailed: false,
+                                 playerHoldsItem: true, audibleSelection: .unreadable), .unavailable)
         XCTAssertEqual(P.resolve(analysis: nil, loadFailed: false,
                                  playerHoldsItem: true, audibleSelection: .defaultOption), .preparing)
         XCTAssertEqual(P.resolve(analysis: nil, loadFailed: true,

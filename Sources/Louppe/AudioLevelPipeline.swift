@@ -54,6 +54,8 @@ enum AudioLevelPresentation: Equatable {
     case levels(AudioLevelAnalysis)
     case preparing
     case unavailable
+    /// The player uses another language than the measured default track.
+    case defaultTrackOnly
 
     /// `audibleSelection` matters only while the shared player holds this item.
     static func resolve(
@@ -67,7 +69,8 @@ enum AudioLevelPresentation: Equatable {
         switch audibleSelection {
         case .defaultOption: return .levels(analysis)
         case .pending: return .preparing
-        case .otherOption: return .unavailable
+        case .otherOption: return .defaultTrackOnly
+        case .unreadable: return .unavailable
         }
     }
 }
@@ -395,7 +398,16 @@ final class AudioLevelPipeline: @unchecked Sendable {
     ) async -> AudioLevelAnalysis? {
         guard !Task.isCancelled else { return nil }
         let asset = AVURLAsset(url: url)
-        guard let tracks = try? await asset.loadTracks(withMediaType: .audio) else { return nil }
+        // A scan whose header read never ran leaves no duration. Without one
+        // every sample would land in the first column, and that waveform would
+        // stay cached for the session.
+        var measuredDuration = duration ?? 0
+        if !measuredDuration.isFinite || measuredDuration <= 0 {
+            measuredDuration = (try? await asset.load(.duration))?.seconds ?? 0
+        }
+        let duration = measuredDuration
+        guard duration.isFinite, duration > 0,
+              let tracks = try? await asset.loadTracks(withMediaType: .audio) else { return nil }
         var enabled: [AVAssetTrack] = []
         for track in tracks {
             guard let isEnabled = try? await track.load(.isEnabled) else { return nil }
@@ -518,12 +530,7 @@ final class AudioLevelPipeline: @unchecked Sendable {
                     reader.cancelReading()
                     return nil
                 }
-                let position: Double
-                if let duration, duration.isFinite, duration > 0 {
-                    position = (start + Double(frame) / stream.mSampleRate) / duration
-                } else {
-                    position = 0
-                }
+                let position = (start + Double(frame) / stream.mSampleRate) / duration
                 accumulator?.append(
                     interleavedSamples: samples,
                     channelCount: currentChannelCount,

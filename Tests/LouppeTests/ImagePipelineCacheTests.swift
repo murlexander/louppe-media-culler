@@ -44,6 +44,39 @@ final class ImagePipelineCacheTests: XCTestCase {
         )
     }
 
+    /// Videos the scan couldn't read may hang the frame reader for 15 s each.
+    /// They must not hold the lane that fills Grid with photos.
+    func testHungUnreadVideosLeaveThePhotoThumbnailLaneFree() async throws {
+        let folder = try makeTemporaryDirectory(named: "unread-video")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let hang = DispatchSemaphore(value: 0)
+        let pipeline = ImagePipeline(testingDiskCacheRoot: folder.appendingPathComponent("cache"), decoder: { url, _ in
+            guard url.pathExtension == "mov" else {
+                return CGContext(data: nil, width: 8, height: 8, bitsPerComponent: 8, bytesPerRow: 0,
+                                 space: CGColorSpaceCreateDeviceRGB(),
+                                 bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)?.makeImage()
+            }
+            _ = hang.wait(timeout: .now() + 15)
+            return nil
+        })
+        func item(_ name: String, _ kind: MediaKind) throws -> PhotoItem {
+            let url = folder.appendingPathComponent(name)
+            try Data(name.utf8).write(to: url)
+            return PhotoItem(primaryFile: PhotoFile(id: url.path, url: url, captureDate: nil, cameraModel: nil,
+                lensModel: nil, mediaKind: kind, videoIsPlayable: kind == .video, fileSize: Int64(name.utf8.count)),
+                pairedFile: nil)
+        }
+        let videos = try (0..<ImagePipeline.thumbnailLaneWidth).map { try item("\($0).mov", .video) }
+        let requests = videos.map { video in Task { _ = await pipeline.thumbnail(for: video) } }
+        try await Task.sleep(for: .milliseconds(200))
+        let start = ContinuousClock.now
+        let photo = await pipeline.thumbnail(for: try item("photo.jpg", .photo))
+        XCTAssertNotNil(photo)
+        XCTAssertLessThan(ContinuousClock.now - start, .seconds(5))
+        for _ in videos { hang.signal() }
+        for request in requests { await request.value }
+    }
+
     func testLegacyASCIIThumbnailIsReadAndPromotedInIsolatedCache() async throws {
         let folder = try makeTemporaryDirectory(named: "warm-v3")
         defer { try? FileManager.default.removeItem(at: folder) }

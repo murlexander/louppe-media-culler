@@ -620,6 +620,7 @@
 "No photos were moved. {0}" = "कोई फोटो स्थानांतरित नहीं हुई। {0}";
 "No preview for {0}. You can still rate it — {1}" = "{0} का पूर्वावलोकन नहीं है। आप फिर भी {1} को रेटिंग दे सकते हैं।";
 "Audio levels unavailable" = "ऑडियो स्तर उपलब्ध नहीं हैं";
+"Shown for the default audio track only" = "केवल डिफ़ॉल्ट ऑडियो ट्रैक के लिए दिखता है";
 "No recognised media was found in “{0}”. Choose another folder or check Supported Formats." = "“{0}” में पहचाना जाने वाला मीडिया नहीं मिला। दूसरा फ़ोल्डर चुनें या समर्थित प्रारूप देखें।";
 "No review group is active" = "कोई समीक्षा समूह सक्रिय नहीं है";
 "No saved filenames match this folder. Saved decisions remain untouched. Open as New Session replaces them and opens the current files as Unmarked." = "कोई सहेजा फ़ाइलनाम इस फ़ोल्डर से मेल नहीं खाता। सहेजे निर्णय नहीं बदले हैं। नया सत्र खोलें उन्हें बदलकर वर्तमान फ़ाइलें अचिह्नित खोलेगा।";

@@ -267,7 +267,8 @@ For supported video, **Info → Subtitles** offers caption controls and availabl
 subtitle tracks. Current macOS also supplies native caption-style options.
 **Audio track** appears when a file has alternative audio; **Automatic** follows
 system preferences, including described audio when provided by the file.
-Manual choices stay with the current item when switching Gallery/Grid.
+Manual choices stay with the current item when switching Gallery/Grid. Audio levels
+and the waveform cover the file's default track only.
 
 For RAW photos, **Fast** uses previews below 100% and Apple RAW rendering at
 100% and above. **Settings → General → RAW display** can use RAW at all zoom levels.

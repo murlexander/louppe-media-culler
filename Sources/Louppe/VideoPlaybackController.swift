@@ -83,12 +83,15 @@ final class VideoPlaybackController: ObservableObject {
     /// Whether the current item plays its asset's default audible option.
     /// Levels measured on a language group's default track show only then.
     @Published private(set) var audibleSelection = AudibleSelection.pending
+    /// The ready player item's own length, for media whose scan couldn't read it.
+    @Published private var playerItemDuration: TimeInterval?
 
     enum AudibleSelection: Equatable {
         case pending
         case defaultOption
-        /// Another option, or the selection couldn't be read.
         case otherOption
+        /// The item or its audible options couldn't be loaded.
+        case unreadable
     }
 
     private let endObserver = NotificationObserverBox()
@@ -172,6 +175,7 @@ final class VideoPlaybackController: ObservableObject {
         // decoding and the asynchronous readiness recheck remain off-main.
         guard sourceRevision.matchesCurrentFile() else {
             errorMessage = MediaSourceRevision.changedMessage
+            audibleSelection = .unreadable
             return
         }
         let asset = AVURLAsset(url: item.primaryURL)
@@ -255,8 +259,14 @@ final class VideoPlaybackController: ObservableObject {
         player.defaultRate = Float(matchingRate)
     }
 
-    func normalizedPlaybackPosition(for duration: TimeInterval?) -> Double {
-        guard let duration, duration.isFinite, duration > 0 else { return 0 }
+    /// The scanned length, or the player's once this item is ready.
+    func duration(of item: PhotoItem) -> TimeInterval? {
+        if let duration = item.duration, duration.isFinite, duration > 0 { return duration }
+        return represents(item) ? playerItemDuration : nil
+    }
+
+    func normalizedPlaybackPosition(in item: PhotoItem) -> Double {
+        guard let duration = duration(of: item) else { return 0 }
         return min(max(currentTimeSeconds / duration, 0), 1)
     }
 
@@ -348,6 +358,7 @@ final class VideoPlaybackController: ObservableObject {
         if itemID != nil { itemID = nil }
         if contentRevision != nil { contentRevision = nil }
         if errorMessage != nil { errorMessage = nil }
+        if playerItemDuration != nil { playerItemDuration = nil }
     }
 
     /// Positions are intentionally an in-memory review aid rather than sidecar
@@ -425,7 +436,7 @@ final class VideoPlaybackController: ObservableObject {
                 group = try await playerItem.asset.loadMediaSelectionGroup(for: .audible)
             } catch {
                 guard self?.playbackGeneration == observedGeneration else { return }
-                self?.audibleSelection = .otherOption
+                self?.audibleSelection = .unreadable
                 return
             }
             guard let self, self.playbackGeneration == observedGeneration else { return }
@@ -449,7 +460,11 @@ final class VideoPlaybackController: ObservableObject {
                         self?.player.replaceCurrentItem(with: nil)
                         self?.isPlaying = false
                         self?.errorMessage = MediaSourceRevision.changedMessage
+                        self?.audibleSelection = .unreadable
+                        return
                     }
+                    let duration = self?.player.currentItem?.duration.seconds ?? 0
+                    if duration.isFinite, duration > 0 { self?.playerItemDuration = duration }
                     // Automatic criteria apply once the item is ready.
                     self?.refreshAudibleSelection()
                     return
@@ -458,6 +473,7 @@ final class VideoPlaybackController: ObservableObject {
                       self?.contentRevision == observedRevision else { return }
                 self?.isPlaying = false
                 self?.errorMessage = message
+                self?.audibleSelection = .unreadable
             }
         }
     }
@@ -480,7 +496,7 @@ final class VideoPlaybackController: ObservableObject {
     /// AVPlayer applies automatic criteria (preferred languages, accessibility)
     /// and Info's Audio track menu changes the same item's selection.
     private func refreshAudibleSelection() {
-        guard audibleGroupLoaded, let item = player.currentItem else { return }
+        guard audibleGroupLoaded, let item = player.currentItem, item.status != .failed else { return }
         let selection: AudibleSelection
         if let group = audibleGroup {
             switch item.currentMediaSelection.selectedMediaOption(in: group) {
