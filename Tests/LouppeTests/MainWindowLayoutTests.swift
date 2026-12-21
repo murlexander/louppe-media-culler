@@ -94,6 +94,76 @@ final class MainWindowLayoutTests: XCTestCase {
         }
     }
 
+    /// The opening's two status lines leave every toolbar button in place at
+    /// the minimum window width, in each app language.
+    func testOpeningStatusFitsTheMinimumWindowInEveryLanguage() async throws {
+        let childKey = "LOUPPE_OPENING_STATUS_CHILD"
+        guard ProcessInfo.processInfo.environment[childKey] != nil else {
+            // L10n follows launch-time preferences.
+            for language in L10n.supportedLanguages {
+                let process = Process()
+                let output = Pipe()
+                process.executableURL = URL(fileURLWithPath: "/usr/bin/xcrun")
+                process.arguments = ["xctest", "-AppleLanguages", "(\(language))", "-XCTest",
+                    "LouppeTests.MainWindowLayoutTests/testOpeningStatusFitsTheMinimumWindowInEveryLanguage",
+                    Bundle(for: Self.self).bundlePath]
+                process.environment = ProcessInfo.processInfo.environment.merging([childKey: language]) { $1 }
+                process.standardOutput = output
+                process.standardError = output
+                try process.run()
+                let log = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+                process.waitUntilExit()
+                XCTAssertEqual(process.terminationStatus, 0, "\(language): \(log)")
+            }
+            return
+        }
+        XCTAssertEqual(L10n.language, ProcessInfo.processInfo.environment[childKey])
+        _ = NSApplication.shared
+        let identity = try FileOperationJournal.captureIdentity(at: FileManager.default.temporaryDirectory)
+        let items = [PhotoItem(primaryFile: PhotoFile(id: "A/one.JPG", url: URL(fileURLWithPath: "/tmp/A/one.JPG"),
+            captureDate: nil, cameraModel: nil, lensModel: nil, fileSize: 1, metadataIsLoaded: false))]
+        for scope in [nil, OpeningArchiveScope(folderID: "A", includesDescendants: true, directoryIdentity: identity)] {
+            let store = SessionStore(automaticallyRecoversInterruptedOperations: false)
+            store.presentOpeningSessionForTesting(
+                OpeningSessionState(snapshot: .init(items: items), viewMode: .grid, sourceAccess: nil, scope: scope),
+                folder: URL(fileURLWithPath: "/tmp/Disposable photos"),
+                progress: .init(stage: .metadata, completed: 16_848, total: 16_848))
+            let controller = NSHostingController(rootView: SessionView(store: store).localizedInterface()
+                .background(WindowContentLayout(layout: .session,
+                                                minimumContentSize: MainWindowLayout.session.minimumContentSize)))
+            controller.sceneBridgingOptions = [.toolbars, .title]
+            let window = NSWindow(contentRect: CGRect(x: -20_000, y: -20_000, width: 1280, height: 640),
+                                  styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.contentViewController = controller
+            defer { window.close() }
+            var widths: [CGFloat: CGFloat] = [:]
+            for width in [1280.0, 900.0] {
+                window.setContentSize(CGSize(width: width, height: 640))
+                window.setFrameOrigin(NSPoint(x: -20_000, y: -20_000))
+                try await Task.sleep(for: .milliseconds(300))
+                window.contentView?.superview?.layoutSubtreeIfNeeded()
+                let toolbar = try XCTUnwrap(window.toolbar)
+                XCTAssertEqual(toolbar.visibleItems?.count, toolbar.items.count, "\(L10n.language) \(width): overflow")
+                let status = try XCTUnwrap(toolbar.items.first {
+                    toolbar.centeredItemIdentifiers.contains($0.itemIdentifier)
+                }?.view)
+                widths[width] = status.bounds.width
+            }
+            func textWidth(_ text: String, _ style: NSFont.TextStyle) -> CGFloat {
+                (text as NSString).size(withAttributes: [.font: NSFont.preferredFont(forTextStyle: style)]).width
+            }
+            let title = L10n.text(scope == nil ? "Loading photo details…" : "Checking folder…")
+            XCTAssertLessThanOrEqual(textWidth(title, .subheadline), OpeningSessionStatus.narrowWidth,
+                                     "the first line is never truncated")
+            // A roomy window shows both lines in full.
+            let count = try XCTUnwrap(store.openingProgress?.archiveCount)
+            let full = max(textWidth("\(title) \(count)", .subheadline),
+                           textWidth(L10n.text("You can start marking when this finishes"), .caption1))
+            XCTAssertGreaterThanOrEqual(try XCTUnwrap(widths[1280]), full, L10n.language)
+        }
+    }
+
     func testWelcomeMinimumIncludesIntrinsicContentAndWarnings() {
         XCTAssertEqual(
             MainWindowLayout.welcome.minimumContentSize(measuredWelcome: .zero, warningHeight: 0),

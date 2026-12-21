@@ -662,7 +662,7 @@ final class LocalizationTests: XCTestCase {
         let opening = OpeningSessionState(snapshot: .init(items: items), viewMode: .grid, sourceAccess: nil)
         let host = NSHostingView(rootView: VStack {
             FilterCountLabel(label: "Fixture", count: 17015)
-            OpeningSessionStatus(state: opening)
+            OpeningSessionStatus(state: opening, progress: .init(stage: .metadata, completed: 0, total: 17015))
         }.localizedInterface().environment(\.accessibilityEnabled, true))
         let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 340, height: 160),
                               styleMask: [.titled], backing: .buffered, defer: false)
@@ -677,7 +677,7 @@ final class LocalizationTests: XCTestCase {
         var strings: [String] = []
         func walk(_ object: NSObject) {
             guard visited.insert(ObjectIdentifier(object)).inserted else { return }
-            for name in ["accessibilityLabel", "accessibilityValue"] {
+            for name in ["accessibilityLabel", "accessibilityValue", "accessibilityValueDescription"] {
                 let selector = NSSelectorFromString(name)
                 if object.responds(to: selector),
                    let value = object.perform(selector)?.takeUnretainedValue() as? String { strings.append(value) }

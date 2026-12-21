@@ -105,12 +105,11 @@ final class OpeningSessionState: ObservableObject {
     let sourceAccess: MediaReadAccess?
     /// Nil shows All Media. Otherwise `items` holds only this folder's members.
     let scope: OpeningArchiveScope?
+    /// All Media, each ancestor and the scope's folder, by name only. Kept
+    /// here so metadata batches never reload the Folders pane.
+    let scopePath: ArchiveFolderIndex?
     private let indexByID: [String: Int]
     private var readyItems: [String: PhotoItem] = [:]
-    /// Observable without its own publisher: `applyMetadata` sends one
-    /// `objectWillChange` per accepted batch, and the store drains batches at
-    /// most every 100 ms, so the toolbar count never updates per file.
-    private(set) var readyMetadataCount = 0
     @Published private(set) var currentIndex: Int
     @Published private(set) var selectedIDs: Set<String> = []
     @Published var viewMode: ViewMode
@@ -118,22 +117,32 @@ final class OpeningSessionState: ObservableObject {
     private(set) var gridColumnCount = 1
     private var hasCurrentInteraction = false
     private var hasNavigationSinceEscape = false
+    /// Remembered viewports for the first mount; never handed to Ready, which
+    /// restores them itself from freshly validated files.
+    private let initialViewports: [OpeningViewportSurface: PinnedFolderRestoredViewport]
     private var viewportReceipts: [OpeningViewportSurface: OpeningViewportReceipt] = [:]
     private var userViewportSurfaces: Set<OpeningViewportSurface> = []
 
     init(snapshot: OpeningSessionSnapshot, viewMode: ViewMode, sourceAccess: MediaReadAccess?,
-         initialPhysicalFileID: String? = nil, scope: OpeningArchiveScope? = nil) {
+         initialPhysicalFileID: String? = nil,
+         initialViewports: [OpeningViewportSurface: PinnedFolderRestoredViewport] = [:],
+         scope: OpeningArchiveScope? = nil) {
         items = snapshot.items
         isCached = snapshot.isCached
         self.scope = scope
+        scopePath = scope.map { scope in
+            ArchiveFolderIndex(root: URL(fileURLWithPath: "/"), directories: [.init(
+                id: scope.folderID, parentID: ArchiveFolderIndex.folderID(containing: scope.folderID),
+                name: scope.folderName)], items: [])
+        }
+        self.initialViewports = initialViewports
         indexByID = Dictionary(uniqueKeysWithValues: snapshot.items.enumerated().map { ($0.element.id, $0.offset) })
         currentIndex = initialPhysicalFileID.flatMap { id in
             snapshot.items.firstIndex { $0.individualFiles.contains { $0.id == id } }
         } ?? snapshot.items.firstIndex { $0.rating == .undecided } ?? 0
-        readyMetadataCount = snapshot.items.count { $0.primaryFile.metadataIsLoaded }
         // Sized once: growing rehashes the whole table on the main actor
         // (about 100 ms near 100k items) in the middle of a metadata batch.
-        readyItems.reserveCapacity(snapshot.items.count - readyMetadataCount)
+        readyItems.reserveCapacity(snapshot.items.count { !$0.primaryFile.metadataIsLoaded })
         self.viewMode = viewMode
         self.sourceAccess = sourceAccess
     }
@@ -170,7 +179,6 @@ final class OpeningSessionState: ObservableObject {
             readyItems[ready.id] = ready
             accepted += 1
         }
-        readyMetadataCount += accepted
         return accepted
     }
 
@@ -233,6 +241,15 @@ final class OpeningSessionState: ObservableObject {
         guard indexByID[receipt.physicalFileID] != nil, receipt.topOffset.isFinite else { return }
         viewportReceipts[receipt.surface] = receipt
         if userInitiated { userViewportSurfaces.insert(receipt.surface) }
+    }
+
+    /// Where a mounting surface starts: its last viewport, else the remembered
+    /// one. Nil after the user chose a current item, which it then follows.
+    func startingViewport(for surface: OpeningViewportSurface) -> OpeningViewportReceipt? {
+        guard !hasCurrentInteraction else { return nil }
+        return viewportReceipts[surface] ?? initialViewports[surface].map {
+            OpeningViewportReceipt(surface: surface, physicalFileID: $0.physicalFileID, topOffset: $0.topOffset)
+        }
     }
 
     /// Only the handed-off files are checked against `validatedItems`: the

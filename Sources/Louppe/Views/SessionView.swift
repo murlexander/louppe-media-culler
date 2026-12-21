@@ -31,6 +31,9 @@ struct SessionView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.isCoveredByProgressPanel) private var isCoveredByProgressPanel
     @Environment(\.layoutDirection) private var layoutDirection
+    /// Below this width the opening status shares the toolbar with the longest
+    /// folder label only when capped (see `OpeningSessionStatus`).
+    @State private var isToolbarNarrow = true
     @AppStorage("louppe.showQuickStart") private var showQuickStart = true
     @AppStorage(ReviewShortcutPreferences.preferenceKey) private var shortcutSettings = ""
     @AppStorage(CommandShortcutPreferences.preferenceKey) private var commandShortcutSettings = ""
@@ -127,6 +130,7 @@ struct SessionView: View {
                     .background(Color.appBackground)
                     .inspectorColumnWidth(min: 260, ideal: 280, max: 380)
             }
+            .onGeometryChange(for: Bool.self, of: { $0.size.width < 1040 }, action: { isToolbarNarrow = $0 })
             .navigationTitle("")
             // Menu commands stay unavailable until Ready, as before this
             // view rendered the opening.
@@ -426,7 +430,7 @@ struct SessionView: View {
 
     @ViewBuilder
     private var principalStatus: some View {
-        if let opening { OpeningSessionStatus(state: opening) } else { statusText }
+        if let opening { OpeningSessionStatus(state: opening, progress: store.openingProgress, isNarrow: isToolbarNarrow) } else { statusText }
     }
 
     private var statusText: some View {

@@ -29,6 +29,13 @@ struct SessionOpeningProgress: Equatable, Sendable {
     let stage: SessionOpeningStage
     let completed: Int
     let total: Int?
+
+    /// "n / N" over the whole archive. Only the metadata stage counts towards
+    /// a known total; the other stages report none, or a finished one.
+    var archiveCount: String? {
+        guard stage == .metadata, let total else { return nil }
+        return "\(L10n.number(completed)) / \(L10n.number(total))"
+    }
 }
 
 struct SessionOpeningMetrics: Sendable {

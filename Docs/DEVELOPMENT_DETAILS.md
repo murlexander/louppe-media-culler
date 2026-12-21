@@ -538,12 +538,23 @@ are independent; XCTest defaults use disposable storage.
   have the remembered directory identity, with every component below the
   root a real directory (one `lstat` each; a symlinked ancestor never
   verifies). The state then holds only that folder's items, pair-wide and
-  with subfolders as remembered, starts on the folder's remembered current
-  only when that file's revision matches (a cached file also needs one live
-  `lstat` that matches), and keeps Ready's layout disabled: the Folders pane
-  at its width with an empty outline, or the breadcrumb row when the pane is
-  hidden. The toolbar says "Checking folder…" without a count. No verified
-  folder, a failed memory read or an empty projection keeps All Media.
+  with subfolders as remembered, and keeps Ready's layout disabled: the
+  Folders pane with the native outline showing only the path to that folder
+  (names, no counts or selection), or the breadcrumb row when the pane is
+  hidden. No verified folder, a failed memory read or an empty projection
+  keeps All Media. Every opening starts on the current photo and the Grid or
+  Browser viewport that Ready will restore: folder memory first, then the
+  pin's position, each only when that file's revision matches (a cached file
+  also needs one live `lstat` that matches). A user scroll or selection
+  replaces them. A rescan of an open folder keeps its filter and selection and
+  shows no preview; opening a folder again after a failed opening does. When an
+  opening fails, Welcome shows `openingFailureMessage`, which never asks for
+  Rescan Folder.
+  The toolbar's first line is "Checking folder…" (cached or remembered
+  folder) or "Loading photo details…", with an archive-wide count from
+  `openingProgress` only while metadata loads; the second says marking starts
+  when this finishes. Toolbar items never compress, so below 1,040 points the
+  status is capped: the count gives way first, then the second line truncates.
   Rescan during opening retires the running generation at once.
   Final publication transfers
   user navigation only for exact matching physical revisions; automatic cached

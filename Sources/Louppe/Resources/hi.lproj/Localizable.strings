@@ -2125,6 +2125,7 @@
 "Use View or the Command Palette to switch sidebar content, expand folders, or go to a folder. Folder navigation skips folders without direct media." = "साइडबार की सामग्री बदलने, फ़ोल्डर फैलाने या किसी फ़ोल्डर पर जाने के लिए दृश्य या कमांड पैलेट का उपयोग करें। फ़ोल्डर नेविगेशन सीधे मीडिया न रखने वाले फ़ोल्डर छोड़ देता है।";
 
 "Checking folder…" = "फ़ोल्डर की जाँच हो रही है…";
+"You can start marking when this finishes" = "पूरा होने पर आप चिह्नित करना शुरू कर सकते हैं";
 "Histogram" = "हिस्टोग्राम";
 "Numbered 1 file that shared a name." = "समान नाम वाली 1 फ़ाइल को क्रमांक दिया गया।";
 "Numbered {0} files that shared a name." = "समान नाम वाली {0} फ़ाइलों को क्रमांक दिए गए।";

@@ -89,6 +89,10 @@ struct PinnedFolderPosition: Codable, Equatable, Sendable {
         (current?.isValid ?? true) && (browser?.isValid ?? true) && (grid?.isValid ?? true)
     }
 
+    var anchorIDs: Set<String> {
+        Set([current, browser?.anchor, grid?.anchor].compactMap { $0?.physicalFileID })
+    }
+
     /// Candidates must be the complete freshly scanned physical files (including
     /// hidden pair partners), projected back to displayed items by SessionStore.
     /// Ambiguous hard links and changed revisions are intentionally not restored.

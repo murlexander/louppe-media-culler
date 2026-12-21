@@ -11,6 +11,9 @@ struct ArchiveFoldersView: NSViewRepresentable {
     let onSelect: (String) -> Void
     let onExpansionChange: (Set<String>) -> Void
     let onIncludesDescendantsChange: (Bool) -> Void
+    /// The opening's placeholder: the same rows, inert, without counts or a
+    /// selection, until the complete index replaces them at Ready.
+    var showsPathOnly = false
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.layoutDirection) private var layoutDirection
 
@@ -67,7 +70,8 @@ struct ArchiveFoldersView: NSViewRepresentable {
             outline.rowSizeStyle = .default
             outline.intercellSpacing = NSSize(width: 0, height: 0)
             outline.allowsMultipleSelection = false
-            outline.allowsEmptySelection = false
+            outline.allowsEmptySelection = owner.showsPathOnly
+            outline.isEnabled = !owner.showsPathOnly
             // Unassigned letters must not jump to a folder and change scope;
             // review letters already belong to the session.
             outline.allowsTypeSelect = false
@@ -127,7 +131,7 @@ struct ArchiveFoldersView: NSViewRepresentable {
                 bulkChange = applyExpansion(source, to: outline)
                 appliedSource = source
             }
-            if let selected = items[owner.selectedFolderID] {
+            if !owner.showsPathOnly, let selected = items[owner.selectedFolderID] {
                 let row = outline.row(forItem: selected)
                 if row >= 0, outline.selectedRow != row {
                     outline.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
@@ -233,7 +237,7 @@ struct ArchiveFoldersView: NSViewRepresentable {
             let node = folder.node
             let name = node.id == owner.index.rootID ? L10n.text("All Media") : node.name
             let count = node.id.isEmpty || owner.includesDescendants ? node.subtreeCount : node.directCount
-            cell.configure(id: node.id, name: name, count: count,
+            cell.configure(id: node.id, name: name, count: owner.showsPathOnly ? nil : count,
                            direction: outlineView.userInterfaceLayoutDirection)
             return cell
         }
@@ -452,7 +456,7 @@ struct ArchiveFoldersView: NSViewRepresentable {
 
         required init?(coder: NSCoder) { nil }
 
-        func configure(id: String, name: String, count: Int,
+        func configure(id: String, name: String, count: Int?,
                        direction: NSUserInterfaceLayoutDirection = .leftToRight) {
             userInterfaceLayoutDirection = direction
             for view in subviews { view.userInterfaceLayoutDirection = direction }
@@ -460,11 +464,12 @@ struct ArchiveFoldersView: NSViewRepresentable {
             countField.alignment = direction == .rightToLeft ? .left : .right
             nameField.stringValue = name
             // Empty folders stay listed but recede, so media-bearing rows lead.
-            nameField.textColor = count == 0 ? .secondaryLabelColor : .labelColor
-            countField.stringValue = L10n.number(count)
+            nameField.textColor = (count ?? 0) == 0 ? .secondaryLabelColor : .labelColor
+            imageView?.contentTintColor = count == nil ? .secondaryLabelColor : nil
+            countField.stringValue = count.map(L10n.number) ?? ""
             toolTip = name
             setAccessibilityIdentifier("archive.folder.\(id)")
-            nameField.setAccessibilityLabel(name + ", " + L10n.plural("%lld items", count))
+            nameField.setAccessibilityLabel(count.map { name + ", " + L10n.plural("%lld items", $0) } ?? name)
         }
     }
 }

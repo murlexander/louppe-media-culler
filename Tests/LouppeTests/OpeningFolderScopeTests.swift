@@ -1,5 +1,6 @@
+import AppKit
 import Combine
-import Foundation
+import SwiftUI
 import XCTest
 @testable import Louppe
 
@@ -319,8 +320,8 @@ final class OpeningFolderScopeTests: XCTestCase {
         let inventory = try FolderScanner.discoverInventory(fixture.source)
         let index = ArchiveFolderIndex(root: fixture.source, directories: inventory.directories, items: inventory.items)
         let other = try FileOperationJournal.captureIdentity(at: fixture.source.appendingPathComponent("B/three.JPG"))
-        let stale = PinnedFolderPosition(current: .init(physicalFileID: "A/X.NEF", identity: other),
-                                         browser: nil, grid: nil)
+        let anchor = PinnedFolderFileAnchor(physicalFileID: "A/X.NEF", identity: other)
+        let stale = PinnedFolderPosition(current: anchor, browser: nil, grid: .init(anchor: anchor, topOffset: -8))
         let memory = ArchiveNavigationMemory(index: index, selectedFolderID: "B", includesDescendants: false,
             entries: [.init(folderID: "B", directoryIdentity: index.node(for: "B")?.identity, position: stale)])
         try await ArchiveNavigationPersistence(fileURL: fixture.navigation)
@@ -333,6 +334,7 @@ final class OpeningFolderScopeTests: XCTestCase {
         XCTAssertNotEqual(opening.items.first?.primaryFile.id, "A/X.NEF", "fixture: the fallback differs")
         XCTAssertEqual(opening.currentItem?.id, opening.items.first?.id,
                        "a changed file never becomes the starting point")
+        XCTAssertNil(opening.startingViewport(for: .grid), "nor the starting viewport")
         gate.release()
         try await ready(store)
         await finish(store)
@@ -390,6 +392,50 @@ final class OpeningFolderScopeTests: XCTestCase {
         }
     }
 
+    /// An untouched opening starts at the saved viewport, so Ready moves
+    /// nothing: in the remembered folder and in All Media, Grid and Browser.
+    func testUntouchedOpeningKeepsItsViewportAtReady() async throws {
+        for (folder, mode) in [("A", ViewMode.grid), ("", .grid), ("", .gallery)] {
+            let label = "\(folder.isEmpty ? "All Media" : folder) \(mode)"
+            let fixture = try Fixture(names: (0..<150).map { String(format: "A/p%03d.JPG", $0) } + ["B/x.JPG"])
+            defer { fixture.remove() }
+            fixture.defaults.set(mode.rawValue, forKey: ReviewPreferences.Keys.defaultView)
+            try await fixture.remember(folder, current: "A/p080.JPG", leavingViewport: { store in
+                let (window, host) = self.mount(store)
+                defer { window.close() }
+                try await self.settle(host)
+                // The current tile stays, away from where following would put it.
+                try await self.scroll(host, by: 200)
+            })
+            for scrolls in [false, true] {
+                let gate = StageGate(.metadata)
+                let store = fixture.store(hooks: fixture.freshPreviewHooks(gate: gate))
+                store.openFolder(fixture.source)
+                let opening = try await waitForOpening(store)
+                XCTAssertEqual(opening.scope?.folderID ?? "", folder, label)
+                XCTAssertEqual(opening.currentItem?.primaryFile.id, "A/p080.JPG", label)
+                let surface: OpeningViewportSurface = mode == .grid ? .grid : .browser
+                XCTAssertNotNil(opening.startingViewport(for: surface), label)
+                let (window, host) = mount(store)
+                defer { window.close() }
+                try await settle(host)
+                let start = try XCTUnwrap(collection(host).snapshotViewport())
+                if scrolls { try await scroll(host, by: -700) }
+                let shown = try XCTUnwrap(collection(host).snapshotViewport())
+                XCTAssertEqual(shown.physicalFileID != start.physicalFileID, scrolls, label)
+                gate.release()
+                try await ready(store)
+                try await settle(host)
+                // On screen, not the scroll offset: Ready adds a day header above.
+                let after = try XCTUnwrap(collection(host).snapshotViewport())
+                XCTAssertEqual(after.physicalFileID, shown.physicalFileID,
+                               "\(label): \(scrolls ? "the scroll wins" : "nothing moves at Ready")")
+                XCTAssertEqual(after.topOffset, shown.topOffset, accuracy: 1, label)
+                await finish(store)
+            }
+        }
+    }
+
     /// The drive drops out while opening. Welcome says to reconnect it, and
     /// opening it again shows the remembered folder first, as the first time.
     func testReopeningAfterAFailedOpeningShowsTheRememberedFolder() async throws {
@@ -442,6 +488,34 @@ final class OpeningFolderScopeTests: XCTestCase {
             L10n.text("The selected folder changed while Louppe was reading it. Nothing was saved; reconnect the original folder and try again.")))
     }
 
+    /// The toolbar count covers the whole archive, and appears only while
+    /// metadata loads towards a known total.
+    func testOpeningCountIsArchiveWideAndOnlyWhereTheTotalIsHonest() async throws {
+        XCTAssertNil(SessionOpeningProgress(stage: .discovery, completed: 5, total: nil).archiveCount)
+        XCTAssertNil(SessionOpeningProgress(stage: .pairing, completed: 6, total: 6).archiveCount)
+        XCTAssertNil(SessionOpeningProgress(stage: .metadata, completed: 0, total: nil).archiveCount)
+        XCTAssertEqual(SessionOpeningProgress(stage: .metadata, completed: 1_200, total: 16_848).archiveCount,
+                       "\(L10n.number(1_200)) / \(L10n.number(16_848))")
+        let fixture = try Fixture(); defer { fixture.remove() }
+        try await fixture.remember("A")
+        // Slower than the 100 ms progress updates.
+        let store = fixture.store(hooks: SessionOpeningWorker.Hooks(metadataReader: { url in
+            Thread.sleep(forTimeInterval: 0.4)
+            return MetadataExtractor.scanInfo(for: url)
+        }))
+        var totals: Set<Int> = []
+        let observation = store.$openingProgress.sink { progress in
+            if let progress, progress.archiveCount != nil, let total = progress.total { totals.insert(total) }
+        }
+        defer { observation.cancel() }
+        store.openFolder(fixture.source)
+        let shown = try await waitForOpening(store).items.count
+        try await ready(store)
+        XCTAssertLessThan(shown, store.items.count, "fixture: only the folder is shown")
+        XCTAssertEqual(totals, [store.items.count], "the count covers the archive, not the shown folder")
+        await finish(store)
+    }
+
     func testScopeVerificationFollowsRememberedIdentityOnly() throws {
         let fixture = try Fixture(); defer { fixture.remove() }
         let inventory = try FolderScanner.discoverInventory(fixture.source)
@@ -485,6 +559,39 @@ final class OpeningFolderScopeTests: XCTestCase {
 
     // MARK: - Support
 
+    private func mount(_ store: SessionStore) -> (NSWindow, NSView) {
+        _ = NSApplication.shared
+        let host = NSHostingView(rootView: SessionView(store: store).localizedInterface())
+        let window = NSWindow(contentRect: CGRect(x: -20_000, y: -20_000, width: 1200, height: 700),
+                              styleMask: [.titled, .resizable], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        window.setContentSize(CGSize(width: 1200, height: 700))
+        window.setFrameOrigin(NSPoint(x: -20_000, y: -20_000))
+        return (window, host)
+    }
+
+    private func settle(_ host: NSView) async throws {
+        for _ in 0..<4 {
+            host.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(150))
+        }
+        host.layoutSubtreeIfNeeded()
+    }
+
+    private func collection(_ host: NSView) throws -> ReviewCollectionDocument {
+        func descendants(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(descendants) }
+        return try XCTUnwrap(descendants(host).lazy.compactMap { $0 as? ReviewCollectionDocument }.first)
+    }
+
+    private func scroll(_ host: NSView, by delta: CGFloat) async throws {
+        let scroll = try XCTUnwrap(collection(host).enclosingScrollView)
+        scroll.contentView.setBoundsOrigin(CGPoint(x: 0, y: scroll.contentView.bounds.minY + delta))
+        scroll.reflectScrolledClipView(scroll.contentView)
+        NotificationCenter.default.post(name: NSScrollView.didLiveScrollNotification, object: scroll)
+        try await settle(host)
+    }
+
     private func waitForOpening(_ store: SessionStore) async throws -> OpeningSessionState {
         let deadline = ContinuousClock.now + .seconds(15)
         while ContinuousClock.now < deadline {
@@ -524,8 +631,8 @@ final class OpeningFolderScopeTests: XCTestCase {
         var navigation: URL { root.appendingPathComponent("navigation.json") }
         var sidecar: URL { source.appendingPathComponent(SessionConstants.sidecarName) }
 
-        init() throws {
-            metadata = try ArchiveMetadataFixture(names: OpeningFolderScopeTests.names)
+        init(names: [String] = OpeningFolderScopeTests.names) throws {
+            metadata = try ArchiveMetadataFixture(names: names)
             defaults = try XCTUnwrap(UserDefaults(suiteName: defaultsName))
             defaults.set(ViewMode.grid.rawValue, forKey: ReviewPreferences.Keys.defaultView)
         }
@@ -550,7 +657,8 @@ final class OpeningFolderScopeTests: XCTestCase {
 
         /// One Ready session selects the folder and saves its memory and the
         /// warm metadata cache used by pinned opens.
-        func remember(_ folderID: String, includesDescendants: Bool = true, current: String? = nil) async throws {
+        func remember(_ folderID: String, includesDescendants: Bool = true, current: String? = nil,
+                      leavingViewport: (SessionStore) async throws -> Void = { _ in }) async throws {
             _ = try metadata.prepare(FolderScanner.discoverInventory(source), reads: ArchiveMetadataReads())
             let store = store()
             store.openFolder(source)
@@ -565,6 +673,7 @@ final class OpeningFolderScopeTests: XCTestCase {
             if let current, let index = store.items.firstIndex(where: { $0.primaryFile.id == current }) {
                 store.setIndex(index)
             }
+            try await leavingViewport(store)
             store.beginTerminationPreparation()
             _ = await store.saveSessionForTermination()
         }

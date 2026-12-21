@@ -276,8 +276,8 @@ scanning. Navigation and selection belong to the opening state; ratings, sort,
 filter, file operations and saves wait for the final validated publication, and
 their toolbar controls use the native disabled style. Info shows scan-time fields
 only; `MetadataPanel` and its detail/histogram/audio reads mount at Ready. The
-toolbar count reads the opening state's ready-metadata total, which changes once
-per accepted 100 ms batch. Inventory order stays fixed during metadata
+toolbar count reads the store's `openingProgress`, which changes at most once
+per 100 ms. Inventory order stays fixed during metadata
 work. Conflicts, migration confirmation and retained rescan filters suppress this
 preview. Final publication transfers current/selected physical IDs and a separate
 physical viewport anchor with its top offset. Consume the receipt only after native
@@ -299,8 +299,7 @@ spikes at 24,576/49,152/98,304 ready files.
 Pinned opens first decode the existing bounded metadata snapshot and can publish
 a provisional `OpeningSessionState` before discovery. No additional disk cache,
 photo copies, saved badges or write authority are added. The toolbar status uses
-the same small activity indicator as Ready, labeled Checking folder, without a
-count. Missing, invalid
+the same small activity indicator as Ready, labeled Checking folder. Missing, invalid
 or empty caches use the fresh-inventory preview above. Without a pinned cached
 preview, a folder of at most 3,000 physical files whose primaries all hit the
 metadata index skips that preview and its barrier (`previewSkipped` signpost event): its Ready follows

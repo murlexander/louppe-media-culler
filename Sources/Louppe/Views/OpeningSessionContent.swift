@@ -17,9 +17,9 @@ struct OpeningSessionContent: View {
             // Ready shows a remembered folder in the Folders pane, or in the
             // breadcrumb when the pane is hidden. Both keep Ready's geometry
             // here, disabled: choosing another folder waits for Ready.
-            if let scope = state.scope {
+            if let scope = state.scope, let path = state.scopePath {
                 if showsBrowser {
-                    OpeningFoldersPane(scope: scope, width: foldersPaneWidth)
+                    OpeningFoldersPane(scope: scope, path: path, width: foldersPaneWidth)
                     Divider()
                 }
             } else if state.viewMode == .gallery, showsBrowser {
@@ -52,10 +52,12 @@ struct OpeningSessionContent: View {
     }
 }
 
-/// `ArchiveLeadingPaneView`'s Folders pane at Ready's width, with its header
-/// disabled. The outline needs the full folder index, so it starts at Ready.
+/// `ArchiveLeadingPaneView`'s Folders pane at Ready's width, disabled. Ready's
+/// outline needs the full folder index, so until then the same outline shows
+/// only the path to the opening's folder.
 struct OpeningFoldersPane: View {
     let scope: OpeningArchiveScope
+    let path: ArchiveFolderIndex
     let width: CGFloat
 
     var body: some View {
@@ -69,8 +71,15 @@ struct OpeningFoldersPane: View {
             }
             .disabled(true)
             Divider()
-            Color.appBackground
-                .help(scope.helpText)
+            ArchiveFoldersView(index: path, selectedFolderID: scope.folderID,
+                               expandedFolderIDs: [], includesDescendants: scope.includesDescendants,
+                               onSelect: { _ in }, onExpansionChange: { _ in },
+                               onIncludesDescendantsChange: { _ in }, showsPathOnly: true)
+                .allowsHitTesting(false)
+                .disabled(true)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(L10n.text("Folders"))
+                .accessibilityValue(scope.helpText)
         }
         .frame(width: width)
         .background(Color.appBackground)
@@ -114,45 +123,63 @@ struct OpeningScopeBreadcrumb: View {
     }
 }
 
-/// Ready's centered toolbar status, showing opening progress instead.
+/// Ready's centered toolbar status, showing opening progress and why marking
+/// is off instead. The count covers the whole archive, never only the shown
+/// folder or the cached files.
 struct OpeningSessionStatus: View {
-    @ObservedObject var state: OpeningSessionState
-
-    /// A folder shown before Ready is still being checked; its count covers
-    /// only that folder, so it would read as the archive's progress.
-    private var isChecking: Bool { state.isCached || state.scope != nil }
-
-    private var title: String {
-        L10n.text(isChecking ? "Checking folder…" : "Loading photo details…")
-    }
+    let state: OpeningSessionState
+    let progress: SessionOpeningProgress?
+    var isNarrow = false
+    /// With the spinner this fits a 900-point window beside a folder name of
+    /// about 17 characters. The toolbar moves items that don't fit, buttons
+    /// included, into its overflow menu instead of compressing them.
+    static let narrowWidth: CGFloat = 180
 
     var body: some View {
-        // Cached observations may omit files, so their count would mislead.
-        let count = isChecking ? nil : Text(verbatim:
-            "\(L10n.number(state.readyMetadataCount)) / \(L10n.number(state.items.count))"
-        ).monospacedDigit()
-        SessionPrincipalStatus(title: Text(title), detail: count) {
+        let title = L10n.text(state.isCached || state.scope != nil ? "Checking folder…" : "Loading photo details…")
+        let count = progress?.archiveCount
+        let detail = L10n.text("You can start marking when this finishes")
+        SessionPrincipalStatus(
+            title: Text(verbatim: [title, count].compactMap { $0 }.joined(separator: " ")).monospacedDigit(),
+            // When both don't fit, the count gives way, never the words.
+            shortTitle: Text(verbatim: title),
+            detail: Text(verbatim: detail),
+            maxTextWidth: isNarrow ? Self.narrowWidth : nil
+        ) {
             SessionActivityIndicator(isActive: true, label: title)
         }
-        .accessibilityElement(children: .combine)
+        .help(detail)
+        // The count is the element's value, read when VoiceOver lands on it;
+        // the label stays the same while it ticks.
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(title) \(detail)")
+        .accessibilityValue(count ?? "")
+        .accessibilityAddTraits(.updatesFrequently)
     }
 }
 
 /// Shared layout for the toolbar's opening and Ready status.
 struct SessionPrincipalStatus<Activity: View>: View {
     let title: Text
+    var shortTitle: Text? = nil
     let detail: Text?
+    var maxTextWidth: CGFloat? = nil
     var showsDisclosure = false
     @ViewBuilder var activity: () -> Activity
 
     var body: some View {
         HStack(spacing: 8) {
             VStack(spacing: 2) {
-                title
-                    .font(.subheadline)
-                    .lineLimit(1)
+                ViewThatFits(in: .horizontal) {
+                    title
+                    shortTitle
+                }
+                .font(.subheadline)
+                .lineLimit(1)
                 detail?.font(.caption)
+                    .lineLimit(1)
             }
+            .frame(maxWidth: maxTextWidth)
             .foregroundStyle(.secondary)
             activity()
             if showsDisclosure {
@@ -246,6 +273,8 @@ private struct OpeningCollection: View {
                                      controller: controller)
             .equatable()
             .onAppear {
+                // Read before the callbacks: mounting records its own viewport.
+                let start = state.startingViewport(for: surface)
                 controller.onViewportChange = { receipt in
                     state.recordViewport(OpeningViewportReceipt(surface: surface,
                         physicalFileID: receipt.physicalFileID, topOffset: Double(receipt.topOffset)), userInitiated: false)
@@ -254,7 +283,15 @@ private struct OpeningCollection: View {
                     state.recordViewport(OpeningViewportReceipt(surface: surface,
                         physicalFileID: receipt.physicalFileID, topOffset: Double(receipt.topOffset)))
                 }
-                if let id = state.currentItem?.id { controller.follow(id: id) }
+                // As in Ready's Grid and Browser: restoring doesn't follow, but
+                // the current tile still needs tracking for later resizes.
+                controller.currentID = state.currentItem?.id
+                if let start {
+                    controller.restoreViewport(ReviewCollectionViewportReceipt(
+                        physicalFileID: start.physicalFileID, topOffset: CGFloat(start.topOffset)))
+                } else if let id = state.currentItem?.id {
+                    controller.follow(id: id)
+                }
                 updateColumns(width: geometry.size.width)
             }
             .onChange(of: geometry.size.width) { _, width in updateColumns(width: width) }

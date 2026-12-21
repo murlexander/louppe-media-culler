@@ -272,7 +272,10 @@ final class SessionStore: ObservableObject {
     #if LOUPPE_TEST_SEAMS
     /// Mounts a read-only opening without a worker. Authoritative items stay
     /// as the caller left them; real openings keep them empty.
-    func presentOpeningSessionForTesting(_ state: OpeningSessionState) {
+    func presentOpeningSessionForTesting(_ state: OpeningSessionState, folder: URL? = nil,
+                                         progress: SessionOpeningProgress? = nil) {
+        if let folder { sourceFolder = folder }
+        openingProgress = progress
         phase = .scanning(found: state.items.count)
         openingSession = state
     }
@@ -4108,31 +4111,34 @@ final class SessionStore: ObservableObject {
                                 scope = verified
                             }
                         }
-                        // Cached and remembered positioning is only a visual starting
-                        // point; Ready restores it again against freshly captured files.
+                        // Remembered positioning is only a visual starting point;
+                        // Ready restores it again against freshly captured files, in
+                        // the same order: folder memory, then the pin's position.
                         // A same-name replacement never becomes the starting point.
                         // Cached identities can predate a change, so a cached file
-                        // also needs one live lstat that matches the anchor.
-                        func shownFile(matching anchor: PinnedFolderFileAnchor?) -> String? {
-                            guard let anchor, let file = shown.items.lazy.flatMap(\.individualFiles)
-                                    .first(where: { $0.id == anchor.physicalFileID }),
-                                  let identity = file.scannedIdentity,
-                                  anchor.matches(.init(physicalFileID: anchor.physicalFileID, identity: identity))
-                            else { return nil }
-                            if shown.isCached {
-                                guard let live = try? FileOperationJournal.captureIdentity(
-                                        at: file.url, volumes: FileOperationJournal.VolumeLookup()),
-                                      anchor.matches(.init(physicalFileID: anchor.physicalFileID, identity: live))
-                                else { return nil }
-                            }
-                            return anchor.physicalFileID
+                        // also needs one live lstat that matches.
+                        func shownAnchor(_ id: String) -> PinnedFolderFileAnchor? {
+                            guard let file = shown.items.lazy.flatMap(\.individualFiles).first(where: { $0.id == id }),
+                                  let identity = file.scannedIdentity else { return nil }
+                            let anchor = PinnedFolderFileAnchor(physicalFileID: id, identity: identity)
+                            guard shown.isCached else { return anchor }
+                            guard let live = try? FileOperationJournal.captureIdentity(
+                                    at: file.url, volumes: FileOperationJournal.VolumeLookup()),
+                                  anchor.matches(.init(physicalFileID: id, identity: live)) else { return nil }
+                            return anchor
                         }
-                        let initialID: String?
-                        if let scope {
-                            initialID = shownFile(matching: memory?.position(for: scope.folderID)?.current)
-                        } else if snapshot.isCached, let expectedPinnedIdentity {
-                            initialID = shownFile(matching: await pins.position(for: expectedPinnedIdentity)?.current)
-                        } else { initialID = nil }
+                        var remembered: [PinnedFolderRestoredPosition] = []
+                        if let root = snapshot.rootIdentity.map(PinnedFolderIdentity.init(source:)) {
+                            for saved in [memory?.position(for: scope?.folderID ?? ""), await pins.position(for: root)] {
+                                if let restored = saved?.restored(for: root, expectedFolder: root,
+                                    candidates: saved?.anchorIDs.compactMap(shownAnchor) ?? []) { remembered.append(restored) }
+                            }
+                        }
+                        let initialID = remembered.lazy.compactMap(\.currentPhysicalFileID).first
+                        let viewports = [
+                            OpeningViewportSurface.browser: remembered.lazy.compactMap(\.browser).first,
+                            .grid: remembered.lazy.compactMap(\.grid).first
+                        ].compactMapValues { $0 }
                         await MainActor.run {
                             guard !Task.isCancelled,
                                   self.scanGeneration == generation,
@@ -4140,7 +4146,8 @@ final class SessionStore: ObservableObject {
                                   case .scanning = self.phase else { return }
                             self.openingSession = OpeningSessionState(
                                 snapshot: shown, viewMode: openingViewMode,
-                                sourceAccess: readAuthority, initialPhysicalFileID: initialID, scope: scope
+                                sourceAccess: readAuthority, initialPhysicalFileID: initialID,
+                                initialViewports: viewports, scope: scope
                             )
                         }
                     }, metadataReady: { metadataBuffer.append($0) },
@@ -9198,9 +9205,7 @@ final class SessionStore: ObservableObject {
 
     func restoredArchivePosition(_ saved: PinnedFolderPosition) -> PinnedFolderRestoredPosition? {
         guard let root = archiveNavigationRootIdentity else { return nil }
-        let ids = Set([saved.current?.physicalFileID, saved.browser?.anchor.physicalFileID,
-                       saved.grid?.anchor.physicalFileID].compactMap { $0 })
-        let candidates = ids.compactMap { id -> PinnedFolderFileAnchor? in
+        let candidates = saved.anchorIDs.compactMap { id -> PinnedFolderFileAnchor? in
             guard let index = itemIndexByFileID[id], preparedIndex.location(forItemIndex: index) != nil,
                   let file = items[index].individualFiles.first(where: { $0.id == id }),
                   let identity = file.scannedIdentity else { return nil }

@@ -117,7 +117,7 @@ final class LouppeSpeedOpeningSessionViewTests: XCTestCase {
             deferred.append(max(0, SpeedBenchmark.milliseconds(idle) - 20))
         }
         try await settle(frameView)
-        XCTAssertEqual(opening.readyMetadataCount, min(count, batches * batchSize))
+        XCTAssertEqual(opening.items.count { opening.metadataIsReady(for: $0.id) }, min(count, batches * batchSize))
         XCTAssertTrue(store.items.isEmpty)
         XCTAssertEqual(nativeDocuments(in: host).map(ObjectIdentifier.init), documents.map(ObjectIdentifier.init),
                        "Metadata batches must not remount the native collection")

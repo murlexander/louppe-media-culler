@@ -247,11 +247,15 @@ final class CaptureScenariosTests: XCTestCase {
                     fileSize: item.fileSize, scannedIdentity: item.primaryFile.scannedIdentity))
             }
             XCTAssertEqual(opening.applyMetadata(ready.map { OpeningMetadataUpdate(item: $0) }), 4)
-            fixture.store.presentOpeningSessionForTesting(opening)
+            fixture.store.presentOpeningSessionForTesting(opening, folder: fixture.media,
+                progress: .init(stage: .metadata, completed: 4, total: inventory.count))
             return Surface(view: AnyView(SessionView(store: fixture.store)), size: CGSize(width: 1280, height: 800), requiresToolbar: true)
         },
         Scenario(name: "session-opening-folder", description: "Read-only opening on the remembered folder in Grid: Ready's Folders pane reserved, header disabled.") { fixture in
             try await fixture.rememberedFolder(ready: false, mode: .grid)
+        },
+        Scenario(name: "session-opening-folder-narrow", description: "The same opening at the 900-point minimum window width.") { fixture in
+            try await fixture.rememberedFolder(ready: false, mode: .grid, width: 900)
         },
         Scenario(name: "session-ready-folder", description: "The same remembered folder at Ready in Grid, for the opening pair.") { fixture in
             try await fixture.rememberedFolder(ready: true, mode: .grid)
@@ -1057,7 +1061,7 @@ final class CaptureScenariosTests: XCTestCase {
         /// One archive for the opening/Ready pair: "Portraits" is the
         /// remembered folder. Ready comes from a real scan; the opening shows
         /// the same files through a verified scope, as a large archive would.
-        func rememberedFolder(ready: Bool, mode: ViewMode, showsFolders: Bool = true) async throws -> Surface {
+        func rememberedFolder(ready: Bool, mode: ViewMode, showsFolders: Bool = true, width: CGFloat = 1280) async throws -> Surface {
             let photos = items.filter { $0.mediaKind == .photo }
             for (folder, range) in [("Portraits", 0..<6), ("Ceremony", 6..<9)] {
                 let directory = media.appendingPathComponent(folder, isDirectory: true)
@@ -1099,9 +1103,10 @@ final class CaptureScenariosTests: XCTestCase {
                 let scope = OpeningArchiveScope(folderID: "Portraits", includesDescendants: true,
                     directoryIdentity: try FileOperationJournal.captureIdentity(at: folder))
                 store.presentOpeningSessionForTesting(OpeningSessionState(snapshot: .init(items: inventory),
-                    viewMode: mode, sourceAccess: nil, scope: scope))
+                    viewMode: mode, sourceAccess: nil, scope: scope), folder: media,
+                    progress: .init(stage: .metadata, completed: 12_350, total: 16_848))
             }
-            return Surface(view: AnyView(SessionView(store: store)), size: CGSize(width: 1280, height: 800), requiresToolbar: true)
+            return Surface(view: AnyView(SessionView(store: store)), size: CGSize(width: width, height: 800), requiresToolbar: true)
         }
 
         /// A real scan of nested folders, so the native outline and its

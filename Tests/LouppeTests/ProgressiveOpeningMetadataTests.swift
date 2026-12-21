@@ -49,7 +49,6 @@ final class ProgressiveOpeningMetadataTests: XCTestCase {
             metadataReaderForTesting: { MetadataExtractor.scanInfo(for: $0) }, metadataReady: { updates.append($0) })
         let current = try XCTUnwrap(updates.items.first { $0.item.id == "B.JPG" })
         XCTAssertEqual(opening.applyMetadata([current]), 1)
-        XCTAssertEqual(opening.readyMetadataCount, 1)
         XCTAssertTrue(opening.metadataIsReady(for: "B.JPG"))
         XCTAssertFalse(opening.metadataIsReady(for: "A.JPG"))
         XCTAssertEqual(opening.currentItem?.cameraModel, "Archive camera")
@@ -60,7 +59,7 @@ final class ProgressiveOpeningMetadataTests: XCTestCase {
         XCTAssertEqual(opening.handoff().viewportReceipts, handoff.viewportReceipts)
         XCTAssertEqual(opening.applyMetadata([current]), 0)
         XCTAssertEqual(opening.applyMetadata(updates.items), 1)
-        XCTAssertEqual(opening.readyMetadataCount, prepared.count)
+        XCTAssertTrue(prepared.allSatisfy { opening.metadataIsReady(for: $0.id) })
         let detail = try XCTUnwrap(opening.currentItem)
         XCTAssertTrue(MetadataExtractor.openingFields(for: detail).contains { $0.label == "Camera" && $0.value == "Archive camera" })
         // A ready opening field list is derived from the observation, even if
@@ -81,7 +80,7 @@ final class ProgressiveOpeningMetadataTests: XCTestCase {
         let fresh = try FolderScanner.prepareMetadata(in: FolderScanner.discoverInventory(fixture.source, pairingMode: .together),
             metadataReaderForTesting: { MetadataExtractor.scanInfo(for: $0) })
         XCTAssertEqual(opening.applyMetadata(fresh.map { .init(item: $0) }), 0)
-        XCTAssertEqual(opening.readyMetadataCount, 0)
+        XCTAssertFalse(opening.items.contains { opening.metadataIsReady(for: $0.id) })
         XCTAssertNil(opening.currentItem?.cameraModel)
     }
 
