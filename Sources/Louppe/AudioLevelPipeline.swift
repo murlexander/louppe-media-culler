@@ -279,15 +279,20 @@ final class AudioLevelPipeline: @unchecked Sendable {
         }
     }
 
-    private let queue: OperationQueue = {
+    private let queue = AudioLevelPipeline.makeQueue("louppe.audio-levels")
+    /// A file whose length the scan couldn't read may hang its reader for as
+    /// long as the volume does; it must not hold every other file's analysis.
+    private let unreadQueue = AudioLevelPipeline.makeQueue("louppe.audio-levels.unread")
+
+    private static func makeQueue(_ name: String) -> OperationQueue {
         let queue = OperationQueue()
-        queue.name = "louppe.audio-levels"
+        queue.name = name
         // Full-clip PCM decoding competes with playback and thumbnails, so
         // only one analysis may run at a time.
         queue.maxConcurrentOperationCount = 1
         queue.qualityOfService = .utility
         return queue
-    }()
+    }
     private let lock = NSLock()
     private var cache: [String: AudioLevelAnalysis] = [:]
     private var cacheOrder: [String] = []
@@ -351,7 +356,7 @@ final class AudioLevelPipeline: @unchecked Sendable {
                     operation: operation, readAccess: readAccess
                 )
                 lock.unlock()
-                queue.addOperation(operation)
+                (duration == nil ? unreadQueue : queue).addOperation(operation)
             }
         } onCancel: { [weak self] in
             self?.cancelWaiter(requestID, for: key)

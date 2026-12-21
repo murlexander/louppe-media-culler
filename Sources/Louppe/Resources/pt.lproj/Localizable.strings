@@ -621,6 +621,7 @@
 "No preview for {0}. You can still rate it — {1}" = "Sem prévia de {0}. Você ainda pode avaliar {1}.";
 "Audio levels unavailable" = "Níveis de áudio indisponíveis";
 "Shown for the default audio track only" = "Somente para a faixa de áudio padrão";
+"Waveform covers the default audio track only" = "Forma de onda somente da faixa de áudio padrão";
 "No recognised media was found in “{0}”. Choose another folder or check Supported Formats." = "Nenhuma mídia reconhecida foi encontrada em “{0}”. Escolha outra pasta ou consulte Formatos compatíveis.";
 "No review group is active" = "Nenhum grupo de revisão está ativo";
 "No saved filenames match this folder. Saved decisions remain untouched. Open as New Session replaces them and opens the current files as Unmarked." = "Nenhum nome salvo corresponde a esta pasta. As decisões salvas não foram alteradas. Abrir como nova sessão as substitui e abre os arquivos atuais sem marcação.";

@@ -394,7 +394,7 @@ struct GalleryAudioPlayerView: View {
                                 Image(systemName: "waveform")
                                     .font(.title)
                                     .foregroundStyle(.secondary)
-                                Text(L10n.text("Shown for the default audio track only"))
+                                Text(L10n.text("Waveform covers the default audio track only"))
                                     .font(.callout)
                                     .foregroundStyle(.secondary)
                             }

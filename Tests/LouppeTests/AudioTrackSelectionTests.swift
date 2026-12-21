@@ -179,6 +179,7 @@ final class AudibleSelectionPlaybackTests: XCTestCase {
                          in playback: VideoPlaybackController, _ message: String,
                          or alternative: VideoPlaybackController.AudibleSelection? = nil) async throws {
         let reached = expectation(description: message)
+        reached.assertForOverFulfill = false
         let subscription = playback.$audibleSelection.sink { if $0 == expected || $0 == alternative { reached.fulfill() } }
         await fulfillment(of: [reached], timeout: 10)
         subscription.cancel()
@@ -206,6 +207,32 @@ final class AudibleSelectionPlaybackTests: XCTestCase {
         XCTAssertEqual(playback.normalizedPlaybackPosition(in: unread), 0.5, accuracy: 0.05)
         playback.stop()
         XCTAssertNil(playback.duration(of: unread), "Another item never inherits this length")
+    }
+
+    /// A hung recording the scan couldn't read must not stop other waveforms.
+    func testHungUnreadFileLeavesOtherAnalysesRunning() async throws {
+        let fixture = try AlternateAudioFixture(enabled: [true, false], groups: .shared)
+        defer { fixture.remove() }
+        let hang = DispatchSemaphore(value: 0)
+        let pipeline = AudioLevelPipeline(decoder: { _, duration, _ in
+            if duration == nil { _ = hang.wait(timeout: .now() + 15) }
+            return AudioLevelAnalysis(channels: [])
+        })
+        let unread = try fixture.item(duration: nil)
+        let other = fixture.folder.appendingPathComponent("other.mov")
+        try FileManager.default.copyItem(at: fixture.url, to: other)
+        let values = try other.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
+        let healthy = PhotoItem(id: other.path, primaryURL: other, pairedURL: nil, captureDate: nil,
+            cameraModel: nil, lensModel: nil, mediaKind: .audio, duration: 1, audioIsPlayable: true,
+            primaryModificationDate: values.contentModificationDate, fileSize: Int64(values.fileSize ?? 0))
+        let hung = Task { _ = await pipeline.analysis(for: unread) }
+        try await Task.sleep(for: .milliseconds(200))
+        let start = ContinuousClock.now
+        let result = await pipeline.analysis(for: healthy)
+        XCTAssertNotNil(result)
+        XCTAssertLessThan(ContinuousClock.now - start, .seconds(5))
+        hang.signal()
+        await hung.value
     }
 
     /// A file the player can't open ends the levels spinner.
