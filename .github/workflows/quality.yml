@@ -22,7 +22,7 @@ jobs:
     name: Swift, filesystem, UI logic, and release package
     # RAW 9 resource APIs require the macOS 27 SDK.
     runs-on: xcode-27
-    timeout-minutes: 40
+    timeout-minutes: 60
 
     steps:
       - name: Check out source
@@ -81,6 +81,13 @@ jobs:
       - name: Release build-order regression checks
         if: steps.changes.outputs.code != 'false'
         run: python3 -I Tests/test_release_build_order.py
+
+      # They prove the release verifier refuses a damaged bundle or signature.
+      - name: Release verifier regression checks
+        if: steps.changes.outputs.code != 'false'
+        run: |
+          ./Tests/run_resource_bundle_checks.sh
+          ./Tests/run_release_signature_checks.sh
 
       - name: Release build and local preflight
         if: steps.changes.outputs.code != 'false'

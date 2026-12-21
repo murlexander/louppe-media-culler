@@ -2,7 +2,7 @@
 
 Updated on 8 December 2026. **1.15.0 (20) is published** on GitHub, Sparkle and
 Homebrew (8 December; [release record](Docs/Archive/2026-12-08/RELEASE_1.15.0_PREPARATION_2026-12-08.md)).
-Its App Store package waits for Alex to deliver it in Transporter.
+It is also live on the App Store.
 Implemented changes belong in [CHANGELOG.md](CHANGELOG.md); this backlog
 contains unfinished work only.
 
@@ -65,7 +65,8 @@ submission replaces one still in review, so coordinate with the App Store sessio
    identity, outside iCloud, and compare `Contents/`.
 6. Replace `/Applications/Louppe.app` with the released archive after the install
    gates; quit Louppe by PID only if it is running; preserve preferences.
-7. In a detached checkout of the tag: `./build_app.sh --app-store`,
+7. In a new shell, so the direct build's scratch path isn't shared, and in a
+   detached checkout of the tag: `./build_app.sh --app-store`,
    `./Scripts/verify_release.sh --app-store`, `./Scripts/package_app_store.sh
    --application-identity 'Apple Distribution: SAMO DANNI EOOD (P6F95J4ZPA)'
    --installer-identity '3rd Party Mac Developer Installer: SAMO DANNI EOOD (P6F95J4ZPA)'`.

@@ -154,6 +154,14 @@ print("\n".join(key for key in plistlib.load(open(sys.argv[1], "rb"))
             || fail "$label is not accepted by Gatekeeper."
     fi
 
+    # The README promises Apple silicon and the Info.plist minimum macOS.
+    local executable="$bundle/Contents/MacOS/Louppe"
+    [[ "$(lipo -archs "$executable")" == "arm64" ]] \
+        || fail "$label executable is not arm64 only."
+    [[ "$(vtool -show-build "$executable" | awk '$1 == "minos" { print $2; exit }')" \
+        == "$(plist_value "$bundle" LSMinimumSystemVersion)" ]] \
+        || fail "$label executable and Info.plist disagree on the minimum macOS."
+
     local linked_libraries
     linked_libraries="$(otool -L "$bundle/Contents/MacOS/Louppe")"
     if $APP_STORE; then
