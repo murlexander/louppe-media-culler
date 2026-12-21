@@ -1012,8 +1012,10 @@ precedence over the remembered position; it keeps the opening's verified folder.
   toolbar selection consistent with the existing purple tint, respecting a
   user's explicit system accent override. macOS reads that asset once, so
   what it draws itself with the system accent (focus rings such as the Filter
-  search field's, text selection, menu highlights) stays purple when the user
-  picks a custom accent. The Settings tab selection is a grey pill on macOS 26
+  search field's, text selection, menu highlights, default buttons in system
+  alerts, the Folders selection while the tree has keyboard focus) stays
+  purple when the user picks a custom accent. Folder icons follow it through
+  the outline's tint configuration. The Settings tab selection is a grey pill on macOS 26
   and later. Native search focus rings use the
   system keyboard-focus indicator color. AppKit exposes it read-only and offers
   ring type/mask controls, not a per-field color setter; preserve the native ring.

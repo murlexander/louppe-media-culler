@@ -297,6 +297,50 @@ final class AccentStoreTests: XCTestCase {
         XCTAssertEqual(after.teal, 0)
     }
 
+    /// AppKit tints the Folders outline's icons with the packaged purple by
+    /// itself; a custom accent must reach them without losing the tree's state.
+    func testFolderIconsFollowACustomAccent() async throws {
+        _ = NSApplication.shared
+        let shared = LouppeAccentStore.shared
+        let original = shared.palette
+        defer { shared.show(original) }
+        shared.show(.louppe)
+        let index = ArchiveFolderIndex(root: URL(fileURLWithPath: "/disposable-accent-outline"), directories: [
+            .init(id: "", parentID: nil, name: "Fixture", identity: nil),
+            .init(id: "A", parentID: "", name: "A", identity: nil),
+            .init(id: "A/Nested", parentID: "A", name: "Nested", identity: nil),
+        ], items: [])
+        let host = NSHostingView(rootView: ArchiveFoldersView(
+            index: index, selectedFolderID: "A/Nested", expandedFolderIDs: ["", "A"], includesDescendants: true,
+            onSelect: { _ in }, onExpansionChange: { _ in }, onIncludesDescendantsChange: { _ in }))
+        let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 220, height: 160),
+                              styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        window.orderBack(nil)
+        defer { window.close() }
+        try await settle(host)
+        let outline = try XCTUnwrap(descendants(host).compactMap { $0 as? NSOutlineView }.first)
+        // An inactive window draws no tint, so read what each row was given.
+        func tint() throws -> NSColor? {
+            let item = try XCTUnwrap(outline.item(atRow: 0))
+            return outline.delegate?.outlineView?(outline, tintConfigurationForItem: item)?.baseTintColor
+        }
+        XCTAssertNil(try tint(), "Louppe purple is the packaged accent, or the user's system accent")
+        let row = outline.selectedRow
+        XCTAssertGreaterThanOrEqual(row, 0)
+
+        shared.show(AccentPalette(choice: teal))
+        try await settle(host)
+        XCTAssertEqual(try tint(), shared.colors.accent)
+        XCTAssertEqual(outline.numberOfRows, 3, "Expansion survives the repaint")
+        XCTAssertEqual(outline.selectedRow, row)
+
+        shared.show(.louppe)
+        try await settle(host)
+        XCTAssertNil(try tint())
+    }
+
     /// The Settings row through its rendered controls: a swatch chooses its
     /// preset, the color well takes any color, and the purple swatch resets.
     func testSettingsRowChoosesPresetsCustomColorsAndResets() async throws {
@@ -355,6 +399,11 @@ final class AccentStoreTests: XCTestCase {
         XCTAssertEqual(presets.first?.color, AccentPalette.louppe.choice)
         XCTAssertEqual(Set(presets.map(\.color)).count, presets.count)
         XCTAssertEqual(Set(presets.map(\.title)).count, presets.count)
+        // Green and red mean Yes and No.
+        for preset in presets {
+            let hue = NSColor(preset.color).hueComponent * 360
+            XCTAssertFalse((90...165).contains(hue) || hue < 15 || hue > 345, "\(preset)")
+        }
         // The white dot on the chosen swatch is a non-text mark.
         for preset in presets {
             XCTAssertGreaterThanOrEqual(preset.color.contrast(with: AccentRGB(0xFFFFFF)), 3, "\(preset)")

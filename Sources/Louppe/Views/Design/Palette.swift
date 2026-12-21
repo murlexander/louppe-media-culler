@@ -24,16 +24,15 @@ extension AccentPalette {
         highContrastLight: AccentRGB(0x794087), highContrastDark: AccentRGB(0xCE99DA))
 
     /// The Settings swatches, Louppe purple first: mid-tones that need little
-    /// adjustment in either appearance.
+    /// adjustment in either appearance. No green or red: those mean Yes and No.
     enum Preset: CaseIterable, Sendable {
-        case louppe, blue, teal, green, orange, pink
+        case louppe, blue, teal, orange, pink
 
         var color: AccentRGB {
             switch self {
             case .louppe: AccentPalette.louppe.choice
             case .blue: AccentRGB(0x2F6FDE)
             case .teal: AccentRGB(0x1F8A8A)
-            case .green: AccentRGB(0x2F8F4E)
             case .orange: AccentRGB(0xD9730D)
             case .pink: AccentRGB(0xD6457A)
             }

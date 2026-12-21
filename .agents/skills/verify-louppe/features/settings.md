@@ -5,7 +5,7 @@ A user opens Settings with ⌘, and gets two pages. General holds review default
 ## Sub-features
 
 - `settings-pages` shows General and Keyboard shortcuts as native tabs, each one scrolling form.
-- `settings-accent` picks an accent color in Appearance from six swatches or the color well; the interface repaints without a relaunch.
+- `settings-accent` picks an accent color in Appearance from five swatches or the color well; the interface repaints without a relaunch.
 - `settings-accent-reset` returns to Louppe purple with the first swatch.
 - `settings-accent-readable` adjusts a custom color's brightness per appearance, so white text on main buttons stays readable.
 - `settings-shortcuts` reassigns a key and refreshes the keyboard map in place.
@@ -30,7 +30,7 @@ Tier B:
 
 - **Derivation, storage and repaint.** Run `Scripts/test.sh --filter 'AccentDerivationTests|AccentStoreTests'`. Both pass: contrast in all four appearances, malformed values fall back to purple, mounted views and native tinted controls repaint on a change.
 - **Pages.** Run `Scripts/test.sh --filter SettingsLayoutTests`. It passes.
-- **Default row.** Run `Scripts/capture_ui.sh --topic verify settings-general-appearance`. Appearance shows `Accent color`, six swatches with a white dot on the purple one, and a purple well.
+- **Default row.** Run `Scripts/capture_ui.sh --topic verify settings-general-appearance`. Appearance shows `Accent color`, five swatches with a white dot on the purple one, and a purple well.
 - **Custom color.** Run `Scripts/capture_ui.sh --topic verify --accent 1F8A8A settings-general-appearance settings-shortcuts-used-key session-grid-selection`. The well is teal, the dot sits on the teal swatch, the chosen key and the active Sort button are teal. Repeat with `--accent E0B000`: mustard on light, the picked yellow on dark.
 
 Tier C (handover):
@@ -43,4 +43,4 @@ Tier C (handover):
 - Offscreen captures draw an inactive window: switches, checkboxes and main buttons are grey whatever the accent. Read the accent from drawn glyphs (the well, the chosen key, the Sort button), use `capture_ui.sh --live --foreground` during a handover, or run Tier C.
 - `--accent` applies to the capture process only and saves nothing.
 - The background launch shares the official app's preferences. A color picked during a run stays until Reset.
-- Focus rings (the Filter search field), text selection and menu highlights are drawn by macOS in the packaged purple, or in the system accent the user chose; they don't follow the custom color. In a capture they are blue, because the test host has no packaged accent.
+- Focus rings (the Filter search field), text selection, menu highlights and the focused Folders selection are drawn by macOS in the packaged purple, or in the system accent the user chose; they don't follow the custom color. In a capture they are blue, because the test host has no packaged accent.

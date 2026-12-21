@@ -22,6 +22,8 @@ struct ArchiveFoldersView: NSViewRepresentable {
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         context.coordinator.owner = self
+        // Read here so a new accent updates the outline.
+        context.coordinator.accent = LouppeAccentStore.shared.palette
         context.coordinator.update(scroll)
     }
 
@@ -37,6 +39,8 @@ struct ArchiveFoldersView: NSViewRepresentable {
         private var expanded: Set<String> = []
         private var applying = false
         private var countsIncludeDescendants = true
+        var accent = LouppeAccentStore.shared.palette
+        private var appliedAccent: AccentPalette?
         private var selectedFolderID: String?
         private var pendingExpansionReport = false
         private var appliedSource: Set<String>?
@@ -108,6 +112,12 @@ struct ArchiveFoldersView: NSViewRepresentable {
                 outline.reloadData()
                 reloadCount += 1
                 expanded = []
+            }
+            if appliedAccent != accent {
+                // Row tints are read once per row; items, expansion and
+                // selection survive the reload.
+                if !firstMount, !changedIndex { outline.reloadData() }
+                appliedAccent = accent
             }
             countsIncludeDescendants = owner.includesDescendants
             // SwiftUI updates this view for every store change, including
@@ -226,6 +236,12 @@ struct ArchiveFoldersView: NSViewRepresentable {
             cell.configure(id: node.id, name: name, count: count,
                            direction: outlineView.userInterfaceLayoutDirection)
             return cell
+        }
+
+        /// macOS tints source-list rows with the packaged purple; a custom
+        /// accent replaces it. The default keeps the user's system accent.
+        func outlineView(_ outlineView: NSOutlineView, tintConfigurationForItem item: Any) -> NSTintConfiguration? {
+            accent.isDefault ? nil : NSTintConfiguration(fixedColor: .louppeAccentColor)
         }
 
         func outlineView(_ outlineView: NSOutlineView, shouldSelectItem item: Any) -> Bool {

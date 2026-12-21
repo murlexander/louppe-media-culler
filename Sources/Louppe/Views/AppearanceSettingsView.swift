@@ -23,6 +23,9 @@ struct AppearanceSettingsView: View {
                     ColorPicker(L10n.text("Accent color"), selection: choice, supportsOpacity: false)
                         .labelsHidden()
                 }
+                // Rows align by text baseline, and swatches have none: put
+                // their centre at half a capital's height above the label's.
+                .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + NSFont.preferredFont(forTextStyle: .body).capHeight / 2 }
             }
             .accessibilityIdentifier("louppe.settings.accent")
         } header: {
@@ -67,7 +70,6 @@ extension AccentPalette.Preset {
         case .louppe: L10n.text("Louppe purple")
         case .blue: L10n.text("Blue")
         case .teal: L10n.text("Teal")
-        case .green: L10n.text("Green")
         case .orange: L10n.text("Orange")
         case .pink: L10n.text("Pink")
         }

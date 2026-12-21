@@ -232,8 +232,8 @@ quality cues, iCloud access, getting-started tips, updates, and optional support
 main buttons at once: click a swatch, or the color well for any other color.
 The first swatch returns to Louppe purple.
 Louppe adjusts the color's brightness so it stays readable in light and dark,
-so a bright yellow turns mustard on a light background. Yes and No stay green
-and red.
+so a bright yellow turns mustard on a light background. Greys, black and white
+take a slight purple, so selection still stands out. Yes and No stay green and red.
 **Settings → Keyboard shortcuts** holds key assignments. Review and
 New folders set defaults for advancement,
 Gallery/Grid, sort, and dividers in new folders. Rescan keeps the current
