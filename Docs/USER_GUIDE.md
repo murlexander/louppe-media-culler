@@ -43,7 +43,7 @@ listed, on the subfolder you were last in and where you left off. While Louppe
 checks the rest, you can move with the arrow keys, switch between Gallery and
 Grid, and show Info. In a subfolder, T shows or hides Folders, and the Browser
 returns when checking finishes. Marking, sorting, filters and file commands
-start when it finishes; the toolbar counts the photos checked so far. Esc clears
+start when it finishes. A wide enough window counts the checked photos. Esc clears
 the selection, then cancels.
 
 ![Louppe Grid of Greek landscape RAWs grouped by date, with decisions, stars and color labels on each photo and the first photo selected in purple](Media/2026-11-04/grid-overview.png)

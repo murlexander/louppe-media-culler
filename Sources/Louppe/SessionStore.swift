@@ -4129,9 +4129,16 @@ final class SessionStore: ObservableObject {
                         }
                         var remembered: [PinnedFolderRestoredPosition] = []
                         if let root = snapshot.rootIdentity.map(PinnedFolderIdentity.init(source:)) {
-                            for saved in [memory?.position(for: scope?.folderID ?? ""), await pins.position(for: root)] {
+                            func restore(_ saved: PinnedFolderPosition?) {
                                 if let restored = saved?.restored(for: root, expectedFolder: root,
                                     candidates: saved?.anchorIDs.compactMap(shownAnchor) ?? []) { remembered.append(restored) }
+                            }
+                            restore(memory?.position(for: scope?.folderID ?? ""))
+                            // The pins actor may be busy resolving another pin on an
+                            // absent server, so only a pin's own opening asks it, and
+                            // only when folder memory has nothing.
+                            if remembered.isEmpty, expectedPinnedIdentity != nil {
+                                restore(await pins.position(for: root))
                             }
                         }
                         let initialID = remembered.lazy.compactMap(\.currentPhysicalFileID).first

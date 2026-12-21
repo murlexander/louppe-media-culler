@@ -436,6 +436,44 @@ final class OpeningFolderScopeTests: XCTestCase {
         }
     }
 
+    /// Resolving a pin on an absent server can block the pins actor for long;
+    /// a pinned folder with a remembered position shows its cached photos
+    /// without waiting for it.
+    func testAnotherPinBeingResolvedNeverDelaysTheCachedPreview() async throws {
+        let fixture = try Fixture(); defer { fixture.remove() }
+        try await fixture.remember("A", current: "A/one.JPG")
+        let other = fixture.root.appendingPathComponent("Server", isDirectory: true)
+        try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
+        let entered = expectation(description: "the pin is being resolved")
+        entered.assertForOverFulfill = false
+        let server = DispatchSemaphore(value: 0)
+        let persistence = PinnedFoldersPersistence(
+            storageDirectory: fixture.root.appendingPathComponent("pins"),
+            operations: .init(resolve: { _ in
+                entered.fulfill()
+                _ = server.wait(timeout: .now() + 12)
+                return .init(url: other, isStale: false)
+            }, create: { Data($0.absoluteString.utf8) }, exists: { _ in true },
+               access: .init(start: { _ in true }, stop: { _ in })))
+        let pin = Task { _ = try? await persistence.pinSelectedFolder(url: other); _ = await persistence.refresh() }
+        await fulfillment(of: [entered], timeout: 10)
+        let gate = StageGate(.discovery)
+        var hooks = SessionOpeningWorker.Hooks(willBeginStage: gate.stage)
+        hooks.metadataIndex = try fixture.metadata.index()
+        let store = fixture.store(hooks: hooks, pins: PinnedFoldersStore(persistence: persistence, observesSystemChanges: false))
+        let start = ContinuousClock.now
+        store.openFolder(fixture.source, expectedPinnedIdentity: .init(source: try .capture(at: fixture.source)))
+        let opening = try await waitForOpening(store)
+        XCTAssertTrue(opening.isCached)
+        XCTAssertEqual(opening.currentItem?.primaryFile.id, "A/one.JPG")
+        XCTAssertLessThan(ContinuousClock.now - start, .seconds(6))
+        for _ in 0..<8 { server.signal() }
+        await pin.value
+        gate.release()
+        try await ready(store)
+        await finish(store)
+    }
+
     /// The drive drops out while opening. Welcome says to reconnect it, and
     /// opening it again shows the remembered folder first, as the first time.
     func testReopeningAfterAFailedOpeningShowsTheRememberedFolder() async throws {
@@ -638,10 +676,11 @@ final class OpeningFolderScopeTests: XCTestCase {
         }
 
         func store(hooks: SessionOpeningWorker.Hooks? = nil,
-                   navigation persistence: ArchiveNavigationPersistence? = nil) -> SessionStore {
+                   navigation persistence: ArchiveNavigationPersistence? = nil,
+                   pins: PinnedFoldersStore? = nil) -> SessionStore {
             let store = SessionStore(
                 persistence: SessionPersistence(backupDirectory: root.appendingPathComponent("backups")),
-                reviewDefaults: defaults,
+                reviewDefaults: defaults, pinnedFolders: pins,
                 archiveNavigationPersistence: persistence ?? ArchiveNavigationPersistence(fileURL: navigation))
             store.setRawJPEGPairingMode(.together)
             if let hooks { store.openingWorkerHooksForTesting = hooks }

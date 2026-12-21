@@ -543,8 +543,8 @@ are independent; XCTest defaults use disposable storage.
   (names, no counts or selection), or the breadcrumb row when the pane is
   hidden. No verified folder, a failed memory read or an empty projection
   keeps All Media. Every opening starts on the current photo and the Grid or
-  Browser viewport that Ready will restore: folder memory first, then the
-  pin's position, each only when that file's revision matches (a cached file
+  Browser viewport that Ready will restore: folder memory first, else, for an
+  opening from a pin, its saved position, each only when that file's revision matches (a cached file
   also needs one live `lstat` that matches). A user scroll or selection
   replaces them. A rescan of an open folder keeps its filter and selection and
   shows no preview; opening a folder again after a failed opening does. When an
