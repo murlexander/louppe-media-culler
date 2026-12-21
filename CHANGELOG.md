@@ -8,7 +8,7 @@
 - Show audio levels and the waveform for recordings with tracks in several languages, measured on the default track. If playback uses another language, chosen automatically or in Info's Audio track menu, Louppe says they cover only the default track.
 - Scrub, meter and see the waveform of a video or audio file whose length Louppe couldn't read while opening the folder; the length comes from the player instead. A few videos that hang no longer hold back photo thumbnails.
 - Finish checking saved decisions when a renamed photo already has a new decision of its own. The check could restart without end and keep the Mac busy; no decision was lost.
-- Open a large archive on the folder you were last in, and browse its photos while Louppe finishes checking the archive. With the archive pinned, on a 17,000-photo exFAT drive the folder's first photos appeared after about 0.7 seconds instead of 4. Marking and file commands still wait until checking ends; if that folder was replaced in the meantime, you land in All Media.
+- Open a large archive on the folder you were last in, and browse its photos while Louppe finishes checking the archive. With the archive pinned, on a 17,000-photo exFAT drive the folder's first photos appeared after about 0.7 seconds instead of 4. Marking and file commands wait until checking ends, and the toolbar says so.
 
 ## 1.15.0 (20) — 2026-12-08
 

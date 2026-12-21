@@ -180,7 +180,9 @@ checks above remain unverified for 1.15.0.
     Choosing another folder before Ready is not offered.
   - [ ] **Verify** the remembered-folder opening on the real exFAT archive
     (read-only) and live in light and dark, and VoiceOver on its disabled
-    "All Media › folder" row (the chevron is hidden; the row isn't checked).
+    "All Media › folder" row (the chevron is hidden; the row isn't checked),
+    on the Folders pane's path (read as one value), and on the toolbar status
+    (both lines once, no announcements while the count changes).
   - [ ] **Known limit: case-only folder renames.** On a case-insensitive
     volume a folder renamed only in case (`day1` → `Day1`) still verifies
     during opening, but Ready looks it up by ID and lands in All Media.

@@ -39,9 +39,12 @@ the last visit appear correctly when checking finishes; decisions and file
 actions become available then. Pinning does not copy your originals.
 
 Large folders open in the normal review window as soon as their files are
-listed. Browse in Gallery or Grid and show Browser or Info while the toolbar
-counts loaded photo details. Decisions, sorting, filters and file actions stay
-greyed out until loading finishes. Esc clears the selection, then cancels.
+listed, on the subfolder you were last in and where you left off. While Louppe
+checks the rest, you can move with the arrow keys, switch between Gallery and
+Grid, and show Info. In a subfolder, T shows or hides Folders, and the Browser
+returns when checking finishes. Marking, sorting, filters and file commands
+start when it finishes; the toolbar counts the photos checked so far. Esc clears
+the selection, then cancels.
 
 ![Louppe Grid of Greek landscape RAWs grouped by date, with decisions, stars and color labels on each photo and the first photo selected in purple](Media/2026-11-04/grid-overview.png)
 
