@@ -1251,9 +1251,9 @@ precedence over the remembered position; it keeps the opening's verified folder.
   available numeric evidence, while malformed tags remain Unknown. Missing
   and unknown simulations remain distinct. Filters use the existing exclusion
   facets and selection/current-item policies without rereading files.
-- Welcome and Scanning hide the empty native window title so it reserves no
-  leading toolbar space; their principal Louppe title stays centered at compact
-  and expanded widths. Session restores native title visibility.
+- The main window hides its empty native title in every phase. While visible
+  it reserves about 160 points of toolbar, which moves the principal item right
+  and the last buttons into the overflow menu at the session's minimum width.
 - Welcome uses a short top inset and top alignment, without a large branding
   block. Help stays 24 points from bottom/trailing edges outside measured columns;
   overflow scrolling reserves its footer.

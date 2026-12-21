@@ -246,7 +246,7 @@ final class MainWindowLayoutTests: XCTestCase {
         controller.minimumContentSize = MainWindowLayout.session.minimumContentSize
         controller.apply()
         XCTAssertFalse(window.styleMask.contains(.fullSizeContentView))
-        XCTAssertEqual(window.titleVisibility, .visible)
+        XCTAssertEqual(window.titleVisibility, .hidden)
         guard let visible = window.screen?.visibleFrame else {
             XCTFail("window needs a screen")
             return

@@ -67,6 +67,8 @@ enum OffscreenCapture {
         try assertFuse(window)
         window.appearance = appearance.native
         window.title = title
+        // As the main window's `WindowContentLayout` does.
+        if requiresToolbar { window.titleVisibility = .hidden }
         window.contentViewController = controller
         window.setContentSize(size)
         try assertFuse(window)

@@ -688,13 +688,10 @@ struct WindowContentLayout: NSViewRepresentable {
                 }
             }
 
-            // An empty but visible native title still reserves leading toolbar
-            // space, pushing the principal title right in compact windows.
-            let titleVisibility: NSWindow.TitleVisibility =
-                windowLayout.usesFullSizeContent ? .hidden : .visible
-            if window.titleVisibility != titleVisibility {
-                window.titleVisibility = titleVisibility
-            }
+            // An empty but visible native title still reserves about 160 points
+            // of toolbar, pushing the principal item right and the last buttons
+            // into the overflow menu in narrow windows.
+            if window.titleVisibility != .hidden { window.titleVisibility = .hidden }
 
             let current = window.contentRect(forFrameRect: window.frame).size
             let usable = window.contentLayoutRect.size
