@@ -4034,9 +4034,10 @@ final class SessionStore: ObservableObject {
         let openingViewMode = viewMode
         let openingHooks = openingWorkerHooksForTesting
         let readAuthority = sourceFolderAccess?.makeReadAuthority()
-        // Retained rescan filters may depend on metadata that is still pending.
-        // The first staged version keeps all same-folder rescans on the existing path.
-        let allowsOpeningPreview = !isSameFolder && photosBatch == nil
+        // A rescan keeps its filter and selection, which may depend on metadata
+        // still pending, so it shows no preview. Opening the same folder again
+        // after a failed or cancelled opening keeps neither and previews.
+        let allowsOpeningPreview = !preservesCurrentFilter && scanResumeIdentity == nil && photosBatch == nil
         let openingPhotosBatch = photosBatch
 
         // A cancelled preparation job stops between files; discovery starts
@@ -4224,6 +4225,7 @@ final class SessionStore: ObservableObject {
                     }
                 }
             } catch {
+                let message = FolderScanner.openingFailureMessage(error, folder: standardizedURL)
                 await MainActor.run {
                     guard self.scanGeneration == generation,
                           self.sourceFolder == standardizedURL else { return }
@@ -4233,7 +4235,7 @@ final class SessionStore: ObservableObject {
                     self.openingSession = nil
                     self.openingViewportReceipts = [:]
                     guard !(error is CancellationError) else { return }
-                    self.scanError = error.localizedDescription
+                    self.scanError = message
                     self.phase = .welcome
                 }
             }

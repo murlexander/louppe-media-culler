@@ -32,6 +32,19 @@ enum FolderScanner {
             }
         }
     }
+
+    /// What Welcome shows when an opening fails. A file or folder that changed
+    /// meanwhile asks for a new scan, since Rescan Folder needs an open folder;
+    /// a folder that is gone (a pulled drive) asks to reconnect it. One stat.
+    static func openingFailureMessage(_ error: Error, folder: URL) -> String {
+        guard let error = error as? ScanError else { return error.localizedDescription }
+        if (try? folder.checkResourceIsReachable()) != true {
+            return L10n.text("The selected folder changed while Louppe was reading it. Nothing was saved; reconnect the original folder and try again.")
+        }
+        if case .fileChangedDuringMetadataLoad = error { return ScanError.filesChangedDuringScan.localizedDescription }
+        return error.localizedDescription
+    }
+
     /// Camera RAW formats macOS's ImageIO can decode (verified against
     /// CGImageSourceCopyTypeIdentifiers on this machine).
     static let rawExtensions: Set<String> = [

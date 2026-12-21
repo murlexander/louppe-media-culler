@@ -383,9 +383,63 @@ final class OpeningFolderScopeTests: XCTestCase {
                 XCTAssertEqual(store.sourceFolder, action == "rescan" ? fixture.source.standardizedFileURL
                                                                     : other.source.standardizedFileURL, action)
             }
-            XCTAssertTrue(published.isEmpty, "\(action): a retired opening published \(published)")
+            // A rescan before any preview keeps no filter, so its own opening
+            // previews once; the retired one never does.
+            XCTAssertEqual(published, action == "rescan" ? ["A"] : [], "\(action): a retired opening published")
             await finish(store)
         }
+    }
+
+    /// The drive drops out while opening. Welcome says to reconnect it, and
+    /// opening it again shows the remembered folder first, as the first time.
+    func testReopeningAfterAFailedOpeningShowsTheRememberedFolder() async throws {
+        let fixture = try Fixture(); defer { fixture.remove() }
+        try await fixture.remember("A")
+        let gate = StageGate(.metadata)
+        let store = fixture.store(hooks: fixture.freshPreviewHooks(gate: gate))
+        store.openFolder(fixture.source)
+        _ = try await waitForOpening(store)
+        let away = fixture.root.appendingPathComponent("away")
+        try FileManager.default.moveItem(at: fixture.source, to: away)
+        gate.release()
+        let deadline = ContinuousClock.now + .seconds(15)
+        while store.scanError == nil, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(store.scanError, L10n.text("The selected folder changed while Louppe was reading it. Nothing was saved; reconnect the original folder and try again."))
+        guard case .welcome = store.phase else { return XCTFail("a failed opening returns to Welcome") }
+
+        try FileManager.default.moveItem(at: away, to: fixture.source)
+        let second = StageGate(.metadata)
+        store.openingWorkerHooksForTesting = fixture.freshPreviewHooks(gate: second)
+        store.openFolder(fixture.source)
+        let opening = try await waitForOpening(store)
+        XCTAssertEqual(opening.scope?.folderID, "A")
+        second.release()
+        try await ready(store)
+
+        // Ready's rescan keeps its filter and selection, so it shows no preview.
+        var previews = 0
+        let observation = store.$openingSession.sink { if $0 != nil { previews += 1 } }
+        defer { observation.cancel() }
+        let rescanned = StageGate(.metadata, blocks: false)
+        store.openingWorkerHooksForTesting = fixture.freshPreviewHooks(gate: rescanned)
+        store.rescan()
+        try await rescanned.waitUntilEntered()
+        try await ready(store)
+        XCTAssertEqual(previews, 0)
+        await finish(store)
+    }
+
+    /// Rescan Folder needs an open folder, so Welcome never asks for it.
+    func testFailedOpeningNamesAnActionWelcomeHas() throws {
+        let fixture = try Fixture(); defer { fixture.remove() }
+        let changed = FolderScanner.ScanError.fileChangedDuringMetadataLoad
+        XCTAssertEqual(FolderScanner.openingFailureMessage(changed, folder: fixture.source),
+                       FolderScanner.ScanError.filesChangedDuringScan.localizedDescription)
+        XCTAssertNotEqual(changed.localizedDescription,
+                          FolderScanner.ScanError.filesChangedDuringScan.localizedDescription, "Ready keeps its own text")
+        let gone = fixture.root.appendingPathComponent("gone")
+        XCTAssertTrue(FolderScanner.openingFailureMessage(changed, folder: gone).contains(
+            L10n.text("The selected folder changed while Louppe was reading it. Nothing was saved; reconnect the original folder and try again.")))
     }
 
     func testScopeVerificationFollowsRememberedIdentityOnly() throws {
