@@ -503,6 +503,24 @@ final class SessionRatingRecoveryTests: XCTestCase {
         XCTAssertEqual(reads, 1, "Only the restored decision needs its later portable fingerprint")
     }
 
+    func testReturningPhysicalOriginalWithItsOwnDecisionFinishesChecking() async throws {
+        let f = try fixture()
+        let old = try entry(f.a)
+        let renamed = f.photos.appendingPathComponent("Renamed.png")
+        try FileManager.default.moveItem(at: f.a, to: renamed)
+        try await save([entry(renamed, name: "Renamed.png", rating: .yes)], fixture: f,
+                       records: [SessionRecoveryEntry(entry: old)])
+        let session = store(f)
+        session.openFolder(f.photos)
+        try await ready(session)
+        // The newer decision keeps the record pending, so an identity check
+        // alone would leave the file without a proof and queue it forever.
+        try await finished(session)
+        XCTAssertEqual(session.items.first?.rating, .yes)
+        XCTAssertEqual(session.pendingSessionRecoveryEntries.count, 1)
+        XCTAssertEqual(try read(f).entries.first?.contentSHA256, try hash(renamed))
+    }
+
     func testVerifierRejectsReplacementAndSymlinkAndHashesEveryByte() throws {
         let f = try fixture()
         let file = PhotoFile(id: "A.png", url: f.a, captureDate: nil, cameraModel: nil,

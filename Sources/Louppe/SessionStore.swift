@@ -8337,7 +8337,9 @@ final class SessionStore: ObservableObject {
                     let record = self.sessionRecoveryEntries[$0]
                     return record.resolvedFileID == nil && self.sessionRecoveryConfirmations.contains(record.id)
                 }
-                let isPhysicalOriginal = recordIndices.contains {
+                // Only an untouched file takes the old decision on identity alone.
+                // One with its own decision still needs a fingerprint.
+                let isPhysicalOriginal = SessionRecoveryPolicy.isUntouched(file.metadataSnapshot) && recordIndices.contains {
                     let record = self.sessionRecoveryEntries[$0]
                     return record.resolvedFileID == nil && record.entry.fileIdentity.map {
                         SessionRatingIndex.persistedIdentityMatches(expected: $0, actual: file.scannedIdentity!)
