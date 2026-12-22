@@ -137,3 +137,67 @@ adaptive-rest tests, rejected pixel shortcuts and retained CPU experiments.
 The [14 October cue-filter follow-up](Archive/2026-10-14/QUALITY_CUE_FILTER_PERFORMANCE_2026-10-14.md)
 retains repeated switch, first-use and controlled arrival results. Clipping arrival
 rows include 1 ms polling and the next-admission barrier; they exclude decode/rest.
+
+## Feel tests
+
+`Tests/run_feel_tests.sh` measures input to pixels and main-thread work per
+frame. It drives the composed window (toolbar, Browser, Info, default sort,
+clipping cues on) offscreen in an optimized build.
+
+```sh
+Tests/run_feel_tests.sh                       # build, then one quick round, about 2 minutes
+LOUPPE_FEEL_PATHS=scroll Tests/run_feel_tests.sh   # one path, 10 to 40 seconds
+LOUPPE_FEEL_MODE=full Tests/run_feel_tests.sh      # both folders, every path, about 10 minutes
+Tests/run_feel_tests.sh build                 # print this checkout's test bundle
+Tests/run_feel_tests.sh compare A.xctest B.xctest  # interleaved rounds of two builds
+Tests/run_feel_tests.sh launch                # process start to window and to Ready
+python3 Tests/compare_feel.py A B --changed   # read saved rounds again
+```
+
+`compare` runs prebuilt bundles from two worktrees in the order A B, B A, and so
+on, for `LOUPPE_FEEL_ROUNDS` rounds (default 5). A row differs when the medians
+are further apart than twice the larger spread, 3% and a small floor per unit,
+and the rounds rarely overlap (rank-sum p of 0.01 or less). Five rounds a side is
+the minimum. Rounds that started above a load average of 6 are dropped and
+named with the busiest processes.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `LOUPPE_FEEL_PATHS` | Quick: all but `cull` | `open`, `scroll`, `step`, `zoom`, `mark`, `cull`, `filter`, `view` |
+| `LOUPPE_FEEL_FOLDERS` | Quick: `archive`; full: both | `small` is 1,000 files, `archive` 17,000 in 650 folders |
+| `LOUPPE_FEEL_OUTPUT` | New folder in `~/.louppe-perf/results` | JSON, log, load and busiest processes |
+| `LOUPPE_FEEL_IMAGES` | Unset | Folder for layout check images. They cannot show Gallery's photo |
+| `LOUPPE_FEEL_MARKERS` | `0` | `1` mounts the tile marker views other tests use |
+
+`Tests/make_feel_fixture.py` clones the folders into `~/.louppe-perf/feel` from
+the camera files in `~/.louppe-perf`. The clones share disk blocks. The runner
+holds `~/.louppe-perf/measure.lock` while it measures, removes the sidecars it
+caused and fails if a fixture file changed.
+
+What the rows mean:
+
+- A time to pixels runs from the input's run-loop event to the Core Animation
+  commit that first held them. "Longest main block" is the longest stretch
+  between the main run loop waking and sleeping, including layout, SwiftUI
+  updates, that commit and any wait inside them. Time Profiler leaves out the
+  waits, so use `sample` when a row is longer than its trace. The row covers the wait after the action, so a trailing
+  save counts.
+- Every measured stretch is also a signpost (`Feel`, named like the row), so a
+  Time Profiler trace can be read row by row.
+- Scroll rows send 120 Hz trackpad events to the real scroll view. Work per
+  frame is main-thread busy time between two events. Work per 1,000 pt is the
+  steadiest scroll row. "From disk" starts with
+  empty memory caches and thumbnails on disk. "From memory" preloads them.
+- The 100% pan moves the clip view, because that view tracks a gesture in its
+  own event loop. Search and filter rows set the store's filter as the controls
+  do, without an open popover. Search includes its 150 ms typing delay.
+- "No caches" has no metadata index or thumbnails. The Mac's file cache is
+  warm, so this is not a first read from a card.
+- RAW and JPEG XL rows run in `small` only.
+- An offscreen window has no vsync, GPU cost or display latency. A frame over
+  8.3 ms here will miss a 120 Hz frame on screen. A frame under it may still
+  miss one.
+- `launch` starts a separate bundle in the background with its own identifier
+  and home folder. It reports when the window server lists a window, not when
+  the window takes input. Louppe has no path that restores the last folder, so
+  the folder rows use `-openFolder`.

@@ -1,0 +1,1016 @@
+import AppKit
+import os
+import SwiftUI
+import XCTest
+@testable import Louppe
+
+/// How Louppe feels: input to pixels, and main-thread work per frame, in the
+/// composed window. Tests/run_feel_tests.sh runs it; Docs/SPEED_TESTS.md
+/// explains the rows. An offscreen window has no vsync and no GPU cost, so a
+/// frame here is the main thread's share of one, never proof of a frame rate.
+@MainActor
+final class LouppeSpeedFeelTests: XCTestCase {
+    /// Synchronous on purpose: the driver runs the main run loop itself, which
+    /// a main-actor job could not do without blocking every other one.
+    func testFeel() throws {
+        let environment = ProcessInfo.processInfo.environment
+        guard let folder = environment["LOUPPE_FEEL_FOLDER"], let output = environment["LOUPPE_FEEL_OUTPUT"] else {
+            throw XCTSkip("Run Tests/run_feel_tests.sh")
+        }
+        let paths = Set((environment["LOUPPE_FEEL_PATHS"] ?? FeelRun.allPaths.joined(separator: ","))
+            .split(separator: ",").map(String.init))
+        XCTAssertTrue(paths.isSubset(of: FeelRun.allPaths), "Unknown path in LOUPPE_FEEL_PATHS")
+        let run = try FeelRun(folder: URL(fileURLWithPath: folder, isDirectory: true), paths: paths,
+                              quick: environment["LOUPPE_FEEL_MODE"] != "full",
+                              checkImages: environment["LOUPPE_FEEL_IMAGES"].map { URL(fileURLWithPath: $0) })
+        defer { run.finish() }
+        do {
+            try run.all()
+        } catch {
+            // XCTest reports the last error the cleanup swallowed, not this one.
+            print("FEEL failed: \(error)")
+            throw error
+        }
+        try run.write(to: URL(fileURLWithPath: output))
+    }
+}
+
+// MARK: - Clock
+
+/// Times the main thread between waking and sleeping again. The end is stamped
+/// after Core Animation's commit, so layout, SwiftUI updates and the commit
+/// count and the probes that follow do not.
+@MainActor
+private final class FeelClock {
+    struct Busy { let start: Double; let end: Double }
+
+    private(set) var busy: [Busy] = []
+    private var wokeAt: Double?
+    private var observers: [CFRunLoopObserver] = []
+    /// Runs after each busy interval, outside the measured time.
+    var afterBusy: ((Double) -> Void)?
+
+    static var now: Double { Double(DispatchTime.now().uptimeNanoseconds) / 1e6 }
+
+    init() {
+        func observe(_ activity: CFRunLoopActivity, order: Int, _ body: @escaping @MainActor () -> Void) {
+            let observer = CFRunLoopObserverCreateWithHandler(nil, activity.rawValue, true, order) { _, _ in
+                MainActor.assumeIsolated { body() }
+            }!
+            CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
+            observers.append(observer)
+        }
+        observe([.entry, .afterWaiting], order: .min) { [unowned self] in if wokeAt == nil { wokeAt = Self.now } }
+        observe([.beforeWaiting, .exit], order: .max) { [unowned self] in
+            guard let start = wokeAt else { return }
+            let end = Self.now
+            wokeAt = nil
+            busy.append(Busy(start: start, end: end))
+            afterBusy?(end)
+        }
+    }
+
+    func stop() {
+        observers.forEach(CFRunLoopObserverInvalidate)
+        observers = []
+    }
+
+    func forget() { busy.removeAll(keepingCapacity: true) }
+
+    func run(milliseconds: Double) {
+        let deadline = Self.now + milliseconds
+        while Self.now < deadline {
+            CFRunLoopRunInMode(.defaultMode, max(0.0005, (deadline - Self.now) / 1000), false)
+        }
+    }
+
+    /// False on timeout. `condition` is evaluated between busy intervals.
+    @discardableResult
+    func run(until condition: @escaping () -> Bool, timeout: Double) -> Bool {
+        let deadline = Self.now + timeout
+        var met = condition()
+        let previous = afterBusy
+        afterBusy = { end in
+            previous?(end)
+            if !met, condition() { met = true; CFRunLoopStop(CFRunLoopGetMain()) }
+        }
+        while !met, Self.now < deadline {
+            // Short slices: a condition may depend on a worker that never wakes main.
+            CFRunLoopRunInMode(.defaultMode, 0.05, false)
+            if !met { met = condition() }
+        }
+        afterBusy = previous
+        return met
+    }
+
+    /// Calls `body` on the main run loop every `interval`; late calls coalesce, as input does.
+    func tick(every interval: Double, until finished: @escaping () -> Bool, _ body: @escaping (Double) -> Void) {
+        let timer = CFRunLoopTimerCreateWithHandler(nil, CFAbsoluteTimeGetCurrent() + interval / 1000,
+                                                    interval / 1000, 0, 0) { _ in
+            MainActor.assumeIsolated {
+                body(Self.now)
+                if finished() { CFRunLoopStop(CFRunLoopGetMain()) }
+            }
+        }!
+        CFRunLoopAddTimer(CFRunLoopGetMain(), timer, .commonModes)
+        while !finished() { CFRunLoopRunInMode(.defaultMode, 1, false) }
+        CFRunLoopTimerInvalidate(timer)
+    }
+
+    /// Main-thread work inside each [edge, next edge) window.
+    func work(between edges: [Double]) -> [Double] {
+        var result: [Double] = []
+        var index = 0
+        for (start, end) in zip(edges, edges.dropFirst()) {
+            while index < busy.count, busy[index].end <= start { index += 1 }
+            var total = 0.0, cursor = index
+            while cursor < busy.count, busy[cursor].start < end {
+                total += min(end, busy[cursor].end) - max(start, busy[cursor].start)
+                cursor += 1
+            }
+            result.append(total)
+        }
+        return result
+    }
+}
+
+// MARK: - Process counters
+
+private enum FeelProcess {
+    static var footprintMB: Double {
+        var info = task_vm_info_data_t()
+        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size)
+        let result = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
+                task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count)
+            }
+        }
+        return result == KERN_SUCCESS ? Double(info.phys_footprint) / 1_048_576 : .nan
+    }
+
+    static var cpuSeconds: Double {
+        var usage = rusage()
+        getrusage(RUSAGE_SELF, &usage)
+        func seconds(_ time: timeval) -> Double { Double(time.tv_sec) + Double(time.tv_usec) / 1e6 }
+        return seconds(usage.ru_utime) + seconds(usage.ru_stime)
+    }
+}
+
+// MARK: - Window
+
+/// Stays off every display and never takes focus, yet reports the main screen:
+/// Louppe sizes its first session window from `screen`, and its tiles from the
+/// backing scale.
+private final class FeelWindow: NSWindow {
+    override var canBecomeKey: Bool { false }
+    override var canBecomeMain: Bool { false }
+    override var screen: NSScreen? { NSScreen.main }
+    override var backingScaleFactor: CGFloat { NSScreen.main?.backingScaleFactor ?? 2 }
+    override var occlusionState: NSWindow.OcclusionState { [.visible] }
+
+    private func offscreen(_ frame: NSRect) -> NSRect {
+        var frame = frame
+        frame.origin.x = min(-20_000, (NSScreen.screens.map(\.frame.minX).min() ?? 0) - frame.width - 1_000)
+        frame.origin.y = min(-20_000, (NSScreen.screens.map(\.frame.minY).min() ?? 0) - frame.height - 1_000)
+        return frame
+    }
+
+    override func setFrame(_ frameRect: NSRect, display flag: Bool) { super.setFrame(offscreen(frameRect), display: flag) }
+    override func setFrameOrigin(_ point: NSPoint) { super.setFrameOrigin(offscreen(frame).origin) }
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { offscreen(frameRect) }
+}
+
+// MARK: - Results
+
+private struct FeelRow: Codable {
+    let path: String
+    let name: String
+    let unit: String
+    /// What compare_feel.py compares: one number per process run.
+    let value: Double
+    let samples: [Double]
+}
+
+private struct FeelDocument: Codable {
+    let schemaVersion: Int
+    let folder: String
+    let files: Int
+    let mode: String
+    let startedAt: Date
+    let seconds: Double
+    let context: [String: String]
+    let rows: [FeelRow]
+    let frames: [String: [Double]]
+}
+
+private struct FeelError: Error, CustomStringConvertible { let description: String }
+
+// MARK: - Run
+
+@MainActor
+private final class FeelRun {
+    static let allPaths = ["open", "scroll", "step", "zoom", "mark", "cull", "filter", "view"]
+    static let frameMS = 1000.0 / 120
+
+    private let folder: URL
+    private let paths: Set<String>
+    private let quick: Bool
+    private let checkImages: URL?
+    private let clock = FeelClock()
+    /// Names each measured stretch in Instruments, so a trace can be read row by row.
+    private let signposter = OSSignposter(subsystem: "com.alexandermarkin.louppe", category: "Feel")
+    private let scratch: URL
+    private let suite = "LouppeFeel-\(UUID().uuidString)"
+    private let defaults: UserDefaults
+    private let startedAt = Date()
+    private var store: SessionStore!
+    private var window: FeelWindow!
+    private var rows: [FeelRow] = []
+    private var pending: [(path: String, name: String, unit: String)] = []
+    private var samples: [String: [Double]] = [:]
+    private var frames: [String: [Double]] = [:]
+    private var images = 0
+    private var settling = 0.0
+
+    init(folder: URL, paths: Set<String>, quick: Bool, checkImages: URL?) throws {
+        self.folder = folder
+        self.paths = paths
+        self.quick = quick
+        self.checkImages = checkImages
+        scratch = FileManager.default.temporaryDirectory.appendingPathComponent("feel-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
+        defaults = UserDefaults(suiteName: suite)!
+        defaults.set(true, forKey: EarlyUserFeedback.shownKey)
+        defaults.set(true, forKey: CameraQualityWarningPreferences.Keys.isEnabled)
+        defaults.set(true, forKey: CameraQualityWarningPreferences.Keys.isHighlightClippingEnabled)
+        defaults.set(true, forKey: CameraQualityWarningPreferences.Keys.isShadowClippingEnabled)
+        TileEvidence.mountsMarkers = ProcessInfo.processInfo.environment["LOUPPE_FEEL_MARKERS"] == "1"
+        TileEvidence.rendered = [:]
+        NSApplication.shared.appearance = NSAppearance(named: .darkAqua)
+    }
+
+    func finish() {
+        if store != nil { try? close() }
+        clock.stop()
+        TileEvidence.mountsMarkers = true
+        TileEvidence.rendered = nil
+        defaults.removePersistentDomain(forName: suite)
+        try? FileManager.default.removeItem(at: scratch)
+        if let caches = RebuildableCacheLocation.root { try? FileManager.default.removeItem(at: caches) }
+    }
+
+    func all() throws {
+        for (name, body) in [("open", openings), ("scroll", scrolling), ("step", stepping), ("zoom", zooming),
+                             ("mark", marking), ("cull", culling), ("filter", filtering), ("view", switchingViews)] {
+            let start = FeelClock.now
+            try body()
+            print(String(format: "FEEL %@ took %.1f s, settling %.1f s", name, (FeelClock.now - start) / 1000, settling / 1000))
+            settling = 0
+        }
+        clock.run(milliseconds: 3_000)
+        add("memory", "after returning to idle", "MB", FeelProcess.footprintMB)
+    }
+
+    // MARK: Recording
+
+    private func add(_ path: String, _ name: String, _ unit: String, _ value: Double) {
+        let key = "\(path)|\(name)"
+        if samples[key] == nil { pending.append((path, name, unit)) }
+        samples[key, default: []].append(value)
+    }
+
+    private static func percentile(_ values: [Double], _ fraction: Double) -> Double {
+        let sorted = values.sorted()
+        guard !sorted.isEmpty else { return .nan }
+        if fraction == 0.5, sorted.count.isMultiple(of: 2) {
+            return (sorted[sorted.count / 2 - 1] + sorted[sorted.count / 2]) / 2
+        }
+        return sorted[max(0, Int((Double(sorted.count) * fraction).rounded(.up)) - 1)]
+    }
+
+    func write(to output: URL) throws {
+        rows = pending.map { path, name, unit in
+            let values = samples["\(path)|\(name)"]!
+            return FeelRow(path: path, name: name, unit: unit, value: Self.percentile(values, 0.5), samples: values)
+        }
+        let screen = NSScreen.main
+        let document = FeelDocument(
+            schemaVersion: 1, folder: folder.lastPathComponent, files: store.items.count,
+            mode: quick ? "quick" : "full", startedAt: startedAt, seconds: Date().timeIntervalSince(startedAt),
+            context: ["os": ProcessInfo.processInfo.operatingSystemVersionString,
+                      "window": "\(window.frame.size)", "scale": "\(window.backingScaleFactor)",
+                      "screen": "\(screen?.frame.size ?? .zero)", "refresh": "\(screen?.maximumFramesPerSecond ?? 0)",
+                      "thermal": "\(ProcessInfo.processInfo.thermalState.rawValue)",
+                      "tileMarkers": "\(TileEvidence.mountsMarkers)",
+                      "lowPower": "\(ProcessInfo.processInfo.isLowPowerModeEnabled)"],
+            rows: rows, frames: frames)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        encoder.dateEncodingStrategy = .iso8601
+        encoder.nonConformingFloatEncodingStrategy = .convertToString(positiveInfinity: "inf", negativeInfinity: "-inf", nan: "nan")
+        try encoder.encode(document).write(to: output, options: .atomic)
+    }
+
+    private func signposted<Result>(_ name: String, _ body: () throws -> Result) rethrows -> Result {
+        let state = signposter.beginInterval("Feel", "\(name, privacy: .public)")
+        defer { signposter.endInterval("Feel", state) }
+        return try body()
+    }
+
+    /// Performs `action` as a run-loop event and times each goal from it. A goal
+    /// counts from the commit that made it true.
+    @discardableResult
+    private func take(_ path: String, _ name: String, tail: Double = 0, timeout: Double = 30_000,
+                      goals: [(String, () -> Bool)], _ action: @escaping () -> Void) throws -> [String: Double] {
+        settle()
+        clock.forget()
+        var reached: [String: Double] = [:]
+        var start = 0.0, firstCommit: Double?
+        let cpu = FeelProcess.cpuSeconds
+        clock.afterBusy = { end in
+            guard start > 0 else { return }
+            if firstCommit == nil { firstCommit = end }
+            for (goal, isMet) in goals where reached[goal] == nil && isMet() { reached[goal] = end - start }
+        }
+        CFRunLoopPerformBlock(CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue) {
+            MainActor.assumeIsolated { start = FeelClock.now; action() }
+        }
+        CFRunLoopWakeUp(CFRunLoopGetMain())
+        let done = signposted(name) {
+            let done = clock.run(until: { reached.count == goals.count && firstCommit != nil }, timeout: timeout)
+            clock.run(milliseconds: tail)
+            return done
+        }
+        clock.afterBusy = nil
+        guard done else {
+            let missing = goals.map(\.0).filter { reached[$0] == nil }
+            image("timeout")
+            throw FeelError(description: "\(path)/\(name): never reached \(missing.joined(separator: ", "))")
+        }
+        for (goal, _) in goals { add(path, "\(name) → \(goal)", "ms", reached[goal]!) }
+        // The interval holding the action starts before it, never with other work.
+        let work = clock.busy.filter { $0.end > start }.map { $0.end - max(start, $0.start) }
+        add(path, "\(name), longest main block", "ms", work.max() ?? 0)
+        add(path, "\(name), CPU", "s", FeelProcess.cpuSeconds - cpu)
+        return reached
+    }
+
+    /// Waits for a quiet main thread, not for background sweeps, which a person does not wait for either.
+    private func settle() {
+        let began = FeelClock.now
+        let deadline = began + (quick ? 1_000 : 2_000)
+        defer { settling += FeelClock.now - began }
+        repeat {
+            clock.forget()
+            clock.run(milliseconds: 250)
+        } while clock.busy.contains { $0.end - $0.start > 2 } && FeelClock.now < deadline
+    }
+
+    private func wait(_ what: String, timeout: Double = 30_000, until condition: @escaping () -> Bool) throws {
+        guard clock.run(until: condition, timeout: timeout) else {
+            image("timeout")
+            throw FeelError(description: "Timed out waiting for \(what)")
+        }
+    }
+
+    /// Runs async store work while the main run loop keeps turning.
+    private func drain(_ what: String, timeout: Double = 30_000, _ body: @escaping @MainActor () async -> Void) throws {
+        var finished = false
+        Task { @MainActor in await body(); finished = true }
+        try wait(what, timeout: timeout) { finished }
+    }
+
+    /// A layout check. It cannot draw Gallery's photo, which lives in a layer surface, or its label colors.
+    private func image(_ name: String) {
+        guard let checkImages, let frame = window?.contentView?.superview,
+              let bitmap = frame.bitmapImageRepForCachingDisplay(in: frame.bounds) else { return }
+        frame.cacheDisplay(in: frame.bounds, to: bitmap)
+        images += 1
+        let file = String(format: "%@-%02d-%@.png", folder.lastPathComponent, images, name)
+        try? bitmap.representation(using: .png, properties: [:])?.write(to: checkImages.appendingPathComponent(file))
+    }
+
+    // MARK: What is on screen
+
+    private weak var cachedBrowser: ReviewCollectionDocument?
+    private weak var cachedGrid: ReviewCollectionDocument?
+    private weak var cachedPhoto: NSView?
+
+    private func descendants(of view: NSView) -> [NSView] { [view] + view.subviews.flatMap(descendants) }
+
+    private func isShown(_ view: NSView?) -> Bool { view?.window === window && view?.isHiddenOrHasHiddenAncestor == false }
+
+    private func collection(browser: Bool) -> ReviewCollectionDocument? {
+        let cached = browser ? cachedBrowser : cachedGrid
+        if isShown(cached) { return cached }
+        guard let content = window.contentView else { return nil }
+        let found = descendants(of: content).compactMap { $0 as? ReviewCollectionDocument }.first {
+            isShown($0) && ($0.enclosingScrollView!.frame.width <= BrowserView.width + 1) == browser
+        }
+        if browser { cachedBrowser = found } else { cachedGrid = found }
+        return found
+    }
+
+    private var browser: ReviewCollectionDocument? { collection(browser: true) }
+    private var grid: ReviewCollectionDocument? { collection(browser: false) }
+
+    /// Every tile in view last rendered with pixels. Reads the projection, not
+    /// the view tree, because marker views are off (see `TileEvidence`).
+    private func isFilled(_ document: ReviewCollectionDocument?) -> Bool {
+        guard let document, let projection = document.projection, let geometry = document.geometry,
+              let rendered = TileEvidence.rendered else { return false }
+        let items = store.openingSession?.items ?? store.items
+        var tiles = 0
+        for element in geometry.elements(in: document.visibleRect, projection: projection) {
+            guard case .item(let position) = element.key else { continue }
+            let index = projection.entries[position].index
+            guard items.indices.contains(index), rendered[items[index].contentRevision] == true else { return false }
+            tiles += 1
+        }
+        return tiles > 0
+    }
+
+    /// The fitted photo's drag overlay exists only around drawn pixels.
+    private var hasPhotoPixels: Bool {
+        if isShown(cachedPhoto) { return true }
+        guard let content = window.contentView else { return false }
+        cachedPhoto = descendants(of: content).first {
+            String(describing: type(of: $0)).contains("FittedImage") && isShown($0)
+        }
+        return cachedPhoto != nil
+    }
+
+    private var isSharp: Bool { store.currentPhotoRepresentation == .preview }
+    private var isStandIn: Bool { store.currentPhotoRepresentation != nil && hasPhotoPixels }
+
+    // MARK: Input
+
+    private func key(_ characters: String, _ code: UInt16, _ modifiers: NSEvent.ModifierFlags = [], isARepeat: Bool = false) {
+        NSApp.sendEvent(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: window.windowNumber, context: nil, characters: characters,
+            charactersIgnoringModifiers: characters, isARepeat: isARepeat, keyCode: code)!)
+    }
+
+    private func pressNext(isARepeat: Bool = false) {
+        key("\u{F703}", 124, [.numericPad, .function], isARepeat: isARepeat)
+    }
+
+    private func wheel(_ scroll: NSScrollView, y: Int, phase: CGScrollPhase) {
+        let event = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2,
+                            wheel1: Int32(y), wheel2: 0, wheel3: 0)!
+        event.timestamp = DispatchTime.now().uptimeNanoseconds
+        event.flags = []
+        event.setIntegerValueField(.scrollWheelEventScrollPhase, value: Int64(phase.rawValue))
+        event.setIntegerValueField(.mouseEventWindowUnderMousePointer, value: Int64(window.windowNumber))
+        event.setIntegerValueField(.mouseEventWindowUnderMousePointerThatCanHandleThisEvent, value: Int64(window.windowNumber))
+        scroll.scrollWheel(with: NSEvent(cgEvent: event)!)
+    }
+
+    private func recordFrames(_ path: String, _ name: String, _ edges: [Double]) {
+        let work = clock.work(between: edges)
+        frames["\(path)|\(name)"] = work
+        add(path, "\(name), work per frame, median", "ms", Self.percentile(work, 0.5))
+        add(path, "\(name), work per frame, p95", "ms", Self.percentile(work, 0.95))
+        add(path, "\(name), work per frame, max", "ms", work.max() ?? 0)
+        add(path, "\(name), frames over 8.3 ms", "%", 100 * Double(work.count { $0 > 1000.0 / 120 }) / Double(max(1, work.count)))
+        add(path, "\(name), frames over 16.7 ms", "%", 100 * Double(work.count { $0 > 1000.0 / 60 }) / Double(max(1, work.count)))
+    }
+
+    // MARK: Open
+
+    private func mount() {
+        store = SessionStore(
+            persistence: SessionPersistence(backupDirectory: scratch.appendingPathComponent("backups")),
+            operationJournalDirectory: scratch.appendingPathComponent("journal"),
+            reviewDefaults: defaults, usageCountsSender: nil,
+            pinnedFolders: PinnedFoldersStore(storageDirectory: scratch.appendingPathComponent("pins"), observesSystemChanges: false),
+            archiveNavigationPersistence: ArchiveNavigationPersistence(fileURL: scratch.appendingPathComponent("navigation.json")))
+        window = FeelWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 1100, height: 700),
+                            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+                            backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        // The same colors whatever the Mac is set to.
+        window.appearance = NSAppearance(named: .darkAqua)
+        let controller = NSHostingController(rootView: RootView(store: store)
+            .defaultAppStorage(defaults).localizedInterface()
+            .background(Color.appBackground).tint(Color.louppeAccent).toggleStyle(LouppeToggleStyle()))
+        controller.sceneBridgingOptions = [.toolbars, .title]
+        window.contentViewController = controller
+        window.setFrameOrigin(.zero)
+        window.orderBack(nil)
+        SessionKeyMonitorTestProbe.overrideKeyWindow(with: window)
+    }
+
+    private func close() throws {
+        let store = self.store!
+        try drain("the last save") {
+            store.beginTerminationPreparation()
+            _ = await store.saveSessionForTermination()
+            await store.waitForPersistenceIdleForTesting()
+            await ImagePipeline.shared.waitForPendingDiskWrites()
+        }
+        SessionKeyMonitorTestProbe.overrideKeyWindow(with: nil)
+        window.orderOut(nil)
+        window.contentViewController = nil
+        window.close()
+        self.store = nil
+        window = nil
+        clock.run(milliseconds: 300)
+    }
+
+    private func removeSidecars(from folder: URL) throws {
+        for name in try FileManager.default.contentsOfDirectory(atPath: folder.path)
+        where name.hasPrefix(SessionConstants.sidecarName) {
+            try FileManager.default.removeItem(at: folder.appendingPathComponent(name))
+        }
+    }
+
+    private func open(_ name: String?, folder other: URL? = nil) throws {
+        let folder = other ?? self.folder
+        ImagePipeline.shared.dropMemoryCachesForTesting()
+        mount()
+        clock.run(milliseconds: 500)
+        let action = { self.store.openFolder(folder) }
+        let isReady = { if case .ready = self.store.phase { true } else { false } }
+        guard let name else {
+            action()
+            try wait("Ready", timeout: 120_000) { isReady() && self.isSharp && self.isFilled(self.browser) }
+            return
+        }
+        try take("open", name, tail: 1_000, timeout: 120_000, goals: [
+            ("first photo pixels", { self.hasPhotoPixels }),
+            ("Browser filled", { self.isFilled(self.browser) }),
+            ("Ready", isReady),
+            ("Ready, sharp and filled", { isReady() && self.isSharp && self.isFilled(self.browser) })
+        ], action)
+    }
+
+    private func openings() throws {
+        try removeSidecars(from: folder)
+        guard paths.contains("open") else { return try open(nil) }
+        // Discarded: the first window in a process pays for frameworks, fonts
+        // and symbols. One shoot is enough for that.
+        var shoot = folder
+        while let next = try FileManager.default.contentsOfDirectory(at: shoot, includingPropertiesForKeys: [.isDirectoryKey])
+            .filter({ try $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true })
+            .min(by: { $0.path < $1.path }) { shoot = next }
+        try open(nil, folder: shoot)
+        try close()
+        try removeSidecars(from: shoot)
+        let caches = RebuildableCacheLocation.root!
+        for round in 0..<(quick ? 1 : 3) {
+            if round > 0 { try close() }
+            try removeSidecars(from: folder)
+            if FileManager.default.fileExists(atPath: caches.path) { try FileManager.default.removeItem(at: caches) }
+            try open("no caches")
+        }
+        image("opened")
+        for _ in 0..<(quick ? 2 : 5) {
+            // The index is written after Ready; a reopen before that would not be warm.
+            clock.run(milliseconds: 1_500)
+            try close()
+            try open("index and thumbnails cached")
+        }
+        clock.run(milliseconds: 2_000)
+        add("memory", "after open", "MB", FeelProcess.footprintMB)
+    }
+
+    // MARK: Scroll
+
+    private func use(_ mode: ViewMode) throws {
+        guard store.viewMode != mode else { return }
+        store.viewMode = mode
+        try wait("\(mode)") { self.isFilled(mode == .grid ? self.grid : self.browser) }
+    }
+
+    /// Puts the scrolled tiles' thumbnails in the shared disk cache, not the
+    /// memory cache. Decoding them takes most of a minute, so each build keeps
+    /// the set its own first run wrote.
+    private func prepareDiskThumbnails(_ items: [PhotoItem]) throws {
+        let root = ImagePipeline.sharedDiskCacheRoot
+        let kept = ProcessInfo.processInfo.environment["LOUPPE_FEEL_THUMBNAILS"].map { URL(fileURLWithPath: $0, isDirectory: true) }
+        if let kept, FileManager.default.fileExists(atPath: kept.path) {
+            // One by one: the app may be writing thumbnails here at the same time.
+            try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+            for file in try FileManager.default.contentsOfDirectory(at: kept, includingPropertiesForKeys: nil) {
+                let target = root.appendingPathComponent(file.lastPathComponent)
+                if !FileManager.default.fileExists(atPath: target.path) { try? FileManager.default.copyItem(at: file, to: target) }
+            }
+        }
+        defer {
+            if let kept, !FileManager.default.fileExists(atPath: kept.path) {
+                try? FileManager.default.createDirectory(at: kept.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try? FileManager.default.copyItem(at: root, to: kept)
+            }
+        }
+        let writer = ImagePipeline(testingDiskCacheRoot: ImagePipeline.sharedDiskCacheRoot)
+        try drain("disk thumbnails", timeout: 180_000) {
+            // The disk writer drops what it cannot queue, so feed it in small batches.
+            for start in stride(from: 0, to: items.count, by: 16) {
+                await Self.load(items[start..<min(start + 16, items.count)], from: writer)
+                await writer.waitForPendingDiskWrites()
+            }
+        }
+    }
+
+    private static func load(_ items: ArraySlice<PhotoItem>, from pipeline: ImagePipeline) async {
+        await withTaskGroup(of: Void.self) { group in
+            for item in items { group.addTask { _ = await pipeline.thumbnail(for: item) } }
+        }
+    }
+
+    private func scrollToTop(_ document: ReviewCollectionDocument) throws {
+        let scroll = document.enclosingScrollView!
+        scroll.contentView.scroll(to: .zero)
+        scroll.reflectScrolledClipView(scroll.contentView)
+        try wait("the top tiles") { self.isFilled(document) }
+    }
+
+    private func scrolling() throws {
+        guard paths.contains("scroll") else { return }
+        store.setIndex(store.visibleIndices[0])
+        // Enough for the longest pass: three seconds at 6,000 pt/s over a six-column Grid.
+        let scrolled = store.visibleIndices.prefix(700).map { store.items[$0] }
+        try prepareDiskThumbnails(scrolled)
+        for mode in [ViewMode.gallery, .grid] {
+            try use(mode)
+            guard let document = mode == .grid ? grid : browser else { throw FeelError(description: "No \(mode) collection") }
+            let label = mode == .grid ? "Grid" : "Browser"
+            for speed in [1_500.0, 6_000] {
+                for cache in ["disk", "memory"] {
+                    try scrollToTop(document)
+                    ImagePipeline.shared.dropMemoryCachesForTesting()
+                    if cache == "memory" {
+                        try drain("memory thumbnails") { await Self.load(scrolled[...], from: .shared) }
+                    }
+                    settle()
+                    try scroll(document, "\(label) \(Int(speed)) pt/s from \(cache)", speed: speed,
+                               seconds: quick ? 1.5 : 3)
+                }
+            }
+            image("\(label)-scrolled")
+            try scrollToTop(document)
+        }
+        add("memory", "after scroll", "MB", FeelProcess.footprintMB)
+    }
+
+    private func scroll(_ document: ReviewCollectionDocument, _ name: String, speed: Double, seconds: Double) throws {
+        let scroll = document.enclosingScrollView!
+        let distance = min(speed * seconds, document.frame.height - scroll.contentView.bounds.height * 2)
+        guard distance > speed / 2 else { throw FeelError(description: "\(name): the content is too short") }
+        clock.forget()
+        let cpu = FeelProcess.cpuSeconds
+        var edges: [Double] = [], travelled = 0.0, sent = 0
+        let origin = scroll.contentView.bounds.minY
+        signposted(name) { clock.tick(every: Self.frameMS, until: { travelled >= distance }) { now in
+            travelled += speed * (now - (edges.last ?? now - Self.frameMS)) / 1000
+            edges.append(now)
+            let delta = Int(travelled) - sent
+            sent += delta
+            self.wheel(scroll, y: -delta, phase: edges.count == 1 ? .began : .changed)
+        } }
+        // Fingers slow down before they lift; AppKit adds its own momentum to a gesture that ends at speed.
+        let stopped = FeelClock.now
+        var rested = 0, filled: Double?
+        clock.tick(every: Self.frameMS, until: { rested >= 12 && filled != nil || FeelClock.now - stopped > 30_000 }) { now in
+            if rested < 12 { self.wheel(scroll, y: -1, phase: .changed) }
+            rested += 1
+            if filled == nil, self.isFilled(document) { filled = now - stopped }
+        }
+        wheel(scroll, y: 0, phase: .ended)
+        guard let filled else { throw FeelError(description: "\(name): tiles never filled") }
+        XCTAssertEqual(scroll.contentView.bounds.minY - origin, Double(sent), accuracy: speed / 20, "\(name) did not travel as sent")
+        recordFrames("scroll", name, edges)
+        // The steadiest scroll row: fewer frames cannot hide the same work.
+        add("scroll", "\(name), work per 1,000 pt", "ms", clock.work(between: [edges[0], stopped])[0] * 1000 / Double(sent))
+        add("scroll", "\(name), stop → tiles filled", "ms", filled)
+        add("scroll", "\(name), CPU", "s", FeelProcess.cpuSeconds - cpu)
+    }
+
+    // MARK: Step
+
+    /// Each type's longest unbroken run in display order. The large folder keeps
+    /// to JPEG: decoding does not depend on the folder's size, the rest of a step does.
+    private func runs() -> [(type: String, positions: Range<Int>)] {
+        var result: [String: Range<Int>] = [:]
+        let order = store.visibleIndices
+        var start = 0
+        for position in 1...order.count {
+            let type = store.items[order[start]].fileTypeLabel
+            if position < order.count, store.items[order[position]].fileTypeLabel == type { continue }
+            if (start..<position).count > (result[type]?.count ?? 0) { result[type] = start..<position }
+            start = position
+        }
+        return result.filter { order.count < 5_000 || $0.key == "JPEG" }.sorted { $0.key < $1.key }.map { ($0.key, $0.value) }
+    }
+
+    private func show(_ position: Int) throws {
+        store.setIndex(store.visibleIndices[position])
+        try wait("photo \(position)") { self.isSharp }
+    }
+
+    /// A prefetch can be cancelled or evicted and is not asked for again, so step off the photo and back.
+    private func showWithNextPrefetched(_ position: Int) throws {
+        for _ in 0..<5 {
+            try show(position)
+            if clock.run(until: { self.isPrefetched(position + 1) }, timeout: 4_000) { return }
+            print("FEEL no prefetch of the next photo after 4 s at position \(position); sharp \(isSharp)")
+            try show(position - 1)
+        }
+        throw FeelError(description: "The photo after \(position) was never prefetched")
+    }
+
+    private func isPrefetched(_ position: Int) -> Bool {
+        ImagePipeline.shared.cachedFullImage(for: store.items[store.visibleIndices[position]]) != nil
+    }
+
+    private func stepping() throws {
+        guard paths.contains("step") else { return }
+        try use(.gallery)
+        for (type, positions) in runs() {
+            guard positions.count >= 100 else { continue }
+            for sample in 0..<(quick ? 3 : 6) {
+                let position = positions.lowerBound + 2 + sample * 3
+                try showWithNextPrefetched(position)
+                try take("step", "\(type) next, prefetched", tail: 200,
+                         goals: [("pixels", { self.isStandIn }), ("sharp", { self.isSharp })]) { self.pressNext() }
+            }
+            for sample in 0..<(quick ? 3 : 6) {
+                let index = store.visibleIndices[positions.upperBound - 1 - sample * 5]
+                try take("step", "\(type) jump, undecoded", tail: 200,
+                         goals: [("pixels", { self.isStandIn }), ("sharp", { self.isSharp })]) { self.store.setIndex(index) }
+            }
+            try show(positions.lowerBound + 30)
+            settle()
+            try holdNext(type, steps: 60)
+        }
+        add("memory", "after steps", "MB", FeelProcess.footprintMB)
+    }
+
+    private func holdNext(_ type: String, steps: Int) throws {
+        clock.forget()
+        let cpu = FeelProcess.cpuSeconds
+        let first = store.currentIndex
+        var edges: [Double] = [], pressed = 0, shown = Set<Int>(), sharp = Set<Int>()
+        clock.afterBusy = { _ in
+            if self.isStandIn { shown.insert(self.store.currentIndex) }
+            if self.isSharp { sharp.insert(self.store.currentIndex) }
+        }
+        let name = "\(type) held at 30/s"
+        signposted(name) { clock.tick(every: 1000.0 / 30, until: { pressed == steps }) { now in
+            edges.append(now)
+            self.pressNext(isARepeat: pressed > 0)
+            pressed += 1
+        } }
+        let released = FeelClock.now
+        try wait("the last held photo") { self.isSharp }
+        let settled = FeelClock.now
+        clock.afterBusy = nil
+        shown.remove(first)
+        sharp.remove(first)
+        let work = clock.work(between: edges)
+        frames["step|\(name)"] = work
+        add("step", "\(name), work per step, median", "ms", Self.percentile(work, 0.5))
+        add("step", "\(name), work per step, p95", "ms", Self.percentile(work, 0.95))
+        add("step", "\(name), work per step, max", "ms", work.max() ?? 0)
+        add("step", "\(name), photos without pixels", "of \(steps)", Double(steps - shown.count))
+        add("step", "\(name), photos never sharp", "of \(steps)", Double(steps - sharp.count))
+        add("step", "\(name), release → sharp", "ms", settled - released)
+        add("step", "\(name), CPU", "s", FeelProcess.cpuSeconds - cpu)
+    }
+
+    // MARK: Zoom
+
+    private func zooming() throws {
+        guard paths.contains("zoom") else { return }
+        try use(.gallery)
+        let toActual = { self.key("s", 1) }
+        let isActual = { self.store.isAtActualSize && self.store.currentPhotoRepresentation == .raw }
+        let isFit = { !self.store.isAtActualSize && self.isSharp }
+        for (type, positions) in runs() {
+            guard positions.count >= 100 else { continue }
+            for sample in 0..<(quick ? 2 : 4) {
+                try show(positions.lowerBound + 40 + sample * 4)
+                clock.run(milliseconds: 1_200)
+                try take("zoom", "\(type) Fit to 100%, first", tail: 200, goals: [("sharp", isActual)], toActual)
+                if sample == 0 { image("\(type)-actual") }
+                try take("zoom", "\(type) 100% to Fit", tail: 200, goals: [("sharp", isFit)], toActual)
+                try take("zoom", "\(type) Fit to 100%, again", tail: 200, goals: [("sharp", isActual)], toActual)
+                if sample == 0 { try pan(type) }
+                toActual()
+                try wait("Fit", until: isFit)
+            }
+        }
+    }
+
+    private func pan(_ type: String) throws {
+        guard let content = window.contentView,
+              let scroll = descendants(of: content).compactMap({ $0 as? ActualSizeScrollView }).first
+        else { throw FeelError(description: "No 100% view") }
+        settle()
+        clock.forget()
+        var edges: [Double] = [], moved = false
+        let began = FeelClock.now, duration = quick ? 1_500.0 : 3_000, origin = scroll.contentView.bounds.origin
+        clock.tick(every: Self.frameMS, until: { FeelClock.now - began >= duration }) { now in
+            // Up and down across the photo, turning before its edges, at 1,500 pt/s. Moves the clip
+            // view as native scrolling does: this view tracks a gesture in its own event loop, which
+            // synthetic events would hang.
+            let step = min(100, 1_500 * (now - (edges.last ?? now - Self.frameMS)) / 1000)
+            let direction = Int((now - began + 250) / 500).isMultiple(of: 2) ? -1.0 : 1
+            edges.append(now)
+            let clip = scroll.contentView
+            clip.scroll(to: clip.constrainBoundsRect(clip.bounds.offsetBy(dx: 0, dy: direction * step)).origin)
+            scroll.reflectScrolledClipView(clip)
+            moved = moved || scroll.contentView.bounds.origin != origin
+        }
+        XCTAssertTrue(moved, "The 100% view did not pan")
+        recordFrames("zoom", "\(type) pan at 100%", edges)
+        let stopped = FeelClock.now
+        try wait("tiles after the pan") { self.store.currentPhotoRepresentation == .raw }
+        add("zoom", "\(type) pan at 100%, stop → sharp", "ms", FeelClock.now - stopped)
+    }
+
+    // MARK: Mark
+
+    private func marking() throws {
+        guard paths.contains("mark") else { return }
+        try use(.gallery)
+        guard let photos = runs().first(where: { $0.positions.count >= 26 })?.positions else {
+            throw FeelError(description: "No run of one type to mark")
+        }
+        let undo = { self.key("z", 6, .command) }
+        // The trailing save starts half a second after a mark.
+        let saving = quick ? 800.0 : 1_200
+        for sample in 0..<(quick ? 1 : 3) {
+            let position = photos.lowerBound + 1 + sample * 4
+            let index = store.visibleIndices[position]
+            let marks: [(String, () -> Bool, () -> Void)] = [
+                ("Yes", { self.store.items[index].rating == .yes }, { self.key("f", 3) }),
+                ("No", { self.store.items[index].rating == .no }, { self.key("d", 2) }),
+                ("star", { self.store.items[index].primaryFile.starRating != nil }, { self.key("4", 21) }),
+                ("color", { self.store.items[index].primaryFile.colorLabel != nil }, { self.store.setColorLabel(.green) })
+            ]
+            for (name, isApplied, mark) in marks {
+                try showWithNextPrefetched(position)
+                let advances = name == "Yes" || name == "No"
+                try take("mark", name, tail: saving, goals: [(advances ? "next photo sharp" : "shown", {
+                    isApplied() && self.isSharp && (self.store.currentIndex != index) == advances
+                })], mark)
+                try take("mark", "undo \(name)", tail: saving, goals: [("shown", { !isApplied() && self.isSharp })], undo)
+            }
+        }
+        try use(.grid)
+        let all = store.visibleIndices.count
+        for _ in 0..<(quick ? 1 : 2) {
+            try take("mark", "Select All", tail: 200, goals: [("shown", { self.store.selectedIndices.count == all })]) {
+                self.key("a", 0, .command)
+            }
+            try take("mark", "Yes to all", tail: 1_500, goals: [("shown", {
+                self.store.items.allSatisfy { $0.rating == .yes } && self.isFilled(self.grid)
+            })]) { self.key("f", 3) }
+            try take("mark", "undo Yes to all", tail: 1_500, goals: [("shown", {
+                self.store.items.allSatisfy { $0.rating == .undecided } && self.isFilled(self.grid)
+            })], undo)
+        }
+        store.clearSelection()
+        try unmarkedOnly { mode in
+            for _ in 0..<(self.quick ? 2 : 5) { try self.markUnmarked(mode, tail: saving) }
+        }
+    }
+
+    /// Gallery, then Grid, with only Unmarked photos listed, so a marked one leaves.
+    private func unmarkedOnly(_ body: (ViewMode) throws -> Void) throws {
+        let everything = store.items.count
+        store.filter.excludedDecisionStates = [.yes, .no, .mixed]
+        for mode in [ViewMode.gallery, .grid] {
+            try use(mode)
+            store.setIndex(store.visibleIndices[20])
+            try body(mode)
+        }
+        store.filter = PhotoFilter()
+        store.selectAllVisible()
+        store.rate(.undecided)
+        store.clearSelection()
+        try wait("unmarked photos") { self.store.visibleIndices.count == everything }
+        clock.run(milliseconds: 1_500)
+    }
+
+    private func markUnmarked(_ mode: ViewMode, tail: Double) throws {
+        let position = store.visibleIndices.firstIndex(of: store.currentIndex)!
+        let next = store.visibleIndices[position + 1], left = store.visibleIndices.count - 1
+        let isApplied = { self.store.visibleIndices.count == left && self.store.currentIndex == next }
+        if mode == .gallery {
+            try showWithNextPrefetched(position)
+            try take("mark", "Yes with Unmarked filter, Gallery", tail: tail, goals: [
+                ("next photo sharp", { isApplied() && self.isSharp && self.hasPhotoPixels }),
+                ("Browser filled", { isApplied() && self.isFilled(self.browser) })
+            ]) { self.key("f", 3) }
+        } else {
+            try take("mark", "Yes with Unmarked filter, Grid", tail: tail, goals: [
+                ("tiles settled", { isApplied() && self.isFilled(self.grid) })
+            ]) { self.key("f", 3) }
+        }
+    }
+
+    private func culling() throws {
+        guard paths.contains("cull") else { return }
+        try unmarkedOnly(cull)
+    }
+
+    /// One Yes a second for longer than the five-second save deadline, so saves
+    /// that run while marking are part of the measured time.
+    private func cull(_ mode: ViewMode) throws {
+        settle()
+        clock.forget()
+        let cpu = FeelProcess.cpuSeconds, marks = 12, started = Date()
+        var edges: [Double] = [], pending: Double?, latencies: [Double] = []
+        clock.afterBusy = { end in
+            if let pressed = pending, mode == .gallery ? self.isSharp : self.isFilled(self.grid) {
+                latencies.append(end - pressed)
+                pending = nil
+            }
+        }
+        let name = "one Yes a second, Unmarked filter, \(mode == .grid ? "Grid" : "Gallery")"
+        signposted(name) {
+            clock.tick(every: 1_000, until: { edges.count == marks }) { now in
+                edges.append(now)
+                pending = now
+                self.key("f", 3)
+            }
+            clock.run(milliseconds: 1_000)
+        }
+        clock.afterBusy = nil
+        guard latencies.count == marks else { throw FeelError(description: "\(name): \(latencies.count) of \(marks) marks settled within a second") }
+        let saved = try FileManager.default.attributesOfItem(
+            atPath: folder.appendingPathComponent(SessionConstants.sidecarName).path)[.modificationDate] as? Date
+        XCTAssertGreaterThan(saved ?? .distantPast, started, "No save ran during the cull")
+        latencies.forEach { add("cull", "\(name), mark → next settled", "ms", $0) }
+        add("cull", "\(name), longest main block", "ms", clock.busy.map { $0.end - $0.start }.max() ?? 0)
+        add("cull", "\(name), CPU", "s", FeelProcess.cpuSeconds - cpu)
+    }
+
+    // MARK: Filter and sort
+
+    private func filtering() throws {
+        guard paths.contains("filter") else { return }
+        try use(.grid)
+        store.setIndex(store.visibleIndices[0])
+        // A third Yes, a third No, so decision filters and sorting have work to do.
+        for (rating, offset) in [(Rating.yes, 0), (.no, 1)] {
+            store.setSelection(Set(store.visibleIndices.enumerated().filter { $0.offset % 3 == offset }.map(\.element)))
+            store.rate(rating)
+        }
+        store.clearSelection()
+        store.setIndex(store.visibleIndices[0])
+        try wait("the marked tiles") { self.isFilled(self.grid) }
+        clock.run(milliseconds: 3_000)
+        let types = Set(store.items.map(\.fileTypeLabel)).sorted()
+
+        func change(_ name: String, count: Int? = nil, _ action: @escaping () -> Void) throws {
+            let before = grid, generation = before?.projectionGeneration
+            try take("filter", name, tail: 500, goals: [("tiles settled", {
+                guard let grid = self.grid, count == nil || self.store.visibleIndices.count == count,
+                      grid !== before || grid.projectionGeneration != generation else { return false }
+                return self.isFilled(grid)
+            })], action)
+        }
+        func matching(_ filter: (PhotoItem) -> Bool) -> Int { store.items.count(where: filter) }
+        let everything = store.items.count
+        for sample in 0..<(quick ? 1 : 3) {
+            try change("Yes only", count: matching { $0.rating == .yes }) {
+                self.store.filter.excludedDecisionStates = [.no, .undecided, .mixed]
+            }
+            if sample == 0 { image("yes-only") }
+            try change("clear decision filter", count: everything) { self.store.filter = PhotoFilter() }
+            try change("one file type", count: matching { $0.fileTypeLabel == types[0] }) {
+                self.store.filter.excludedTypes = Set(types.dropFirst())
+            }
+            try change("clear type filter", count: everything) { self.store.filter = PhotoFilter() }
+            // Search waits 150 ms for the next keystroke by design; the row includes it.
+            try change("search keystroke") { self.store.filter.searchText = "1" }
+            try change("second search keystroke") { self.store.filter.searchText = "12" }
+            try change("clear search", count: everything) { self.store.filter = PhotoFilter() }
+            try change("sort by name") { self.store.sort = PhotoSort(key: .name, ascending: true) }
+            try change("sort by decision") { self.store.sort = PhotoSort(key: .decision, ascending: true) }
+            try change("sort by date") { self.store.sort = PhotoSort(key: .captureDate, ascending: true) }
+        }
+    }
+
+    // MARK: View switch
+
+    private func switchingViews() throws {
+        guard paths.contains("view") else { return }
+        try use(.gallery)
+        try wait("Gallery") { self.isSharp }
+        for _ in 0..<(quick ? 3 : 6) {
+            try take("view", "Gallery to Grid", tail: 300, goals: [("tiles filled", { self.isFilled(self.grid) })]) {
+                self.key("g", 5)
+            }
+            try take("view", "Grid to Gallery", tail: 300, goals: [
+                ("photo sharp", { self.store.viewMode == .gallery && self.isSharp && self.hasPhotoPixels }),
+                ("Browser filled", { self.isFilled(self.browser) })
+            ]) { self.key("g", 5) }
+        }
+    }
+}

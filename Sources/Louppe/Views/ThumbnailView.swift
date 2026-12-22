@@ -559,7 +559,7 @@ struct GridTileBadges: View {
 private extension View {
     func browserBadgeRole(_ role: BrowserBadgeRole) -> some View {
         #if LOUPPE_TEST_SEAMS
-        background { BrowserBadgeMarker(role: role).allowsHitTesting(false) }
+        background { if TileEvidence.mountsMarkers { BrowserBadgeMarker(role: role).allowsHitTesting(false) } }
             .layoutValue(key: BrowserBadgeRoleKey.self, value: role)
         #else
         layoutValue(key: BrowserBadgeRoleKey.self, value: role)
@@ -630,6 +630,16 @@ struct ThumbnailImageState {
 }
 
 #if LOUPPE_TEST_SEAMS
+/// Marker views cost real time in every tile of a scroll. The feel tests turn
+/// them off and read which revisions last rendered with pixels instead.
+@MainActor
+enum TileEvidence {
+    static var mountsMarkers = true
+    static var rendered: [PhotoContentRevision: Bool]?
+
+    static func note(_ revision: PhotoContentRevision, hasImage: Bool) { rendered?[revision] = hasImage }
+}
+
 /// Mounted-pixel evidence for the large-folder benchmark; no release view or
 /// per-render counters. Background geometry follows the actual thumbnail tile.
 struct ThumbnailRenderMarker: NSViewRepresentable {
@@ -833,10 +843,13 @@ struct ThumbnailView: View {
         .onDisappear { onImageSizeChange?(revision, nil) }
         #if LOUPPE_TEST_SEAMS
         .background {
-            ThumbnailRenderMarker(revision: revision, hasImage: displayedImage != nil)
-                .accessibilityHidden(true)
-                .allowsHitTesting(false)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            let _ = TileEvidence.note(revision, hasImage: displayedImage != nil)
+            if TileEvidence.mountsMarkers {
+                ThumbnailRenderMarker(revision: revision, hasImage: displayedImage != nil)
+                    .accessibilityHidden(true)
+                    .allowsHitTesting(false)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
         }
         #endif
         .task(id: revision) {

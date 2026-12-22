@@ -421,6 +421,14 @@ final class ImagePipeline: @unchecked Sendable {
         thumbCache.object(forKey: Self.cacheKey(for: item) as NSString)
     }
 
+    #if LOUPPE_TEST_SEAMS
+    /// Leaves the disk cache, so a speed test can scroll thumbnails it must read back.
+    func dropMemoryCachesForTesting() {
+        thumbCache.removeAllObjects()
+        fullCache.removeAllObjects()
+    }
+    #endif
+
     /// Test synchronization boundary for best-effort cache promotions/writes.
     func waitForPendingDiskWrites() async {
         await withCheckedContinuation { continuation in

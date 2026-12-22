@@ -124,7 +124,7 @@ final class ReviewCollectionDocument: NSView {
     // still perform all scrolling, on the same thread as viewport realization.
     override class var isCompatibleWithResponsiveScrolling: Bool { false }
     override var isFlipped: Bool { true }
-    private var projection: ReviewCollectionProjection?
+    private(set) var projection: ReviewCollectionProjection?
     private var style: ReviewCollectionStyle = .browser
     private weak var controller: ReviewCollectionController?
     private var environment = EnvironmentValues()
