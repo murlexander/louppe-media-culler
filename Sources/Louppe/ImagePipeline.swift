@@ -291,6 +291,8 @@ final class ImagePipeline: @unchecked Sendable {
     #if LOUPPE_TEST_SEAMS
     // Configure before starting workers; pauses after lane ownership transfers.
     var beforePrefetchHandoffSubmissionForTesting: (@Sendable () -> Void)?
+    /// Runs on the decode lane before each full source decode, so a test can hold one.
+    var beforeFullDecodeForTesting: (@Sendable (URL) -> Void)?
     // Guarded by inFlightLock. Source files decoded after every cache missed.
     private var thumbnailSourceDecodes = 0
     private var fullSourceDecodes = 0
@@ -1071,6 +1073,7 @@ final class ImagePipeline: @unchecked Sendable {
     private func loadFullSync(revision: MediaSourceRevision, key: String, rendersRAW: Bool, sizing: FitDecodeSizing, decoder: AppleRawDecoder) -> DecodedImage? {
         #if LOUPPE_TEST_SEAMS
         inFlightLock.withLock { fullSourceDecodes += 1 }
+        beforeFullDecodeForTesting?(revision.url)
         #endif
         guard let cgImage = revision.read({
             if let testingDecoder { return testingDecoder(revision.url, Self.fullPixelSize) }

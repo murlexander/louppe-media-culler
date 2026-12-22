@@ -479,7 +479,64 @@ final class NextPhotoSpeedTests: XCTestCase {
         XCTAssertEqual(SessionStore.neighbourOffsets(direction: -1), [-1, -2, -3, 1])
     }
 
+    // MARK: The session's window
+
+    func testMarkUnderDecisionFilterKeepsTheNextPhotosRunningDecode() async throws {
+        let session = try await gatedSession(photos: 6)
+        defer { session.close() }
+        let store = session.store, gate = session.gate
+        store.filter.excludedDecisionStates = [.yes, .no, .mixed]
+        store.setIndex(1)
+        gate.release("p1.jpg")
+        try await eventually { gate.started.contains("p2.jpg") }
+        XCTAssertEqual(ImagePipeline.shared.decodeWaiterCountForTesting(for: store.items[2], full: true), 1)
+        store.rate(.yes)
+        XCTAssertEqual(store.currentIndex, 2)
+        XCTAssertFalse(store.visibleIndices.contains(1), "the marked photo leaves the Unmarked list")
+        XCTAssertEqual(ImagePipeline.shared.decodeWaiterCountForTesting(for: store.items[2], full: true), 1,
+                       "the filter change must not retire the running decode's only waiter")
+        // Past the 60 ms debounce, so the new window has joined.
+        try await Task.sleep(for: .milliseconds(150))
+        gate.releaseAll()
+        try await eventually { ImagePipeline.shared.cachedFullImage(for: store.items[2]) != nil }
+        XCTAssertEqual(gate.started.filter { $0 == "p2.jpg" }.count, 1, "the next photo decodes once")
+    }
+
     // MARK: Helpers
+
+    /// A ready session of real photos whose full decodes in the shared pipeline wait for the gate.
+    private struct GatedSession {
+        let store: SessionStore, gate: OrderedGate, close: () -> Void
+    }
+
+    private func gatedSession(photos: Int) async throws -> GatedSession {
+        let folder = try temporaryFolder()
+        let suite = "louppe-gated-\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let gate = OrderedGate()
+        let path = folder.path
+        ImagePipeline.shared.beforeFullDecodeForTesting = { url in
+            if url.path.hasPrefix(path) { _ = gate.work(url.lastPathComponent) }
+        }
+        let store = SessionStore(reviewDefaults: defaults)
+        let close = {
+            gate.releaseAll()
+            store.phase = .welcome
+            ImagePipeline.shared.beforeFullDecodeForTesting = nil
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: folder)
+        }
+        do {
+            store.items = try (0..<photos).map { index in
+                let url = folder.appendingPathComponent("p\(index).jpg")
+                try writeJPEG(to: url, width: 300, height: 200, orientation: 1)
+                return try scannedItem(at: url)
+            }
+        } catch { close(); throw error }
+        store.phase = .ready
+        store.rebuildDerivedDataForTesting()
+        return GatedSession(store: store, gate: gate, close: close)
+    }
 
     private func item(_ name: String) -> PhotoItem {
         PhotoItem(primaryFile: PhotoFile(id: name, url: URL(fileURLWithPath: "/private/tmp/louppe-next-photo-synthetic/\(name)"),

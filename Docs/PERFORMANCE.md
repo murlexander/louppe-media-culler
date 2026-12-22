@@ -780,10 +780,11 @@ only for visible full-preview decodes (750 ms escape), then the rest after
 shared background admission. Unpromoted neighbour work holds at most one of
 the two full-decode lanes and one of the two 100% lanes; further admitted work
 parks until that lane's worker exits. A visible request promotes a queued or
-running neighbour, which then frees the neighbour lane. Navigation and zoom
-changes hand the old window over: the new window cancels it only after joining
-the current photo's decode, so a running neighbour's result is not discarded
-and decoded again. View, decoder and folder changes and Close cancel at once.
+running neighbour, which then frees the neighbour lane. Navigation, zoom,
+filter and sort changes hand the old window over: the new window cancels it
+only after joining the current photo's decode, so a running neighbour's result
+is not discarded and decoded again (a mark that hides its photo moves onto that
+neighbour). View, decoder and folder changes and Close cancel at once.
 
 JPEG XL thumbnails decode the whole image on many threads. After Gallery
 navigation to a photo with no cached preview, JPEG XL thumbnails requested

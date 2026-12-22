@@ -2744,7 +2744,9 @@ final class SessionStore: ObservableObject {
            preparedIndex.location(forItemIndex: currentIndex) == nil {
             currentIndex = visibleIndices.first(where: { $0 >= currentIndex }) ?? visibleIndices.last!
         }
-        prefetchAroundCurrent()
+        // A mark that hides its photo advances onto a neighbour whose decode
+        // may be running with the old window as its only waiter.
+        prefetchAroundCurrent(handingOver: true)
     }
 
     private func scheduleSearchFilter() {
