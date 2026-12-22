@@ -21,6 +21,7 @@ struct MediaTileContextMenu: View {
             if isCurrentItem { store.toggleSelection(of: index) }
         }
         Divider()
+        ShareOriginalsButton(store: store, origin: .item(index: index, revision: revision))
         OpenWithMenu(store: store, origin: .item(index: index, revision: revision))
         Divider()
         ForEach(MediaTileAccessibility.RatingAction.allCases, id: \.self) { action in

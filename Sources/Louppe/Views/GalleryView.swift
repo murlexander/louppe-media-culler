@@ -72,6 +72,8 @@ struct GalleryView: View {
                         )
                         .environment(\.originalFileDragProvider, dragProvider(for: item))
                         .contextMenu {
+                            ShareOriginalsButton(store: store, origin: .item(index: store.currentIndex,
+                                                                             revision: item.contentRevision))
                             OpenWithMenu(store: store, origin: .item(index: store.currentIndex,
                                                                      revision: item.contentRevision))
                         }

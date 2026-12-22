@@ -103,7 +103,7 @@ final class DirectTouchInteractionTests: XCTestCase {
         let revision = store.items[1].contentRevision
         let menu = NSHostingMenu(rootView: MediaTileContextMenu(store: store, index: 1, revision: revision, open: { opens += 1 }))
         menu.update()
-        XCTAssertEqual(menu.items.filter { !$0.isSeparatorItem }.count, 6)
+        XCTAssertEqual(menu.items.filter { !$0.isSeparatorItem }.count, 7)
         XCTAssertNotNil(try XCTUnwrap(menu.items.first { $0.title == L10n.text("Open With") }).submenu,
                         "Open With is a native submenu for touch and pointer users")
         menu.performActionForItem(at: 0)
@@ -123,6 +123,8 @@ final class DirectTouchInteractionTests: XCTestCase {
         let blocked = NSHostingMenu(rootView: MediaTileContextMenu(store: store, index: 1, revision: revision, open: {}))
         blocked.update()
         XCTAssertFalse(try XCTUnwrap(blocked.items.first { $0.title == L10n.text("Mark No") }).isEnabled)
+        XCTAssertFalse(try XCTUnwrap(blocked.items.first { $0.title == L10n.text("Share…") }).isEnabled,
+                       "Share waits for running file operations")
         let blockedOpenWith = try XCTUnwrap(blocked.items.first { $0.title == L10n.text("Open With") })
         // AppKit may keep a submenu parent enabled; none of its rows may be.
         let blockedRows = try XCTUnwrap(blockedOpenWith.submenu).items.filter { !$0.isSeparatorItem }

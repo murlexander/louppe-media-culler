@@ -2194,6 +2194,9 @@
 /* 1.15 scroller date label */
 
 /* 1.15 drag-out, Open With, Maps */
+"Share…" = "Compartir…";
+"Send the selected originals with AirDrop, Messages or another app" = "Envía los originales seleccionados con AirDrop, Mensajes u otra app";
+"Send these originals with AirDrop, Messages or another app instead of copying them to a folder" = "Envía estos originales con AirDrop, Mensajes u otra app en lugar de copiarlos a una carpeta";
 "Open With" = "Abrir con";
 "Default App" = "App predeterminada";
 "Open with {0}" = "Abrir con {0}";

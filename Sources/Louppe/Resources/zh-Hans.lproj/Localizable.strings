@@ -2211,6 +2211,9 @@
 /* 1.15 scroller date label */
 
 /* 1.15 drag-out, Open With, Maps */
+"Share…" = "共享…";
+"Send the selected originals with AirDrop, Messages or another app" = "通过隔空投送、信息或其他应用发送所选原始文件";
+"Send these originals with AirDrop, Messages or another app instead of copying them to a folder" = "通过隔空投送、信息或其他应用发送这些原始文件，而不是拷贝到文件夹";
 "Open With" = "打开方式";
 "Default App" = "默认应用";
 "Open with {0}" = "用“{0}”打开";

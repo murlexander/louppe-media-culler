@@ -314,7 +314,9 @@ private struct FocusedLouppeSessionCommands: Commands {
                 actionableStore?.canExport != true
             )
 
-            // The selection's originals, opened in place; no key equivalent.
+            // The selection's originals, sent or opened in place; no key equivalents.
+            ShareOriginalsButton(store: store, origin: .selection)
+                .disabled(actionableStore?.canHandOffOriginals(.selection) != true)
             OpenWithMenu(store: store, origin: .selection)
                 .disabled(actionableStore?.canHandOffOriginals(.selection) != true)
 

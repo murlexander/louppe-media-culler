@@ -226,6 +226,11 @@ unavailable originals must be made accessible in Photos first.
   In Grid, drag the photo itself; dragging from empty space or a filename still
   selects a range. A zoomed Gallery photo pans instead. Missing originals, and
   files replaced since Louppe scanned them, are left out (Open With too). Apple Photos items can't be dragged; use Export → Copy.
+- **File → Share…** (also in the Grid, Browser and Gallery context menus and the
+  Command Palette) sends the selected originals with AirDrop, Messages, Mail or
+  another app from the macOS share menu. In **Export**, **Share…** sends the items
+  Copy would include, without XMP sidecars, and the sheet closes once they are
+  sent. RAW+JPEG pairs send both files. Not available for Apple Photos items.
 - **File → Open With** (also in the Grid, Browser and Gallery context menus and
   the Command Palette) opens the same originals in place in Lightroom Classic,
   Capture One, Photoshop or Preview, whichever are installed, or in each file's

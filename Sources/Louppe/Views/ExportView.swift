@@ -36,6 +36,8 @@ struct ExportView: View {
     @State private var showEditingAppOptions = false
     @State private var conflictResolver: XMPConflictResolverPresentation?
     @State private var conflictResolutionNotice: String?
+    @State private var shareAnchor = ShareAnchor()
+    @State private var shareAlert: OriginalHandoffAlert?
 
     private var exporter: ExportManager { flow.exporter }
     private var xmpInspection: ExportXMPInspectionState { flow.xmpInspection }
@@ -136,6 +138,11 @@ struct ExportView: View {
             refreshSelectionSnapshot()
             refreshRoutingEvaluation()
         }
+        .alert(shareAlert?.title ?? "", isPresented: Binding(get: { shareAlert != nil },
+                                                             set: { if !$0 { shareAlert = nil } }),
+               presenting: shareAlert) { _ in
+            Button(L10n.text("OK")) { shareAlert = nil }
+        } message: { Text($0.message) }
         .sheet(item: $conflictResolver) { presentation in
             XMPConflictResolverView(
                 conflicts: presentation.conflicts,
@@ -251,11 +258,36 @@ struct ExportView: View {
             .id(check.status)
         } else {
             SheetActions {
+                if canShare {
+                    Button(L10n.text("Share…"), action: shareIncludedItems)
+                        .background(ShareAnchorView(anchor: shareAnchor))
+                        .disabled(selectionSnapshot.itemCount == 0 || isSetupFrozen)
+                        .help(L10n.text("Send these originals with AirDrop, Messages or another app instead of copying them to a folder"))
+                }
+            } trailing: {
                 SheetCancelButton { store.isExportPresented = false }
                 SheetPrimaryButton(primaryTitle, runsOnReturn: true, action: primary)
                     .disabled(primaryDisabled || isSetupFrozen)
             }
         }
+    }
+
+    /// Share sends originals as they are, so it stands beside a plain Copy
+    /// only. Apple Photos items have no original file to hand over.
+    private var canShare: Bool {
+        mode == .copy && !isRoutingCopies && store.photosBatch == nil
+    }
+
+    /// Sends the items Copy would include, without their XMP sidecars. The
+    /// sheet closes once they are sent and stays open when nothing was.
+    private func shareIncludedItems() {
+        OriginalFilesSharer.share(
+            store.originalFileTargets(forItems: selectionSnapshot.itemIndices),
+            from: .view(shareAnchor), store: store,
+            canPresent: { $0.isExportPresented },
+            report: { shareAlert = $0 },
+            didShare: { store.isExportPresented = false }
+        )
     }
 
     @ViewBuilder

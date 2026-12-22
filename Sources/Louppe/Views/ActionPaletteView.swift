@@ -251,6 +251,16 @@ struct ActionPaletteView: View {
                 isEnabled: store.canExport,
                 perform: { store.presentExport() }
             ),
+            ActionPaletteAction(
+                id: "share-originals",
+                category: L10n.text("Files"),
+                title: L10n.text("Share…"),
+                detail: L10n.text("Send the selected originals with AirDrop, Messages or another app"),
+                symbol: "square.and.arrow.up",
+                keywords: ["airdrop", "send", "messages", "mail", "iphone", "ipad", L10n.text("Share")],
+                isEnabled: store.canHandOffOriginals(.selection),
+                perform: { OriginalFilesSharer.share(.selection, from: .window, store: store) }
+            ),
         ] + openWithActions() + [
             ActionPaletteAction(
                 id: "rename-files-from-metadata",

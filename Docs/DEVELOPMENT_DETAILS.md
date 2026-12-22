@@ -1370,6 +1370,12 @@ precedence over the remembered position; it keeps the opening's verified folder.
   cycles rating once. `GridImmediateClickSurface` commits the first mouse-up
   immediately and opens only on the second click; exclusive SwiftUI single/double
   gestures delay selection.
+- Share… (`OriginalFilesSharing.swift`) uses the same targets and off-main
+  existence check as Open With, then `NSSharingServicePicker`. File and palette
+  anchor below the toolbar's trailing end, context menus at the pointer. Export's
+  button passes its snapshot's indices to `originalFileTargets(forItems:)`, which
+  ignores the current view. `SharePresentation` holds read access until the
+  service ends. Tests replace `OriginalFilesSharer.present`.
 - Drag-out and Open With share `SessionStore.originalFileTargets(for:)`
   (`OriginalFileHandoff.swift`): the effective selection for File/palette; for a
   tile or the Gallery photo, the selection when it contains that item, else the

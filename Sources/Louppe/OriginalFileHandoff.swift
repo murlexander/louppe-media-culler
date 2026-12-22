@@ -1,8 +1,8 @@
 import AppKit
 import Darwin
 
-/// Which originals drag-out and Open With act on. Both share one resolver so
-/// the dragged files and the files an editor receives can never differ.
+/// Which originals drag-out, Share and Open With act on. They use one resolver
+/// so the dragged files and the files another app receives can never differ.
 enum OriginalFilesOrigin: Equatable {
     /// File menu and Command Palette: the effective selection, which is the
     /// visible current item when nothing is explicitly selected.
@@ -228,6 +228,17 @@ extension SessionStore {
                 .sorted { $0.position < $1.position }
                 .map(\.index)
         }
+        return originalFileTargets(ordered: ordered, leaderItem: leaderItem)
+    }
+
+    /// The originals of exactly these items, in this order: Export's included
+    /// items, which its scope may take from outside the current view.
+    func originalFileTargets(forItems indices: [Int]) -> OriginalFileTargets? {
+        guard canHandOffOriginals, indices.allSatisfy(items.indices.contains) else { return nil }
+        return originalFileTargets(ordered: indices, leaderItem: nil)
+    }
+
+    private func originalFileTargets(ordered: [Int], leaderItem: Int?) -> OriginalFileTargets? {
         var seen = Set<String>()
         var files: [OriginalFileTarget] = []
         var leaderFileIndex: Int?

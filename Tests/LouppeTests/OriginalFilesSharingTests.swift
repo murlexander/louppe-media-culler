@@ -1,0 +1,119 @@
+import AppKit
+import XCTest
+@testable import Louppe
+
+/// Share… with a stand-in for the macOS share menu: nothing is ever shown or sent.
+@MainActor
+final class OriginalFilesSharingTests: XCTestCase {
+    private var requests: [OriginalFilesSharer.Request] = []
+    private var live: (@MainActor (OriginalFilesSharer.Request) -> Bool)!
+
+    override func setUp() async throws {
+        try await super.setUp()
+        requests = []
+        live = OriginalFilesSharer.present
+        OriginalFilesSharer.present = { [weak self] in self?.requests.append($0); return true }
+    }
+
+    override func tearDown() async throws {
+        OriginalFilesSharer.present = live
+        try await super.tearDown()
+    }
+
+    func testShareSendsTheSameOriginalsAsDragOut() async throws {
+        let fixture = try SelectionInteractionFixture()
+        defer { fixture.remove() }
+        let store = try fixture.readyStore(count: 5)
+        let jpeg = store.items[2].primaryURL
+        let raw = jpeg.deletingPathExtension().appendingPathExtension("CR3")
+        try Data("raw".utf8).write(to: raw)
+        store.items[2] = PhotoItem(id: raw.lastPathComponent, primaryURL: raw, pairedURL: jpeg,
+                                   captureDate: nil, cameraModel: nil, lensModel: nil, fileSize: 3)
+        store.rebuildDerivedDataForTesting()
+        store.setIndex(0)
+        store.setSelection([0, 2])
+
+        OriginalFilesSharer.share(.selection, from: .window, store: store)
+        try await waitUntil { self.requests.count == 1 }
+        XCTAssertEqual(requests[0].urls, [store.items[0].primaryURL, raw, jpeg], "A pair sends both files, like drag-out")
+
+        // A tile outside the selection sends only itself.
+        OriginalFilesSharer.share(.item(index: 4, revision: store.items[4].contentRevision), from: .window, store: store)
+        try await waitUntil { self.requests.count == 2 }
+        XCTAssertEqual(requests[1].urls, [store.items[4].primaryURL])
+        XCTAssertNil(store.originalHandoffAlert)
+        XCTAssertEqual(store.selectedIndices, [0, 2], "Sharing leaves the selection alone")
+    }
+
+    func testMissingOriginalsAreLeftOutAndReportedAfterTheMenuCloses() async throws {
+        let fixture = try SelectionInteractionFixture()
+        defer { fixture.remove() }
+        let store = try fixture.readyStore(count: 3)
+        store.setSelection([0, 1])
+        try FileManager.default.removeItem(at: store.items[1].primaryURL)
+
+        OriginalFilesSharer.share(.selection, from: .window, store: store)
+        try await waitUntil { self.requests.count == 1 }
+        XCTAssertEqual(requests[0].urls, [store.items[0].primaryURL])
+        XCTAssertNil(store.originalHandoffAlert, "An alert would cover the share menu")
+        requests[0].didChoose(true)
+        XCTAssertEqual(store.originalHandoffAlert?.message, L10n.plural(
+            "%lld originals are missing or changed since Louppe scanned them, so they weren't shared. Rescan the folder or reconnect its drive.", 1))
+
+        store.originalHandoffAlert = nil
+        try FileManager.default.removeItem(at: store.items[0].primaryURL)
+        OriginalFilesSharer.share(.selection, from: .window, store: store)
+        try await waitUntil { store.originalHandoffAlert != nil }
+        XCTAssertEqual(requests.count, 1, "Nothing left to send: no share menu")
+    }
+
+    func testExportSharesExactlyItsIncludedItemsAndClosesOnlyAfterSending() async throws {
+        let fixture = try SelectionInteractionFixture()
+        defer { fixture.remove() }
+        let store = try fixture.readyStore(count: 5)
+        store.setSelection([0])
+        XCTAssertNil(store.originalFileTargets(forItems: [1, 99]), "A stale index sends nothing")
+        let targets = store.originalFileTargets(forItems: [3, 1])
+        store.isExportPresented = true
+        var alerts: [OriginalHandoffAlert] = [], sent = 0
+        func share() {
+            OriginalFilesSharer.share(targets, from: .view(ShareAnchor()), store: store,
+                                      canPresent: { $0.isExportPresented }, report: { alerts.append($0) },
+                                      didShare: { sent += 1 })
+        }
+        share()
+        try await waitUntil { self.requests.count == 1 }
+        XCTAssertEqual(requests[0].urls, [store.items[3].primaryURL, store.items[1].primaryURL],
+                       "Export's items, not the selection")
+
+        requests[0].didChoose(false)
+        requests[0].didFinish(CocoaError(.userCancelled))
+        XCTAssertEqual(sent, 0)
+        XCTAssertTrue(alerts.isEmpty, "Cancelling is not an error")
+        requests[0].didFinish(CocoaError(.fileReadNoPermission))
+        XCTAssertEqual(alerts.count, 1)
+        XCTAssertEqual(sent, 0)
+        requests[0].didFinish(nil)
+        XCTAssertEqual(sent, 1)
+
+        // The sheet closed while the files were checked: no menu appears.
+        share()
+        store.isExportPresented = false
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertEqual(requests.count, 1)
+    }
+
+    func testShareIsUnavailableWithoutAFolderSession() {
+        let store = SessionStore()
+        XCTAssertFalse(store.canHandOffOriginals(.selection))
+        XCTAssertNil(store.originalFileTargets(forItems: []))
+    }
+
+    private func waitUntil(_ condition: @MainActor () -> Bool) async throws {
+        let deadline = ContinuousClock.now + .seconds(5)
+        while !condition() {
+            guard ContinuousClock.now < deadline else { return XCTFail("Timed out") }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+    }
+}
