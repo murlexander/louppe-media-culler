@@ -7958,7 +7958,8 @@ final class SessionStore: ObservableObject {
         guard clamped != currentIndex else { return }
         if let from = preparedIndex.location(forItemIndex: currentIndex)?.position,
            let to = preparedIndex.location(forItemIndex: clamped)?.position {
-            navigationDirection = to < from ? -1 : 1
+            // Only a step back says the next one goes back too; a jump doesn't.
+            navigationDirection = to == from - 1 ? -1 : 1
         }
         currentIndex = clamped
         prefetchAroundCurrent(handingOver: true)
@@ -7982,6 +7983,7 @@ final class SessionStore: ObservableObject {
             ?? visibleIndices.first
         if let next {
             currentIndex = next
+            navigationDirection = 1
             prefetchAroundCurrent(handingOver: true)
         }
     }

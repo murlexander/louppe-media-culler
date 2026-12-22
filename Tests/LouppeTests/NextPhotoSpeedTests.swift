@@ -502,6 +502,35 @@ final class NextPhotoSpeedTests: XCTestCase {
         XCTAssertEqual(gate.started.filter { $0 == "p2.jpg" }.count, 1, "the next photo decodes once")
     }
 
+    func testOnlySteppingBackPrefetchesBackwards() async throws {
+        let session = try await gatedSession(photos: 60)
+        defer { session.close() }
+        let store = session.store, gate = session.gate
+        gate.releaseAll()
+        // The order in which the window around the new photo decodes.
+        func decodes(_ count: Int, after action: () -> Void) async throws -> [String] {
+            let before = gate.started.count
+            action()
+            try await eventually { gate.started.count >= before + count }
+            return Array(gate.started[before..<(before + count)])
+        }
+        var order = try await decodes(5) { store.setIndex(40) }
+        XCTAssertEqual(order, ["p40.jpg", "p41.jpg", "p42.jpg", "p43.jpg", "p39.jpg"])
+        order = try await decodes(5) { store.setIndex(20) }
+        XCTAssertEqual(order, ["p20.jpg", "p21.jpg", "p22.jpg", "p23.jpg", "p19.jpg"],
+                       "a jump back says nothing about the next step")
+        let before = gate.started.count
+        store.goPrevious()
+        try await eventually { gate.started.dropFirst(before).contains("p16.jpg") }
+        // The cache may have dropped p19 itself, which then decodes again first.
+        XCTAssertEqual(gate.started.dropFirst(before).filter { $0 != "p19.jpg" }.prefix(3), ["p18.jpg", "p17.jpg", "p16.jpg"])
+        // Marking moves on, whatever the last step was.
+        store.rate(.yes)
+        store.rate(.yes)
+        XCTAssertEqual(store.currentIndex, 21)
+        try await eventually { gate.started.contains("p24.jpg") }
+    }
+
     // MARK: Helpers
 
     /// A ready session of real photos whose full decodes in the shared pipeline wait for the gate.
