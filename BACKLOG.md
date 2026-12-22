@@ -192,10 +192,6 @@ checks above remain unverified for 1.15.0.
     "All Media › folder" row (the chevron is hidden; the row isn't checked),
     on the Folders pane's path (read as one value), and on the toolbar status
     (both lines once, no announcements while the count changes).
-  - [ ] **Known limit: case-only folder renames.** On a case-insensitive
-    volume a folder renamed only in case (`day1` → `Day1`) still verifies
-    during opening, but Ready looks it up by ID and lands in All Media.
-    Matching Ready's folder by directory identity would keep it.
   - [ ] **Warm-open stall at Ready.** A warm, pinned open of 16,848 JPEGs
     on FSKit exFAT blocks the main thread 250–257 ms at Ready (it was 286–305
     ms; an APFS copy matched the earlier figure), in a remembered folder or

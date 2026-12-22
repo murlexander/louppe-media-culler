@@ -562,7 +562,10 @@ are independent; XCTest defaults use disposable storage.
   Folders pane with the native outline showing only the path to that folder
   (names, no counts or selection), or the breadcrumb row when the pane is
   hidden. No verified folder, a failed memory read or an empty projection
-  keeps All Media. Every opening starts on the current photo and the Grid or
+  keeps All Media. Ready finds the shown folder again by directory identity, so
+  one renamed since the metadata cache was written, even only in letter case, stays
+  selected; its files have new IDs, so their positions are not carried over.
+  Every opening starts on the current photo and the Grid or
   Browser viewport that Ready will restore: folder memory first, else, for an
   opening from a pin, its saved position, each only when that file's revision matches (a cached file
   also needs one live `lstat` that matches). A user scroll or selection

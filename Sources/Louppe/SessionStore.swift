@@ -4677,12 +4677,12 @@ final class SessionStore: ObservableObject {
             || openingHandoff?.viewportReceipts.isEmpty == false
         if let scope = openingHandoff?.scope {
             // The folder shown during opening stays only while the validated
-            // scan has that exact directory, whether or not any browsed anchor
-            // survived; otherwise All Media, which contains every item.
-            if let fresh = archiveFolderIndex?.node(for: scope.folderID)?.identity,
-               ArchiveFolderIndex.sameDirectoryIdentity(scope.directoryIdentity, fresh) {
-                if browsedDuringOpening {
-                    self.archiveSelectedFolderID = scope.folderID
+            // scan has that exact directory, under its old or a new name, and
+            // whether or not any browsed anchor survived; otherwise All Media,
+            // which contains every item. Folder memory can't follow a rename.
+            if let folderID = archiveFolderIndex?.folderID(of: scope.directoryIdentity, expected: scope.folderID) {
+                if browsedDuringOpening || folderID != scope.folderID {
+                    self.archiveSelectedFolderID = folderID
                     includesDescendants = scope.includesDescendants
                 }
             } else {

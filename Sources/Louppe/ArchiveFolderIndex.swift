@@ -259,6 +259,18 @@ struct ArchiveFolderIndex: Sendable {
             && left.birthTime != nil && left.birthTime == right.birthTime
     }
 
+    /// The folder with this directory identity: `id` if it still is, else the
+    /// only one anywhere in the scan. A folder renamed only in letter case
+    /// keeps its identity but not its ID.
+    func folderID(of identity: FileOperationJournal.FileIdentity, expected id: String) -> String? {
+        func matches(_ other: FileOperationJournal.FileIdentity?) -> Bool {
+            other.map { Self.sameDirectoryIdentity(identity, $0) } ?? false
+        }
+        if matches(nodes[id]?.identity) { return id }
+        let found = directories.filter { matches($0.identity) }
+        return found.count == 1 ? found[0].id : nil
+    }
+
     private func postingOffset(for ordinal: Int) -> Int {
         ordinal < directRanges.count ? directRanges[ordinal].lowerBound : postings.count
     }

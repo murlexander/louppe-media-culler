@@ -150,6 +150,35 @@ final class OpeningFolderScopeTests: XCTestCase {
         await finish(store)
     }
 
+    /// On a case-insensitive volume the cached folder still verifies after a
+    /// rename that changes only its case, but the scan lists it under a new ID.
+    func testFolderRenamedOnlyInCaseStaysSelectedAtReady() async throws {
+        for browses in [false, true] {
+            let fixture = try Fixture(); defer { fixture.remove() }
+            guard try fixture.source.resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey])
+                .volumeSupportsCaseSensitiveNames == false else { throw XCTSkip("needs a case-insensitive volume") }
+            try await fixture.remember("A/Nested", includesDescendants: false)
+            XCTAssertEqual(rename(fixture.source.appendingPathComponent("A").path,
+                                  fixture.source.appendingPathComponent("a").path), 0)
+            let gate = StageGate(.discovery)
+            var hooks = SessionOpeningWorker.Hooks(willBeginStage: gate.stage)
+            hooks.metadataIndex = try fixture.metadata.index()
+            let store = fixture.store(hooks: hooks)
+            store.openFolder(fixture.source, expectedPinnedIdentity: .init(source: try .capture(at: fixture.source)))
+            let opening = try await waitForOpening(store)
+            XCTAssertEqual(opening.scope?.folderID, "A/Nested")
+            if browses {
+                opening.select(try XCTUnwrap(opening.items.first { $0.primaryFile.id == "A/Nested/two.JPG" }).id)
+            }
+            gate.release()
+            try await ready(store)
+            XCTAssertEqual(store.archiveSelectedFolderID, "a/Nested", "browses: \(browses)")
+            XCTAssertFalse(store.archiveIncludesDescendants)
+            XCTAssertEqual(store.currentItem?.primaryFile.id, "a/Nested/two.JPG")
+            await finish(store)
+        }
+    }
+
     /// The browsed folder was replaced after the cached scope check and every
     /// browsed anchor went with it: Ready still lands in All Media, never in
     /// the remembered parent.
