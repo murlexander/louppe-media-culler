@@ -131,10 +131,9 @@ struct OpeningSessionStatus: View {
     let progress: SessionOpeningProgress?
     var isNarrow = false
     /// With the spinner this fits a 900-point window beside a folder name of
-    /// about 17 characters, with about 25 points to spare: macOS versions
-    /// space the toolbar differently (27.0 has less room than 27.3). The
-    /// toolbar moves items that don't fit, buttons
-    /// included, into its overflow menu instead of compressing them.
+    /// about 17 characters, with about 25 points to spare. The toolbar moves
+    /// items that don't fit, buttons included, into its overflow menu instead
+    /// of compressing them.
     static let narrowWidth: CGFloat = 156
 
     var body: some View {
