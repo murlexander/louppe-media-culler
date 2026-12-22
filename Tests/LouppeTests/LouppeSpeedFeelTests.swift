@@ -741,6 +741,7 @@ private final class FeelRun {
                 try take("step", "\(type) jump, undecoded", tail: 200,
                          goals: [("pixels", { self.isStandIn }), ("sharp", { self.isSharp })]) { self.store.setIndex(index) }
             }
+            try jumpWithoutBrowser(type, positions)
             // The fastest repeat most people set, and a common slower one.
             for (rate, interval) in [("30/s", 1000.0 / 30), ("13/s", 75)] {
                 try show(positions.lowerBound + 30)
@@ -749,6 +750,25 @@ private final class FeelRun {
             }
         }
         add("memory", "after steps", "MB", FeelProcess.footprintMB)
+    }
+
+    /// Without Browser no tile loads the thumbnail Gallery stands in with; it is only on disk.
+    private func jumpWithoutBrowser(_ type: String, _ positions: Range<Int>) throws {
+        let targets = (0..<(quick ? 3 : 6)).map { store.visibleIndices[positions.upperBound - 3 - $0 * 5] }
+        let photos = targets.map { store.items[$0] }
+        let writer = ImagePipeline(testingDiskCacheRoot: ImagePipeline.sharedDiskCacheRoot)
+        try drain("stand-in thumbnails") {
+            await Self.load(photos[...], from: writer)
+            await writer.waitForPendingDiskWrites()
+        }
+        store.showBrowser = false
+        defer { store.showBrowser = true }
+        for target in targets {
+            settle()
+            ImagePipeline.shared.dropMemoryCachesForTesting()
+            try take("step", "\(type) jump, Browser hidden", tail: 200,
+                     goals: [("pixels", { self.isStandIn }), ("sharp", { self.isSharp })]) { self.store.setIndex(target) }
+        }
     }
 
     private func holdNext(_ name: String, steps: Int, every interval: Double) throws {
