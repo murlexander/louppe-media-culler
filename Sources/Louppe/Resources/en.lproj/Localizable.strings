@@ -2136,6 +2136,7 @@
 
 "Checking folder…" = "Checking folder…";
 "You can start marking when this finishes" = "You can start marking when this finishes";
+"Marking starts after this" = "Marking starts after this";
 "Histogram" = "Histogram";
 "Numbered 1 file that shared a name." = "Numbered 1 file that shared a name.";
 "Numbered {0} files that shared a name." = "Numbered {0} files that shared a name.";

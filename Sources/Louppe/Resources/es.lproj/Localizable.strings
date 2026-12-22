@@ -2136,6 +2136,7 @@
 
 "Checking folder…" = "Comprobando carpeta…";
 "You can start marking when this finishes" = "Podrás empezar a marcar cuando termine";
+"Marking starts after this" = "Después podrás marcar";
 "Histogram" = "Histograma";
 "Numbered 1 file that shared a name." = "Se numeró 1 archivo que compartía nombre.";
 "Numbered {0} files that shared a name." = "Se numeraron {0} archivos que compartían nombre.";

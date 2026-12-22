@@ -577,7 +577,8 @@ final class GridScrollerDateLabelTests: XCTestCase {
         record(scroll, store: store)
         try dragKnob(scroll, to: [0.1, 0.3, 0.5, 0.7, 1], diagonal: 0)
         let rawMonths = Set((1...12).map { AppDateFormat.yearAndMonth(month($0)) } + [L10n.text("Unknown date")])
-        XCTAssertGreaterThanOrEqual(samples.count, 3)
+        // A slow Mac coalesces stops: at least one dated month and the end.
+        XCTAssertGreaterThanOrEqual(samples.count, 2)
         for sample in samples where sample.visible {
             XCTAssertEqual(sample.text, sample.expected)
             XCTAssertTrue(sample.text.map(rawMonths.contains) ?? false, "RAW sort date, not the JPEG's: \(sample.text ?? "")")

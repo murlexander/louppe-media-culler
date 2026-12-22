@@ -154,8 +154,11 @@ final class MainWindowLayoutTests: XCTestCase {
                 (text as NSString).size(withAttributes: [.font: NSFont.preferredFont(forTextStyle: style)]).width
             }
             let title = L10n.text(scope == nil ? "Loading photo details…" : "Checking folder…")
-            XCTAssertLessThanOrEqual(textWidth(title, .subheadline), OpeningSessionStatus.narrowWidth,
+            // Its first line may shrink to 90% instead.
+            XCTAssertLessThanOrEqual(textWidth(title, .subheadline) * 0.9, OpeningSessionStatus.narrowWidth,
                                      "the first line is never truncated")
+            XCTAssertLessThanOrEqual(textWidth(L10n.text("Marking starts after this"), .caption1),
+                                     OpeningSessionStatus.narrowWidth, "the short second line is never truncated")
             // A roomy window shows both lines in full.
             let count = try XCTUnwrap(store.openingProgress?.archiveCount)
             let full = max(textWidth("\(title) \(count)", .subheadline),

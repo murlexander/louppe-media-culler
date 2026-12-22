@@ -131,9 +131,11 @@ struct OpeningSessionStatus: View {
     let progress: SessionOpeningProgress?
     var isNarrow = false
     /// With the spinner this fits a 900-point window beside a folder name of
-    /// about 17 characters. The toolbar moves items that don't fit, buttons
+    /// about 17 characters, with about 25 points to spare: macOS versions
+    /// space the toolbar differently (27.0 has less room than 27.3). The
+    /// toolbar moves items that don't fit, buttons
     /// included, into its overflow menu instead of compressing them.
-    static let narrowWidth: CGFloat = 180
+    static let narrowWidth: CGFloat = 156
 
     var body: some View {
         let title = L10n.text(state.isCached || state.scope != nil ? "Checking folder…" : "Loading photo details…")
@@ -144,6 +146,7 @@ struct OpeningSessionStatus: View {
             // When both don't fit, the count gives way, never the words.
             shortTitle: Text(verbatim: title),
             detail: Text(verbatim: detail),
+            shortDetail: Text(L10n.text("Marking starts after this")),
             maxTextWidth: isNarrow ? Self.narrowWidth : nil
         ) {
             SessionActivityIndicator(isActive: true, label: title)
@@ -163,6 +166,7 @@ struct SessionPrincipalStatus<Activity: View>: View {
     let title: Text
     var shortTitle: Text? = nil
     let detail: Text?
+    var shortDetail: Text? = nil
     var maxTextWidth: CGFloat? = nil
     var showsDisclosure = false
     @ViewBuilder var activity: () -> Activity
@@ -176,8 +180,16 @@ struct SessionPrincipalStatus<Activity: View>: View {
                 }
                 .font(.subheadline)
                 .lineLimit(1)
-                detail?.font(.caption)
+                // The longest translated first line needs 171 points.
+                .minimumScaleFactor(maxTextWidth == nil ? 1 : 0.9)
+                if detail != nil {
+                    ViewThatFits(in: .horizontal) {
+                        detail
+                        shortDetail
+                    }
+                    .font(.caption)
                     .lineLimit(1)
+                }
             }
             .frame(maxWidth: maxTextWidth)
             .foregroundStyle(.secondary)

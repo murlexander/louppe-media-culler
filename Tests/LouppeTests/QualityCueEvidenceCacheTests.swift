@@ -860,7 +860,9 @@ final class QualityCueEvidenceCacheTests: XCTestCase {
         let folder = try makeFolder(["A.jxl", "B.jxl"], size: 400)
         let scanned = try scan(folder)
         let (first, second) = (scanned[0], scanned[1])
-        let coordinator = ForegroundWorkCoordinator(maximumDeferral: .milliseconds(20))
+        // Each wait re-arms at its deadline. Long enough for a slow Mac to see
+        // both waiting at once; the sleep below still crosses a deadline.
+        let coordinator = ForegroundWorkCoordinator(maximumDeferral: .milliseconds(200))
         let demand = coordinator.beginForegroundDemand()
         defer { demand.finish() }
         let images = ImagePipeline(testingDiskCacheRoot: try temporaryDirectory(), foregroundWork: coordinator)
@@ -872,7 +874,7 @@ final class QualityCueEvidenceCacheTests: XCTestCase {
         XCTAssertEqual(coordinator.foregroundDemandCountForTesting, 1)
         let walk = Task { await histograms.approximateAnalysis(for: second, buildsThumbnail: true) }
         try await waitUntil { coordinator.waitingCountForTesting == 2 }
-        try await Task.sleep(for: .milliseconds(100))
+        try await Task.sleep(for: .milliseconds(500))
         XCTAssertEqual(images.sourceDecodesForTesting.thumbnail, 0)
 
         // The first photo's tile appears: one decode, now, shared with the build.

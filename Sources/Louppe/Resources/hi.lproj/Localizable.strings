@@ -2136,6 +2136,7 @@
 
 "Checking folder…" = "फ़ोल्डर की जाँच हो रही है…";
 "You can start marking when this finishes" = "पूरा होने पर आप चिह्नित करना शुरू कर सकते हैं";
+"Marking starts after this" = "इसके बाद चिह्नित कर सकते हैं";
 "Histogram" = "हिस्टोग्राम";
 "Numbered 1 file that shared a name." = "समान नाम वाली 1 फ़ाइल को क्रमांक दिया गया।";
 "Numbered {0} files that shared a name." = "समान नाम वाली {0} फ़ाइलों को क्रमांक दिए गए।";
