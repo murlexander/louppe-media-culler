@@ -636,6 +636,12 @@ encode, no maintenance), so folders in use age out last. Close never waits
 for it; Quit cancels the running commit and drops the waiting one. Cache failure
 cannot fail source opening. Warm unchanged snapshots skip encoding and I/O.
 
+Recent folders resolve off the main thread at launch. The store waits at most
+100 ms for them, so the first window normally has the list; a sleeping drive or a
+server that doesn't answer fills it in later, into space Welcome keeps for it. A
+folder opened meanwhile is stored at once ahead of the stored ones, and the late
+result only updates entries that haven't changed since it read them.
+
 Pin positions and folder memory load after the worker returns, so `SessionStore`
 repeats the final file, folder and root barrier (`repeatFinalBarrier`) after those
 reads and immediately before publication (about 30 ms warm for 17k files).

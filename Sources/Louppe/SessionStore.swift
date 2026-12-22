@@ -2,6 +2,7 @@ import Foundation
 import AppKit
 import Combine
 import OSLog
+import os
 
 enum ViewMode: String, CaseIterable, Sendable {
     case gallery
@@ -677,6 +678,10 @@ final class SessionStore: ObservableObject {
             && (hasLiveSession || retrySaveRequest != nil)
     }
     @Published var recentFolders: [URL] = []
+    private let recentFolderOperations: SecurityScopedFolderBookmarks.Operations
+    private var isLoadingRecents = false
+    /// Stored folders that haven't resolved yet. Welcome keeps their place.
+    @Published private(set) var pendingRecentCount = 0
     let pinnedFolders: PinnedFoldersStore
     /// Background cache warm-up for pinned folders while Welcome is idle.
     let pinnedFolderPreparation: PinnedFolderPreparation
@@ -1481,6 +1486,7 @@ final class SessionStore: ObservableObject {
         reviewDefaults: UserDefaults = .standard,
         /// Nil records milestones without sending them.
         usageCountsSender: (any UsageCountsSending)? = UsageCountsTransmission.liveSender(),
+        recentFolderOperations: SecurityScopedFolderBookmarks.Operations = .live,
         pinnedFolders: PinnedFoldersStore? = nil,
         /// Nil enables preparation only for the app's standard defaults outside XCTest.
         pinnedFolderPreparationConfiguration: PinnedFolderPreparation.Configuration? = nil,
@@ -1527,6 +1533,7 @@ final class SessionStore: ObservableObject {
         self.qualityCueRest = qualityCueRest
         self.duplicateBurstGrouping = duplicateBurstGrouping
         self.reviewDefaults = reviewDefaults
+        self.recentFolderOperations = recentFolderOperations
         self.usageCounts = UsageCounts(defaults: reviewDefaults, sender: usageCountsSender)
         self.supportAsks = SupportAsks(defaults: reviewDefaults)
         let photosNetworkSettings = PhotosNetworkPreferences.load(from: reviewDefaults)
@@ -9357,8 +9364,37 @@ final class SessionStore: ObservableObject {
 
     // MARK: - Recent folders
 
+    /// The list is normally ready before the first window. A sleeping drive or
+    /// a server that doesn't answer fills it in later instead of holding launch.
     private func loadRecents() {
-        recentFolders = SecurityScopedFolderBookmarks.load(from: reviewDefaults)
+        let stored = SecurityScopedFolderBookmarks.storedRecentsCount(in: reviewDefaults)
+        guard stored > 0 else { return }
+        isLoadingRecents = true
+        let result = OSAllocatedUnfairLock<SecurityScopedFolderBookmarks.ResolvedRecents?>(initialState: nil)
+        let isResolved = DispatchSemaphore(value: 0)
+        nonisolated(unsafe) let defaults = reviewDefaults
+        let operations = recentFolderOperations
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let resolved = SecurityScopedFolderBookmarks.resolveRecents(from: defaults, operations: operations)
+            result.withLock { $0 = resolved }
+            isResolved.signal()
+            Task { @MainActor [weak self] in self?.finishLoadingRecents(resolved) }
+        }
+        if isResolved.wait(timeout: .now() + .milliseconds(100)) == .success, let resolved = result.withLock({ $0 }) {
+            finishLoadingRecents(resolved)
+        } else {
+            pendingRecentCount = stored
+        }
+    }
+
+    private func finishLoadingRecents(_ resolved: SecurityScopedFolderBookmarks.ResolvedRecents) {
+        guard isLoadingRecents else { return }
+        isLoadingRecents = false
+        pendingRecentCount = 0
+        SecurityScopedFolderBookmarks.storeRefreshed(resolved, to: reviewDefaults)
+        let openedMeanwhile = recentFolders
+        recentFolders = resolved.folders
+        for url in openedMeanwhile.reversed() { addToRecents(url) }
     }
 
     private func addToRecents(_ url: URL) {
@@ -9367,7 +9403,12 @@ final class SessionStore: ObservableObject {
         folders.removeAll { $0.standardizedFileURL == url.standardizedFileURL }
         folders.insert(url, at: 0)
         if folders.count > 8 { folders = Array(folders.prefix(8)) }
-        SecurityScopedFolderBookmarks.save(folders, to: reviewDefaults)
+        if isLoadingRecents {
+            SecurityScopedFolderBookmarks.saveOpened(url, to: reviewDefaults, operations: recentFolderOperations)
+            pendingRecentCount = max(0, SecurityScopedFolderBookmarks.storedRecentsCount(in: reviewDefaults) - folders.count)
+        } else {
+            SecurityScopedFolderBookmarks.save(folders, to: reviewDefaults, operations: recentFolderOperations)
+        }
         recentFolders = folders
     }
 

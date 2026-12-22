@@ -126,9 +126,16 @@ enum SecurityScopedFolderBookmarks {
         )
     }
 
-    private struct Entry: Codable, Equatable {
+    fileprivate struct Entry: Codable, Equatable {
         let path: String
         let bookmark: Data?
+    }
+
+    /// What a launch found behind the stored recents.
+    struct ResolvedRecents: Sendable {
+        let folders: [URL]
+        fileprivate let stored: [Entry]
+        fileprivate let refreshed: [Entry]
     }
 
     /// Recents were ever stored (bookmarks or legacy paths), without
@@ -143,10 +150,26 @@ enum SecurityScopedFolderBookmarks {
         operations: Operations = .live,
         environment: [String: String] = ProcessInfo.processInfo.environment
     ) -> [URL] {
-        let entries = storedEntries(forKey: recentsKey, from: defaults)
-            ?? (defaults.stringArray(forKey: legacyPathsKey) ?? []).map {
-                Entry(path: $0, bookmark: nil)
-            }
+        let resolved = resolveRecents(from: defaults, operations: operations)
+        storeRefreshed(resolved, to: defaults, environment: environment)
+        return resolved.folders
+    }
+
+    static func storedRecentsCount(in defaults: UserDefaults) -> Int { recentEntries(from: defaults).count }
+
+    private static func recentEntries(from defaults: UserDefaults) -> [Entry] {
+        storedEntries(forKey: recentsKey, from: defaults)
+            ?? (defaults.stringArray(forKey: legacyPathsKey) ?? []).map { Entry(path: $0, bookmark: nil) }
+    }
+
+    private static func storeRecents(_ entries: [Entry], to defaults: UserDefaults) {
+        store(entries, forKey: recentsKey, to: defaults)
+        defaults.set(entries.map(\.path), forKey: legacyPathsKey)
+    }
+
+    /// May wait for a drive or a server, and writes nothing.
+    static func resolveRecents(from defaults: UserDefaults, operations: Operations) -> ResolvedRecents {
+        let entries = recentEntries(from: defaults)
         var updated = entries
         var seen = Set<String>()
         var urls: [URL] = []
@@ -161,11 +184,38 @@ enum SecurityScopedFolderBookmarks {
                 urls.append(url)
             }
         }
-        if updated != entries && !LouppeLaunchEnvironment.isBackgroundLaunch(in: environment) {
-            store(updated, forKey: recentsKey, to: defaults)
-            defaults.set(updated.map(\.path), forKey: legacyPathsKey)
-        }
-        return urls
+        // Folders opened before a slow list resolved may have taken it past eight.
+        return ResolvedRecents(folders: Array(urls.prefix(8)), stored: entries, refreshed: updated)
+    }
+
+    /// Updates only entries still as they were read, so a folder stored since then stays.
+    static func storeRefreshed(
+        _ resolved: ResolvedRecents,
+        to defaults: UserDefaults,
+        environment: [String: String] = ProcessInfo.processInfo.environment
+    ) {
+        guard resolved.refreshed != resolved.stored,
+              !LouppeLaunchEnvironment.isBackgroundLaunch(in: environment) else { return }
+        storeRecents(recentEntries(from: defaults).map { entry in
+            resolved.stored.firstIndex(of: entry).map { resolved.refreshed[$0] } ?? entry
+        }, to: defaults)
+    }
+
+    /// Stores a folder opened before the stored recents resolved, ahead of them.
+    /// They stay as they are: which of them still exist isn't known yet, nor
+    /// whether a bookmark stored under this path has followed a renamed folder.
+    static func saveOpened(
+        _ url: URL,
+        to defaults: UserDefaults,
+        operations: Operations = .live,
+        environment: [String: String] = ProcessInfo.processInfo.environment
+    ) {
+        guard !LouppeLaunchEnvironment.isBackgroundLaunch(in: environment) else { return }
+        let previous = recentEntries(from: defaults)
+        let opened = entries(for: [url], preserving: previous, operations: operations)
+        storeRecents(opened + previous.filter {
+            $0.path != opened.first?.path || $0.bookmark != nil && $0.bookmark != opened.first?.bookmark
+        }, to: defaults)
     }
 
     /// Stored recent-folder bookmarks for nested-session merging. Read-only:
@@ -185,8 +235,7 @@ enum SecurityScopedFolderBookmarks {
         guard !LouppeLaunchEnvironment.isBackgroundLaunch(in: environment) else { return }
         let previous = storedEntries(forKey: recentsKey, from: defaults) ?? []
         let saved = entries(for: urls, preserving: previous, operations: operations)
-        store(saved, forKey: recentsKey, to: defaults)
-        defaults.set(saved.map(\.path), forKey: legacyPathsKey)
+        storeRecents(saved, to: defaults)
     }
 
     /// Retain a destination only while a journal could need it after an
@@ -253,7 +302,7 @@ enum SecurityScopedFolderBookmarks {
             let started = operations.access.start(original)
             defer { if started { operations.access.stop(original) } }
             let bookmark = (try? operations.create(original))
-                ?? previous.first(where: { $0.path == url.path })?.bookmark
+                ?? previous.first(where: { $0.path == url.path && $0.bookmark != nil })?.bookmark
             return Entry(path: url.path, bookmark: bookmark)
         }
     }

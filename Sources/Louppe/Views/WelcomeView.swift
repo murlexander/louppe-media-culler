@@ -35,7 +35,7 @@ struct WelcomeView: View {
     // Keep the common case to two quiet columns. Additional drive columns
     // fit the available width: the display on launch, the retained window on Back.
     private var driveColumnCount: Int {
-        let recentWidth: CGFloat = store.recentFolders.isEmpty ? 0 : 300
+        let recentWidth: CGFloat = showsRecents ? 300 : 0
         let available = availableScreenWidth - 64 - recentWidth
         let fittingColumns = max(1, Int((available + 16) / 296))
         return min(fittingColumns, max(1, (connectedDrives.drives.count + 5) / 6))
@@ -43,15 +43,20 @@ struct WelcomeView: View {
 
     private var sourcesWidth: CGFloat {
         let drivesWidth = CGFloat(driveColumnCount) * 280 + CGFloat(driveColumnCount - 1) * 16
-        return hasConnectedDrives && !store.recentFolders.isEmpty ? 300 + drivesWidth : max(392, drivesWidth)
+        return hasConnectedDrives && showsRecents ? 300 + drivesWidth : max(392, drivesWidth)
     }
 
     // Without recent folders, drive columns stretch to the full section width
     // so a single column lines up with Pinned folders instead of floating.
     private var driveColumnWidth: CGFloat {
-        guard store.recentFolders.isEmpty else { return 280 }
+        guard !showsRecents else { return 280 }
         let gaps = CGFloat(driveColumnCount - 1) * 16
         return max(280, (sourcesWidth - gaps) / CGFloat(driveColumnCount))
+    }
+
+    /// Also while a slow list resolves, so the drives don't move under the pointer when it arrives.
+    private var showsRecents: Bool {
+        !store.recentFolders.isEmpty || store.pendingRecentCount > 0
     }
 
     private var hasConnectedDrives: Bool {
@@ -205,10 +210,10 @@ struct WelcomeView: View {
                 reconnect: store.reconnectPinnedFolder
             )
 
-            if !store.recentFolders.isEmpty || hasConnectedDrives {
+            if showsRecents || hasConnectedDrives {
                 Divider()
                 HStack(alignment: .top, spacing: 20) {
-                    if !store.recentFolders.isEmpty {
+                    if showsRecents {
                         recentFolders
                             .frame(width: hasConnectedDrives ? 280 : 392)
                     }
@@ -248,6 +253,9 @@ struct WelcomeView: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel(L10n.text("Open \(url.path)"))
                     .help(url.path)
+                }
+                ForEach(0..<min(store.pendingRecentCount, max(0, 5 - store.recentFolders.count)), id: \.self) { _ in
+                    WelcomeSourceRow(name: " ", detail: " ", symbol: "clock").hidden()
                 }
             }
         }
