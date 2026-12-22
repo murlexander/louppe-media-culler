@@ -59,15 +59,31 @@ struct WelcomeView: View {
     }
 
     private var measuredContent: some View {
-        welcomeContent
-            .frame(width: sourcesWidth)
-            .padding(.horizontal, 32)
-            .padding(.top, 20)
-            .padding(.bottom, helpFooterHeight)
-            .fixedSize(horizontal: false, vertical: true)
-            .onGeometryChange(for: CGSize.self, of: { $0.size }) { size in
-                onContentSizeChange(size)
+        VStack(spacing: 0) {
+            welcomeContent
+            footer
+        }
+        .frame(width: sourcesWidth)
+        .padding(.horizontal, 32)
+        .padding(.top, 20)
+        .fixedSize(horizontal: false, vertical: true)
+        .onGeometryChange(for: CGSize.self, of: { $0.size }) { size in
+            onContentSizeChange(size)
+        }
+    }
+
+    /// Space under the sources for Help, and for the usage-counts panel while
+    /// it floats there, so neither ever covers a folder or drive.
+    private var footer: some View {
+        ZStack(alignment: .bottom) {
+            Color.clear.frame(height: helpFooterHeight)
+            UsageCountsConsentGate(usageCounts: store.usageCounts, asks: store.supportAsks) {
+                UsageCountsConsentPanel { _ in }
+                    .hidden()
+                    .padding(.top, 16)
+                    .padding(.bottom, 24)
             }
+        }
     }
 
     var body: some View {
@@ -91,6 +107,13 @@ struct WelcomeView: View {
             .accessibilityLabel(L10n.text("Quick Start and supported formats"))
             .help(L10n.text("Quick Start and supported formats"))
             .padding(24)
+        }
+        .overlay(alignment: .bottom) {
+            UsageCountsConsentGate(usageCounts: store.usageCounts, asks: store.supportAsks) {
+                UsageCountsConsentPanel { store.usageCounts.choose($0) }
+                    .onAppear { store.supportAsks.consentRowDidAppear() }
+                    .padding(.bottom, 24)
+            }
         }
         .onAppear { connectedDrives.start() }
         .task { await store.pinnedFolders.refresh() }
@@ -173,8 +196,8 @@ struct WelcomeView: View {
                     }
                 }
             }
-            UsageCountsConsentSlot(usageCounts: store.usageCounts, asks: store.supportAsks,
-                                   showsDivider: store.scanError == nil)
+            // A banner above already ends the source section with a line.
+            if store.scanError == nil { Divider() }
 
             PinnedFoldersSection(
                 pins: store.pinnedFolders,

@@ -520,6 +520,37 @@ final class MainWindowLayoutTests: XCTestCase {
         }
     }
 
+    /// The window keeps room for the usage-counts panel, so it covers no
+    /// folder, and gives it back once the question is answered.
+    func testWelcomeReservesRoomForTheUsageCountsPanelUntilAnswered() async throws {
+        let fixture = try SelectionInteractionFixture()
+        defer { fixture.remove() }
+        let store = fixture.store()
+        store.recentFolders = (0..<3).map { fixture.root.appendingPathComponent("Recent \($0)") }
+        let drives = ConnectedDrivesStore { [] }
+        defer { drives.stop() }
+        var measured = CGSize.zero
+        let host = NSHostingView(rootView: WelcomeView(store: store, availableScreenWidth: 900, connectedDrives: drives,
+                                                       onContentSizeChange: { measured = $0 }))
+        let window = SelectionInteractionFixture.mount(host, size: CGSize(width: 456, height: 700))
+        defer { window.contentView = nil; window.close() }
+        try await SelectionInteractionFixture.settle(host)
+        let plain = measured
+
+        store.usageCounts.prepareForLaunch { false }
+        try await SelectionInteractionFixture.settle(host)
+        let panel = NSHostingView(rootView: UsageCountsConsentPanel { _ in }).fittingSize
+        // 16 above the panel and 24 below it replace Help's 68-point footer.
+        XCTAssertEqual(measured.height, plain.height - 68 + 16 + panel.height + 24, accuracy: 1)
+        XCTAssertEqual(measured.width, plain.width, accuracy: 0.5)
+        // Centered in the narrowest window, it stays clear of Help (28 + 24 points from the edge).
+        XCTAssertLessThanOrEqual(panel.width, plain.width - 2 * (24 + 28 + 8))
+
+        store.usageCounts.choose(.dontShare)
+        try await SelectionInteractionFixture.settle(host)
+        XCTAssertEqual(measured.height, plain.height, accuracy: 0.5)
+    }
+
     func testSessionKeepsManualResizeUntilDisplayChanges() throws {
         let (window, controller) = makeWindow()
         defer { window.close() }

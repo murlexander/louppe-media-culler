@@ -212,9 +212,13 @@ final class CaptureScenariosTests: XCTestCase {
             fixture.store.scanError = "Louppe couldn't open this folder. Check that the drive is connected and try again."
             return try fixture.welcome(recent: true, drives: true)
         },
-        Scenario(name: "welcome-usage-counts", description: "Welcome's one-time usage-counts choice under the source buttons, with recent folders (pair with welcome-recent).") { fixture in
+        Scenario(name: "welcome-usage-counts", description: "Welcome's one-time usage-counts panel over the bottom of the window, with recent folders (pair with welcome-recent).") { fixture in
             fixture.store.usageCounts.prepareForLaunch { false }
             return try fixture.welcome(recent: true, drives: false)
+        },
+        Scenario(name: "welcome-usage-counts-fitted", description: "The usage-counts panel in Welcome's narrow fitted window, beside Help and clear of the last folder.") { fixture in
+            fixture.store.usageCounts.prepareForLaunch { false }
+            return Surface(view: try fixture.welcome(recent: true, drives: false).view, size: CGSize(width: 456, height: 550))
         },
         Scenario(name: "settings-usage-counts", description: "Settings' Share anonymous counts switch, off, with what it sends.") { fixture in
             Surface(view: AnyView(LouppeSettingsForm { UsageCountsSettingsSection(usageCounts: fixture.store.usageCounts) }

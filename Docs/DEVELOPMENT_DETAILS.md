@@ -1272,7 +1272,9 @@ precedence over the remembered position; it keeps the opening's verified folder.
   and the last buttons into the overflow menu at the session's minimum width.
 - Welcome uses a short top inset and top alignment, without a large branding
   block. Help stays 24 points from bottom/trailing edges outside measured columns;
-  overflow scrolling reserves its footer.
+  overflow scrolling reserves its footer. The one-time usage-counts question floats
+  in a `FloatingStatusPanel` centered over the bottom edge; Welcome reserves its
+  measured height, so it covers no source row and never meets Help.
 - Filter owns Quality cues and Capture bursts; Sort retains ordering and exact/
   similar groups. Any chosen cue intersects the ordinary facets. Browser/Grid
   glyphs open shared cue names/values without selecting; Inspect in Info is explicit.

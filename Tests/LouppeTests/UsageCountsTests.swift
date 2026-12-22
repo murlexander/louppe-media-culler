@@ -439,10 +439,10 @@ final class UsageCountsTests: XCTestCase {
 
     // MARK: - SessionStore
 
-    /// Welcome's question keeps its "What's sent" link in every language,
+    /// Welcome's panel keeps its "What's sent" link in every language,
     /// and the link opens that language's privacy page.
-    func testWelcomeQuestionLinksToThePrivacyPageInEveryLanguage() throws {
-        let key: L10n.Message = "Share three anonymous counts with Alex? Each is sent once, with no files or IDs. You can change this in Settings. [What’s sent]"
+    func testWelcomePanelLinksToThePrivacyPageInEveryLanguage() throws {
+        let key: L10n.Message = "Each is sent once, with no files or IDs. You can change this in Settings. [What’s sent]"
         let paths = ["en": "/privacy/", "es": "/es/privacy/", "zh-Hans": "/zh/privacy/",
                      "hi": "/hi/privacy/", "pt": "/pt/privacy/", "ar": "/ar/privacy/"]
         for language in L10n.supportedLanguages {

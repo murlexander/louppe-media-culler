@@ -1,10 +1,10 @@
 # Usage counts and support asks
 
-Until answered, the start screen asks whether to share three anonymous counts with Alex (`opted_in`, `first_mark`, `second_day`), with two equal buttons, **Share** and **Don’t Share**, and nothing blocked while it waits. Settings has the matching **Share anonymous counts** switch. Once per install a clean finished job's result panel can carry a one-line support note: **Leave a Tip…** in the App Store build, **Star on GitHub** and **Support Louppe** in the download. At most one of these asks, or the Store rating request, shows per launch.
+Until answered, a glass panel at the bottom of the start screen asks whether to share three anonymous counts with Louppe (`opted_in`, `first_mark`, `second_day`), with two equal buttons, **Share** and **Don’t Share**, and nothing blocked while it waits. Settings has the matching **Share anonymous counts** switch. Once per install a clean finished job's result panel can carry a one-line support note: **Leave a Tip…** in the App Store build, **Star on GitHub** and **Support Louppe** in the download. At most one of these asks, or the Store rating request, shows per launch.
 
 ## Sub-features
 
-- `counts-consent` shows the Welcome section (a **Usage counts** heading in the Pinned folders section's weight, the two small buttons, a short question and a **What’s sent** link to the privacy page in the app language) until it is answered there or in Settings, and hides it in a launch that already showed another ask.
+- `counts-consent` shows the Welcome panel (`FloatingStatusPanel`, centered 24 points above the bottom edge, with the question, one line of detail, a **What’s sent** link to the privacy page in the app language and the two buttons). The window reserves its height, so it covers no folder and stays clear of Help. It shows until answered there or in Settings, but not in a launch that already showed another ask.
 - `counts-settings` is the Settings → General switch; off until Share, on sends what already happened, off stops sending.
 - `counts-events` records the first user Yes or No and a Yes or No on a later day 12 hours to 30 days after it, and sends them only after `opted_in`, each once.
 - `counts-no-send` never sends from debug or review builds, tests, captures or background launch checks. A background launch (`LOUPPE_BACKGROUND_LAUNCH=1`) also records no marks and doesn't classify the install, so `verify.sh` runs leave the counts alone.
@@ -26,7 +26,7 @@ Preconditions:
 Tier B:
 
 - **Rules.** Run `Scripts/test.sh --filter 'UsageCountsTests|SupportAsksTests|ReviewPromptPolicyTests'`. All pass: milestones, order and consent, payload, existing-install signals, no-send conditions, retry rules, the support note's thresholds and once-ever rule, one ask per launch and the 14-day gap.
-- **Welcome row.** Run `Scripts/capture_ui.sh --topic verify --pair welcome-usage-counts welcome-warning`, and `Scripts/capture_ui.sh --topic verify --language ar welcome-usage-counts` for RTL. Check the other languages for wrapping the same way: Spanish and Portuguese take three lines.
+- **Welcome panel.** Run `Scripts/capture_ui.sh --topic verify --pair welcome-usage-counts-fitted welcome-recent`, and `Scripts/capture_ui.sh --topic verify --language ar welcome-usage-counts-fitted` for RTL. Check the other languages for wrapping the same way.
 - **Settings switch.** Run `Scripts/capture_ui.sh --topic verify --pair settings-usage-counts settings-general`.
 - **Support note.** Run `Scripts/capture_ui.sh --topic verify --pair panel-export-complete-support panel-export-complete` and the same with `panel-export-complete-tip`. Offscreen captures draw the panel glass as a plain surface. Add `--language ar` for the note's direction and `--language es` for its stacked buttons.
 
@@ -37,5 +37,5 @@ Tier C (handover):
 ## Gotchas
 
 - A test or capture store never records milestones or support-note progress until the app's launch step runs, so a fixture must call `prepareForLaunch` itself.
-- The Welcome row disappears for the rest of a launch once any other ask has shown; start fresh to see it again.
+- The Welcome panel disappears for the rest of a launch once any other ask has shown; start fresh to see it again.
 - Never verify sending against the real endpoint from a debug build: it cannot send, by design.

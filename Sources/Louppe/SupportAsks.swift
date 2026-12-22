@@ -3,7 +3,7 @@ import Foundation
 /// Everything Louppe asks of the photographer beyond the work itself. At most
 /// one kind shows per app launch.
 enum UserAsk: Equatable, Sendable {
-    /// The Welcome row asking whether to share usage counts.
+    /// Welcome's panel asking whether to share usage counts.
     case usageCountsConsent
     /// Store build: Apple's rating request.
     case ratingRequest
@@ -120,7 +120,7 @@ final class SupportAsks: ObservableObject {
 
     func didShow(_ ask: UserAsk) { session.show(ask) }
 
-    /// The Welcome row stays until it is answered but takes only the first
+    /// Welcome's panel stays until it is answered but takes only the first
     /// launch that shows it, so leaving it unanswered never holds back a
     /// rating request or the support note.
     func consentRowDidAppear() {
