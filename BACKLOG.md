@@ -86,7 +86,7 @@ None counts as passed until run in its stated environment. Owner: **Alex** unles
 - [ ] **VoiceOver reading order:** the Welcome usage-counts section (heading, question with its What’s sent link, then Share and Don’t Share), the Settings switch, and the support note in a result panel (result, panel buttons, then the note and its buttons; Return presses no note button).
 - [ ] **Note on dark glass with accessibility settings:** with Increase Contrast and with Reduce Transparency, the support note's caption text and button labels stay readable on the dark result panel.
 
-- [ ] **Arabic popovers in the installed app:** with Louppe set to Arabic in System Settings, Filter and Sort put their titles, chevrons and search glyph on the right. Live captures of the test host show them left to right with Arabic text; its bundle has no app-wide right-to-left direction, so they don't settle it.
+- [ ] **Arabic leftovers:** the Filter and Sort popovers were fixed and checked in the installed app (22 December). Segmented controls such as Filter's Decision row still keep left-to-right order, and the Review tips popover got the same fix but wasn't opened live.
 
 ### 1.15 checks
 
