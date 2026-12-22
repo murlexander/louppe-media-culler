@@ -15,8 +15,8 @@ struct SessionOpeningPreparation: Sendable {
     /// any other work after `prepare` returns must run it again immediately
     /// before publication. Nil for Photos, which has no physical files.
     var repeatFinalBarrier: (@Sendable (_ isCancelled: @Sendable () -> Bool) throws -> Void)? = nil
-    /// `FolderScanner.Inventory.leftOutFolders`, for the review's notice.
-    var leftOutFolders: [String] = []
+    /// `FolderScanner.Inventory.leftOut`, for the review's notice.
+    var leftOut = LeftOutItems()
 }
 
 /// The optional `ArchiveMetadataIndex` update from one validated opening.
@@ -336,7 +336,7 @@ enum SessionOpeningWorker {
                                                      throw FolderScanner.ScanError.filesChangedDuringScan
                                                  }
                                              },
-                                             leftOutFolders: inventory.leftOutFolders)
+                                             leftOut: inventory.leftOut)
         } onCancel: {
             cancelFlag.set()
         }

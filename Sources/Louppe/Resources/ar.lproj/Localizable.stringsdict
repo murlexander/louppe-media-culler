@@ -1202,6 +1202,54 @@
 			<string>لا يظهر «%3$@» و%2$@ مجلد آخر لأن macOS لا يستطيع قراءة أسمائها. أعد تسميتها على الحاسوب الذي أنشأها، ثم أعد الفحص.</string>
 		</dict>
 	</dict>
+	<key>“%@” and %lld more files aren’t shown because macOS can’t read their names. Rename them on the computer that made them, then rescan.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>zero</key>
+			<string>لا يظهر «%3$@» و%2$@ ملفات أخرى لأن macOS لا يستطيع قراءة أسمائها. أعد تسميتها على الحاسوب الذي أنشأها، ثم أعد الفحص.</string>
+			<key>one</key>
+			<string>لا يظهر «%3$@» وملف آخر لأن macOS لا يستطيع قراءة اسميهما. أعد تسميتهما على الحاسوب الذي أنشأهما، ثم أعد الفحص.</string>
+			<key>two</key>
+			<string>لا يظهر «%3$@» وملفان آخران لأن macOS لا يستطيع قراءة أسمائها. أعد تسميتها على الحاسوب الذي أنشأها، ثم أعد الفحص.</string>
+			<key>few</key>
+			<string>لا يظهر «%3$@» و%2$@ ملفات أخرى لأن macOS لا يستطيع قراءة أسمائها. أعد تسميتها على الحاسوب الذي أنشأها، ثم أعد الفحص.</string>
+			<key>many</key>
+			<string>لا يظهر «%3$@» و%2$@ ملفًا آخر لأن macOS لا يستطيع قراءة أسمائها. أعد تسميتها على الحاسوب الذي أنشأها، ثم أعد الفحص.</string>
+			<key>other</key>
+			<string>لا يظهر «%3$@» و%2$@ ملف آخر لأن macOS لا يستطيع قراءة أسمائها. أعد تسميتها على الحاسوب الذي أنشأها، ثم أعد الفحص.</string>
+		</dict>
+	</dict>
+	<key>“%@” and %lld more items aren’t shown because macOS can’t read their names. Rename them on the computer that made them, then rescan.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>zero</key>
+			<string>لا يظهر «%3$@» و%2$@ عناصر أخرى لأن macOS لا يستطيع قراءة أسمائها. أعد تسميتها على الحاسوب الذي أنشأها، ثم أعد الفحص.</string>
+			<key>one</key>
+			<string>لا يظهر «%3$@» وعنصر آخر لأن macOS لا يستطيع قراءة اسميهما. أعد تسميتهما على الحاسوب الذي أنشأهما، ثم أعد الفحص.</string>
+			<key>two</key>
+			<string>لا يظهر «%3$@» وعنصران آخران لأن macOS لا يستطيع قراءة أسمائها. أعد تسميتها على الحاسوب الذي أنشأها، ثم أعد الفحص.</string>
+			<key>few</key>
+			<string>لا يظهر «%3$@» و%2$@ عناصر أخرى لأن macOS لا يستطيع قراءة أسمائها. أعد تسميتها على الحاسوب الذي أنشأها، ثم أعد الفحص.</string>
+			<key>many</key>
+			<string>لا يظهر «%3$@» و%2$@ عنصرًا آخر لأن macOS لا يستطيع قراءة أسمائها. أعد تسميتها على الحاسوب الذي أنشأها، ثم أعد الفحص.</string>
+			<key>other</key>
+			<string>لا يظهر «%3$@» و%2$@ عنصر آخر لأن macOS لا يستطيع قراءة أسمائها. أعد تسميتها على الحاسوب الذي أنشأها، ثم أعد الفحص.</string>
+		</dict>
+	</dict>
 	<key>All %lld folder items are considered, even those hidden by filters.</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>

@@ -292,7 +292,7 @@ struct SessionView: View {
             return L10n.text("These older decisions use filenames only. All saved filenames are present, but original files cannot be verified. Use Saved Decisions upgrades the session and binds decisions to current physical files. Close Folder changes nothing.")
         }
         if store.leftOutFoldersBlockLegacySessionMigration {
-            return LeftOutFolderText.savedDecisionsMessage(for: store.leftOutFolders)
+            return LeftOutText.savedDecisionsMessage(for: store.leftOut.folders)
         }
         var message = L10n.plural("Older decisions refer to %lld files missing from this folder. Louppe cannot tell whether they were deleted intentionally or are temporarily unavailable. Open Folder and Forget Missing Items discards only those old saved decisions, keeps present-file decisions, and upgrades the session. Close Folder changes nothing.", count)
         if store.legacySessionMigrationUsesUnownedBackup {

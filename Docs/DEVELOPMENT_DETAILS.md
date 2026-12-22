@@ -377,13 +377,19 @@ selected-folder entitlements in `Packaging/Louppe.entitlements`.
   stay rejected, as before, and never reach a snapshot: APFS and exFAT refuse
   them, HFS+ and FAT store them as literal `%XX` text, and names another system
   wrote (a Windows unpaired surrogate on FAT/exFAT) list as non-UTF-8 bytes
-  that `lstat`/`opendir` refuse. Discovery skips such files because their
-  `URL.pathExtension` is empty; nothing on screen reports them.
-- A folder with such a name is left out and the rest of the opened folder is
-  scanned (`FolderScanner.Inventory.leftOutFolders`). Only the name bytes decide:
-  a folder with a valid name that can't be read still fails the scan, and so does
-  an opened folder with nothing else to show. `LeftOutFoldersBanner` names the
-  folder for as long as the session is Ready. While a folder is left out:
+  that `lstat`/`opendir` refuse.
+- A folder, photo, video or audio file with such a name is left out and the rest of
+  the opened folder is scanned (`FolderScanner.Inventory.leftOut`). Only the name
+  bytes decide: a folder with a valid name that can't be read still fails the scan,
+  and so does an opened folder with nothing else to show. `LeftOutBanner` names what
+  was left out for as long as the session is Ready: a folder first if there is one,
+  then a count. Each kind keeps its first ten names in byte order and a count.
+  - `URL.pathExtension` is empty for such a file, so its extension is read from the
+    name bytes. Text files, XMP sidecars, dotfiles and unknown types aren't reported.
+  - An entry of unknown type that can't be inspected counts as a folder, because it
+    may hold originals.
+  - A left-out file blocks nothing. The rules below are for folders.
+- While a folder is left out:
   - Clean Up, Organize, Rename, Export and Metadata (XMP) work from scanned files,
     so they never touch what is inside it.
   - Decisions already saved for files inside it stay in `.louppe_session.json` as
@@ -399,7 +405,7 @@ selected-folder entitlements in `Packaging/Louppe.entitlements`.
     Close Folder, and Welcome offers no Open as New Session. The sidecar and backup
     keep their bytes. With every saved file present, the upgrade works as usual.
   - Names in notices are shown on one line without control or direction characters
-    and shortened in the middle; help and VoiceOver give them in full.
+    and shortened in the middle; help and VoiceOver give the names kept in full.
   - A rescan checks again and clears the notice when every name is readable.
 - Saves use compact sorted JSON, preserving deterministic keys and every schema
   field/history. Exact bytes still own CAS lineage.

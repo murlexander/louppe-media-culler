@@ -179,8 +179,8 @@ struct RootView: View {
                 if case .ready = store.phase, store.showsSessionRecoveryNotice {
                     SessionRecoveryBanner(store: store)
                 }
-                if case .ready = store.phase, !store.leftOutFolders.isEmpty {
-                    LeftOutFoldersBanner(folders: store.leftOutFolders)
+                if case .ready = store.phase, !store.leftOut.isEmpty {
+                    LeftOutBanner(items: store.leftOut)
                 }
                 if let notice = store.nestedSessionMergeNotice {
                     StatusBanner(systemImage: "checkmark.circle",

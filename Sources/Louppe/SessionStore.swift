@@ -608,9 +608,9 @@ final class SessionStore: ObservableObject {
     /// or are not currently persisted anywhere. A successful sidecar write
     /// clears it automatically.
     @Published private(set) var persistenceWarning: String?
-    /// Folders the open review leaves out because macOS can't read their
-    /// names. Each scan finds them again; they are never saved.
-    @Published private(set) var leftOutFolders: [String] = []
+    /// Folders and media files the open review leaves out because macOS can't
+    /// read their names. Each scan finds them again; they are never saved.
+    @Published private(set) var leftOut = LeftOutItems()
     private var persistenceRejectedInvalidSnapshot = false
     /// Filename-only schema 1–3 ratings migrate automatically when every
     /// saved filename is still present in its original folder. Missing or
@@ -622,7 +622,7 @@ final class SessionStore: ObservableObject {
     /// The missing files may be inside a left-out folder, so forgetting their
     /// decisions isn't offered: the folder can only be closed.
     var leftOutFoldersBlockLegacySessionMigration: Bool {
-        legacySessionMigrationMissingFileCount > 0 && !leftOutFolders.isEmpty
+        legacySessionMigrationMissingFileCount > 0 && !leftOut.folders.isEmpty
     }
     /// Schema-4 ratings whose physical files were absent during the latest
     /// scan. They remain in subsequent snapshots until the exact file returns
@@ -4245,7 +4245,7 @@ final class SessionStore: ObservableObject {
                             archiveFolderIndex: result.folderIndex,
                             archiveNavigation: navigation,
                             archiveNavigationWarning: navigationError,
-                            leftOutFolders: result.leftOutFolders,
+                            leftOut: result.leftOut,
                             legacySidecarRelocationAuthorization:
                                 legacySidecarRelocationAuthorization,
                             replaceSavedSession: replaceSavedSession
@@ -4599,7 +4599,7 @@ final class SessionStore: ObservableObject {
         archiveFolderIndex: ArchiveFolderIndex?,
         archiveNavigation: ArchiveNavigationMemory?,
         archiveNavigationWarning: String?,
-        leftOutFolders: [String],
+        leftOut: LeftOutItems,
         legacySidecarRelocationAuthorization:
             SessionPersistence.LegacySidecarRelocationAuthorization?,
         replaceSavedSession: Bool
@@ -4657,7 +4657,7 @@ final class SessionStore: ObservableObject {
         retainedMissingSessionEntries = restoration.retainedMissingSessionEntries
         // A new session can also be asked for before the folder that holds the
         // saved files lost its readable name, so the choice is checked again.
-        let wouldDiscardLeftOutDecisions = !leftOutFolders.isEmpty
+        let wouldDiscardLeftOutDecisions = !leftOut.folders.isEmpty
             && (restoration.requiresNewSessionConfirmation || replaceSavedSession)
         if restoration.requiresNewSessionConfirmation || wouldDiscardLeftOutDecisions {
             items = []
@@ -4665,7 +4665,7 @@ final class SessionStore: ObservableObject {
             visibleIndices = []
             phase = .welcome
             if wouldDiscardLeftOutDecisions {
-                scanError = LeftOutFolderText.savedDecisionsMessage(for: leftOutFolders)
+                scanError = LeftOutText.savedDecisionsMessage(for: leftOut.folders)
                 return
             }
             pendingLegacySidecarRelocationAuthorization =
@@ -4795,7 +4795,7 @@ final class SessionStore: ObservableObject {
             restoreArchivePosition(restoresCurrent: !handedOffSelection,
                                    keepingSurfaces: readyHandoff.map { Set($0.viewportReceipts.keys) } ?? [])
         }
-        if self.leftOutFolders != leftOutFolders { self.leftOutFolders = leftOutFolders }
+        if self.leftOut != leftOut { self.leftOut = leftOut }
         phase = loaded.isEmpty ? .welcome : .ready
         startSessionContentChecks()
         if !loaded.isEmpty, let organizationUndo = deferredOrganizationUndo {
@@ -8337,7 +8337,7 @@ final class SessionStore: ObservableObject {
         isSessionRecoveryPresented = false
         isSessionRecoveryNoticeDismissed = false
         nestedSessionMergeSummary = nil
-        if !leftOutFolders.isEmpty { leftOutFolders = [] }
+        if !leftOut.isEmpty { leftOut = LeftOutItems() }
         sessionContentProofs = [:]
         sessionContentCapturedProofs = [:]
         sessionContentFailures = []

@@ -326,14 +326,23 @@ final class CaptureScenariosTests: XCTestCase {
             return Surface(view: AnyView(RootView(store: fixture.store)), size: CGSize(width: 1280, height: 800), requiresToolbar: true)
         },
         Scenario(name: "session-left-out-folder", description: "A folder whose name macOS can't read, named over the rest of the opened card.") { fixture in
-            try await fixture.leftOutFolders(["Holiday"])
+            try await fixture.leftOut(["Holiday"])
         },
         Scenario(name: "session-left-out-folders", description: "The same notice for three such folders, one inside another folder.") { fixture in
-            try await fixture.leftOutFolders(["DCIM/Holiday", "Wedding", "Zoo"])
+            try await fixture.leftOut(["DCIM/Holiday", "Wedding", "Zoo"])
+        },
+        Scenario(name: "session-left-out-file", description: "The same notice for one photo file whose name macOS can't read.") { fixture in
+            try await fixture.leftOut(["DCIM/Beach.JPG"])
+        },
+        Scenario(name: "session-left-out-files", description: "The same notice for 12 photo and video files.") { fixture in
+            try await fixture.leftOut((10..<21).map { "DCIM/Beach \($0).JPG" } + ["DCIM/Clip.MOV"])
+        },
+        Scenario(name: "session-left-out-mixed", description: "The same notice for two folders and three files: a folder is named first.") { fixture in
+            try await fixture.leftOut(["Holiday", "Wedding", "DCIM/Beach 1.JPG", "DCIM/Beach 2.JPG", "DCIM/Clip.MOV"])
         },
         Scenario(name: "dialog-left-out-decisions", description: "Older decisions that may be inside a left-out folder: Close Folder is the only choice (live capture shows the alert).") { fixture in
             try fixture.writeOlderSession(recordedIn: fixture.media.path)
-            return try await fixture.leftOutFolders(["DCIM/Holiday", "Wedding"])
+            return try await fixture.leftOut(["DCIM/Holiday", "Wedding"])
         },
         Scenario(name: "welcome-left-out-decisions", description: "The same explanation on Welcome for a session from another location, without Open as New Session.") { fixture in
             try fixture.writeOlderSession(recordedIn: "/Volumes/Old card", includesPresentFile: false)
@@ -1181,9 +1190,10 @@ final class CaptureScenariosTests: XCTestCase {
             return Surface(view: AnyView(SessionView(store: store)), size: CGSize(width: width, height: 800), requiresToolbar: true)
         }
 
-        /// A real scan whose listings also report folders with an unpaired
-        /// surrogate after `path`; APFS refuses to create such names.
-        func leftOutFolders(_ paths: [String]) async throws -> Surface {
+        /// A real scan whose listings also report folders, or files where
+        /// `path` has an extension, with an unpaired surrogate in the name;
+        /// APFS refuses to create such names.
+        func leftOut(_ paths: [String]) async throws -> Surface {
             defer { FolderScanner.extraEntriesForTesting.removeAll() }
             leaveOut(paths)
             store.openFolder(media)
@@ -1192,7 +1202,7 @@ final class CaptureScenariosTests: XCTestCase {
                 if case .ready = store.phase, !store.isSessionTransitioning { break }
                 try await Task.sleep(for: .milliseconds(15))
             }
-            guard case .ready = store.phase, store.leftOutFolders.count == paths.count else {
+            guard case .ready = store.phase, store.leftOut.count == paths.count else {
                 throw CaptureError.invalidSelection("Left-out folder fixture did not open")
             }
             store.isGroupingEnabled = false
@@ -1206,8 +1216,11 @@ final class CaptureScenariosTests: XCTestCase {
             for (parent, group) in Dictionary(grouping: paths, by: { ($0 as NSString).deletingLastPathComponent }) {
                 let directory = media.appendingPathComponent(parent, isDirectory: true)
                 try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-                FolderScanner.extraEntriesForTesting.set(group.map {
-                    (Array(($0 as NSString).lastPathComponent.utf8) + [0xED, 0xA0, 0x80] + Array("photos".utf8), Int32(DT_DIR))
+                FolderScanner.extraEntriesForTesting.set(group.map { path in
+                    let ext = (path as NSString).pathExtension
+                    let name = ((path as NSString).lastPathComponent as NSString).deletingPathExtension
+                    return (Array(name.utf8) + [0xED, 0xA0, 0x80] + Array((ext.isEmpty ? "photos" : ".\(ext)").utf8),
+                            Int32(ext.isEmpty ? DT_DIR : DT_REG))
                 }, in: directory)
             }
         }

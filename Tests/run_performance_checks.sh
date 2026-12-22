@@ -35,7 +35,7 @@ swiftc "${optimization[@]}" \
     Sources/Louppe/PinnedFolderPreparation.swift \
     Sources/Louppe/SessionOpeningMetadata.swift \
     Sources/Louppe/FolderScanner.swift \
-    Sources/Louppe/LeftOutFolderText.swift \
+    Sources/Louppe/LeftOutItems.swift \
     Sources/Louppe/ArchiveFolderIndex.swift \
     Sources/Louppe/ArchiveFolderProgress.swift \
     Sources/Louppe/MetadataExtractor.swift \

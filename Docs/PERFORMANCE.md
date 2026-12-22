@@ -341,8 +341,8 @@ most 8 MiB/32 images including the active write; excess writes are skipped while
 visible pixels remain available. These bounds supplement the cache budgets below.
 
 Unreadable subfolders fail visibly; incomplete traversal cannot become a saved
-session. The one exception is a folder whose name isn't valid Unicode, which macOS
-can't open: it is left out and named on screen ([rules](DEVELOPMENT_DETAILS.md#session-persistence)). Keep filesystem loops and JSON encoding off `SessionStore`.
+session. The one exception is a folder or media file whose name isn't valid Unicode, which
+macOS can't open: it is left out and named on screen ([rules](DEVELOPMENT_DETAILS.md#session-persistence)). Keep filesystem loops and JSON encoding off `SessionStore`.
 
 Opening identity passes (`SessionOpeningWorker`):
 
