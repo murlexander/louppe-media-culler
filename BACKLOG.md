@@ -218,8 +218,11 @@ checks above remain unverified for 1.15.0.
 - [ ] **Verify** stereo/APAC fallback analysis with a real iPhone spatial recording; sandboxed Copy from a granted external-drive subfolder; XMP planning on a volume with unknown case sensitivity.
 - [x] **Bound and drain** native video-header reads: timeout and scan cancellation call `cancelLoading()`, the asset is released off the scan workers, and at most four abandoned reads stay counted before new reads report unavailable.
 - [ ] **Pins on an absent server, what's left.** Another pin's slow bookmark no longer delays an opening. A real dead server isn't measured, and the pin list on Welcome still updates only when every pin has answered. Proposal (needs Alex): resolve with `.withoutMounting`, so a check never tries to mount a server; an unmounted share would then read as unavailable and a click would ask to locate it.
-- [ ] **Header-read follow-ups (review, 15 December 2026).** Admission counts only abandoned reads, so overlapping scans (a replacement scan, pin preparation, post-Ready rechecks) can each start a full wave; a process-wide slot held from open to release would bound them. The Photos original lane still waits on a semaphore from a detached task (cooperative pool), as before. Language alternatives that differ only by region (`pt-BR`/`pt-PT`) or share a language (commentary) report levels unavailable because only the primary language ties the player's default option to the measured track. A media file whose scan couldn't read it keeps no length in Grid's badge or in sorting until the folder is reopened.
-
+- [x] **Header-read follow-ups (review, 15 December 2026), closed on 22 December without changes.**
+  - A process-wide limit on header reads would matter only for overlapping scans of a volume that hangs, and could make a healthy scan wait.
+  - The Photos original lane holds one thread for at most about 16 s. Moving it off the detached task would lose that task's cancellation.
+  - Language alternatives that differ only by region (`pt-BR`/`pt-PT`) or share a language (commentary) are rare and shown as unavailable. A guess could measure the wrong track.
+  - A media file whose scan couldn't read it has no length in Grid's badge or in sorting until a rescan. Failed reads aren't cached, so ⌘R tries again, and Gallery uses the player's length.
 - [ ] **1.15 follow-ups from the 1.14.0 release (13 November 2026).**
   - [x] Prevent hardened-runtime signature false failures from early-exit pipes; fixtures retain unsigned, wrong-team and missing-runtime rejection.
   - [x] Check native Filter search focus-ring coloring: retain the system keyboard-focus indicator. The macOS 27.2 SDK has no per-field color setter; suppressing/replacing the ring would lose native focus behavior.
@@ -227,23 +230,23 @@ checks above remain unverified for 1.15.0.
   - `verify-louppe`: add an Apple Photos feature file (opening a selection and
     Add to Album on the progress panel; tier B only) and run the live pass of
     the maintenance procedure, which needs Louppe closed or a handover.
-- [ ] **AUD-06: remaining projection costs.** At 100k (optimized), filter
+- [x] **AUD-06: remaining projection costs.** At 100k (optimized), filter
   toggles take ≤ 28 ms, Name → date 12 ms, search apply 20 ms, grouped restore
   under camera, file type or subfolder 5–13 ms, the first Subfolder sort
   21–38 ms, a decision-only predicate 8 ms, and Select All → decision on 100k RAW+JPEG pairs ~100 ms whether or not the
-  proof queue is running. Remaining:
-  - Undo of that batch takes ~155 ms (×1.15 the decision): mapping physical IDs,
-    the before-Undo reads and the snapshot writes. Fusing the reads into the
-    decision writes under one lock is the next step if it beats ~125 ms (20%);
-    it must handle Separate/regroup with one changed member of a Mixed pair, in
-    both directions, without slowing small Undos.
+  proof queue is running. Reviewed on 22 December and left as they are:
+  - Undo of that batch takes about 145 ms (×1.15 the decision). Two small changes,
+    reusing a pair's index and reading only decisions, gave 144.9 → 143.6 ms
+    (median of 7 interleaved runs each, 141.7–158.0 and 132.3–145.2), far below the
+    20% needed to land; Undo of 1 or 50 items stayed under 0.1 ms. Fusing the reads
+    into the decision writes under one lock is untried.
   - Pausing a 200k-file proof pass releases its admitted file list on the main
-    actor when the pass ends (~44 ms).
+    actor when the pass ends (~44 ms), too short to notice on one click.
   - Folder transitions (`openFolder`, `rescan` and about six more) clear
     `isSessionTransitioning` before `beginOpeningFolder`, so the outgoing
-    session restarts prefetch, quality cues and its proof pass for one turn;
-    above 512 pending proofs that starts a wasted off-main sort. Opening first
-    and ending the transition after would stop it; it reorders those paths.
+    session restarts prefetch, quality cues and its proof pass for one turn.
+    That is wasted background work with no wait for the user, and the fix
+    would reorder all of those paths.
 - [ ] **Agent tooling follow-ups (audit of 20 agent threads, 9 November 2026).**
   The entry-point scripts landed; these remain, highest value first.
   - A guarded installed-app smoke driver (screen lock, frontmost app and point
