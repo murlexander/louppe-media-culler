@@ -443,6 +443,7 @@ struct SessionView: View {
                 .popover(isPresented: $store.isReviewStatusPresented, arrowEdge: .bottom) {
                     SessionReviewStatus(store: store)
                         .louppePopoverSurface()
+                        .localizedInterface()
                 }
                 .accessibilityLabel(L10n.text("Review tips"))
                 .accessibilityValue("\(subtitle), \(store.sessionSaveStatus)")
@@ -628,7 +629,8 @@ struct SessionView: View {
                 ToolbarStateIcon(symbol: ToolbarStateIcon.filterSymbol, isActive: store.isFilterActive)
             }
             .popover(isPresented: $store.isFilterPresented, arrowEdge: .bottom) {
-                FilterView(store: store)
+                // Toolbar popovers follow the Mac's language, not the window's.
+                FilterView(store: store).localizedInterface()
             }
             .accessibilityLabel(L10n.text("Filter Media"))
             .accessibilityValue(store.isFilterActive ? L10n.text("Active") : L10n.text("Not active"))
@@ -641,7 +643,7 @@ struct SessionView: View {
                 ToolbarStateIcon(symbol: ToolbarStateIcon.sortSymbol, isActive: store.isSortActive)
             }
             .popover(isPresented: $store.isSortPresented, arrowEdge: .bottom) {
-                SortView(store: store)
+                SortView(store: store).localizedInterface()
             }
             .accessibilityLabel(L10n.text("Sort Media"))
             .accessibilityValue(store.isSortActive ? L10n.text("Active") : L10n.text("Not active"))
