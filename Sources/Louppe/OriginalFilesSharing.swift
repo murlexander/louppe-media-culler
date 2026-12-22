@@ -11,12 +11,12 @@ enum SharePickerAnchor {
     case window
 
     @MainActor
-    func resolve() -> (view: NSView, rect: NSRect)? {
+    func resolve(in window: NSWindow? = NSApp.mainWindow) -> (view: NSView, rect: NSRect)? {
         if case .view(let anchor) = self {
             guard let view = anchor.view, view.window != nil else { return nil }
             return (view, view.bounds)
         }
-        guard let window = NSApp.mainWindow, let content = window.contentView else { return nil }
+        guard let window, let content = window.contentView else { return nil }
         let point: NSPoint
         if case .pointer(let screenPoint) = self {
             point = window.convertPoint(fromScreen: screenPoint)

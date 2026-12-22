@@ -103,6 +103,33 @@ final class OriginalFilesSharingTests: XCTestCase {
         XCTAssertEqual(requests.count, 1)
     }
 
+    func testTheMenuOpensAtThePointerOrBelowTheToolbarsTrailingEnd() throws {
+        _ = NSApplication.shared
+        let window = NSWindow(contentRect: NSRect(x: 200, y: 200, width: 900, height: 600),
+                              styleMask: [.titled, .fullSizeContentView], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let content = try XCTUnwrap(window.contentView)
+
+        let menu = try XCTUnwrap(SharePickerAnchor.window.resolve(in: window))
+        XCTAssertTrue(menu.view === content)
+        XCTAssertGreaterThan(menu.rect.minX, content.bounds.maxX - 60)
+        let top = content.convert(NSPoint(x: 0, y: window.contentLayoutRect.maxY), from: nil).y
+        XCTAssertEqual(menu.rect.minY, top, accuracy: 2)
+
+        let inside = window.convertPoint(toScreen: NSPoint(x: 300, y: 250))
+        let pointer = try XCTUnwrap(SharePickerAnchor.pointer(inside).resolve(in: window))
+        XCTAssertEqual(content.convert(pointer.rect.origin, to: nil).x, 300, accuracy: 1)
+        XCTAssertEqual(content.convert(pointer.rect.origin, to: nil).y, 250, accuracy: 1)
+        // A context menu can reach past the window's edge.
+        let outside = window.convertPoint(toScreen: NSPoint(x: 5_000, y: -400))
+        let clamped = try XCTUnwrap(SharePickerAnchor.pointer(outside).resolve(in: window))
+        XCTAssertTrue(content.bounds.contains(clamped.rect.origin))
+
+        XCTAssertNil(SharePickerAnchor.window.resolve(in: nil))
+        XCTAssertNil(SharePickerAnchor.view(ShareAnchor()).resolve(in: window), "A button that left the window")
+    }
+
     func testShareIsUnavailableWithoutAFolderSession() {
         let store = SessionStore()
         XCTAssertFalse(store.canHandOffOriginals(.selection))
