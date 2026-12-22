@@ -442,7 +442,7 @@ final class UsageCountsTests: XCTestCase {
     /// Welcome's panel keeps its "What's sent" link in every language,
     /// and the link opens that language's privacy page.
     func testWelcomePanelLinksToThePrivacyPageInEveryLanguage() throws {
-        let key: L10n.Message = "Each is sent once, with no files or IDs. You can change this in Settings. [What’s sent]"
+        let key: L10n.Message = "Three counts, each sent once, with no files or IDs. You can change this in Settings. [What’s sent]"
         let paths = ["en": "/privacy/", "es": "/es/privacy/", "zh-Hans": "/zh/privacy/",
                      "hi": "/hi/privacy/", "pt": "/pt/privacy/", "ar": "/ar/privacy/"]
         for language in L10n.supportedLanguages {

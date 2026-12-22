@@ -9,7 +9,7 @@ enum UsageCountsText {
     /// Under the question in Welcome's panel. Its bracketed phrase links to the
     /// privacy page, which lists each count; Settings' footer says the same.
     static var detail: AttributedString {
-        linked(L10n.paragraph(L10n.text("Each is sent once, with no files or IDs. You can change this in Settings. [What’s sent]")),
+        linked(L10n.paragraph(L10n.text("Three counts, each sent once, with no files or IDs. You can change this in Settings. [What’s sent]")),
                to: AppBuildInfo.usageCountsPrivacyURL(language: L10n.language))
     }
 
@@ -49,7 +49,10 @@ struct UsageCountsConsentPanel: View {
 
     var body: some View {
         FloatingStatusPanel {
-            FloatingStatusPanelTitle(text: L10n.paragraph(L10n.text("Share three anonymous counts with Louppe?")))
+            // One line in every language; Portuguese shrinks slightly to fit.
+            FloatingStatusPanelTitle(text: L10n.paragraph(L10n.text("Share anonymous stats with Louppe?")))
+                .lineLimit(1)
+                .minimumScaleFactor(0.9)
             Text(UsageCountsText.detail)
                 .font(.caption)
                 .foregroundStyle(.secondary)
