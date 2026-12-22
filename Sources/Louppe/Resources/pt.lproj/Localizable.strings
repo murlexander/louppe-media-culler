@@ -272,6 +272,9 @@
 "Star on GitHub" = "Dar estrela no GitHub";
 "Usage stats" = "Dados de uso";
 "macOS can't open {0}: its name isn't valid Unicode, probably because another computer named it. Rename it there and scan again. Nothing was saved." = "O macOS não consegue abrir {0}: o nome não é Unicode válido, provavelmente porque outro computador o nomeou. Renomeie-o lá e faça uma nova verificação. Nada foi salvo.";
+"“{0}” isn’t shown because macOS can’t read its name. Rename it on the computer that made it, then rescan." = "“{0}” não aparece porque o macOS não consegue ler o nome da pasta. Renomeie-a no computador em que foi criada e faça uma nova verificação.";
+"The file “{0}” isn’t shown because macOS can’t read its name. Rename it on the computer that made it, then rescan." = "O arquivo “{0}” não aparece porque o macOS não consegue ler o nome. Renomeie-o no computador em que foi criado e faça uma nova verificação.";
+"Some saved decisions are for files that weren’t found. They may be in a folder macOS can’t open because it can’t read the name. Rename that folder on the computer that made it, then open this folder again. Nothing was changed.\n\nFolders left out:\n{0}" = "Algumas decisões salvas são de arquivos que não foram encontrados. Eles podem estar em uma pasta que o macOS não consegue abrir porque não consegue ler o nome dela. Renomeie essa pasta no computador em que foi criada e abra esta novamente. Nada foi alterado.\n\nPastas não incluídas:\n{0}";
 "Couldn’t save to the media folder or backup. Retry." = "Não foi possível salvar na pasta de mídia nem no backup. Tente novamente.";
 "Create" = "Criar";
 "Create Copy routes, each with its own chosen folder" = "Criar rotas de cópia, cada uma com sua própria pasta escolhida";

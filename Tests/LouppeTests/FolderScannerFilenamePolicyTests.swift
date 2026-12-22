@@ -65,7 +65,7 @@ final class FolderScannerFilenamePolicyTests: XCTestCase {
         let repaired = "/Volumes/CARD/\u{FFFD}\u{FFFD}\u{FFFD}QQQfolder"
         XCTAssertEqual(FolderScanner.displayPathIfNotUnicode(folder), repaired)
         XCTAssertEqual(FolderScanner.ScanError.unreadableFolder(folder, underlying).errorDescription,
-                       L10n.text("macOS can't open \(repaired): its name isn't valid Unicode, probably because another computer named it. Rename it there and scan again. Nothing was saved."))
+                       L10n.text("macOS can't open \(LeftOutText.name(repaired)): its name isn't valid Unicode, probably because another computer named it. Rename it there and scan again. Nothing was saved."))
 
         let ordinary = URL(fileURLWithPath: "/Volumes/CARD/Locked", isDirectory: true)
         XCTAssertNil(FolderScanner.displayPathIfNotUnicode(ordinary))

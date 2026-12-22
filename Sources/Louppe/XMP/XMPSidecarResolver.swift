@@ -111,8 +111,9 @@ enum XMPSidecarResolver {
         // Foundation may expose /var as its /private/var alias while listing.
         // Retain only each real entry's exact filename bytes and keep the
         // caller's exact directory prefix as path authority.
-        let entries = try enumerated.enumerated().map { index, url in
+        let entries: [XMPExactFileSystemPath] = try enumerated.enumerated().compactMap { index, url in
             if index.isMultiple(of: 32) { try checkCancellation(isCancelled) }
+            guard hasUnicodeName(url) else { return nil }
             let path = try XMPExactFileSystemPath(url: url)
             return try directory.appending(componentBytes: path.lastComponentBytes)
         }
@@ -125,6 +126,14 @@ enum XMPSidecarResolver {
             transferTargets: transferTargets,
             isCancelled: isCancelled
         )
+    }
+
+    /// macOS lists names another system wrote that aren't valid UTF-8 (a
+    /// Windows name with an unpaired surrogate on FAT or exFAT) but can't open
+    /// them. Scanned media and their packets always have UTF-8 names, so such
+    /// an entry can own or share no packet here, and matching passes over it.
+    private static func hasUnicodeName(_ url: URL) -> Bool {
+        url.withUnsafeFileSystemRepresentation { $0.map { String(validatingCString: $0) != nil } ?? true }
     }
 
     /// Pure seam used by case-sensitive/case-insensitive collision tests. The
@@ -558,7 +567,8 @@ struct XMPFamilyMembership: Equatable, Sendable {
                 let component = withUnsafeBytes(of: &entry.pointee.d_name) { Data($0.prefix(length)) }
                 if component == Data(".".utf8) || component == Data("..".utf8) { continue }
                 visited += 1
-                guard let name = String(data: component, encoding: .utf8) else { throw Changed() }
+                // Never a media file or packet: see `XMPSidecarResolver.hasUnicodeName`.
+                guard let name = String(data: component, encoding: .utf8) else { continue }
                 guard matches(name),
                       FolderScanner.isRecognizedExtension((name as NSString).pathExtension) else { continue }
                 let path = try directory.appending(componentBytes: component)

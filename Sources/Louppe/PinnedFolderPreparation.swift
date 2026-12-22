@@ -335,11 +335,14 @@ final class PinnedFolderPreparation {
                 // Volume lookups stay off the main actor.
                 let uuid = await Task.detached(priority: .utility) { configuration.volumeUUID(url) }.value
                 guard let self, let uuid else { return }
-                let matching = self.pins.folders.filter { $0.identity.volumeUUIDString == uuid }.map(\.id)
+                let mounted = self.pins.folders.filter { $0.identity.volumeUUIDString == uuid }
+                let matching = mounted.map(\.id)
                 // A fresh mount has cold caches whether or not we run now.
                 for id in matching { self.preparedAt[id] = nil }
                 guard self.canRun else { return }
-                for id in matching where self.running?.pinID != id && !self.queue.contains(id) {
+                // A pin still unchecked by now may be on a server that hangs.
+                for id in mounted.filter({ $0.availability != .unchecked }).map(\.id)
+                where self.running?.pinID != id && !self.queue.contains(id) {
                     self.queue.append(id)
                 }
                 self.pump()

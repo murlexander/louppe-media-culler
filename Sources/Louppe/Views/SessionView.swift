@@ -175,7 +175,9 @@ struct SessionView: View {
                 legacyMigrationTitle,
                 isPresented: legacyMigrationConfirmationPresented
             ) {
-                if store.legacySessionMigrationMissingFileCount > 0 {
+                if store.leftOutFoldersBlockLegacySessionMigration {
+                    // Close Folder only.
+                } else if store.legacySessionMigrationMissingFileCount > 0 {
                     Button(legacyMissingFilesActionTitle, role: .destructive) {
                         store.confirmLegacySessionMigration()
                     }
@@ -288,6 +290,9 @@ struct SessionView: View {
         let count = store.legacySessionMigrationMissingFileCount
         guard count > 0 else {
             return L10n.text("These older decisions use filenames only. All saved filenames are present, but original files cannot be verified. Use Saved Decisions upgrades the session and binds decisions to current physical files. Close Folder changes nothing.")
+        }
+        if store.leftOutFoldersBlockLegacySessionMigration {
+            return LeftOutText.savedDecisionsMessage(for: store.leftOut.folders)
         }
         var message = L10n.plural("Older decisions refer to %lld files missing from this folder. Louppe cannot tell whether they were deleted intentionally or are temporarily unavailable. Open Folder and Forget Missing Items discards only those old saved decisions, keeps present-file decisions, and upgrades the session. Close Folder changes nothing.", count)
         if store.legacySessionMigrationUsesUnownedBackup {

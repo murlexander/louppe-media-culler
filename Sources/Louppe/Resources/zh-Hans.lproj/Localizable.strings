@@ -272,6 +272,9 @@
 "Star on GitHub" = "在 GitHub 上点星";
 "Usage stats" = "使用统计";
 "macOS can't open {0}: its name isn't valid Unicode, probably because another computer named it. Rename it there and scan again. Nothing was saved." = "macOS 无法打开 {0}：其名称不是有效的 Unicode，可能是另一台电脑命名的。请在那台电脑上重命名，然后重新扫描。未保存任何内容。";
+"“{0}” isn’t shown because macOS can’t read its name. Rename it on the computer that made it, then rescan." = "“{0}”未显示，因为 macOS 无法读取其名称。请在创建它的电脑上重命名，然后重新扫描。";
+"The file “{0}” isn’t shown because macOS can’t read its name. Rename it on the computer that made it, then rescan." = "文件“{0}”未显示，因为 macOS 无法读取其名称。请在创建它的电脑上重命名，然后重新扫描。";
+"Some saved decisions are for files that weren’t found. They may be in a folder macOS can’t open because it can’t read the name. Rename that folder on the computer that made it, then open this folder again. Nothing was changed.\n\nFolders left out:\n{0}" = "部分保存的决定对应的文件未找到。这些文件可能位于 macOS 因无法读取名称而打不开的文件夹中。请在创建该文件夹的电脑上将其重命名，然后重新打开此文件夹。未更改任何内容。\n\n未显示的文件夹：\n{0}";
 "Couldn’t save to the media folder or backup. Retry." = "无法保存到媒体文件夹或备份中。请重试。";
 "Create" = "创建";
 "Create Copy routes, each with its own chosen folder" = "创建复制路径，每条路径使用各自选择的文件夹";

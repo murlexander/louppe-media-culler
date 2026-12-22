@@ -608,6 +608,9 @@ final class SessionStore: ObservableObject {
     /// or are not currently persisted anywhere. A successful sidecar write
     /// clears it automatically.
     @Published private(set) var persistenceWarning: String?
+    /// Folders and media files the open review leaves out because macOS can't
+    /// read their names. Each scan finds them again; they are never saved.
+    @Published private(set) var leftOut = LeftOutItems()
     private var persistenceRejectedInvalidSnapshot = false
     /// Filename-only schema 1–3 ratings migrate automatically when every
     /// saved filename is still present in its original folder. Missing or
@@ -616,6 +619,11 @@ final class SessionStore: ObservableObject {
     @Published private(set) var isLegacySessionMigrationConfirmationPresented = false
     @Published private(set) var legacySessionMigrationMissingFileCount = 0
     @Published private(set) var legacySessionMigrationUsesUnownedBackup = false
+    /// The missing files may be inside a left-out folder, so forgetting their
+    /// decisions isn't offered: the folder can only be closed.
+    var leftOutFoldersBlockLegacySessionMigration: Bool {
+        legacySessionMigrationMissingFileCount > 0 && !leftOut.folders.isEmpty
+    }
     /// Schema-4 ratings whose physical files were absent during the latest
     /// scan. They remain in subsequent snapshots until the exact file returns
     /// or Louppe itself explicitly removes that file from a live session.
@@ -4165,9 +4173,8 @@ final class SessionStore: ObservableObject {
                                     candidates: saved?.anchorIDs.compactMap(shownAnchor) ?? []) { remembered.append(restored) }
                             }
                             restore(memory?.position(for: scope?.folderID ?? ""))
-                            // The pins actor may be busy resolving another pin on an
-                            // absent server, so only a pin's own opening asks it, and
-                            // only when folder memory has nothing.
+                            // Only a pin's own opening asks for its saved position,
+                            // and only when folder memory has nothing.
                             if remembered.isEmpty, expectedPinnedIdentity != nil {
                                 restore(await pins.position(for: root))
                             }
@@ -4253,6 +4260,7 @@ final class SessionStore: ObservableObject {
                             archiveFolderIndex: result.folderIndex,
                             archiveNavigation: navigation,
                             archiveNavigationWarning: navigationError,
+                            leftOut: result.leftOut,
                             legacySidecarRelocationAuthorization:
                                 legacySidecarRelocationAuthorization,
                             replaceSavedSession: replaceSavedSession
@@ -4606,6 +4614,7 @@ final class SessionStore: ObservableObject {
         archiveFolderIndex: ArchiveFolderIndex?,
         archiveNavigation: ArchiveNavigationMemory?,
         archiveNavigationWarning: String?,
+        leftOut: LeftOutItems,
         legacySidecarRelocationAuthorization:
             SessionPersistence.LegacySidecarRelocationAuthorization?,
         replaceSavedSession: Bool
@@ -4661,11 +4670,19 @@ final class SessionStore: ObservableObject {
         sessionRecoveryEntryStorage = restoration.sessionRecoveryEntries
         sessionContentProofs = restoration.sessionContentProofs
         retainedMissingSessionEntries = restoration.retainedMissingSessionEntries
-        if restoration.requiresNewSessionConfirmation {
+        // A new session can also be asked for before the folder that holds the
+        // saved files lost its readable name, so the choice is checked again.
+        let wouldDiscardLeftOutDecisions = !leftOut.folders.isEmpty
+            && (restoration.requiresNewSessionConfirmation || replaceSavedSession)
+        if restoration.requiresNewSessionConfirmation || wouldDiscardLeftOutDecisions {
             items = []
             resetDerivedData()
             visibleIndices = []
             phase = .welcome
+            if wouldDiscardLeftOutDecisions {
+                scanError = LeftOutText.savedDecisionsMessage(for: leftOut.folders)
+                return
+            }
             pendingLegacySidecarRelocationAuthorization =
                 legacySidecarRelocationAuthorization
             canOpenIdentityConflictAsNewSession = true
@@ -4688,12 +4705,12 @@ final class SessionStore: ObservableObject {
             || openingHandoff?.viewportReceipts.isEmpty == false
         if let scope = openingHandoff?.scope {
             // The folder shown during opening stays only while the validated
-            // scan has that exact directory, whether or not any browsed anchor
-            // survived; otherwise All Media, which contains every item.
-            if let fresh = archiveFolderIndex?.node(for: scope.folderID)?.identity,
-               ArchiveFolderIndex.sameDirectoryIdentity(scope.directoryIdentity, fresh) {
-                if browsedDuringOpening {
-                    self.archiveSelectedFolderID = scope.folderID
+            // scan has that exact directory, under its old or a new name, and
+            // whether or not any browsed anchor survived; otherwise All Media,
+            // which contains every item. Folder memory can't follow a rename.
+            if let folderID = archiveFolderIndex?.folderID(of: scope.directoryIdentity, expected: scope.folderID) {
+                if browsedDuringOpening || folderID != scope.folderID {
+                    self.archiveSelectedFolderID = folderID
                     includesDescendants = scope.includesDescendants
                 }
             } else {
@@ -4793,6 +4810,7 @@ final class SessionStore: ObservableObject {
             restoreArchivePosition(restoresCurrent: !handedOffSelection,
                                    keepingSurfaces: readyHandoff.map { Set($0.viewportReceipts.keys) } ?? [])
         }
+        if self.leftOut != leftOut { self.leftOut = leftOut }
         phase = loaded.isEmpty ? .welcome : .ready
         startSessionContentChecks()
         if !loaded.isEmpty, let organizationUndo = deferredOrganizationUndo {
@@ -4835,6 +4853,7 @@ final class SessionStore: ObservableObject {
     /// their first physical-identity-bound schema-4 checkpoint.
     func confirmLegacySessionMigration() {
         guard isLegacySessionMigrationConfirmationPresented,
+              !leftOutFoldersBlockLegacySessionMigration,
               case .ready = phase,
               sourceFolder != nil else { return }
         isLegacySessionMigrationConfirmationPresented = false
@@ -8333,6 +8352,7 @@ final class SessionStore: ObservableObject {
         isSessionRecoveryPresented = false
         isSessionRecoveryNoticeDismissed = false
         nestedSessionMergeSummary = nil
+        if !leftOut.isEmpty { leftOut = LeftOutItems() }
         sessionContentProofs = [:]
         sessionContentCapturedProofs = [:]
         sessionContentFailures = []

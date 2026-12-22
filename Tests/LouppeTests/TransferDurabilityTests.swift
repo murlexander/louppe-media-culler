@@ -441,6 +441,34 @@ final class DisposableImages {
         return mount
     }
 
+    /// A FAT image with names macOS can list but not open, which it refuses to
+    /// create: every `#` in the long names `populate` writes becomes an
+    /// unpaired UTF-16 surrogate, as a Windows program can store. A long name's
+    /// checksum covers only the short name, so the image stays valid.
+    /// Reattached read-only: such a name can't be opened, moved or removed.
+    func attachFATWithUnpairedSurrogates(name: String, populate: (URL) throws -> Void) throws -> URL {
+        let mount = try attachNew(megabytes: 4, fileSystem: "MS-DOS", name: name)
+        try populate(mount)
+        try detach(mount)
+        let image = base.appendingPathComponent("\(name).dmg")
+        var bytes = [UInt8](try Data(contentsOf: image))
+        let unitOffsets = Array(stride(from: 1, to: 11, by: 2)) + Array(stride(from: 14, to: 26, by: 2)) + [28, 30]
+        var patched = 0
+        for entry in stride(from: 0, through: bytes.count - 32, by: 32)
+        where bytes[entry + 11] == 0x0F && bytes[entry + 12] == 0 && bytes[entry + 26] == 0 && bytes[entry + 27] == 0 {
+            for unit in unitOffsets where bytes[entry + unit] == UInt8(ascii: "#") && bytes[entry + unit + 1] == 0 {
+                bytes[entry + unit] = 0x00
+                bytes[entry + unit + 1] = 0xD8
+                patched += 1
+            }
+        }
+        _ = try XCTUnwrap(patched > 0 ? patched : nil, "no long name to patch")
+        try Data(bytes).write(to: image)
+        try run(["attach", "-quiet", "-readonly", "-nobrowse", "-noautoopen", "-mountpoint", mount.path, image.path])
+        mounts.append(mount)
+        return mount
+    }
+
     func detach(_ mount: URL) throws {
         var detached = false
         for _ in 0..<3 where !detached {

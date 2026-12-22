@@ -180,7 +180,7 @@ checks above remain unverified for 1.15.0.
 - [ ] **1.16: finish the usage-counts release (Alex approved adding them to 1.16 on 22 December; the release itself needs his yes).** The app side is on `main`. The website side stays in `~/.louppe-worktrees/funnel-website` until the release, because a push of website `main` publishes it: eight commits, `4ae2f6303` through `c25171135`, on top of `938f29c02` (privacy page in six languages, the `app_counts` collector, `workers/louppe-counts`). The Worker and D1 database are already live at `louppe-counts.alex-markin.com` and hold no rows; the read token is in Keychain `louppe-counts`/`read-token`, and the Worker keeps only its SHA-256. At release: publish the website stack before the app, so “What’s sent” opens the finished privacy page; run the update-feed preparation and `Scripts/verify_release.sh --publishing`; update the `louppe-stats` skill (add app counts; `Louppe.zip` counts installs, `Louppe-update.zip` counts Sparkle updates); in App Store Connect, set the privacy answers to Product Interaction, Analytics, not linked, no tracking, and add a review note about the counts and `network.client`; upload the Store screenshot below; then remove the worktree. Optional with the next Worker deploy: rate-limit IPv6 callers by /64 prefix, not by single address.
 - [ ] **Store first screenshot for 1.16 (Alex approved the design 8 December): upload it.** Recaptured live on 22 December from `c2d98277` in all 11 locales: `media-library/2026-12-22-store-first-shot/exports/`. Replace only scene 1, keep the subtitle “Rate & sort RAW, JPEG, video”, and recapture if the Grid or toolbar changes before 1.16 ships. The captions outside English have had no native review.
 - [ ] **Candidates after 1.15.0: consistency review leftovers (don't start without Alex's yes).** From the 19 November review (Opus + Fable, artifact `WHYu4ekaQePsAfMgg53Cc9`): the folder as the native window title with counts as its subtitle (F15; the prototype in `~/.louppe-worktrees/consistency-ae` needs rework); Customize Toolbar (O13); system symbol transitions on single icons (O15/F16); native drag-to-reorder in Rename and Organize on macOS 27, with locked levels in their own non-reorderable group (O11). The video corner capsule and Welcome's size observer are on `main`. Dropped after the 21 December review: toolbar priorities and the Export check animation.
-- [ ] **After 1.16: open a card despite an unreadable folder name (Alex approved 22 December).** A folder whose name isn't valid Unicode (made on Windows; macOS can't open it) fails the whole scan with an error naming it. Open the rest of the card, leave that folder out, and keep a notice on screen that names it, in all six languages. This is the one exception to the rule that an unreadable folder fails visibly; write down first what Clean Up, Organize and a rescan do while a folder is left out.
+- [x] **Name skipped files too (Alex approved on 22 December, for after 1.16).** The notice that names a left-out folder also names photo, video and audio files whose names macOS can't read, and any file whose extension it can't read. Text files with such names are still skipped with no notice.
 - [ ] **Archive work, next.**
   - Design: [folder-first brief](Docs/Archive/2026-12-15/ARCHIVE_FOLDER_FIRST_2026-12-15.md).
   - [x] **Read-only folder navigation during opening.** Opening shows the
@@ -193,10 +193,6 @@ checks above remain unverified for 1.15.0.
     "All Media › folder" row (the chevron is hidden; the row isn't checked),
     on the Folders pane's path (read as one value), and on the toolbar status
     (both lines once, no announcements while the count changes).
-  - [ ] **Known limit: case-only folder renames.** On a case-insensitive
-    volume a folder renamed only in case (`day1` → `Day1`) still verifies
-    during opening, but Ready looks it up by ID and lands in All Media.
-    Matching Ready's folder by directory identity would keep it.
   - [ ] **Warm-open stall at Ready.** A warm, pinned open of 16,848 JPEGs
     on FSKit exFAT blocks the main thread 250–257 ms at Ready (it was 286–305
     ms; an APFS copy matched the earlier figure), in a remembered folder or
@@ -222,9 +218,12 @@ checks above remain unverified for 1.15.0.
 - [x] **Alternate-track analysis:** language alternatives in one audible group measure the enabled default track; Info's meters and Gallery's waveform show it only while the player plays that default option.
 - [ ] **Verify** stereo/APAC fallback analysis with a real iPhone spatial recording; sandboxed Copy from a granted external-drive subfolder; XMP planning on a volume with unknown case sensitivity.
 - [x] **Bound and drain** native video-header reads: timeout and scan cancellation call `cancelLoading()`, the asset is released off the scan workers, and at most four abandoned reads stay counted before new reads report unavailable.
-- [ ] **Pins on an absent server.** `refresh()` resolves every pin's bookmark inside the pins actor, and each opening asks that actor for merge grants and a position (as in 1.15.0), so an opening can wait for another pin's slow resolve (3 s with a blocked test resolver; a real dead server isn't measured). Resolve outside the actor, as `accessForPreparation` does.
-- [ ] **Header-read follow-ups (review, 15 December 2026).** Admission counts only abandoned reads, so overlapping scans (a replacement scan, pin preparation, post-Ready rechecks) can each start a full wave; a process-wide slot held from open to release would bound them. The Photos original lane still waits on a semaphore from a detached task (cooperative pool), as before. Language alternatives that differ only by region (`pt-BR`/`pt-PT`) or share a language (commentary) report levels unavailable because only the primary language ties the player's default option to the measured track. A media file whose scan couldn't read it keeps no length in Grid's badge or in sorting until the folder is reopened.
-
+- [ ] **Pins on an absent server, what's left.** Another pin's slow bookmark no longer delays an opening. The pin list shows at launch without waiting for it. A real dead server isn't measured, and while one pin doesn't answer, a change to another (its drive connected, for example) shows only when that pin is opened. Alex said no on 22 December to resolving with `.withoutMounting`: an unmounted share would then read as unavailable and a click would ask to locate it.
+- [x] **Header-read follow-ups (review, 15 December 2026), closed on 22 December without changes.**
+  - A process-wide limit on header reads would matter only for overlapping scans of a volume that hangs, and could make a healthy scan wait.
+  - The Photos original lane holds one thread for at most about 16 s. Moving it off the detached task would lose that task's cancellation.
+  - Language alternatives that differ only by region (`pt-BR`/`pt-PT`) or share a language (commentary) are rare and shown as unavailable. A guess could measure the wrong track.
+  - A media file whose scan couldn't read it has no length in Grid's badge or in sorting until a rescan. Failed reads aren't cached, so ⌘R tries again, and Gallery uses the player's length.
 - [ ] **1.15 follow-ups from the 1.14.0 release (13 November 2026).**
   - [x] Prevent hardened-runtime signature false failures from early-exit pipes; fixtures retain unsigned, wrong-team and missing-runtime rejection.
   - [x] Check native Filter search focus-ring coloring: retain the system keyboard-focus indicator. The macOS 27.2 SDK has no per-field color setter; suppressing/replacing the ring would lose native focus behavior.
@@ -232,23 +231,23 @@ checks above remain unverified for 1.15.0.
   - `verify-louppe`: add an Apple Photos feature file (opening a selection and
     Add to Album on the progress panel; tier B only) and run the live pass of
     the maintenance procedure, which needs Louppe closed or a handover.
-- [ ] **AUD-06: remaining projection costs.** At 100k (optimized), filter
+- [x] **AUD-06: remaining projection costs.** At 100k (optimized), filter
   toggles take ≤ 28 ms, Name → date 12 ms, search apply 20 ms, grouped restore
   under camera, file type or subfolder 5–13 ms, the first Subfolder sort
   21–38 ms, a decision-only predicate 8 ms, and Select All → decision on 100k RAW+JPEG pairs ~100 ms whether or not the
-  proof queue is running. Remaining:
-  - Undo of that batch takes ~155 ms (×1.15 the decision): mapping physical IDs,
-    the before-Undo reads and the snapshot writes. Fusing the reads into the
-    decision writes under one lock is the next step if it beats ~125 ms (20%);
-    it must handle Separate/regroup with one changed member of a Mixed pair, in
-    both directions, without slowing small Undos.
+  proof queue is running. Reviewed on 22 December and left as they are:
+  - Undo of that batch takes about 145 ms (×1.15 the decision). Two small changes,
+    reusing a pair's index and reading only decisions, gave 144.9 → 143.6 ms
+    (median of 7 interleaved runs each, 141.7–158.0 and 132.3–145.2), far below the
+    20% needed to land; Undo of 1 or 50 items stayed under 0.1 ms. Fusing the reads
+    into the decision writes under one lock is untried.
   - Pausing a 200k-file proof pass releases its admitted file list on the main
-    actor when the pass ends (~44 ms).
+    actor when the pass ends (~44 ms), too short to notice on one click.
   - Folder transitions (`openFolder`, `rescan` and about six more) clear
     `isSessionTransitioning` before `beginOpeningFolder`, so the outgoing
-    session restarts prefetch, quality cues and its proof pass for one turn;
-    above 512 pending proofs that starts a wasted off-main sort. Opening first
-    and ending the transition after would stop it; it reorders those paths.
+    session restarts prefetch, quality cues and its proof pass for one turn.
+    That is wasted background work with no wait for the user, and the fix
+    would reorder all of those paths.
 - [ ] **Agent tooling follow-ups (audit of 20 agent threads, 9 November 2026).**
   The entry-point scripts landed; these remain, highest value first.
   - A guarded installed-app smoke driver (screen lock, frontmost app and point

@@ -786,6 +786,54 @@
 			<string>%2$@ आइटम की ऐल्बम सदस्यता सत्यापित नहीं हो सकी।</string>
 		</dict>
 	</dict>
+	<key>“%@” and %lld more folders aren’t shown because macOS can’t read their names. Rename them on the computer that made them, then rescan.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>“%3$@” और %2$@ अन्य फ़ोल्डर नहीं दिखाए गए हैं क्योंकि macOS इनके नाम नहीं पढ़ सकता। जिस कंप्यूटर पर इन्हें बनाया गया था, वहीं इनके नाम बदलें और फिर स्कैन करें।</string>
+			<key>other</key>
+			<string>“%3$@” और %2$@ अन्य फ़ोल्डर नहीं दिखाए गए हैं क्योंकि macOS इनके नाम नहीं पढ़ सकता। जिस कंप्यूटर पर इन्हें बनाया गया था, वहीं इनके नाम बदलें और फिर स्कैन करें।</string>
+		</dict>
+	</dict>
+	<key>“%@” and %lld more files aren’t shown because macOS can’t read their names. Rename them on the computer that made them, then rescan.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>“%3$@” और %2$@ अन्य फ़ाइल नहीं दिखाई गई हैं क्योंकि macOS इनके नाम नहीं पढ़ सकता। जिस कंप्यूटर पर इन्हें बनाया गया था, वहीं इनके नाम बदलें और फिर स्कैन करें।</string>
+			<key>other</key>
+			<string>“%3$@” और %2$@ अन्य फ़ाइलें नहीं दिखाई गई हैं क्योंकि macOS इनके नाम नहीं पढ़ सकता। जिस कंप्यूटर पर इन्हें बनाया गया था, वहीं इनके नाम बदलें और फिर स्कैन करें।</string>
+		</dict>
+	</dict>
+	<key>“%@” and %lld more items aren’t shown because macOS can’t read their names. Rename them on the computer that made them, then rescan.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>“%3$@” और %2$@ अन्य आइटम नहीं दिखाए गए हैं क्योंकि macOS इनके नाम नहीं पढ़ सकता। जिस कंप्यूटर पर इन्हें बनाया गया था, वहीं इनके नाम बदलें और फिर स्कैन करें।</string>
+			<key>other</key>
+			<string>“%3$@” और %2$@ अन्य आइटम नहीं दिखाए गए हैं क्योंकि macOS इनके नाम नहीं पढ़ सकता। जिस कंप्यूटर पर इन्हें बनाया गया था, वहीं इनके नाम बदलें और फिर स्कैन करें।</string>
+		</dict>
+	</dict>
 	<key>All %lld folder items are considered, even those hidden by filters.</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>

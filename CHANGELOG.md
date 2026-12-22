@@ -1,5 +1,13 @@
 # Version History
 
+## Unreleased
+
+- Open a card even when macOS can't read the name of one of its folders, which can happen with folders made on another computer. Louppe opens the rest, and a notice names the folder it left out and says how to fix it. Before, the whole card failed to open.
+- See which photo, video and audio files were skipped because macOS can't read their names. The same notice names them. Before, Louppe skipped them without telling you.
+- Keep using sidecar (XMP) metadata, Organize and Rename in a folder that also holds a file or folder with such a name.
+- Open a folder without waiting for a pinned folder on a server that doesn't answer. If a pinned folder can't be opened, the reason appears at once and stays while Louppe checks the other pins. Your pins also appear at launch without waiting for that server.
+- Stay in the folder you were last in when a pinned archive finishes opening, even if that folder was renamed only in letter case (day1 to Day1). Before, Louppe switched to All Media.
+
 ## 1.16.0 (21) — 2026-12-22
 
 - Choose your own accent color in Settings → General → Appearance. Selection, switches, main buttons and stars change at once. Pick one of five swatches or any color from the color well; the first swatch returns to Louppe purple. Louppe adjusts the color's brightness so it stays readable in light and dark and with Increase Contrast; Yes and No stay green and red.

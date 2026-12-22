@@ -36,6 +36,37 @@ final class PinnedFolderPreparationTests: XCTestCase {
         XCTAssertTrue(fixture.indexWritten)
     }
 
+    /// A pin no check has reached may be on a server that hangs.
+    func testUncheckedPinIsNotPreparedUntilACheckAnswers() async throws {
+        let fixture = try PreparationFixture(files: 2)
+        defer { fixture.remove() }
+        let (_, id) = try await fixture.pinnedStore()
+        let gate = ResolutionGate()
+        gate.arm()
+        let pins = PinnedFoldersStore(storageDirectory: fixture.storage, persistence: PinnedFoldersPersistence(
+            storageDirectory: fixture.storage, operations: fixture.operations(gate: gate)), observesSystemChanges: false)
+        let log = PreparationLog()
+        let uuid = try XCTUnwrap(fixture.identity.volumeUUIDString)
+        var configuration = fixture.configuration(reads: PreparationReads(), log: log)
+        configuration.volumeUUID = { _ in uuid }
+        let owner = fixture.owner(pins: pins, configuration: configuration)
+        let refresh = Task { await pins.refresh() }
+        try await until { gate.isHolding }
+        XCTAssertEqual(pins.folders.map(\.availability), [.unchecked])
+
+        pins.noteVolumeEventForTesting(.mounted(volumeURL: URL(fileURLWithPath: "/Volumes/Match")))
+        owner.welcomeDidAppear()
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertFalse(owner.isRunningForTesting)
+        XCTAssertTrue(log.reports.isEmpty)
+
+        gate.release()
+        await refresh.value
+        owner.welcomeDidAppear()
+        try await until { log.reports.count == 1 }
+        XCTAssertEqual(log.pinIDs, [id])
+    }
+
     func testMountAwayFromWelcomeWaitsAndResetsTheCooldown() async throws {
         let fixture = try PreparationFixture(files: 2)
         defer { fixture.remove() }

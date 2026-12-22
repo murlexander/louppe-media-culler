@@ -377,9 +377,36 @@ selected-folder entitlements in `Packaging/Louppe.entitlements`.
   stay rejected, as before, and never reach a snapshot: APFS and exFAT refuse
   them, HFS+ and FAT store them as literal `%XX` text, and names another system
   wrote (a Windows unpaired surrogate on FAT/exFAT) list as non-UTF-8 bytes
-  that `lstat`/`opendir` refuse. Discovery skips such files because their
-  `URL.pathExtension` is empty; such a folder fails the scan visibly, named by
-  `FolderScanner.displayPathIfNotUnicode`.
+  that `lstat`/`opendir` refuse.
+- A folder, photo, video or audio file with such a name is left out and the rest of
+  the opened folder is scanned (`FolderScanner.Inventory.leftOut`). Only the name
+  bytes decide: a folder with a valid name that can't be read still fails the scan,
+  and so does an opened folder with nothing else to show. `LeftOutBanner` names what
+  was left out for as long as the session is Ready: a folder first if there is one,
+  then a count. Each kind keeps its first ten names in byte order and a count.
+  - `URL.pathExtension` is empty for such a file, so its extension is read from the
+    name bytes. Text files, XMP sidecars, dotfiles and unknown types aren't reported.
+  - An entry of unknown type that can't be inspected counts as a folder, because it
+    may hold originals.
+  - A left-out file blocks nothing. The rules below are for folders.
+- While a folder is left out:
+  - Clean Up, Organize, Rename, Export and Metadata (XMP) work from scanned files,
+    so they never touch what is inside it.
+  - Decisions already saved for files inside it stay in `.louppe_session.json` as
+    retained entries, through saves and rescans. They apply again once a scan
+    finds those files at the saved relative path.
+  - Its files leave the metadata index and are read again once it is scanned.
+  - A JPEG inside it can't make a RAW+JPEG match ambiguous, so a pair can form
+    that separates after the folder is renamed.
+  - Its parent stays in the Folders pane, and a `CaptureOne` folder that holds one
+    isn't treated as an empty Capture One cache.
+  - A schema 1–3 session with files that weren't found can't be upgraded or replaced:
+    those files may be inside. `SessionStore` refuses both, the prompt offers only
+    Close Folder, and Welcome offers no Open as New Session. The sidecar and backup
+    keep their bytes. With every saved file present, the upgrade works as usual.
+  - Names in notices are shown on one line without control or direction characters
+    and shortened in the middle; help and VoiceOver give the names kept in full.
+  - A rescan checks again and clears the notice when every name is readable.
 - Saves use compact sorted JSON, preserving deterministic keys and every schema
   field/history. Exact bytes still own CAS lineage.
 - Decoding, CAS revision reads, and encoding share a 512 MiB ceiling.
@@ -471,9 +498,18 @@ cross-process file lock; cached records never authorize a write. Bookmark/picker
 UUID-or-conservative-device plus inode/birth identity is verified before opening
 persistence/discovery and again through existing source barriers. Missing/revoked
 pins remain visible with Locate/Unpin; failed resolution never falls back to path.
-Opening a pin resolves and verifies only that pin (again after a new bookmark),
-rewrites its record only if path, name or bookmark changed, and keeps the other
-pins' last availability until the next refresh.
+Stored bookmarks are resolved, verified and recreated outside the pin actor and its
+file lock, so a pin on an absent server never delays another request. A result is
+applied only to a pin whose ID, identity and bookmark bytes are the ones that were
+checked, and never over a pin or open verified since the check began. One refresh
+runs at a time; requests during it share one more. The stored list is published
+before the first check, so an opened folder knows it is pinned. A pin no check has
+reached is `.unchecked`: Welcome shows and opens it like an available one (after at
+most half a second, so quick results never flicker), and background preparation
+skips it. Opening a pin checks only that
+pin (again after a new bookmark), rewrites its record only if path, name or bookmark
+changed, and like Pin and Unpin keeps the other pins' last availability until the
+next refresh. A failed open shows its reason before the refresh it asks for.
 Current/Browser/Grid anchors require a fresh exact physical revision. Opening user
 interaction supersedes saved position; dormant receipts expire on later navigation.
 Position errors remain retryable and never authorize discarding decision state.
@@ -542,7 +578,10 @@ are independent; XCTest defaults use disposable storage.
   Folders pane with the native outline showing only the path to that folder
   (names, no counts or selection), or the breadcrumb row when the pane is
   hidden. No verified folder, a failed memory read or an empty projection
-  keeps All Media. Every opening starts on the current photo and the Grid or
+  keeps All Media. Ready finds the shown folder again by directory identity, so
+  one renamed since the metadata cache was written, even only in letter case, stays
+  selected; its files have new IDs, so their positions are not carried over.
+  Every opening starts on the current photo and the Grid or
   Browser viewport that Ready will restore: folder memory first, else, for an
   opening from a pin, its saved position, each only when that file's revision matches (a cached file
   also needs one live `lstat` that matches). A user scroll or selection

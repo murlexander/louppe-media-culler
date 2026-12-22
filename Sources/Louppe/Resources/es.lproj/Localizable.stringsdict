@@ -884,6 +884,60 @@
 			<string>No se pudo verificar la pertenencia de %2$@ elementos al álbum.</string>
 		</dict>
 	</dict>
+	<key>“%@” and %lld more folders aren’t shown because macOS can’t read their names. Rename them on the computer that made them, then rescan.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>«%3$@» y %2$@ carpeta más no se muestran porque macOS no puede leer sus nombres. Cámbiales el nombre en el ordenador donde se crearon y vuelve a escanear.</string>
+			<key>many</key>
+			<string>«%3$@» y %2$@ carpetas más no se muestran porque macOS no puede leer sus nombres. Cámbiales el nombre en el ordenador donde se crearon y vuelve a escanear.</string>
+			<key>other</key>
+			<string>«%3$@» y %2$@ carpetas más no se muestran porque macOS no puede leer sus nombres. Cámbiales el nombre en el ordenador donde se crearon y vuelve a escanear.</string>
+		</dict>
+	</dict>
+	<key>“%@” and %lld more files aren’t shown because macOS can’t read their names. Rename them on the computer that made them, then rescan.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>«%3$@» y %2$@ archivo más no se muestran porque macOS no puede leer sus nombres. Cámbiales el nombre en el ordenador donde se crearon y vuelve a escanear.</string>
+			<key>many</key>
+			<string>«%3$@» y %2$@ archivos más no se muestran porque macOS no puede leer sus nombres. Cámbiales el nombre en el ordenador donde se crearon y vuelve a escanear.</string>
+			<key>other</key>
+			<string>«%3$@» y %2$@ archivos más no se muestran porque macOS no puede leer sus nombres. Cámbiales el nombre en el ordenador donde se crearon y vuelve a escanear.</string>
+		</dict>
+	</dict>
+	<key>“%@” and %lld more items aren’t shown because macOS can’t read their names. Rename them on the computer that made them, then rescan.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>«%3$@» y %2$@ elemento más no se muestran porque macOS no puede leer sus nombres. Cámbiales el nombre en el ordenador donde se crearon y vuelve a escanear.</string>
+			<key>many</key>
+			<string>«%3$@» y %2$@ elementos más no se muestran porque macOS no puede leer sus nombres. Cámbiales el nombre en el ordenador donde se crearon y vuelve a escanear.</string>
+			<key>other</key>
+			<string>«%3$@» y %2$@ elementos más no se muestran porque macOS no puede leer sus nombres. Cámbiales el nombre en el ordenador donde se crearon y vuelve a escanear.</string>
+		</dict>
+	</dict>
 	<key>All %lld folder items are considered, even those hidden by filters.</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>

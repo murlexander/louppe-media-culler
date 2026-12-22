@@ -150,6 +150,35 @@ final class OpeningFolderScopeTests: XCTestCase {
         await finish(store)
     }
 
+    /// On a case-insensitive volume the cached folder still verifies after a
+    /// rename that changes only its case, but the scan lists it under a new ID.
+    func testFolderRenamedOnlyInCaseStaysSelectedAtReady() async throws {
+        for browses in [false, true] {
+            let fixture = try Fixture(); defer { fixture.remove() }
+            guard try fixture.source.resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey])
+                .volumeSupportsCaseSensitiveNames == false else { throw XCTSkip("needs a case-insensitive volume") }
+            try await fixture.remember("A/Nested", includesDescendants: false)
+            XCTAssertEqual(rename(fixture.source.appendingPathComponent("A").path,
+                                  fixture.source.appendingPathComponent("a").path), 0)
+            let gate = StageGate(.discovery)
+            var hooks = SessionOpeningWorker.Hooks(willBeginStage: gate.stage)
+            hooks.metadataIndex = try fixture.metadata.index()
+            let store = fixture.store(hooks: hooks)
+            store.openFolder(fixture.source, expectedPinnedIdentity: .init(source: try .capture(at: fixture.source)))
+            let opening = try await waitForOpening(store)
+            XCTAssertEqual(opening.scope?.folderID, "A/Nested")
+            if browses {
+                opening.select(try XCTUnwrap(opening.items.first { $0.primaryFile.id == "A/Nested/two.JPG" }).id)
+            }
+            gate.release()
+            try await ready(store)
+            XCTAssertEqual(store.archiveSelectedFolderID, "a/Nested", "browses: \(browses)")
+            XCTAssertFalse(store.archiveIncludesDescendants)
+            XCTAssertEqual(store.currentItem?.primaryFile.id, "a/Nested/two.JPG")
+            await finish(store)
+        }
+    }
+
     /// The browsed folder was replaced after the cached scope check and every
     /// browsed anchor went with it: Ready still lands in All Media, never in
     /// the remembered parent.
@@ -436,10 +465,9 @@ final class OpeningFolderScopeTests: XCTestCase {
         }
     }
 
-    /// Resolving a pin on an absent server can block the pins actor for long;
-    /// a pinned folder with a remembered position shows its cached photos
-    /// without waiting for it.
-    func testAnotherPinBeingResolvedNeverDelaysTheCachedPreview() async throws {
+    /// Resolving a pin on an absent server can take long; another folder shows
+    /// its cached photos and reaches Ready without waiting for it.
+    func testAnotherPinBeingResolvedNeverDelaysAnOpening() async throws {
         let fixture = try Fixture(); defer { fixture.remove() }
         try await fixture.remember("A", current: "A/one.JPG")
         let other = fixture.root.appendingPathComponent("Server", isDirectory: true)
@@ -467,10 +495,11 @@ final class OpeningFolderScopeTests: XCTestCase {
         XCTAssertTrue(opening.isCached)
         XCTAssertEqual(opening.currentItem?.primaryFile.id, "A/one.JPG")
         XCTAssertLessThan(ContinuousClock.now - start, .seconds(6))
-        for _ in 0..<8 { server.signal() }
-        await pin.value
         gate.release()
         try await ready(store)
+        XCTAssertLessThan(ContinuousClock.now - start, .seconds(9))
+        for _ in 0..<8 { server.signal() }
+        await pin.value
         await finish(store)
     }
 

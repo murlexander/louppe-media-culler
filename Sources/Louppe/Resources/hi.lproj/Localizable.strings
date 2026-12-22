@@ -272,6 +272,9 @@
 "Star on GitHub" = "GitHub पर स्टार दें";
 "Usage stats" = "उपयोग के आँकड़े";
 "macOS can't open {0}: its name isn't valid Unicode, probably because another computer named it. Rename it there and scan again. Nothing was saved." = "macOS {0} को नहीं खोल सकता: इसका नाम मान्य Unicode नहीं है, शायद इसे किसी दूसरे कंप्यूटर ने यह नाम दिया। वहीं इसका नाम बदलें और फिर स्कैन करें। कुछ भी नहीं सहेजा गया।";
+"“{0}” isn’t shown because macOS can’t read its name. Rename it on the computer that made it, then rescan." = "“{0}” नहीं दिखाया गया है क्योंकि macOS इसका नाम नहीं पढ़ सकता। जिस कंप्यूटर पर इसे बनाया गया था, वहीं इसका नाम बदलें और फिर स्कैन करें।";
+"The file “{0}” isn’t shown because macOS can’t read its name. Rename it on the computer that made it, then rescan." = "फ़ाइल “{0}” नहीं दिखाई गई है क्योंकि macOS इसका नाम नहीं पढ़ सकता। जिस कंप्यूटर पर इसे बनाया गया था, वहीं इसका नाम बदलें और फिर स्कैन करें।";
+"Some saved decisions are for files that weren’t found. They may be in a folder macOS can’t open because it can’t read the name. Rename that folder on the computer that made it, then open this folder again. Nothing was changed.\n\nFolders left out:\n{0}" = "कुछ सहेजे निर्णय उन फ़ाइलों के हैं जो नहीं मिलीं। वे ऐसे फ़ोल्डर में हो सकती हैं जिसे macOS नहीं खोल सकता क्योंकि वह उसका नाम नहीं पढ़ सकता। जिस कंप्यूटर पर वह फ़ोल्डर बनाया गया था, वहीं उसका नाम बदलें और फिर यह फ़ोल्डर दोबारा खोलें। कुछ भी नहीं बदला गया।\n\nछोड़े गए फ़ोल्डर:\n{0}";
 "Couldn’t save to the media folder or backup. Retry." = "मीडिया फ़ोल्डर या बैकअप में नहीं सहेजा जा सका। फिर आज़माएँ।";
 "Create" = "बनाएँ";
 "Create Copy routes, each with its own chosen folder" = "कॉपी मार्ग बनाएँ, हर मार्ग का अपना चुना फ़ोल्डर होगा";

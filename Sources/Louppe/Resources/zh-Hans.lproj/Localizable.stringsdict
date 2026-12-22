@@ -688,6 +688,48 @@
 			<string>无法验证 %2$@ 个项目是否在相簿中。</string>
 		</dict>
 	</dict>
+	<key>“%@” and %lld more folders aren’t shown because macOS can’t read their names. Rename them on the computer that made them, then rescan.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>other</key>
+			<string>“%3$@”和另外 %2$@ 个文件夹未显示，因为 macOS 无法读取它们的名称。请在创建它们的电脑上重命名，然后重新扫描。</string>
+		</dict>
+	</dict>
+	<key>“%@” and %lld more files aren’t shown because macOS can’t read their names. Rename them on the computer that made them, then rescan.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>other</key>
+			<string>“%3$@”和另外 %2$@ 个文件未显示，因为 macOS 无法读取它们的名称。请在创建它们的电脑上重命名，然后重新扫描。</string>
+		</dict>
+	</dict>
+	<key>“%@” and %lld more items aren’t shown because macOS can’t read their names. Rename them on the computer that made them, then rescan.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>other</key>
+			<string>“%3$@”和另外 %2$@ 个项目未显示，因为 macOS 无法读取它们的名称。请在创建它们的电脑上重命名，然后重新扫描。</string>
+		</dict>
+	</dict>
 	<key>All %lld folder items are considered, even those hidden by filters.</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>

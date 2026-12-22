@@ -786,6 +786,54 @@
 			<string>Membership could not be verified for %2$@ items.</string>
 		</dict>
 	</dict>
+	<key>“%@” and %lld more folders aren’t shown because macOS can’t read their names. Rename them on the computer that made them, then rescan.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>“%3$@” and %2$@ more folder aren’t shown because macOS can’t read their names. Rename them on the computer that made them, then rescan.</string>
+			<key>other</key>
+			<string>“%3$@” and %2$@ more folders aren’t shown because macOS can’t read their names. Rename them on the computer that made them, then rescan.</string>
+		</dict>
+	</dict>
+	<key>“%@” and %lld more files aren’t shown because macOS can’t read their names. Rename them on the computer that made them, then rescan.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>“%3$@” and %2$@ more file aren’t shown because macOS can’t read their names. Rename them on the computer that made them, then rescan.</string>
+			<key>other</key>
+			<string>“%3$@” and %2$@ more files aren’t shown because macOS can’t read their names. Rename them on the computer that made them, then rescan.</string>
+		</dict>
+	</dict>
+	<key>“%@” and %lld more items aren’t shown because macOS can’t read their names. Rename them on the computer that made them, then rescan.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>“%3$@” and %2$@ more item aren’t shown because macOS can’t read their names. Rename them on the computer that made them, then rescan.</string>
+			<key>other</key>
+			<string>“%3$@” and %2$@ more items aren’t shown because macOS can’t read their names. Rename them on the computer that made them, then rescan.</string>
+		</dict>
+	</dict>
 	<key>All %lld folder items are considered, even those hidden by filters.</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
