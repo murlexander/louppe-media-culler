@@ -929,6 +929,16 @@
 "Show Info" = "जानकारी दिखाएँ";
 "Show Preview Clipping Overlay" = "पूर्वावलोकन का क्लिपिंग ओवरले दिखाएँ";
 "Show Videos Only" = "केवल वीडियो दिखाएं";
+"Show Photos Only" = "केवल फ़ोटो दिखाएं";
+"Show Audio Only" = "केवल ऑडियो दिखाएं";
+"Show Text Only" = "केवल पाठ दिखाएं";
+"Show {0} Only" = "केवल {0} दिखाएं";
+"Show All Types" = "सभी प्रकार दिखाएं";
+"Hide other types; keep other filters" = "दूसरे प्रकार छिपाएँ; बाकी फ़िल्टर बने रहेंगे";
+"Stop filtering by type; keep other filters" = "प्रकार का फ़िल्टर हटाएँ; बाकी फ़िल्टर बने रहेंगे";
+"All types are already shown" = "सभी प्रकार पहले से दिख रहे हैं";
+"images only" = "केवल चित्र";
+"recordings only" = "केवल रिकॉर्डिंग";
 "Show exact values and sources" = "सटीक मान और स्रोत दिखाएं";
 "Show in Finder" = "Finder में दिखाएँ";
 "Show in Gallery" = "गैलरी में दिखाएँ";
@@ -942,7 +952,6 @@
 "Show the folder in its normal filtered and sorted order." = "फ़ोल्डर सामान्य फ़िल्टर और क्रम में दिखाएँ।";
 "Show the full folder again" = "पूरा फ़ोल्डर फिर दिखाएँ";
 "Show verified byte-identical files as groups" = "सत्यापित समान बाइट वाली फ़ाइलें समूहों में दिखाएँ";
-"Show videos matching current criteria" = "वर्तमान शर्तों से मेल खाते वीडियो दिखाएँ";
 "Showing {0} of {1}" = "{1} में से {0} दिखाए गए";
 "Shutter" = "शटर";
 "Shutter speed" = "शटर गति";

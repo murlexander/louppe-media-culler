@@ -179,6 +179,10 @@ unavailable originals must be made accessible in Photos first.
 - Filter and sort by decisions, stars, colors, dates, folders, camera details,
   file types, and media properties. **Filter → Date taken** narrows by range,
   year, or individual dates; each choice is kept when you switch between them.
+- To see one kind of file, press **⌘K** and type “videos only”, “raw only” or
+  “jpeg only”. The palette lists the kinds and types in the open folder. Each
+  choice replaces the last and other filters stay on; **Show All Types** brings
+  the rest back. A grouped RAW+JPEG pair counts as its own type, RAW + JPEG.
 - Fuji film simulation appears in Info and **Filter → Film simulation**. Include
   any combination of the recorded simulations, including monochrome and ACROS
   variants; hidden photos keep their decisions. **All** restores that facet.

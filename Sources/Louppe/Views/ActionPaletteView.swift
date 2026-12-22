@@ -203,6 +203,7 @@ struct ActionPaletteView: View {
              "set-playback-rate-2x", "set-playback-rate-2-5x":
             return L10n.text("Select a playable video or audio recording first")
         case "reset-filter": return L10n.text("No filters are active")
+        case "show-all-types": return L10n.text("All types are already shown")
         case "clear-selection": return L10n.text("No multi-selection is active")
         case "return-normal-review": return L10n.text("No review group is active")
         case "undo": return L10n.text("Nothing to undo")
@@ -347,17 +348,9 @@ struct ActionPaletteView: View {
                 isEnabled: !store.isFileOperationRunning,
                 perform: { store.presentFilterSearch() }
             ),
-            ActionPaletteAction(
-                id: "show-videos-only",
-                category: L10n.text("Find and arrange"),
-                title: L10n.text("Show Videos Only"),
-                detail: L10n.text("Show videos matching current criteria"),
-                symbol: "film",
-                keywords: [L10n.text("video filter"), L10n.text("filter videos"), L10n.text("movies only"), L10n.text("clips only")],
-                isEnabled: store.availableMediaKinds.contains(.video)
-                    && !store.isFileOperationRunning,
-                perform: { store.showVideosOnly() }
-            ),
+        ]
+        + typeFilterActions()
+        + [
             ActionPaletteAction(
                 id: "reset-filter",
                 category: L10n.text("Find and arrange"),
@@ -1119,6 +1112,62 @@ struct ActionPaletteView: View {
                 perform: { store.setColorLabel(label) }
             )
         }
+    }
+
+    /// "Show … Only" for each media kind and file type in the folder, then the
+    /// way back. A folder with a single kind or type has nothing to narrow.
+    private func typeFilterActions() -> [ActionPaletteAction] {
+        let kinds = store.availableMediaKinds
+        // An item without a known format is labeled by its kind, or not at all.
+        let types = store.availableTypes.filter { type in
+            !type.isEmpty && !kinds.contains { $0.label.caseInsensitiveCompare(type) == .orderedSame }
+        }
+        guard kinds.count > 1 || store.availableTypes.count > 1 else { return [] }
+
+        func action(
+            _ id: String, _ title: String, detail: String = L10n.text("Hide other types; keep other filters"),
+            symbol: String, keywords: [String], isEnabled: Bool = true, perform: @escaping @MainActor () -> Void
+        ) -> ActionPaletteAction {
+            ActionPaletteAction(
+                id: id, category: L10n.text("Find and arrange"), title: title, detail: detail,
+                symbol: symbol, keywords: keywords,
+                isEnabled: isEnabled && !store.isFileOperationRunning, perform: perform
+            )
+        }
+
+        let kindActions: [ActionPaletteAction] = kinds.count > 1 ? kinds.map { kind in
+            switch kind {
+            case .photo:
+                action("show-photos-only", L10n.text("Show Photos Only"), symbol: "photo",
+                       keywords: [L10n.text("images only")]) { store.showOnly(.photo) }
+            case .video:
+                action("show-videos-only", L10n.text("Show Videos Only"), symbol: "film",
+                       keywords: [L10n.text("video filter"), L10n.text("filter videos"), L10n.text("movies only"),
+                                  L10n.text("clips only")]) { store.showOnly(.video) }
+            case .audio:
+                action("show-audio-only", L10n.text("Show Audio Only"), symbol: "waveform",
+                       keywords: [L10n.text("recordings only")]) { store.showOnly(.audio) }
+            case .text:
+                action("show-text-only", L10n.text("Show Text Only"), symbol: "doc.text",
+                       keywords: []) { store.showOnly(.text) }
+            }
+        } : []
+        let typeActions: [ActionPaletteAction] = store.availableTypes.count > 1 ? types.map { type in
+            // Searching for the extension finds the label Louppe shows for it.
+            let extensions = switch type {
+            case "JPEG": ["jpg"]
+            case "RAW": FolderScanner.rawExtensions.sorted()
+            default: [String]()
+            }
+            return action("show-type-only-\(type)", L10n.text("Show \(type) Only"), symbol: "doc",
+                          keywords: [L10n.text("File types")] + extensions) { store.showOnly(fileType: type) }
+        } : []
+        return kindActions + typeActions + [
+            action("show-all-types", L10n.text("Show All Types"),
+                   detail: L10n.text("Stop filtering by type; keep other filters"),
+                   symbol: "square.stack", keywords: [L10n.text("File types")],
+                   isEnabled: store.isFilteringByType) { store.showAllTypes() },
+        ]
     }
 
     private func recentFolderActions() -> [ActionPaletteAction] {

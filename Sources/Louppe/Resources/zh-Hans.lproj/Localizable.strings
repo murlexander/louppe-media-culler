@@ -929,6 +929,16 @@
 "Show Info" = "显示信息";
 "Show Preview Clipping Overlay" = "显示预览剪切叠层";
 "Show Videos Only" = "只显示视频";
+"Show Photos Only" = "只显示照片";
+"Show Audio Only" = "只显示音频";
+"Show Text Only" = "只显示文本";
+"Show {0} Only" = "只显示 {0}";
+"Show All Types" = "显示所有类型";
+"Hide other types; keep other filters" = "隐藏其他类型；保留其他筛选条件";
+"Stop filtering by type; keep other filters" = "停止按类型筛选；保留其他筛选条件";
+"All types are already shown" = "已显示所有类型";
+"images only" = "仅图片";
+"recordings only" = "仅录音";
 "Show exact values and sources" = "显示准确的值和来源";
 "Show in Finder" = "在 Finder 中显示";
 "Show in Gallery" = "在图库中显示";
@@ -942,7 +952,6 @@
 "Show the folder in its normal filtered and sorted order." = "按正常的筛选和排序顺序显示文件夹。";
 "Show the full folder again" = "重新显示整个文件夹";
 "Show verified byte-identical files as groups" = "将已校验的字节相同文件作为组显示";
-"Show videos matching current criteria" = "显示符合当前条件的视频";
 "Showing {0} of {1}" = "显示 {0} 项，共 {1} 项";
 "Shutter" = "快门";
 "Shutter speed" = "快门速度";

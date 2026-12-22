@@ -929,6 +929,16 @@
 "Show Info" = "Mostrar informações";
 "Show Preview Clipping Overlay" = "Mostrar aviso de recorte tonal";
 "Show Videos Only" = "Mostrar apenas vídeos";
+"Show Photos Only" = "Mostrar apenas fotos";
+"Show Audio Only" = "Mostrar apenas áudio";
+"Show Text Only" = "Mostrar apenas texto";
+"Show {0} Only" = "Mostrar apenas {0}";
+"Show All Types" = "Mostrar todos os tipos";
+"Hide other types; keep other filters" = "Ocultar os outros tipos; manter os outros filtros";
+"Stop filtering by type; keep other filters" = "Parar de filtrar por tipo; manter os outros filtros";
+"All types are already shown" = "Todos os tipos já estão visíveis";
+"images only" = "apenas imagens";
+"recordings only" = "apenas gravações";
 "Show exact values and sources" = "Mostrar os valores e fontes exatos";
 "Show in Finder" = "Mostrar no Finder";
 "Show in Gallery" = "Mostrar na Galeria";
@@ -942,7 +952,6 @@
 "Show the folder in its normal filtered and sorted order." = "Mostra a pasta na ordem normal, filtrada e organizada.";
 "Show the full folder again" = "Mostrar a pasta inteira novamente";
 "Show verified byte-identical files as groups" = "Mostrar como grupos os arquivos verificados como idênticos byte a byte";
-"Show videos matching current criteria" = "Mostrar os vídeos correspondentes aos critérios atuais";
 "Showing {0} of {1}" = "Mostrando {0} de {1}";
 "Shutter" = "Obturador";
 "Shutter speed" = "Velocidade do obturador";

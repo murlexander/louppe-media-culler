@@ -3549,16 +3549,31 @@ final class SessionStore: ObservableObject {
         filter = reset
     }
 
-    /// Keeps any other active criteria, but makes the Media facet show videos
-    /// only. The Command Palette uses this as a quick route into the cached
-    /// video-detail filters.
-    func showVideosOnly() {
-        guard availableMediaKinds.contains(.video), !isFileOperationRunning
-        else { return }
+    /// Shows one media kind. Media kind and file type answer the same question,
+    /// so each of these commands replaces the other's choice: "Videos Only"
+    /// after "JPEG Only" must not leave an empty view. Every other filter stays.
+    func showOnly(_ kind: MediaKind) {
+        guard availableMediaKinds.contains(kind) else { return }
+        setTypeFilter(excludedKinds: Set(availableMediaKinds).subtracting([kind]))
+    }
+
+    /// Shows one file type, using the labels in Filter → File types.
+    func showOnly(fileType: String) {
+        guard availableTypes.contains(fileType) else { return }
+        setTypeFilter(excludedTypes: Set(availableTypes).subtracting([fileType]))
+    }
+
+    func showAllTypes() { setTypeFilter() }
+
+    var isFilteringByType: Bool {
+        !filter.excludedMediaKinds.isEmpty || !filter.excludedTypes.isEmpty
+    }
+
+    private func setTypeFilter(excludedKinds: Set<MediaKind> = [], excludedTypes: Set<String> = []) {
+        guard !isFileOperationRunning else { return }
         var updated = filter
-        updated.excludedMediaKinds = Set(
-            availableMediaKinds.filter { $0 != .video }
-        )
+        updated.excludedMediaKinds = excludedKinds
+        updated.excludedTypes = excludedTypes
         filter = updated
     }
 

@@ -929,6 +929,16 @@
 "Show Info" = "Show Info";
 "Show Preview Clipping Overlay" = "Show Preview Clipping Overlay";
 "Show Videos Only" = "Show Videos Only";
+"Show Photos Only" = "Show Photos Only";
+"Show Audio Only" = "Show Audio Only";
+"Show Text Only" = "Show Text Only";
+"Show {0} Only" = "Show {0} Only";
+"Show All Types" = "Show All Types";
+"Hide other types; keep other filters" = "Hide other types; keep other filters";
+"Stop filtering by type; keep other filters" = "Stop filtering by type; keep other filters";
+"All types are already shown" = "All types are already shown";
+"images only" = "images only";
+"recordings only" = "recordings only";
 "Show exact values and sources" = "Show exact values and sources";
 "Show in Finder" = "Show in Finder";
 "Show in Gallery" = "Show in Gallery";
@@ -942,7 +952,6 @@
 "Show the folder in its normal filtered and sorted order." = "Show the folder in its normal filtered and sorted order.";
 "Show the full folder again" = "Show the full folder again";
 "Show verified byte-identical files as groups" = "Show verified byte-identical files as groups";
-"Show videos matching current criteria" = "Show videos matching current criteria";
 "Showing {0} of {1}" = "Showing {0} of {1}";
 "Shutter" = "Shutter";
 "Shutter speed" = "Shutter speed";

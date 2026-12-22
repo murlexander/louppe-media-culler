@@ -929,6 +929,16 @@
 "Show Info" = "إظهار المعلومات";
 "Show Preview Clipping Overlay" = "إظهار تراكب فقدان التفاصيل في المعاينة";
 "Show Videos Only" = "إظهار الفيديوهات فقط";
+"Show Photos Only" = "إظهار الصور فقط";
+"Show Audio Only" = "إظهار الصوت فقط";
+"Show Text Only" = "إظهار النصوص فقط";
+"Show {0} Only" = "إظهار {0} فقط";
+"Show All Types" = "إظهار كل الأنواع";
+"Hide other types; keep other filters" = "إخفاء الأنواع الأخرى مع إبقاء عوامل التصفية الأخرى";
+"Stop filtering by type; keep other filters" = "إيقاف التصفية حسب النوع مع إبقاء عوامل التصفية الأخرى";
+"All types are already shown" = "كل الأنواع ظاهرة بالفعل";
+"images only" = "الصور فقط";
+"recordings only" = "التسجيلات فقط";
 "Show exact values and sources" = "إظهار القيم والمصادر بدقة";
 "Show in Finder" = "إظهار في Finder";
 "Show in Gallery" = "إظهار في المعرض";
@@ -942,7 +952,6 @@
 "Show the folder in its normal filtered and sorted order." = "إظهار المجلد بترتيبه المعتاد بعد التصفية والفرز.";
 "Show the full folder again" = "إظهار المجلد كاملًا مجددًا";
 "Show verified byte-identical files as groups" = "إظهار الملفات ذات البايتات المتطابقة التي تم التحقق منها كمجموعات";
-"Show videos matching current criteria" = "إظهار الفيديوهات المطابقة للمعايير الحالية";
 "Showing {0} of {1}" = "عرض {0} من {1}";
 "Shutter" = "الغالق";
 "Shutter speed" = "سرعة الغالق";
