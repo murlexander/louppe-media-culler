@@ -486,9 +486,14 @@ cross-process file lock; cached records never authorize a write. Bookmark/picker
 UUID-or-conservative-device plus inode/birth identity is verified before opening
 persistence/discovery and again through existing source barriers. Missing/revoked
 pins remain visible with Locate/Unpin; failed resolution never falls back to path.
-Opening a pin resolves and verifies only that pin (again after a new bookmark),
-rewrites its record only if path, name or bookmark changed, and keeps the other
-pins' last availability until the next refresh.
+Stored bookmarks are resolved, verified and recreated outside the pin actor and its
+file lock, so a pin on an absent server never delays another request. A result is
+applied only to a pin whose ID, identity and bookmark bytes are the ones that were
+checked, and never over a pin or open verified since the check began. One refresh
+runs at a time; requests during it share one more. Opening a pin checks only that
+pin (again after a new bookmark), rewrites its record only if path, name or bookmark
+changed, and like Pin and Unpin keeps the other pins' last availability until the
+next refresh. A failed open shows its reason before the refresh it asks for.
 Current/Browser/Grid anchors require a fresh exact physical revision. Opening user
 interaction supersedes saved position; dormant receipts expire on later navigation.
 Position errors remain retryable and never authorize discarding decision state.

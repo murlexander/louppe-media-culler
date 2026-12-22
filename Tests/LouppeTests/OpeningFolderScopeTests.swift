@@ -436,10 +436,9 @@ final class OpeningFolderScopeTests: XCTestCase {
         }
     }
 
-    /// Resolving a pin on an absent server can block the pins actor for long;
-    /// a pinned folder with a remembered position shows its cached photos
-    /// without waiting for it.
-    func testAnotherPinBeingResolvedNeverDelaysTheCachedPreview() async throws {
+    /// Resolving a pin on an absent server can take long; another folder shows
+    /// its cached photos and reaches Ready without waiting for it.
+    func testAnotherPinBeingResolvedNeverDelaysAnOpening() async throws {
         let fixture = try Fixture(); defer { fixture.remove() }
         try await fixture.remember("A", current: "A/one.JPG")
         let other = fixture.root.appendingPathComponent("Server", isDirectory: true)
@@ -467,10 +466,11 @@ final class OpeningFolderScopeTests: XCTestCase {
         XCTAssertTrue(opening.isCached)
         XCTAssertEqual(opening.currentItem?.primaryFile.id, "A/one.JPG")
         XCTAssertLessThan(ContinuousClock.now - start, .seconds(6))
-        for _ in 0..<8 { server.signal() }
-        await pin.value
         gate.release()
         try await ready(store)
+        XCTAssertLessThan(ContinuousClock.now - start, .seconds(9))
+        for _ in 0..<8 { server.signal() }
+        await pin.value
         await finish(store)
     }
 

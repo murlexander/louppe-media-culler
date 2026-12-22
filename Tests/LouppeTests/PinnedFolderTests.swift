@@ -131,7 +131,8 @@ final class PinnedFolderPersistenceTests: XCTestCase {
         try FileManager.default.moveItem(at: fixture.folder, to: fixture.root.appendingPathComponent("Original"))
         try FileManager.default.createDirectory(at: fixture.folder, withIntermediateDirectories: false)
 
-        let (newID, snapshot) = try await worker.pinSelectedFolder(url: fixture.folder)
+        let (newID, _) = try await worker.pinSelectedFolder(url: fixture.folder)
+        let snapshot = await worker.refresh()
         XCTAssertNotEqual(newID, oldID)
         XCTAssertEqual(snapshot.folders.map(\.id), [newID, oldID])
         XCTAssertEqual(snapshot.folders.first?.availability, .available)
@@ -663,6 +664,173 @@ final class PinnedFolderPersistenceTests: XCTestCase {
         let relaunched = fixture.worker(operations: .live)
         let (request, _) = try await relaunched.prepareOpen(id: id)
         XCTAssertTrue(request.expectedIdentity.matches(try SessionPersistence.SourceFolderIdentity.capture(at: request.authorityURL)))
+    }
+}
+
+/// One pin's stored bookmark takes long to resolve, as on an absent server.
+@MainActor
+final class PinnedFolderSlowServerTests: XCTestCase {
+    /// Requests for other pins, and unpinning the slow one, never wait for it,
+    /// and the check that was running doesn't bring it back.
+    func testABlockedPinDelaysNoOtherRequest() async throws {
+        let setup = try await Setup(); defer { setup.remove() }
+        let worker = setup.worker
+        let refresh = Task { await worker.refresh() }
+        try await setup.waitUntilHeld()
+
+        let start = ContinuousClock.now
+        let position = try setup.fixture.position()
+        _ = try await worker.savePosition(position, for: setup.fixture.identity)
+        let saved = try await worker.position(for: setup.fixture.identity)
+        XCTAssertEqual(saved, position)
+        let (request, opened) = try await worker.prepareOpen(id: setup.localID)
+        XCTAssertEqual(request.expectedIdentity, setup.fixture.identity)
+        XCTAssertEqual(opened.folders.map(\.availability), [.available, .available])
+        let unpinned = try await worker.unpin(id: setup.serverID)
+        XCTAssertEqual(unpinned.folders.map(\.id), [setup.localID])
+        XCTAssertLessThan(ContinuousClock.now - start, .seconds(3))
+
+        setup.gate.release()
+        let refreshed = await refresh.value
+        XCTAssertNil(refreshed.message)
+        XCTAssertEqual(refreshed.folders.map(\.id), [setup.localID])
+        let reloaded = await setup.fixture.worker().refresh()
+        XCTAssertEqual(reloaded.folders.map(\.id), [setup.localID])
+    }
+
+    /// Another Louppe located the folder again while this one was resolving
+    /// the old bookmark.
+    func testANewerBookmarkSurvivesAnOlderCheck() async throws {
+        let setup = try await Setup(stale: true); defer { setup.remove() }
+        let refresh = Task { await setup.worker.refresh() }
+        try await setup.waitUntilHeld()
+        let located = try XCTUnwrap(URL(string: setup.fixture.root.absoluteString + "Photos/../Server/"))
+        _ = try await setup.fixture.worker().prepareOpen(id: setup.serverID, reconnectingWith: located)
+        let newer = try setup.bookmark(of: setup.serverID)
+        XCTAssertEqual(newer, Data(located.absoluteString.utf8))
+
+        setup.gate.release()
+        let refreshed = await refresh.value
+        XCTAssertNil(refreshed.message)
+        XCTAssertEqual(try setup.bookmark(of: setup.serverID), newer)
+    }
+
+    /// The drive came back after its pin was checked but before the slow one was.
+    func testAnOpenVerifiedDuringTheCheckStaysAvailable() async throws {
+        let setup = try await Setup(); defer { setup.remove() }
+        let away = setup.fixture.root.appendingPathComponent("Away")
+        try FileManager.default.moveItem(at: setup.fixture.folder, to: away)
+        let refresh = Task { await setup.worker.refresh() }
+        try await setup.waitUntilHeld()
+        try FileManager.default.moveItem(at: away, to: setup.fixture.folder)
+        _ = try await setup.worker.prepareOpen(id: setup.localID)
+        setup.gate.release()
+        let refreshed = await refresh.value
+        XCTAssertEqual(refreshed.folders.map(\.availability), [.available, .available])
+        XCTAssertEqual(refreshed.folders.map(\.id), [setup.localID, setup.serverID], "the local pin is checked first")
+    }
+
+    func testRepeatedTriggersRunOneCheckAndShareOneMore() async throws {
+        let setup = try await Setup(); defer { setup.remove() }
+        let store = setup.store()
+        let first = Task { await store.refresh() }
+        try await setup.waitUntilHeld()
+        let more = (0..<5).map { _ in Task { await store.refresh() } }
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(setup.gate.entries, 1)
+        setup.gate.release()
+        for task in [first] + more { await task.value }
+        XCTAssertEqual(setup.gate.entries, 2)
+        XCTAssertEqual(store.folders.count, 2)
+    }
+
+    /// Why an open failed is on screen at once and outlasts both the running
+    /// check and the one the failure asks for.
+    func testAFailedOpenIsExplainedWhileOtherPinsAreChecked() async throws {
+        let setup = try await Setup(); defer { setup.remove() }
+        let store = setup.store()
+        try FileManager.default.moveItem(at: setup.fixture.folder, to: setup.fixture.root.appendingPathComponent("Moved"))
+        try FileManager.default.createDirectory(at: setup.fixture.folder, withIntermediateDirectories: false)
+        let running = Task { await store.refresh() }
+        try await setup.waitUntilHeld()
+        let start = ContinuousClock.now
+        let request = await store.prepareOpen(id: setup.localID)
+        XCTAssertNil(request)
+        XCTAssertLessThan(ContinuousClock.now - start, .seconds(3))
+        let message = PinnedFolderError.changedIdentity.localizedDescription
+        XCTAssertEqual(store.statusMessage, message)
+        XCTAssertFalse(store.isWorking)
+        try await Task.sleep(for: .milliseconds(50))
+        setup.gate.release()
+        await running.value
+        XCTAssertEqual(setup.gate.entries, 2)
+        XCTAssertEqual(store.statusMessage, message)
+        XCTAssertEqual(store.folders.first?.availability, .unavailable)
+        await store.refresh()
+        XCTAssertNil(store.statusMessage, "a later check replaces it")
+    }
+
+    @MainActor
+    private struct Setup {
+        let fixture: PinnedFolderFixture
+        let gate: Gate
+        let worker: PinnedFoldersPersistence
+        /// `Photos`, listed and checked first.
+        let localID: UUID
+        let serverID: UUID
+
+        init(stale: Bool = false) async throws {
+            fixture = try PinnedFolderFixture()
+            let server = fixture.root.appendingPathComponent("Server", isDirectory: true)
+            try FileManager.default.createDirectory(at: server, withIntermediateDirectories: false)
+            let gate = Gate(bookmark: Data(server.absoluteString.utf8))
+            let base = fixture.operations(stale: stale)
+            worker = fixture.worker(operations: .init(resolve: { gate.pass($0); return try base.resolve($0) },
+                                                      create: base.create, exists: base.exists, access: base.access))
+            (serverID, _) = try await worker.pinSelectedFolder(url: server)
+            (localID, _) = try await worker.pinSelectedFolder(url: fixture.folder)
+            self.gate = gate
+        }
+
+        func store() -> PinnedFoldersStore {
+            PinnedFoldersStore(storageDirectory: fixture.storage, persistence: worker, observesSystemChanges: false)
+        }
+
+        func waitUntilHeld() async throws {
+            let deadline = ContinuousClock.now + .seconds(5)
+            while gate.entries == 0 {
+                guard ContinuousClock.now < deadline else { throw PinnedFolderTestFailure.injected }
+                try await Task.sleep(for: .milliseconds(5))
+            }
+        }
+
+        func bookmark(of id: UUID) throws -> Data? {
+            struct Document: Decodable { let records: [PinnedFoldersPersistence.Record] }
+            return try JSONDecoder().decode(Document.self, from: Data(contentsOf: fixture.document))
+                .records.first { $0.id == id }?.bookmark
+        }
+
+        func remove() { gate.release(); fixture.remove() }
+    }
+
+    /// Holds every resolution of one bookmark until `release()`, or 8 s.
+    private final class Gate: @unchecked Sendable {
+        private let bookmark: Data
+        private let condition = NSCondition()
+        private var count = 0
+        private var open = false
+
+        init(bookmark: Data) { self.bookmark = bookmark }
+        var entries: Int { condition.withLock { count } }
+        func release() { condition.withLock { open = true; condition.broadcast() } }
+        func pass(_ data: Data) {
+            guard data == bookmark else { return }
+            condition.withLock {
+                count += 1
+                let deadline = Date().addingTimeInterval(8)
+                while !open, condition.wait(until: deadline) {}
+            }
+        }
     }
 }
 

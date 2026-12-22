@@ -641,8 +641,9 @@ next job or open reads the rest. A changed snapshot is committed only after a
 complete file, folder and root identity barrier; an unchanged one needs neither.
 Any snapshot commit is skipped when the file changed since its producer read it,
 so a stale post-Ready commit cannot replace newer preparation results (or the
-reverse). Bookmark resolution and identity checks run outside the pin actor, so a
-stalled volume never delays a user's pin open or position read.
+reverse). Bookmark resolution and identity checks run outside the pin actor, here
+and in the pin list's own refresh, so a stalled volume never delays another pin's
+open or a position read. It still holds the one background thread checking it.
 Low Power Mode stops after the index check. A serious or critical thermal state,
 sampled before each stage and batch, postpones the job by 2 minutes; one timer
 retries every postponed pin. No inventory or results outlive the job. Thumbnails are not warmed: their disk

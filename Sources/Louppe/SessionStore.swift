@@ -4153,9 +4153,8 @@ final class SessionStore: ObservableObject {
                                     candidates: saved?.anchorIDs.compactMap(shownAnchor) ?? []) { remembered.append(restored) }
                             }
                             restore(memory?.position(for: scope?.folderID ?? ""))
-                            // The pins actor may be busy resolving another pin on an
-                            // absent server, so only a pin's own opening asks it, and
-                            // only when folder memory has nothing.
+                            // Only a pin's own opening asks for its saved position,
+                            // and only when folder memory has nothing.
                             if remembered.isEmpty, expectedPinnedIdentity != nil {
                                 restore(await pins.position(for: root))
                             }

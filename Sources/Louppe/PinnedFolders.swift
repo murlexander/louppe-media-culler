@@ -196,8 +196,10 @@ enum PinnedFolderError: LocalizedError {
 }
 
 /// A separate Application Support document, never a decision sidecar or cache.
-/// All reads, bookmark resolution/refresh, identity I/O and durable writes are
-/// serialized here. Failed writes never publish a successfully saved snapshot.
+/// All document reads and durable writes are serialized here. Stored bookmarks
+/// are resolved and verified outside the actor and its file lock, since a folder
+/// on an absent server can take long, and applied only if the pin is unchanged.
+/// Failed writes never publish a successfully saved snapshot.
 actor PinnedFoldersPersistence {
     static let maximumBytes = 2 * 1_024 * 1_024
     static let maximumPins = 128
@@ -213,6 +215,11 @@ actor PinnedFoldersPersistence {
         var isPinned: Bool
         var position: PinnedFolderPosition?
         var updated: Date
+
+        mutating func setLocation(_ url: URL) {
+            path = url.path
+            name = url.lastPathComponent.isEmpty ? url.path : url.lastPathComponent
+        }
     }
 
     private struct Document: Codable {
@@ -240,8 +247,11 @@ actor PinnedFoldersPersistence {
     }
     private var interruptedWrite: InterruptedWrite?
     private var revision: UInt64 = 0
-    /// Folders from the last complete `snapshot()`, reused by `prepareOpen`.
-    private var lastFolders: [PinnedFolder] = []
+    /// What the last check of each pin found.
+    private var availability: [UUID: PinnedFolderAvailability] = [:]
+    /// The revision at which a pin or open last verified each folder; a refresh
+    /// that started before it keeps that newer result.
+    private var verifiedRevisions: [UUID: UInt64] = [:]
 
     init(
         storageDirectory: URL,
@@ -400,18 +410,14 @@ actor PinnedFoldersPersistence {
         return try body()
     }
 
-    private func resolve(_ record: Record) throws -> (URL, Bool) {
-        guard let bookmark = record.bookmark else { throw PinnedFolderError.bookmarkUnavailable }
-        let result = try operations.resolve(bookmark)
-        return (result.url, result.isStale)
-    }
-
-    private func verified(_ url: URL, identity: PinnedFolderIdentity) throws {
+    private static func verify(_ url: URL, identity: PinnedFolderIdentity) throws {
         guard identity.matches(try SessionPersistence.SourceFolderIdentity.capture(at: url)) else {
             throw PinnedFolderError.changedIdentity
         }
     }
 
+    /// Uses each pin's last known availability and never resolves a bookmark. A
+    /// pin no check has reached yet counts as available: opening it verifies it.
     private func snapshot(message: String? = nil) -> Snapshot {
         revision &+= 1
         // Only a readable primary is authoritative; otherwise keep the last list.
@@ -420,57 +426,120 @@ actor PinnedFoldersPersistence {
                 Set(records.filter(\.isPinned).map(\.identity.archiveMetadataProtectionKey)),
                 in: archiveMetadataProtection)
         }
-        let folders = records.filter(\.isPinned).map { record -> PinnedFolder in
-            let availability: PinnedFolderAvailability
-            if let (url, _) = try? resolve(record) {
-                availability = (try? withScope(url) { try verified(url, identity: record.identity) }) != nil
-                    ? .available : .unavailable
-            } else {
-                availability = .needsReconnect
-            }
-            return PinnedFolder(id: record.id, name: record.name, path: record.path,
-                                identity: record.identity, availability: availability)
+        let folders = records.filter(\.isPinned).map {
+            PinnedFolder(id: $0.id, name: $0.name, path: $0.path, identity: $0.identity,
+                         availability: availability[$0.id] ?? .available)
         }
-        lastFolders = folders
         return .init(revision: revision, folders: folders, message: message)
     }
 
-    /// The last complete snapshot with one pin just verified as available.
-    /// Other pins keep their last availability until the next refresh; no
-    /// bookmark is resolved. Falls back to `snapshot()` if the pinned set
-    /// differs from the last one.
-    private func snapshot(verifiedOpen id: UUID) -> Snapshot {
-        let pinned = records.filter(\.isPinned)
-        guard pinned.map(\.id) == lastFolders.map(\.id) else { return snapshot() }
-        revision &+= 1
-        let folders = zip(pinned, lastFolders).map { record, previous in
-            PinnedFolder(id: record.id, name: record.name, path: record.path, identity: record.identity,
-                         availability: record.id == id ? .available : previous.availability)
-        }
-        lastFolders = folders
-        return .init(revision: revision, folders: folders, message: nil)
+    private func markVerified(_ id: UUID) {
+        availability[id] = .available
+        verifiedRevisions[id] = revision &+ 1
     }
 
-    func refresh() -> Snapshot {
+    /// One pin's stored authority, copied under the actor so that resolving it
+    /// never occupies the actor or the file lock.
+    private struct StoredPin: Sendable {
+        let id: UUID
+        let identity: PinnedFolderIdentity
+        let bookmark: Data?
+        let operations: SecurityScopedFolderBookmarks.Operations
+
+        init(_ record: Record, operations: SecurityScopedFolderBookmarks.Operations) {
+            id = record.id
+            identity = record.identity
+            bookmark = record.bookmark
+            self.operations = operations
+        }
+
+        func resolve() throws -> SecurityScopedFolderBookmarks.Resolution {
+            guard let bookmark else { throw PinnedFolderError.bookmarkUnavailable }
+            return try operations.resolve(bookmark)
+        }
+
+        func withScope<T>(_ url: URL, _ body: () throws -> T) rethrows -> T {
+            let started = operations.access.start(url)
+            defer { if started { operations.access.stop(url) } }
+            return try body()
+        }
+
+        /// The same pin, with the bookmark this copy was made from.
+        func isCurrent(_ record: Record) -> Bool {
+            record.isPinned && record.id == id && record.identity == identity && record.bookmark == bookmark
+        }
+
+        func check() -> CheckedPin {
+            guard let resolved = try? resolve() else {
+                return .init(pin: self, availability: .needsReconnect, url: nil, freshBookmark: nil)
+            }
+            let url = resolved.url
+            do {
+                let fresh = try withScope(url) { () -> Data? in
+                    try PinnedFoldersPersistence.verify(url, identity: identity)
+                    guard resolved.isStale else { return nil }
+                    let fresh = try? operations.create(url)
+                    // Creating the bookmark took time: verify the folder again.
+                    try PinnedFoldersPersistence.verify(url, identity: identity)
+                    return fresh.flatMap { PinnedFoldersPersistence.isStorable($0) ? $0 : nil }
+                }
+                return .init(pin: self, availability: .available, url: url, freshBookmark: fresh)
+            } catch {
+                return .init(pin: self, availability: .unavailable, url: nil, freshBookmark: nil)
+            }
+        }
+    }
+
+    private struct CheckedPin: Sendable {
+        let pin: StoredPin
+        let availability: PinnedFolderAvailability
+        /// Set only for a verified folder.
+        let url: URL?
+        let freshBookmark: Data?
+    }
+
+    private static func isStorable(_ bookmark: Data) -> Bool {
+        !bookmark.isEmpty && bookmark.count <= maximumBookmarkBytes
+    }
+
+    /// Checks every pin outside the actor. Pins changed or verified meanwhile
+    /// keep their newer state.
+    @concurrent
+    nonisolated func refresh() async -> Snapshot {
+        let (pins, revision) = await pinsToCheck()
+        return await finishRefresh(pins.map { $0.check() }, startedAt: revision)
+    }
+
+    /// An unreadable document still lists its last good records;
+    /// `finishRefresh` reads it again and reports the failure.
+    private func pinsToCheck() -> ([StoredPin], UInt64) {
+        try? load()
+        return (records.filter(\.isPinned).map { StoredPin($0, operations: operations) }, revision)
+    }
+
+    private func finishRefresh(_ checks: [CheckedPin], startedAt started: UInt64) -> Snapshot {
+        let checks = checks.filter { verifiedRevisions[$0.pin.id, default: 0] <= started }
+        var message: String?
         do {
             try mutate { proposed in
-                for index in proposed.indices where proposed[index].isPinned {
-                    guard let (url, stale) = try? resolve(proposed[index]) else { continue }
-                    let old = proposed[index]
-                    try? withScope(url) {
-                        try verified(url, identity: old.identity)
-                        let fresh = stale ? (try? operations.create(url)) : nil
-                        let bookmark = fresh.flatMap { !$0.isEmpty && $0.count <= Self.maximumBookmarkBytes ? $0 : nil }
-                            ?? old.bookmark
-                        try verified(url, identity: old.identity)
-                        proposed[index].path = url.path
-                        proposed[index].name = url.lastPathComponent.isEmpty ? url.path : url.lastPathComponent
-                        proposed[index].bookmark = bookmark
-                    }
+                for check in checks {
+                    guard let index = proposed.firstIndex(where: check.pin.isCurrent) else { continue }
+                    availability[check.pin.id] = check.availability
+                    guard let url = check.url else { continue }
+                    proposed[index].setLocation(url)
+                    if let fresh = check.freshBookmark { proposed[index].bookmark = fresh }
                 }
             }
-            return snapshot()
-        } catch { return snapshot(message: error.localizedDescription) }
+        } catch {
+            message = error.localizedDescription
+            for check in checks where records.contains(where: check.pin.isCurrent) {
+                availability[check.pin.id] = check.availability
+            }
+        }
+        let pinned = Set(records.filter(\.isPinned).map(\.id))
+        availability = availability.filter { pinned.contains($0.key) }
+        verifiedRevisions = verifiedRevisions.filter { pinned.contains($0.key) }
+        return snapshot(message: message)
     }
 
     /// Welcome's picker needs no open session or scan evidence. Capture fresh
@@ -485,12 +554,10 @@ actor PinnedFoldersPersistence {
     func pin(url: URL, expectedIdentity: PinnedFolderIdentity) throws -> (UUID, Snapshot) {
         let id = try mutate { proposed in
             let bookmark = try withScope(url) {
-                try verified(url, identity: expectedIdentity)
+                try Self.verify(url, identity: expectedIdentity)
                 let data = try operations.create(url)
-                guard !data.isEmpty, data.count <= Self.maximumBookmarkBytes else {
-                    throw PinnedFolderError.bookmarkUnavailable
-                }
-                try verified(url, identity: expectedIdentity)
+                guard Self.isStorable(data) else { throw PinnedFolderError.bookmarkUnavailable }
+                try Self.verify(url, identity: expectedIdentity)
                 return data
             }
             let previous = proposed.first { $0.identity == expectedIdentity }
@@ -499,13 +566,14 @@ actor PinnedFoldersPersistence {
             }
             let id = previous?.id ?? UUID()
             proposed.removeAll { $0.identity == expectedIdentity }
-            proposed.insert(Record(id: id, identity: expectedIdentity,
-                                   name: url.lastPathComponent.isEmpty ? url.path : url.lastPathComponent,
-                                   path: url.path, bookmark: bookmark, isPinned: true,
-                                   position: previous?.position, updated: Date()), at: 0)
+            var record = Record(id: id, identity: expectedIdentity, name: "", path: "", bookmark: bookmark,
+                                isPinned: true, position: previous?.position, updated: Date())
+            record.setLocation(url)
+            proposed.insert(record, at: 0)
             trimUnpinned(&proposed)
             return id
         }
+        markVerified(id)
         return (id, snapshot())
     }
 
@@ -520,70 +588,62 @@ actor PinnedFoldersPersistence {
         return snapshot()
     }
 
-    func prepareOpen(id: UUID, reconnectingWith selected: URL? = nil) throws -> (PinnedFolderOpenRequest, Snapshot) {
-        let request = try mutate { proposed in
-            guard let index = proposed.firstIndex(where: { $0.id == id && $0.isPinned }) else {
-                throw PinnedFolderError.bookmarkUnavailable
-            }
-            let record = proposed[index]
-            let (url, stale) = try selected.map { ($0, true) } ?? resolve(record)
-            try withScope(url) {
-                try verified(url, identity: record.identity)
-                if stale {
-                    // A picker grant must become durable before reconnect succeeds.
-                    // A stale bookmark may continue with its prior working bytes.
-                    let bookmark: Data?
-                    if selected != nil { bookmark = try operations.create(url) }
-                    else { bookmark = (try? operations.create(url)) ?? record.bookmark }
-                    guard let bookmark, !bookmark.isEmpty, bookmark.count <= Self.maximumBookmarkBytes else {
-                        throw PinnedFolderError.bookmarkUnavailable
-                    }
-                    proposed[index].bookmark = bookmark
-                    // Creating the bookmark took time: verify the folder again.
-                    try verified(url, identity: record.identity)
-                }
-                proposed[index].path = url.path
-                proposed[index].name = url.lastPathComponent.isEmpty ? url.path : url.lastPathComponent
-            }
-            // `commit` writes only when the path, name or bookmark changed. The
-            // opening worker verifies the identity again before reading.
-            return PinnedFolderOpenRequest(pinID: id, authorityURL: url, expectedIdentity: record.identity)
+    /// Resolves and verifies only this pin, outside the actor. The record is
+    /// written only when its path, name or bookmark changed; the opening worker
+    /// verifies the identity again before reading.
+    @concurrent
+    nonisolated func prepareOpen(id: UUID, reconnectingWith selected: URL? = nil) async throws
+        -> (PinnedFolderOpenRequest, Snapshot) {
+        let pin = try await storedPin(id: id)
+        let resolved = try selected.map { .init(url: $0, isStale: true) } ?? pin.resolve()
+        let url = resolved.url
+        let bookmark = try pin.withScope(url) { () -> Data? in
+            try Self.verify(url, identity: pin.identity)
+            guard resolved.isStale else { return pin.bookmark }
+            // A picker grant must become durable before reconnect succeeds.
+            // A stale bookmark may continue with its prior working bytes.
+            let fresh = selected != nil ? try pin.operations.create(url)
+                : (try? pin.operations.create(url)) ?? pin.bookmark
+            guard let fresh, Self.isStorable(fresh) else { throw PinnedFolderError.bookmarkUnavailable }
+            // Creating the bookmark took time: verify the folder again.
+            try Self.verify(url, identity: pin.identity)
+            return fresh
         }
-        return (request, snapshot(verifiedOpen: id))
+        let snapshot = try await finishOpen(pin, at: url, bookmark: bookmark, isReconnect: selected != nil)
+        return (.init(pinID: id, authorityURL: url, expectedIdentity: pin.identity), snapshot)
     }
 
-    /// A pin's stored bookmark and identity, copied under the actor so that
-    /// background resolution never occupies it.
-    struct PreparationCandidate: Sendable {
-        let id: UUID
-        let bookmark: Data
-        let identity: PinnedFolderIdentity
-        let operations: SecurityScopedFolderBookmarks.Operations
+    private func finishOpen(_ pin: StoredPin, at url: URL, bookmark: Data?, isReconnect: Bool) throws -> Snapshot {
+        try mutate { proposed in
+            guard let index = proposed.firstIndex(where: {
+                $0.id == pin.id && $0.isPinned && $0.identity == pin.identity
+            }) else { throw PinnedFolderError.bookmarkUnavailable }
+            // A bookmark saved meanwhile is newer than the one resolved here,
+            // unless the user just chose this folder.
+            guard isReconnect || pin.isCurrent(proposed[index]) else { return }
+            proposed[index].setLocation(url)
+            proposed[index].bookmark = bookmark
+        }
+        markVerified(pin.id)
+        return snapshot()
     }
 
-    private func preparationCandidate(id: UUID) throws -> PreparationCandidate {
+    private func storedPin(id: UUID) throws -> StoredPin {
         try load()
-        guard let record = records.first(where: { $0.id == id && $0.isPinned }),
-              let bookmark = record.bookmark else {
+        guard let record = records.first(where: { $0.id == id && $0.isPinned }) else {
             throw PinnedFolderError.bookmarkUnavailable
         }
-        return .init(id: id, bookmark: bookmark, identity: record.identity, operations: operations)
+        return StoredPin(record, operations: operations)
     }
 
     /// Resolves and verifies one pin without refreshing its bookmark or
     /// writing the document. The caller starts its own scope from the URL.
-    /// Resolution and identity I/O run outside the actor: a stalled volume
-    /// must never delay a user's `prepareOpen` or position read.
     @concurrent
     nonisolated func accessForPreparation(id: UUID) async throws -> PinnedFolderPreparationAccess {
-        let candidate = try await preparationCandidate(id: id)
-        let url = try candidate.operations.resolve(candidate.bookmark).url
-        let started = candidate.operations.access.start(url)
-        defer { if started { candidate.operations.access.stop(url) } }
-        guard candidate.identity.matches(try SessionPersistence.SourceFolderIdentity.capture(at: url)) else {
-            throw PinnedFolderError.changedIdentity
-        }
-        return .init(pinID: id, authorityURL: url, expectedIdentity: candidate.identity)
+        let pin = try await storedPin(id: id)
+        let url = try pin.resolve().url
+        try pin.withScope(url) { try Self.verify(url, identity: pin.identity) }
+        return .init(pinID: id, authorityURL: url, expectedIdentity: pin.identity)
     }
 
     func savePosition(_ position: PinnedFolderPosition, for identity: PinnedFolderIdentity) throws -> Snapshot {
@@ -598,7 +658,7 @@ actor PinnedFoldersPersistence {
             }
             trimUnpinned(&proposed)
         }
-        // Position traffic must not re-resolve every pin or publish UI changes.
+        // Position traffic must not publish UI changes.
         return .init(revision: revision, folders: [], message: nil)
     }
 
@@ -637,7 +697,13 @@ final class PinnedFoldersStore: ObservableObject {
     private var revision: UInt64 = 0
     private var activeRequests = 0
     private var observations: [AnyCancellable] = []
-    private var refreshTask: Task<Void, Never>?
+    private var scheduledRefresh: Task<Void, Never>?
+    private var runningRefresh: Task<Void, Never>?
+    private var refreshesAgain = false
+    /// A failed request's message. A refresh already running when it appeared
+    /// keeps it, and so does the one a failed open asks for.
+    private var requestFailure: String?
+    private var keepsFailureThroughNextRefresh = false
     /// Mount, unmount and rename events, after the pin list refresh is scheduled.
     let volumeEvents = PassthroughSubject<PinnedFolderVolumeEvent, Never>()
 
@@ -673,14 +739,37 @@ final class PinnedFoldersStore: ObservableObject {
     }
 
     private func scheduleRefresh() {
-        refreshTask?.cancel()
-        refreshTask = Task { [weak self] in
+        scheduledRefresh?.cancel()
+        scheduledRefresh = Task { [weak self] in
             do { try await Task.sleep(for: .milliseconds(150)) } catch { return }
             await self?.refresh()
         }
     }
 
-    func refresh() async { apply(await persistence.refresh()) }
+    /// One refresh runs at a time, so an absent server holds at most one check.
+    /// Requests during it share one more pass, which sees their changes.
+    func refresh() async {
+        if let runningRefresh {
+            refreshesAgain = true
+            return await runningRefresh.value
+        }
+        let run = Task {
+            repeat {
+                refreshesAgain = false
+                if !keepsFailureThroughNextRefresh { requestFailure = nil }
+                keepsFailureThroughNextRefresh = false
+                apply(await persistence.refresh())
+            } while refreshesAgain
+            runningRefresh = nil
+        }
+        runningRefresh = run
+        await run.value
+    }
+
+    private func report(_ message: String) {
+        requestFailure = message
+        statusMessage = message
+    }
 
     /// Test seam for the workspace observers above.
     func noteVolumeEventForTesting(_ event: PinnedFolderVolumeEvent) { volumeEvents.send(event) }
@@ -698,7 +787,7 @@ final class PinnedFoldersStore: ObservableObject {
             let (id, snapshot) = try await persistence.pinSelectedFolder(url: url)
             apply(snapshot)
             return id
-        } catch { statusMessage = error.localizedDescription; return nil }
+        } catch { report(error.localizedDescription); return nil }
     }
 
     @discardableResult
@@ -709,7 +798,7 @@ final class PinnedFoldersStore: ObservableObject {
             let (id, snapshot) = try await persistence.pin(url: url, expectedIdentity: expectedIdentity)
             apply(snapshot)
             return id
-        } catch { statusMessage = error.localizedDescription; return nil }
+        } catch { report(error.localizedDescription); return nil }
     }
 
     @discardableResult
@@ -717,7 +806,7 @@ final class PinnedFoldersStore: ObservableObject {
         beginRequest()
         defer { endRequest() }
         do { apply(try await persistence.unpin(id: id)); return true }
-        catch { statusMessage = error.localizedDescription; return false }
+        catch { report(error.localizedDescription); return false }
     }
 
     func prepareOpen(id: UUID, reconnectingWith url: URL? = nil) async -> PinnedFolderOpenRequest? {
@@ -728,8 +817,10 @@ final class PinnedFoldersStore: ObservableObject {
             apply(snapshot)
             return request
         } catch {
-            apply(await persistence.refresh())
-            statusMessage = error.localizedDescription
+            // Shown before the check of the other pins, which can take long.
+            report(error.localizedDescription)
+            keepsFailureThroughNextRefresh = true
+            Task { await refresh() }
             return nil
         }
     }
@@ -737,7 +828,7 @@ final class PinnedFoldersStore: ObservableObject {
     @discardableResult
     func savePosition(_ position: PinnedFolderPosition, for identity: PinnedFolderIdentity) async -> Bool {
         do { _ = try await persistence.savePosition(position, for: identity); return true }
-        catch { statusMessage = error.localizedDescription; return false }
+        catch { report(error.localizedDescription); return false }
     }
 
     /// Silent: no status message or published snapshot; never on the main actor.
@@ -747,18 +838,23 @@ final class PinnedFoldersStore: ObservableObject {
 
     func position(for identity: PinnedFolderIdentity) async -> PinnedFolderPosition? {
         do { return try await persistence.position(for: identity) }
-        catch { statusMessage = error.localizedDescription; return nil }
+        catch { report(error.localizedDescription); return nil }
     }
 
     private func apply(_ snapshot: PinnedFoldersPersistence.Snapshot) {
         guard snapshot.revision >= revision else { return }
         revision = snapshot.revision
         folders = snapshot.folders
-        statusMessage = snapshot.message
+        statusMessage = snapshot.message ?? requestFailure
     }
 
-    func reportPositionFailure() { statusMessage = PinnedFolderError.invalidPosition.localizedDescription }
+    func reportPositionFailure() { report(PinnedFolderError.invalidPosition.localizedDescription) }
 
-    private func beginRequest() { activeRequests += 1; isWorking = true; statusMessage = nil }
+    private func beginRequest() {
+        activeRequests += 1
+        isWorking = true
+        statusMessage = nil
+        requestFailure = nil
+    }
     private func endRequest() { activeRequests -= 1; isWorking = activeRequests > 0 }
 }
