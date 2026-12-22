@@ -3,13 +3,14 @@ import Foundation
 /// Text about folders a scan leaves out because macOS can't read their names
 /// (`FolderScanner.Inventory.leftOutFolders`).
 enum LeftOutFolderText {
-    /// Longest name shown in a notice; help and VoiceOver give it in full.
+    /// Longest name shown in the banner; its help and VoiceOver give it in full.
     static let maximumVisibleNameLength = 40
     private static let maximumListedNames = 5
 
-    /// Why saved decisions block an opening, and which folders to rename.
+    /// Why saved decisions block an opening, and which folders to rename. Names
+    /// are in full: this is the only place that shows them.
     static func savedDecisionsMessage(for folders: [String]) -> String {
-        var names = folders.prefix(maximumListedNames).map { L10n.paragraph(shortName($0)) }
+        var names = folders.prefix(maximumListedNames).map { L10n.paragraph(name($0)) }
         if folders.count > names.count { names.append("…") }
         return L10n.text("Some saved decisions are for files that weren’t found. They may be in a folder macOS can’t open because it can’t read the name. Rename that folder on the computer that made it, then open this folder again. Nothing was changed.\n\nFolders left out:\n\(names.joined(separator: "\n"))")
     }

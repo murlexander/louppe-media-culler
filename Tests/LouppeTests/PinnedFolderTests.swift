@@ -810,6 +810,23 @@ final class PinnedFolderSlowServerTests: XCTestCase {
         _ = await store.saveSessionForTermination()
     }
 
+    /// A pin made before the first check publishes a list too; the other rows
+    /// must still appear while the check waits.
+    func testRowsAppearWhenAnotherRequestPublishesBeforeTheFirstCheck() async throws {
+        let setup = try await Setup(); defer { setup.remove() }
+        let pins = PinnedFoldersStore(storageDirectory: setup.fixture.storage, persistence: setup.relaunchedWorker(),
+                                      observesSystemChanges: false)
+        let unpinned = await pins.unpin(id: setup.localID)
+        XCTAssertTrue(unpinned)
+        XCTAssertTrue(pins.awaitsFirstCheck)
+        let refresh = Task { await pins.refresh() }
+        try await setup.waitUntilHeld()
+        try await setup.wait { !pins.awaitsFirstCheck }
+        XCTAssertEqual(pins.folders.map(\.availability), [.unchecked])
+        setup.gate.release()
+        await refresh.value
+    }
+
     @MainActor
     private struct Setup {
         let fixture: PinnedFolderFixture

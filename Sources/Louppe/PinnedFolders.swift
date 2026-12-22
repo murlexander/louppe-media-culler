@@ -756,12 +756,14 @@ final class PinnedFoldersStore: ObservableObject {
     /// A folder opened right after launch must know it is pinned, even while
     /// the first check waits for a server that doesn't answer.
     private func publishStoredFolders() async {
+        if awaitsFirstCheck {
+            Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(500))
+                self?.endFirstCheckWait()
+            }
+        }
         guard revision == 0 else { return }
         apply(await persistence.storedFolders())
-        Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(500))
-            self?.endFirstCheckWait()
-        }
     }
 
     private func endFirstCheckWait() {

@@ -311,7 +311,8 @@ final class UndecodableFolderNameTests: XCTestCase {
         XCTAssertTrue(LeftOutFoldersBanner.voiceOverLabel(for: [long]).contains(long))
         XCTAssertFalse(LeftOutFoldersBanner.voiceOverLabel(for: [hostile, long]).contains("\u{202E}"))
         let message = LeftOutFolderText.savedDecisionsMessage(for: [hostile, long] + (0..<9).map { "Folder \($0)" })
-        XCTAssertFalse(message.contains("\u{202E}") || message.contains(long) || message.contains("Folder 5"), message)
+        XCTAssertTrue(message.contains(long), "the only place that names it: \(message)")
+        XCTAssertFalse(message.contains("\u{202E}") || message.contains("Folder 5"), message)
         XCTAssertTrue(message.hasSuffix("\n…"), message)
 
         // 700 pt less the strip's margins, symbol and spacing.
