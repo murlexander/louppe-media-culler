@@ -26,7 +26,7 @@ enum FolderScanner {
             case .unreadableFolder(let url, let error):
                 // Foundation's own message names the wrong item for such paths.
                 if let path = FolderScanner.displayPathIfNotUnicode(url) {
-                    return L10n.text("macOS can't open \(path): its name isn't valid Unicode, probably because another computer named it. Rename it there and scan again. Nothing was saved.")
+                    return L10n.text("macOS can't open \(LeftOutText.name(path)): its name isn't valid Unicode, probably because another computer named it. Rename it there and scan again. Nothing was saved.")
                 }
                 return L10n.text("Couldn't read \(url.path). Nothing was saved. Check folder access and rescan. \(error.localizedDescription)")
             }
@@ -2493,11 +2493,12 @@ extension FolderScanner {
             String(bytes: name, encoding: .utf8) != nil
         }
 
-        /// A photo, video or audio file whose name isn't UTF-8; text files don't
+        /// A photo, video or audio file whose name isn't UTF-8, or a file whose
+        /// extension itself isn't, since that could be one. Text files don't
         /// count. `URL.pathExtension` is empty for such a name, so this reads bytes.
         private static func isMediaNameNotUnicode(_ name: [UInt8]) -> Bool {
             guard let dot = name.lastIndex(of: 46) else { return false }
-            let ext = String(decoding: name[(dot + 1)...], as: UTF8.self).lowercased()
+            guard let ext = String(bytes: name[(dot + 1)...], encoding: .utf8)?.lowercased() else { return true }
             return isRecognizedExtension(ext) && !isTextExtension(ext) && !isUnicode(name)
         }
 

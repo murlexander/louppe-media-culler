@@ -337,7 +337,7 @@ final class UndecodableFolderNameTests: XCTestCase {
         XCTAssertEqual(inventory.items.map(\.primaryFile.id), ["ROOT.JPG"])
         XCTAssertEqual(inventory.leftOut.folders.first,
                        ["A\(unreadable)", "CaptureOne/Trip\(unreadable)photos", "Z\(unreadable)"])
-        XCTAssertEqual(inventory.leftOut.files, names(["File\(unreadable).JPG"]))
+        XCTAssertEqual(inventory.leftOut.files, names(["File.J\(unreadable)PG", "File\(unreadable).JPG"]))
         XCTAssertEqual(Set(inventory.directories.map(\.id)), ["", "CaptureOne", "CaptureOne/Cache"])
     }
 
