@@ -77,6 +77,79 @@ final class ImagePipelineCacheTests: XCTestCase {
         for request in requests { await request.value }
     }
 
+    /// Every value in every channel, in the layouts ImageIO hands back.
+    func testSurfaceBackedFitKeepsPixelsAndColorSpace() throws {
+        let width = 256, height = 48
+        for name in [CGColorSpace.sRGB, CGColorSpace.displayP3, CGColorSpace.adobeRGB1998] {
+            let space = try XCTUnwrap(CGColorSpace(name: name))
+            for alpha in [CGImageAlphaInfo.noneSkipFirst, .noneSkipLast, .last] {
+                let bytes = (0..<width * height * 4).map { offset -> UInt8 in
+                    let x = offset / 4 % width, y = offset / 4 / width, channel = offset % 4
+                    if channel == (alpha == .noneSkipFirst ? 0 : 3) { return 255 }
+                    return UInt8(truncatingIfNeeded: x + y * (channel + 5))
+                }
+                let image = try makeImage(bytes, width: width, height: height, bits: 8, space: space, alpha: alpha)
+                let backed = try XCTUnwrap(ImagePipeline.surfaceBacked(image))
+                XCTAssertEqual(backed.colorSpace, space)
+                XCTAssertEqual(try rgba(backed, space: space), try rgba(image, space: space))
+            }
+        }
+    }
+
+    /// The pipeline has to hand out the surface: without it nothing looks
+    /// wrong, and the first show stalls the main thread again.
+    func testFullImageIsSurfaceBacked() async throws {
+        let folder = try makeTemporaryDirectory(named: "surface-fit")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let sRGB = try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB))
+        let decoded = try makeImage([UInt8](repeating: 255, count: 8 * 8 * 4), width: 8, height: 8, bits: 8,
+                                    space: sRGB, alpha: .noneSkipLast)
+        let pipeline = ImagePipeline(testingDiskCacheRoot: folder.appendingPathComponent("cache"),
+                                     decoder: { _, _ in decoded })
+        let url = folder.appendingPathComponent("photo.jpg")
+        try Data("photo".utf8).write(to: url)
+        let item = PhotoItem(primaryFile: PhotoFile(id: url.path, url: url, captureDate: nil, cameraModel: nil,
+            lensModel: nil, mediaKind: .photo, videoIsPlayable: false, fileSize: 5), pairedFile: nil)
+        let shown = await pipeline.fullImage(for: item)
+        let image = try XCTUnwrap(shown?.cgImage(forProposedRect: nil, context: nil, hints: nil))
+        // The stub is RGBA; only the surface path returns BGRA.
+        XCTAssertEqual(decoded.bitmapInfo.intersection(.byteOrderMask), [])
+        XCTAssertEqual(image.bitmapInfo.intersection(.byteOrderMask), .byteOrder32Little)
+    }
+
+    func testSurfaceBackedFitDeclinesWhatItCannotKeepExactly() throws {
+        let sRGB = try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB))
+        var see = [UInt8](repeating: 255, count: 4 * 4 * 4)
+        see[4 * 15 + 3] = 254
+        XCTAssertNil(ImagePipeline.surfaceBacked(try makeImage(see, width: 4, height: 4, bits: 8, space: sRGB, alpha: .last)))
+        XCTAssertNil(ImagePipeline.surfaceBacked(try makeImage(
+            [UInt8](repeating: 255, count: 4 * 4 * 8), width: 4, height: 4, bits: 16, space: sRGB, alpha: .noneSkipLast)))
+        XCTAssertNil(ImagePipeline.surfaceBacked(try makeImage(
+            [UInt8](repeating: 9, count: 16), width: 4, height: 4, bits: 8, space: CGColorSpaceCreateDeviceGray(), alpha: .none)))
+    }
+
+    private func makeImage(_ bytes: [UInt8], width: Int, height: Int, bits: Int, space: CGColorSpace,
+                           alpha: CGImageAlphaInfo) throws -> CGImage {
+        let pixel = bytes.count / (width * height)
+        return try XCTUnwrap(CGImage(
+            width: width, height: height, bitsPerComponent: bits, bitsPerPixel: pixel * 8, bytesPerRow: width * pixel,
+            space: space, bitmapInfo: CGBitmapInfo(rawValue: alpha.rawValue),
+            provider: try XCTUnwrap(CGDataProvider(data: Data(bytes) as CFData)),
+            decode: nil, shouldInterpolate: false, intent: .defaultIntent))
+    }
+
+    private func rgba(_ image: CGImage, space: CGColorSpace) throws -> [UInt8] {
+        var bytes = [UInt8](repeating: 0, count: image.width * image.height * 4)
+        try bytes.withUnsafeMutableBytes {
+            let context = try XCTUnwrap(CGContext(
+                data: $0.baseAddress, width: image.width, height: image.height, bitsPerComponent: 8,
+                bytesPerRow: image.width * 4, space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            context.setBlendMode(.copy)
+            context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        }
+        return bytes
+    }
+
     func testLegacyASCIIThumbnailIsReadAndPromotedInIsolatedCache() async throws {
         let folder = try makeTemporaryDirectory(named: "warm-v3")
         defer { try? FileManager.default.removeItem(at: folder) }

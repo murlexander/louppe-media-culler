@@ -3,6 +3,7 @@ import AppKit
 import ImageIO
 import AVFoundation
 import OSLog
+import VideoToolbox
 
 /// One operation owns this lease from registration through synchronous worker
 /// exit. A coalescing join may supply missing authority, but never clears it.
@@ -1077,7 +1078,46 @@ final class ImagePipeline: @unchecked Sendable {
                 ? RawImageRendering.preview(url: revision.url, maximumPixelSize: Self.fullPixelSize, decoder: decoder)
                 : Self.decodeFitImage(url: revision.url, sizing: sizing)
         }) else { return nil }
-        return DecodedImage(cgImage)
+        return DecodedImage(Self.surfaceBacked(cgImage) ?? cgImage)
+    }
+
+    /// The same pixels, in the same color space, in a surface the window
+    /// server color-matches itself. Core Animation converts any other bitmap on
+    /// the CPU at first show, while the main thread waits: 14-75 ms at Fit size.
+    /// nil keeps the decoded bitmap: gray, more than 8 bits, or transparent.
+    static func surfaceBacked(_ image: CGImage) -> CGImage? {
+        guard image.bitsPerComponent == 8, let space = image.colorSpace, space.model == .rgb else { return nil }
+        let attributes = [kCVPixelBufferIOSurfacePropertiesKey: [:] as CFDictionary] as CFDictionary
+        var created: CVPixelBuffer?
+        CVPixelBufferCreate(nil, image.width, image.height, kCVPixelFormatType_32BGRA, attributes, &created)
+        guard let buffer = created, CVPixelBufferLockBaseAddress(buffer, []) == kCVReturnSuccess else { return nil }
+        let copied = {
+            defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
+            let rowBytes = CVPixelBufferGetBytesPerRow(buffer)
+            guard let base = CVPixelBufferGetBaseAddress(buffer),
+                  let context = CGContext(
+                    data: base, width: image.width, height: image.height, bitsPerComponent: 8,
+                    bytesPerRow: rowBytes, space: space,
+                    bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
+                  ) else { return false }
+            context.setBlendMode(.copy)
+            context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+            switch image.alphaInfo {
+            case .none, .noneSkipFirst, .noneSkipLast: return true
+            default:
+                // JPEG XL always reports alpha, so look for some.
+                return (0..<image.height).allSatisfy { row in
+                    let pixels = UnsafeBufferPointer(
+                        start: (base + row * rowBytes).assumingMemoryBound(to: UInt32.self), count: image.width)
+                    return pixels.reduce(UInt32.max, &) >= 0xFF00_0000
+                }
+            }
+        }()
+        guard copied else { return nil }
+        CVBufferSetAttachment(buffer, kCVImageBufferCGColorSpaceKey, space, .shouldPropagate)
+        var result: CGImage?
+        VTCreateCGImageFromCVPixelBuffer(buffer, options: nil, imageOut: &result)
+        return result
     }
 
     /// Exact first displayable movie frame. This runs on the existing bounded

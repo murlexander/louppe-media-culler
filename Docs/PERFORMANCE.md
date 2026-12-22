@@ -751,6 +751,13 @@ While the new tier loads, the preceding full preview remains a stand-in only
 for matching content, mode and decoder. Custom zoom below 100% shows the
 same preview, as before.
 
+Every Fit decode, RAW renders included, is copied on its decode lane into an
+IOSurface-backed BGRA buffer in the photo's own color space (12-20 ms), and the
+window server matches it to the display. Any other bitmap makes Core Animation
+convert it on the CPU at first show while the main thread waits. Never convert
+to the display's space: histogram, clipping and peaking read these pixels. Gray,
+transparent and more than 8-bit images keep the decoded bitmap.
+
 The Fit zoom readout and pinch hand-off read oriented pixel dimensions from
 ImageIO headers (one serial header lane, revision-checked, 1,024 cached sizes).
 NEF and RAF headers matched `CIRAWFilter` extents, including rotated files;
