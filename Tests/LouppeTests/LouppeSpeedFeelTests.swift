@@ -320,9 +320,9 @@ private final class FeelRun {
     /// Performs `action` as a run-loop event and times each goal from it. A goal
     /// counts from the commit that made it true.
     @discardableResult
-    private func take(_ path: String, _ name: String, tail: Double = 0, timeout: Double = 30_000,
+    private func take(_ path: String, _ name: String, settles: Bool = true, tail: Double = 0, timeout: Double = 30_000,
                       goals: [(String, () -> Bool)], _ action: @escaping () -> Void) throws -> [String: Double] {
-        settle()
+        if settles { settle() }
         clock.forget()
         var reached: [String: Double] = [:]
         var start = 0.0, firstCommit: Double?
@@ -748,6 +748,13 @@ private final class FeelRun {
                 settle()
                 try holdNext("\(type) held at \(rate)", steps: 60, every: interval)
             }
+            // Each jump lands before the last one, where nothing is decoded yet.
+            for sample in 0..<(quick ? 3 : 6) {
+                let position = positions.lowerBound + 78 - sample * 8, index = store.visibleIndices[position]
+                try take("step", "\(type) jump back", goals: [("next photo ready", { self.isPrefetched(position + 1) })]) {
+                    self.store.setIndex(index)
+                }
+            }
         }
         add("memory", "after steps", "MB", FeelProcess.footprintMB)
     }
@@ -902,6 +909,7 @@ private final class FeelRun {
         store.clearSelection()
         try unmarkedOnly { mode in
             for _ in 0..<(self.quick ? 2 : 5) { try self.markUnmarked(mode, tail: saving) }
+            if mode == .gallery { try self.markDuringPrefetch(tail: saving) }
         }
     }
 
@@ -936,6 +944,33 @@ private final class FeelRun {
             try take("mark", "Yes with Unmarked filter, Grid", tail: tail, goals: [
                 ("tiles settled", { isApplied() && self.isFilled(self.grid) })
             ]) { self.key("f", 3) }
+        }
+    }
+
+    /// Fast culling: Yes while the next photo is still decoding. The mark's
+    /// filter change must not throw that decode away.
+    private func markDuringPrefetch(tail: Double) throws {
+        for (type, positions) in runs() {
+            guard positions.count >= 60 else { continue }
+            // A JPEG XL tile decodes its whole photo, so loading tiles would
+            // take half the speed from the decode timed here.
+            let near = store.visibleIndices.dropFirst(positions.lowerBound).prefix(90).map { store.items[$0] }
+            try drain("thumbnails") { await Self.load(near[...], from: .shared) }
+            for sample in 0..<(quick ? 3 : 6) {
+                let position = positions.lowerBound + 10 + sample * 8
+                try show(position)
+                let item = store.items[store.visibleIndices[position + 1]], next = store.visibleIndices[position + 1]
+                try wait("the next photo's decode", timeout: 4_000) {
+                    ImagePipeline.shared.decodeWaiterCountForTesting(for: item, full: true) > 0
+                        && ImagePipeline.shared.prefetchLaneForTesting.held || self.isPrefetched(position + 1)
+                }
+                let decodes = ImagePipeline.shared.sourceDecodesForTesting.full
+                let name = "\(type) Yes with Unmarked filter, next still decoding"
+                try take("mark", name, settles: false, tail: tail, goals: [("next photo sharp", {
+                    self.store.currentIndex == next && self.isSharp && self.hasPhotoPixels
+                })]) { self.key("f", 3) }
+                add("mark", "\(name), decodes after it", "", Double(ImagePipeline.shared.sourceDecodesForTesting.full - decodes))
+            }
         }
     }
 

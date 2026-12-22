@@ -164,7 +164,7 @@ named with the busiest processes.
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `LOUPPE_FEEL_PATHS` | Quick: all but `cull` | `open`, `scroll`, `step`, `zoom`, `mark`, `cull`, `filter`, `view` |
-| `LOUPPE_FEEL_FOLDERS` | Quick: `archive`; full: both | `small` is 1,000 files, `archive` 17,000 in 650 folders |
+| `LOUPPE_FEEL_FOLDERS` | Quick: `archive`; full: both | `small` is 1,000 files, `archive` 17,000 in 650 folders, `exports` 1,000 JPEGs with an IPTC block (use it with `open`) |
 | `LOUPPE_FEEL_OUTPUT` | New folder in `~/.louppe-perf/results` | JSON, log, load and busiest processes |
 | `LOUPPE_FEEL_IMAGES` | Unset | Folder for layout check images. They cannot show Gallery's photo |
 | `LOUPPE_FEEL_MARKERS` | `0` | `1` mounts the tile marker views other tests use |
@@ -196,6 +196,9 @@ What the rows mean:
 - "No caches" has no metadata index or thumbnails. The Mac's file cache is
   warm, so this is not a first read from a card.
 - RAW and JPEG XL rows run in `small` only.
+- "Next still decoding" marks Yes while the next photo's decode runs, as in fast
+  culling. "Decodes after it" counts full decodes from the mark on; a decode
+  thrown away and repeated adds one.
 - An offscreen window has no vsync, GPU cost or display latency. A frame over
   8.3 ms here will miss a 120 Hz frame on screen. A frame under it may still
   miss one.

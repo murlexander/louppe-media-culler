@@ -18,8 +18,13 @@ import sys
 PERF = pathlib.Path.home() / ".louppe-perf"
 FEEL = PERF / "feel"
 RAF = PERF / "fixture" / "XT505561.RAF"
+# A Capture One export: Exif, XMP and an IPTC block.
+EXPORT = PERF / "fixture" / "FRAME_0000.JPG"
 JXLS = [PERF / "camera-media" / "XT505426.jxl", PERF / "camera-media" / "XT505760.jxl"]
 DATE = re.compile(rb"20\d\d:\d\d:\d\d \d\d:\d\d:\d\d")
+# Date and time in an IPTC block: datasets 2:55 and 2:62, 2:60 and 2:63.
+IPTC_DATE = re.compile(rb"\x1c\x02[\x37\x3e]\x00\x08(?=20\d{6})")
+IPTC_TIME = re.compile(rb"\x1c\x02[\x3c\x3f]\x00\x0b(?=\d{6})")
 ISO_DATE = re.compile(rb"20\d\d-\d\d-\d\dT\d\d:\d\d:\d\d")
 # Bump when the layout below changes; a folder with another version is rebuilt.
 VERSION = "1"
@@ -63,26 +68,31 @@ def seeds():
             plain_exif(source, jxl)
         jxls.append(jxl)
     result = {}
-    for kind, paths in (("JPG", [jpeg]), ("RAF", [raf]), ("jxl", jxls)):
+    for kind, paths in (("JPG", [jpeg]), ("RAF", [raf]), ("jxl", jxls), ("export", [EXPORT])):
         result[kind] = []
         for path in paths:
             data = path.read_bytes()
             exif = [match.start() for match in DATE.finditer(data)]
             if not exif:
                 sys.exit(f"{path} has no EXIF date to patch")
-            result[kind].append((path, exif, [match.start() for match in ISO_DATE.finditer(data)]))
+            result[kind].append((path, [
+                (exif, "%Y:%m:%d %H:%M:%S"),
+                ([match.start() for match in ISO_DATE.finditer(data)], "%Y-%m-%dT%H:%M:%S"),
+                ([match.end() for match in IPTC_DATE.finditer(data)], "%Y%m%d"),
+                ([match.end() for match in IPTC_TIME.finditer(data)], "%H%M%S"),
+            ]))
     return result
 
 
 def photo(sources, kind, number, folder, taken):
-    path, exif, iso = sources[kind][number % len(sources[kind])]
-    target = folder / f"XT{number:06d}.{kind}"
+    path, dates = sources[kind][number % len(sources[kind])]
+    target = folder / f"XT{number:06d}.{'JPG' if kind == 'export' else kind}"
     clone(path, target)
     with open(target, "r+b", buffering=0) as handle:
-        for offsets, text in ((exif, taken.strftime("%Y:%m:%d %H:%M:%S")), (iso, taken.strftime("%Y-%m-%dT%H:%M:%S"))):
+        for offsets, form in dates:
             for offset in offsets:
                 handle.seek(offset)
-                handle.write(text.encode())
+                handle.write(taken.strftime(form).encode())
     stamp = taken.timestamp()
     os.utime(target, (stamp, stamp))
 
@@ -93,6 +103,8 @@ def build(name, folders):
     if marker.exists() and marker.read_text() == VERSION and root.is_dir():
         print(f"{root}: reused")
         return
+    if shutil.disk_usage(PERF).free < 20_000_000_000:
+        sys.exit("Less than 20 GB free; not building fixtures")
     if root.exists():
         shutil.rmtree(root)
     sources, number = seeds(), 0
@@ -114,6 +126,12 @@ def small():
                 for index, kind in enumerate(kinds)]
 
 
+def exports():
+    """1,000 exported JPEGs that carry an IPTC block, which ImageIO reads one at a time."""
+    start = datetime.datetime(2026, 8, 24, 9, 0, 0)
+    yield ".", [("export", start + datetime.timedelta(seconds=index * 47)) for index in range(1_000)]
+
+
 def archive():
     """17,000 files in 650 shoot folders over three years; types run in blocks of ten folders."""
     start, sizes = datetime.datetime(2023, 9, 1, 8, 0, 0), [27 if index < 100 else 26 for index in range(650)]
@@ -126,7 +144,6 @@ def archive():
 
 
 if __name__ == "__main__":
-    if shutil.disk_usage(PERF).free < 20_000_000_000:
-        sys.exit("Less than 20 GB free; not building fixtures")
     build("small", small())
     build("archive", archive())
+    build("exports", exports())
