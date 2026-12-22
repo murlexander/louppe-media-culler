@@ -107,7 +107,17 @@ struct NativeSearchField: NSViewRepresentable {
             if let label = owner.clearAccessibilityLabel {
                 (field.cell as? NSSearchFieldCell)?.cancelButtonCell?.setAccessibilityLabel(label)
             }
-            synchronizeText(in: field)
+            if field.currentEditor() == nil {
+                synchronizeText(in: field)
+            } else if field.stringValue != owner.text {
+                // A redraw can still carry the text from before the latest
+                // keystroke. Outside the redraw the binding reads its current
+                // value, so typing is never replaced with that older text.
+                DispatchQueue.main.async { [weak self, weak field] in
+                    guard let self, let field, self.field === field else { return }
+                    self.synchronizeText(in: field)
+                }
+            }
             let requested = owner.focusRequested.wrappedValue
             if requested && !lastFocusRequest { focusPending = true }
             if !requested { focusPending = false }

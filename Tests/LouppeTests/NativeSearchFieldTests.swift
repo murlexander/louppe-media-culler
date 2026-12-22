@@ -39,8 +39,30 @@ final class NativeSearchFieldTests: XCTestCase {
 
         fixture.state.text = "RAW"
         fixture.coordinator.update(fixture.field)
+        drainMainQueue()
         XCTAssertEqual(editor.string, "RAW")
         XCTAssertEqual(editor.selectedRange(), NSRange(location: 3, length: 0))
+    }
+
+    /// SwiftUI can redraw once more with the text from before a keystroke. That
+    /// used to empty the field and put the caret in front of the first letter.
+    func testRedrawWithTheTextFromBeforeAKeystrokeKeepsTextAndCaret() throws {
+        let fixture = Fixture(text: "")
+        defer { fixture.dismantle() }
+        let editor = try fixture.beginEditing()
+        for letter in "airdrop" {
+            let before = fixture.state.text
+            editor.insertText(String(letter), replacementRange: editor.selectedRange())
+            let typed = fixture.state.text
+            fixture.state.text = before
+            fixture.coordinator.update(fixture.field)
+            fixture.state.text = typed
+            fixture.coordinator.update(fixture.field)
+            drainMainQueue()
+        }
+        XCTAssertEqual(editor.string, "airdrop")
+        XCTAssertEqual(fixture.state.text, "airdrop")
+        XCTAssertEqual(editor.selectedRange(), NSRange(location: 7, length: 0))
     }
 
     func testMarkedTextSurvivesExternalUpdatesAndOwnsPaletteCommandsUntilCommitted() throws {
@@ -55,6 +77,7 @@ final class NativeSearchFieldTests: XCTestCase {
         let selection = editor.selectedRange()
         fixture.state.text = "external update"
         fixture.coordinator.update(fixture.field)
+        drainMainQueue()
         XCTAssertEqual(editor.string, composedText)
         XCTAssertEqual(editor.markedRange(), markedRange)
         XCTAssertEqual(editor.selectedRange(), selection)
