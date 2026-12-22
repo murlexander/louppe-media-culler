@@ -29,17 +29,10 @@ struct FloatingControlSurface<Surface: InsettableShape>: ViewModifier {
             content.background(Color.appBackground, in: shape)
                 .overlay { border }
         } else if #available(macOS 26.0, *) {
-            if role == .panel {
-                content.glassEffect(.regular.tint(panelTint), in: shape)
-                    .overlay {
-                        if contrast == .increased { border }
-                    }
-            } else {
-                content.glassEffect(.regular.interactive(!reduceMotion), in: shape)
-                    .overlay {
-                        if contrast == .increased { border }
-                    }
-            }
+            content.glassEffect(.regular.tint(darkTint).interactive(role == .controls && !reduceMotion), in: shape)
+                .overlay {
+                    if contrast == .increased { border }
+                }
         } else if role == .panel {
             // Panels are Liquid Glass or the opaque card, never another blur.
             content.background(Color.appBackground, in: shape)
@@ -50,10 +43,10 @@ struct FloatingControlSurface<Surface: InsettableShape>: ViewModifier {
         }
     }
 
-    /// Untinted dark glass over a mid-tone photo left the panel's captions
-    /// near 2:1 and its purple button near 1.4:1. Light glass reads well, and
-    /// a tint would turn it into a white card.
-    private var panelTint: Color? {
+    /// Untinted dark glass over a mid-tone photo left captions near 2:1 and
+    /// purple labels near 1.4:1. Light glass reads well, and a tint would
+    /// turn it into a white card.
+    private var darkTint: Color? {
         colorScheme == .dark ? Color.appBackground.opacity(0.6) : nil
     }
 

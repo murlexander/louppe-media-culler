@@ -86,6 +86,8 @@ None counts as passed until run in its stated environment. Owner: **Alex** unles
 - [ ] **VoiceOver reading order:** the Welcome usage-counts section (heading, question with its What’s sent link, then Share and Don’t Share), the Settings switch, and the support note in a result panel (result, panel buttons, then the note and its buttons; Return presses no note button).
 - [ ] **Note on dark glass with accessibility settings:** with Increase Contrast and with Reduce Transparency, the support note's caption text and button labels stay readable on the dark result panel.
 
+- [ ] **Arabic popovers in the installed app:** with Louppe set to Arabic in System Settings, Filter and Sort put their titles, chevrons and search glyph on the right. Live captures of the test host show them left to right with Arabic text; its bundle has no app-wide right-to-left direction, so they don't settle it.
+
 ### 1.15 checks
 
 - [ ] **VoiceOver:** opening and Ready tile names, reading order and actions after scrolling; Undo after a partly failed Rename or Organize; Sort/Filter headings and focus while warning remedies stack.

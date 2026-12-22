@@ -3,8 +3,8 @@ import SwiftUI
 /// The one-time support note at the foot of a clean finished job's result
 /// panel: one line and its buttons, with no ✕ of its own. It shows once, and
 /// closing the panel retires it. No button is the default, so Return never
-/// opens a payment page. Caption text and small buttons with secondary
-/// labels keep it an aside under the result above the line.
+/// opens a payment page. Caption text and small buttons keep it an aside
+/// under the result above the line.
 struct SupportNoteRow: View {
     let kind: SupportNoteKind
     /// Store: opens the tip window.
