@@ -770,6 +770,46 @@ final class PinnedFolderSlowServerTests: XCTestCase {
         XCTAssertNil(store.statusMessage, "a later check replaces it")
     }
 
+    /// After a launch, a folder opened by its path is known to be pinned while
+    /// the first check still waits: its position is saved and it can be unpinned.
+    func testAPinnedFolderIsKnownBeforeTheFirstCheckAnswers() async throws {
+        let setup = try await Setup(); defer { setup.remove() }
+        let pins = PinnedFoldersStore(storageDirectory: setup.fixture.storage, persistence: setup.relaunchedWorker(),
+                                      observesSystemChanges: false)
+        XCTAssertTrue(pins.awaitsFirstCheck)
+        let refresh = Task { await pins.refresh() }
+        try await setup.waitUntilHeld()
+        XCTAssertEqual(pins.folders.map(\.id), [setup.localID, setup.serverID])
+        XCTAssertEqual(pins.folders.map(\.availability), [.unchecked, .unchecked])
+        XCTAssertTrue(PinnedFolderAvailability.unchecked.opensDirectly)
+        XCTAssertEqual(PinnedFolderAvailability.unchecked.status, PinnedFolderAvailability.available.status,
+                       "nothing for VoiceOver to announce when the check confirms it")
+
+        let suite = "Louppe-PinLaunch-\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = SessionStore(persistence: SessionPersistence(
+            backupDirectory: setup.fixture.root.appendingPathComponent("Backup")), reviewDefaults: defaults, pinnedFolders: pins)
+        store.openFolder(setup.fixture.folder)
+        try await setup.wait { if case .ready = store.phase { return !store.isSessionTransitioning } else { return false } }
+        XCTAssertEqual(store.currentPinnedFolderID, setup.localID)
+        store.setIndex(1)
+        let expected = store.items[1].primaryFile.id
+        try await setup.wait { try setup.record(setup.localID)?.position?.current?.physicalFileID == expected }
+        store.toggleCurrentFolderPin()
+        try await setup.wait { pins.folders.map(\.id) == [setup.serverID] }
+        XCTAssertEqual(try setup.record(setup.localID)?.isPinned, false)
+        try await setup.wait { !pins.awaitsFirstCheck }
+        XCTAssertEqual(setup.gate.entries, 1, "Welcome shows its pins while the check still waits")
+
+        setup.gate.release()
+        await refresh.value
+        XCTAssertEqual(pins.folders.map(\.id), [setup.serverID])
+        XCTAssertEqual(pins.folders.map(\.availability), [.available])
+        store.beginTerminationPreparation()
+        _ = await store.saveSessionForTermination()
+    }
+
     @MainActor
     private struct Setup {
         let fixture: PinnedFolderFixture
@@ -796,18 +836,29 @@ final class PinnedFolderSlowServerTests: XCTestCase {
             PinnedFoldersStore(storageDirectory: fixture.storage, persistence: worker, observesSystemChanges: false)
         }
 
-        func waitUntilHeld() async throws {
+        /// The same document after a launch: no pin has been checked.
+        func relaunchedWorker() -> PinnedFoldersPersistence {
+            let base = fixture.operations(), gate = gate
+            return fixture.worker(operations: .init(resolve: { gate.pass($0); return try base.resolve($0) },
+                                                    create: base.create, exists: base.exists, access: base.access))
+        }
+
+        func waitUntilHeld() async throws { try await wait { gate.entries > 0 } }
+
+        func wait(until condition: () throws -> Bool) async throws {
             let deadline = ContinuousClock.now + .seconds(5)
-            while gate.entries == 0 {
+            while try !condition() {
                 guard ContinuousClock.now < deadline else { throw PinnedFolderTestFailure.injected }
                 try await Task.sleep(for: .milliseconds(5))
             }
         }
 
-        func bookmark(of id: UUID) throws -> Data? {
+        func bookmark(of id: UUID) throws -> Data? { try record(id)?.bookmark }
+
+        func record(_ id: UUID) throws -> PinnedFoldersPersistence.Record? {
             struct Document: Decodable { let records: [PinnedFoldersPersistence.Record] }
             return try JSONDecoder().decode(Document.self, from: Data(contentsOf: fixture.document))
-                .records.first { $0.id == id }?.bookmark
+                .records.first { $0.id == id }
         }
 
         func remove() { gate.release(); fixture.remove() }

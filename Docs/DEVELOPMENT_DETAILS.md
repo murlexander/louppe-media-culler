@@ -496,7 +496,11 @@ Stored bookmarks are resolved, verified and recreated outside the pin actor and 
 file lock, so a pin on an absent server never delays another request. A result is
 applied only to a pin whose ID, identity and bookmark bytes are the ones that were
 checked, and never over a pin or open verified since the check began. One refresh
-runs at a time; requests during it share one more. Opening a pin checks only that
+runs at a time; requests during it share one more. The stored list is published
+before the first check, so an opened folder knows it is pinned. A pin no check has
+reached is `.unchecked`: Welcome shows and opens it like an available one (after at
+most half a second, so quick results never flicker), and background preparation
+skips it. Opening a pin checks only that
 pin (again after a new bookmark), rewrites its record only if path, name or bookmark
 changed, and like Pin and Unpin keeps the other pins' last availability until the
 next refresh. A failed open shows its reason before the refresh it asks for.

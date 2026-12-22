@@ -122,11 +122,16 @@ struct PinnedFolderPosition: Codable, Equatable, Sendable {
 }
 
 enum PinnedFolderAvailability: Equatable, Sendable {
-    case available, unavailable, needsReconnect
+    /// `unchecked` is a stored pin no check has reached since launch. It reads
+    /// and opens like an available one, so nothing changes on screen or in
+    /// VoiceOver when the check confirms it; opening verifies it either way.
+    case available, unavailable, needsReconnect, unchecked
+
+    var opensDirectly: Bool { self == .available || self == .unchecked }
 
     var status: String {
         switch self {
-        case .available: L10n.text("Available")
+        case .available, .unchecked: L10n.text("Available")
         case .unavailable: L10n.text("Unavailable — reconnect the drive or locate the folder")
         case .needsReconnect: L10n.text("Access needed — locate the folder")
         }
@@ -416,8 +421,7 @@ actor PinnedFoldersPersistence {
         }
     }
 
-    /// Uses each pin's last known availability and never resolves a bookmark. A
-    /// pin no check has reached yet counts as available: opening it verifies it.
+    /// Uses each pin's last known availability and never resolves a bookmark.
     private func snapshot(message: String? = nil) -> Snapshot {
         revision &+= 1
         // Only a readable primary is authoritative; otherwise keep the last list.
@@ -428,7 +432,7 @@ actor PinnedFoldersPersistence {
         }
         let folders = records.filter(\.isPinned).map {
             PinnedFolder(id: $0.id, name: $0.name, path: $0.path, identity: $0.identity,
-                         availability: availability[$0.id] ?? .available)
+                         availability: availability[$0.id] ?? .unchecked)
         }
         return .init(revision: revision, folders: folders, message: message)
     }
@@ -508,6 +512,12 @@ actor PinnedFoldersPersistence {
     nonisolated func refresh() async -> Snapshot {
         let (pins, revision) = await pinsToCheck()
         return await finishRefresh(pins.map { $0.check() }, startedAt: revision)
+    }
+
+    /// The stored pins before any check. A refresh reports a read failure.
+    func storedFolders() -> Snapshot {
+        try? load()
+        return snapshot()
     }
 
     /// An unreadable document still lists its last good records;
@@ -693,6 +703,10 @@ final class PinnedFoldersStore: ObservableObject {
     @Published private(set) var folders: [PinnedFolder] = []
     @Published private(set) var statusMessage: String?
     @Published private(set) var isWorking = false
+    /// True while the first check may still be quick. Welcome keeps room for
+    /// unchecked pins but doesn't show them yet, so a pin on a drive that isn't
+    /// connected doesn't look ready for an instant at launch.
+    @Published private(set) var awaitsFirstCheck = true
     private let persistence: PinnedFoldersPersistence
     private var revision: UInt64 = 0
     private var activeRequests = 0
@@ -734,8 +748,24 @@ final class PinnedFoldersStore: ObservableObject {
             }
             observations.append(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)
                 .sink { [weak self] _ in Task { @MainActor [weak self] in self?.scheduleRefresh() } })
+            Task { [weak self] in await self?.publishStoredFolders() }
             scheduleRefresh()
         }
+    }
+
+    /// A folder opened right after launch must know it is pinned, even while
+    /// the first check waits for a server that doesn't answer.
+    private func publishStoredFolders() async {
+        guard revision == 0 else { return }
+        apply(await persistence.storedFolders())
+        Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(500))
+            self?.endFirstCheckWait()
+        }
+    }
+
+    private func endFirstCheckWait() {
+        if awaitsFirstCheck { awaitsFirstCheck = false }
     }
 
     private func scheduleRefresh() {
@@ -754,11 +784,13 @@ final class PinnedFoldersStore: ObservableObject {
             return await runningRefresh.value
         }
         let run = Task {
+            await publishStoredFolders()
             repeat {
                 refreshesAgain = false
                 if !keepsFailureThroughNextRefresh { requestFailure = nil }
                 keepsFailureThroughNextRefresh = false
                 apply(await persistence.refresh())
+                endFirstCheckWait()
             } while refreshesAgain
             runningRefresh = nil
         }

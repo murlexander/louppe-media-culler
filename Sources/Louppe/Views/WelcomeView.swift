@@ -273,23 +273,23 @@ private struct PinnedFoldersSection: View {
             ForEach(pins.folders) { pin in
                 HStack(spacing: 8) {
                     Button {
-                        if pin.availability == .available { open(pin) }
+                        if pin.availability.opensDirectly { open(pin) }
                         else { reconnect(pin) }
                     } label: {
                         WelcomeSourceRow(
                             name: pin.name,
-                            detail: pin.availability == .available ? pin.path : pin.availability.status,
-                            symbol: pin.availability == .available ? "pin.fill" : "externaldrive.badge.exclamationmark"
+                            detail: pin.availability.opensDirectly ? pin.path : pin.availability.status,
+                            symbol: pin.availability.opensDirectly ? "pin.fill" : "externaldrive.badge.exclamationmark"
                         )
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(pin.availability == .available
+                    .accessibilityLabel(pin.availability.opensDirectly
                         ? L10n.text("Open \(pin.name)") : L10n.text("Locate \(pin.name)…"))
                     .accessibilityValue(pin.availability.status)
                     .help(pin.path + "\n" + pin.availability.status)
 
                     Menu {
-                        if pin.availability == .available {
+                        if pin.availability.opensDirectly {
                             Button(L10n.text("Open Folder")) { open(pin) }
                         }
                         Button(L10n.text("Locate Folder…")) { reconnect(pin) }
@@ -307,6 +307,9 @@ private struct PinnedFoldersSection: View {
                     .accessibilityLabel(L10n.text("Actions for \(pin.name)"))
                     .help(L10n.text("Open, locate, or unpin this folder"))
                 }
+                .opacity(isHeldBack(pin) ? 0 : 1)
+                .disabled(isHeldBack(pin))
+                .accessibilityHidden(isHeldBack(pin))
             }
             if let message = pins.statusMessage {
                 Text(message)
@@ -319,6 +322,10 @@ private struct PinnedFoldersSection: View {
         .disabled(pins.isWorking)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(L10n.text("Pinned folders"))
+    }
+
+    private func isHeldBack(_ pin: PinnedFolder) -> Bool {
+        pins.awaitsFirstCheck && pin.availability == .unchecked
     }
 
     private func chooseFolderToPin() {
