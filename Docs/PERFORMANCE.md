@@ -119,7 +119,8 @@ persistence reads and final identity checks.
   temporary path redirection cannot substitute another directory's listing.
   Nested-stem owners are checked for application packets actually being moved.
   Unknown members,
-  unreadable entries, and unknown case sensitivity refuse ownership. New owners
+  unreadable entries, and unknown case sensitivity refuse ownership. An entry whose
+  name isn't valid Unicode is skipped: it can't match a stem. New owners
   retain the source packet or restore its verified staged copy exclusively.
   A census is a fresh observation, not atomic exclusion of external directory
   changes. These risky XMP boundaries can inspect N directory entries for each
@@ -340,7 +341,8 @@ most 8 MiB/32 images including the active write; excess writes are skipped while
 visible pixels remain available. These bounds supplement the cache budgets below.
 
 Unreadable subfolders fail visibly; incomplete traversal cannot become a saved
-session. Keep filesystem loops and JSON encoding off `SessionStore`.
+session. The one exception is a folder whose name isn't valid Unicode, which macOS
+can't open: it is left out and named on screen ([rules](DEVELOPMENT_DETAILS.md#session-persistence)). Keep filesystem loops and JSON encoding off `SessionStore`.
 
 Opening identity passes (`SessionOpeningWorker`):
 
@@ -625,7 +627,8 @@ Pin positions and folder memory load after the worker returns, so `SessionStore`
 repeats the final file, folder and root barrier (`repeatFinalBarrier`) after those
 reads and immediately before publication (about 30 ms warm for 17k files).
 Discovery fails visibly when an entry of unknown type cannot be inspected; only
-a vanished unrecognized name is skipped. Directory listings poll cancellation
+a vanished unrecognized name is skipped, and one that isn't valid Unicode is left out
+and named. Directory listings poll cancellation
 every 32 entries, including the root's. Binary snapshot tables are bounded by
 what the entry cap can reference before any allocation.
 

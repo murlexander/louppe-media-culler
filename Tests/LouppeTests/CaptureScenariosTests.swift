@@ -325,6 +325,12 @@ final class CaptureScenariosTests: XCTestCase {
             fixture.store.nestedSessionMergeSummary = .init(changedFiles: 12, contributingSessions: 3)
             return Surface(view: AnyView(RootView(store: fixture.store)), size: CGSize(width: 1280, height: 800), requiresToolbar: true)
         },
+        Scenario(name: "session-left-out-folder", description: "A folder whose name macOS can't read, named over the rest of the opened card.") { fixture in
+            try await fixture.leftOutFolders(["Holiday"])
+        },
+        Scenario(name: "session-left-out-folders", description: "The same notice for three such folders, one inside another folder.") { fixture in
+            try await fixture.leftOutFolders(["DCIM/Holiday", "Wedding", "Zoo"])
+        },
         Scenario(name: "sheet-export", description: "Export setup beside its inline checks and result states.") { fixture in
             fixture.ready(mode: .gallery)
             return fixture.sheet(ExportView(store: fixture.store))
@@ -1159,6 +1165,33 @@ final class CaptureScenariosTests: XCTestCase {
                     progress: .init(stage: .metadata, completed: 12_350, total: 16_848))
             }
             return Surface(view: AnyView(SessionView(store: store)), size: CGSize(width: width, height: 800), requiresToolbar: true)
+        }
+
+        /// A real scan whose listings also report folders with an unpaired
+        /// surrogate after `path`; APFS refuses to create such names.
+        func leftOutFolders(_ paths: [String]) async throws -> Surface {
+            defer { FolderScanner.extraEntriesForTesting.removeAll() }
+            for (parent, group) in Dictionary(grouping: paths, by: { ($0 as NSString).deletingLastPathComponent }) {
+                let directory = media.appendingPathComponent(parent, isDirectory: true)
+                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+                FolderScanner.extraEntriesForTesting.set(group.map {
+                    (Array(($0 as NSString).lastPathComponent.utf8) + [0xED, 0xA0, 0x80] + Array("photos".utf8), Int32(DT_DIR))
+                }, in: directory)
+            }
+            store.openFolder(media)
+            let deadline = ContinuousClock.now + .seconds(20)
+            while ContinuousClock.now < deadline {
+                if case .ready = store.phase, !store.isSessionTransitioning { break }
+                try await Task.sleep(for: .milliseconds(15))
+            }
+            guard case .ready = store.phase, store.leftOutFolders.count == paths.count else {
+                throw CaptureError.invalidSelection("Left-out folder fixture did not open")
+            }
+            store.isGroupingEnabled = false
+            store.viewMode = .grid
+            store.showBrowser = false
+            store.showMetadataPanel = false
+            return Surface(view: AnyView(RootView(store: store)), size: CGSize(width: 1280, height: 800), requiresToolbar: true)
         }
 
         /// A real scan of nested folders, so the native outline and its

@@ -9,6 +9,7 @@ A user opens a folder of photos and videos. Louppe lists every item, shows the f
 - `open-sidecar` creates `.louppe_session.json` with one Unmarked entry per file.
 - `open-relaunch` reopens the same folder with its saved decisions.
 - `open-remembered-folder` opens a large archive on the folder last selected in it, read-only, at the photo and scroll position you left. Until Ready, the Folders pane shows only the path to that folder (or a disabled "All Media › folder" row when Folders is hidden), and the toolbar says marking starts when checking finishes.
+- `open-left-out-folder` opens a card that holds a folder whose name macOS can't read, and keeps a notice on screen that names it.
 
 ## How to get to it (user POV)
 
@@ -34,6 +35,7 @@ Tier B:
 
 - **Opening states.** Run `Scripts/test.sh --filter 'FolderOpeningTests|InstantOpeningTests|OpeningFolderScopeTests'` and `Scripts/capture_ui.sh --topic verify session-opening session-opening-folder session-opening-folder-narrow welcome-recent`. Nothing may move at Ready: compare `--pair session-opening-folder session-ready-folder` (also `-gallery` and `-breadcrumb`).
 - **Remembered folder.** `OpeningFolderScopeTests` covers the scope, pairs across folders, empty and replaced folders, late results after Close, Rescan or a new open, a root replaced during the lookup, stale cached starting points, the unchanged viewport at Ready, reopening after a failed opening, and the Ready handoff. For timing on a disposable exFAT image, see `LouppeSpeedFolderFirstOpeningTests` (Docs/PERFORMANCE.md).
+- **Left-out folder.** Run `Scripts/test.sh --filter UndecodableFolderNameTests` (it attaches its own small FAT image and skips that test, with the reason, where `hdiutil` can't) and `Scripts/capture_ui.sh --topic verify session-left-out-folder session-left-out-folders`. The notice names the first folder, counts the rest and has no ✕.
 
 Tier C (handover):
 

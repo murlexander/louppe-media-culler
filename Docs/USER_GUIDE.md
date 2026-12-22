@@ -46,6 +46,11 @@ returns when checking finishes. Marking, sorting, filters and file commands
 start when it finishes. A wide enough window counts the checked photos. Esc clears
 the selection, then cancels.
 
+A folder made on another computer can have a name macOS can't read. Louppe opens
+everything else and a notice names the folder it left out. Its photos aren't shown
+or changed, so don't erase the card yet. Rename the folder on the computer that
+made it, then rescan (⌘R).
+
 ![Louppe Grid of Greek landscape RAWs grouped by date, with decisions, stars and color labels on each photo and the first photo selected in purple](Media/2026-11-04/grid-overview.png)
 
 *Grid for comparing and selecting frames.*

@@ -378,8 +378,23 @@ selected-folder entitlements in `Packaging/Louppe.entitlements`.
   them, HFS+ and FAT store them as literal `%XX` text, and names another system
   wrote (a Windows unpaired surrogate on FAT/exFAT) list as non-UTF-8 bytes
   that `lstat`/`opendir` refuse. Discovery skips such files because their
-  `URL.pathExtension` is empty; such a folder fails the scan visibly, named by
-  `FolderScanner.displayPathIfNotUnicode`.
+  `URL.pathExtension` is empty; nothing on screen reports them.
+- A folder with such a name is left out and the rest of the opened folder is
+  scanned (`FolderScanner.Inventory.leftOutFolders`). Only the name bytes decide:
+  a folder with a valid name that can't be read still fails the scan, and so does
+  an opened folder with nothing else to show. `LeftOutFoldersBanner` names the
+  folder for as long as the session is Ready. While a folder is left out:
+  - Clean Up, Organize, Rename, Export and Metadata (XMP) work from scanned files,
+    so they never touch what is inside it.
+  - Decisions already saved for files inside it stay in `.louppe_session.json` as
+    retained entries, through saves and rescans. They apply again once a scan
+    finds those files at the saved relative path.
+  - Its files leave the metadata index and are read again once it is scanned.
+  - A JPEG inside it can't make a RAW+JPEG match ambiguous, so a pair can form
+    that separates after the folder is renamed.
+  - Its parent stays in the Folders pane, and a `CaptureOne` folder that holds one
+    isn't treated as an empty Capture One cache.
+  - A rescan checks again and clears the notice when every name is readable.
 - Saves use compact sorted JSON, preserving deterministic keys and every schema
   field/history. Exact bytes still own CAS lineage.
 - Decoding, CAS revision reads, and encoding share a 512 MiB ceiling.

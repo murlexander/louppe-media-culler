@@ -204,15 +204,20 @@ enum FolderScanner {
         /// `.louppe_session.json` name, in walk order. Only the name was seen;
         /// `NestedSessionMerge` opens and validates each one. Never the root.
         let sessionSidecarFolders: [SessionSidecarFolder]
+        /// Folders macOS lists under a name it can't open, skipped with
+        /// everything inside: display paths relative to the root, in byte
+        /// order. The review names them; nothing here is ever saved.
+        let leftOutFolders: [String]
 
         init(root: URL, items: [PhotoItem], rawJPEGFileIDs: [(raw: String, jpeg: String)],
              directories: [ArchiveFolderIndex.Directory] = [],
-             sessionSidecarFolders: [SessionSidecarFolder] = []) {
+             sessionSidecarFolders: [SessionSidecarFolder] = [], leftOutFolders: [String] = []) {
             self.root = root
             self.items = items
             self.rawJPEGFileIDs = rawJPEGFileIDs
             self.directories = directories
             self.sessionSidecarFolders = sessionSidecarFolders
+            self.leftOutFolders = leftOutFolders
         }
         var physicalFileCount: Int {
             items.reduce(0) { $0 + $1.individualFiles.count }
@@ -363,7 +368,8 @@ enum FolderScanner {
     /// result matches the FileManager enumerator it replaced (see
     /// `legacyEnumeratorInventoryForTesting`) byte for byte: URLs, IDs,
     /// display paths, facts, identities, folder order and pairing, except that
-    /// app-managed cache folders (`isAppManagedCacheFolder`) are skipped.
+    /// app-managed cache folders (`isAppManagedCacheFolder`) are skipped and
+    /// folders whose name isn't valid UTF-8 are left out (`leftOutFolders`).
     /// `beforeEnumeratingURLForTesting` sees each included folder and media
     /// file in traversal order after the walk and before pairing.
     /// `walkWorkers` and `walkQoS` bound background callers (pinned-folder
@@ -409,13 +415,20 @@ enum FolderScanner {
             }
         }
         if isCancelled() { throw CancellationError() }
+        let leftOut = walk.leftOutFolders()
+        // Nothing to review: name the folder instead of reporting an empty one.
+        if files.isEmpty, let first = leftOut.first {
+            let url = DiscoveryWalk.url(first.path, isDirectory: true)
+            throw ScanError.unreadableFolder(url, DiscoveryWalk.readError(EILSEQ, url: url))
+        }
         let paired = try pairInventory(
             root: root, files: files, facts: facts, directories: directories,
             pairingMode: pairingMode, isCancelled: isCancelled, recorder: recorder,
             discoveryStart: discoveryStart, stageWillBegin: stageWillBegin, progress: progress
         )
         return Inventory(root: paired.root, items: paired.items, rawJPEGFileIDs: paired.rawJPEGFileIDs,
-                         directories: paired.directories, sessionSidecarFolders: sidecarFolders)
+                         directories: paired.directories, sessionSidecarFolders: sidecarFolders,
+                         leftOutFolders: leftOut.map(\.displayPath))
     }
 
     /// The FileManager-enumerator discovery used before 30 October 2026.
@@ -1685,8 +1698,10 @@ enum FolderScanner {
     /// new non-UTF-8 names as literal `%XX` text. Files never get a file ID:
     /// `URL.pathExtension` is empty for such paths, so discovery skips them as
     /// unrecognized, and sidecar validation keeps refusing `%XX` escapes that
-    /// aren't UTF-8. A folder with such a name still fails the scan visibly,
-    /// as any unreadable folder does; this names it correctly.
+    /// aren't UTF-8. Discovery leaves out a folder with such a name and the
+    /// review names it (`Inventory.leftOutFolders`); every other unreadable
+    /// folder still fails the scan. This names one that is opened itself, or
+    /// that holds everything a folder has.
     static func displayPathIfNotUnicode(_ url: URL) -> String? {
         let encoded = Array(url.path(percentEncoded: true).utf8)
         var bytes: [UInt8] = []
@@ -1784,6 +1799,34 @@ enum FolderScanner {
     }
 }
 
+#if LOUPPE_TEST_SEAMS
+extension FolderScanner {
+    /// Directory entries a listing reports after the real ones. APFS and exFAT
+    /// refuse to create names that aren't UTF-8, so tests add them here.
+    final class ExtraEntries: @unchecked Sendable {
+        private let lock = NSLock()
+        private var byFolder: [[UInt8]: [(name: [UInt8], type: Int32)]] = [:]
+
+        func set(_ entries: [(name: [UInt8], type: Int32)], in folder: URL) {
+            let path = folder.withUnsafeFileSystemRepresentation { path in
+                path.flatMap { realpath($0, nil) }.map { resolved in
+                    defer { free(resolved) }
+                    return Array(UnsafeBufferPointer(start: resolved, count: strlen(resolved))).map(UInt8.init(bitPattern:))
+                }
+            }
+            lock.withLock { byFolder[path ?? []] = entries }
+        }
+
+        func removeAll() { lock.withLock { byFolder = [:] } }
+
+        fileprivate func entries(in folder: [UInt8]) -> [(name: [UInt8], type: Int32)] {
+            lock.withLock { byFolder[folder] ?? [] }
+        }
+    }
+
+    static let extraEntriesForTesting = ExtraEntries()
+}
+#endif
 
 // MARK: - Discovery walk
 
@@ -1806,6 +1849,9 @@ extension FolderScanner {
     ///   Finder bundle bit. `isPackageKey` is asked unless the folder has no
     ///   extension and, on an emulating volume, no `._name` sibling.
     /// - Symbolic links are never followed, including the root.
+    /// - Unlike the enumerator, which fails on it, a folder whose name bytes
+    ///   aren't UTF-8 is left out by name, never by error code: any other
+    ///   folder that can't be read still fails the walk.
     /// - URLs are the root's physical path (`F_GETPATH`, as the enumerator
     ///   resolves `/tmp` and letter case) plus exact on-disk name bytes, built
     ///   with CoreFoundation's constructor and a trailing slash for folders.
@@ -1863,9 +1909,11 @@ extension FolderScanner {
             var visibleNonDirectoryCount = 0
             /// The exact sidecar name was listed (hidden; never a child).
             var hasSessionSidecar = false
+            /// Paths of folders left out because their name isn't UTF-8.
+            var leftOut: [[UInt8]] = []
 
             var visibleChildren: [(name: String, isDirectory: Bool)] {
-                directories.map { (String(decoding: $0.path.lastComponent, as: UTF8.self), true) }
+                (directories.map(\.path) + leftOut).map { (String(decoding: $0.lastComponent, as: UTF8.self), true) }
                     + Array(repeating: ("", false), count: visibleNonDirectoryCount)
             }
         }
@@ -1906,6 +1954,7 @@ extension FolderScanner {
         private var stopping = false
         private var discoveredFiles = 0
         private var failures: [(path: [UInt8], error: Error)] = []
+        private var leftOut: [[UInt8]] = []
         // Guarded by `volumeLock`.
         private let volumeLock = NSLock()
         private var volumes: [dev_t: Volume] = [:]
@@ -2001,6 +2050,16 @@ extension FolderScanner {
                     try visit(.file(result.url, result.facts))
                 }
             }
+        }
+
+        /// Folders left out of included parents, in byte order, with display
+        /// paths relative to the root.
+        func leftOutFolders() -> [(path: [UInt8], displayPath: String)] {
+            condition.lock()
+            defer { condition.unlock() }
+            let prefix = nodes.first.map { $0.path.last == 47 ? $0.path.count : $0.path.count + 1 } ?? 0
+            return leftOut.sorted { $0.lexicographicallyPrecedes($1) }
+                .map { ($0, String(decoding: $0.dropFirst(prefix), as: UTF8.self)) }
         }
 
         /// The enumerator lists the root's physical path: `/tmp` becomes
@@ -2128,6 +2187,7 @@ extension FolderScanner {
             let firstSlot = fileResults.count
             fileResults.append(contentsOf: repeatElement(nil, count: listing.files.count))
             nodes[parent].hasSessionSidecar = listing.hasSessionSidecar
+            leftOut.append(contentsOf: listing.leftOut)
             nodes[parent].children = listing.order.map { entry in
                 entry.isDirectory ? .directory(directoryNodes[entry.index]) : .file(firstSlot + entry.index)
             }
@@ -2246,18 +2306,22 @@ extension FolderScanner {
             var listing = Listing()
             var appleDoubleNames = Set<String>()
             var count = 0
+            #if LOUPPE_TEST_SEAMS
+            var extraEntries = FolderScanner.extraEntriesForTesting.entries(in: path)
+            #endif
             while true {
                 errno = 0
-                guard let entry = readdir(stream) else {
-                    if errno != 0 {
-                        throw ListingFailure(error: Self.readError(errno, url: Self.url(path, isDirectory: false)))
-                    }
-                    break
+                var listed = readdir(stream).map { (name: Self.name(of: $0), type: Int32($0.pointee.d_type)) }
+                if listed == nil, errno != 0 {
+                    throw ListingFailure(error: Self.readError(errno, url: Self.url(path, isDirectory: false)))
                 }
+                #if LOUPPE_TEST_SEAMS
+                if listed == nil { listed = extraEntries.popLast() }
+                #endif
+                guard let (name, listedType) = listed else { break }
                 count += 1
                 // Frequent enough for slow network listings; the check is a flag read.
                 if count % 32 == 0, isCancelled() { throw CancellationError() }
-                let name = Self.name(of: entry)
                 guard let first = name.first else { continue }
                 if first == 46 { // "."
                     if name.count > 2, name[1] == 95 { // "._"
@@ -2269,7 +2333,7 @@ extension FolderScanner {
                     continue
                 }
                 let childPath = path.appendingComponent(name)
-                var type = Int32(entry.pointee.d_type)
+                var type = listedType
                 if type == DT_UNKNOWN {
                     var info = stat()
                     // Never classify an uninspected entry: it could be a
@@ -2278,6 +2342,11 @@ extension FolderScanner {
                     guard Self.lstat(childPath, &info) == 0 else {
                         let code = errno
                         if code == EACCES || code == EPERM { throw Self.entryFailure(code, path: childPath) }
+                        // It may be a folder of originals, so name it.
+                        if !Self.isUnicode(name) {
+                            listing.leftOut.append(childPath)
+                            continue
+                        }
                         let ext = String(decoding: childPath.lastComponent, as: UTF8.self)
                         if code == ENOENT, !isRecognizedExtension((ext as NSString).pathExtension.lowercased()) {
                             continue
@@ -2291,6 +2360,11 @@ extension FolderScanner {
                     }
                 }
                 if type == DT_DIR {
+                    guard Self.isUnicode(name) else {
+                        let folder = String(decoding: name, as: UTF8.self)
+                        if !isAppManagedCacheFolder(name: folder, visibleChildren: nil) { listing.leftOut.append(childPath) }
+                        continue
+                    }
                     listing.order.append((true, listing.directories.count))
                     listing.directories.append(ListedEntry(path: childPath, url: Self.url(childPath, isDirectory: true)))
                     continue
@@ -2372,6 +2446,10 @@ extension FolderScanner {
         private static func name(of entry: UnsafeMutablePointer<dirent>) -> [UInt8] {
             let length = Int(entry.pointee.d_namlen)
             return withUnsafeBytes(of: &entry.pointee.d_name) { Array($0.prefix(length)) }
+        }
+
+        private static func isUnicode(_ name: [UInt8]) -> Bool {
+            String(bytes: name, encoding: .utf8) != nil
         }
 
         /// Conservative name match for AppleDouble siblings: case and Unicode

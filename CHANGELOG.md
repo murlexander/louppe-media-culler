@@ -1,5 +1,10 @@
 # Version History
 
+## Unreleased
+
+- Open a card even when macOS can't read the name of one of its folders, which can happen with folders made on another computer. Louppe shows everything else, and a notice names the folder it left out and says how to fix it. Before, the whole card failed to open.
+- Keep using sidecar (XMP) metadata, Organize and Rename in a folder that also holds a file or folder with such a name.
+
 ## 1.16.0 (21) — 2026-12-08
 
 - Choose your own accent color in Settings → General → Appearance. Selection, switches, main buttons and stars change at once. Pick one of five swatches or any color from the color well; the first swatch returns to Louppe purple. Louppe adjusts the color's brightness so it stays readable in light and dark and with Increase Contrast; Yes and No stay green and red.

@@ -884,6 +884,24 @@
 			<string>Não foi possível verificar a associação de %2$@ itens ao álbum.</string>
 		</dict>
 	</dict>
+	<key>“%@” and %lld more folders aren’t shown because macOS can’t read their names. Rename them on the computer that made them, then rescan.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>“%3$@” e mais %2$@ pasta não aparecem porque o macOS não consegue ler os nomes. Renomeie-as no computador em que foram criadas e faça uma nova verificação.</string>
+			<key>many</key>
+			<string>“%3$@” e mais %2$@ pastas não aparecem porque o macOS não consegue ler os nomes. Renomeie-as no computador em que foram criadas e faça uma nova verificação.</string>
+			<key>other</key>
+			<string>“%3$@” e mais %2$@ pastas não aparecem porque o macOS não consegue ler os nomes. Renomeie-as no computador em que foram criadas e faça uma nova verificação.</string>
+		</dict>
+	</dict>
 	<key>All %lld folder items are considered, even those hidden by filters.</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
