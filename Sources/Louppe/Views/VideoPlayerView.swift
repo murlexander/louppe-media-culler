@@ -199,9 +199,10 @@ struct GalleryVideoCornerButton: View {
 
     private var label: some View {
         // Entering and leaving Picture in Picture swaps the glyph in place.
+        // Only the macOS 26+ capsule animates; older systems keep today's swap.
         Image(systemName: systemName)
-            .contentTransition(.symbolEffect(.replace))
-            .animation(reduceMotion ? nil : .default, value: systemName)
+            .contentTransition(style == .capsule ? .symbolEffect(.replace) : .identity)
+            .animation(reduceMotion || style != .capsule ? nil : .default, value: systemName)
             .frame(width: 36, height: 36)
             .contentShape(Rectangle())
     }

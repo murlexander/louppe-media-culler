@@ -881,6 +881,9 @@ precedence over the remembered position; it keeps the opening's verified folder.
   video transport, regular material on older systems, and an opaque bordered
   surface for Reduce Transparency. Interactive glass supplies native feedback
   for these control groups; Reduce Motion disables the extra interaction effect.
+  On macOS 26+ the Gallery video's Picture in Picture and Full Screen buttons
+  share one 80 × 36-point `FloatingControlSurface` capsule (two 36-point
+  buttons, 12 points from the corner); older systems keep two bordered circles.
   Inline audio controls keep their reading layout.
 
 - `SheetForm` owns the shared dialog title/subtitle, 24-point side margins,
