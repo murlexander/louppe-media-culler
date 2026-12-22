@@ -367,6 +367,14 @@ archive; a warm opening ran about five such passes and now runs two (three
 counting discovery). DEBUG `IdentityCaptureCounter` tests bound a warm open to
 about two captures per file without a preview and three with one.
 
+A JPEG with an IPTC block (Capture One, Lightroom and Photoshop exports) is read
+without that block, because ImageIO parses IPTC behind one process-wide lock.
+`JPEGHeaderWithoutIPTC` passes the other header segments to ImageIO from memory.
+It uses that answer only when each scan field comes from the Exif segment itself,
+because ImageIO fills Exif's gaps from XMP or not, depending on the IPTC block. It
+falls back to the full read when a field is missing (a lens name may be, if XMP
+has none), the header is unusual, or an IPTC or XMP date differs from Exif's.
+
 Fuji film simulation is a finite scan-time value on each physical file. Reuse
 ImageIO metadata, then bound the read-only MakerNote/container fallback to 1 MiB,
 256 JPEG markers and 1,024 IFD entries. Color FilmMode and monochrome Saturation

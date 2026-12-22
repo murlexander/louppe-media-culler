@@ -120,10 +120,18 @@ enum MetadataExtractor {
     /// Reads the metadata used by filtering and sorting in a single pass during
     /// the scan, so interactive changes never have to re-open every file.
     static func scanInfo(for url: URL) -> ScanInfo {
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary),
-              let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any] else {
+        guard let props = JPEGHeaderWithoutIPTC.properties(of: url) ?? fullProperties(of: url) else {
             return ScanInfo(extractionSucceeded: false)
         }
+        return scanInfo(for: url, properties: props)
+    }
+
+    static func fullProperties(of url: URL) -> [CFString: Any]? {
+        CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary)
+            .flatMap { CGImageSourceCopyPropertiesAtIndex($0, 0, nil) as? [CFString: Any] }
+    }
+
+    static func scanInfo(for url: URL, properties props: [CFString: Any]) -> ScanInfo {
         let exif = props[kCGImagePropertyExifDictionary] as? [CFString: Any]
         let tiff = props[kCGImagePropertyTIFFDictionary] as? [CFString: Any]
         let dateEvidence = captureDateEvidence(exif: exif ?? [:], tiff: tiff ?? [:])
@@ -567,3 +575,219 @@ final class MetadataExtractorTestProbe: @unchecked Sendable {
     }
 }
 #endif
+
+/// The scan's read of a JPEG that carries an IPTC block (APP13), as exports
+/// from Capture One, Lightroom and Photoshop do. ImageIO parses that block
+/// behind one process-wide lock, so parallel readers queue for it. This hands
+/// ImageIO the header without the block, and only when the block cannot have
+/// changed the answer: every field the scan keeps is in the rest of the header,
+/// and every IPTC or XMP date ImageIO could prefer names the same moment.
+enum JPEGHeaderWithoutIPTC {
+    /// Nil means "read the whole file", never "no metadata".
+    static func properties(of url: URL) -> [CFString: Any]? {
+        guard ["jpg", "jpeg", "jpe"].contains(url.pathExtension.lowercased()) else { return nil }
+        let file = open(url.path, O_RDONLY | O_CLOEXEC)
+        guard file >= 0 else { return nil }
+        defer { close(file) }
+        guard let header = Header(file: file), let own = header.exif, own.hasScanFields,
+              // ImageIO may take a missing lens name from XMP.
+              own.lens != nil || !header.xmpMentions("Lens"),
+              let source = CGImageSourceCreateWithData(
+                header.withoutIPTC as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
+              let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              own.givesScanFields(of: props), header.everyDateMatches(own),
+              // A date no calendar has makes the scan look further, where XMP may have filled in.
+              MetadataExtractor.captureDateEvidence(
+                exif: props[kCGImagePropertyExifDictionary] as? [CFString: Any] ?? [:], tiff: [:])?.source == .exifOriginal
+        else { return nil }
+        return props
+    }
+
+    /// What Exif itself says. ImageIO fills gaps from XMP, or not, depending on
+    /// the IPTC block, so a field counts only when it comes from here.
+    private struct ExifValues {
+        private let bytes: [UInt8]
+        private let isLittleEndian: Bool
+        private var main: [Int: Range<Int>] = [:]
+        private var exif: [Int: Range<Int>] = [:]
+
+        /// `segment` is a whole APP1: marker, length, "Exif" and two zeros, then TIFF.
+        init?(segment: Data) {
+            bytes = Array(segment.dropFirst(10))
+            guard bytes.count > 8, bytes[0] == bytes[1], bytes[0] == 0x49 || bytes[0] == 0x4d else { return nil }
+            isLittleEndian = bytes[0] == 0x49
+            guard let first = number(at: 4, size: 4), let main = entries(at: first) else { return nil }
+            self.main = main
+            guard let pointer = main[0x8769], let start = number(at: pointer.lowerBound + 8, size: 4),
+                  let exif = entries(at: start) else { return nil }
+            self.exif = exif
+        }
+
+        var date: String? { text(exif[0x9003]) }
+        var subsecond: String? { text(exif[0x9291]) }
+        var lens: String? { text(exif[0xa434]) }
+        private var camera: String? { text(main[0x0110]) }
+        private var values: [(CFString, Double?)] {
+            [(kCGImagePropertyExifFNumber, value(exif[0x829d])),
+             (kCGImagePropertyExifExposureTime, value(exif[0x829a])),
+             (kCGImagePropertyExifISOSpeedRatings, value(exif[0x8827]))]
+        }
+
+        var hasScanFields: Bool { date != nil && camera != nil && values.allSatisfy { $0.1 != nil } }
+
+        func givesScanFields(of props: [CFString: Any]) -> Bool {
+            let merged = props[kCGImagePropertyExifDictionary] as? [CFString: Any] ?? [:]
+            let tiff = props[kCGImagePropertyTIFFDictionary] as? [CFString: Any] ?? [:]
+            func isOwn(_ field: Any?, _ own: String?) -> Bool {
+                (field as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) == own
+            }
+            return isOwn(merged[kCGImagePropertyExifDateTimeOriginal], date)
+                && isOwn(merged[kCGImagePropertyExifSubsecTimeOriginal], subsecond)
+                && isOwn(merged[kCGImagePropertyExifOffsetTimeOriginal], text(exif[0x9011]))
+                && isOwn(merged[kCGImagePropertyExifLensModel], lens)
+                && isOwn(tiff[kCGImagePropertyTIFFMake], text(main[0x010f]))
+                && isOwn(tiff[kCGImagePropertyTIFFModel], camera)
+                && values.allSatisfy { key, own in
+                    guard let own, let field = (merged[key] as? [NSNumber])?.first ?? merged[key] as? NSNumber
+                    else { return false }
+                    return abs(field.doubleValue - own) <= own * 1e-6
+                }
+        }
+
+        private func number(at offset: Int, size: Int) -> Int? {
+            guard offset >= 0, offset + size <= bytes.count else { return nil }
+            let part = bytes[offset..<(offset + size)]
+            return (isLittleEndian ? Array(part.reversed()) : Array(part)).reduce(0) { $0 << 8 | Int($1) }
+        }
+
+        /// The 12-byte entries of one directory by tag.
+        private func entries(at start: Int) -> [Int: Range<Int>]? {
+            guard let count = number(at: start, size: 2) else { return nil }
+            var found: [Int: Range<Int>] = [:]
+            for index in 0..<count {
+                let entry = start + 2 + index * 12
+                guard entry + 12 <= bytes.count, let tag = number(at: entry, size: 2) else { return nil }
+                guard found.updateValue(entry..<(entry + 12), forKey: tag) == nil else { return nil }
+            }
+            return found
+        }
+
+        /// Trimmed, and nil when blank.
+        private func text(_ entry: Range<Int>?) -> String? {
+            guard let entry, number(at: entry.lowerBound + 2, size: 2) == 2,
+                  let count = number(at: entry.lowerBound + 4, size: 4),
+                  let start = count <= 4 ? entry.lowerBound + 8 : number(at: entry.lowerBound + 8, size: 4),
+                  start + count <= bytes.count,
+                  let text = String(bytes: bytes[start..<(start + count)].prefix { $0 != 0 }, encoding: .utf8)?
+                    .trimmingCharacters(in: .whitespacesAndNewlines) else { return nil }
+            return text.isEmpty ? nil : text
+        }
+
+        /// A positive short, long or rational.
+        private func value(_ entry: Range<Int>?) -> Double? {
+            guard let entry, let type = number(at: entry.lowerBound + 2, size: 2) else { return nil }
+            var value: Double?
+            switch type {
+            case 3: value = number(at: entry.lowerBound + 8, size: 2).map(Double.init)
+            case 4: value = number(at: entry.lowerBound + 8, size: 4).map(Double.init)
+            case 5:
+                guard let start = number(at: entry.lowerBound + 8, size: 4),
+                      let top = number(at: start, size: 4), let bottom = number(at: start + 4, size: 4), bottom > 0
+                else { return nil }
+                value = Double(top) / Double(bottom)
+            default: break
+            }
+            return value.flatMap { $0 > 0 ? $0 : nil }
+        }
+    }
+
+    private struct Header {
+        var withoutIPTC = Data([0xff, 0xd8])
+        private var iptc: Data?
+        private var xmp = Data()
+        private(set) var exif: ExifValues?
+
+        /// Nil without exactly one APP13 before the scan, or for anything unusual.
+        init?(file: Int32) {
+            var segments: [(marker: UInt8, range: Range<Int>)] = []
+            var position = 2
+            var bytes = [UInt8](repeating: 0, count: 4)
+            guard pread(file, &bytes, 2, 0) == 2, bytes[0] == 0xff, bytes[1] == 0xd8 else { return nil }
+            repeat {
+                guard segments.count < 256, pread(file, &bytes, 4, off_t(position)) == 4,
+                      bytes[0] == 0xff, (0xc0...0xfe).contains(bytes[1]), !(0xd0...0xd9).contains(bytes[1])
+                else { return nil }
+                let end = position + 2 + Int(bytes[2]) << 8 + Int(bytes[3])
+                segments.append((bytes[1], position..<end))
+                position = end
+            } while segments.last?.marker != 0xda
+            guard segments.count(where: { $0.marker == 0xed }) == 1 else { return nil }
+            var data = Data(count: position)
+            guard data.withUnsafeMutableBytes({ pread(file, $0.baseAddress, position, 0) }) == position
+            else { return nil }
+            for (marker, range) in segments {
+                let segment = data[range]
+                if marker == 0xed { iptc = segment; continue }
+                withoutIPTC.append(segment)
+                guard marker == 0xe1 else { continue }
+                if segment.dropFirst(4).starts(with: Array("Exif\0".utf8)) {
+                    guard exif == nil, let values = ExifValues(segment: segment) else { return nil }
+                    exif = values
+                }
+                // Extended XMP can split a name between two segments.
+                else if segment.range(of: Data("/xmp/extension/".utf8)) != nil { return nil }
+                else { xmp.append(segment) }
+            }
+            withoutIPTC.append(contentsOf: [0xff, 0xd9])
+        }
+
+        func xmpMentions(_ name: String) -> Bool { xmp.range(of: Data(name.utf8)) != nil }
+
+        /// Exif's date is "2026:06:28 22:19:40".
+        func everyDateMatches(_ exif: ExifValues) -> Bool {
+            let parts = exif.date?.split(separator: " ") ?? []
+            guard exif.date?.utf8.count == 19, parts.count == 2, let iptc else { return false }
+            let day = Data(parts[0].replacingOccurrences(of: ":", with: "").utf8)
+            let time = Data(parts[1].replacingOccurrences(of: ":", with: "").utf8)
+            // Date Created 2:55 and 2:60, Digital Creation 2:62 and 2:63. A day without its time reads as midnight.
+            func matches(_ dataset: UInt8, _ value: Data) -> Int? {
+                let found = Self.values(after: Data([0x1c, 0x02, dataset]), in: iptc)
+                return found.allSatisfy { $0.dropFirst(2).starts(with: value) } ? found.count : nil
+            }
+            guard let days = matches(55, day), matches(60, time) == days,
+                  let digitalDays = matches(62, day), matches(63, time) == digitalDays else { return false }
+
+            let moment = Data((parts[0].replacingOccurrences(of: ":", with: "-") + "T" + parts[1]).utf8)
+            let fraction = exif.subsecond.map { Data(".\($0)".utf8) }
+            return ["DateCreated", "DateTimeOriginal"].allSatisfy { name in
+                Self.values(after: Data(name.utf8), in: xmp).allSatisfy { rest in
+                    // `name="value"`, `<name>value</name>`; a closing tag has no value.
+                    let value = rest.drop { $0 == 0x3d || $0 == 0x22 || $0 == 0x27 || $0 == 0x3e }
+                    if rest.first == 0x3e, value.first.map({ $0 == 0x3c || $0 <= 0x20 }) ?? true {
+                        return Self.isClosingTag(name, before: rest.startIndex, in: xmp)
+                    }
+                    guard value.starts(with: moment) else { return false }
+                    let tail = value.dropFirst(moment.count)
+                    return tail.first != 0x2e || fraction.map {
+                        tail.starts(with: $0) && !(48...57).contains(tail.dropFirst($0.count).first ?? 0)
+                    } ?? false
+                }
+            }
+        }
+
+        private static func values(after name: Data, in data: Data) -> [Data] {
+            var found: [Data] = [], start = data.startIndex
+            while let range = data.range(of: name, in: start..<data.endIndex) {
+                found.append(data[range.upperBound...])
+                start = range.upperBound
+            }
+            return found
+        }
+
+        private static func isClosingTag(_ name: String, before end: Data.Index, in xmp: Data) -> Bool {
+            let tag = xmp[..<(end - name.utf8.count)].suffix(40)
+            guard let open = tag.lastIndex(of: 0x3c) else { return false }
+            return tag[(open + 1)...].first == 0x2f
+        }
+    }
+}
