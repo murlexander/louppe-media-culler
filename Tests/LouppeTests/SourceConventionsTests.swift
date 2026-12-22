@@ -154,7 +154,11 @@ final class SourceConventionsTests: XCTestCase {
             for match in expression.matches(in: source, range: NSRange(source.startIndex..., in: source)) {
                 popovers += 1
                 let content = try XCTUnwrap(Range(match.range(at: 1), in: source).map { String(source[$0]) })
-                let trimmed = content.trimmingCharacters(in: .whitespacesAndNewlines)
+                // Comments and the trailing language rule draw nothing outside the surface.
+                let trimmed = content
+                    .replacingOccurrences(of: #"(?m)^\s*//.*$"#, with: "", options: .regularExpression)
+                    .replacingOccurrences(of: #"\s*\.localizedInterface\(\)\s*$"#, with: "", options: .regularExpression)
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
                 XCTAssertTrue(trimmed.hasSuffix(".louppePopoverSurface()")
                               || ["SortView(store: store)", "FilterView(store: store)"].contains(trimmed),
                               "\(relativePath(file)): popover content must end with louppePopoverSurface(): \(content)")
@@ -162,6 +166,14 @@ final class SourceConventionsTests: XCTestCase {
             }
         }
         XCTAssertGreaterThanOrEqual(popovers, 4)
+        // Checked in the installed app: without this inside the content, Arabic
+        // toolbar popovers lay out left to right.
+        let session = try String(contentsOf: repositoryRoot.appendingPathComponent(
+            "Sources/Louppe/Views/SessionView.swift"), encoding: .utf8)
+        for match in expression.matches(in: session, range: NSRange(session.startIndex..., in: session)) {
+            let content = try XCTUnwrap(Range(match.range(at: 1), in: session).map { String(session[$0]) })
+            XCTAssertTrue(content.trimmingCharacters(in: .whitespacesAndNewlines).hasSuffix(".localizedInterface()"), content)
+        }
     }
 
     private func bareEnglishCountCount(in source: String) throws -> Int {
