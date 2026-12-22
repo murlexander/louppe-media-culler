@@ -280,7 +280,9 @@ func press(pid: pid_t, key: String, command: Bool) {
         guard let event = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: down) else {
             fail("could not create key event", 1)
         }
-        if command { event.flags = .maskCommand }
+        // New events carry a source marker (0x20000000) that a real key press
+        // doesn't; Louppe would read it as a held modifier and ignore Return.
+        event.flags = command ? .maskCommand : []
         event.postToPid(pid)
         usleep(60_000)
     }
