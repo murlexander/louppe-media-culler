@@ -191,6 +191,8 @@ What the rows mean:
 - The 100% pan moves the clip view, because that view tracks a gesture in its
   own event loop. Search and filter rows set the store's filter as the controls
   do, without an open popover. Search includes its 150 ms typing delay.
+- Held rows press the arrow every 33 ms ("30/s") and every 75 ms ("13/s"). Their
+  peak memory is the largest footprint seen at a press.
 - "No caches" has no metadata index or thumbnails. The Mac's file cache is
   warm, so this is not a first read from a card.
 - RAW and JPEG XL rows run in `small` only.

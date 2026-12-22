@@ -741,25 +741,28 @@ private final class FeelRun {
                 try take("step", "\(type) jump, undecoded", tail: 200,
                          goals: [("pixels", { self.isStandIn }), ("sharp", { self.isSharp })]) { self.store.setIndex(index) }
             }
-            try show(positions.lowerBound + 30)
-            settle()
-            try holdNext(type, steps: 60)
+            // The fastest repeat most people set, and a common slower one.
+            for (rate, interval) in [("30/s", 1000.0 / 30), ("13/s", 75)] {
+                try show(positions.lowerBound + 30)
+                settle()
+                try holdNext("\(type) held at \(rate)", steps: 60, every: interval)
+            }
         }
         add("memory", "after steps", "MB", FeelProcess.footprintMB)
     }
 
-    private func holdNext(_ type: String, steps: Int) throws {
+    private func holdNext(_ name: String, steps: Int, every interval: Double) throws {
         clock.forget()
         let cpu = FeelProcess.cpuSeconds
         let first = store.currentIndex
-        var edges: [Double] = [], pressed = 0, shown = Set<Int>(), sharp = Set<Int>()
+        var edges: [Double] = [], pressed = 0, shown = Set<Int>(), sharp = Set<Int>(), peakMB = 0.0
         clock.afterBusy = { _ in
             if self.isStandIn { shown.insert(self.store.currentIndex) }
             if self.isSharp { sharp.insert(self.store.currentIndex) }
         }
-        let name = "\(type) held at 30/s"
-        signposted(name) { clock.tick(every: 1000.0 / 30, until: { pressed == steps }) { now in
+        signposted(name) { clock.tick(every: interval, until: { pressed == steps }) { now in
             edges.append(now)
+            peakMB = max(peakMB, FeelProcess.footprintMB)
             self.pressNext(isARepeat: pressed > 0)
             pressed += 1
         } }
@@ -778,6 +781,9 @@ private final class FeelRun {
         add("step", "\(name), photos never sharp", "of \(steps)", Double(steps - sharp.count))
         add("step", "\(name), release → sharp", "ms", settled - released)
         add("step", "\(name), CPU", "s", FeelProcess.cpuSeconds - cpu)
+        clock.run(milliseconds: 2_000)
+        add("step", "\(name), memory, peak", "MB", peakMB)
+        add("step", "\(name), memory, 2 s later", "MB", FeelProcess.footprintMB)
     }
 
     // MARK: Zoom
