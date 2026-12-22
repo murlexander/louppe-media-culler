@@ -17,6 +17,7 @@ struct FloatingControlSurface<Surface: InsettableShape>: ViewModifier {
     }
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var colorScheme
     let shape: Surface
     let reduceTransparency: Bool
     let contrast: ColorSchemeContrast
@@ -29,7 +30,7 @@ struct FloatingControlSurface<Surface: InsettableShape>: ViewModifier {
                 .overlay { border }
         } else if #available(macOS 26.0, *) {
             if role == .panel {
-                content.glassEffect(.regular, in: shape)
+                content.glassEffect(.regular.tint(panelTint), in: shape)
                     .overlay {
                         if contrast == .increased { border }
                     }
@@ -47,6 +48,13 @@ struct FloatingControlSurface<Surface: InsettableShape>: ViewModifier {
             content.background(.regularMaterial, in: shape)
                 .overlay { border }
         }
+    }
+
+    /// Untinted dark glass over a mid-tone photo left the panel's captions
+    /// near 2:1 and its purple button near 1.4:1. Light glass reads well, and
+    /// a tint would turn it into a white card.
+    private var panelTint: Color? {
+        colorScheme == .dark ? Color.appBackground.opacity(0.6) : nil
     }
 
     private var border: some View {

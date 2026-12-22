@@ -745,9 +745,10 @@ final class CaptureScenariosTests: XCTestCase {
                 let fixture = try Fixture()
                 defer { fixture.cleanUp() }
                 let surface: Surface
-                if live && ["popover-sort", "popover-filter"].contains(scenario.name) {
+                if live && scenario.name.hasPrefix("popover-") {
                     fixture.ready(mode: .grid)
-                    surface = Surface(view: AnyView(SessionView(store: fixture.store)),
+                    let direction: LayoutDirection = scenario.name.hasSuffix("-rtl") ? .rightToLeft : .leftToRight
+                    surface = Surface(view: AnyView(SessionView(store: fixture.store).environment(\.layoutDirection, direction)),
                                       size: CGSize(width: 1280, height: 800), requiresToolbar: true)
                 } else if live && ["sheet-rename", "sheet-organize"].contains(scenario.name) {
                     // RootView presents Rename and Organize, as in the app.
@@ -797,7 +798,7 @@ final class CaptureScenariosTests: XCTestCase {
                     if live {
                         switch scenario.name {
                         case "popover-sort": fixture.store.isSortPresented = true
-                        case "popover-filter": fixture.store.isFilterPresented = true
+                        case "popover-filter", "popover-filter-rtl": fixture.store.isFilterPresented = true
                         case "sheet-rename": fixture.store.isRenamePresented = true
                         case "sheet-organize": fixture.store.isOrganizePresented = true
                         default:
