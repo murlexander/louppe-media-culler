@@ -35,7 +35,7 @@ Tier B:
 
 - **Opening states.** Run `Scripts/test.sh --filter 'FolderOpeningTests|InstantOpeningTests|OpeningFolderScopeTests'` and `Scripts/capture_ui.sh --topic verify session-opening session-opening-folder session-opening-folder-narrow welcome-recent`. Nothing may move at Ready: compare `--pair session-opening-folder session-ready-folder` (also `-gallery` and `-breadcrumb`).
 - **Remembered folder.** `OpeningFolderScopeTests` covers the scope, pairs across folders, empty, renamed and replaced folders, late results after Close, Rescan or a new open, a root replaced during the lookup, stale cached starting points, the unchanged viewport at Ready, reopening after a failed opening, and the Ready handoff. For timing on a disposable exFAT image, see `LouppeSpeedFolderFirstOpeningTests` (Docs/PERFORMANCE.md).
-- **Left-out folder.** Run `Scripts/test.sh --filter UndecodableFolderNameTests` (it attaches its own small FAT image and skips that test, with the reason, where `hdiutil` can't) and `Scripts/capture_ui.sh --topic verify session-left-out-folder session-left-out-folders`. The notice names the first folder, counts the rest and has no ✕.
+- **Left-out folder.** Run `Scripts/test.sh --filter UndecodableFolderNameTests` (it attaches its own small FAT image and skips that test, with the reason, where `hdiutil` can't) and `Scripts/capture_ui.sh --topic verify session-left-out-folder session-left-out-folders`. The notice names the first folder, counts the rest and has no ✕. The same suite covers older decisions that may be inside such a folder: the prompt offers only Close Folder. `welcome-left-out-decisions` captures the message on Welcome; `dialog-left-out-decisions` shows the prompt only with `--live`.
 
 Tier C (handover):
 

@@ -272,6 +272,7 @@
 "Usage counts" = "Recuentos de uso";
 "macOS can't open {0}: its name isn't valid Unicode, probably because another computer named it. Rename it there and scan again. Nothing was saved." = "macOS no puede abrir {0}: su nombre no es Unicode válido, probablemente porque lo nombró otro ordenador. Cámbiale el nombre allí y vuelve a escanear. No se guardó nada.";
 "“{0}” isn’t shown because macOS can’t read its name. Rename it on the computer that made it, then rescan." = "«{0}» no se muestra porque macOS no puede leer su nombre. Cámbiale el nombre en el ordenador donde se creó y vuelve a escanear.";
+"Some saved decisions are for files that weren’t found. They may be in a folder macOS can’t open because it can’t read the name. Rename that folder on the computer that made it, then open this folder again. Nothing was changed.\n\nFolders left out:\n{0}" = "Algunas decisiones guardadas son de archivos que no se encontraron. Pueden estar en una carpeta que macOS no puede abrir porque no puede leer su nombre. Cambia el nombre de esa carpeta en el ordenador donde se creó y vuelve a abrir esta. No se cambió nada.\n\nCarpetas omitidas:\n{0}";
 "Couldn’t save to the media folder or backup. Retry." = "No se pudo guardar en la carpeta de medios ni en la copia de seguridad. Reintenta.";
 "Create" = "Crear";
 "Create Copy routes, each with its own chosen folder" = "Crear rutas de copia, cada una con su propia carpeta elegida";

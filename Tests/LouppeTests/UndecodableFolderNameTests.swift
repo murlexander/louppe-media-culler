@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import XCTest
 @testable import Louppe
 
@@ -119,6 +119,113 @@ final class UndecodableFolderNameTests: XCTestCase {
         await finish(third)
     }
 
+    /// Older sessions match by filename only and can't keep a decision for a
+    /// file that isn't there, so nothing may upgrade one while its files may be
+    /// inside a left-out folder.
+    func testOlderDecisionsInsideCanNotBeForgottenWhileTheFolderIsLeftOut() async throws {
+        let fixture = try makeFixture()
+        try addPhoto("Trip/IN.JPG", to: fixture)
+        let saved = try await saveOlderSession(["ROOT.JPG": .yes, "Trip/IN.JPG": .no], in: fixture)
+        let trip = fixture.photos.appendingPathComponent("Trip")
+        let held = fixture.root.appendingPathComponent("Held")
+        try FileManager.default.moveItem(at: trip, to: held)
+        FolderScanner.extraEntriesForTesting.set([(Self.tripName, Int32(DT_DIR))], in: fixture.photos)
+
+        let store = makeStore(fixture)
+        store.openFolder(fixture.photos)
+        try await wait("the prompt") { isReady(store, items: 1) && store.isLegacySessionMigrationConfirmationPresented }
+        XCTAssertEqual(store.legacySessionMigrationMissingFileCount, 1)
+        XCTAssertTrue(store.leftOutFoldersBlockLegacySessionMigration)
+        store.confirmLegacySessionMigration()
+        XCTAssertTrue(store.isLegacySessionMigrationConfirmationPresented, "only Close Folder answers it")
+        await finish(store)
+        XCTAssertEqual(try savedBytes(fixture), saved)
+        store.closeLegacySessionWithoutMigrating()
+        guard case .welcome = store.phase else { return XCTFail("Close Folder leaves the session") }
+        await finish(store)
+        XCTAssertEqual(try savedBytes(fixture), saved)
+
+        FolderScanner.extraEntriesForTesting.removeAll()
+        try FileManager.default.moveItem(at: held, to: trip)
+        let after = makeStore(fixture)
+        try await open(after, fixture.photos, expectedItems: 2)
+        XCTAssertFalse(after.isLegacySessionMigrationConfirmationPresented)
+        XCTAssertEqual(after.items[try index(after, id: "Trip/IN.JPG")].rating, .no)
+        XCTAssertEqual(after.items[try index(after, id: "ROOT.JPG")].rating, .yes)
+        await finish(after)
+    }
+
+    /// The alert itself, hosted offscreen: its only button is Close Folder.
+    func testTheOlderDecisionsAlertOffersOnlyCloseFolder() async throws {
+        let fixture = try makeFixture()
+        let saved = try await saveOlderSession(["ROOT.JPG": .yes, "Trip/IN.JPG": .no], in: fixture)
+        FolderScanner.extraEntriesForTesting.set([(Self.tripName, Int32(DT_DIR))], in: fixture.photos)
+        let store = makeStore(fixture)
+        let window = try await OffscreenRoot.mount(store)
+        defer { OffscreenRoot.unmount(window) }
+        store.openFolder(fixture.photos)
+        try await wait("the alert") { window.attachedSheet != nil }
+        let alert = try XCTUnwrap(window.attachedSheet)
+        try await OffscreenRoot.settle(alert)
+
+        func descendants(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(descendants) }
+        let views = descendants(try XCTUnwrap(alert.contentView)).filter { !$0.isHiddenOrHasHiddenAncestor }
+        let buttons = views.compactMap { $0 as? NSButton }.filter { !$0.title.isEmpty }
+        XCTAssertEqual(buttons.map(\.title), [L10n.text("Close Folder")])
+        let message = LeftOutFolderText.savedDecisionsMessage(for: ["Trip\(unreadable)photos"])
+        XCTAssertTrue(views.contains { ($0 as? NSTextField)?.stringValue == message })
+
+        try XCTUnwrap(buttons.first).performClick(nil)
+        try await wait("Welcome") { if case .welcome = store.phase { true } else { false } }
+        await finish(store)
+        XCTAssertEqual(try savedBytes(fixture), saved)
+    }
+
+    /// With every saved file present there is nothing to lose.
+    func testOlderDecisionsUpgradeWhenOnlyUnsavedFilesMayBeInside() async throws {
+        let fixture = try makeFixture()
+        _ = try await saveOlderSession(["ROOT.JPG": .yes], in: fixture)
+        FolderScanner.extraEntriesForTesting.set([(Self.tripName, Int32(DT_DIR))], in: fixture.photos)
+        let store = makeStore(fixture)
+        try await open(store, fixture.photos, expectedItems: 1)
+        XCTAssertFalse(store.isLegacySessionMigrationConfirmationPresented)
+        XCTAssertEqual(store.items[0].rating, .yes)
+        XCTAssertEqual(store.leftOutFolders.count, 1)
+        await finish(store)
+        XCTAssertEqual(try savedRatings(fixture), ["ROOT.JPG=yes"])
+    }
+
+    /// Open as New Session replaces every saved decision. It isn't offered, and
+    /// an offer made before the folder was left out no longer works.
+    func testSavedDecisionsCanNotBeReplacedWhileAFolderIsLeftOut() async throws {
+        for offeredBefore in [false, true] {
+            let fixture = try makeFixture()
+            let saved = try await saveOlderSession(["Trip/IN.JPG": .no], in: fixture, recordedIn: "/Volumes/Old card")
+            func leaveOut() {
+                FolderScanner.extraEntriesForTesting.set([(Self.tripName, Int32(DT_DIR))], in: fixture.photos)
+            }
+            if !offeredBefore { leaveOut() }
+            let store = makeStore(fixture)
+            store.openFolder(fixture.photos)
+            try await wait("Open Anyway") { store.canOpenMismatchedSessionAnyway }
+            store.openMismatchedSessionAnyway()
+            if offeredBefore {
+                try await wait("Open as New Session") { store.canOpenIdentityConflictAsNewSession }
+                leaveOut()
+                store.openIdentityConflictAsNewSession()
+            }
+            let message = LeftOutFolderText.savedDecisionsMessage(for: ["Trip\(unreadable)photos"])
+            try await wait("the explanation") { store.scanError == message }
+            XCTAssertFalse(store.canOpenIdentityConflictAsNewSession)
+            XCTAssertFalse(store.canOpenMismatchedSessionAnyway)
+            store.openIdentityConflictAsNewSession()
+            guard case .welcome = store.phase else { return XCTFail("nothing may open") }
+            await finish(store)
+            XCTAssertEqual(try savedBytes(fixture), saved, "offered before: \(offeredBefore)")
+            FolderScanner.extraEntriesForTesting.removeAll()
+        }
+    }
+
     func testDiscoveryLeavesOutByNameAndKeepsTheParent() throws {
         let fixture = try makeFixture()
         // Only such a folder beside `Cache` still keeps `CaptureOne` visible.
@@ -191,7 +298,68 @@ final class UndecodableFolderNameTests: XCTestCase {
         }
     }
 
+    /// Names come from another computer, so they can hold anything.
+    func testNamesStayOnOneLineAndTheBannerOnTwo() {
+        let hostile = "Trip\n\u{7}\u{202E}gpj.\u{2067}\u{2028}\u{200F}x"
+        XCTAssertEqual(LeftOutFolderText.name(hostile), "\u{2068}Trip\u{FFFD}\u{FFFD}\u{FFFD}gpj.\u{FFFD}\u{FFFD}\u{FFFD}x\u{2069}")
+        XCTAssertEqual(LeftOutFolderText.shortName("Résumé 旅行 👨‍👩‍👧"), "\u{2068}Résumé 旅行 👨‍👩‍👧\u{2069}")
+        let long = "DCIM/Wedding photographs from the second day in Copenhagen/Evening reception"
+        XCTAssertEqual(LeftOutFolderText.shortName(long), "\u{2068}DCIM/Wedding photogr…n/Evening reception\u{2069}")
+        XCTAssertEqual(LeftOutFolderText.name(long), "\u{2068}\(long)\u{2069}")
+
+        XCTAssertFalse(LeftOutFoldersBanner.message(for: [long]).contains(long))
+        XCTAssertTrue(LeftOutFoldersBanner.voiceOverLabel(for: [long]).contains(long))
+        XCTAssertFalse(LeftOutFoldersBanner.voiceOverLabel(for: [hostile, long]).contains("\u{202E}"))
+        let message = LeftOutFolderText.savedDecisionsMessage(for: [hostile, long] + (0..<9).map { "Folder \($0)" })
+        XCTAssertFalse(message.contains("\u{202E}") || message.contains(long) || message.contains("Folder 5"), message)
+        XCTAssertTrue(message.hasSuffix("\n…"), message)
+
+        // 700 pt less the strip's margins, symbol and spacing.
+        let font = NSFont.preferredFont(forTextStyle: .callout)
+        func lines(_ text: String) -> Int {
+            let height = (text as NSString).boundingRect(with: CGSize(width: 640, height: 10_000),
+                options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: [.font: font]).height
+            return Int((height / NSLayoutManager().defaultLineHeight(for: font)).rounded())
+        }
+        let name = LeftOutFolderText.shortName(long)
+        for language in L10n.supportedLanguages {
+            let one = L10n.render("“\(name)” isn’t shown because macOS can’t read its name. Rename it on the computer that made it, then rescan.", language: language)
+            let more = L10n.renderPlural("“%@” and %lld more folders aren’t shown because macOS can’t read their names. Rename them on the computer that made them, then rescan.",
+                                         counts: [12], arguments: [name], language: language)
+            XCTAssertLessThanOrEqual(lines(one), 2, "\(language): \(one)")
+            XCTAssertLessThanOrEqual(lines(more), 2, "\(language): \(more)")
+        }
+    }
+
     // MARK: Fixtures
+
+    /// A filename-only (schema 2) session in the sidecar and the backup.
+    private func saveOlderSession(_ ratings: [String: Rating], in fixture: Fixture,
+                                  recordedIn path: String? = nil) async throws -> [Data] {
+        let session = SessionFile(version: 2, sourcePath: fixture.photos.path, scannedAt: Date(timeIntervalSince1970: 1),
+            entries: ratings.sorted { $0.key < $1.key }.map {
+                SessionEntry(filename: $0.key, pairedFilename: nil, rating: $0.value.rawValue, ratedAt: nil)
+            })
+        let result = await SessionPersistence(backupDirectory: fixture.backup).save(session, for: fixture.photos, sequence: 1)
+        XCTAssertEqual(result, .savedToSidecar)
+        if let path {
+            let sidecar = fixture.photos.appendingPathComponent(SessionConstants.sidecarName)
+            var object = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: sidecar)) as? [String: Any])
+            object["sourcePath"] = path
+            try JSONSerialization.data(withJSONObject: object).write(to: sidecar)
+            for file in try FileManager.default.contentsOfDirectory(at: fixture.backup, includingPropertiesForKeys: nil) {
+                try FileManager.default.removeItem(at: file)
+            }
+        }
+        return try savedBytes(fixture)
+    }
+
+    /// The sidecar's bytes, then every backup's.
+    private func savedBytes(_ fixture: Fixture) throws -> [Data] {
+        let backups = try FileManager.default.contentsOfDirectory(at: fixture.backup, includingPropertiesForKeys: nil)
+            .sorted { $0.path < $1.path }
+        return try ([fixture.photos.appendingPathComponent(SessionConstants.sidecarName)] + backups).map { try Data(contentsOf: $0) }
+    }
 
     private struct Fixture {
         let root: URL

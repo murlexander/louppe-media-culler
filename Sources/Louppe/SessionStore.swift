@@ -619,6 +619,11 @@ final class SessionStore: ObservableObject {
     @Published private(set) var isLegacySessionMigrationConfirmationPresented = false
     @Published private(set) var legacySessionMigrationMissingFileCount = 0
     @Published private(set) var legacySessionMigrationUsesUnownedBackup = false
+    /// The missing files may be inside a left-out folder, so forgetting their
+    /// decisions isn't offered: the folder can only be closed.
+    var leftOutFoldersBlockLegacySessionMigration: Bool {
+        legacySessionMigrationMissingFileCount > 0 && !leftOutFolders.isEmpty
+    }
     /// Schema-4 ratings whose physical files were absent during the latest
     /// scan. They remain in subsequent snapshots until the exact file returns
     /// or Louppe itself explicitly removes that file from a live session.
@@ -4650,11 +4655,19 @@ final class SessionStore: ObservableObject {
         sessionRecoveryEntryStorage = restoration.sessionRecoveryEntries
         sessionContentProofs = restoration.sessionContentProofs
         retainedMissingSessionEntries = restoration.retainedMissingSessionEntries
-        if restoration.requiresNewSessionConfirmation {
+        // A new session can also be asked for before the folder that holds the
+        // saved files lost its readable name, so the choice is checked again.
+        let wouldDiscardLeftOutDecisions = !leftOutFolders.isEmpty
+            && (restoration.requiresNewSessionConfirmation || replaceSavedSession)
+        if restoration.requiresNewSessionConfirmation || wouldDiscardLeftOutDecisions {
             items = []
             resetDerivedData()
             visibleIndices = []
             phase = .welcome
+            if wouldDiscardLeftOutDecisions {
+                scanError = LeftOutFolderText.savedDecisionsMessage(for: leftOutFolders)
+                return
+            }
             pendingLegacySidecarRelocationAuthorization =
                 legacySidecarRelocationAuthorization
             canOpenIdentityConflictAsNewSession = true
@@ -4825,6 +4838,7 @@ final class SessionStore: ObservableObject {
     /// their first physical-identity-bound schema-4 checkpoint.
     func confirmLegacySessionMigration() {
         guard isLegacySessionMigrationConfirmationPresented,
+              !leftOutFoldersBlockLegacySessionMigration,
               case .ready = phase,
               sourceFolder != nil else { return }
         isLegacySessionMigrationConfirmationPresented = false

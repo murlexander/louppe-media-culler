@@ -12,25 +12,23 @@ struct LeftOutFoldersBanner: View {
                      voiceOverLabel: Self.voiceOverLabel(for: folders)) {
             Text(Self.message(for: folders))
         }
-        .help(folders.map(Self.isolated).joined(separator: "\n"))
+        .help(folders.map(LeftOutFolderText.name).joined(separator: "\n"))
     }
 
-    static func message(for folders: [String]) -> String {
+    static func message(for folders: [String], name: (String) -> String = LeftOutFolderText.shortName) -> String {
         guard let first = folders.first else { return "" }
         guard folders.count > 1 else {
-            return L10n.paragraph(L10n.text("“\(isolated(first))” isn’t shown because macOS can’t read its name. Rename it on the computer that made it, then rescan."))
+            return L10n.paragraph(L10n.text("“\(name(first))” isn’t shown because macOS can’t read its name. Rename it on the computer that made it, then rescan."))
         }
         return L10n.paragraph(L10n.plural(
             "“%@” and %lld more folders aren’t shown because macOS can’t read their names. Rename them on the computer that made them, then rescan.",
-            folders.count - 1, arguments: [isolated(first)]))
+            folders.count - 1, arguments: [name(first)]))
     }
 
-    /// The message, then every name when it doesn't already hold them all.
+    /// The message with the name in full, then every name when there are more.
     static func voiceOverLabel(for folders: [String]) -> String {
-        guard folders.count > 1 else { return message(for: folders) }
-        return message(for: folders) + "\n" + folders.map(isolated).joined(separator: "\n")
+        let message = message(for: folders, name: LeftOutFolderText.name)
+        guard folders.count > 1 else { return message }
+        return message + "\n" + folders.map(LeftOutFolderText.name).joined(separator: "\n")
     }
-
-    /// A folder name keeps its own direction inside an Arabic sentence.
-    private static func isolated(_ name: String) -> String { "\u{2068}\(name)\u{2069}" }
 }

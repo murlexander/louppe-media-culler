@@ -47,9 +47,13 @@ start when it finishes. A wide enough window counts the checked photos. Esc clea
 the selection, then cancels.
 
 A folder made on another computer can have a name macOS can't read. Louppe opens
-everything else and a notice names the folder it left out. Its photos aren't shown
-or changed, so don't erase the card yet. Rename the folder on the computer that
-made it, then rescan (⌘R).
+the rest of the card, and a notice names the folder it left out. Its photos aren't
+shown or changed, so don't erase the card yet. Rename the folder on the computer
+that made it, then rescan (⌘R). A photo or video file can have such a name too.
+Louppe skips it and doesn't tell you, so before erasing a card compare it with the
+computer that made it. If an older session has decisions for files that weren't
+found, they may be in that folder, so Louppe keeps them and asks you to rename it
+before you review.
 
 ![Louppe Grid of Greek landscape RAWs grouped by date, with decisions, stars and color labels on each photo and the first photo selected in purple](Media/2026-11-04/grid-overview.png)
 

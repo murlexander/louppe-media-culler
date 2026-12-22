@@ -394,6 +394,12 @@ selected-folder entitlements in `Packaging/Louppe.entitlements`.
     that separates after the folder is renamed.
   - Its parent stays in the Folders pane, and a `CaptureOne` folder that holds one
     isn't treated as an empty Capture One cache.
+  - A schema 1–3 session with files that weren't found can't be upgraded or replaced:
+    those files may be inside. `SessionStore` refuses both, the prompt offers only
+    Close Folder, and Welcome offers no Open as New Session. The sidecar and backup
+    keep their bytes. With every saved file present, the upgrade works as usual.
+  - Names in notices are shown on one line without control or direction characters
+    and shortened in the middle; help and VoiceOver give them in full.
   - A rescan checks again and clears the notice when every name is readable.
 - Saves use compact sorted JSON, preserving deterministic keys and every schema
   field/history. Exact bytes still own CAS lineage.

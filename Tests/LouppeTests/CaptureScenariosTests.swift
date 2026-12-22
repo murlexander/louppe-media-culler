@@ -331,6 +331,20 @@ final class CaptureScenariosTests: XCTestCase {
         Scenario(name: "session-left-out-folders", description: "The same notice for three such folders, one inside another folder.") { fixture in
             try await fixture.leftOutFolders(["DCIM/Holiday", "Wedding", "Zoo"])
         },
+        Scenario(name: "dialog-left-out-decisions", description: "Older decisions that may be inside a left-out folder: Close Folder is the only choice (live capture shows the alert).") { fixture in
+            try fixture.writeOlderSession(recordedIn: fixture.media.path)
+            return try await fixture.leftOutFolders(["DCIM/Holiday", "Wedding"])
+        },
+        Scenario(name: "welcome-left-out-decisions", description: "The same explanation on Welcome for a session from another location, without Open as New Session.") { fixture in
+            try fixture.writeOlderSession(recordedIn: "/Volumes/Old card", includesPresentFile: false)
+            fixture.leaveOut(["Holiday"])
+            defer { FolderScanner.extraEntriesForTesting.removeAll() }
+            fixture.store.openFolder(fixture.media)
+            try await fixture.wait { fixture.store.canOpenMismatchedSessionAnyway }
+            fixture.store.openMismatchedSessionAnyway()
+            try await fixture.wait { fixture.store.scanError != nil && !fixture.store.canOpenMismatchedSessionAnyway }
+            return try fixture.welcome(recent: true, drives: false)
+        },
         Scenario(name: "sheet-export", description: "Export setup beside its inline checks and result states.") { fixture in
             fixture.ready(mode: .gallery)
             return fixture.sheet(ExportView(store: fixture.store))
@@ -1171,13 +1185,7 @@ final class CaptureScenariosTests: XCTestCase {
         /// surrogate after `path`; APFS refuses to create such names.
         func leftOutFolders(_ paths: [String]) async throws -> Surface {
             defer { FolderScanner.extraEntriesForTesting.removeAll() }
-            for (parent, group) in Dictionary(grouping: paths, by: { ($0 as NSString).deletingLastPathComponent }) {
-                let directory = media.appendingPathComponent(parent, isDirectory: true)
-                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-                FolderScanner.extraEntriesForTesting.set(group.map {
-                    (Array(($0 as NSString).lastPathComponent.utf8) + [0xED, 0xA0, 0x80] + Array("photos".utf8), Int32(DT_DIR))
-                }, in: directory)
-            }
+            leaveOut(paths)
             store.openFolder(media)
             let deadline = ContinuousClock.now + .seconds(20)
             while ContinuousClock.now < deadline {
@@ -1192,6 +1200,34 @@ final class CaptureScenariosTests: XCTestCase {
             store.showBrowser = false
             store.showMetadataPanel = false
             return Surface(view: AnyView(RootView(store: store)), size: CGSize(width: 1280, height: 800), requiresToolbar: true)
+        }
+
+        func leaveOut(_ paths: [String]) {
+            for (parent, group) in Dictionary(grouping: paths, by: { ($0 as NSString).deletingLastPathComponent }) {
+                let directory = media.appendingPathComponent(parent, isDirectory: true)
+                try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+                FolderScanner.extraEntriesForTesting.set(group.map {
+                    (Array(($0 as NSString).lastPathComponent.utf8) + [0xED, 0xA0, 0x80] + Array("photos".utf8), Int32(DT_DIR))
+                }, in: directory)
+            }
+        }
+
+        /// A filename-only session with a decision for a file that isn't there.
+        func writeOlderSession(recordedIn path: String, includesPresentFile: Bool = true) throws {
+            let encoder = JSONEncoder()
+            encoder.dateEncodingStrategy = .iso8601
+            let names = (includesPresentFile ? ["PHOTO_0001.png"] : []) + ["Wedding/PHOTO_0100.png"]
+            try encoder.encode(SessionFile(version: 2, sourcePath: path, scannedAt: Date(timeIntervalSince1970: 1),
+                entries: names.map { SessionEntry(filename: $0, pairedFilename: nil, rating: Rating.yes.rawValue, ratedAt: nil) }))
+                .write(to: SessionPersistence.sidecarURL(for: media))
+        }
+
+        func wait(until condition: () -> Bool) async throws {
+            let deadline = ContinuousClock.now + .seconds(20)
+            while !condition() {
+                guard ContinuousClock.now < deadline else { throw CaptureError.invalidSelection("Fixture did not reach its state") }
+                try await Task.sleep(for: .milliseconds(15))
+            }
         }
 
         /// A real scan of nested folders, so the native outline and its

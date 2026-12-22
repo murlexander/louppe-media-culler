@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Open a card even when macOS can't read the name of one of its folders, which can happen with folders made on another computer. Louppe shows everything else, and a notice names the folder it left out and says how to fix it. Before, the whole card failed to open.
+- Open a card even when macOS can't read the name of one of its folders, which can happen with folders made on another computer. Louppe opens the rest, and a notice names the folder it left out and says how to fix it. Before, the whole card failed to open. Photo and video files with such a name are still skipped, and the notice doesn't list them.
 - Keep using sidecar (XMP) metadata, Organize and Rename in a folder that also holds a file or folder with such a name.
 - Open a folder without waiting for a pinned folder on a server that doesn't answer. If a pinned folder can't be opened, the reason appears at once and stays while Louppe checks the other pins.
 - Stay in the folder you were last in when a pinned archive finishes opening, even if that folder was renamed only in letter case (day1 to Day1). Before, Louppe switched to All Media.
