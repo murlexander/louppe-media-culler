@@ -174,10 +174,10 @@ Optimized whole-job XMP measurements put ordinary Copy, Move and publication
 jobs within 0.69–1.17× of 1.14.0, so the census redesign below waits. The 1.15
 checks above remain unverified for 1.15.0.
 
-- [ ] **1.16: land usage counts and support asks (design approved 8 December; the release needs Alex's OK).** The app side is finished and passed `--full` in the detached worktree `~/.louppe-worktrees/funnel-app`: seven commits, `5c57a301` through `e2d782b8` (the 1.16.0 (21) version bump is already on `main`; skip it when cherry-picking). The website side is in `~/.louppe-worktrees/funnel-website`: eight commits, `4ae2f6303` through `c25171135`, on top of `938f29c02` (privacy page in six languages, the `app_counts` collector, `workers/louppe-counts`). The Worker and D1 database are already live at `louppe-counts.alex-markin.com` and hold no rows; the read token is in Keychain `louppe-counts`/`read-token`, and the Worker keeps only its SHA-256. At release: cherry-pick the app stack onto `main` and run `--full`, `Scripts/verify_release.sh` and the update-feed preparation once (expect conflicts in BACKLOG, CHANGELOG, USER_GUIDE and `features/README.md`); cherry-pick the website stack only after the comparison pages are published (the 1.15 watcher pushes website `main`); update the `louppe-stats` skill (add app counts; `Louppe.zip` counts installs, `Louppe-update.zip` counts Sparkle updates); in App Store Connect, set the privacy answers to Product Interaction, Analytics, not linked, no tracking, and add a review note about the counts and `network.client`; recapture the Store screenshot below, with a live dark-glass check of the support note; then remove both worktrees. Optional with the next Worker deploy: rate-limit IPv6 callers by /64 prefix, not by single address.
+- [ ] **1.16: finish the usage-counts release (Alex approved adding them to 1.16 on 22 December; the release itself needs his yes).** The app side is on `main`. The website side stays in `~/.louppe-worktrees/funnel-website` until the release, because a push of website `main` publishes it: eight commits, `4ae2f6303` through `c25171135`, on top of `938f29c02` (privacy page in six languages, the `app_counts` collector, `workers/louppe-counts`). The Worker and D1 database are already live at `louppe-counts.alex-markin.com` and hold no rows; the read token is in Keychain `louppe-counts`/`read-token`, and the Worker keeps only its SHA-256. At release: publish the website stack before the app, so “What’s sent” opens the finished privacy page; run the update-feed preparation and `Scripts/verify_release.sh --publishing`; update the `louppe-stats` skill (add app counts; `Louppe.zip` counts installs, `Louppe-update.zip` counts Sparkle updates); in App Store Connect, set the privacy answers to Product Interaction, Analytics, not linked, no tracking, and add a review note about the counts and `network.client`; recapture the Store screenshot below, with a live dark-glass check of the support note; then remove the worktree. Optional with the next Worker deploy: rate-limit IPv6 callers by /64 prefix, not by single address.
 - [ ] **Store first screenshot for 1.16 (Alex approved 8 December).** Use option A tinted (caption "Yes or No on every shot"; drafts and `compose.py` in `~/Documents/tmp/louppe-shots/2026-12-08-store-first-shot/`), keep the subtitle "Rate & sort RAW, JPEG, video". Recapture it live (desktop handed over) once the usage-counts UI has landed, from a disposable copy of `media-library/2026-09-26/demo-media/September shoot/` (23 RAF+JPEG pairs) so a pair and the glass panel show; upload with the 1.16 version.
-- [ ] **Candidates after 1.15.0: consistency review leftovers (don't start without Alex's yes).** From the 19 November review (Opus + Fable, artifact `WHYu4ekaQePsAfMgg53Cc9`): the folder as the native window title with counts as its subtitle (F15); toolbar item priorities and Customize Toolbar (O13); one glass cluster for the video corner buttons (O14/F17); system symbol transitions on single icons (O15/F16); a size observer for Welcome (O17); native drag-to-reorder in Rename and Organize on macOS 27, with locked levels in their own non-reorderable group (O11). Prototypes of five of these sit in `~/.louppe-worktrees/consistency-ae`. Reviewed 21 December: the video corner capsule (`de3febe9`, `0ecf36dc`) and Welcome's `onGeometryChange` (`f28c9047`) can land; the native title needs rework; drop toolbar priorities and the Export check animation.
-- [ ] **Proposal: unreadable folder names on cards.** A folder whose name isn't valid Unicode (made on Windows; macOS can't open it) fails the whole scan with an error naming it. Opening the rest of the card with that folder left out and a notice would need a notice banner and translations, and changes the rule that an unreadable folder fails visibly. Needs Alex's decision.
+- [ ] **Candidates after 1.15.0: consistency review leftovers (don't start without Alex's yes).** From the 19 November review (Opus + Fable, artifact `WHYu4ekaQePsAfMgg53Cc9`): the folder as the native window title with counts as its subtitle (F15; the prototype in `~/.louppe-worktrees/consistency-ae` needs rework); Customize Toolbar (O13); system symbol transitions on single icons (O15/F16); native drag-to-reorder in Rename and Organize on macOS 27, with locked levels in their own non-reorderable group (O11). The video corner capsule and Welcome's size observer are on `main`. Dropped after the 21 December review: toolbar priorities and the Export check animation.
+- [ ] **After 1.16: open a card despite an unreadable folder name (Alex approved 22 December).** A folder whose name isn't valid Unicode (made on Windows; macOS can't open it) fails the whole scan with an error naming it. Open the rest of the card, leave that folder out, and keep a notice on screen that names it, in all six languages. This is the one exception to the rule that an unreadable folder fails visibly; write down first what Clean Up, Organize and a rescan do while a folder is left out.
 - [ ] **Archive work, next.**
   - Design: [folder-first brief](Docs/Archive/2026-12-15/ARCHIVE_FOLDER_FIRST_2026-12-15.md).
   - [x] **Read-only folder navigation during opening.** Opening shows the
@@ -205,15 +205,6 @@ checks above remain unverified for 1.15.0.
     Folders pane, 40 ms for Info and left 54 ms for the toolbar and the rest.
     No single view costs enough for a small fix, and reusing the opening
     grid's cell hosts made the swap 60 ms slower.
-  - **Proposal: Opening and Ready in the same view containers (needs Alex).**
-    Ready would update the opening's Folders pane, Info and grid in place
-    instead of rebuilding them. It is a large refactor of the opening views,
-    and the gain is uncertain after the host-reuse result.
-  - **Proposal: deciding before the archive finishes checking (needs Alex).**
-    Buffered Yes/No and Undo for one validated scope, saved at Ready through
-    the normal root save. Trade-off: a crash before that first save loses the
-    early decisions, and leaving while dirty needs new "Decisions waiting to
-    save" and discard choices.
   - **Incremental reconnect: not planned for exFAT.** A matching directory
     mtime doesn't prove unchanged membership across a remount (2-second
     resolution, ancestors unchanged, no FSKit guarantee); keep the full scan.
@@ -286,6 +277,17 @@ checks above remain unverified for 1.15.0.
 
 These are deferred ideas, not committed implementation scope for 1.13.
 
+- [ ] **Idea: mark before a large archive finishes checking.** Alex on 22 December:
+  not now, keep it as an idea to develop. Buffered Yes/No and Undo for one
+  validated scope, saved at Ready through the normal root save. To solve first:
+  a crash before that first save loses the early decisions (a small local journal
+  could keep them), and leaving with unsaved decisions needs new “Decisions
+  waiting to save” and discard choices.
+- [ ] **Idea: opening and Ready in the same view containers.** Alex on 22 December:
+  not now, keep it as an idea. Ready would update the opening's Folders pane, Info
+  and grid in place instead of rebuilding them. It could remove at most the
+  216–218 ms in “Warm-open stall at Ready”, is a large refactor of the opening
+  views, and reusing only the grid's cell hosts made the swap 60 ms slower.
 - [ ] **Archive gateway, from Alex on 25 October 2026.** Make Louppe a familiar front
   door to existing media, with culling as one activity. Product ideas below are
   deferred; large-folder performance and remembered/pinned archives shipped in 1.13.
