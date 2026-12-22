@@ -114,6 +114,7 @@ final class MainWindowLayoutTests: XCTestCase {
                 let log = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
                 process.waitUntilExit()
                 XCTAssertEqual(process.terminationStatus, 0, "\(language): \(log)")
+                for line in log.split(separator: "\n") where line.hasPrefix("Toolbar settled:") { print(line) }
             }
             return
         }
@@ -142,9 +143,22 @@ final class MainWindowLayoutTests: XCTestCase {
                 window.setContentSize(CGSize(width: width, height: 640))
                 window.setFrameOrigin(NSPoint(x: -20_000, y: -20_000))
                 try await Task.sleep(for: .milliseconds(300))
-                window.contentView?.superview?.layoutSubtreeIfNeeded()
+                // A slow Mac may still be moving to the narrow status.
+                let start = ContinuousClock.now
+                var history: [String] = []
+                while true {
+                    window.contentView?.superview?.layoutSubtreeIfNeeded()
+                    let toolbar = try XCTUnwrap(window.toolbar)
+                    let itemWidths = toolbar.items.map { Int(($0.view?.frame.width ?? 0).rounded()) }
+                    let line = "\(toolbar.visibleItems?.count ?? 0) of \(toolbar.items.count) \(itemWidths)"
+                    if history.last?.hasSuffix(line) != true { history.append("\(ContinuousClock.now - start): \(line)") }
+                    if toolbar.visibleItems?.count == toolbar.items.count || ContinuousClock.now - start > .seconds(5) { break }
+                    try await Task.sleep(for: .milliseconds(20))
+                }
                 let toolbar = try XCTUnwrap(window.toolbar)
-                XCTAssertEqual(toolbar.visibleItems?.count, toolbar.items.count, "\(L10n.language) \(width): overflow")
+                XCTAssertEqual(toolbar.visibleItems?.count, toolbar.items.count,
+                               "\(L10n.language) \(width), scope \(scope != nil), window \(window.frame.width): overflow \(history)")
+                if history.count > 1 { print("Toolbar settled: \(L10n.language) \(width) \(history)") }
                 let status = try XCTUnwrap(toolbar.items.first {
                     toolbar.centeredItemIdentifiers.contains($0.itemIdentifier)
                 }?.view)
