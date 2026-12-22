@@ -184,7 +184,7 @@
 "Choose Folder…" = "Elegir carpeta…";
 "Choose Media Folder…" = "Elegir carpeta de medios…";
 "Share" = "Compartir";
-"Share anonymous counts" = "Compartir recuentos anónimos";
+"Share anonymous stats" = "Compartir datos anónimos";
 "Share anonymous stats with Louppe?" = "¿Compartir datos anónimos con Louppe?";
 "Three counts, each sent once, with no files or IDs. You can change this in Settings. [What’s sent]" = "Tres recuentos, cada uno enviado una sola vez, sin archivos ni identificadores. Puedes cambiarlo en Ajustes. [Qué se envía]";
 "Sharing sends three anonymous counts to Louppe, once each: that you chose Share, your first Yes or No, and a Yes or No on a later day within 30 days. Each includes only the week and whether you got Louppe from the App Store or as a download. Louppe sends no files or IDs." = "Al compartir, envías a Louppe tres recuentos anónimos, una sola vez cada uno: que elegiste Compartir, tu primer Sí o No, y un Sí o No en un día posterior, dentro de 30 días. Cada uno incluye solo la semana y si obtuviste Louppe en la App Store o como descarga. Louppe no envía archivos ni identificadores.";
@@ -270,7 +270,7 @@
 "Couldn't prepare safe saving for this folder. Nothing was saved; open it again." = "No se pudo preparar el guardado seguro. No se guardó nada; vuelve a abrir la carpeta.";
 "Couldn't read {0}. Nothing was saved. Check folder access and rescan. {1}" = "No se pudo leer {0}. No se guardó nada. Comprueba el acceso a la carpeta y vuelve a escanear. {1}";
 "Star on GitHub" = "Dar una estrella en GitHub";
-"Usage counts" = "Recuentos de uso";
+"Usage stats" = "Datos de uso";
 "macOS can't open {0}: its name isn't valid Unicode, probably because another computer named it. Rename it there and scan again. Nothing was saved." = "macOS no puede abrir {0}: su nombre no es Unicode válido, probablemente porque lo nombró otro ordenador. Cámbiale el nombre allí y vuelve a escanear. No se guardó nada.";
 "Couldn’t save to the media folder or backup. Retry." = "No se pudo guardar en la carpeta de medios ni en la copia de seguridad. Reintenta.";
 "Create" = "Crear";

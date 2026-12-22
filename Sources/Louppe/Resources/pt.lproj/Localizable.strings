@@ -184,7 +184,7 @@
 "Choose Folder…" = "Escolher pasta…";
 "Choose Media Folder…" = "Escolher pasta de mídia…";
 "Share" = "Compartilhar";
-"Share anonymous counts" = "Compartilhar contagens anônimas";
+"Share anonymous stats" = "Compartilhar dados anônimos";
 "Share anonymous stats with Louppe?" = "Compartilhar dados anônimos com o Louppe?";
 "Three counts, each sent once, with no files or IDs. You can change this in Settings. [What’s sent]" = "Três contagens, cada uma enviada só uma vez, sem arquivos nem identificadores. Você pode mudar isso nos Ajustes. [O que é enviado]";
 "Sharing sends three anonymous counts to Louppe, once each: that you chose Share, your first Yes or No, and a Yes or No on a later day within 30 days. Each includes only the week and whether you got Louppe from the App Store or as a download. Louppe sends no files or IDs." = "Ao compartilhar, você envia ao Louppe três contagens anônimas, só uma vez cada: que você escolheu Compartilhar, seu primeiro Sim ou Não e um Sim ou Não em um dia posterior, em até 30 dias. Cada uma inclui apenas a semana e se você obteve o Louppe pela App Store ou por download. O Louppe não envia arquivos nem identificadores.";
@@ -270,7 +270,7 @@
 "Couldn't prepare safe saving for this folder. Nothing was saved; open it again." = "Não foi possível preparar o salvamento seguro nesta pasta. Nada foi salvo; abra-a novamente.";
 "Couldn't read {0}. Nothing was saved. Check folder access and rescan. {1}" = "Não foi possível ler {0}. Nada foi salvo. Verifique o acesso à pasta e faça uma nova verificação. {1}";
 "Star on GitHub" = "Dar estrela no GitHub";
-"Usage counts" = "Contagens de uso";
+"Usage stats" = "Dados de uso";
 "macOS can't open {0}: its name isn't valid Unicode, probably because another computer named it. Rename it there and scan again. Nothing was saved." = "O macOS não consegue abrir {0}: o nome não é Unicode válido, provavelmente porque outro computador o nomeou. Renomeie-o lá e faça uma nova verificação. Nada foi salvo.";
 "Couldn’t save to the media folder or backup. Retry." = "Não foi possível salvar na pasta de mídia nem no backup. Tente novamente.";
 "Create" = "Criar";

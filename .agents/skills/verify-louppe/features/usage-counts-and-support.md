@@ -1,6 +1,6 @@
 # Usage counts and support asks
 
-Until answered, a glass panel at the bottom of the start screen asks whether to share three anonymous counts with Louppe (`opted_in`, `first_mark`, `second_day`), with two equal buttons, **Share** and **Don’t Share**, and nothing blocked while it waits. Settings has the matching **Share anonymous counts** switch. Once per install a clean finished job's result panel can carry a one-line support note: **Leave a Tip…** in the App Store build, **Star on GitHub** and **Support Louppe** in the download. At most one of these asks, or the Store rating request, shows per launch.
+Until answered, a glass panel at the bottom of the start screen asks whether to share three anonymous counts with Louppe (`opted_in`, `first_mark`, `second_day`), with two equal buttons, **Share** and **Don’t Share**, and nothing blocked while it waits. Settings has the matching **Share anonymous stats** switch. Once per install a clean finished job's result panel can carry a one-line support note: **Leave a Tip…** in the App Store build, **Star on GitHub** and **Support Louppe** in the download. At most one of these asks, or the Store rating request, shows per launch.
 
 ## Sub-features
 
@@ -14,7 +14,7 @@ Until answered, a glass panel at the bottom of the start screen asks whether to 
 ## How to get to it (user POV)
 
 - The start screen, before or after opening a folder, until the choice is made.
-- Settings → General → Usage counts → Share anonymous counts.
+- Settings → General → Usage stats → Share anonymous stats.
 - A clean Copy, Move, Rename, Organize, Metadata (XMP) or Add to Album result panel, after enough finished jobs on enough days.
 
 ## Driving it with verify.sh

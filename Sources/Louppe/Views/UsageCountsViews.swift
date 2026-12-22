@@ -78,12 +78,12 @@ struct UsageCountsSettingsSection: View {
 
     var body: some View {
         Section {
-            Toggle(L10n.text("Share anonymous counts"), isOn: Binding(
+            Toggle(L10n.text("Share anonymous stats"), isOn: Binding(
                 get: { usageCounts.consent == .share },
                 set: { usageCounts.choose($0 ? .share : .dontShare) }))
                 .accessibilityIdentifier("louppe.settings.usageCounts")
         } header: {
-            Text(L10n.text("Usage counts"))
+            Text(L10n.text("Usage stats"))
         } footer: {
             Text(UsageCountsText.description)
                 .fixedSize(horizontal: false, vertical: true)

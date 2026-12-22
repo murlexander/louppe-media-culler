@@ -112,7 +112,7 @@ Yes or No, and `second_day` for a Yes or No on a later calendar day, 12 hours to
 `{"event", "channel": "store"|"direct", "cohort": "<UTC ISO week>"|"existing"}`
 and nothing else: no version, device, locale, folder, file or count. Nothing is
 sent until the person chooses **Share** on the start screen or turns on
-**Settings → General → Share anonymous counts**; **Don’t Share** and turning the
+**Settings → General → Share anonymous stats**; **Don’t Share** and turning the
 switch off stop sending. Milestones are kept locally either way and go once
 sharing is on. Debug and review builds, tests, captures and background launch
 checks never send, and a background launch records nothing. Installs that were used before this version report the
@@ -124,7 +124,7 @@ Review-notes paragraph (paste into App Store Connect):
 > Until the person answers, Louppe's start screen asks whether to share three anonymous
 > counts: that the person chose Share, their first Yes or No decision, and a
 > decision on a later day. Both buttons are equal and the app works fully
-> either way; Settings → General → Share anonymous counts changes the choice.
+> either way; Settings → General → Share anonymous stats changes the choice.
 > Each count is one HTTPS request to louppe-counts.alex-markin.com with only
 > the event name, the distribution channel and the week (or “existing” for
 > installs older than the counts); no identifier,
