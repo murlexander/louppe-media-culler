@@ -24,6 +24,9 @@ struct FloatingStatusPanel<Content: View>: View {
         VStack(spacing: Metrics.spacing) {
             content()
         }
+        // The system secondary ink measured 2.9:1 on live glass, too faint for
+        // caption text. This is what `.secondary` means inside a panel.
+        .foregroundStyle(Color.primary, Color.primary.opacity(0.75))
         .frame(width: Metrics.width)
         .padding(Metrics.padding)
         .modifier(FloatingControlSurface(
