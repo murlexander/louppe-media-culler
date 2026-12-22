@@ -257,21 +257,15 @@ final class SelectionStateTests: XCTestCase {
             ),
             "the inner edge of the inset decision target must retain control ownership"
         )
-        XCTAssertFalse(
-            GridRubberBandHitTest.shouldTrackCanvasDrag(
-                startingAt: CGPoint(x: 102, y: 180),
-                tileFrames: frames,
-                playableVideoIndices: []
-            ),
-            "the fourth circular cue must remain outside rubber-band selection"
-        )
-        XCTAssertFalse(
-            GridRubberBandHitTest.shouldTrackCanvasDrag(
+        XCTAssertEqual(
+            GridRubberBandHitTest.origin(
                 startingAt: CGPoint(x: 30, y: 175),
                 tileFrames: frames,
-                playableVideoIndices: []
+                playableVideoIndices: [],
+                draggableIndices: [3]
             ),
-            "the in-tile quality cue control must own its drag"
+            .media(3),
+            "a drag from the quality cue icons drags the photo beneath"
         )
         XCTAssertFalse(
             GridRubberBandHitTest.shouldTrackCanvasDrag(

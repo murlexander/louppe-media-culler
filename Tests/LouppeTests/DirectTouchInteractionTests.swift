@@ -142,22 +142,6 @@ final class DirectTouchInteractionTests: XCTestCase {
         XCTAssertFalse(window.isVisible)
     }
 
-    func testQualityCueTargetDoesNotStartRubberBandAndMirrorsInRTL() {
-        let frames = [0: CGRect(x: 0, y: 0, width: 170, height: 190)]
-        for rtl in [false, true] {
-            // This point is inside the expanded target, above the old glyph.
-            let point = CGPoint(x: rtl ? 140 : 30, y: 132)
-            XCTAssertFalse(GridRubberBandHitTest.shouldTrackCanvasDrag(
-                startingAt: point, tileFrames: frames, playableVideoIndices: [], rightToLeft: rtl))
-            XCTAssertTrue(GridRubberBandHitTest.shouldTrackCanvasDrag(
-                startingAt: CGPoint(x: point.x, y: 120), tileFrames: frames,
-                playableVideoIndices: [], rightToLeft: rtl))
-            XCTAssertTrue(GridRubberBandHitTest.shouldTrackCanvasDrag(
-                startingAt: point, tileFrames: frames, playableVideoIndices: [0], rightToLeft: rtl),
-                "Video tiles have no photo quality-cue control to reserve")
-        }
-    }
-
     private func window(containing view: NSView) -> TouchTestWindow {
         let window = TouchTestWindow(contentRect: view.frame, styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false

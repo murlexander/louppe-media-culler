@@ -165,7 +165,7 @@ final class SourceConventionsTests: XCTestCase {
                 XCTAssertFalse(content.contains("appBackground"), relativePath(file))
             }
         }
-        XCTAssertGreaterThanOrEqual(popovers, 4)
+        XCTAssertGreaterThanOrEqual(popovers, 3)
         // Checked in the installed app: without this inside the content, Arabic
         // toolbar popovers lay out left to right.
         let session = try String(contentsOf: repositoryRoot.appendingPathComponent(

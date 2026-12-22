@@ -578,7 +578,7 @@ enum GridPointerOrigin: Equatable {
     case canvas
     /// Fitted media of a tile whose originals can be dragged out.
     case media(Int)
-    /// Decision, quality-cue or Play target: the native control owns it.
+    /// Decision or Play target: the native control owns it.
     case control
 }
 
@@ -644,19 +644,6 @@ enum GridRubberBandHitTest {
             height: ratingControlRegionSize
         )
         if ratingFrame.contains(point) { return .control }
-        if !playableVideoIndices.contains(index) {
-            let cueRegionHeight = TileBadgeLayout.cueTargetHeight + TileBadgeLayout.inset
-            let cueFrame = CGRect(
-                x: rightToLeft
-                    ? mediaFrame.maxX - (TileBadgeLayout.maximumCueRowWidth + TileBadgeLayout.inset)
-                    : mediaFrame.minX,
-                y: mediaFrame.maxY - cueRegionHeight,
-                width: TileBadgeLayout.maximumCueRowWidth + TileBadgeLayout.inset,
-                height: cueRegionHeight
-            )
-            if cueFrame.contains(point) { return .control }
-        }
-
         if playableVideoIndices.contains(index) {
             let halfPlaybackSize = playbackControlRegionSize / 2
             let playbackFrame = CGRect(

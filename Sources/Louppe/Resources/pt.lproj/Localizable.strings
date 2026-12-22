@@ -1519,7 +1519,6 @@
 "ISO and shutter are camera clues, not measured noise or blur. Missing fields are not a clean result." = "ISO e obturador são indicadores da câmera, não medições de ruído ou desfoque. Campos ausentes não indicam um resultado sem problemas.";
 "Image measurement unavailable. Try Rescan Folder if the file changed." = "Medição da imagem indisponível. Use Verificar pasta novamente se o arquivo mudou.";
 "Inspect clipping in Gallery" = "Inspecionar recorte tonal na Galeria";
-"Inspect in Info" = "Inspecionar em Informações";
 "Linear luminance ≤ 0.002 / ≥ 0.995; Apple Default RAW decode." = "Luminância linear ≤ 0.002 / ≥ 0.995; decodificação RAW Padrão da Apple.";
 "Measured ISO {0}; threshold ≥ ISO {1}." = "ISO medido: {0}; limite ≥ ISO {1}.";
 "Measured {0} s; threshold ≥ {1} s." = "Medido: {0} s; limite ≥ {1} s.";
@@ -2196,7 +2195,7 @@
 /* 1.15 drag-out, Open With, Maps */
 "Share…" = "Compartilhar…";
 "Send the selected originals with AirDrop, Messages or another app" = "Envia os originais selecionados por AirDrop, Mensagens ou outro app";
-"Send these originals with AirDrop, Messages or another app instead of copying them to a folder" = "Envia estes originais por AirDrop, Mensagens ou outro app em vez de copiá-los para uma pasta";
+"Send these originals with AirDrop, Messages or another app instead of copying them to a folder. RAW+JPEG pairs send only the JPEG." = "Envia estes originais por AirDrop, Mensagens ou outro app em vez de copiá-los para uma pasta. Dos pares RAW+JPEG, só o JPEG é enviado.";
 "Open With" = "Abrir com";
 "Default App" = "App padrão";
 "Open with {0}" = "Abrir com {0}";

@@ -1519,7 +1519,6 @@
 "ISO and shutter are camera clues, not measured noise or blur. Missing fields are not a clean result." = "ISO and shutter are camera clues, not measured noise or blur. Missing fields are not a clean result.";
 "Image measurement unavailable. Try Rescan Folder if the file changed." = "Image measurement unavailable. Try Rescan Folder if the file changed.";
 "Inspect clipping in Gallery" = "Inspect clipping in Gallery";
-"Inspect in Info" = "Inspect in Info";
 "Linear luminance ≤ 0.002 / ≥ 0.995; Apple Default RAW decode." = "Linear luminance ≤ 0.002 / ≥ 0.995; Apple Default RAW decode.";
 "Measured ISO {0}; threshold ≥ ISO {1}." = "Measured ISO {0}; threshold ≥ ISO {1}.";
 "Measured {0} s; threshold ≥ {1} s." = "Measured {0} s; threshold ≥ {1} s.";
@@ -2196,7 +2195,7 @@
 /* 1.15 drag-out, Open With, Maps */
 "Share…" = "Share…";
 "Send the selected originals with AirDrop, Messages or another app" = "Send the selected originals with AirDrop, Messages or another app";
-"Send these originals with AirDrop, Messages or another app instead of copying them to a folder" = "Send these originals with AirDrop, Messages or another app instead of copying them to a folder";
+"Send these originals with AirDrop, Messages or another app instead of copying them to a folder. RAW+JPEG pairs send only the JPEG." = "Send these originals with AirDrop, Messages or another app instead of copying them to a folder. RAW+JPEG pairs send only the JPEG.";
 "Open With" = "Open With";
 "Default App" = "Default App";
 "Open with {0}" = "Open with {0}";

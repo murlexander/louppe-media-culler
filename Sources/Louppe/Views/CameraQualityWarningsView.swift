@@ -1,17 +1,15 @@
 import SwiftUI
 
-/// Matching cues and their values, shared by Info and tile popovers.
+/// Info's matching cues and their values.
 struct QualityCueDetailsView: View {
     @ObservedObject var store: SessionStore
     @ObservedObject private var cuePublication: QualityCuePublication
     let item: PhotoItem
-    var showsInspectionAction = false
 
-    init(store: SessionStore, item: PhotoItem, showsInspectionAction: Bool = false) {
+    init(store: SessionStore, item: PhotoItem) {
         self.store = store
         cuePublication = store.qualityCuePublication
         self.item = item
-        self.showsInspectionAction = showsInspectionAction
     }
 
     var body: some View {
@@ -31,15 +29,6 @@ struct QualityCueDetailsView: View {
                     }
                     .accessibilityElement(children: .combine)
                 }
-                if showsInspectionAction {
-                    Button(L10n.text("Inspect in Info")) {
-                        guard let index = store.items.firstIndex(where: { $0.contentRevision == item.contentRevision }) else { return }
-                        store.setIndex(index)
-                        store.showMetadataPanel = true
-                    }
-                    .buttonStyle(.borderless)
-                    .tint(Color.primary)
-                }
             }
             .foregroundStyle(.primary)
             .fixedSize(horizontal: false, vertical: true)
@@ -48,6 +37,8 @@ struct QualityCueDetailsView: View {
     }
 }
 
+/// A tile's cue icons. They only inform: clicks and drags go to the photo
+/// beneath, values are in Info and in the hover label.
 struct QualityCueTileIcons: View {
     @ObservedObject var store: SessionStore
     /// Measured evidence publishes here; the store publishes everything else.
@@ -55,7 +46,6 @@ struct QualityCueTileIcons: View {
     let item: PhotoItem
     /// Browser wraps the icons to the width its badge layout offers.
     var wraps = false
-    @State private var showsDetails = false
 
     init(store: SessionStore, item: PhotoItem, wraps: Bool = false) {
         self.store = store
@@ -68,26 +58,42 @@ struct QualityCueTileIcons: View {
         let cues = store.qualityCues(for: item)
         Group {
             if !cues.isEmpty {
-                Button { showsDetails = true } label: {
-                    QualityCueIconRow(symbols: cues.map(\.kind.symbol), wraps: wraps)
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(.white)
-                .help(cues.map { "\($0.title): \($0.compactValue)" }.joined(separator: "\n"))
-                .accessibilityLabel(L10n.text("Quality cues for \(item.displayName)"))
-                .accessibilityValue(cues.map { "\($0.title): \($0.compactValue)" }.joined(separator: ", "))
-                .popover(isPresented: $showsDetails) {
-                    QualityCueDetailsView(store: store, item: item, showsInspectionAction: true)
-                        .padding(14).frame(width: 300)
-                        .louppePopoverSurface()
-                }
+                QualityCueIconRow(symbols: cues.map(\.kind.symbol), wraps: wraps)
+                    .foregroundStyle(.white)
+                    .allowsHitTesting(false)
+                    .overlay(HoverLabel(text: cues.map { "\($0.title): \($0.compactValue)" }.joined(separator: "\n")))
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityAddTraits(.isImage)
+                    .accessibilityLabel(L10n.text("Quality cues for \(item.displayName)"))
+                    .accessibilityValue(cues.map { "\($0.title): \($0.compactValue)" }.joined(separator: ", "))
             }
         }
         .onAppear { store.prioritizeQualityCues(for: item) }
     }
 }
 
-/// The cue icons and their 36-point target. `wraps` flows them onto more
+/// A native tooltip that takes no clicks. SwiftUI's `help` needs a view that
+/// receives the pointer, which would also take the photo's clicks and drags.
+struct HoverLabel: NSViewRepresentable {
+    let text: String
+
+    final class LabelView: NSView {
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    }
+
+    func makeNSView(context: Context) -> LabelView {
+        let view = LabelView()
+        view.setAccessibilityElement(false)
+        view.toolTip = text
+        return view
+    }
+
+    func updateNSView(_ view: LabelView, context: Context) {
+        if view.toolTip != text { view.toolTip = text }
+    }
+}
+
+/// The cue icons and their 36-point hover area. `wraps` flows them onto more
 /// rows within the offered width (Browser); otherwise one row (Grid).
 struct QualityCueIconRow: View {
     let symbols: [String]
@@ -103,7 +109,6 @@ struct QualityCueIconRow: View {
         }
         .font(.system(size: TileBadgeLayout.iconSize, weight: .medium))
         .frame(minWidth: 36, minHeight: TileBadgeLayout.cueTargetHeight, alignment: .bottomLeading)
-        .contentShape(Rectangle())
     }
 
     private var icons: some View {

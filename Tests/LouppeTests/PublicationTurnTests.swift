@@ -171,6 +171,37 @@ final class PublicationTurnTests: XCTestCase {
         XCTAssertEqual(fingerprintTurns, 0, "Fingerprint progress has no reader without recovery records")
     }
 
+    func testCueIconsLetClicksThroughAndKeepTheirHoverLabel() async throws {
+        guard NSScreen.main != nil else { throw XCTSkip("A WindowServer screen is required to mount cue views") }
+        let (store, cleanup) = try cueStore(count: 2)
+        defer { cleanup() }
+        store.startQualityCueAnalysis()
+        try await waitUntil { store.qualityCueEvidence.count == 2 }
+        var clicks = 0
+        let host = NSHostingView(rootView: ZStack(alignment: .bottomLeading) {
+            GridImmediateClickSurface(onSingleClick: { _ in clicks += 1 }, onDoubleClick: nil)
+            QualityCueTileIcons(store: store, item: store.items[0])
+        }.frame(width: 120, height: 120))
+        host.frame = CGRect(x: 0, y: 0, width: 120, height: 120)
+        let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        defer { window.close() }
+        host.layoutSubtreeIfNeeded()
+        let label = try XCTUnwrap(SelectionInteractionFixture.descendants(host).compactMap { $0 as? HoverLabel.LabelView }.first)
+        XCTAssertFalse(try XCTUnwrap(label.toolTip).isEmpty)
+        let center = label.convert(CGPoint(x: label.bounds.midX, y: label.bounds.midY), to: nil)
+        let hit = window.contentView?.superview?.hitTest(center)
+        XCTAssertTrue(hit is GridImmediateClickSurface.ClickView, "Hit \(String(describing: hit))")
+        func event(_ type: NSEvent.EventType) throws -> NSEvent {
+            try XCTUnwrap(NSEvent.mouseEvent(with: type, location: center, modifierFlags: [], timestamp: 0,
+                windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
+        }
+        hit?.mouseDown(with: try event(.leftMouseDown))
+        hit?.mouseUp(with: try event(.leftMouseUp))
+        XCTAssertEqual(clicks, 1, "A click on the icons is a click on the photo")
+    }
+
     /// Every photo measures with heavy highlight clipping, so each gets a cue.
     private func cueStore(count: Int) throws -> (SessionStore, () -> Void) {
         let name = "PublicationTurnTests.\(UUID())"

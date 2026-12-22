@@ -867,8 +867,8 @@ precedence over the remembered position; it keeps the opening's verified folder.
   Native tile context menus expose Gallery, selection, Open With and the existing
   gated rating actions. Their selection/rating behavior matches the shared store;
   actions reject a changed content revision at the menu's original index.
-  Custom Fit, transport and quality-cue targets reach 36 points; decision targets
-  remain 40 points. Grid's drag exclusion includes the larger cue target.
+  Custom Fit and transport targets reach 36 points; decision targets remain
+  40 points. Quality-cue icons are not targets: Grid drags the photo from them.
   The main window automatically recalculates its Tab order as controls change.
 
 - `NativeSearchField` embeds `NSSearchField` for Filter, Command Palette, Help,
@@ -1277,7 +1277,8 @@ precedence over the remembered position; it keeps the opening's verified folder.
   measured height, so it covers no source row and never meets Help.
 - Filter owns Quality cues and Capture bursts; Sort retains ordering and exact/
   similar groups. Any chosen cue intersects the ordinary facets. Browser/Grid
-  glyphs open shared cue names/values without selecting; Inspect in Info is explicit.
+  glyphs take no clicks (`HoverLabel` is a native tooltip that passes them on);
+  names and values are in Info.
   Analysis statuses remain internal/filter state; tiles and Info show only matching
   cues, with no checked badge or empty quality-cues section.
   Browser/Grid cues sit inside each photo at bottom left, with stars/color at
@@ -1371,7 +1372,7 @@ precedence over the remembered position; it keeps the opening's verified folder.
   immediately and opens only on the second click; exclusive SwiftUI single/double
   gestures delay selection.
 - Share… (`OriginalFilesSharing.swift`) uses the same targets and off-main
-  existence check as Open With, then `NSSharingServicePicker`. File and palette
+  existence check as Open With, minus the RAW of a pair (`forSharing`), then `NSSharingServicePicker`. File and palette
   anchor below the toolbar's trailing end, context menus at the pointer. Export's
   button passes its snapshot's indices to `originalFileTargets(forItems:)`, which
   ignores the current view. `SharePresentation` holds read access until the

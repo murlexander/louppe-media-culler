@@ -1519,7 +1519,6 @@
 "ISO and shutter are camera clues, not measured noise or blur. Missing fields are not a clean result." = "ISO और शटर कैमरे के संकेत हैं, शोर या धुंधलेपन की माप नहीं। फ़ील्ड गायब होने का मतलब समस्या-मुक्त परिणाम नहीं है।";
 "Image measurement unavailable. Try Rescan Folder if the file changed." = "इमेज की माप उपलब्ध नहीं है। फ़ाइल बदली हो तो फ़ोल्डर फिर से स्कैन करें।";
 "Inspect clipping in Gallery" = "गैलरी में क्लिपिंग जाँचें";
-"Inspect in Info" = "जानकारी में जाँचें";
 "Linear luminance ≤ 0.002 / ≥ 0.995; Apple Default RAW decode." = "रैखिक चमक ≤ 0.002 / ≥ 0.995; Apple Default RAW डिकोड।";
 "Measured ISO {0}; threshold ≥ ISO {1}." = "मापा गया ISO {0}; सीमा ≥ ISO {1}।";
 "Measured {0} s; threshold ≥ {1} s." = "मापा गया {0} s; सीमा ≥ {1} s।";
@@ -2196,7 +2195,7 @@
 /* 1.15 drag-out, Open With, Maps */
 "Share…" = "साझा करें…";
 "Send the selected originals with AirDrop, Messages or another app" = "चुनी गई मूल फ़ाइलें AirDrop, Messages या किसी दूसरे ऐप से भेजें";
-"Send these originals with AirDrop, Messages or another app instead of copying them to a folder" = "इन मूल फ़ाइलों को फ़ोल्डर में कॉपी करने के बजाय AirDrop, Messages या किसी दूसरे ऐप से भेजें";
+"Send these originals with AirDrop, Messages or another app instead of copying them to a folder. RAW+JPEG pairs send only the JPEG." = "इन मूल फ़ाइलों को फ़ोल्डर में कॉपी करने के बजाय AirDrop, Messages या किसी दूसरे ऐप से भेजें। RAW+JPEG जोड़ियों में से केवल JPEG भेजी जाती है।";
 "Open With" = "इसके साथ खोलें";
 "Default App" = "डिफ़ॉल्ट ऐप";
 "Open with {0}" = "{0} में खोलें";

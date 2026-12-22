@@ -1519,7 +1519,6 @@
 "ISO and shutter are camera clues, not measured noise or blur. Missing fields are not a clean result." = "ISO 和快门是相机参数线索，并非测得的噪点或模糊。字段缺失不代表没有问题。";
 "Image measurement unavailable. Try Rescan Folder if the file changed." = "图像测量不可用。如果文件已更改，请尝试重新扫描文件夹。";
 "Inspect clipping in Gallery" = "在图库中检查剪切";
-"Inspect in Info" = "在信息中检查";
 "Linear luminance ≤ 0.002 / ≥ 0.995; Apple Default RAW decode." = "线性亮度 ≤ 0.002 / ≥ 0.995；Apple 默认 RAW 解码。";
 "Measured ISO {0}; threshold ≥ ISO {1}." = "测得 ISO {0}；阈值 ≥ ISO {1}。";
 "Measured {0} s; threshold ≥ {1} s." = "测得 {0} s；阈值 ≥ {1} s。";
@@ -2213,7 +2212,7 @@
 /* 1.15 drag-out, Open With, Maps */
 "Share…" = "共享…";
 "Send the selected originals with AirDrop, Messages or another app" = "通过隔空投送、信息或其他应用发送所选原始文件";
-"Send these originals with AirDrop, Messages or another app instead of copying them to a folder" = "通过隔空投送、信息或其他应用发送这些原始文件，而不是拷贝到文件夹";
+"Send these originals with AirDrop, Messages or another app instead of copying them to a folder. RAW+JPEG pairs send only the JPEG." = "通过隔空投送、信息或其他应用发送这些原始文件，而不是拷贝到文件夹。RAW+JPEG 组合只发送 JPEG。";
 "Open With" = "打开方式";
 "Default App" = "默认应用";
 "Open with {0}" = "用“{0}”打开";

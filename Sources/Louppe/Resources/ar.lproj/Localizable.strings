@@ -1519,7 +1519,6 @@
 "ISO and shutter are camera clues, not measured noise or blur. Missing fields are not a clean result." = "ISO والغالق قرائن من الكاميرا وليسا قياسات للتشويش أو الضبابية. غياب الحقول لا يعني أن النتيجة خالية من المشكلات.";
 "Image measurement unavailable. Try Rescan Folder if the file changed." = "قياس الصورة غير متاح. جرّب إعادة فحص المجلد إذا تغيّر الملف.";
 "Inspect clipping in Gallery" = "فحص فقدان التفاصيل في المعرض";
-"Inspect in Info" = "فحص في المعلومات";
 "Linear luminance ≤ 0.002 / ≥ 0.995; Apple Default RAW decode." = "سطوع خطي ≤ 0.002 / ≥ 0.995؛ فك ترميز RAW باستخدام Apple Default.";
 "Measured ISO {0}; threshold ≥ ISO {1}." = "ISO المقاس {0}؛ العتبة ≥ ISO {1}.";
 "Measured {0} s; threshold ≥ {1} s." = "القيمة المقاسة {0} s؛ العتبة ≥ {1} s.";
@@ -2196,7 +2195,7 @@
 /* 1.15 drag-out, Open With, Maps */
 "Share…" = "مشاركة…";
 "Send the selected originals with AirDrop, Messages or another app" = "إرسال الملفات الأصلية المحددة عبر AirDrop أو الرسائل أو تطبيق آخر";
-"Send these originals with AirDrop, Messages or another app instead of copying them to a folder" = "إرسال هذه الملفات الأصلية عبر AirDrop أو الرسائل أو تطبيق آخر بدلًا من نسخها إلى مجلد";
+"Send these originals with AirDrop, Messages or another app instead of copying them to a folder. RAW+JPEG pairs send only the JPEG." = "إرسال هذه الملفات الأصلية عبر AirDrop أو الرسائل أو تطبيق آخر بدلًا من نسخها إلى مجلد. ويُرسل ملف JPEG فقط من أزواج RAW+JPEG.";
 "Open With" = "فتح باستخدام";
 "Default App" = "التطبيق الافتراضي";
 "Open with {0}" = "فتح باستخدام {0}";

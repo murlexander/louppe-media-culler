@@ -20,7 +20,7 @@ final class OriginalFilesSharingTests: XCTestCase {
         try await super.tearDown()
     }
 
-    func testShareSendsTheSameOriginalsAsDragOut() async throws {
+    func testShareSendsTheSelectionWithOnlyTheJPEGOfAPair() async throws {
         let fixture = try SelectionInteractionFixture()
         defer { fixture.remove() }
         let store = try fixture.readyStore(count: 5)
@@ -35,7 +35,9 @@ final class OriginalFilesSharingTests: XCTestCase {
 
         OriginalFilesSharer.share(.selection, from: .window, store: store)
         try await waitUntil { self.requests.count == 1 }
-        XCTAssertEqual(requests[0].urls, [store.items[0].primaryURL, raw, jpeg], "A pair sends both files, like drag-out")
+        XCTAssertEqual(requests[0].urls, [store.items[0].primaryURL, jpeg], "A pair sends its JPEG, not the RAW")
+        let alone = OriginalFileTargets(files: [OriginalFileTarget(fileID: "A.CR3", url: raw, itemIndex: 0)], leaderFileIndex: 0)
+        XCTAssertEqual(alone.forSharing.urls, [raw], "A RAW without a JPEG is still sent")
 
         // A tile outside the selection sends only itself.
         OriginalFilesSharer.share(.item(index: 4, revision: store.items[4].contentRevision), from: .window, store: store)

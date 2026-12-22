@@ -168,7 +168,7 @@ struct BrowserRow: View {
                     browserCues: AnyView(QualityCueTileIcons(store: store, item: item, wraps: true)),
                     tileOverlay: AnyView(
                         ZStack {
-                            // Native pointer surface under the cue controls:
+                            // Native pointer surface; the cue icons let clicks through:
                             // ⇧-click: range · ⌘-click: add/remove · click: jump,
                             // committed on mouse-up. A drag past 8 points copies
                             // the originals out instead; one-finger touch scrolls.

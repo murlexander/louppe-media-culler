@@ -230,7 +230,8 @@ unavailable originals must be made accessible in Photos first.
   Command Palette) sends the selected originals with AirDrop, Messages, Mail or
   another app from the macOS share menu. In **Export**, **Share…** sends the items
   Copy would include, without XMP sidecars, and the sheet closes once they are
-  sent. RAW+JPEG pairs send both files. Not available for Apple Photos items.
+  sent. RAW+JPEG pairs send only the JPEG; to send the RAW too, drag the photo
+  out or use Copy. Not available for Apple Photos items.
 - **File → Open With** (also in the Grid, Browser and Gallery context menus and
   the Command Palette) opens the same originals in place in Lightroom Classic,
   Capture One, Photoshop or Preview, whichever are installed, or in each file's
@@ -321,7 +322,9 @@ critical focus at 100%.
 
 **Filter → Quality cues** finds High ISO, Slow shutter, Near-white and Near-black
 areas. Set their switches and thresholds in **Settings → General → Quality Cues**; cues
-appear inside Browser/Grid tiles and above the Info histogram. Checks prioritize
+appear inside Browser/Grid tiles and above the Info histogram. Info gives their
+values, and so does resting the pointer on a tile's icons; clicking them selects
+the photo. Checks prioritize
 photos you view and pace the remaining folder in the background. Use **Pause checks**
 and **Resume checks** in Filter; Pause stays in effect until you resume. Cues never
 set decisions.

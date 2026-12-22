@@ -262,7 +262,7 @@ struct ExportView: View {
                     Button(L10n.text("Share…"), action: shareIncludedItems)
                         .background(ShareAnchorView(anchor: shareAnchor))
                         .disabled(selectionSnapshot.itemCount == 0 || isSetupFrozen)
-                        .help(L10n.text("Send these originals with AirDrop, Messages or another app instead of copying them to a folder"))
+                        .help(L10n.text("Send these originals with AirDrop, Messages or another app instead of copying them to a folder. RAW+JPEG pairs send only the JPEG."))
                 }
             } trailing: {
                 SheetCancelButton { store.isExportPresented = false }
@@ -278,7 +278,8 @@ struct ExportView: View {
         mode == .copy && !isRoutingCopies && store.photosBatch == nil
     }
 
-    /// Sends the items Copy would include, without their XMP sidecars. The
+    /// Sends the items Copy would include, without XMP sidecars or the RAW of
+    /// a RAW+JPEG pair. The
     /// sheet closes once they are sent and stays open when nothing was.
     private func shareIncludedItems() {
         OriginalFilesSharer.share(

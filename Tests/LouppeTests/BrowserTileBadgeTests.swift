@@ -91,7 +91,7 @@ final class BrowserTileBadgeTests: XCTestCase {
                 XCTAssertEqual(Set(markers.map(\.role)), roles, context)
                 let badges = markers.map { ($0.role, frame(of: $0, in: host)) }
                 let media = TileMediaGeometry.fittedRect(in: slot, imageSize: shape)
-                // The cue marker spans the whole button: icons and 36-point target.
+                // The cue marker spans the icons and their 36-point hover area.
                 let occupied = badges.map(\.1)
                 if let cueTarget = badges.first(where: { $0.0 == .cues })?.1 {
                     XCTAssertGreaterThanOrEqual(cueTarget.height, TileBadgeLayout.cueTargetHeight, context)
@@ -144,7 +144,7 @@ final class BrowserTileBadgeTests: XCTestCase {
 
     /// A strip of 9:16 phone photos, some with two cues and some with none:
     /// stars and label keep one side and one position, in LTR and RTL, and
-    /// the cue button keeps its whole 36-point target inside the slot.
+    /// the cue icons keep their whole 36-point hover area inside the slot.
     func testMixedPhoneStripKeepsOneBadgeSideWithAndWithoutCues() async throws {
         let slot = CGRect(x: 0, y: 0, width: ReviewCollectionMetrics.browserTileWidth,
                           height: ReviewCollectionMetrics.browserTileHeight)

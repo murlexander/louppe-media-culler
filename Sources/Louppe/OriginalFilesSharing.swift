@@ -30,6 +30,19 @@ enum SharePickerAnchor {
     }
 }
 
+extension OriginalFileTargets {
+    /// What Share sends: the JPEG alone for a RAW+JPEG pair, since the files
+    /// go somewhere to be looked at. A RAW without a companion is sent.
+    var forSharing: OriginalFileTargets {
+        func isRAW(_ file: OriginalFileTarget) -> Bool {
+            FolderScanner.rawExtensions.contains(file.url.pathExtension.lowercased())
+        }
+        let viewable = Set(files.lazy.filter { !isRAW($0) }.map(\.itemIndex))
+        return OriginalFileTargets(files: files.filter { !isRAW($0) || !viewable.contains($0.itemIndex) },
+                                   leaderFileIndex: 0)
+    }
+}
+
 /// The AppKit view behind a SwiftUI Share button.
 @MainActor
 final class ShareAnchor {
@@ -50,8 +63,8 @@ struct ShareAnchorView: NSViewRepresentable {
 }
 
 /// Offers originals to the macOS share menu (AirDrop, Messages, Mail and
-/// others). Louppe hands over the same files as drag-out and Open With and
-/// never copies, moves or changes them.
+/// others). Louppe resolves the files as drag-out and Open With do, leaves out
+/// the RAW of a RAW+JPEG pair, and never copies, moves or changes them.
 @MainActor
 enum OriginalFilesSharer {
     struct Request {
@@ -85,7 +98,7 @@ enum OriginalFilesSharer {
         let title = L10n.text("Share")
         let unavailable = OriginalHandoffAlert(title: title, message: L10n.text(
             "The originals are missing or changed since Louppe scanned them. Rescan the folder or reconnect its drive, then try again."))
-        guard let targets else { return report(unavailable) }
+        guard let targets = targets?.forSharing else { return report(unavailable) }
         guard !isChecking else { return }
         isChecking = true
         let token = store.mediaReadAccess?.begin()

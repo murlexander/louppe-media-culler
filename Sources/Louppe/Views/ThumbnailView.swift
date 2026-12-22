@@ -44,7 +44,7 @@ enum TileBadgeLayout {
         var decision: CGRect?
         var metadata: [CGRect]
         var duration: CGRect?
-        /// The quality-cue button: icons and their whole 36-point target.
+        /// The quality-cue icons and their whole 36-point hover area.
         var cues: CGRect?
     }
 
@@ -53,7 +53,7 @@ enum TileBadgeLayout {
     /// measured duration at bottom trailing (centered when it is wider than
     /// the media's inset width, so it overhangs both edges evenly; it keeps
     /// the trailing inset where the side column would otherwise pass it), the
-    /// measured cue button at bottom leading, its icons wrapped to stay
+    /// measured cue icons at bottom leading, its icons wrapped to stay
     /// inside the slot (where two icons need more than a narrow photo's
     /// width, the button ends at the selection outline and overhangs the
     /// leading edge, away from the side column). With a bottom row the top
@@ -121,7 +121,7 @@ enum TileBadgeLayout {
                     if row == ends.count { ends.append(start) }
                     let x = ends[row] == start ? start : ends[row] + spacing
                     var rect = CGRect(origin: CGPoint(x: x, y: rowY(row)), size: badge.ideal)
-                    // Step past the cue button, duration or a badge already placed.
+                    // Step past the cue icons, duration or a badge already placed.
                     func stepPastObstacles() {
                         while let obstacle = (obstacles + rects).first(where: { rect.insetBy(dx: 0.25, dy: 0.25).intersects($0) }) {
                             rect.origin.x = obstacle.maxX + spacing
@@ -194,7 +194,7 @@ enum TileBadgeLayout {
 
     /// What Grid draws over a tile besides stars and label; each is kept clear.
     struct GridControls: Equatable {
-        /// Quality cues may occupy the bottom leading corner (their 36-point target).
+        /// Quality cues may occupy the bottom leading corner (their 36-point hover area).
         var reservesCueRow = false
         /// Play sits at the media's center.
         var showsPlayback = false
@@ -214,7 +214,7 @@ enum TileBadgeLayout {
     /// Every badge stays inside the media.
     /// 1. The contact-sheet row at the top leading corner, kept wherever its
     ///    badges clear the drawn decision, Play, the duration, an audio
-    ///    caption and the cue icons, and no badge is centered on a cue target.
+    ///    caption and the cue icons, and no badge is centered on the cues' hover area.
     /// 2. Otherwise a layout of their own on the media: each badge full or
     ///    compact, down the leading edge or beside the badge before it, a
     ///    badge gap from the decision, Play, the duration and the cue icons,
@@ -376,8 +376,8 @@ struct BrowserTileBadgeLayout: Layout {
 }
 
 /// Browser's decision, stars, color label, duration and quality cues, laid
-/// out together so none covers another or the cues' 36-point target. Only the
-/// cue button takes clicks; drags and selection belong to the media beneath.
+/// out together so none covers another or the cues' 36-point hover area. None
+/// takes clicks; drags and selection belong to the media beneath.
 struct BrowserTileBadges: View {
     let imageSize: CGSize?
     let alignment: TileMediaAlignment
