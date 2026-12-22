@@ -70,10 +70,23 @@ struct FullImageView: View {
     @State private var clippingRevision: PhotoContentRevision
     @State private var previewChanges = PreviewChangeClock()
 
-    /// When the preview task last restarted. A reference, so recording it
+    /// When the previewed photo last changed. A reference, so recording it
     /// never invalidates the view.
     private final class PreviewChangeClock {
-        var last: ContinuousClock.Instant?
+        private var id: PreviewLoadID?
+        private var last: ContinuousClock.Instant?
+        private var isolated = true
+
+        /// Whether the change to `id` came long enough after the one before
+        /// it. The preview and stand-in tasks get one answer, in either order.
+        func isIsolated(_ id: PreviewLoadID, after interval: Duration) -> Bool {
+            guard self.id != id else { return isolated }
+            let now = ContinuousClock.now
+            isolated = last.map { now - $0 >= interval } ?? true
+            self.id = id
+            last = now
+            return isolated
+        }
     }
 
     /// Peaking strokes for one photo representation; any size tier of the
@@ -190,6 +203,13 @@ struct FullImageView: View {
         let mode = displayMode
         let rendersRAW = mode.rendersRAW(for: item)
         let sizing = fitSizing
+        let loadID = PreviewLoadID(
+            sizing: sizing,
+            contentRevision: contentRevision,
+            retryGeneration: previewRetryGeneration,
+            mode: mode,
+            decoder: rawDecoder
+        )
         let sameRepresentation = imageRevision == contentRevision && loadedDisplayMode == mode && loadedDecoder == rawDecoder
         let currentLoad = loadedSizing == sizing && sameRepresentation
         let displayedImage = currentLoad
@@ -396,13 +416,7 @@ struct FullImageView: View {
             displayCoverage = ImagePipeline.displayCoverage
         }
         .onAppear { displayCoverage = ImagePipeline.displayCoverage }
-        .task(id: PreviewLoadID(
-            sizing: sizing,
-            contentRevision: contentRevision,
-            retryGeneration: previewRetryGeneration,
-            mode: mode,
-            decoder: rawDecoder
-        )) {
+        .task(id: loadID) {
             let requestedItem = item
             let decoder = rawDecoder
             let requestedRevision = requestedItem.contentRevision
@@ -422,9 +436,7 @@ struct FullImageView: View {
             failedToLoad = false
             imageRevision = requestedRevision
             let timing = Self.fitRequestTiming
-            let now = ContinuousClock.now
-            let isolatedStep = previewChanges.last.map { now - $0 >= timing.isolatedStepInterval } ?? true
-            previewChanges.last = now
+            let isolatedStep = previewChanges.isIsolated(loadID, after: timing.isolatedStepInterval)
             guard requestedItem.isSupported, cachedFull == nil else { return }
 
             // Key repeat can create and cancel several view tasks in a few
@@ -449,13 +461,7 @@ struct FullImageView: View {
             failedToLoad = (loaded == nil)
         }
         .task(id: StandInLoadID(
-            preview: PreviewLoadID(
-                sizing: sizing,
-                contentRevision: contentRevision,
-                retryGeneration: previewRetryGeneration,
-                mode: mode,
-                decoder: rawDecoder
-            ),
+            preview: loadID,
             fullIsLoaded: currentLoad && image != nil
         )) {
             // The stand-in has its own task: a busy thumbnail lane must never
@@ -468,10 +474,16 @@ struct FullImageView: View {
                   imagePipeline.cachedFullImage(for: requestedItem, mode: mode, decoder: decoder) == nil,
                   imagePipeline.cachedThumbnail(for: requestedItem) == nil
             else { return }
-            try? await Task.sleep(nanoseconds: Self.navigationDebounceNanoseconds)
-            guard !Task.isCancelled, rawDecoder == decoder, loadedDisplayMode == mode,
-                  loadedDecoder == decoder, imageRevision == requestedRevision, loadedSizing == sizing, image == nil
-            else { return }
+            // An isolated step reads the thumbnail at once. A JPEG XL photo without
+            // one would start a second whole-image decode, so it still waits for Fit.
+            let timing = Self.fitRequestTiming
+            let isolatedStep = previewChanges.isIsolated(loadID, after: timing.isolatedStepInterval)
+            if !isolatedStep || ImagePipeline.decodesWholeImage(requestedItem) {
+                try? await Task.sleep(nanoseconds: timing.debounceNanoseconds)
+                guard !Task.isCancelled, rawDecoder == decoder, loadedDisplayMode == mode,
+                      loadedDecoder == decoder, imageRevision == requestedRevision, loadedSizing == sizing, image == nil
+                else { return }
+            }
             let thumb = await imagePipeline.thumbnail(for: requestedItem, sourceAccess: mediaReadAccess)
             guard !Task.isCancelled, rawDecoder == decoder, loadedDisplayMode == mode,
                   loadedDecoder == decoder, imageRevision == requestedRevision, loadedSizing == sizing, image == nil

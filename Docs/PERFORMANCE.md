@@ -730,7 +730,7 @@ fresh source decode; replacements never inherit old pixels, even for slow RAW.
 | Deferred work | Dwell |
 |---|---|
 | Neighbour prefetch | 60 ms debounce |
-| Full/clipping view decode, focus peaking | 40 ms; memory hits remain immediate. The full preview is requested at once when the previous preview change was 150 ms or more ago; clipping and the thumbnail stand-in keep 40 ms |
+| Full/clipping view decode, focus peaking | 40 ms; memory hits remain immediate. The full preview and its thumbnail stand-in are requested at once when the previous preview change was 150 ms or more ago; clipping, and the stand-in of a JPEG XL photo, keep 40 ms |
 | 100% recipe for the current Fit photo | 500 ms after the full preview mounts, then admitted as neighbour work; JPEG XL only after 100% has shown a JPEG XL photo in this process |
 | Secondary Info EXIF/histogram | 80 ms; EXIF reads use one lane, and a retired waiter never starts a read; a JPEG XL histogram waits for a Fit that is decoding and never starts one |
 | RAW histogram in Info | 700 ms; separate utility lane; background quality requests have no dwell |

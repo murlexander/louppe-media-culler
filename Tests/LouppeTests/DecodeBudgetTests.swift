@@ -142,6 +142,45 @@ final class DecodeBudgetTests: XCTestCase {
         XCTAssertEqual(gate.started, ["first.jxl", "second.jxl"])
     }
 
+    func testOnlyAnIsolatedStepReadsTheStandInImmediately() async throws {
+        guard NSScreen.main != nil else { throw XCTSkip("A WindowServer screen is required to mount Gallery") }
+        FullImageView.fitRequestTimingForTesting = (debounceNanoseconds: 30_000_000_000, isolatedStepInterval: .milliseconds(150))
+        defer { FullImageView.fitRequestTimingForTesting = nil }
+        let root = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let gate = FitDecodeGate()
+        defer { gate.releaseAll() }
+        let pipeline = gatedPipeline(root: root, gate: gate)
+        let host = NSHostingView(rootView: view(item("first.jpg"), pipeline: pipeline))
+        let window = mount(host)
+        defer { window.orderOut(nil); window.contentView = nil; window.close() }
+        try await waitUntil {
+            host.layoutSubtreeIfNeeded()
+            return pipeline.sourceDecodesForTesting.thumbnail == 1
+        }
+        // Without a cached thumbnail JPEG XL would decode the whole image a second time.
+        try await Task.sleep(for: .milliseconds(250))
+        let whole = item("second.jxl")
+        host.rootView = view(whole, pipeline: pipeline)
+        try await waitUntil {
+            host.layoutSubtreeIfNeeded()
+            return pipeline.decodeWaiterCountForTesting(for: whole, full: true) == 1
+        }
+        try await Task.sleep(for: .milliseconds(250))
+        XCTAssertEqual(pipeline.sourceDecodesForTesting.thumbnail, 1)
+        host.rootView = view(item("third.jpg"), pipeline: pipeline)
+        try await waitUntil {
+            host.layoutSubtreeIfNeeded()
+            return pipeline.sourceDecodesForTesting.thumbnail == 2
+        }
+        // Stretched, so the next step counts as key repeat on any machine.
+        FullImageView.fitRequestTimingForTesting = (debounceNanoseconds: 30_000_000_000, isolatedStepInterval: .seconds(60))
+        host.rootView = view(item("fourth.jpg"), pipeline: pipeline)
+        host.layoutSubtreeIfNeeded()
+        try await Task.sleep(for: .milliseconds(250))
+        XCTAssertEqual(pipeline.sourceDecodesForTesting.thumbnail, 2)
+    }
+
     func testKeyRepeatStartsAtMostTwoFitDecodes() async throws {
         guard NSScreen.main != nil else { throw XCTSkip("A WindowServer screen is required to mount Gallery") }
         // Stretched so slow steps on a busy machine still count as key repeat.
