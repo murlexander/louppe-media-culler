@@ -852,10 +852,11 @@ private final class ActualSizeCanvasView: NSView {
         tilePipeline.retainTileRequests(
             sourceKey: source.key,
             coordinates: coordinates,
+            visible: visibleCoordinates,
             showsClippingWarnings: showsClippingWarnings,
             showsFocusPeaking: showsFocusPeaking
         )
-        requestMissingTiles(source: source)
+        requestMissingTiles(source: source, center: CGPoint(x: sourceRect.midX, y: sourceRect.midY))
     }
 
     func prepareForRemoval() {
@@ -983,13 +984,21 @@ private final class ActualSizeCanvasView: NSView {
         )
     }
 
-    private func requestMissingTiles(source: ZoomImageSource) {
+    /// Visible tiles first, nearest the middle of the viewport first.
+    private func requestMissingTiles(source: ZoomImageSource, center: CGPoint) {
         let missing = wanted.subtracting(tiles.keys).subtracting(pending.keys).subtracting(failedCoordinates)
         guard !missing.isEmpty else {
             updateActivityReport()
             return
         }
-        let requests = missing.map { ($0, UUID()) }
+        let tilePixels = CGFloat(HighResolutionImagePipeline.tilePixelSize)
+        let requests = missing.map { coordinate in
+            (coordinate, UUID(), hypot((CGFloat(coordinate.column) + 0.5) * tilePixels - center.x,
+                                       (CGFloat(coordinate.row) + 0.5) * tilePixels - center.y))
+        }.sorted { a, b in
+            let aVisible = visibleCoordinates.contains(a.0)
+            return aVisible == visibleCoordinates.contains(b.0) ? a.2 < b.2 : aVisible
+        }.map { ($0.0, $0.1) }
         for (coordinate, requestID) in requests { pending[coordinate] = requestID }
         updateActivityReport()
         let requestGeneration = generation
@@ -998,12 +1007,13 @@ private final class ActualSizeCanvasView: NSView {
         let focusPeaking = showsFocusPeaking
         for (coordinate, requestID) in requests {
             Task { @MainActor [weak self] in
-                guard self?.pending[coordinate] == requestID else { return }
+                guard let isVisible = self?.isVisible(coordinate, for: requestID) else { return }
                 let tile = await pipeline.tile(
                     for: source,
                     coordinate: coordinate,
                     showsClippingWarnings: clipping,
-                    showsFocusPeaking: focusPeaking
+                    showsFocusPeaking: focusPeaking,
+                    queuePriority: isVisible ? .veryHigh : .normal
                 )
                 guard let self else { return }
                 guard self.generation == requestGeneration,
@@ -1035,6 +1045,11 @@ private final class ActualSizeCanvasView: NSView {
                 self.setNeedsDisplay(rect)
             }
         }
+    }
+
+    /// Nil once the request was replaced or retired.
+    private func isVisible(_ coordinate: ZoomTileCoordinate, for requestID: UUID) -> Bool? {
+        pending[coordinate] == requestID ? visibleCoordinates.contains(coordinate) : nil
     }
 
     func reportRepresentation() {

@@ -479,11 +479,14 @@ final class HighResolutionImagePipeline: @unchecked Sendable {
     }
     #endif
 
+    /// `queuePriority`: `.normal` for the margin around the viewport, so its
+    /// tiles never run before one the photographer is waiting to see.
     func tile(
         for source: ZoomImageSource,
         coordinate: ZoomTileCoordinate,
         showsClippingWarnings: Bool = false,
-        showsFocusPeaking: Bool = false
+        showsFocusPeaking: Bool = false,
+        queuePriority: Operation.QueuePriority = .veryHigh
     ) async -> ZoomImageTile? {
         guard coordinate.pixelRect(sourceSize: source.pixelSize) != nil else {
             return nil
@@ -507,7 +510,7 @@ final class HighResolutionImagePipeline: @unchecked Sendable {
             if let pending = tileInFlight[key] {
                 pending.readAccess.retainIfNeeded(source.sourceAccess)
                 pending.waiters.append(continuation)
-                pending.operation.queuePriority = .veryHigh
+                pending.operation.queuePriority = queuePriority
                 lock.unlock()
                 return
             }
@@ -529,7 +532,7 @@ final class HighResolutionImagePipeline: @unchecked Sendable {
                 self.finishTile(key: key, operation: operation, tile: tile)
             }
             operation.qualityOfService = .userInitiated
-            operation.queuePriority = .veryHigh
+            operation.queuePriority = queuePriority
             tileInFlight[key] = PendingTile(
                 waiters: [continuation],
                 operation: operation,
@@ -542,10 +545,12 @@ final class HighResolutionImagePipeline: @unchecked Sendable {
 
     /// Cancels queued work the current viewport no longer needs. A tile that
     /// is already inside Core Image may finish, but its removed request has no
-    /// waiter and cannot be displayed over a newer photo.
+    /// waiter and cannot be displayed over a newer photo. Queued tiles in
+    /// `visible` move ahead of the margin.
     func retainTileRequests(
         sourceKey: String,
         coordinates: Set<ZoomTileCoordinate>,
+        visible: Set<ZoomTileCoordinate> = [],
         showsClippingWarnings: Bool = false,
         showsFocusPeaking: Bool = false
     ) {
@@ -554,6 +559,11 @@ final class HighResolutionImagePipeline: @unchecked Sendable {
                 || key.showsClippingWarnings != showsClippingWarnings
                 || key.showsFocusPeaking != showsFocusPeaking
                 || !coordinates.contains(key.coordinate)
+        }
+        withStateLock {
+            for (key, pending) in tileInFlight {
+                pending.operation.queuePriority = visible.contains(key.coordinate) ? .veryHigh : .normal
+            }
         }
     }
 

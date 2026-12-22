@@ -798,6 +798,8 @@ The Gallery slider spans 30–400%; Fit/pinch geometry spans 5–400%. Both use
 native `NSScrollView` magnification. Below 100%, show the bounded full preview;
 RAW uses `RawImageRendering` with tiles' Apple defaults. At 100%+, request
 visible tiles plus their one-tile ring on the two-operation/128 MiB lane.
+Visible tiles render before the ring, nearest the viewport's middle first; a pan
+re-ranks tiles still queued.
 Native pinch owns transforms until completion; occasional footer publications
 avoid full-session redraw. S returns custom zoom to centered 100%, then Fit;
 A toggles phone-size/Fit.
