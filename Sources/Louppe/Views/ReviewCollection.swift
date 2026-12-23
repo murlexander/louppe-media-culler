@@ -134,6 +134,9 @@ final class ReviewCollectionDocument: NSView {
     private var viewportSize = CGSize.zero
     private var hosts: [ReviewCollectionGeometry.Element.Key: NSHostingView<AnyView>] = [:]
     private var reusePool: [NSHostingView<AnyView>] = []
+    /// Hosts of a replaced projection, still in the window. The next
+    /// realization fills them; leftovers go to the pool in the same pass.
+    private var retiredHosts: [NSHostingView<AnyView>] = []
     private let configurator = PersistentVerticalScroller.Configurator()
     private let selectionOverlay = ReviewCollectionSelectionOverlay()
     private weak var observedClip: NSClipView?
@@ -219,7 +222,8 @@ final class ReviewCollectionDocument: NSView {
             needsCellRebind = true
             // Section positions and source indices may have changed. No host
             // keeps an earlier entry at the same numeric position.
-            recycleAll()
+            retiredHosts.append(contentsOf: hosts.values)
+            clearRealization()
         }
         if enabledChanged { needsCellRebind = true }
         bind()
@@ -229,6 +233,7 @@ final class ReviewCollectionDocument: NSView {
             if let currentToKeepVisible { reveal(id: currentToKeepVisible) }
         }
         applyPendingPosition()
+        recycleRetiredHosts()
     }
 
     override func accessibilityChildren() -> [Any]? {
@@ -391,7 +396,7 @@ final class ReviewCollectionDocument: NSView {
         viewportRealizationCount += 1
         let needed = Set(elements.map(\.key))
         for key in Array(hosts.keys) where !needed.contains(key) {
-            if let host = hosts.removeValue(forKey: key) { recycle(host) }
+            if let host = hosts.removeValue(forKey: key) { retiredHosts.append(host) }
         }
         for element in elements {
             let host: NSHostingView<AnyView>
@@ -399,7 +404,9 @@ final class ReviewCollectionDocument: NSView {
                 host = existing
                 if needsCellRebind { bindContent(host, key: element.key, projection: projection) }
             } else {
-                if let reused = reusePool.popLast() {
+                // Leaving and re-entering the window costs more than the new
+                // content, so a retired host takes the incoming tile in place.
+                if let reused = retiredHosts.popLast() ?? reusePool.popLast() {
                     host = reused
                 } else {
                     host = NSHostingView(rootView: AnyView(EmptyView()))
@@ -409,10 +416,11 @@ final class ReviewCollectionDocument: NSView {
                 }
                 hosts[element.key] = host
                 bindContent(host, key: element.key, projection: projection)
-                addSubview(host, positioned: .below, relativeTo: selectionOverlay)
+                if host.superview !== self { addSubview(host, positioned: .below, relativeTo: selectionOverlay) }
             }
             if host.frame != element.frame { host.frame = element.frame }
         }
+        recycleRetiredHosts()
         needsCellRebind = false
         realizedItemCount = elements.reduce(0) { count, element in
             if case .item = element.key { return count + 1 }; return count
@@ -463,8 +471,17 @@ final class ReviewCollectionDocument: NSView {
         reusePool.append(host)
     }
 
+    private func recycleRetiredHosts() {
+        for host in retiredHosts { recycle(host) }
+        retiredHosts.removeAll()
+    }
+
     private func recycleAll() {
         for host in hosts.values { recycle(host) }
+        clearRealization()
+    }
+
+    private func clearRealization() {
         hosts.removeAll()
         realizedViewport = nil
         realizedElements = []

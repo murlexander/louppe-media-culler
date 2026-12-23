@@ -957,9 +957,11 @@ concurrent event monitor.
 
 Browser, Grid and read-only opening share `ReviewCollection`: one native vertical
 document with arithmetic section/row geometry and reusable `NSHostingView` cells.
-Only viewport cells plus one row of overscan are realized. Retired hosts receive
-an empty root before entering a viewport-sized reuse pool, releasing media tasks
-and store observations. Header/caption heights come from the same SwiftUI font
+Only viewport cells plus one row of overscan are realized. A retired host stays
+in the window and takes an incoming tile in the same pass; removing and adding it
+costs more than the content. Leftovers receive an empty root before entering a
+viewport-sized reuse pool, releasing media tasks and store observations.
+Header/caption heights come from the same SwiftUI font
 templates as their visible content. Immutable projections change only with their
 source presentation; current and selection update observed cells directly.
 `gridColumnCount` remains unpublished navigation state.

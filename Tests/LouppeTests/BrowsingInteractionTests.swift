@@ -45,6 +45,40 @@ final class BrowsingInteractionTests: XCTestCase {
         XCTAssertEqual(fixture.document.createdHostCount, creations)
     }
 
+    func testARowScrollingInTakesTheHostsOfTheRowScrollingOut() async throws {
+        let fixture = mount(projection: projection(count: 10_000), style: .grid(thumbnailSize: 170))
+        defer { fixture.window.close() }
+        try await settle(fixture)
+        let document = fixture.document
+        let geometry = try XCTUnwrap(document.geometry)
+        // Off the top, so rows leave as others arrive.
+        fixture.scroll.contentView.setBoundsOrigin(CGPoint(x: 0, y: 20 * (geometry.itemHeight + geometry.spacing)))
+        try await settle(fixture)
+        let mounted = document.subviews.map(ObjectIdentifier.init), creations = document.createdHostCount
+        let binds = document.contentBindCount
+        fixture.scroll.contentView.setBoundsOrigin(CGPoint(x: 0, y: 21 * (geometry.itemHeight + geometry.spacing)))
+        // Removing and adding a host again would move it to the end.
+        XCTAssertEqual(document.subviews.map(ObjectIdentifier.init), mounted)
+        XCTAssertEqual(document.createdHostCount, creations)
+        XCTAssertEqual(document.contentBindCount, binds + geometry.columns)
+    }
+
+    func testAShorterProjectionLeavesNoRetiredTileOnScreen() async throws {
+        let fixture = mount(projection: projection(count: 1_000), style: .grid(thumbnailSize: 170))
+        defer { fixture.window.close() }
+        try await settle(fixture)
+        let document = fixture.document
+        let others = document.subviews.count - document.realizedItemCount
+        for count in [3, 1_000, 0] {
+            document.configure(projection: projection(count: count), style: .grid(thumbnailSize: 170),
+                               controller: fixture.controller, rubberBand: nil,
+                               environment: EnvironmentValues(), cell: cell)
+            XCTAssertEqual(document.subviews.count - others, document.realizedItemCount)
+            XCTAssertEqual(document.realizedItemCount, min(count, document.realizedItemCount))
+        }
+        XCTAssertEqual(document.realizedItemCount, 0)
+    }
+
     func testProjectionChangeReusesFontMeasurementsAndPreservesPhysicalViewport() async throws {
         let original = projection(count: 1_000)
         let fixture = mount(projection: original, style: .browser)
