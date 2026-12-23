@@ -1,0 +1,61 @@
+import SwiftUI
+import UIKit
+
+extension UIColor {
+    /// Louppe purple, with the Mac app's four variants.
+    static let louppeAccent = UIColor { traits in
+        let strong = traits.accessibilityContrast == .high
+        return traits.userInterfaceStyle == .dark ? UIColor(hex: strong ? 0xCE99DA : 0xB980C6) : UIColor(hex: strong ? 0x794087 : 0x9853A6)
+    }
+    /// Under white ink.
+    static let louppeFilledAccent = UIColor { traits in
+        UIColor(hex: traits.userInterfaceStyle == .light && traits.accessibilityContrast != .high ? 0x9853A6 : 0x794087)
+    }
+    static let yes = UIColor.systemGreen
+    static let no = UIColor.systemRed
+
+    convenience init(hex: UInt32) {
+        self.init(red: CGFloat(hex >> 16 & 0xFF) / 255, green: CGFloat(hex >> 8 & 0xFF) / 255, blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
+    }
+}
+
+extension Color {
+    static let louppeAccent = Color(uiColor: .louppeAccent)
+    static let louppeFilledAccent = Color(uiColor: .louppeFilledAccent)
+    static let yes = Color(uiColor: .yes)
+    static let no = Color(uiColor: .no)
+}
+
+extension Decision? {
+    var name: String {
+        switch self {
+        case .yes: "Yes"
+        case .no: "No"
+        case nil: "Unmarked"
+        }
+    }
+}
+
+/// A square or free picture from the library.
+struct LibraryImage: View {
+    let id: String
+    var size: ImageLoader.Size = .tile(300)
+    var fill = true
+    @State private var image: UIImage?
+
+    var body: some View {
+        Color(uiColor: .secondarySystemFill)
+            .overlay {
+                if let image = image ?? ImageLoader.shared.ready(id) {
+                    Image(uiImage: image).resizable().aspectRatio(contentMode: fill ? .fill : .fit)
+                }
+            }
+            .clipped()
+            .contentShape(.rect)
+            .task(id: id) {
+                image = nil
+                ImageLoader.shared.load(id, size) { image = $0 }
+            }
+            .accessibilityHidden(true)
+    }
+}

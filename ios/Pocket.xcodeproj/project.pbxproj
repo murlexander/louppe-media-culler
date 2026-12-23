@@ -1,0 +1,395 @@
+// !$*UTF8*$!
+{
+	"archiveVersion" = "1";
+	"classes" = {
+	};
+	"objectVersion" = "77";
+	"objects" = {
+		"0608B36FFB7A12BD10E7B472" = {
+			"isa" = "PBXFileSystemSynchronizedRootGroup";
+			"path" = "Pocket";
+			"sourceTree" = "<group>";
+		};
+		"9BDA34133ADD956944160C25" = {
+			"isa" = "PBXFileReference";
+			"path" = "Pocket.app";
+			"sourceTree" = "BUILT_PRODUCTS_DIR";
+			"includeInIndex" = "0";
+			"explicitFileType" = "wrapper.application";
+		};
+		"8ED9FA147A1562D716C49529" = {
+			"isa" = "PBXSourcesBuildPhase";
+			"buildActionMask" = "2147483647";
+			"files" = (
+			);
+			"runOnlyForDeploymentPostprocessing" = "0";
+		};
+		"EDFBDCA6DE59FE1A0FFF5FFE" = {
+			"isa" = "PBXFrameworksBuildPhase";
+			"buildActionMask" = "2147483647";
+			"files" = (
+			);
+			"runOnlyForDeploymentPostprocessing" = "0";
+		};
+		"5C16AEF8E85FE576273F06B8" = {
+			"isa" = "PBXResourcesBuildPhase";
+			"buildActionMask" = "2147483647";
+			"files" = (
+			);
+			"runOnlyForDeploymentPostprocessing" = "0";
+		};
+		"A6B6417C2D8471A4A9B015C6" = {
+			"isa" = "XCBuildConfiguration";
+			"name" = "Debug";
+			"buildSettings" = {
+				"PRODUCT_BUNDLE_IDENTIFIER" = "com.alexandermarkin.louppe.pocket.prototype";
+				"ASSETCATALOG_COMPILER_APPICON_NAME" = "AppIcon";
+				"INFOPLIST_KEY_CFBundleDisplayName" = "Louppe Pocket";
+				"INFOPLIST_KEY_NSPhotoLibraryUsageDescription" = "Louppe Pocket shows your photos so you can choose which to post, and adds your picks to an album. It never edits or deletes a photo.";
+				"INFOPLIST_KEY_PHPhotoLibraryPreventAutomaticLimitedAccessAlert" = "YES";
+				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation" = "YES";
+				"INFOPLIST_KEY_UILaunchScreen_Generation" = "YES";
+				"INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone" = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				"INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad" = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+			};
+		};
+		"266812B79AE47A18CBD2736D" = {
+			"isa" = "XCBuildConfiguration";
+			"name" = "Release";
+			"buildSettings" = {
+				"PRODUCT_BUNDLE_IDENTIFIER" = "com.alexandermarkin.louppe.pocket.prototype";
+				"ASSETCATALOG_COMPILER_APPICON_NAME" = "AppIcon";
+				"INFOPLIST_KEY_CFBundleDisplayName" = "Louppe Pocket";
+				"INFOPLIST_KEY_NSPhotoLibraryUsageDescription" = "Louppe Pocket shows your photos so you can choose which to post, and adds your picks to an album. It never edits or deletes a photo.";
+				"INFOPLIST_KEY_PHPhotoLibraryPreventAutomaticLimitedAccessAlert" = "YES";
+				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation" = "YES";
+				"INFOPLIST_KEY_UILaunchScreen_Generation" = "YES";
+				"INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone" = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				"INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad" = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+			};
+		};
+		"B5D15B0711AA9FA15B0B6F0F" = {
+			"isa" = "XCConfigurationList";
+			"buildConfigurations" = (
+				"A6B6417C2D8471A4A9B015C6",
+				"266812B79AE47A18CBD2736D",
+			);
+			"defaultConfigurationIsVisible" = "0";
+			"defaultConfigurationName" = "Release";
+		};
+		"879813852B9654CE1C7238E5" = {
+			"isa" = "PBXNativeTarget";
+			"name" = "Pocket";
+			"productName" = "Pocket";
+			"productReference" = "9BDA34133ADD956944160C25";
+			"productType" = "com.apple.product-type.application";
+			"buildPhases" = (
+				"8ED9FA147A1562D716C49529",
+				"EDFBDCA6DE59FE1A0FFF5FFE",
+				"5C16AEF8E85FE576273F06B8",
+			);
+			"buildRules" = (
+			);
+			"dependencies" = (
+			);
+			"fileSystemSynchronizedGroups" = (
+				"0608B36FFB7A12BD10E7B472",
+			);
+			"buildConfigurationList" = "B5D15B0711AA9FA15B0B6F0F";
+		};
+		"C1732BFCCBAA07F43396D8A2" = {
+			"isa" = "PBXFileSystemSynchronizedRootGroup";
+			"path" = "PocketTests";
+			"sourceTree" = "<group>";
+		};
+		"CB1D89EF4B2B4E91FD896B88" = {
+			"isa" = "PBXFileReference";
+			"path" = "PocketTests.xctest";
+			"sourceTree" = "BUILT_PRODUCTS_DIR";
+			"includeInIndex" = "0";
+			"explicitFileType" = "wrapper.cfbundle";
+		};
+		"22645187A188EAC58F2B4A40" = {
+			"isa" = "PBXSourcesBuildPhase";
+			"buildActionMask" = "2147483647";
+			"files" = (
+			);
+			"runOnlyForDeploymentPostprocessing" = "0";
+		};
+		"92FF26D61B3970EA57182C08" = {
+			"isa" = "PBXFrameworksBuildPhase";
+			"buildActionMask" = "2147483647";
+			"files" = (
+			);
+			"runOnlyForDeploymentPostprocessing" = "0";
+		};
+		"4BCAB6413634F12011DE6E8A" = {
+			"isa" = "PBXResourcesBuildPhase";
+			"buildActionMask" = "2147483647";
+			"files" = (
+			);
+			"runOnlyForDeploymentPostprocessing" = "0";
+		};
+		"A5BF225D4FC19933B1FDC10C" = {
+			"isa" = "PBXContainerItemProxy";
+			"containerPortal" = "46F86FAA6BBF9AC94A7E4595";
+			"proxyType" = "1";
+			"remoteGlobalIDString" = "879813852B9654CE1C7238E5";
+			"remoteInfo" = "Pocket";
+		};
+		"9BC510EA1848E4BCC45FDB38" = {
+			"isa" = "PBXTargetDependency";
+			"target" = "879813852B9654CE1C7238E5";
+			"targetProxy" = "A5BF225D4FC19933B1FDC10C";
+		};
+		"D400E2A75A2277D96B07FD6A" = {
+			"isa" = "XCBuildConfiguration";
+			"name" = "Debug";
+			"buildSettings" = {
+				"PRODUCT_BUNDLE_IDENTIFIER" = "com.alexandermarkin.louppe.pocket.prototype.tests";
+				"TEST_HOST" = "$(BUILT_PRODUCTS_DIR)/Pocket.app/Pocket";
+				"BUNDLE_LOADER" = "$(TEST_HOST)";
+			};
+		};
+		"C899D04054AB87F0249DA60A" = {
+			"isa" = "XCBuildConfiguration";
+			"name" = "Release";
+			"buildSettings" = {
+				"PRODUCT_BUNDLE_IDENTIFIER" = "com.alexandermarkin.louppe.pocket.prototype.tests";
+				"TEST_HOST" = "$(BUILT_PRODUCTS_DIR)/Pocket.app/Pocket";
+				"BUNDLE_LOADER" = "$(TEST_HOST)";
+			};
+		};
+		"CA816E5CC59A79A9F0AFDDF1" = {
+			"isa" = "XCConfigurationList";
+			"buildConfigurations" = (
+				"D400E2A75A2277D96B07FD6A",
+				"C899D04054AB87F0249DA60A",
+			);
+			"defaultConfigurationIsVisible" = "0";
+			"defaultConfigurationName" = "Release";
+		};
+		"6FDE343983EEF1DFCA84566F" = {
+			"isa" = "PBXNativeTarget";
+			"name" = "PocketTests";
+			"productName" = "PocketTests";
+			"productReference" = "CB1D89EF4B2B4E91FD896B88";
+			"productType" = "com.apple.product-type.bundle.unit-test";
+			"buildPhases" = (
+				"22645187A188EAC58F2B4A40",
+				"92FF26D61B3970EA57182C08",
+				"4BCAB6413634F12011DE6E8A",
+			);
+			"buildRules" = (
+			);
+			"dependencies" = (
+				"9BC510EA1848E4BCC45FDB38",
+			);
+			"fileSystemSynchronizedGroups" = (
+				"C1732BFCCBAA07F43396D8A2",
+			);
+			"buildConfigurationList" = "CA816E5CC59A79A9F0AFDDF1";
+		};
+		"F72F4EADE8362B92CB9B66A0" = {
+			"isa" = "PBXFileSystemSynchronizedRootGroup";
+			"path" = "PocketUITests";
+			"sourceTree" = "<group>";
+		};
+		"993B2BB360849E9A373CCDB5" = {
+			"isa" = "PBXFileReference";
+			"path" = "PocketUITests.xctest";
+			"sourceTree" = "BUILT_PRODUCTS_DIR";
+			"includeInIndex" = "0";
+			"explicitFileType" = "wrapper.cfbundle";
+		};
+		"AA48676646299CC91C3FA9D0" = {
+			"isa" = "PBXSourcesBuildPhase";
+			"buildActionMask" = "2147483647";
+			"files" = (
+			);
+			"runOnlyForDeploymentPostprocessing" = "0";
+		};
+		"0DB4A58B536CCA662B050F86" = {
+			"isa" = "PBXFrameworksBuildPhase";
+			"buildActionMask" = "2147483647";
+			"files" = (
+			);
+			"runOnlyForDeploymentPostprocessing" = "0";
+		};
+		"F01BCD636DDEF8487D0D9DE2" = {
+			"isa" = "PBXResourcesBuildPhase";
+			"buildActionMask" = "2147483647";
+			"files" = (
+			);
+			"runOnlyForDeploymentPostprocessing" = "0";
+		};
+		"6DCEFEFC74804B83FE878B97" = {
+			"isa" = "PBXContainerItemProxy";
+			"containerPortal" = "46F86FAA6BBF9AC94A7E4595";
+			"proxyType" = "1";
+			"remoteGlobalIDString" = "879813852B9654CE1C7238E5";
+			"remoteInfo" = "Pocket";
+		};
+		"6B321E07C59D0ED30FA702A2" = {
+			"isa" = "PBXTargetDependency";
+			"target" = "879813852B9654CE1C7238E5";
+			"targetProxy" = "6DCEFEFC74804B83FE878B97";
+		};
+		"829DA0A424BB5FF1E8875055" = {
+			"isa" = "XCBuildConfiguration";
+			"name" = "Debug";
+			"buildSettings" = {
+				"PRODUCT_BUNDLE_IDENTIFIER" = "com.alexandermarkin.louppe.pocket.prototype.uitests";
+				"TEST_TARGET_NAME" = "Pocket";
+			};
+		};
+		"618345BA5D3C50584AB46597" = {
+			"isa" = "XCBuildConfiguration";
+			"name" = "Release";
+			"buildSettings" = {
+				"PRODUCT_BUNDLE_IDENTIFIER" = "com.alexandermarkin.louppe.pocket.prototype.uitests";
+				"TEST_TARGET_NAME" = "Pocket";
+			};
+		};
+		"4AD868EBF446F5FD1FF5802A" = {
+			"isa" = "XCConfigurationList";
+			"buildConfigurations" = (
+				"829DA0A424BB5FF1E8875055",
+				"618345BA5D3C50584AB46597",
+			);
+			"defaultConfigurationIsVisible" = "0";
+			"defaultConfigurationName" = "Release";
+		};
+		"7ABEFF5490494C9085472BFB" = {
+			"isa" = "PBXNativeTarget";
+			"name" = "PocketUITests";
+			"productName" = "PocketUITests";
+			"productReference" = "993B2BB360849E9A373CCDB5";
+			"productType" = "com.apple.product-type.bundle.ui-testing";
+			"buildPhases" = (
+				"AA48676646299CC91C3FA9D0",
+				"0DB4A58B536CCA662B050F86",
+				"F01BCD636DDEF8487D0D9DE2",
+			);
+			"buildRules" = (
+			);
+			"dependencies" = (
+				"6B321E07C59D0ED30FA702A2",
+			);
+			"fileSystemSynchronizedGroups" = (
+				"F72F4EADE8362B92CB9B66A0",
+			);
+			"buildConfigurationList" = "4AD868EBF446F5FD1FF5802A";
+		};
+		"86024CAD1E83101D97359D73" = {
+			"isa" = "PBXGroup";
+			"name" = "Products";
+			"children" = (
+				"9BDA34133ADD956944160C25",
+				"CB1D89EF4B2B4E91FD896B88",
+				"993B2BB360849E9A373CCDB5",
+			);
+			"sourceTree" = "<group>";
+		};
+		"FAD58DE7366495DB4650CFEF" = {
+			"isa" = "PBXGroup";
+			"children" = (
+				"0608B36FFB7A12BD10E7B472",
+				"C1732BFCCBAA07F43396D8A2",
+				"F72F4EADE8362B92CB9B66A0",
+				"86024CAD1E83101D97359D73",
+			);
+			"sourceTree" = "<group>";
+		};
+		"FD7E4D21FFDF940543A1256D" = {
+			"isa" = "XCBuildConfiguration";
+			"name" = "Debug";
+			"buildSettings" = {
+				"SDKROOT" = "iphoneos";
+				"SUPPORTED_PLATFORMS" = "iphonesimulator";
+				"TARGETED_DEVICE_FAMILY" = "1,2";
+				"IPHONEOS_DEPLOYMENT_TARGET" = "26.0";
+				"SWIFT_VERSION" = "6.0";
+				"GENERATE_INFOPLIST_FILE" = "YES";
+				"CODE_SIGNING_ALLOWED" = "NO";
+				"CODE_SIGNING_REQUIRED" = "NO";
+				"CODE_SIGN_IDENTITY" = "";
+				"PRODUCT_NAME" = "$(TARGET_NAME)";
+				"MARKETING_VERSION" = "0.1";
+				"CURRENT_PROJECT_VERSION" = "1";
+				"ENABLE_USER_SCRIPT_SANDBOXING" = "YES";
+				"SWIFT_EMIT_LOC_STRINGS" = "NO";
+				"ENABLE_TESTABILITY" = "YES";
+				"SWIFT_TREAT_WARNINGS_AS_ERRORS" = "NO";
+				"ALWAYS_SEARCH_USER_PATHS" = "NO";
+				"ONLY_ACTIVE_ARCH" = "YES";
+				"ARCHS" = "arm64";
+				"SWIFT_OPTIMIZATION_LEVEL" = "-Onone";
+				"SWIFT_ACTIVE_COMPILATION_CONDITIONS" = "DEBUG";
+				"DEBUG_INFORMATION_FORMAT" = "dwarf";
+			};
+		};
+		"7A3E63A72106614A7A8F59AB" = {
+			"isa" = "XCBuildConfiguration";
+			"name" = "Release";
+			"buildSettings" = {
+				"SDKROOT" = "iphoneos";
+				"SUPPORTED_PLATFORMS" = "iphonesimulator";
+				"TARGETED_DEVICE_FAMILY" = "1,2";
+				"IPHONEOS_DEPLOYMENT_TARGET" = "26.0";
+				"SWIFT_VERSION" = "6.0";
+				"GENERATE_INFOPLIST_FILE" = "YES";
+				"CODE_SIGNING_ALLOWED" = "NO";
+				"CODE_SIGNING_REQUIRED" = "NO";
+				"CODE_SIGN_IDENTITY" = "";
+				"PRODUCT_NAME" = "$(TARGET_NAME)";
+				"MARKETING_VERSION" = "0.1";
+				"CURRENT_PROJECT_VERSION" = "1";
+				"ENABLE_USER_SCRIPT_SANDBOXING" = "YES";
+				"SWIFT_EMIT_LOC_STRINGS" = "NO";
+				"ENABLE_TESTABILITY" = "YES";
+				"SWIFT_TREAT_WARNINGS_AS_ERRORS" = "NO";
+				"ALWAYS_SEARCH_USER_PATHS" = "NO";
+				"ONLY_ACTIVE_ARCH" = "YES";
+				"ARCHS" = "arm64";
+				"SWIFT_OPTIMIZATION_LEVEL" = "-O";
+				"SWIFT_COMPILATION_MODE" = "wholemodule";
+				"DEBUG_INFORMATION_FORMAT" = "dwarf";
+			};
+		};
+		"DA005C88CE6BD7CF5F607F0E" = {
+			"isa" = "XCConfigurationList";
+			"buildConfigurations" = (
+				"FD7E4D21FFDF940543A1256D",
+				"7A3E63A72106614A7A8F59AB",
+			);
+			"defaultConfigurationIsVisible" = "0";
+			"defaultConfigurationName" = "Release";
+		};
+		"46F86FAA6BBF9AC94A7E4595" = {
+			"isa" = "PBXProject";
+			"attributes" = {
+				"BuildIndependentTargetsInParallel" = "1";
+				"LastUpgradeCheck" = "2720";
+			};
+			"buildConfigurationList" = "DA005C88CE6BD7CF5F607F0E";
+			"developmentRegion" = "en";
+			"hasScannedForEncodings" = "0";
+			"knownRegions" = (
+				"en",
+				"Base",
+			);
+			"mainGroup" = "FAD58DE7366495DB4650CFEF";
+			"preferredProjectObjectVersion" = "77";
+			"productRefGroup" = "86024CAD1E83101D97359D73";
+			"projectDirPath" = "";
+			"projectRoot" = "";
+			"targets" = (
+				"879813852B9654CE1C7238E5",
+				"6FDE343983EEF1DFCA84566F",
+				"7ABEFF5490494C9085472BFB",
+			);
+		};
+	};
+	"rootObject" = "46F86FAA6BBF9AC94A7E4595";
+}

@@ -1,0 +1,77 @@
+import SwiftUI
+
+enum Carousel { static let limit = 20 }
+
+/// The post so far, within reach of the thumb.
+struct Tray: View {
+    let picks: [String]
+    let canUndo: Bool
+    let undo: () -> Void
+    let open: () -> Void
+
+    var body: some View {
+        GlassEffectContainer(spacing: 8) {
+            HStack(spacing: 8) {
+                if canUndo {
+                    Button("Undo", systemImage: "arrow.uturn.backward", action: undo)
+                        .labelStyle(.iconOnly)
+                        .font(.body.weight(.medium))
+                        .frame(width: 56, height: 56)
+                        .contentShape(.circle)
+                        .glassEffect(.regular.interactive(), in: .circle)
+                }
+                if picks.isEmpty {
+                    Text("Hold a photo to see it large. Slide up to pick it.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 20).padding(.vertical, 10)
+                        .frame(maxWidth: .infinity, minHeight: 56)
+                        .glassEffect(in: .rect(cornerRadius: 28))
+                } else {
+                    Button(action: open) { strip }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Post, \(picks.count) of \(Carousel.limit) picks")
+                        .accessibilityIdentifier("post")
+                }
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.bottom, 4)
+        .padding(.top, 8)
+        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+    }
+
+    private var strip: some View {
+        HStack(spacing: 10) {
+            ScrollView(.horizontal) {
+                HStack(spacing: 3) {
+                    ForEach(picks, id: \.self) { id in
+                        LibraryImage(id: id, size: .tile(200)).frame(width: 40, height: 44).clipShape(.rect(cornerRadius: 6))
+                    }
+                }
+            }
+            .scrollIndicators(.hidden)
+            .defaultScrollAnchor(.trailing)
+            .defaultScrollAnchor(.leading, for: .alignment)
+            .clipShape(.rect(cornerRadius: 8))
+            .allowsHitTesting(false)
+            PickCount(count: picks.count).font(.headline)
+        }
+        .padding(.leading, 14).padding(.trailing, 18)
+        .frame(minHeight: 56)
+        .contentShape(.capsule)
+        .glassEffect(.regular.interactive(), in: .capsule)
+    }
+}
+
+/// "7 / 20", in red once a carousel is full.
+struct PickCount: View {
+    let count: Int
+
+    var body: some View {
+        Text("\(Text("\(count)").foregroundStyle(count > Carousel.limit ? Color.no : .primary)) \(Text("/ \(Carousel.limit)").foregroundStyle(.secondary))")
+            .monospacedDigit()
+            .contentTransition(.numericText())
+            .fixedSize()
+    }
+}
