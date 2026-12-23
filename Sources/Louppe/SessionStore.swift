@@ -543,7 +543,7 @@ final class SessionStore: ObservableObject {
     private var qualityCueCursor = 0
     private var qualityCuePhotoCount = 0
     private var qualityCueMeasuredCount = 0
-    private var qualityCueInterestIDs: [String] = []
+    private(set) var qualityCueInterestIDs: [String] = []
     private var qualityCuePreferencesObserver: AnyCancellable?
     /// The walk's cheap estimate. Nil uses the thumbnail estimate; with an
     /// injected exact measurement and no estimate, tests walk exactly.

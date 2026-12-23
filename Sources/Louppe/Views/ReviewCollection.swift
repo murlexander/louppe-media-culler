@@ -112,6 +112,10 @@ final class ReviewCollectionScrollView: NSScrollView {
     }
 }
 
+final class ReviewTileHost: NSHostingView<AnyView> {
+    let menuUse = TileMenuUse()
+}
+
 /// Retains only viewport cells, one row of overscan and a viewport-sized reuse
 /// pool. Offscreen hosts have EmptyView roots, releasing media interests and
 /// observed-object subscriptions before they enter the pool.
@@ -132,11 +136,11 @@ final class ReviewCollectionDocument: NSView {
     private var rubberBand: ReviewCollectionRubberBand?
     private(set) var geometry: ReviewCollectionGeometry?
     private var viewportSize = CGSize.zero
-    private var hosts: [ReviewCollectionGeometry.Element.Key: NSHostingView<AnyView>] = [:]
-    private var reusePool: [NSHostingView<AnyView>] = []
+    private var hosts: [ReviewCollectionGeometry.Element.Key: ReviewTileHost] = [:]
+    private var reusePool: [ReviewTileHost] = []
     /// Hosts of a replaced projection, still in the window. The next
     /// realization fills them; leftovers go to the pool in the same pass.
-    private var retiredHosts: [NSHostingView<AnyView>] = []
+    private var retiredHosts: [ReviewTileHost] = []
     private let configurator = PersistentVerticalScroller.Configurator()
     private let selectionOverlay = ReviewCollectionSelectionOverlay()
     private weak var observedClip: NSClipView?
@@ -399,7 +403,7 @@ final class ReviewCollectionDocument: NSView {
             if let host = hosts.removeValue(forKey: key) { retiredHosts.append(host) }
         }
         for element in elements {
-            let host: NSHostingView<AnyView>
+            let host: ReviewTileHost
             if let existing = hosts[element.key] {
                 host = existing
                 if needsCellRebind { bindContent(host, key: element.key, projection: projection) }
@@ -409,7 +413,7 @@ final class ReviewCollectionDocument: NSView {
                 if let reused = retiredHosts.popLast() ?? reusePool.popLast() {
                     host = reused
                 } else {
-                    host = NSHostingView(rootView: AnyView(EmptyView()))
+                    host = ReviewTileHost(rootView: AnyView(EmptyView()))
                     host.sizingOptions = []
                     host.safeAreaRegions = []
                     createdHostCount += 1
@@ -432,19 +436,21 @@ final class ReviewCollectionDocument: NSView {
         NSAccessibility.post(element: self, notification: .layoutChanged)
     }
 
-    private func bindContent(_ host: NSHostingView<AnyView>, key: ReviewCollectionGeometry.Element.Key,
+    private func bindContent(_ host: ReviewTileHost, key: ReviewCollectionGeometry.Element.Key,
                              projection: ReviewCollectionProjection) {
         contentBindCount += 1
+        // SwiftUI updates the tile it already built. State that belongs to one
+        // photo is keyed by that photo inside the tile, except an open menu.
         let content: AnyView
         switch key {
         case .item(let position):
-            let entry = projection.entries[position]
-            content = AnyView(cell(entry).id(entry.id))
+            content = cell(projection.entries[position])
         case .header(let section):
-            content = AnyView(ReviewGroupHeader(title: projection.sections[section].title ?? "", style: style)
-                .id(projection.sections[section].id))
+            content = AnyView(ReviewGroupHeader(title: projection.sections[section].title ?? "", style: style))
         }
         host.rootView = AnyView(hostedContent(content)
+            .environment(\.tileMenuUse, host.menuUse)
+            .id(host.menuUse.identityOfNextTile())
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top))
     }
 
@@ -465,7 +471,7 @@ final class ReviewCollectionDocument: NSView {
             .tint(Color.louppeAccent)
     }
 
-    private func recycle(_ host: NSHostingView<AnyView>) {
+    private func recycle(_ host: ReviewTileHost) {
         host.removeFromSuperview()
         host.rootView = AnyView(EmptyView())
         reusePool.append(host)

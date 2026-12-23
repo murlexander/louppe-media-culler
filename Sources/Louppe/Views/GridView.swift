@@ -177,7 +177,7 @@ struct GridCollectionContent: View, Equatable {
                         imageSizes: Dictionary(uniqueKeysWithValues: frames.keys.compactMap { index in
                             guard store.items.indices.contains(index) else { return nil }
                             let item = store.items[index]
-                            guard let size = tileImageSizes.sizes[item.contentRevision]
+                            guard let size = tileImageSizes[item.contentRevision]
                                 ?? TileMediaGeometry.imageSize(for: item, loadedImage: ImagePipeline.shared.cachedThumbnail(for: item))
                             else { return nil }
                             return (index, size)
@@ -241,7 +241,8 @@ struct GridCell: View {
                             GridImmediateClickSurface(
                                 onSingleClick: actions.selectPhoto,
                                 onDoubleClick: actions.openInGallery,
-                                dragPlan: { point, bounds in mediaDragResolver(item: item, point: point, slot: bounds) }
+                                dragPlan: { point, bounds in mediaDragResolver(item: item, point: point, slot: bounds) },
+                                photoID: item.id
                             )
                             .mediaTileAccessibility(
                                 item: item,
@@ -282,9 +283,7 @@ struct GridCell: View {
                                             showsPlayback: item.isPlayableMedia,
                                             reservesCaption: item.isAudio && item.isPlayableMedia),
                         tileOverlay: AnyView(tileControls(item: item, actions: actions)),
-                        onImageSizeChange: { revision, size in
-                            tileImageSizes.sizes[revision] = size
-                        }
+                        onImageSizeChange: tileImageSizes.report
                     )
                 }
                 .frame(maxWidth: .infinity)
@@ -295,7 +294,8 @@ struct GridCell: View {
                     .overlay {
                         GridImmediateClickSurface(
                             onSingleClick: actions.selectPhoto,
-                            onDoubleClick: actions.openInGallery
+                            onDoubleClick: actions.openInGallery,
+                            photoID: item.id
                         )
                         .accessibilityHidden(true)
                     }
@@ -313,7 +313,7 @@ struct GridCell: View {
     private func mediaDragResolver(item: PhotoItem, point: CGPoint, slot: CGRect) -> OriginalFileDragArm.Resolver? {
         guard store.canDragOriginal(at: index), store.items[index].contentRevision == item.contentRevision
         else { return nil }
-        let imageSize = tileImageSizes.sizes[item.contentRevision]
+        let imageSize = tileImageSizes[item.contentRevision]
             ?? TileMediaGeometry.imageSize(for: item, loadedImage: ImagePipeline.shared.cachedThumbnail(for: item))
         let origin = GridRubberBandHitTest.origin(
             startingAt: point, tileFrames: [index: slot],
@@ -340,6 +340,8 @@ struct GridCell: View {
                         Color.clear.contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    // A press held while the tile takes another photo must end.
+                    .id(item.id)
                     .disabled(!store.canRate)
                     .help(L10n.text("Change Yes/No decision"))
                     .accessibilityLabel(L10n.text("Change decision for \(item.displayName)"))
@@ -399,6 +401,7 @@ struct GridCell: View {
             .tint(isPlaying ? Color.louppeFilledAccent : Color(nsColor: .darkGray))
             .buttonBorderShape(.circle)
             .controlSize(.large)
+            .id(item.id)
             .help(title)
             .accessibilityLabel(title)
         }
@@ -417,6 +420,8 @@ struct GridImmediateClickSurface: NSViewRepresentable {
     /// Returns a plan when a mouse-down at this top-left point may drag the
     /// originals out. Drag never changes selection; only mouse-up clicks do.
     var dragPlan: (@MainActor (CGPoint, CGRect) -> OriginalFileDragArm.Resolver?)? = nil
+    /// A tile host can take another photo mid-press; that ends the press.
+    var photoID: String? = nil
 
     func makeNSView(context: Context) -> ClickView {
         let view = ClickView(
@@ -424,6 +429,7 @@ struct GridImmediateClickSurface: NSViewRepresentable {
             onDoubleClick: onDoubleClick
         )
         view.dragPlan = dragPlan
+        view.photoID = photoID
         return view
     }
 
@@ -431,6 +437,7 @@ struct GridImmediateClickSurface: NSViewRepresentable {
         nsView.onSingleClick = onSingleClick
         nsView.onDoubleClick = onDoubleClick
         nsView.dragPlan = dragPlan
+        nsView.photoID = photoID
     }
 
     final class ClickView: NSView {
@@ -439,6 +446,7 @@ struct GridImmediateClickSurface: NSViewRepresentable {
         var onSingleClick: (NSEvent.ModifierFlags) -> Void
         var onDoubleClick: (() -> Void)?
         var dragPlan: (@MainActor (CGPoint, CGRect) -> OriginalFileDragArm.Resolver?)?
+        var photoID: String? { didSet { if photoID != oldValue { cancelPress() } } }
         let dragArm = OriginalFileDragArm()
         private var mouseDownLocation: CGPoint?
         private var exceededDragThreshold = false
@@ -467,6 +475,16 @@ struct GridImmediateClickSurface: NSViewRepresentable {
         @available(*, unavailable)
         required init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
+        }
+
+        private func cancelPress() {
+            mouseDownLocation = nil
+            exceededDragThreshold = false
+            dragArm.disarm()
+            for recognizer in gestureRecognizers where recognizer.isEnabled {
+                recognizer.isEnabled = false
+                recognizer.isEnabled = true
+            }
         }
 
         override var acceptsFirstResponder: Bool { false }

@@ -1,8 +1,37 @@
 import SwiftUI
 
+/// SwiftUI updates an open context menu in place, so a tile that took another
+/// photo would hand that photo to the menu of the one before. A tile whose menu
+/// was built is therefore replaced, not updated, for its next photo: the menu
+/// keeps its own photo's actions, however it was opened and until it closes.
+@MainActor
+final class TileMenuUse {
+    private var wasBuilt = false
+    private var identity = 0
+
+    func noteBuilt() { wasBuilt = true }
+
+    func identityOfNextTile() -> Int {
+        if wasBuilt { identity += 1; wasBuilt = false }
+        return identity
+    }
+}
+
+private struct TileMenuUseKey: EnvironmentKey {
+    static let defaultValue: TileMenuUse? = nil
+}
+
+extension EnvironmentValues {
+    var tileMenuUse: TileMenuUse? {
+        get { self[TileMenuUseKey.self] }
+        set { self[TileMenuUseKey.self] = newValue }
+    }
+}
+
 /// Native menus expose modifier-click and review actions to touch and pointer
 /// users without requiring a keyboard or relying on hover.
 struct MediaTileContextMenu: View {
+    @Environment(\.tileMenuUse) private var tileMenuUse
     @ObservedObject var store: SessionStore
     let index: Int
     let revision: PhotoContentRevision
@@ -13,6 +42,7 @@ struct MediaTileContextMenu: View {
     }
 
     var body: some View {
+        let _ = tileMenuUse?.noteBuilt()
         Button(L10n.text("Show in Gallery")) {
             if isCurrentItem { open() }
         }

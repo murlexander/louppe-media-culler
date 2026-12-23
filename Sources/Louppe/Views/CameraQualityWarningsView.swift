@@ -68,7 +68,7 @@ struct QualityCueTileIcons: View {
                     .accessibilityValue(cues.map { "\($0.title): \($0.compactValue)" }.joined(separator: ", "))
             }
         }
-        .onAppear { store.prioritizeQualityCues(for: item) }
+        .onChange(of: item.id, initial: true) { store.prioritizeQualityCues(for: item) }
     }
 }
 

@@ -1,0 +1,483 @@
+#if LOUPPE_TEST_SEAMS
+import AppKit
+import SwiftUI
+import XCTest
+@testable import Louppe
+
+/// A tile host that takes another photo keeps its views, so nothing of the
+/// first photo may survive: pixels, badges, press, menu or accessibility.
+/// Every check runs right after the host is refilled, before any decode ends.
+@MainActor
+final class TileRebindTests: XCTestCase {
+    func testAnUncachedPhotoNeverShowsThePreviousOne() async throws {
+        for mode in [ViewMode.gallery, .grid] {
+            let mounted = try await mount(mode)
+            defer { mounted.close() }
+            let store = mounted.store
+            // Away from the top, so both positions realize the same rows.
+            mounted.scroll(rows: 3)
+            let marked = mounted.visibleIndices
+            for index in marked {
+                store.rate(.yes, at: index)
+                store.setStarRating(.four, at: index)
+                store.setColorLabel(.red, at: index)
+            }
+            try await mounted.settle()
+            // Marking moves the current photo, which can scroll a few rows.
+            let first = mounted.visibleIndices.filter(marked.contains)
+            XCTAssertGreaterThan(first.count, 2)
+            try await waitUntil { first.allSatisfy { ImagePipeline.shared.cachedThumbnail(for: store.items[$0]) != nil } }
+            try await mounted.settle()
+            for index in first {
+                XCTAssertGreaterThan(try mounted.saturation(ofItem: index), 0.12, "\(mode) \(index) shows its photo")
+                XCTAssertEqual(Set(try mounted.badges(ofItem: index)), mode == .grid ? [.stars, .label] : [.decision, .stars, .label], "\(mode) \(index)")
+            }
+
+            ImagePipeline.shared.dropMemoryCachesForTesting()
+            let binds = mounted.document.contentBindCount, hosts = mounted.document.createdHostCount
+            mounted.scroll(rows: 10)
+            let second = mounted.visibleIndices
+            XCTAssertTrue(Set(first).isDisjoint(with: second))
+            XCTAssertGreaterThan(mounted.document.contentBindCount, binds)
+            XCTAssertEqual(mounted.document.createdHostCount, hosts, "The case under test: hosts are refilled")
+            for index in second {
+                XCTAssertLessThan(try mounted.saturation(ofItem: index), 0.05, "\(mode) \(index) must wait on a placeholder")
+                XCTAssertEqual(try mounted.badges(ofItem: index), mode == .grid ? [] : [.decision])
+                let element = try mounted.element(ofItem: index)
+                let value = try XCTUnwrap(element.value(forKey: "accessibilityValue") as? String)
+                XCTAssertTrue(value.contains(L10n.text("Unmarked")) && value.contains(L10n.text("No stars")), value)
+            }
+            for index in first { XCTAssertNil(mounted.findElement(ofItem: index), "\(mode) \(index) left") }
+            try await waitUntil { second.allSatisfy { ImagePipeline.shared.cachedThumbnail(for: store.items[$0]) != nil } }
+            try await mounted.settle()
+            for index in second {
+                XCTAssertEqual(try mounted.hue(ofItem: index), Double(index % 12) / 12, accuracy: 0.03)
+            }
+        }
+    }
+
+    /// Every way the photo under an open menu can change.
+    private enum ListChange: String, CaseIterable {
+        case scroll, hideThePhoto, hideItsNeighbors, insertBefore
+    }
+
+    /// SwiftUI updates an open menu in place, so a refilled tile must not
+    /// reach the menu of the photo it showed before.
+    func testAnOpenMenuActsOnItsOwnPhotoOrNothing() async throws {
+        let workspace = FakeOpenWithWorkspace()
+        let editor = workspace.install("/System/Applications/Preview.app", "com.apple.Preview")
+        await PhotoEditorCatalog.shared.replaceWorkspaceForTesting(workspace)
+        var shared: [URL] = []
+        let present = OriginalFilesSharer.present
+        OriginalFilesSharer.present = { shared += $0.urls; $0.didChoose(false); return true }
+        defer { OriginalFilesSharer.present = present }
+
+        for mode in [ViewMode.gallery, .grid] {
+            for change in [nil] + ListChange.allCases.map(Optional.some) {
+                let mounted = try await mount(mode)
+                defer { mounted.close() }
+                let store = mounted.store
+                for item in store.items { workspace.defaults[item.primaryURL.standardizedFileURL] = editor }
+                mounted.scroll(rows: 3)
+                try await mounted.settle()
+                let index = mounted.visibleIndices[mounted.visibleIndices.count / 2], photo = store.items[index]
+                let menu = try mounted.openContextMenu(ofItem: index)
+                if let change { try await apply(change, to: mounted, pressed: index) }
+                // AppKit closes the menu before it runs the chosen action.
+                for isOpen in [true, false] {
+                    if !isOpen { mounted.close(menu) }
+                    let name = "\(mode) \(change?.rawValue ?? "no change") \(isOpen ? "open" : "closed")"
+                    store.items.indices.forEach { store.rate(.undecided, at: $0) }
+                    store.setSelection([])
+                    let opened = workspace.openCount, current = store.currentItem?.id
+                    shared = []
+                    for title in ["Mark Yes", "Mark No", "Clear Decision", "Mark Yes"].map(L10n.label) + [L10n.text("Share…")] {
+                        perform(title, in: menu)
+                        mounted.host.layoutSubtreeIfNeeded()
+                        let rated = store.items.filter { $0.rating != .undecided }.map(\.id)
+                        XCTAssertTrue(rated.isEmpty || rated == [photo.id], "\(name): \(title) rated \(rated), not \(photo.id)")
+                    }
+                    if let submenu = menu.items.first(where: { $0.title == L10n.text("Open With") })?.submenu {
+                        for title in ["Preview", L10n.text("Default App")] { perform(title, in: submenu) }
+                    }
+                    try await mounted.settle()
+                    let files = Set(shared + workspace.opens.dropFirst(opened).flatMap(\.urls)).map(\.lastPathComponent)
+                    XCTAssertTrue(files.isEmpty || files == [photo.primaryURL.lastPathComponent], "\(name): handed off \(files)")
+                    // A decision makes its photo current; a hidden photo leaves none.
+                    let mayBeCurrent = [photo.id, current, nil]
+                    XCTAssertTrue(mayBeCurrent.contains(store.currentItem?.id), "\(name): moved to \(store.currentItem?.id ?? "")")
+                    // The current photo joins a new selection.
+                    if change == nil { store.setIndex(0) }
+                    let selects = [L10n.text("Add to Selection"), L10n.text("Remove from Selection")]
+                    if let title = menu.items.map(\.title).first(where: selects.contains) { perform(title, in: menu) }
+                    let selected = Set(store.selectedIndices.map { store.items[$0].id })
+                    XCTAssertTrue(selected.isSubset(of: [photo.id, current, store.currentItem?.id].compactMap { $0 }), "\(name): selected \(selected)")
+                    perform(L10n.text("Show in Gallery"), in: menu)
+                    XCTAssertTrue(mayBeCurrent.contains(store.currentItem?.id), "\(name): showed \(store.currentItem?.id ?? "")")
+                    if change == nil {
+                        XCTAssertEqual(photo.rating, .yes, "\(name): the menu works")
+                        XCTAssertEqual(files, [photo.primaryURL.lastPathComponent])
+                        XCTAssertEqual(workspace.openCount, opened + 2)
+                        XCTAssertTrue(selected.contains(photo.id))
+                        XCTAssertEqual(store.currentItem?.id, photo.id)
+                    }
+                }
+            }
+        }
+    }
+
+    /// The next menu of a tile whose last menu outlived its photo.
+    func testAMenuOpenedAfterTheListChangedActsOnThePhotoShown() async throws {
+        for mode in [ViewMode.gallery, .grid] {
+            let mounted = try await mount(mode)
+            defer { mounted.close() }
+            let store = mounted.store
+            mounted.scroll(rows: 3)
+            try await mounted.settle()
+            for change in [ListChange.scroll, .insertBefore] {
+                let open = try mounted.openContextMenu(ofItem: mounted.visibleIndices[0])
+                try await apply(change, to: mounted, pressed: mounted.visibleIndices[0])
+                mounted.close(open)
+                for index in mounted.visibleIndices {
+                    let photo = store.items[index]
+                    let menu = try mounted.openContextMenu(ofItem: index)
+                    mounted.close(menu)
+                    perform(L10n.label("Mark Yes"), in: menu)
+                    XCTAssertEqual(store.items.filter { $0.rating == .yes }.map(\.id), [photo.id], "\(mode) \(change)")
+                    perform(L10n.label("Clear Decision"), in: menu)
+                    XCTAssertEqual(photo.rating, .undecided)
+                }
+            }
+        }
+    }
+
+    private func perform(_ title: String, in menu: NSMenu) {
+        if let index = menu.items.firstIndex(where: { $0.title == title }) { menu.performActionForItem(at: index) }
+    }
+
+    private func apply(_ change: ListChange, to mounted: Mounted, pressed index: Int) async throws {
+        let store = mounted.store, name = store.items[index].displayName, count = store.visibleIndices.count
+        switch change {
+        case .scroll: mounted.scroll(rows: 10)
+        case .hideThePhoto: store.filter.searchText = name.contains("PHOTO_05") ? "PHOTO_08" : "PHOTO_05"
+        case .hideItsNeighbors: store.filter.searchText = String(name.dropLast(4).suffix(1))
+        case .insertBefore:
+            let first = store.items[0]
+            store.items.insert(PhotoItem(id: "PHOTO_000 \(store.items.count).JPG", primaryURL: first.primaryURL, pairedURL: nil,
+                captureDate: nil, cameraModel: nil, lensModel: nil, fileSize: 1), at: 0)
+            store.rebuildDerivedDataForTesting()
+        }
+        if change == .hideThePhoto || change == .hideItsNeighbors {
+            try await waitUntil { store.visibleIndices.count < count }
+        }
+        try await mounted.settle()
+        try await mounted.settle()
+    }
+
+    func testAnAccessibilityElementNeverBecomesAnotherPhoto() async throws {
+        for mode in [ViewMode.gallery, .grid] {
+            // An element kept from before an insert still acts by its old index.
+            for change in ListChange.allCases where change != .insertBefore {
+                let mounted = try await mount(mode)
+                defer { mounted.close() }
+                mounted.scroll(rows: 3)
+                try await mounted.settle()
+                let store = mounted.store, index = mounted.visibleIndices[0], photo = store.items[index]
+                let element = try mounted.element(ofItem: index), current = store.currentItem?.id
+                let actions = (element.value(forKey: "accessibilityCustomActions") as? [NSAccessibilityCustomAction]) ?? []
+                let yes = try XCTUnwrap(actions.first { $0.name == L10n.label("Mark Yes") })
+                XCTAssertEqual(SelectionInteractionFixture.label(element), photo.displayName)
+                try await apply(change, to: mounted, pressed: index)
+                let label = SelectionInteractionFixture.label(element)
+                XCTAssertTrue([nil, "", photo.displayName].contains(label), "\(mode) \(change): became \(label ?? "")")
+                _ = yes.handler?()
+                if yes.handler == nil, let target = yes.target as? NSObject, let selector = yes.selector { target.perform(selector, with: yes) }
+                let rated = store.items.filter { $0.rating != .undecided }.map(\.id)
+                XCTAssertTrue(rated.isEmpty || rated == [photo.id], "\(mode) \(change): rated \(rated), not \(photo.id)")
+                element.perform(NSSelectorFromString("accessibilityPerformPress"))
+                XCTAssertTrue([current, photo.id, nil].contains(store.currentItem?.id), "\(mode) \(change): pressed \(store.currentItem?.id ?? "")")
+            }
+        }
+    }
+
+    /// A press that began on one photo ends when its tile takes another in
+    /// place, whichever control it began on.
+    func testAHeldPressNeverActsOnThePhotoThatTookItsTile() async throws {
+        let fixture = try SelectionInteractionFixture()
+        defer { fixture.remove() }
+        let store = try fixture.readyStore(count: 3)
+        store.items = store.items.map { item in
+            PhotoItem(id: item.id, primaryURL: item.primaryURL.deletingPathExtension().appendingPathExtension("MOV"), pairedURL: nil,
+                      captureDate: nil, cameraModel: nil, lensModel: nil, mediaKind: .video, videoIsPlayable: true, fileSize: 1)
+        }
+        store.rebuildDerivedDataForTesting()
+        store.setIndex(2)
+        XCTAssertTrue(store.items.allSatisfy(\.isPlayableMedia))
+        let sizes = GridTileImageSizes()
+        func tile(_ index: Int) -> AnyView {
+            AnyView(GridCell(store: store, index: index, id: store.items[index].id, onPointerCurrentChange: {}, tileImageSizes: sizes)
+                .environment(\.accessibilityEnabled, true))
+        }
+        let host = NSHostingView(rootView: tile(0))
+        let window = SelectionInteractionFixture.mount(host, size: CGSize(width: 170, height: 200))
+        defer { store.beginTerminationPreparation(); window.contentView = nil; window.close() }
+        try await SelectionInteractionFixture.settle(host)
+        func mouse(_ type: NSEvent.EventType, at point: CGPoint) throws {
+            NSApp.sendEvent(try XCTUnwrap(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
+                eventNumber: 1, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1)))
+        }
+        func center(_ label: String) throws -> CGPoint {
+            let button = try XCTUnwrap(SelectionInteractionFixture.elements(host).first { SelectionInteractionFixture.label($0) == label }, label)
+            let frame = window.convertFromScreen(try XCTUnwrap(button.value(forKey: "accessibilityFrame") as? NSValue).rectValue)
+            return CGPoint(x: frame.midX, y: frame.midY)
+        }
+        let surface = try XCTUnwrap(SelectionInteractionFixture.descendants(host)
+            .compactMap { $0 as? GridImmediateClickSurface.ClickView }.first { $0.bounds.height > 100 })
+        let points = [
+            "photo": surface.convert(CGPoint(x: surface.bounds.minX + 30, y: surface.bounds.maxY - 12), to: nil),
+            "decision": try center(L10n.text("Change decision for \(store.items[0].displayName)")),
+            "play": try center(L10n.text("Play \(L10n.label(store.items[0].mediaKind.singularLabel))")),
+        ]
+        for (control, point) in points {
+            host.rootView = tile(0)
+            try await SelectionInteractionFixture.settle(host)
+            try mouse(.leftMouseDown, at: point)
+            host.rootView = tile(1)
+            host.layoutSubtreeIfNeeded()
+            try mouse(.leftMouseUp, at: point)
+            try await SelectionInteractionFixture.settle(host)
+            XCTAssertEqual(store.currentIndex, 2, "\(control): the release acted")
+            XCTAssertTrue(store.items.allSatisfy { $0.rating == .undecided }, "\(control): the release rated")
+            // The next whole press works.
+            try mouse(.leftMouseDown, at: point)
+            try mouse(.leftMouseUp, at: point)
+            try await SelectionInteractionFixture.settle(host)
+            XCTAssertEqual(store.currentIndex, 1, "\(control): the next press")
+            if control == "decision" { XCTAssertEqual(store.items[1].rating, .yes) }
+            store.items.indices.forEach { store.rate(.undecided, at: $0) }
+            store.setIndex(2)
+        }
+    }
+
+    func testCuesOfThePhotosOnScreenComeFirst() async throws {
+        for mode in [ViewMode.gallery, .grid] {
+            let mounted = try await mount(mode)
+            defer { mounted.close() }
+            mounted.scroll(rows: 10)
+            try await mounted.settle()
+            let shown = Set(mounted.visibleIndices.map { mounted.store.items[$0].id })
+            XCTAssertTrue(shown.isSubset(of: Set(mounted.store.qualityCueInterestIDs.prefix(40))),
+                          "\(mode): \(shown) not in \(mounted.store.qualityCueInterestIDs)")
+        }
+    }
+
+    /// Grid reads these sizes to tell a drag on the photo from one beside it.
+    func testTilesTradingPhotosKeepBothImageSizes() async throws {
+        let fixture = try SelectionInteractionFixture()
+        defer { fixture.remove() }
+        let items = try fixture.readyStore(count: 2).items, sizes = GridTileImageSizes()
+        func tile(_ index: Int) -> ThumbnailView {
+            ThumbnailView(item: items[index], isCurrent: false, onImageSizeChange: sizes.report)
+        }
+        for item in items { _ = await ImagePipeline.shared.thumbnail(for: item) }
+        let hosts = [NSHostingView(rootView: tile(0)), NSHostingView(rootView: tile(1))]
+        let content = NSView(frame: CGRect(x: 0, y: 0, width: 340, height: 170))
+        for (index, host) in hosts.enumerated() {
+            host.frame = CGRect(x: 170 * index, y: 0, width: 170, height: 170)
+            content.addSubview(host)
+        }
+        let window = SelectionInteractionFixture.mount(content, size: content.frame.size)
+        defer { window.contentView = nil; window.close() }
+        for order in [[0, 1], [1, 0], [0, 1]] {
+            for (host, index) in zip(hosts, order) { host.rootView = tile(index) }
+            try await SelectionInteractionFixture.settle(content)
+            for item in items { XCTAssertNotNil(sizes[item.contentRevision], "\(order) \(item.id)") }
+        }
+        hosts[0].rootView = tile(1)
+        try await SelectionInteractionFixture.settle(content)
+        XCTAssertNil(sizes[items[0].contentRevision])
+        XCTAssertNotNil(sizes[items[1].contentRevision])
+    }
+
+    func testAPhotosTileNeverShowsThePreviousAsset() async throws {
+        let provider = OnePhotosImage()
+        let session = PhotosMediaSession(provider: provider, folder: FileManager.default.temporaryDirectory)
+        func tile(_ asset: String) -> some View {
+            ThumbnailView(item: PhotoItem(primaryFile: PhotoFile(id: asset, url: URL(fileURLWithPath: "/tmp/\(asset).jpg"),
+                captureDate: nil, cameraModel: nil, lensModel: nil, fileSize: 0,
+                photosMedia: PhotosMediaReference(assetID: asset, session: session))), isCurrent: false)
+        }
+        let host = NSHostingView(rootView: tile("loaded"))
+        let window = SelectionInteractionFixture.mount(host, size: CGSize(width: 170, height: 170))
+        defer { window.contentView = nil; window.close() }
+        func red() throws -> Double {
+            let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: bitmap)
+            let color = try XCTUnwrap(bitmap.colorAt(x: bitmap.pixelsWide / 4, y: bitmap.pixelsHigh / 2)?.usingColorSpace(.genericRGB))
+            return Double(color.saturationComponent)
+        }
+        for _ in 0..<100 where try red() < 0.8 { try await Task.sleep(for: .milliseconds(20)); host.layoutSubtreeIfNeeded() }
+        XCTAssertGreaterThan(try red(), 0.8)
+        host.rootView = tile("waiting")
+        host.layoutSubtreeIfNeeded()
+        XCTAssertLessThan(try red(), 0.1)
+    }
+
+    // MARK: Support
+
+    /// Loads a red image for the asset "loaded" and never finishes any other.
+    private struct OnePhotosImage: PhotosMediaProvider {
+        func image(assetID: String, pixels: Int, network: Bool,
+                   progress: @escaping @Sendable (Double) -> Void) async throws -> PhotosReviewImage {
+            if assetID != "loaded" { try await Task.sleep(for: .seconds(60)) }
+            let image = NSImage(size: CGSize(width: 90, height: 90), flipped: false) { NSColor.red.setFill(); $0.fill(); return true }
+            return PhotosReviewImage(image: image, pixels: image.size)
+        }
+        func original(assetID: String, destination: URL, maximumBytes: Int64, network: Bool,
+                      progress: @escaping @Sendable (Double) -> Void) async throws -> Int64 { throw CancellationError() }
+        func preheat(assetIDs: [String]) async {}
+        func stop() async {}
+    }
+
+    @MainActor
+    private struct Mounted {
+        let fixture: SelectionInteractionFixture
+        let store: SessionStore
+        let host: NSView
+        let window: NSWindow
+        let document: ReviewCollectionDocument
+        let mode: ViewMode
+
+        func close() {
+            store.beginTerminationPreparation()
+            window.contentView = nil
+            window.close()
+            fixture.remove()
+        }
+
+        func settle() async throws { try await SelectionInteractionFixture.settle(host) }
+
+        private var clip: NSClipView { document.enclosingScrollView!.contentView }
+
+        /// Items wholly in view.
+        var visibleIndices: [Int] {
+            guard let projection = document.projection, let geometry = document.geometry else { return [] }
+            return geometry.elements(in: clip.bounds, projection: projection).compactMap {
+                guard case .item(let position) = $0.key, clip.bounds.contains($0.frame) else { return nil }
+                return projection.entries[position].index
+            }
+        }
+
+        func scroll(rows: Int) {
+            let geometry = document.geometry!
+            let y = clip.bounds.minY + CGFloat(rows) * (geometry.itemHeight + geometry.spacing)
+            clip.setBoundsOrigin(CGPoint(x: 0, y: y))
+            host.layoutSubtreeIfNeeded()
+        }
+
+        /// The tile's square or Browser slot, in the document.
+        func slot(ofItem index: Int) throws -> CGRect {
+            let projection = try XCTUnwrap(document.projection), geometry = try XCTUnwrap(document.geometry)
+            let position = try XCTUnwrap(projection.entries.firstIndex { $0.index == index })
+            let frame = try XCTUnwrap(geometry.itemFrame(at: position, projection: projection))
+            return mode == .grid ? CGRect(x: frame.minX, y: frame.minY, width: frame.width, height: frame.width) : frame
+        }
+
+        private func media(ofItem index: Int) throws -> CGRect {
+            TileMediaGeometry.fittedRect(in: try slot(ofItem: index), imageSize: CGSize(width: 480, height: 320),
+                                         alignment: mode == .grid ? .bottom : .center)
+        }
+
+        func mediaPoint(ofItem index: Int) throws -> CGPoint {
+            let media = try media(ofItem: index)
+            return document.convert(CGPoint(x: media.midX, y: media.midY), to: nil)
+        }
+
+        func badges(ofItem index: Int) throws -> [BrowserBadgeRole] {
+            let slot = try slot(ofItem: index)
+            return SelectionInteractionFixture.descendants(document).compactMap { view in
+                guard let marker = view as? BrowserBadgeMarker.MarkerView, marker.bounds.width >= 1 else { return nil }
+                let frame = marker.convert(marker.bounds, to: document)
+                return slot.contains(CGPoint(x: frame.midX, y: frame.midY)) ? marker.role : nil
+            }
+        }
+
+        func findElement(ofItem index: Int) -> NSObject? {
+            let name = store.items[index].displayName
+            return SelectionInteractionFixture.elements(document).first { SelectionInteractionFixture.label($0) == name }
+        }
+
+        func element(ofItem index: Int) throws -> NSObject {
+            try XCTUnwrap(findElement(ofItem: index), "No element for \(store.items[index].displayName)")
+        }
+
+        func contextMenu(ofItem index: Int) throws -> NSMenu {
+            let point = try mediaPoint(ofItem: index)
+            let event = try XCTUnwrap(NSEvent.mouseEvent(with: .rightMouseDown, location: point, modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
+                eventNumber: 1, clickCount: 1, pressure: 1))
+            var view = window.contentView?.superview?.hitTest(point), menu: NSMenu?
+            while let hit = view, menu == nil { menu = hit.menu(for: event); view = hit.superview }
+            let found = try XCTUnwrap(menu, "The tile's native context menu")
+            found.delegate?.menuNeedsUpdate?(found)
+            return found
+        }
+
+        /// Opens the menu as AppKit does, without showing it.
+        func openContextMenu(ofItem index: Int) throws -> NSMenu {
+            let menu = try contextMenu(ofItem: index)
+            NotificationCenter.default.post(name: NSMenu.didBeginTrackingNotification, object: menu)
+            menu.delegate?.menuWillOpen?(menu)
+            for submenu in menu.items.compactMap(\.submenu) {
+                submenu.delegate?.menuNeedsUpdate?(submenu)
+                submenu.delegate?.menuWillOpen?(submenu)
+            }
+            return menu
+        }
+
+        func close(_ menu: NSMenu) {
+            for submenu in menu.items.compactMap(\.submenu) { submenu.delegate?.menuDidClose?(submenu) }
+            menu.delegate?.menuDidClose?(menu)
+            NotificationCenter.default.post(name: NSMenu.didEndTrackingNotification, object: menu)
+        }
+
+        /// The photo's flat color below its middle, away from badges and text.
+        private func color(ofItem index: Int) throws -> NSColor {
+            let media = try media(ofItem: index)
+            let area = CGRect(x: media.midX - 6, y: media.minY + media.height * 0.72, width: 12, height: 6)
+            let bitmap = try XCTUnwrap(document.bitmapImageRepForCachingDisplay(in: area))
+            document.cacheDisplay(in: area, to: bitmap)
+            let color = try XCTUnwrap(bitmap.colorAt(x: bitmap.pixelsWide / 2, y: bitmap.pixelsHigh / 2))
+            return try XCTUnwrap(color.usingColorSpace(.genericRGB))
+        }
+
+        func saturation(ofItem index: Int) throws -> Double { Double(try color(ofItem: index).saturationComponent) }
+        func hue(ofItem index: Int) throws -> Double { Double(try color(ofItem: index).hueComponent) }
+    }
+
+    private func mount(_ mode: ViewMode) async throws -> Mounted {
+        let fixture = try SelectionInteractionFixture()
+        let store = try fixture.readyStore(count: 100)
+        store.viewMode = mode
+        store.setIndex(0)
+        let host = NSHostingView(rootView: Group {
+            if mode == .gallery { BrowserView(store: store) } else { GridView(store: store) }
+        }.environment(\.accessibilityEnabled, true))
+        let window = SelectionInteractionFixture.mount(host, size: CGSize(
+            width: mode == .gallery ? BrowserView.width : 700, height: 560))
+        try await SelectionInteractionFixture.settle(host)
+        let document = try XCTUnwrap(SelectionInteractionFixture.descendants(host)
+            .compactMap { $0 as? ReviewCollectionDocument }.first)
+        return Mounted(fixture: fixture, store: store, host: host, window: window, document: document, mode: mode)
+    }
+
+    private func waitUntil(_ condition: () -> Bool) async throws {
+        for _ in 0..<300 {
+            if condition() { return }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTFail("Timed out")
+    }
+}
+#endif

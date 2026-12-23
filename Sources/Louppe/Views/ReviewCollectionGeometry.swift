@@ -307,5 +307,19 @@ struct TilePhotoLayout: Layout {
 /// pixels may outlive NSCache entries, so drag ownership must use these sizes.
 @MainActor
 final class GridTileImageSizes {
-    var sizes: [PhotoContentRevision: CGSize] = [:]
+    private var reports: [PhotoContentRevision: (tile: ObjectIdentifier, size: CGSize)] = [:]
+
+    /// Not `reports[revision]?.size`: Swift 6.4 debug builds return garbage for
+    /// a missing key there.
+    subscript(revision: PhotoContentRevision) -> CGSize? { reports[revision].map { $0.size } }
+
+    /// Tiles can trade photos in one pass. The one letting a photo go must not
+    /// drop the size its new tile already reported.
+    func report(_ size: CGSize?, for revision: PhotoContentRevision, from tile: ObjectIdentifier) {
+        if let size {
+            reports[revision] = (tile, size)
+        } else if reports[revision]?.tile == tile {
+            reports[revision] = nil
+        }
+    }
 }

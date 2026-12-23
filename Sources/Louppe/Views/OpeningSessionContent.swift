@@ -341,7 +341,8 @@ private struct OpeningCollectionContent: View, Equatable {
                          style: surface == .browser ? .browser : .grid(thumbnailSize: thumbnailSize),
                          controller: controller) { entry in
             if state.items.indices.contains(entry.index) {
-                AnyView(OpeningCell(state: state, item: state.items[entry.index], surface: surface))
+                // Its photo view keeps one photo's pixels, so it starts anew for the next.
+                AnyView(OpeningCell(state: state, item: state.items[entry.index], surface: surface).id(entry.id))
             } else {
                 AnyView(EmptyView())
             }

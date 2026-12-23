@@ -536,14 +536,19 @@ stop at the first mixed value. Never cache them as immutable scan summaries.
 On macOS 26, realized `LazyVStack` rows retained stale badges/current frames
 until recreation (e.g. Grid and back). `BrowserRow` therefore observes the
 store directly through `@ObservedObject`; do not restore a plain `ForEach`
-subtree. Keep `.id(item.id)` for follow-scroll and `ThumbnailView` `@State`
-reset when Clean Up/undo changes the photo at an index.
+subtree. A host takes its next photo without `.id`, so SwiftUI updates the tile
+instead of rebuilding it. State that belongs to one photo is keyed inside the
+tile: `ThumbnailView` by `contentRevision`, `PhotosThumbnailView` by asset ID,
+buttons by item ID, and `GridImmediateClickSurface.photoID` ends a press.
+New tile state needs the same; `TileRebindTests` refills hosts to check it.
+SwiftUI also updates an open context menu in place, so a tile whose menu was
+built is replaced for its next photo (`TileMenuUse`). Opening tiles keep `.id`.
 `PublicationTurnTests` counts store publication turns per action
 (`publicationTurnsForTesting`) and tile bodies (`BrowserRow`/`GridCell.didEvaluateBody`):
 a Gallery step is one turn and one body per realized row.
 
 Each realized `GridCell` likewise observes `SessionStore` and reads current
-`PhotoItem` in `body`; the outer grid keeps `.id(item.id)`. Pointer, keyboard,
+`PhotoItem` in `body`. Pointer, keyboard,
 Clear All, and undo must redraw controls without replacing `items`. Photo/rating
 clicks suppress the next follow-scroll because the tile is already under the
 pointer; keyboard and structural changes still follow stable media IDs.

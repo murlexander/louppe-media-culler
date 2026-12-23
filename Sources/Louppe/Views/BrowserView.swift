@@ -183,7 +183,8 @@ struct BrowserRow: View {
                                     let revision = item.contentRevision
                                     return { store.originalFileDragPlan(index: index, revision: revision,
                                                                         mediaFrame: bounds) }
-                                }
+                                },
+                                photoID: item.id
                             )
                             .accessibilityHidden(true)
                         }
@@ -212,8 +213,6 @@ struct BrowserRow: View {
                         store.toggleSelection(of: index)
                     }
                 )
-                // Stable ID also retires thumbnail state when a reuse host rebinds.
-                .id(item.id)
                 .contextMenu {
                     MediaTileContextMenu(store: store, index: index, revision: item.contentRevision, open: onPlainClick)
                 }

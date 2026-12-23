@@ -629,6 +629,21 @@ struct ThumbnailImageState {
     }
 }
 
+/// A tile's pixels, held by reference: taking cached pixels for the next photo
+/// during its first render must not cause a second one.
+@MainActor
+final class RetainedThumbnail {
+    var state: ThumbnailImageState?
+
+    func image(for item: PhotoItem, revision: PhotoContentRevision) -> NSImage? {
+        if state?.revision != revision {
+            state = ThumbnailImageState(revision: revision, image: item.hasVisualPreview
+                ? ImagePipeline.shared.cachedThumbnail(for: item) : nil)
+        }
+        return state?.image
+    }
+}
+
 #if LOUPPE_TEST_SEAMS
 /// Marker views cost real time in every tile of a scroll. The feel tests turn
 /// them off and read which revisions last rendered with pixels instead.
@@ -692,14 +707,15 @@ struct ThumbnailView: View {
     /// Grid's own controls over the media, which its badges keep clear of.
     private let gridControls: TileBadgeLayout.GridControls
     private let tileOverlay: AnyView
-    private let onImageSizeChange: ((PhotoContentRevision, CGSize?) -> Void)?
+    private let onImageSizeChange: (@MainActor (CGSize?, PhotoContentRevision, ObjectIdentifier) -> Void)?
     /// Scalar projections make metadata changes visible to SwiftUI even
     /// though the PhotoItem's lock-backed storage reference stays identical.
     private let ratingState: PhotoItemRatingState
     private let starRatingState: PhotoItemStarRatingState
     private let colorLabelState: PhotoItemColorLabelState
 
-    @State private var retainedImage: ThumbnailImageState
+    @State private var retained = RetainedThumbnail()
+    @State private var loadCount = 0
     /// Apple Photos tiles load through their own session, not ImagePipeline.
     @State private var photosImageSize: (revision: PhotoContentRevision, size: CGSize)?
 
@@ -714,7 +730,7 @@ struct ThumbnailView: View {
         browserCues: AnyView? = nil,
         gridControls: TileBadgeLayout.GridControls = .init(),
         tileOverlay: AnyView = AnyView(EmptyView()),
-        onImageSizeChange: ((PhotoContentRevision, CGSize?) -> Void)? = nil
+        onImageSizeChange: (@MainActor (CGSize?, PhotoContentRevision, ObjectIdentifier) -> Void)? = nil
     ) {
         self.item = item
         self.isCurrent = isCurrent
@@ -730,25 +746,13 @@ struct ThumbnailView: View {
         self.ratingState = item.ratingState
         self.starRatingState = item.starRatingState
         self.colorLabelState = item.colorLabelState
-        let revision = item.contentRevision
-        // Reappearing lazy cells should render their memory-cached image on
-        // their first frame instead of flashing a placeholder and scheduling
-        // an otherwise unnecessary state update.
-        self._retainedImage = State(
-            initialValue: ThumbnailImageState(
-                revision: revision,
-                image: item.hasVisualPreview
-                    ? ImagePipeline.shared.cachedThumbnail(for: item)
-                    : nil
-            )
-        )
     }
 
     var body: some View {
         let revision = item.contentRevision
-        let displayedImage = retainedImage.revision == revision
-            ? retainedImage.image
-            : ImagePipeline.shared.cachedThumbnail(for: item)
+        // Cached pixels show in the first frame, without a placeholder.
+        let _ = loadCount
+        let displayedImage = retained.image(for: item, revision: revision)
         let imageSize = item.primaryFile.photosMedia != nil
             ? (photosImageSize?.revision == revision ? photosImageSize?.size : nil)
             : TileMediaGeometry.imageSize(for: item, loadedImage: displayedImage)
@@ -759,6 +763,8 @@ struct ThumbnailView: View {
                         PhotosThumbnailView(reference: reference) { size in
                             photosImageSize = (revision, size)
                         }
+                        // It keeps its image until the next one loads.
+                        .id(reference.assetID)
                         .clipShape(RoundedRectangle(cornerRadius: thumbnailCornerRadius))
                     } else if item.isText {
                         VStack(spacing: 8) {
@@ -835,12 +841,12 @@ struct ThumbnailView: View {
                     .accessibilityHidden(!showsRatingBadge)
             }
         }
-        .onChange(of: imageSize, initial: true) { _, size in onImageSizeChange?(revision, size) }
+        .onChange(of: imageSize, initial: true) { _, size in onImageSizeChange?(size, revision, ObjectIdentifier(retained)) }
         .onChange(of: revision) { old, new in
-            onImageSizeChange?(old, nil)
-            onImageSizeChange?(new, imageSize)
+            onImageSizeChange?(nil, old, ObjectIdentifier(retained))
+            onImageSizeChange?(imageSize, new, ObjectIdentifier(retained))
         }
-        .onDisappear { onImageSizeChange?(revision, nil) }
+        .onDisappear { onImageSizeChange?(nil, revision, ObjectIdentifier(retained)) }
         #if LOUPPE_TEST_SEAMS
         .background {
             let _ = TileEvidence.note(revision, hasImage: displayedImage != nil)
@@ -856,24 +862,15 @@ struct ThumbnailView: View {
             guard item.primaryFile.photosMedia == nil else { return }
             let requestedItem = item
             let requestedRevision = requestedItem.contentRevision
-            // A remounted same-revision cell already owns its pixels. Avoid a
-            // cache-key rebuild and a no-op @State mutation on task re-entry.
-            if retainedImage.revision == requestedRevision, retainedImage.image != nil,
-               requestedItem.hasVisualPreview { return }
-            let cached = requestedItem.hasVisualPreview
-                ? ImagePipeline.shared.cachedThumbnail(for: requestedItem)
-                : nil
-            guard !Task.isCancelled else { return }
-            guard retainedImage.prepare(
-                revision: requestedRevision,
-                cached: cached,
-                hasVisualPreview: requestedItem.hasVisualPreview
-            ) else { return }
+            // Usually the first render already took the cached pixels.
+            guard requestedItem.hasVisualPreview,
+                  retained.image(for: requestedItem, revision: requestedRevision) == nil else { return }
             let loaded = await ImagePipeline.shared.thumbnail(
                 for: requestedItem, sourceAccess: mediaReadAccess
             )
             guard !Task.isCancelled else { return }
-            retainedImage.accept(loaded, revision: requestedRevision)
+            retained.state?.accept(loaded, revision: requestedRevision)
+            loadCount += 1
         }
     }
 }
