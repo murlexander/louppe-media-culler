@@ -16,7 +16,6 @@ struct ReviewCollectionSection: Equatable {
 }
 
 /// Built once per presentation generation, never for a current/selection change.
-/// Indexed follow and handoff lookup do not enumerate intervening cells/groups.
 final class ReviewCollectionProjection {
     /// Whose live state the cells read. Between two projections of one owner,
     /// a tile whose entry is equal needs no rebinding. Nil: always rebind.
@@ -25,8 +24,6 @@ final class ReviewCollectionProjection {
     let entries: [ReviewCollectionEntry]
     let sectionRanges: [Range<Int>]
     let sectionByPosition: [Int]
-    let positionByID: [String: Int]
-    let positionByPhysicalFileID: [String: Int]
 
     init(sections: [ReviewCollectionSection], owner: ObjectIdentifier? = nil) {
         self.owner = owner
@@ -34,14 +31,9 @@ final class ReviewCollectionProjection {
         var entries: [ReviewCollectionEntry] = []
         var ranges: [Range<Int>] = []
         var sectionByPosition: [Int] = []
-        var byID: [String: Int] = [:]
-        var byPhysicalID: [String: Int] = [:]
         for (sectionIndex, section) in sections.enumerated() {
             let start = entries.count
             for entry in section.entries {
-                let position = entries.count
-                byID[entry.id] = position
-                for id in entry.physicalFileIDs { byPhysicalID[id] = position }
                 entries.append(entry)
                 sectionByPosition.append(sectionIndex)
             }
@@ -50,9 +42,12 @@ final class ReviewCollectionProjection {
         self.entries = entries
         sectionRanges = ranges
         self.sectionByPosition = sectionByPosition
-        positionByID = byID
-        positionByPhysicalFileID = byPhysicalID
     }
+
+    /// Linear on purpose: a follow or a restore looks up one ID, while a
+    /// dictionary would hash every ID on each filter, sort and hidden mark.
+    func position(ofID id: String) -> Int? { entries.lastIndex { $0.id == id } }
+    func position(ofPhysicalFileID id: String) -> Int? { entries.lastIndex { $0.physicalFileIDs.contains(id) } }
 }
 
 /// SwiftUI may reevaluate an Equatable body after mounting with identical

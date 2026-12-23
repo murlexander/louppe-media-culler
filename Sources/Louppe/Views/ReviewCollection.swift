@@ -548,7 +548,7 @@ final class ReviewCollectionDocument: NSView {
             return receipt
         }
         if let id = controller.pendingFollowID,
-           let position = projection.positionByID[id],
+           let position = projection.position(ofID: id),
            let frame = geometry.itemFrame(at: position, projection: projection) {
             controller.pendingFollowID = nil
             scroll(toY: frame.midY - viewportSize.height / 2)
@@ -565,7 +565,7 @@ final class ReviewCollectionDocument: NSView {
     @discardableResult
     private func restore(_ receipt: ReviewCollectionViewportReceipt) -> Bool {
         guard let projection, let geometry,
-              let position = projection.positionByPhysicalFileID[receipt.physicalFileID],
+              let position = projection.position(ofPhysicalFileID: receipt.physicalFileID),
               let frame = geometry.itemFrame(at: position, projection: projection) else { return false }
         scroll(toY: frame.minY - receipt.topOffset)
         return true
@@ -576,7 +576,7 @@ final class ReviewCollectionDocument: NSView {
     /// back to the selection. Explicit navigation/restoration still wins.
     private func visibleCurrentID() -> String? {
         guard let id = controller?.currentID, let projection, let geometry,
-              let position = projection.positionByID[id],
+              let position = projection.position(ofID: id),
               let frame = geometry.itemFrame(at: position, projection: projection),
               let clip = enclosingScrollView?.contentView,
               frame.intersects(CGRect(origin: clip.bounds.origin, size: viewportSize)) else { return nil }
@@ -585,7 +585,7 @@ final class ReviewCollectionDocument: NSView {
 
     private func reveal(id: String) {
         guard let projection, let geometry, let clip = enclosingScrollView?.contentView,
-              let position = projection.positionByID[id],
+              let position = projection.position(ofID: id),
               let frame = geometry.itemFrame(at: position, projection: projection) else { return }
         if frame.minY < clip.bounds.minY {
             scroll(toY: frame.minY)

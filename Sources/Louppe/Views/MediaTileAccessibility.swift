@@ -118,10 +118,15 @@ enum MediaTileAccessibility {
     static func starDescription(for state: PhotoItemStarRatingState) -> String {
         switch state {
         case .unrated: return L10n.text("No stars")
-        case .stars(let rating): return L10n.plural("%lld stars", rating.count)
+        case .stars(let rating): return starCounts[rating.count - 1]
         case .mixed: return L10n.text("Mixed stars")
         }
     }
+
+    /// Plural lookups are slow and every tile body needs these; the language
+    /// is fixed for the process.
+    private static let starCounts = (1...5).map { L10n.plural("%lld stars", $0) }
+    static let setStarsTitles = (1...5).map { L10n.plural("Set %lld Stars", $0) }
 
     static func colorDescription(for state: PhotoItemColorLabelState) -> String {
         switch state {
@@ -219,11 +224,11 @@ private struct MediaTileMetadataActionsModifier: ViewModifier {
         if isEnabled {
             content
                 .accessibilityAction(named: Text(L10n.text("Clear Stars"))) { setStars(nil) }
-                .accessibilityAction(named: Text(L10n.plural("Set %lld Stars", 1))) { setStars(.one) }
-                .accessibilityAction(named: Text(L10n.plural("Set %lld Stars", 2))) { setStars(.two) }
-                .accessibilityAction(named: Text(L10n.plural("Set %lld Stars", 3))) { setStars(.three) }
-                .accessibilityAction(named: Text(L10n.plural("Set %lld Stars", 4))) { setStars(.four) }
-                .accessibilityAction(named: Text(L10n.plural("Set %lld Stars", 5))) { setStars(.five) }
+                .accessibilityAction(named: Text(MediaTileAccessibility.setStarsTitles[0])) { setStars(.one) }
+                .accessibilityAction(named: Text(MediaTileAccessibility.setStarsTitles[1])) { setStars(.two) }
+                .accessibilityAction(named: Text(MediaTileAccessibility.setStarsTitles[2])) { setStars(.three) }
+                .accessibilityAction(named: Text(MediaTileAccessibility.setStarsTitles[3])) { setStars(.four) }
+                .accessibilityAction(named: Text(MediaTileAccessibility.setStarsTitles[4])) { setStars(.five) }
                 .accessibilityAction(named: Text(L10n.text("Clear Color Label"))) { setColor(nil) }
                 .accessibilityAction(named: Text(L10n.text("Set Red Label"))) { setColor(.red) }
                 .accessibilityAction(named: Text(L10n.text("Set Yellow Label"))) { setColor(.yellow) }

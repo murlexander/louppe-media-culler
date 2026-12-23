@@ -140,7 +140,7 @@ final class AccessibilityStructureTests: XCTestCase {
         let reused = reusedElements.compactMap { $0.accessibilityIdentifier?() }
         XCTAssertFalse(reused.isEmpty)
         XCTAssertEqual(reused.count, document.realizedItemCount)
-        let positions = reused.compactMap { projection.positionByID[$0] }
+        let positions = reused.compactMap { projection.position(ofID: $0) }
         XCTAssertEqual(positions, positions.sorted(), "Reused views must retain logical reading order")
         XCTAssertEqual(document.accessibilityChildrenInNavigationOrder()?.compactMap { $0.accessibilityIdentifier?() }, reused)
         XCTAssertLessThan(document.retainedHostCount, 30)
