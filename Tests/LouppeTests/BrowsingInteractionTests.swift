@@ -63,6 +63,32 @@ final class BrowsingInteractionTests: XCTestCase {
         XCTAssertEqual(document.contentBindCount, binds + geometry.columns)
     }
 
+    func testAChangedListOrPositionBuildsTilesOnce() async throws {
+        let original = projection(count: 1_000)
+        let fixture = mount(projection: original, style: .browser)
+        defer { fixture.window.close() }
+        try await settle(fixture)
+        let document = fixture.document
+        fixture.controller.follow(id: "item-500")
+        try await settle(fixture)
+        // The list loses its first half, so the kept viewport moves far up.
+        let halved = ReviewCollectionProjection(sections: [ReviewCollectionSection(
+            id: "all", title: nil, entries: Array(original.entries[400...]))])
+        var realizations = document.viewportRealizationCount
+        document.configure(projection: halved, style: .browser, controller: fixture.controller,
+                           rubberBand: nil, environment: EnvironmentValues(), cell: cell)
+        XCTAssertEqual(document.viewportRealizationCount, realizations + 1)
+
+        // A waiting target is reached before any tile is built.
+        realizations = document.viewportRealizationCount
+        fixture.controller.follow(id: "item-1") // Not in this list: stays pending.
+        XCTAssertEqual(document.viewportRealizationCount, realizations)
+        document.configure(projection: original, style: .browser, controller: fixture.controller,
+                           rubberBand: nil, environment: EnvironmentValues(), cell: cell)
+        XCTAssertEqual(document.viewportRealizationCount, realizations + 1)
+        XCTAssertEqual(fixture.controller.snapshotViewport()?.physicalFileID, "file-0")
+    }
+
     func testAShorterProjectionLeavesNoRetiredTileOnScreen() async throws {
         let fixture = mount(projection: projection(count: 1_000), style: .grid(thumbnailSize: 170))
         defer { fixture.window.close() }

@@ -121,7 +121,7 @@ struct BrowserCollectionContent: View, Equatable {
                             physicalFileIDs: store.items[entry.index].individualFiles.map(\.id))
                     }
                 )
-            })
+            }, owner: source.owner)
         }
         ReviewCollection(projection: projection,
                          style: .browser, controller: controller) { entry in

@@ -68,8 +68,17 @@ struct QualityCueTileIcons: View {
                     .accessibilityValue(cues.map { "\($0.title): \($0.compactValue)" }.joined(separator: ", "))
             }
         }
-        .onChange(of: item.id, initial: true) { store.prioritizeQualityCues(for: item) }
+        // A photo that stays keeps its tile when the items change, which
+        // clears the priorities.
+        .onChange(of: QualityCueInterest(photoID: item.id, reset: store.qualityCueInterestReset), initial: true) {
+            store.prioritizeQualityCues(for: item)
+        }
     }
+}
+
+private struct QualityCueInterest: Equatable {
+    let photoID: String
+    let reset: UInt64
 }
 
 /// A native tooltip that takes no clicks. SwiftUI's `help` needs a view that

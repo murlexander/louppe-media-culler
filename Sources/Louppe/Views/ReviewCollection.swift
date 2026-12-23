@@ -107,8 +107,7 @@ final class ReviewCollectionScrollView: NSScrollView {
 
     override func layout() {
         super.layout()
-        (documentView as? ReviewCollectionDocument)?.updateViewport()
-        (documentView as? ReviewCollectionDocument)?.applyPendingPosition()
+        (documentView as? ReviewCollectionDocument)?.updateViewport(applyingPendingPosition: true)
     }
 }
 
@@ -136,11 +135,21 @@ final class ReviewCollectionDocument: NSView {
     private var rubberBand: ReviewCollectionRubberBand?
     private(set) var geometry: ReviewCollectionGeometry?
     private var viewportSize = CGSize.zero
-    private var hosts: [ReviewCollectionGeometry.Element.Key: ReviewTileHost] = [:]
+    private enum Content: Hashable {
+        case item(ReviewCollectionEntry)
+        case header(id: String, title: String?)
+    }
+    private struct Cell {
+        let host: ReviewTileHost
+        var content: Content
+    }
+    private var hosts: [ReviewCollectionGeometry.Element.Key: Cell] = [:]
     private var reusePool: [ReviewTileHost] = []
-    /// Hosts of a replaced projection, still in the window. The next
-    /// realization fills them; leftovers go to the pool in the same pass.
+    /// Hosts whose place is gone, still in the window. The next realization
+    /// fills them; leftovers go to the pool in the same pass.
     private var retiredHosts: [ReviewTileHost] = []
+    /// Hosts of the projection just replaced, by what they still show.
+    private var movableHosts: [Content: ReviewTileHost] = [:]
     private let configurator = PersistentVerticalScroller.Configurator()
     private let selectionOverlay = ReviewCollectionSelectionOverlay()
     private weak var observedClip: NSClipView?
@@ -213,6 +222,8 @@ final class ReviewCollectionDocument: NSView {
             self.controller = controller
             controller?.document = self
         }
+        let keepsContent = !environmentChanged && !enabledChanged && !needsCellRebind && self.style == style
+            && projection.owner != nil && projection.owner == self.projection?.owner
         if self.projection !== projection { projectionGeneration += 1 }
         self.projection = projection
         self.style = style
@@ -223,20 +234,21 @@ final class ReviewCollectionDocument: NSView {
         if environmentChanged { measuredTemplates = nil }
         if changed || environmentChanged {
             geometry = nil
-            needsCellRebind = true
-            // Section positions and source indices may have changed. No host
-            // keeps an earlier entry at the same numeric position.
-            retiredHosts.append(contentsOf: hosts.values)
+            // Section positions and source indices may have changed. A host
+            // keeps its content only for an equal entry, wherever that is now.
+            if keepsContent {
+                for cell in hosts.values {
+                    if let twin = movableHosts.updateValue(cell.host, forKey: cell.content) { retiredHosts.append(twin) }
+                }
+            } else {
+                needsCellRebind = true
+                retiredHosts.append(contentsOf: hosts.values.map(\.host))
+            }
             clearRealization()
         }
         if enabledChanged { needsCellRebind = true }
         bind()
-        updateViewport()
-        if let receipt, controller?.pendingReceipt == nil, controller?.pendingFollowID == nil {
-            restore(receipt)
-            if let currentToKeepVisible { reveal(id: currentToKeepVisible) }
-        }
-        applyPendingPosition()
+        updateViewport(keeping: receipt, currentID: currentToKeepVisible, applyingPendingPosition: true)
         recycleRetiredHosts()
     }
 
@@ -245,7 +257,7 @@ final class ReviewCollectionDocument: NSView {
         // Hosting views are ignored AX wrappers. Flatten them with AppKit's
         // public helper so the vended nodes report this group as their parent.
         // Projection order survives reuse and the Grid's mirrored RTL columns.
-        return NSAccessibility.unignoredChildren(from: realizedElements.compactMap { hosts[$0.key] })
+        return NSAccessibility.unignoredChildren(from: realizedElements.compactMap { hosts[$0.key]?.host })
     }
 
     override func accessibilityChildrenInNavigationOrder() -> [any NSAccessibilityElementProtocol]? {
@@ -259,7 +271,7 @@ final class ReviewCollectionDocument: NSView {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        if window == nil { unbind() } else { bind(); updateViewport(); applyPendingPosition() }
+        if window == nil { unbind() } else { bind(); updateViewport(applyingPendingPosition: true) }
     }
 
     func dismantle() {
@@ -331,15 +343,27 @@ final class ReviewCollectionDocument: NSView {
         controller?.onUserViewportChange?(receipt)
     }
 
-    func updateViewport() {
+    /// Lays out, takes the final scroll position, then builds tiles once:
+    /// tiles built at a position that is about to change are thrown away.
+    func updateViewport(keeping receipt: ReviewCollectionViewportReceipt? = nil, currentID: String? = nil,
+                        applyingPendingPosition: Bool = false) {
         guard !isDismantled, !updating, let scroll = enclosingScrollView,
               let projection else { return }
         let size = scroll.contentView.bounds.size
         guard size.width > 0, size.height > 0 else { return }
         updating = true
-        defer { updating = false }
-        let oldReceipt = size != viewportSize ? snapshotViewport() : nil
-        let currentToKeepVisible = size != viewportSize ? visibleCurrentID() : nil
+        layOut(projection: projection, size: size, keeping: receipt, currentID: currentID)
+        let restored = applyingPendingPosition ? takePendingPosition() : nil
+        if let geometry { realizeViewport(projection: projection, geometry: geometry) }
+        updating = false
+        // Callbacks may position the collection again.
+        if applyingPendingPosition { reportPosition(restored: restored) }
+    }
+
+    private func layOut(projection: ReviewCollectionProjection, size: CGSize,
+                        keeping receipt: ReviewCollectionViewportReceipt?, currentID: String?) {
+        let oldReceipt = receipt ?? (size != viewportSize ? snapshotViewport() : nil)
+        let currentToKeepVisible = receipt != nil ? currentID : size != viewportSize ? visibleCurrentID() : nil
         if geometry == nil || size.width != viewportSize.width {
             // Projection changes do not change the font templates. Avoid two
             // synchronous SwiftUI fitting/layout passes on each new inventory.
@@ -370,7 +394,6 @@ final class ReviewCollectionDocument: NSView {
             restore(oldReceipt)
             if let currentToKeepVisible { reveal(id: currentToKeepVisible) }
         }
-        realizeViewport(projection: projection, geometry: geometry)
     }
 
     private func measure(_ view: AnyView, width: CGFloat) -> CGFloat {
@@ -400,13 +423,24 @@ final class ReviewCollectionDocument: NSView {
         viewportRealizationCount += 1
         let needed = Set(elements.map(\.key))
         for key in Array(hosts.keys) where !needed.contains(key) {
-            if let host = hosts.removeValue(forKey: key) { retiredHosts.append(host) }
+            if let cell = hosts.removeValue(forKey: key) { retiredHosts.append(cell.host) }
+        }
+        var kept: [ReviewCollectionGeometry.Element.Key: ReviewTileHost] = [:]
+        if !movableHosts.isEmpty {
+            for element in elements {
+                kept[element.key] = movableHosts.removeValue(forKey: content(of: element.key, in: projection))
+            }
+            retiredHosts.append(contentsOf: movableHosts.values)
+            movableHosts.removeAll()
         }
         for element in elements {
+            let content = content(of: element.key, in: projection)
             let host: ReviewTileHost
             if let existing = hosts[element.key] {
-                host = existing
-                if needsCellRebind { bindContent(host, key: element.key, projection: projection) }
+                host = existing.host
+                if needsCellRebind { bind(host, to: content) }
+            } else if let same = kept[element.key] {
+                host = same
             } else {
                 // Leaving and re-entering the window costs more than the new
                 // content, so a retired host takes the incoming tile in place.
@@ -418,10 +452,10 @@ final class ReviewCollectionDocument: NSView {
                     host.safeAreaRegions = []
                     createdHostCount += 1
                 }
-                hosts[element.key] = host
-                bindContent(host, key: element.key, projection: projection)
+                bind(host, to: content)
                 if host.superview !== self { addSubview(host, positioned: .below, relativeTo: selectionOverlay) }
             }
+            hosts[element.key] = Cell(host: host, content: content)
             if host.frame != element.frame { host.frame = element.frame }
         }
         recycleRetiredHosts()
@@ -436,19 +470,22 @@ final class ReviewCollectionDocument: NSView {
         NSAccessibility.post(element: self, notification: .layoutChanged)
     }
 
-    private func bindContent(_ host: ReviewTileHost, key: ReviewCollectionGeometry.Element.Key,
-                             projection: ReviewCollectionProjection) {
+    private func content(of key: ReviewCollectionGeometry.Element.Key, in projection: ReviewCollectionProjection) -> Content {
+        switch key {
+        case .item(let position): .item(projection.entries[position])
+        case .header(let section): .header(id: projection.sections[section].id, title: projection.sections[section].title)
+        }
+    }
+
+    private func bind(_ host: ReviewTileHost, to content: Content) {
         contentBindCount += 1
         // SwiftUI updates the tile it already built. State that belongs to one
         // photo is keyed by that photo inside the tile, except an open menu.
-        let content: AnyView
-        switch key {
-        case .item(let position):
-            content = cell(projection.entries[position])
-        case .header(let section):
-            content = AnyView(ReviewGroupHeader(title: projection.sections[section].title ?? "", style: style))
+        let view = switch content {
+        case .item(let entry): cell(entry)
+        case .header(_, let title): AnyView(ReviewGroupHeader(title: title ?? "", style: style))
         }
-        host.rootView = AnyView(hostedContent(content)
+        host.rootView = AnyView(hostedContent(view)
             .environment(\.tileMenuUse, host.menuUse)
             .id(host.menuUse.identityOfNextTile())
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top))
@@ -478,12 +515,13 @@ final class ReviewCollectionDocument: NSView {
     }
 
     private func recycleRetiredHosts() {
-        for host in retiredHosts { recycle(host) }
+        for host in retiredHosts + movableHosts.values { recycle(host) }
         retiredHosts.removeAll()
+        movableHosts.removeAll()
     }
 
     private func recycleAll() {
-        for host in hosts.values { recycle(host) }
+        for cell in hosts.values { recycle(cell.host) }
         clearRealization()
     }
 
@@ -495,22 +533,33 @@ final class ReviewCollectionDocument: NSView {
     }
 
     func applyPendingPosition() {
-        guard !updating, !isDismantled, window != nil,
-              let controller, let projection, let geometry else { return }
+        guard !updating, !isDismantled else { return }
+        reportPosition(restored: takePendingPosition())
+    }
+
+    /// Scrolls to the controller's pending target; returns a restored receipt.
+    private func takePendingPosition() -> ReviewCollectionViewportReceipt? {
+        guard window != nil, let controller, let projection, let geometry else { return nil }
         if let receipt = controller.pendingReceipt {
             // Consume once this projection can resolve the physical file. A
             // missing/filtered target stays pending for the next projection.
-            if restore(receipt) {
-                controller.pendingReceipt = nil
-                controller.onViewportRestored?(receipt)
-            }
-        } else if let id = controller.pendingFollowID,
-                  let position = projection.positionByID[id],
-                  let frame = geometry.itemFrame(at: position, projection: projection) {
+            guard restore(receipt) else { return nil }
+            controller.pendingReceipt = nil
+            return receipt
+        }
+        if let id = controller.pendingFollowID,
+           let position = projection.positionByID[id],
+           let frame = geometry.itemFrame(at: position, projection: projection) {
             controller.pendingFollowID = nil
             scroll(toY: frame.midY - viewportSize.height / 2)
         }
-        if let receipt = snapshotViewport() { controller.onViewportChange?(receipt) }
+        return nil
+    }
+
+    private func reportPosition(restored: ReviewCollectionViewportReceipt?) {
+        guard window != nil else { return }
+        if let restored { controller?.onViewportRestored?(restored) }
+        if let receipt = snapshotViewport() { controller?.onViewportChange?(receipt) }
     }
 
     @discardableResult

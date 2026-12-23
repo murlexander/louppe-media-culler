@@ -158,7 +158,7 @@ struct GridCollectionContent: View, Equatable {
                             physicalFileIDs: store.items[entry.index].individualFiles.map(\.id))
                     }
                 )
-            })
+            }, owner: source.owner)
         }
         ReviewCollection(
             projection: projection,

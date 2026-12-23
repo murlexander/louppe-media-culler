@@ -260,6 +260,40 @@ final class TileRebindTests: XCTestCase {
         }
     }
 
+    /// Items that changed clear the priority list; photos on screen return to it.
+    func testPhotosThatStayKeepCuePriorityWhenTheListChanges() async throws {
+        for mode in [ViewMode.gallery, .grid] {
+            let mounted = try await mount(mode)
+            defer { mounted.close() }
+            let store = mounted.store
+            store.items.append(PhotoItem(id: "PHOTO_100.JPG", primaryURL: store.items[0].primaryURL, pairedURL: nil,
+                captureDate: nil, cameraModel: nil, lensModel: nil, fileSize: 1))
+            XCTAssertTrue(store.qualityCueInterestIDs.isEmpty)
+            store.rebuildDerivedDataForTesting()
+            try await mounted.settle()
+            let shown = Set(mounted.visibleIndices.map { store.items[$0].id })
+            XCTAssertGreaterThan(shown.count, 3)
+            XCTAssertTrue(shown.isSubset(of: Set(store.qualityCueInterestIDs)), "\(mode): \(store.qualityCueInterestIDs)")
+        }
+    }
+
+    /// A photo that stays keeps its tile; only the rest are built again.
+    func testAListChangeBuildsOnlyThePhotosThatArrive() async throws {
+        for mode in [ViewMode.gallery, .grid] {
+            let mounted = try await mount(mode)
+            defer { mounted.close() }
+            let store = mounted.store, document = mounted.document
+            let binds = document.contentBindCount, before = Set(mounted.realizedIndices)
+            store.rate(.yes, at: mounted.visibleIndices[1])
+            store.filter.excludedDecisionStates = [.yes]
+            try await mounted.settle()
+            let after = Set(mounted.realizedIndices)
+            XCTAssertGreaterThan(before.intersection(after).count, 5)
+            XCTAssertEqual(after.subtracting(before).count, 1)
+            XCTAssertEqual(document.contentBindCount, binds + 1, "\(mode)")
+        }
+    }
+
     func testCuesOfThePhotosOnScreenComeFirst() async throws {
         for mode in [ViewMode.gallery, .grid] {
             let mounted = try await mount(mode)
@@ -365,6 +399,16 @@ final class TileRebindTests: XCTestCase {
             guard let projection = document.projection, let geometry = document.geometry else { return [] }
             return geometry.elements(in: clip.bounds, projection: projection).compactMap {
                 guard case .item(let position) = $0.key, clip.bounds.contains($0.frame) else { return nil }
+                return projection.entries[position].index
+            }
+        }
+
+        /// Items with a tile, on screen or in the overscan row.
+        var realizedIndices: [Int] {
+            guard let projection = document.projection, let geometry = document.geometry else { return [] }
+            return geometry.elements(in: clip.bounds.insetBy(dx: 0, dy: -(geometry.itemHeight + geometry.spacing)),
+                                     projection: projection).compactMap {
+                guard case .item(let position) = $0.key else { return nil }
                 return projection.entries[position].index
             }
         }

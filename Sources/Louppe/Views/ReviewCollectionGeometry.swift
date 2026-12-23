@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Identity and source index are presentation inputs. Neither selection nor
 /// current belongs here: mounted cell content observes its existing state owner.
-struct ReviewCollectionEntry: Equatable {
+struct ReviewCollectionEntry: Hashable {
     let id: String
     let index: Int
     let physicalFileIDs: [String]
@@ -18,6 +18,9 @@ struct ReviewCollectionSection: Equatable {
 /// Built once per presentation generation, never for a current/selection change.
 /// Indexed follow and handoff lookup do not enumerate intervening cells/groups.
 final class ReviewCollectionProjection {
+    /// Whose live state the cells read. Between two projections of one owner,
+    /// a tile whose entry is equal needs no rebinding. Nil: always rebind.
+    let owner: ObjectIdentifier?
     let sections: [ReviewCollectionSection]
     let entries: [ReviewCollectionEntry]
     let sectionRanges: [Range<Int>]
@@ -25,7 +28,8 @@ final class ReviewCollectionProjection {
     let positionByID: [String: Int]
     let positionByPhysicalFileID: [String: Int]
 
-    init(sections: [ReviewCollectionSection]) {
+    init(sections: [ReviewCollectionSection], owner: ObjectIdentifier? = nil) {
+        self.owner = owner
         self.sections = sections
         var entries: [ReviewCollectionEntry] = []
         var ranges: [Range<Int>] = []

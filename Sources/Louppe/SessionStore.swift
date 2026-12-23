@@ -311,6 +311,7 @@ final class SessionStore: ObservableObject {
             preparedIndex.invalidateItemOrder()
             itemStructureNeedsRebuild = true
             invalidateQualityCueAnalysis()
+            qualityCueInterestReset &+= 1
         }
     }
     @Published var currentIndex: Int = 0 {
@@ -544,6 +545,8 @@ final class SessionStore: ObservableObject {
     private var qualityCuePhotoCount = 0
     private var qualityCueMeasuredCount = 0
     private(set) var qualityCueInterestIDs: [String] = []
+    /// Tiles on screen register again when this changes.
+    private(set) var qualityCueInterestReset: UInt64 = 0
     private var qualityCuePreferencesObserver: AnyCancellable?
     /// The walk's cheap estimate. Nil uses the thumbnail estimate; with an
     /// injected exact measurement and no estimate, tests walk exactly.
