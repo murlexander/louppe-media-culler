@@ -231,7 +231,7 @@ final class QualityCueEvidenceCache: @unchecked Sendable {
     /// `known` items are matched but not returned. Entries the pass did not
     /// match stop being written.
     func evidence(for items: [PhotoItem], excluding known: [String: QualityCueEvidence] = [:],
-                  isCancelled: @Sendable () -> Bool = { false }) -> [(String, QualityCueEvidence)] {
+                  keepsOtherFiles: Bool = false, isCancelled: @Sendable () -> Bool = { false }) -> [(String, QualityCueEvidence)] {
         var hits: [(String, QualityCueEvidence)] = []
         var live: Set<String> = []
         // A borrowed copy: the pass never holds the lock.
@@ -244,7 +244,8 @@ final class QualityCueEvidenceCache: @unchecked Sendable {
             live.insert(key)
             if known[item.id] == nil { hits.append((item.id, evidence)) }
         }
-        lock.withLock { liveKeys = live }
+        // Files outside an opened selection weren't checked, so they stay.
+        lock.withLock { liveKeys = keepsOtherFiles ? Set(self.entries.keys) : live }
         return hits
     }
 

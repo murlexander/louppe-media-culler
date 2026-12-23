@@ -131,6 +131,9 @@ None counts as passed until run in its stated environment. Owner: **Alex** unles
   during its upload, then Clean Up without a rescan. Still exact, so they can ask
   for a rescan or refuse the folder: scan ctime in Copy/Move/Rename/Organize, and
   folder creation dates in pins and `DirectoryBinding`.
+- [ ] **Open selected files, live.** Finder's Open With and Services on several
+  Desktop photos, a drop on the Dock icon, and the folder question in the signed
+  App Store build.
 - [ ] **Sustained installed-app runs.** A large RAW folder (the October RawCamera
   stall/crash did not reproduce in 3,328 test operations), a long session for live
   thumbnail pruning, and battery vs AC energy (AUD-09, 29).

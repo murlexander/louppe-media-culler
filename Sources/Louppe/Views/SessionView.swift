@@ -587,6 +587,12 @@ struct SessionView: View {
     /// Toolbar order and Liquid Glass groups (2026-07-15):
     /// {sidebar · folder} {filter · sort · view picker} = status =
     /// {undo · clear all} {info} {clean up} {export}.
+    private var folderButtonTitle: String {
+        if let batch = store.photosBatch { return batch.snapshot.title }
+        guard let folder = store.sourceFolder?.lastPathComponent else { return L10n.text("Folder") }
+        return store.fileSelection == nil ? folder : L10n.text("Selected in \(folder)")
+    }
+
     /// On macOS 26, fixed ToolbarSpacers are Apple's native separator between
     /// neighbouring glass groups. Earlier systems keep the same control order.
     @ToolbarContentBuilder
@@ -603,17 +609,21 @@ struct SessionView: View {
             Button {
                 if isOpening { store.cancelScan() } else { store.closeSession() }
             } label: {
-                Label(store.photosBatch?.snapshot.title ?? store.sourceFolder?.lastPathComponent ?? L10n.text("Folder"),
-                      systemImage: store.photosBatch == nil ? "folder" : "photo.on.rectangle")
+                Label(folderButtonTitle,
+                      systemImage: store.photosBatch != nil ? "photo.on.rectangle"
+                        : store.fileSelection != nil ? "checkmark.rectangle.stack" : "folder")
                     .labelStyle(.titleAndIcon)
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .frame(maxWidth: 220)
             }
             .disabled(!toolbarAvailability.folder)
-            .accessibilityLabel(store.photosBatch?.snapshot.title ?? L10n.text("Current folder: \(store.sourceFolder?.path ?? "none")"))
+            .accessibilityLabel(store.photosBatch != nil || store.fileSelection != nil ? folderButtonTitle
+                : L10n.text("Current folder: \(store.sourceFolder?.path ?? "none")"))
             .help(isOpening
                 ? L10n.text("Cancel scanning and return to the start screen (Esc)")
+                : store.fileSelection != nil
+                ? L10n.text("Only the files you selected in \(store.sourceFolder?.path ?? ""). Open the folder to review everything in it.")
                 : store.photosBatch == nil ? (store.sourceFolder?.path ?? L10n.text("Choose another media folder (⌘O)")) : L10n.text("Close Photos review"))
 
         }

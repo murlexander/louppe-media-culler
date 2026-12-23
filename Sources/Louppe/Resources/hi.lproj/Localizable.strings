@@ -78,6 +78,7 @@
 "All decisions" = "सभी निर्णय";
 "All selected" = "सभी चयनित";
 "All {0} folder items are considered, even those hidden by filters." = "फ़ोल्डर के सभी {0} आइटम शामिल हैं, फ़िल्टर से छिपे हुए भी।";
+"Allow Access" = "ऐक्सेस दें";
 "Allow replacing or removing external color labels" = "बाहरी रंग लेबल बदलने या हटाने की अनुमति दें";
 "Already Organized" = "पहले से व्यवस्थित";
 "Already current" = "पहले से अद्यतित";
@@ -104,10 +105,14 @@
 "Application" = "ऐप";
 "Application packets copied unchanged" = "ऐप के पैकेट बिना बदले कॉपी हुए";
 "Applies to video and audio playback." = "वीडियो और ऑडियो प्लेबैक के लिए लागू होता है।";
+"Choose “{0}”, the folder that holds the selected files." = "“{0}” चुनें, यानी वह फ़ोल्डर जिसमें चुनी गई फ़ाइलें हैं।";
 "Don’t Share" = "साझा न करें";
 "Leave a Tip…" = "टिप दें…";
+"Louppe can’t open these files. Select a folder, or photos, videos, audio or text files." = "Louppe ये फ़ाइलें नहीं खोल सकता। कोई फ़ोल्डर, या फ़ोटो, वीडियो, ऑडियो या टेक्स्ट फ़ाइलें चुनें।";
 "Louppe is free and open source. Tips are optional." = "Louppe मुफ़्त और ओपन सोर्स है। टिप देना वैकल्पिक है।";
 "Louppe is free. Tips are optional and unlock nothing." = "Louppe मुफ़्त है। टिप देना वैकल्पिक है और इससे कुछ भी अनलॉक नहीं होता।";
+"Louppe needs to check the decisions already saved in “{0}”. Open the whole folder once, then open your selection again. Nothing was changed." = "Louppe को “{0}” में पहले से सहेजे गए निर्णय जाँचने हैं। पूरा फ़ोल्डर एक बार खोलें, फिर अपना चयन दोबारा खोलें। कुछ भी नहीं बदला गया।";
+"Louppe saves your decisions in “{0}”. Allow access to that folder to review the selected files." = "Louppe आपके निर्णय “{0}” में सहेजता है। चुनी गई फ़ाइलें देखने के लिए उस फ़ोल्डर का ऐक्सेस दें।";
 "Mark No; advance if enabled in Review settings. Press again to make it Unmarked." = "“नहीं” चिह्नित करें; समीक्षा सेटिंग में सक्षम होने पर आगे बढ़ें। दोबारा दबाने पर यह अचिह्नित हो जाता है।";
 "Apply Resolutions" = "समाधान लागू करें";
 "Mark Yes; advance if enabled in Review settings. Press again to make it Unmarked." = "“हाँ” चिह्नित करें; समीक्षा सेटिंग में सक्षम होने पर आगे बढ़ें। दोबारा दबाने पर यह अचिह्नित हो जाता है।";
@@ -183,6 +188,10 @@
 "Faster Playback" = "तेज़ प्लेबैक";
 "Choose Folder…" = "फ़ोल्डर चुनें…";
 "Choose Media Folder…" = "मीडिया फ़ोल्डर चुनें…";
+"Only the files you selected in {0}. Open the folder to review everything in it." = "केवल वे फ़ाइलें जो आपने {0} में चुनीं। सब कुछ देखने के लिए फ़ोल्डर खोलें।";
+"Release to open in Louppe" = "Louppe में खोलने के लिए छोड़ें";
+"Select files from one folder at a time." = "एक बार में एक ही फ़ोल्डर की फ़ाइलें चुनें।";
+"Selected in {0}" = "{0} में चुनी गई";
 "Share" = "साझा करें";
 "Share anonymous stats" = "गुमनाम आँकड़े साझा करें";
 "Share anonymous stats with Louppe?" = "Louppe के साथ गुमनाम आँकड़े साझा करें?";
@@ -308,7 +317,6 @@
 "Double-click to inspect this point at 100 percent." = "इस बिंदु का 100 प्रतिशत पर निरीक्षण करने के लिए डबल क्लिक करें।";
 "Drag to change folder priority" = "फ़ोल्डर की प्राथमिकता बदलने के लिए खींचें";
 "Drive availability changed. Choose a connected drive again." = "ड्राइव की उपलब्धता बदल गई। जुड़ी हुई ड्राइव फिर चुनें।";
-"Drop a folder containing photos, videos, audio, or text files, not an individual file." = "फोटो, वीडियो, ऑडियो या टेक्स्ट फ़ाइलों वाला फ़ोल्डर छोड़ें, कोई एक फ़ाइल नहीं।";
 "Duration" = "अवधि";
 "Each route must match an item. Remove empty routes or change their criteria." = "हर रूट से कम से कम एक आइटम मेल खाना चाहिए। खाली रूट हटाएँ या उनकी शर्तें बदलें।";
 "Each route must match at least one item." = "प्रत्येक मार्ग को कम से कम एक आइटम से मिलान करना चाहिए।";
@@ -770,7 +778,6 @@
 "Red to Purple" = "लाल से बैंगनी";
 "Refresh Local Analysis" = "स्थानीय विश्लेषण फिर करें";
 "Refreshing the session…" = "सत्र को ताज़ा करना...";
-"Release to open this folder" = "यह फ़ोल्डर खोलने के लिए छोड़ें";
 "Remove" = "हटाएँ";
 "Remove Yes and No decisions while keeping stars and color labels" = "हाँ और नहीं के निर्णय हटाएँ; स्टार रेटिंग और रंग लेबल रखें";
 "Remove from Selection" = "चयन से हटाएँ";

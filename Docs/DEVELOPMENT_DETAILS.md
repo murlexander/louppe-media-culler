@@ -1192,7 +1192,22 @@ precedence over the remembered position; it keeps the opening's verified folder.
   Video transport, full-screen, and Picture-in-Picture stay visible during playback.
 - Filter drafts parse only edited endpoints. Open/close never round-trips stored
   precision through display text; editing one bound preserves the other.
-- Finder **Open in Louppe** accepts one `public.folder` URL. The app delegate
+- **Selected files** (`FileSelection`): Open With, the Finder service, the Dock
+  and drops accept several files of one folder. The session belongs to that
+  folder and uses its sidecar, but discovery keeps only the selected names of the
+  root listing and never enters a subfolder, so Clean Up, Export and filters
+  can't reach other files. Their saved decisions stay in the snapshot as retained
+  missing entries. A session that needs identity proof, migration or relocation
+  is refused, because those flows would treat unlisted files as missing. So is
+  one where a selected file took another saved file's name or decision (renamed
+  outside Louppe), which only the whole folder can match. A
+  selection stays out of recents, folder memory, pin positions and the metadata
+  cache, which describe the whole folder. Rescan keeps it; `openFolder` without
+  one ends it. If macOS shared only the files (App Sandbox), `FolderOpening` uses
+  the open session's or a recent folder's grant, or asks for the folder.
+  Images, movies and audio register as Viewer/Alternate, so an existing default
+  app stays; text files don't register, to stay out of every editor's menu.
+- Finder **Open in Louppe** accepts one `public.folder` URL or the files above. The app delegate
   registers at launch and holds early requests until the SwiftUI window mounts.
   Route them through `SessionStore.openFolder` for recovery, safe switching, and
   scoped access. Review builds omit the service to prevent duplicate commands

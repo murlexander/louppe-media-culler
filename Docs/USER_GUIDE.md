@@ -25,6 +25,16 @@ In Finder, select a media folder and choose **Services → Open in Louppe**.
 Install Louppe in Applications first to register the service. It opens the
 folder in the existing window.
 
+To review only some files, select them in Finder or on the Desktop, then
+Control-click and choose **Open With → Louppe** or **Services → Open in
+Louppe**, or drop them on Louppe. They must be in one folder. The toolbar says
+**Selected in** and the folder's name, and Clean Up and Export see only those
+files. Decisions are saved in that folder, so they are there when you open all of
+it later, and the other files' decisions stay as they were. Rescan keeps the
+selection. Rename, Organize and Pin need the whole folder. Text files open by
+dropping them or through Open With → Other. The App Store version may ask once for
+access to the folder.
+
 You can also drop one folder onto the Dock icon or anywhere in the main window,
 including while reviewing another folder. Louppe saves current decisions before
 switching and keeps your chosen review-window size.

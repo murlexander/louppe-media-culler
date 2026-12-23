@@ -795,6 +795,8 @@ final class SessionStore: ObservableObject {
     /// to the chooser once the window has no sheet (`RootView`).
     @Published private(set) var isPhotosChooserReturnPending = false
     @Published private(set) var photosBatch: PhotosReviewBatch?
+    /// Only these files of `sourceFolder` are open; nil reviews the folder.
+    @Published private(set) var fileSelection: FileSelection?
     @Published var photosReviewNetwork = false {
         didSet {
             guard photosReviewNetwork != oldValue else { return }
@@ -1061,7 +1063,8 @@ final class SessionStore: ObservableObject {
             && !isLegacySessionMigrationConfirmationPresented
     }
     var canOrganizeSource: Bool {
-        photosBatch == nil && !items.isEmpty
+        // Rename and Organize plan against the whole folder.
+        photosBatch == nil && fileSelection == nil && !items.isEmpty
             && !isNewFileOperationBlocked
             && !isLegacySessionMigrationConfirmationPresented
     }
@@ -1303,6 +1306,7 @@ final class SessionStore: ObservableObject {
     private var deferredPinnedFolderIdentity: PinnedFolderIdentity?
     /// The source-request generation that parked `deferredFolderOpen`.
     private var deferredFolderOpenGeneration: UInt64?
+    private var deferredFileSelection: FileSelection?
     /// The session affected by an interrupted mutation. Both the exact path
     /// bytes and stable directory identity must still match before a delayed
     /// rescan can touch the current session.
@@ -1632,7 +1636,8 @@ final class SessionStore: ObservableObject {
 
             let deferred = self.takeDeferredFolderOpen()
             if let deferred {
-                self.openFolder(deferred.url, expectedPinnedIdentity: deferred.pinnedIdentity)
+                self.openFolder(deferred.url, expectedPinnedIdentity: deferred.pinnedIdentity,
+                                selection: deferred.selection)
             } else if let rescanTarget,
                       self.recoveryRescanTargetMatchesCurrentSession(
                         rescanTarget
@@ -1695,7 +1700,8 @@ final class SessionStore: ObservableObject {
                 self.recoveryRescanTarget = nil
             }
             if let deferred {
-                self.openFolder(deferred.url, expectedPinnedIdentity: deferred.pinnedIdentity)
+                self.openFolder(deferred.url, expectedPinnedIdentity: deferred.pinnedIdentity,
+                                selection: deferred.selection)
             } else if let rescanTarget,
                       self.recoveryRescanTargetMatchesCurrentSession(
                         rescanTarget
@@ -2525,13 +2531,15 @@ final class SessionStore: ObservableObject {
         let existing = qualityCueEvidenceCache
         let items = self.items
         let known = qualityCueEvidence
+        let isPartOfFolder = fileSelection != nil
         let loading = Task.detached(priority: .utility) { () -> (QualityCueEvidenceCache?, [(String, QualityCueEvidence)])? in
             guard !Task.isCancelled else { return nil }
             // A folder left a moment ago may still hold unsaved evidence:
             // `open` returns that instance instead of an older snapshot.
             let cache = existing.flatMap { $0.serves(folder: folder, folderIdentity: identity, cacheDirectory: directory) ? $0 : nil }
                 ?? QualityCueEvidenceCache.open(folder: folder, folderIdentity: identity, cacheDirectory: directory)
-            let hits = cache?.evidence(for: items, excluding: known, isCancelled: { Task.isCancelled }) ?? []
+            let hits = cache?.evidence(for: items, excluding: known, keepsOtherFiles: isPartOfFolder,
+                                       isCancelled: { Task.isCancelled }) ?? []
             if !hits.isEmpty, !Task.isCancelled { cache?.noteUsed() }
             return (cache, hits)
         }
@@ -3876,23 +3884,37 @@ final class SessionStore: ObservableObject {
     /// Recovery parks one folder choice until its safe boundary. Like pending
     /// validation or bookmark resolution, a newer source request admitted
     /// meanwhile retires it; `nil` leaves the outcome to that request.
-    private func takeDeferredFolderOpen() -> (url: URL, pinnedIdentity: PinnedFolderIdentity?)? {
+    private func takeDeferredFolderOpen()
+        -> (url: URL, pinnedIdentity: PinnedFolderIdentity?, selection: FileSelection?)? {
         defer {
+            deferredFileSelection = nil
             deferredFolderOpen = nil
             deferredPinnedFolderIdentity = nil
             deferredFolderOpenGeneration = nil
         }
         guard let url = deferredFolderOpen,
               deferredFolderOpenGeneration == sourceOpenRequestGeneration else { return nil }
-        return (url, deferredPinnedFolderIdentity)
+        return (url, deferredPinnedFolderIdentity, deferredFileSelection)
     }
 
-    func openFolder(_ url: URL, expectedPinnedIdentity: PinnedFolderIdentity? = nil) {
+    /// A URL that keeps its access to `folder` after this session closes: the
+    /// open session's own grant, or a recent folder's.
+    func authorizedURL(forFolder folder: URL) -> URL? {
+        if sourceFolder?.standardizedFileURL.path == folder.path, photosBatch == nil {
+            return sourceFolderAccess?.makeReadAuthority().authorizedURL
+        }
+        return recentFolders.first { $0.standardizedFileURL.path == folder.path }
+    }
+
+    /// With a `selection`, `url` is its folder and only those files open.
+    func openFolder(_ url: URL, expectedPinnedIdentity: PinnedFolderIdentity? = nil,
+                    selection: FileSelection? = nil) {
         sourceOpenRequestGeneration &+= 1
         pinnedFolderPreparation.cancel()
         if isRecoveringInterruptedOperations {
             deferredFolderOpen = url
             deferredPinnedFolderIdentity = expectedPinnedIdentity
+            deferredFileSelection = selection
             deferredFolderOpenGeneration = sourceOpenRequestGeneration
             return
         }
@@ -3906,7 +3928,7 @@ final class SessionStore: ObservableObject {
                 await self.cancelAndAwaitXMPPublication()
                 self.isExportPresented = false
                 self.isSessionTransitioning = false
-                self.openFolder(url, expectedPinnedIdentity: expectedPinnedIdentity)
+                self.openFolder(url, expectedPinnedIdentity: expectedPinnedIdentity, selection: selection)
             }
             return
         }
@@ -3925,11 +3947,19 @@ final class SessionStore: ObservableObject {
                 guard result?.canDiscardInMemoryState != false,
                       self.sourceFolder?.standardizedFileURL
                         == currentFolder.standardizedFileURL else { return }
-                self.beginOpeningFolder(url, expectedPinnedIdentity: expectedPinnedIdentity)
+                self.beginOpening(url, selection: selection, expectedPinnedIdentity: expectedPinnedIdentity)
             }
             return
         }
-        beginOpeningFolder(url, expectedPinnedIdentity: expectedPinnedIdentity)
+        beginOpening(url, selection: selection, expectedPinnedIdentity: expectedPinnedIdentity)
+    }
+
+    /// Other files of the same folder are a new review: the previous filter
+    /// or position must not hide or skip any of them.
+    private func beginOpening(_ url: URL, selection: FileSelection?, expectedPinnedIdentity: PinnedFolderIdentity?) {
+        let changesFiles = fileSelection != selection
+        fileSelection = selection
+        beginOpeningFolder(url, expectedPinnedIdentity: expectedPinnedIdentity, changesFiles: changesFiles)
     }
 
     private func beginOpeningFolder(
@@ -3938,7 +3968,8 @@ final class SessionStore: ObservableObject {
         expectedPinnedIdentity: PinnedFolderIdentity? = nil,
         legacySidecarRelocationAuthorization:
             SessionPersistence.LegacySidecarRelocationAuthorization? = nil,
-        replaceSavedSession: Bool = false
+        replaceSavedSession: Bool = false,
+        changesFiles: Bool = false
     ) {
         sourceOpenRequestGeneration &+= 1
         activePinnedOpeningIdentity = expectedPinnedIdentity
@@ -3948,6 +3979,7 @@ final class SessionStore: ObservableObject {
             photosBatch = nil
             Task { await self.photosLibrary.remove(batch) }
         }
+        if photosBatch != nil || fileSelection?.folder.path != standardizedURL.path { fileSelection = nil }
         // A new explicit bookmark/picker URL may renew access at the same path.
         // Never equate grant authority by a standardized identity pathname.
         let nextAccess = SecurityScopedFolderAccess(url: url, resourceAccess: sourceResourceAccess)
@@ -3965,6 +3997,7 @@ final class SessionStore: ObservableObject {
            ) {
             deferredFolderOpen = url
             deferredPinnedFolderIdentity = expectedPinnedIdentity
+            deferredFileSelection = fileSelection
             deferredFolderOpenGeneration = sourceOpenRequestGeneration
             beginInterruptedOperationRecovery()
             return
@@ -3982,8 +4015,8 @@ final class SessionStore: ObservableObject {
         canOpenMismatchedSessionAnyway = false
         canOpenIdentityConflictAsNewSession = false
         videoPlayback.resetRememberedPositions()
-        let isSameFolder =
-            sourceFolder?.standardizedFileURL == standardizedURL
+        let isSameFolder = !changesFiles
+            && sourceFolder?.standardizedFileURL == standardizedURL
         let navigationResume = isSameFolder ? currentArchiveMemory() : nil
         let navigationResumeRoot = isSameFolder ? archiveNavigationRootIdentity : nil
         if !isSameFolder {
@@ -4062,7 +4095,8 @@ final class SessionStore: ObservableObject {
         let nestedSessions = photosBatch == nil && !replaceSavedSession
             ? nestedSessionEnvironment(recents: SecurityScopedFolderBookmarks.nestedSessionGrants(from: reviewDefaults))
             : nil
-        if photosBatch == nil { addToRecents(url) }
+        // A recent folder would open everything in it, not these files.
+        if photosBatch == nil, fileSelection == nil { addToRecents(url) }
         let pairingMode = rawJPEGPairingMode
         let openingSort = sort
         let openingViewMode = viewMode
@@ -4073,6 +4107,7 @@ final class SessionStore: ObservableObject {
         // after a failed or cancelled opening keeps neither and previews.
         let allowsOpeningPreview = !preservesCurrentFilter && scanResumeIdentity == nil && photosBatch == nil
         let openingPhotosBatch = photosBatch
+        let openingSelection = fileSelection
 
         // A cancelled preparation job stops between files; discovery starts
         // after it exits, or after a short bound if one read is slow.
@@ -4120,12 +4155,12 @@ final class SessionStore: ObservableObject {
                     legacySidecarRelocationAuthorization: legacySidecarRelocationAuthorization,
                     replaceSavedSession: replaceSavedSession, recorder: recorder,
                     allowsPreview: allowsOpeningPreview,
-                    photosBatch: openingPhotosBatch,
+                    photosBatch: openingPhotosBatch, selection: openingSelection,
                     preview: { snapshot in
                         // Start on the remembered folder when its directory still
                         // has the remembered identity. Folder memory is optional
                         // UI state: a read failure or an empty scope shows All Media.
-                        let memory = if let root = snapshot.rootIdentity {
+                        let memory = if openingSelection == nil, let root = snapshot.rootIdentity {
                             try? await navigationPersistence.load(for: PinnedFolderIdentity(source: root))
                         } else { ArchiveNavigationMemory?.none }
                         var shown = snapshot
@@ -4193,7 +4228,7 @@ final class SessionStore: ObservableObject {
                 )
                 try Task.checkCancellation()
                 var rememberedPosition: PinnedFolderRestoredPosition?
-                if openingPhotosBatch == nil, let sourceIdentity = result.persistenceResult.access?.folderIdentity {
+                if openingPhotosBatch == nil, openingSelection == nil, let sourceIdentity = result.persistenceResult.access?.folderIdentity {
                     let identity = PinnedFolderIdentity(source: sourceIdentity)
                     if let position = await pins.position(for: identity) {
                         let candidates = result.restoration.items.flatMap { item in
@@ -4207,7 +4242,8 @@ final class SessionStore: ObservableObject {
                 let restoredPosition = rememberedPosition
                 var restoredNavigation: ArchiveNavigationMemory?
                 var navigationWarning: String?
-                if let identity = result.persistenceResult.access?.folderIdentity, let index = result.folderIndex {
+                if openingSelection == nil, let identity = result.persistenceResult.access?.folderIdentity,
+                   let index = result.folderIndex {
                     do {
                         let root = PinnedFolderIdentity(source: identity)
                         if navigationResumeRoot == root, let navigationResume {
@@ -4678,7 +4714,9 @@ final class SessionStore: ObservableObject {
         }
         resetArchiveNavigation()
         self.archiveFolderIndex = archiveFolderIndex
-        self.archiveNavigationRootIdentity = persistenceResult.access.map { PinnedFolderIdentity(source: $0.folderIdentity) }
+        // Without a root identity nothing is written over the folder's remembered place.
+        self.archiveNavigationRootIdentity = fileSelection == nil
+            ? persistenceResult.access.map { PinnedFolderIdentity(source: $0.folderIdentity) } : nil
         self.archiveNavigationCanReset = archiveNavigationWarning != nil
         self.archiveNavigationWarning = archiveNavigationWarning
         self.archiveNavigationMemory = archiveNavigation
@@ -8235,7 +8273,8 @@ final class SessionStore: ObservableObject {
     // MARK: - Saved decision recovery
 
     var pendingSessionRecoveryEntries: [SessionRecoveryEntry] {
-        sessionRecoveryEntries.filter { $0.resolvedFileID == nil }
+        // Records for files outside a selection wait for the whole folder.
+        sessionRecoveryEntries.filter { $0.resolvedFileID == nil && (fileSelection == nil || recoveryFile(for: $0) != nil) }
     }
 
     var showsSessionRecoveryNotice: Bool {
@@ -9131,13 +9170,14 @@ final class SessionStore: ObservableObject {
     // MARK: - Pinned folders and browsing positions
 
     var currentPinnedFolderID: UUID? {
-        guard photosBatch == nil, let identity = persistenceAccess?.folderIdentity else { return nil }
+        guard photosBatch == nil, fileSelection == nil,
+              let identity = persistenceAccess?.folderIdentity else { return nil }
         return pinnedFolders.folders.first { $0.identity.matches(identity) }?.id
     }
 
     var canPinCurrentFolder: Bool {
         guard case .ready = phase else { return false }
-        return photosBatch == nil && sourceFolder != nil && persistenceAccess != nil
+        return photosBatch == nil && fileSelection == nil && sourceFolder != nil && persistenceAccess != nil
             && !isFileOperationRunning && !isSessionTransitioning && !isPreparingForTermination
     }
 
@@ -9437,6 +9477,7 @@ final class SessionStore: ObservableObject {
         videoPlayback.sourceAccess = nil
         activePinnedOpeningIdentity = nil
         sourceFolder = nil
+        fileSelection = nil
         if let batch = photosBatch {
             photosBatch = nil
             Task { await self.photosLibrary.remove(batch) }

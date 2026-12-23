@@ -78,6 +78,7 @@
 "All decisions" = "Todas las decisiones";
 "All selected" = "Todos seleccionados";
 "All {0} folder items are considered, even those hidden by filters." = "Se consideran los {0} elementos de la carpeta, incluidos los ocultos por filtros.";
+"Allow Access" = "Permitir acceso";
 "Allow replacing or removing external color labels" = "Permitir reemplazar o quitar etiquetas de color externas";
 "Already Organized" = "Ya está organizado";
 "Already current" = "Ya actualizado";
@@ -104,10 +105,14 @@
 "Application" = "Aplicación";
 "Application packets copied unchanged" = "Paquetes de aplicación copiados sin cambios";
 "Applies to video and audio playback." = "Se aplica a la reproducción de vídeo y audio.";
+"Choose “{0}”, the folder that holds the selected files." = "Elige “{0}”, la carpeta que contiene los archivos seleccionados.";
 "Don’t Share" = "No compartir";
 "Leave a Tip…" = "Dejar una propina…";
+"Louppe can’t open these files. Select a folder, or photos, videos, audio or text files." = "Louppe no puede abrir estos archivos. Selecciona una carpeta, o fotos, vídeos, audio o archivos de texto.";
 "Louppe is free and open source. Tips are optional." = "Louppe es gratis y de código abierto. Las propinas son opcionales.";
 "Louppe is free. Tips are optional and unlock nothing." = "Louppe es gratis. Las propinas son opcionales y no desbloquean nada.";
+"Louppe needs to check the decisions already saved in “{0}”. Open the whole folder once, then open your selection again. Nothing was changed." = "Louppe debe comprobar las decisiones ya guardadas en “{0}”. Abre la carpeta completa una vez y vuelve a abrir tu selección. No se ha cambiado nada.";
+"Louppe saves your decisions in “{0}”. Allow access to that folder to review the selected files." = "Louppe guarda tus decisiones en “{0}”. Permite el acceso a esa carpeta para revisar los archivos seleccionados.";
 "Mark No; advance if enabled in Review settings. Press again to make it Unmarked." = "Marcar No; avanzar si está activado en Ajustes → Revisión. Vuelve a pulsar para dejarlo sin marcar.";
 "Apply Resolutions" = "Aplicar soluciones";
 "Mark Yes; advance if enabled in Review settings. Press again to make it Unmarked." = "Marcar Sí; avanzar si está activado en Ajustes → Revisión. Vuelve a pulsar para dejarlo sin marcar.";
@@ -183,6 +188,10 @@
 "Faster Playback" = "Reproducción más rápida";
 "Choose Folder…" = "Elegir carpeta…";
 "Choose Media Folder…" = "Elegir carpeta de medios…";
+"Only the files you selected in {0}. Open the folder to review everything in it." = "Solo los archivos que seleccionaste en {0}. Abre la carpeta para revisar todo su contenido.";
+"Release to open in Louppe" = "Suelta para abrir en Louppe";
+"Select files from one folder at a time." = "Selecciona archivos de una sola carpeta a la vez.";
+"Selected in {0}" = "Selección en {0}";
 "Share" = "Compartir";
 "Share anonymous stats" = "Compartir datos anónimos";
 "Share anonymous stats with Louppe?" = "¿Compartir datos anónimos con Louppe?";
@@ -308,7 +317,6 @@
 "Double-click to inspect this point at 100 percent." = "Haz doble clic para inspeccionar este punto al 100%.";
 "Drag to change folder priority" = "Arrastra para cambiar la prioridad de las carpetas";
 "Drive availability changed. Choose a connected drive again." = "Cambió la disponibilidad de las unidades. Elige otra vez una unidad conectada.";
-"Drop a folder containing photos, videos, audio, or text files, not an individual file." = "Arrastra una carpeta con fotos, vídeos, audio o texto, no un archivo suelto.";
 "Duration" = "Duración";
 "Each route must match an item. Remove empty routes or change their criteria." = "Cada ruta debe coincidir con algún elemento. Elimina las rutas vacías o cambia sus criterios.";
 "Each route must match at least one item." = "Cada ruta debe coincidir al menos con un elemento.";
@@ -770,7 +778,6 @@
 "Red to Purple" = "Rojo a morado";
 "Refresh Local Analysis" = "Actualizar análisis local";
 "Refreshing the session…" = "Actualizando la sesión…";
-"Release to open this folder" = "Suelta para abrir esta carpeta";
 "Remove" = "Eliminar";
 "Remove Yes and No decisions while keeping stars and color labels" = "Elimina las decisiones Sí y No y conserva las estrellas y etiquetas de color";
 "Remove from Selection" = "Quitar de la selección";
