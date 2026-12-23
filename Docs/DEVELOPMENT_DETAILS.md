@@ -400,6 +400,9 @@ selected-folder entitlements in `Packaging/Louppe.entitlements`.
   immediately before replacement. Stable directory identity keys backups;
   actor-assigned monotonic generations order snapshots. Path and `scannedAt`
   never own current lineage.
+- iCloud Drive can write a new folder's creation date back up to a few hundred
+  nanoseconds off while it uploads. `SourceFolderIdentity` equality allows 1 µs;
+  volume and inode stay exact.
 - One stable-folder advisory lock spans sidecar/backup revision checks,
   replacement/fallback, and lineage update. Give acquisition a short finite
   deadline: contention is retryable and cannot freeze Close/Quit.

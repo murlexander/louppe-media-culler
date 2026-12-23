@@ -364,25 +364,7 @@ final class CleanUpWorkerSafetyTests: XCTestCase {
         )
         let pair = makeItem(id: "PAIR.RAW", primaryURL: raw, pairedURL: jpeg)
         let video = makeItem(id: "MOVIE.mov", primaryURL: movie, mediaKind: .video)
-        let oldJPEGIdentity = try XCTUnwrap(pair.pairedFile?.scannedIdentity)
-
-        // Permission metadata changes ctime without changing pixels, size,
-        // mtime, inode, or volume. This simulates Finder metadata drift.
-        try FileManager.default.setAttributes(
-            [.posixPermissions: NSNumber(value: 0o600)],
-            ofItemAtPath: jpeg.path
-        )
-        let changedJPEGIdentity = try FileOperationJournal.captureIdentity(at: jpeg)
-        XCTAssertTrue(FileOperationJournal.identitiesMatch(
-            expected: oldJPEGIdentity,
-            actual: changedJPEGIdentity,
-            includeStatusChange: false
-        ))
-        XCTAssertFalse(FileOperationJournal.identitiesMatch(
-            expected: oldJPEGIdentity,
-            actual: changedJPEGIdentity,
-            includeStatusChange: true
-        ))
+        try Data("jpeg edited after the scan".utf8).write(to: jpeg)
 
         let stale = CleanUpWorker.moveToTrash(
             [
@@ -430,6 +412,69 @@ final class CleanUpWorkerSafetyTests: XCTestCase {
         XCTAssertFalse(FileOperationJournal.hasPendingOperations(directory: journals))
     }
 
+    /// iCloud Drive, Finder tags and permissions change ctime after the scan
+    /// while the photo stays the same. Clean Up must not ask for a rescan.
+    func testCleanUpMovesFilesWhoseTagsOrPermissionsChangedAfterScan() throws {
+        let root = try makeTemporaryDirectory(named: "MetadataOnlyDrift")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let raw = root.appendingPathComponent("PAIR.RAW")
+        let jpeg = root.appendingPathComponent("PAIR.JPG")
+        let trash = root.appendingPathComponent("FakeTrash", isDirectory: true)
+        let journals = root.appendingPathComponent("Journals", isDirectory: true)
+        try Data("raw".utf8).write(to: raw)
+        try Data("jpeg".utf8).write(to: jpeg)
+        try FileManager.default.createDirectory(at: trash, withIntermediateDirectories: true)
+        let pair = makeItem(id: "PAIR.RAW", primaryURL: raw, pairedURL: jpeg)
+        let scanned = try XCTUnwrap(pair.pairedFile?.scannedIdentity)
+
+        XCTAssertEqual(setxattr(raw.path, "com.louppe.test", "tag", 3, 0, 0), 0)
+        XCTAssertEqual(chmod(jpeg.path, 0o600), 0)
+        XCTAssertNotEqual(
+            try FileOperationJournal.captureIdentity(at: jpeg).statusChangeTime,
+            scanned.statusChangeTime
+        )
+
+        let result = CleanUpWorker.moveToTrash(
+            [CleanUpPhotoSnapshot(index: 0, item: pair)],
+            journalDirectory: journals,
+            fileManager: ProtectedTrashFileManager(trashDirectory: trash)
+        ) { _, _ in }
+
+        XCTAssertTrue(result.stalePhotos.isEmpty)
+        XCTAssertEqual(result.succeeded.count, 1)
+        XCTAssertEqual(result.failedPhotos, 0)
+        XCTAssertFalse(result.journalFailure)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: raw.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: jpeg.path))
+        XCTAssertFalse(FileOperationJournal.hasPendingOperations(directory: journals))
+    }
+
+    /// Trash Paired RAWs reads the kept JPEG's metadata against the scan next,
+    /// so any change to the kept file still asks for a rescan first.
+    func testPairMemberCleanUpStaysExactForKeptCounterpart() throws {
+        let root = try makeTemporaryDirectory(named: "KeptCounterpart")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let raw = root.appendingPathComponent("PAIR.RAW")
+        let jpeg = root.appendingPathComponent("PAIR.JPG")
+        let trash = root.appendingPathComponent("FakeTrash", isDirectory: true)
+        let journals = root.appendingPathComponent("Journals", isDirectory: true)
+        try Data("raw".utf8).write(to: raw)
+        try Data("jpeg".utf8).write(to: jpeg)
+        try FileManager.default.createDirectory(at: trash, withIntermediateDirectories: true)
+        let pair = makeItem(id: "PAIR.RAW", primaryURL: raw, pairedURL: jpeg)
+        let rawOnly = PhotoItem(primaryFile: try XCTUnwrap(pair.individualFiles.first))
+        XCTAssertEqual(chmod(jpeg.path, 0o600), 0)
+
+        let result = CleanUpWorker.moveToTrash(
+            [CleanUpPhotoSnapshot(index: 0, item: rawOnly, validationFiles: pair.individualFiles)],
+            journalDirectory: journals,
+            fileManager: ProtectedTrashFileManager(trashDirectory: trash)
+        ) { _, _ in }
+
+        XCTAssertEqual(result.stalePhotos.count, 1)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: raw.path))
+    }
+
     func testMultipleStalePairMembersCountAsOneReviewItem() throws {
         let root = try makeTemporaryDirectory(named: "MultipleStalePairMembers")
         defer { try? FileManager.default.removeItem(at: root) }
@@ -439,14 +484,8 @@ final class CleanUpWorkerSafetyTests: XCTestCase {
         try Data("raw".utf8).write(to: raw)
         try Data("jpeg".utf8).write(to: jpeg)
         let pair = makeItem(id: "PAIR.RAW", primaryURL: raw, pairedURL: jpeg)
-        try FileManager.default.setAttributes(
-            [.posixPermissions: NSNumber(value: 0o600)],
-            ofItemAtPath: raw.path
-        )
-        try FileManager.default.setAttributes(
-            [.posixPermissions: NSNumber(value: 0o600)],
-            ofItemAtPath: jpeg.path
-        )
+        try Data("raw edited after the scan".utf8).write(to: raw)
+        try Data("jpeg edited after the scan".utf8).write(to: jpeg)
 
         let result = CleanUpWorker.moveToTrash(
             [CleanUpPhotoSnapshot(index: 0, item: pair)],
