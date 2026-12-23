@@ -38,6 +38,7 @@ Keep implementation details out. Name user paths, stable names, required state, 
 - [Open a folder](./open-folder.md) covers launch, scanning, the first Gallery view and the saved session.
 - [Decisions, stars and labels](./decisions-and-ratings.md) covers F and D, 0 to 5 stars, color labels, undo and the saved sidecar.
 - [Gallery and Grid](./gallery-and-grid.md) covers switching views, Browser, Info and navigation.
+- [Map](./map.md) covers the first opening, groups, the area filter and items without a location.
 - [Clean Up](./clean-up.md) covers Trash No, its confirmation and Undo.
 - [Export](./export.md) covers copying or moving Keepers (Yes) to a folder and writing Metadata (XMP).
 - [Rename and Organize](./rename-and-organize.md) covers renaming, organizing, their result panel and Undo.

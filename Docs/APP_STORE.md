@@ -18,7 +18,9 @@ recovery journal needs it; completing or retiring that record releases access.
 Opening Apple Photos requests Photos library permission. The Photos entitlement
 and usage description are required; review never issues library change requests.
 The outgoing-network entitlement (`com.apple.security.network.client`) exists
-only for the anonymous usage counts below; Apple Photos' iCloud downloads go
+for the anonymous usage counts below and for Apple's map in the map view, which
+MapKit loads inside the app's sandbox. MapKit needs no entitlement of its own on
+macOS: `com.apple.developer.maps` is for routing apps. Apple Photos' iCloud downloads go
 through PhotoKit and need no entitlement of Louppe's own.
 Edit the prompt in `Packaging/InfoPlist/*.lproj`; English fills Info.plist.
 Optional iCloud downloads use PhotoKit after the person enables them. The app
@@ -128,8 +130,9 @@ Review-notes paragraph (paste into App Store Connect):
 > Each count is one HTTPS request to louppe-counts.alex-markin.com with only
 > the event name, the distribution channel and the week (or “existing” for
 > installs older than the counts); no identifier,
-> version, file or photo data. This is the only use of the
-> com.apple.security.network.client entitlement. The rating request uses
+> version, file or photo data. The com.apple.security.network.client
+> entitlement is also used by the map view, which shows Apple's map through MapKit
+> after the person chooses Show Map. Louppe sends no photo or coordinate itself. The rating request uses
 > Apple's standard prompt with no pre-prompt.
 
 ## Build checks

@@ -1095,6 +1095,31 @@ package descendants to avoid loops while preserving deep archives.
 Structural `items` changes call `rebuildDerivedData()` then `applyFilter()`.
 Rating changes use `transitionRatingCount` or deliberately replace batch tallies.
 
+## Map view
+
+Locations come from the header read that opening already does, so the map adds no
+pass over the folder. Grouping runs off the main thread, once per zoom step for the
+whole world. The main thread only picks the pins around the visible part, at most
+`MapCanvas.maximumPins` (600), and updates a pin's layers when its values change.
+
+`LouppeSpeedMapTests` measures this with disposable in-memory items in an offscreen
+1400 × 900 window. On 23 December 2026, release build, M-series Mac with other work running:
+
+| | 20,000 photos in 200 places | 5,000 photos at one spot |
+| --- | --- | --- |
+| Collect the located items | 1.8 ms | 0.2 ms |
+| Group 20 zoom steps | 20 ms | 1.3 ms |
+| Zoom, main thread per frame | median 0.3, p95 6.6, max 14.1 ms | p95 1.8, max 2.3 ms |
+| Pan, main thread per frame | median 0.2, p95 4.2, max 8.0 ms | p95 1.6, max 6.1 ms |
+| Step to another item | p95 2.2 ms | p95 1.0 ms |
+
+These times cover Louppe's work and AppKit layout. MapKit draws its tiles on the GPU in its
+own time, which needs a visible window to judge.
+
+```sh
+LOUPPE_SPEED_FILTER=LouppeSpeedMapTests ./Tests/run_speed_tests.sh
+```
+
 ## Clean Up lifecycle
 
 Pair-component scope tests its own displayed index. Separate never borrows

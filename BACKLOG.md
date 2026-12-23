@@ -79,6 +79,17 @@ submission replaces one still in review, so coordinate with the App Store sessio
 These are verification gaps, not evidence that each area needs new implementation.
 None counts as passed until run in its stated environment. Owner: **Alex** unless noted.
 
+### Map view checks (unreleased)
+
+- [ ] **Apple's map in the signed Store build:** after Show Map, tiles load inside the sandbox with the current five entitlements. Owner: agent with the signing identities.
+- [ ] **Live map, light and dark:** pinch, scroll and double-click zoom, zoom buttons, quick clicks on neighbouring pins, Shift-drag, and how groups come apart. Offscreen captures can't show MapKit's own drawing or motion.
+- [ ] **Connection lost and restored:** the notice appears with Wi-Fi off and goes when tiles load again.
+- [ ] **VoiceOver:** order of the pins, a group's label and actions, the count of items without a location.
+- [ ] **Location in real camera files:** a Canon, Nikon, Sony and Fujifilm RAW with GPS, and an iPhone Live Photo pair. Tests use small generated files with made-up places.
+- [ ] **macOS 14:** the first map opening and the muted map style.
+- [ ] **Translations:** the map strings in Spanish, Simplified Chinese, Hindi, Portuguese and Arabic, reviewed by a native speaker.
+- [ ] **louppe.eu privacy page:** add the map to “updates and Apple resources” before this ships.
+
 ### 1.16 checks
 
 - [ ] **Usage counts end to end:** a release build (direct and signed Store) sends `opted_in`, `first_mark` and `second_day` once each to the deployed Worker, and Don’t Share sends nothing. Owner: agent with the Worker deployed.

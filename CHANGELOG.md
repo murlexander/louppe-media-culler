@@ -1,5 +1,9 @@
 # Version History
 
+## Unreleased
+
+- See a folder's photos and videos where they were taken: choose Map beside Gallery and Grid, or press M. Photos close together form a group with a count that comes apart as you zoom in. Click a group to select it, then mark it with F or D like any selection. Show Only This Area, or Shift-dragging a rectangle, filters every view to that place until you clear it. A count shows how many items have no location and opens them in Grid. The map comes from Apple and loads only after you choose Show Map. Without a connection the photos keep their places on an empty map.
+
 ## 1.16.0 (21) — 2026-12-22
 
 - Choose your own accent color in Settings → General → Appearance. Selection, switches, main buttons and stars change at once. Pick one of five swatches or any color from the color well; the first swatch returns to Louppe purple. Louppe adjusts the color's brightness so it stays readable in light and dark and with Increase Contrast; Yes and No stay green and red.
