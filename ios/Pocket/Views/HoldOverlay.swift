@@ -28,7 +28,7 @@ struct HoldOverlay: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background { Rectangle().fill(.background.opacity(0.94)).ignoresSafeArea() }
+        .background { Rectangle().fill(.background).ignoresSafeArea() }
         .task(id: holding.stack.id) {
             for photo in holding.stack.photos.prefix(40) { ImageLoader.shared.load(photo.id, .preview) { _ in } }
         }

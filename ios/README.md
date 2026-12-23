@@ -32,7 +32,7 @@ Tools/seed.sh <pictures folder> <udid> # optional: 648 test pictures, 512 of the
 
 ## What a real product still needs
 
-- **A run on a phone with a real library.** Vision's feature prints return random values in the simulator, so the simulator uses a plain substitute. The limit for devices was measured on a Mac with synthetic bursts. Real bursts, snow and faces will need their own tuning.
+- **A run on a phone with a real library.** Vision's feature prints do not work in the simulator, so the simulator uses a plain substitute. The limit for devices was measured on a Mac with synthetic bursts. Real bursts, snow and faces will need their own tuning.
 - **A way to correct a stack**, by splitting it or taking a shot out.
 - **iCloud originals.** The app shows the local copy and says so. Louppe on the Mac asks before it downloads, and this should too.
 - **Video and Live Photos.** Only stills are shown.
