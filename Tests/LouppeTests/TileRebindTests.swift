@@ -283,10 +283,12 @@ final class TileRebindTests: XCTestCase {
             let mounted = try await mount(mode)
             defer { mounted.close() }
             let store = mounted.store, document = mounted.document
+            try await waitUntil { document.pendingTileCount == 0 }
             let binds = document.contentBindCount, before = Set(mounted.realizedIndices)
             store.rate(.yes, at: mounted.visibleIndices[1])
             store.filter.excludedDecisionStates = [.yes]
             try await mounted.settle()
+            try await waitUntil { document.pendingTileCount == 0 }
             let after = Set(mounted.realizedIndices)
             XCTAssertGreaterThan(before.intersection(after).count, 5)
             XCTAssertEqual(after.subtracting(before).count, 1)

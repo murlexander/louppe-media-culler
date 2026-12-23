@@ -960,17 +960,19 @@ The standalone wheel fixture matches the collection document's opt-out from
 AppKit responsive scrolling; XCTest has no live application event pump for its
 concurrent event monitor.
 
-Browser, Grid and read-only opening share `ReviewCollection`: one native vertical
-document with arithmetic section/row geometry and reusable `NSHostingView` cells.
-Only viewport cells plus one row of overscan are realized. A retired host stays
-in the window and takes an incoming tile in the same pass; removing and adding it
-costs more than the content. Leftovers receive an empty root before entering a
-viewport-sized reuse pool, releasing media tasks and store observations. A
-changed list or size sets the final scroll position first, then realizes once.
-Hosts keep their content across projections of one `owner` when the entry is
-equal. Header/caption heights come from the same SwiftUI font
-templates as their visible content. Immutable projections change only with their
-source presentation; current and selection update observed cells directly.
+Browser, Grid and read-only opening share `ReviewCollection`: one native
+vertical document with arithmetic section/row geometry and reusable
+`NSHostingView` cells. Only viewport cells plus one row of overscan are
+realized. A retired host stays in the window and takes an incoming tile in the
+same pass; removing and adding it costs more than the content. Leftovers receive
+an empty root before entering a viewport-sized reuse pool, releasing media tasks
+and store observations. A changed list or size sets the final scroll position
+first, then realizes once. Hosts keep their content across projections of one
+`owner` when the entry is equal. Tiles on screen are built at once and overscan
+tiles one per frame; a row that scrolled out keeps its hosts until those need
+them. Header/caption heights come from the same SwiftUI font templates as their
+visible content. Immutable projections change only with their source
+presentation; current and selection update observed cells directly.
 `gridColumnCount` remains unpublished navigation state.
 
 Follow-navigation resolves the target directly, without realizing intervening

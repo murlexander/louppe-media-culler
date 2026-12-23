@@ -53,14 +53,45 @@ final class BrowsingInteractionTests: XCTestCase {
         let geometry = try XCTUnwrap(document.geometry)
         // Off the top, so rows leave as others arrive.
         fixture.scroll.contentView.setBoundsOrigin(CGPoint(x: 0, y: 20 * (geometry.itemHeight + geometry.spacing)))
-        try await settle(fixture)
+        try await buildOverscan(document)
         let mounted = document.subviews.map(ObjectIdentifier.init), creations = document.createdHostCount
         let binds = document.contentBindCount
         fixture.scroll.contentView.setBoundsOrigin(CGPoint(x: 0, y: 21 * (geometry.itemHeight + geometry.spacing)))
+        try await buildOverscan(document)
         // Removing and adding a host again would move it to the end.
         XCTAssertEqual(document.subviews.map(ObjectIdentifier.init), mounted)
         XCTAssertEqual(document.createdHostCount, creations)
         XCTAssertEqual(document.contentBindCount, binds + geometry.columns)
+    }
+
+    /// Overscan is built a tile at a time; what is on screen never waits.
+    func testScrolledTilesOnScreenAreBuiltAtOnce() async throws {
+        let fixture = mount(projection: projection(count: 10_000), style: .grid(thumbnailSize: 170))
+        defer { fixture.window.close() }
+        try await settle(fixture)
+        let document = fixture.document, clip = fixture.scroll.contentView
+        let geometry = try XCTUnwrap(document.geometry), projection = try XCTUnwrap(document.projection)
+        let row = geometry.itemHeight + geometry.spacing
+        var waited = false
+        // A jump, part of a row, single rows, back up, and a jump again.
+        for y in [200, 200.4, 201.2, 202.1, 203, 202, 201, 9, 0].map({ $0 * row }) {
+            clip.setBoundsOrigin(CGPoint(x: 0, y: y))
+            let shown = geometry.elements(in: clip.bounds, projection: projection).map(\.frame)
+            let hosts = document.subviews.filter { $0 is NSHostingView<AnyView> }.map(\.frame)
+            XCTAssertEqual(hosts.filter { $0.intersects(clip.bounds) }.sorted { ($0.minY, $0.minX) < ($1.minY, $1.minX) },
+                           shown.filter { $0.intersects(clip.bounds) }.sorted { ($0.minY, $0.minX) < ($1.minY, $1.minX) })
+            XCTAssertEqual(Set(hosts.map { "\($0)" }).count, hosts.count, "One host per place")
+            waited = waited || document.pendingTileCount > 0
+        }
+        XCTAssertTrue(waited, "The case under test: overscan tiles still to build")
+        try await buildOverscan(document)
+        XCTAssertLessThanOrEqual(document.subviews.filter { $0 is NSHostingView<AnyView> }.count,
+                                 document.realizedItemCount + 2 * geometry.columns)
+        // An accessibility client never sees a gap in the overscan.
+        clip.setBoundsOrigin(CGPoint(x: 0, y: 100 * row))
+        XCTAssertGreaterThan(document.pendingTileCount, 0)
+        _ = document.accessibilityChildren()
+        XCTAssertEqual(document.pendingTileCount, 0)
     }
 
     func testAChangedListOrPositionBuildsTilesOnce() async throws {
@@ -94,15 +125,27 @@ final class BrowsingInteractionTests: XCTestCase {
         defer { fixture.window.close() }
         try await settle(fixture)
         let document = fixture.document
+        try await buildOverscan(document)
         let others = document.subviews.count - document.realizedItemCount
         for count in [3, 1_000, 0] {
             document.configure(projection: projection(count: count), style: .grid(thumbnailSize: 170),
                                controller: fixture.controller, rubberBand: nil,
                                environment: EnvironmentValues(), cell: cell)
+            let shown = document.subviews.filter { $0 is NSHostingView<AnyView> && $0.frame.intersects(fixture.scroll.contentView.bounds) }
+            let expected = document.geometry!.elements(in: fixture.scroll.contentView.bounds, projection: document.projection!)
+                .filter { $0.frame.intersects(fixture.scroll.contentView.bounds) }
+            XCTAssertEqual(Set(shown.map { "\($0.frame)" }), Set(expected.map { "\($0.frame)" }), "Tiles on screen never wait")
+            XCTAssertEqual(shown.count, expected.count)
+            try await buildOverscan(document)
             XCTAssertEqual(document.subviews.count - others, document.realizedItemCount)
             XCTAssertEqual(document.realizedItemCount, min(count, document.realizedItemCount))
         }
         XCTAssertEqual(document.realizedItemCount, 0)
+    }
+
+    private func buildOverscan(_ document: ReviewCollectionDocument) async throws {
+        for _ in 0..<200 where document.pendingTileCount > 0 { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(document.pendingTileCount, 0)
     }
 
     func testProjectionChangeReusesFontMeasurementsAndPreservesPhysicalViewport() async throws {

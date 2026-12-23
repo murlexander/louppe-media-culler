@@ -150,6 +150,15 @@ final class ReviewCollectionDocument: NSView {
     private var retiredHosts: [ReviewTileHost] = []
     /// Hosts of the projection just replaced, by what they still show.
     private var movableHosts: [Content: ReviewTileHost] = [:]
+    /// Overscan tiles still to build, one per frame. One that scrolls into
+    /// view first is built at once.
+    private var pendingElements: [ReviewCollectionGeometry.Element] = []
+    private var buildsPendingElements = false
+    /// Retired hosts waiting where a pending tile goes, out of view.
+    private var pendingHosts: [ReviewCollectionGeometry.Element.Key: ReviewTileHost] = [:]
+    /// Tiles scrolled out of the overscan, nearest first. They stay in place
+    /// until an incoming tile needs their host, one row at most.
+    private var spareKeys: [ReviewCollectionGeometry.Element.Key] = []
     private let configurator = PersistentVerticalScroller.Configurator()
     private let selectionOverlay = ReviewCollectionSelectionOverlay()
     private weak var observedClip: NSClipView?
@@ -176,7 +185,8 @@ final class ReviewCollectionDocument: NSView {
     private(set) var viewportRealizationCount = 0
     private(set) var templateMeasurementCount = 0
     private(set) var contentBindCount = 0
-    var retainedHostCount: Int { hosts.count + reusePool.count }
+    var retainedHostCount: Int { hosts.count + pendingHosts.count + reusePool.count }
+    var pendingTileCount: Int { pendingElements.count }
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -257,6 +267,7 @@ final class ReviewCollectionDocument: NSView {
         // Hosting views are ignored AX wrappers. Flatten them with AppKit's
         // public helper so the vended nodes report this group as their parent.
         // Projection order survives reuse and the Grid's mirrored RTL columns.
+        buildPendingElements(pendingElements.count)
         return NSAccessibility.unignoredChildren(from: realizedElements.compactMap { hosts[$0.key]?.host })
     }
 
@@ -418,13 +429,20 @@ final class ReviewCollectionDocument: NSView {
         realizedViewport = visible
         let overscan = visible.insetBy(dx: 0, dy: -(geometry.itemHeight + geometry.spacing))
         let elements = geometry.elements(in: overscan, projection: projection)
-        guard elements != realizedElements || needsCellRebind else { return }
+        guard elements != realizedElements || needsCellRebind
+                || pendingElements.contains(where: { $0.frame.intersects(visible) }) else { return }
+        // After anything but a scroll, a tile outside the overscan is stale.
+        let keepsSpares = !realizedElements.isEmpty && !needsCellRebind
         realizedElements = elements
         viewportRealizationCount += 1
         let needed = Set(elements.map(\.key))
-        for key in Array(hosts.keys) where !needed.contains(key) {
-            if let cell = hosts.removeValue(forKey: key) { retiredHosts.append(cell.host) }
-        }
+        spareKeys = hosts.filter { !needed.contains($0.key) }
+            .sorted { abs($0.value.host.frame.midY - visible.midY) < abs($1.value.host.frame.midY - visible.midY) }
+            .map(\.key)
+        if !keepsSpares { dropSpares(keeping: 0) }
+        pendingElements = []
+        retiredHosts.append(contentsOf: pendingHosts.values)
+        pendingHosts = [:]
         var kept: [ReviewCollectionGeometry.Element.Key: ReviewTileHost] = [:]
         if !movableHosts.isEmpty {
             for element in elements {
@@ -434,31 +452,30 @@ final class ReviewCollectionDocument: NSView {
             movableHosts.removeAll()
         }
         for element in elements {
-            let content = content(of: element.key, in: projection)
-            let host: ReviewTileHost
-            if let existing = hosts[element.key] {
-                host = existing.host
-                if needsCellRebind { bind(host, to: content) }
-            } else if let same = kept[element.key] {
-                host = same
-            } else {
-                // Leaving and re-entering the window costs more than the new
-                // content, so a retired host takes the incoming tile in place.
-                if let reused = retiredHosts.popLast() ?? reusePool.popLast() {
-                    host = reused
-                } else {
-                    host = ReviewTileHost(rootView: AnyView(EmptyView()))
-                    host.sizingOptions = []
-                    host.safeAreaRegions = []
-                    createdHostCount += 1
+            if let existing = hosts[element.key] ?? kept[element.key].map({
+                Cell(host: $0, content: content(of: element.key, in: projection))
+            }) {
+                hosts[element.key] = existing
+                if needsCellRebind {
+                    let content = content(of: element.key, in: projection)
+                    bind(existing.host, to: content)
+                    hosts[element.key]?.content = content
                 }
-                bind(host, to: content)
-                if host.superview !== self { addSubview(host, positioned: .below, relativeTo: selectionOverlay) }
+                if existing.host.frame != element.frame { existing.host.frame = element.frame }
+            } else if !element.frame.intersects(visible) {
+                pendingElements.append(element)
+            } else {
+                build(element, projection: projection)
             }
-            hosts[element.key] = Cell(host: host, content: content)
-            if host.frame != element.frame { host.frame = element.frame }
+        }
+        dropSpares(keeping: pendingElements.count + geometry.columns)
+        for element in pendingElements {
+            guard let host = retiredHosts.popLast() else { break }
+            host.frame = element.frame
+            pendingHosts[element.key] = host
         }
         recycleRetiredHosts()
+        schedulePendingElements()
         needsCellRebind = false
         realizedItemCount = elements.reduce(0) { count, element in
             if case .item = element.key { return count + 1 }; return count
@@ -468,6 +485,49 @@ final class ReviewCollectionDocument: NSView {
         let poolLimit = max(1, elements.count)
         if reusePool.count > poolLimit { reusePool.removeLast(reusePool.count - poolLimit) }
         NSAccessibility.post(element: self, notification: .layoutChanged)
+    }
+
+    private func build(_ element: ReviewCollectionGeometry.Element, projection: ReviewCollectionProjection) {
+        // Leaving and re-entering the window costs more than the new content,
+        // so a retired or spare host takes the incoming tile in place.
+        let host: ReviewTileHost
+        if let reused = pendingHosts.removeValue(forKey: element.key) ?? retiredHosts.popLast()
+            ?? spareKeys.popLast().flatMap({ hosts.removeValue(forKey: $0)?.host }) ?? reusePool.popLast() {
+            host = reused
+        } else {
+            host = ReviewTileHost(rootView: AnyView(EmptyView()))
+            host.sizingOptions = []
+            host.safeAreaRegions = []
+            createdHostCount += 1
+        }
+        let content = content(of: element.key, in: projection)
+        bind(host, to: content)
+        if host.superview !== self { addSubview(host, positioned: .below, relativeTo: selectionOverlay) }
+        hosts[element.key] = Cell(host: host, content: content)
+        if host.frame != element.frame { host.frame = element.frame }
+    }
+
+    private func dropSpares(keeping count: Int) {
+        while spareKeys.count > count {
+            if let cell = hosts.removeValue(forKey: spareKeys.removeLast()) { retiredHosts.append(cell.host) }
+        }
+    }
+
+    private func schedulePendingElements() {
+        guard !pendingElements.isEmpty, !buildsPendingElements else { return }
+        buildsPendingElements = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0 / 120) { [weak self] in
+            guard let self else { return }
+            self.buildsPendingElements = false
+            self.buildPendingElements(1)
+            self.schedulePendingElements()
+        }
+    }
+
+    private func buildPendingElements(_ count: Int) {
+        guard let projection else { return }
+        for element in pendingElements.prefix(count) { build(element, projection: projection) }
+        pendingElements.removeFirst(min(count, pendingElements.count))
     }
 
     private func content(of key: ReviewCollectionGeometry.Element.Key, in projection: ReviewCollectionProjection) -> Content {
@@ -521,8 +581,9 @@ final class ReviewCollectionDocument: NSView {
     }
 
     private func recycleAll() {
-        for cell in hosts.values { recycle(cell.host) }
+        retiredHosts.append(contentsOf: hosts.values.map(\.host))
         clearRealization()
+        recycleRetiredHosts()
     }
 
     private func clearRealization() {
@@ -530,6 +591,10 @@ final class ReviewCollectionDocument: NSView {
         realizedViewport = nil
         realizedElements = []
         realizedItemCount = 0
+        retiredHosts.append(contentsOf: pendingHosts.values)
+        pendingHosts = [:]
+        pendingElements = []
+        spareKeys = []
     }
 
     func applyPendingPosition() {
