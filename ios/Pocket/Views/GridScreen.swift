@@ -32,12 +32,11 @@ struct GridView: UIViewControllerRepresentable {
 /// One source: the grid, and the post growing under or beside it.
 struct GridScreen: View {
     @Environment(PocketModel.self) private var model
+    @Environment(HoldState.self) private var hold
     @Environment(\.horizontalSizeClass) private var widthClass
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("density") private var density = 2
     @State private var scan: Scan
     @State private var proxy = GridProxy()
-    @State private var holding: GridController.Holding?
     @State private var viewing: Viewing?
     @State private var focus: String?
     @State private var showsPost = false
@@ -68,7 +67,7 @@ struct GridScreen: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
         .background { keys }
-        .overlay { if let holding { HoldOverlay(holding: holding, decisions: model.decisions).transition(.opacity) } }
+        .onChange(of: model.decisions.order) { scan.picks = Set(model.decisions.order) }
         .fullScreenCover(item: $viewing) { start in
             ViewerScreen(scenes: start.scenes, scene: start.scene) { last in
                 close(at: last)
@@ -103,7 +102,7 @@ struct GridScreen: View {
     @ViewBuilder private var grid: some View {
         ZStack {
             GridView(scan: scan, decisions: model.decisions, focus: focus, proxy: proxy, density: $density,
-                     hold: { new in withAnimation(reduceMotion ? nil : .easeOut(duration: 0.14)) { holding = new } },
+                     hold: { hold.current = $0 },
                      act: act, decide: { photo, decision in model.change { $0.mark([photo.id], decision) } })
                 .ignoresSafeArea()
             if scan.days.isEmpty { empty }
@@ -149,7 +148,7 @@ struct GridScreen: View {
         }
         ToolbarItem(placement: .topBarTrailing) {
             Menu("Show", systemImage: "line.3.horizontal.decrease") {
-                Section(scan.show == .cameraOnly ? Self.describe(scan.filtered.hidden) : "") {
+                Section(Self.describe(scan.filtered.hidden)) {
                     Picker("Show", selection: Bindable(scan).show) {
                         Label("Camera Photos", systemImage: "camera").tag(Show.cameraOnly)
                         Label("Everything", systemImage: "photo.on.rectangle").tag(Show.everything)

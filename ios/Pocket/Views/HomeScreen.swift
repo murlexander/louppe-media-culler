@@ -7,6 +7,7 @@ struct HomeScreen: View {
     @State private var path: [Source] = []
     @State private var asksForDates = false
     @State private var picksMore = false
+    @State private var hold = HoldState()
 
     var body: some View {
         @Bindable var model = model
@@ -15,6 +16,11 @@ struct HomeScreen: View {
                 .navigationTitle("Louppe Pocket")
                 .navigationDestination(for: Source.self) { GridScreen(source: $0, picks: Set(model.decisions.order)) }
         }
+        .environment(hold)
+        .overlay {
+            if let holding = hold.current { HoldOverlay(holding: holding, decisions: model.decisions).transition(.opacity) }
+        }
+        .animation(.easeOut(duration: 0.14), value: hold.current == nil)
         .sheet(isPresented: $asksForDates) { DatesSheet { path.append($0) } }
         .sheet(isPresented: $picksMore) { LimitedPicker().ignoresSafeArea() }
         .task { await model.load() }

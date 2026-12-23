@@ -91,6 +91,7 @@ final class TripTests: XCTestCase {
         let places = TripFinder.places(batch("s", day: 0, count: 3, at: sofia) + batch("b", day: 1, count: 9, at: bansko))
         XCTAssertEqual(places.count, 2)
         XCTAssertEqual(places[0].latitude, bansko.latitude, accuracy: 0.001)
+        XCTAssertEqual(TripFinder.places(batch("s", day: 0, count: 2, at: sofia) + batch("b", day: 1, count: 9, at: bansko)).count, 1, "a stop on the way")
     }
 }
 

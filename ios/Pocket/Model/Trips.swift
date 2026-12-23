@@ -101,7 +101,8 @@ struct TripFinder: Sendable {
         }
     }
 
-    /// Centres of the areas about 25 km across that hold the photos, fullest first.
+    /// Centres of the areas about 25 km across that hold the photos, fullest first. An area with
+    /// under a quarter of the fullest one's photos was a stop on the way and is left out.
     static func places(_ photos: [Photo]) -> [Coordinate] {
         var clusters: [(sum: Coordinate, count: Int)] = []
         for coordinate in photos.compactMap(\.coordinate) {
@@ -116,7 +117,8 @@ struct TripFinder: Sendable {
                 clusters.append((coordinate, 1))
             }
         }
-        return clusters.sorted { $0.count > $1.count }.map {
+        let most = clusters.map(\.count).max() ?? 0
+        return clusters.filter { $0.count * 4 >= most }.sorted { $0.count > $1.count }.map {
             Coordinate(latitude: $0.sum.latitude / Double($0.count), longitude: $0.sum.longitude / Double($0.count))
         }
     }

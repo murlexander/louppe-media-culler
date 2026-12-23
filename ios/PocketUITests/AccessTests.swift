@@ -1,0 +1,60 @@
+import XCTest
+
+/// Answers the system's question about Photos in each of the three ways. Every test asks afresh.
+@MainActor final class AccessTests: XCTestCase {
+    private let app = XCUIApplication()
+    private let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+
+    override func setUp() async throws { continueAfterFailure = false }
+
+    private func ask(_ answer: String) {
+        app.resetAuthorizationStatus(for: .photos)
+        app.launchEnvironment["POCKET_STORE"] = UUID().uuidString
+        app.launch()
+        XCTAssertTrue(app.buttons["Continue"].waitForExistence(timeout: 20))
+        picture("20-welcome")
+        app.buttons["Continue"].tap()
+        XCTAssertTrue(system.buttons[answer].waitForExistence(timeout: 20))
+        system.buttons[answer].tap()
+    }
+
+    private func picture(_ name: String) {
+        guard let folder = ProcessInfo.processInfo.environment["POCKET_SHOTS"] else { return }
+        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: folder).appendingPathComponent(name + ".png"))
+    }
+
+    func test1Denied() {
+        ask("Don’t Allow")
+        XCTAssertTrue(app.buttons["Open Settings"].waitForExistence(timeout: 10))
+        picture("21-denied")
+    }
+
+    func test2Limited() {
+        ask("Limit Access…")
+        // The system's own picker, in another process.
+        let photos = app.images.matching(NSPredicate(format: "label BEGINSWITH 'Photo'"))
+        XCTAssertTrue(photos.element(boundBy: 5).waitForExistence(timeout: 30))
+        for index in 0..<6 { photos.element(boundBy: index).tap() }
+        app.buttons["Done"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["6 photos shared"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["Choose More"].exists)
+        XCTAssertFalse(app.staticTexts["Albums"].exists)
+        picture("22-limited")
+        app.buttons["Choose Dates"].tap()
+        app.buttons["Open"].tap()
+        let tile = app.cells.matching(identifier: "tile").firstMatch
+        XCTAssertTrue(tile.waitForExistence(timeout: 10))
+        sleep(2)
+        tile.coordinate(withNormalizedOffset: CGVector(dx: 0.86, dy: 0.86)).tap()
+        if app.buttons["post"].waitForExistence(timeout: 2) { app.buttons["post"].tap() }
+        app.buttons["Add to Album"].tap()
+        XCTAssertTrue(app.staticTexts["Albums Need Full Access"].waitForExistence(timeout: 5))
+        picture("23-limited-album")
+    }
+
+    /// Last, so that the other suites find full access.
+    func test3Full() {
+        ask("Allow Full Access")
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Bansko'")).firstMatch.waitForExistence(timeout: 30))
+    }
+}

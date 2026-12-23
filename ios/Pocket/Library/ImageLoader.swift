@@ -50,13 +50,6 @@ final class ImageLoader {
         return assets[id]
     }
 
-    /// After the library changed, cached pictures may be out of date.
-    func forget() {
-        assets = [:]
-        tiles.removeAllObjects()
-        previews.removeAllObjects()
-    }
-
     /// The best picture at hand, for showing something at once.
     func ready(_ id: String) -> UIImage? {
         previews.object(forKey: id as NSString) ?? tiles.object(forKey: id as NSString)

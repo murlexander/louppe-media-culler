@@ -7,7 +7,7 @@ import Vision
 /// Reads pictures in the background: a feature print for stacking, and whether the picture is a
 /// camera photo at all. Results are kept on disk, so a trip is read once.
 actor Analyzer {
-    static let shared = Analyzer(folder: URL.cachesDirectory.appending(path: "readings-1"))
+    static let shared = Analyzer(folder: URL.cachesDirectory.appending(path: "readings-2"))
 
     private let folder: URL
     private var months: [String: [String: PhotoReading]] = [:]
@@ -71,9 +71,10 @@ actor Analyzer {
             let readings = await withTaskGroup(of: (Photo, PhotoReading)?.self) { group in
                 var waiting = slice.makeIterator()
                 func next() {
-                    guard let photo = waiting.next(), let asset = assets[photo.id] else { return }
+                    guard let photo = waiting.next() else { return }
+                    let asset = assets[photo.id]
                     group.addTask(priority: .utility) {
-                        guard !Task.isCancelled, let reading = await PictureReader.read(asset, photo: photo) else { return nil }
+                        guard !Task.isCancelled, let asset, let reading = await PictureReader.read(asset, photo: photo) else { return nil }
                         return (photo, reading)
                     }
                 }
@@ -93,37 +94,46 @@ actor Analyzer {
 }
 
 enum PictureReader {
-    /// The simulator has no neural engine, and the current feature print model answers every picture
-    /// alike there. The older one works on its processor, at another scale.
+    /// The simulator's feature prints are random: the same picture read twice differs as much as
+    /// two scenes do. It uses a plain description instead. Both limits come from Tools/calibrate.
     #if targetEnvironment(simulator)
-    static let similarity: Float = 17
+    static let similarity = PlainPrint.similarity
     #else
     static let similarity: Float = 0.7
     #endif
 
     static func read(_ asset: PHAsset, photo: Photo) async -> PhotoReading? {
-        guard let image = await ImageLoader.pictureForReading(asset), let print = featurePrint(of: image) else { return nil }
-        let kind: PhotoKind
-        if photo.isScreenshot {
-            kind = .screenshot
-        } else if await hasCamera(asset) == false {
-            kind = .saved
-        } else {
-            kind = ReceiptFinder.look(at: image).isReceipt ? .receipt : .camera
+        guard let image = await ImageLoader.pictureForReading(asset) else { return nil }
+        let isSaved = photo.isScreenshot ? false : await hasCamera(asset) == false
+        return await withCheckedContinuation { continuation in
+            queue.addOperation {
+                guard let print = featurePrint(of: image) else { return continuation.resume(returning: nil) }
+                let kind: PhotoKind = photo.isScreenshot ? .screenshot : isSaved ? .saved : ReceiptFinder.look(at: image).isReceipt ? .receipt : .camera
+                continuation.resume(returning: PhotoReading(kind: kind, print: print))
+            }
         }
-        return PhotoReading(kind: kind, print: print)
     }
 
+    /// Vision blocks its thread and waits for others of the same kind. On Swift's shared threads,
+    /// enough requests at once wait for each other for ever, so they get threads of their own.
+    private static let queue: OperationQueue = {
+        let queue = OperationQueue()
+        queue.maxConcurrentOperationCount = 2
+        queue.qualityOfService = .utility
+        return queue
+    }()
+
     static func featurePrint(of image: CGImage) -> [Float]? {
-        let request = VNGenerateImageFeaturePrintRequest()
         #if targetEnvironment(simulator)
-        request.revision = VNGenerateImageFeaturePrintRequestRevision1
-        for (stage, devices) in (try? request.supportedComputeStageDevices) ?? [:] {
-            if let cpu = devices.first(where: { if case .cpu = $0 { true } else { false } }) { request.setComputeDevice(cpu, for: stage) }
-        }
+        return PlainPrint.make(image)
         #else
-        request.revision = VNGenerateImageFeaturePrintRequestRevision2
+        return visionPrint(of: image)
         #endif
+    }
+
+    static func visionPrint(of image: CGImage) -> [Float]? {
+        let request = VNGenerateImageFeaturePrintRequest()
+        request.revision = VNGenerateImageFeaturePrintRequestRevision2
         guard (try? VNImageRequestHandler(cgImage: image).perform([request])) != nil,
               let result = request.results?.first, result.elementType == .float else { return nil }
         return result.data.withUnsafeBytes { Array($0.bindMemory(to: Float.self)) }

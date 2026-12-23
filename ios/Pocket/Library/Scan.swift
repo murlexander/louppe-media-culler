@@ -25,7 +25,8 @@ final class Scan {
     @ObservationIgnored private var isWaiting = false
     @ObservationIgnored private var sinceRebuild = 0
     @ObservationIgnored private var readings: [String: PhotoReading] = [:]
-    @ObservationIgnored private var picks: Set<String> = []
+    /// Never hidden, whatever kind of picture they are.
+    @ObservationIgnored var picks: Set<String>
 
     init(source: Source, picks: Set<String>) {
         self.source = source

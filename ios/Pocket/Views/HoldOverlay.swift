@@ -1,5 +1,8 @@
 import SwiftUI
 
+/// The hold in progress. It is shown above the navigation bar, which must not move meanwhile.
+@MainActor @Observable final class HoldState { var current: GridController.Holding? }
+
 /// What the thumb sees while it holds a tile: the shot, where it sits in its stack, and what
 /// lifting would do.
 struct HoldOverlay: View {
@@ -26,7 +29,6 @@ struct HoldOverlay: View {
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background { Rectangle().fill(.background.opacity(0.94)).ignoresSafeArea() }
-        .toolbarVisibility(.hidden, for: .navigationBar)
         .task(id: holding.stack.id) {
             for photo in holding.stack.photos.prefix(40) { ImageLoader.shared.load(photo.id, .preview) { _ in } }
         }
