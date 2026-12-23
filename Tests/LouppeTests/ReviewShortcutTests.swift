@@ -194,7 +194,7 @@ final class ReviewShortcutTests: XCTestCase {
 
     func testFocusPeakingIsAppendedWithAFreePDefaultForGalleryPhotosOnly() {
         // Default assignment IDs follow case order, so new actions go last.
-        XCTAssertEqual(ReviewShortcutAction.allCases.suffix(4), [.folders, .previousFolder, .nextFolder, .focusPeaking])
+        XCTAssertEqual(ReviewShortcutAction.allCases.suffix(5), [.folders, .previousFolder, .nextFolder, .focusPeaking, .map])
         XCTAssertEqual(ReviewShortcutAction.focusPeaking.group, .view)
         XCTAssertTrue(ReviewShortcutAction.focusPeaking.isSafeDuringFileOperation)
         let others = ReviewShortcutAction.allCases.filter { $0 != .focusPeaking }

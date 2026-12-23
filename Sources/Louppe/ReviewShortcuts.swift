@@ -106,6 +106,7 @@ enum ReviewShortcutAction: String, CaseIterable, Codable, Sendable {
     // Append only: default assignment IDs depend on case order.
     case folders, previousFolder, nextFolder
     case focusPeaking
+    case map
 
     var title: String {
         switch self {
@@ -126,6 +127,7 @@ enum ReviewShortcutAction: String, CaseIterable, Codable, Sendable {
         case .clipping: L10n.text("Toggle clipping overlay")
         case .focusPeaking: L10n.text("Toggle focus peaking")
         case .grid: L10n.text("Switch Gallery / Grid")
+        case .map: L10n.text("Show / Hide Map")
         case .export: L10n.text("Open Export")
         case .clear: L10n.text("Clear all Yes / No decisions")
         case .undo: L10n.text("Undo")
@@ -144,7 +146,7 @@ enum ReviewShortcutAction: String, CaseIterable, Codable, Sendable {
         case .yes, .no, .export, .clear, .undo: .review
         case .previous, .next, .previousRow, .nextRow, .previousFolder, .nextFolder: .navigation
         case .playPause, .seekBackward, .seekForward: .playback
-        case .browser, .folders, .info, .clipping, .focusPeaking, .grid, .actualSize, .phoneSize: .view
+        case .browser, .folders, .info, .clipping, .focusPeaking, .grid, .map, .actualSize, .phoneSize: .view
         case .clearStars, .oneStar, .twoStars, .threeStars, .fourStars, .fiveStars: .stars
         }
     }
@@ -167,6 +169,7 @@ enum ReviewShortcutAction: String, CaseIterable, Codable, Sendable {
         case .clipping: "x"
         case .focusPeaking: "p"
         case .grid: "g"
+        case .map: "m"
         case .export: "e"
         case .clear: "r"
         case .undo: "z"
@@ -205,7 +208,7 @@ enum ReviewShortcutAction: String, CaseIterable, Codable, Sendable {
     var allowedScopes: [ReviewShortcutScope] {
         ReviewShortcutScope.allCases.filter { !$0.contexts.intersection(contexts).isEmpty }
     }
-    var isSafeDuringFileOperation: Bool { [.browser, .folders, .info, .clipping, .focusPeaking, .grid].contains(self) }
+    var isSafeDuringFileOperation: Bool { [.browser, .folders, .info, .clipping, .focusPeaking, .grid, .map].contains(self) }
 }
 
 enum ReviewShortcutInterpretation: String, CaseIterable, Codable, Sendable {
@@ -321,7 +324,7 @@ struct ReviewShortcutPreferences: Codable, Equatable, Sendable {
         for mode in ReviewShortcutInterpretation.allCases {
             interpretation = mode
             let saved = mode == .keyboardLayout ? layoutBindings : physicalBindings
-            for action in [ReviewShortcutAction.folders, .previousFolder, .nextFolder, .focusPeaking] where saved[action.rawValue] == nil {
+            for action in [ReviewShortcutAction.folders, .previousFolder, .nextFolder, .focusPeaking, .map] where saved[action.rawValue] == nil {
                 let defaults = Self.defaultAssignments(for: action)
                 let retained = defaults.filter { candidate in
                     !ReviewShortcutAction.allCases.contains { other in

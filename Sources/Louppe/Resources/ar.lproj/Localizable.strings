@@ -2235,3 +2235,28 @@
 "Orange" = "برتقالي";
 "Pink" = "وردي";
 "Louppe adjusts the brightness so the color stays readable in light and dark." = "يضبط Louppe السطوع ليبقى اللون مقروءًا في المظهرين الفاتح والداكن.";
+
+/* Map view. Not yet reviewed by a native speaker. */
+"Map" = "الخريطة";
+"Show Map" = "إظهار الخريطة";
+"The map comes from Apple, which sees the area on screen but not your photos." = "الخريطة من Apple التي تعرف المنطقة المعروضة على الشاشة ولا ترى صورك.";
+"Checking locations…" = "جارٍ التحقق من المواقع…";
+"No Locations" = "لا توجد مواقع";
+"None of these items saved where it was taken." = "لم يحفظ أي من هذه العناصر مكان التقاطه.";
+"None of the filtered items saved where it was taken." = "لم يحفظ أي من العناصر المصفّاة مكان التقاطه.";
+"Show All Places" = "إظهار كل الأماكن";
+"The map opens when the folder is ready." = "تُفتح الخريطة عندما يصبح المجلد جاهزًا.";
+"Show Only This Area" = "إظهار هذه المنطقة فقط";
+"Hide everything outside the map’s edges. Hold ⇧ and drag to choose a smaller area." = "إخفاء كل ما هو خارج حدود الخريطة. اضغط باستمرار على ⇧ واسحب لاختيار منطقة أصغر.";
+"Show these items in Grid. They did not save where they were taken." = "إظهار هذه العناصر في الشبكة. لم تحفظ مكان التقاطها.";
+"Apple’s map can’t load. Photos keep their places." = "يتعذّر تحميل خريطة Apple. تبقى الصور في أماكنها.";
+"Switch between Gallery and Grid ({0}) or show the map ({1})" = "التبديل بين المعرض والشبكة ({0}) أو إظهار الخريطة ({1})";
+"Show / Hide Map" = "إظهار / إخفاء الخريطة";
+"Location" = "الموقع";
+"Only items without a location" = "العناصر التي بلا موقع فقط";
+"Only the area chosen on the map" = "المنطقة المختارة على الخريطة فقط";
+"Choose an Area on the Map" = "اختيار منطقة على الخريطة";
+"Switch to Map" = "الانتقال إلى الخريطة";
+"Review photos and videos where they were taken" = "مراجعة الصور والفيديوهات حيث التُقطت";
+"location" = "موقع";
+"place" = "مكان";

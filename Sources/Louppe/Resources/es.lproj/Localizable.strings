@@ -2235,3 +2235,28 @@
 "Orange" = "Naranja";
 "Pink" = "Rosa";
 "Louppe adjusts the brightness so the color stays readable in light and dark." = "Louppe ajusta el brillo para que el color se lea bien en modo claro y oscuro.";
+
+/* Map view. Not yet reviewed by a native speaker. */
+"Map" = "Mapa";
+"Show Map" = "Mostrar mapa";
+"The map comes from Apple, which sees the area on screen but not your photos." = "El mapa es de Apple, que ve la zona en pantalla pero no tus fotos.";
+"Checking locations…" = "Comprobando ubicaciones…";
+"No Locations" = "Sin ubicaciones";
+"None of these items saved where it was taken." = "Ninguno de estos elementos guardó dónde se tomó.";
+"None of the filtered items saved where it was taken." = "Ninguno de los elementos filtrados guardó dónde se tomó.";
+"Show All Places" = "Mostrar todos los lugares";
+"The map opens when the folder is ready." = "El mapa se abre cuando la carpeta esté lista.";
+"Show Only This Area" = "Mostrar solo esta zona";
+"Hide everything outside the map’s edges. Hold ⇧ and drag to choose a smaller area." = "Oculta todo lo que queda fuera de los bordes del mapa. Mantén ⇧ y arrastra para elegir una zona más pequeña.";
+"Show these items in Grid. They did not save where they were taken." = "Muestra estos elementos en la cuadrícula. No guardaron dónde se tomaron.";
+"Apple’s map can’t load. Photos keep their places." = "El mapa de Apple no se puede cargar. Las fotos siguen en su lugar.";
+"Switch between Gallery and Grid ({0}) or show the map ({1})" = "Alternar entre Galería y Cuadrícula ({0}) o mostrar el mapa ({1})";
+"Show / Hide Map" = "Mostrar u ocultar mapa";
+"Location" = "Ubicación";
+"Only items without a location" = "Solo elementos sin ubicación";
+"Only the area chosen on the map" = "Solo la zona elegida en el mapa";
+"Choose an Area on the Map" = "Elegir una zona en el mapa";
+"Switch to Map" = "Cambiar al mapa";
+"Review photos and videos where they were taken" = "Revisar fotos y videos donde se tomaron";
+"location" = "ubicación";
+"place" = "lugar";

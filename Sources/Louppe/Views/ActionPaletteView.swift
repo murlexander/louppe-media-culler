@@ -866,7 +866,7 @@ struct ActionPaletteView: View {
                 shortcut: shortcut(.grid),
                 keywords: ["view", "single"],
                 isEnabled: store.viewMode != .gallery,
-                perform: { store.toggleViewMode() }
+                perform: { store.viewMode = .gallery }
             ),
             ActionPaletteAction(
                 id: "grid",
@@ -877,7 +877,18 @@ struct ActionPaletteView: View {
                 shortcut: shortcut(.grid),
                 keywords: ["view", "thumbnails"],
                 isEnabled: store.viewMode != .grid,
-                perform: { store.toggleViewMode() }
+                perform: { store.viewMode = .grid }
+            ),
+            ActionPaletteAction(
+                id: "map",
+                category: L10n.text("View"),
+                title: L10n.text("Switch to Map"),
+                detail: L10n.text("Review photos and videos where they were taken"),
+                symbol: "map",
+                shortcut: shortcut(.map),
+                keywords: ["view", L10n.text("location"), L10n.text("place"), "gps"],
+                isEnabled: store.viewMode != .map,
+                perform: { store.viewMode = .map }
             ),
             ActionPaletteAction(
                 id: "grid-zoom-in",

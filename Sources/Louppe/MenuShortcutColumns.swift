@@ -200,6 +200,7 @@ final class MenuShortcutColumns {
             entry("Export…", action: .export, command: .export),
             entry("Gallery", action: .grid),
             entry("Grid", action: .grid),
+            entry("Map", action: .map),
             entry("Browser", action: .browser),
             entry("Folders", action: .folders),
             entry("Previous Folder", action: .previousFolder),

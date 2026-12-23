@@ -2235,3 +2235,28 @@
 "Orange" = "Orange";
 "Pink" = "Pink";
 "Louppe adjusts the brightness so the color stays readable in light and dark." = "Louppe adjusts the brightness so the color stays readable in light and dark.";
+
+/* Map view. */
+"Map" = "Map";
+"Show Map" = "Show Map";
+"The map comes from Apple, which sees the area on screen but not your photos." = "The map comes from Apple, which sees the area on screen but not your photos.";
+"Checking locations…" = "Checking locations…";
+"No Locations" = "No Locations";
+"None of these items saved where it was taken." = "None of these items saved where it was taken.";
+"None of the filtered items saved where it was taken." = "None of the filtered items saved where it was taken.";
+"Show All Places" = "Show All Places";
+"The map opens when the folder is ready." = "The map opens when the folder is ready.";
+"Show Only This Area" = "Show Only This Area";
+"Hide everything outside the map’s edges. Hold ⇧ and drag to choose a smaller area." = "Hide everything outside the map’s edges. Hold ⇧ and drag to choose a smaller area.";
+"Show these items in Grid. They did not save where they were taken." = "Show these items in Grid. They did not save where they were taken.";
+"Apple’s map can’t load. Photos keep their places." = "Apple’s map can’t load. Photos keep their places.";
+"Switch between Gallery and Grid ({0}) or show the map ({1})" = "Switch between Gallery and Grid ({0}) or show the map ({1})";
+"Show / Hide Map" = "Show / Hide Map";
+"Location" = "Location";
+"Only items without a location" = "Only items without a location";
+"Only the area chosen on the map" = "Only the area chosen on the map";
+"Choose an Area on the Map" = "Choose an Area on the Map";
+"Switch to Map" = "Switch to Map";
+"Review photos and videos where they were taken" = "Review photos and videos where they were taken";
+"location" = "location";
+"place" = "place";

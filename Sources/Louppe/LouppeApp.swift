@@ -339,6 +339,7 @@ private struct FocusedLouppeSessionCommands: Commands {
             )) {
                 Text(L10n.text("Gallery")).tag(ViewMode.gallery)
                 Text(L10n.text("Grid")).tag(ViewMode.grid)
+                Text(L10n.text("Map")).tag(ViewMode.map)
             }
             .pickerStyle(.inline)
             .labelsHidden()
@@ -360,7 +361,7 @@ private struct FocusedLouppeSessionCommands: Commands {
             Button(focusedStore?.isLeadingPaneVisible == true ? L10n.text("Hide Sidebar") : L10n.text("Show Sidebar")) {
                 actionableStore?.toggleLeadingPane()
             }
-            .disabled(actionableStore.map { $0.viewMode == .gallery || $0.hasArchiveFolders } != true)
+            .disabled(actionableStore.map { $0.viewMode.hasBrowser || $0.hasArchiveFolders } != true)
             Button(L10n.text("Expand All Folders")) { actionableStore?.expandAllArchiveFolders() }
                 .disabled(actionableStore?.canExpandAllArchiveFolders != true)
             Button(L10n.text("Collapse All Folders")) { actionableStore?.collapseAllArchiveFolders() }

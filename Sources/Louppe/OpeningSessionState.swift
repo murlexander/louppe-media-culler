@@ -222,7 +222,8 @@ final class OpeningSessionState: ObservableObject {
         moveCurrent(by: viewMode == .grid ? rows * gridColumnCount : rows)
     }
 
-    func toggleViewMode() { viewMode = viewMode == .gallery ? .grid : .gallery }
+    func toggleViewMode() { viewMode = viewMode == .grid ? .gallery : .grid }
+    func toggleMap() { viewMode = viewMode == .map ? .gallery : .map }
 
     /// Esc first clears explicit selection or acknowledges browsing. Keep this
     /// separate from implicit selection so a single Esc cannot discard a scan

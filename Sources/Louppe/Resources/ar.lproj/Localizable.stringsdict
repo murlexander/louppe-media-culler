@@ -3004,5 +3004,29 @@
 			<string>أُضيف %2$@ عنصر</string>
 		</dict>
 	</dict>
+	<key>%lld without location</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>zero</key>
+			<string>بلا موقع: %2$@</string>
+			<key>one</key>
+			<string>بلا موقع: %2$@</string>
+			<key>two</key>
+			<string>بلا موقع: %2$@</string>
+			<key>few</key>
+			<string>بلا موقع: %2$@</string>
+			<key>many</key>
+			<string>بلا موقع: %2$@</string>
+			<key>other</key>
+			<string>بلا موقع: %2$@</string>
+		</dict>
+	</dict>
 </dict>
 </plist>

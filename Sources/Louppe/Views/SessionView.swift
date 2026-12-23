@@ -10,8 +10,8 @@ import AppKit
 ///   Q browser · W info panel · X preview clipping overlay · P focus peaking · E export
 ///   Space/K video or audio play/pause (photo: Space = next)
 ///   ←/→ prev/next (Gallery video: seek −/+ 0.5 seconds) · J/L always prev/next
-///   ↑/↓ prev/next in the Gallery view · same-column photo in the Grid view
-///   Tab/G switch view · Z/⌘Z undo · ⌘+/⌘− grid size
+///   ↑/↓ prev/next in the Gallery and Map views · same-column photo in the Grid view
+///   Tab/G switch view · M map · Z/⌘Z undo · ⌘+/⌘− grid size or map zoom
 ///   ⌘←/→ slower/faster media (photo: prev/next) · ⌘A select all
 ///   ⌘⇧←/→ select to first/last
 ///   Esc clear selection
@@ -88,7 +88,7 @@ struct SessionView: View {
             viewPicker: live,
             undo: live && !opening && !store.isFileOperationRunning && store.canUndo,
             clearAll: live && !opening && !store.isFileOperationRunning && store.archiveRatedCount > 0,
-            leadingPaneToggle: effectiveViewMode == .gallery || hasLeadingPaneFolders || openingHasFolders,
+            leadingPaneToggle: effectiveViewMode.hasBrowser || hasLeadingPaneFolders || openingHasFolders,
             info: live,
             cleanUp: live && !opening && store.canCleanUp,
             export: live && !opening && store.canExport
@@ -533,6 +533,8 @@ struct SessionView: View {
                                 },
                                 onViewportRestored: { _ in store.consumeOpeningViewportReceipt(for: .grid) })
                                 .id(store.archiveViewportGeneration)
+                        case .map:
+                            MapReviewView(store: store)
                         }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -658,10 +660,13 @@ struct SessionView: View {
                 Image(systemName: "square.grid.3x3")
                     .accessibilityLabel(L10n.text("Grid"))
                     .tag(ViewMode.grid)
+                Image(systemName: "map")
+                    .accessibilityLabel(L10n.text("Map"))
+                    .tag(ViewMode.map)
             }
             .pickerStyle(.segmented)
             .tint(Color.louppeFilledAccent)
-            .help(L10n.text("Switch between Gallery and Grid views (\(toolbarShortcutHint(for: .grid)))"))
+            .help(L10n.text("Switch between Gallery and Grid (\(toolbarShortcutHint(for: .grid))) or show the map (\(toolbarShortcutHint(for: .map)))"))
             .disabled(!toolbarAvailability.viewPicker)
         }
 
@@ -938,6 +943,16 @@ struct SessionView: View {
             return true
         }
 
+        // ⌘+ / ⌘− zoom the map.
+        if acceptsAppCommand, store.viewMode == .map, let canvas = store.mapReview.canvas,
+           modifiers == [.command] || modifiers == [.command, .shift] {
+            switch event.charactersIgnoringModifiers {
+            case "=", "+": canvas.zoom(larger: true); return true
+            case "-": canvas.zoom(larger: false); return true
+            default: break
+            }
+        }
+
         // These menu-equivalent actions stay here rather than on global menu
         // key equivalents so another window or a focused editor owns its keys.
         if acceptsAppCommand, modifiers == [.command] {
@@ -1032,6 +1047,15 @@ struct SessionView: View {
             return true
         }
 
+        // Return opens the map's current item in Gallery. Before "Show Map" it
+        // belongs to that button.
+        if event.keyCode == 36 || event.keyCode == 76, store.viewMode == .map {
+            guard context.acceptsNavigationShortcuts, acceptsNavigationModifiers,
+                  store.mapReview.canvas != nil, store.currentItem != nil else { return false }
+            store.openInGalleryFromMap()
+            return true
+        }
+
         // All configurable aliases share one context-aware authority. Native
         // controls retain directional/Space/Tab input; review letters still
         // work after an ordinary control has focus.
@@ -1075,6 +1099,7 @@ struct SessionView: View {
         case .previousRow: opening.moveVertically(by: -1)
         case .nextRow: opening.moveVertically(by: 1)
         case .grid: opening.toggleViewMode()
+        case .map: opening.toggleMap()
         case .browser:
             // A remembered folder opens with Ready's Folders pane; there is
             // no Browser to show until Ready.
@@ -1096,11 +1121,15 @@ struct SessionView: View {
         case .no: store.rate(.no); return true
         case .previous: store.goPrevious(); return true
         case .next: store.goNext(); return true
-        case .previousRow: store.goVertical(-1); return true
-        case .nextRow: store.goVertical(1); return true
+        // The map has no rows: ↑ and ↓ follow the same order as ← and →.
+        case .previousRow: store.viewMode == .map ? store.goPrevious() : store.goVertical(-1); return true
+        case .nextRow: store.viewMode == .map ? store.goNext() : store.goVertical(1); return true
         case .seekBackward: store.seekCurrentVideo(by: -0.5); return true
         case .seekForward: store.seekCurrentVideo(by: 0.5); return true
-        case .playPause: return store.toggleCurrentPlayableMedia()
+        case .playPause:
+            // Nothing plays inside a pin.
+            if store.viewMode == .map, store.canToggleCurrentPlayableMedia { store.viewMode = .gallery }
+            return store.toggleCurrentPlayableMedia()
         case .browser:
             withAnimation(reduceMotion ? nil : .default) { store.toggleArchiveBrowser() }
             return true
@@ -1114,6 +1143,7 @@ struct SessionView: View {
         case .clipping: return store.toggleClippingWarnings()
         case .focusPeaking: return store.toggleFocusPeaking()
         case .grid: store.toggleViewMode(); return true
+        case .map: store.toggleMap(); return true
         case .export:
             guard store.canExport else { return false }
             store.presentExport()

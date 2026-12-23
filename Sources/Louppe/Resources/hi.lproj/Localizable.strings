@@ -2235,3 +2235,28 @@
 "Orange" = "नारंगी";
 "Pink" = "गुलाबी";
 "Louppe adjusts the brightness so the color stays readable in light and dark." = "Louppe चमक को समायोजित करता है ताकि रंग लाइट और डार्क दोनों में पढ़ने योग्य रहे।";
+
+/* Map view. Not yet reviewed by a native speaker. */
+"Map" = "मानचित्र";
+"Show Map" = "मानचित्र दिखाएँ";
+"The map comes from Apple, which sees the area on screen but not your photos." = "मानचित्र Apple का है। Apple को स्क्रीन पर दिख रहा क्षेत्र पता चलता है, आपकी तस्वीरें नहीं।";
+"Checking locations…" = "स्थान जाँचे जा रहे हैं…";
+"No Locations" = "कोई स्थान नहीं";
+"None of these items saved where it was taken." = "इनमें से किसी भी आइटम में यह दर्ज नहीं है कि उसे कहाँ लिया गया।";
+"None of the filtered items saved where it was taken." = "फ़िल्टर किए गए किसी भी आइटम में यह दर्ज नहीं है कि उसे कहाँ लिया गया।";
+"Show All Places" = "सभी जगहें दिखाएँ";
+"The map opens when the folder is ready." = "फ़ोल्डर तैयार होने पर मानचित्र खुलेगा।";
+"Show Only This Area" = "केवल यह क्षेत्र दिखाएँ";
+"Hide everything outside the map’s edges. Hold ⇧ and drag to choose a smaller area." = "मानचित्र के किनारों से बाहर का सब कुछ छिपाएँ। छोटा क्षेत्र चुनने के लिए ⇧ दबाकर खींचें।";
+"Show these items in Grid. They did not save where they were taken." = "ये आइटम ग्रिड में दिखाएँ। इनमें यह दर्ज नहीं है कि इन्हें कहाँ लिया गया।";
+"Apple’s map can’t load. Photos keep their places." = "Apple का मानचित्र लोड नहीं हो पा रहा। तस्वीरें अपनी जगह पर हैं।";
+"Switch between Gallery and Grid ({0}) or show the map ({1})" = "गैलरी और ग्रिड के बीच बदलें ({0}) या मानचित्र दिखाएँ ({1})";
+"Show / Hide Map" = "मानचित्र दिखाएँ / छिपाएँ";
+"Location" = "स्थान";
+"Only items without a location" = "केवल बिना स्थान वाले आइटम";
+"Only the area chosen on the map" = "केवल मानचित्र पर चुना गया क्षेत्र";
+"Choose an Area on the Map" = "मानचित्र पर क्षेत्र चुनें";
+"Switch to Map" = "मानचित्र पर स्विच करें";
+"Review photos and videos where they were taken" = "तस्वीरें और वीडियो वहीं देखें जहाँ वे लिए गए";
+"location" = "स्थान";
+"place" = "जगह";

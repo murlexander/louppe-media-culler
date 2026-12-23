@@ -1980,5 +1980,21 @@
 			<string>%2$@ आइटम जोड़े गए</string>
 		</dict>
 	</dict>
+	<key>%lld without location</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>बिना स्थान: %2$@</string>
+			<key>other</key>
+			<string>बिना स्थान: %2$@</string>
+		</dict>
+	</dict>
 </dict>
 </plist>

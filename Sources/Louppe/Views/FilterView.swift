@@ -158,6 +158,7 @@ struct FilterView: View {
                     Divider()
                     dateSection
                     Divider()
+                    FilterLocationSection(store: store)
                     decisionSection
 
                     if store.availableMediaKinds.count > 1 {

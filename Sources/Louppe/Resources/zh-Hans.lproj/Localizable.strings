@@ -2252,3 +2252,28 @@
 "Orange" = "橙色";
 "Pink" = "粉色";
 "Louppe adjusts the brightness so the color stays readable in light and dark." = "Louppe 会调整亮度，让颜色在浅色和深色外观下都清晰易读。";
+
+/* Map view. Not yet reviewed by a native speaker. */
+"Map" = "地图";
+"Show Map" = "显示地图";
+"The map comes from Apple, which sees the area on screen but not your photos." = "地图由 Apple 提供，Apple 会知道屏幕上显示的区域，但看不到你的照片。";
+"Checking locations…" = "正在检查位置…";
+"No Locations" = "没有位置信息";
+"None of these items saved where it was taken." = "这些项目都没有记录拍摄地点。";
+"None of the filtered items saved where it was taken." = "筛选出的项目都没有记录拍摄地点。";
+"Show All Places" = "显示所有地点";
+"The map opens when the folder is ready." = "文件夹就绪后会打开地图。";
+"Show Only This Area" = "仅显示此区域";
+"Hide everything outside the map’s edges. Hold ⇧ and drag to choose a smaller area." = "隐藏地图边缘以外的所有项目。按住 ⇧ 并拖移可选择更小的区域。";
+"Show these items in Grid. They did not save where they were taken." = "在网格中显示这些项目。它们没有记录拍摄地点。";
+"Apple’s map can’t load. Photos keep their places." = "无法载入 Apple 地图。照片仍在各自的位置上。";
+"Switch between Gallery and Grid ({0}) or show the map ({1})" = "切换图库与网格（{0}）或显示地图（{1}）";
+"Show / Hide Map" = "显示/隐藏地图";
+"Location" = "位置";
+"Only items without a location" = "仅没有位置信息的项目";
+"Only the area chosen on the map" = "仅在地图上选定的区域";
+"Choose an Area on the Map" = "在地图上选择区域";
+"Switch to Map" = "切换到地图";
+"Review photos and videos where they were taken" = "在拍摄地点查看照片和视频";
+"location" = "位置";
+"place" = "地点";

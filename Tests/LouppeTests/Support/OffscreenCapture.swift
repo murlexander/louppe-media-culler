@@ -40,8 +40,8 @@ enum OffscreenCapture {
 
     static func capture(_ controller: NSViewController, size: CGSize, title: String,
                         appearance: Appearance, to output: URL,
-                        requiresToolbar: Bool = false,
-                        prepare: (NSViewController) throws -> Void = { _ in }) async throws {
+                        requiresToolbar: Bool = false, usesWindowServer: Bool = false,
+                        prepare: (NSViewController) async throws -> Void = { _ in }) async throws {
         _ = NSApplication.shared
         try requireInactive()
         let previousAppearance = NSApp.appearance
@@ -79,14 +79,14 @@ enum OffscreenCapture {
 
         let frame = try XCTUnwrap(window.contentView?.superview, "Missing window frame view")
         try await settle(frame, window: window)
-        try prepare(controller)
+        try await prepare(controller)
         try await settle(frame, window: window)
         if requiresToolbar {
             let toolbar = try XCTUnwrap(window.toolbar, "The SwiftUI session toolbar was not bridged")
             XCTAssertFalse(toolbar.items.isEmpty, "The bridged session toolbar has no items")
         }
         try assertFuse(window)
-        let bitmap = try rasterize(frame, scale: 2)
+        let bitmap = usesWindowServer ? try serverImage(of: window) : try rasterize(frame, scale: 2)
         try XCTUnwrap(bitmap.representation(using: .png, properties: [:])).write(to: output, options: .atomic)
         print("CAPTURE \(output.lastPathComponent) \(bitmap.pixelsWide)×\(bitmap.pixelsHigh), fuse passed")
     }
@@ -161,6 +161,19 @@ enum OffscreenCapture {
         // Capture the theme frame, including title bar and bridged toolbar.
         view.cacheDisplay(in: bounds, to: bitmap)
         return bitmap
+    }
+
+    /// The window server's picture of this process's own hidden window, with
+    /// glass and layer-backed views as they look live. It reads no other
+    /// window, so it needs no Screen Recording permission. The function is
+    /// unavailable to Swift since macOS 15 and has no replacement for a window
+    /// that is off every display.
+    private static func serverImage(of window: NSWindow) throws -> NSBitmapImageRep {
+        typealias Create = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
+        let symbol = try XCTUnwrap(dlsym(dlopen(nil, RTLD_NOW), "CGWindowListCreateImage"))
+        // This window only, without its shadow, at the best resolution.
+        let image = unsafeBitCast(symbol, to: Create.self)(.null, 1 << 3, UInt32(window.windowNumber), 1 | 1 << 3)
+        return NSBitmapImageRep(cgImage: try XCTUnwrap(image?.takeRetainedValue(), "The window server returned no image"))
     }
 
     private enum CaptureError: Error { case focusFuse, didNotSettle }

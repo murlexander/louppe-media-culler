@@ -22,7 +22,7 @@ struct OpeningSessionContent: View {
                     OpeningFoldersPane(scope: scope, path: path, width: foldersPaneWidth)
                     Divider()
                 }
-            } else if state.viewMode == .gallery, showsBrowser {
+            } else if state.viewMode.hasBrowser, showsBrowser {
                 OpeningCollection(state: state, surface: .browser, thumbnailSize: gridThumbnailSize)
                     .frame(width: BrowserView.width)
                 Divider()
@@ -35,6 +35,8 @@ struct OpeningSessionContent: View {
                 Group {
                     if state.viewMode == .grid {
                         OpeningCollection(state: state, surface: .grid, thumbnailSize: gridThumbnailSize)
+                    } else if state.viewMode == .map {
+                        MapOpeningPlaceholder()
                     } else if let item = state.currentItem {
                         OpeningPhotoView(item: item, sourceAccess: state.sourceAccess, fitted: true)
                             .accessibilityElement(children: .ignore)

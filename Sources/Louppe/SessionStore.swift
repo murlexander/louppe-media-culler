@@ -6,6 +6,14 @@ import OSLog
 enum ViewMode: String, CaseIterable, Sendable {
     case gallery
     case grid
+    case map
+
+    /// Views a folder can start in. The map shows part of a folder and needs
+    /// Apple's map, so it is always the photographer's own step.
+    static let startingViews: [ViewMode] = [.gallery, .grid]
+
+    /// Grid shows every thumbnail itself; the others keep the Browser beside them.
+    var hasBrowser: Bool { self != .grid }
 }
 
 enum AppPhase {
@@ -303,6 +311,10 @@ final class SessionStore: ObservableObject {
     func consumeOpeningViewportReceipt(for surface: OpeningViewportSurface) {
         openingViewportReceipts.removeValue(forKey: surface)
     }
+    /// Advances whenever `items` changes, so the map can tell without comparing.
+    private(set) var itemsGeneration: UInt64 = 0
+    /// The map view's position, consent and located items.
+    private(set) lazy var mapReview = MapReviewState(defaults: reviewDefaults)
     @Published var items: [PhotoItem] = [] {
         didSet {
             cancelNeighbourPrefetch()
@@ -310,6 +322,7 @@ final class SessionStore: ObservableObject {
             resetCleanUpAvailability()
             preparedIndex.invalidateItemOrder()
             itemStructureNeedsRebuild = true
+            itemsGeneration &+= 1
             invalidateQualityCueAnalysis()
         }
     }
@@ -338,6 +351,7 @@ final class SessionStore: ObservableObject {
     @Published var viewMode: ViewMode = .gallery {
         didSet {
             if viewMode != oldValue {
+                if viewMode == .map { mapReview.previousView = oldValue }
                 prefetchAroundCurrent()
                 qualityCueShownPhotoDidChange()
             }
@@ -4052,6 +4066,7 @@ final class SessionStore: ObservableObject {
         resetDerivedData()
         if !preservesCurrentFilter {
             filter = PhotoFilter()
+            mapReview.reset()
             if !preservesReviewPreferences { applyReviewDefaults() }
         }
         undoStack = []
@@ -4308,6 +4323,7 @@ final class SessionStore: ObservableObject {
     private func runMetadataIndexCommit(_ commit: SessionOpeningMetadataCommit,
                                         access: SecurityScopedFolderAccess?, generation: UInt64) {
         metadataIndexRecheckIsRunning = commit.recheck != nil
+        mapReview.isCheckingLocations = commit.recheck != nil && commit.index.snapshotReason == .priorSchema
         metadataIndexCommitTask = Task.detached(priority: .utility) { [weak self] in
             let cancelled = FolderScanner.CancelFlag()
             await withTaskCancellationHandler {
@@ -4350,6 +4366,7 @@ final class SessionStore: ObservableObject {
                 guard let self else { return }
                 self.metadataIndexCommitTask = nil
                 self.metadataIndexRecheckIsRunning = false
+                self.mapReview.isCheckingLocations = false
                 guard let next = self.pendingMetadataIndexCommit else { return }
                 self.pendingMetadataIndexCommit = nil
                 if self.isPreparingForTermination {
@@ -7991,8 +8008,9 @@ final class SessionStore: ObservableObject {
         viewMode = preferences.defaultView
     }
 
+    /// From the map, the Grid key goes to Grid.
     func toggleViewMode() {
-        viewMode = (viewMode == .gallery) ? .grid : .gallery
+        viewMode = (viewMode == .grid) ? .gallery : .grid
     }
 
     /// The leading pane while a folder opens: Q and the toolbar in Gallery,
@@ -8005,11 +8023,11 @@ final class SessionStore: ObservableObject {
         showBrowser.toggle()
     }
 
-    /// The Browser column exists only in the Gallery view, so its toolbar
-    /// button and the Q hotkey both come through this guard — the Grid must
-    /// not change the Gallery's layout invisibly.
+    /// The Browser column exists only beside the Gallery and the map, so its
+    /// toolbar button and the Q hotkey both come through this guard — the Grid
+    /// must not change their layout invisibly.
     func toggleBrowser() {
-        guard viewMode == .gallery else { return }
+        guard viewMode.hasBrowser else { return }
         showBrowser.toggle()
     }
 
@@ -9453,6 +9471,7 @@ final class SessionStore: ObservableObject {
         currentIndex = 0
         filter = PhotoFilter()
         applyReviewDefaults()
+        mapReview.reset()
         visibleIndices = []
         isFilterPresented = false
         isSortPresented = false

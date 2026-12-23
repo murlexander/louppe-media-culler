@@ -2235,3 +2235,28 @@
 "Orange" = "Laranja";
 "Pink" = "Rosa";
 "Louppe adjusts the brightness so the color stays readable in light and dark." = "O Louppe ajusta o brilho para que a cor continue legível nos modos claro e escuro.";
+
+/* Map view. Not yet reviewed by a native speaker. */
+"Map" = "Mapa";
+"Show Map" = "Mostrar mapa";
+"The map comes from Apple, which sees the area on screen but not your photos." = "O mapa é da Apple, que vê a área na tela, mas não as suas fotos.";
+"Checking locations…" = "Verificando locais…";
+"No Locations" = "Sem locais";
+"None of these items saved where it was taken." = "Nenhum destes itens guardou onde foi feito.";
+"None of the filtered items saved where it was taken." = "Nenhum dos itens filtrados guardou onde foi feito.";
+"Show All Places" = "Mostrar todos os lugares";
+"The map opens when the folder is ready." = "O mapa abre quando a pasta estiver pronta.";
+"Show Only This Area" = "Mostrar só esta área";
+"Hide everything outside the map’s edges. Hold ⇧ and drag to choose a smaller area." = "Oculta tudo o que está fora das bordas do mapa. Segure ⇧ e arraste para escolher uma área menor.";
+"Show these items in Grid. They did not save where they were taken." = "Mostra estes itens na grade. Eles não guardaram onde foram feitos.";
+"Apple’s map can’t load. Photos keep their places." = "O mapa da Apple não pode ser carregado. As fotos continuam no lugar.";
+"Switch between Gallery and Grid ({0}) or show the map ({1})" = "Alternar entre Galeria e Grade ({0}) ou mostrar o mapa ({1})";
+"Show / Hide Map" = "Mostrar / ocultar mapa";
+"Location" = "Local";
+"Only items without a location" = "Só itens sem local";
+"Only the area chosen on the map" = "Só a área escolhida no mapa";
+"Choose an Area on the Map" = "Escolher uma área no mapa";
+"Switch to Map" = "Mudar para o mapa";
+"Review photos and videos where they were taken" = "Revisar fotos e vídeos onde foram feitos";
+"location" = "local";
+"place" = "lugar";
