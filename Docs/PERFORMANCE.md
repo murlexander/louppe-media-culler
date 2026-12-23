@@ -1116,6 +1116,16 @@ whole world. The main thread only picks the pins around the visible part, at mos
 These times cover Louppe's work and AppKit layout. MapKit draws its tiles on the GPU in its
 own time, which needs a visible window to judge.
 
+Reading locations while opening 5,000 disposable files costs about 12 ms the first time
+and nothing measurable later. Release builds before and after, two runs of three each in the
+order before, after, after, before:
+
+| | Before | After |
+| --- | --- | --- |
+| First opening, no cache (median of each run) | 503 and 510 ms | 526 and 512 ms |
+| Opening again, RAW and JPEG separate | 113 and 125 ms | 115 and 115 ms |
+| Opening again, RAW and JPEG together | 113 and 114 ms | 114 and 115 ms |
+
 ```sh
 LOUPPE_SPEED_FILTER=LouppeSpeedMapTests ./Tests/run_speed_tests.sh
 ```
