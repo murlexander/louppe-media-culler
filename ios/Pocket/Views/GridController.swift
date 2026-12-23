@@ -218,6 +218,7 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
             let stack = stack(at: index)
             let first = stack.photos.firstIndex(of: stack.cover(decisions)) ?? 0
             holding = Holding(stack: stack, gesture: HoldGesture(count: stack.count, first: first, start: point, width: view.bounds.width))
+            touched(true)
             selection.prepare(); impact.prepare()
             impact.impactOccurred(intensity: 0.5)
             hold(holding)
@@ -230,13 +231,16 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
             hold(next)
         case .ended:
             if let holding, let verdict = holding.gesture.verdict { decide(holding.stack.photos[holding.gesture.index], verdict) }
-            holding = nil
-            hold(nil)
-        case .cancelled, .failed:
-            holding = nil
-            hold(nil)
+            endHold()
+        case .cancelled, .failed: endHold()
         default: break
         }
+    }
+
+    private func endHold() {
+        holding = nil
+        hold(nil)
+        touched(false)
     }
 
     private func columns(_ density: Int) -> Int {

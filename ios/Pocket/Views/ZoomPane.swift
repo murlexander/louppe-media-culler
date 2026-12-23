@@ -11,15 +11,14 @@ import UIKit
     func join(_ pane: AnyObject, follow: @escaping () -> Void) { panes[ObjectIdentifier(pane)] = follow }
     func leave(_ pane: AnyObject) { panes[ObjectIdentifier(pane)] = nil }
 
-    func set(scale: CGFloat, center: CGPoint, from pane: AnyObject) {
+    /// Without a pane, every pane follows.
+    func set(scale: CGFloat, center: CGPoint, from pane: AnyObject? = nil) {
         (self.scale, self.center) = (scale, center)
-        for (id, follow) in panes where id != ObjectIdentifier(pane) { follow() }
+        let source = pane.map { ObjectIdentifier($0) }
+        for (id, follow) in panes where id != source { follow() }
     }
 
-    func reset() {
-        (scale, center) = (1, CGPoint(x: 0.5, y: 0.5))
-        for follow in panes.values { follow() }
-    }
+    func reset() { set(scale: 1, center: CGPoint(x: 0.5, y: 0.5)) }
 }
 
 /// A photo that zooms. Changing the photo keeps the zoom, which is what makes flipping between
@@ -178,13 +177,17 @@ final class PaneView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate 
     @objc private func panned() { drag(pan) }
     @objc private func singleTapped() { tap() }
 
+    /// Moves every pane in one animation. The scroll view's own animated zoom reports positions
+    /// on the way that the other pane would take over.
     @objc private func doubleTapped(_ tap: UITapGestureRecognizer) {
-        if scroll.zoomScale > 1.05 {
-            scroll.setZoomScale(1, animated: true)
-        } else {
-            let point = tap.location(in: picture)
-            let size = CGSize(width: bounds.width / 3, height: bounds.height / 3)
-            scroll.zoom(to: CGRect(x: point.x - size.width / 2, y: point.y - size.height / 2, width: size.width, height: size.height), animated: true)
+        let size = picture.bounds.size
+        guard size.width > 0, size.height > 0 else { return }
+        let point = tap.location(in: picture)
+        let isZoomed = zoom.scale > 1.05
+        let center = isZoomed ? CGPoint(x: 0.5, y: 0.5)
+            : CGPoint(x: max(0, min(1, point.x / size.width)), y: max(0, min(1, point.y / size.height)))
+        UIView.animate(withDuration: UIAccessibility.isReduceMotionEnabled ? 0 : 0.28, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) {
+            self.zoom.set(scale: isZoomed ? 1 : 3, center: center)
         }
     }
 }

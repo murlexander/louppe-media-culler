@@ -22,8 +22,7 @@ struct Tray: View {
                 }
                 if picks.isEmpty {
                     Text("Hold a photo to see it large. Slide up to pick it.")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .font(.subheadline.weight(.medium))
                         .padding(.horizontal, 20).padding(.vertical, 10)
                         .frame(maxWidth: .infinity, minHeight: 56)
                         .glassEffect(in: .rect(cornerRadius: 28))

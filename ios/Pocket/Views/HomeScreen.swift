@@ -4,6 +4,7 @@ import SwiftUI
 struct HomeScreen: View {
     @Environment(PocketModel.self) private var model
     @Environment(\.scenePhase) private var phase
+    @Environment(\.dynamicTypeSize) private var textSize
     @State private var path: [Source] = []
     @State private var asksForDates = false
     @State private var picksMore = false
@@ -14,6 +15,7 @@ struct HomeScreen: View {
         NavigationStack(path: $path) {
             content
                 .navigationTitle("Louppe Pocket")
+                .navigationBarTitleDisplayMode(textSize.isAccessibilitySize ? .inline : .large)
                 .navigationDestination(for: Source.self) { GridScreen(source: $0, picks: Set(model.decisions.order)) }
         }
         .environment(hold)
@@ -68,12 +70,13 @@ struct HomeScreen: View {
                     section("Dates") {
                         Button { asksForDates = true } label: { row { Label("Choose Dates", systemImage: "calendar") } }.buttonStyle(.plain)
                     }
-                    if !model.albums.isEmpty {
+                    let albums = model.albums.filter { $0.count > 0 }
+                    if !albums.isEmpty {
                         section("Albums") {
                             LazyVGrid(columns: [GridItem(.adaptive(minimum: 320), spacing: 20)], spacing: 10) {
-                                ForEach(model.albums) { album in
+                                ForEach(albums) { album in
                                     Button { Task { path.append(await model.source(for: album)) } } label: { row { AlbumRow(album: album) } }
-                                        .buttonStyle(.plain).disabled(album.count == 0).opacity(album.count == 0 ? 0.5 : 1)
+                                        .buttonStyle(.plain)
                                 }
                             }
                         }
@@ -112,6 +115,7 @@ struct HomeScreen: View {
 }
 
 private struct TripCard: View {
+    @Environment(\.dynamicTypeSize) private var textSize
     let source: Source
     let picks: Int
 
@@ -121,13 +125,15 @@ private struct TripCard: View {
                 ForEach(PocketModel.covers(source.photos)) { LibraryImage(id: $0.id, size: .tile(300)).aspectRatio(0.72, contentMode: .fit) }
             }
             .clipShape(.rect(cornerRadius: 14, style: .continuous))
-            HStack(alignment: .firstTextBaseline) {
+            let isLarge = textSize.isAccessibilitySize
+            let layout = isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
+            layout {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(source.title).font(.headline)
-                    Text(source.dates).font(.subheadline).foregroundStyle(.secondary)
+                    Text(source.dates).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
-                Spacer()
-                VStack(alignment: .trailing, spacing: 2) {
+                if !isLarge { Spacer() }
+                VStack(alignment: isLarge ? .leading : .trailing, spacing: 2) {
                     Text("\(source.photos.count)").font(.headline).monospacedDigit()
                     if picks > 0 { Text("\(picks) Yes").font(.subheadline).foregroundStyle(Color.yes).monospacedDigit() }
                 }

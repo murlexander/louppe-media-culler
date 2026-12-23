@@ -34,6 +34,7 @@ struct GridScreen: View {
     @Environment(PocketModel.self) private var model
     @Environment(HoldState.self) private var hold
     @Environment(\.horizontalSizeClass) private var widthClass
+    @Environment(\.dynamicTypeSize) private var textSize
     @AppStorage("density") private var density = 2
     @State private var scan: Scan
     @State private var proxy = GridProxy()
@@ -62,6 +63,7 @@ struct GridScreen: View {
                     .frame(width: 300)
             }
         }
+        .ignoresSafeArea(.keyboard)
         .navigationTitle(source.title)
         .navigationSubtitle(subtitle)
         .navigationBarTitleDisplayMode(.inline)
@@ -93,7 +95,9 @@ struct GridScreen: View {
     private var albumSheet: some View { AlbumSheet(picks: picks, suggestedName: source.title) }
 
     private var subtitle: String {
-        if let progress = scan.progress { return "Grouping \(progress) of \(source.photos.count)" }
+        let isLarge = textSize.isAccessibilitySize
+        if let progress = scan.progress { return (isLarge ? "" : "Grouping ") + "\(progress) of \(source.photos.count)" }
+        if isLarge { return scan.stackCount == 1 ? "1 scene" : "\(scan.stackCount) scenes" }
         let photos = scan.filtered.shown.count
         let text = photos == 1 ? "1 photo" : "\(photos) photos"
         return scan.stackCount == photos ? text : "\(text) in \(scan.stackCount) scenes"
@@ -148,13 +152,12 @@ struct GridScreen: View {
         }
         ToolbarItem(placement: .topBarTrailing) {
             Menu("Show", systemImage: "line.3.horizontal.decrease") {
-                Section(Self.describe(scan.filtered.hidden)) {
-                    Picker("Show", selection: Bindable(scan).show) {
-                        Label("Camera Photos", systemImage: "camera").tag(Show.cameraOnly)
-                        Label("Everything", systemImage: "photo.on.rectangle").tag(Show.everything)
-                    }
-                    .pickerStyle(.inline).labelsHidden()
+                Toggle(isOn: showing(.cameraOnly)) {
+                    Text("Camera Photos")
+                    if scan.filtered.hiddenCount > 0 { Text(Self.describe(scan.filtered.hidden)) }
+                    Image(systemName: "camera")
                 }
+                Toggle(isOn: showing(.everything)) { Label("Everything", systemImage: "photo.on.rectangle") }
                 Section {
                     Button("Larger Tiles", systemImage: "plus.magnifyingglass") { proxy.controller?.setDensity(density - 1) }
                         .disabled(density == 0)
@@ -163,6 +166,10 @@ struct GridScreen: View {
                 }
             }
         }
+    }
+
+    private func showing(_ show: Show) -> Binding<Bool> {
+        Binding { scan.show == show } set: { if $0 { scan.show = show } }
     }
 
     // MARK: Actions
@@ -213,19 +220,19 @@ struct GridScreen: View {
     }
 
     private var keys: some View {
-        KeyCommands(isEnabled: !isCovered) {
-            Button("Yes") { toggle(.yes) }.keyboardShortcut("f", modifiers: [])
-            Button("No") { toggle(.no) }.keyboardShortcut("d", modifiers: [])
-            Button("Open") { focused.map { act($0, .open) } }.keyboardShortcut(.space, modifiers: [])
-            Button("Undo") { undo() }.keyboardShortcut("z", modifiers: [])
-            Button("Undo") { undo() }.keyboardShortcut("z")
-            Button("Left") { move(.keyboardLeftArrow) }.keyboardShortcut(.leftArrow, modifiers: [])
-            Button("Right") { move(.keyboardRightArrow) }.keyboardShortcut(.rightArrow, modifiers: [])
-            Button("Up") { move(.keyboardUpArrow) }.keyboardShortcut(.upArrow, modifiers: [])
-            Button("Down") { move(.keyboardDownArrow) }.keyboardShortcut(.downArrow, modifiers: [])
-            Button("Larger Tiles") { proxy.controller?.setDensity(density - 1) }.keyboardShortcut("+")
-            Button("Smaller Tiles") { proxy.controller?.setDensity(density + 1) }.keyboardShortcut("-")
-        }
+        KeyCommands(isEnabled: !isCovered, keys: [
+            Key("Yes", "f") { toggle(.yes) },
+            Key("No", "d") { toggle(.no) },
+            Key("Open", " ") { focused.map { act($0, .open) } },
+            Key("Undo", "z") { undo() },
+            Key("Undo", "z", .command) { undo() },
+            Key("Left", UIKeyCommand.inputLeftArrow) { move(.keyboardLeftArrow) },
+            Key("Right", UIKeyCommand.inputRightArrow) { move(.keyboardRightArrow) },
+            Key("Up", UIKeyCommand.inputUpArrow) { move(.keyboardUpArrow) },
+            Key("Down", UIKeyCommand.inputDownArrow) { move(.keyboardDownArrow) },
+            Key("Larger Tiles", "+", .command) { proxy.controller?.setDensity(density - 1) },
+            Key("Smaller Tiles", "-", .command) { proxy.controller?.setDensity(density + 1) },
+        ])
     }
 }
 
@@ -233,20 +240,4 @@ struct Viewing: Identifiable {
     let id = UUID()
     let scenes: [Stack]
     let scene: Int
-}
-
-/// Keyboard shortcuts without visible buttons. They work whatever has the focus, and a held
-/// Command key lists them.
-struct KeyCommands<Content: View>: View {
-    let isEnabled: Bool
-    @ViewBuilder let content: Content
-
-    var body: some View {
-        if isEnabled {
-            VStack { content }
-                .frame(width: 0, height: 0)
-                .opacity(0)
-                .accessibilityHidden(true)
-        }
-    }
 }

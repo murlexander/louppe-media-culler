@@ -48,6 +48,13 @@ import XCTest
         query.allElementsBoundByIndex.filter { $0.isHittable && $0.frame.minY > 170 && $0.frame.maxY < app.frame.maxY - 130 }
     }
 
+    /// Taps the corners of tiles. Their places are taken first, because a marked cell changes its index.
+    private func mark(_ tiles: some Sequence<XCUIElement>) {
+        for frame in tiles.map(\.frame) {
+            app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.minX + frame.width * 0.86, dy: frame.minY + frame.height * 0.86)).tap()
+        }
+    }
+
     // MARK: The flow
 
     func testPictures() {
@@ -68,7 +75,7 @@ import XCTest
         sleep(2); shot("04-two-zoomed")
         app.buttons["Yes"].tap()
         app.buttons["Back to grid"].tap()
-        for tile in visible(tiles).suffix(4) { tile.coordinate(withNormalizedOffset: CGVector(dx: 0.86, dy: 0.86)).tap() }
+        mark(visible(tiles).suffix(4))
         sleep(1); shot("05-grid-picks")
         if !isPad { app.buttons["post"].tap(); sleep(1); shot("06-post") }
         app.buttons["Add to Album"].tap()
@@ -120,28 +127,32 @@ import XCTest
         let grid = app.collectionViews["grid"]
         grid.swipeUp(); sleep(1)
         let before = visible(tiles)[0].frame.width
-        grid.pinch(withScale: 0.5, velocity: -2); sleep(1)
-        let small = visible(tiles)[0].frame.width
-        XCTAssertLessThan(small, before)
+        // On a tile, so that both fingers land on the grid and not on the bars.
+        visible(tiles)[4].pinch(withScale: 3, velocity: 3); sleep(1)
+        let large = visible(tiles)[0], width = large.frame.width, label = large.label
+        XCTAssertGreaterThan(width, before)
+        large.pinch(withScale: 0.4, velocity: -2); sleep(1)
+        XCTAssertLessThan(visible(tiles)[0].frame.width, width)
+        XCTAssertTrue(tiles.matching(NSPredicate(format: "label == %@", label)).firstMatch.isHittable, "the photo stays on screen")
         shot("08-dense")
-        grid.pinch(withScale: 3, velocity: 3); sleep(1)
-        XCTAssertGreaterThan(visible(tiles)[0].frame.width, small)
     }
 
     func testHiddenPicturesCanBeShown() {
         start(); openBansko()
         app.buttons["Show"].tap()
-        XCTAssertTrue(app.staticTexts["14 screenshots, 7 receipts, and 8 saved pictures hidden"].waitForExistence(timeout: 3))
+        let hidden = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '14 screenshots, 7 receipts, and 8 saved pictures hidden'")).firstMatch
+        let found = hidden.waitForExistence(timeout: 3)
         shot("09-filter")
-        app.buttons["Everything"].tap()
+        XCTAssertTrue(found)
+        app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Everything'")).firstMatch.tap()
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '541 photos'")).firstMatch.waitForExistence(timeout: 5))
     }
 
     func testReorder() {
         start(); openBansko()
-        for tile in visible(tiles).prefix(4) { tile.coordinate(withNormalizedOffset: CGVector(dx: 0.86, dy: 0.86)).tap() }
+        mark(visible(tiles).prefix(4))
         if !isPad { app.buttons["post"].tap() }
-        let picks = app.cells.matching(identifier: "pick")
+        let picks = app.descendants(matching: .any).matching(identifier: "pick")
         XCTAssertTrue(picks.element(boundBy: 3).waitForExistence(timeout: 5))
         let first = picks.element(boundBy: 0).screenshot().pngRepresentation.count
         picks.element(boundBy: 0).press(forDuration: 0.4, thenDragTo: picks.element(boundBy: 2), withVelocity: .slow, thenHoldForDuration: 0.4)
@@ -154,7 +165,7 @@ import XCTest
     func testHoldForPicture() {
         start(); openBansko()
         let stack = visible(stacks).max { $0.label.count < $1.label.count }!
-        pull(stack, by: CGVector(dx: stack.frame.midX < app.frame.midX ? 70 : -70, dy: -100), hold: 1.5, rest: 3)
+        pull(stack, by: CGVector(dx: stack.frame.midX < app.frame.midX ? 150 : -150, dy: 0), hold: 1.5, rest: 3)
     }
 
     // MARK: Access
@@ -198,7 +209,7 @@ import XCTest
         app.typeKey(.rightArrow, modifierFlags: [])
         app.typeKey(.rightArrow, modifierFlags: [])
         app.typeKey("f", modifierFlags: [])
-        let picks = app.cells.matching(identifier: "pick")
+        let picks = app.descendants(matching: .any).matching(identifier: "pick")
         XCTAssertTrue(picks.firstMatch.waitForExistence(timeout: 3), "F marks Yes")
         app.typeKey(.downArrow, modifierFlags: [])
         app.typeKey("f", modifierFlags: [])

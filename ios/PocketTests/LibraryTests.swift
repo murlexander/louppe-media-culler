@@ -54,10 +54,6 @@ import XCTest
         let shown = CameraFilter.apply(.cameraOnly, to: trip.photos, readings: Self.readings, keeping: []).shown
         XCTAssertEqual(shown.count, 512)
         let stacks = Stacker(similarity: PictureReader.similarity).stacks(shown, readings: Self.readings)
-        for limit in stride(from: Float(0.15), through: 0.4, by: 0.05) {
-            let made = Stacker(similarity: limit).stacks(shown, readings: Self.readings)
-            print("NOTE limit \(limit): \(made.count) stacks, \(made.count { Set($0.photos.map { Self.truth[$0.id]!.scene }).count > 1 }) mixed")
-        }
         let mixed = stacks.filter { Set($0.photos.map { Self.truth[$0.id]!.scene }).count > 1 }
         let scenes = Set(shown.map { Self.truth[$0.id]!.scene }).count
         print("NOTE \(shown.count) photos, \(scenes) scenes, \(stacks.count) stacks, \(mixed.count) mixed")

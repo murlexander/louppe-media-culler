@@ -221,20 +221,20 @@ struct ViewerScreen: View {
     }
 
     private var keys: some View {
-        KeyCommands(isEnabled: true) {
-            Button("Yes") { model.change { $0.toggle(viewer.photo.id, .yes) } }.keyboardShortcut("f", modifiers: [])
-            Button("No") { model.change { $0.toggle(viewer.photo.id, .no) } }.keyboardShortcut("d", modifiers: [])
-            Button("Only This") { keepOnly() }.keyboardShortcut(.return, modifiers: [])
-            Button("Two at Once") { viewer.togglePair() }.keyboardShortcut("s", modifiers: [])
-            Button("Previous Shot") { viewer.step(-1) }.keyboardShortcut(.leftArrow, modifiers: [])
-            Button("Next Shot") { viewer.step(1) }.keyboardShortcut(.rightArrow, modifiers: [])
-            Button("Previous Scene") { viewer.move(-1) }.keyboardShortcut(.upArrow, modifiers: [])
-            Button("Next Scene") { viewer.move(1) }.keyboardShortcut(.downArrow, modifiers: [])
-            Button("Undo") { model.change { $0.undo() } }.keyboardShortcut("z", modifiers: [])
-            Button("Undo") { model.change { $0.undo() } }.keyboardShortcut("z")
-            Button("Back to Grid") { leave() }.keyboardShortcut(.escape, modifiers: [])
-            Button("Back to Grid") { leave() }.keyboardShortcut(.space, modifiers: [])
-        }
+        KeyCommands(isEnabled: true, keys: [
+            Key("Yes", "f") { model.change { $0.toggle(viewer.photo.id, .yes) } },
+            Key("No", "d") { model.change { $0.toggle(viewer.photo.id, .no) } },
+            Key("Only This", "\r") { keepOnly() },
+            Key("Two at Once", "s") { viewer.togglePair() },
+            Key("Previous Shot", UIKeyCommand.inputLeftArrow) { viewer.step(-1) },
+            Key("Next Shot", UIKeyCommand.inputRightArrow) { viewer.step(1) },
+            Key("Previous Scene", UIKeyCommand.inputUpArrow) { viewer.move(-1) },
+            Key("Next Scene", UIKeyCommand.inputDownArrow) { viewer.move(1) },
+            Key("Undo", "z") { model.change { $0.undo() } },
+            Key("Undo", "z", .command) { model.change { $0.undo() } },
+            Key("Back to Grid", UIKeyCommand.inputEscape) { leave() },
+            Key("Back to Grid", " ") { leave() },
+        ])
     }
 }
 

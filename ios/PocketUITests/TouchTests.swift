@@ -52,4 +52,38 @@ import XCTest
         XCTAssertTrue(app.staticTexts["10 Photos Added"].waitForExistence(timeout: 10))
         report("Louppe Pocket")
     }
+
+    /// The least Apple Photos needs, picking from thumbnails alone. Judging a burst there means
+    /// opening it, which adds at least two taps and a swipe for every further shot.
+    func testApplePhotos() throws {
+        let app = XCUIApplication(bundleIdentifier: "com.apple.mobileslideshow")
+        app.launch()
+        XCTAssertTrue(app.buttons["Library"].waitForExistence(timeout: 20))
+        app.buttons["Library"].tap() // Not counted: Photos usually opens here.
+        sleep(1)
+        touch("Select") { app.buttons["Select"].firstMatch.tap() }
+        let trip = app.images.matching(NSPredicate(format: "label BEGINSWITH 'Photo, February'"))
+        let origin = app.coordinate(withNormalizedOffset: .zero)
+        var picked = 0, isAtStart = false
+        for _ in 0..<80 where !isAtStart {
+            let seen = trip.allElementsBoundByIndex.map { ($0.label, $0.frame) }.filter { $0.1.minY > 190 && $0.1.maxY < 780 }
+            isAtStart = seen.contains { $0.0.hasPrefix("Photo, February 14, 9:40") }
+            // Two rows apart, so not from the same burst.
+            for (_, frame) in [seen.first, seen.count > 9 ? seen.last : nil].compactMap(\.self) where picked < 10 {
+                touch("tap a photo") { origin.withOffset(CGVector(dx: frame.midX, dy: frame.midY)).tap() }
+                picked += 1
+            }
+            if !isAtStart { touch("scroll") { app.swipeDown(velocity: .default) } }
+        }
+        XCTAssertTrue(isAtStart)
+        XCTAssertTrue(app.buttons["Show Selected (10)"].waitForExistence(timeout: 3))
+        touch("More") { app.buttons["More"].firstMatch.tap() }
+        touch("Add To") { app.buttons["Add To"].firstMatch.tap() }
+        touch("New Album") { app.buttons["New Album"].firstMatch.tap() }
+        XCTAssertTrue(app.textFields.firstMatch.waitForExistence(timeout: 5))
+        for letter in "Photos" { touch("type the name") { app.typeText(String(letter)) } }
+        touch("Done") { app.buttons["Done"].firstMatch.tap() }
+        XCTAssertTrue(app.textFields.firstMatch.waitForNonExistence(timeout: 5))
+        report("Apple Photos")
+    }
 }
