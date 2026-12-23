@@ -31,8 +31,8 @@ struct SessionView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.isCoveredByProgressPanel) private var isCoveredByProgressPanel
     @Environment(\.layoutDirection) private var layoutDirection
-    /// Below this width the opening status shares the toolbar with the longest
-    /// folder label only when capped (see `OpeningSessionStatus`).
+    /// Below 1080 points the toolbar holds every button only with a short
+    /// folder label and a capped opening status (see `OpeningSessionStatus`).
     @State private var isToolbarNarrow = true
     @AppStorage("louppe.showQuickStart") private var showQuickStart = true
     @AppStorage(ReviewShortcutPreferences.preferenceKey) private var shortcutSettings = ""
@@ -130,7 +130,7 @@ struct SessionView: View {
                     .background(Color.appBackground)
                     .inspectorColumnWidth(min: 260, ideal: 280, max: 380)
             }
-            .onGeometryChange(for: Bool.self, of: { $0.size.width < 1040 }, action: { isToolbarNarrow = $0 })
+            .onGeometryChange(for: Bool.self, of: { $0.size.width < 1080 }, action: { isToolbarNarrow = $0 })
             .navigationTitle("")
             // Menu commands stay unavailable until Ready, as before this
             // view rendered the opening.
@@ -610,7 +610,9 @@ struct SessionView: View {
                     .labelStyle(.titleAndIcon)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                    .frame(maxWidth: 220)
+                    // Its tooltip has the full path; a button in the overflow
+                    // menu is worse than a shortened name.
+                    .frame(maxWidth: isToolbarNarrow ? 110 : 220)
             }
             .disabled(!toolbarAvailability.folder)
             .accessibilityLabel(store.photosBatch?.snapshot.title ?? L10n.text("Current folder: \(store.sourceFolder?.path ?? "none")"))

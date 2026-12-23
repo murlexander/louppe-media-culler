@@ -75,6 +75,9 @@ final class CaptureScenariosTests: XCTestCase {
         Scenario(name: "session-map-first-opening", description: "The map view before Show Map: nothing has been loaded.") { fixture in
             try fixture.map(asksFirst: true) { _ in }
         },
+        Scenario(name: "session-map-narrow", description: "Map in the smallest window, with a shortened folder name.") { fixture in
+            Surface(view: try fixture.map { _ in }.view, size: CGSize(width: 900, height: 640), requiresToolbar: true)
+        },
         Scenario(name: "popover-filter-location", description: "Filter popover with the map's area filter in use.") { fixture in
             _ = try fixture.map { store in store.showOnly(GeoArea(south: -41.12, north: -40.76, west: 172.72, east: 173.2)) }
             return Surface(view: AnyView(FilterView(store: fixture.store)), size: CGSize(width: 340, height: 720))

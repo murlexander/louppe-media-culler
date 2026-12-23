@@ -127,12 +127,12 @@ final class MainWindowLayoutTests: XCTestCase {
             let store = SessionStore(automaticallyRecoversInterruptedOperations: false)
             store.presentOpeningSessionForTesting(
                 OpeningSessionState(snapshot: .init(items: items), viewMode: .grid, sourceAccess: nil, scope: scope),
-                folder: URL(fileURLWithPath: "/tmp/Disposable photos"),
+                folder: URL(fileURLWithPath: "/tmp/2026-12-23 Disposable photos, long name"),
                 progress: .init(stage: .metadata, completed: 16_848, total: 16_848))
             var widths: [CGFloat: CGFloat] = [:]
             // Opened at the minimum, dragged down to it, and moved there in one
             // step (window tiling).
-            for path in [[900.0], [1280.0, 1039.0, 900.0], [1280.0, 900.0]] {
+            for path in [[900.0], [1280.0, 1079.0, 900.0], [1280.0, 900.0]] {
                 let controller = NSHostingController(rootView: SessionView(store: store).localizedInterface()
                     .background(WindowContentLayout(layout: .session,
                                                     minimumContentSize: MainWindowLayout.session.minimumContentSize)))
