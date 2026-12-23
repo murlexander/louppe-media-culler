@@ -207,6 +207,71 @@ final class FileSelectionTests: XCTestCase {
         try await close(store)
     }
 
+    /// The new file took the original's name. In the whole folder the original
+    /// claims its decision by identity; a selection doesn't list it.
+    func testACopyThatTookTheOriginalsNameLeavesItsDecisionAlone() async throws {
+        for (contents, expected) in [("b.txt", "identical copy"), ("edited", "edited copy")] {
+            let first = makeStore()
+            first.openFolder(root)
+            try await waitUntilReady(first)
+            try rate("b.txt", .yes, in: first)
+            try await waitForSavedFingerprint(of: "b.txt")
+            try await close(first)
+            try FileManager.default.moveItem(at: file("b.txt"), to: file("original.txt"))
+            try Data(contents.utf8).write(to: file("b.txt"))
+
+            let store = makeStore()
+            store.openFolder(root, selection: FileSelection(folder: root, names: ["b.txt"]))
+            try await waitUntilReady(store)
+            // Content checks run after Ready; give one time to finish.
+            try await Task.sleep(for: .seconds(1))
+            XCTAssertEqual(rating("b.txt", in: store), .undecided, expected)
+            XCTAssertFalse(store.showsSessionRecoveryNotice, "\(expected): only the whole folder can settle it")
+            try rate("b.txt", .no, in: store)
+            try await close(store)
+
+            let last = makeStore()
+            last.openFolder(root)
+            try await waitUntilReady(last)
+            for _ in 0..<500 where rating("original.txt", in: last) != .yes { try await Task.sleep(for: .milliseconds(10)) }
+            XCTAssertEqual(rating("original.txt", in: last), .yes, expected)
+            XCTAssertEqual(rating("b.txt", in: last), .no, expected)
+            try await close(last)
+            // Start the second case from a clean folder.
+            try FileManager.default.removeItem(at: file("original.txt"))
+            try FileManager.default.removeItem(at: SessionPersistence.sidecarURL(for: root))
+            try? FileManager.default.removeItem(at: support)
+            try Data("b.txt".utf8).write(to: file("b.txt"))
+        }
+    }
+
+    func testChangingOnlyTheCaseOfANameDoesNotNeedTheWholeFolder() async throws {
+        let first = makeStore()
+        first.openFolder(root)
+        try await waitUntilReady(first)
+        try rate("a.txt", .yes, in: first)
+        try await close(first)
+        XCTAssertEqual(rename(file("a.txt").path, file("A.TXT").path), 0)
+        let store = makeStore()
+        store.openFolder(root, selection: FileSelection(folder: root, names: ["A.TXT"]))
+        try await waitUntilReady(store)
+        XCTAssertEqual(rating("A.TXT", in: store), .yes)
+        try await close(store)
+    }
+
+    func testAHardLinkToASavedFileNeedsTheWholeFolderFirst() async throws {
+        let first = makeStore()
+        first.openFolder(root)
+        try await waitUntilReady(first)
+        try rate("a.txt", .yes, in: first)
+        try await close(first)
+        try FileManager.default.linkItem(at: file("a.txt"), to: file("link.txt"))
+        let store = makeStore()
+        store.openFolder(root, selection: FileSelection(folder: root, names: ["link.txt"]))
+        for _ in 0..<500 where store.scanError == nil { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(store.scanError, FileSelection.OpeningError.needsWholeFolder(root.lastPathComponent).localizedDescription)
+    }
+
     func testARenamedFileKeepsItsDecisionInASelection() async throws {
         let first = makeStore()
         first.openFolder(root)
@@ -301,6 +366,18 @@ final class FileSelectionTests: XCTestCase {
     private func rate(_ id: String, _ rating: Rating, in store: SessionStore) throws {
         store.setIndex(try XCTUnwrap(store.items.firstIndex { $0.id == id }))
         store.rate(rating)
+    }
+
+    private func waitForSavedFingerprint(of name: String) async throws {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        for _ in 0..<1_000 {
+            if let data = try? Data(contentsOf: SessionPersistence.sidecarURL(for: root)),
+               let session = try? decoder.decode(SessionFile.self, from: data),
+               session.entries.first(where: { $0.filename == name })?.contentSHA256 != nil { return }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTFail("No fingerprint was saved for \(name)")
     }
 
     private func close(_ store: SessionStore) async throws {

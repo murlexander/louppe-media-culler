@@ -1200,7 +1200,9 @@ precedence over the remembered position; it keeps the opening's verified folder.
   missing entries. A session that needs identity proof, migration or relocation
   is refused, because those flows would treat unlisted files as missing. So is
   one where a selected file took another saved file's name or decision (renamed
-  outside Louppe), which only the whole folder can match. A
+  outside Louppe), which only the whole folder can match. A recovery record
+  attaches to a selected file only by physical identity, never by name: the
+  original may be an unlisted file. A
   selection stays out of recents, folder memory, pin positions and the metadata
   cache, which describe the whole folder. Rescan keeps it; `openFolder` without
   one ends it. If macOS shared only the files (App Sandbox), `FolderOpening` uses

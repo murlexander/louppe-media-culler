@@ -30,9 +30,10 @@ Control-click and choose **Open With → Louppe** or **Services → Open in
 Louppe**, or drop them on Louppe. They must be in one folder. The toolbar says
 **Selected in** and the folder's name, and Clean Up and Export see only those
 files. Decisions are saved in that folder, so they are there when you open all of
-it later, and the other files' decisions stay as they were. Rescan keeps the
-selection. Rename, Organize and Pin need the whole folder. Text files open by
-dropping them or through Open With → Other. The App Store version may ask once for
+it later, and the other files' decisions stay as they were. If another app
+replaced a file you had marked, open the whole folder to check its old decision.
+Rescan keeps the selection. Rename, Organize and Pin need the whole folder. Text files open by
+dropping them in the Louppe window or through Open With → Other. The App Store version may ask once for
 access to the folder.
 
 You can also drop one folder onto the Dock icon or anywhere in the main window,

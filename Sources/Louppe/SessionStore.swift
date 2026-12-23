@@ -2905,6 +2905,9 @@ final class SessionStore: ObservableObject {
         sessionRecoveryRecordIndicesByFileID = [:]
         for (index, record) in sessionRecoveryEntries.enumerated() {
             let physicalIDs = record.entry.fileIdentity.flatMap { filesByIdentity[.init($0)] } ?? []
+            // A selection can't tell whether another file now holds the original,
+            // so a recorded name alone proves nothing there.
+            guard physicalIDs.count == 1 || fileSelection == nil else { continue }
             let fileID = physicalIDs.count == 1 ? physicalIDs[0] : record.entry.filename
             guard itemIndexByFileID[fileID] != nil else { continue }
             sessionRecoveryFileIDs[record.id] = fileID

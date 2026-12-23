@@ -52,15 +52,19 @@ struct FileSelection: Equatable, Sendable {
         let unmatched = Set(restoration.retainedMissingSessionEntries.map(\.filename))
         for entry in saved.session?.entries ?? [] {
             let isUnmatched = unmatched.contains(entry.filename)
-            // Matched under another name: a rename, unless the old name still exists.
-            guard open.contains(entry.filename) ? isUnmatched : !isUnmatched && exists(entry.filename) else { continue }
+            // Matched under another name: a rename, unless another file has the old name.
+            guard open.contains(entry.filename) ? isUnmatched : !isUnmatched && namesAnotherFile(entry) else { continue }
             throw OpeningError.needsWholeFolder(folder.lastPathComponent)
         }
     }
 
-    private func exists(_ fileID: String) -> Bool {
-        guard let url = FolderScanner.directoryURL(of: fileID, under: folder) else { return true }
+    /// False when nothing has the saved name, or when the disk ignores case or
+    /// Unicode spelling and finds the renamed file itself. A hard link is a
+    /// second listed name, so it counts as another file.
+    private func namesAnotherFile(_ entry: SessionEntry) -> Bool {
+        guard let url = FolderScanner.directoryURL(of: entry.filename, under: folder) else { return true }
         var info = stat()
-        return url.withUnsafeFileSystemRepresentation { $0.map { lstat($0, &info) } ?? -1 } == 0
+        guard url.withUnsafeFileSystemRepresentation({ $0.map { lstat($0, &info) } ?? -1 }) == 0 else { return false }
+        return info.st_nlink > 1 || UInt64(info.st_ino) != entry.fileIdentity?.fileNumber
     }
 }
