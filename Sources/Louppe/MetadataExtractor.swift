@@ -67,7 +67,7 @@ struct MediaSourceRevision: Sendable {
 enum MetadataExtractor {
     /// Bump when scan/Fuji/movie/audio interpretation changes. Old observations
     /// then rebuild without affecting sidecar or preview cache schemas.
-    static let archiveSchemaVersion = 2
+    static let archiveSchemaVersion = 3
 
     /// The metadata read once per file during the folder scan.
     struct ScanInfo: Sendable {
@@ -79,6 +79,7 @@ enum MetadataExtractor {
         var shutterSpeed: Double? = nil
         var iso: Double? = nil
         var filmSimulation: FujiFilmSimulation? = nil
+        var location: PhotoGPSCoordinate? = nil
         /// Missing tags after a successful header read are reusable. An I/O or
         /// decoder failure is only an attempted observation and must be retried.
         var extractionSucceeded: Bool = true
@@ -144,7 +145,8 @@ enum MetadataExtractor {
             aperture: aperture,
             shutterSpeed: shutterSpeed,
             iso: iso,
-            filmSimulation: FujiFilmSimulationReader.read(url: url, properties: props)
+            filmSimulation: FujiFilmSimulationReader.read(url: url, properties: props),
+            location: location(from: props[kCGImagePropertyGPSDictionary] as? [CFString: Any])
         )
     }
 
@@ -349,6 +351,12 @@ enum MetadataExtractor {
             .trimmingCharacters(in: .whitespaces).uppercased()
         guard status != "V", !(coordinate.latitude == 0 && coordinate.longitude == 0) else { return nil }
         return coordinate
+    }
+
+    /// The position the map view may use, from properties already in memory.
+    static func location(from gps: [CFString: Any]?) -> PhotoGPSCoordinate? {
+        guard let gps, let coordinate = gpsCoordinate(from: gps) else { return nil }
+        return mapsCoordinate(coordinate, gps: gps)
     }
 
     static func finiteNumericValue(_ value: Any?) -> Double? {

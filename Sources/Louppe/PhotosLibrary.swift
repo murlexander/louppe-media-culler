@@ -558,6 +558,7 @@ extension PhotoFile {
             modificationDate: modificationDate, fileSize: fileSize, scannedIdentity: scannedIdentity,
             metadataIsLoaded: metadataIsLoaded,
             rating: metadata.rating, ratedAt: metadata.ratedAt, starRating: metadata.starRating,
-            starsChangedAt: metadata.starsChangedAt, colorLabel: metadata.colorLabel, colorChangedAt: metadata.colorChangedAt)
+            starsChangedAt: metadata.starsChangedAt, colorLabel: metadata.colorLabel, colorChangedAt: metadata.colorChangedAt,
+            location: location)
     }
 }

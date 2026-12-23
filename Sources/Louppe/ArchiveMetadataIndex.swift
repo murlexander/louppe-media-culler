@@ -111,11 +111,13 @@ final class ArchiveMetadataIndex: @unchecked Sendable {
         let videoPlayable: Bool
         let audioCodec: String?
         let audioPlayable: Bool
+        let latitude: Double?
+        let longitude: Double?
 
         init(capture: Capture?, camera: String?, lens: String?, film: String?, aperture: Double?,
              shutter: Double?, iso: Double?, duration: Double?, width: Double?, height: Double?,
              videoCodec: String?, frameRate: Double?, videoPlayable: Bool, audioCodec: String?,
-             audioPlayable: Bool) {
+             audioPlayable: Bool, latitude: Double? = nil, longitude: Double? = nil) {
             self.capture = capture
             self.camera = camera
             self.lens = lens
@@ -131,6 +133,8 @@ final class ArchiveMetadataIndex: @unchecked Sendable {
             self.videoPlayable = videoPlayable
             self.audioCodec = audioCodec
             self.audioPlayable = audioPlayable
+            self.latitude = latitude
+            self.longitude = longitude
         }
 
         init(_ file: PhotoFile) {
@@ -149,6 +153,8 @@ final class ArchiveMetadataIndex: @unchecked Sendable {
             videoPlayable = file.videoIsPlayable
             audioCodec = file.audioCodec
             audioPlayable = file.audioIsPlayable
+            latitude = file.location?.latitude
+            longitude = file.location?.longitude
         }
 
         func applying(to file: PhotoFile) -> PhotoFile {
@@ -177,7 +183,9 @@ final class ArchiveMetadataIndex: @unchecked Sendable {
                 scannedIdentity: file.scannedIdentity, metadataIsLoaded: true,
                 rating: decision.rating, ratedAt: decision.ratedAt,
                 starRating: decision.starRating, starsChangedAt: decision.starsChangedAt,
-                colorLabel: decision.colorLabel, colorChangedAt: decision.colorChangedAt
+                colorLabel: decision.colorLabel, colorChangedAt: decision.colorChangedAt,
+                location: PhotoGPSCoordinate(latitude: latitude, latitudeRef: nil,
+                                             longitude: longitude, longitudeRef: nil)
             )
         }
     }
@@ -238,22 +246,29 @@ final class ArchiveMetadataIndex: @unchecked Sendable {
     }
 
     enum MissReason: String, Sendable, Hashable {
-        case hit, none, schema, zone, osBuild, identity
+        /// `priorSchema`: written before locations were read. Every other value
+        /// is still right, so it is reused and re-read after Ready like osBuild.
+        case hit, none, schema, zone, osBuild, priorSchema, identity
+
+        fileprivate var needsRecheck: Bool { self == .osBuild || self == .priorSchema }
     }
 
     private(set) var snapshotReason: MissReason = .none
+    /// The snapshot is usable now, but its headers are read once more after
+    /// Ready: another OS build, or a schema that did not know locations.
     private(set) var needsOSBuildRecheck = false
 
     private static func contextDifference(_ saved: String, _ current: String) -> MissReason {
         if saved == current { return .hit }
         let old = saved.components(separatedBy: "|")
         let new = current.components(separatedBy: "|")
-        guard old.first == new.first else { return .schema }
+        let addsOnlyLocations = old.first == "2" && new.first == "3"
+        guard old.first == new.first || addsOnlyLocations else { return .schema }
         guard old.count >= 2, new.count >= 2, old[1] == new[1] else { return .zone }
         // Only the stable four-field context is eligible. Unknown/legacy
         // layouts remain cold unless the exact localized migration matches.
         guard old.count == 4, new.count == 4 else { return .schema }
-        return .osBuild
+        return addsOnlyLocations ? .priorSchema : .osBuild
     }
 
     let cacheURL: URL
@@ -340,7 +355,7 @@ final class ArchiveMetadataIndex: @unchecked Sendable {
         snapshotReason = snapshot?.reason ?? .none
         if let current = snapshot?.entries {
             entries = current
-            needsOSBuildRecheck = snapshot?.reason == .osBuild
+            needsOSBuildRecheck = snapshot?.reason.needsRecheck == true
         } else if interpretationContext == nil,
                   let localized = currentData.flatMap({ Self.decode($0, context: Self.legacyLocalizedContext,
                     folderPath: folderPath, folderBinding: folderBinding, isCancelled: isCancelled) }) {
@@ -872,7 +887,7 @@ final class ArchiveMetadataIndex: @unchecked Sendable {
 
     private static func doubles(of metadata: Metadata) -> [Double] {
         [metadata.aperture, metadata.shutter, metadata.iso, metadata.duration, metadata.width,
-         metadata.height, metadata.frameRate].compactMap { $0 }
+         metadata.height, metadata.frameRate, metadata.latitude, metadata.longitude].compactMap { $0 }
     }
 
     /// Conservative upper bound for one entry, excluding first table use.
@@ -982,7 +997,8 @@ final class ArchiveMetadataIndex: @unchecked Sendable {
                 metadata.film != nil, metadata.aperture != nil, metadata.shutter != nil, metadata.iso != nil,
                 metadata.duration != nil, metadata.width != nil, metadata.height != nil,
                 metadata.videoCodec != nil, metadata.frameRate != nil, metadata.videoPlayable,
-                metadata.audioCodec != nil, metadata.audioPlayable]
+                metadata.audioCodec != nil, metadata.audioPlayable,
+                metadata.latitude != nil && metadata.longitude != nil]
             var mask: UInt64 = 0
             for (bit, isPresent) in present.enumerated() where isPresent { mask |= 1 << UInt64(bit) }
             body.varint(mask)
@@ -994,6 +1010,11 @@ final class ArchiveMetadataIndex: @unchecked Sendable {
             stringReference(metadata.videoCodec)
             doubleReference(metadata.frameRate)
             stringReference(metadata.audioCodec)
+            // Positions rarely repeat exactly, so they skip the Double table.
+            if let latitude = metadata.latitude, let longitude = metadata.longitude {
+                body.raw64(latitude.bitPattern)
+                body.raw64(longitude.bitPattern)
+            }
             if let capture = metadata.capture {
                 let interval = capture.date.timeIntervalSinceReferenceDate
                 let integral = interval.rounded(.towardZero) == interval && abs(interval) < 9.0e15
@@ -1056,7 +1077,7 @@ final class ArchiveMetadataIndex: @unchecked Sendable {
                   let binding = try? reader.string(limit: maximumEntryBytes) else { return absent }
             guard binding == folderBinding else { return SnapshotLoad(entries: nil, reason: .identity) }
             let reason = contextDifference(savedContext, context)
-            guard reason == .hit || (allowsOSBuildReuse && reason == .osBuild) else {
+            guard reason == .hit || (allowsOSBuildReuse && reason.needsRecheck) else {
                 return SnapshotLoad(entries: nil, reason: reason)
             }
             guard let entries = try? decodePayload(&reader, folderPath: folderPath, isCancelled: isCancelled)
@@ -1157,13 +1178,19 @@ final class ArchiveMetadataIndex: @unchecked Sendable {
                 volumeUUIDString: volume.uuid, systemNumber: volume.device, fileNumber: fileNumber,
                 logicalSize: size, modificationTime: modification, statusChangeTime: change, birthTime: birth)
             let mask = try reader.varint()
-            guard mask < 1 << 15 else { throw DecodeFailure() }
+            guard mask < 1 << 16 else { throw DecodeFailure() }
             func has(_ bit: UInt64) -> Bool { mask & (1 << bit) != 0 }
             let camera = try string(has(1)), lens = try string(has(2)), film = try string(has(3))
             let aperture = try double(has(4)), shutter = try double(has(5)), iso = try double(has(6))
             let duration = try double(has(7)), width = try double(has(8)), height = try double(has(9))
             let videoCodec = try string(has(10)), frameRate = try double(has(11))
             let audioCodec = try string(has(13))
+            var latitude: Double?, longitude: Double?
+            if has(15) {
+                latitude = MediaNumeric.latitude(Double(bitPattern: try reader.raw64()))
+                longitude = MediaNumeric.longitude(Double(bitPattern: try reader.raw64()))
+                guard latitude != nil, longitude != nil else { throw DecodeFailure() }
+            }
             var capture: Capture?
             if has(0) {
                 let captureFlags = try reader.byte()
@@ -1186,7 +1213,7 @@ final class ArchiveMetadataIndex: @unchecked Sendable {
             let metadata = Metadata(capture: capture, camera: camera, lens: lens, film: film,
                 aperture: aperture, shutter: shutter, iso: iso, duration: duration, width: width,
                 height: height, videoCodec: videoCodec, frameRate: frameRate, videoPlayable: has(12),
-                audioCodec: audioCodec, audioPlayable: has(14))
+                audioCodec: audioCodec, audioPlayable: has(14), latitude: latitude, longitude: longitude)
             // Rebasing could only collide for paths outside the folder.
             guard result.updateValue(Entry(path: path, identity: identity, metadata: metadata),
                                      forKey: path) == nil else { throw DecodeFailure() }

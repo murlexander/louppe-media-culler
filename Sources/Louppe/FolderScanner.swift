@@ -1537,7 +1537,8 @@ enum FolderScanner {
             starRating: metadata.starRating,
             starsChangedAt: metadata.starsChangedAt,
             colorLabel: metadata.colorLabel,
-            colorChangedAt: metadata.colorChangedAt
+            colorChangedAt: metadata.colorChangedAt,
+            location: info.location ?? videoInfo?.location
         )
     }
 

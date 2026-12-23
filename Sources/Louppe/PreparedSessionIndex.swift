@@ -724,7 +724,7 @@ private extension PreparedPhotoFilter {
             && excludedFilmSimulations.isEmpty && excludedVideoResolutions.isEmpty
             && excludedVideoCodecs.isEmpty && excludedSubfolders.isEmpty
             && excludedDecisionStates.isEmpty && excludedStarStates.isEmpty
-            && excludedColorStates.isEmpty && dateRange == nil
+            && excludedColorStates.isEmpty && place == nil && dateRange == nil
             && (!usesSpecificDates || (excludedDates.isEmpty && !excludesUnknownDate))
             && (!usesSpecificYears || (excludedYears.isEmpty && !excludesUnknownYear))
             && apertureRange == nil && shutterRange == nil && isoRange == nil

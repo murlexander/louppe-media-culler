@@ -11,6 +11,7 @@ struct VideoScanInfo: Sendable {
     let frameRate: Double?
     let isPlayable: Bool
     var extractionSucceeded: Bool = true
+    var location: PhotoGPSCoordinate? = nil
 }
 
 enum VideoMetadataExtractor {
@@ -73,17 +74,34 @@ enum VideoMetadataExtractor {
             try Task.checkCancellation()
             let formatDescriptions = try await track.load(.formatDescriptions)
             let codec = formatDescriptions.first.map(codecLabel)
+            try Task.checkCancellation()
+            let location = await location(of: asset)
+            try Task.checkCancellation()
 
             return VideoScanInfo(
                 duration: duration,
                 dimensions: dimensions,
                 codec: codec,
                 frameRate: frameRate,
-                isPlayable: playable
+                isPlayable: playable,
+                location: location
             )
         } catch {
             return unavailable
         }
+    }
+
+    /// The ISO 6709 tag phones and cameras write (QuickTime metadata, or its
+    /// older user-data and 3GPP forms). A missing tag never fails the read.
+    private static func location(of asset: AVURLAsset) async -> PhotoGPSCoordinate? {
+        guard let metadata = try? await asset.load(.metadata) else { return nil }
+        for identifier in [AVMetadataIdentifier.quickTimeMetadataLocationISO6709, .commonIdentifierLocation] {
+            for item in AVMetadataItem.metadataItems(from: metadata, filteredByIdentifier: identifier) {
+                if let text = try? await item.load(.stringValue),
+                   let coordinate = PhotoGPSCoordinate(iso6709: text) { return coordinate }
+            }
+        }
+        return nil
     }
 
     static func sanitizedDuration(
