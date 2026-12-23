@@ -7,15 +7,17 @@ import XCTest
 
     override func setUp() async throws { continueAfterFailure = false }
 
-    private func ask(_ answer: String) {
+    private func ask(_ answers: String...) {
         app.resetAuthorizationStatus(for: .photos)
         app.launchEnvironment["POCKET_STORE"] = UUID().uuidString
         app.launch()
         XCTAssertTrue(app.buttons["Continue"].waitForExistence(timeout: 20))
         picture("20-welcome")
         app.buttons["Continue"].tap()
-        XCTAssertTrue(system.buttons[answer].waitForExistence(timeout: 20))
-        system.buttons[answer].tap()
+        // The first match, because iOS 27 lists the alert twice.
+        let button = system.buttons.matching(NSPredicate(format: "label IN %@", answers)).firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 20))
+        button.tap()
     }
 
     private func picture(_ name: String) {
@@ -30,18 +32,21 @@ import XCTest
     }
 
     func test2Limited() {
-        ask("Limit Access…")
+        ask("Limit Access…", "Select Photos")
         // The system's own picker, in another process.
         let photos = app.images.matching(NSPredicate(format: "label BEGINSWITH 'Photo'"))
         XCTAssertTrue(photos.element(boundBy: 5).waitForExistence(timeout: 30))
         sleep(2)
-        // By place: elements of the other process never count as hittable.
+        // By place: elements of the other process never count as hittable. A second run finds the
+        // first run's choice still selected.
         let screen = app.windows.firstMatch.frame
-        let shown = photos.allElementsBoundByIndex.map(\.frame).filter { screen.insetBy(dx: 0, dy: screen.height * 0.3).contains($0) }
+        let shown = photos.allElementsBoundByIndex.filter { !$0.isSelected }.map(\.frame).filter { screen.insetBy(dx: 0, dy: screen.height * 0.3).contains($0) }
         for frame in shown.prefix(6) { app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.midX, dy: frame.midY)).tap() }
         picture("24-limited-picker")
         app.buttons["Done"].firstMatch.tap()
-        XCTAssertTrue(app.staticTexts["6 photos shared"].waitForExistence(timeout: 20))
+        let shared = app.staticTexts.matching(NSPredicate(format: "label ENDSWITH 'photos shared'")).firstMatch
+        XCTAssertTrue(shared.waitForExistence(timeout: 20))
+        XCTAssertTrue((6..<100).contains(Int(shared.label.prefix { $0.isNumber }) ?? 0), shared.label)
         XCTAssertTrue(app.buttons["Choose More"].exists)
         XCTAssertFalse(app.staticTexts["Albums"].exists)
         picture("22-limited")

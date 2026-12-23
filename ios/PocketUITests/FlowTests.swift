@@ -212,7 +212,7 @@ import XCTest
         start(); openBansko()
         app.collectionViews["grid"].swipeUp(); sleep(1)
         let shown = visible(tiles)
-        mark([shown[1], shown[6], shown[11], shown[15], shown[20], shown[25]])
+        mark(stride(from: 1, to: shown.count, by: 3).prefix(6).map { shown[$0] })
         sleep(1); shot("17-landscape")
         XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "pick").count, 6)
         visible(stacks)[2].tap(); sleep(1)
