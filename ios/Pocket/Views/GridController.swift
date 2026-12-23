@@ -44,6 +44,8 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
         collectionView.prefetchDataSource = self
         collectionView.alwaysBounceVertical = true
         collectionView.accessibilityIdentifier = "grid"
+        // The title must stay readable over dark photos.
+        collectionView.topEdgeEffect.style = .hard
         // One recognizer decides between the corner and the rest of a tile.
         collectionView.allowsSelection = false
         collectionView.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tapped)))

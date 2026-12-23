@@ -34,7 +34,12 @@ import XCTest
         // The system's own picker, in another process.
         let photos = app.images.matching(NSPredicate(format: "label BEGINSWITH 'Photo'"))
         XCTAssertTrue(photos.element(boundBy: 5).waitForExistence(timeout: 30))
-        for index in 0..<6 { photos.element(boundBy: index).tap() }
+        sleep(2)
+        // By place: elements of the other process never count as hittable.
+        let screen = app.windows.firstMatch.frame
+        let shown = photos.allElementsBoundByIndex.map(\.frame).filter { screen.insetBy(dx: 0, dy: screen.height * 0.3).contains($0) }
+        for frame in shown.prefix(6) { app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.midX, dy: frame.midY)).tap() }
+        picture("24-limited-picker")
         app.buttons["Done"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["6 photos shared"].waitForExistence(timeout: 20))
         XCTAssertTrue(app.buttons["Choose More"].exists)
