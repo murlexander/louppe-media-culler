@@ -705,7 +705,7 @@
 "Photo zoom" = "Ampliação da foto";
 "Photos" = "Fotos";
 "Photos first" = "Fotos primeiro";
-"Photos: RAW, JPEG, HEIC, PNG, TIFF, and other ImageIO formats. Video: MOV, MP4, M4V, and other macOS formats. Audio: MP3, M4A, WAV, FLAC, and more." = "Fotos: RAW, JPEG, HEIC, PNG, TIFF, e outros formatos ImageIO. Vídeo: MOV, MP4, M4V, e outros formatos macOS. Áudio: MP3, M4A, WAV, FLAC, e muito mais.";
+"Photos: RAW, JPEG, HEIC, HIF (Fujifilm, Canon, Sony), PNG, TIFF, and other ImageIO formats. Video: MOV, MP4, M4V, and other macOS formats. Audio: MP3, M4A, WAV, FLAC, and more." = "Fotos: RAW, JPEG, HEIC, HIF (Fujifilm, Canon, Sony), PNG, TIFF, e outros formatos ImageIO. Vídeo: MOV, MP4, M4V, e outros formatos macOS. Áudio: MP3, M4A, WAV, FLAC, e muito mais.";
 "Physical media files" = "Arquivos físicos de mídia";
 "Physical photo files" = "Arquivos físicos de fotos";
 "Picture in Picture" = "Picture in Picture";

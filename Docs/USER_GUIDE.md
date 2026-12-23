@@ -278,8 +278,8 @@ Zoom with the slider or pinch; pan with two-finger scrolling or dragging.
 Double-click a point in a photo to inspect it at 100%. Use the photo size
 controls to return to Fit, 100%, or Phone size.
 
-Louppe supports common camera RAW, JPEG, TIFF, PNG, HEIC, JPEG XL (.jxl),
-WebP, AVIF, video, audio, and text formats. Unsupported files remain available to rate and export.
+Louppe supports common camera RAW, JPEG, TIFF, PNG, HEIC, HIF (Fujifilm, Canon,
+Sony), JPEG XL (.jxl), WebP, AVIF, video, audio, and text formats. Unsupported files remain available to rate and export.
 Opening a folder skips hidden items, packages such as Photos libraries, Capture
 One's own `CaptureOne` cache folders (those holding only `Cache` and `Settings`
 folders) and Lightroom `.lrdata` preview folders. Capture One session folders

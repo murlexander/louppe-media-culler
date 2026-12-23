@@ -705,7 +705,7 @@
 "Photo zoom" = "تكبير الصورة";
 "Photos" = "صور";
 "Photos first" = "الصور أولًا";
-"Photos: RAW, JPEG, HEIC, PNG, TIFF, and other ImageIO formats. Video: MOV, MP4, M4V, and other macOS formats. Audio: MP3, M4A, WAV, FLAC, and more." = "الصور: RAW وJPEG وHEIC وPNG وTIFF وغيرها من تنسيقات ImageIO. الفيديو: MOV وMP4 وM4V وغيرها من تنسيقات macOS. الصوت: MP3 وM4A وWAV وFLAC والمزيد.";
+"Photos: RAW, JPEG, HEIC, HIF (Fujifilm, Canon, Sony), PNG, TIFF, and other ImageIO formats. Video: MOV, MP4, M4V, and other macOS formats. Audio: MP3, M4A, WAV, FLAC, and more." = "الصور: RAW وJPEG وHEIC وHIF (Fujifilm وCanon وSony) وPNG وTIFF وغيرها من تنسيقات ImageIO. الفيديو: MOV وMP4 وM4V وغيرها من تنسيقات macOS. الصوت: MP3 وM4A وWAV وFLAC والمزيد.";
 "Physical media files" = "ملفات الوسائط الفعلية";
 "Physical photo files" = "ملفات الصور الفعلية";
 "Picture in Picture" = "صورة داخل صورة";

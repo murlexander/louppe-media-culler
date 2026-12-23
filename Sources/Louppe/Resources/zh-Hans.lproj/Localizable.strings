@@ -705,7 +705,7 @@
 "Photo zoom" = "照片缩放";
 "Photos" = "照片";
 "Photos first" = "照片优先";
-"Photos: RAW, JPEG, HEIC, PNG, TIFF, and other ImageIO formats. Video: MOV, MP4, M4V, and other macOS formats. Audio: MP3, M4A, WAV, FLAC, and more." = "照片：RAW、JPEG、HEIC、PNG、TIFF 等 ImageIO 格式。视频：MOV、MP4、M4V 等 macOS 格式。音频：MP3、M4A、WAV、FLAC 等。";
+"Photos: RAW, JPEG, HEIC, HIF (Fujifilm, Canon, Sony), PNG, TIFF, and other ImageIO formats. Video: MOV, MP4, M4V, and other macOS formats. Audio: MP3, M4A, WAV, FLAC, and more." = "照片：RAW、JPEG、HEIC、HIF（富士、佳能、索尼）、PNG、TIFF 等 ImageIO 格式。视频：MOV、MP4、M4V 等 macOS 格式。音频：MP3、M4A、WAV、FLAC 等。";
 "Physical media files" = "物理媒体文件";
 "Physical photo files" = "物理照片文件";
 "Picture in Picture" = "画中画";

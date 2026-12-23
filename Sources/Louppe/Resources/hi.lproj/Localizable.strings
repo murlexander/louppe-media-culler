@@ -705,7 +705,7 @@
 "Photo zoom" = "फोटो ज़ूम";
 "Photos" = "फ़ोटो";
 "Photos first" = "फ़ोटो पहले";
-"Photos: RAW, JPEG, HEIC, PNG, TIFF, and other ImageIO formats. Video: MOV, MP4, M4V, and other macOS formats. Audio: MP3, M4A, WAV, FLAC, and more." = "तस्वीरें: RAW, JPEG, HEIC, PNG, TIFF, और अन्य ImageIO प्रारूप. वीडियो: MOV, MP4, M4V, और अन्य macOS प्रारूप. ऑडियो: MP3, M4A, WAV, FLAC, और अधिक.";
+"Photos: RAW, JPEG, HEIC, HIF (Fujifilm, Canon, Sony), PNG, TIFF, and other ImageIO formats. Video: MOV, MP4, M4V, and other macOS formats. Audio: MP3, M4A, WAV, FLAC, and more." = "तस्वीरें: RAW, JPEG, HEIC, HIF (Fujifilm, Canon, Sony), PNG, TIFF, और अन्य ImageIO प्रारूप. वीडियो: MOV, MP4, M4V, और अन्य macOS प्रारूप. ऑडियो: MP3, M4A, WAV, FLAC, और अधिक.";
 "Physical media files" = "वास्तविक मीडिया फ़ाइलें";
 "Physical photo files" = "वास्तविक फ़ोटो फ़ाइलें";
 "Picture in Picture" = "चित्र में चित्र";
