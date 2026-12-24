@@ -14,66 +14,96 @@ struct CardsSection: View {
             if let cut = cards.importer.interrupted { interrupted(cut) }
             if let progress = cards.importer.progress { ImportLine(progress: progress) }
             ForEach(cards.sessions) { session in
-                Button { open(session) } label: { CardRow(session: session, picks: model.picks(in: Set(session.shots.keys)).count) }
+                let post = CardPost(session, model: model)
+                Button { open(session) } label: { CardRow(session: session, picks: post.open.count, imported: post.assets.count) }
                     .buttonStyle(.plain)
             }
             if cards.sessions.isEmpty { nothing }
             ChooseFolderButton(open: open)
         }
+        // At the largest sizes this section alone filled the first screen, with the trips out of sight.
+        .dynamicTypeSize(...DynamicTypeSize.accessibility3)
     }
 
     @ViewBuilder private var nothing: some View {
         switch cards.access {
         case .unknown:
             VStack(alignment: .leading, spacing: 10) {
-                Text(cards.hasNoAnswer ? "iOS did not answer the request for access." : "Choose photos before you import them. iOS asks once for access to cameras and card readers.")
+                Text(cards.hasNoAnswer ? "iOS did not answer the request for access. Try again, or choose a folder." : "Choose photos on a card before you import them. iOS asks once for access to cameras and card readers.")
                     .foregroundStyle(Color.quiet)
                 Button(cards.hasNoAnswer ? "Try Again" : "Allow Access") { Task { await cards.askForAccess() } }
-                    .buttonStyle(.glassProminent).tint(.louppeFilledAccent).disabled(cards.isAsking)
+                    .buttonStyle(.glassProminent).tint(.louppeFilledAccent).controlSize(.large).disabled(cards.isAsking)
             }
         case .denied:
             VStack(alignment: .leading, spacing: 10) {
                 Text("Louppe Pocket has no access to cameras and card readers. Allow Camera in Settings. A folder on a drive works without it.").foregroundStyle(Color.quiet)
-                SettingsButton()
+                SettingsButton().controlSize(.large)
             }
         case .restricted:
             Text("This device does not allow apps to read cameras and card readers. A folder on a drive may still work.").foregroundStyle(Color.quiet)
         case .allowed:
-            Text("Plug in a card reader or a camera. It appears here by itself.").foregroundStyle(Color.quiet)
+            Text("Plug in a card reader or a camera and it appears here. If it doesn’t, choose its folder.").foregroundStyle(Color.quiet)
         }
     }
 
     private func interrupted(_ cut: Importer.Outcome) -> some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text(CardWords.interrupted(cut)).fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 8)
-            Button("OK") { cards.importer.readInterruption() }.buttonStyle(.glass)
+        VStack(alignment: .leading, spacing: 10) {
+            Label(CardWords.interrupted(cut), systemImage: "exclamationmark.triangle").fixedSize(horizontal: false, vertical: true)
+            Button("OK") { cards.importer.readInterruption() }.buttonStyle(.glass).controlSize(.large)
         }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(uiColor: .secondarySystemBackground), in: .rect(cornerRadius: 14, style: .continuous))
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("interrupted")
     }
 }
 
+/// What is plugged in. It is the one thing on the Home screen that was not there a moment ago, so
+/// it stands on the app's colour.
 struct CardRow: View {
+    @Environment(\.dynamicTypeSize) private var textSize
     let session: CardSession
+    /// Marked Yes and still to import.
     let picks: Int
+    var imported = 0
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: session.isCamera ? "camera" : "sdcard").font(.title2).foregroundStyle(Color.louppeAccent).frame(width: 36)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(session.name).font(.headline)
-                Text(CardWords.state(session.state, photos: session.photos.count - session.videoCount, videos: session.videoCount))
-                    .font(.subheadline).foregroundStyle(Color.quiet).monospacedDigit()
+            // Large text needs the width more than the row needs a picture.
+            if !textSize.isAccessibilitySize { Image(systemName: symbol).font(.title2).foregroundStyle(Color.louppeAccent).frame(width: 36).accessibilityHidden(true) }
+            let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(spacing: 8))
+            layout {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(session.name).font(.headline)
+                    Text(CardWords.state(session.state, photos: session.photos.count - session.videoCount, videos: session.videoCount))
+                        .font(.subheadline).foregroundStyle(Color.quiet).monospacedDigit().fixedSize(horizontal: false, vertical: true)
+                }
+                if !textSize.isAccessibilitySize { Spacer(minLength: 0) }
+                if session.state == .listing || session.state == .waiting { ProgressView() }
+                if picks > 0 {
+                    Text("\(picks) to import").font(.subheadline.weight(.semibold)).foregroundStyle(Color.yes).monospacedDigit()
+                } else if imported > 0 {
+                    Text("\(imported) imported").font(.subheadline).foregroundStyle(Color.quiet).monospacedDigit()
+                }
             }
-            Spacer(minLength: 8)
-            if session.state == .listing || session.state == .waiting { ProgressView() }
-            if picks > 0 { Text("\(picks) Yes").font(.subheadline).foregroundStyle(Color.yes).monospacedDigit() }
-            Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary).accessibilityHidden(true)
+            if textSize.isAccessibilitySize { Spacer(minLength: 0) }
+            Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(Color.quiet).accessibilityHidden(true)
         }
-        .frame(minHeight: 56)
-        .contentShape(.rect)
+        .padding(.horizontal, 14).padding(.vertical, 12)
+        .frame(minHeight: 68)
+        .background(Color.louppeAccent.opacity(0.14), in: .rect(cornerRadius: 14, style: .continuous))
+        .contentShape(.rect(cornerRadius: 14))
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("card")
+    }
+
+    private var symbol: String {
+        switch session.state {
+        case .disconnected: "cable.connector.slash"
+        case .closed: "exclamationmark.triangle"
+        default: session.isCamera ? "camera" : "sdcard"
+        }
     }
 }
 
@@ -81,12 +111,14 @@ struct CardRow: View {
 struct ChooseFolderButton: View {
     @Environment(PocketModel.self) private var model
     let open: (CardSession) -> Void
+    @Environment(\.dynamicTypeSize) private var textSize
     @State private var isChoosing = false
     @State private var problem: String?
 
     var body: some View {
+        // Large text makes the button tall enough by itself.
         Button("Choose Folder", systemImage: "folder") { isChoosing = true }
-            .buttonStyle(.glass)
+            .buttonStyle(.glass).controlSize(textSize.isAccessibilitySize ? .regular : .large)
             .fileImporter(isPresented: $isChoosing, allowedContentTypes: [.folder]) { result in
                 switch result {
                 case .success(let folder): open(model.cards.open(folder: folder))

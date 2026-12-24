@@ -155,6 +155,33 @@ final class StackTests: XCTestCase {
         XCTAssertEqual(stacker.stacks(photos, readings: readings(["a": 0, "b": 0])).count, 2)
     }
 
+    func testTheLongerThePauseTheMoreAlikeTheyMustBe() {
+        XCTAssertEqual(stacker.limit(after: 0), 1)
+        XCTAssertEqual(stacker.limit(after: 2), 1)
+        XCTAssertEqual(stacker.limit(after: 240), stacker.least, accuracy: 0.0001)
+        XCTAssertEqual(stacker.limit(after: 900), stacker.least, accuracy: 0.0001)
+        func stacks(pause: Double, apart: Float) -> Int { stacker.stacks([photo("a"), photo("b", seconds: pause)], readings: readings(["a": 0, "b": apart])).count }
+        XCTAssertEqual(stacks(pause: 2, apart: 0.5), 1, "a turned head")
+        XCTAssertEqual(stacks(pause: 90, apart: 0.5), 2, "the next view of the same forest")
+        XCTAssertEqual(stacks(pause: 90, apart: 0.1), 1, "a tripod")
+    }
+
+    func testAnotherFramingCountsAsADifference() {
+        func stacks(_ layout: Float) -> Int {
+            let pair = ["a": PhotoReading(kind: .camera, print: [0], layout: [0]), "b": PhotoReading(kind: .camera, print: [0.5], layout: [layout])]
+            return stacker.stacks([photo("a"), photo("b", seconds: 2)], readings: pair).count
+        }
+        XCTAssertEqual(stacks(0.2), 1)
+        XCTAssertEqual(stacks(0.5), 2, "the next subject in the same place")
+    }
+
+    func testALongSeriesStaysTogether() {
+        // Each shot differs as much from the first one as from the one before, four minutes on too.
+        let photos = (0..<30).map { photo("\($0)", seconds: Double($0) * 10) }
+        let values = Dictionary(uniqueKeysWithValues: photos.enumerated().map { ($1.id, Float($0 % 2) * 0.5) })
+        XCTAssertEqual(stacker.stacks(photos, readings: readings(values)).map(\.count), [30])
+    }
+
     func testOneGlanceAwayDoesNotSplitAScene() {
         let photos = [photo("a"), photo("x", seconds: 5), photo("b", seconds: 10)]
         XCTAssertEqual(ids(stacker.stacks(photos, readings: readings(["a": 0, "x": 9, "b": 0.2]))), [["a", "b"], ["x"]])
@@ -162,7 +189,7 @@ final class StackTests: XCTestCase {
 
     func testASlowPanDoesNotChainIntoOneStack() {
         let photos = (0..<6).map { photo("\($0)", seconds: Double($0) * 5) }
-        let pan = Dictionary(uniqueKeysWithValues: (0..<6).map { ("\($0)", Float($0) * 0.6) })
+        let pan = Dictionary(uniqueKeysWithValues: (0..<6).map { ("\($0)", Float($0) * 0.5) })
         XCTAssertEqual(ids(stacker.stacks(photos, readings: readings(pan))), [["0", "1", "2"], ["3", "4", "5"]])
     }
 
@@ -185,13 +212,18 @@ final class StackTests: XCTestCase {
         XCTAssertEqual(ids(stacker.stacks(photos, readings: alike, groups: ["0": "a", "1": "a", "2": "b", "3": "a", "4": "a", "5": "a"])), [["0", "1", "3", "4", "5"], ["2"]])
         let different = readings(Dictionary(uniqueKeysWithValues: photos.enumerated().map { ($1.id, Float($0) * 9) }))
         XCTAssertEqual(ids(stacker.stacks(photos, readings: different, groups: ["1": "a", "4": "a"])), [["0"], ["1", "4"], ["2"], ["3"], ["5"]])
+        // Neither a pause nor a difference takes them apart, and nothing alike slips in.
+        let late = [photo("a"), photo("b", seconds: 1), photo("c", seconds: 4000)]
+        XCTAssertEqual(ids(stacker.stacks(late, readings: readings(["a": 0, "b": 0, "c": 9]), groups: ["a": "g", "c": "g"])), [["a", "c"], ["b"]])
     }
 
     func testEveryPhotoIsInExactlyOneStack() {
         var random = SystemRandomNumberGenerator()
         let photos = (0..<300).map { photo("\($0)", seconds: Double($0) * 7) }
         let values = Dictionary(uniqueKeysWithValues: photos.map { ($0.id, Float.random(in: 0...4, using: &random)) })
-        XCTAssertEqual(stacker.stacks(photos, readings: readings(values)).flatMap(\.photos).map(\.id).sorted(), photos.map(\.id).sorted())
+        let stacks = stacker.stacks(photos, readings: readings(values))
+        XCTAssertEqual(stacks.flatMap(\.photos).map(\.id).sorted(), photos.map(\.id).sorted())
+        XCTAssertEqual(ids(stacker.stacks(photos, readings: readings(values))), ids(stacks), "the same photos give the same stacks")
     }
 
     func testDistance() {

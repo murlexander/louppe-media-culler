@@ -50,8 +50,8 @@ import XCTest
         XCTAssertTrue(text("scenes").waitForExistence(timeout: 60), "grouping finishes")
     }
 
-    private func mark(_ count: Int) {
-        let frames = tiles.allElementsBoundByIndex.filter { $0.isHittable && $0.frame.minY > 170 && $0.frame.maxY < app.frame.maxY - 130 }.prefix(count).map(\.frame)
+    private func mark(_ count: Int, after skipped: Int = 0) {
+        let frames = tiles.allElementsBoundByIndex.filter { $0.isHittable && $0.frame.minY > 170 && $0.frame.maxY < app.frame.maxY - 130 }.dropFirst(skipped).prefix(count).map(\.frame)
         XCTAssertEqual(frames.count, count)
         for frame in frames { tapCircle(frame) }
     }
@@ -60,10 +60,16 @@ import XCTest
         app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.minX + frame.width * 0.86, dy: frame.minY + frame.height * 0.86)).tap()
     }
 
-    private func openImport() {
-        if !isPad { app.buttons["post"].tap() }
-        app.buttons.matching(NSPredicate(format: "label == 'Import'")).firstMatch.tap()
+    /// Straight from the grid, or by way of the list of picks.
+    private func openImport(byList: Bool = false) {
+        if byList, !isPad { app.buttons["post"].tap() }
+        app.buttons["import picks"].firstMatch.tap()
         XCTAssertTrue(app.buttons["import"].waitForExistence(timeout: 5))
+    }
+
+    /// The count of an import that has brought its first photo. One question, so the count can’t leave between two.
+    private var underway: XCUIElement {
+        app.staticTexts.matching(NSPredicate(format: "identifier == 'arrived' AND NOT label BEGINSWITH '0 '")).firstMatch
     }
 
     private var ending: String {
@@ -86,15 +92,24 @@ import XCTest
         tiles.element(boundBy: 0).tap(); sleep(2)
         shot("06-viewer")
         app.buttons["Back to grid"].tap(); sleep(1)
+        sleep(1); shot("05-grid-picks")
+        XCTAssertEqual(app.buttons["import picks"].firstMatch.label, "Import 3")
         openImport()
         sleep(1); shot("08-import")
+        XCTAssertTrue(text("Nothing on X-T50 is changed or deleted").exists)
         app.buttons["import"].tap()
         XCTAssertEqual(ending, "3 Imported")
+        XCTAssertTrue(text("You can unplug it").exists)
         sleep(1); shot("10-done")
         app.buttons["Done"].tap(); sleep(1)
-        if !isPad { button("Close").tap(); sleep(1) }
         XCTAssertGreaterThanOrEqual(tiles.matching(NSPredicate(format: "value CONTAINS 'in Photos'")).count, 3)
         shot("11-imported-tiles")
+        // Nothing is left to import, and what was imported can go into an album.
+        XCTAssertFalse(app.buttons["import picks"].exists)
+        app.buttons["imported picks"].firstMatch.tap()
+        XCTAssertTrue(app.textFields["album name"].waitForExistence(timeout: 5))
+        sleep(1); shot("11-album")
+        button("Cancel").tap(); sleep(1)
         app.terminate()
         app.launch(); openCard()
         XCTAssertGreaterThanOrEqual(tiles.matching(NSPredicate(format: "value CONTAINS 'in Photos'")).count, 3, "known after a restart")
@@ -106,21 +121,23 @@ import XCTest
         XCTAssertTrue(text("Disconnected. Your marks are kept").waitForExistence(timeout: 10))
         sleep(1); shot("07-disconnected")
         XCTAssertEqual(tiles.matching(NSPredicate(format: "value BEGINSWITH 'Yes' OR value CONTAINS 'marked Yes'")).count, 2)
-        openImport()
+        openImport(byList: true)
         XCTAssertFalse(app.buttons["import"].isEnabled)
+        XCTAssertTrue(text("X-T50 is disconnected. Your marks are kept").exists)
         shot("12-import-disconnected")
         try plugIn()
         XCTAssertTrue(app.buttons["import"].wait(for: \.isEnabled, toEqual: true, timeout: 20), "the open sheet goes on when it is back")
         app.buttons["import"].tap()
         XCTAssertEqual(ending, "2 Imported")
+        app.buttons["Done"].tap(); sleep(1)
+        XCTAssertFalse(app.buttons["Done"].exists || app.collectionViews["picks"].exists, "the empty list of picks closes with the import")
     }
 
     func test3PulledWhileImporting() throws {
-        start(UUID().uuidString, ["POCKET_CARD_SLOW": "150"]); openCard(); mark(5); openImport()
+        // Slow enough that the photos left take longer than a look at the screen does on a busy Mac.
+        start(UUID().uuidString, ["POCKET_CARD_SLOW": "1000"]); openCard(); mark(5); openImport()
         app.buttons["import"].tap()
-        let arrived = app.staticTexts["arrived"]
-        XCTAssertTrue(arrived.waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["2 of 5"].waitForExistence(timeout: 30))
+        XCTAssertTrue(underway.waitForExistence(timeout: 60), "pulled in the middle")
         shot("09-importing")
         try pull()
         XCTAssertEqual(ending, "X-T50 Was Disconnected")
@@ -136,15 +153,17 @@ import XCTest
 
     func test4StopAndRestart() throws {
         let store = UUID().uuidString
-        start(store, ["POCKET_CARD_SLOW": "150"]); openCard(); mark(5); openImport()
+        start(store, ["POCKET_CARD_SLOW": "400"]); openCard(); mark(5); openImport()
         app.buttons["import"].tap()
-        XCTAssertTrue(app.staticTexts["1 of 5"].waitForExistence(timeout: 30))
+        XCTAssertTrue(underway.waitForExistence(timeout: 30))
         app.buttons["Stop"].tap()
         XCTAssertEqual(ending, "Import Stopped")
         sleep(1); shot("14-stopped")
         button("Continue with").tap()
         // Three or four are left, depending on how far the second one was at the tap.
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label IN {'1 of 3', '1 of 4'}")).firstMatch.waitForExistence(timeout: 30))
+        let arrived = app.staticTexts["arrived"]
+        XCTAssertTrue(arrived.waitForExistence(timeout: 30))
+        XCTAssertTrue(arrived.label.hasSuffix("of 3") || arrived.label.hasSuffix("of 4"), arrived.label)
         // Killed in the middle.
         app.terminate()
         app.launchEnvironment["POCKET_CARD_SLOW"] = "0"
@@ -164,7 +183,11 @@ import XCTest
         let broken = tiles.matching(NSPredicate(format: "value CONTAINS 'can’t be read'")).firstMatch
         XCTAssertTrue(broken.waitForExistence(timeout: 20))
         sleep(1); shot("16-unreadable")
-        mark(2); tapCircle(broken.frame); openImport()
+        // Two sound ones and the broken one, which may be among the first tiles the test is told of.
+        let place = broken.frame
+        let sound = tiles.allElementsBoundByIndex.filter { $0.isHittable && $0.frame.minY > 170 && $0.frame != place }.prefix(2).map(\.frame)
+        for frame in sound + [place] { tapCircle(frame) }
+        openImport()
         app.buttons["import"].tap()
         XCTAssertEqual(ending, "Partly Imported")
         sleep(1); shot("17-partly")
@@ -213,6 +236,52 @@ import XCTest
         XCTAssertTrue(row.waitForExistence(timeout: 10), "without a restart")
     }
 
+    /// Every card screen once, for pictures in another appearance, text size or device. Those are set
+    /// from outside with `simctl ui`, and POCKET_LOOK names the pictures.
+    func test9Look() throws {
+        guard let look = ProcessInfo.processInfo.environment["POCKET_LOOK"], ProcessInfo.processInfo.environment["POCKET_SHOTS"] != nil else { throw XCTSkip("No look named") }
+        let folder = ProcessInfo.processInfo.environment["POCKET_SHOTS"].map { URL(fileURLWithPath: $0) }
+        var notes: [String] = []
+        /// The picture, what VoiceOver would meet in its order, and what the system's audit says of it.
+        func picture(_ name: String) {
+            sleep(1); shot("\(look)-\(name)")
+            try? app.debugDescription.write(to: folder!.appendingPathComponent("\(look)-\(name).txt"), atomically: true, encoding: .utf8)
+            try? app.performAccessibilityAudit(for: [.elementDetection, .hitRegion, .sufficientElementDescription, .trait, .contrast, .textClipped]) { issue in
+                notes.append("\(name): \(issue.compactDescription) \(issue.element?.debugDescription.prefix(160) ?? "")".replacingOccurrences(of: "\n", with: " "))
+                return true
+            }
+            try? notes.joined(separator: "\n").write(to: folder!.appendingPathComponent("\(look)-audit.txt"), atomically: true, encoding: .utf8)
+        }
+        start(UUID().uuidString, ["POCKET_CARD_SLOW": "200"])
+        XCTAssertTrue(row.waitForExistence(timeout: 30))
+        picture("0-home-listing")
+        for _ in 0..<60 where !row.label.contains("and 1 video") || row.label.contains("so far") { sleep(1) }
+        XCTAssertFalse(row.label.contains("so far"), row.label)
+        picture("1-home")
+        row.tap()
+        XCTAssertTrue(tiles.firstMatch.waitForExistence(timeout: 20))
+        // Large text has no line for the count of scenes, so the grouping is given its time.
+        sleep(12)
+        mark(3)
+        picture("2-grid-picks")
+        openImport()
+        picture("3-import")
+        app.buttons["import"].tap()
+        if app.staticTexts["arrived"].waitForExistence(timeout: 5) { shot("\(look)-4-importing") }
+        XCTAssertEqual(ending, "3 Imported")
+        picture("5-done")
+        app.buttons["Done"].tap()
+        picture("6-grid-imported")
+        mark(2, after: 3)
+        try pull()
+        XCTAssertTrue(text("Disconnected. Your marks are kept").waitForExistence(timeout: 10))
+        picture("7-disconnected")
+        openImport()
+        picture("8-import-disconnected")
+        try plugIn()
+        XCTAssertTrue(app.buttons["import"].wait(for: \.isEnabled, toEqual: true, timeout: 30))
+    }
+
     func test8LockedEmptyAndListing() throws {
         start(UUID().uuidString, ["POCKET_CARD_LOCKED": "1"])
         XCTAssertTrue(row.waitForExistence(timeout: 20))
@@ -222,6 +291,7 @@ import XCTest
         app.terminate()
         start(UUID().uuidString, ["POCKET_CARD_SLOW": "600"])
         XCTAssertTrue(row.waitForExistence(timeout: 20))
+        shot("04-home-listing")
         row.tap()
         XCTAssertTrue(tiles.firstMatch.waitForExistence(timeout: 20))
         XCTAssertTrue(text("so far").exists, "tiles before the list is complete")
@@ -237,22 +307,26 @@ import XCTest
 
     func test9TheOtherFileFollows() {
         start(); openCard(); mark(2); openImport()
-        button("JPEG only").tap()
+        app.buttons["JPEG"].tap()
+        XCTAssertTrue(text("The RAW stays on X-T50").waitForExistence(timeout: 5))
+        sleep(1); shot("25-jpeg-only")
         app.buttons["import"].tap()
         XCTAssertEqual(ending, "2 Imported")
         app.buttons["Done"].tap(); sleep(1)
-        if !isPad { button("Close").tap(); sleep(1) }
-        // Nothing is left in the tray, so the way back is the menu.
+        // No Import button is left beside the picks, so the way back is the menu.
+        XCTAssertFalse(app.buttons["import picks"].exists)
         app.buttons["Show"].tap()
         app.buttons.matching(NSPredicate(format: "label == 'Import'")).firstMatch.tap()
-        XCTAssertTrue(app.buttons["import"].waitForExistence(timeout: 5))
-        XCTAssertFalse(app.buttons["import"].isEnabled, "every photo is there")
-        button("RAW and JPEG").tap()
+        XCTAssertTrue(text("Every photo marked Yes is in your library").waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["import"].exists, "every photo is there")
+        sleep(1); shot("26-nothing-left")
+        app.buttons["RAW + JPEG"].tap()
         let rest = app.switches["rest"]
         XCTAssertTrue(rest.waitForExistence(timeout: 5))
         rest.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
-        XCTAssertTrue(app.buttons["import"].wait(for: \.isEnabled, toEqual: true, timeout: 5))
-        sleep(1); shot("25-other-file")
+        XCTAssertTrue(app.buttons["import"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["import"].isEnabled)
+        sleep(1); shot("27-other-file")
         app.buttons["import"].tap()
         XCTAssertTrue(ending.hasSuffix("Imported"))
     }

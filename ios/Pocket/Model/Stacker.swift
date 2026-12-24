@@ -15,14 +15,22 @@ struct Stack: Identifiable, Hashable, Sendable {
 /// Each photo is compared with the few most recent stacks rather than only the last one, so
 /// turning away for one frame does not split a scene. It must resemble both the latest shot in
 /// the stack and its first one; without the second test a slow pan would chain into one stack.
+///
+/// How alike they must be depends on the pause between them. Within seconds the camera has hardly
+/// moved, and a turned head changes the print a lot. After a minute even two pictures
+/// with close prints are often two views of one forest.
 struct Stacker: Sendable {
-    /// Feature print distance below which two shots show the same thing.
-    var similarity: Float = 0.7
-    /// Distance between layouts below which it is also framed the same way. A feature print hardly
-    /// notices when the camera turns to the next subject in the same place; the layout does.
-    var framing: Float = .infinity
+    /// The distance between two shots taken together, below which they show the same thing.
+    var similarity: Float = 1.02
+    /// How much the distance between layouts counts beside the one between feature prints. A
+    /// feature print hardly notices when the camera turns to the next subject; the layout does.
+    var framing: Float = 1.5
     /// How much looser the test against the first shot is.
-    var drift: Float = 1.2
+    var drift: Float = 1.4
+    /// Shots this close in time are taken together. From here the limit falls with the logarithm
+    /// of the pause, to `least` of itself at the longest one.
+    var together: TimeInterval = 2
+    var least: Float = 0.12
     /// Shots further apart than this start a new stack however alike they look.
     var longestPause: TimeInterval = 4 * 60
     /// Until a photo has been read, only a real burst counts as one scene.
@@ -61,9 +69,10 @@ struct Stacker: Sendable {
                     if index == stacks.count - 1, pause <= burstPause, home == nil { home = index }
                     continue
                 }
-                let toLast = Self.distance(reading.print, lastReading.print)
-                guard toLast < closest, isAlike(reading, lastReading, looser: 1) else { continue }
-                if let first = readings[stacks[index].id], !first.print.isEmpty, !isAlike(reading, first, looser: drift) { continue }
+                let limit = limit(after: pause), toLast = distance(reading, lastReading)
+                guard toLast < closest, toLast <= limit else { continue }
+                // The same pause counts here, not the time since the first shot: a long series stays together.
+                if let first = readings[stacks[index].id], !first.print.isEmpty, distance(reading, first) > limit * drift { continue }
                 closest = toLast
                 home = index
             }
@@ -73,9 +82,16 @@ struct Stacker: Sendable {
         return stacks
     }
 
-    func isAlike(_ a: PhotoReading, _ b: PhotoReading, looser: Float) -> Bool {
-        guard Self.distance(a.print, b.print) <= similarity * looser else { return false }
-        return framing == .infinity || a.layout.isEmpty || b.layout.isEmpty || Self.distance(a.layout, b.layout) <= framing * looser
+    /// The limit for a shot taken this long after the one before it.
+    func limit(after pause: TimeInterval) -> Float {
+        let part = log(max(1, pause / together)) / log(longestPause / together)
+        return similarity * (1 - (1 - least) * Float(min(1, part)))
+    }
+
+    /// How much two pictures differ in what they show and in how it is framed.
+    func distance(_ a: PhotoReading, _ b: PhotoReading) -> Float {
+        let content = Self.distance(a.print, b.print)
+        return a.layout.isEmpty || b.layout.isEmpty ? content : content + framing * Self.distance(a.layout, b.layout)
     }
 
     /// Euclidean distance, as Vision computes it for feature prints.
