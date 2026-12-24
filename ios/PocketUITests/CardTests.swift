@@ -53,7 +53,7 @@ import XCTest
     private func mark(_ count: Int) {
         let frames = tiles.allElementsBoundByIndex.filter { $0.isHittable && $0.frame.minY > 170 && $0.frame.maxY < app.frame.maxY - 130 }.prefix(count).map(\.frame)
         XCTAssertEqual(frames.count, count)
-        frames.forEach(tapCircle)
+        for frame in frames { tapCircle(frame) }
     }
 
     private func tapCircle(_ frame: CGRect) {
