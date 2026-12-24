@@ -371,14 +371,15 @@ archive; a warm opening ran about five such passes and now runs two (three
 counting discovery). DEBUG `IdentityCaptureCounter` tests bound a warm open to
 about two captures per file without a preview and three with one.
 
-A JPEG with an IPTC block (Capture One, Lightroom and Photoshop exports) is read
-without that block, because ImageIO parses IPTC behind one process-wide lock.
-`JPEGHeaderWithoutIPTC` passes the other header segments to ImageIO from memory.
-It uses that answer only when each scan field comes from the Exif segment itself,
-because ImageIO fills Exif's gaps from XMP or not, depending on the IPTC block. It
-falls back to the full read when a field is missing (a lens name may be, if XMP
-has none), the header is unusual, or an IPTC or XMP date differs from Exif's.
-Location needs no rule: ImageIO fills it from XMP the same way in both reads.
+A JPEG with an XMP or IPTC block (many cameras' files, most exports) is read
+without them, because ImageIO parses both behind process-wide locks.
+`ShortJPEGHeader` passes the other header segments to ImageIO from memory. ImageIO
+fills Exif's gaps from XMP, or not, depending on the IPTC block, and adds XMP's GPS
+values. So the short read counts only when Exif itself has date, camera, aperture,
+shutter and ISO, XMP names no lens, make, fraction or offset that Exif lacks, and
+every IPTC and XMP date names Exif's moment. XMP that mentions GPS stays in the
+header, and without an IPTC block such a file needs the full read. So do extended
+XMP, UTF-16 and entity declarations, which hide names from these checks.
 
 Fuji film simulation is a finite scan-time value on each physical file. Reuse
 ImageIO metadata, then bound the read-only MakerNote/container fallback to 1 MiB,

@@ -121,7 +121,7 @@ enum MetadataExtractor {
     /// Reads the metadata used by filtering and sorting in a single pass during
     /// the scan, so interactive changes never have to re-open every file.
     static func scanInfo(for url: URL) -> ScanInfo {
-        guard let props = JPEGHeaderWithoutIPTC.properties(of: url) ?? fullProperties(of: url) else {
+        guard let props = ShortJPEGHeader.properties(of: url) ?? fullProperties(of: url) else {
             return ScanInfo(extractionSucceeded: false)
         }
         return scanInfo(for: url, properties: props)
@@ -584,13 +584,13 @@ final class MetadataExtractorTestProbe: @unchecked Sendable {
 }
 #endif
 
-/// The scan's read of a JPEG that carries an IPTC block (APP13), as exports
-/// from Capture One, Lightroom and Photoshop do. ImageIO parses that block
-/// behind one process-wide lock, so parallel readers queue for it. This hands
-/// ImageIO the header without the block, and only when the block cannot have
-/// changed the answer: every field the scan keeps is in the rest of the header,
-/// and every IPTC or XMP date ImageIO could prefer names the same moment.
-enum JPEGHeaderWithoutIPTC {
+/// The scan's read of a JPEG that carries XMP or an IPTC block (APP13), as many
+/// cameras' files and most exports do. ImageIO parses both behind process-wide
+/// locks, so parallel readers queue for them. This hands ImageIO the header
+/// without them, and only when they cannot have changed the answer: ImageIO
+/// takes a field from XMP when Exif lacks it, so every field the scan keeps is
+/// in Exif or nowhere, and every IPTC or XMP date names Exif's moment.
+enum ShortJPEGHeader {
     /// Nil means "read the whole file", never "no metadata".
     static func properties(of url: URL) -> [CFString: Any]? {
         guard ["jpg", "jpeg", "jpe"].contains(url.pathExtension.lowercased()) else { return nil }
@@ -598,21 +598,20 @@ enum JPEGHeaderWithoutIPTC {
         guard file >= 0 else { return nil }
         defer { close(file) }
         guard let header = Header(file: file), let own = header.exif, own.hasScanFields,
-              // ImageIO may take a missing lens name from XMP.
-              own.lens != nil || !header.xmpMentions("Lens"),
+              !header.xmpAddsText(to: own), header.everyDateMatches(own),
               let source = CGImageSourceCreateWithData(
-                header.withoutIPTC as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
+                header.shortened as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
               let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-              own.givesScanFields(of: props), header.everyDateMatches(own),
-              // A date no calendar has makes the scan look further, where XMP may have filled in.
+              own.givesScanFields(of: props),
+              // A date no calendar has makes the scan look further, where XMP may fill in.
               MetadataExtractor.captureDateEvidence(
                 exif: props[kCGImagePropertyExifDictionary] as? [CFString: Any] ?? [:], tiff: [:])?.source == .exifOriginal
         else { return nil }
         return props
     }
 
-    /// What Exif itself says. ImageIO fills gaps from XMP, or not, depending on
-    /// the IPTC block, so a field counts only when it comes from here.
+    /// What Exif itself says. Whether ImageIO fills a gap from XMP depends on the
+    /// IPTC block and its digest, so a field counts only when it comes from here.
     private struct ExifValues {
         private let bytes: [UInt8]
         private let isLittleEndian: Bool
@@ -633,7 +632,9 @@ enum JPEGHeaderWithoutIPTC {
 
         var date: String? { text(exif[0x9003]) }
         var subsecond: String? { text(exif[0x9291]) }
+        var offset: String? { text(exif[0x9011]) }
         var lens: String? { text(exif[0xa434]) }
+        var make: String? { text(main[0x010f]) }
         private var camera: String? { text(main[0x0110]) }
         private var values: [(CFString, Double?)] {
             [(kCGImagePropertyExifFNumber, value(exif[0x829d])),
@@ -651,9 +652,9 @@ enum JPEGHeaderWithoutIPTC {
             }
             return isOwn(merged[kCGImagePropertyExifDateTimeOriginal], date)
                 && isOwn(merged[kCGImagePropertyExifSubsecTimeOriginal], subsecond)
-                && isOwn(merged[kCGImagePropertyExifOffsetTimeOriginal], text(exif[0x9011]))
+                && isOwn(merged[kCGImagePropertyExifOffsetTimeOriginal], offset)
                 && isOwn(merged[kCGImagePropertyExifLensModel], lens)
-                && isOwn(tiff[kCGImagePropertyTIFFMake], text(main[0x010f]))
+                && isOwn(tiff[kCGImagePropertyTIFFMake], make)
                 && isOwn(tiff[kCGImagePropertyTIFFModel], camera)
                 && values.allSatisfy { key, own in
                     guard let own, let field = (merged[key] as? [NSNumber])?.first ?? merged[key] as? NSNumber
@@ -710,12 +711,14 @@ enum JPEGHeaderWithoutIPTC {
     }
 
     private struct Header {
-        var withoutIPTC = Data([0xff, 0xd8])
-        private var iptc: Data?
+        private static let xmpSignature = Data("http://ns.adobe.com/xap/1.0/\0".utf8)
+
+        private(set) var shortened = Data([0xff, 0xd8])
+        private var iptc = Data()
         private var xmp = Data()
         private(set) var exif: ExifValues?
 
-        /// Nil without exactly one APP13 before the scan, or for anything unusual.
+        /// Nil when there is nothing to leave out before the scan, and for anything unusual.
         init?(file: Int32) {
             var segments: [(marker: UInt8, range: Range<Int>)] = []
             var position = 2
@@ -729,32 +732,53 @@ enum JPEGHeaderWithoutIPTC {
                 segments.append((bytes[1], position..<end))
                 position = end
             } while segments.last?.marker != 0xda
-            guard segments.count(where: { $0.marker == 0xed }) == 1 else { return nil }
+            guard segments.count(where: { $0.marker == 0xed }) <= 1 else { return nil }
             var data = Data(count: position)
             guard data.withUnsafeMutableBytes({ pread(file, $0.baseAddress, position, 0) }) == position
             else { return nil }
+            var xmpBlocks = Set<Int>()
             for (marker, range) in segments {
-                let segment = data[range]
-                if marker == 0xed { iptc = segment; continue }
-                withoutIPTC.append(segment)
+                let segment = data[range], body = segment.dropFirst(4)
+                if marker == 0xed { iptc = segment }
                 guard marker == 0xe1 else { continue }
-                if segment.dropFirst(4).starts(with: Array("Exif\0".utf8)) {
+                if body.starts(with: Array("Exif\0".utf8)) {
                     guard exif == nil, let values = ExifValues(segment: segment) else { return nil }
                     exif = values
+                } else if body.starts(with: Self.xmpSignature) {
+                    let packet = body.dropFirst(Self.xmpSignature.count)
+                    // The checks below look for names in the bytes. UTF-16, where a zero
+                    // follows "<", and a declared entity can both hide one from them,
+                    // not from ImageIO. Zeros alone pad a camera's artist name.
+                    guard packet.range(of: Data([0x3c, 0])) == nil, packet.range(of: Data("<!".utf8)) == nil else { return nil }
+                    xmp.append(packet)
+                    xmpBlocks.insert(range.lowerBound)
                 }
                 // Extended XMP can split a name between two segments.
-                else if segment.range(of: Data("/xmp/extension/".utf8)) != nil { return nil }
-                else { xmp.append(segment) }
+                else if body.range(of: Data("/xmp/extension/".utf8)) != nil { return nil }
             }
-            withoutIPTC.append(contentsOf: [0xff, 0xd9])
+            // ImageIO adds a position in XMP to Exif's the same way without the
+            // IPTC block, so XMP that has one stays.
+            if xmpMentions("GPS") { xmpBlocks = [] }
+            guard !iptc.isEmpty || !xmpBlocks.isEmpty else { return nil }
+            for (marker, range) in segments where marker != 0xed && !xmpBlocks.contains(range.lowerBound) {
+                shortened.append(data[range])
+            }
+            shortened.append(contentsOf: [0xff, 0xd9])
         }
 
-        func xmpMentions(_ name: String) -> Bool { xmp.range(of: Data(name.utf8)) != nil }
+        private func xmpMentions(_ name: String) -> Bool { xmp.range(of: Data(name.utf8)) != nil }
+
+        /// ImageIO may take a text that Exif lacks from XMP. `everyDateMatches` covers a date's fraction.
+        func xmpAddsText(to exif: ExifValues) -> Bool {
+            exif.lens == nil && xmpMentions("Lens") || exif.make == nil && xmpMentions("Make")
+                || exif.subsecond == nil && xmpMentions("SubsecTimeOriginal")
+                || exif.offset == nil && xmpMentions("OffsetTimeOriginal")
+        }
 
         /// Exif's date is "2026:06:28 22:19:40".
         func everyDateMatches(_ exif: ExifValues) -> Bool {
             let parts = exif.date?.split(separator: " ") ?? []
-            guard exif.date?.utf8.count == 19, parts.count == 2, let iptc else { return false }
+            guard exif.date?.utf8.count == 19, parts.count == 2 else { return false }
             let day = Data(parts[0].replacingOccurrences(of: ":", with: "").utf8)
             let time = Data(parts[1].replacingOccurrences(of: ":", with: "").utf8)
             // Date Created 2:55 and 2:60, Digital Creation 2:62 and 2:63. A day without its time reads as midnight.
@@ -775,10 +799,10 @@ enum JPEGHeaderWithoutIPTC {
                         return Self.isClosingTag(name, before: rest.startIndex, in: xmp)
                     }
                     guard value.starts(with: moment) else { return false }
-                    let tail = value.dropFirst(moment.count)
-                    return tail.first != 0x2e || fraction.map {
-                        tail.starts(with: $0) && !(48...57).contains(tail.dropFirst($0.count).first ?? 0)
-                    } ?? false
+                    var tail = value.dropFirst(moment.count)
+                    if let fraction, tail.starts(with: fraction) { tail = tail.dropFirst(fraction.count) }
+                    // Its end or its zone. "&#46;" would be another fraction.
+                    return tail.first.map(Array("\"'<Z+-".utf8).contains) ?? false
                 }
             }
         }
