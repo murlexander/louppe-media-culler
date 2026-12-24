@@ -4,7 +4,7 @@ import SwiftUI
 
 /// A set of photos to choose from.
 struct Source: Identifiable, Hashable, Sendable {
-    enum Kind: Hashable, Sendable { case trip, album(String), dates(DateInterval) }
+    enum Kind: Hashable, Sendable { case trip(DateInterval), album(String), dates(DateInterval) }
     let id: String
     let kind: Kind
     let title: String
@@ -24,22 +24,49 @@ final class PocketModel {
     private(set) var photos: [Photo] = []
     private(set) var trips: [Source] = []
     private(set) var albums: [PhotoLibrary.Album] = []
+    /// Goes up when something in the library changed.
+    private(set) var revision = 0
+    @ObservationIgnored private var loads = 0
     private(set) var decisions = Decisions()
+    /// The last changes are not on disk. The app keeps trying.
+    private(set) var isUnsaved = false
+    /// The saved decisions cannot be read at the moment. Nothing is written until they can.
+    private(set) var isWaitingForFile = false
+    /// Photos he has seen large in this sitting.
+    @ObservationIgnored private(set) var seen: Set<String> = []
     /// Shown once as an alert.
     var problem: String?
 
     @ObservationIgnored private let file: DecisionFile
+    @ObservationIgnored private let pauses: [Duration]
     @ObservationIgnored private var saving: Task<Void, Never>?
+    @ObservationIgnored private var isDirty = false
     @ObservationIgnored private var observer: LibraryObserver?
     @ObservationIgnored private var reload: Task<Void, Never>?
     @ObservationIgnored private var reading: Task<Void, Never>?
 
-    init(file: DecisionFile = .standard) {
+    /// `pauses` are the waits between tries when the disk refuses. The last one repeats.
+    init(file: DecisionFile = .standard, pauses: [Duration] = [.seconds(1), .seconds(3), .seconds(10), .seconds(30)]) {
         self.file = file
-        do { decisions = try file.load() } catch {
-            problem = "Your earlier picks could not be read. The file was set aside, and you are starting fresh."
+        self.pauses = pauses
+        do { take(try file.load()) } catch {
+            isWaitingForFile = true
+            problem = "Your earlier picks can’t be read right now. Louppe Pocket keeps trying, and what you mark meanwhile is added to them."
+            save()
         }
         readAccess()
+    }
+
+    private func take(_ loaded: DecisionFile.Loaded) {
+        if decisions == Decisions() { decisions = loaded.decisions } else { decisions.adopt(loaded.decisions); isDirty = true }
+        switch loaded.state {
+        case .good: return
+        case .partial(let count): problem = count == 1 ? "One mark could not be read. All the others are here." : "\(count) marks could not be read. All the others are here."
+        case .restored: problem = "The saved picks were damaged. They have been restored from the second copy."
+        case .lost: problem = "Your earlier picks were damaged and could not be restored. The damaged file is kept."
+        }
+        isDirty = true
+        if !isWaitingForFile { save() }
     }
 
     // MARK: Access
@@ -63,6 +90,8 @@ final class PocketModel {
     func cameBack() async {
         let before = access
         readAccess()
+        CloudState.shared.forget()
+        if isDirty || isWaitingForFile { saving?.cancel(); saving = nil; save() }
         if access != before { await load() }
     }
 
@@ -73,14 +102,21 @@ final class PocketModel {
         if observer == nil {
             observer = LibraryObserver { [weak self] in Task { @MainActor in self?.libraryChanged() } }
         }
-        let limited = access == .limited
+        loads += 1
+        let limited = access == .limited, mine = loads
         let (photos, trips, albums) = await Task.detached(priority: .userInitiated) {
             let photos = PhotoLibrary.allPhotos()
             let trips = TripFinder().trips(in: photos.filter { !$0.isScreenshot }).map { Self.source(for: $0, among: photos) }
             return (photos, trips, limited ? [] : PhotoLibrary.albums())
         }.value
+        await ImageLoader.shared.refresh()
+        // A later look at the library knows better.
+        guard mine == loads else { return }
+        CloudState.shared.forget()
         (self.photos, self.trips, self.albums) = (photos, trips, albums)
         isLoaded = true
+        revision += 1
+        await matchCloudNames()
         await ImageLoader.shared.prepare(trips.flatMap { Self.covers($0.photos).map(\.id) } + albums.compactMap(\.cover))
         readAhead()
     }
@@ -104,20 +140,31 @@ final class PocketModel {
 
     /// The trip's days with everything in them, so that screenshots are counted as hidden rather than lost.
     nonisolated private static func source(for trip: Trip, among photos: [Photo]) -> Source {
-        let days = (trip.start...trip.end)
-        let dates = days.lowerBound..<days.upperBound
-        return Source(id: "trip-" + trip.id, kind: .trip, title: PlaceNames.bundled.title(for: trip.places) ?? dates.formatted(.interval.day().month(.wide)),
-                      dates: format(dates), photos: photos.filter { days.contains($0.date) })
+        let interval = DateInterval(start: trip.start, end: trip.end)
+        let photos = PlaceNames.bundled.zoned(photos.filter { interval.contains($0.date) })
+        let days = photos[0].date..<photos[photos.count - 1].date, zone = photos[0].zone ?? .current
+        // Without a place the days are the name, and the year is all that is left to say.
+        let name = PlaceNames.bundled.title(for: trip.places)
+        return Source(id: "trip-" + trip.id, kind: .trip(interval), title: name ?? days.formatted(style(zone).day().month(.wide)),
+                      dates: name == nil ? trip.start.formatted(.dateTime.year()) : format(days, in: zone), photos: photos)
     }
 
-    nonisolated static func format(_ dates: Range<Date>) -> String {
-        dates.formatted(.interval.day().month(.wide).year())
+    private nonisolated static func style(_ zone: TimeZone) -> Date.IntervalFormatStyle {
+        var style = Date.IntervalFormatStyle()
+        style.timeZone = zone
+        return style
     }
 
-    func source(for album: PhotoLibrary.Album) async -> Source {
-        let photos = await Task.detached { PhotoLibrary.photos(inAlbum: album.id) }.value
-        let dates = photos.isEmpty ? "" : Self.format(photos[0].date..<max(photos[0].date, photos[photos.count - 1].date))
-        return Source(id: "album-" + album.id, kind: .album(album.id), title: album.title, dates: dates, photos: photos)
+    nonisolated static func format(_ dates: Range<Date>, in zone: TimeZone = .current) -> String {
+        dates.formatted(style(zone).day().month(.wide).year())
+    }
+
+    func source(for album: PhotoLibrary.Album) async -> Source { await Self.source(album: album.id, title: album.title) }
+
+    nonisolated private static func source(album id: String, title: String) async -> Source {
+        let photos = PlaceNames.bundled.zoned(PhotoLibrary.photos(inAlbum: id))
+        let dates = photos.isEmpty ? "" : format(photos[0].date..<max(photos[0].date, photos[photos.count - 1].date), in: photos[0].zone ?? .current)
+        return Source(id: "album-" + id, kind: .album(id), title: title, dates: dates, photos: photos)
     }
 
     func source(from start: Date, to end: Date) -> Source {
@@ -127,7 +174,21 @@ final class PocketModel {
         let interval = DateInterval(start: first, end: last)
         let title = (first..<max(start, end)).formatted(.interval.day().month(.wide))
         return Source(id: "dates-\(first.timeIntervalSince1970)-\(last.timeIntervalSince1970)", kind: .dates(interval), title: title, dates: "",
-                      photos: photos.filter { $0.date >= first && $0.date < last })
+                      photos: PlaceNames.bundled.zoned(photos.filter { $0.date >= first && $0.date < last }))
+    }
+
+    /// The source as Photos has it now.
+    func current(_ source: Source) async -> Source {
+        switch source.kind {
+        case .album(let id): return await Self.source(album: id, title: source.title)
+        case .trip(let days), .dates(let days):
+            let photos = photos
+            let isHalfOpen = if case .dates = source.kind { true } else { false }
+            let now = await Task.detached {
+                PlaceNames.bundled.zoned(photos.filter { days.contains($0.date) && !(isHalfOpen && $0.date == days.end) })
+            }.value
+            return Source(id: source.id, kind: source.kind, title: source.title, dates: source.dates, photos: now)
+        }
     }
 
     /// Four photos spread over the trip, starting well inside it: first frames are often of a departure hall.
@@ -143,18 +204,83 @@ final class PocketModel {
         let before = decisions
         body(&decisions)
         guard decisions != before else { return }
-        let current = decisions, previous = saving, file = file
+        isDirty = true
+        // The next try may be half a minute away, but it is true now.
+        if isWaitingForFile { isUnsaved = true }
+        save()
+        nameNewPicks()
+    }
+
+    func saw(_ id: String) { seen.insert(id) }
+
+    /// One writer at a time, always with the latest decisions. A failed try is repeated until it works.
+    private func save() {
+        guard saving == nil else { return }
         saving = Task {
-            await previous?.value
-            do { try await file.save(current) } catch {
-                problem = "Your picks could not be saved: \(error.localizedDescription)"
+            var tries = 0
+            while isDirty || isWaitingForFile, !Task.isCancelled {
+                do {
+                    if isWaitingForFile {
+                        let loaded = try file.load()
+                        isWaitingForFile = false
+                        take(loaded)
+                    }
+                    guard isDirty else { break }
+                    let current = decisions
+                    isDirty = false
+                    do { try await file.save(current) } catch { isDirty = true; throw error }
+                    isUnsaved = false
+                    tries = 0
+                } catch {
+                    if isDirty { isUnsaved = true }
+                    try? await Task.sleep(for: pauses[min(tries, pauses.count - 1)])
+                    tries += 1
+                }
             }
+            if !Task.isCancelled { saving = nil }
         }
     }
 
     /// The picks of one source, in post order.
-    func picks(in source: Source) -> [String] {
-        let ids = Set(source.photos.map(\.id))
-        return decisions.order.filter(ids.contains)
+    func picks(in ids: Set<String>) -> [String] { decisions.order.filter(ids.contains) }
+
+    /// Takes back the last step made in one source and says which it was.
+    func undo(in ids: Set<String>) -> Decisions.Undone? {
+        var undone: Decisions.Undone?
+        change { undone = $0.undo(in: ids) }
+        return undone
+    }
+
+    // MARK: The same photos on another phone
+
+    @ObservationIgnored private var naming: Task<Void, Never>?
+
+    /// Notes Photos' iCloud names for marked photos that have none yet, a moment after the last change.
+    private func nameNewPicks() {
+        naming?.cancel()
+        naming = Task {
+            try? await Task.sleep(for: .seconds(2))
+            guard !Task.isCancelled, access == .full || access == .limited else { return }
+            let open = decisions.marks.keys.filter { decisions.cloud[$0] == nil }
+            guard !open.isEmpty else { return }
+            let names = await Task.detached(priority: .utility) { PhotoLibrary.cloudNames(of: open) }.value
+            guard !names.isEmpty else { return }
+            decisions.name(names)
+            isDirty = true
+            save()
+        }
+    }
+
+    /// After a move to a new phone, photos have new names there. The iCloud names lead to them.
+    private func matchCloudNames() async {
+        let here = Set(photos.map(\.id))
+        let lost = decisions.cloud.filter { !here.contains($0.key) }
+        guard !lost.isEmpty else { return }
+        let found = await Task.detached(priority: .utility) { PhotoLibrary.localNames(of: Array(lost.values)) }.value
+        let names = lost.compactMapValues { found[$0] }.filter { $0.key != $0.value }
+        guard !names.isEmpty else { return }
+        decisions.rename(names)
+        isDirty = true
+        save()
     }
 }
