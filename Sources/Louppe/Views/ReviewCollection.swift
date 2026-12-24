@@ -137,7 +137,7 @@ final class ReviewCollectionDocument: NSView {
     private var viewportSize = CGSize.zero
     private enum Content: Hashable {
         case item(ReviewCollectionEntry)
-        case header(id: String, title: String?)
+        case header(id: AnyHashable, title: String?)
     }
     private struct Cell {
         let host: ReviewTileHost

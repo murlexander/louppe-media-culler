@@ -994,7 +994,9 @@ first, then realizes once. Hosts keep their content across projections of one
 tiles one per frame; a row that scrolled out keeps its hosts until those need
 them. Header/caption heights come from the same SwiftUI font templates as their
 visible content. Immutable projections change only with their source
-presentation; current and selection update observed cells directly.
+presentation; current and selection update observed cells directly. A view
+switch, filter or sort builds one, so it reads `store.items` once and copies no
+`PhotoFile`.
 `gridColumnCount` remains unpublished navigation state.
 
 Follow-navigation resolves the target directly, without realizing intervening

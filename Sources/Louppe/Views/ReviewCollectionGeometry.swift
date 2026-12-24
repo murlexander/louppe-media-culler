@@ -10,7 +10,7 @@ struct ReviewCollectionEntry: Hashable {
 }
 
 struct ReviewCollectionSection: Equatable {
-    let id: String
+    let id: AnyHashable
     let title: String?
     let entries: [ReviewCollectionEntry]
 }
@@ -42,6 +42,19 @@ final class ReviewCollectionProjection {
         self.entries = entries
         sectionRanges = ranges
         self.sectionByPosition = sectionByPosition
+    }
+
+    /// Takes one borrowed `items` value: each `@Published` read and each
+    /// `individualFiles` copy costs more than the entry itself.
+    convenience init(groups: [PreparedSessionIndex.VisibleGroup], items: [PhotoItem], owner: ObjectIdentifier) {
+        self.init(sections: groups.map { group in
+            ReviewCollectionSection(id: group.id, title: group.title, entries: group.entries.compactMap { entry in
+                guard items.indices.contains(entry.index) else { return nil }
+                let primary = items[entry.index].primaryFile.id
+                return ReviewCollectionEntry(id: entry.id, index: entry.index, physicalFileIDs:
+                    items[entry.index].pairedFile.map { [primary, $0.id] } ?? [primary])
+            })
+        }, owner: owner)
     }
 
     /// Linear on purpose: a follow or a restore looks up one ID, while a
