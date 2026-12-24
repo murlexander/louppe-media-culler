@@ -302,6 +302,41 @@ final class TileRebindTests: XCTestCase {
         }
     }
 
+    /// VoiceOver can hold a tile's decision button while the tile takes another photo.
+    func testAHeldDecisionElementNeverRatesThePhotoThatTookItsTile() async throws {
+        let fixture = try SelectionInteractionFixture()
+        defer { fixture.remove() }
+        let store = try fixture.readyStore(count: 3), sizes = GridTileImageSizes()
+        func show(_ index: Int, in host: ReviewTileHost) async throws {
+            host.rootView = AnyView(GridCell(store: store, index: index, id: store.items[index].id, onPointerCurrentChange: {}, tileImageSizes: sizes)
+                .environment(\.accessibilityEnabled, true)
+                .environment(\.tileMenuUse, host.menuUse))
+            try await SelectionInteractionFixture.settle(host)
+        }
+        func decision(_ index: Int, in host: NSView) -> NSObject? {
+            SelectionInteractionFixture.elements(host).first {
+                SelectionInteractionFixture.label($0) == L10n.text("Change decision for \(store.items[index].displayName)")
+            }
+        }
+        let press = NSSelectorFromString("accessibilityPerformPress")
+        let host = ReviewTileHost(rootView: AnyView(EmptyView()))
+        let window = SelectionInteractionFixture.mount(host, size: CGSize(width: 170, height: 200))
+        defer { store.beginTerminationPreparation(); window.contentView = nil; window.close() }
+        try await show(0, in: host)
+        XCTAssertFalse(host.menuUse.wasReadByAccessibility)
+        _ = host.accessibilityHitTest(.zero)
+        XCTAssertTrue(host.menuUse.wasReadByAccessibility, "a hit test hands out elements too")
+        host.menuUse.wasReadByAccessibility = false
+        let held = try XCTUnwrap(decision(0, in: host))
+        try await show(1, in: host)
+        let next = try XCTUnwrap(decision(1, in: host))
+        held.perform(press)
+        XCTAssertEqual(store.items[1].rating, .undecided, "became \(SelectionInteractionFixture.label(held) ?? "")")
+        store.items.indices.forEach { store.rate(.undecided, at: $0) }
+        next.perform(press)
+        XCTAssertEqual(store.items.map(\.rating), [.undecided, .yes, .undecided])
+    }
+
     /// Items that changed clear the priority list; photos on screen return to it.
     func testPhotosThatStayKeepCuePriorityWhenTheListChanges() async throws {
         for mode in [ViewMode.gallery, .grid] {

@@ -8,6 +8,8 @@ import SwiftUI
 final class TileMenuUse {
     private var wasBuilt = false
     private var identity = 0
+    /// VoiceOver may hold one of the tile's controls from now on.
+    var wasReadByAccessibility = false
 
     func noteBuilt() { wasBuilt = true }
 

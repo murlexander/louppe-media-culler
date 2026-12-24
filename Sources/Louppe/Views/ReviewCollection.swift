@@ -113,6 +113,16 @@ final class ReviewCollectionScrollView: NSScrollView {
 
 final class ReviewTileHost: NSHostingView<AnyView> {
     let menuUse = TileMenuUse()
+
+    override func accessibilityChildren() -> [Any]? {
+        menuUse.wasReadByAccessibility = true
+        return super.accessibilityChildren()
+    }
+
+    override func accessibilityHitTest(_ point: NSPoint) -> Any? {
+        menuUse.wasReadByAccessibility = true
+        return super.accessibilityHitTest(point)
+    }
 }
 
 /// Retains only viewport cells, one row of overscan and a viewport-sized reuse

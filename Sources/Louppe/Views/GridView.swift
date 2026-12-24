@@ -206,6 +206,7 @@ struct GridCell: View {
     let id: String
     let onPointerCurrentChange: () -> Void
     let tileImageSizes: GridTileImageSizes
+    @State private var decisionTarget = 0
 
     #if LOUPPE_TEST_SEAMS
     static var didEvaluateBody: ((String) -> Void)?
@@ -331,9 +332,8 @@ struct GridCell: View {
                     } label: {
                         Color.clear.contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
-                    // A press held while the tile takes another photo must end.
-                    .id(item.id)
+                    .buttonStyle(DecisionTargetStyle(photoID: item.id) { decisionTarget += 1 })
+                    .id(decisionTarget)
                     .disabled(!store.canRate)
                     .help(L10n.text("Change Yes/No decision"))
                     .accessibilityLabel(L10n.text("Change decision for \(item.displayName)"))
@@ -397,6 +397,33 @@ struct GridCell: View {
             .id(item.id)
             .help(title)
             .accessibilityLabel(title)
+        }
+    }
+}
+
+/// Draws nothing, like a plain button around a clear label. A press, keyboard
+/// focus or VoiceOver element must end when the tile takes another photo, so
+/// only then is the button replaced: a new one costs a third of a refilled tile.
+private struct DecisionTargetStyle: ButtonStyle {
+    let photoID: String
+    let replace: () -> Void
+
+    func makeBody(configuration: Configuration) -> some View {
+        Target(label: configuration.label, isPressed: configuration.isPressed, photoID: photoID, replace: replace)
+    }
+
+    private struct Target: View {
+        @Environment(\.isFocused) private var isFocused
+        @Environment(\.tileMenuUse) private var tileUse
+        let label: Configuration.Label
+        let isPressed: Bool
+        let photoID: String
+        let replace: () -> Void
+
+        var body: some View {
+            label.onChange(of: photoID) {
+                if isPressed || isFocused || tileUse?.wasReadByAccessibility == true { replace() }
+            }
         }
     }
 }
