@@ -139,7 +139,8 @@ import XCTest
         XCTAssertEqual(ending, "Import Stopped")
         sleep(1); shot("14-stopped")
         button("Continue with").tap()
-        XCTAssertTrue(app.staticTexts["1 of 3"].waitForExistence(timeout: 30) || app.staticTexts["1 of 4"].exists)
+        // Three or four are left, depending on how far the second one was at the tap.
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label IN {'1 of 3', '1 of 4'}")).firstMatch.waitForExistence(timeout: 30))
         // Killed in the middle.
         app.terminate()
         app.launchEnvironment["POCKET_CARD_SLOW"] = "0"
