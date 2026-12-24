@@ -41,9 +41,9 @@ enum MapMedia {
         return url
     }
 
-    static func movie(_ folder: URL, _ name: String, iso6709: String?) async throws -> URL {
+    static func movie(_ folder: URL, _ name: String, type: AVFileType = .mov, iso6709: String?) async throws -> URL {
         let url = folder.appendingPathComponent(name)
-        let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
+        let writer = try AVAssetWriter(outputURL: url, fileType: type)
         let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
             AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: 160, AVVideoHeightKey: 120])
         let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [
@@ -69,6 +69,25 @@ enum MapMedia {
         await writer.finishWriting()
         XCTAssertEqual(writer.status, .completed)
         return url
+    }
+
+    /// Adds a box at the end of the movie header, as phones write it. The
+    /// header is the last box, so no sample moves.
+    static func appendUserData(_ box: [UInt8], to url: URL) throws {
+        var data = try Data(contentsOf: url)
+        var offset = 0
+        while offset + 8 <= data.count {
+            let size = data[offset..<(offset + 4)].reduce(0) { $0 << 8 | Int($1) }
+            if data[(offset + 4)..<(offset + 8)].elementsEqual("moov".utf8) {
+                XCTAssertEqual(offset + size, data.count, "The header is last")
+                let grown = size + box.count
+                for byte in 0..<4 { data[offset + byte] = UInt8(truncatingIfNeeded: grown >> ((3 - byte) * 8)) }
+                data.append(contentsOf: box)
+                return try data.write(to: url)
+            }
+            offset += size == 1 ? data[(offset + 8)..<(offset + 16)].reduce(0) { $0 << 8 | Int($1) } : size
+        }
+        XCTFail("No movie header")
     }
 
     /// An item that exists only in memory.

@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 import UniformTypeIdentifiers
 import XCTest
@@ -48,6 +49,49 @@ final class PhotoPlacesTests: XCTestCase {
         XCTAssertEqual(items.first { $0.displayName == "G.MOV" }?.videoIsPlayable, true, "The tag never changes the rest of the read")
     }
 
+    /// AVFoundation leaves these two out of MP4 and 3GP files.
+    func testVideosFromPhonesKeepTheirUserDataLocation() async throws {
+        func big(_ value: Int, _ bytes: Int) -> [UInt8] { (0..<bytes).reversed().map { UInt8(truncatingIfNeeded: value >> ($0 * 8)) } }
+        func box(_ type: [UInt8], _ body: [UInt8]) -> [UInt8] { big(body.count + 8, 4) + type + body }
+        func xyz(_ text: String) -> [UInt8] { box([0xA9] + Array("xyz".utf8), big(text.utf8.count, 2) + [0x15, 0xC7] + Array(text.utf8)) }
+        func loci(_ name: [UInt8], _ latitude: Double, _ longitude: Double) -> [UInt8] {
+            func fixed(_ value: Double) -> [UInt8] { big(Int((value * 65_536).rounded()), 4) }
+            let role: UInt8 = 0
+            return box(Array("loci".utf8), [0, 0, 0, 0, 0x15, 0xC7] + name + [role] + fixed(longitude) + fixed(latitude) + fixed(12) + Array("earth".utf8) + [0, 0])
+        }
+        let other = box(Array("titl".utf8), [0, 0, 0, 0, 0x15, 0xC7] + Array("A walk".utf8) + [0])
+        // UTF-16 names start with a byte order mark and end with two zeros.
+        let wide: [UInt8] = [0xFE, 0xFF, 0x00, 0x41, 0x01, 0x00, 0x00, 0x00]
+        let files: [(String, AVFileType, [UInt8], (Double, Double)?)] = [
+            ("A.MP4", .mp4, xyz("+12.2500-034.5000/"), (12.25, -34.5)),
+            ("B.MP4", .mp4, other + loci(Array("Home".utf8) + [0], -12.25, 34.5), (-12.25, 34.5)),
+            ("C.3GP", .mobile3GPP, loci([0], 1.5, -2.5), (1.5, -2.5)),
+            ("D.3GP", .mobile3GPP, loci(wide, 1.5, 2.5), (1.5, 2.5)),
+            ("E.M4V", .m4v, xyz("+01.5000+002.5000/"), (1.5, 2.5)),
+            ("F.MP4", .mp4, loci([0], 0, 0), nil),
+            ("G.MP4", .mp4, xyz("somewhere"), nil),
+            // Lengths that reach past their box, or go nowhere.
+            ("H.MP4", .mp4, big(900, 4) + Array("loci".utf8) + [0, 0], nil),
+            ("I.MP4", .mp4, big(0, 4) + Array("free".utf8) + [1, 2, 3], nil),
+        ]
+        for (name, type, tags, _) in files {
+            let url = try await MapMedia.movie(root, name, type: type, iso6709: nil)
+            try MapMedia.appendUserData(box(Array("udta".utf8), tags), to: url)
+        }
+        let folder = root!
+        let items = try await Task.detached { try FolderScanner.prepareMetadata(in: FolderScanner.discoverInventory(folder)) }.value
+        XCTAssertEqual(items.count, files.count)
+        for (name, _, _, place) in files {
+            let item = try XCTUnwrap(items.first { $0.displayName == name }, name)
+            // AVFoundation refuses the two damaged headers altogether.
+            XCTAssertEqual(item.videoIsPlayable, !["H.MP4", "I.MP4"].contains(name), name)
+            XCTAssertEqual(item.location == nil, place == nil, name)
+            guard let place, let location = item.location else { continue }
+            XCTAssertEqual(location.latitude, place.0, accuracy: 1e-4, name)
+            XCTAssertEqual(location.longitude, place.1, accuracy: 1e-4, name)
+        }
+    }
+
     func testVideoLocationTagForms() {
         func value(_ text: String) -> [Double]? { PhotoGPSCoordinate(iso6709: text).map { [$0.latitude, $0.longitude] } }
         XCTAssertEqual(value("+12.3456-098.7654+010.5/"), [12.3456, -98.7654])
@@ -87,6 +131,35 @@ final class PhotoPlacesTests: XCTestCase {
             metadataIndex: XCTUnwrap(ArchiveMetadataIndex(folder: source, cacheDirectory: cache)))
         XCTAssertEqual(reads.total, 0)
         XCTAssertEqual(second.map(\.location), first.map(\.location), "Exact values, not rounded ones")
+    }
+
+    func testAPairTakesItsJPEGsLocationOnlyWhenItIsAlreadyKnown() throws {
+        let cache = root.appendingPathComponent("cache", isDirectory: true)
+        let source = root.appendingPathComponent("source", isDirectory: true)
+        try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
+        try MapMedia.photo(source, "A.DNG", type: .tiff, at: nil)
+        try MapMedia.photo(source, "A.JPG", at: (12.25, -34.5))
+        try MapMedia.photo(source, "B.JPG", at: nil)
+        let together = try FolderScanner.discoverInventory(source, pairingMode: .together)
+        XCTAssertEqual(together.items.count, 2)
+        func open(_ inventory: FolderScanner.Inventory) throws -> (items: [PhotoItem], reads: Int) {
+            let reads = ArchiveMetadataReads()
+            let items = try FolderScanner.prepareMetadata(in: inventory, metadataReaderForTesting: { reads.read($0) },
+                metadataIndex: XCTUnwrap(ArchiveMetadataIndex(folder: source, cacheDirectory: cache)))
+            return (items, reads.total)
+        }
+        // First opening: the JPEG stays closed, and the map says so.
+        let first = try open(together)
+        XCTAssertEqual(first.reads, 2)
+        let unknown = MapPointSet(items: first.items, visibleIndices: Array(first.items.indices))
+        XCTAssertEqual([unknown.points.count, unknown.withoutLocation, unknown.unreadPartners], [0, 2, 1])
+        // Reviewed separately once, the JPEG is known. Together uses it unread.
+        XCTAssertEqual(try open(FolderScanner.discoverInventory(source, pairingMode: .separate)).reads, 1)
+        let later = try open(together)
+        XCTAssertEqual(later.reads, 0)
+        let known = MapPointSet(items: later.items, visibleIndices: Array(later.items.indices))
+        XCTAssertEqual([known.points.count, known.withoutLocation, known.unreadPartners], [1, 1, 0])
+        XCTAssertEqual(later.items.first { $0.pairedFile != nil }?.location?.latitude ?? 0, 12.25, accuracy: 1e-5)
     }
 
     // MARK: - Areas

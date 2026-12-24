@@ -7,6 +7,9 @@ struct MapPointSet: Sendable {
     let itemIndices: [Int]
     /// Visible items that have no location.
     let withoutLocation: Int
+    /// Of these, RAW+JPEG pairs whose JPEG was never opened. Opening skips it
+    /// to stay fast, so its location is unknown, not missing.
+    let unreadPartners: Int
     /// The smallest rectangle around every point.
     let bounds: WorldRect?
     private let pointByItem: [Int: Int32]
@@ -16,19 +19,24 @@ struct MapPointSet: Sendable {
         var itemIndices: [Int] = []
         points.reserveCapacity(visibleIndices.count)
         itemIndices.reserveCapacity(visibleIndices.count)
+        var unreadPartners = 0
         for index in visibleIndices where items.indices.contains(index) {
-            guard let location = items[index].location else { continue }
+            guard let location = items[index].location else {
+                if items[index].pairedFile?.metadataIsLoaded == false { unreadPartners += 1 }
+                continue
+            }
             points.append(WorldPoint(location))
             itemIndices.append(index)
         }
         self.init(points: points, itemIndices: itemIndices,
-                  withoutLocation: visibleIndices.count - points.count)
+                  withoutLocation: visibleIndices.count - points.count, unreadPartners: unreadPartners)
     }
 
-    init(points: [WorldPoint], itemIndices: [Int], withoutLocation: Int = 0) {
+    init(points: [WorldPoint], itemIndices: [Int], withoutLocation: Int = 0, unreadPartners: Int = 0) {
         self.points = points
         self.itemIndices = itemIndices
         self.withoutLocation = withoutLocation
+        self.unreadPartners = unreadPartners
         bounds = WorldRect.fitting(points)
         var pointByItem: [Int: Int32] = [:]
         pointByItem.reserveCapacity(itemIndices.count)
@@ -43,7 +51,8 @@ struct MapPointSet: Sendable {
 /// nothing is grouped again until the zoom step or the visible items change.
 struct MapClusterLevel: Sendable {
     struct Cluster: Sendable, Equatable {
-        /// The members' average position; one photo's own position.
+        /// The members' average position, the short way round the globe; one
+        /// photo's own position.
         let center: WorldPoint
         /// Into `members`.
         let range: Range<Int>
@@ -75,7 +84,8 @@ struct MapClusterLevel: Sendable {
     /// Groups points whose pins would touch. `spacing` is the pin size plus its
     /// gap in points. The first pass drops points into a fixed world grid, so
     /// the result never depends on the viewport; later passes join neighbours
-    /// until no two pins overlap. Returns nil when cancelled.
+    /// until no two pins overlap, across the date line too. Returns nil when
+    /// cancelled.
     static func make(_ set: MapPointSet, step: Int, spacing: Double,
                      isCancelled: () -> Bool = { false }) -> MapClusterLevel? {
         let points = set.points
@@ -106,7 +116,12 @@ struct MapClusterLevel: Sendable {
             }
         }
 
-        // x and y hold sums; a group's center is its sum over its count.
+        // x and y hold sums; a group's center is its sum over its count. A
+        // group on the date line may average past either edge of the world.
+        func center(_ group: Int) -> WorldPoint {
+            let count = Double(groups[group].count), x = groups[group].x / count
+            return WorldPoint(x: x - x.rounded(.down), y: groups[group].y / count)
+        }
         var parent = Array(groups.indices)
         var active = Array(groups.indices)
         while true {
@@ -119,24 +134,28 @@ struct MapClusterLevel: Sendable {
             var byCell: [UInt64: [Int]] = [:]
             byCell.reserveCapacity(active.count)
             for group in active {
-                let count = Double(groups[group].count)
-                let (column, row) = cell(groups[group].x / count, groups[group].y / count)
+                let center = center(group)
+                let (column, row) = cell(center.x, center.y)
                 byCell[key(column, row), default: []].append(group)
             }
             var merged = false
             for group in active where parent[group] == group {
-                let x = groups[group].x / Double(groups[group].count)
-                let y = groups[group].y / Double(groups[group].count)
-                let (column, row) = cell(x, y)
+                let own = center(group), x = groups[group].x / Double(groups[group].count)
+                let (column, row) = cell(own.x, own.y)
+                // The last column is narrower than a pin, so at the date line
+                // a pin may touch one two columns away.
+                let near = columns < 5 ? 0...(columns - 1)
+                    : column < 2 || column > columns - 3 ? (column - 2)...(column + 2) : (column - 1)...(column + 1)
                 for nearRow in max(row - 1, 0)...min(row + 1, columns - 1) {
-                    for nearColumn in max(column - 1, 0)...min(column + 1, columns - 1) {
-                        for other in byCell[key(nearColumn, nearRow)] ?? []
+                    for nearColumn in near {
+                        for other in byCell[key((nearColumn + columns) % columns, nearRow)] ?? []
                         where other != group && parent[other] == other {
-                            let count = Double(groups[other].count)
-                            guard abs(groups[other].x / count - x) < distance,
-                                  abs(groups[other].y / count - y) < distance else { continue }
+                            let place = center(other)
+                            let apart = place.x - own.x, shift = apart.rounded()
+                            guard abs(apart - shift) < distance, abs(place.y - own.y) < distance else { continue }
                             parent[other] = group
-                            groups[group].x += groups[other].x
+                            // On the same side of the line as this group.
+                            groups[group].x += (x + apart - shift) * Double(groups[other].count)
                             groups[group].y += groups[other].y
                             groups[group].count += groups[other].count
                             groups[group].first = min(groups[group].first, groups[other].first)
@@ -164,9 +183,7 @@ struct MapClusterLevel: Sendable {
         var start = 0
         for group in active {
             let value = groups[group]
-            let center = value.count == 1 ? points[value.first]
-                : WorldPoint(x: value.x / Double(value.count), y: value.y / Double(value.count))
-            clusters.append(Cluster(center: center, range: start..<(start + value.count)))
+            clusters.append(Cluster(center: value.count == 1 ? points[value.first] : center(group), range: start..<(start + value.count)))
             start += value.count
         }
         var next = clusters.map(\.range.lowerBound)

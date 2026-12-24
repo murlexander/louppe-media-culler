@@ -1228,7 +1228,14 @@ enum FolderScanner {
                                            worker: worker, foregroundWork: foregroundWork, isCancelled: isCancelled)
                     }
                     if isCancelled() { return }
-                    let item = PhotoItem(primaryFile: file, pairedFile: source.pairedFile)
+                    var paired = source.pairedFile
+                    // A RAW without a location may have a JPEG with one. Take
+                    // it when an earlier opening read it, never by opening it.
+                    if file.location == nil, let hidden = paired, !hidden.metadataIsLoaded,
+                       let known = metadataIndex?.metadata(for: hidden), known.latitude != nil {
+                        paired = known.applying(to: hidden)
+                    }
+                    let item = PhotoItem(primaryFile: file, pairedFile: paired)
                     let completed = results.store(item, at: slot)
                     metadataReady?(OpeningMetadataUpdate(item: item))
                     if completed % 25 == 0 || completed == inventoryItems.count {
