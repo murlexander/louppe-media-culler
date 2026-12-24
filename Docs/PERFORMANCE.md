@@ -796,7 +796,8 @@ dropped the ones just decoded. Navigation names the photo on screen and its
 prefetch window at once, before the prefetch debounce; those stay, and of the
 rest the photo used longest ago leaves first. If the window alone exceeds the
 limit (five square photos over 77 MiB each), its last neighbours leave, never the
-photo on screen. A memory-pressure warning leaves only the photo on screen.
+photo on screen. A memory-pressure warning leaves only the photo on screen;
+closing the folder frees the previews, the 100% recipes and the tiles.
 
 Neighbour prefetch follows the direction of travel ([+1, +2, +3, −1], mirrored
 after a single step back; a mark faces forward again; a jump has no direction

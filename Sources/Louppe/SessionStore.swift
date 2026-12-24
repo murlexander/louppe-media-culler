@@ -9491,6 +9491,9 @@ final class SessionStore: ObservableObject {
         filterDebounce?.cancel()
         filterDebounce = nil
         cancelNeighbourPrefetch()
+        // Up to 384 MB of previews, 128 MB of tiles and four whole JPEG XL photos.
+        ImagePipeline.shared.releaseFullImages()
+        HighResolutionImagePipeline.shared.releaseSourcesAndTiles()
         scanResumeIdentity = nil
         retainedMissingSessionEntries = []
         pendingLegacySidecarRelocationAuthorization = nil

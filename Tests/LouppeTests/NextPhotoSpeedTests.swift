@@ -549,6 +549,22 @@ final class NextPhotoSpeedTests: XCTestCase {
         XCTAssertEqual(gate.started.count, Set(gate.started).count, "a photo decoded twice: \(gate.started)")
     }
 
+    func testClosingTheFolderFreesItsDecodedPhotos() async throws {
+        let session = try await gatedSession(photos: 6)
+        defer { session.close() }
+        let store = session.store
+        session.gate.releaseAll()
+        store.setIndex(2)
+        let photo = store.items[2]
+        try await eventually { ImagePipeline.shared.cachedFullImage(for: photo) != nil }
+        let source = await HighResolutionImagePipeline.shared.source(for: photo)
+        XCTAssertNotNil(source)
+        store.closeSession()
+        try await eventually { if case .welcome = store.phase { true } else { false } }
+        XCTAssertNil(ImagePipeline.shared.cachedFullImage(for: photo))
+        XCTAssertFalse(HighResolutionImagePipeline.shared.sourceIsCachedForTesting(for: photo))
+    }
+
     // MARK: Helpers
 
     /// A ready session of real photos whose full decodes in the shared pipeline wait for the gate.

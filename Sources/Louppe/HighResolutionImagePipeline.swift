@@ -581,6 +581,16 @@ final class HighResolutionImagePipeline: @unchecked Sendable {
         withStateLock { tileCache.count }
     }
 
+    /// The folder closed: nothing zooms into its photos any more.
+    func releaseSourcesAndTiles() {
+        let released = withStateLock {
+            defer { sourceCache = [:]; sourceCacheOrder = []; tileCache = [:]; tileCacheCost = 0 }
+            return (sourceCache, tileCache)
+        }
+        // The pixels are freed outside the lock.
+        withExtendedLifetime(released) {}
+    }
+
     func removeAllTiles() {
         withStateLock {
             tileCache.removeAll(keepingCapacity: false)
