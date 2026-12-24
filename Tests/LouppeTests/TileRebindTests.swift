@@ -470,6 +470,8 @@ final class TileRebindTests: XCTestCase {
 
     /// SwiftUI answers a hit test on the window from the collection's outer view,
     /// and asks the tile only what AppKit asks for an ordinary click.
+    /// Without the flag only the flag's own checks fail here: the element moves
+    /// to another photo only for a client in another process.
     func testAnElementFoundByAHitTestNeverBecomesAnotherPhoto() async throws {
         _ = NSApplication.shared
         let setting = NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface")
