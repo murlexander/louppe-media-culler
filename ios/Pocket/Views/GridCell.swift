@@ -128,8 +128,8 @@ final class GridCell: UICollectionViewCell {
     func show(_ stack: Stack, decisions: Decisions, pixels: Int, isFocused: Bool, card: CardState? = nil) {
         let cover = stack.cover(decisions)
         let decision = stack.decision(decisions)
-        // An edit in Photos keeps the name of a photo and changes its version.
-        let version = "\(cover.id) \(PhotoEdits.shared.count[cover.id, default: 0])"
+        // An edit in Photos keeps the name of a photo and changes its version. Larger tiles need a larger picture.
+        let version = "\(cover.id) \(PhotoEdits.shared.count[cover.id, default: 0]) \(pixels)"
         if shown != version {
             ImageLoader.shared.cancel(request)
             shown = version

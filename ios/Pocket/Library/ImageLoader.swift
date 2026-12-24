@@ -136,20 +136,21 @@ final class ImageLoader {
 
     // MARK: Cards
 
-    /// Tiles that are only the thumbnail the camera wrote, until the picture has been read.
-    private var rough: Set<String> = []
+    /// The side each tile was made for. 0 stands for the thumbnail the camera wrote.
+    private var sides: [String: Int] = [:]
 
     /// The thumbnail that came with the listing.
     func roughTile(_ image: CGImage, of id: String) {
         guard tiles.object(forKey: id as NSString) == nil else { return }
-        rough.insert(id)
+        sides[id] = 0
         keep(UIImage(cgImage: image), of: id, .tile(0))
     }
 
     private func loadFromCard(_ id: String, _ size: Size, _ priority: CardQueue.Priority, then show: @escaping @MainActor (UIImage) -> Void) -> Task<Void, Never>? {
         switch size {
-        case .tile:
-            if let ready = readyTile(id) { show(ready); if !rough.contains(id) { return nil } }
+        case .tile(let side):
+            // The grid may show larger tiles by now.
+            if let ready = readyTile(id) { show(ready); if sides[id, default: 0] >= side { return nil } }
         case .preview:
             if let ready = previews.object(forKey: id as NSString) { show(ready); return nil }
         case .original: break
@@ -158,7 +159,7 @@ final class ImageLoader {
             // A failure shows on the tile and in the viewer, which watch `unreadable`.
             guard let image = try? await cardImage(id, size, priority), !Task.isCancelled else { return }
             keep(image, of: id, size)
-            if case .tile = size { rough.remove(id) }
+            if case .tile(let side) = size { sides[id] = side }
             show(image)
         }
     }
