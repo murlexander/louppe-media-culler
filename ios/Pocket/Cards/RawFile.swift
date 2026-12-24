@@ -111,6 +111,8 @@ struct RawFile {
                let name = box.firstRange(of: Data("PRVW".utf8))?.lowerBound, let jpeg = box.firstRange(of: Data([0xFF, 0xD8, 0xFF]))?.lowerBound, jpeg >= name + 8 {
                 found.append(JPEG(offset: offset + Int64(jpeg), count: Self.number(box[(jpeg - 4)..<jpeg], false)))
             }
+            // A damaged length may be any number, also one that no offset can hold.
+            guard length <= size - offset else { return }
             offset += length
         }
     }

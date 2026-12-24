@@ -202,6 +202,32 @@ final class PictureFileTests: XCTestCase {
         }
     }
 
+    /// Every format with bytes changed at random, cut off at random, and with lengths no file can have.
+    func testDamagedHeadersEndInEveryFormat() async throws {
+        let small = Shots.jpeg(0.3, width: 160, height: 120, date: nil)
+        let formats: [(name: String, data: Data)] = [
+            ("A.NEF", Shots.tiffRAW(small: small, large: small, sensor: 3000, orientation: 1, isLittle: false)), ("A.CR3", Shots.cr3(small, orientation: 1).prefix(small.count + 2000)),
+            ("A.RAF", Shots.raf(small, sensor: 3000)), ("A.MOV", Shots.movie(seconds: 3, media: 2000)),
+        ]
+        var random = SplitMix(state: 9)
+        for (name, good) in formats {
+            for round in 0..<200 {
+                var bad = Data(good)
+                for _ in 0..<(round % 5) { bad[Int.random(in: 0..<min(bad.count, 400), using: &random)] = Bool.random(using: &random) ? 0xFF : UInt8.random(in: 0...255, using: &random) }
+                if round % 3 == 0 { bad = bad.prefix(Int.random(in: 1..<bad.count, using: &random)) }
+                let (file, _) = picture(name, bad)
+                _ = try? await file.head()
+                if name != "A.MOV" { _ = try? await file.picture(side: 500) }
+            }
+        }
+        // The length of the second part, written with 64 bits, is as large as it can be.
+        for (name, kind) in [("B.CR3", "crx "), ("B.MOV", "qt  ")] {
+            let box = Data([0, 0, 0, 16]) + Data("ftyp\(kind)".utf8) + Data(count: 4) + Data([0, 0, 0, 1]) + Data("free".utf8) + Data([0x7F] + [UInt8](repeating: 0xFF, count: 7)) + Data(count: 400)
+            let (file, _) = picture(name, box)
+            _ = try? await file.head()
+        }
+    }
+
     func testAVideoTellsItsLength() async throws {
         let (movie, card) = picture("DSCF0009.MOV", Shots.movie(seconds: 83))
         let head = try await movie.head()
