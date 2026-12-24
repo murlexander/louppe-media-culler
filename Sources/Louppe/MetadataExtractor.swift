@@ -587,9 +587,10 @@ final class MetadataExtractorTestProbe: @unchecked Sendable {
 /// The scan's read of a JPEG that carries XMP or an IPTC block (APP13), as many
 /// cameras' files and most exports do. ImageIO parses both behind process-wide
 /// locks, so parallel readers queue for them. This hands ImageIO the header
-/// without them, and only when they cannot have changed the answer: ImageIO
-/// takes a field from XMP when Exif lacks it, so every field the scan keeps is
-/// in Exif or nowhere, and every IPTC or XMP date names Exif's moment.
+/// without them, and only when they cannot have changed the answer. Without
+/// IPTC, as from a camera, the XMP names no field the scan keeps. With IPTC,
+/// ImageIO takes a field from XMP when Exif lacks it, so every such field is in
+/// Exif or nowhere, and every IPTC or XMP date names Exif's moment.
 enum ShortJPEGHeader {
     /// Nil means "read the whole file", never "no metadata".
     static func properties(of url: URL) -> [CFString: Any]? {
@@ -692,9 +693,10 @@ enum ShortJPEGHeader {
             return text.isEmpty ? nil : text
         }
 
-        /// A positive short, long or rational.
+        /// One positive short, long or rational. For any other count ImageIO prefers XMP's value.
         private func value(_ entry: Range<Int>?) -> Double? {
-            guard let entry, let type = number(at: entry.lowerBound + 2, size: 2) else { return nil }
+            guard let entry, let type = number(at: entry.lowerBound + 2, size: 2),
+                  number(at: entry.lowerBound + 4, size: 4) == 1 else { return nil }
             var value: Double?
             switch type {
             case 3: value = number(at: entry.lowerBound + 8, size: 2).map(Double.init)
@@ -712,6 +714,9 @@ enum ShortJPEGHeader {
 
     private struct Header {
         private static let xmpSignature = Data("http://ns.adobe.com/xap/1.0/\0".utf8)
+        /// Parts of every name a field of the scan has in XMP, in lower case.
+        private static let scanNames = ["date", "time", "make", "model", "lens", "fnumber", "aperture", "exposure", "shutter",
+                                        "iso", "sensitivity", "gps", "latitude", "longitude"].map { Data($0.utf8) }
 
         private(set) var shortened = Data([0xff, 0xd8])
         private var iptc = Data()
@@ -752,9 +757,16 @@ enum ShortJPEGHeader {
                     guard packet.range(of: Data([0x3c, 0])) == nil, packet.range(of: Data("<!".utf8)) == nil else { return nil }
                     xmp.append(packet)
                     xmpBlocks.insert(range.lowerBound)
+                } else {
+                    // ImageIO reads some of these as XMP, and extended XMP can split a name between two.
+                    return nil
                 }
-                // Extended XMP can split a name between two segments.
-                else if body.range(of: Data("/xmp/extension/".utf8)) != nil { return nil }
+            }
+            // Which of Exif and XMP wins is known only for the ImageIO versions the tests
+            // ran on. Exports accept that; other files take it only when XMP has no say.
+            if iptc.range(of: Data("8BIM".utf8) + [4, 4]) == nil {
+                let lowercased = Data(xmp.map { $0 | 0x20 })
+                guard Self.scanNames.allSatisfy({ lowercased.range(of: $0) == nil }) else { return nil }
             }
             // ImageIO adds a position in XMP to Exif's the same way without the
             // IPTC block, so XMP that has one stays.

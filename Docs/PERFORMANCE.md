@@ -373,13 +373,20 @@ about two captures per file without a preview and three with one.
 
 A JPEG with an XMP or IPTC block (many cameras' files, most exports) is read
 without them, because ImageIO parses both behind process-wide locks.
-`ShortJPEGHeader` passes the other header segments to ImageIO from memory. ImageIO
-fills Exif's gaps from XMP, or not, depending on the IPTC block, and adds XMP's GPS
-values. So the short read counts only when Exif itself has date, camera, aperture,
-shutter and ISO, XMP names no lens, make, fraction or offset that Exif lacks, and
-every IPTC and XMP date names Exif's moment. XMP that mentions GPS stays in the
-header, and without an IPTC block such a file needs the full read. So do extended
-XMP, UTF-16 and entity declarations, which hide names from these checks.
+`ShortJPEGHeader` passes the other header segments to ImageIO from memory, and the
+short read counts only when Exif itself has one value each for date, camera,
+aperture, shutter and ISO.
+
+- Without IPTC, XMP that names any field the scan keeps (date, make, camera, lens,
+  exposure, ISO, position) means the full read. A camera's XMP usually holds a
+  rating and passes. So this case doesn't depend on which block ImageIO prefers,
+  which is tested only on the macOS that runs the tests.
+- With IPTC, ImageIO fills Exif's gaps from XMP, or not, depending on the IPTC block,
+  and adds XMP's GPS values. So XMP must name no lens, make, fraction or offset that
+  Exif lacks, every IPTC and XMP date must name Exif's moment, and XMP that mentions
+  GPS stays in the header.
+- A second Exif block, an APP1 with any other signature (extended XMP, `/xap/1.1/`),
+  UTF-16 and entity declarations mean the full read.
 
 Fuji film simulation is a finite scan-time value on each physical file. Reuse
 ImageIO metadata, then bound the read-only MakerNote/container fallback to 1 MiB,

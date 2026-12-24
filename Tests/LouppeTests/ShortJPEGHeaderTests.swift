@@ -8,6 +8,7 @@ import XCTest
 final class ShortJPEGHeaderTests: XCTestCase {
     private static let exifDate = "2026:06:28 22:19:40"
     private var folder: URL!
+    private var pixels = Data()
 
     override func setUpWithError() throws {
         folder = FileManager.default.temporaryDirectory.appendingPathComponent("ShortJPEGHeader-\(UUID())")
@@ -33,14 +34,14 @@ final class ShortJPEGHeaderTests: XCTestCase {
             ("equal dates", [equalIPTC, equalXMP]),
             ("no IPTC date", [iptc([(80, "Someone")])]),
             ("equal fraction", [equalIPTC, xmp(#"photoshop:DateCreated="2026-06-28T22:19:40.65+02:00""#)]),
-            ("XMP alone", [equalXMP]), ("no position in XMP", [xmp("")]),
+            ("no field in XMP", [xmp("")]), ("camera", [xmp(Self.cameraPacket)]),
             ("equal element", [equalIPTC, xmp("", body: "<exif:DateTimeOriginal>2026-06-28T22:19:40</exif:DateTimeOriginal>")]),
         ]
         for (name, blocks) in accepted {
             XCTAssertTrue(try assertSameFields(jpeg(name, blocks: blocks), name), "\(name) needs no full read")
         }
         let rejected: [(String, [Data])] = [
-            ("neither block", []), ("position in XMP alone", [xmp(#"exif:GPSStatus="A""#)]),
+            ("neither block", []),
             ("other IPTC date", [iptc([(55, "20030303"), (60, "030303+0900")])]),
             ("IPTC day without a time", [iptc([(55, "20260628")])]),
             ("other digital date", [iptc([(55, "20260628"), (60, "221940+0200"), (62, "20040404"), (63, "040404+0900")])]),
@@ -52,6 +53,63 @@ final class ShortJPEGHeaderTests: XCTestCase {
         ]
         for (name, blocks) in rejected {
             XCTAssertFalse(try assertSameFields(jpeg(name, blocks: blocks), name), "\(name) needs the full read")
+        }
+    }
+
+    /// Without IPTC, a name is enough, whatever its value, so ImageIO's choice between Exif and XMP never matters.
+    func testWithoutIPTCAnyFieldInXMPUsesTheFullRead() throws {
+        let otherPhotoshopData = segment(0xed, Data("Photoshop 3.0\0".utf8) + Data("8BIM".utf8) + Data([0x04, 0x0b, 0, 0, 0, 0, 0, 2, 0x41, 0x42]))
+        for (name, value) in [
+            ("photoshop:DateCreated", "2026-06-28T22:19:40"), ("exif:DateTimeOriginal", "2026-06-28T22:19:40"), ("xmp:CreateDate", "2026-06-28T22:19:40"),
+            ("exif:SubSecTimeOriginal", "65"), ("exifEX:OffsetTimeOriginal", "+02:00"), ("tiff:Make", "FUJIFILM"), ("tiff:Model", "X-T50"),
+            ("exifEX:LensModel", "XF23mmF2 R WR"), ("aux:Lens", "XF23mmF2 R WR"), ("exif:FNumber", "28/10"), ("exif:ApertureValue", "297/100"),
+            ("exif:ExposureTime", "1/250"), ("exif:ShutterSpeedValue", "797/100"), ("exif:ISOSpeedRatings", "320"),
+            ("exifEX:PhotographicSensitivity", "320"), ("exif:GPSLatitude", "12,15.0N"), ("photoshop:Latitude", "12.25"), ("xmp:longitude", "34.5"),
+        ] {
+            for (form, block) in [("attribute", xmp("\(name)=\"\(value)\"")), ("element", xmp("", body: "<\(name)>\(value)</\(name)>"))] {
+                XCTAssertFalse(try assertSameFields(jpeg("named", blocks: [block]), "\(name) \(form)"), "\(name) \(form)")
+                XCTAssertFalse(try assertSameFields(jpeg("named", blocks: [otherPhotoshopData, block]), "\(name) \(form), Photoshop"), "\(name) \(form), Photoshop")
+            }
+        }
+        XCTAssertTrue(try assertSameFields(jpeg("rating", blocks: [otherPhotoshopData, xmp(Self.cameraPacket)]), "Photoshop data without IPTC"))
+    }
+
+    /// For a value with another count than one, ImageIO takes XMP's.
+    func testAValueThatIsNotSingleUsesTheFullRead() throws {
+        let block = iptc([(55, "20260628"), (60, "221940+0200")])
+        let fields = xmp(#"exifEX:PhotographicSensitivity="999" exif:FNumber="9/1" exif:ExposureTime="1/9""#)
+        for count in [0, 2] {
+            for (name, exif, value) in [("ISO", Exif(make: "Canon", model: "R6", isoCount: count), \MetadataExtractor.ScanInfo.iso),
+                                        ("aperture", Exif(make: "Canon", model: "R6", apertureCount: count), \.aperture),
+                                        ("shutter", Exif(make: "Canon", model: "R6", shutterCount: count), \.shutterSpeed)] {
+                let url = try file("\(count) \(name)", blocks: [segment(0xe1, Data("Exif\0\0".utf8) + exif.tiff), block, fields])
+                XCTAssertFalse(try assertSameFields(url, name), "\(count) values for \(name)")
+                let plain = try file("plain", blocks: [segment(0xe1, Data("Exif\0\0".utf8) + Exif(make: "Canon", model: "R6").tiff)])
+                XCTAssertNotEqual(MetadataExtractor.scanInfo(for: url)[keyPath: value], MetadataExtractor.scanInfo(for: plain)[keyPath: value], name)
+            }
+        }
+    }
+
+    /// ImageIO reads the first Exif block, whose count can leave a value to XMP.
+    func testASecondExifBlockUsesTheFullRead() throws {
+        let blocks = [Exif(make: "Canon", model: "R6", isoCount: 2), Exif(make: "Canon", model: "R6")].map { segment(0xe1, Data("Exif\0\0".utf8) + $0.tiff) }
+        let url = try file("two", blocks: blocks + [iptc([(80, "Someone")]), xmp(#"exifEX:PhotographicSensitivity="999""#)])
+        XCTAssertFalse(try assertSameFields(url, "second Exif"))
+        XCTAssertEqual(MetadataExtractor.scanInfo(for: url).iso, 999)
+    }
+
+    /// ImageIO reads some other signatures as XMP, and the last XMP in the file wins.
+    func testAnAPP1ThatIsNeitherExifNorXMPUsesTheFullRead() throws {
+        let position = Data(packet(#"exif:GPSLatitude="50,30.0S" exif:GPSLongitude="60,6.0E""#).utf8), rating = xmp(Self.cameraPacket)
+        for signature in ["http://ns.adobe.com/xap/1.0/ ", "http://ns.adobe.com/xap/1.1/\0", "http://ns.adobe.com/xap/1.0/", "QVCI\0", ""] {
+            let other = segment(0xe1, Data(signature.utf8) + position)
+            for (order, blocks) in [("first", [other, rating]), ("last", [rating, other])] {
+                XCTAssertFalse(try assertSameFields(jpeg("signature", blocks: blocks), "\(signature) \(order)"), "\(signature) \(order)")
+            }
+        }
+        for parts in [1, 3] {
+            let blocks = extendedXMP(String(decoding: position, as: UTF8.self), parts: parts)
+            XCTAssertFalse(try assertSameFields(jpeg("extended", blocks: blocks), "extended in \(parts)"), "extended in \(parts)")
         }
     }
 
@@ -126,7 +184,7 @@ final class ShortJPEGHeaderTests: XCTestCase {
         let conflicts = #"tiff:Make="FUJI XMP" tiff:Model="XMP" exifEX:LensModel="XMP" aux:Lens="XMP" exif:FNumber="9/1" exif:ExposureTime="1/9""#
         let iso = "<exif:ISOSpeedRatings><rdf:Seq><rdf:li>999</rdf:li></rdf:Seq></exif:ISOSpeedRatings>"
         var xmps: [(String, [Data])] = [
-            ("none", []), ("same moment", [xmp(#"photoshop:DateCreated="2026-06-28T22:19:40""#)]),
+            ("none", []), ("camera", [xmp(Self.cameraPacket)]), ("same moment", [xmp(#"photoshop:DateCreated="2026-06-28T22:19:40""#)]),
             ("fraction and zone", [xmp(#"photoshop:DateCreated="2026-06-28T22:19:40.65+02:00""#)]),
             ("other zone", [xmp(#"photoshop:DateCreated="2026-06-28T22:19:40-05:00""#)]),
             ("original", [xmp("", body: "<exif:DateTimeOriginal>2026-06-28T22:19:40.65+09:00</exif:DateTimeOriginal>")]),
@@ -174,7 +232,7 @@ final class ShortJPEGHeaderTests: XCTestCase {
         var short: [String: Int] = [:], number = 0
         for (header, make) in headers {
             let bare = try Data(contentsOf: make("bare", []))
-            for (index, (xmpName, xmpBlocks)) in xmps.enumerated() { for (iptcName, iptcBlock) in index < 7 ? iptcs : fewIPTCs {
+            for (index, (xmpName, xmpBlocks)) in xmps.enumerated() { for (iptcName, iptcBlock) in index < 8 ? iptcs : fewIPTCs {
                 number += 1
                 let name = "\(header), XMP \(xmpName), IPTC \(iptcName)"
                 let url = folder.appendingPathComponent("case \(number).jpg")
@@ -183,7 +241,7 @@ final class ShortJPEGHeaderTests: XCTestCase {
                 try FileManager.default.removeItem(at: url)
             } }
         }
-        XCTAssertGreaterThan(short["XMP"] ?? 0, 250)
+        XCTAssertGreaterThan(short["XMP"] ?? 0, 30)
         XCTAssertGreaterThan(short["IPTC"] ?? 0, 1_500)
     }
 
@@ -217,7 +275,7 @@ final class ShortJPEGHeaderTests: XCTestCase {
         let equal = #"exif:GPSLatitude="12,15.0000N" exif:GPSLongitude="34,30.0000W""#
         let other = #"exif:GPSLatitude="50,30.0000S" exif:GPSLongitude="60,6.0000E""#
         let xmps: [(String, Data?)] = [
-            ("no XMP", nil), ("no position", xmp(#"photoshop:DateCreated="2026-06-28T22:19:40""#)),
+            ("no XMP", nil), ("camera", xmp(Self.cameraPacket)), ("no position", xmp(#"photoshop:DateCreated="2026-06-28T22:19:40""#)),
             ("equal", xmp(equal)), ("other", xmp(other)), ("seconds", xmp(#"exif:GPSLatitude="50,30,15S" exif:GPSLongitude="60,6,15E""#)),
             ("latitude", xmp(#"exif:GPSLatitude="50,30.0000S""#)), ("longitude", xmp(#"exif:GPSLongitude="60,6.0000E""#)),
             ("elements", xmp("", body: "<exif:GPSLatitude>50,30.0000S</exif:GPSLatitude><exif:GPSLongitude>60,6.0000E</exif:GPSLongitude>")),
@@ -230,7 +288,7 @@ final class ShortJPEGHeaderTests: XCTestCase {
                 """)),
         ]
         // ImageIO adds XMP's position to Exif's with or without the IPTC block.
-        // XMP that has one stays in the header, so only a file without IPTC needs the full read.
+        // XMP that has one stays in the header, and a file without IPTC needs the full read.
         func position(_ properties: [CFString: Any]?) -> NSDictionary? {
             properties?[kCGImagePropertyGPSDictionary] as? NSDictionary
         }
@@ -243,7 +301,7 @@ final class ShortJPEGHeaderTests: XCTestCase {
                 if !dated, digest == .none, !xmpFirst {
                     let url = try jpeg("alone", gps: gps, blocks: [xmpBlock].compactMap { $0 }), name = "GPS \(header), XMP \(xmpName), no IPTC"
                     try overwriteGPS(edits, in: url)
-                    XCTAssertEqual(try assertSameFields(url, name), xmpName == "no position", name)
+                    XCTAssertEqual(try assertSameFields(url, name), xmpName == "camera", name)
                 }
                 let name = "GPS \(header), XMP \(xmpName)\(xmpFirst ? " first" : ""), IPTC \(dated ? "dated" : "no date"), digest \(digest)"
                 XCTAssertTrue(try assertSameFields(url, name), name)
@@ -279,13 +337,13 @@ final class ShortJPEGHeaderTests: XCTestCase {
     /// gaps, maker notes, XMP inside Exif, and the packets in `Fixtures/XMP`.
     func testOtherMakersHeadersGiveTheSameFields() throws {
         let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/XMP")
-        let inCamera = "<?xpacket begin='\u{feff}' id='W5M0MpCehiHzreSzNTczkc9d'?>"
+        let withDate = "<?xpacket begin='\u{feff}' id='W5M0MpCehiHzreSzNTczkc9d'?>"
             + packet(#"xmp:Rating="3" xmp:CreatorTool="Camera Ver.01.00" xmp:CreateDate="2026-06-28T22:19:40.65""#)
             + String(repeating: " ", count: 2_000) + "<?xpacket end='w'?>"
         var xmps: [(String, [Data])] = [
             ("none", []), ("rating", [xmp(#"xmp:Rating="0""#)]), ("ISO", [xmp("", body: "<exif:ISOSpeedRatings><rdf:Seq><rdf:li>999</rdf:li></rdf:Seq></exif:ISOSpeedRatings>")]),
             ("padded artist", [xmp("", body: "<dc:creator><rdf:Seq><rdf:li>Someone\(String(repeating: "\0", count: 240))</rdf:li></rdf:Seq></dc:creator>")]),
-            ("in camera", [xmp(inCamera)]),
+            ("camera", [xmp(Self.cameraPacket)]), ("camera with a date", [xmp(withDate)]),
             ("phone", [xmp(#"photoshop:DateCreated="2026-06-28T22:19:40" xmp:CreateDate="2026-06-28T22:19:40" xmp:CreatorTool="27.2""#)]),
             ("drone", [xmp(##"xmlns:drone-dji="http://www.dji.com/drone-dji/1.0/" drone-dji:GpsLatitude="50.5" drone-dji:GpsLongitude="60.1" drone-dji:AbsoluteAltitude="+12""##)]),
             ("gain map", [xmp(##"xmlns:hdrgm="http://ns.adobe.com/hdr-gain-map/1.0/" hdrgm:Version="1.0" hdrgm:HDRCapacityMax="3""##)]),
@@ -314,22 +372,17 @@ final class ShortJPEGHeaderTests: XCTestCase {
             ("scanner", Exif(littleEndian: false, make: "EPSON", model: "Perfection V600", exposure: false)),
             ("editor without a camera", Exif(littleEndian: false, exposure: false)),
         ]
-        let pixels = try Data(contentsOf: jpeg("pixels", blocks: []))
-        var start = 2
-        while (0xe0...0xef).contains(pixels[start + 1]) { start += 2 + Int(pixels[start + 2]) << 8 + Int(pixels[start + 3]) }
-        let jfif = segment(0xe0, Data("JFIF\0".utf8) + Data([1, 1, 0, 0, 72, 0, 72, 0, 0]))
         var used = Set<String>()
         for (header, exif) in headers + [("no Exif", Exif())] {
             for (xmpName, xmpBlocks) in xmps { for exported in [false, true] { for exifFirst in [true, false] {
                 let app1 = header == "no Exif" ? [] : [segment(0xe1, Data("Exif\0\0".utf8) + exif.tiff)]
                 let blocks = (exifFirst ? app1 + xmpBlocks : xmpBlocks + app1) + (exported ? [iptc([(55, "20260628"), (60, "221940+0200")], digest: .right)] : [])
-                let name = "\(header), XMP \(xmpName)\(exported ? ", IPTC" : "")\(exifFirst ? "" : ", Exif last")", url = folder.appendingPathComponent("\(name).jpg")
-                try ([Data([0xff, 0xd8]), jfif] + blocks + [Data(pixels[start...])]).reduce(Data(), +).write(to: url)
-                if try assertSameFields(url, name) { used.insert(name) }
+                let name = "\(header), XMP \(xmpName)\(exported ? ", IPTC" : "")\(exifFirst ? "" : ", Exif last")"
+                if try assertSameFields(file(name, blocks: blocks), name) { used.insert(name) }
             } } }
         }
         for header in ["Canon", "Nikon", "Nikon, old", "Sony", "Olympus", "Fujifilm", "Fujifilm, mono", "iPhone"] {
-            XCTAssertTrue(used.contains("\(header), XMP in camera"), header)
+            XCTAssertTrue(used.contains("\(header), XMP camera"), header)
             XCTAssertTrue(used.contains("\(header), XMP padded artist"), header)
             XCTAssertTrue(used.contains("\(header), XMP rating, IPTC"), header)
         }
@@ -380,7 +433,7 @@ final class ShortJPEGHeaderTests: XCTestCase {
     /// Every length a copy can have reached: the short read answers only once the
     /// header is whole, and then as the finished file does.
     func testAFileCutShortOrStillBeingWritten() throws {
-        for (name, blocks) in [("XMP", [xmp(#"photoshop:DateCreated="2026-06-28T22:19:40""#)]), ("IPTC", [iptc([(80, "Someone")]), xmp("")])] {
+        for (name, blocks) in [("XMP", [xmp(Self.cameraPacket)]), ("IPTC", [iptc([(80, "Someone")]), xmp("")])] {
             let whole = try Data(contentsOf: jpeg("whole \(name)", blocks: blocks)), finished = ShortJPEGHeader.properties(of: folder.appendingPathComponent("whole \(name).jpg"))
             let answer = String(describing: MetadataExtractor.scanInfo(for: folder.appendingPathComponent("whole \(name).jpg")))
             XCTAssertNotNil(finished)
@@ -458,7 +511,104 @@ final class ShortJPEGHeaderTests: XCTestCase {
         }
     }
 
+    // MARK: Random headers
+
+    /// The same headers on every run: value counts, APP1 signatures, IPTC bytes and XMP names
+    /// that no maker would combine.
+    func testRandomHeadersGiveTheSameFields() throws {
+        var random = Seeded(state: 20_261_224), short: [Bool: Int] = [:]
+        func pick<T>(_ values: [T]) -> T { values.randomElement(using: &random)! }
+        func chance(_ percent: Int) -> Bool { Int.random(in: 0..<100, using: &random) < percent }
+        // Mostly what agrees with Exif, or the short read would never get to answer.
+        let same = "2026-06-28T22:19:40", other = "2001-02-03T04:05:06"
+        let fields = [("exif:DateTimeOriginal", same), ("photoshop:DateCreated", same), ("xmp:CreateDate", other), ("exif:DateTimeOriginal", other), ("photoshop:DateCreated", same + ".65+02:00"),
+                      ("exif:SubSecTimeOriginal", "77"), ("exifEX:OffsetTimeOriginal", "+09:00"), ("tiff:Make", "XMP"), ("tiff:Model", "XMP"), ("exifEX:LensModel", "XMP"), ("aux:Lens", "XMP"),
+                      ("exif:FNumber", "9/1"), ("exif:ExposureTime", "1/9"), ("exifEX:PhotographicSensitivity", "999"), ("exif:GPSLatitude", "50,30.0S"), ("exif:GPSLongitude", "60,6.0E")]
+        let harmless = [("xmp:Rating", "3"), ("xmp:Label", "Red"), ("dc:format", "image/jpeg"), ("xmp:CreatorTool", "App"), ("aux:SerialNumber", "1")]
+        let signatures = ["http://ns.adobe.com/xap/1.0/ ", "http://ns.adobe.com/xap/1.1/\0", "http://ns.adobe.com/xap/1.0/", "http://ns.adobe.com/xap/1.0/\0\0", "Exif\0x", "QVCI\0", ""]
+        func properties(harmless harmlessShare: Int) -> String {
+            var attributes = "", body = "", used = Set<String>()
+            for _ in 0..<pick([1, 2, 3, 4]) {
+                let (name, value) = pick(chance(harmlessShare) ? harmless : fields)
+                guard used.insert(name).inserted else { continue }
+                if chance(50) { attributes += " \(name)\(pick(["=", " = ", "\n="]))\"\(value)\"" } else { body += "<\(name)>\(value)</\(name)>" }
+            }
+            let whole = packet(attributes, body: body)
+            return chance(20) ? whole.replacingOccurrences(of: "exif:", with: "q:").replacingOccurrences(of: "xmlns:exif=", with: "xmlns:q=") : whole
+        }
+        func oneValue() -> Int { chance(90) ? 1 : pick([0, 2, 3]) }
+        func exif() -> Data {
+            Data("Exif\0\0".utf8) + Exif(
+                littleEndian: chance(50), make: chance(85) ? "Canon" : nil, model: chance(95) ? "R6" : nil, lens: chance(85) ? "Lens" : nil,
+                subsecond: chance(85) ? pick(["65", "07", " "]) : nil, offset: chance(85) ? "+02:00" : nil, isoType: pick([3, 3, 4]), isoCount: oneValue(),
+                apertureCount: oneValue(), shutterCount: oneValue(), latitude: chance(30) ? 12.25 : nil).tiff
+        }
+        let zones: [Data] = ["", "+0200", "-0500", "Z", "+é0"].map { Data($0.utf8) } + [Data([0xff, 0x30]), Data([0x2b, 0, 0x80])]
+        let otherDays: [Data] = ["20010203", "2026062899", ""].map { Data($0.utf8) } + [Data("20260628".utf8) + [0xff]]
+        let otherTimes: [Data] = ["040506", "2219", ""].map { Data($0.utf8) }
+        func iptcDates() -> [(UInt8, Data)] {
+            var datasets: [(UInt8, Data)] = []
+            if chance(20) { datasets.append((80, Data("Someone".utf8))) }
+            for (day, time) in [(55, 60), (62, 63), (55, 60)] as [(UInt8, UInt8)] where chance(30) {
+                datasets.append((day, chance(92) ? Data("20260628".utf8) : pick(otherDays)))
+                if chance(95) { datasets.append((time, chance(95) ? Data("221940".utf8) + pick(chance(60) ? [zones[0], zones[1]] : zones) : pick(otherTimes))) }
+            }
+            return datasets
+        }
+        for number in 0..<2_500 {
+            let isExport = chance(60), share = isExport ? 30 : 85
+            var blocks = [segment(0xe1, exif())]
+            if isExport { blocks.append(iptc(iptcDates(), digest: pick([.none, .right, .wrong]))) }
+            if chance(80) { blocks.append(xmp(Data(properties(harmless: share).utf8))) }
+            if chance(8) { blocks.append(xmp(Data(properties(harmless: share).utf8))) }
+            if chance(12) { blocks.append(segment(0xe1, Data(pick(signatures).utf8) + Data(properties(harmless: share).utf8))) }
+            if chance(4) { blocks.append(segment(0xe1, exif())) }
+            if chance(4) { blocks += extendedXMP(properties(harmless: share), parts: pick([1, 2])) }
+            if chance(40) { blocks.shuffle(using: &random) }
+            let url = try file("random \(number)", blocks: blocks)
+            if try assertSameFields(url, "random header \(number)") { short[isExport, default: 0] += 1 }
+            try FileManager.default.removeItem(at: url)
+        }
+        XCTAssertGreaterThan(short[true] ?? 0, 100)
+        XCTAssertGreaterThan(short[false] ?? 0, 100)
+    }
+
+    /// SplitMix64.
+    private struct Seeded: RandomNumberGenerator {
+        var state: UInt64
+
+        mutating func next() -> UInt64 {
+            state &+= 0x9e37_79b9_7f4a_7c15
+            var mixed = (state ^ state >> 30) &* 0xbf58_476d_1ce4_e5b9
+            mixed = (mixed ^ mixed >> 27) &* 0x94d0_49bb_1331_11eb
+            return mixed ^ mixed >> 31
+        }
+    }
+
     // MARK: Helpers
+
+    /// What a Fujifilm X-T50 writes into its own JPEGs.
+    private static let cameraPacket = """
+        <?xpacket begin='\u{feff}' id='W5M0MpCehiHzreSzNTczkc9d'?>
+        <x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" \
+        xmlns:xmp="http://ns.adobe.com/xap/1.0/"><xmp:Rating>0</xmp:Rating></rdf:Description></rdf:RDF></x:xmpmeta>
+        \(String(repeating: " ", count: 2_000))
+        <?xpacket end='w'?>
+        """
+
+    /// The pixels of a small JPEG behind a JFIF header and `blocks`.
+    private func file(_ name: String, blocks: [Data]) throws -> URL {
+        if pixels.isEmpty {
+            let whole = try Data(contentsOf: jpeg("pixels", blocks: []))
+            var start = 2
+            while (0xe0...0xef).contains(whole[start + 1]) { start += 2 + Int(whole[start + 2]) << 8 + Int(whole[start + 3]) }
+            pixels = Data(whole[start...])
+        }
+        let url = folder.appendingPathComponent("\(name).jpg")
+        let jfif = segment(0xe0, Data("JFIF\0".utf8) + Data([1, 1, 0, 0, 72, 0, 72, 0, 0]))
+        try ([Data([0xff, 0xd8]), jfif] + blocks + [pixels]).reduce(Data(), +).write(to: url)
+        return url
+    }
 
     /// A small JPEG with camera fields, and `blocks` right after its Exif.
     /// `blank` and `malformed` overwrite the text of those Exif tags in place.
@@ -542,14 +692,15 @@ final class ShortJPEGHeaderTests: XCTestCase {
     private struct Exif {
         var littleEndian = true
         var make: String?, model: String?, lens: String?, subsecond: String?, offset: String?
-        var isoType = 3, isoCount = 1, exposure = true
+        var isoType = 3, isoCount = 1, apertureCount = 1, shutterCount = 1, exposure = true
         var film: Int?, saturation: Int?, latitude: Int?, innerXMP: String?
 
         init(littleEndian: Bool = true, make: String? = nil, model: String? = nil, lens: String? = nil, subsecond: String? = nil, offset: String? = nil,
-             isoType: Int = 3, isoCount: Int = 1, exposure: Bool = true, film: Int? = nil, saturation: Int? = nil, latitude: Double? = nil, innerXMP: String? = nil) {
+             isoType: Int = 3, isoCount: Int = 1, apertureCount: Int = 1, shutterCount: Int = 1, exposure: Bool = true, film: Int? = nil, saturation: Int? = nil, latitude: Double? = nil, innerXMP: String? = nil) {
             self.littleEndian = littleEndian
             (self.make, self.model, self.lens, self.subsecond, self.offset) = (make, model, lens, subsecond, offset)
             (self.isoType, self.isoCount, self.exposure) = (isoType, isoCount, exposure)
+            (self.apertureCount, self.shutterCount) = (apertureCount, shutterCount)
             (self.film, self.saturation, self.latitude, self.innerXMP) = (film, saturation, latitude.map { Int($0 * 100) }, innerXMP)
         }
 
@@ -585,9 +736,9 @@ final class ShortJPEGHeaderTests: XCTestCase {
             for (tag, value) in [(0x9291, subsecond), (0x9011, offset), (0xa434, lens)] { exif += text(tag, value) }
             if exposure {
                 var iso = Data()
-                for _ in 0..<isoCount { iso += number(320, isoType == 3 ? 2 : 4) }
-                exif.append((0x829a, 5, 1, numbers([1, 250])))
-                exif.append((0x829d, 5, 1, numbers([28, 10])))
+                for index in 0..<max(isoCount, 1) { iso += number(320 << index, isoType == 3 ? 2 : 4) }
+                exif.append((0x829a, 5, shutterCount, numbers([1, 250] + (shutterCount > 1 ? [1, 500, 1, 60] : []))))
+                exif.append((0x829d, 5, apertureCount, numbers([28, 10] + (apertureCount > 1 ? [56, 10, 80, 10] : []))))
                 exif.append((0x8827, isoType, isoCount, iso))
             }
             if film != nil || saturation != nil {
