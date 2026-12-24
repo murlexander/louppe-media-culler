@@ -32,7 +32,8 @@ import UIKit
     func askForAccess() async {
         let answer: ICAuthorizationStatus? = await withCheckedContinuation { continuation in
             let once = Once(continuation)
-            browser.requestContentsAuthorization { once.answer($0) }
+            // It answers on any thread, where a closure of the main actor would end the app.
+            browser.requestContentsAuthorization { @Sendable in once.answer($0) }
             // The question stays on screen for as long as he likes, and the app is inactive meanwhile.
             Task {
                 var quiet = 0
@@ -60,11 +61,16 @@ import UIKit
     }
 }
 
-/// These arrive on the main thread.
+/// ImageCaptureCore promises the main thread for its delegates. Should it break that once, the app
+/// goes on instead of ending.
+private func onMain(_ work: @escaping @MainActor () -> Void) {
+    if Thread.isMainThread { MainActor.assumeIsolated(work) } else { DispatchQueue.main.async(execute: work) }
+}
+
 extension CameraFinder: ICDeviceBrowserDelegate {
     nonisolated func deviceBrowser(_ browser: ICDeviceBrowser, didAdd device: ICDevice, moreComing: Bool) {
         nonisolated(unsafe) let device = device
-        MainActor.assumeIsolated {
+        onMain { [self] in
             log.write("found “\(device.name ?? "")”, kind \(device.productKind ?? "?"), transport \(device.transportType ?? "?"), capabilities \(device.capabilities.joined(separator: " "))")
             guard let camera = device as? ICCameraDevice, cards[ObjectIdentifier(device)] == nil else { return }
             let card = LoggedCard(CameraCard(camera))
@@ -75,7 +81,7 @@ extension CameraFinder: ICDeviceBrowserDelegate {
 
     nonisolated func deviceBrowser(_ browser: ICDeviceBrowser, didRemove device: ICDevice, moreGoing: Bool) {
         nonisolated(unsafe) let device = device
-        MainActor.assumeIsolated {
+        onMain { [self] in
             log.write("lost “\(device.name ?? "")”")
             guard let card = cards.removeValue(forKey: ObjectIdentifier(device)) else { return }
             (card.inner as? CameraCard)?.gone()
@@ -200,6 +206,8 @@ final class CameraCard: NSObject, Card, @unchecked Sendable {
 
     // MARK: Reading
 
+    // ImageCaptureCore answers these requests on any thread, so no answer may belong to the main actor.
+
     private func item(_ file: CardFile) throws -> ICCameraFile {
         try lock.withLock {
             if isGone { throw CardError.disconnected }
@@ -247,7 +255,7 @@ final class CameraCard: NSObject, Card, @unchecked Sendable {
         do {
             let url: URL = try await withCheckedThrowingContinuation { continuation in
                 let once = Answer<URL>(continuation)
-                item.requestSecurityScopedURL { url, error in
+                item.requestSecurityScopedURL { @Sendable url, error in
                     if let url { once.succeed(url) } else { once.fail(error ?? CardError.unreadable(file.name)) }
                 }
                 once.expire(after: 5)
@@ -289,7 +297,7 @@ final class CameraCard: NSObject, Card, @unchecked Sendable {
             let item = try item(file)
             let data: Data = try await withCheckedThrowingContinuation { continuation in
                 let once = Answer<Data>(continuation)
-                item.requestReadData(atOffset: off_t(offset), length: off_t(count)) { data, error in
+                item.requestReadData(atOffset: off_t(offset), length: off_t(count)) { @Sendable data, error in
                     if let error { once.fail(error) } else { once.succeed(data ?? Data()) }
                 }
                 once.expire(after: 30)
@@ -335,7 +343,7 @@ final class CameraCard: NSObject, Card, @unchecked Sendable {
             try await withCheckedThrowingContinuation { continuation in
                 let once = Answer<String>(continuation)
                 running.stalled = { once.fail(CardError.incomplete(file.name)) }
-                running.progress = item.requestDownload(options: options) { name, error in
+                running.progress = item.requestDownload(options: options) { @Sendable name, error in
                     if let error { once.fail(error) } else { once.succeed(name ?? "") }
                 }
             }
@@ -357,7 +365,7 @@ final class CameraCard: NSObject, Card, @unchecked Sendable {
             return try await withCheckedThrowingContinuation { continuation in
                 let once = Answer<Data?>(continuation)
                 // The small picture the camera keeps. A larger one would be made from the whole file.
-                item.requestThumbnailData(options: nil) { data, error in
+                item.requestThumbnailData(options: nil) { @Sendable data, error in
                     if let data { once.succeed(data) } else { once.fail(error ?? CardError.unreadable(file.name)) }
                 }
                 once.expire(after: 30)
@@ -390,7 +398,6 @@ final class CameraCard: NSObject, Card, @unchecked Sendable {
     }
 }
 
-/// These arrive on the main thread.
 extension CameraCard: ICCameraDeviceDelegate {
     func device(_ device: ICDevice, didOpenSessionWithError error: (any Error)?) {
         guard let error else { return log.write("session open") }
@@ -421,12 +428,12 @@ extension CameraCard: ICCameraDeviceDelegate {
 
     func cameraDevice(_ camera: ICCameraDevice, didAdd items: [ICCameraItem]) {
         nonisolated(unsafe) let items = items
-        MainActor.assumeIsolated { take(items) }
+        onMain { [self] in take(items) }
     }
 
     func deviceDidBecomeReady(withCompleteContentCatalog device: ICCameraDevice) {
         log.write("ready, \(device.mediaFiles?.count ?? 0) media files, \(device.contents?.count ?? 0) storages, locked \(device.isLocked), permission \(ICDeviceBrowser().contentsAuthorizationStatus.rawValue)")
-        MainActor.assumeIsolated { finishList() }
+        onMain { [self] in finishList() }
     }
 
     func device(_ device: ICDevice, didEncounterError error: (any Error)?) { if let error { log.write("device error: \(CardLog.describe(error))") } }
