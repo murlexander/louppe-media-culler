@@ -45,6 +45,9 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        collectionView = TileCollectionView(frame: view.bounds, collectionViewLayout: collectionViewLayout)
+        collectionView.dataSource = self
+        collectionView.delegate = self
         collectionView.backgroundColor = .systemBackground
         collectionView.register(GridCell.self, forCellWithReuseIdentifier: "tile")
         collectionView.register(DayHeader.self, forSupplementaryViewOfKind: UICollectionView.elementKindSectionHeader, withReuseIdentifier: "day")
@@ -407,6 +410,13 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
     func collectionView(_ collectionView: UICollectionView, cancelPrefetchingForItemsAt indexPaths: [IndexPath]) {
         ImageLoader.shared.stopCaching(covers(indexPaths), side: pixels)
     }
+}
+
+/// The app moves its own frame with the arrow keys. An iPad would also look for something to focus
+/// among all the tiles after every bit of scrolling, which took half of the main thread’s time.
+private final class TileCollectionView: UICollectionView {
+    override var preferredFocusEnvironments: [any UIFocusEnvironment] { [] }
+    override var focusItemContainer: (any UIFocusItemContainer)? { nil }
 }
 
 /// A long press that also knows when and where the finger came down. A second finger ends it.

@@ -139,7 +139,7 @@ final class GridCell: UICollectionViewCell {
         border.layer.borderWidth = isFocused ? 4 : decision == .yes ? 3 : 0
         let outs = stack.photos.count { decisions[$0.id] == .no }
         out.isHidden = outs == 0 || outs == stack.count || bounds.width < 60
-        out.attributedText = Self.crossed(outs)
+        if !out.isHidden { out.attributedText = Self.crossed(outs) }
         border.layer.borderColor = (isFocused ? UIColor.louppeAccent : .yesFill).resolvedColor(with: traitCollection).cgColor
 
         let when = cover.when(.dateTime.day().month(.wide).hour().minute())
