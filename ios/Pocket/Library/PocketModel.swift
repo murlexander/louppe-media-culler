@@ -61,8 +61,9 @@ final class PocketModel {
         }
         readAccess()
         cards.importer.arrived = { [weak self] shot, asset in
-            self?.change { $0.carry(shot, to: asset) }
-            await self?.saved()
+            guard let self else { return false }
+            change { $0.carry(shot, to: asset) }
+            return await saved()
         }
     }
 
@@ -253,9 +254,10 @@ final class PocketModel {
         }
     }
 
-    /// Waits until the last change is on disk, or the disk has refused it.
-    func saved() async {
+    /// Waits until the last change is on disk, or the disk has refused it. Says which.
+    func saved() async -> Bool {
         while saving != nil, !isUnsaved { try? await Task.sleep(for: .milliseconds(5)) }
+        return !isUnsaved && !isDirty
     }
 
     /// The picks of one source, in post order.

@@ -46,8 +46,8 @@ import UIKit
 
     var isRunning: Bool { progress != nil }
 
-    /// Told of every shot that arrived, before it counts as done.
-    @ObservationIgnored var arrived: (_ shot: String, _ asset: String) async -> Void = { _, _ in }
+    /// Told of every shot that arrived. Answers whether its mark is safely on disk.
+    @ObservationIgnored var arrived: (_ shot: String, _ asset: String) async -> Bool = { _, _ in true }
     /// Returns when the app is at the front.
     @ObservationIgnored var untilActive: () async -> Void = { await Foreground.shared.wait() }
     @ObservationIgnored var freeSpace: () -> Int64 = { Importer.freeSpace }
@@ -99,9 +99,8 @@ import UIKit
 
     /// The photo is in the library: its mark goes with it, and only then is the shot done.
     private func settle(_ shot: String, _ asset: String) async {
-        await arrived(shot, asset)
-        // If this line is lost, the next start finds the photo by its name and gets here again.
-        try? journal.done(shot)
+        // Without this line, the next start finds the photo by its name and gets here again.
+        if await arrived(shot, asset) { try? journal.done(shot) }
         imported[shot] = asset
     }
 

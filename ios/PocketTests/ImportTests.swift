@@ -44,7 +44,7 @@ private func forever() async throws { while true { try await Task.sleep(for: .se
         let importer = Importer(journal: ImportJournal(url: place.appending(path: "imports.jsonl")), store: library, folder: place.appending(path: "import"))
         importer.untilActive = {}
         importer.freeSpace = { 1 << 40 }
-        importer.arrived = { [weak self] shot, _ in self?.carried.append(shot) }
+        importer.arrived = { [weak self] shot, _ in self?.carried.append(shot); return true }
         return importer
     }
 
@@ -127,6 +127,7 @@ private func forever() async throws { while true { try await Task.sleep(for: .se
                     if point == .beforeMark, marked == victim { _ = reached.next(); try? await forever() }
                     marked += 1
                     self?.carried.append(shot)
+                    return true
                 }
                 importer.start(shots(session), parts: .both, from: session)
                 let isThere = await waitUntil { reached.count > 0 }
@@ -297,6 +298,20 @@ private func forever() async throws { while true { try await Task.sleep(for: .se
         gate.continuation.finish()
         let outcome = await ended(importer)
         XCTAssertEqual(outcome?.arrived, 2)
+    }
+
+    /// The mark could not be saved, so the next start brings it along once more.
+    func testAMarkThatWasNotSavedIsCarriedAgain() async {
+        let session = await session(ScriptedCard(Shots.pairs(1))), importer = launch()
+        importer.arrived = { _, _ in false }
+        importer.start(shots(session), parts: .both, from: session)
+        let outcome = await ended(importer)
+        XCTAssertEqual(outcome?.arrived, 1)
+        XCTAssertEqual(carried, [])
+        let next = launch()
+        await next.refresh()
+        XCTAssertEqual(carried, shots(session).map(\.id))
+        XCTAssertEqual(library.assets.count, 1)
     }
 
     // MARK: The journal
