@@ -190,6 +190,9 @@ final class BackgroundLaunchRecentsTests: XCTestCase {
         opening.open([file])
         try await Task.sleep(for: .milliseconds(200))
         XCTAssertNil(launch.store.sourceFolder)
+        // A server that never answers must not keep the files from opening.
+        await launch.store.waitForRecents(upTo: .milliseconds(50))
+        XCTAssertEqual(launch.store.pendingRecentCount, 1)
         try await launch.answer(expecting: 1)
         await opening.validationTask?.value
         XCTAssertEqual(asked, 0, "asked for a folder Louppe already has")
