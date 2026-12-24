@@ -678,6 +678,11 @@ final class MapCanvas: NSObject, MKMapViewDelegate, PhotoPinActions {
     /// Pins redrawn so far.
     private(set) var drawnPinsForTesting = 0
     func pinViewForTesting(_ pin: PhotoPin) -> PhotoPinView? { mapView.view(for: pin) as? PhotoPinView }
+    /// On a busy Mac MapKit makes the views a moment before it places them.
+    func isInPlaceForTesting(_ pin: PhotoPin) -> Bool {
+        guard let pinView = pinViewForTesting(pin), pinView.window != nil, let superview = pinView.superview else { return false }
+        return abs(mapView.convert(pin.coordinate, toPointTo: superview).x - pinView.frame.midX) < 1
+    }
     func chooseAreaForTesting(_ rect: CGRect) { chooseArea(rect) }
     func menuForTesting(_ pin: PhotoPin) -> NSMenu? { menu(for: pin) }
     func clickForTesting(_ pin: PhotoPin, count: Int = 1, modifiers: NSEvent.ModifierFlags = []) {

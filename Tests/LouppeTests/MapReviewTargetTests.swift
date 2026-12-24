@@ -43,7 +43,7 @@ final class MapReviewTargetTests: XCTestCase {
         windows.append(MapTestWindow.mount(NSHostingView(rootView: MapReviewView(store: store)), size: size))
         try await until { self.store.mapReview.canvas?.pinsForTesting.isEmpty == false }
         let canvas = try XCTUnwrap(store.mapReview.canvas)
-        try await until { canvas.pinsForTesting.allSatisfy { canvas.pinViewForTesting($0)?.window != nil } }
+        try await until { canvas.pinsForTesting.allSatisfy(canvas.isInPlaceForTesting) }
         return canvas
     }
 
@@ -134,7 +134,7 @@ final class MapReviewTargetTests: XCTestCase {
         XCTAssertFalse(store.selectedIndices.contains(2), "Photo 2 is hidden")
         await store.mapReview.waitForPointsForTesting()
         try await until { canvas.pinsForTesting.map(\.itemIndices) == [[0, 1, 3, 4]] }
-        try await until { canvas.pinsForTesting.allSatisfy { canvas.pinViewForTesting($0)?.window != nil } }
+        try await until { canvas.pinsForTesting.allSatisfy(canvas.isInPlaceForTesting) }
         canvas.clickForTesting(canvas.pinsForTesting[0])
         XCTAssertEqual(store.selectedIndices, [0, 1, 3, 4])
         store.rate(.yes)
