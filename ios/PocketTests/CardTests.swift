@@ -125,7 +125,7 @@ final class PictureFileTests: XCTestCase {
         let picture = try await raf.picture(side: 1400)
         XCTAssertEqual(picture.width, 1400)
         let reads = card.reads[before...]
-        XCTAssertEqual(reads.reduce(0) { $0 + $1.count }, 160 + jpeg.count, "the header and the JPEG, nothing of the sensor")
+        XCTAssertEqual(reads.reduce(0) { $0 + $1.count }, 4096 + jpeg.count, "the header and the JPEG, nothing of the sensor")
         XCTAssertLessThanOrEqual(reads.map(\.count).max()!, 2 << 20)
         let whole = try await raf.picture(side: 0)
         XCTAssertEqual(whole.width, 4416)
@@ -168,6 +168,8 @@ final class PictureFileTests: XCTestCase {
             let (raw, card) = picture("A.NEF", data)
             let head = try await raw.head()
             XCTAssertEqual([head.width, head.height], [2000, 3000], "it lies on its side")
+            XCTAssertEqual(head.stamp, "20261204124806.70")
+            XCTAssertEqual(head.zone?.secondsFromGMT(), 7200)
             XCTAssertLessThan(card.reads.reduce(0) { $0 + $1.count }, 150 << 10)
             let before = card.reads.count
             let tile = try await raw.picture(side: 500), preview = try await raw.picture(side: 1400), whole = try await raw.picture(side: 0)

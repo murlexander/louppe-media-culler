@@ -157,14 +157,16 @@ enum Shots {
 
     /// A first table with two others below it, one for each JPEG, and one for the sensor.
     static func tiffRAW(small: Data, large: Data, sensor: Int, orientation: Int, isLittle: Bool) -> Data {
-        let places = [8, 100, 200, 300, 400], start = 2000
+        let places = [8, 100, 200, 300, 400, 440, 520], start = 2000
         let lossless = Data([0xFF, 0xD8, 0xFF, 0xC3, 0, 17, 14, 0x20, 0, 0x30, 0, 2]) + Data(count: sensor)
         let parts = [
-            table([(0x103, 3, 1, 1), (0x112, 3, 1, orientation), (0x14A, 4, 3, places[4])], isLittle),
+            table([(0x103, 3, 1, 1), (0x112, 3, 1, orientation), (0x14A, 4, 3, places[4]), (0x8769, 4, 1, places[5])], isLittle),
             table([(0x103, 3, 1, 6), (0x201, 4, 1, start), (0x202, 4, 1, small.count)], isLittle),
             table([(0x103, 3, 1, 6), (0x201, 4, 1, start + small.count), (0x202, 4, 1, large.count)], isLittle),
             table([(0x103, 3, 1, 7), (0x111, 4, 1, start + small.count + large.count), (0x117, 4, 1, lossless.count)], isLittle),
             [1, 2, 3].reduce(Data()) { $0 + number(places[$1], 4, isLittle) },
+            table([(0x9003, 2, 20, places[6]), (0x9011, 2, 7, places[6] + 20), (0x9291, 2, 3, isLittle ? 0x003037 : 0x37300000)], isLittle),
+            Data("2026:12:04 12:48:06\0+02:00\0".utf8),
         ]
         var data = Data((isLittle ? "II" : "MM").utf8) + number(42, 2, isLittle) + number(8, 4, isLittle)
         for (place, part) in zip(places, parts) { data += Data(count: place - data.count) + part }

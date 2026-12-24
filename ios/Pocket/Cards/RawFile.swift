@@ -10,6 +10,9 @@ struct RawFile {
     /// As EXIF counts it. The JPEGs inside lie as the sensor saw them.
     private(set) var orientation = 1
 
+    /// The moment of the shot as text, its part of a second and the time zone.
+    private(set) var taken: String?, part: String?, zone: String?
+
     private let size: Int64
     private let start: Data
     private let fetch: (Int64, Int) async throws -> Data
@@ -56,6 +59,12 @@ struct RawFile {
             }
             if seen.count == 1, let turn = values[0x112]?.value, (1...8).contains(turn) { orientation = turn }
             open.append((Int64(Self.number(table.suffix(4), isLittle)), depth))
+            if let facts = values[0x8769]?.place { open.append((Int64(facts), depth + 1)) }
+            if taken == nil, let time = values[0x9003] {
+                taken = try await text(time, base, isLittle)
+                part = try await text(values[0x9291], base, isLittle)
+                zone = try await text(values[0x9011], base, isLittle)
+            }
             if let sub = values[0x14A] {
                 if sub.count == 1 { open.append((Int64(sub.place), depth + 1)) } else if sub.count < 20, let list = try await bytes(base + Int64(sub.place), sub.count * 4) {
                     for index in 0..<sub.count { open.append((Int64(Self.number(list[(index * 4)..<(index * 4 + 4)], isLittle)), depth + 1)) }
@@ -69,6 +78,14 @@ struct RawFile {
             // Panasonic keeps its JPEG in a field of its own.
             if start[start.startIndex + 2] == 0x55, let whole = values[0x2E] { found.append(JPEG(offset: Int64(whole.place), count: whole.count)) }
         }
+    }
+
+    /// Up to four characters lie in the table itself.
+    private mutating func text(_ entry: (value: Int, count: Int, place: Int)?, _ base: Int64, _ isLittle: Bool) async throws -> String? {
+        guard let entry, entry.count > 0, entry.count < 40 else { return nil }
+        let inside = Data((0..<4).map { UInt8(truncatingIfNeeded: entry.place >> (8 * (isLittle ? $0 : 3 - $0))) })
+        guard let data = entry.count <= 4 ? inside.prefix(entry.count) : try await bytes(base + Int64(entry.place), entry.count) else { return nil }
+        return String(decoding: data.prefix { $0 != 0 }, as: UTF8.self)
     }
 
     private static func number(_ data: Data, _ isLittle: Bool) -> Int {
@@ -86,6 +103,9 @@ struct RawFile {
             guard length >= 8 else { return }
             if head[4..<8].elementsEqual("moov".utf8), let table = try await bytes(offset, Int(min(length, 64 << 10))), let place = table.firstRange(of: Data("CMT1".utf8))?.upperBound {
                 try await tables(at: offset + Int64(place))
+                let turn = orientation
+                if let facts = table.firstRange(of: Data("CMT2".utf8))?.upperBound { try await tables(at: offset + Int64(facts)) }
+                orientation = turn
             }
             if head[4..<8].elementsEqual("uuid".utf8), let box = try await bytes(offset, Int(min(length, 96))),
                let name = box.firstRange(of: Data("PRVW".utf8))?.lowerBound, let jpeg = box.firstRange(of: Data([0xFF, 0xD8, 0xFF]))?.lowerBound, jpeg >= name + 8 {

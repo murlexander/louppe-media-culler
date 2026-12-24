@@ -55,15 +55,12 @@ struct PictureFile: Sendable {
             return Self.facts(start[Int(jpeg.offset)...].asData)
         }
         // Cut off here, a file still tells everything that was written at its start.
+        if let raw = try await raw(start) { return Self.facts(start, raw) }
         var head = Self.facts(start)
         if head.stamp == nil, start.count < file.size, !start.starts(with: [0xFF, 0xD8]) {
-            // Some programs put the facts of a HEIF or TIFF behind the picture. A RAW is not read that far.
-            start = try await bytes(0, file.kind == .raw ? Int(min(1 << 20, file.size)) : Int(file.size))
+            // Some programs put the facts of a HEIF or TIFF behind the picture.
+            start = try await bytes(0, Int(file.size))
             head = Self.facts(start)
-        }
-        // A RAW calls itself as small as its thumbnail. The JPEG inside has the shape of the photo.
-        if let raw = try await raw(start), let largest = raw.jpegs.last {
-            head = Self.facts(start, size: raw.orientation >= 5 ? (largest.height, largest.width) : (largest.width, largest.height))
         }
         return head
     }
@@ -101,19 +98,21 @@ struct PictureFile: Sendable {
 
     // MARK: ImageIO
 
-    /// `size` is that of the photo, where the file does not say it plainly.
-    private static func facts(_ start: Data, size: (width: Int, height: Int)? = nil) -> Head {
+    /// A RAW calls itself as small as its thumbnail, and not every one can be opened from its start
+    /// alone, so its own tables are asked too.
+    private static func facts(_ start: Data, _ raw: RawFile? = nil) -> Head {
         var head = Head()
-        guard let source = CGImageSourceCreateWithData(start as CFData, nil), let all = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any] else { return head }
+        let source = CGImageSourceCreateWithData(start as CFData, nil)
+        let all = source.flatMap { CGImageSourceCopyPropertiesAtIndex($0, 0, nil) as? [CFString: Any] } ?? [:]
         let exif = all[kCGImagePropertyExifDictionary] as? [CFString: Any] ?? [:]
-        let turned = (all[kCGImagePropertyOrientation] as? Int ?? 1) >= 5
-        let width = all[kCGImagePropertyPixelWidth] as? Int ?? exif[kCGImagePropertyExifPixelXDimension] as? Int ?? 0
-        let height = all[kCGImagePropertyPixelHeight] as? Int ?? exif[kCGImagePropertyExifPixelYDimension] as? Int ?? 0
-        (head.width, head.height) = size ?? (turned ? (height, width) : (width, height))
+        let turned = (raw?.orientation ?? all[kCGImagePropertyOrientation] as? Int ?? 1) >= 5
+        let width = raw?.jpegs.last?.width ?? all[kCGImagePropertyPixelWidth] as? Int ?? exif[kCGImagePropertyExifPixelXDimension] as? Int ?? 0
+        let height = raw?.jpegs.last?.height ?? all[kCGImagePropertyPixelHeight] as? Int ?? exif[kCGImagePropertyExifPixelYDimension] as? Int ?? 0
+        (head.width, head.height) = turned ? (height, width) : (width, height)
         let tiff = all[kCGImagePropertyTIFFDictionary] as? [CFString: Any] ?? [:]
-        if let taken = exif[kCGImagePropertyExifDateTimeOriginal] as? String ?? tiff[kCGImagePropertyTIFFDateTime] as? String {
-            let part = (exif[kCGImagePropertyExifSubsecTimeOriginal] as? String ?? "").filter(\.isNumber)
-            head.zone = (exif[kCGImagePropertyExifOffsetTimeOriginal] as? String).flatMap(zone)
+        if let taken = raw?.taken ?? exif[kCGImagePropertyExifDateTimeOriginal] as? String ?? tiff[kCGImagePropertyTIFFDateTime] as? String {
+            let part = (raw?.part ?? exif[kCGImagePropertyExifSubsecTimeOriginal] as? String ?? "").filter(\.isNumber)
+            head.zone = (raw?.zone ?? exif[kCGImagePropertyExifOffsetTimeOriginal] as? String).flatMap(zone)
             head.date = date(taken, in: head.zone ?? .current)?.addingTimeInterval(Double("0." + part) ?? 0)
             if head.date != nil { head.stamp = taken.filter(\.isNumber) + (part.isEmpty ? "" : "." + part) }
         }
@@ -124,7 +123,7 @@ struct PictureFile: Sendable {
         // Without the picture itself this gives only the thumbnail the camera put beside it.
         let options = [kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: 320,
                        kCGImageSourceCreateThumbnailFromImageIfAbsent: false] as [CFString: Any]
-        head.thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary).flatMap { trimmed($0, to: head) }
+        head.thumbnail = source.flatMap { CGImageSourceCreateThumbnailAtIndex($0, 0, options as CFDictionary) }.flatMap { trimmed($0, to: head) }
         return head
     }
 
