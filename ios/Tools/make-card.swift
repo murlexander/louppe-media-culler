@@ -26,7 +26,7 @@ func render(_ picture: CIImage, _ frame: Int, _ size: CGSize) -> CGImage {
 
 let clock = DateFormatter()
 clock.locale = Locale(identifier: "en_US_POSIX"); clock.timeZone = TimeZone(secondsFromGMT: 7200); clock.dateFormat = "yyyy:MM:dd HH:mm:ss"
-var time = clock.date(from: "2026:12:04 09:12:00")!, number = 1001
+var time = clock.date(from: "2025:12:04 09:12:00")!, number = 1001
 
 func jpeg(_ image: CGImage) -> Data {
     let data = NSMutableData(), file = CGImageDestinationCreateWithData(data, UTType.jpeg.identifier as CFString, 1, nil)!

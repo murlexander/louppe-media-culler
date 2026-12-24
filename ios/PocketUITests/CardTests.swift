@@ -53,10 +53,10 @@ import XCTest
     private func mark(_ count: Int, after skipped: Int = 0) {
         let frames = tiles.allElementsBoundByIndex.filter { $0.isHittable && $0.frame.minY > 170 && $0.frame.maxY < app.frame.maxY - 130 }.dropFirst(skipped).prefix(count).map(\.frame)
         XCTAssertEqual(frames.count, count)
-        for frame in frames { tapRing(frame) }
+        for frame in frames { tapCircle(frame) }
     }
 
-    private func tapRing(_ frame: CGRect) {
+    private func tapCircle(_ frame: CGRect) {
         app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.minX + frame.width * 0.86, dy: frame.minY + frame.height * 0.86)).tap()
     }
 
@@ -159,6 +159,7 @@ import XCTest
         XCTAssertEqual(ending, "Import Stopped")
         sleep(1); shot("14-stopped")
         button("Continue with").tap()
+        // Three or four are left, depending on how far the second one was at the tap.
         let arrived = app.staticTexts["arrived"]
         XCTAssertTrue(arrived.waitForExistence(timeout: 30))
         XCTAssertTrue(arrived.label.hasSuffix("of 3") || arrived.label.hasSuffix("of 4"), arrived.label)
@@ -178,12 +179,13 @@ import XCTest
         let folder = card.appendingPathComponent("DCIM/100_FUJI")
         for name in ["DSCF1001.JPG", "DSCF1001.RAF"] { try Data(repeating: 7, count: 4000).write(to: folder.appendingPathComponent(name)) }
         start(); openCard()
-        XCTAssertTrue(tiles.matching(NSPredicate(format: "value CONTAINS 'can’t be read'")).firstMatch.waitForExistence(timeout: 20))
+        let broken = tiles.matching(NSPredicate(format: "value CONTAINS 'can’t be read'")).firstMatch
+        XCTAssertTrue(broken.waitForExistence(timeout: 20))
         sleep(1); shot("16-unreadable")
-        // The broken one by name, because the order of the tiles is not the order on the screen.
-        let broken = tiles.matching(NSPredicate(format: "value CONTAINS 'can’t be read'")).firstMatch.frame
-        let sound = tiles.allElementsBoundByIndex.filter { $0.isHittable && $0.frame.minY > 170 && $0.frame != broken }.prefix(2).map(\.frame)
-        for frame in sound + [broken] { tapRing(frame) }
+        // Two sound ones and the broken one, which may be among the first tiles the test is told of.
+        let place = broken.frame
+        let sound = tiles.allElementsBoundByIndex.filter { $0.isHittable && $0.frame.minY > 170 && $0.frame != place }.prefix(2).map(\.frame)
+        for frame in sound + [place] { tapCircle(frame) }
         openImport()
         app.buttons["import"].tap()
         XCTAssertEqual(ending, "Partly Imported")
@@ -300,5 +302,31 @@ import XCTest
         row.tap()
         XCTAssertTrue(text("holds none").waitForExistence(timeout: 10))
         sleep(1); shot("24-empty")
+    }
+
+    func test9TheOtherFileFollows() {
+        start(); openCard(); mark(2); openImport()
+        app.buttons["JPEG"].tap()
+        XCTAssertTrue(text("The RAW stays on X-T50").waitForExistence(timeout: 5))
+        sleep(1); shot("25-jpeg-only")
+        app.buttons["import"].tap()
+        XCTAssertEqual(ending, "2 Imported")
+        app.buttons["Done"].tap(); sleep(1)
+        // No Import button is left beside the picks, so the way back is the menu.
+        XCTAssertFalse(app.buttons["import picks"].exists)
+        app.buttons["Show"].tap()
+        app.buttons.matching(NSPredicate(format: "label == 'Import'")).firstMatch.tap()
+        XCTAssertTrue(text("Every photo marked Yes is in your library").waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["import"].exists, "every photo is there")
+        sleep(1); shot("26-nothing-left")
+        app.buttons["RAW + JPEG"].tap()
+        let rest = app.switches["rest"]
+        XCTAssertTrue(rest.waitForExistence(timeout: 5))
+        rest.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+        XCTAssertTrue(app.buttons["import"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["import"].isEnabled)
+        sleep(1); shot("27-other-file")
+        app.buttons["import"].tap()
+        XCTAssertTrue(ending.hasSuffix("Imported"))
     }
 }
