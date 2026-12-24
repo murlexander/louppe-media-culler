@@ -53,7 +53,11 @@ import XCTest
     private func mark(_ count: Int) {
         let frames = tiles.allElementsBoundByIndex.filter { $0.isHittable && $0.frame.minY > 170 && $0.frame.maxY < app.frame.maxY - 130 }.prefix(count).map(\.frame)
         XCTAssertEqual(frames.count, count)
-        for frame in frames { app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.minX + frame.width * 0.86, dy: frame.minY + frame.height * 0.86)).tap() }
+        frames.forEach(tapCircle)
+    }
+
+    private func tapCircle(_ frame: CGRect) {
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.minX + frame.width * 0.86, dy: frame.minY + frame.height * 0.86)).tap()
     }
 
     private func openImport() {
@@ -157,9 +161,10 @@ import XCTest
         let folder = card.appendingPathComponent("DCIM/100_FUJI")
         for name in ["DSCF1001.JPG", "DSCF1001.RAF"] { try Data(repeating: 7, count: 4000).write(to: folder.appendingPathComponent(name)) }
         start(); openCard()
-        XCTAssertTrue(tiles.matching(NSPredicate(format: "value CONTAINS 'can’t be read'")).firstMatch.waitForExistence(timeout: 20))
+        let broken = tiles.matching(NSPredicate(format: "value CONTAINS 'can’t be read'")).firstMatch
+        XCTAssertTrue(broken.waitForExistence(timeout: 20))
         sleep(1); shot("16-unreadable")
-        mark(3); openImport()
+        mark(2); tapCircle(broken.frame); openImport()
         app.buttons["import"].tap()
         XCTAssertEqual(ending, "Partly Imported")
         sleep(1); shot("17-partly")
