@@ -63,6 +63,10 @@ struct GridScreen: View {
         let imported = model.cards.importer.imported
         return picks.filter { imported[$0] == nil }
     }
+    /// Of a card, the picks that an import would bring now, and those in the library by their names there.
+    private var post: CardPost? { session.map { CardPost($0, model: model) } }
+    private var importedPicks: [String] { post?.assets ?? [] }
+    private var importCount: Int { post?.open.count ?? 0 }
     private var canUndo: Bool { model.decisions.canUndo(in: scan.ids) }
     private var isWide: Bool { widthClass == .regular }
     private var isCovered: Bool { viewing != nil || showsPost || showsAlbums || showsImport }
@@ -103,6 +107,8 @@ struct GridScreen: View {
             }
         }
         .sheet(isPresented: Binding(get: { showsImport && !showsPost }, set: { showsImport = $0 })) { importSheet }
+        // With everything imported, the list of what to import has nothing left to show.
+        .onChange(of: showsImport) { if !showsImport, isOnCard, picks.isEmpty { showsPost = false } }
         .sheet(isPresented: Binding(get: { showsAlbums && !showsPost }, set: { showsAlbums = $0 })) { albumSheet }
         .task {
             model.stopReadingAhead()
@@ -122,7 +128,9 @@ struct GridScreen: View {
     }
 
     private var panel: some View {
-        PostPanel(picks: picks, source: source, isImport: isOnCard) { if isOnCard { showsImport = true } else { showsAlbums = true } }
+        PostPanel(picks: picks, source: source, isImport: isOnCard, importCount: importCount, imported: importedPicks.count, album: { showsAlbums = true }) {
+            if isOnCard { showsImport = true } else { showsAlbums = true }
+        }
     }
 
     @ViewBuilder private var importSheet: some View { if let session { ImportSheet(session: session) } }
@@ -147,7 +155,8 @@ struct GridScreen: View {
         if !isOnCard { await scan.read() }
     }
 
-    private var albumSheet: some View { AlbumSheet(picks: picks, suggestedName: source.title) }
+    /// A card's photos can go into an album once they are in the library.
+    private var albumSheet: some View { AlbumSheet(picks: isOnCard ? importedPicks : picks, suggestedName: source.title) }
 
     private var subtitle: String {
         if let progress = scan.progress { return "Grouping \(progress) of \(source.photos.count)" }
@@ -185,7 +194,8 @@ struct GridScreen: View {
                     Button { showsImport = true } label: { ImportLine(progress: progress).padding(.horizontal, 16).padding(.vertical, 10).background(.regularMaterial) }.buttonStyle(.plain)
                 }
                 if !isWide && !source.photos.isEmpty {
-                    Tray(picks: picks, canUndo: canUndo, isImport: isOnCard, undo: undo) { showsPost = true }
+                    Tray(picks: picks, canUndo: canUndo, isImport: isOnCard, importCount: importCount, imported: importedPicks.count, undo: undo, open: { showsPost = true },
+                         start: { showsImport = true }, album: { showsAlbums = true })
                 }
             }
         }
