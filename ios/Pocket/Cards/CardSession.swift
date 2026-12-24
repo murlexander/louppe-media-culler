@@ -70,7 +70,7 @@ import Observation
         var reading: [Task<Void, Never>] = []
         defer { listing.cancel(); for task in reading { task.cancel() }; event.finish() }
 
-        var fresh: [CardPhoto] = [], shown = ContinuousClock.now, isListed = false, failure: (any Error)?, unread = 0
+        var fresh: [CardPhoto] = [], shown = ContinuousClock.now, isListed = false, failure: (any Error)?, unread = 0, isTicking = false
         let queue = queue
         func show() {
             guard !fresh.isEmpty else { return }
@@ -125,6 +125,7 @@ import Observation
                     shot.isUnread = true
                     fresh.append(shot)
                 }
+            case .tick: isTicking = false
             case .end(let error):
                 isListed = true
                 failure = failure ?? error
@@ -132,6 +133,11 @@ import Observation
             let isDone = isListed && heads == 0
             // The first ones at once, then a few times a second.
             if photos.isEmpty && fresh.count >= 12 || shown.duration(to: .now) > .milliseconds(400) || isDone { show() }
+            // The rest must not wait for a card that has gone quiet.
+            if !fresh.isEmpty, !isTicking {
+                isTicking = true
+                Task { try? await Task.sleep(for: .milliseconds(450)); event.yield(.tick) }
+            }
             if (failure as? CardError) == .disconnected { show(); return disconnect() }
             if isDone { break }
         }
@@ -165,7 +171,7 @@ import Observation
     }
 
     private enum Event: Sendable {
-        case files([CardFile]), head(CardAssembler.New, Result<PictureFile.Head, any Error>), end((any Error)?)
+        case files([CardFile]), head(CardAssembler.New, Result<PictureFile.Head, any Error>), tick, end((any Error)?)
     }
 
     // MARK: Coming and going
