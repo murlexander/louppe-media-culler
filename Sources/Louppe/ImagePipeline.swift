@@ -149,7 +149,9 @@ final class ImagePipeline: @unchecked Sendable {
         queue.qualityOfService = .userInitiated
         return queue
     }()
-    /// JPEG XL has no embedded preview: each thumbnail decodes the whole image
+    /// Header reads for the JPEG XL stand-in: tiny, serial, never on a decode lane.
+    private let headerPreviewQueue = DispatchQueue(label: "louppe.header-preview", qos: .userInitiated)
+    /// JPEG XL has no preview fit for a tile: each thumbnail decodes the whole image
     /// on many threads. On the shared lane four at once help a cold Grid, but in
     /// Gallery they made the visible photo's Fit decode about five times
     /// slower. After Gallery navigation to an uncached photo, JPEG XL thumbnails
@@ -300,6 +302,8 @@ final class ImagePipeline: @unchecked Sendable {
     var beforePrefetchHandoffSubmissionForTesting: (@Sendable () -> Void)?
     /// Runs on the decode lane before each full source decode, so a test can hold one.
     var beforeFullDecodeForTesting: (@Sendable (URL) -> Void)?
+    /// The same for each JPEG XL header read.
+    var beforeHeaderPreviewForTesting: (@Sendable (URL) -> Void)?
     // Guarded by inFlightLock. Source files decoded after every cache missed.
     private var thumbnailSourceDecodes = 0
     private var fullSourceDecodes = 0
@@ -483,6 +487,29 @@ final class ImagePipeline: @unchecked Sendable {
             sourceAccess: sourceAccess
         ) { [self] in
             loadThumbnailSync(item: item, revision: revision, key: key)
+        }
+    }
+
+    /// The camera's own small preview from a JPEG XL header, shown in Fit until
+    /// the thumbnail or the full preview arrives. It never decodes the photo
+    /// and enters no cache. Nil when the disk has a thumbnail, which is sharper.
+    func headerPreview(for item: PhotoItem, sourceAccess: MediaReadAccess? = nil) async -> NSImage? {
+        guard Self.decodesWholeImage(item), !Task.isCancelled else { return nil }
+        let thumbnailURL = diskCacheRoot.appendingPathComponent(Self.diskFileName(for: Self.cacheKey(for: item)))
+        let revision = MediaSourceRevision(item)
+        let readAccess = MediaOperationReadAccess(sourceAccess)
+        return await withCheckedContinuation { continuation in
+            headerPreviewQueue.async { [self] in
+                // The executing read owns its lease until it exits.
+                defer { readAccess.finish() }
+                #if LOUPPE_TEST_SEAMS
+                beforeHeaderPreviewForTesting?(revision.url)
+                #endif
+                let image = FileManager.default.fileExists(atPath: thumbnailURL.path) ? nil : autoreleasepool {
+                    revision.read { JPEGXLHeaderPreview.image(url: revision.url) }
+                }
+                continuation.resume(returning: image)
+            }
         }
     }
 
