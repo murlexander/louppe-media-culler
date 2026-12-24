@@ -27,7 +27,9 @@ import XCTest
 
     func openBansko() {
         let trip = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Bansko'")).firstMatch
-        XCTAssertTrue(trip.waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["trip"].firstMatch.waitForExistence(timeout: 20))
+        // Later trips and the largest text push it off the first screen.
+        for _ in 0..<8 where !trip.exists || !trip.isHittable { app.swipeUp(); sleep(1) }
         trip.tap()
         XCTAssertTrue(tiles.firstMatch.waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["hidden"].waitForExistence(timeout: 240), "grouping finishes")
@@ -337,7 +339,7 @@ import XCTest
     func testLargestText() {
         app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         start()
-        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Bansko'")).firstMatch.waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["Choose Folder"].waitForExistence(timeout: 20))
         sleep(1); shot("11-large-home")
         openBansko(); shot("12-large-grid")
         visible(stacks)[0].tap(); sleep(1); shot("13-large-viewer")
