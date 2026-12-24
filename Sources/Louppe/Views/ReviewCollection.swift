@@ -114,6 +114,7 @@ final class ReviewCollectionScrollView: NSScrollView {
 final class ReviewTileHost: NSHostingView<AnyView> {
     let menuUse = TileMenuUse()
 
+    // Every method of NSHostingView that hands out an element of the tile.
     override func accessibilityChildren() -> [Any]? {
         menuUse.wasReadByAccessibility = true
         return super.accessibilityChildren()
@@ -122,6 +123,16 @@ final class ReviewTileHost: NSHostingView<AnyView> {
     override func accessibilityHitTest(_ point: NSPoint) -> Any? {
         menuUse.wasReadByAccessibility = true
         return super.accessibilityHitTest(point)
+    }
+
+    override func accessibilityChildrenInNavigationOrder() -> [any NSAccessibilityElementProtocol]? {
+        menuUse.wasReadByAccessibility = true
+        return super.accessibilityChildrenInNavigationOrder()
+    }
+
+    override var accessibilityFocusedUIElement: Any? {
+        menuUse.wasReadByAccessibility = true
+        return super.accessibilityFocusedUIElement
     }
 }
 

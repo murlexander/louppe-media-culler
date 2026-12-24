@@ -378,6 +378,66 @@ final class TileRebindTests: XCTestCase {
         }
     }
 
+    /// Whatever hands out an element of the tile must note that it did.
+    func testEveryWayToReadATileIsNoted() async throws {
+        let fixture = try SelectionInteractionFixture()
+        defer { fixture.remove() }
+        let store = try fixture.readyStore(count: 1)
+        let host = ReviewTileHost(rootView: AnyView(EmptyView()))
+        let window = SelectionInteractionFixture.mount(host, size: CGSize(width: 170, height: 200))
+        defer { store.beginTerminationPreparation(); window.contentView = nil; window.close() }
+        host.rootView = AnyView(GridCell(store: store, index: 0, id: store.items[0].id, onPointerCurrentChange: {}, tileImageSizes: GridTileImageSizes())
+            .environment(\.accessibilityEnabled, true)
+            .environment(\.tileMenuUse, host.menuUse))
+        try await SelectionInteractionFixture.settle(host)
+        let middle = try center(of: try XCTUnwrap(decision(of: store.items[0], in: host)), in: window)
+        let screen = window.convertPoint(toScreen: middle)
+
+        // Every getter of NSAccessibility, then every attribute of the older API.
+        var count: UInt32 = 0
+        let methods = try XCTUnwrap(protocol_copyMethodDescriptionList(try XCTUnwrap(NSProtocolFromString("NSAccessibility")), true, true, &count))
+        defer { free(methods) }
+        let getters = (0..<Int(count)).compactMap { index -> Selector? in
+            guard let name = methods[index].name, let types = methods[index].types, types[0] == 64, !name.description.contains(":") else { return nil }
+            return name
+        }
+        XCTAssertGreaterThan(getters.count, 80)
+        var reads: [(String, (NSView) -> Any?)] = getters.map { getter in
+            (getter.description, { $0.responds(to: getter) ? $0.perform(getter)?.takeUnretainedValue() : nil })
+        }
+        reads.append(("accessibilityHitTest:", { $0.accessibilityHitTest(screen) }))
+        let value = NSSelectorFromString("accessibilityAttributeValue:")
+        let names = (host.perform(NSSelectorFromString("accessibilityAttributeNames"))?.takeUnretainedValue() as? [String]) ?? []
+        for name in Set(names + ["AXChildren", "AXChildrenInNavigationOrder", "AXVisibleChildren", "AXSelectedChildren", "AXContents", "AXRows",
+                                 "AXColumns", "AXVisibleRows", "AXSelectedRows", "AXVisibleCells", "AXSelectedCells", "AXFocusedUIElement",
+                                 "AXSharedFocusElements", "AXCustomRotors", "AXSections"]) {
+            reads.append((name, { $0.perform(value, with: name)?.takeUnretainedValue() }))
+        }
+        /// An element of SwiftUI's own, not a view, window or value.
+        func handsOutAnElement(_ result: Any?) -> Bool {
+            if let list = result as? [Any] { return list.contains(where: handsOutAnElement) }
+            guard let object = result as? NSObject, !(object is NSResponder) else { return false }
+            return object.responds(to: NSSelectorFromString("accessibilityPerformPress"))
+        }
+        var handing: [String] = []
+        for view in SelectionInteractionFixture.descendants(host) {
+            for (name, read) in reads {
+                host.menuUse.wasReadByAccessibility = false
+                guard handsOutAnElement(read(view)) else { continue }
+                handing.append("\(type(of: view)).\(name)")
+                XCTAssertTrue(host.menuUse.wasReadByAccessibility, "\(type(of: view)).\(name) hands out an element unnoted")
+            }
+        }
+        XCTAssertGreaterThan(Set(handing).count, 2, "the read is real: \(handing)")
+        // Without keyboard focus in the tile this one has no element to give.
+        host.menuUse.wasReadByAccessibility = false
+        _ = host.accessibilityFocusedUIElement
+        XCTAssertTrue(host.menuUse.wasReadByAccessibility)
+        host.menuUse.wasReadByAccessibility = false
+        XCTAssertTrue(handsOutAnElement(window.accessibilityHitTest(screen)))
+        XCTAssertTrue(host.menuUse.wasReadByAccessibility, "a hit test from the window")
+    }
+
     /// Keyboard focus needs a key window, so only the rule is tested here.
     func testWhatEndsWithTheTilesPhoto() {
         func ends(_ pressed: Bool, _ wasPressed: Bool, _ focused: Bool, _ read: Bool) -> Bool {
@@ -418,28 +478,34 @@ final class TileRebindTests: XCTestCase {
                 .environment(\.tileMenuUse, host.menuUse))
             try await SelectionInteractionFixture.settle(host)
         }
-        func decision(_ index: Int, in host: NSView) -> NSObject? {
-            SelectionInteractionFixture.elements(host).first {
-                SelectionInteractionFixture.label($0) == L10n.text("Change decision for \(store.items[index].displayName)")
+        /// The first tile's button, reached by one route only.
+        func button(by route: String, in host: ReviewTileHost) throws -> NSObject {
+            func nested(_ element: Any) -> [NSObject] {
+                guard let object = element as? NSObject else { return [] }
+                return [object] + ((object.value(forKey: "accessibilityChildren") as? [Any]) ?? []).flatMap(nested)
             }
+            let first = route == "children" ? host.accessibilityChildren() : host.accessibilityChildrenInNavigationOrder()
+            return try XCTUnwrap((first ?? []).flatMap(nested).first {
+                SelectionInteractionFixture.label($0) == L10n.text("Change decision for \(store.items[0].displayName)")
+            }, route)
         }
         let press = NSSelectorFromString("accessibilityPerformPress")
         let host = ReviewTileHost(rootView: AnyView(EmptyView()))
         let window = SelectionInteractionFixture.mount(host, size: CGSize(width: 170, height: 200))
         defer { store.beginTerminationPreparation(); window.contentView = nil; window.close() }
-        try await show(0, in: host)
-        XCTAssertFalse(host.menuUse.wasReadByAccessibility)
-        _ = host.accessibilityHitTest(.zero)
-        XCTAssertTrue(host.menuUse.wasReadByAccessibility, "a hit test hands out elements too")
-        host.menuUse.wasReadByAccessibility = false
-        let held = try XCTUnwrap(decision(0, in: host))
-        try await show(1, in: host)
-        let next = try XCTUnwrap(decision(1, in: host))
-        held.perform(press)
-        XCTAssertEqual(store.items[1].rating, .undecided, "became \(SelectionInteractionFixture.label(held) ?? "")")
-        store.items.indices.forEach { store.rate(.undecided, at: $0) }
-        next.perform(press)
-        XCTAssertEqual(store.items.map(\.rating), [.undecided, .yes, .undecided])
+        for route in ["children", "navigation order"] {
+            try await show(0, in: host)
+            host.menuUse.wasReadByAccessibility = false
+            let held = try button(by: route, in: host)
+            try await show(1, in: host)
+            let next = try XCTUnwrap(decision(of: store.items[1], in: host))
+            held.perform(press)
+            XCTAssertEqual(store.items[1].rating, .undecided, "\(route): became \(SelectionInteractionFixture.label(held) ?? "")")
+            store.items.indices.forEach { store.rate(.undecided, at: $0) }
+            next.perform(press)
+            XCTAssertEqual(store.items.map(\.rating), [.undecided, .yes, .undecided], route)
+            store.items.indices.forEach { store.rate(.undecided, at: $0) }
+        }
     }
 
     /// Items that changed clear the priority list; photos on screen return to it.
