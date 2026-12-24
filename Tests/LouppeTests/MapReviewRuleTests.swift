@@ -210,8 +210,11 @@ final class MapReviewRuleTests: XCTestCase {
             let canvas = try await mountCanvas()
             pan(canvas, south: 9.4, north: 10.6, west: 19.1, east: 20.9)
             try await until { self.isSeen(0, on: canvas) }
+            // Right after a jump MapKit doesn't glide, and there is nothing to test.
+            try await Task.sleep(for: .milliseconds(400))
             press(124, "\u{F703}")
             try await Task.sleep(for: .milliseconds(gap))
+            if gap < 700 { XCTAssertLessThan(canvas.visibleRect.midX, 0.5599, "Still gliding to photo 1") }
             press(124, "\u{F703}")
             XCTAssertEqual(store.currentIndex, 2)
             try await Task.sleep(for: .milliseconds(100))
@@ -230,6 +233,8 @@ final class MapReviewRuleTests: XCTestCase {
             let canvas = try await mountCanvas()
             pan(canvas, south: 9.4, north: 10.6, west: 19.1, east: 20.9)
             try await until { self.isSeen(0, on: canvas) }
+            // Right after a jump MapKit doesn't glide, and there is nothing to test.
+            try await Task.sleep(for: .milliseconds(400))
             for count in 1...5 {
                 XCTAssertTrue(canvas.isInView(store.currentIndex), "Photo \(store.currentIndex) is on its way, \(gap) ms")
                 press(3, "f")
@@ -395,8 +400,10 @@ final class MapReviewRuleTests: XCTestCase {
             }
             try await atRest(canvas)
         }
-        let end = ContinuousClock.now + .seconds(25)
-        while ContinuousClock.now < end, log.count < 900 {
+        // On a busy Mac it goes on until enough has happened.
+        let start = ContinuousClock.now
+        while ContinuousClock.now < start + .seconds(25)
+                || (ContinuousClock.now < start + .seconds(75) && (acted <= 20 || shown <= 3 || trashed == 0)) {
             let isAtRest = random(3) > 0
             if isAtRest { try await settle() }
             let pins = canvas.pinsForTesting.filter { canvas.isInPlaceForTesting($0) }.sorted { $0.itemIndices[0] < $1.itemIndices[0] }
