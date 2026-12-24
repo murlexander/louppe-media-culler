@@ -50,15 +50,16 @@ import XCTest
         XCTAssertTrue(text("scenes").waitForExistence(timeout: 60), "grouping finishes")
     }
 
-    private func mark(_ count: Int) {
-        let frames = tiles.allElementsBoundByIndex.filter { $0.isHittable && $0.frame.minY > 170 && $0.frame.maxY < app.frame.maxY - 130 }.prefix(count).map(\.frame)
+    private func mark(_ count: Int, after skipped: Int = 0) {
+        let frames = tiles.allElementsBoundByIndex.filter { $0.isHittable && $0.frame.minY > 170 && $0.frame.maxY < app.frame.maxY - 130 }.dropFirst(skipped).prefix(count).map(\.frame)
         XCTAssertEqual(frames.count, count)
         for frame in frames { app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.minX + frame.width * 0.86, dy: frame.minY + frame.height * 0.86)).tap() }
     }
 
-    private func openImport() {
-        if !isPad { app.buttons["post"].tap() }
-        app.buttons.matching(NSPredicate(format: "label == 'Import'")).firstMatch.tap()
+    /// Straight from the grid, or by way of the list of picks.
+    private func openImport(byList: Bool = false) {
+        if byList, !isPad { app.buttons["post"].tap() }
+        app.buttons["import picks"].firstMatch.tap()
         XCTAssertTrue(app.buttons["import"].waitForExistence(timeout: 5))
     }
 
@@ -82,15 +83,24 @@ import XCTest
         tiles.element(boundBy: 0).tap(); sleep(2)
         shot("06-viewer")
         app.buttons["Back to grid"].tap(); sleep(1)
+        sleep(1); shot("05-grid-picks")
+        XCTAssertEqual(app.buttons["import picks"].firstMatch.label, "Import 3")
         openImport()
         sleep(1); shot("08-import")
+        XCTAssertTrue(text("Nothing on X-T50 is changed or deleted").exists)
         app.buttons["import"].tap()
         XCTAssertEqual(ending, "3 Imported")
+        XCTAssertTrue(text("You can unplug it").exists)
         sleep(1); shot("10-done")
         app.buttons["Done"].tap(); sleep(1)
-        if !isPad { button("Close").tap(); sleep(1) }
         XCTAssertGreaterThanOrEqual(tiles.matching(NSPredicate(format: "value CONTAINS 'in Photos'")).count, 3)
         shot("11-imported-tiles")
+        // Nothing is left to import, and what was imported can go into an album.
+        XCTAssertFalse(app.buttons["import picks"].exists)
+        app.buttons["imported picks"].firstMatch.tap()
+        XCTAssertTrue(app.textFields["album name"].waitForExistence(timeout: 5))
+        sleep(1); shot("11-album")
+        button("Cancel").tap(); sleep(1)
         app.terminate()
         app.launch(); openCard()
         XCTAssertGreaterThanOrEqual(tiles.matching(NSPredicate(format: "value CONTAINS 'in Photos'")).count, 3, "known after a restart")
@@ -102,13 +112,16 @@ import XCTest
         XCTAssertTrue(text("Disconnected. Your marks are kept").waitForExistence(timeout: 10))
         sleep(1); shot("07-disconnected")
         XCTAssertEqual(tiles.matching(NSPredicate(format: "value BEGINSWITH 'Yes' OR value CONTAINS 'marked Yes'")).count, 2)
-        openImport()
+        openImport(byList: true)
         XCTAssertFalse(app.buttons["import"].isEnabled)
+        XCTAssertTrue(text("X-T50 is disconnected. Your marks are kept").exists)
         shot("12-import-disconnected")
         try plugIn()
         XCTAssertTrue(app.buttons["import"].wait(for: \.isEnabled, toEqual: true, timeout: 20), "the open sheet goes on when it is back")
         app.buttons["import"].tap()
         XCTAssertEqual(ending, "2 Imported")
+        app.buttons["Done"].tap(); sleep(1)
+        XCTAssertFalse(app.buttons["Done"].exists || app.collectionViews["picks"].exists, "the empty list of picks closes with the import")
     }
 
     func test3PulledWhileImporting() throws {
@@ -207,6 +220,52 @@ import XCTest
         XCTAssertTrue(row.waitForExistence(timeout: 10), "without a restart")
     }
 
+    /// Every card screen once, for pictures in another appearance, text size or device. Those are set
+    /// from outside with `simctl ui`, and POCKET_LOOK names the pictures.
+    func test9Look() throws {
+        guard let look = ProcessInfo.processInfo.environment["POCKET_LOOK"], ProcessInfo.processInfo.environment["POCKET_SHOTS"] != nil else { throw XCTSkip("No look named") }
+        let folder = ProcessInfo.processInfo.environment["POCKET_SHOTS"].map { URL(fileURLWithPath: $0) }
+        var notes: [String] = []
+        /// The picture, what VoiceOver would meet in its order, and what the system's audit says of it.
+        func picture(_ name: String) {
+            sleep(1); shot("\(look)-\(name)")
+            try? app.debugDescription.write(to: folder!.appendingPathComponent("\(look)-\(name).txt"), atomically: true, encoding: .utf8)
+            try? app.performAccessibilityAudit(for: [.elementDetection, .hitRegion, .sufficientElementDescription, .trait, .contrast, .textClipped]) { issue in
+                notes.append("\(name): \(issue.compactDescription) \(issue.element?.debugDescription.prefix(160) ?? "")".replacingOccurrences(of: "\n", with: " "))
+                return true
+            }
+            try? notes.joined(separator: "\n").write(to: folder!.appendingPathComponent("\(look)-audit.txt"), atomically: true, encoding: .utf8)
+        }
+        start(UUID().uuidString, ["POCKET_CARD_SLOW": "200"])
+        XCTAssertTrue(row.waitForExistence(timeout: 30))
+        picture("0-home-listing")
+        for _ in 0..<60 where !row.label.contains("and 1 video") || row.label.contains("so far") { sleep(1) }
+        XCTAssertFalse(row.label.contains("so far"), row.label)
+        picture("1-home")
+        row.tap()
+        XCTAssertTrue(tiles.firstMatch.waitForExistence(timeout: 20))
+        // Large text has no line for the count of scenes, so the grouping is given its time.
+        sleep(12)
+        mark(3)
+        picture("2-grid-picks")
+        openImport()
+        picture("3-import")
+        app.buttons["import"].tap()
+        if app.staticTexts["arrived"].waitForExistence(timeout: 5) { shot("\(look)-4-importing") }
+        XCTAssertEqual(ending, "3 Imported")
+        picture("5-done")
+        app.buttons["Done"].tap()
+        picture("6-grid-imported")
+        mark(2, after: 3)
+        try pull()
+        XCTAssertTrue(text("Disconnected. Your marks are kept").waitForExistence(timeout: 10))
+        picture("7-disconnected")
+        openImport()
+        picture("8-import-disconnected")
+        try plugIn()
+        XCTAssertTrue(app.buttons["import"].wait(for: \.isEnabled, toEqual: true, timeout: 30))
+    }
+
     func test8LockedEmptyAndListing() throws {
         start(UUID().uuidString, ["POCKET_CARD_LOCKED": "1"])
         XCTAssertTrue(row.waitForExistence(timeout: 20))
@@ -216,6 +275,7 @@ import XCTest
         app.terminate()
         start(UUID().uuidString, ["POCKET_CARD_SLOW": "600"])
         XCTAssertTrue(row.waitForExistence(timeout: 20))
+        shot("04-home-listing")
         row.tap()
         XCTAssertTrue(tiles.firstMatch.waitForExistence(timeout: 20))
         XCTAssertTrue(text("so far").exists, "tiles before the list is complete")
