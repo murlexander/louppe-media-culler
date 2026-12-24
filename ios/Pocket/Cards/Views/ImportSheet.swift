@@ -46,6 +46,8 @@ struct ImportSheet: View {
         }
         .frame(idealHeight: height)
         .presentationDetents([.height(height)])
+        // Something to read, so it stands on a plain ground as the album sheet does, not on glass over photos.
+        .presentationBackground(Color(uiColor: .systemBackground))
         .presentationSizing(.form.fitted(horizontal: false, vertical: true))
         .onAppear { free = importer.freeSpace() }
         .onChange(of: importer.outcome) {
