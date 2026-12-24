@@ -5,8 +5,9 @@ import Photos
 /// Where imported shots go. Tests put something else in between to fail at any moment.
 protocol PhotoStore: Sendable {
     /// Adds the files as one photo or video and returns its name. The files are moved out of their
-    /// folder. `note` hears that name before anything is kept; if it throws, nothing is added.
-    func add(_ files: [ImportedFile], of photo: Photo, note: @escaping @Sendable (String) throws -> Void) async throws -> String
+    /// folder. `note` hears that name before anything is kept; if it throws, nothing is added. Without
+    /// a date, Photos takes the one in the file.
+    func add(_ files: [ImportedFile], date: Date?, place: Coordinate?, note: @escaping @Sendable (String) throws -> Void) async throws -> String
 
     /// Which of these are in the library.
     func present(_ ids: [String]) async -> Set<String>
@@ -18,7 +19,7 @@ struct ImportedFile: Sendable {
 }
 
 struct PhotosStore: PhotoStore {
-    func add(_ files: [ImportedFile], of photo: Photo, note: @escaping @Sendable (String) throws -> Void) async throws -> String {
+    func add(_ files: [ImportedFile], date: Date?, place: Coordinate?, note: @escaping @Sendable (String) throws -> Void) async throws -> String {
         let box = Box()
         do {
             try await PHPhotoLibrary.shared().performChanges { @Sendable in
@@ -27,9 +28,9 @@ struct PhotosStore: PhotoStore {
                 // Without its files the request is refused, so a name that was not written down is never used.
                 do { try note(id) } catch { box.error = error; return }
                 box.id = id
-                // Photos would date it by the import, and it would be missing from its trip.
-                if photo.date > .distantPast { request.creationDate = photo.date }
-                if let place = photo.coordinate { request.location = CLLocation(latitude: place.latitude, longitude: place.longitude) }
+                // Photos dates some RAWs by the import, and they would be missing from their trip.
+                if let date { request.creationDate = date }
+                if let place { request.location = CLLocation(latitude: place.latitude, longitude: place.longitude) }
                 for (index, file) in files.enumerated() {
                     let options = PHAssetResourceCreationOptions()
                     options.originalFilename = file.file.name

@@ -224,7 +224,7 @@ import UIKit
         // From here on nothing stops half way: the photo is in the library or it is not.
         let journal = journal, id = shot.id
         let asset: String
-        do { asset = try await store.add(copies, of: shot.photo) { try journal.adding(id, as: $0) } } catch {
+        do { asset = try await store.add(copies, date: shot.dateToSet, place: shot.photo.coordinate) { try journal.adding(id, as: $0) } } catch {
             // An error does not prove that the photo is missing. The library does.
             guard let entry = journal.entries[id], await store.present([entry.asset]).contains(entry.asset) else { throw error }
             return await settle(id, entry.asset)

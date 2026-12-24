@@ -10,6 +10,11 @@ struct CardPhoto: Hashable, Sendable {
     /// The card did not give out the start of the file, so this is not the name the shot has otherwise.
     /// It is not imported: next time it could not be recognised, and would arrive twice.
     var isUnread = false
+    /// The file itself says when it was taken.
+    var hasOwnDate = false
+
+    /// What Photos has to be told about the moment. A video says it itself, and with its time zone.
+    var dateToSet: Date? { photo.date == .distantPast || (video != nil && hasOwnDate) ? nil : photo.date }
 
     var id: String { photo.id }
     var isPair: Bool { raw != nil && still != nil }
@@ -91,7 +96,7 @@ struct CardAssembler {
         if head.width > 0, head.height > 0 { (photo.width, photo.height) = (head.width, head.height) }
         photo.isVideo = file.kind == .video
         photo.duration = head.duration
-        return CardPhoto(photo: photo, raw: open.raw, still: open.still, video: open.video)
+        return CardPhoto(photo: photo, raw: open.raw, still: open.still, video: open.video, hasOwnDate: head.stamp != nil)
     }
 
     /// The files of a shot that has its name, after a partner came.
