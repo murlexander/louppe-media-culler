@@ -268,6 +268,30 @@ private func forever() async throws { while true { try await Task.sleep(for: .se
         XCTAssertEqual(library.assets.count, 2)
     }
 
+    /// Two cards at once: the sheet of one knows nothing of the other, except that it has to wait.
+    func testAnImportBelongsToItsCard() async {
+        let importer = launch(), center = CardCenter(importer: importer, pictures: CardPictures(folder: place.appending(path: "pictures")))
+        let model = PocketModel(file: DecisionFile(url: place.appending(path: "decisions.json")), cards: center)
+        let slow = ScriptedCard("A", Shots.pairs(2)), first = center.connect(slow), second = center.connect(ScriptedCard("B", Shots.pairs(2, day: "2026:12:05")))
+        _ = await waitUntil { first.state == .open && second.state == .open }
+        model.change { $0.mark(first.photos.map(\.id) + second.photos.map(\.id), .yes) }
+        let gate = Counter()
+        slow.before = { moment, _ in if moment == .copy("DSCF0002.RAF", half: true) { while gate.count == 0 { try await Task.sleep(for: .milliseconds(10)) } } }
+        importer.start(shots(first), parts: .both, from: first)
+        XCTAssertNotNil(importer.progress(of: first))
+        XCTAssertNil(importer.progress(of: second))
+        XCTAssertEqual(CardPost(second, model: model).block(.both, free: 1 << 40), .busy("A"))
+        _ = gate.next()
+        _ = await ended(importer)
+        XCTAssertNotNil(importer.outcome(of: first))
+        XCTAssertNil(importer.outcome(of: second))
+        importer.close(second)
+        XCTAssertNotNil(importer.outcome(of: first), "closing the sheet of B leaves what A has to say")
+        XCTAssertNil(CardPost(second, model: model).block(.both, free: 1 << 40))
+        importer.close(first)
+        XCTAssertNil(importer.outcome)
+    }
+
     func testAFullPhone() async {
         let session = await session(ScriptedCard(Shots.pairs(4))), importer = launch(), left = Counter()
         importer.freeSpace = { left.next() < 2 ? 1 << 40 : Importer.reserve }

@@ -15,7 +15,7 @@ struct ImportSheet: View {
     var body: some View {
         NavigationStack {
             Group {
-                if let progress = importer.progress { running(progress) } else if let outcome = importer.outcome { ended(outcome) } else { form }
+                if let progress = importer.progress(of: session) { running(progress) } else if let outcome = importer.outcome(of: session) { ended(outcome) } else { form }
             }
             .navigationTitle("Import").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() } } }
@@ -23,7 +23,7 @@ struct ImportSheet: View {
         .presentationDetents([.large])
         .onAppear { free = importer.freeSpace() }
         .onChange(of: importer.outcome) { free = importer.freeSpace() }
-        .onDisappear { importer.close() }
+        .onDisappear { importer.close(session) }
         .sheet(isPresented: $showsAlbums) { AlbumSheet(picks: post.assets, suggestedName: session.name) }
     }
 
@@ -64,6 +64,7 @@ struct ImportSheet: View {
         switch block {
         case .nothing: Text("Every photo marked Yes is in your library.")
         case .disconnected: Text("\(session.name) is disconnected. Plug it in again to import.")
+        case .busy(let other): Text("Photos from \(other) are being imported. This card can follow when that has ended.")
         case .space(let needed, let free): Text("This needs \(CardWords.size(needed)) and \(CardWords.size(free)) is free. Free some space or unmark some photos.")
         case nil: Text("Files are copied unchanged. Nothing on \(session.name) is changed or deleted.")
         }

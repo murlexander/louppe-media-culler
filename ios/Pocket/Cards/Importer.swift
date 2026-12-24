@@ -56,7 +56,9 @@ import UIKit
     @ObservationIgnored private let store: any PhotoStore
     @ObservationIgnored private let folder: URL
     @ObservationIgnored private var work: Task<Void, Never>?
-    @ObservationIgnored private var session: String?
+    /// The card of the import underway, and that of the last one.
+    private var session: String?
+    private var endedSession: String?
     @ObservationIgnored private var isJournalRead = false
 
     init(journal: ImportJournal = .standard, store: any PhotoStore = PhotosStore(), folder: URL = URL.temporaryDirectory.appending(path: "import")) {
@@ -66,6 +68,10 @@ import UIKit
     }
 
     func isBusy(with session: CardSession) -> Bool { isRunning && self.session == session.id }
+
+    /// What the sheet of one card shows. An import from another card is not its business.
+    func progress(of session: CardSession) -> Progress? { isBusy(with: session) ? progress : nil }
+    func outcome(of session: CardSession) -> Outcome? { endedSession == session.id ? outcome : nil }
 
     static var freeSpace: Int64 {
         (try? URL.homeDirectory.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage) ?? 0
@@ -111,7 +117,8 @@ import UIKit
         try? journal.end()
     }
 
-    func close() { outcome = nil }
+    /// The outcome was read.
+    func close(_ session: CardSession) { if endedSession == session.id { outcome = nil } }
 
     // MARK: Importing
 
@@ -164,7 +171,7 @@ import UIKit
         CardLog.shared.write("import: \(progress.arrived) of \(progress.total) arrived, \(end), \(failures.count) failed")
         self.progress = nil
         work = nil
-        session = nil
+        (endedSession, session) = (session, nil)
     }
 
     private func isGone(_ card: any Card) async -> Bool {
