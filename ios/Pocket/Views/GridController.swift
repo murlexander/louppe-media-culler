@@ -1,15 +1,18 @@
 import SwiftUI
 import UIKit
+import UIKit.UIGestureRecognizerSubclass
 
 /// The grid. A collection view, because a pinch needs to know which tile is under the fingers and
 /// thousands of tiles must scroll without a pause.
-final class GridController: UICollectionViewController, UICollectionViewDataSourcePrefetching {
+final class GridController: UICollectionViewController, UICollectionViewDataSourcePrefetching, UIGestureRecognizerDelegate {
     /// Tile sides to aim for, largest first. The width decides how many fit.
     static let sides: [CGFloat] = [190, 128, 98, 70, 50]
 
     struct Holding: Equatable {
         var stack: Stack
         var gesture: HoldGesture
+        /// Where the finger came down, in the window.
+        var finger = CGPoint.zero
     }
 
     var act: (Stack, GridAction) -> Void = { _, _ in }
@@ -22,7 +25,10 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
     private var decisions = Decisions()
     private(set) var focus: String?
     private(set) var density: Int
+    private var note: DayHeader.Note?
+    private let press = HoldPress()
     private var holding: Holding?
+    private var clock: Timer?
     private var width: CGFloat = 0
     private let selection = UISelectionFeedbackGenerator()
     private let impact = UIImpactFeedbackGenerator(style: .medium)
@@ -49,25 +55,44 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
         // One recognizer decides between the corner and the rest of a tile.
         collectionView.allowsSelection = false
         collectionView.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tapped)))
-        let press = UILongPressGestureRecognizer(target: self, action: #selector(held))
-        press.minimumPressDuration = 0.22
+        press.addTarget(self, action: #selector(held))
+        press.minimumPressDuration = HoldGesture.press
+        press.delegate = self
         collectionView.addGestureRecognizer(press)
         collectionView.addGestureRecognizer(UIPinchGestureRecognizer(target: self, action: #selector(pinched)))
+        NotificationCenter.default.addObserver(self, selector: #selector(cancelHold), name: UIApplication.willResignActiveNotification, object: nil)
         registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (self: Self, _) in
             self.layout.headerHeight = DayHeader.height
+            self.layout.firstExtra = DayHeader.extra(for: self.note, self.traitCollection)
             self.layout.invalidateLayout()
         }
         registerForTraitChanges([UITraitUserInterfaceStyle.self, UITraitAccessibilityContrast.self]) { (self: Self, _) in self.refresh() }
     }
 
+    private func makeLayout(_ density: Int) -> GridLayout {
+        GridLayout(columns: columns(density), headerHeight: DayHeader.height, firstExtra: DayHeader.extra(for: note, traitCollection))
+    }
+
+    override func viewWillTransition(to size: CGSize, with coordinator: any UIViewControllerTransitionCoordinator) {
+        // The finger is now over another part of the screen, and means nothing by it.
+        cancelHold()
+        super.viewWillTransition(to: size, with: coordinator)
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        cancelHold()
+    }
+
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         guard collectionView.bounds.width != width else { return }
+        cancelHold()
         // A new window width keeps the reader's place.
         let anchor = middle()
         width = collectionView.bounds.width
         guard width > 0 else { return }
-        let next = GridLayout(columns: columns(density), headerHeight: DayHeader.height)
+        let next = makeLayout(density)
         collectionView.setCollectionViewLayout(next, animated: false)
         collectionView.layoutIfNeeded()
         if let anchor { collectionView.contentOffset = next.offset(keeping: anchor) }
@@ -76,7 +101,10 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
 
     // MARK: Content
 
-    func update(days: [Scan.Day], decisions: Decisions, focus: String?) {
+    func update(days: [Scan.Day], decisions: Decisions, focus: String?, note: DayHeader.Note? = nil) {
+        let noteChanged = note != self.note
+        self.note = note
+        if noteChanged { layout.firstExtra = DayHeader.extra(for: note, traitCollection); layout.invalidateLayout() }
         let marksChanged = decisions != self.decisions, focusChanged = focus != self.focus
         self.decisions = decisions
         self.focus = focus
@@ -89,8 +117,11 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
             if let kept, let index = index(ofPhoto: kept.photo, near: kept.date) {
                 collectionView.contentOffset = layout.offset(keeping: (index, kept.center))
             }
-        } else if marksChanged || focusChanged {
-            refresh()
+        } else {
+            if marksChanged || focusChanged { refresh() }
+            if noteChanged, let header = collectionView.supplementaryView(forElementKind: UICollectionView.elementKindSectionHeader, at: IndexPath(item: 0, section: 0)) as? DayHeader {
+                header.show(days[0].title, note: note)
+            }
         }
         if focusChanged, let focus { reveal(focus, animated: true) }
     }
@@ -158,6 +189,15 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
         collectionView.scrollToItem(at: index, at: frame.minY < visible.minY ? .top : .bottom, animated: animated)
     }
 
+    /// Shows where something just changed.
+    func point(to id: String) {
+        reveal(id, animated: true)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+            guard let self, let index = index(of: id) else { return }
+            (collectionView.cellForItem(at: index) as? GridCell)?.flash()
+        }
+    }
+
     func frameOnScreen(of id: String) -> CGRect? {
         index(of: id).map { collectionView.convert(layout.frame(at: $0), to: nil) }
     }
@@ -206,31 +246,34 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
         let fromEdge = collectionView.effectiveUserInterfaceLayoutDirection == .rightToLeft ? point.x - frame.minX : frame.maxX - point.x
         if frame.width >= GridCell.smallestMarkable, fromEdge < corner, frame.maxY - point.y < corner {
             impact.impactOccurred(intensity: 0.7)
-            act(stack, stack.decision(decisions) == nil ? .yes : .clear)
+            act(stack, decisions[stack.cover(decisions).id] == nil ? .yes : .clear)
         } else {
             act(stack, .open)
         }
     }
 
-    @objc private func held(_ press: UILongPressGestureRecognizer) {
-        let point = press.location(in: view)
+    /// The list may start to scroll while the photo is up, for as long as the finger has not settled.
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+        other === collectionView.panGestureRecognizer
+    }
+
+    @objc private func held(_ press: HoldPress) {
         switch press.state {
         case .began:
-            guard let index = collectionView.indexPathForItem(at: press.location(in: collectionView)) else { return }
-            let stack = stack(at: index)
+            guard let index = collectionView.indexPathForItem(at: collectionView.convert(press.start, from: nil)) else { return }
+            let stack = stack(at: index), start = view.convert(press.start, from: nil)
             let first = stack.photos.firstIndex(of: stack.cover(decisions)) ?? 0
-            holding = Holding(stack: stack, gesture: HoldGesture(count: stack.count, first: first, start: point, width: view.bounds.width))
+            holding = Holding(stack: stack, gesture: HoldGesture(count: stack.count, first: first, start: start, width: view.bounds.width), finger: press.start)
             touched(true)
             selection.prepare(); impact.prepare()
             impact.impactOccurred(intensity: 0.5)
             hold(holding)
+            // A finger lying still reports nothing, yet time decides when a push stops being a scroll,
+            // and large stacks run on at the edge.
+            clock = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.tick() } }
+            RunLoop.main.add(clock!, forMode: .common)
         case .changed:
-            guard var next = holding else { return }
-            next.gesture.move(to: point)
-            guard next != holding else { return }
-            if next.gesture.verdict != holding?.gesture.verdict { impact.impactOccurred() } else { selection.selectionChanged() }
-            holding = next
-            hold(next)
+            follow { $0.move(to: self.view.convert(press.point, from: nil), at: press.elapsed) }
         case .ended:
             if let holding, let verdict = holding.gesture.verdict { decide(holding.stack.photos[holding.gesture.index], verdict) }
             endHold()
@@ -239,7 +282,41 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
         }
     }
 
+    private func tick() {
+        follow {
+            $0.move(to: self.view.convert(self.press.point, from: nil), at: ProcessInfo.processInfo.systemUptime - self.press.downTime)
+            _ = $0.runOn()
+        }
+    }
+
+    private func follow(_ change: (inout HoldGesture) -> Void) {
+        guard var next = holding else { return }
+        change(&next.gesture)
+        guard let before = holding?.gesture, next.gesture != before else { return }
+        if next.gesture.phase == .scrolling { return endHold() }
+        if before.phase == .settling, next.gesture.phase != .settling {
+            // From here on the finger browses or decides, and the list stays put.
+            collectionView.panGestureRecognizer.isEnabled = false
+            collectionView.panGestureRecognizer.isEnabled = true
+        }
+        holding = next
+        guard next.gesture.verdict != before.verdict || next.gesture.index != before.index else { return }
+        if next.gesture.verdict != before.verdict { impact.impactOccurred() } else { selection.selectionChanged() }
+        hold(next)
+    }
+
+    /// Ends a hold without marking anything.
+    @objc private func cancelHold() {
+        guard holding != nil else { return }
+        endHold()
+        press.isEnabled = false
+        press.isEnabled = true
+    }
+
     private func endHold() {
+        clock?.invalidate()
+        clock = nil
+        guard holding != nil else { return }
         holding = nil
         hold(nil)
         touched(false)
@@ -267,7 +344,7 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
         if let point, let index = collectionView.indexPathForItem(at: point) {
             anchor = (index, CGPoint(x: 0, y: layout.frame(at: index).midY - collectionView.contentOffset.y))
         }
-        let layout = GridLayout(columns: columns(next), headerHeight: DayHeader.height)
+        let layout = makeLayout(next)
         layout.anchor = anchor
         collectionView.setCollectionViewLayout(layout, animated: !UIAccessibility.isReduceMotionEnabled) { [weak self] _ in
             layout.anchor = nil
@@ -296,7 +373,7 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
 
     override func collectionView(_ collectionView: UICollectionView, viewForSupplementaryElementOfKind kind: String, at indexPath: IndexPath) -> UICollectionReusableView {
         let header = collectionView.dequeueReusableSupplementaryView(ofKind: kind, withReuseIdentifier: "day", for: indexPath) as! DayHeader
-        header.show(days[indexPath.section].id)
+        header.show(days[indexPath.section].title, note: indexPath.section == 0 ? note : nil)
         return header
     }
 
@@ -313,5 +390,42 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
 
     func collectionView(_ collectionView: UICollectionView, cancelPrefetchingForItemsAt indexPaths: [IndexPath]) {
         ImageLoader.shared.stopCaching(covers(indexPaths), side: pixels)
+    }
+}
+
+/// A long press that also knows when and where the finger came down. A second finger ends it.
+final class HoldPress: UILongPressGestureRecognizer {
+    /// In the window.
+    private(set) var start = CGPoint.zero
+    private(set) var point = CGPoint.zero
+    private(set) var downTime: TimeInterval = 0
+    private(set) var elapsed: TimeInterval = 0
+    private var finger: UITouch?
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        if finger != nil || touches.count > 1 {
+            state = state == .possible ? .failed : .cancelled
+            return
+        }
+        let touch = touches.first!
+        finger = touch
+        start = touch.location(in: nil)
+        point = start
+        downTime = touch.timestamp
+        elapsed = 0
+        super.touchesBegan(touches, with: event)
+    }
+
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
+        if let finger, touches.contains(finger) {
+            point = finger.location(in: nil)
+            elapsed = finger.timestamp - downTime
+        }
+        super.touchesMoved(touches, with: event)
+    }
+
+    override func reset() {
+        super.reset()
+        finger = nil
     }
 }
