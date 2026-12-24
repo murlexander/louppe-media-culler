@@ -178,6 +178,24 @@ final class BackgroundLaunchRecentsTests: XCTestCase {
         XCTAssertEqual(launch.store.pendingRecentCount, 0)
     }
 
+    /// Files picked in Finder may need the grant a recent folder still slow to resolve holds.
+    @MainActor
+    func testAFileSelectionWaitsForTheRecentFolderThatGrantsIt() async throws {
+        let folder = try folders(1)[0].standardizedFileURL, file = folder.appendingPathComponent("a.txt")
+        try Data("a".utf8).write(to: file)
+        let launch = try launch([folder.path], slow: true)
+        var asked = 0
+        let opening = FolderOpening(canListFolder: { _ in false }, chooseFolder: { _ in asked += 1; return nil })
+        opening.store = launch.store
+        opening.open([file])
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertNil(launch.store.sourceFolder)
+        try await launch.answer(expecting: 1)
+        await opening.validationTask?.value
+        XCTAssertEqual(asked, 0, "asked for a folder Louppe already has")
+        XCTAssertEqual(launch.store.sourceFolder?.standardizedFileURL.path, folder.path)
+    }
+
     /// Quit, a crash and a resolver that never answers all leave what is stored at this point.
     @MainActor
     func testFoldersOpenedDuringTheWaitAreStoredAtOnce() async throws {

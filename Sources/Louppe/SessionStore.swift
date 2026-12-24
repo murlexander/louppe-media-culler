@@ -9490,6 +9490,11 @@ final class SessionStore: ObservableObject {
         }
     }
 
+    /// Returns at once unless a stored folder is still slow to resolve.
+    func waitForRecents() async {
+        while isLoadingRecents, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(20)) }
+    }
+
     private func finishLoadingRecents(_ resolved: SecurityScopedFolderBookmarks.ResolvedRecents) {
         guard isLoadingRecents else { return }
         isLoadingRecents = false

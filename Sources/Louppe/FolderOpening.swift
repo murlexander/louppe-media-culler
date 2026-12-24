@@ -91,6 +91,12 @@ final class FolderOpening: ObservableObject {
             let target = await Task.detached(priority: .userInitiated) {
                 Self.target(for: urls, readDirectory: readDirectory, access: resourceAccess, canListFolder: canListFolder)
             }.value
+            // A recent folder may hold the grant, and a sleeping drive can keep
+            // that list loading after launch.
+            if case .files(let selection, let canOpenFolder) = target, let store,
+               Self.needsGrant(for: selection.folder, canOpenFolder: canOpenFolder, in: store) {
+                await store.waitForRecents()
+            }
             guard let self, let store, !Task.isCancelled,
                   self.requestID == requestID, self.store === store,
                   store.sourceFolder == sourceFolder,
@@ -137,11 +143,9 @@ final class FolderOpening: ObservableObject {
         if let authorized = store.authorizedURL(forFolder: folder) {
             return store.openFolder(authorized, selection: selection)
         }
-        // In App Sandbox a subfolder is listable only through the open
-        // session's grant, which ends when this selection replaces it.
-        let dependsOnOpenSession = Self.isSandboxed
-            && store.sourceFolder.map { folder.path.hasPrefix($0.standardizedFileURL.path + "/") } == true
-        if canOpenFolder, !dependsOnOpenSession { return store.openFolder(folder, selection: selection) }
+        if !Self.needsGrant(for: folder, canOpenFolder: canOpenFolder, in: store) {
+            return store.openFolder(folder, selection: selection)
+        }
         let chosenFolder = chooseFolder(folder)
         // A newer Finder request can arrive while the panel is open.
         guard self.requestID == requestID, let chosen = chosenFolder else { return }
@@ -150,6 +154,14 @@ final class FolderOpening: ObservableObject {
             return
         }
         store.openFolder(chosen, selection: selection)
+    }
+
+    private static func needsGrant(for folder: URL, canOpenFolder: Bool, in store: SessionStore) -> Bool {
+        // In App Sandbox a subfolder is listable only through the open
+        // session's grant, which ends when this selection replaces it.
+        let dependsOnOpenSession = isSandboxed
+            && store.sourceFolder.map { folder.path.hasPrefix($0.standardizedFileURL.path + "/") } == true
+        return store.authorizedURL(forFolder: folder) == nil && (!canOpenFolder || dependsOnOpenSession)
     }
 
     private static var isSandboxed: Bool {
