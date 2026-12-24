@@ -74,11 +74,20 @@ final class MapReviewState: ObservableObject {
         return markedItems
     }
 
-    /// Photos stand on the map now, together with a notice about current or
-    /// selected ones that do not. Before "Show Map", and in a folder without
-    /// locations, a key would mark something nobody sees.
+    /// Photos stand on the map now. Not before "Show Map", nor in a folder
+    /// without locations.
     func showsPhotos(of store: SessionStore) -> Bool {
         allowsAppleMaps && pointsGeneration == store.itemsGeneration && points?.points.isEmpty == false
+    }
+
+    /// The item's whole pin is on screen, or will be once the map stops moving.
+    func isInView(_ index: Int) -> Bool { canvas?.isInView(index) ?? false }
+
+    /// True when it already is. Otherwise the map starts moving there.
+    func bringIntoView(_ index: Int) -> Bool {
+        if isInView(index) { return true }
+        canvas?.follow(index)
+        return false
     }
 
     /// Follows the visible items. Cheap when neither the items nor the filter,

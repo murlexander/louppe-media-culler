@@ -118,4 +118,23 @@ final class MapTestWindow: NSWindow {
         XCTAssertFalse(NSApp.isActive)
         return window
     }
+
+    /// Five seconds after a window nobody can see got its content, MapKit stops
+    /// gliding and placing pins in it. This gives it another five.
+    func wake() {
+        let content = contentView
+        contentView = nil
+        contentView = content
+    }
+}
+
+/// The real worker runs; only macOS Trash is a temporary folder.
+final class FolderTrashFileManager: FileManager, @unchecked Sendable {
+    private let trash: URL
+    init(trash: URL) { self.trash = trash; super.init() }
+    override func trashItem(at url: URL, resultingItemURL result: AutoreleasingUnsafeMutablePointer<NSURL?>?) throws {
+        let destination = trash.appendingPathComponent(url.lastPathComponent)
+        try FileManager.default.moveItem(at: url, to: destination)
+        result?.pointee = destination as NSURL
+    }
 }

@@ -75,7 +75,7 @@ final class MapReviewTests: XCTestCase {
         XCTAssertTrue(store.items.allSatisfy { $0.rating == .undecided })
     }
 
-    func testKeysWorkOnTheMap() async {
+    func testKeysWorkOnTheMap() async throws {
         let view = SessionView(store: store)
         func press(_ code: UInt16, _ characters: String) -> Bool {
             let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0,
@@ -102,12 +102,9 @@ final class MapReviewTests: XCTestCase {
         XCTAssertFalse(press(36, "\r"), "Before Show Map there is nothing to open")
         XCTAssertFalse(press(3, "f"), "Nor anything to mark")
         XCTAssertEqual(store.items[1].rating, .undecided)
-        store.mapReview.allowAppleMaps()
-        store.mapReview.refresh(from: store)
-        await store.mapReview.waitForPointsForTesting()
+        _ = try await mountCanvas()
         XCTAssertTrue(press(3, "f"))
         XCTAssertEqual(store.items[1].rating, .yes)
-        _ = store.mapReview.canvas(for: store)
         XCTAssertTrue(press(36, "\r"))
         XCTAssertEqual(store.viewMode, .gallery)
         XCTAssertEqual(store.currentIndex, 1)
@@ -138,8 +135,7 @@ final class MapReviewTests: XCTestCase {
             store.viewMode = mode
             XCTAssertEqual(store.visibleIndices, [0, 1, 2])
         }
-        store.setIndex(1)
-        store.rate(.yes)
+        store.rate(.yes, at: 1)
         store.selectAllVisible()
         store.rate(.no)
         XCTAssertEqual(store.items.map(\.rating).filter { $0 == .no }.count, 3, "Only the area is marked")
@@ -178,7 +174,7 @@ final class MapReviewTests: XCTestCase {
         await showOnTheMap()
         store.showOnly(GeoArea(south: 12, north: 13, west: -46, east: -45))
         XCTAssertEqual(store.visibleIndices.count, 1)
-        store.rate(.yes)
+        store.rate(.yes, at: store.visibleIndices[0])
         let idle = await store.waitForPersistenceIdleForTesting()
         XCTAssertTrue(idle)
         let sidecar = try String(contentsOf: SessionPersistence.sidecarURL(for: folder), encoding: .utf8)

@@ -14,5 +14,7 @@ final class MapReviewState {
     func reset() {}
     func noteMarked(_ items: @autoclosure () -> some Sequence<Int>) {}
     func showsPhotos(of store: SessionStore) -> Bool { true }
+    func isInView(_ index: Int) -> Bool { true }
+    func bringIntoView(_ index: Int) -> Bool { true }
 }
 #endif

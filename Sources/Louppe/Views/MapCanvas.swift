@@ -25,6 +25,9 @@ final class MapCanvas: NSObject, MKMapViewDelegate, PhotoPinActions {
     private var decisions: [PinDecision] = []
     /// The part of the world that `pins` covers.
     private var coveredRect: WorldRect?
+    /// Where a running move will stop, and by when. Keys pressed meanwhile are
+    /// judged there: the next photo is already coming into view.
+    private var destination: (rect: WorldRect, end: ContinuousClock.Instant)?
     private var hasFitted = false
     private var needsFit = false
     private var shown = Shown()
@@ -82,6 +85,8 @@ final class MapCanvas: NSObject, MKMapViewDelegate, PhotoPinActions {
         view.onClick = { [weak self] point, count, modifiers in self?.click(at: point, count: count, modifiers: modifiers) }
         view.onArea = { [weak self] rect in self?.chooseArea(rect) }
         view.isPin = { [weak self] point in self?.pinView(at: point) != nil }
+        view.isControl = { [weak self] point in self?.isControl(at: point) ?? false }
+        view.onTakeover = { [weak self] in self?.destination = nil }
         let center = NotificationCenter.default
         for name in [NSWindow.didBecomeMainNotification, NSWindow.didResignMainNotification] {
             observers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
@@ -135,7 +140,7 @@ final class MapCanvas: NSObject, MKMapViewDelegate, PhotoPinActions {
             updatePins(marked: marked, previous: previous)
         }
         if shown.place != previous.place { updateAreaOverlay() }
-        if shown.currentIndex != previous.currentIndex { followCurrent() }
+        if shown.currentIndex != previous.currentIndex { follow(shown.currentIndex) }
     }
 
     private var pointsVersion: UInt64 = 0
@@ -159,7 +164,7 @@ final class MapCanvas: NSObject, MKMapViewDelegate, PhotoPinActions {
         }
         // The position belongs to the photographer. Fit only the first time,
         // or when nothing that is left would be on screen.
-        if points.bounds != nil, !hasFitted || !points.points.contains(where: visibleRect.contains) {
+        if points.bounds != nil, !hasFitted || !points.points.contains(where: restingRect.contains) {
             needsFit = true
         }
         fitIfNeeded()
@@ -184,49 +189,89 @@ final class MapCanvas: NSObject, MKMapViewDelegate, PhotoPinActions {
         let width = max(rect.width, Self.minimumFitWidth), height = max(rect.height, Self.minimumFitWidth)
         let target = WorldRect(x: rect.midX - width / 2, y: rect.midY - height / 2, width: width, height: height)
         let insets = view.bounds.width > 260 && view.bounds.height > 260 ? fitInsets : NSEdgeInsetsZero
-        mapView.setVisibleMapRect(MKMapRect(target), edgePadding: insets, animated: animated && !reduceMotion)
+        move(to: target, insets: insets, animated: animated)
+    }
+
+    private func move(to rect: WorldRect, insets: NSEdgeInsets = NSEdgeInsetsZero, animated: Bool = true) {
+        let target = Self.inWorld(WorldRect(mapView.mapRectThatFits(MKMapRect(rect), edgePadding: insets)))
+        let animated = animated && !reduceMotion
+        // Inside this call MapKit reports the end of the move before.
+        mapView.setVisibleMapRect(MKMapRect(target), animated: animated)
+        // A glide takes one second. In a window nobody can see it never ends.
+        destination = animated ? (target, .now + .milliseconds(1_200)) : nil
+    }
+
+    private var restingRect: WorldRect {
+        guard let destination, destination.end > .now else { return visibleRect }
+        return destination.rect
+    }
+
+    /// MapKit stops at the top and bottom of the world.
+    private static func inWorld(_ rect: WorldRect) -> WorldRect {
+        WorldRect(x: rect.x, y: max(min(rect.y, 0.998 - rect.height), 0.002), width: rect.width, height: rect.height)
     }
 
     /// ⌘+ and ⌘−, around the middle of the map.
     func zoom(larger: Bool) {
-        let visible = visibleRect
+        let visible = restingRect
         let scale = larger ? 0.5 : 2
         guard visible.width * scale > 1e-7, larger || visible.width < 1 else { return }
-        mapView.setVisibleMapRect(MKMapRect(visible.insetBy(dx: visible.width * (1 - scale) / 2, dy: visible.height * (1 - scale) / 2)),
-                                  animated: !reduceMotion)
+        move(to: visible.insetBy(dx: visible.width * (1 - scale) / 2, dy: visible.height * (1 - scale) / 2))
     }
 
-    /// Moves only when the current photo is off screen or under the edge, and
-    /// never changes the zoom.
-    private func followCurrent() {
-        guard let points, let point = points.point(forItem: shown.currentIndex), !needsFit else { return }
-        let position = points.points[point]
-        let visible = visibleRect
-        let x = visible.unwrappedX(position.x)
-        // In view means the whole pin, clear of the controls: always so after a fit.
-        let size = view.bounds.size, insets = pinInsets
-        let across = (x - visible.x) / visible.width * size.width, down = (position.y - visible.y) / visible.height * size.height
-        guard across < insets.left || across > size.width - insets.right
-                || down < insets.top || down > size.height - insets.bottom else { return }
-        let distance = max(abs(x - visible.midX) / visible.width, abs(position.y - visible.midY) / visible.height)
-        let target = WorldRect(x: x - visible.width / 2, y: position.y - visible.height / 2,
-                               width: visible.width, height: visible.height)
+    /// Moves only when the item's pin is off screen or under the edge, and
+    /// keeps the zoom.
+    func follow(_ index: Int) {
+        let visible = restingRect
+        guard !needsFit, let spot = spot(ofItem: index, in: visible), !shows(spot, in: visible) else { return }
+        let x = visible.unwrappedX(spot.x)
+        let distance = max(abs(x - visible.midX) / visible.width, abs(spot.y - visible.midY) / visible.height)
+        let centered = WorldRect(x: x - visible.width / 2, y: spot.y - visible.height / 2, width: visible.width, height: visible.height)
+        // Near a pole only a closer look brings the pin clear of the edge.
+        var target = centered
+        for _ in 0..<7 where !shows(spot, in: Self.inWorld(target)) {
+            target = target.insetBy(dx: target.width / 4, dy: target.height / 4)
+        }
+        if !shows(spot, in: Self.inWorld(target)) { target = centered }
         // A long flight loads a trail of tiles nobody looks at.
-        mapView.setVisibleMapRect(MKMapRect(target), animated: !reduceMotion && distance < 4)
+        move(to: target, animated: distance < 4)
+    }
+
+    /// The item's pin exists and stands whole and clear of the controls where
+    /// the map is, or will stop.
+    func isInView(_ index: Int) -> Bool {
+        guard view.window != nil, !needsFit, level != nil, pointsGeneration == store?.itemsGeneration,
+              let spot = spot(ofItem: index, in: restingRect) else { return false }
+        return shows(spot, in: restingRect)
+    }
+
+    /// Where the item's pin points: a group's pin stands apart from its photos.
+    private func spot(ofItem index: Int, in rect: WorldRect) -> WorldPoint? {
+        guard let points, let point = points.point(forItem: index) else { return nil }
+        guard let level = levels[step(in: rect)] ?? level else { return points.points[point] }
+        return level.clusters[Int(level.clusterByPoint[point])].center
+    }
+
+    /// Always true for every pin after a fit.
+    private func shows(_ spot: WorldPoint, in rect: WorldRect) -> Bool {
+        let size = view.bounds.size, insets = pinInsets
+        let across = (rect.unwrappedX(spot.x) - rect.x) / rect.width * size.width, down = (spot.y - rect.y) / rect.height * size.height
+        return across >= insets.left && across <= size.width - insets.right
+            && down >= insets.top && down <= size.height - insets.bottom
     }
 
     // MARK: - Pins
 
     var visibleRect: WorldRect { WorldRect(mapView.visibleMapRect) }
 
-    private var pointsPerWorld: Double {
-        let width = mapView.visibleMapRect.width
-        return width > 0 ? Double(mapView.bounds.width) * MKMapRect.world.width / width : 0
+    private func step(in rect: WorldRect) -> Int {
+        MapClusterLevel.step(pointsPerWorld: rect.width > 0 ? Double(mapView.bounds.width) / rect.width : 0)
     }
 
     func mapViewDidChangeVisibleRegion(_ mapView: MKMapView) { reload() }
 
     func mapView(_ mapView: MKMapView, regionDidChangeAnimated animated: Bool) {
+        destination = nil
         reload()
         updateHasItemsInView()
     }
@@ -244,7 +289,7 @@ final class MapCanvas: NSObject, MKMapViewDelegate, PhotoPinActions {
     /// Picks the zoom step, then the pins around the visible part.
     private func reload() {
         guard let points, !needsFit, view.bounds.width > 0 else { return }
-        let step = MapClusterLevel.step(pointsPerWorld: pointsPerWorld)
+        let step = step(in: visibleRect)
         if let ready = levels[step] {
             if level?.step != step || level == nil {
                 show(ready, points: points)
@@ -452,22 +497,27 @@ final class MapCanvas: NSObject, MKMapViewDelegate, PhotoPinActions {
     // MARK: - Clicks and menus
 
     private func pinView(at point: CGPoint) -> PhotoPinView? {
+        guard !isControl(at: point) else { return nil }
         // The topmost pin wins where a selected one overlaps a neighbour.
-        pins.values.compactMap { mapView.view(for: $0) as? PhotoPinView }
+        return pins.values.compactMap { mapView.view(for: $0) as? PhotoPinView }
             .filter { $0.window != nil && $0.convert($0.bounds, to: view).insetBy(dx: -4, dy: -4).contains(point) }
             .max { $0.zPriority.rawValue < $1.zPriority.rawValue }
     }
 
-    /// The map itself, not MapKit's zoom buttons or legal link.
-    private func isGround(at point: CGPoint) -> Bool {
-        guard let hit = mapView.hitTest(view.convert(point, to: mapView.superview)) else { return false }
-        return hit === mapView || pins.values.contains { mapView.view(for: $0)?.isDescendant(of: hit) == true }
+    /// MapKit's zoom buttons or legal link, which lie above the pins: neither
+    /// the map itself, nor a pin, nor what holds the pins.
+    private func isControl(at point: CGPoint) -> Bool {
+        guard let hit = mapView.hitTest(view.convert(point, to: mapView.superview)), hit !== mapView else { return false }
+        return !pins.values.contains {
+            guard let pin = mapView.view(for: $0) else { return false }
+            return pin.isDescendant(of: hit) || hit.isDescendant(of: pin)
+        }
     }
 
     private func click(at point: CGPoint, count: Int, modifiers: NSEvent.ModifierFlags) {
         guard let store else { return }
         guard let pin = pinView(at: point)?.annotation as? PhotoPin else {
-            if count == 1, modifiers.isDisjoint(with: [.command, .shift]), isGround(at: point) { store.clearSelection() }
+            if count == 1, modifiers.isDisjoint(with: [.command, .shift]), !isControl(at: point) { store.clearSelection() }
             return
         }
         if count == 1 {
@@ -513,13 +563,15 @@ final class MapCanvas: NSObject, MKMapViewDelegate, PhotoPinActions {
         let width = max(bounds.width, bounds.height * Double(view.bounds.width / max(view.bounds.height, 1)), 1e-7)
         let height = width * Double(view.bounds.height / max(view.bounds.width, 1))
         let target = WorldRect(x: bounds.midX - width / 2, y: bounds.midY - height / 2, width: width, height: height)
-        mapView.setVisibleMapRect(MKMapRect(target), edgePadding: fitInsets, animated: !reduceMotion)
+        move(to: target, insets: fitInsets)
     }
 
     private struct PinAction {
         let title: String
         var isEnabled = true
         var startsGroup = false
+        /// The whole selection, when the action covers more than this pin.
+        var selection: [Int]?
         /// Gets the photos that are left when the action is chosen.
         let run: ([Int]) -> Void
     }
@@ -546,21 +598,21 @@ final class MapCanvas: NSObject, MKMapViewDelegate, PhotoPinActions {
                 self.store?.showOnly(GeoArea(bounds.insetBy(dx: -1e-9, dy: -1e-9)))
             })
         }
+        // As in Grid, a mark on part of the selection covers all of it, and one
+        // on any other pin covers that pin.
+        let selection = isSelected ? store.selectedIndices.sorted() : nil
         for (offset, action) in MediaTileAccessibility.RatingAction.allCases.enumerated() {
-            actions.append(PinAction(title: L10n.label(action.rawValue), isEnabled: store.canRate, startsGroup: offset == 0) {
-                if $0.count > 1 {
-                    store.selectOnMap($0, modifiers: [])
-                    store.rate(action.rating)
-                } else {
-                    store.rate(action.rating, at: $0[0])
-                }
+            actions.append(PinAction(title: L10n.label(action.rawValue), isEnabled: store.canRate, startsGroup: offset == 0, selection: selection) {
+                if selection == nil { store.selectOnMap($0, modifiers: []) }
+                store.rate(action.rating, all: $0)
             })
         }
         // A filter, a rescan or a clean-up can run while a menu is open. As in
         // Grid, an action then reaches only the same photos that are still there.
-        let items = store.items, members = pin.itemIndices
+        let items = store.items
         return actions.map { action in
-            PinAction(title: action.title, isEnabled: action.isEnabled, startsGroup: action.startsGroup) { [weak store] _ in
+            let members = action.selection ?? pin.itemIndices
+            return PinAction(title: action.title, isEnabled: action.isEnabled, startsGroup: action.startsGroup, selection: action.selection) { [weak store] _ in
                 guard let store, !store.isFileOperationRunning else { return }
                 let left = members.filter {
                     store.items.indices.contains($0) && store.visiblePosition(ofItem: $0) != nil
@@ -577,7 +629,10 @@ final class MapCanvas: NSObject, MKMapViewDelegate, PhotoPinActions {
         let menu = NSMenu()
         menu.autoenablesItems = false
         for action in actions {
-            if action.startsGroup { menu.addItem(.separator()) }
+            if action.startsGroup {
+                menu.addItem(.separator())
+                if let selection = action.selection { menu.addItem(.sectionHeader(title: L10n.plural("%lld selected", selection.count))) }
+            }
             let item = MapMenuItem(title: action.title) { action.run([]) }
             item.isEnabled = action.isEnabled
             menu.addItem(item)
@@ -591,7 +646,8 @@ final class MapCanvas: NSObject, MKMapViewDelegate, PhotoPinActions {
 
     func accessibilityActions(for pin: PhotoPin) -> [NSAccessibilityCustomAction] {
         actions(for: pin).filter(\.isEnabled).map { action in
-            NSAccessibilityCustomAction(name: action.title) { action.run([]); return true }
+            let count = action.selection.map { L10n.plural("%lld selected", $0.count) }
+            return NSAccessibilityCustomAction(name: [action.title, count].compactMap { $0 }.joined(separator: ", ")) { action.run([]); return true }
         }
     }
 
@@ -683,12 +739,14 @@ final class MapCanvas: NSObject, MKMapViewDelegate, PhotoPinActions {
         guard let pinView = pinViewForTesting(pin), pinView.window != nil, let superview = pinView.superview else { return false }
         return abs(mapView.convert(pin.coordinate, toPointTo: superview).x - pinView.frame.midX) < 1
     }
+    var isMovingForTesting: Bool { destination.map { $0.end > .now } ?? false }
     func chooseAreaForTesting(_ rect: CGRect) { chooseArea(rect) }
     func menuForTesting(_ pin: PhotoPin) -> NSMenu? { menu(for: pin) }
     func clickForTesting(_ pin: PhotoPin, count: Int = 1, modifiers: NSEvent.ModifierFlags = []) {
         guard let pinView = pinViewForTesting(pin) else { return }
         click(at: pinView.convert(CGPoint(x: pinView.bounds.midX, y: pinView.bounds.midY), to: view), count: count, modifiers: modifiers)
     }
+    func clickForTesting(at point: CGPoint, count: Int, modifiers: NSEvent.ModifierFlags) { click(at: point, count: count, modifiers: modifiers) }
 #endif
 }
 
@@ -740,6 +798,12 @@ final class MapCanvasView: NSView {
         set { areaView.onArea = newValue }
     }
     var isPin: ((CGPoint) -> Bool)?
+    var isControl: ((CGPoint) -> Bool)? {
+        get { areaView.isControl }
+        set { areaView.isControl = newValue }
+    }
+    /// The person moves the map: whatever it was heading for no longer counts.
+    var onTakeover: (() -> Void)?
     var onAppearance: (() -> Void)?
     private var monitor: Any?
     private var press: (point: CGPoint, isTaken: Bool)?
@@ -780,7 +844,7 @@ final class MapCanvasView: NSView {
         monitor = nil
         press = nil
         guard window != nil else { return }
-        monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseDragged, .leftMouseUp]) { [weak self] event in
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseDragged, .leftMouseUp, .scrollWheel, .magnify, .smartMagnify]) { [weak self] event in
             MainActor.assumeIsolated { self?.passes(event) ?? true } ? event : nil
         }
     }
@@ -798,11 +862,18 @@ final class MapCanvasView: NSView {
                   hit.isDescendant(of: mapView) else { return true }
             let isTaken = event.clickCount == 2 && isPin?(point) ?? false
             press = (point, isTaken)
+            if isControl?(point) ?? false { onTakeover?() }
             return !isTaken
         case .leftMouseDragged:
             guard let press else { return true }
-            if !press.isTaken, hypot(point.x - press.point.x, point.y - press.point.y) > 3 { self.press = nil }
+            if !press.isTaken, hypot(point.x - press.point.x, point.y - press.point.y) > 3 {
+                self.press = nil
+                onTakeover?()
+            }
             return !press.isTaken
+        case .scrollWheel, .magnify, .smartMagnify:
+            if bounds.contains(point) { onTakeover?() }
+            return true
         default:
             guard let press else { return true }
             self.press = nil
@@ -816,6 +887,7 @@ final class MapCanvasView: NSView {
 private final class MapAreaView: NSView {
     var onArea: ((CGRect) -> Void)?
     var onClick: ((CGPoint, NSEvent.ModifierFlags) -> Void)?
+    var isControl: ((CGPoint) -> Bool)?
     private var start: CGPoint?
     private let shape = CAShapeLayer()
 
@@ -833,7 +905,7 @@ private final class MapAreaView: NSView {
 
     override func hitTest(_ point: NSPoint) -> NSView? {
         guard let event = NSApp.currentEvent, start != nil || event.modifierFlags.contains(.shift),
-              [.leftMouseDown, .leftMouseDragged, .leftMouseUp].contains(event.type) else { return nil }
+              [.leftMouseDown, .leftMouseDragged, .leftMouseUp].contains(event.type), start != nil || isControl?(point) != true else { return nil }
         return super.hitTest(point)
     }
 

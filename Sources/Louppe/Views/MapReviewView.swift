@@ -165,8 +165,8 @@ private extension MapPointSet {
     }
 }
 
-/// F, D, stars and labels act on the current photo or the selection. Whatever
-/// of that has no pin is named here, so nothing is marked unseen.
+/// F, D, stars and labels act on the selection, or on the current photo while
+/// its pin is in view. Whatever of that has no pin is named here.
 private struct MapUnlocatedNotice: View {
     @ObservedObject var store: SessionStore
     let isChecking: Bool

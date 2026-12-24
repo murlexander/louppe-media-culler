@@ -1064,9 +1064,8 @@ final class SessionStore: ObservableObject {
             && !isFileOperationRunning
             && !isLegacySessionMigrationConfirmationPresented
     }
-    /// `canRate` for the current photo or selection. On the map it needs
-    /// photos, or the notice about hidden ones, on screen.
-    var canRateSelection: Bool { canRate && (viewMode != .map || mapReview.showsPhotos(of: self)) }
+    /// `canRate` for the current photo or selection.
+    var canRateSelection: Bool { canRate && (viewMode != .map || mapHasTarget) }
     var canExport: Bool {
         !items.isEmpty
             && !isNewFileOperationBlocked
@@ -5035,6 +5034,7 @@ final class SessionStore: ObservableObject {
     /// ⌘-click: add or remove a single photo.
     func toggleSelection(of index: Int) {
         guard !isFileOperationRunning else { return }
+        if viewMode == .map { return selectOnMap([index], modifiers: .command) }
         let previousIndices = selectionState.indices
         let replacementCurrent = selectionState.toggle(
             index,
@@ -5117,6 +5117,7 @@ final class SessionStore: ObservableObject {
     func rate(_ rating: Rating) {
         guard canRateSelection else { return }
         flushPendingFilter()
+        guard mapAdmitsAction() else { return }
         // One locked read per physical file serves the toggle, the tallies
         // and Undo; a uniform 100k selection is not read twice.
         guard let before = Self.decisionBeforeImages(for: effectiveSelection.sorted(), in: items) else { return }
@@ -5191,13 +5192,20 @@ final class SessionStore: ObservableObject {
         guard items.indices.contains(index) else { return }
         let items = self.items
         if selectedIndices.count > 1, selectedIndices.contains(index) {
-            guard let before = Self.decisionBeforeImages(for: selectedIndices.sorted(), in: items) else { return }
-            applyRating(rating.resolvingDecisionToggle(for: before.states), before: before)
+            rate(rating, all: selectedIndices.sorted())
         } else {
             setIndex(index)
             setRating(rating.resolvingDecisionToggle(for: CollectionOfOne(items[index].ratingState)),
                       atIndex: index, recordUndo: true)
         }
+    }
+
+    /// The same for exactly these photos: a map pin's menu names its own.
+    func rate(_ rating: Rating, all indices: [Int]) {
+        guard canRate else { return }
+        flushPendingFilter()
+        guard let before = Self.decisionBeforeImages(for: indices, in: items) else { return }
+        applyRating(rating.resolvingDecisionToggle(for: before.states), before: before)
     }
 
     /// Applies one rating to several photos as a single undoable step.
@@ -5300,6 +5308,7 @@ final class SessionStore: ObservableObject {
     func setStarRating(_ rating: StarRating?) {
         guard canRateSelection else { return }
         flushPendingFilter()
+        guard mapAdmitsAction() else { return }
         applyStarRating(rating, to: effectiveSelection.sorted())
     }
 
@@ -5332,6 +5341,7 @@ final class SessionStore: ObservableObject {
     func setColorLabel(_ label: PhotoColorLabel?) {
         guard canRateSelection else { return }
         flushPendingFilter()
+        guard mapAdmitsAction() else { return }
         applyColorLabel(label, to: effectiveSelection.sorted())
     }
 
@@ -5933,6 +5943,7 @@ final class SessionStore: ObservableObject {
     /// selection boundaries rebuild their counters; decisions update them in
     /// place. Confirmation and execution always resolve fresh physical targets.
     func hasCleanUpTargets(for mode: CleanUpMode) -> Bool {
+        if viewMode == .map, takesSelection(mode), !mapHasTarget { return false }
         if mode == .selection { return !effectiveSelection.isEmpty }
         switch cleanUpScope {
         case .all: return archiveCleanUpAvailability.contains(mode)
@@ -5940,6 +5951,9 @@ final class SessionStore: ObservableObject {
         case .selected: return selectedCleanUpAvailability.contains(mode)
         }
     }
+
+    /// Aimed at the current photo or the selection, not at the whole list.
+    private func takesSelection(_ mode: CleanUpMode) -> Bool { mode == .selection || cleanUpScope == .selected }
 
     /// How many photos (and actual files, counting RAW+JPEG pairs as two)
     /// a clean-up mode would move to the Trash, respecting the chosen scope.
@@ -6267,7 +6281,7 @@ final class SessionStore: ObservableObject {
         guard canCleanUp else { return }
         cleanUpStalePhotos = []
         flushPendingFilter()
-        guard hasCleanUpTargets(for: mode) else { return }
+        guard hasCleanUpTargets(for: mode), !takesSelection(mode) || mapAdmitsAction() else { return }
         pendingCleanUp = mode
     }
 
@@ -6279,6 +6293,7 @@ final class SessionStore: ObservableObject {
     func performCleanUp(_ mode: CleanUpMode) {
         guard photosBatch == nil, !isNewFileOperationBlocked else { return }
         flushPendingFilter()
+        guard !takesSelection(mode) || mapAdmitsAction() else { return }
         // Resolve targets first — .selection reads the live selection —
         // then drop it: indices are about to shift.
         let snapshots = cleanUpSnapshots(for: mode)

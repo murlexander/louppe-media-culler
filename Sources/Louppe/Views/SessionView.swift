@@ -1000,8 +1000,7 @@ struct SessionView: View {
         if context.acceptsReviewShortcuts,
            modifiers == [.command],
            event.keyCode == 51 {
-            guard store.canCleanUp, store.viewMode != .map || store.mapReview.showsPhotos(of: store),
-                  store.hasCleanUpTargets(for: .selection) else {
+            guard store.canCleanUp, store.hasCleanUpTargets(for: .selection) else {
                 return false
             }
             store.performCleanUp(.selection)
@@ -1138,7 +1137,7 @@ struct SessionView: View {
     }
 
     private func performReviewShortcut(_ shortcut: ReviewShortcutAction) -> Bool {
-        // Before "Show Map" a mark would land on a photo nobody sees: beep.
+        // Nothing on the map to mark, as before "Show Map": beep.
         if store.viewMode == .map, !store.canRateSelection,
            [.yes, .no, .clearStars, .oneStar, .twoStars, .threeStars, .fourStars, .fiveStars].contains(shortcut) { return false }
         switch shortcut {

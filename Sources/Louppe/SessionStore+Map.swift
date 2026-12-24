@@ -7,6 +7,26 @@ extension SessionStore {
         viewMode = viewMode == .map ? mapReview.previousView : .map
     }
 
+    // MARK: - What a key may touch
+
+    /// On the map a mark or a move to the Trash reaches a selection made on
+    /// purpose, or else the current photo while its whole pin is in view. This
+    /// answers menus and buttons: there is such a target, if perhaps off screen.
+    var mapHasTarget: Bool {
+        mapReview.showsPhotos(of: self) && (!selectedIndices.isEmpty || isOnMap(currentIndex))
+    }
+
+    /// The gate for every such action without photos of its own. With the
+    /// current photo off screen it only brings that into view: the person sees
+    /// what the next press will reach.
+    func mapAdmitsAction() -> Bool {
+        guard viewMode == .map else { return true }
+        guard mapHasTarget else { return false }
+        return !selectedIndices.isEmpty || mapReview.bringIntoView(currentIndex)
+    }
+
+    // MARK: - Selection
+
     /// A click on a pin. One photo becomes current; a group is selected. ⇧
     /// adds the pin's photos, and ⌘ adds or removes them. Nothing in between
     /// is touched: the order of the list cannot be seen on a map.
@@ -18,9 +38,9 @@ extension SessionStore {
             return
         }
         // As in Grid, the current photo belongs to a selection being extended,
-        // but only when it stands on the map as well.
+        // but only while its pin can be seen.
         var selection = selectedIndices
-        if selection.isEmpty, isOnMap(currentIndex) { selection = [currentIndex] }
+        if selection.isEmpty, isOnMap(currentIndex), mapReview.isInView(currentIndex) { selection = [currentIndex] }
         if modifiers.contains(.command), pin.isSubset(of: selection) {
             selection.subtract(pin)
         } else {
@@ -47,9 +67,10 @@ extension SessionStore {
         select(Set(visibleIndices.filter { items[$0].location != nil }))
     }
 
-    /// ⌘⇧← and ⌘⇧→ on the map.
+    /// ⌘⇧← and ⌘⇧→ on the map, from a current photo that can be seen.
     func selectToEdgeOnMap(forward: Bool) {
-        guard !isFileOperationRunning, let position = visiblePosition(ofItem: currentIndex) else { return }
+        guard !isFileOperationRunning, let position = visiblePosition(ofItem: currentIndex),
+              !isOnMap(currentIndex) || mapReview.bringIntoView(currentIndex) else { return }
         let range = forward ? visibleIndices[position...] : visibleIndices[...position]
         select(Set(range.filter { items[$0].location != nil }))
     }
@@ -63,8 +84,8 @@ extension SessionStore {
             : visibleIndices[..<position].last { items[$0].location != nil }
     }
 
-    /// What F, D, stars and labels would change although the map cannot show
-    /// it, for the notice over the map.
+    /// The current photo, or the selected ones, that the map cannot show, for
+    /// the notice over it. Marks reach the selected ones only.
     var unlocatedTargets: [Int] {
         selectedIndices.isEmpty
             ? (currentItem.map { $0.location == nil } ?? false ? [currentIndex] : [])
