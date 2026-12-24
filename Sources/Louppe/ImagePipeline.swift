@@ -1185,9 +1185,11 @@ final class ImagePipeline: @unchecked Sendable {
         var source = vImage_Buffer(data: UnsafeMutableRawPointer(mutating: bytes), height: vImagePixelCount(image.height),
                                    width: vImagePixelCount(image.width), rowBytes: image.bytesPerRow)
         var target = vImage_Buffer(data: base, height: source.height, width: source.width, rowBytes: rowBytes)
-        // Mask 1 writes 255 over the alpha of an image without one.
+        // Mask 1 writes 255 over the alpha of an image without one. On this
+        // lane only: spread over all cores it ends 3 ms sooner but takes
+        // three times the CPU.
         return vImagePermuteChannelsWithMaskedInsert_ARGB8888(
-            &source, &target, order, hasAlpha ? 0 : 1, [0, 0, 0, 255], vImage_Flags(kvImageNoFlags)) == kvImageNoError
+            &source, &target, order, hasAlpha ? 0 : 1, [0, 0, 0, 255], vImage_Flags(kvImageDoNotTile)) == kvImageNoError
     }
 
     /// Exact first displayable movie frame. This runs on the existing bounded

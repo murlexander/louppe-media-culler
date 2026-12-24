@@ -143,6 +143,23 @@ final class ImagePipelineCacheTests: XCTestCase {
         }
     }
 
+    /// vImage spreads a call over all cores unless told not to. That took 27 ms
+    /// of CPU for each photo instead of 8.
+    func testSurfaceBackedFitCopiesOnTheDecodeLaneOnly() throws {
+        try XCTSkipIf(ProcessInfo.processInfo.activeProcessorCount < 4)
+        let sRGB = try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB)), width = 4096, height = 2731
+        let photo = try makeImage([UInt8](repeating: 99, count: width * height * 4), width: width, height: height, bits: 8,
+                                  space: sRGB, alpha: .noneSkipLast)
+        // The least of several copies: other work in this process only adds.
+        let elsewhere = try (0..<12).map { _ in
+            let process = clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID), thread = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+            _ = try XCTUnwrap(ImagePipeline.surfaceBacked(photo))
+            let own = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - thread
+            return Double(clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID) - process) / Double(max(1, own)) - 1
+        }.min() ?? 0
+        XCTAssertLessThan(elsewhere, 0.5, "CPU on other threads, as a share of the copy's own")
+    }
+
     /// A decode array changes what the bytes mean, so they can't be copied as they are.
     func testSurfaceBackedFitAppliesTheDecodeArray() throws {
         let sRGB = try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB))
