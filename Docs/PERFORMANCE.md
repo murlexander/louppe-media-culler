@@ -150,7 +150,9 @@ persistence reads and final identity checks.
   keep their lane until exit. Gallery publishes full pixels independently of
   its thumbnail stand-in, then retires an unneeded stand-in waiter. Its decode
   count, fitted detail and fitted scale publish on `GalleryActivity` (toolbar
-  spinner, zoom pill), not on the store.
+  spinner, zoom pill), not on the store. For the same reason only the folder's
+  toolbar item observes the status's width (`ToolbarStatusWidth`): kept as
+  `SessionView` state, it redraws the whole session window a second time.
 - `HistogramPipeline` runs two 1,024-pixel photo decodes, coalesces requests,
   and retains 256 numeric results. Background operations use utility/low priority;
   Info uses user-initiated/high priority and promotes shared work without splitting

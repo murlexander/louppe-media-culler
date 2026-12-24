@@ -133,7 +133,7 @@ struct OpeningSessionStatus: View {
     let progress: SessionOpeningProgress?
     var isNarrow = false
     /// With the spinner this leaves a 900-point window about 120 points for
-    /// the folder's name (see `SessionView.folderLabelWidth`).
+    /// the folder's name (see `FolderToolbarItem`).
     static let narrowWidth: CGFloat = 156
 
     var body: some View {

@@ -33,7 +33,7 @@ struct SessionView: View {
     @Environment(\.layoutDirection) private var layoutDirection
     /// The window's width, in steps of ten points.
     @State private var toolbarWidth: CGFloat = 900
-    @State private var statusWidth: CGFloat = 180
+    @State private var statusWidth = ToolbarStatusWidth()
     @AppStorage("louppe.showQuickStart") private var showQuickStart = true
     @AppStorage(ReviewShortcutPreferences.preferenceKey) private var shortcutSettings = ""
     @AppStorage(CommandShortcutPreferences.preferenceKey) private var commandShortcutSettings = ""
@@ -115,7 +115,14 @@ struct SessionView: View {
         )
     }
 
+    #if LOUPPE_TEST_SEAMS
+    static var didEvaluateBody: (() -> Void)?
+    #endif
+
     var body: some View {
+        #if LOUPPE_TEST_SEAMS
+        let _ = Self.didEvaluateBody?()
+        #endif
         mainContent
             // Guards Ready itself; the phase change starts it after opening.
             .onAppear { store.startQualityCueAnalysis() }
@@ -442,14 +449,8 @@ struct SessionView: View {
             }
         }
         // Steps of twenty points, so a growing count does not nudge the label.
-        .onGeometryChange(for: CGFloat.self, of: { ($0.size.width / 20).rounded(.up) * 20 }, action: { statusWidth = $0 })
+        .onGeometryChange(for: CGFloat.self, of: { ($0.size.width / 20).rounded(.up) * 20 }, action: { statusWidth.points = $0 })
     }
-
-    /// What the buttons and the status leave for the folder's name. The
-    /// toolbar moves items that don't fit into its overflow menu instead of
-    /// compressing them, and a hidden button is worse than a shortened name,
-    /// whose tooltip has the full path.
-    private var folderLabelWidth: CGFloat { min(max(toolbarWidth - toolbarButtonsWidth - statusWidth, 64), 220) }
 
     /// With the name at its shortest, a long status ends in "…" too. The
     /// spinner and the arrow take 44 points.
@@ -632,7 +633,7 @@ struct SessionView: View {
             }
         }
 
-        ToolbarItemGroup(placement: .navigation) {
+        FolderToolbarItem(status: statusWidth, room: toolbarWidth - toolbarButtonsWidth) { nameWidth in
             // Current folder: click it to return to the start screen and pick
             // another folder (the session is saved first).
             Button {
@@ -644,7 +645,7 @@ struct SessionView: View {
                     .labelStyle(.titleAndIcon)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                    .frame(maxWidth: folderLabelWidth)
+                    .frame(maxWidth: nameWidth)
             }
             .disabled(!toolbarAvailability.folder)
             .accessibilityLabel(store.photosBatch != nil || store.fileSelection != nil ? folderButtonTitle
@@ -1567,6 +1568,32 @@ private struct SessionKeyEventMonitor: NSViewRepresentable {
     }
 }
 
+
+/// How wide the toolbar's status is now. A filter, a selection or a first No
+/// changes it, and only `FolderToolbarItem` observes it: in `SessionView`'s own
+/// state each change would redraw the session window a second time.
+@MainActor
+final class ToolbarStatusWidth: ObservableObject {
+    @Published var points: CGFloat = 180
+}
+
+/// The folder's button, whose name gets what the other buttons and the status
+/// leave. The toolbar moves items that don't fit into its overflow menu instead
+/// of compressing them, and a hidden button is worse than a shortened name,
+/// whose tooltip has the full path. The item observes the status, not the label
+/// in it: the toolbar doesn't make room for a label that resizes by itself.
+private struct FolderToolbarItem<FolderButton: View>: ToolbarContent {
+    @ObservedObject var status: ToolbarStatusWidth
+    /// The toolbar's width without its buttons.
+    let room: CGFloat
+    @ViewBuilder let button: (_ nameWidth: CGFloat) -> FolderButton
+
+    var body: some ToolbarContent {
+        ToolbarItemGroup(placement: .navigation) {
+            button(min(max(room - status.points, 64), 220))
+        }
+    }
+}
 
 /// Gallery decodes change the spinner several times per step; observing them
 /// here keeps those changes from redrawing the session window.

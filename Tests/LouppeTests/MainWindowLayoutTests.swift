@@ -173,6 +173,66 @@ final class MainWindowLayoutTests: XCTestCase {
         }
     }
 
+    #if LOUPPE_TEST_SEAMS
+    /// In one open window the folder's name gives way to a longer status and
+    /// comes back, without redrawing the session window for it.
+    func testTheFolderNameFollowsTheStatusWithoutRedrawingTheSession() async throws {
+        _ = NSApplication.shared
+        let fixture = try SelectionInteractionFixture()
+        defer { fixture.remove() }
+        let store = try fixture.readyStore(count: 12)
+        store.rebuildDerivedDataForTesting(
+            sourceFolder: URL(fileURLWithPath: "/tmp/2026-12-23 Disposable photos, long name"))
+        store.setSelection([0, 1])
+        var evaluations = 0
+        SessionView.didEvaluateBody = { evaluations += 1 }
+        defer { SessionView.didEvaluateBody = nil }
+        let controller = NSHostingController(rootView: SessionView(store: store).localizedInterface()
+            .background(WindowContentLayout(layout: .session,
+                                            minimumContentSize: MainWindowLayout.session.minimumContentSize)))
+        controller.sceneBridgingOptions = [.toolbars, .title]
+        let window = NSWindow(contentRect: CGRect(x: -20_000, y: -20_000, width: 900, height: 640),
+                              styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentViewController = controller
+        defer { window.close() }
+        window.setContentSize(CGSize(width: 900, height: 640))
+        window.setFrameOrigin(NSPoint(x: -20_000, y: -20_000))
+
+        /// Waits until nothing redraws the session any more.
+        func settle() async throws {
+            var quiet = 0
+            for _ in 0..<50 where quiet < 3 {
+                let before = evaluations
+                try await Task.sleep(for: .milliseconds(100))
+                window.contentView?.superview?.layoutSubtreeIfNeeded()
+                quiet = evaluations == before ? quiet + 1 : 0
+            }
+            XCTAssertEqual(quiet, 3, "The session keeps redrawing")
+        }
+        func select(_ selection: Set<Int>) async throws -> (redraws: Int, name: CGFloat) {
+            let before = evaluations
+            store.setSelection(selection)
+            try await settle()
+            let toolbar = try XCTUnwrap(window.toolbar)
+            XCTAssertEqual(toolbar.visibleItems?.count, toolbar.items.count, "\(selection.count) selected")
+            // The folder's item, as in the test above.
+            return (evaluations - before, try XCTUnwrap(toolbar.items[2].view).frame.width)
+        }
+
+        try await settle()
+        let three = try await select([0, 1, 2]), two = try await select([0, 1])
+        XCTAssertGreaterThan(two.redraws, 0)
+        XCTAssertEqual(two.name, three.name, "One digit for another moves nothing")
+        // The status counts a selection from two photos on.
+        let one = try await select([0]), twoAgain = try await select([0, 1])
+        XCTAssertGreaterThanOrEqual(one.name, two.name + 20, "A shorter status gives the name its room back")
+        XCTAssertEqual(twoAgain.name, two.name, "A longer status takes it again")
+        XCTAssertLessThanOrEqual(max(one.redraws, twoAgain.redraws), two.redraws,
+                                 "The status's width redraws only the folder's name")
+    }
+    #endif
+
     /// The opening's two status lines leave every toolbar button in place at
     /// the minimum window width, in each app language.
     func testOpeningStatusFitsTheMinimumWindowInEveryLanguage() async throws {
