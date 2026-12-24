@@ -282,7 +282,14 @@ struct ReviewShortcutPreferences: Codable, Equatable, Sendable {
     init(interpretation: ReviewShortcutInterpretation = .physicalPosition) {
         self.interpretation = interpretation
     }
-    private enum CodingKeys: String, CodingKey { case schemaVersion, interpretation, layoutBindings, physicalBindings, customBindings }
+    private enum CodingKeys: String, CodingKey { case schemaVersion, interpretation, layoutBindings, physicalBindings, customBindings, mapBindings }
+    /// Louppe 1.15 and 1.16 drop every shortcut when a table names an action
+    /// they do not know, and ignore a field they do not know. The map's keys
+    /// therefore stay out of both tables. A later new action needs the same.
+    private struct MapBindings: Codable {
+        var layout: [ReviewShortcutAssignment]?
+        var physical: [ReviewShortcutAssignment]?
+    }
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         interpretation = try container.decode(ReviewShortcutInterpretation.self, forKey: .interpretation)
@@ -311,7 +318,14 @@ struct ReviewShortcutPreferences: Codable, Equatable, Sendable {
             }
             interpretation = try container.decode(ReviewShortcutInterpretation.self, forKey: .interpretation)
         }
+        // A damaged map part costs only itself.
+        let map = (try? container.decodeIfPresent(MapBindings.self, forKey: .mapBindings)) ?? nil
+        let savedMap = MapBindings(layout: map?.layout ?? layoutBindings[ReviewShortcutAction.map.rawValue],
+                                   physical: map?.physical ?? physicalBindings[ReviewShortcutAction.map.rawValue])
+        layoutBindings[ReviewShortcutAction.map.rawValue] = nil
+        physicalBindings[ReviewShortcutAction.map.rawValue] = nil
         yieldNewDefaultsToSavedBindings()
+        restoreMapBindings(savedMap)
         guard hasValidBindings else {
             throw DecodingError.dataCorruptedError(forKey: .layoutBindings, in: container, debugDescription: "Ambiguous shortcuts")
         }
@@ -340,12 +354,33 @@ struct ReviewShortcutPreferences: Codable, Equatable, Sendable {
         }
     }
 
+    /// An older version may have given the map's key to another action since.
+    /// The map gives way then, so nothing else is lost.
+    private mutating func restoreMapBindings(_ saved: MapBindings) {
+        let originalMode = interpretation
+        defer { interpretation = originalMode }
+        for mode in ReviewShortcutInterpretation.allCases {
+            guard let values = mode == .keyboardLayout ? saved.layout : saved.physical else { continue }
+            interpretation = mode
+            store([], for: .map)
+            for value in values.prefix(64) where value.binding.isValid && !effectiveContexts(for: .map, scope: value.scope).isEmpty
+                && conflict(for: value.binding, action: .map, scope: value.scope) == nil
+                && !ReviewShortcutAction.allCases.contains(where: { assignments(for: $0).contains { $0.id == value.id } }) {
+                store(assignments(for: .map) + [value], for: .map)
+            }
+        }
+    }
+
     func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
+        let map = ReviewShortcutAction.map.rawValue
         try container.encode(2, forKey: .schemaVersion)
         try container.encode(interpretation, forKey: .interpretation)
-        try container.encode(layoutBindings, forKey: .layoutBindings)
-        try container.encode(physicalBindings, forKey: .physicalBindings)
+        try container.encode(layoutBindings.filter { $0.key != map }, forKey: .layoutBindings)
+        try container.encode(physicalBindings.filter { $0.key != map }, forKey: .physicalBindings)
+        if layoutBindings[map] != nil || physicalBindings[map] != nil {
+            try container.encode(MapBindings(layout: layoutBindings[map], physical: physicalBindings[map]), forKey: .mapBindings)
+        }
     }
     func assignments(for action: ReviewShortcutAction) -> [ReviewShortcutAssignment] {
         let map = interpretation == .keyboardLayout ? layoutBindings : physicalBindings

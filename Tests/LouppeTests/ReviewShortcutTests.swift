@@ -321,6 +321,64 @@ final class ReviewShortcutTests: XCTestCase {
         XCTAssertEqual(ReviewShortcutPreferences.decode(String(decoding: try JSONSerialization.data(withJSONObject: root), as: UTF8.self)), ReviewShortcutPreferences())
     }
 
+    /// The actions Louppe 1.15 and 1.16 know. Their decoder drops the whole
+    /// saved set when either table holds any other key. Never extend this list.
+    private static let releasedActions: Set<String> = [
+        "yes", "no", "previous", "next", "previousRow", "nextRow", "playPause", "seekBackward", "seekForward",
+        "browser", "info", "clipping", "grid", "export", "clear", "undo", "actualSize", "phoneSize",
+        "clearStars", "oneStar", "twoStars", "threeStars", "fourStars", "fiveStars",
+        "folders", "previousFolder", "nextFolder", "focusPeaking",
+    ]
+
+    private func assertReleasedVersionsAccept(_ preferences: ReviewShortcutPreferences, line: UInt = #line) throws {
+        let root = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(preferences.encoded.utf8)) as? [String: Any], line: line)
+        XCTAssertEqual(root["schemaVersion"] as? Int, 2, line: line)
+        for table in ["layoutBindings", "physicalBindings"] {
+            let keys = Set(try XCTUnwrap(root[table] as? [String: Any], line: line).keys)
+            XCTAssertEqual(keys.subtracting(Self.releasedActions), [], table, line: line)
+        }
+    }
+
+    func testTheMapKeyNeverCostsAReleasedVersionItsShortcuts() throws {
+        for mode in ReviewShortcutInterpretation.allCases {
+            // The map key itself changed.
+            var changed = ReviewShortcutPreferences(interpretation: mode)
+            XCTAssertTrue(changed.set(.init(character: "b", keyCode: 11), for: .yes))
+            XCTAssertTrue(changed.set(.init(character: "n", keyCode: 45), for: .map))
+            try assertReleasedVersionsAccept(changed)
+            XCTAssertEqual(ReviewShortcutPreferences.decode(changed.encoded), changed)
+            XCTAssertEqual(ReviewShortcutPreferences.decode(changed.encoded).match(for: event(code: 45, character: "n"), context: .gridPhoto)?.action, .map)
+
+            // Another action has used M since before the map existed.
+            var taken = ReviewShortcutPreferences(interpretation: mode)
+            let map = try XCTUnwrap(taken.assignments(for: .map).first)
+            XCTAssertTrue(taken.remove(map.id, for: .map))
+            XCTAssertTrue(taken.set(.init(character: "m", keyCode: 46), for: .info))
+            try assertReleasedVersionsAccept(taken)
+            let read = ReviewShortcutPreferences.decode(taken.encoded)
+            XCTAssertEqual(read.match(for: event(code: 46, character: "m"), context: .gridPhoto)?.action, .info)
+            XCTAssertEqual(read.assignments(for: .map), [])
+            try assertReleasedVersionsAccept(read)
+        }
+    }
+
+    /// 1.16 saves again without the map's part, and may give its key away.
+    func testTheMapKeyYieldsToWhateverAReleasedVersionSaved() throws {
+        var preferences = ReviewShortcutPreferences(interpretation: .keyboardLayout)
+        XCTAssertTrue(preferences.set(.init(character: "m", keyCode: 46), for: .map))
+        XCTAssertTrue(preferences.set(.init(character: "b", keyCode: 11), for: .yes))
+        var root = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(preferences.encoded.utf8)) as? [String: Any])
+        root = root.filter { ["schemaVersion", "interpretation", "layoutBindings", "physicalBindings"].contains($0.key) }
+        var table = try XCTUnwrap(root["layoutBindings"] as? [String: Any])
+        table["info"] = [["id": UUID().uuidString, "scope": "all", "binding": ["character": "m", "keyCode": 46]] as [String: Any]]
+        table["map"] = nil
+        root["layoutBindings"] = table
+        let read = ReviewShortcutPreferences.decode(String(decoding: try JSONSerialization.data(withJSONObject: root), as: UTF8.self))
+        XCTAssertEqual(read.hint(for: .yes), "B", "Nothing else is lost")
+        XCTAssertEqual(read.hint(for: .info), "M")
+        XCTAssertEqual(read.assignments(for: .map), [])
+    }
+
     func testFocusedRecorderCapturesConflictsAndCancelsSafely() {
         var captures: [ReviewShortcutBinding] = []
         var invalidCount = 0
