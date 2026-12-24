@@ -344,6 +344,18 @@ final class CardQueueTests: XCTestCase {
         _ = queue
     }
 
+    /// One answer lost while listing must not give a shot another name.
+    func testALostAnswerWhileListingIsAskedAgain() async {
+        let files = Shots.pairs(3), good = CardSession(ScriptedCard(files), pictures: pictures()), card = ScriptedCard(files), count = Counter()
+        card.before = { moment, _ in if moment == .read("DSCF0002.RAF"), count.next() < 2 { throw CardError.incomplete("DSCF0002.RAF") } }
+        let session = CardSession(card, pictures: pictures())
+        for one in [good, session] { one.open() }
+        let isOpen = await waitUntil { good.state == .open && session.state == .open }
+        XCTAssertTrue(isOpen)
+        XCTAssertEqual(Set(session.shots.keys), Set(good.shots.keys))
+        XCTAssertNil(session.problem)
+    }
+
     func testAnUnreadablePictureSaysSoAndIsTriedAgain() async {
         let pictures = pictures(), card = ScriptedCard(Shots.pairs(1)), session = CardSession(card, pictures: pictures)
         session.open()

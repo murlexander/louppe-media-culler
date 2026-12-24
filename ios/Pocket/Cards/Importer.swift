@@ -85,10 +85,15 @@ import UIKit
         } catch { return }
         let entries = journal.entries
         let present = await store.present(entries.values.map(\.asset))
-        for (shot, entry) in entries where !entry.isDone && present.contains(entry.asset) && !isRunning { await settle(shot, entry.asset) }
+        // An import that started meanwhile knows better.
+        guard !isRunning else { return }
+        for (shot, entry) in entries where !entry.isDone && present.contains(entry.asset) { await settle(shot, entry.asset) }
+        guard !isRunning else { return }
         imported = entries.compactMapValues { present.contains($0.asset) ? $0.asset : nil }
-        if !isRunning, outcome == nil, let run = journal.run, !run.hasEnded {
-            interrupted = Outcome(end: .stopped, card: run.card, total: run.total, arrived: run.shots.count { imported[$0] != nil }, failures: [])
+        if outcome == nil, let run = journal.run, !run.hasEnded {
+            let arrived = run.shots.count { imported[$0] != nil }
+            // Closed after the last photo: nothing was cut short.
+            if arrived == run.total { try? journal.end() } else { interrupted = Outcome(end: .stopped, card: run.card, total: run.total, arrived: arrived, failures: []) }
         }
     }
 
@@ -132,7 +137,7 @@ import UIKit
         do {
             if !isJournalRead { try journal.load(); isJournalRead = true }
             try journal.begin(card: card.name, total: shots.count)
-        } catch { return finish(.refused("The list of earlier imports can’t be read, so photos might arrive twice. Try again in a moment."), failures) }
+        } catch where Self.end(for: error) == .full { return finish(.full, failures) } catch { return finish(.refused("The list of earlier imports can’t be read, so photos might arrive twice. Try again in a moment."), failures) }
 
         for shot in shots {
             let files = shot.files(parts), size = files.reduce(0) { $0 + $1.size }
@@ -142,6 +147,8 @@ import UIKit
             } catch {
                 CardLog.shared.write("import of \(files.map { "." + $0.type }.joined(separator: "+")) ended: \(CardLog.describe(error))")
                 if let stop = Self.end(for: error) { end = stop; break }
+                // A pulled cable can look like a broken file for a moment, until iOS says so.
+                if error is CardError, await isGone(card) { end = .disconnected; break }
                 failures.append(Failure(id: shot.id, name: files[0].name, reason: Self.reason(error, files)))
             }
             before += size
@@ -161,9 +168,18 @@ import UIKit
         session = nil
     }
 
+    private func isGone(_ card: any Card) async -> Bool {
+        for _ in 0..<10 {
+            if !card.isPresent { return true }
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        return false
+    }
+
     private func bring(_ shot: CardPhoto, _ files: [CardFile], _ size: Int64, before: Int64, card: any Card, queue: CardQueue) async throws {
         while true {
             try Task.checkCancellation()
+            if shot.isUnread { throw CardError.unreadable(files[0].name) }
             await waitUntilActive()
             // An earlier run may have got this far without living to see it.
             if let entry = journal.entries[shot.id], await store.present([entry.asset]).contains(entry.asset) {
@@ -208,7 +224,12 @@ import UIKit
 
         // From here on nothing stops half way: the photo is in the library or it is not.
         let journal = journal, id = shot.id
-        let asset = try await store.add(copies) { try journal.adding(id, as: $0) }
+        let asset: String
+        do { asset = try await store.add(copies) { try journal.adding(id, as: $0) } } catch {
+            // An error does not prove that the photo is missing. The library does.
+            guard let entry = journal.entries[id], await store.present([entry.asset]).contains(entry.asset) else { throw error }
+            return await settle(id, entry.asset)
+        }
         guard await store.present([asset]).contains(asset) else { throw CocoaError(.fileWriteUnknown, userInfo: [NSLocalizedDescriptionKey: "Photos took it but did not keep it."]) }
         await settle(id, asset)
     }
@@ -267,6 +288,17 @@ import UIKit
 
     func wait() async {
         if !isActive { await withCheckedContinuation { waiting.append($0) } }
+    }
+
+    /// Repeats what failed only because the app had left the front, where cards give no answers.
+    func unpaused<T: Sendable>(_ work: @Sendable () async throws -> T) async throws -> T {
+        while true {
+            let before = pauses
+            do { return try await work() } catch {
+                if pauses == before || error is CancellationError || (error as? CardError) == .disconnected { throw error }
+                await wait()
+            }
+        }
     }
 
     /// The shot underway may finish after the app has left the front.

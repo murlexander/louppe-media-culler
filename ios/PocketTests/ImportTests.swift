@@ -140,7 +140,7 @@ private func forever() async throws { while true { try await Task.sleep(for: .se
                 let there = point == .inLibrary || point == .beforeMark ? victim + 1 : victim
                 XCTAssertEqual(library.assets.count, there, "\(point) \(victim)")
                 XCTAssertEqual(next.imported.count, there, "\(point) \(victim)")
-                XCTAssertEqual(next.interrupted, Importer.Outcome(end: .stopped, card: "X-T50", total: 3, arrived: there, failures: []), "\(point) \(victim)")
+                XCTAssertEqual(next.interrupted, there == 3 ? nil : Importer.Outcome(end: .stopped, card: "X-T50", total: 3, arrived: there, failures: []), "\(point) \(victim)")
                 XCTAssertEqual(Set(carried), Set(next.imported.keys), "the marks came along")
 
                 let again = await self.session(ScriptedCard("Another reader", files))
@@ -165,10 +165,7 @@ private func forever() async throws { while true { try await Task.sleep(for: .se
         library.at = { step, number in if step == .kept, number == 0 { throw CocoaError(.fileWriteUnknown) } }
         importer.start(shots(session), parts: .both, from: session)
         let first = await ended(importer)
-        XCTAssertEqual(first?.failures.count, 1)
-        importer.start(shots(session).filter { importer.imported[$0.id] == nil }, parts: .both, from: session)
-        let second = await ended(importer)
-        XCTAssertEqual(second?.arrived, 1)
+        XCTAssertEqual(first, Importer.Outcome(end: .done, card: "X-T50", total: 2, arrived: 2, failures: []), "it is in the library, so it arrived")
         check(files)
     }
 
@@ -204,6 +201,36 @@ private func forever() async throws { while true { try await Task.sleep(for: .se
         XCTAssertEqual(outcome?.failures.map(\.id), [shots(session)[1].id])
         XCTAssertEqual(library.assets.flatMap(\.names).filter { $0.hasPrefix("DSCF0002") }, [], "not one half of the pair either")
         XCTAssertEqual(CardWords.ending(outcome!, device: "iPhone").title, "Partly Imported")
+    }
+
+    /// The cable is out before iOS says so: the file ends early, and only then the card is gone.
+    func testAPulledCableIsNotTakenForABrokenFile() async {
+        let card = ScriptedCard(Shots.pairs(3)), session = await session(card), importer = launch()
+        card.halved = ["DSCF0002.JPG"]
+        card.before = { moment, card in
+            if moment == .copy("DSCF0002.JPG", half: true) { Task { try await Task.sleep(for: .milliseconds(300)); card.pull() } }
+        }
+        importer.start(shots(session), parts: .both, from: session)
+        let outcome = await ended(importer)
+        XCTAssertEqual(outcome, Importer.Outcome(end: .disconnected, card: "X-T50", total: 3, arrived: 1, failures: []))
+    }
+
+    /// A shot whose start could not be read has no lasting name. Importing it could bring it in twice.
+    func testAShotWithoutItsNameIsNotImported() async {
+        let files = Shots.pairs(2), card = ScriptedCard(files), importer = launch()
+        card.short = ["DSCF0002.RAF"]
+        let first = await session(card)
+        XCTAssertEqual(first.photos.count, 2)
+        XCTAssertEqual(first.problem, "1 file can’t be read.")
+        card.short = []
+        importer.start(shots(first), parts: .both, from: first)
+        let outcome = await ended(importer)
+        XCTAssertEqual(outcome?.arrived, 1)
+        XCTAssertEqual(outcome?.failures.map(\.reason), ["DSCF0002.JPG can’t be read."])
+        let again = await session(ScriptedCard(files))
+        importer.start(shots(again), parts: .both, from: again)
+        _ = await ended(importer)
+        check(files)
     }
 
     func testStop() async {

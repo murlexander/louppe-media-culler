@@ -59,7 +59,7 @@ import UniformTypeIdentifiers
         let task = Task {
             if let kept = await Self.kept(place) { return kept }
             guard let origin else { throw CardError.disconnected }
-            let image = try await origin.queue.run(id, priority) { try await Self.read(origin, side: Self.side) }
+            let image = try await Foreground.shared.unpaused { try await origin.queue.run(id, priority) { try await Self.read(origin, side: Self.side) } }
             await Self.keep(image, at: place)
             return image
         }
@@ -80,7 +80,8 @@ import UniformTypeIdentifiers
             if unreadable.contains(id) { unreadable.remove(id) }
             return image
         } catch {
-            if !(error is CancellationError), (error as? CardError) != .disconnected { unreadable.insert(id) }
+            // An answer that comes after the card was pulled says nothing about the file.
+            if !(error is CancellationError), (error as? CardError) != .disconnected, origins[id] != nil { unreadable.insert(id) }
             throw error
         }
     }

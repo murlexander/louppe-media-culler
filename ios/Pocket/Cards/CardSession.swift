@@ -103,7 +103,7 @@ import Observation
                         heads += 1
                         reading.append(Task {
                             do {
-                                let head = try await queue.run("head " + new.file.path, .listing) { try await PictureFile(file: new.file, card: card).head() }
+                                let head = try await Self.head(new.file, card, queue)
                                 event.yield(.head(new, .success(head)))
                             } catch { event.yield(.head(new, .failure(error))) }
                         })
@@ -121,7 +121,9 @@ import Observation
                 case .failure:
                     // It still gets a tile, which says that it cannot be read.
                     unread += 1
-                    fresh.append(assembler.finish(new, PictureFile.Head()))
+                    var shot = assembler.finish(new, PictureFile.Head())
+                    shot.isUnread = true
+                    fresh.append(shot)
                 }
             case .end(let error):
                 isListed = true
@@ -144,6 +146,22 @@ import Observation
         }
         problem = failure.map(\.localizedDescription) ?? (unread == 0 ? nil : unread == 1 ? "1 file can’t be read." : "\(unread) files can’t be read.")
         state = .open
+    }
+
+    /// The name of a shot depends on this, so one lost answer must not decide it.
+    private static func head(_ file: CardFile, _ card: any Card, _ queue: CardQueue) async throws -> PictureFile.Head {
+        var tries = 0
+        while true {
+            let pauses = Foreground.shared.pauses
+            do { return try await queue.run("head " + file.path, .listing) { try await PictureFile(file: file, card: card).head() } } catch {
+                if error is CancellationError || (error as? CardError) == .disconnected { throw error }
+                // In the background nothing is answered, which says nothing about the file.
+                if Foreground.shared.pauses == pauses { tries += 1 }
+                if tries == 3 { throw error }
+                await Foreground.shared.wait()
+                try await Task.sleep(for: .milliseconds(300 * tries))
+            }
+        }
     }
 
     private enum Event: Sendable {

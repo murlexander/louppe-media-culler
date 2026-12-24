@@ -7,6 +7,9 @@ struct CardPhoto: Hashable, Sendable {
     /// The JPEG or HEIF.
     var still: CardFile?
     var video: CardFile?
+    /// The card did not give out the start of the file, so this is not the name the shot has otherwise.
+    /// It is not imported: next time it could not be recognised, and would arrive twice.
+    var isUnread = false
 
     var id: String { photo.id }
     var isPair: Bool { raw != nil && still != nil }
