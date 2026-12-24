@@ -21,6 +21,8 @@ struct CardsSection: View {
             if cards.sessions.isEmpty { nothing }
             ChooseFolderButton(open: open)
         }
+        // At the largest sizes this section alone filled the first screen, with the trips out of sight.
+        .dynamicTypeSize(...DynamicTypeSize.accessibility3)
     }
 
     @ViewBuilder private var nothing: some View {
@@ -68,7 +70,8 @@ struct CardRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: symbol).font(.title2).foregroundStyle(Color.louppeAccent).frame(minWidth: 36).accessibilityHidden(true)
+            // Large text needs the width more than the row needs a picture.
+            if !textSize.isAccessibilitySize { Image(systemName: symbol).font(.title2).foregroundStyle(Color.louppeAccent).frame(width: 36).accessibilityHidden(true) }
             let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(spacing: 8))
             layout {
                 VStack(alignment: .leading, spacing: 2) {
@@ -108,12 +111,14 @@ struct CardRow: View {
 struct ChooseFolderButton: View {
     @Environment(PocketModel.self) private var model
     let open: (CardSession) -> Void
+    @Environment(\.dynamicTypeSize) private var textSize
     @State private var isChoosing = false
     @State private var problem: String?
 
     var body: some View {
+        // Large text makes the button tall enough by itself.
         Button("Choose Folder", systemImage: "folder") { isChoosing = true }
-            .buttonStyle(.glass).controlSize(.large)
+            .buttonStyle(.glass).controlSize(textSize.isAccessibilitySize ? .regular : .large)
             .fileImporter(isPresented: $isChoosing, allowedContentTypes: [.folder]) { result in
                 switch result {
                 case .success(let folder): open(model.cards.open(folder: folder))
