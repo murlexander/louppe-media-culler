@@ -781,13 +781,18 @@ enum ShortJPEGHeader {
             guard exif.date?.utf8.count == 19, parts.count == 2 else { return false }
             let day = Data(parts[0].replacingOccurrences(of: ":", with: "").utf8)
             let time = Data(parts[1].replacingOccurrences(of: ":", with: "").utf8)
-            // Date Created 2:55 and 2:60, Digital Creation 2:62 and 2:63. A day without its time reads as midnight.
-            func matches(_ dataset: UInt8, _ value: Data) -> Int? {
-                let found = Self.values(after: Data([0x1c, 0x02, dataset]), in: iptc)
-                return found.allSatisfy { $0.dropFirst(2).starts(with: value) } ? found.count : nil
+            // Date Created 2:55 and 2:60, Digital Creation 2:62 and 2:63. ImageIO reads a time
+            // it can't use, a missing one or one with other bytes than ASCII, as midnight.
+            func count(_ dataset: UInt8, where matches: (Data) -> Bool) -> Int? {
+                let found = Self.values(after: Data([0x1c, 0x02, dataset]), in: iptc).map { rest in
+                    rest.dropFirst(2).prefix(rest.prefix(2).reduce(0) { $0 << 8 | Int($1) })
+                }
+                return found.allSatisfy(matches) ? found.count : nil
             }
-            guard let days = matches(55, day), matches(60, time) == days,
-                  let digitalDays = matches(62, day), matches(63, time) == digitalDays else { return false }
+            func isDay(_ value: Data) -> Bool { value == day }
+            func isTime(_ value: Data) -> Bool { value.starts(with: time) && value.allSatisfy { $0 < 0x80 } }
+            guard let days = count(55, where: isDay), count(60, where: isTime) == days,
+                  let digitalDays = count(62, where: isDay), count(63, where: isTime) == digitalDays else { return false }
 
             let moment = Data((parts[0].replacingOccurrences(of: ":", with: "-") + "T" + parts[1]).utf8)
             let fraction = exif.subsecond.map { Data(".\($0)".utf8) }

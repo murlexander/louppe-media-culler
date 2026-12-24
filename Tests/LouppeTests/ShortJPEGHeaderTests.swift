@@ -82,6 +82,23 @@ final class ShortJPEGHeaderTests: XCTestCase {
         XCTAssertEqual(MetadataExtractor.scanInfo(for: malformedDate).captureDateEvidence?.source, .exifDigitized)
     }
 
+    /// ImageIO drops an IPTC day or time that it can't use, and the scan then sees midnight or no date.
+    func testAnIPTCDateThatImageIOCannotReadUsesTheFullRead() throws {
+        let day = Data("20260628".utf8), time = Data("221940".utf8)
+        let datasets: [(String, [(UInt8, Data)])] = [
+            ("zone that isn't text", [(55, day), (60, time + [0xff, 0x30])]), ("zone with an accent", [(55, day), (60, time + Data("+é0".utf8))]),
+            ("second time", [(55, day), (55, day), (60, time), (60, time + [0xff])]), ("longer day", [(55, day + Data("99".utf8)), (60, time)]),
+            ("day with another byte", [(55, day + [0xff]), (60, time)]),
+        ]
+        for (name, values) in datasets {
+            let url = try jpeg(name, blocks: [iptc(values, digest: .wrong)])
+            XCTAssertNotEqual(MetadataExtractor.scanInfo(for: url).captureDate, MetadataExtractor.scanInfo(for: try jpeg("plain", blocks: [])).captureDate, name)
+            XCTAssertFalse(try assertSameFields(url, name), name)
+        }
+        let digital = try jpeg("digital", blocks: [iptc([(55, day), (60, time), (62, day), (63, time + [0xff])], digest: .wrong)])
+        XCTAssertFalse(try assertSameFields(digital, "digital zone that isn't text"))
+    }
+
     func testAnImpossibleExifDateUsesTheFullRead() throws {
         for date in ["0000:00:00 00:00:00", "2026:13:41 25:61:61"] {
             let url = try jpeg("impossible date", date: date, blocks: [
@@ -616,8 +633,12 @@ final class ShortJPEGHeaderTests: XCTestCase {
 
     /// Photoshop's APP13 with one IPTC resource, and its digest resource if asked.
     private func iptc(_ datasets: [(UInt8, String)], digest: Digest = .none) -> Data {
+        iptc(datasets.map { ($0.0, Data($0.1.utf8)) }, digest: digest)
+    }
+
+    private func iptc(_ datasets: [(UInt8, Data)], digest: Digest) -> Data {
         var records = datasets.reduce(into: Data()) { data, entry in
-            data += Data([0x1c, 0x02, entry.0, 0, UInt8(entry.1.utf8.count)]) + Data(entry.1.utf8)
+            data += Data([0x1c, 0x02, entry.0, 0, UInt8(entry.1.count)]) + entry.1
         }
         let size = records.count
         var hash = Data(Insecure.MD5.hash(data: records))
