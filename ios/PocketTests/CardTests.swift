@@ -268,7 +268,7 @@ final class CardQueueTests: XCTestCase {
         let first = Task { try await queue.run("first", .ahead) { try await Task.sleep(for: .milliseconds(400)) } }
         try await Task.sleep(for: .milliseconds(30))
         var tasks: [Task<Void, any Error>] = []
-        for (name, priority) in [("ahead 1", .ahead), ("ahead 2", .ahead), ("import", .importing), ("tile 1", .tile), ("tile 2", .tile), ("raised", .ahead), ("dropped", .inView), ("view", .inView)] as [(String, CardQueue.Priority)] {
+        for (name, priority) in [("ahead 1", .ahead), ("ahead 2", .ahead), ("import", .importing), ("tile 1", .tile), ("tile 2", .tile), ("raised", .ahead), ("dropped", .inView), ("near 1", .near), ("near 2", .near), ("view", .inView)] as [(String, CardQueue.Priority)] {
             tasks.append(await add(name, priority))
         }
         tasks[6].cancel()
@@ -276,7 +276,7 @@ final class CardQueueTests: XCTestCase {
         _ = try await first.value
         for (index, task) in tasks.enumerated() where index != 6 { try await task.value }
         let names = await order.names
-        XCTAssertEqual(names, ["view", "raised", "tile 2", "tile 1", "import", "ahead 1", "ahead 2"])
+        XCTAssertEqual(names, ["view", "near 1", "near 2", "raised", "tile 2", "tile 1", "import", "ahead 1", "ahead 2"])
         do { try await tasks[6].value; XCTFail("cancelled") } catch { XCTAssertTrue(error is CancellationError) }
     }
 }

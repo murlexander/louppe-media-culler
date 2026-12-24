@@ -32,7 +32,7 @@ struct HoldOverlay: View {
         .background { Color.surround.ignoresSafeArea() }
         .environment(\.colorScheme, .dark)
         .task(id: holding.stack.id) {
-            for photo in holding.stack.photos.prefix(40) { ImageLoader.shared.load(photo.id, .preview) { _ in } }
+            for photo in holding.stack.photos.prefix(40) { ImageLoader.shared.load(photo.id, .preview, isNear: true) { _ in } }
             for photo in holding.stack.photos.prefix(60) { CloudState.shared.check(photo.id) }
         }
         .task(id: photo.id) {

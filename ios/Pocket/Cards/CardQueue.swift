@@ -6,7 +6,10 @@ actor CardQueue {
     enum Priority: Int, Comparable, Sendable {
         /// Pictures to group by, before anyone asks.
         case ahead
-        case importing, tile, listing, inView
+        case importing, tile, listing
+        /// Shots of the open stack, a slide away from the one in view.
+        case near
+        case inView
         static func < (a: Priority, b: Priority) -> Bool { a.rawValue < b.rawValue }
     }
 

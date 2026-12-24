@@ -86,10 +86,11 @@ final class ImageLoader {
 
     func readyTile(_ id: String) -> UIImage? { tiles.object(forKey: id as NSString) }
 
-    /// Calls back on the main thread, first with a rough copy if one is quicker.
+    /// Calls back on the main thread, first with a rough copy if one is quicker. `isNear` is for
+    /// shots beside the one in view: a card gives out one at a time, and that one goes first.
     @discardableResult
-    func load(_ id: String, _ size: Size, then show: @escaping @MainActor (UIImage) -> Void) -> Request? {
-        if CardPhoto.isOnCard(id) { return loadFromCard(id, size, then: show).map(Request.card) }
+    func load(_ id: String, _ size: Size, isNear: Bool = false, then show: @escaping @MainActor (UIImage) -> Void) -> Request? {
+        if CardPhoto.isOnCard(id) { return loadFromCard(id, size, isNear ? .near : .inView, then: show).map(Request.card) }
         guard let asset = asset(id) else { return nil }
         let options = PHImageRequestOptions()
         options.isNetworkAccessAllowed = false
@@ -145,7 +146,7 @@ final class ImageLoader {
         keep(UIImage(cgImage: image), of: id, .tile(0))
     }
 
-    private func loadFromCard(_ id: String, _ size: Size, then show: @escaping @MainActor (UIImage) -> Void) -> Task<Void, Never>? {
+    private func loadFromCard(_ id: String, _ size: Size, _ priority: CardQueue.Priority, then show: @escaping @MainActor (UIImage) -> Void) -> Task<Void, Never>? {
         switch size {
         case .tile:
             if let ready = readyTile(id) { show(ready); if !rough.contains(id) { return nil } }
@@ -155,17 +156,17 @@ final class ImageLoader {
         }
         return Task {
             // A failure shows on the tile and in the viewer, which watch `unreadable`.
-            guard let image = try? await cardImage(id, size), !Task.isCancelled else { return }
+            guard let image = try? await cardImage(id, size, priority), !Task.isCancelled else { return }
             keep(image, of: id, size)
             if case .tile = size { rough.remove(id) }
             show(image)
         }
     }
 
-    private func cardImage(_ id: String, _ size: Size) async throws -> UIImage {
+    private func cardImage(_ id: String, _ size: Size, _ priority: CardQueue.Priority) async throws -> UIImage {
         switch size {
         case .original: return UIImage(cgImage: try await CardPictures.shared.original(id))
-        case .preview: return UIImage(cgImage: try await CardPictures.shared.preview(id, .inView))
+        case .preview: return UIImage(cgImage: try await CardPictures.shared.preview(id, priority))
         case .tile(let side):
             let image = UIImage(cgImage: try await CardPictures.shared.preview(id, .tile))
             // A square tile is filled by the shorter side.

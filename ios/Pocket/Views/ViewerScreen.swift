@@ -125,7 +125,7 @@ struct ViewerScreen: View {
             if !viewer.update(scan.days.flatMap(\.stacks)) { close(viewer.stack, nil) }
         }
         .task(id: viewer.stack) {
-            for photo in viewer.stack.photos.prefix(40) { ImageLoader.shared.load(photo.id, .preview) { _ in } }
+            for photo in viewer.stack.photos.prefix(40) { ImageLoader.shared.load(photo.id, .preview, isNear: true) { _ in } }
             for photo in viewer.stack.photos.prefix(60) { CloudState.shared.check(photo.id) }
         }
         .onChange(of: viewer.scene) { zoom.reset() }
