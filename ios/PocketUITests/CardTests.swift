@@ -67,6 +67,11 @@ import XCTest
         XCTAssertTrue(app.buttons["import"].waitForExistence(timeout: 5))
     }
 
+    /// The count of an import that has brought its first photo. One question, so the count can’t leave between two.
+    private var underway: XCUIElement {
+        app.staticTexts.matching(NSPredicate(format: "identifier == 'arrived' AND NOT label BEGINSWITH '0 '")).firstMatch
+    }
+
     private var ending: String {
         let title = app.staticTexts["ending"]
         XCTAssertTrue(title.waitForExistence(timeout: 60))
@@ -129,14 +134,10 @@ import XCTest
     }
 
     func test3PulledWhileImporting() throws {
-        // Slow enough that each photo takes longer than a look at the screen does on a busy Mac.
-        start(UUID().uuidString, ["POCKET_CARD_SLOW": "400"]); openCard(); mark(5); openImport()
+        // Slow enough that the photos left take longer than a look at the screen does on a busy Mac.
+        start(UUID().uuidString, ["POCKET_CARD_SLOW": "1000"]); openCard(); mark(5); openImport()
         app.buttons["import"].tap()
-        let arrived = app.staticTexts["arrived"]
-        XCTAssertTrue(arrived.waitForExistence(timeout: 5))
-        // Read from the count itself: a busy Mac can miss the moment at which it says "2 of 5".
-        for _ in 0..<150 where arrived.exists && !["2", "3"].contains(arrived.label.prefix(1)) { usleep(200_000) }
-        XCTAssertTrue(arrived.exists && ["2", "3"].contains(arrived.label.prefix(1)), "pulled in the middle")
+        XCTAssertTrue(underway.waitForExistence(timeout: 60), "pulled in the middle")
         shot("09-importing")
         try pull()
         XCTAssertEqual(ending, "X-T50 Was Disconnected")
@@ -154,7 +155,7 @@ import XCTest
         let store = UUID().uuidString
         start(store, ["POCKET_CARD_SLOW": "400"]); openCard(); mark(5); openImport()
         app.buttons["import"].tap()
-        XCTAssertTrue(app.staticTexts["1 of 5"].waitForExistence(timeout: 30))
+        XCTAssertTrue(underway.waitForExistence(timeout: 30))
         app.buttons["Stop"].tap()
         XCTAssertEqual(ending, "Import Stopped")
         sleep(1); shot("14-stopped")
