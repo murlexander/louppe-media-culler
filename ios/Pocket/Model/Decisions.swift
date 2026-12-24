@@ -156,6 +156,14 @@ struct Decisions: Equatable, Sendable {
         history = []
     }
 
+    /// A Yes on a card holds for the photo it became in the library too, at the same place in the
+    /// post. What he has decided about that photo since then stays.
+    mutating func carry(_ id: String, to new: String) {
+        guard marks[id] == .yes, marks[new] == nil else { return }
+        marks[new] = .yes
+        order.insert(new, at: order.firstIndex(of: id)! + 1)
+    }
+
     /// Takes in decisions that could only be read now. What he has marked meanwhile wins.
     mutating func adopt(_ saved: Decisions) {
         marks = saved.marks.merging(marks) { $1 }

@@ -1,0 +1,431 @@
+import Photos
+import XCTest
+@testable import Pocket
+
+/// A library in memory that a test can stop at each step of adding a photo.
+final class MemoryStore: PhotoStore, @unchecked Sendable {
+    enum Step: CaseIterable { case before, noted, kept }
+    struct Asset { var id: String; var names: [String]; var data: [Data] }
+
+    private let lock = NSLock()
+    private var kept: [Asset] = []
+    private var count = 0
+    var assets: [Asset] { lock.withLock { kept } }
+    var added: Int { lock.withLock { count } }
+    /// Runs at each step of the n-th photo, counted from 0, and may wait or throw.
+    var at: @Sendable (Step, Int) async throws -> Void = { _, _ in }
+
+    func add(_ files: [ImportedFile], note: @escaping @Sendable (String) throws -> Void) async throws -> String {
+        let number = lock.withLock { count += 1; return count - 1 }
+        try await at(.before, number)
+        let asset = Asset(id: UUID().uuidString + "/L0/001", names: files.map(\.file.name), data: try files.map { try Data(contentsOf: $0.place) })
+        try note(asset.id)
+        try await at(.noted, number)
+        lock.withLock { kept.append(asset) }
+        try await at(.kept, number)
+        return asset.id
+    }
+
+    func present(_ ids: [String]) async -> Set<String> { Set(ids).intersection(assets.map(\.id)) }
+    func delete(_ id: String) { lock.withLock { kept.removeAll { $0.id == id } } }
+}
+
+private func forever() async throws { while true { try await Task.sleep(for: .seconds(1000)) } }
+
+@MainActor final class ImportTests: XCTestCase {
+    private var place = URL.temporaryDirectory
+    private let library = MemoryStore()
+    private var carried: [String] = []
+
+    override func setUp() async throws { place = URL.temporaryDirectory.appending(path: UUID().uuidString) }
+
+    /// The app as it starts: everything it knows comes from the disk and the library.
+    private func launch() -> Importer {
+        let importer = Importer(journal: ImportJournal(url: place.appending(path: "imports.jsonl")), store: library, folder: place.appending(path: "import"))
+        importer.untilActive = {}
+        importer.freeSpace = { 1 << 40 }
+        importer.arrived = { [weak self] shot, _ in self?.carried.append(shot) }
+        return importer
+    }
+
+    private func session(_ card: ScriptedCard) async -> CardSession {
+        let session = CardSession(card, pictures: CardPictures(folder: place.appending(path: "pictures")))
+        session.open()
+        let isOpen = await waitUntil { session.state == .open }
+        XCTAssertTrue(isOpen)
+        return session
+    }
+
+    private func shots(_ session: CardSession) -> [CardPhoto] { session.photos.map { session.shots[$0.id]! } }
+
+    private func ended(_ importer: Importer) async -> Importer.Outcome? {
+        _ = await waitUntil(20) { importer.outcome != nil }
+        return importer.outcome
+    }
+
+    /// Every pair is there once, whole, with the camera's picture first.
+    private func check(_ files: [(path: String, data: Data)], line: UInt = #line) {
+        let all = Dictionary(uniqueKeysWithValues: files.map { (($0.path as NSString).lastPathComponent, $0.data) })
+        XCTAssertEqual(library.assets.flatMap(\.names).sorted(), all.keys.sorted(), "each file once", line: line)
+        for asset in library.assets {
+            XCTAssertEqual(asset.names.map { ($0 as NSString).pathExtension }, ["JPG", "RAF"], line: line)
+            for (name, data) in zip(asset.names, asset.data) { XCTAssertEqual(data, all[name], "\(name) is unchanged", line: line) }
+        }
+    }
+
+    func testPhotosArriveWholeAndInOrder() async throws {
+        let files = Shots.pairs(5), session = await session(ScriptedCard(files)), importer = launch()
+        let order = [3, 0, 4, 1, 2].map { shots(session)[$0] }
+        importer.start(order, parts: .both, from: session)
+        XCTAssertEqual(importer.progress?.total, 5)
+        XCTAssertEqual(importer.progress?.totalBytes, files.reduce(0) { $0 + Int64($1.data.count) })
+        let outcome = await ended(importer)
+        XCTAssertEqual(outcome, Importer.Outcome(end: .done, card: "X-T50", total: 5, arrived: 5, failures: []))
+        XCTAssertEqual(library.assets.map { $0.names[0] }, ["DSCF0004.JPG", "DSCF0001.JPG", "DSCF0005.JPG", "DSCF0002.JPG", "DSCF0003.JPG"])
+        XCTAssertEqual(carried, order.map(\.id))
+        check(files)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: place.appending(path: "import").path), "no copies are left behind")
+    }
+
+    func testOnePartOfAPair() async {
+        for (parts, type) in [(ImportParts.jpeg, "JPG"), (.raw, "RAF")] {
+            let session = await session(ScriptedCard(Shots.pairs(2, day: parts == .raw ? "2026:12:06" : "2026:12:05"))), importer = launch()
+            importer.start(shots(session), parts: parts, from: session)
+            _ = await ended(importer)
+            XCTAssertEqual(library.assets.suffix(2).map(\.names), [["DSCF0001.\(type)"], ["DSCF0002.\(type)"]])
+        }
+    }
+
+    /// The app is killed at each point of each shot. Afterwards the library is asked what is true,
+    /// the import goes on, and every photo is there exactly once.
+    func testKilledAtAnyPointAndGoneOn() async {
+        enum Point: String, CaseIterable { case beforeCopy, duringCopy, duringSecondFile, copied, named, inLibrary, beforeMark }
+        let files = Shots.pairs(3)
+        for point in Point.allCases {
+            for victim in 0..<3 {
+                place = URL.temporaryDirectory.appending(path: UUID().uuidString)
+                carried = []
+                for asset in library.assets { library.delete(asset.id) }
+                let card = ScriptedCard(files), session = await session(card), importer = launch(), name = "DSCF000\(victim + 1)", reached = Counter()
+                card.before = { moment, _ in
+                    switch (point, moment) {
+                    case (.beforeCopy, .copy(name + ".JPG", half: false)), (.duringCopy, .copy(name + ".JPG", half: true)), (.duringSecondFile, .copy(name + ".RAF", half: true)):
+                        _ = reached.next(); try await forever()
+                    default: break
+                    }
+                }
+                let start = library.added
+                library.at = { step, number in
+                    guard number - start == victim else { return }
+                    switch (point, step) {
+                    case (.copied, .before), (.named, .noted), (.inLibrary, .kept): _ = reached.next(); try await forever()
+                    default: break
+                    }
+                }
+                var marked = 0
+                importer.arrived = { [weak self] shot, _ in
+                    if point == .beforeMark, marked == victim { _ = reached.next(); try? await forever() }
+                    marked += 1
+                    self?.carried.append(shot)
+                }
+                importer.start(shots(session), parts: .both, from: session)
+                let isThere = await waitUntil { reached.count > 0 }
+                XCTAssertTrue(isThere, "\(point) \(victim)")
+
+                // Nothing of the old process goes on from here. A new one starts with what is on disk.
+                card.before = { _, _ in }
+                library.at = { _, _ in }
+                let next = launch()
+                await next.refresh()
+                let there = point == .inLibrary || point == .beforeMark ? victim + 1 : victim
+                XCTAssertEqual(library.assets.count, there, "\(point) \(victim)")
+                XCTAssertEqual(next.imported.count, there, "\(point) \(victim)")
+                XCTAssertEqual(next.interrupted, Importer.Outcome(end: .stopped, card: "X-T50", total: 3, arrived: there, failures: []), "\(point) \(victim)")
+                XCTAssertEqual(Set(carried), Set(next.imported.keys), "the marks came along")
+
+                let again = await self.session(ScriptedCard("Another reader", files))
+                next.start(shots(again), parts: .both, from: again)
+                let outcome = await ended(next)
+                XCTAssertEqual(outcome?.end, .done)
+                XCTAssertEqual(outcome?.total, 3 - there)
+                XCTAssertEqual(outcome?.arrived, 3 - there)
+                check(files)
+                XCTAssertEqual(Set(carried).count, 3)
+                let last = launch()
+                await last.refresh()
+                XCTAssertNil(last.interrupted)
+                XCTAssertEqual(last.imported.count, 3)
+            }
+        }
+    }
+
+    /// Without a new start in between: the photo reached the library and the answer was lost.
+    func testAPhotoWhoseAnswerWasLostIsNotAddedTwice() async {
+        let files = Shots.pairs(2), session = await session(ScriptedCard(files)), importer = launch()
+        library.at = { step, number in if step == .kept, number == 0 { throw CocoaError(.fileWriteUnknown) } }
+        importer.start(shots(session), parts: .both, from: session)
+        let first = await ended(importer)
+        XCTAssertEqual(first?.failures.count, 1)
+        importer.start(shots(session).filter { importer.imported[$0.id] == nil }, parts: .both, from: session)
+        let second = await ended(importer)
+        XCTAssertEqual(second?.arrived, 1)
+        check(files)
+    }
+
+    func testPulledCable() async {
+        let files = Shots.pairs(6)
+        for half in [false, true] {
+            place = URL.temporaryDirectory.appending(path: UUID().uuidString)
+            for asset in library.assets { library.delete(asset.id) }
+            let card = ScriptedCard(files), session = await session(card), importer = launch()
+            card.before = { moment, card in if moment == .copy("DSCF0004.RAF", half: half) { card.pull() } }
+            importer.start(shots(session), parts: .both, from: session)
+            let outcome = await ended(importer)
+            XCTAssertEqual(outcome, Importer.Outcome(end: .disconnected, card: "X-T50", total: 6, arrived: 3, failures: []))
+            XCTAssertEqual(library.assets.count, 3, "no half photo")
+            let words = CardWords.ending(outcome!, device: "iPhone")
+            XCTAssertEqual(words.title, "X-T50 Was Disconnected")
+            XCTAssertEqual(words.details, "3 of 6 are in your library. The other 3 are still marked Yes. Plug it in again to go on.")
+            let back = await self.session(ScriptedCard(files))
+            importer.start(shots(back), parts: .both, from: back)
+            let rest = await ended(importer)
+            XCTAssertEqual(rest?.total, 3)
+            check(files)
+        }
+    }
+
+    func testAFileThatEndsEarlyIsNotImported() async {
+        let files = Shots.pairs(3), card = ScriptedCard(files), session = await session(card), importer = launch()
+        card.halved = ["DSCF0002.RAF"]
+        importer.start(shots(session), parts: .both, from: session)
+        let outcome = await ended(importer)
+        XCTAssertEqual(outcome?.end, .done)
+        XCTAssertEqual(outcome?.arrived, 2)
+        XCTAssertEqual(outcome?.failures.map(\.id), [shots(session)[1].id])
+        XCTAssertEqual(library.assets.flatMap(\.names).filter { $0.hasPrefix("DSCF0002") }, [], "not one half of the pair either")
+        XCTAssertEqual(CardWords.ending(outcome!, device: "iPhone").title, "Partly Imported")
+    }
+
+    func testStop() async {
+        let files = Shots.pairs(4), card = ScriptedCard(files), session = await session(card), importer = launch()
+        // While a file is being copied: that photo does not arrive.
+        card.before = { moment, _ in if moment == .copy("DSCF0002.JPG", half: true) { try await forever() } }
+        importer.start(shots(session), parts: .both, from: session)
+        _ = await waitUntil { importer.progress?.arrived == 1 && (importer.progress?.bytes ?? 0) > 0 }
+        try? await Task.sleep(for: .milliseconds(50))
+        importer.stop()
+        var outcome = await ended(importer)
+        XCTAssertEqual(outcome, Importer.Outcome(end: .stopped, card: "X-T50", total: 4, arrived: 1, failures: []))
+        // While Photos is taking one: it still arrives and counts.
+        card.before = { _, _ in }
+        let isIn = Counter()
+        library.at = { step, _ in if step == .noted { _ = isIn.next(); await Task { try? await Task.sleep(for: .milliseconds(200)) }.value } }
+        importer.start(shots(session), parts: .both, from: session)
+        _ = await waitUntil { isIn.count > 0 }
+        importer.stop()
+        outcome = await ended(importer)
+        XCTAssertEqual(outcome, Importer.Outcome(end: .stopped, card: "X-T50", total: 3, arrived: 1, failures: []))
+        XCTAssertEqual(library.assets.count, 2)
+    }
+
+    func testAFullPhone() async {
+        let session = await session(ScriptedCard(Shots.pairs(4))), importer = launch(), left = Counter()
+        importer.freeSpace = { left.next() < 2 ? 1 << 40 : Importer.reserve }
+        importer.start(shots(session), parts: .both, from: session)
+        let outcome = await ended(importer)
+        XCTAssertEqual(outcome, Importer.Outcome(end: .full, card: "X-T50", total: 4, arrived: 2, failures: []))
+        XCTAssertEqual(CardWords.ending(outcome!, device: "iPhone").title, "iPhone Is Full")
+        for error in [CocoaError(.fileWriteOutOfSpace), POSIXError(.ENOSPC), PHPhotosError(.notEnoughSpace)] as [any Error] { XCTAssertEqual(Importer.end(for: error), .full) }
+    }
+
+    func testAPairPhotosRefusesIsSaidAndLeftWhole() async {
+        let session = await session(ScriptedCard(Shots.pairs(2))), importer = launch()
+        library.at = { step, number in if step == .noted, number == 0 { throw PHPhotosError(.invalidResource) } }
+        importer.start(shots(session), parts: .both, from: session)
+        let outcome = await ended(importer)
+        XCTAssertEqual(outcome?.arrived, 1)
+        XCTAssertEqual(outcome?.failures.first?.reason, "Photos does not accept this JPG with RAF as one photo. Nothing of it was imported.")
+        XCTAssertNil(importer.imported[shots(session)[0].id])
+    }
+
+    func testAPhotoDeletedFromTheLibraryCanBeImportedAgain() async {
+        let session = await session(ScriptedCard(Shots.pairs(2))), importer = launch()
+        importer.start(shots(session), parts: .both, from: session)
+        _ = await ended(importer)
+        library.delete(library.assets[0].id)
+        await importer.refresh()
+        XCTAssertEqual(importer.imported.count, 1)
+        importer.start(shots(session), parts: .both, from: session)
+        let outcome = await ended(importer)
+        XCTAssertEqual(outcome?.total, 1)
+        XCTAssertEqual(library.assets.count, 2)
+    }
+
+    func testABackgroundPauseWaits() async {
+        let session = await session(ScriptedCard(Shots.pairs(2))), importer = launch(), gate = AsyncStream.makeStream(of: Void.self)
+        importer.untilActive = { for await _ in gate.stream { break } }
+        importer.start(shots(session), parts: .both, from: session)
+        try? await Task.sleep(for: .milliseconds(200))
+        XCTAssertEqual(library.assets.count, 0)
+        gate.continuation.finish()
+        let outcome = await ended(importer)
+        XCTAssertEqual(outcome?.arrived, 2)
+    }
+
+    // MARK: The journal
+
+    func testATornLineLosesNothingElse() throws {
+        let url = place.appending(path: "j.jsonl"), journal = ImportJournal(url: url)
+        try journal.load()
+        try journal.begin(card: "X-T50", total: 3)
+        try journal.adding("a", as: "1"); try journal.done("a")
+        let handle = try FileHandle(forWritingTo: url)
+        try handle.seekToEnd()
+        try handle.write(contentsOf: Data("\n{\"kind\":\"adding\",\"shot\":\"b".utf8))
+        try handle.close()
+        let next = ImportJournal(url: url)
+        try next.load()
+        XCTAssertEqual(next.entries, ["a": .init(asset: "1", isDone: true)])
+        try next.adding("c", as: "3")
+        let last = ImportJournal(url: url)
+        try last.load()
+        XCTAssertEqual(last.entries, ["a": .init(asset: "1", isDone: true), "c": .init(asset: "3", isDone: false)])
+        XCTAssertEqual(last.run?.hasEnded, false)
+        try last.rename(["1": "9"])
+        XCTAssertEqual(last.entries["a"], .init(asset: "9", isDone: true))
+    }
+
+    func testWithoutAJournalNothingIsImported() async throws {
+        let session = await session(ScriptedCard(Shots.pairs(1)))
+        // A folder where the file should be: it can be neither read nor written.
+        try FileManager.default.createDirectory(at: place.appending(path: "imports.jsonl"), withIntermediateDirectories: true)
+        let importer = launch()
+        importer.start(shots(session), parts: .both, from: session)
+        let outcome = await ended(importer)
+        guard case .refused = outcome?.end else { return XCTFail("\(String(describing: outcome))") }
+        XCTAssertEqual(library.assets.count, 0)
+    }
+
+    // MARK: Marks
+
+    func testMarksOfACardAreKeptAndAYesComesAlong() async {
+        let file = DecisionFile(url: place.appending(path: "decisions.json")), files = Shots.pairs(3)
+        let center = CardCenter(importer: launch(), pictures: CardPictures(folder: place.appending(path: "pictures")))
+        let model = PocketModel(file: file, cards: center), session = center.connect(ScriptedCard(files))
+        _ = await waitUntil { session.state == .open }
+        let ids = session.photos.map(\.id)
+        model.change { for id in [ids[2], ids[0]] { $0.mark(id, .yes) }; $0.mark(ids[1], .no) }
+        center.importer.start(CardPost(session, model: model).open, parts: .both, from: session)
+        let outcome = await ended(center.importer)
+        XCTAssertEqual(outcome?.arrived, 2)
+        let assets = [ids[2], ids[0]].map { center.importer.imported[$0]! }
+        XCTAssertEqual(model.decisions.order, [ids[2], assets[0], ids[0], assets[1]], "the post keeps its order")
+        XCTAssertEqual(CardPost(session, model: model).assets, assets)
+        XCTAssertTrue(CardPost(session, model: model).open.isEmpty)
+
+        let later = PocketModel(file: file, cards: CardCenter(importer: launch(), pictures: CardPictures(folder: place.appending(path: "pictures"))))
+        await later.cards.importer.refresh()
+        let back = later.cards.connect(ScriptedCard("Reader", files))
+        _ = await waitUntil { back.state == .open }
+        XCTAssertEqual(later.decisions.marks[ids[1]], .no)
+        XCTAssertEqual(CardPost(back, model: later).picks, [ids[2], ids[0]])
+        XCTAssertEqual(CardPost(back, model: later).assets, assets)
+    }
+}
+
+/// With the real Photos library of the simulator. The photos are dated 2001, away from the test trips.
+@MainActor final class PhotosStoreTests: XCTestCase {
+    private var place = URL.temporaryDirectory
+
+    override func setUp() async throws {
+        guard PHPhotoLibrary.authorizationStatus(for: .readWrite) == .authorized else { throw XCTSkip("Run AccessTests first: they end with full access") }
+        place = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: place, withIntermediateDirectories: true)
+    }
+
+    private func file(_ name: String, _ data: Data) throws -> ImportedFile {
+        let place = place.appending(path: UUID().uuidString + "-" + name)
+        try data.write(to: place)
+        return ImportedFile(place: place, file: CardFile(path: name, size: Int64(data.count), modified: nil)!)
+    }
+
+    private func bytes(_ resource: PHAssetResource) async throws -> Data {
+        final class Box: @unchecked Sendable { var data = Data() }
+        let box = Box()
+        try await withCheckedThrowingContinuation { (done: CheckedContinuation<Void, any Error>) in
+            PHAssetResourceManager.default().requestData(for: resource, options: nil) { box.data.append($0) } completionHandler: { if let error = $0 { done.resume(throwing: error) } else { done.resume() } }
+        }
+        return box.data
+    }
+
+    private let day = "2001:05:05 12:00:00"
+
+    func testAPairIsOnePhotoWithBothFilesUnchanged() async throws {
+        let jpeg = Shots.jpeg(0.4, date: day), raf: Data
+        if let real = ProcessInfo.processInfo.environment["POCKET_RAF"], let name = try FileManager.default.contentsOfDirectory(atPath: real).filter({ $0.hasSuffix(".RAF") }).sorted().first {
+            raf = try Data(contentsOf: URL(fileURLWithPath: real).appending(path: name))
+        } else { raf = Shots.raf(jpeg) }
+        let heif = Shots.file(Shots.image(0.7, width: 900, height: 600), type: .heic, date: day)
+        for (name, still) in [("DSCF0001.JPG", jpeg), ("DSCF0002.HIF", heif)] {
+            let raw = (name as NSString).deletingPathExtension + ".RAF"
+            do {
+                let id = try await PhotosStore().add([try file(name, still), try file(raw, raf)]) { _ in }
+                let asset = try XCTUnwrap(PHAsset.fetchAssets(withLocalIdentifiers: [id], options: nil).firstObject)
+                let resources = PHAssetResource.assetResources(for: asset)
+                print("NOTE \(name) + RAF (\(raf.count) bytes): accepted as \(resources.map { "\($0.type.rawValue) \($0.originalFilename) \($0.uniformTypeIdentifier)" }), \(asset.pixelWidth)x\(asset.pixelHeight)")
+                XCTAssertEqual(resources.map(\.type).filter { [.photo, .alternatePhoto].contains($0) }.count, 2)
+                for (type, data, file) in [(PHAssetResourceType.photo, still, name), (.alternatePhoto, raf, raw)] {
+                    let resource = try XCTUnwrap(resources.first { $0.type == type })
+                    XCTAssertEqual(resource.originalFilename, file)
+                    let kept = try await bytes(resource)
+                    XCTAssertEqual(kept, data, "\(file) is unchanged")
+                }
+                let present = await PhotosStore().present([id, "nothing/L0/001"])
+                XCTAssertEqual(present, [id])
+            } catch {
+                print("NOTE \(name) + RAF (\(raf.count) bytes): refused, \(error as NSError)")
+                XCTAssertNotEqual(name, "DSCF0001.JPG", "RAF with JPEG must work: \(error)")
+            }
+        }
+        do {
+            let id = try await PhotosStore().add([try file("DSCF0003.RAF", raf), try file("DSCF0003.JPG", jpeg)]) { _ in }
+            print("NOTE RAF first, then JPEG: accepted", PHAssetResource.assetResources(for: PHAsset.fetchAssets(withLocalIdentifiers: [id], options: nil).firstObject!).map(\.type.rawValue))
+        } catch { print("NOTE RAF first, then JPEG: refused, \((error as NSError).domain) \((error as NSError).code)") }
+    }
+
+    /// The journal could not be written: the photo must not appear without its name on disk.
+    func testWithoutANoteNothingIsAdded() async throws {
+        final class Box: @unchecked Sendable { var id: String? }
+        let box = Box(), before = PHAsset.fetchAssets(with: nil).count
+        do {
+            _ = try await PhotosStore().add([try file("DSCF0001.JPG", Shots.jpeg(0.2, date: day))]) { box.id = $0; throw POSIXError(.EIO) }
+            XCTFail("added without a note")
+        } catch { XCTAssertEqual((error as? POSIXError)?.code, .EIO) }
+        XCTAssertEqual(PHAsset.fetchAssets(with: nil).count, before)
+        let present = await PhotosStore().present([box.id!])
+        XCTAssertEqual(present, [])
+    }
+
+    func testABrokenFileIsRefusedAndNothingIsAdded() async throws {
+        let before = PHAsset.fetchAssets(with: nil).count
+        do {
+            _ = try await PhotosStore().add([try file("DSCF0001.JPG", Data(repeating: 3, count: 900))]) { _ in }
+            XCTFail("no picture")
+        } catch { print("NOTE broken file: \((error as NSError).domain) \((error as NSError).code), \(Importer.reason(error, [CardFile(path: "A.JPG", size: 1, modified: nil)!]))") }
+        XCTAssertEqual(PHAsset.fetchAssets(with: nil).count, before)
+    }
+
+    func testAWholeImportIntoPhotos() async throws {
+        let card = ScriptedCard(Shots.pairs(4, day: "2001:05:06")), session = CardSession(card, pictures: CardPictures(folder: place.appending(path: "pictures")))
+        session.open()
+        _ = await waitUntil { session.state == .open }
+        let importer = Importer(journal: ImportJournal(url: place.appending(path: "j")), folder: place.appending(path: "import"))
+        importer.untilActive = {}
+        importer.start(session.photos.map { session.shots[$0.id]! }, parts: .both, from: session)
+        _ = await waitUntil(30) { importer.outcome != nil }
+        XCTAssertEqual(importer.outcome?.arrived, 4, "\(String(describing: importer.outcome))")
+        let ids = session.photos.compactMap { importer.imported[$0.id] }
+        let assets = PhotoAssets.fetch(ids)
+        XCTAssertEqual(ids.compactMap { assets[$0]?.creationDate }.map { Int($0.timeIntervalSince1970) }, session.photos.map { Int($0.date.timeIntervalSince1970) }, "dated as on the camera")
+    }
+}

@@ -11,7 +11,8 @@ targets = [  # name, folder, product, product type, settings
         "PRODUCT_BUNDLE_IDENTIFIER": BUNDLE,
         "ASSETCATALOG_COMPILER_APPICON_NAME": "AppIcon",
         "INFOPLIST_KEY_CFBundleDisplayName": "Louppe Pocket",
-        "INFOPLIST_KEY_NSPhotoLibraryUsageDescription": "Louppe Pocket shows your photos so you can choose which to post, and adds your picks to an album. It never edits or deletes a photo.",
+        "INFOPLIST_KEY_NSPhotoLibraryUsageDescription": "Louppe Pocket shows your photos so you can choose which to post, and adds your picks to an album. It can import photos from a card or camera. It never edits or deletes a photo.",
+        "INFOPLIST_KEY_NSCameraUsageDescription": "Louppe Pocket shows the photos on a connected camera or card reader so you can choose which to import. It never changes them, and it does not take pictures.",
         "INFOPLIST_KEY_PHPhotoLibraryPreventAutomaticLimitedAccessAlert": "YES",
         "INFOPLIST_KEY_UIApplicationSceneManifest_Generation": "YES",
         "INFOPLIST_KEY_UILaunchScreen_Generation": "YES",
@@ -39,6 +40,8 @@ common = {
 }
 per_config = {
     "Debug": {"SWIFT_OPTIMIZATION_LEVEL": "-Onone", "SWIFT_ACTIVE_COMPILATION_CONDITIONS": "DEBUG", "DEBUG_INFORMATION_FORMAT": "dwarf"},
+    # As fast as Release, with the switches that only tests may use.
+    "Testing": {"SWIFT_OPTIMIZATION_LEVEL": "-O", "SWIFT_COMPILATION_MODE": "wholemodule", "SWIFT_ACTIVE_COMPILATION_CONDITIONS": "DEBUG", "DEBUG_INFORMATION_FORMAT": "dwarf"},
     "Release": {"SWIFT_OPTIMIZATION_LEVEL": "-O", "SWIFT_COMPILATION_MODE": "wholemodule", "DEBUG_INFORMATION_FORMAT": "dwarf"},
 }
 
@@ -93,7 +96,7 @@ def ref(name, product):
   <BuildAction parallelizeBuildables="YES" buildImplicitDependencies="YES"><BuildActionEntries>
     <BuildActionEntry buildForTesting="YES" buildForRunning="YES" buildForProfiling="YES" buildForArchiving="YES" buildForAnalyzing="YES">{ref("Pocket", "Pocket.app")}</BuildActionEntry>
   </BuildActionEntries></BuildAction>
-  <TestAction buildConfiguration="Release" shouldUseLaunchSchemeArgsEnv="YES"><Testables>
+  <TestAction buildConfiguration="Testing" shouldUseLaunchSchemeArgsEnv="YES"><Testables>
     <TestableReference skipped="NO" parallelizable="NO">{ref("PocketTests", "PocketTests.xctest")}</TestableReference>
     <TestableReference skipped="NO" parallelizable="NO">{ref("PocketUITests", "PocketUITests.xctest")}</TestableReference>
   </Testables></TestAction>

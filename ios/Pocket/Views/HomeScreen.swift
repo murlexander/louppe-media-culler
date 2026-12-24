@@ -54,6 +54,7 @@ struct HomeScreen: View {
     private var library: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
+                CardsSection { path.append($0.source) }
                 if model.access == .limited { limited }
                 if model.photos.isEmpty {
                     ContentUnavailableView("No Photos", systemImage: "photo.on.rectangle", description: Text("Take some, then come back.").foregroundStyle(Color.quiet))

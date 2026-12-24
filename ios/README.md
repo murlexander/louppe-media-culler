@@ -1,6 +1,6 @@
 # Louppe Pocket
 
-An iPhone and iPad prototype for one job: turning 500 trip photos into a post. It works on the real Photos library, has no dependencies and never uses the network. It adds picks to albums. It never edits or deletes a photo.
+An iPhone and iPad prototype for one job: turning 500 trip photos into a post. It works on the real Photos library, has no dependencies and never uses the network. It adds picks to albums and imports photos from cards and cameras. It never edits or deletes a photo, and never changes anything on a card.
 
 1. **Open a trip.** The app finds trips from dates and places on the device. A run of busy days without places is offered by its dates. Albums and any date range work too.
 2. **Scan the grid.** Near-identical shots and camera bursts sit in one stack with a count. Screenshots, receipts and small web pictures are hidden. The grid says how many, and one tap shows them. Pinch to change the tile size.
@@ -11,6 +11,24 @@ An iPhone and iPad prototype for one job: turning 500 trip photos into a post. I
 Undo works inside the open trip and shows what it took back. A cloud marks photos whose original is in iCloud. The app reads their small local copies and downloads nothing.
 
 Keys on iPad: arrows move, F is Yes, D is No, Space opens and closes, Z undoes. In the viewer, S shows two shots and Return is “Only This”.
+
+## Cards and cameras
+
+Plug a USB card reader or a camera into the iPhone or iPad. It appears at the top of the Home screen by its name. iOS asks once for access to cameras and card readers. For a drive that iOS shows only in Files, tap Choose Folder. The app reads its subfolders too.
+
+- **Choosing.** A card opens in the same grid, with the same stacks, hold, viewer and undo. Tiles appear while the card is still being read. A RAW with a JPEG or HEIF of the same name in the same folder is one photo. Videos are single tiles with their length.
+- **Importing.** Import copies the photos marked Yes into Photos in the order of the row, with their files unchanged. A pair becomes one photo with both files inside, or you import only the JPEG or only the RAW. Afterwards you can add the photos to an album.
+- **Interruptions.** Pull the cable, lock the phone, fill it up or close the app at any moment. The app says how many photos arrived, and the next import goes on with the rest. A photo counts as imported only when the app has found it in the library.
+- **Marks.** They stay when the card is gone, and the app recognises the card in another reader. Imported photos carry a badge and keep their Yes in the library.
+
+An X-T50 needs two settings on the camera: CONNECTION MODE on USB CARD READER, and USB POWER SUPPLY/COMM SETTING on POWER SUPPLY OFF/COMM ON.
+
+The app keeps a log of what it met: device names, permission and connection results, listing times, file counts by type, the first errors with their codes and reading speeds. It holds no pictures and no places. It is `Documents/card-log.txt` in the app, up to 512 KB. To copy it to the Mac over Wi-Fi while the reader uses the USB port:
+
+```sh
+xcrun devicectl device copy from --device <name> --domain-type appDataContainer \
+  --domain-identifier <bundle identifier> --source Documents/card-log.txt --destination .
+```
 
 ## Run it in a simulator
 

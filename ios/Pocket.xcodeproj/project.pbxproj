@@ -45,7 +45,24 @@
 				"PRODUCT_BUNDLE_IDENTIFIER" = "com.alexandermarkin.louppe.pocket.prototype";
 				"ASSETCATALOG_COMPILER_APPICON_NAME" = "AppIcon";
 				"INFOPLIST_KEY_CFBundleDisplayName" = "Louppe Pocket";
-				"INFOPLIST_KEY_NSPhotoLibraryUsageDescription" = "Louppe Pocket shows your photos so you can choose which to post, and adds your picks to an album. It never edits or deletes a photo.";
+				"INFOPLIST_KEY_NSPhotoLibraryUsageDescription" = "Louppe Pocket shows your photos so you can choose which to post, and adds your picks to an album. It can import photos from a card or camera. It never edits or deletes a photo.";
+				"INFOPLIST_KEY_NSCameraUsageDescription" = "Louppe Pocket shows the photos on a connected camera or card reader so you can choose which to import. It never changes them, and it does not take pictures.";
+				"INFOPLIST_KEY_PHPhotoLibraryPreventAutomaticLimitedAccessAlert" = "YES";
+				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation" = "YES";
+				"INFOPLIST_KEY_UILaunchScreen_Generation" = "YES";
+				"INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone" = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				"INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad" = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+			};
+		};
+		"0D8E2BD0F2184955AF955426" = {
+			"isa" = "XCBuildConfiguration";
+			"name" = "Testing";
+			"buildSettings" = {
+				"PRODUCT_BUNDLE_IDENTIFIER" = "com.alexandermarkin.louppe.pocket.prototype";
+				"ASSETCATALOG_COMPILER_APPICON_NAME" = "AppIcon";
+				"INFOPLIST_KEY_CFBundleDisplayName" = "Louppe Pocket";
+				"INFOPLIST_KEY_NSPhotoLibraryUsageDescription" = "Louppe Pocket shows your photos so you can choose which to post, and adds your picks to an album. It can import photos from a card or camera. It never edits or deletes a photo.";
+				"INFOPLIST_KEY_NSCameraUsageDescription" = "Louppe Pocket shows the photos on a connected camera or card reader so you can choose which to import. It never changes them, and it does not take pictures.";
 				"INFOPLIST_KEY_PHPhotoLibraryPreventAutomaticLimitedAccessAlert" = "YES";
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation" = "YES";
 				"INFOPLIST_KEY_UILaunchScreen_Generation" = "YES";
@@ -60,7 +77,8 @@
 				"PRODUCT_BUNDLE_IDENTIFIER" = "com.alexandermarkin.louppe.pocket.prototype";
 				"ASSETCATALOG_COMPILER_APPICON_NAME" = "AppIcon";
 				"INFOPLIST_KEY_CFBundleDisplayName" = "Louppe Pocket";
-				"INFOPLIST_KEY_NSPhotoLibraryUsageDescription" = "Louppe Pocket shows your photos so you can choose which to post, and adds your picks to an album. It never edits or deletes a photo.";
+				"INFOPLIST_KEY_NSPhotoLibraryUsageDescription" = "Louppe Pocket shows your photos so you can choose which to post, and adds your picks to an album. It can import photos from a card or camera. It never edits or deletes a photo.";
+				"INFOPLIST_KEY_NSCameraUsageDescription" = "Louppe Pocket shows the photos on a connected camera or card reader so you can choose which to import. It never changes them, and it does not take pictures.";
 				"INFOPLIST_KEY_PHPhotoLibraryPreventAutomaticLimitedAccessAlert" = "YES";
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation" = "YES";
 				"INFOPLIST_KEY_UILaunchScreen_Generation" = "YES";
@@ -72,6 +90,7 @@
 			"isa" = "XCConfigurationList";
 			"buildConfigurations" = (
 				"A6B6417C2D8471A4A9B015C6",
+				"0D8E2BD0F2184955AF955426",
 				"266812B79AE47A18CBD2736D",
 			);
 			"defaultConfigurationIsVisible" = "0";
@@ -151,6 +170,15 @@
 				"BUNDLE_LOADER" = "$(TEST_HOST)";
 			};
 		};
+		"D0128EBB5E8A7C32E8AFF470" = {
+			"isa" = "XCBuildConfiguration";
+			"name" = "Testing";
+			"buildSettings" = {
+				"PRODUCT_BUNDLE_IDENTIFIER" = "com.alexandermarkin.louppe.pocket.prototype.tests";
+				"TEST_HOST" = "$(BUILT_PRODUCTS_DIR)/Pocket.app/Pocket";
+				"BUNDLE_LOADER" = "$(TEST_HOST)";
+			};
+		};
 		"C899D04054AB87F0249DA60A" = {
 			"isa" = "XCBuildConfiguration";
 			"name" = "Release";
@@ -164,6 +192,7 @@
 			"isa" = "XCConfigurationList";
 			"buildConfigurations" = (
 				"D400E2A75A2277D96B07FD6A",
+				"D0128EBB5E8A7C32E8AFF470",
 				"C899D04054AB87F0249DA60A",
 			);
 			"defaultConfigurationIsVisible" = "0";
@@ -243,6 +272,14 @@
 				"TEST_TARGET_NAME" = "Pocket";
 			};
 		};
+		"7BD0674BC9518D8BC9B52CF7" = {
+			"isa" = "XCBuildConfiguration";
+			"name" = "Testing";
+			"buildSettings" = {
+				"PRODUCT_BUNDLE_IDENTIFIER" = "com.alexandermarkin.louppe.pocket.prototype.uitests";
+				"TEST_TARGET_NAME" = "Pocket";
+			};
+		};
 		"618345BA5D3C50584AB46597" = {
 			"isa" = "XCBuildConfiguration";
 			"name" = "Release";
@@ -255,6 +292,7 @@
 			"isa" = "XCConfigurationList";
 			"buildConfigurations" = (
 				"829DA0A424BB5FF1E8875055",
+				"7BD0674BC9518D8BC9B52CF7",
 				"618345BA5D3C50584AB46597",
 			);
 			"defaultConfigurationIsVisible" = "0";
@@ -329,6 +367,35 @@
 				"DEBUG_INFORMATION_FORMAT" = "dwarf";
 			};
 		};
+		"F34A5DB49D3EC774F5BE74BE" = {
+			"isa" = "XCBuildConfiguration";
+			"name" = "Testing";
+			"buildSettings" = {
+				"SDKROOT" = "iphoneos";
+				"SUPPORTED_PLATFORMS" = "iphoneos iphonesimulator";
+				"TARGETED_DEVICE_FAMILY" = "1,2";
+				"IPHONEOS_DEPLOYMENT_TARGET" = "26.0";
+				"SWIFT_VERSION" = "6.0";
+				"GENERATE_INFOPLIST_FILE" = "YES";
+				"CODE_SIGN_STYLE" = "Automatic";
+				"DEVELOPMENT_TEAM" = "";
+				"CODE_SIGNING_ALLOWED[sdk=iphonesimulator*]" = "NO";
+				"PRODUCT_NAME" = "$(TARGET_NAME)";
+				"MARKETING_VERSION" = "0.1";
+				"CURRENT_PROJECT_VERSION" = "1";
+				"ENABLE_USER_SCRIPT_SANDBOXING" = "YES";
+				"SWIFT_EMIT_LOC_STRINGS" = "NO";
+				"ENABLE_TESTABILITY" = "YES";
+				"SWIFT_TREAT_WARNINGS_AS_ERRORS" = "NO";
+				"ALWAYS_SEARCH_USER_PATHS" = "NO";
+				"ONLY_ACTIVE_ARCH" = "YES";
+				"ARCHS" = "arm64";
+				"SWIFT_OPTIMIZATION_LEVEL" = "-O";
+				"SWIFT_COMPILATION_MODE" = "wholemodule";
+				"SWIFT_ACTIVE_COMPILATION_CONDITIONS" = "DEBUG";
+				"DEBUG_INFORMATION_FORMAT" = "dwarf";
+			};
+		};
 		"7A3E63A72106614A7A8F59AB" = {
 			"isa" = "XCBuildConfiguration";
 			"name" = "Release";
@@ -361,6 +428,7 @@
 			"isa" = "XCConfigurationList";
 			"buildConfigurations" = (
 				"FD7E4D21FFDF940543A1256D",
+				"F34A5DB49D3EC774F5BE74BE",
 				"7A3E63A72106614A7A8F59AB",
 			);
 			"defaultConfigurationIsVisible" = "0";

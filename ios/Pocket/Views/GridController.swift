@@ -26,6 +26,7 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
     private(set) var focus: String?
     private(set) var density: Int
     private var note: DayHeader.Note?
+    private var marksOnCard: [String: GridCell.CardState] = [:]
     private let press = HoldPress()
     private var holding: Holding?
     private var clock: Timer?
@@ -105,11 +106,13 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
 
     // MARK: Content
 
-    func update(days: [Scan.Day], decisions: Decisions, focus: String?, note: DayHeader.Note? = nil) {
+    func update(days: [Scan.Day], decisions: Decisions, focus: String?, note: DayHeader.Note? = nil, onCard: [String: GridCell.CardState] = [:]) {
         let noteChanged = note != self.note
         self.note = note
         if noteChanged { layout.firstExtra = DayHeader.extra(for: note, traitCollection); layout.invalidateLayout() }
         let marksChanged = decisions != self.decisions, focusChanged = focus != self.focus
+        let cardChanged = onCard != marksOnCard
+        marksOnCard = onCard
         self.decisions = decisions
         self.focus = focus
         if days != self.days {
@@ -122,7 +125,7 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
                 collectionView.contentOffset = layout.offset(keeping: (index, kept.center))
             }
         } else {
-            if marksChanged || focusChanged { refresh() }
+            if marksChanged || focusChanged || cardChanged { refresh() }
             if noteChanged, let header = collectionView.supplementaryView(forElementKind: UICollectionView.elementKindSectionHeader, at: IndexPath(item: 0, section: 0)) as? DayHeader {
                 header.show(days[0].title, note: note)
             }
@@ -138,7 +141,7 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
 
     private func configure(_ cell: GridCell, at index: IndexPath) {
         let stack = days[index.section].stacks[index.item]
-        cell.show(stack, decisions: decisions, pixels: pixels, isFocused: stack.id == focus)
+        cell.show(stack, decisions: decisions, pixels: pixels, isFocused: stack.id == focus, card: marksOnCard[stack.cover(decisions).id])
         cell.perform = { [weak self] in self?.act(stack, $0) }
     }
 

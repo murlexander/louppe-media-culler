@@ -56,7 +56,7 @@ struct HoldOverlay: View {
         VStack(spacing: 7) {
             HStack(spacing: 14) {
                 if holding.stack.count > 1 { Text("\(gesture.index + 1) of \(holding.stack.count)").monospacedDigit() }
-                CloudLabel(id: photo.id)
+                PhotoStatus(id: photo.id)
             }
             .font(.system(size: 17, weight: .semibold))
             .lineLimit(1)

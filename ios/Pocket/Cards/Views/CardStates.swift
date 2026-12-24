@@ -1,0 +1,66 @@
+import SwiftUI
+
+/// In place of the grid while a card has nothing to show.
+struct CardEmpty: View {
+    let session: CardSession
+
+    var body: some View {
+        switch session.state {
+        case .waiting, .listing:
+            ContentUnavailableView { ProgressView() } description: { Text("Looking for photos on \(session.name)").foregroundStyle(Color.quiet) }
+        case .open:
+            ContentUnavailableView("No Photos or Videos", systemImage: "sdcard", description: Text("\(session.name) holds none that Louppe Pocket can read.").foregroundStyle(Color.quiet))
+        case .disconnected:
+            ContentUnavailableView("Disconnected", systemImage: "cable.connector.slash", description: Text("Plug \(session.name) in again.").foregroundStyle(Color.quiet))
+        case .closed(let why):
+            ContentUnavailableView {
+                Label("Can’t Open \(session.name)", systemImage: "exclamationmark.triangle")
+            } description: { Text(why).foregroundStyle(Color.quiet) } actions: { Button("Try Again") { session.open() }.buttonStyle(.glass) }
+        }
+    }
+}
+
+/// Above the grid when something is wrong with the card, though its photos are there.
+struct CardBanner: View {
+    let session: CardSession
+
+    var body: some View {
+        if let text {
+            HStack(spacing: 10) {
+                Label(text, systemImage: session.isConnected ? "exclamationmark.triangle" : "cable.connector.slash")
+                    .font(.subheadline)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                // iOS does not say when a drive chosen by hand is back.
+                if !session.isConnected, session.isFolder { ChooseFolderButton { _ in } }
+            }
+            .padding(.horizontal, 16).padding(.vertical, 10)
+            .background(.regularMaterial)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("card banner")
+        }
+    }
+
+    private var text: String? {
+        if !session.isConnected { return session.isFolder ? "Disconnected. Your marks are kept. Plug it in, then choose the folder again." : "Disconnected. Your marks are kept. Plug it in again to go on." }
+        return session.problem
+    }
+}
+
+/// What is special about a photo: only in iCloud, imported already, or not readable.
+struct PhotoStatus: View {
+    @Environment(PocketModel.self) private var model
+    let id: String
+
+    var body: some View {
+        if CardPhoto.isOnCard(id) {
+            if CardPictures.shared.unreadable.contains(id) {
+                Label("Can’t be read", systemImage: "exclamationmark.triangle").accessibilityIdentifier("unreadable")
+            } else if model.cards.importer.imported[id] != nil {
+                Label("In Photos", systemImage: "checkmark.rectangle.stack").accessibilityIdentifier("in Photos")
+            }
+        } else {
+            CloudLabel(id: id)
+        }
+    }
+}

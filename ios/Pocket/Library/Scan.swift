@@ -80,6 +80,9 @@ final class Scan {
         isWaiting = false
         filtered = CameraFilter.apply(show, to: source.photos, readings: readings, keeping: picks)
         if show == .hidden, filtered.shown.isEmpty { show = .cameraOnly; return }
+        // A video is no shot of a scene, and stands alone unless he joins it to one.
+        var groups = groups
+        for video in filtered.shown where video.isVideo && groups[video.id] == nil { groups[video.id] = "video " + video.id }
         let stacks = Stacker(similarity: PictureReader.similarity, framing: PictureReader.framing).stacks(filtered.shown, readings: readings, groups: groups)
         stackCount = stacks.count
         var days: [Day] = []

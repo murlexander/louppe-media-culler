@@ -1,0 +1,185 @@
+import Foundation
+import Observation
+
+/// One card or camera, from the moment it is plugged in. It outlives a pulled cable: when the same
+/// card returns, the session goes on with it, and so does the grid that is open.
+@MainActor @Observable final class CardSession: Identifiable {
+    enum State: Equatable {
+        /// Found, and not opened yet.
+        case waiting
+        case listing
+        case open
+        case disconnected
+        /// It cannot be read, and why.
+        case closed(String)
+    }
+
+    let id = UUID().uuidString
+    let name: String
+    let isCamera: Bool
+    let isFolder: Bool
+    private(set) var state = State.waiting
+    private(set) var shots: [String: CardPhoto] = [:]
+    /// In the order they were taken.
+    private(set) var photos: [Photo] = []
+    /// Said beside a list that is there but may lack something.
+    private(set) var problem: String?
+    /// Goes up when the shots change.
+    private(set) var revision = 0
+
+    /// Called when shots were found, and when the card is gone.
+    @ObservationIgnored var found: () -> Void = {}
+    /// A grid shows this card.
+    @ObservationIgnored var isShown = false
+
+    @ObservationIgnored private(set) var card: (any Card)?
+    @ObservationIgnored private(set) var queue: CardQueue
+    @ObservationIgnored private var work: Task<Void, Never>?
+    @ObservationIgnored private let pictures: CardPictures
+
+    init(_ card: any Card, pictures: CardPictures = .shared) {
+        (self.card, name, isCamera, isFolder, self.pictures) = (card, card.name, card.isCamera, card.isFolder, pictures)
+        queue = CardQueue(width: card.isCamera ? 1 : 3)
+    }
+
+    var isConnected: Bool { state != .disconnected }
+    var videoCount: Int { photos.count(where: \.isVideo) }
+    var source: Source { Source(id: "card-" + id, kind: .card(id), title: name, dates: "", photos: photos) }
+
+    // MARK: Listing
+
+    /// Asks once more after a failure too.
+    func open() {
+        guard let card, state != .listing, state != .open, state != .disconnected else { return }
+        state = .listing
+        problem = nil
+        work = Task { await list(card) }
+    }
+
+    private func list(_ card: any Card) async {
+        var assembler = CardAssembler(), heads = 0
+        // Shots left from before the cable was pulled, until the card shows them again.
+        var missing = Set(shots.keys)
+        let (events, event) = AsyncStream.makeStream(of: Event.self)
+        let listing = Task {
+            do {
+                for try await files in card.list() { event.yield(.files(files)) }
+                event.yield(.end(nil))
+            } catch { event.yield(.end(error)) }
+        }
+        var reading: [Task<Void, Never>] = []
+        defer { listing.cancel(); for task in reading { task.cancel() }; event.finish() }
+
+        var fresh: [CardPhoto] = [], shown = ContinuousClock.now, isListed = false, failure: (any Error)?, unread = 0
+        let queue = queue
+        func show() {
+            guard !fresh.isEmpty else { return }
+            pictures.add(fresh, on: card, queue: queue)
+            for shot in fresh {
+                shots[shot.id] = shot
+                // Tiles that were never read before the cable was pulled are asked for again.
+                if missing.remove(shot.id) != nil { PhotoEdits.shared.changed(shot.id) }
+            }
+            photos = shots.values.map(\.photo).sorted { $0.date == $1.date ? $0.id < $1.id : $0.date < $1.date }
+            revision += 1
+            fresh = []
+            shown = .now
+            found()
+        }
+        for await next in events {
+            guard !Task.isCancelled else { return }
+            switch next {
+            case .files(let files):
+                for file in files {
+                    switch assembler.place(file) {
+                    case .twice: break
+                    case .partner(let id):
+                        // Without a name yet, the shot takes its partner along when it gets one.
+                        guard let id, let both = assembler.files(of: file), var shot = shots[id] ?? fresh.first(where: { $0.id == id }) else { break }
+                        (shot.raw, shot.still) = both
+                        fresh.removeAll { $0.id == id }
+                        fresh.append(shot)
+                    case .new(let new):
+                        heads += 1
+                        reading.append(Task {
+                            do {
+                                let head = try await queue.run("head " + new.file.path, .listing) { try await PictureFile(file: new.file, card: card).head() }
+                                event.yield(.head(new, .success(head)))
+                            } catch { event.yield(.head(new, .failure(error))) }
+                        })
+                    }
+                }
+            case .head(let new, let result):
+                heads -= 1
+                switch result {
+                case .success(let head):
+                    let shot = assembler.finish(new, head)
+                    if let thumbnail = head.thumbnail { ImageLoader.shared.roughTile(thumbnail, of: shot.id) }
+                    fresh.append(shot)
+                case .failure(CardError.disconnected): failure = failure ?? CardError.disconnected
+                case .failure(is CancellationError): return
+                case .failure:
+                    // It still gets a tile, which says that it cannot be read.
+                    unread += 1
+                    fresh.append(assembler.finish(new, PictureFile.Head()))
+                }
+            case .end(let error):
+                isListed = true
+                failure = failure ?? error
+            }
+            let isDone = isListed && heads == 0
+            // The first ones at once, then a few times a second.
+            if photos.isEmpty && fresh.count >= 12 || shown.duration(to: .now) > .milliseconds(400) || isDone { show() }
+            if (failure as? CardError) == .disconnected { show(); return disconnect() }
+            if isDone { break }
+        }
+        guard !Task.isCancelled else { return }
+        if let failure, shots.isEmpty { state = .closed(failure.localizedDescription); return }
+        // Deleted on the camera since, or on another card.
+        if !missing.isEmpty, failure == nil {
+            for id in missing { shots[id] = nil }
+            pictures.remove(missing)
+            photos.removeAll { missing.contains($0.id) }
+            revision += 1
+        }
+        problem = failure.map(\.localizedDescription) ?? (unread == 0 ? nil : unread == 1 ? "1 file can’t be read." : "\(unread) files can’t be read.")
+        state = .open
+    }
+
+    private enum Event: Sendable {
+        case files([CardFile]), head(CardAssembler.New, Result<PictureFile.Head, any Error>), end((any Error)?)
+    }
+
+    // MARK: Coming and going
+
+    /// The shots stay, with what has been read of them.
+    func disconnect() {
+        guard state != .disconnected else { return }
+        work?.cancel()
+        work = nil
+        card?.close()
+        card = nil
+        state = .disconnected
+        pictures.remove(shots.keys)
+        found()
+    }
+
+    /// The same card is back.
+    func reconnect(_ card: any Card) {
+        self.card = card
+        queue = CardQueue(width: card.isCamera ? 1 : 3)
+        state = .waiting
+        open()
+    }
+
+    /// Whether this other card holds shots of this one.
+    func isSameCard(as other: CardSession) -> Bool { other.shots.keys.contains { shots[$0] != nil } }
+
+    /// Gives the connection to another session.
+    func handOver() -> (any Card)? {
+        work?.cancel()
+        work = nil
+        defer { card = nil; state = .disconnected }
+        return card
+    }
+}

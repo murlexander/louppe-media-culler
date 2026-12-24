@@ -6,23 +6,25 @@ struct PostPanel: View {
     @Environment(PocketModel.self) private var model
     let picks: [String]
     let source: Source
-    let addToAlbum: () -> Void
+    /// Set for photos on a card, which go into the library first.
+    var isImport = false
+    let act: () -> Void
 
     var body: some View {
         VStack(spacing: 0) {
             if picks.isEmpty {
-                ContentUnavailableView("No Picks", systemImage: "checkmark.circle", description: Text("Photos you mark Yes line up here.").foregroundStyle(Color.quiet))
+                ContentUnavailableView("No Picks", systemImage: "checkmark.circle", description: Text(isImport ? "Photos you mark Yes line up here for the import." : "Photos you mark Yes line up here.").foregroundStyle(Color.quiet))
             } else {
                 HStack(alignment: .firstTextBaseline) {
-                    PickCount(count: picks.count).font(.title3.weight(.semibold)).dynamicTypeSize(...DynamicTypeSize.accessibility2)
+                    PickCount(count: picks.count, isPost: !isImport).font(.title3.weight(.semibold)).dynamicTypeSize(...DynamicTypeSize.accessibility2)
                     Spacer()
-                    if picks.count > Carousel.limit {
+                    if picks.count > Carousel.limit, !isImport {
                         Text("\(picks.count - Carousel.limit) too many for a carousel").font(.subheadline).foregroundStyle(Color.no)
                     }
                 }
                 .padding(.horizontal, 16).padding(.vertical, 10)
                 .accessibilityElement(children: .combine)
-                PicksView(picks: picks, reorder: { ids in model.change { $0.reorder(ids) } },
+                PicksView(picks: picks, limit: isImport ? .max : Carousel.limit, reorder: { ids in model.change { $0.reorder(ids) } },
                           remove: { id in model.change { $0.mark([id], nil) } })
                     .ignoresSafeArea(edges: .bottom)
             }
@@ -30,7 +32,7 @@ struct PostPanel: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .safeAreaInset(edge: .bottom) {
             if !picks.isEmpty {
-                Button(action: addToAlbum) { Text("Add to Album").font(.headline).lineLimit(1).minimumScaleFactor(0.6).frame(maxWidth: .infinity).padding(.vertical, 6) }
+                Button(action: act) { Text(isImport ? "Import" : "Add to Album").font(.headline).lineLimit(1).minimumScaleFactor(0.6).frame(maxWidth: .infinity).padding(.vertical, 6) }
                     .buttonStyle(.glassProminent)
                     .tint(.louppeFilledAccent)
                     .padding(.horizontal, 16).padding(.vertical, 8)
@@ -44,6 +46,8 @@ struct PostPanel: View {
 /// The picks as a grid that can be put in order by dragging.
 struct PicksView: UIViewControllerRepresentable {
     let picks: [String]
+    /// How many fit into a carousel.
+    var limit = Carousel.limit
     var reorder: ([String]) -> Void
     var remove: (String) -> Void
 
@@ -52,6 +56,7 @@ struct PicksView: UIViewControllerRepresentable {
     func updateUIViewController(_ controller: PicksController, context: Context) {
         controller.reorder = reorder
         controller.remove = remove
+        controller.limit = limit
         controller.show(picks)
     }
 }
@@ -59,6 +64,7 @@ struct PicksView: UIViewControllerRepresentable {
 final class PicksController: UICollectionViewController {
     var reorder: ([String]) -> Void = { _ in }
     var remove: (String) -> Void = { _ in }
+    var limit = Carousel.limit
     private var picks: [String] = []
     private var edits: [Int] = []
     private let impact = UIImpactFeedbackGenerator(style: .light)
@@ -128,7 +134,7 @@ final class PicksController: UICollectionViewController {
 
     private func configure(_ cell: PickCell, at item: Int) {
         let id = picks[item]
-        cell.show(id, number: item + 1, isOver: item >= Carousel.limit) { [weak self] in self?.remove(id) }
+        cell.show(id, number: item + 1, isOver: item >= limit) { [weak self] in self?.remove(id) }
         var actions: [UIAccessibilityCustomAction] = []
         if item > 0 { actions.append(.init(name: "Move earlier") { [weak self] _ in self?.move(item, to: item - 1); return true }) }
         if item < picks.count - 1 { actions.append(.init(name: "Move later") { [weak self] _ in self?.move(item, to: item + 1); return true }) }

@@ -29,6 +29,9 @@ struct Photo: Identifiable, Hashable, Sendable {
     var modified: Date?
     /// Where the photo was taken, if that is known.
     var zone: TimeZone?
+    var isVideo = false
+    /// In seconds, for videos whose length is known.
+    var duration: TimeInterval?
 
     var aspectRatio: Double { height > 0 ? Double(width) / Double(height) : 1 }
 }

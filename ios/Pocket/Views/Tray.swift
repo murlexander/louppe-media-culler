@@ -6,6 +6,8 @@ enum Carousel { static let limit = 20 }
 struct Tray: View {
     let picks: [String]
     let canUndo: Bool
+    /// Photos on a card are imported, so no carousel limits them.
+    var isImport = false
     let undo: () -> Void
     let open: () -> Void
     @Environment(\.dynamicTypeSize) private var textSize
@@ -31,7 +33,7 @@ struct Tray: View {
                 } else {
                     Button(action: open) { strip }
                         .buttonStyle(.plain)
-                        .accessibilityLabel("Post, \(picks.count) of \(Carousel.limit) picks")
+                        .accessibilityLabel(isImport ? "Import, \(picks.count) picks" : "Post, \(picks.count) of \(Carousel.limit) picks")
                         .accessibilityIdentifier("post")
                 }
             }
@@ -56,7 +58,7 @@ struct Tray: View {
             .defaultScrollAnchor(.leading, for: .alignment)
             .clipShape(.rect(cornerRadius: 8))
             .allowsHitTesting(false)
-            PickCount(count: picks.count).font(.headline)
+            PickCount(count: picks.count, isPost: !isImport).font(.headline)
         }
         .padding(.leading, 14).padding(.trailing, 18)
         .frame(minHeight: 56)
@@ -68,9 +70,10 @@ struct Tray: View {
 /// "7 / 20", in red once a carousel is full.
 struct PickCount: View {
     let count: Int
+    var isPost = true
 
     var body: some View {
-        Text("\(Text("\(count)").foregroundStyle(count > Carousel.limit ? Color.no : .primary)) \(Text("/ \(Carousel.limit)").fontWeight(.regular))")
+        Text(isPost ? "\(Text("\(count)").foregroundStyle(count > Carousel.limit ? Color.no : .primary)) \(Text("/ \(Carousel.limit)").fontWeight(.regular))" : "\(count)")
             .monospacedDigit()
             .contentTransition(.numericText())
             .fixedSize()

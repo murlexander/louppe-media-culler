@@ -4,12 +4,15 @@ import SwiftUI
 
 /// A set of photos to choose from.
 struct Source: Identifiable, Hashable, Sendable {
-    enum Kind: Hashable, Sendable { case trip(DateInterval), album(String), dates(DateInterval) }
+    enum Kind: Hashable, Sendable { case trip(DateInterval), album(String), dates(DateInterval), card(String) }
     let id: String
     let kind: Kind
     let title: String
     let dates: String
     let photos: [Photo]
+
+    /// The session of the card these are on.
+    var card: String? { if case .card(let id) = kind { id } else { nil } }
 
     static func == (a: Source, b: Source) -> Bool { a.id == b.id && a.photos.count == b.photos.count }
     func hash(into hasher: inout Hasher) { hasher.combine(id) }
@@ -36,6 +39,7 @@ final class PocketModel {
     @ObservationIgnored private(set) var seen: Set<String> = []
     /// Shown once as an alert.
     var problem: String?
+    let cards: CardCenter
 
     @ObservationIgnored private let file: DecisionFile
     @ObservationIgnored private let pauses: [Duration]
@@ -46,15 +50,20 @@ final class PocketModel {
     @ObservationIgnored private var reading: Task<Void, Never>?
 
     /// `pauses` are the waits between tries when the disk refuses. The last one repeats.
-    init(file: DecisionFile = .standard, pauses: [Duration] = [.seconds(1), .seconds(3), .seconds(10), .seconds(30)]) {
+    init(file: DecisionFile = .standard, pauses: [Duration] = [.seconds(1), .seconds(3), .seconds(10), .seconds(30)], cards: CardCenter = CardCenter(importer: Importer())) {
         self.file = file
         self.pauses = pauses
+        self.cards = cards
         do { take(try file.load()) } catch {
             isWaitingForFile = true
             problem = "Your earlier picks can’t be read right now. Louppe Pocket keeps trying, and what you mark meanwhile is added to them."
             save()
         }
         readAccess()
+        cards.importer.arrived = { [weak self] shot, asset in
+            self?.change { $0.carry(shot, to: asset) }
+            await self?.saved()
+        }
     }
 
     private func take(_ loaded: DecisionFile.Loaded) {
@@ -91,6 +100,7 @@ final class PocketModel {
         let before = access
         readAccess()
         CloudState.shared.forget()
+        cards.cameBack()
         if isDirty || isWaitingForFile { saving?.cancel(); saving = nil; save() }
         if access != before { await load() }
     }
@@ -117,6 +127,7 @@ final class PocketModel {
         isLoaded = true
         revision += 1
         await matchCloudNames()
+        await cards.importer.refresh()
         await ImageLoader.shared.prepare(trips.flatMap { Self.covers($0.photos).map(\.id) } + albums.compactMap(\.cover))
         readAhead()
     }
@@ -180,6 +191,7 @@ final class PocketModel {
     /// The source as Photos has it now.
     func current(_ source: Source) async -> Source {
         switch source.kind {
+        case .card(let id): return cards.session(id)?.source ?? source
         case .album(let id): return await Self.source(album: id, title: source.title)
         case .trip(let days), .dates(let days):
             let photos = photos
@@ -241,6 +253,11 @@ final class PocketModel {
         }
     }
 
+    /// Waits until the last change is on disk, or the disk has refused it.
+    func saved() async {
+        while saving != nil, !isUnsaved { try? await Task.sleep(for: .milliseconds(5)) }
+    }
+
     /// The picks of one source, in post order.
     func picks(in ids: Set<String>) -> [String] { decisions.order.filter(ids.contains) }
 
@@ -261,7 +278,8 @@ final class PocketModel {
         naming = Task {
             try? await Task.sleep(for: .seconds(2))
             guard !Task.isCancelled, access == .full || access == .limited else { return }
-            let open = decisions.marks.keys.filter { decisions.cloud[$0] == nil }
+            // Shots on a card have no name in Photos. They are not lost, their card is only elsewhere.
+            let open = decisions.marks.keys.filter { decisions.cloud[$0] == nil && !CardPhoto.isOnCard($0) }
             guard !open.isEmpty else { return }
             let names = await Task.detached(priority: .utility) { PhotoLibrary.cloudNames(of: open) }.value
             guard !names.isEmpty else { return }
@@ -280,6 +298,7 @@ final class PocketModel {
         let names = lost.compactMapValues { found[$0] }.filter { $0.key != $0.value }
         guard !names.isEmpty else { return }
         decisions.rename(names)
+        cards.importer.rename(names)
         isDirty = true
         save()
     }

@@ -211,7 +211,7 @@ struct ViewerScreen: View {
             Text(viewer.photo.when(textSize.isAccessibilitySize ? .dateTime.hour().minute() : .dateTime.day().month().hour().minute()))
                 .font(viewer.stack.count > 1 ? .caption : .headline)
                 .foregroundStyle(viewer.stack.count > 1 ? Color.quiet : .white)
-            CloudLabel(id: viewer.photo.id).font(.caption).foregroundStyle(Color.quiet)
+            PhotoStatus(id: viewer.photo.id).font(.caption).foregroundStyle(Color.quiet)
         }
         .foregroundStyle(.white)
         .lineLimit(1).minimumScaleFactor(0.6)
@@ -263,6 +263,7 @@ struct ViewerScreen: View {
             .overlay(alignment: .bottomTrailing) {
                 if viewer.isPair, let decision = model.decisions[photo.id] { Mark(decision: decision).padding(10) }
             }
+            .overlay { if photo.isVideo { VideoButton(photo: photo).id(photo.id) } }
             .overlay {
                 if viewer.isPair, viewer.active == index { Rectangle().strokeBorder(Color.louppeAccent, lineWidth: 3).allowsHitTesting(false) }
             }

@@ -8,6 +8,7 @@ struct GridView: UIViewControllerRepresentable {
     let decisions: Decisions
     let focus: String?
     let note: DayHeader.Note?
+    var onCard: [String: GridCell.CardState] = [:]
     let proxy: GridProxy
     @Binding var density: Int
     var hold: (GridController.Holding?) -> Void
@@ -26,7 +27,7 @@ struct GridView: UIViewControllerRepresentable {
         controller.decide = decide
         controller.touched = { scan.isTouched = $0 }
         controller.densityChanged = { new in Task { @MainActor in density = new } }
-        controller.update(days: scan.days, decisions: decisions, focus: focus, note: note)
+        controller.update(days: scan.days, decisions: decisions, focus: focus, note: note, onCard: onCard)
     }
 }
 
@@ -44,6 +45,7 @@ struct GridScreen: View {
     @State private var focus: String?
     @State private var showsPost = false
     @State private var showsAlbums = false
+    @State private var showsImport = false
     @State private var notice: String?
 
     init(source: Source, decisions: Decisions) {
@@ -51,18 +53,26 @@ struct GridScreen: View {
     }
 
     private var source: Source { scan.source }
-    private var picks: [String] { model.picks(in: scan.ids) }
+    /// The card these photos are on.
+    private var session: CardSession? { source.card.flatMap(model.cards.session) }
+    private var isOnCard: Bool { source.card != nil }
+    /// Of a card, only those that still have to be imported.
+    private var picks: [String] {
+        let picks = model.picks(in: scan.ids)
+        guard isOnCard else { return picks }
+        let imported = model.cards.importer.imported
+        return picks.filter { imported[$0] == nil }
+    }
     private var canUndo: Bool { model.decisions.canUndo(in: scan.ids) }
     private var isWide: Bool { widthClass == .regular }
-    private var isCovered: Bool { viewing != nil || showsPost || showsAlbums }
+    private var isCovered: Bool { viewing != nil || showsPost || showsAlbums || showsImport }
 
     var body: some View {
         HStack(spacing: 0) {
             grid
             if isWide {
                 Divider().ignoresSafeArea()
-                PostPanel(picks: picks, source: source, addToAlbum: { showsAlbums = true })
-                    .frame(width: 300)
+                panel.frame(width: 300)
             }
         }
         .ignoresSafeArea(.keyboard)
@@ -85,18 +95,46 @@ struct GridScreen: View {
         }
         .sheet(isPresented: $showsPost) {
             NavigationStack {
-                PostPanel(picks: picks, source: source, addToAlbum: { showsAlbums = true })
-                    .navigationTitle("Post").navigationBarTitleDisplayMode(.inline)
+                panel
+                    .navigationTitle(isOnCard ? "To Import" : "Post").navigationBarTitleDisplayMode(.inline)
                     .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { showsPost = false } } }
                     .sheet(isPresented: Binding(get: { showsAlbums && showsPost }, set: { showsAlbums = $0 })) { albumSheet }
+                    .sheet(isPresented: Binding(get: { showsImport && showsPost }, set: { showsImport = $0 })) { importSheet }
             }
         }
+        .sheet(isPresented: Binding(get: { showsImport && !showsPost }, set: { showsImport = $0 })) { importSheet }
         .sheet(isPresented: Binding(get: { showsAlbums && !showsPost }, set: { showsAlbums = $0 })) { albumSheet }
         .task {
             model.stopReadingAhead()
+            guard !isOnCard else { return }
             await ImageLoader.shared.prepare(source.photos.map(\.id))
             await scan.read()
         }
+        // A card is read once its list is complete, and again when it has come back.
+        .task(id: session?.state) {
+            guard let session, session.state == .open else { return }
+            await follow()
+            await scan.read()
+        }
+        .onChange(of: session?.revision) { Task { await follow() } }
+        .onAppear { session?.isShown = true }
+        .onDisappear { if viewing == nil, let session { model.cards.left(session) } }
+    }
+
+    private var panel: some View {
+        PostPanel(picks: picks, source: source, isImport: isOnCard) { if isOnCard { showsImport = true } else { showsAlbums = true } }
+    }
+
+    @ViewBuilder private var importSheet: some View { if let session { ImportSheet(session: session) } }
+
+    /// Badges on tiles.
+    private var onCard: [String: GridCell.CardState] {
+        guard isOnCard else { return [:] }
+        let imported = model.cards.importer.imported
+        var states: [String: GridCell.CardState] = [:]
+        for id in scan.ids where imported[id] != nil { states[id] = .imported }
+        for id in CardPictures.shared.unreadable where scan.ids.contains(id) { states[id] = .unreadable }
+        return states
     }
 
     /// Photos has changed underneath: photos edited, deleted or new.
@@ -105,13 +143,18 @@ struct GridScreen: View {
         guard now.photos != source.photos else { return }
         await ImageLoader.shared.prepare(now.photos.map(\.id))
         scan.update(now)
-        await scan.read()
+        // A card is read when its list is complete.
+        if !isOnCard { await scan.read() }
     }
 
     private var albumSheet: some View { AlbumSheet(picks: picks, suggestedName: source.title) }
 
     private var subtitle: String {
         if let progress = scan.progress { return "Grouping \(progress) of \(source.photos.count)" }
+        if let session, session.state == .listing {
+            let videos = session.videoCount
+            return CardWords.state(.listing, photos: session.photos.count - videos, videos: videos)
+        }
         let photos = scan.filtered.shown.count
         if scan.show == .hidden { return photos == 1 ? "1 hidden picture" : "\(photos) hidden pictures" }
         let text = photos == 1 ? "1 photo" : "\(photos) photos"
@@ -120,11 +163,11 @@ struct GridScreen: View {
 
     @ViewBuilder private var grid: some View {
         ZStack {
-            GridView(scan: scan, decisions: model.decisions, focus: focus, note: note, proxy: proxy, density: $density,
+            GridView(scan: scan, decisions: model.decisions, focus: focus, note: note, onCard: onCard, proxy: proxy, density: $density,
                      hold: { hold.current = $0 },
                      act: act, decide: { photo, decision in model.change { $0.mark([photo.id], decision) } })
                 .ignoresSafeArea()
-            if scan.days.isEmpty { empty }
+            if scan.days.isEmpty { if let session { CardEmpty(session: session) } else { empty } }
         }
         .overlay(alignment: .bottom) {
             VStack(spacing: 6) {
@@ -134,9 +177,15 @@ struct GridScreen: View {
             }
             .padding(.bottom, 6)
         }
+        .safeAreaInset(edge: .top, spacing: 0) { if let session, !scan.days.isEmpty { CardBanner(session: session) } }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if !isWide && !source.photos.isEmpty {
-                Tray(picks: picks, canUndo: canUndo, undo: undo) { showsPost = true }
+            VStack(spacing: 0) {
+                if let session, let progress = model.cards.importer.progress, model.cards.importer.isBusy(with: session) {
+                    Button { showsImport = true } label: { ImportLine(progress: progress).padding(.horizontal, 16).padding(.vertical, 10).background(.regularMaterial) }.buttonStyle(.plain)
+                }
+                if !isWide && !source.photos.isEmpty {
+                    Tray(picks: picks, canUndo: canUndo, isImport: isOnCard, undo: undo) { showsPost = true }
+                }
             }
         }
     }

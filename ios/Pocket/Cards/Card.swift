@@ -1,0 +1,77 @@
+import Foundation
+
+/// One file on a card or camera, as its listing describes it.
+struct CardFile: Hashable, Sendable {
+    enum Kind: Sendable { case raw, still, video }
+
+    /// Folders and name, the same for as long as the card is connected.
+    let path: String
+    let size: Int64
+    var modified: Date?
+
+    var name: String { String(path[(path.lastIndex(of: "/").map { path.index(after: $0) } ?? path.startIndex)...]) }
+    var folder: String { path.lastIndex(of: "/").map { String(path[..<$0]) } ?? "" }
+    var type: String { name.lastIndex(of: ".").map { name[name.index(after: $0)...].lowercased() } ?? "" }
+    var base: String { (name.lastIndex(of: ".").map { String(name[..<$0]) } ?? name).uppercased() }
+    var kind: Kind { Self.kinds[type]! }
+
+    static let raws: Set = ["raf", "dng", "cr2", "cr3", "crw", "nef", "nrw", "arw", "sr2", "srf", "orf", "rw2", "raw", "pef", "srw", "3fr", "fff", "iiq", "rwl", "gpr", "erf", "mrw", "x3f", "dcr", "mos"]
+    static let stills: Set = ["jpg", "jpeg", "hif", "heif", "heic", "png", "tif", "tiff"]
+    static let videos: Set = ["mov", "mp4", "m4v"]
+    private static let kinds: [String: Kind] = Dictionary(uniqueKeysWithValues: raws.map { ($0, .raw) } + stills.map { ($0, .still) } + videos.map { ($0, .video) })
+
+    /// Nil for anything that is no picture or video, and for the hidden twins a Mac leaves on cards.
+    init?(path: String, size: Int64, modified: Date?) {
+        (self.path, self.size, self.modified) = (path, size, modified)
+        guard size > 0, !name.hasPrefix("."), Self.kinds[type] != nil else { return nil }
+    }
+}
+
+enum CardError: LocalizedError, Equatable {
+    case disconnected
+    /// The file is there but its bytes could not be read.
+    case unreadable(String)
+    /// Fewer bytes arrived than the file holds.
+    case incomplete(String)
+    /// The card or camera cannot be opened at all, and why.
+    case closed(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .disconnected: "It was disconnected."
+        case .unreadable(let name): "\(name) can’t be read."
+        case .incomplete(let name): "Only part of \(name) could be read."
+        case .closed(let why): why
+        }
+    }
+}
+
+/// A connected card or camera. It can only be read: nothing here writes to it, and nothing may.
+protocol Card: AnyObject, Sendable {
+    var name: String { get }
+    /// A camera answers one request at a time.
+    var isCamera: Bool { get }
+    /// Chosen by hand in the document picker.
+    var isFolder: Bool { get }
+    /// Whether it still answers. Drives chosen as folders go without a word.
+    var isPresent: Bool { get }
+
+    /// Its pictures and videos, in portions as they are found. A camera may name files twice.
+    func list() -> AsyncThrowingStream<[CardFile], any Error>
+
+    /// Exactly these bytes, or an error.
+    func read(_ file: CardFile, at offset: Int64, count: Int) async throws -> Data
+
+    /// Writes the whole file to a new place on this device and reports the bytes written so far.
+    func copy(_ file: CardFile, to place: URL, progress: @escaping @Sendable (Int64) -> Void) async throws
+
+    /// Where the file can be played from, or nil when the camera hands out no address. Call
+    /// `stopAccessingSecurityScopedResource` when done.
+    func address(of file: CardFile) async throws -> URL?
+
+    /// The card's own small picture of a file, for files that hold none Pocket can read by itself.
+    func thumbnail(of file: CardFile, side: Int) async throws -> Data?
+
+    /// Lets go of the card. It stays as it is.
+    func close()
+}

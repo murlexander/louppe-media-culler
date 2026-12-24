@@ -2,10 +2,12 @@ import Observation
 import Photos
 import UIKit
 
-/// PHAssets by identifier.
+/// PHAssets by identifier. Shots on a card have none.
 enum PhotoAssets {
     static func fetch(_ ids: [String]) -> [String: PHAsset] {
         var result: [String: PHAsset] = [:]
+        let ids = ids.filter { !CardPhoto.isOnCard($0) }
+        guard !ids.isEmpty else { return [:] }
         let options = PHFetchOptions()
         options.includeAllBurstAssets = true
         PHAsset.fetchAssets(withLocalIdentifiers: ids, options: options).enumerateObjects { asset, _, _ in
@@ -18,11 +20,13 @@ enum PhotoAssets {
 /// Counts the edits seen for a photo, so that views showing it load it again.
 @MainActor @Observable final class PhotoEdits {
     static let shared = PhotoEdits()
-    fileprivate(set) var count: [String: Int] = [:]
+    private(set) var count: [String: Int] = [:]
+
+    func changed(_ id: String) { count[id, default: 0] += 1 }
 }
 
-/// Pictures from Photos. Nothing here may use the network: an original that is only in iCloud
-/// shows its smaller local copy.
+/// Pictures by photo identifier, from Photos or from a card. Nothing here may use the network: an
+/// original that is only in iCloud shows its smaller local copy.
 @MainActor
 final class ImageLoader {
     static let shared = ImageLoader()
@@ -34,6 +38,9 @@ final class ImageLoader {
         case preview
         case original
     }
+
+    /// Something asked for that may still be cancelled.
+    enum Request { case library(PHImageRequestID), card(Task<Void, Never>) }
 
     private var assets: [String: PHAsset] = [:]
     private let tiles = NSCache<NSString, UIImage>()
@@ -47,7 +54,7 @@ final class ImageLoader {
 
     /// Looks up assets once for a whole trip, away from the main thread.
     func prepare(_ ids: [String]) async {
-        let missing = ids.filter { assets[$0] == nil }
+        let missing = ids.filter { assets[$0] == nil && !CardPhoto.isOnCard($0) }
         guard !missing.isEmpty else { return }
         let found = await Task.detached(priority: .userInitiated) { PhotoAssets.fetch(missing) }.value
         assets.merge(found) { $1 }
@@ -61,11 +68,12 @@ final class ImageLoader {
             assets[id] = now[id]
             tiles.removeObject(forKey: id as NSString)
             previews.removeObject(forKey: id as NSString)
-            PhotoEdits.shared.count[id, default: 0] += 1
+            PhotoEdits.shared.changed(id)
         }
     }
 
     func asset(_ id: String) -> PHAsset? {
+        if CardPhoto.isOnCard(id) { return nil }
         if let asset = assets[id] { return asset }
         assets[id] = PhotoAssets.fetch([id])[id]
         return assets[id]
@@ -80,7 +88,8 @@ final class ImageLoader {
 
     /// Calls back on the main thread, first with a rough copy if one is quicker.
     @discardableResult
-    func load(_ id: String, _ size: Size, then show: @escaping @MainActor (UIImage) -> Void) -> PHImageRequestID? {
+    func load(_ id: String, _ size: Size, then show: @escaping @MainActor (UIImage) -> Void) -> Request? {
+        if CardPhoto.isOnCard(id) { return loadFromCard(id, size, then: show).map(Request.card) }
         guard let asset = asset(id) else { return nil }
         let options = PHImageRequestOptions()
         options.isNetworkAccessAllowed = false
@@ -94,29 +103,76 @@ final class ImageLoader {
             if let ready = previews.object(forKey: id as NSString) { show(ready); return nil }
         case .original: pixels = PHImageManagerMaximumSize; options.deliveryMode = .highQualityFormat
         }
-        func keep(_ image: UIImage) {
-            let cost = Int(image.size.width * image.scale * image.size.height * image.scale) * 4
-            switch size {
-            case .tile: tiles.setObject(image, forKey: id as NSString, cost: cost)
-            case .preview: previews.setObject(image, forKey: id as NSString, cost: cost)
-            case .original: break
-            }
-        }
         var best: UIImage?
-        return manager.requestImage(for: asset, targetSize: pixels, contentMode: mode, options: options) { image, info in
+        return .library(manager.requestImage(for: asset, targetSize: pixels, contentMode: mode, options: options) { image, info in
             let isRough = info?[PHImageResultIsDegradedKey] as? Bool ?? false
             MainActor.assumeIsolated {
                 // The asset has been edited meanwhile, and a newer request is on its way.
                 guard self.assets[id]?.modificationDate == asset.modificationDate else { return }
                 if let image { best = image; show(image) }
                 // The rest is in iCloud, so the rough copy is the best there is.
-                if !isRough, let best { keep(best) }
+                if !isRough, let best { self.keep(best, of: id, size) }
             }
+        })
+    }
+
+    private func keep(_ image: UIImage, of id: String, _ size: Size) {
+        let cost = Int(image.size.width * image.scale * image.size.height * image.scale) * 4
+        switch size {
+        case .tile: tiles.setObject(image, forKey: id as NSString, cost: cost)
+        case .preview: previews.setObject(image, forKey: id as NSString, cost: cost)
+        case .original: break
         }
     }
 
-    func cancel(_ request: PHImageRequestID?) {
-        if let request { manager.cancelImageRequest(request) }
+    func cancel(_ request: Request?) {
+        switch request {
+        case .library(let request): manager.cancelImageRequest(request)
+        case .card(let task): task.cancel()
+        case nil: break
+        }
+    }
+
+    // MARK: Cards
+
+    /// Tiles that are only the thumbnail the camera wrote, until the picture has been read.
+    private var rough: Set<String> = []
+
+    /// The thumbnail that came with the listing.
+    func roughTile(_ image: CGImage, of id: String) {
+        guard tiles.object(forKey: id as NSString) == nil else { return }
+        rough.insert(id)
+        keep(UIImage(cgImage: image), of: id, .tile(0))
+    }
+
+    private func loadFromCard(_ id: String, _ size: Size, then show: @escaping @MainActor (UIImage) -> Void) -> Task<Void, Never>? {
+        switch size {
+        case .tile:
+            if let ready = readyTile(id) { show(ready); if !rough.contains(id) { return nil } }
+        case .preview:
+            if let ready = previews.object(forKey: id as NSString) { show(ready); return nil }
+        case .original: break
+        }
+        return Task {
+            // A failure shows on the tile and in the viewer, which watch `unreadable`.
+            guard let image = try? await cardImage(id, size), !Task.isCancelled else { return }
+            keep(image, of: id, size)
+            if case .tile = size { rough.remove(id) }
+            show(image)
+        }
+    }
+
+    private func cardImage(_ id: String, _ size: Size) async throws -> UIImage {
+        switch size {
+        case .original: return UIImage(cgImage: try await CardPictures.shared.original(id))
+        case .preview: return UIImage(cgImage: try await CardPictures.shared.preview(id, .inView))
+        case .tile(let side):
+            let image = UIImage(cgImage: try await CardPictures.shared.preview(id, .tile))
+            // A square tile is filled by the shorter side.
+            let scale = CGFloat(side) / min(image.size.width, image.size.height)
+            guard scale < 1 else { return image }
+            return await image.byPreparingThumbnail(ofSize: CGSize(width: (image.size.width * scale).rounded(), height: (image.size.height * scale).rounded())) ?? image
+        }
     }
 
     private func tileOptions() -> PHImageRequestOptions {

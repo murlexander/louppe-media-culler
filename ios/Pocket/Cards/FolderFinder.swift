@@ -1,0 +1,83 @@
+#if DEBUG
+import Foundation
+
+/// For tests: a folder that comes and goes as a card would on the USB port, since simulators have
+/// none. It is not part of the app that is installed.
+///
+/// `POCKET_CARD` is the folder. `POCKET_CARD_ACCESS` answers the question for permission:
+/// allowed, denied, restricted, unknown, or silent for a question iOS never answers.
+/// `POCKET_CARD_SLOW` holds back every read by so many milliseconds. `POCKET_CARD_LOCKED` keeps it closed.
+@MainActor final class FolderFinder: CardFinder {
+    private let folder: URL
+    private let environment = ProcessInfo.processInfo.environment
+    private weak var center: CardCenter?
+    private var card: LoggedCard?
+
+    init?() {
+        guard let path = ProcessInfo.processInfo.environment["POCKET_CARD"] else { return nil }
+        folder = URL(fileURLWithPath: path)
+    }
+
+    func start(center: CardCenter) {
+        self.center = center
+        let access: CardCenter.Access = switch environment["POCKET_CARD_ACCESS"] {
+        case "denied": .denied
+        case "restricted": .restricted
+        case "unknown", "silent": .unknown
+        default: .allowed
+        }
+        center.accessChanged(access)
+        Task {
+            while true {
+                look()
+                try? await Task.sleep(for: .milliseconds(200))
+            }
+        }
+    }
+
+    private func look() {
+        guard center?.access == .allowed else { return }
+        let isThere = FileManager.default.fileExists(atPath: folder.path)
+        if let card, !isThere {
+            self.card = nil
+            center?.disconnect(card)
+        } else if card == nil, isThere {
+            let new = LoggedCard(SlowCard(FolderCard(folder, isFolder: false), delay: Int(environment["POCKET_CARD_SLOW"] ?? "") ?? 0, isLocked: environment["POCKET_CARD_LOCKED"] != nil))
+            card = new
+            center?.connect(new, needsAccess: true)
+        }
+    }
+
+    func askForAccess() async {
+        try? await Task.sleep(for: .milliseconds(300))
+        if environment["POCKET_CARD_ACCESS"] != "silent" { center?.accessChanged(.allowed) }
+    }
+
+    func cameBack() {}
+}
+
+private final class SlowCard: Card {
+    private let inner: FolderCard, delay: Int, isLocked: Bool
+    init(_ inner: FolderCard, delay: Int, isLocked: Bool) { (self.inner, self.delay, self.isLocked) = (inner, delay, isLocked) }
+
+    var name: String { inner.name }
+    var isCamera: Bool { inner.isCamera }
+    var isPresent: Bool { inner.isPresent }
+    var isFolder: Bool { inner.isFolder }
+    func close() { inner.close() }
+
+    func list() -> AsyncThrowingStream<[CardFile], any Error> {
+        isLocked ? AsyncThrowingStream { $0.finish(throwing: CardError.closed("It is locked. Unlock it, tap Trust if it asks, and try again.")) } : inner.list()
+    }
+    func read(_ file: CardFile, at offset: Int64, count: Int) async throws -> Data {
+        try await Task.sleep(for: .milliseconds(delay))
+        return try await inner.read(file, at: offset, count: count)
+    }
+    func copy(_ file: CardFile, to place: URL, progress: @escaping @Sendable (Int64) -> Void) async throws {
+        try await Task.sleep(for: .milliseconds(delay * 4))
+        try await inner.copy(file, to: place, progress: progress)
+    }
+    func address(of file: CardFile) async throws -> URL? { try await inner.address(of: file) }
+    func thumbnail(of file: CardFile, side: Int) async throws -> Data? { try await inner.thumbnail(of: file, side: side) }
+}
+#endif

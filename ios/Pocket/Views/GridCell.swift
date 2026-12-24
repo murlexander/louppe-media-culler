@@ -1,4 +1,3 @@
-import Photos
 import UIKit
 
 final class GridCell: UICollectionViewCell {
@@ -13,7 +12,7 @@ final class GridCell: UICollectionViewCell {
     /// How many shots of a stack are out, while others are not.
     private let out = UILabel()
     private let cloud = UIImageView(image: UIImage(systemName: "icloud", withConfiguration: UIImage.SymbolConfiguration(pointSize: 11, weight: .semibold)))
-    private var request: PHImageRequestID?
+    private var request: ImageLoader.Request?
     private var shown: String?
 
     var perform: ((GridAction) -> Void)?
@@ -105,7 +104,28 @@ final class GridCell: UICollectionViewCell {
         UIView.animate(withDuration: 0.6, delay: 0.5, options: .curveEaseIn) { light.alpha = 0 } completion: { _ in light.removeFromSuperview() }
     }
 
-    func show(_ stack: Stack, decisions: Decisions, pixels: Int, isFocused: Bool) {
+    /// The length of a video, in the place where a stack says how many of its shots are out.
+    private static func length(_ photo: Photo) -> NSAttributedString {
+        let play = NSTextAttachment(image: UIImage(systemName: "play.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 9, weight: .heavy))!.withTintColor(.white))
+        let text = NSMutableAttributedString(attachment: play)
+        if let duration = photo.duration { text.append(NSAttributedString(string: " " + CardWords.length(duration))) }
+        return text
+    }
+
+    /// What only photos on a card can be.
+    enum CardState { case imported, unreadable }
+
+    private func show(_ state: CardState?) {
+        let symbol = switch state {
+        case .imported: "checkmark.rectangle.stack"
+        case .unreadable: "exclamationmark.triangle"
+        case nil: "icloud"
+        }
+        cloud.image = UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 11, weight: .semibold))
+        cloud.isHidden = state == nil
+    }
+
+    func show(_ stack: Stack, decisions: Decisions, pixels: Int, isFocused: Bool, card: CardState? = nil) {
         let cover = stack.cover(decisions)
         let decision = stack.decision(decisions)
         // An edit in Photos keeps the name of a photo and changes its version.
@@ -118,12 +138,14 @@ final class GridCell: UICollectionViewCell {
                 if self?.shown == version { self?.picture.image = image }
             }
         }
-        cloud.isHidden = !CloudState.shared.away.contains(cover.id)
-        CloudState.shared.check(cover.id) { [weak self] isAway in
+        let isOnCard = CardPhoto.isOnCard(cover.id)
+        show(card)
+        if !isOnCard { cloud.isHidden = !CloudState.shared.away.contains(cover.id) }
+        if !isOnCard { CloudState.shared.check(cover.id) { [weak self] isAway in
             guard let self, self.shown == version, self.cloud.isHidden == isAway else { return }
             self.cloud.isHidden = !isAway
             self.accessibilityValue = [self.accessibilityValue, isAway ? "only in iCloud" : nil].compactMap { $0 }.joined(separator: ", ")
-        }
+        } }
         let markable = bounds.width >= Self.smallestMarkable
         ring.image = switch decision {
         case .yes: Self.symbols["yes"]
@@ -140,12 +162,14 @@ final class GridCell: UICollectionViewCell {
         let outs = stack.photos.count { decisions[$0.id] == .no }
         out.isHidden = outs == 0 || outs == stack.count || bounds.width < 60
         if !out.isHidden { out.attributedText = Self.crossed(outs) }
+        if stack.count == 1, cover.isVideo, bounds.width >= 60 { out.isHidden = false; out.attributedText = Self.length(cover) }
         border.layer.borderColor = (isFocused ? UIColor.louppeAccent : .yesFill).resolvedColor(with: traitCollection).cgColor
 
         let when = cover.when(.dateTime.day().month(.wide).hour().minute())
-        accessibilityLabel = stack.count == 1 ? "Photo, \(when)" : "Stack of \(stack.count) photos, \(when)"
+        accessibilityLabel = stack.count == 1 ? cover.isVideo ? "Video, \(when)" : "Photo, \(when)" : "Stack of \(stack.count) photos, \(when)"
         accessibilityValue = [kept > 1 ? "\(kept) marked Yes" as String? : decision.name, outs > 0 && outs < stack.count ? "\(outs) marked No" : nil,
-                              cloud.isHidden ? nil : "only in iCloud"].compactMap { $0 }.joined(separator: ", ")
+                              card == .imported ? "in Photos" : card == .unreadable ? "can’t be read" : cloud.isHidden ? nil : "only in iCloud",
+                              cover.isVideo ? cover.duration.map(CardWords.length) : nil].compactMap { $0 }.joined(separator: ", ")
         accessibilityIdentifier = "tile"
         accessibilityCustomActions = [GridAction.yes, .no, .clear].filter {
             switch $0 {

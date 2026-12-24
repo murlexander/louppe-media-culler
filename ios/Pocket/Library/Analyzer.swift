@@ -85,7 +85,9 @@ actor Analyzer {
                     guard let photo = waiting.next() else { return }
                     let asset = assets[photo.id], old = month(of: photo)[photo.id]
                     group.addTask(priority: .utility) {
-                        guard !Task.isCancelled, let asset else { return nil }
+                        guard !Task.isCancelled else { return nil }
+                        if CardPhoto.isOnCard(photo.id) { return await PictureReader.read(onCard: photo).map { (photo, $0) } }
+                        guard let asset else { return nil }
                         let reading = await PictureReader.read(asset, photo: photo, old: old)
                         return (photo, reading)
                     }
@@ -128,6 +130,20 @@ enum PictureReader {
                 // A small copy is enough to group a photo, not to read text in it.
                 let kind: PhotoKind = photo.isScreenshot ? .screenshot : isSaved ? .saved : !isSmall && ReceiptFinder.isReceipt(image) ? .receipt : .camera
                 continuation.resume(returning: PhotoReading(kind: kind, print: featurePrint(of: image) ?? [], layout: layout(of: image), side: side, modified: photo.modified))
+            }
+        }
+    }
+
+    /// Everything on a card came from a camera, so nothing there is looked at for being a receipt or
+    /// a saved picture. Nil when the card cannot be read now, and it is tried again next time.
+    static func read(onCard photo: Photo) async -> PhotoReading? {
+        // Videos stand alone.
+        if photo.isVideo { return PhotoReading(kind: .camera, print: [], side: PhotoReading.fullSide, modified: photo.modified) }
+        guard let image = try? await CardPictures.shared.preview(photo.id, .ahead) else { return nil }
+        return await withCheckedContinuation { continuation in
+            queue.addOperation {
+                continuation.resume(returning: PhotoReading(kind: .camera, print: featurePrint(of: image) ?? [], layout: layout(of: image),
+                                                            side: max(image.width, image.height), modified: photo.modified))
             }
         }
     }
