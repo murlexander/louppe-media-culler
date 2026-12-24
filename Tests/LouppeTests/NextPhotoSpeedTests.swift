@@ -515,6 +515,32 @@ final class NextPhotoSpeedTests: XCTestCase {
         XCTAssertEqual(SessionStore.neighbourOffsets(direction: 0), [1, -1, 2, 3], "a jump has no direction yet")
     }
 
+    /// Only four near-square photos of 81 MiB fit in the cache. The last
+    /// neighbour makes room, so a step forward still decodes one photo.
+    func testPhotoOnScreenStaysCachedWhenItsNeighboursDoNotAllFit() async throws {
+        let folder = try temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let gate = OrderedGate()
+        gate.releaseAll()
+        let decoded = try solidImage(width: 256, height: 256, color: CGColor(gray: 0.5, alpha: 1))
+        let surface = try XCTUnwrap(ImagePipeline.surfaceBacked(decoded))
+        let pipeline = ImagePipeline(testingDiskCacheRoot: folder, foregroundWork: ForegroundWorkCoordinator(quietInterval: .zero),
+                                     fullCacheByteLimit: surface.bytesPerRow * surface.height * 9 / 2) { url, _ in
+            _ = gate.work(url.lastPathComponent)
+            return decoded
+        }
+        let photos = (0..<30).map { item("p\($0).jpg") }
+        for position in 10...20 {
+            _ = await pipeline.fullImage(for: photos[position])
+            let neighbours = SessionStore.neighbourOffsets(direction: 1).map { photos[position + $0] }
+            await pipeline.prefetchFullImages(items: neighbours, after: photos[position]).value
+            XCTAssertNotNil(pipeline.cachedFullImage(for: photos[position]), "p\(position) is on screen")
+            XCTAssertNotNil(pipeline.cachedFullImage(for: photos[position + 1]), "p\(position + 1) comes next")
+        }
+        // Five for the first window, one it had no room for, then one a step.
+        XCTAssertEqual(gate.started.count, 5 + 1 + 10, "\(gate.started)")
+    }
+
     // MARK: The session's window
 
     func testMarkUnderDecisionFilterKeepsTheNextPhotosRunningDecode() async throws {

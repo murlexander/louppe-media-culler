@@ -792,12 +792,13 @@ has been used on a JPEG XL photo; the first such zoom builds it (about 0.2 s,
 once per process).
 
 `FitPreviewCache` replaces `NSCache`, which after a jump kept old photos and
-dropped the ones just decoded. Navigation names the photo on screen and its
-prefetch window at once, before the prefetch debounce; those stay, and of the
-rest the photo used longest ago leaves first. If the window alone exceeds the
-limit (five square photos over 77 MiB each), its last neighbours leave, never the
-photo on screen. A memory-pressure warning leaves only the photo on screen;
-closing the folder frees the previews, the 100% recipes and the tiles.
+dropped the ones just decoded. The photo used longest ago leaves first. Prefetch
+marks its window as used, the photo on screen last, before it starts and after
+each neighbour. If the window alone exceeds the limit (five near-square photos
+over 77 MiB each), a far neighbour makes room, not the photo on screen or the
+next one. A memory-pressure warning leaves only the photo used last, normally
+the one on screen; closing the folder frees the previews, the 100% recipes and the
+tiles.
 
 Neighbour prefetch follows the direction of travel ([+1, +2, +3, −1], mirrored
 after a single step back; a mark faces forward again; a jump has no direction

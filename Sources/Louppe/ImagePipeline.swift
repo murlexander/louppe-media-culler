@@ -128,7 +128,7 @@ final class ImagePipeline: @unchecked Sendable {
     /// the shared coordinator's 750 ms per-wait escape.
     private let visibleFullDecodes = ForegroundWorkCoordinator(quietInterval: .zero)
     private let thumbCache = NSCache<NSString, NSImage>()
-    private let fullCache = FitPreviewCache(countLimit: 8, costLimit: 384 * 1024 * 1024)
+    private let fullCache: FitPreviewCache
     private let fullDecodeQueue: OperationQueue = {
         let queue = OperationQueue()
         queue.name = "louppe.decode.full"
@@ -305,6 +305,7 @@ final class ImagePipeline: @unchecked Sendable {
 
     static let thumbPixelSize: CGFloat = 320
     static let fullPixelSize: CGFloat = 4096
+    static let fullCacheByteLimit = 384 * 1024 * 1024
 
     private convenience init() {
         // Test hosts get a disposable per-process root and no daily pruning,
@@ -328,6 +329,7 @@ final class ImagePipeline: @unchecked Sendable {
         fullConcurrency: Int? = nil,
         foregroundWork: ForegroundWorkCoordinator = .shared,
         diskCacheByteLimit: Int64 = ImagePipeline.diskCacheByteLimit,
+        fullCacheByteLimit: Int = ImagePipeline.fullCacheByteLimit,
         liveMaintenanceWriteInterval: Int64? = nil,
         decoder: (@Sendable (URL, CGFloat) -> CGImage?)? = nil,
         // After `decoder`, so existing trailing decoder closures still bind to it.
@@ -338,6 +340,7 @@ final class ImagePipeline: @unchecked Sendable {
             schedulesMaintenance: false,
             foregroundWork: foregroundWork,
             diskCacheByteLimit: diskCacheByteLimit,
+            fullCacheByteLimit: fullCacheByteLimit,
             liveMaintenanceWriteInterval: liveMaintenanceWriteInterval,
             testingDiskRemover: diskCacheRemover,
             testingDecoder: decoder
@@ -374,6 +377,7 @@ final class ImagePipeline: @unchecked Sendable {
         schedulesMaintenance: Bool,
         foregroundWork: ForegroundWorkCoordinator = .shared,
         diskCacheByteLimit: Int64 = ImagePipeline.diskCacheByteLimit,
+        fullCacheByteLimit: Int = ImagePipeline.fullCacheByteLimit,
         liveMaintenanceWriteInterval: Int64? = nil,
         testingDiskWriter: (@Sendable (CGImage, URL) -> Void)? = nil,
         testingDiskRemover: (@Sendable (URL) throws -> Void)? = nil,
@@ -385,6 +389,7 @@ final class ImagePipeline: @unchecked Sendable {
         self.testingDiskWriter = testingDiskWriter
         self.testingDiskRemover = testingDiskRemover
         diskByteLimit = max(1, diskCacheByteLimit)
+        fullCache = FitPreviewCache(countLimit: 8, costLimit: fullCacheByteLimit)
         // Test hosts never prune unless a focused test injects small limits.
         liveMaintenanceInterval = schedulesMaintenance
             ? Self.liveMaintenanceWriteInterval
@@ -544,12 +549,6 @@ final class ImagePipeline: @unchecked Sendable {
         }
     }
 
-    /// The photo on screen, then its neighbours in decode order: the cache
-    /// keeps these when it is full.
-    func keepFullImages(for items: [PhotoItem], mode: RawDisplayMode, decoder: AppleRawDecoder) {
-        fullCache.setWindow(items.map { Self.fullCacheKey(for: $0, mode: mode, decoder: decoder) })
-    }
-
     /// The session retains this handle and cancels it on navigation, folder,
     /// projection or decoder changes. Cancellation propagates to each neighbour
     /// waiter without cancelling a foreground caller sharing the same decode.
@@ -569,6 +568,8 @@ final class ImagePipeline: @unchecked Sendable {
         }
         let coverage = Self.displayCoverage
         var keys = Set<String>()
+        // The photo on screen, then its neighbours in decode order.
+        var wanted: [String] = []
         var neighbours: [(item: PhotoItem, key: String, sizing: FitDecodeSizing)] = []
         // The visible photo first: its view joins or promotes this waiter, and
         // no neighbour can race ahead of the view's debounced request.
@@ -576,6 +577,7 @@ final class ImagePipeline: @unchecked Sendable {
         if let current, current.mediaKind == .photo, current.isSupported {
             let sizing = FitDecodeSizing(item: current, mode: mode, coverage: coverage)
             let key = Self.fullCacheKey(for: current, mode: mode, decoder: decoder, sizing: sizing)
+            wanted.append(key)
             if fullCache.image(forKey: key) == nil {
                 neighbours.append((current, key, sizing))
                 leading += 1
@@ -585,6 +587,7 @@ final class ImagePipeline: @unchecked Sendable {
             let sizing = FitDecodeSizing(item: item, mode: mode, coverage: coverage)
             let key = Self.fullCacheKey(for: item, mode: mode, decoder: decoder, sizing: sizing)
             guard keys.insert(key).inserted else { continue }
+            wanted.append(key)
             if fullCache.image(forKey: key) == nil { neighbours.append((item, key, sizing)) }
             if keys.count == Self.neighbourPrefetchLimit { break }
         }
@@ -592,7 +595,10 @@ final class ImagePipeline: @unchecked Sendable {
         // each neighbour waits for admission only after the previous decode.
         // The nearest uncached one starts as soon as the visible decode ends.
         inFlightLock.withLock { leadingWindowCount += 1 }
-        return Task.detached(priority: .utility) { [self, neighbours, leading] in
+        // When the cache is full, the last neighbours make room, not the photo
+        // on screen or the next one.
+        fullCache.markUsed(wanted)
+        return Task.detached(priority: .utility) { [self, neighbours, leading, wanted] in
             // `previous` may own the only waiter of a decode this window needs:
             // cancel it after the first waiter here is registered.
             defer { previous?.cancel() }
@@ -620,6 +626,7 @@ final class ImagePipeline: @unchecked Sendable {
                     leadsNeighbours: index < leading,
                     onRegistered: index == 0 ? releasePrevious : nil
                 )
+                if !Task.isCancelled { fullCache.markUsed(wanted) }
             }
         }
     }
@@ -874,13 +881,14 @@ final class ImagePipeline: @unchecked Sendable {
             return
         }
         inFlight.removeValue(forKey: request)
+        var evicted: [NSImage] = []
         if let result, !operation.isCancelled {
             switch request.kind {
             case .thumbnail, .wholeImageThumbnail, .unreadVideoThumbnail:
                 if !pending.isBackgroundThumbnail {
                     thumbCache.setObject(result.image, forKey: request.key as NSString, cost: result.cost)
                 }
-            case .full: fullCache.insert(result.image, forKey: request.key, cost: result.cost)
+            case .full: evicted = fullCache.insert(result.image, forKey: request.key, cost: result.cost)
             }
             if let write = result.diskWrite {
                 // Only a live operation may warm memory or schedule disk I/O.
@@ -890,6 +898,7 @@ final class ImagePipeline: @unchecked Sendable {
         let waiters = Array(pending.waiters.values)
         inFlightLock.unlock()
         for waiter in waiters { waiter.resume(returning: result?.image) }
+        withExtendedLifetime(evicted) {}
     }
 
     /// `builtForDisk`: a background thumbnail, decoded for this write and
