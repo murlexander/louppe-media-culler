@@ -404,7 +404,7 @@ private func forever() async throws { while true { try await Task.sleep(for: .se
 
     func testAPairIsOnePhotoWithBothFilesUnchanged() async throws {
         let jpeg = Shots.jpeg(0.4, date: day), raf: Data
-        if let real = ProcessInfo.processInfo.environment["POCKET_RAF"], let name = try FileManager.default.contentsOfDirectory(atPath: real).filter({ $0.hasSuffix(".RAF") }).sorted().first {
+        if let real = ProcessInfo.processInfo.environment["POCKET_RAF"], let name = try FileManager.default.contentsOfDirectory(atPath: real).filter({ $0.hasSuffix(".RAF") && Shots.isHere(URL(fileURLWithPath: real).appending(path: $0)) }).sorted().first {
             raf = try Data(contentsOf: URL(fileURLWithPath: real).appending(path: name))
         } else { raf = Shots.raf(jpeg) }
         let heif = Shots.file(Shots.image(0.7, width: 900, height: 600), type: .heic, date: day)

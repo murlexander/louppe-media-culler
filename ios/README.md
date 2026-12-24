@@ -21,6 +21,8 @@ Plug a USB card reader or a camera into the iPhone or iPad. It appears at the to
 - **Interruptions.** Pull the cable, lock the phone, fill it up or close the app at any moment. The app says how many photos arrived, and the next import goes on with the rest. A photo counts as imported only when the app has found it in the library.
 - **Marks.** They stay when the card is gone, and the app recognises the card in another reader. Imported photos carry a badge and keep their Yes in the library.
 
+Tiles and previews come from the JPEG inside a RAW, read in parts of at most 2 MB, so the app never loads a whole RAW to show it. It finds that JPEG in RAF, NEF, ARW, CR2, CR3, DNG, PEF, SRW and RW2. Zoom shows the largest JPEG there is, which in an X-T50 RAF is 4416 pixels wide and not the full 7728. Other RAW types show only the small picture the camera hands out, and can be imported.
+
 An X-T50 needs two settings on the camera: CONNECTION MODE on USB CARD READER, and USB POWER SUPPLY/COMM SETTING on POWER SUPPLY OFF/COMM ON.
 
 The app keeps a log of what it met: device names, permission and connection results, listing times, file counts by type, the first errors with their codes and reading speeds. It holds no pictures and no places. It is `Documents/card-log.txt` in the app, up to 512 KB. To copy it to the Mac over Wi-Fi while the reader uses the USB port:
@@ -39,7 +41,7 @@ open Pocket.xcodeproj                  # choose a simulator, press Run
 Tools/seed.sh <pictures folder> <udid> # optional: 648 test pictures, 512 of them one trip
 ```
 
-`Tools/make-project.py` rewrites the project file. `Tools/calibrate` measures stacking against the test library’s known scenes. `Tools/cloud-only.sh` marks simulator photos as iCloud-only. Tests: `xcodebuild test -scheme Pocket -destination id=<udid>`, with AccessTests first because they grant access.
+`Tools/make-project.py` rewrites the project file. `Tools/make-card.swift` makes the folder of a test card. Simulators have no USB port, so tests set `POCKET_CARD` to a folder, and the app treats it as a card that is plugged in while the folder exists. That code is only in the Debug and Testing configurations. Tests use Testing, which is optimised like Release. `Tools/calibrate` measures stacking against the test library’s known scenes. `Tools/cloud-only.sh` marks simulator photos as iCloud-only. Tests: `xcodebuild test -scheme Pocket -destination id=<udid>`, with AccessTests first because they grant access.
 
 ## Run it on your iPhone
 
@@ -82,7 +84,7 @@ The Vision limit was measured on a Mac with synthetic bursts made from 28 pictur
 
 - **A run on a phone with a real library.** Vision, thumb, iCloud and speed all need one.
 - **Downloads on request.** Louppe on the Mac asks before it downloads an original, and this should too.
-- **Video and Live Photos.** Only stills are shown.
+- **Video and Live Photos.** Trips and albums show only stills. Videos can be chosen and played on a card, and an imported video is in Photos, not in the app’s trips.
 - **Sharing to Instagram.** The app stops at the album.
 - **Sync with Louppe on the Mac**, translations, and a credit for GeoNames in the app.
 

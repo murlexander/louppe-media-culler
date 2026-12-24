@@ -88,6 +88,12 @@ final class ScriptedCard: Card, @unchecked Sendable {
 
 /// Files as cameras write them, made up.
 enum Shots {
+    /// Reading a file that is only in iCloud would download it.
+    static func isHere(_ file: URL) -> Bool {
+        var facts = stat()
+        return lstat(file.path, &facts) == 0 && facts.st_flags & UInt32(SF_DATALESS) == 0
+    }
+
     static func image(_ hue: Double, width: Int, height: Int, isNoisy: Bool = false) -> CGImage {
         let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
         context.setFillColor(UIColor(hue: hue, saturation: 0.8, brightness: 0.8, alpha: 1).cgColor)

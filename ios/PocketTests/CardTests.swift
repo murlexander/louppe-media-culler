@@ -214,7 +214,7 @@ final class PictureFileTests: XCTestCase {
         guard let path = ProcessInfo.processInfo.environment["POCKET_RAF"] else { throw XCTSkip("No real files") }
         let folder = FolderCard(URL(fileURLWithPath: path))
         var files: [CardFile] = []
-        for try await some in folder.list() { files += some.filter { $0.kind == .raw } }
+        for try await some in folder.list() { files += some.filter { $0.kind == .raw && Shots.isHere(URL(fileURLWithPath: path).appending(path: $0.path)) } }
         XCTAssertGreaterThan(files.count, 0)
         var heads: [Double] = [], pictures: [Double] = [], bytes: [Int] = []
         for file in files.prefix(20) {
