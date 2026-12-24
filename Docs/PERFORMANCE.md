@@ -1115,7 +1115,7 @@ opened.
 | | 20,000 photos in 200 places | 5,000 photos at one spot |
 | --- | --- | --- |
 | Collect the located items | 1.8 ms | 0.2 ms |
-| Group 20 zoom steps | 20 ms | 1.3 ms |
+| Group 20 zoom steps, off the main thread | 27 ms | 1.3 ms |
 | Zoom, main thread per frame | median 0.3, p95 6.6, max 14.1 ms | p95 1.8, max 2.3 ms |
 | Pan, main thread per frame | median 0.2, p95 4.2, max 8.0 ms | p95 1.6, max 6.1 ms |
 | Step to another item | p95 2.2 ms | p95 1.0 ms |
@@ -1123,15 +1123,29 @@ opened.
 These times cover Louppe's work and AppKit layout. MapKit draws its tiles on the GPU in its
 own time, which needs a visible window to judge.
 
-Reading locations while opening 5,000 disposable files costs about 12 ms the first time
-and nothing measurable later. Release builds before and after, two runs of three each in the
-order before, after, after, before:
+Marking one photo with 20,000 on the map, the map's part on the main thread. The old build
+redrew every pin, so its time grew with their number. Release builds, median of 40 marks,
+load average 11.7 before, 7.8 and about 100 in the two runs after:
+
+| Pins on the map | Before | After |
+| --- | --- | --- |
+| 1 | 1.43 ms | 0.04 to 0.11 ms |
+| 59 | 4.04 ms | 0.04 to 0.05 ms |
+| 125 | 5.87 ms | 0.04 ms |
+
+Marking all 20,000 at once changes every pin. It takes the map 3 to 10 ms, as before.
+
+Reading locations adds nothing measurable to opening 5,000 disposable files. Release builds
+of 1.16 and of the map view on 24 December 2026, two runs of three each in the order before,
+after, after, before, load average 8 to 10:
 
 | | Before | After |
 | --- | --- | --- |
-| First opening, no cache (median of each run) | 503 and 510 ms | 526 and 512 ms |
-| Opening again, RAW and JPEG separate | 113 and 125 ms | 115 and 115 ms |
-| Opening again, RAW and JPEG together | 113 and 114 ms | 114 and 115 ms |
+| First opening, no cache (median of each run) | 737 and 533 ms | 526 and 532 ms |
+| Opening again, RAW and JPEG separate | 126 and 118 ms | 116 and 122 ms |
+| Opening again, RAW and JPEG together | 130 and 116 ms | 115 and 123 ms |
+
+The 737 ms is the first run of the series and includes warming up.
 
 ```sh
 LOUPPE_SPEED_FILTER=LouppeSpeedMapTests ./Tests/run_speed_tests.sh
