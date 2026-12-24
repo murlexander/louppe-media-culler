@@ -46,9 +46,40 @@ final class TripTests: XCTestCase {
         XCTAssertEqual(finder.trips(in: home + trip).map(\.photos.count), [24])
     }
 
-    func testADayWithoutAPlaceAfterTheTripIsLeftOut() {
-        let trip = batch("a", day: 41, count: 14, at: bansko)
-        XCTAssertEqual(finder.trips(in: home + trip + batch("later", day: 42, count: 8, at: nil)).map(\.photos.count), [14])
+    func testDaysWithoutPlacesBesideATripBelongToIt() {
+        let before = batch("before", day: 41, count: 8, at: nil), trip = batch("a", day: 42, count: 14, at: bansko), after = batch("after", day: 43, count: 2, at: nil)
+        XCTAssertEqual(finder.trips(in: home + before + trip + after).map(\.photos.count), [24])
+    }
+
+    func testAQuietWeekWithoutPlacesDoesNotStretchATrip() {
+        let trip = batch("a", day: 41, count: 14, at: bansko), week = (42...52).flatMap { batch("quiet", day: Double($0), count: 1, at: nil) }
+        XCTAssertEqual(finder.trips(in: home + trip + week).map(\.photos.count), [16], "two days at most")
+    }
+
+    func testFiveDaysWithoutAnyPlaceAreOneTrip() {
+        let trip = (41...45).flatMap { batch("lost", day: Double($0), count: 10, at: nil) }
+        let trips = finder.trips(in: home.filter { !$0.id.hasPrefix("home-45") } + trip)
+        XCTAssertEqual(trips.map(\.photos.count), [50])
+        XCTAssertEqual(trips[0].places, [])
+    }
+
+    func testPhotographingEveryDayIsNotATrip() {
+        XCTAssertEqual(finder.trips(in: (0..<730).flatMap { batch("daily", day: Double($0), count: 3, at: nil) }), [])
+    }
+
+    func testATravelDayGivesItsAwayPhotosToTheTrip() {
+        let leaving = (0..<10).map { photo("m\($0)", day: 41, seconds: Double($0) * 60 - 14400, at: copenhagen) }
+        let arriving = (0..<9).map { photo("e\($0)", day: 41, seconds: 14400 + Double($0) * 60, at: lisbon) } + [photo("dark", day: 41, seconds: 15300)]
+        let there = (42...43).flatMap { batch("l", day: Double($0), count: 10, at: lisbon) }
+        let back = (0..<4).map { photo("b\($0)", day: 44, seconds: Double($0) * 60 - 14400, at: lisbon) } + batch("home again", day: 44, count: 6, at: copenhagen)
+        let trips = finder.trips(in: home + leaving + arriving + there + back)
+        XCTAssertEqual(trips.map(\.photos.count), [34], "10 on the first day, 20 there, 4 on the last")
+        XCTAssertFalse(trips[0].photos.contains { $0.coordinate == copenhagen })
+    }
+
+    func testABurstCountsAsOnePhoto() {
+        let burst = (0..<40).map { index in var shot = photo("\(index)", day: 42, seconds: Double(index) / 10, at: lisbon); shot.burst = "b"; return shot }
+        XCTAssertEqual(finder.trips(in: home + burst), [])
     }
 
     func testGoingHomeEndsATrip() {
@@ -85,6 +116,15 @@ final class TripTests: XCTestCase {
         XCTAssertEqual(PlaceNames.bundled.title(for: [copenhagen]), "Copenhagen")
         XCTAssertNil(PlaceNames.bundled.title(for: [Coordinate(latitude: -40, longitude: -120)]), "open sea")
         XCTAssertNil(PlaceNames.bundled.title(for: []))
+    }
+
+    func testPhotosTakeTheTimeZoneOfTheirPlace() {
+        let newYork = Coordinate(latitude: 40.71, longitude: -74.0)
+        // 9 in the evening on 1 January in New York is already 2 January in Copenhagen.
+        let photos = PlaceNames.bundled.zoned([photo("a", seconds: 14 * 3600, at: newYork), photo("near", seconds: 15 * 3600), photo("later", day: 9), photo("b", day: 9.5, at: copenhagen)])
+        XCTAssertEqual(photos.map { $0.zone?.identifier }, ["America/New_York", "America/New_York", "Europe/Copenhagen", "Europe/Copenhagen"])
+        XCTAssertEqual(photos[0].when(.dateTime.day().month(.wide).locale(Locale(identifier: "en_US"))), "January 1")
+        XCTAssertEqual(photos[0].day, photo("noon").day)
     }
 
     func testPlacesAreOrderedByPhotos() {
@@ -131,6 +171,22 @@ final class StackTests: XCTestCase {
         XCTAssertEqual(ids(stacker.stacks(photos, readings: [:])), [["a", "b", "c"], ["d"]])
     }
 
+    func testABurstIsOneStackWhateverItShows() {
+        let photos = (0..<8).map { index in var shot = photo("\(index)", seconds: Double(index) * 0.1); shot.burst = "b"; return shot } + [photo("next", seconds: 3)]
+        let apart = Dictionary(uniqueKeysWithValues: photos.enumerated().map { ($1.id, Float($0) * 9) })
+        XCTAssertEqual(stacker.stacks(photos, readings: readings(apart)).map(\.count), [8, 1])
+    }
+
+    func testStacksMadeByHandStayAsTheyAre() {
+        let photos = (0..<6).map { photo("\($0)", seconds: Double($0) * 5) }
+        let alike = readings(Dictionary(uniqueKeysWithValues: photos.map { ($0.id, 0) }))
+        XCTAssertEqual(ids(stacker.stacks(photos, readings: alike)), [["0", "1", "2", "3", "4", "5"]])
+        // The third shot taken out, then two far apart joined.
+        XCTAssertEqual(ids(stacker.stacks(photos, readings: alike, groups: ["0": "a", "1": "a", "2": "b", "3": "a", "4": "a", "5": "a"])), [["0", "1", "3", "4", "5"], ["2"]])
+        let different = readings(Dictionary(uniqueKeysWithValues: photos.enumerated().map { ($1.id, Float($0) * 9) }))
+        XCTAssertEqual(ids(stacker.stacks(photos, readings: different, groups: ["1": "a", "4": "a"])), [["0"], ["1", "4"], ["2"], ["3"], ["5"]])
+    }
+
     func testEveryPhotoIsInExactlyOneStack() {
         var random = SystemRandomNumberGenerator()
         let photos = (0..<300).map { photo("\($0)", seconds: Double($0) * 7) }
@@ -155,10 +211,16 @@ final class CameraFilterTests: XCTestCase {
         XCTAssertEqual(result.hidden, [.screenshot: 1, .receipt: 1, .saved: 1])
     }
 
+    func testOnlyTheHiddenOnes() {
+        let result = CameraFilter.apply(.hidden, to: photos, readings: readings, keeping: ["saved"])
+        XCTAssertEqual(result.shown.map(\.id), ["shot", "receipt"])
+        XCTAssertEqual(result.hiddenCount, 2)
+    }
+
     func testEverything() {
         let result = CameraFilter.apply(.everything, to: photos, readings: readings, keeping: [])
         XCTAssertEqual(result.shown, photos)
-        XCTAssertEqual(result.hiddenCount, 0)
+        XCTAssertEqual(result.hiddenCount, 3, "still counted, so that they can be hidden again")
     }
 
     func testAPickIsNeverHidden() {
@@ -167,6 +229,8 @@ final class CameraFilterTests: XCTestCase {
 }
 
 final class DecisionTests: XCTestCase {
+    private let all: Set<String> = ["a", "b", "c", "d", "other"]
+
     func testMarksAndOrder() {
         var decisions = Decisions()
         decisions.toggle("b", .yes); decisions.toggle("a", .yes); decisions.toggle("c", .no)
@@ -181,21 +245,83 @@ final class DecisionTests: XCTestCase {
     func testUndoTakesBackWholeSteps() {
         var decisions = Decisions()
         decisions.mark(["a", "b", "c"], .no)
-        decisions.keepOnly("b", of: ["a", "b", "c"])
+        decisions.keepOnly("b", of: ["a", "b", "c"], seen: ["a", "c"])
         XCTAssertEqual(decisions.order, ["b"])
-        XCTAssertEqual(decisions.undo(), ["b"], "only b changed in that step")
+        XCTAssertEqual(decisions.undo(in: all), .init(act: .onlyThis, ids: ["b"]), "only b changed in that step")
         XCTAssertEqual(decisions["b"], .no)
-        decisions.undo()
+        decisions.undo(in: all)
         XCTAssertEqual(decisions.marks, [:])
-        XCTAssertFalse(decisions.canUndo)
-        XCTAssertEqual(decisions.undo(), [])
+        XCTAssertFalse(decisions.canUndo(in: all))
+        XCTAssertNil(decisions.undo(in: all))
+    }
+
+    func testOnlyThisLeavesUnseenShotsAlone() {
+        var decisions = Decisions()
+        decisions.mark(["d"], .yes)
+        decisions.keepOnly("b", of: ["a", "b", "c", "d"], seen: ["b", "c"])
+        XCTAssertNil(decisions["a"], "never seen large")
+        XCTAssertEqual([decisions["b"], decisions["c"], decisions["d"]], [.yes, .no, .no])
+        decisions.undo(in: all)
+        XCTAssertEqual(decisions.marks, ["d": .yes])
+        XCTAssertEqual(decisions.order, ["d"])
+    }
+
+    func testUndoStaysInsideTheOpenTrip() {
+        var decisions = Decisions()
+        decisions.mark(["a", "b"], .yes)
+        decisions.mark(["other"], .yes)
+        decisions.mark(["b"], .no)
+        let trip: Set<String> = ["a", "b"], elsewhere: Set<String> = ["other"]
+        XCTAssertEqual(decisions.undo(in: trip), .init(act: .no, ids: ["b"]))
+        XCTAssertEqual(decisions.undo(in: trip), .init(act: .yes, ids: ["a", "b"]))
+        XCTAssertFalse(decisions.canUndo(in: trip))
+        XCTAssertEqual(decisions.order, ["other"], "the other trip keeps its pick")
+        XCTAssertEqual(decisions.undo(in: elsewhere), .init(act: .yes, ids: ["other"]))
+        XCTAssertEqual(decisions, Decisions())
+    }
+
+    func testUndoOfAnOrderLeavesLaterPicksOfAnotherTrip() {
+        var decisions = Decisions()
+        decisions.mark(["a", "b", "c"], .yes)
+        decisions.reorder(["c", "b", "a"])
+        decisions.mark(["other"], .yes)
+        XCTAssertEqual(decisions.undo(in: ["a", "b", "c"])?.act, .order)
+        XCTAssertEqual(decisions.order, ["a", "b", "c", "other"])
+    }
+
+    func testUndoOfASharedStepTakesBackOnlyThisSide() {
+        var decisions = Decisions()
+        decisions.mark(["a", "other"], .yes)
+        XCTAssertEqual(decisions.undo(in: ["a"])?.ids, ["a"])
+        XCTAssertEqual(decisions.order, ["other"])
+        XCTAssertEqual(decisions.undo(in: ["other"])?.ids, ["other"])
+    }
+
+    func testStacksByHandCanBeUndone() {
+        var decisions = Decisions()
+        decisions.group([["a", "b"], ["c"]], as: .split)
+        XCTAssertEqual(decisions.groups["a"], decisions.groups["b"])
+        XCTAssertNotEqual(decisions.groups["a"], decisions.groups["c"])
+        XCTAssertEqual(decisions.undo(in: all)?.act, .split)
+        XCTAssertEqual(decisions.groups, [:])
+    }
+
+    func testAnotherPhoneFindsItsPhotosAgain() {
+        var decisions = Decisions()
+        decisions.mark(["a", "b"], .yes); decisions.mark(["c"], .no); decisions.group([["a", "c"]], as: .join)
+        decisions.name(["a": "cloud-a", "c": "cloud-c"])
+        decisions.rename(["a": "new-a", "c": "new-c"])
+        XCTAssertEqual(decisions.order, ["new-a", "b"])
+        XCTAssertEqual(decisions["new-c"], .no)
+        XCTAssertEqual(decisions.groups["new-a"], decisions.groups["new-c"])
+        XCTAssertEqual(decisions.cloud, ["new-a": "cloud-a", "new-c": "cloud-c"])
     }
 
     func testUndoRestoresAPickToItsPlace() {
         var decisions = Decisions()
         decisions.mark(["a", "b", "c"], .yes)
         decisions.toggle("b", .no)
-        decisions.undo()
+        decisions.undo(in: all)
         XCTAssertEqual(decisions.order, ["a", "b", "c"])
     }
 
@@ -203,7 +329,7 @@ final class DecisionTests: XCTestCase {
         var decisions = Decisions()
         decisions.mark(["a"], .yes)
         XCTAssertFalse(decisions.mark(["a"], .yes))
-        decisions.undo()
+        decisions.undo(in: all)
         XCTAssertEqual(decisions.marks, [:])
     }
 
@@ -212,7 +338,7 @@ final class DecisionTests: XCTestCase {
         decisions.mark(["a", "other", "b", "c"], .yes)
         XCTAssertTrue(decisions.reorder(["c", "a", "b"]))
         XCTAssertEqual(decisions.order, ["c", "other", "a", "b"])
-        decisions.undo()
+        decisions.undo(in: all)
         XCTAssertEqual(decisions.order, ["a", "other", "b", "c"])
         XCTAssertFalse(decisions.reorder(["a", "missing"]))
         XCTAssertFalse(decisions.reorder(["a", "a"]))
@@ -234,25 +360,95 @@ final class DecisionTests: XCTestCase {
         decisions.mark(["a", "b"], .yes); decisions.mark(["c"], .no); decisions.reorder(["b", "a"])
         try await DecisionFile(url: url).save(decisions)
         let loaded = try DecisionFile(url: url).load()
-        XCTAssertEqual(loaded.marks, decisions.marks)
-        XCTAssertEqual(loaded.order, ["b", "a"])
-        XCTAssertFalse(loaded.canUndo)
+        XCTAssertEqual(loaded.state, .good)
+        XCTAssertEqual(loaded.decisions.marks, decisions.marks)
+        XCTAssertEqual(loaded.decisions.order, ["b", "a"])
+        XCTAssertFalse(loaded.decisions.canUndo(in: all))
     }
 
-    func testNoFileIsAFreshStart() throws { XCTAssertEqual(try DecisionFile(url: temporary()).load(), Decisions()) }
+    func testNoFileIsAFreshStart() throws {
+        let loaded = try DecisionFile(url: temporary()).load()
+        XCTAssertEqual(loaded.state, .good)
+        XCTAssertEqual(loaded.decisions, Decisions())
+    }
 
-    func testAnUnreadableFileIsSetAsideNotOverwritten() throws {
-        let url = temporary()
-        let folder = url.deletingLastPathComponent()
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        for text in ["not json", #"{"version":2,"marks":{},"order":[]}"#] {
-            try Data(text.utf8).write(to: url)
-            XCTAssertThrowsError(try DecisionFile(url: url).load())
-            XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
-            let aside = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
-            XCTAssertEqual(try aside.map { try String(contentsOf: $0, encoding: .utf8) }, [text])
-            try aside.forEach(FileManager.default.removeItem)
+    private func write(_ text: String, to url: URL) throws {
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(text.utf8).write(to: url)
+    }
+
+    private func kept(beside url: URL) throws -> [String] {
+        try FileManager.default.contentsOfDirectory(at: url.deletingLastPathComponent(), includingPropertiesForKeys: nil)
+            .filter { $0.lastPathComponent.contains("damaged") }.map { try String(contentsOf: $0, encoding: .utf8) }
+    }
+
+    func testOneBadEntryDoesNotCostTheOthers() throws {
+        for bad in [#""maybe""#, "7", "null", #"{"x":1}"#] {
+            let url = temporary(), text = #"{"version":1,"marks":{"a":"yes","b":\#(bad),"c":"yes"},"order":["c",5,"a"]}"#
+            try write(text, to: url)
+            let loaded = try DecisionFile(url: url).load()
+            XCTAssertEqual(loaded.state, .partial(1), bad)
+            XCTAssertEqual(loaded.decisions.marks, ["a": .yes, "c": .yes])
+            XCTAssertEqual(loaded.decisions.order, ["c", "a"])
+            XCTAssertEqual(try kept(beside: url), [text], "the original is kept")
         }
+    }
+
+    func testADamagedFileIsRestoredFromTheSecondCopy() async throws {
+        let url = temporary(), file = DecisionFile(url: url)
+        var decisions = Decisions()
+        decisions.mark(["a", "b"], .yes)
+        try await file.save(decisions)
+        let whole = try String(contentsOf: url, encoding: .utf8), half = String(whole.prefix(whole.count / 2))
+        for damaged in ["not json", "", half] {
+            try write(damaged, to: url)
+            let loaded = try file.load()
+            XCTAssertEqual(loaded.state, .restored)
+            XCTAssertEqual(loaded.decisions.order, ["a", "b"])
+        }
+        XCTAssertEqual(try kept(beside: url).sorted(), ["", half, "not json"].sorted())
+        try write("broken", to: file.copy)
+        XCTAssertEqual(try file.load().state, .lost)
+        XCTAssertTrue(try kept(beside: url).contains("broken"))
+    }
+
+    private func allow(_ mode: Int, _ url: URL) throws { try FileManager.default.setAttributes([.posixPermissions: mode], ofItemAtPath: url.path) }
+
+    @MainActor private func eventually(_ what: String, _ test: () throws -> Bool) async throws {
+        for _ in 0..<60 {
+            if try test() { return }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        XCTFail(what)
+    }
+
+    @MainActor func testAFileThatCannotBeReadForAMomentIsReadLater() async throws {
+        let url = temporary()
+        try write(#"{"version":1,"marks":{"a":"yes"},"order":["a"]}"#, to: url)
+        try allow(0, url)
+        let model = PocketModel(file: DecisionFile(url: url), pauses: [.milliseconds(100)])
+        XCTAssertTrue(model.isWaitingForFile)
+        model.change { $0.mark(["b"], .yes) }
+        XCTAssertTrue(model.isUnsaved, "said at once")
+        try await Task.sleep(for: .milliseconds(400))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: url.path), "not moved, not overwritten")
+        try allow(0o600, url)
+        try await eventually("both picks are on disk") { try DecisionFile(url: url).load().decisions.order == ["a", "b"] }
+        XCTAssertEqual(model.decisions.order, ["a", "b"])
+        XCTAssertFalse(model.isUnsaved)
+    }
+
+    @MainActor func testAFailedSaveIsTriedAgain() async throws {
+        let url = temporary(), folder = url.deletingLastPathComponent()
+        let model = PocketModel(file: DecisionFile(url: url), pauses: [.milliseconds(100)])
+        model.change { $0.mark(["a"], .yes) }
+        try await eventually("first save") { try DecisionFile(url: url).load().decisions.order == ["a"] }
+        try allow(0o500, folder)
+        model.change { $0.mark(["b"], .yes) }
+        try await eventually("the app says it is not saved") { model.isUnsaved }
+        try allow(0o700, folder)
+        try await eventually("saved without another change") { try DecisionFile(url: url).load().decisions.order == ["a", "b"] }
+        try await eventually("and says so") { !model.isUnsaved }
     }
 
     func testTheOrderNeverContradictsTheMarks() throws {
@@ -262,27 +458,143 @@ final class DecisionTests: XCTestCase {
 }
 
 final class HoldTests: XCTestCase {
-    func testSlidingFlipsAndWraps() {
-        var hold = HoldGesture(count: 5, first: 0, start: CGPoint(x: 200, y: 400), width: 400)
-        hold.move(to: CGPoint(x: 200 + hold.step * 2 + 1, y: 400))
-        XCTAssertEqual(hold.index, 2)
-        hold.move(to: CGPoint(x: 200 - hold.step - 1, y: 400))
-        XCTAssertEqual(hold.index, 4)
+    private let width = 402.0
+
+    /// Plays a thumb and returns the hold, and the shot in view when the last movement began.
+    private func play(_ thumb: Thumb, count: Int, meantAt cut: Int? = nil) -> (hold: HoldGesture, meant: Int) {
+        var hold = HoldGesture(count: count, first: 0, start: thumb.samples[0].point, width: width), meant = 0
+        for (index, sample) in thumb.samples.enumerated() {
+            if index == cut { meant = hold.index }
+            hold.move(to: sample.point, at: sample.time)
+        }
+        return (hold, meant)
     }
 
-    func testEveryShotIsInReachFromAnyColumn() {
-        for x in [30.0, 150, 250, 370] {
-            let hold = HoldGesture(count: 22, first: 0, start: CGPoint(x: x, y: 400), width: 402)
-            XCTAssertLessThanOrEqual(Double(hold.step) * 21, max(x, 402 - x))
+    func testAPushSoonAfterTheFingerCameDownScrolls() {
+        var tried = 0
+        for rest in stride(from: 0.0, through: 0.6, by: 0.05) {
+            for speed in [120.0, 300, 800, 2000] {
+                for lean in [-60.0, 0, 60] {
+                    for up in [-200.0, 200] {
+                        var thumb = Thumb(at: CGPoint(x: 200, y: 500), seed: UInt64(rest * 100 + speed))
+                        thumb.rest(rest)
+                        thumb.go(dx: lean, dy: up, seconds: 200 / speed)
+                        // A finger that has not moved yet cannot be told from one that rests.
+                        let early = thumb.samples.last { $0.time < HoldGesture.settled }!
+                        guard abs(early.point.y - 500) > 3.5 else { continue }
+                        tried += 1
+                        let hold = play(thumb, count: 9).hold
+                        XCTAssertEqual(hold.phase, .scrolling, "rest \(rest), \(speed) pt/s, lean \(lean)")
+                        XCTAssertNil(hold.verdict)
+                    }
+                }
+            }
+        }
+        print("NOTE \(tried) of \(13 * 24) pushes had begun to show by \(HoldGesture.settled) s")
+        XCTAssertGreaterThan(tried, 240)
+    }
+
+    func testALookAndThenAStrokeDecides() {
+        for look in [0.75, 0.9, 2] {
+            for seconds in [0.1, 0.4, 1.2] {
+                for (up, verdict) in [(-100.0, Decision.yes), (100, .no)] {
+                    var thumb = Thumb(at: CGPoint(x: 200, y: 500), seed: UInt64(look * 100))
+                    thumb.rest(look)
+                    thumb.go(dx: 8, dy: up, seconds: seconds)
+                    XCTAssertEqual(play(thumb, count: 5).hold.verdict, verdict, "look \(look), stroke \(seconds) s")
+                }
+            }
         }
     }
 
-    func testUpIsYesDownIsNoAndComingBackIsNeither() {
-        var hold = HoldGesture(count: 3, first: 1, start: CGPoint(x: 200, y: 400), width: 400)
-        hold.move(to: CGPoint(x: 200, y: 330)); XCTAssertEqual(hold.verdict, .yes)
-        hold.move(to: CGPoint(x: 320, y: 330)); XCTAssertEqual(hold.index, 1, "deciding does not flip")
-        hold.move(to: CGPoint(x: 200, y: 395)); XCTAssertNil(hold.verdict)
-        hold.move(to: CGPoint(x: 200, y: 470)); XCTAssertEqual(hold.verdict, .no)
+    func testABlindSlideSidewaysBrowsesAtOnce() {
+        var thumb = Thumb(at: CGPoint(x: 100, y: 500), seed: 3)
+        thumb.rest(0.35)
+        thumb.go(dx: 120, dy: 4, seconds: 0.2)
+        thumb.rest(0.2)
+        XCTAssertEqual(play(thumb, count: 4).hold.index, 3)
+    }
+
+    /// He slides to a shot, looks, and strokes up or down at an angle.
+    func testALeaningStrokeMarksTheShotInView() {
+        for (degrees, allowed) in [(0.0, 2.0), (10, 2), (20, 2.5), (30, 3)] {
+            for count in [3, 6, 12, 22] {
+                var wrong = 0, trials = 0
+                for start in [50.0, 201, 350] {
+                    for seed in 0..<300 {
+                        var random = SplitMix(state: UInt64(seed * 77 + count))
+                        let room = max(start, width - start) - 28, step = min(40, max(8, room / Double(count - 1)))
+                        var thumb = Thumb(at: CGPoint(x: start, y: 500), seed: UInt64(seed + 1))
+                        thumb.rest(0.7)
+                        thumb.go(dx: (start > 201 ? -1 : 1) * Double.random(in: 0...min(room, step * Double(count - 1)), using: &random),
+                                 dy: Double.random(in: -14...14, using: &random), seconds: Double.random(in: 0.25...0.6, using: &random), arc: Double.random(in: -12...12, using: &random))
+                        thumb.rest(Double.random(in: 0.15...0.5, using: &random))
+                        let cut = thumb.samples.count, up = Bool.random(using: &random) ? -110.0 : 110
+                        thumb.go(dx: (Bool.random(using: &random) ? 1 : -1) * 110 * tan(degrees * .pi / 180), dy: up, seconds: Double.random(in: 0.12...0.8, using: &random))
+                        let (hold, meant) = play(thumb, count: count, meantAt: cut)
+                        XCTAssertEqual(hold.verdict, up < 0 ? .yes : .no)
+                        trials += 1
+                        if hold.index != meant { wrong += 1 }
+                    }
+                }
+                let share = Double(wrong) * 100 / Double(trials)
+                print(String(format: "NOTE lean %.0f°, %d shots: %.1f%% another shot", degrees, count, share))
+                XCTAssertLessThan(share, allowed, "lean \(degrees)°, \(count) shots")
+            }
+        }
+    }
+
+    func testEveryShotOfALargeStackIsInReach() {
+        for count in [12, 40, 60, 100, 300] {
+            for start in [30.0, 201, 372] {
+                var seen: Set<Int> = [0]
+                var hold = HoldGesture(count: count, first: 0, start: CGPoint(x: start, y: 400), width: width), time = 0.7
+                hold.move(to: CGPoint(x: start, y: 400), at: time)
+                let far = start > 201 ? 5.0 : width - 5
+                for x in stride(from: start, through: far, by: far > start ? 2 : -2) {
+                    time += 0.02
+                    hold.move(to: CGPoint(x: x, y: 400), at: time)
+                    seen.insert(hold.index)
+                }
+                // Resting at the edge, for as long as it takes.
+                var ticks = 0
+                while seen.count < count, ticks < count { if hold.runOn() { seen.insert(hold.index) }; ticks += 1 }
+                XCTAssertEqual(seen.count, count, "from \(start)")
+            }
+        }
+    }
+
+    func testComingBackIsNeitherAndBrowsesOn() {
+        var hold = HoldGesture(count: 3, first: 1, start: CGPoint(x: 200, y: 400), width: 400), time = 0.7
+        func go(_ x: Double, _ y: Double) { time += 0.05; hold.move(to: CGPoint(x: x, y: y), at: time) }
+        go(200, 400); go(200, 380); go(200, 330)
+        XCTAssertEqual(hold.verdict, .yes)
+        go(320, 330); XCTAssertEqual(hold.index, 1, "deciding does not flip")
+        go(320, 370); XCTAssertNil(hold.verdict, "lifting here marks nothing")
+        go(320, 398); XCTAssertEqual(hold.phase, .browsing)
+        XCTAssertEqual(hold.index, 1, "the shot stays the same under the finger")
+        go(364, 398); XCTAssertEqual(hold.index, 2)
+    }
+
+    /// The photo keeps away from the finger where it can and is never small.
+    func testTheFingerIsOffThePhoto() {
+        var overlaps = 0, total = 0
+        for size in [CGSize(width: 402, height: 778), CGSize(width: 375, height: 647), CGSize(width: 750, height: 382), CGSize(width: 834, height: 1150)] {
+            for ratio in [4.0 / 3, 3.0 / 4, 1] {
+                for x in stride(from: 0.1, through: 0.9, by: 0.2) {
+                    for y in stride(from: 0.25, through: 0.85, by: 0.1) {
+                        let finger = CGPoint(x: size.width * x, y: size.height * y)
+                        let layout = HoldLayout(size: size, ratio: ratio, finger: finger), screen = CGRect(origin: .zero, size: size)
+                        XCTAssertTrue(screen.contains(layout.photo) && screen.contains(layout.caption), "\(size) \(ratio) \(finger)")
+                        XCTAssertEqual(layout.photo.width / layout.photo.height, ratio, accuracy: 0.01)
+                        total += 1
+                        if layout.photo.contains(finger) { overlaps += 1 }
+                    }
+                }
+            }
+        }
+        print("NOTE the finger is on the photo in \(overlaps) of \(total) places")
+        XCTAssertLessThan(Double(overlaps) / Double(total), 0.35)
     }
 }
 
@@ -306,6 +618,32 @@ final class HoldTests: XCTestCase {
         viewer.select(1); XCTAssertEqual(viewer.active, 0); XCTAssertEqual(viewer.shots, [1, 0])
         viewer.step(-1); XCTAssertEqual(viewer.shots, [1, 0], "nothing is left on that side")
         viewer.togglePair(); XCTAssertEqual(viewer.shots, [1])
+    }
+
+    func testTheViewerStaysOnItsPhotoWhenStacksChange() {
+        let whole = stack("a", 4), next = Stack(photos: [photo("b0", seconds: 60), photo("b1", seconds: 61)])
+        let viewer = Viewer(scenes: [whole, next], photo: "a2")
+        XCTAssertEqual(viewer.shot, 2)
+        viewer.update([Stack(photos: Array(whole.photos[..<2])), Stack(photos: Array(whole.photos[2...])), next])
+        XCTAssertEqual([viewer.scene, viewer.shot], [1, 0]); XCTAssertEqual(viewer.photo.id, "a2")
+        viewer.update([Stack(photos: Array(whole.photos[..<2])), next], showing: nil)
+        XCTAssertEqual(viewer.photo.id, "b0", "a photo that is gone gives way to the next one taken")
+        viewer.update([whole, next], showing: "b1")
+        XCTAssertEqual(viewer.photo.id, "b1")
+        XCTAssertFalse(viewer.update([]))
+    }
+
+    func testMarksAreAboutTheShotATileShows() {
+        let whole = stack("a", 3)
+        var decisions = Decisions()
+        decisions.mark([whole.cover(decisions).id], .no)
+        XCTAssertEqual(whole.cover(decisions).id, "a1", "the next shot comes up")
+        XCTAssertNil(whole.decision(decisions))
+        decisions.mark(["a2"], .yes)
+        XCTAssertEqual(whole.cover(decisions).id, "a2")
+        decisions.mark(["a1"], .yes)
+        decisions.mark([whole.cover(decisions).id], nil)
+        XCTAssertEqual(decisions["a2"], .yes, "one tap clears one shot")
     }
 
     func testALonePhotoCannotBeAPair() {

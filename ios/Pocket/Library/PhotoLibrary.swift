@@ -14,6 +14,8 @@ enum PhotoLibrary {
         let options = PHFetchOptions()
         options.predicate = NSPredicate(format: "mediaType == %d", PHAssetMediaType.image.rawValue)
         options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: true)]
+        // Photos shows one shot of a burst. The choice among the others is what this app is for.
+        options.includeAllBurstAssets = true
         return options
     }
 
@@ -25,7 +27,8 @@ enum PhotoLibrary {
                 id: asset.localIdentifier, date: asset.creationDate ?? .distantPast,
                 coordinate: asset.location.map { Coordinate(latitude: $0.coordinate.latitude, longitude: $0.coordinate.longitude) },
                 width: asset.pixelWidth, height: asset.pixelHeight,
-                isScreenshot: asset.mediaSubtypes.contains(.photoScreenshot), isFavorite: asset.isFavorite))
+                isScreenshot: asset.mediaSubtypes.contains(.photoScreenshot), isFavorite: asset.isFavorite,
+                burst: asset.burstIdentifier, modified: asset.modificationDate))
         }
         return photos
     }
@@ -38,14 +41,22 @@ enum PhotoLibrary {
 
     static func photos(inAlbum id: String) -> [Photo] {
         guard let album = collection(id) else { return [] }
-        return photos(PHAsset.fetchAssets(in: album, options: imageOptions()))
+        let found = photos(PHAsset.fetchAssets(in: album, options: imageOptions()))
+        // An album holds one shot of a burst. The others come from the library.
+        let bursts = Set(found.compactMap(\.burst))
+        guard !bursts.isEmpty else { return found }
+        let present = Set(found.map(\.id))
+        let others = bursts.flatMap { photos(PHAsset.fetchAssets(withBurstIdentifier: $0, options: imageOptions())) }.filter { !present.contains($0.id) }
+        return (found + others).sorted { $0.date < $1.date }
     }
 
     /// The photo identifiers of an album in the album's own order.
     static func order(ofAlbum id: String) -> [String] {
         guard let album = collection(id) else { return [] }
         var ids: [String] = []
-        PHAsset.fetchAssets(in: album, options: nil).enumerateObjects { asset, _, _ in ids.append(asset.localIdentifier) }
+        let options = PHFetchOptions()
+        options.includeAllBurstAssets = true
+        PHAsset.fetchAssets(in: album, options: options).enumerateObjects { asset, _, _ in ids.append(asset.localIdentifier) }
         return ids
     }
 
@@ -67,38 +78,84 @@ enum PhotoLibrary {
 
     enum AlbumTarget: Hashable, Sendable { case existing(String), new(String) }
 
-    struct AlbumError: LocalizedError {
-        var errorDescription: String? { "Photos did not make the album." }
+    enum AlbumError: LocalizedError {
+        case notMade, gone, photosGone
+
+        var errorDescription: String? {
+            switch self {
+            case .notMade: "Photos did not make the album."
+            case .gone: "This album is no longer in Photos."
+            case .photosGone: "These photos are no longer in your library."
+            }
+        }
     }
 
-    /// Adds photos in the given order, leaving out those already there. Returns the album and how many were new.
-    static func add(_ ids: [String], to target: AlbumTarget) async throws -> (album: String, added: Int) {
+    /// What adding did, counted from the album afterwards.
+    struct Added: Equatable, Sendable {
+        var album: String
+        var added: Int
+        /// In the album before.
+        var present: Int
+        /// No longer in the library.
+        var missing: Int
+        /// Whether the picks follow each other in the album as they do in the post.
+        var isInOrder: Bool
+    }
+
+    /// The newest album of this name that photos can be added to.
+    static func album(named title: String) -> Album? {
+        albums().first { $0.canAdd && $0.title.compare(title, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame }
+    }
+
+    /// Adds photos in the given order, leaving out those already there. Photos that are gone are
+    /// counted, and when nothing is left no album is made.
+    static func add(_ ids: [String], to target: AlbumTarget) async throws -> Added {
         let assets = PhotoAssets.fetch(ids)
-        var ordered = ids.compactMap { assets[$0] }
+        let found = ids.filter { assets[$0] != nil }
+        guard !found.isEmpty else { throw AlbumError.photosGone }
         var existing: PHAssetCollection?
+        var before: Set<String> = []
         if case .existing(let id) = target {
-            guard let album = collection(id) else { throw AlbumError() }
+            guard let album = collection(id) else { throw AlbumError.gone }
             existing = album
-            let present = Set(order(ofAlbum: id))
-            ordered.removeAll { present.contains($0.localIdentifier) }
+            before = Set(order(ofAlbum: id))
         }
         let made = Placeholder()
-        let additions = ordered
+        let additions = found.filter { !before.contains($0) }.compactMap { assets[$0] }
         let album = existing
-        try await PHPhotoLibrary.shared().performChanges {
-            let request: PHAssetCollectionChangeRequest?
-            if let album {
-                request = PHAssetCollectionChangeRequest(for: album)
-            } else if case .new(let title) = target {
-                request = .creationRequestForAssetCollection(withTitle: title)
-                made.id = request?.placeholderForCreatedAssetCollection.localIdentifier
-            } else {
-                request = nil
+        if album == nil || !additions.isEmpty {
+            try await PHPhotoLibrary.shared().performChanges {
+                let request: PHAssetCollectionChangeRequest?
+                if let album {
+                    request = PHAssetCollectionChangeRequest(for: album)
+                } else if case .new(let title) = target {
+                    request = .creationRequestForAssetCollection(withTitle: title)
+                    made.id = request?.placeholderForCreatedAssetCollection.localIdentifier
+                } else {
+                    request = nil
+                }
+                request?.addAssets(additions as NSArray)
             }
-            request?.addAssets(additions as NSArray)
         }
-        guard let id = album?.localIdentifier ?? made.id else { throw AlbumError() }
-        return (id, additions.count)
+        guard let id = album?.localIdentifier ?? made.id else { throw AlbumError.notMade }
+        let after = order(ofAlbum: id), picks = Set(found)
+        return Added(album: id, added: Set(after).subtracting(before).intersection(picks).count, present: before.intersection(picks).count,
+                     missing: ids.count - found.count, isInOrder: after.filter(picks.contains) == found)
+    }
+
+    // MARK: Names that hold on every device
+
+    /// Photos' iCloud names. This looks in the library on the device and uses no network.
+    static func cloudNames(of ids: [String]) -> [String: String] {
+        PHPhotoLibrary.shared().cloudIdentifierMappings(forLocalIdentifiers: ids).compactMapValues { try? $0.get().stringValue }
+    }
+
+    /// The photos here that carry these iCloud names.
+    static func localNames(of names: [String]) -> [String: String] {
+        // Photos throws an exception that Swift cannot catch when a name is malformed.
+        let names = names.filter { $0.wholeMatch(of: #/[0-9A-Fa-f-]{36}:\d+:[A-Za-z0-9+/=_-]+/#) != nil }.map(PHCloudIdentifier.init(stringValue:))
+        let found = PHPhotoLibrary.shared().localIdentifierMappings(for: names)
+        return Dictionary(found.compactMap { name, id in (try? id.get()).map { (name.stringValue, $0) } }) { first, _ in first }
     }
 
     private final class Placeholder: @unchecked Sendable { var id: String? }

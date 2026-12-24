@@ -23,7 +23,8 @@ import XCTest
         await model.load()
         model.stopReadingAhead()
         print("NOTE trips", model.trips.map { "\($0.title) | \($0.dates) | \($0.photos.count)" })
-        XCTAssertEqual(model.trips.map(\.title).prefix(2), ["Lisbon", "Bansko"])
+        // Photos that other tests added today can be a trip too.
+        XCTAssertEqual(model.trips.filter { $0.photos[0].date < Date() - 7 * 86400 }.map(\.title).prefix(2), ["Lisbon", "Bansko"])
         Self.trip = model.trips.first { $0.title == "Bansko" }
     }
 
@@ -72,7 +73,7 @@ import XCTest
         window.makeKeyAndVisible()
         defer { window.isHidden = true }
         // Every photo on its own, which is the most tiles this trip can have.
-        let day = Scan.Day(id: trip.photos[0].date, stacks: trip.photos.map { Stack(photos: [$0]) })
+        let day = Scan.Day(number: 0, stacks: trip.photos.map { Stack(photos: [$0]) })
         grid.update(days: [day], decisions: Decisions(), focus: nil)
         try await Task.sleep(for: .seconds(1))
         for reading in [false, true] {
@@ -94,6 +95,7 @@ import XCTest
         let picks = [40, 3, 200, 77].map { trip.photos[$0].id }
         let first = try await PhotoLibrary.add(picks, to: .new("Order \(UUID().uuidString.prefix(6))"))
         XCTAssertEqual(first.added, 4)
+        XCTAssertTrue(first.isInOrder)
         XCTAssertEqual(PhotoLibrary.order(ofAlbum: first.album), picks)
         let second = try await PhotoLibrary.add([picks[1], trip.photos[9].id], to: .existing(first.album))
         XCTAssertEqual(second.added, 1)
