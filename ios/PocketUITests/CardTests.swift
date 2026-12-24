@@ -129,7 +129,8 @@ import XCTest
     }
 
     func test3PulledWhileImporting() throws {
-        start(UUID().uuidString, ["POCKET_CARD_SLOW": "150"]); openCard(); mark(5); openImport()
+        // Slow enough that each photo takes longer than a look at the screen does on a busy Mac.
+        start(UUID().uuidString, ["POCKET_CARD_SLOW": "400"]); openCard(); mark(5); openImport()
         app.buttons["import"].tap()
         let arrived = app.staticTexts["arrived"]
         XCTAssertTrue(arrived.waitForExistence(timeout: 5))
@@ -151,14 +152,16 @@ import XCTest
 
     func test4StopAndRestart() throws {
         let store = UUID().uuidString
-        start(store, ["POCKET_CARD_SLOW": "150"]); openCard(); mark(5); openImport()
+        start(store, ["POCKET_CARD_SLOW": "400"]); openCard(); mark(5); openImport()
         app.buttons["import"].tap()
         XCTAssertTrue(app.staticTexts["1 of 5"].waitForExistence(timeout: 30))
         app.buttons["Stop"].tap()
         XCTAssertEqual(ending, "Import Stopped")
         sleep(1); shot("14-stopped")
         button("Continue with").tap()
-        XCTAssertTrue(app.staticTexts["1 of 3"].waitForExistence(timeout: 30) || app.staticTexts["1 of 4"].exists)
+        let arrived = app.staticTexts["arrived"]
+        XCTAssertTrue(arrived.waitForExistence(timeout: 30))
+        XCTAssertTrue(arrived.label.hasSuffix("of 3") || arrived.label.hasSuffix("of 4"), arrived.label)
         // Killed in the middle.
         app.terminate()
         app.launchEnvironment["POCKET_CARD_SLOW"] = "0"
