@@ -163,7 +163,7 @@ named with the busiest processes.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `LOUPPE_FEEL_PATHS` | Quick: all but `cull` | `open`, `scroll`, `step`, `zoom`, `mark`, `cull`, `filter`, `view` |
+| `LOUPPE_FEEL_PATHS` | Quick: all but `cull` and `pointer` | `open`, `scroll`, `pointer`, `step`, `zoom`, `mark`, `cull`, `filter`, `view` |
 | `LOUPPE_FEEL_FOLDERS` | Quick: `archive`; full: both | `small` is 1,000 files, `archive` 17,000 in 650 folders, `exports` 1,000 JPEGs with an IPTC block (use it with `open`) |
 | `LOUPPE_FEEL_OUTPUT` | New folder in `~/.louppe-perf/results` | JSON, log, load and busiest processes |
 | `LOUPPE_FEEL_IMAGES` | Unset | Folder for layout check images. They cannot show Gallery's photo |
@@ -188,6 +188,8 @@ What the rows mean:
   frame is main-thread busy time between two events. Work per 1,000 pt is the
   steadiest scroll row. "From disk" starts with
   empty memory caches and thumbnails on disk. "From memory" preloads them.
+- Pointer rows scroll from memory with events sent through the app to the tile
+  under the pointer, so they include hit tests and what those cause.
 - The 100% pan moves the clip view, because that view tracks a gesture in its
   own event loop. Search and filter rows set the store's filter as the controls
   do, without an open popover. Search includes its 50 ms typing delay.

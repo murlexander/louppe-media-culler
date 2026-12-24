@@ -104,16 +104,24 @@ private final class FeelClock {
     }
 
     /// Calls `body` on the main run loop every `interval`; late calls coalesce, as input does.
-    func tick(every interval: Double, until finished: @escaping () -> Bool, _ body: @escaping (Double) -> Void) {
+    /// `asEvents` calls it between two runs of the loop, where AppKit dispatches an event.
+    func tick(every interval: Double, asEvents: Bool = false, until finished: @escaping () -> Bool, _ body: @escaping (Double) -> Void) {
+        var isDue = false
         let timer = CFRunLoopTimerCreateWithHandler(nil, CFAbsoluteTimeGetCurrent() + interval / 1000,
                                                     interval / 1000, 0, 0) { _ in
             MainActor.assumeIsolated {
-                body(Self.now)
-                if finished() { CFRunLoopStop(CFRunLoopGetMain()) }
+                if asEvents { isDue = true } else { body(Self.now) }
+                if isDue || finished() { CFRunLoopStop(CFRunLoopGetMain()) }
             }
         }!
         CFRunLoopAddTimer(CFRunLoopGetMain(), timer, .commonModes)
-        while !finished() { CFRunLoopRunInMode(.defaultMode, 1, false) }
+        while !finished() {
+            CFRunLoopRunInMode(.defaultMode, 1, false)
+            guard isDue else { continue }
+            isDue = false
+            wokeAt = Self.now
+            body(Self.now)
+        }
         CFRunLoopTimerInvalidate(timer)
     }
 
@@ -209,7 +217,7 @@ private struct FeelError: Error, CustomStringConvertible { let description: Stri
 
 @MainActor
 private final class FeelRun {
-    static let allPaths = ["open", "scroll", "step", "zoom", "mark", "cull", "filter", "view"]
+    static let allPaths = ["open", "scroll", "pointer", "step", "zoom", "mark", "cull", "filter", "view"]
     static let frameMS = 1000.0 / 120
 
     private let folder: URL
@@ -260,7 +268,7 @@ private final class FeelRun {
     }
 
     func all() throws {
-        for (name, body) in [("open", openings), ("scroll", scrolling), ("step", stepping), ("zoom", zooming),
+        for (name, body) in [("open", openings), ("scroll", scrolling), ("pointer", scrollingUnderPointer), ("step", stepping), ("zoom", zooming),
                              ("mark", marking), ("cull", culling), ("filter", filtering), ("view", switchingViews)] {
             let start = FeelClock.now
             try body()
@@ -458,7 +466,11 @@ private final class FeelRun {
         key("\u{F703}", 124, [.numericPad, .function], isARepeat: isARepeat)
     }
 
-    private func wheel(_ scroll: NSScrollView, y: Int, phase: CGScrollPhase) {
+    private func wheel(_ scroll: NSScrollView, y: Int, phase: CGScrollPhase, underPointer: Bool) {
+        if underPointer {
+            let point = scroll.convert(CGPoint(x: 100, y: scroll.bounds.midY), to: nil)
+            return NSApp.sendEvent(SelectionInteractionFixture.wheelEvent(in: window, at: point, y: y, phase: phase))
+        }
         let event = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2,
                             wheel1: Int32(y), wheel2: 0, wheel3: 0)!
         event.timestamp = DispatchTime.now().uptimeNanoseconds
@@ -657,7 +669,29 @@ private final class FeelRun {
         add("memory", "after scroll", "MB", FeelProcess.footprintMB)
     }
 
-    private func scroll(_ document: ReviewCollectionDocument, _ name: String, speed: Double, seconds: Double) throws {
+    /// The whole way of an event: through the app and the window to the tile
+    /// under the pointer. The scroll rows send theirs to the scroll view.
+    private func scrollingUnderPointer() throws {
+        guard paths.contains("pointer") else { return }
+        store.setIndex(store.visibleIndices[0])
+        let scrolled = store.visibleIndices.prefix(700).map { store.items[$0] }
+        try prepareDiskThumbnails(scrolled)
+        for mode in [ViewMode.gallery, .grid] {
+            try use(mode)
+            guard let document = mode == .grid ? grid : browser else { throw FeelError(description: "No \(mode) collection") }
+            for speed in [1_500.0, 6_000] {
+                try scrollToTop(document)
+                try drain("memory thumbnails") { await Self.load(scrolled[...], from: .shared) }
+                settle()
+                try scroll(document, "\(mode == .grid ? "Grid" : "Browser") \(Int(speed)) pt/s", speed: speed,
+                           seconds: quick ? 1.5 : 3, path: "pointer")
+            }
+            try scrollToTop(document)
+        }
+    }
+
+    private func scroll(_ document: ReviewCollectionDocument, _ name: String, speed: Double, seconds: Double, path: String = "scroll") throws {
+        let underPointer = path == "pointer"
         let scroll = document.enclosingScrollView!
         let distance = min(speed * seconds, document.frame.height - scroll.contentView.bounds.height * 2)
         guard distance > speed / 2 else { throw FeelError(description: "\(name): the content is too short") }
@@ -665,29 +699,29 @@ private final class FeelRun {
         let cpu = FeelProcess.cpuSeconds
         var edges: [Double] = [], travelled = 0.0, sent = 0
         let origin = scroll.contentView.bounds.minY
-        signposted(name) { clock.tick(every: Self.frameMS, until: { travelled >= distance }) { now in
+        signposted(name) { clock.tick(every: Self.frameMS, asEvents: underPointer, until: { travelled >= distance }) { now in
             travelled += speed * (now - (edges.last ?? now - Self.frameMS)) / 1000
             edges.append(now)
             let delta = Int(travelled) - sent
             sent += delta
-            self.wheel(scroll, y: -delta, phase: edges.count == 1 ? .began : .changed)
+            self.wheel(scroll, y: -delta, phase: edges.count == 1 ? .began : .changed, underPointer: underPointer)
         } }
         // Fingers slow down before they lift; AppKit adds its own momentum to a gesture that ends at speed.
         let stopped = FeelClock.now
         var rested = 0, filled: Double?
-        clock.tick(every: Self.frameMS, until: { rested >= 12 && filled != nil || FeelClock.now - stopped > 30_000 }) { now in
-            if rested < 12 { self.wheel(scroll, y: -1, phase: .changed) }
+        clock.tick(every: Self.frameMS, asEvents: underPointer, until: { rested >= 12 && filled != nil || FeelClock.now - stopped > 30_000 }) { now in
+            if rested < 12 { self.wheel(scroll, y: -1, phase: .changed, underPointer: underPointer) }
             rested += 1
             if filled == nil, self.isFilled(document) { filled = now - stopped }
         }
-        wheel(scroll, y: 0, phase: .ended)
+        wheel(scroll, y: 0, phase: .ended, underPointer: underPointer)
         guard let filled else { throw FeelError(description: "\(name): tiles never filled") }
         XCTAssertEqual(scroll.contentView.bounds.minY - origin, Double(sent), accuracy: speed / 20, "\(name) did not travel as sent")
-        recordFrames("scroll", name, edges)
+        recordFrames(path, name, edges)
         // The steadiest scroll row: fewer frames cannot hide the same work.
-        add("scroll", "\(name), work per 1,000 pt", "ms", clock.work(between: [edges[0], stopped])[0] * 1000 / Double(sent))
-        add("scroll", "\(name), stop → tiles filled", "ms", filled)
-        add("scroll", "\(name), CPU", "s", FeelProcess.cpuSeconds - cpu)
+        add(path, "\(name), work per 1,000 pt", "ms", clock.work(between: [edges[0], stopped])[0] * 1000 / Double(sent))
+        add(path, "\(name), stop → tiles filled", "ms", filled)
+        add(path, "\(name), CPU", "s", FeelProcess.cpuSeconds - cpu)
     }
 
     // MARK: Step

@@ -5,8 +5,8 @@
 #   run_feel_tests.sh run [bundle]             one round (builds first without a bundle)
 #   run_feel_tests.sh compare A.xctest B.xctest  interleaved rounds, then compare_feel.py
 #   run_feel_tests.sh launch [bundle]          the app beside that bundle: start to window, start to Ready
-# LOUPPE_FEEL_MODE=quick (17,000 files, no cull) or full (both folders, every path, more samples)
-# LOUPPE_FEEL_PATHS=open,scroll,step,zoom,mark,cull,filter,view  LOUPPE_FEEL_FOLDERS=small,archive,exports
+# LOUPPE_FEEL_MODE=quick (17,000 files, no cull or pointer) or full (both folders, every path, more samples)
+# LOUPPE_FEEL_PATHS=open,scroll,pointer,step,zoom,mark,cull,filter,view  LOUPPE_FEEL_FOLDERS=small,archive,exports
 # LOUPPE_FEEL_ROUNDS=5  LOUPPE_FEEL_OUTPUT=<folder>
 set -euo pipefail
 cd "$(dirname "$0")/.."
