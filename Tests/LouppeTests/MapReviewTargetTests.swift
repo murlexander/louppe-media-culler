@@ -94,8 +94,7 @@ final class MapReviewTargetTests: XCTestCase {
         let media = root.appendingPathComponent("Media"), trash = root.appendingPathComponent("Trash")
         for folder in [media, trash] { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
         for index in 0..<4 { try MapMedia.photo(media, "P\(index).JPG", at: (10, 20), second: index) }
-        let fileManager = FolderTrashFileManager(trash: trash)
-        store.makeCleanUpFileManagerForTesting = { fileManager }
+        store.makeCleanUpFileManagerForTesting = { FolderTrashFileManager(trash: trash) }
         store.cleanUpJournalDirectoryForTesting = root.appendingPathComponent("Operations")
         store.openFolder(media)
         try await until { if case .ready = self.store.phase { self.store.items.count == 4 } else { false } }
