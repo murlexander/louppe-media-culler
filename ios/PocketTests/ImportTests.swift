@@ -381,6 +381,15 @@ private func forever() async throws { while true { try await Task.sleep(for: .se
         }
     }
 
+    // MARK: Words
+
+    func testOnePhotoIsAndMoreAre() {
+        func details(_ arrived: Int, _ total: Int) -> String { CardWords.ending(Importer.Outcome(end: .stopped, card: "X-T50", total: total, arrived: arrived, failures: []), device: "iPhone").details }
+        XCTAssertEqual(details(1, 5), "1 of 5 is in your library. The other 4 are still marked Yes.")
+        XCTAssertEqual(details(2, 3), "2 of 3 are in your library. The other one is still marked Yes.")
+        XCTAssertEqual(details(0, 5), "Nothing was imported. Your marks are kept.")
+    }
+
     // MARK: Again
 
     /// A pair half listed: the RAW is there, its JPEG may still come.

@@ -30,7 +30,7 @@ enum CardWords {
     static func ending(_ outcome: Importer.Outcome, device: String) -> Ending {
         let arrived = outcome.arrived, total = outcome.total, failed = outcome.failures.count
         let all = total == 1 ? "The photo is in your library." : "All \(total) are in your library."
-        let some = arrived == 0 ? "Nothing was imported." : "\(arrived) of \(total) are in your library."
+        let some = arrived == 0 ? "Nothing was imported." : "\(arrived) of \(total) \(arrived == 1 ? "is" : "are") in your library."
         let open = total - arrived
         let rest = arrived == 0 ? "Your marks are kept." : open == 1 ? "The other one is still marked Yes." : "The other \(open) are still marked Yes."
         switch outcome.end {

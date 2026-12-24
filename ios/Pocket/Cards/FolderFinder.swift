@@ -1,5 +1,6 @@
 #if DEBUG
 import Foundation
+import os
 
 /// For tests: a folder that comes and goes as a card would on the USB port, since simulators have
 /// none. It is not part of the app that is installed.
@@ -7,15 +8,17 @@ import Foundation
 /// `POCKET_CARD` is the folder. `POCKET_CARD_ACCESS` answers the question for permission:
 /// allowed, denied, restricted, unknown, or silent for a question iOS never answers.
 /// `POCKET_CARD_SLOW` holds back every read by so many milliseconds. `POCKET_CARD_LOCKED` keeps it closed.
+/// `POCKET_CARD_CUT` breaks its first list off after so many files. `POCKET_CARD_SECOND` is the folder of
+/// another card, which is never slow. With `POCKET_FORGET`, no photo is found in the library again.
 @MainActor final class FolderFinder: CardFinder {
-    private let folder: URL
+    private let folders: [URL]
     private let environment = ProcessInfo.processInfo.environment
     private weak var center: CardCenter?
-    private var card: LoggedCard?
+    private var cards: [URL: LoggedCard] = [:]
 
     init?() {
         guard let path = ProcessInfo.processInfo.environment["POCKET_CARD"] else { return nil }
-        folder = URL(fileURLWithPath: path)
+        folders = [path, environment["POCKET_CARD_SECOND"]].compactMap { $0.map { URL(fileURLWithPath: $0) } }
     }
 
     func start(center: CardCenter) {
@@ -29,21 +32,22 @@ import Foundation
         center.accessChanged(access)
         Task {
             while true {
-                look()
+                for folder in folders { look(folder) }
                 try? await Task.sleep(for: .milliseconds(200))
             }
         }
     }
 
-    private func look() {
+    private func look(_ folder: URL) {
         guard center?.access == .allowed else { return }
         let isThere = FileManager.default.fileExists(atPath: folder.path)
-        if let card, !isThere {
-            self.card = nil
+        if let card = cards[folder], !isThere {
+            cards[folder] = nil
             center?.disconnect(card)
-        } else if card == nil, isThere {
-            let new = LoggedCard(SlowCard(FolderCard(folder, isFolder: false), delay: Int(environment["POCKET_CARD_SLOW"] ?? "") ?? 0, isLocked: environment["POCKET_CARD_LOCKED"] != nil))
-            card = new
+        } else if cards[folder] == nil, isThere {
+            let delay = folder == folders[0] ? Int(environment["POCKET_CARD_SLOW"] ?? "") ?? 0 : 0
+            let new = LoggedCard(SlowCard(FolderCard(folder, isFolder: false), delay: delay, isLocked: environment["POCKET_CARD_LOCKED"] != nil, cut: Int(environment["POCKET_CARD_CUT"] ?? "")))
+            cards[folder] = new
             center?.connect(new, needsAccess: true)
         }
     }
@@ -56,9 +60,15 @@ import Foundation
     func cameBack() {}
 }
 
+/// As if the library held none of the photos imported before.
+struct ForgetfulStore: PhotoStore {
+    func add(_ files: [ImportedFile], date: Date?, place: Coordinate?, note: @escaping @Sendable (String) throws -> Void) async throws -> String { throw CocoaError(.featureUnsupported) }
+    func present(_ ids: [String]) async -> Set<String> { [] }
+}
+
 private final class SlowCard: Card {
-    private let inner: FolderCard, delay: Int, isLocked: Bool
-    init(_ inner: FolderCard, delay: Int, isLocked: Bool) { (self.inner, self.delay, self.isLocked) = (inner, delay, isLocked) }
+    private let inner: FolderCard, delay: Int, isLocked: Bool, cut: OSAllocatedUnfairLock<Int?>
+    init(_ inner: FolderCard, delay: Int, isLocked: Bool, cut: Int?) { (self.inner, self.delay, self.isLocked, self.cut) = (inner, delay, isLocked, OSAllocatedUnfairLock(initialState: cut)) }
 
     var name: String { inner.name }
     var isCamera: Bool { inner.isCamera }
@@ -67,7 +77,17 @@ private final class SlowCard: Card {
     func close() { inner.close() }
 
     func list() -> AsyncThrowingStream<[CardFile], any Error> {
-        isLocked ? AsyncThrowingStream { $0.finish(throwing: CardError.closed("It is locked. Unlock it, tap Trust if it asks, and try again.")) } : inner.list()
+        if isLocked { return AsyncThrowingStream { $0.finish(throwing: CardError.closed("It is locked. Unlock it, tap Trust if it asks, and try again.")) } }
+        guard let count = cut.withLock({ defer { $0 = nil }; return $0 }) else { return inner.list() }
+        let all = inner.list()
+        return AsyncThrowingStream { stream in
+            Task {
+                do {
+                    for try await files in all where !files.isEmpty { stream.yield(Array(files.prefix(count))); break }
+                    stream.finish(throwing: CardError.closed("It closed the connection. Try again, or unplug it and plug it in again."))
+                } catch { stream.finish(throwing: error) }
+            }
+        }
     }
     func read(_ file: CardFile, at offset: Int64, count: Int) async throws -> Data {
         try await Task.sleep(for: .milliseconds(delay))

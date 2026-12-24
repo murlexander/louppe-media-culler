@@ -16,7 +16,8 @@ struct PocketApp: App {
         if let finder = FolderFinder() {
             // The imports of one test say nothing about the next.
             let name = (ProcessInfo.processInfo.environment["POCKET_STORE"] ?? "test") + "-imports.jsonl"
-            return CardCenter(finder: finder, importer: Importer(journal: ImportJournal(url: URL.applicationSupportDirectory.appending(path: name))))
+            let store: any PhotoStore = ProcessInfo.processInfo.environment["POCKET_FORGET"] == nil ? PhotosStore() : ForgetfulStore()
+            return CardCenter(finder: finder, importer: Importer(journal: ImportJournal(url: URL.applicationSupportDirectory.appending(path: name)), store: store))
         }
         #endif
         return CardCenter(finder: CameraFinder(), importer: Importer())
