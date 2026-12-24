@@ -17,7 +17,8 @@ import XCTest
         // The first match, because iOS 27 lists the alert twice.
         let button = system.buttons.matching(NSPredicate(format: "label IN %@", answers)).firstMatch
         XCTAssertTrue(button.waitForExistence(timeout: 20))
-        button.tap()
+        // A tap while the sheet still slides in is lost.
+        for _ in 0..<4 where button.exists { button.tap(); sleep(2) }
     }
 
     private func picture(_ name: String) {
