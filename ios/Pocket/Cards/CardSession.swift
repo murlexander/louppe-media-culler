@@ -146,7 +146,7 @@ import Observation
         // Deleted on the camera since, or on another card.
         if !missing.isEmpty, failure == nil {
             for id in missing { shots[id] = nil }
-            pictures.remove(missing)
+            pictures.remove(missing, of: card)
             photos.removeAll { missing.contains($0.id) }
             revision += 1
         }
@@ -181,10 +181,12 @@ import Observation
         guard state != .disconnected else { return }
         work?.cancel()
         work = nil
-        card?.close()
+        if let card {
+            card.close()
+            pictures.remove(shots.keys, of: card)
+        }
         card = nil
         state = .disconnected
-        pictures.remove(shots.keys)
         found()
     }
 

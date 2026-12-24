@@ -56,12 +56,14 @@ import Observation
         }
         sessions.append(session)
         if !needsAccess || access == .allowed { session.open() }
+        Task { await pictures.trim() }
         return session
     }
 
     func disconnect(_ card: any Card) {
         guard let session = sessions.first(where: { $0.card === card }) else { return }
         session.disconnect()
+        Task { await pictures.trim() }
     }
 
     /// A folder chosen by hand. iOS says nothing when its drive is pulled out, so it is looked at.
@@ -77,7 +79,6 @@ import Observation
                 }
             }
         }
-        Task { await pictures.trim() }
         return session
     }
 

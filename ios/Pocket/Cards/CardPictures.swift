@@ -17,25 +17,33 @@ import UniformTypeIdentifiers
 
     nonisolated static let side = 1400
     @ObservationIgnored nonisolated private let folder: URL
-    @ObservationIgnored private var origins: [String: Origin] = [:]
+    /// The most the kept pictures may take on this device.
+    @ObservationIgnored nonisolated private let limit: Int
+    @ObservationIgnored private var written = 0
+    /// The same shot may be open twice, such as a card in its reader and as a folder. The last one is read.
+    @ObservationIgnored private var origins: [String: [Origin]] = [:]
     @ObservationIgnored private var underway: [String: (task: Task<CGImage, any Error>, wanted: Int)] = [:]
 
-    init(folder: URL) { self.folder = folder }
+    init(folder: URL, limit: Int = 600 << 20) { (self.folder, self.limit) = (folder, limit) }
 
     // MARK: Where shots are
 
     func add(_ shots: [CardPhoto], on card: any Card, queue: CardQueue) {
-        for shot in shots { origins[shot.id] = Origin(shot: shot, card: card, queue: queue) }
+        for shot in shots {
+            origins[shot.id, default: []].removeAll { $0.card === card }
+            origins[shot.id]!.append(Origin(shot: shot, card: card, queue: queue))
+        }
     }
 
-    func remove(_ ids: some Sequence<String>) {
+    func remove(_ ids: some Sequence<String>, of card: any Card) {
         for id in ids {
-            origins[id] = nil
+            origins[id]?.removeAll { $0.card === card }
+            if origins[id]?.isEmpty != false { origins[id] = nil }
             unreadable.remove(id)
         }
     }
 
-    func origin(_ id: String) -> Origin? { origins[id] }
+    func origin(_ id: String) -> Origin? { origins[id]?.last }
 
     // MARK: Pictures
 
@@ -52,15 +60,15 @@ import UniformTypeIdentifiers
     private func share(_ id: String, _ priority: CardQueue.Priority) async throws -> CGImage {
         if let running = underway[id] {
             underway[id]!.wanted += 1
-            if let queue = origins[id]?.queue { Task { await queue.raise(id, to: priority) } }
+            if let queue = origin(id)?.queue { Task { await queue.raise(id, to: priority) } }
             return try await waited(id, running.task)
         }
-        let origin = origins[id], place = place(of: id)
+        let origin = origin(id), place = place(of: id)
         let task = Task {
             if let kept = await Self.kept(place) { return kept }
             guard let origin else { throw CardError.disconnected }
             let image = try await Foreground.shared.unpaused { try await origin.queue.run(id, priority) { try await Self.read(origin, side: Self.side) } }
-            await Self.keep(image, at: place)
+            wrote(await Self.keep(image, at: place))
             return image
         }
         underway[id] = (task, 1)
@@ -93,7 +101,7 @@ import UniformTypeIdentifiers
 
     /// Everything there is to see without developing a RAW, for zooming in.
     func original(_ id: String) async throws -> CGImage {
-        guard let origin = origins[id] else { throw CardError.disconnected }
+        guard let origin = origin(id) else { throw CardError.disconnected }
         return try await origin.queue.run(id + " original", .inView) { try await PictureFile(file: origin.shot.sharpest, card: origin.card).picture(side: 0) }
     }
 
@@ -114,18 +122,28 @@ import UniformTypeIdentifiers
         return CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary)
     }
 
-    @concurrent private nonisolated static func keep(_ image: CGImage, at place: URL) async {
+    /// Answers how many bytes it took.
+    @concurrent private nonisolated static func keep(_ image: CGImage, at place: URL) async -> Int {
         let data = NSMutableData()
-        guard let file = CGImageDestinationCreateWithData(data, UTType.jpeg.identifier as CFString, 1, nil) else { return }
+        guard let file = CGImageDestinationCreateWithData(data, UTType.jpeg.identifier as CFString, 1, nil) else { return 0 }
         CGImageDestinationAddImage(file, image, [kCGImageDestinationLossyCompressionQuality: 0.85] as CFDictionary)
-        guard CGImageDestinationFinalize(file) else { return }
+        guard CGImageDestinationFinalize(file) else { return 0 }
         try? FileManager.default.createDirectory(at: place.deletingLastPathComponent(), withIntermediateDirectories: true)
         // Only a copy for speed: without room for it the card is read again.
-        try? data.write(to: place, options: .atomic)
+        do { try data.write(to: place, options: .atomic) } catch { return 0 }
+        return data.length
+    }
+
+    /// A long look through a large card must not fill the device either.
+    private func wrote(_ bytes: Int) {
+        written += bytes
+        guard written > limit / 6 else { return }
+        written = 0
+        Task { await trim() }
     }
 
     /// Makes room by removing the copies made longest ago.
-    @concurrent nonisolated func trim(to limit: Int = 600 << 20) async {
+    @concurrent nonisolated func trim() async {
         let keys: Set<URLResourceKey> = [.fileSizeKey, .contentModificationDateKey]
         let files = ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: Array(keys))) ?? []).compactMap { url in
             (try? url.resourceValues(forKeys: keys)).map { (url: url, size: $0.fileSize ?? 0, date: $0.contentModificationDate ?? .distantPast) }
