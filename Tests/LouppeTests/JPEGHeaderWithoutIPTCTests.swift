@@ -125,6 +125,66 @@ final class JPEGHeaderWithoutIPTCTests: XCTestCase {
         XCTAssertGreaterThan(short, 100)
     }
 
+    /// Every way Exif can hold a position, whole or not, with every position XMP can add.
+    func testNoCombinationOfBlocksChangesTheLocation() throws {
+        let whole: [CFString: Any] = [
+            kCGImagePropertyGPSLatitude: 12.25, kCGImagePropertyGPSLatitudeRef: "N",
+            kCGImagePropertyGPSLongitude: 34.5, kCGImagePropertyGPSLongitudeRef: "W"]
+        func gps(without missing: CFString..., adding extra: [CFString: Any] = [:]) -> [CFString: Any] {
+            whole.filter { !missing.contains($0.key) }.merging(extra) { $1 }
+        }
+        let latitude = kCGImagePropertyGPSLatitude, latitudeRef = kCGImagePropertyGPSLatitudeRef
+        let longitude = kCGImagePropertyGPSLongitude, longitudeRef = kCGImagePropertyGPSLongitudeRef
+        typealias Edit = (tag: UInt16, bytes: [UInt8])
+        let headers: [(String, [CFString: Any], [Edit])] = [
+            ("no GPS", [:], []), ("whole", whole, []),
+            ("status A", gps(adding: [kCGImagePropertyGPSStatus: "A"]), []),
+            ("void", gps(adding: [kCGImagePropertyGPSStatus: "V"]), []),
+            ("no longitude", gps(without: longitude, longitudeRef), []), ("no latitude", gps(without: latitude, latitudeRef), []),
+            ("no longitude value", gps(without: longitude), []),
+            ("no references", gps(without: latitudeRef, longitudeRef), []),
+            ("no latitude reference", gps(without: latitudeRef), []), ("no longitude reference", gps(without: longitudeRef), []),
+            ("references only", gps(without: latitude, longitude), []),
+            ("altitude only", [kCGImagePropertyGPSAltitude: 20, kCGImagePropertyGPSAltitudeRef: 0], []),
+            ("zero", gps(adding: [latitude: 0, longitude: 0]), []),
+            ("blank reference", whole, [(1, [0x20])]), ("unknown reference", whole, [(3, [0x3f])]),
+            ("no denominator", whole, [(2, [0, 0, 0, 12, 0, 0, 0, 0])]),
+            ("out of range", whole, [(2, [0, 0, 0, 99, 0, 0, 0, 1])]),
+            ("one-letter status", gps(adding: [kCGImagePropertyGPSStatus: "A"]), [(9, [0x20])]),
+        ]
+        let equal = #"exif:GPSLatitude="12,15.0000N" exif:GPSLongitude="34,30.0000W""#
+        let other = #"exif:GPSLatitude="50,30.0000S" exif:GPSLongitude="60,6.0000E""#
+        let xmps: [(String, Data?)] = [
+            ("no XMP", nil), ("no position", xmp(#"photoshop:DateCreated="2026-06-28T22:19:40""#)),
+            ("equal", xmp(equal)), ("other", xmp(other)), ("seconds", xmp(#"exif:GPSLatitude="50,30,15S" exif:GPSLongitude="60,6,15E""#)),
+            ("latitude", xmp(#"exif:GPSLatitude="50,30.0000S""#)), ("longitude", xmp(#"exif:GPSLongitude="60,6.0000E""#)),
+            ("elements", xmp("", body: "<exif:GPSLatitude>50,30.0000S</exif:GPSLatitude><exif:GPSLongitude>60,6.0000E</exif:GPSLongitude>")),
+            ("equal, void", xmp(equal + #" exif:GPSStatus="V""#)), ("other, void", xmp(other + #" exif:GPSStatus="V""#)),
+            ("void only", xmp(#"exif:GPSStatus="V""#)),
+            ("references", xmp(#"exif:GPSLatitudeRef="S" exif:GPSLongitudeRef="E""#)),
+            ("place shown", xmp(#"xmlns:Iptc4xmpExt="http://iptc.org/std/Iptc4xmpExt/2008-02-29/""#, body: """
+                <Iptc4xmpExt:LocationShown><rdf:Bag><rdf:li rdf:parseType="Resource"><exif:GPSLatitude>50,30.0000S</exif:GPSLatitude>\
+                <exif:GPSLongitude>60,6.0000E</exif:GPSLongitude></rdf:li></rdf:Bag></Iptc4xmpExt:LocationShown>
+                """)),
+        ]
+        // ImageIO adds XMP's position to Exif's with or without the IPTC block,
+        // so the short read needs no rule for it and always applies here.
+        func position(_ properties: [CFString: Any]?) -> NSDictionary? {
+            properties?[kCGImagePropertyGPSDictionary] as? NSDictionary
+        }
+        for (header, gps, edits) in headers { for (xmpName, xmpBlock) in xmps { for dated in [true, false] {
+            for digest in [Digest.none, .right, .wrong] { for xmpFirst in [false, true] where !xmpFirst || xmpBlock != nil {
+                let block = iptc(dated ? [(55, "20260628"), (60, "221940+0200")] : [(80, "Someone")], digest: digest)
+                let blocks = [block] + [xmpBlock].compactMap { $0 }
+                let url = try jpeg("case", gps: gps, blocks: xmpFirst ? blocks.reversed() : blocks)
+                try overwriteGPS(edits, in: url)
+                let name = "GPS \(header), XMP \(xmpName)\(xmpFirst ? " first" : ""), IPTC \(dated ? "dated" : "no date"), digest \(digest)"
+                XCTAssertTrue(try assertSameFields(url, name), name)
+                XCTAssertEqual(position(JPEGHeaderWithoutIPTC.properties(of: url)), position(MetadataExtractor.fullProperties(of: url)), name)
+            } }
+        } } }
+    }
+
     func testAnExportWithoutALensNameNeedsNoFullRead() throws {
         let block = iptc([(55, "20260628"), (60, "221940+0200")])
         XCTAssertTrue(try assertSameFields(jpeg("no lens", without: kCGImagePropertyExifLensModel, blocks: [block]), "no lens"))
@@ -181,9 +241,9 @@ final class JPEGHeaderWithoutIPTCTests: XCTestCase {
     /// A small JPEG with camera fields, and `blocks` right after its Exif.
     /// `blank` and `malformed` overwrite the text of those Exif tags in place.
     private func jpeg(_ name: String, without missing: CFString? = nil, blank: [UInt16] = [], malformed: [UInt16] = [],
-                      date: String = exifDate, digitized: String? = nil, blocks: [Data]) throws -> URL {
+                      date: String = exifDate, digitized: String? = nil, gps: [CFString: Any] = [:], blocks: [Data]) throws -> URL {
         let url = folder.appendingPathComponent("\(name).jpg")
-        try write(to: url, without: missing, digitized: digitized)
+        try write(to: url, without: missing, digitized: digitized, extra: gps.isEmpty ? [:] : [kCGImagePropertyGPSDictionary: gps])
         var data = try Data(contentsOf: url)
         if date != Self.exifDate { data.replaceSubrange(try XCTUnwrap(data.range(of: Data(Self.exifDate.utf8))), with: Data(date.utf8)) }
         for tag in blank { try overwrite(tag, in: &data, with: 0x20) }
@@ -210,6 +270,25 @@ final class JPEGHeaderWithoutIPTCTests: XCTestCase {
         func long(_ at: Int) -> Int { data[at..<(at + 4)].reduce(0) { $0 << 8 | Int($1) } }
         let count = long(entry), start = count <= 4 ? entry + 4 : tiff + long(entry + 4)
         data.replaceSubrange(start..<(start + count - 1), with: [UInt8](repeating: byte, count: count - 1))
+    }
+
+    /// Replaces the first bytes of a value in the GPS directory.
+    private func overwriteGPS(_ edits: [(tag: UInt16, bytes: [UInt8])], in url: URL) throws {
+        guard !edits.isEmpty else { return }
+        var data = try Data(contentsOf: url)
+        let tiff = try XCTUnwrap(data.range(of: Data("Exif\0\0".utf8))).upperBound
+        XCTAssertEqual(data[tiff], 0x4d)
+        func number(_ at: Int, _ size: Int) -> Int { data[at..<(at + size)].reduce(0) { $0 << 8 | Int($1) } }
+        func entry(_ tag: UInt16, _ directory: Int) throws -> Int {
+            try XCTUnwrap((0..<number(directory, 2)).map { directory + 2 + $0 * 12 }.first { number($0, 2) == Int(tag) })
+        }
+        let directory = tiff + number(try entry(0x8825, tiff + number(tiff + 4, 4)) + 8, 4)
+        for (tag, bytes) in edits {
+            let entry = try entry(tag, directory)
+            let start = number(entry + 2, 2) == 2 ? entry + 8 : tiff + number(entry + 8, 4)
+            data.replaceSubrange(start..<(start + bytes.count), with: bytes)
+        }
+        try data.write(to: url)
     }
 
     private func write(to url: URL, without missing: CFString? = nil, digitized: String? = nil, extra: [CFString: Any] = [:]) throws {
