@@ -373,6 +373,9 @@ private final class Highest: @unchecked Sendable {
         let card = camera.plugIn(), files = try await files(card)
         camera.end()
         try await card.copy(files[3], to: place.appending(path: "copy")) { _ in }
+        // Past the time after which a list without an end counts as stuck.
+        try await Task.sleep(for: .seconds(1.5))
+        try await card.copy(files[0], to: place.appending(path: "other")) { _ in }
         XCTAssertEqual(camera.opens, 2)
     }
 
@@ -605,6 +608,28 @@ private final class Highest: @unchecked Sendable {
         _ = try await pictures.preview(id, .inView)
         first.disconnect()
         XCTAssertNil(pictures.origin(id))
+    }
+
+    /// A tile scrolls away, and while its reading ends another one asks for the same picture.
+    func testAPictureAskedForAgainWhileItsReadingStops() async throws {
+        let card = ScriptedCard(Shots.pairs(1)), pictures = CardPictures(folder: place), session = CardSession(card, pictures: pictures), reads = Counter(), done = Counter()
+        session.open()
+        _ = await waitUntil { session.state == .open }
+        card.before = { moment, _ in
+            guard case .read = moment, reads.next() == 0 else { return }
+            try? await Task.sleep(for: .seconds(20))
+            // Stopped. The card takes a moment to notice.
+            await Task { try? await Task.sleep(for: .milliseconds(200)) }.value
+            throw CancellationError()
+        }
+        // A test on the main thread cannot tell by itself that this thread hangs.
+        DispatchQueue.global().asyncAfter(deadline: .now() + 10) { if done.count == 0 { fatalError("the main thread hangs") } }
+        let id = session.photos[0].id, first = Task { try await pictures.preview(id, .tile) }
+        _ = await waitUntil { reads.count == 1 }
+        first.cancel()
+        try await Task.sleep(for: .milliseconds(100))
+        _ = try await pictures.preview(id, .tile)
+        _ = done.next()
     }
 
     func testKeptPicturesStayWithinTheirLimit() async throws {

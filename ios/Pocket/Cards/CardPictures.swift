@@ -97,7 +97,11 @@ import UniformTypeIdentifiers
 
     /// A tile that scrolled away stops waiting at once, unless someone else wants the same picture.
     private func leave(_ id: String, _ task: Task<CGImage, any Error>) {
-        if let running = underway[id], running.task == task, running.wanted == 1 { task.cancel() }
+        guard let running = underway[id], running.task == task, running.wanted == 1 else { return }
+        task.cancel()
+        // Nobody may join it any more. Whoever did would ask again and again, get the same answer
+        // at once each time, and never let go of the main thread.
+        underway[id] = nil
     }
 
     /// Everything there is to see without developing a RAW, for zooming in.
