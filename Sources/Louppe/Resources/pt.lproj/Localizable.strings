@@ -78,6 +78,7 @@
 "All decisions" = "Todas as decisões";
 "All selected" = "Todos os selecionados";
 "All {0} folder items are considered, even those hidden by filters." = "Todos os {0} itens da pasta são considerados, inclusive os ocultos pelos filtros.";
+"Allow Access" = "Permitir acesso";
 "Allow replacing or removing external color labels" = "Permitir substituir ou remover etiquetas de cor externas";
 "Already Organized" = "Já está organizado";
 "Already current" = "Já atualizado";
@@ -104,10 +105,14 @@
 "Application" = "Aplicativo";
 "Application packets copied unchanged" = "Pacotes de aplicativo copiados sem alterações";
 "Applies to video and audio playback." = "Aplica-se à reprodução de vídeo e áudio.";
+"Choose “{0}”, the folder that holds the selected files." = "Escolha “{0}”, a pasta que contém os arquivos selecionados.";
 "Don’t Share" = "Não compartilhar";
 "Leave a Tip…" = "Deixar uma gorjeta…";
+"Louppe can’t open these files. Select a folder, or photos, videos, audio or text files." = "O Louppe não consegue abrir estes arquivos. Selecione uma pasta, ou fotos, vídeos, áudio ou arquivos de texto.";
 "Louppe is free and open source. Tips are optional." = "O Louppe é gratuito e de código aberto. As gorjetas são opcionais.";
 "Louppe is free. Tips are optional and unlock nothing." = "O Louppe é gratuito. As gorjetas são opcionais e não desbloqueiam nada.";
+"Louppe needs to check the decisions already saved in “{0}”. Open the whole folder once, then open your selection again. Nothing was changed." = "O Louppe precisa verificar as decisões já salvas em “{0}”. Abra a pasta inteira uma vez e depois abra sua seleção de novo. Nada foi alterado.";
+"Louppe saves your decisions in “{0}”. Allow access to that folder to review the selected files." = "O Louppe salva suas decisões em “{0}”. Permita o acesso a essa pasta para revisar os arquivos selecionados.";
 "Mark No; advance if enabled in Review settings. Press again to make it Unmarked." = "Marcar Não; avançar se ativado em Ajustes → Revisão. Pressione de novo para deixá-lo sem marcação.";
 "Apply Resolutions" = "Aplicar soluções";
 "Mark Yes; advance if enabled in Review settings. Press again to make it Unmarked." = "Marcar Sim; avançar se ativado em Ajustes → Revisão. Pressione de novo para deixá-lo sem marcação.";
@@ -183,6 +188,10 @@
 "Faster Playback" = "Reprodução mais rápida";
 "Choose Folder…" = "Escolher pasta…";
 "Choose Media Folder…" = "Escolher pasta de mídia…";
+"Only the files you selected in {0}. Open the folder to review everything in it." = "Só os arquivos que você selecionou em {0}. Abra a pasta para revisar tudo o que há nela.";
+"Release to open in Louppe" = "Solte para abrir no Louppe";
+"Select files from one folder at a time." = "Selecione arquivos de uma pasta de cada vez.";
+"Selected in {0}" = "Seleção em {0}";
 "Share" = "Compartilhar";
 "Share anonymous stats" = "Compartilhar dados anônimos";
 "Share anonymous stats with Louppe?" = "Compartilhar dados anônimos com o Louppe?";
@@ -308,7 +317,6 @@
 "Double-click to inspect this point at 100 percent." = "Clique duas vezes para inspecionar este ponto em 100%.";
 "Drag to change folder priority" = "Arraste para alterar a prioridade das pastas";
 "Drive availability changed. Choose a connected drive again." = "A disponibilidade das unidades mudou. Escolha uma unidade conectada novamente.";
-"Drop a folder containing photos, videos, audio, or text files, not an individual file." = "Solte uma pasta com fotos, vídeos, áudio ou texto, não um arquivo individual.";
 "Duration" = "Duração";
 "Each route must match an item. Remove empty routes or change their criteria." = "Cada rota deve corresponder a um item. Remova as rotas vazias ou altere seus critérios.";
 "Each route must match at least one item." = "Cada rota deve corresponder a pelo menos um item.";
@@ -705,7 +713,7 @@
 "Photo zoom" = "Ampliação da foto";
 "Photos" = "Fotos";
 "Photos first" = "Fotos primeiro";
-"Photos: RAW, JPEG, HEIC, PNG, TIFF, and other ImageIO formats. Video: MOV, MP4, M4V, and other macOS formats. Audio: MP3, M4A, WAV, FLAC, and more." = "Fotos: RAW, JPEG, HEIC, PNG, TIFF, e outros formatos ImageIO. Vídeo: MOV, MP4, M4V, e outros formatos macOS. Áudio: MP3, M4A, WAV, FLAC, e muito mais.";
+"Photos: RAW, JPEG, HEIC, HIF (Fujifilm, Canon, Sony), PNG, TIFF, and other ImageIO formats. Video: MOV, MP4, M4V, and other macOS formats. Audio: MP3, M4A, WAV, FLAC, and more." = "Fotos: RAW, JPEG, HEIC, HIF (Fujifilm, Canon, Sony), PNG, TIFF, e outros formatos ImageIO. Vídeo: MOV, MP4, M4V, e outros formatos macOS. Áudio: MP3, M4A, WAV, FLAC, e muito mais.";
 "Physical media files" = "Arquivos físicos de mídia";
 "Physical photo files" = "Arquivos físicos de fotos";
 "Picture in Picture" = "Picture in Picture";
@@ -770,7 +778,6 @@
 "Red to Purple" = "Vermelho para roxo";
 "Refresh Local Analysis" = "Atualizar análise local";
 "Refreshing the session…" = "Atualizando a sessão…";
-"Release to open this folder" = "Solte para abrir esta pasta";
 "Remove" = "Remover";
 "Remove Yes and No decisions while keeping stars and color labels" = "Remove as decisões Sim e Não e mantém as estrelas e etiquetas de cor";
 "Remove from Selection" = "Remover da seleção";

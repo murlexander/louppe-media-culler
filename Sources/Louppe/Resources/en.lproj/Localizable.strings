@@ -78,6 +78,7 @@
 "All decisions" = "All decisions";
 "All selected" = "All selected";
 "All {0} folder items are considered, even those hidden by filters." = "All {0} folder items are considered, even those hidden by filters.";
+"Allow Access" = "Allow Access";
 "Allow replacing or removing external color labels" = "Allow replacing or removing external color labels";
 "Already Organized" = "Already Organized";
 "Already current" = "Already current";
@@ -104,10 +105,14 @@
 "Application" = "Application";
 "Application packets copied unchanged" = "Application packets copied unchanged";
 "Applies to video and audio playback." = "Applies to video and audio playback.";
+"Choose “{0}”, the folder that holds the selected files." = "Choose “{0}”, the folder that holds the selected files.";
 "Don’t Share" = "Don’t Share";
 "Leave a Tip…" = "Leave a Tip…";
+"Louppe can’t open these files. Select a folder, or photos, videos, audio or text files." = "Louppe can’t open these files. Select a folder, or photos, videos, audio or text files.";
 "Louppe is free and open source. Tips are optional." = "Louppe is free and open source. Tips are optional.";
 "Louppe is free. Tips are optional and unlock nothing." = "Louppe is free. Tips are optional and unlock nothing.";
+"Louppe needs to check the decisions already saved in “{0}”. Open the whole folder once, then open your selection again. Nothing was changed." = "Louppe needs to check the decisions already saved in “{0}”. Open the whole folder once, then open your selection again. Nothing was changed.";
+"Louppe saves your decisions in “{0}”. Allow access to that folder to review the selected files." = "Louppe saves your decisions in “{0}”. Allow access to that folder to review the selected files.";
 "Mark No; advance if enabled in Review settings. Press again to make it Unmarked." = "Mark No; advance if enabled in Review settings. Press again to make it Unmarked.";
 "Apply Resolutions" = "Apply Resolutions";
 "Mark Yes; advance if enabled in Review settings. Press again to make it Unmarked." = "Mark Yes; advance if enabled in Review settings. Press again to make it Unmarked.";
@@ -183,6 +188,10 @@
 "Faster Playback" = "Faster Playback";
 "Choose Folder…" = "Choose Folder…";
 "Choose Media Folder…" = "Choose Media Folder…";
+"Only the files you selected in {0}. Open the folder to review everything in it." = "Only the files you selected in {0}. Open the folder to review everything in it.";
+"Release to open in Louppe" = "Release to open in Louppe";
+"Select files from one folder at a time." = "Select files from one folder at a time.";
+"Selected in {0}" = "Selected in {0}";
 "Share" = "Share";
 "Share anonymous stats" = "Share anonymous stats";
 "Share anonymous stats with Louppe?" = "Share anonymous stats with Louppe?";
@@ -308,7 +317,6 @@
 "Double-click to inspect this point at 100 percent." = "Double-click to inspect this point at 100 percent.";
 "Drag to change folder priority" = "Drag to change folder priority";
 "Drive availability changed. Choose a connected drive again." = "Drive availability changed. Choose a connected drive again.";
-"Drop a folder containing photos, videos, audio, or text files, not an individual file." = "Drop a folder containing photos, videos, audio, or text files, not an individual file.";
 "Duration" = "Duration";
 "Each route must match an item. Remove empty routes or change their criteria." = "Each route must match an item. Remove empty routes or change their criteria.";
 "Each route must match at least one item." = "Each route must match at least one item.";
@@ -705,7 +713,7 @@
 "Photo zoom" = "Photo zoom";
 "Photos" = "Photos";
 "Photos first" = "Photos first";
-"Photos: RAW, JPEG, HEIC, PNG, TIFF, and other ImageIO formats. Video: MOV, MP4, M4V, and other macOS formats. Audio: MP3, M4A, WAV, FLAC, and more." = "Photos: RAW, JPEG, HEIC, PNG, TIFF, and other ImageIO formats. Video: MOV, MP4, M4V, and other macOS formats. Audio: MP3, M4A, WAV, FLAC, and more.";
+"Photos: RAW, JPEG, HEIC, HIF (Fujifilm, Canon, Sony), PNG, TIFF, and other ImageIO formats. Video: MOV, MP4, M4V, and other macOS formats. Audio: MP3, M4A, WAV, FLAC, and more." = "Photos: RAW, JPEG, HEIC, HIF (Fujifilm, Canon, Sony), PNG, TIFF, and other ImageIO formats. Video: MOV, MP4, M4V, and other macOS formats. Audio: MP3, M4A, WAV, FLAC, and more.";
 "Physical media files" = "Physical media files";
 "Physical photo files" = "Physical photo files";
 "Picture in Picture" = "Picture in Picture";
@@ -770,7 +778,6 @@
 "Red to Purple" = "Red to Purple";
 "Refresh Local Analysis" = "Refresh Local Analysis";
 "Refreshing the session…" = "Refreshing the session…";
-"Release to open this folder" = "Release to open this folder";
 "Remove" = "Remove";
 "Remove Yes and No decisions while keeping stars and color labels" = "Remove Yes and No decisions while keeping stars and color labels";
 "Remove from Selection" = "Remove from Selection";

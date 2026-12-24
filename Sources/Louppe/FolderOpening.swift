@@ -2,8 +2,8 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// All external folder requests share validation and the session's safe
-/// save-before-switch path. Errors stay visible without interrupting review.
+/// All external folder and file requests share validation and the session's
+/// safe save-before-switch path. Errors stay visible without interrupting review.
 @MainActor
 final class FolderOpening: ObservableObject {
     @Published var error: String?
@@ -15,26 +15,45 @@ final class FolderOpening: ObservableObject {
     private(set) var validationTask: Task<Void, Never>?
     private let readDirectory: @Sendable (URL) throws -> Bool
     private let resourceAccess: SecurityScopedResourceAccess
+    private let canListFolder: @Sendable (URL) -> Bool
+    private let chooseFolder: @MainActor (URL) -> URL?
 
     init(
         readDirectory: @escaping @Sendable (URL) throws -> Bool = {
             try $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true
         },
-        resourceAccess: SecurityScopedResourceAccess = .live
+        resourceAccess: SecurityScopedResourceAccess = .live,
+        canListFolder: @escaping @Sendable (URL) -> Bool = FolderOpening.canListFolder,
+        chooseFolder: @escaping @MainActor (URL) -> URL? = FolderOpening.askForFolder
     ) {
         self.readDirectory = readDirectory
         self.resourceAccess = resourceAccess
+        self.canListFolder = canListFolder
+        self.chooseFolder = chooseFolder
+    }
+
+    /// What a validated request opens.
+    private enum Target: Sendable {
+        case folder(URL)
+        /// Some files of one folder. Without access to that folder, macOS
+        /// shared only the files, and decisions couldn't be saved.
+        case files(FileSelection, canOpenFolder: Bool)
+        case refused(String)
     }
 
     static func requestError(for urls: [URL]) -> String? {
-        guard urls.count == 1 else {
-            return L10n.text("Open one folder at a time.")
-        }
-        let url = urls[0]
-        guard url.isFileURL else {
-            return L10n.text("Drop a folder containing photos, videos, audio, or text files, not an individual file.")
+        guard !urls.isEmpty else { return L10n.text("Open one folder at a time.") }
+        guard urls.allSatisfy(\.isFileURL) else { return unsupportedFilesMessage }
+        guard urls.count > 1 else { return nil }
+        guard !urls.contains(where: \.hasDirectoryPath) else { return L10n.text("Open one folder at a time.") }
+        guard Set(urls.map { $0.deletingLastPathComponent().standardizedFileURL.path }).count == 1 else {
+            return L10n.text("Select files from one folder at a time.")
         }
         return nil
+    }
+
+    private nonisolated static var unsupportedFilesMessage: String {
+        L10n.text("Louppe can’t open these files. Select a folder, or photos, videos, audio or text files.")
     }
 
     @discardableResult
@@ -44,7 +63,7 @@ final class FolderOpening: ObservableObject {
             error = message
             return message
         }
-        validateAndOpen(urls[0], requestID: id)
+        validateAndOpen(urls, requestID: id)
         return nil
     }
 
@@ -58,35 +77,106 @@ final class FolderOpening: ObservableObject {
         return requestID
     }
 
-    private func validateAndOpen(_ url: URL, requestID: UUID) {
+    private func validateAndOpen(_ urls: [URL], requestID: UUID) {
         guard let store else { return }
         let sourceFolder = store.sourceFolder
         let folderGeneration = store.folderOpenGeneration
         let sourceGeneration = store.sourceOpenRequestGeneration
         let readDirectory = readDirectory
         let resourceAccess = resourceAccess
+        let canListFolder = canListFolder
         validationTask = Task { [weak self, weak store] in
             // This worker owns access until the filesystem call exits, even
             // when a newer request retires its result during a slow read.
-            let message = await Task.detached(priority: .userInitiated) {
-                let hasAccess = resourceAccess.start(url)
-                defer { if hasAccess { resourceAccess.stop(url) } }
-                do {
-                    return try readDirectory(url) ? nil
-                        : L10n.text("Drop a folder containing photos, videos, audio, or text files, not an individual file.")
-                } catch {
-                    return L10n.text("Louppe couldn't read the dropped folder. Please try again.")
-                }
+            let target = await Task.detached(priority: .userInitiated) {
+                Self.target(for: urls, readDirectory: readDirectory, access: resourceAccess, canListFolder: canListFolder)
             }.value
             guard let self, let store, !Task.isCancelled,
                   self.requestID == requestID, self.store === store,
                   store.sourceFolder == sourceFolder,
                   store.folderOpenGeneration == folderGeneration,
                   store.sourceOpenRequestGeneration == sourceGeneration else { return }
-            self.error = message ?? self.openingGateError()
+            if case .refused(let message) = target { self.error = message } else { self.error = self.openingGateError() }
             guard self.error == nil else { return }
-            store.openFolder(url)
+            switch target {
+            case .refused: break
+            case .folder(let url): store.openFolder(url)
+            case .files(let selection, let canOpenFolder):
+                self.open(selection, canOpenFolder: canOpenFolder, in: store, requestID: requestID)
+            }
         }
+    }
+
+    private nonisolated static func target(
+        for urls: [URL], readDirectory: (URL) throws -> Bool,
+        access: SecurityScopedResourceAccess, canListFolder: (URL) -> Bool
+    ) -> Target {
+        var names: Set<String> = []
+        for url in urls {
+            let hasAccess = access.start(url)
+            defer { if hasAccess { access.stop(url) } }
+            do {
+                if try readDirectory(url) {
+                    return urls.count == 1 ? .folder(url) : .refused(L10n.text("Open one folder at a time."))
+                }
+            } catch {
+                return .refused(L10n.text("Louppe couldn't read the dropped folder. Please try again."))
+            }
+            if FolderScanner.isRecognizedExtension(url.pathExtension.lowercased()) { names.insert(url.lastPathComponent) }
+        }
+        guard let folder = urls.first?.deletingLastPathComponent(), !names.isEmpty else {
+            return .refused(unsupportedFilesMessage)
+        }
+        return .files(FileSelection(folder: folder, names: names), canOpenFolder: canListFolder(folder))
+    }
+
+    /// Decisions save in the files' folder. The App Store build may hold a
+    /// grant for the files alone, so it asks for the folder once per launch.
+    private func open(_ selection: FileSelection, canOpenFolder: Bool, in store: SessionStore, requestID: UUID) {
+        let folder = selection.folder
+        if let authorized = store.authorizedURL(forFolder: folder) {
+            return store.openFolder(authorized, selection: selection)
+        }
+        // In App Sandbox a subfolder is listable only through the open
+        // session's grant, which ends when this selection replaces it.
+        let dependsOnOpenSession = Self.isSandboxed
+            && store.sourceFolder.map { folder.path.hasPrefix($0.standardizedFileURL.path + "/") } == true
+        if canOpenFolder, !dependsOnOpenSession { return store.openFolder(folder, selection: selection) }
+        let chosenFolder = chooseFolder(folder)
+        // A newer Finder request can arrive while the panel is open.
+        guard self.requestID == requestID, let chosen = chosenFolder else { return }
+        guard chosen.standardizedFileURL.path == folder.path else {
+            error = L10n.text("Choose “\(folder.lastPathComponent)”, the folder that holds the selected files.")
+            return
+        }
+        store.openFolder(chosen, selection: selection)
+    }
+
+    private static var isSandboxed: Bool {
+        #if APP_STORE
+        true
+        #else
+        false
+        #endif
+    }
+
+    nonisolated static func canListFolder(_ folder: URL) -> Bool {
+        folder.withUnsafeFileSystemRepresentation { path in
+            guard let path, let stream = opendir(path) else { return false }
+            closedir(stream)
+            return true
+        }
+    }
+
+    static func askForFolder(_ folder: URL) -> URL? {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.directoryURL = folder
+        panel.message = L10n.text("Louppe saves your decisions in “\(folder.lastPathComponent)”. Allow access to that folder to review the selected files.")
+        panel.prompt = L10n.text("Allow Access")
+        return panel.runModal() == .OK ? panel.url : nil
     }
 
     private func openingGateError() -> String? {
@@ -122,34 +212,39 @@ final class FolderOpening: ObservableObject {
             return true
         }
         let id = beginRequest()
-        guard providers.count == 1, let provider = providers.first else {
-            error = L10n.text("Open one folder at a time.")
-            return true
-        }
-        provider.loadItem(forTypeIdentifier: UTType.fileURL.identifier, options: nil) { item, _ in
-            let url: URL?
-            if let value = item as? URL {
-                url = value
-            } else if let data = item as? Data {
-                url = URL(dataRepresentation: data, relativeTo: nil)
-            } else {
-                url = nil
+        Task { @MainActor in
+            var urls: [URL] = []
+            for provider in providers {
+                guard let url = await Self.fileURL(from: provider) else { continue }
+                urls.append(url)
             }
-            Task { @MainActor in
-                guard self.requestID == id,
-                      self.store?.folderOpenGeneration == self.requestFolderGeneration,
-                      self.store?.sourceOpenRequestGeneration == self.requestSourceGeneration else { return }
-                guard let url else {
-                    self.error = L10n.text("Louppe couldn't read the dropped folder. Please try again.")
-                    return
-                }
-                if let message = Self.requestError(for: [url]) ?? self.openingGateError() {
-                    self.error = message
-                    return
-                }
-                self.validateAndOpen(url, requestID: id)
+            guard self.requestID == id,
+                  self.store?.folderOpenGeneration == self.requestFolderGeneration,
+                  self.store?.sourceOpenRequestGeneration == self.requestSourceGeneration else { return }
+            guard urls.count == providers.count else {
+                self.error = L10n.text("Louppe couldn't read the dropped folder. Please try again.")
+                return
             }
+            if let message = Self.requestError(for: urls) ?? self.openingGateError() {
+                self.error = message
+                return
+            }
+            self.validateAndOpen(urls, requestID: id)
         }
         return true
+    }
+
+    private static func fileURL(from provider: NSItemProvider) async -> URL? {
+        await withCheckedContinuation { continuation in
+            provider.loadItem(forTypeIdentifier: UTType.fileURL.identifier, options: nil) { item, _ in
+                if let value = item as? URL {
+                    continuation.resume(returning: value)
+                } else if let data = item as? Data {
+                    continuation.resume(returning: URL(dataRepresentation: data, relativeTo: nil))
+                } else {
+                    continuation.resume(returning: nil)
+                }
+            }
+        }
     }
 }

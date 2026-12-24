@@ -103,7 +103,7 @@ struct LouppeHelpView: View {
                 Divider()
 
                 readingSection(L10n.text("Supported media")) {
-                    Text(L10n.text("Photos: RAW, JPEG, HEIC, PNG, TIFF, and other ImageIO formats. Video: MOV, MP4, M4V, and other macOS formats. Audio: MP3, M4A, WAV, FLAC, and more."))
+                    Text(L10n.text("Photos: RAW, JPEG, HEIC, HIF (Fujifilm, Canon, Sony), PNG, TIFF, and other ImageIO formats. Video: MOV, MP4, M4V, and other macOS formats. Audio: MP3, M4A, WAV, FLAC, and more."))
                     Text(L10n.text("Text previews are read-only and selectable: plain text, Markdown, JSON, XML, CSV, TSV, logs, and YAML, up to 1 MiB per file."))
                     Text(L10n.text("Files macOS cannot decode appear without a preview."))
                         .foregroundStyle(.secondary)

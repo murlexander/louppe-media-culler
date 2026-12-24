@@ -377,6 +377,7 @@ enum FolderScanner {
         stageWillBegin: (SessionOpeningStage) throws -> Void = { _ in },
         walkWorkers: Int? = nil,
         walkQoS: DispatchQoS.QoSClass = .userInitiated,
+        onlyNames: Set<String>? = nil,
         progress: (Int) -> Void = { _ in }
     ) throws -> Inventory {
         try stageWillBegin(.discovery)
@@ -386,7 +387,7 @@ enum FolderScanner {
         let rootDirectory = ArchiveFolderIndex.Directory(id: "", parentID: nil,
             name: root.lastPathComponent, identity: try FileOperationJournal.captureIdentity(at: root))
         let walk = DiscoveryWalk(root: root, workers: walkWorkers ?? DiscoveryWalk.maximumWorkers, qos: walkQoS)
-        try walk.run(isCancelled: isCancelled) { count in
+        try walk.run(onlyNames: onlyNames, isCancelled: isCancelled) { count in
             progress(count)
             recorder?.progress(.discovery, completed: count)
         }
@@ -1872,6 +1873,13 @@ extension FolderScanner {
             /// The exact sidecar name was listed (hidden; never a child).
             var hasSessionSidecar = false
 
+            func keepingFiles(named names: Set<String>) -> Listing {
+                var kept = Listing()
+                kept.files = files.filter { names.contains(String(decoding: $0.path.lastComponent, as: UTF8.self)) }
+                kept.order = kept.files.indices.map { (false, $0) }
+                return kept
+            }
+
             var visibleChildren: [(name: String, isDirectory: Bool)] {
                 directories.map { (String(decoding: $0.path.lastComponent, as: UTF8.self), true) }
                     + Array(repeating: ("", false), count: visibleNonDirectoryCount)
@@ -1929,7 +1937,8 @@ extension FolderScanner {
         /// Lists the root on the calling thread, then lets bounded workers
         /// finish the tree. The calling thread alone polls `isCancelled` and
         /// reports progress, so neither closure escapes to a worker.
-        func run(isCancelled: @Sendable () -> Bool, progress: (Int) -> Void) throws {
+        /// `onlyNames` keeps those files of the root and no folder at all.
+        func run(onlyNames: Set<String>? = nil, isCancelled: @Sendable () -> Bool, progress: (Int) -> Void) throws {
             let rootPath = try openRoot()
             var rootInfo = stat()
             guard Self.lstat(rootPath, &rootInfo) == 0 else {
@@ -1945,7 +1954,7 @@ extension FolderScanner {
             }
             if isCancelled() { throw CancellationError() }
             condition.lock()
-            schedule(rootListing, into: 0, device: rootInfo.st_dev)
+            schedule(onlyNames.map(rootListing.keepingFiles) ?? rootListing, into: 0, device: rootInfo.st_dev)
             let workers = workerCount
             liveWorkers = workers
             condition.unlock()

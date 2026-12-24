@@ -78,6 +78,7 @@
 "All decisions" = "所有决定";
 "All selected" = "全部选中";
 "All {0} folder items are considered, even those hidden by filters." = "将考虑文件夹中的全部 {0} 个项目，包括被筛选条件隐藏的项目。";
+"Allow Access" = "允许访问";
 "Allow replacing or removing external color labels" = "允许替换或移除外部颜色标签";
 "Already Organized" = "已整理";
 "Already current" = "已是最新";
@@ -104,10 +105,14 @@
 "Application" = "应用程序";
 "Application packets copied unchanged" = "应用程序数据包已原样复制";
 "Applies to video and audio playback." = "适用于视频和音频播放。";
+"Choose “{0}”, the folder that holds the selected files." = "请选择“{0}”，即所选文件所在的文件夹。";
 "Don’t Share" = "不共享";
 "Leave a Tip…" = "打赏…";
+"Louppe can’t open these files. Select a folder, or photos, videos, audio or text files." = "Louppe 无法打开这些文件。请选择文件夹，或照片、视频、音频或文本文件。";
 "Louppe is free and open source. Tips are optional." = "Louppe 免费且开源。打赏完全自愿。";
 "Louppe is free. Tips are optional and unlock nothing." = "Louppe 免费。打赏完全自愿，不会解锁任何内容。";
+"Louppe needs to check the decisions already saved in “{0}”. Open the whole folder once, then open your selection again. Nothing was changed." = "Louppe 需要检查“{0}”中已保存的决定。请先打开整个文件夹一次，然后重新打开所选文件。未做任何更改。";
+"Louppe saves your decisions in “{0}”. Allow access to that folder to review the selected files." = "Louppe 会将你的决定保存在“{0}”中。请允许访问该文件夹以审阅所选文件。";
 "Mark No; advance if enabled in Review settings. Press again to make it Unmarked." = "标记为否；若审阅设置已启用自动前进，则前进到下一项。再按一次即可设为未标记。";
 "Apply Resolutions" = "应用冲突解决方案";
 "Mark Yes; advance if enabled in Review settings. Press again to make it Unmarked." = "标记为是；若审阅设置已启用自动前进，则前进到下一项。再按一次即可设为未标记。";
@@ -183,6 +188,10 @@
 "Faster Playback" = "提高播放速度";
 "Choose Folder…" = "选择文件夹…";
 "Choose Media Folder…" = "选择媒体文件夹…";
+"Only the files you selected in {0}. Open the folder to review everything in it." = "仅包含你在 {0} 中选择的文件。打开该文件夹可审阅其中的全部内容。";
+"Release to open in Louppe" = "松开以在 Louppe 中打开";
+"Select files from one folder at a time." = "一次只能选择同一文件夹中的文件。";
+"Selected in {0}" = "“{0}”中的所选文件";
 "Share" = "共享";
 "Share anonymous stats" = "共享匿名统计数据";
 "Share anonymous stats with Louppe?" = "要与 Louppe 共享匿名统计数据吗？";
@@ -308,7 +317,6 @@
 "Double-click to inspect this point at 100 percent." = "双击以 100% 查看此处细节。";
 "Drag to change folder priority" = "拖动以更改文件夹优先级";
 "Drive availability changed. Choose a connected drive again." = "驱动器可用状态发生变化。请重新选择已连接的驱动器。";
-"Drop a folder containing photos, videos, audio, or text files, not an individual file." = "请拖入包含照片、视频、音频或文本文件的文件夹，而不是单个文件。";
 "Duration" = "时长";
 "Each route must match an item. Remove empty routes or change their criteria." = "每条路径必须匹配至少一个项目。请移除空路径或更改其条件。";
 "Each route must match at least one item." = "每条路径必须匹配至少一个项目。";
@@ -705,7 +713,7 @@
 "Photo zoom" = "照片缩放";
 "Photos" = "照片";
 "Photos first" = "照片优先";
-"Photos: RAW, JPEG, HEIC, PNG, TIFF, and other ImageIO formats. Video: MOV, MP4, M4V, and other macOS formats. Audio: MP3, M4A, WAV, FLAC, and more." = "照片：RAW、JPEG、HEIC、PNG、TIFF 等 ImageIO 格式。视频：MOV、MP4、M4V 等 macOS 格式。音频：MP3、M4A、WAV、FLAC 等。";
+"Photos: RAW, JPEG, HEIC, HIF (Fujifilm, Canon, Sony), PNG, TIFF, and other ImageIO formats. Video: MOV, MP4, M4V, and other macOS formats. Audio: MP3, M4A, WAV, FLAC, and more." = "照片：RAW、JPEG、HEIC、HIF（富士、佳能、索尼）、PNG、TIFF 等 ImageIO 格式。视频：MOV、MP4、M4V 等 macOS 格式。音频：MP3、M4A、WAV、FLAC 等。";
 "Physical media files" = "物理媒体文件";
 "Physical photo files" = "物理照片文件";
 "Picture in Picture" = "画中画";
@@ -770,7 +778,6 @@
 "Red to Purple" = "红色到紫色";
 "Refresh Local Analysis" = "刷新本地分析";
 "Refreshing the session…" = "正在刷新会话...";
-"Release to open this folder" = "松开以打开此文件夹";
 "Remove" = "移除";
 "Remove Yes and No decisions while keeping stars and color labels" = "清除“是”和“否”的决定，保留星级和颜色标签";
 "Remove from Selection" = "从选择中移除";

@@ -138,6 +138,7 @@ enum SessionOpeningWorker {
         recorder: SessionOpeningRecorder,
         allowsPreview: Bool = true,
         photosBatch: PhotosReviewBatch? = nil,
+        selection: FileSelection? = nil,
         preview: (@Sendable (OpeningSessionSnapshot) async -> Void)? = nil,
         metadataReady: (@Sendable (OpeningMetadataUpdate) -> Void)? = nil,
         metadataInterest: OpeningMetadataInterest? = nil,
@@ -179,7 +180,7 @@ enum SessionOpeningWorker {
                     facets: facets, persistenceResult: saved, preparedIndex: index, preparedSort: sort, folderIndex: nil)
             }
             let metadataIndex = hooks.metadataIndex ?? (hooks.metadataReader == nil
-                ? ArchiveMetadataIndex(folder: folder, folderIdentity: identity, allowsOSBuildReuse: true, isCancelled: { cancelFlag.isSet }) : nil)
+                ? ArchiveMetadataIndex(folder: folder, folderIdentity: identity, allowsOSBuildReuse: selection == nil, isCancelled: { cancelFlag.isSet }) : nil)
             recorder.recordMetadataSnapshot(metadataIndex?.snapshotReason ?? .none)
             var didPublishCachedPreview = false
             if allowsPreview, expectedPinnedIdentity != nil, let preview, let metadataIndex {
@@ -198,7 +199,7 @@ enum SessionOpeningWorker {
             let inventory = try FolderScanner.discoverInventory(
                 folder, pairingMode: pairingMode, isCancelled: { cancelFlag.isSet },
                 recorder: recorder, beforeEnumeratingURLForTesting: hooks.beforeEnumeratingURL,
-                stageWillBegin: checkpoint
+                stageWillBegin: checkpoint, onlyNames: selection?.names
             )
             /// One complete identity pass: every physical file, every folder
             /// (empty ones included) and a fresh check of the opened folder.
@@ -226,6 +227,7 @@ enum SessionOpeningWorker {
                 legacySidecarRelocationAuthorization: legacySidecarRelocationAuthorization
             )
             recorder.record(.persistenceRead, seconds: ProcessInfo.processInfo.systemUptime - readStart)
+            try selection?.validate(saved)
             try checkpoint(.decisionRestoration)
             var pendingRestoration = try recorder.measure(.decisionRestoration) {
                 try SessionOpeningRestoration.prepare(
@@ -233,6 +235,7 @@ enum SessionOpeningWorker {
                     replaceSavedSession: replaceSavedSession, isCancelled: { cancelFlag.isSet }
                 )
             }
+            try selection?.validate(pendingRestoration, saved: saved)
             // Other folders' saved decisions join the worker-owned files
             // before any preview exposes them. Photos and Open as New Session
             // never merge.
@@ -316,7 +319,8 @@ enum SessionOpeningWorker {
             return SessionOpeningPreparation(restoration: restoration, physicalPairs: pairs,
                                              facets: facets, persistenceResult: saved,
                                              preparedIndex: index, preparedSort: sort, folderIndex: folderIndex,
-                                             metadataCommit: metadataIndex.map {
+                                             // A commit replaces the folder's whole cache.
+                                             metadataCommit: selection != nil ? nil : metadataIndex.map {
                                                  SessionOpeningMetadataCommit(index: $0, items: restoration.items,
                                                      recheck: $0.needsOSBuildRecheck ? SessionOpeningMetadataRecheck(
                                                          inventory: restoredInventory, folderIdentity: identity,

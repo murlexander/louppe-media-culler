@@ -78,6 +78,7 @@
 "All decisions" = "جميع القرارات";
 "All selected" = "جميع المحددة";
 "All {0} folder items are considered, even those hidden by filters." = "تُؤخذ جميع عناصر المجلد ({0}) في الحسبان، حتى المخفية بفعل التصفية.";
+"Allow Access" = "السماح بالوصول";
 "Allow replacing or removing external color labels" = "السماح باستبدال التصنيفات اللونية الخارجية أو إزالتها";
 "Already Organized" = "منظّم بالفعل";
 "Already current" = "محدّث بالفعل";
@@ -104,10 +105,14 @@
 "Application" = "التطبيق";
 "Application packets copied unchanged" = "حزم التطبيقات المنسوخة دون تغيير";
 "Applies to video and audio playback." = "ينطبق على تشغيل الفيديو والصوت.";
+"Choose “{0}”, the folder that holds the selected files." = "اختر “{0}”، وهو المجلد الذي يحتوي على الملفات المحددة.";
 "Don’t Share" = "عدم المشاركة";
 "Leave a Tip…" = "قدّم إكرامية…";
+"Louppe can’t open these files. Select a folder, or photos, videos, audio or text files." = "لا يستطيع Louppe فتح هذه الملفات. حدّد مجلدًا، أو صورًا أو فيديوهات أو ملفات صوتية أو نصية.";
 "Louppe is free and open source. Tips are optional." = "Louppe مجاني ومفتوح المصدر. الإكراميات اختيارية.";
 "Louppe is free. Tips are optional and unlock nothing." = "Louppe مجاني. الإكراميات اختيارية ولا تفتح أي شيء.";
+"Louppe needs to check the decisions already saved in “{0}”. Open the whole folder once, then open your selection again. Nothing was changed." = "يحتاج Louppe إلى التحقق من القرارات المحفوظة سابقًا في “{0}”. افتح المجلد كاملًا مرة واحدة، ثم افتح تحديدك مجددًا. لم يتغيّر شيء.";
+"Louppe saves your decisions in “{0}”. Allow access to that folder to review the selected files." = "يحفظ Louppe قراراتك في “{0}”. اسمح بالوصول إلى ذلك المجلد لمراجعة الملفات المحددة.";
 "Mark No; advance if enabled in Review settings. Press again to make it Unmarked." = "تحديد لا؛ والانتقال إلى التالي إذا فُعّل ذلك في إعدادات المراجعة. اضغط مرة أخرى لجعله بلا تحديد.";
 "Apply Resolutions" = "تطبيق الحلول";
 "Mark Yes; advance if enabled in Review settings. Press again to make it Unmarked." = "تحديد نعم؛ والانتقال إلى التالي إذا فُعّل ذلك في إعدادات المراجعة. اضغط مرة أخرى لجعله بلا تحديد.";
@@ -183,6 +188,10 @@
 "Faster Playback" = "تسريع التشغيل";
 "Choose Folder…" = "اختيار المجلد…";
 "Choose Media Folder…" = "اختيار مجلد وسائط…";
+"Only the files you selected in {0}. Open the folder to review everything in it." = "الملفات التي حددتها في {0} فقط. افتح المجلد لمراجعة كل ما فيه.";
+"Release to open in Louppe" = "أفلت للفتح في Louppe";
+"Select files from one folder at a time." = "حدّد ملفات من مجلد واحد في كل مرة.";
+"Selected in {0}" = "المحدد في {0}";
 "Share" = "المشاركة";
 "Share anonymous stats" = "مشاركة إحصاءات مجهولة الهوية";
 "Share anonymous stats with Louppe?" = "هل تشارك إحصاءات مجهولة الهوية مع Louppe؟";
@@ -308,7 +317,6 @@
 "Double-click to inspect this point at 100 percent." = "انقر مرتين لفحص هذه النقطة بنسبة 100 بالمئة.";
 "Drag to change folder priority" = "اسحب لتغيير أولوية المجلدات";
 "Drive availability changed. Choose a connected drive again." = "تغيّر توفر الأقراص. اختر قرصًا متصلًا مجددًا.";
-"Drop a folder containing photos, videos, audio, or text files, not an individual file." = "أفلت مجلدًا يحتوي على صور أو فيديوهات أو صوت أو ملفات نصية، وليس ملفًا منفردًا.";
 "Duration" = "المدة";
 "Each route must match an item. Remove empty routes or change their criteria." = "يجب أن يطابق كل مسار عنصرًا. أزل المسارات الفارغة أو غيّر معاييرها.";
 "Each route must match at least one item." = "يجب أن يطابق كل مسار عنصرًا واحدًا على الأقل.";
@@ -705,7 +713,7 @@
 "Photo zoom" = "تكبير الصورة";
 "Photos" = "صور";
 "Photos first" = "الصور أولًا";
-"Photos: RAW, JPEG, HEIC, PNG, TIFF, and other ImageIO formats. Video: MOV, MP4, M4V, and other macOS formats. Audio: MP3, M4A, WAV, FLAC, and more." = "الصور: RAW وJPEG وHEIC وPNG وTIFF وغيرها من تنسيقات ImageIO. الفيديو: MOV وMP4 وM4V وغيرها من تنسيقات macOS. الصوت: MP3 وM4A وWAV وFLAC والمزيد.";
+"Photos: RAW, JPEG, HEIC, HIF (Fujifilm, Canon, Sony), PNG, TIFF, and other ImageIO formats. Video: MOV, MP4, M4V, and other macOS formats. Audio: MP3, M4A, WAV, FLAC, and more." = "الصور: RAW وJPEG وHEIC وHIF (Fujifilm وCanon وSony) وPNG وTIFF وغيرها من تنسيقات ImageIO. الفيديو: MOV وMP4 وM4V وغيرها من تنسيقات macOS. الصوت: MP3 وM4A وWAV وFLAC والمزيد.";
 "Physical media files" = "ملفات الوسائط الفعلية";
 "Physical photo files" = "ملفات الصور الفعلية";
 "Picture in Picture" = "صورة داخل صورة";
@@ -770,7 +778,6 @@
 "Red to Purple" = "الأحمر إلى الأرجواني";
 "Refresh Local Analysis" = "تحليل محلي جديد";
 "Refreshing the session…" = "جارٍ تحديث الجلسة…";
-"Release to open this folder" = "أفلت لفتح هذا المجلد";
 "Remove" = "إزالة";
 "Remove Yes and No decisions while keeping stars and color labels" = "إزالة قرارات نعم ولا مع الاحتفاظ بالنجوم والتصنيفات اللونية";
 "Remove from Selection" = "إزالة من التحديد";

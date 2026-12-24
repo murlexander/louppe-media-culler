@@ -366,7 +366,7 @@ private struct FolderDropTargetOverlay: View {
             .strokeBorder(Color.louppeAccent, lineWidth: 3)
             .padding(4)
             .overlay {
-                Label(L10n.text("Release to open this folder"), systemImage: "folder.badge.plus")
+                Label(L10n.text("Release to open in Louppe"), systemImage: "folder.badge.plus")
                     .font(.headline)
                     .padding(14)
                     .modifier(FloatingControlSurface(

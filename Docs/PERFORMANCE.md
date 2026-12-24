@@ -1229,7 +1229,9 @@ Verify identity before moving/removing; never overwrite. Disconnected, replaced,
 or rewritten sources leave retryable journals. Volume UUID supersedes changing
 mount/device numbers. Source checks include ctime; created-copy checks exclude it
 because asynchronous provenance may change ctime without changing bytes or
-volume/inode/birth/size/mtime.
+volume/inode/birth/size/mtime. Clean Up also ignores ctime when it compares files
+bound for the Trash with the scan (iCloud, tags, permissions), then plans and
+enforces their current identity; a pair member that stays must match exactly.
 
 Export stages through `.louppe-<operation>-<index>.partial`: before rename the
 journal owns the temporary; afterward its staged identity owns the destination.

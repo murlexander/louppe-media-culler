@@ -99,11 +99,11 @@ enum CleanUpWorker {
                 requiresRecovery: false
             )
         }
-        // A journal validates all sources while building its plan. Do the
-        // same exact (including ctime) validation first so an ordinary stale
-        // scan can be reported accurately without creating a journal or
-        // starting a partial Trash batch. The journal keeps its own check and
-        // the per-file check immediately before trashItem remains mandatory.
+        // A journal validates all sources while building its plan. Validate
+        // first so an ordinary stale scan can be reported accurately without
+        // creating a journal or starting a partial Trash batch. The journal
+        // keeps its own check and the per-file check immediately before
+        // trashItem remains mandatory; both are exact, including ctime.
         let stalePhotos = staleScanPhotos(in: photos)
         guard stalePhotos.isEmpty else {
             return TrashBatchResult(
@@ -125,7 +125,9 @@ enum CleanUpWorker {
                             itemID: photo.item.id,
                             source: $0.url,
                             destination: nil,
-                            expectedIdentity: $0.scannedIdentity
+                            expectedIdentity: currentIdentity(
+                                of: $0, includeStatusChange: false
+                            ) ?? $0.scannedIdentity
                         )
                     }
                 },
@@ -172,9 +174,7 @@ enum CleanUpWorker {
                     var trashCallAttempted = false
                     do {
                         if localFileIndex == 0 {
-                            guard validationFilesAreUnchanged(
-                                photo.validationFiles
-                            ) else {
+                            guard validationFilesAreUnchanged(photo) else {
                                 throw CocoaError(.fileReadUnknown)
                             }
                         }
@@ -346,39 +346,50 @@ enum CleanUpWorker {
         )
     }
 
-    /// Checks every physical member of each review item against the exact
-    /// scan-time identity. It is intentionally read-only and preserves the
-    /// journal's status-change-time protection rather than rebasing it.
+    /// Checks, read-only, that every physical member of each review item is
+    /// still the scanned file with unchanged contents.
     private static func staleScanPhotos(
         in photos: [CleanUpPhotoSnapshot]
     ) -> [StaleCleanUpPhoto] {
         photos.compactMap { photo in
-            let hasStaleMember = !validationFilesAreUnchanged(
-                photo.validationFiles
-            )
-            return hasStaleMember
-                ? StaleCleanUpPhoto(
+            validationFilesAreUnchanged(photo)
+                ? nil
+                : StaleCleanUpPhoto(
                     itemID: photo.item.id,
                     displayName: photo.item.displayName
                 )
-                : nil
         }
     }
 
+    /// iCloud sync, Finder tags and permissions change only ctime, so they do
+    /// not make a file bound for the Trash stale. A pair member that stays
+    /// must match exactly: its metadata is read against the scan afterwards.
     private static func validationFilesAreUnchanged(
-        _ files: [PhotoFile]
+        _ photo: CleanUpPhotoSnapshot
     ) -> Bool {
-        files.allSatisfy { file in
-            guard let expected = file.scannedIdentity,
-                  let actual = try? FileOperationJournal.captureIdentity(
-                    at: file.url
-                  ) else { return false }
-            return FileOperationJournal.identitiesMatch(
+        let movedIDs = Set(photo.item.individualFiles.map(\.id))
+        return photo.validationFiles.allSatisfy { file in
+            currentIdentity(
+                of: file, includeStatusChange: !movedIDs.contains(file.id)
+            ) != nil
+        }
+    }
+
+    /// The file's identity now, or nil when it no longer matches the scan.
+    private static func currentIdentity(
+        of file: PhotoFile,
+        includeStatusChange: Bool
+    ) -> FileOperationJournal.FileIdentity? {
+        guard let expected = file.scannedIdentity,
+              let actual = try? FileOperationJournal.captureIdentity(
+                at: file.url
+              ),
+              FileOperationJournal.identitiesMatch(
                 expected: expected,
                 actual: actual,
-                includeStatusChange: true
-            )
-        }
+                includeStatusChange: includeStatusChange
+              ) else { return nil }
+        return actual
     }
 
     static func restore(
