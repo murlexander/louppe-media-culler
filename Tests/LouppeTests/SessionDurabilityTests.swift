@@ -2637,6 +2637,48 @@ final class SessionDurabilityTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: sidecar), replacementData)
     }
 
+    /// Identical bytes are decoded once; the folder rules still differ per place.
+    func testBackupWithTheSidecarsBytesKeepsItsOwnFolderCheck() async throws {
+        let fixture = try makeFixture(named: "SharedDecode")
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        let source = fixture.photos.appendingPathComponent("A.png")
+        let persistence = SessionPersistence(backupDirectory: fixture.backup)
+        let current = currentSession(folder: fixture.photos, file: source, rating: .yes)
+        let save = await persistence.save(current, for: fixture.photos, sequence: 1)
+        XCTAssertEqual(save, .savedToSidecar)
+        let sidecar = fixture.photos.appendingPathComponent(SessionConstants.sidecarName)
+        let backup = try XCTUnwrap(FileManager.default.contentsOfDirectory(
+            at: fixture.backup, includingPropertiesForKeys: nil).first)
+        XCTAssertEqual(try Data(contentsOf: sidecar), try Data(contentsOf: backup))
+        let matching = await SessionPersistence(backupDirectory: fixture.backup).read(for: fixture.photos)
+        XCTAssertEqual(matching.origin, .sidecar)
+        XCTAssertEqual(matching.problems, [])
+
+        // Open Anyway accepts this exact legacy sidecar, never its backup copy.
+        var legacy = current
+        legacy.version = 3
+        legacy.sourcePath = "/Volumes/Elsewhere"
+        for index in legacy.entries.indices { legacy.entries[index].fileIdentity = nil }
+        try writeSession(legacy, to: sidecar)
+        try writeSession(legacy, to: backup)
+        let identity = try SessionPersistence.SourceFolderIdentity.capture(at: fixture.photos)
+        let refused = await persistence.read(for: fixture.photos, folderIdentity: identity)
+        XCTAssertNil(refused.session)
+        let authorization = try XCTUnwrap(refused.legacySidecarRelocationAuthorization)
+        let accepted = await persistence.read(for: fixture.photos, folderIdentity: identity,
+                                              legacySidecarRelocationAuthorization: authorization)
+        XCTAssertEqual(accepted.origin, .sidecar)
+        XCTAssertEqual(accepted.session?.entries.first?.rating, Rating.yes.rawValue)
+        XCTAssertEqual(accepted.problems, [.differentSourceFolder(.backup)])
+
+        // An invalid copy is a problem in both places.
+        legacy.entries[0].rating = "maybe"
+        try writeSession(legacy, to: sidecar)
+        try writeSession(legacy, to: backup)
+        let invalid = await persistence.read(for: fixture.photos, folderIdentity: identity)
+        XCTAssertEqual(invalid.problems, [.invalidEntry(.sidecar), .invalidEntry(.backup)])
+    }
+
     func testSnapshotGenerationOutranksWallClockAndLegacySnapshots() async throws {
         let fixture = try makeFixture(named: "SnapshotGenerationOrdering")
         defer { try? FileManager.default.removeItem(at: fixture.root) }

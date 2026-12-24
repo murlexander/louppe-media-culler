@@ -19,6 +19,32 @@ protocol SessionPersistenceClient: Sendable {
         legacySidecarRelocationAuthorization:
             SessionPersistence.LegacySidecarRelocationAuthorization?
     ) async -> SessionPersistence.ReadResult
+
+    /// Optional head start for the `read` that takes it.
+    func prepareRead(for folder: URL) -> SessionPersistence.PreparedRead?
+
+    func read(
+        for folder: URL,
+        folderIdentity: SessionPersistence.SourceFolderIdentity,
+        legacySidecarRelocationAuthorization:
+            SessionPersistence.LegacySidecarRelocationAuthorization?,
+        prepared: SessionPersistence.PreparedRead?
+    ) async -> SessionPersistence.ReadResult
+}
+
+extension SessionPersistenceClient {
+    func prepareRead(for folder: URL) -> SessionPersistence.PreparedRead? { nil }
+
+    func read(
+        for folder: URL,
+        folderIdentity: SessionPersistence.SourceFolderIdentity,
+        legacySidecarRelocationAuthorization:
+            SessionPersistence.LegacySidecarRelocationAuthorization?,
+        prepared: SessionPersistence.PreparedRead?
+    ) async -> SessionPersistence.ReadResult {
+        await read(for: folder, folderIdentity: folderIdentity,
+                   legacySidecarRelocationAuthorization: legacySidecarRelocationAuthorization)
+    }
 }
 
 /// Serializes sidecar reads and writes away from the main actor.
@@ -436,22 +462,38 @@ actor SessionPersistence: SessionPersistenceClient {
         case problem(ReadProblem)
     }
 
+    /// A decoded snapshot whose entries passed `entriesAreValid`.
+    fileprivate struct DecodedSnapshot: Sendable {
+        let revision: SidecarRevision
+        let session: SessionFile
+    }
+
+    /// A sidecar decoded while discovery runs. It carries no authority: `read`
+    /// still reads both files itself, at its own time, and uses this only for
+    /// bytes with the same SHA-256.
+    struct PreparedRead: Sendable {
+        fileprivate let snapshot: Task<DecodedSnapshot?, Never>
+    }
+
     private struct CandidateRead {
         let candidate: Candidate
         let revision: SidecarRevision
         let legacySidecarRelocationAuthorization:
             LegacySidecarRelocationAuthorization?
+        let decoded: DecodedSnapshot?
 
         init(
             candidate: Candidate,
             revision: SidecarRevision,
             legacySidecarRelocationAuthorization:
-                LegacySidecarRelocationAuthorization? = nil
+                LegacySidecarRelocationAuthorization? = nil,
+            decoded: DecodedSnapshot? = nil
         ) {
             self.candidate = candidate
             self.revision = revision
             self.legacySidecarRelocationAuthorization =
                 legacySidecarRelocationAuthorization
+            self.decoded = decoded
         }
     }
 
@@ -1117,13 +1159,43 @@ actor SessionPersistence: SessionPersistenceClient {
         )
     }
 
+    nonisolated func prepareRead(for folder: URL) -> PreparedRead? {
+        let sidecar = Self.sidecarURL(for: folder)
+        let limit = maximumSnapshotBytes
+        return PreparedRead(snapshot: Task.detached(priority: .userInitiated) {
+            guard let data = try? DurableFileIO.readRegularFile(at: sidecar, maximumBytes: limit),
+                  let session = try? Self.decodeSnapshot(data),
+                  SessionConstants.supportedSchemaVersions.contains(session.version),
+                  Self.entriesAreValid(in: session) else { return nil }
+            return DecodedSnapshot(revision: .content(Self.digest(data)), session: session)
+        })
+    }
+
+    private static func decodeSnapshot(_ data: Data) throws -> SessionFile {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return try decoder.decode(SessionFile.self, from: data)
+    }
+
     func read(
         for folder: URL,
         folderIdentity: SourceFolderIdentity,
         legacySidecarRelocationAuthorization:
             LegacySidecarRelocationAuthorization? = nil
     ) async -> ReadResult {
+        await read(for: folder, folderIdentity: folderIdentity,
+                   legacySidecarRelocationAuthorization: legacySidecarRelocationAuthorization, prepared: nil)
+    }
+
+    func read(
+        for folder: URL,
+        folderIdentity: SourceFolderIdentity,
+        legacySidecarRelocationAuthorization:
+            LegacySidecarRelocationAuthorization?,
+        prepared: PreparedRead?
+    ) async -> ReadResult {
         let sourceFolder = folder
+        let decoded = await prepared?.snapshot.value
         guard folderIdentity.matches(folder: sourceFolder) else {
             return ReadResult(
                 session: nil,
@@ -1138,7 +1210,8 @@ actor SessionPersistence: SessionPersistenceClient {
             location: .sidecar,
             sourceFolder: sourceFolder,
             legacySidecarRelocationAuthorization:
-                legacySidecarRelocationAuthorization
+                legacySidecarRelocationAuthorization,
+            decoded: decoded
         )
         afterSidecarReadForTesting?()
         let sidecarCandidate = sidecarRead.candidate
@@ -1146,7 +1219,8 @@ actor SessionPersistence: SessionPersistenceClient {
             at: backup,
             location: .backup,
             sourceFolder: sourceFolder,
-            allowsVerifiedRelocation: true
+            allowsVerifiedRelocation: true,
+            decoded: sidecarRead.decoded
         )
         var backupCandidate = backupRead.candidate
         var usesLegacyPathBackup = false
@@ -1255,7 +1329,8 @@ actor SessionPersistence: SessionPersistenceClient {
         sourceFolder: URL,
         allowsVerifiedRelocation: Bool = false,
         legacySidecarRelocationAuthorization:
-            LegacySidecarRelocationAuthorization? = nil
+            LegacySidecarRelocationAuthorization? = nil,
+        decoded known: DecodedSnapshot? = nil
     ) -> CandidateRead {
         let data: Data
         do {
@@ -1277,11 +1352,12 @@ actor SessionPersistence: SessionPersistenceClient {
         }
         let revision = SidecarRevision.content(Self.digest(data))
 
+        // A save writes the same bytes to both places. Decoding and entry
+        // rules depend only on those bytes; the folder checks below don't.
+        let reused = known?.revision == revision ? known?.session : nil
         let session: SessionFile
         do {
-            let decoder = JSONDecoder()
-            decoder.dateDecodingStrategy = .iso8601
-            session = try decoder.decode(SessionFile.self, from: data)
+            session = try reused ?? Self.decodeSnapshot(data)
         } catch {
             return CandidateRead(
                 candidate: .problem(.corrupt(location)),
@@ -1309,7 +1385,7 @@ actor SessionPersistence: SessionPersistenceClient {
             .resolvingSymlinksInPath().standardizedFileURL
         let requestedFolder = sourceFolder
             .resolvingSymlinksInPath().standardizedFileURL
-        guard Self.entriesAreValid(in: session) else {
+        guard reused != nil || Self.entriesAreValid(in: session) else {
             return CandidateRead(
                 candidate: .problem(.invalidEntry(location)),
                 revision: revision
@@ -1348,7 +1424,8 @@ actor SessionPersistence: SessionPersistenceClient {
         }
         return CandidateRead(
             candidate: .valid(Self.normalizingExactFileIDs(in: session)),
-            revision: revision
+            revision: revision,
+            decoded: DecodedSnapshot(revision: revision, session: session)
         )
     }
 

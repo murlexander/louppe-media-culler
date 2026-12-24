@@ -354,7 +354,9 @@ Opening identity passes (`SessionOpeningWorker`):
 | Cache hit | — | no I/O; the entry is keyed by the discovery identity |
 | Final barrier | always, after metadata, persistence read, restoration and derived preparation | files, folders and the opened folder before save/mutation authority |
 
-The opened folder is also checked before its sidecar is read. Barrier passes
+The opened folder is also checked before its sidecar is read. `prepareRead` decodes
+the sidecar while discovery runs; the later `read` still reads and hashes sidecar and
+backup itself and reuses that decode only for bytes with the same SHA-256. Barrier passes
 run on up to 8 workers over contiguous ranges (small inputs stay serial), poll
 cancellation before every file and before an empty pass, stop at the first
 mismatch and log only that one. Each pass uses a fresh

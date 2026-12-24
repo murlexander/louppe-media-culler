@@ -180,6 +180,7 @@ enum SessionOpeningWorker {
                 return SessionOpeningPreparation(restoration: restoration, physicalPairs: [],
                     facets: facets, persistenceResult: saved, preparedIndex: index, preparedSort: sort, folderIndex: nil)
             }
+            let preparedRead = persistence.prepareRead(for: folder)
             let metadataIndex = hooks.metadataIndex ?? (hooks.metadataReader == nil
                 ? ArchiveMetadataIndex(folder: folder, folderIdentity: identity, allowsOSBuildReuse: true, isCancelled: { cancelFlag.isSet }) : nil)
             recorder.recordMetadataSnapshot(metadataIndex?.snapshotReason ?? .none)
@@ -225,7 +226,8 @@ enum SessionOpeningWorker {
             let readStart = ProcessInfo.processInfo.systemUptime
             let saved = await persistence.read(
                 for: folder, folderIdentity: identity,
-                legacySidecarRelocationAuthorization: legacySidecarRelocationAuthorization
+                legacySidecarRelocationAuthorization: legacySidecarRelocationAuthorization,
+                prepared: preparedRead
             )
             recorder.record(.persistenceRead, seconds: ProcessInfo.processInfo.systemUptime - readStart)
             try checkpoint(.decisionRestoration)
