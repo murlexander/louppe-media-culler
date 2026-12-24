@@ -10,6 +10,7 @@ final class MemoryStore: PhotoStore, @unchecked Sendable {
     private let lock = NSLock()
     private var kept: [Asset] = []
     private var count = 0
+    private var unseen: Set<String> = []
     var assets: [Asset] { lock.withLock { kept } }
     var added: Int { lock.withLock { count } }
     /// Runs at each step of the n-th photo, counted from 0, and may wait or throw.
@@ -26,7 +27,9 @@ final class MemoryStore: PhotoStore, @unchecked Sendable {
         return asset.id
     }
 
-    func present(_ ids: [String]) async -> Set<String> { Set(ids).intersection(assets.map(\.id)) }
+    func present(_ ids: [String]) async -> Set<String> { Set(ids).intersection(assets.map(\.id)).subtracting(lock.withLock { unseen }) }
+    /// He allows the app only some of his photos, and this one is not among them.
+    func hide(_ id: String) { _ = lock.withLock { unseen.insert(id) } }
     func delete(_ id: String) { lock.withLock { kept.removeAll { $0.id == id } } }
 }
 
@@ -280,14 +283,14 @@ private func forever() async throws { while true { try await Task.sleep(for: .se
         importer.start(shots(first), parts: .both, from: first)
         XCTAssertNotNil(importer.progress(of: first))
         XCTAssertNil(importer.progress(of: second))
-        XCTAssertEqual(CardPost(second, model: model).block(.both, free: 1 << 40), .busy("A"))
+        XCTAssertEqual(CardPost(second, model: model).block(CardPost(second, model: model).jobs(.both), free: 1 << 40), .busy("A"))
         _ = gate.next()
         _ = await ended(importer)
         XCTAssertNotNil(importer.outcome(of: first))
         XCTAssertNil(importer.outcome(of: second))
         importer.close(second)
         XCTAssertNotNil(importer.outcome(of: first), "closing the sheet of B leaves what A has to say")
-        XCTAssertNil(CardPost(second, model: model).block(.both, free: 1 << 40))
+        XCTAssertNil(CardPost(second, model: model).block(CardPost(second, model: model).jobs(.both), free: 1 << 40))
         importer.close(first)
         XCTAssertNil(importer.outcome)
     }
@@ -319,10 +322,108 @@ private func forever() async throws { while true { try await Task.sleep(for: .se
         library.delete(library.assets[0].id)
         await importer.refresh()
         XCTAssertEqual(importer.imported.count, 1)
-        importer.start(shots(session), parts: .both, from: session)
+        XCTAssertEqual(shots(session).compactMap { importer.job($0, .both) }, [], "not without asking")
+        importer.start(shots(session).compactMap { importer.job($0, .both, again: true) }, from: session)
         let outcome = await ended(importer)
         XCTAssertEqual(outcome?.total, 1)
         XCTAssertEqual(library.assets.count, 2)
+        XCTAssertEqual(importer.missing, [])
+    }
+
+    /// Limited access: the photos are in the library, and the app does not see them.
+    func testAPhotoTheAppMayNoLongerSeeIsNotImportedTwice() async {
+        let files = Shots.pairs(3), session = await session(ScriptedCard(files)), importer = launch()
+        importer.start(shots(session), parts: .both, from: session)
+        _ = await ended(importer)
+        library.hide(library.assets[1].id)
+        let next = launch(), center = CardCenter(importer: next, pictures: CardPictures(folder: place.appending(path: "pictures")))
+        let model = PocketModel(file: DecisionFile(url: place.appending(path: "decisions.json")), cards: center), back = center.connect(ScriptedCard("Reader", files))
+        await next.refresh()
+        _ = await waitUntil { back.state == .open }
+        model.change { $0.mark(back.photos.map(\.id), .yes) }
+        let post = CardPost(back, model: model)
+        XCTAssertNil(next.interrupted)
+        XCTAssertEqual(post.missing.map(\.id), [back.photos[1].id])
+        XCTAssertEqual(post.open.count, 0)
+        XCTAssertEqual(post.block(post.jobs(.both), free: 1 << 40), .nothing)
+        XCTAssertEqual(post.jobs(.both, again: true).map(\.shot.id), [back.photos[1].id], "only when he says so")
+        next.start(shots(back), parts: .both, from: back)
+        let outcome = await ended(next)
+        XCTAssertEqual(outcome?.total, 0)
+        check(files)
+    }
+
+    /// JPEG first and the RAW later: Photos cannot join them, so there are two photos, each file once.
+    func testTheFileLeftOutCanFollow() async {
+        for first in [ImportParts.jpeg, .raw] {
+            place = URL.temporaryDirectory.appending(path: UUID().uuidString)
+            for asset in library.assets { library.delete(asset.id) }
+            let files = Shots.pairs(2), session = await session(ScriptedCard(files)), importer = launch(), other = first == .jpeg ? ImportParts.raw : .jpeg
+            importer.start(shots(session), parts: first, from: session)
+            _ = await ended(importer)
+            let next = launch()
+            await next.refresh()
+            let shots = shots(session)
+            XCTAssertTrue(shots.allSatisfy { next.hasRest($0, .both) && next.hasRest($0, other) && !next.hasRest($0, first) })
+            XCTAssertEqual(shots.compactMap { next.job($0, .both) }, [], "not without asking")
+            next.start(shots.compactMap { next.job($0, .both, rest: true) }, from: session)
+            let outcome = await ended(next)
+            XCTAssertEqual(outcome?.arrived, 2)
+            XCTAssertEqual(library.assets.map(\.names.count), [1, 1, 1, 1])
+            XCTAssertEqual(library.assets.flatMap(\.names).sorted(), files.map { ($0.path as NSString).lastPathComponent }.sorted())
+            let last = launch()
+            await last.refresh()
+            XCTAssertEqual(last.imported.count, 4)
+            XCTAssertTrue(shots.allSatisfy { last.job($0, .both, again: true, rest: true) == nil })
+        }
+    }
+
+    /// Killed while Photos was at work, which goes on without the app and ends after the next start,
+    /// even while the same shot is being copied again.
+    func testPhotosFinishesAfterTheRestart() async {
+        for isDuringCopy in [false, true] {
+            place = URL.temporaryDirectory.appending(path: UUID().uuidString)
+            for asset in library.assets { library.delete(asset.id) }
+            let files = Shots.pairs(2), card = ScriptedCard(files), session = await session(card), importer = launch(), reached = Counter(), goesOn = Counter(), start = library.added
+            library.at = { step, number in
+                guard step == .noted, number == start else { return }
+                _ = reached.next()
+                while goesOn.count == 0 { try? await Task.sleep(for: .milliseconds(5)) }
+            }
+            importer.arrived = { _, _ in try? await forever(); return false }
+            importer.start(shots(session), parts: .both, from: session)
+            _ = await waitUntil { reached.count > 0 }
+            let next = launch(), store = library
+            await next.refresh()
+            XCTAssertEqual(next.imported.count, 0)
+            XCTAssertEqual(next.missing, [], "nothing says that it arrived")
+            let finish: @Sendable () async -> Void = { _ = goesOn.next(); while store.assets.isEmpty { try? await Task.sleep(for: .milliseconds(5)) } }
+            if isDuringCopy { card.before = { moment, _ in if moment == .copy("DSCF0001.RAF", half: true) { await finish() } } } else { await finish() }
+            next.start(shots(session), parts: .both, from: session)
+            let outcome = await ended(next)
+            XCTAssertEqual(outcome, Importer.Outcome(end: .done, card: "X-T50", total: 2, arrived: 2, failures: []))
+            check(files)
+        }
+    }
+
+    /// He leaves the app in the middle of a file and comes back.
+    func testAPauseInTheMiddleOfACopy() async {
+        let files = Shots.pairs(3), card = ScriptedCard(files), session = await session(card), importer = launch(), once = Counter()
+        importer.untilActive = { await Foreground.shared.wait() }
+        card.before = { moment, _ in
+            guard moment == .copy("DSCF0002.RAF", half: true), once.next() == 0 else { return }
+            await MainActor.run { NotificationCenter.default.post(name: UIApplication.didEnterBackgroundNotification, object: nil) }
+            // iOS has closed the session by now.
+            throw CardError.unreadable("DSCF0002.RAF")
+        }
+        importer.start(shots(session), parts: .both, from: session)
+        let isPaused = await waitUntil { importer.progress?.isPaused == true }
+        XCTAssertTrue(isPaused)
+        XCTAssertEqual(library.assets.count, 1)
+        NotificationCenter.default.post(name: UIApplication.willEnterForegroundNotification, object: nil)
+        let outcome = await ended(importer)
+        XCTAssertEqual(outcome, Importer.Outcome(end: .done, card: "X-T50", total: 3, arrived: 3, failures: []))
+        check(files)
     }
 
     func testABackgroundPauseWaits() async {

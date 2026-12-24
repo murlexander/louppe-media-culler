@@ -8,6 +8,8 @@ final class ImportJournal: @unchecked Sendable {
         var asset: String
         /// Seen in the library afterwards, with its mark carried over.
         var isDone: Bool
+        /// Which files of the shot went into this photo.
+        var files: Set<CardFile.Kind> = []
     }
 
     /// The latest import, for saying after a restart how it ended.
@@ -27,6 +29,7 @@ final class ImportJournal: @unchecked Sendable {
         var total: Int?
         var shot: String?
         var asset: String?
+        var files: [CardFile.Kind]?
     }
 
     static let standard = ImportJournal(url: URL.applicationSupportDirectory.appending(path: "imports.jsonl"))
@@ -59,7 +62,7 @@ final class ImportJournal: @unchecked Sendable {
         case .begin: last = Run(id: line.run ?? "", card: line.card ?? "", total: line.total ?? 0)
         case .adding:
             guard let shot = line.shot, let asset = line.asset else { return }
-            saved[shot] = Entry(asset: asset, isDone: false)
+            saved[shot] = Entry(asset: asset, isDone: false, files: Set(line.files ?? []))
             last?.shots.insert(shot)
         case .done: if let shot = line.shot { saved[shot]?.isDone = true }
         case .end: last?.hasEnded = true
@@ -81,7 +84,7 @@ final class ImportJournal: @unchecked Sendable {
     }
 
     func begin(card: String, total: Int) throws { try write(Line(kind: .begin, run: UUID().uuidString, card: card, total: total)) }
-    func adding(_ shot: String, as asset: String) throws { try write(Line(kind: .adding, shot: shot, asset: asset)) }
+    func adding(_ shot: String, as asset: String, files: Set<CardFile.Kind> = []) throws { try write(Line(kind: .adding, shot: shot, asset: asset, files: Array(files))) }
     func done(_ shot: String) throws { try write(Line(kind: .done, shot: shot)) }
     func end() throws { try write(Line(kind: .end)) }
 
@@ -89,7 +92,7 @@ final class ImportJournal: @unchecked Sendable {
     func rename(_ names: [String: String]) throws {
         for (shot, entry) in entries {
             guard let new = names[entry.asset] else { continue }
-            try adding(shot, as: new)
+            try adding(shot, as: new, files: entry.files)
             if entry.isDone { try done(shot) }
         }
     }

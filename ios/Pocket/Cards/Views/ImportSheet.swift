@@ -8,9 +8,12 @@ struct ImportSheet: View {
     @AppStorage("import parts") private var parts = ImportParts.both
     @State private var free: Int64 = 0
     @State private var showsAlbums = false
+    @State private var again = false
+    @State private var rest = false
 
     private var importer: Importer { model.cards.importer }
     private var post: CardPost { CardPost(session, model: model) }
+    private var jobs: [Importer.Job] { post.jobs(parts, again: again, rest: rest) }
 
     var body: some View {
         NavigationStack {
@@ -30,12 +33,12 @@ struct ImportSheet: View {
     // MARK: Before
 
     private var form: some View {
-        let post = post, videos = post.open.count(where: \.photo.isVideo)
+        let post = post, jobs = jobs, videos = post.open.count(where: \.photo.isVideo), others = post.rest(parts)
         return Form {
             Section {
                 LabeledContent("Marked Yes", value: CardWords.count(post.open.count - videos, videos))
                 if !post.assets.isEmpty { LabeledContent("Imported before", value: "\(post.assets.count)") }
-                LabeledContent("Size", value: CardWords.size(post.bytes(parts)))
+                LabeledContent("Size", value: CardWords.size(jobs.reduce(0) { $0 + $1.size }))
                 LabeledContent("Free on this \(UIDevice.current.model)", value: CardWords.size(free))
             }
             if post.hasPairs {
@@ -50,19 +53,29 @@ struct ImportSheet: View {
                     Text("Together they are one photo in your library. HEIF counts as JPEG here. Photos with a single file are imported as they are.")
                 }
             }
+            if !post.missing.isEmpty {
+                Section { Toggle("Import \(CardWords.count(post.missing.count)) Again", isOn: $again).accessibilityIdentifier("again") } footer: {
+                    Text("Imported before, but Louppe Pocket can’t find them in Photos now. They may be deleted, hidden or outside the photos you allow it to see. If they are still there, you will have them twice.")
+                }
+            }
+            if !others.isEmpty {
+                Section { Toggle("Import the Other File of \(CardWords.count(others.count))", isOn: $rest).accessibilityIdentifier("rest") } footer: {
+                    Text("Only the RAW or only the JPEG was imported before. Photos can’t add a file to a photo it has, so the other file becomes a second photo.")
+                }
+            }
             Section {
-                Button("Import \(post.open.count)") { start() }
+                Button("Import \(jobs.count)") { start() }
                     .font(.headline).frame(maxWidth: .infinity)
-                    .disabled(post.block(parts, free: free) != nil)
+                    .disabled(post.block(jobs, free: free) != nil)
                     .accessibilityIdentifier("import")
                 if !post.assets.isEmpty { album }
-            } footer: { footer(post.block(parts, free: free)) }
+            } footer: { footer(post.block(jobs, free: free)) }
         }
     }
 
     @ViewBuilder private func footer(_ block: CardPost.Block?) -> some View {
         switch block {
-        case .nothing: Text("Every photo marked Yes is in your library.")
+        case .nothing: Text(post.missing.isEmpty ? "Every photo marked Yes is in your library." : "Every photo marked Yes was imported before.")
         case .disconnected: Text("\(session.name) is disconnected. Plug it in again to import.")
         case .busy(let other): Text("Photos from \(other) are being imported. This card can follow when that has ended.")
         case .space(let needed, let free): Text("This needs \(CardWords.size(needed)) and \(CardWords.size(free)) is free. Free some space or unmark some photos.")
@@ -72,7 +85,7 @@ struct ImportSheet: View {
 
     private var album: some View { Button("Add \(post.assets.count) to Album") { showsAlbums = true } }
 
-    private func start() { importer.start(post.open, parts: parts, from: session) }
+    private func start() { importer.start(jobs, from: session) }
 
     // MARK: During
 
@@ -92,7 +105,7 @@ struct ImportSheet: View {
     // MARK: After
 
     private func ended(_ outcome: Importer.Outcome) -> some View {
-        let words = CardWords.ending(outcome, device: UIDevice.current.model), post = post
+        let words = CardWords.ending(outcome, device: UIDevice.current.model), post = post, jobs = jobs
         return List {
             Section {
                 VStack(spacing: 10) {
@@ -114,8 +127,8 @@ struct ImportSheet: View {
                 }
             }
             Section {
-                if words.canGoOn, !post.open.isEmpty {
-                    Button(outcome.end == .done ? "Try Again" : "Continue with \(post.open.count)") { start() }.disabled(post.block(parts, free: free) != nil)
+                if words.canGoOn, !jobs.isEmpty {
+                    Button(outcome.end == .done ? "Try Again" : "Continue with \(jobs.count)") { start() }.disabled(post.block(jobs, free: free) != nil)
                 }
                 if !post.assets.isEmpty { album }
                 Button("Done") { dismiss() }

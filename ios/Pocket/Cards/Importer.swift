@@ -19,6 +19,23 @@ import UIKit
 
     struct Failure: Equatable, Identifiable { var id: String; var name: String; var reason: String }
 
+    /// One photo to be: a shot, and those of its files that go into it.
+    struct Job: Equatable, Sendable {
+        var shot: CardPhoto
+        var files: [CardFile]
+        /// Its name in the journal. A shot whose files were imported one after the other has two.
+        var key: String
+
+        var size: Int64 { files.reduce(0) { $0 + $1.size } }
+
+        /// The name of the second photo, made of the file that was left out at first.
+        static func key(_ shot: String, _ kind: CardFile.Kind) -> String { shot + "#" + kind.rawValue }
+        static func shot(_ key: String) -> String {
+            for kind in [CardFile.Kind.raw, .still] where key.hasSuffix("#" + kind.rawValue) { return String(key.dropLast(kind.rawValue.count + 1)) }
+            return key
+        }
+    }
+
     enum End: Equatable {
         case done
         case stopped
@@ -41,6 +58,9 @@ import UIKit
     private(set) var outcome: Outcome?
     /// Shots seen in the library, by their names on the card.
     private(set) var imported: [String: String] = [:]
+    /// Shots that did arrive, and whose photos the app no longer sees. They may be deleted or hidden, or
+    /// he allows the app only some of his photos.
+    private(set) var missing: Set<String> = []
     /// An import that the end of the app cut short, until it has been read.
     private(set) var interrupted: Outcome?
 
@@ -80,7 +100,38 @@ import UIKit
     /// Kept free for the phone itself.
     static let reserve: Int64 = 200 << 20
 
-    static func bytes(_ shots: [CardPhoto], _ parts: ImportParts) -> Int64 { shots.reduce(0) { $0 + $1.files(parts).reduce(0) { $0 + $1.size } } }
+    // MARK: What to import
+
+    private func kinds(_ shot: CardPhoto, _ isIn: (String) -> Bool) -> Set<CardFile.Kind> {
+        let entries = journal.entries
+        return [shot.id, Job.key(shot.id, .raw), Job.key(shot.id, .still)].filter(isIn).reduce(into: []) { found, key in
+            let files = entries[key]?.files ?? []
+            found.formUnion(files.isEmpty ? [.raw, .still, .video] : files)
+        }
+    }
+
+    private func there(_ shot: CardPhoto) -> Set<CardFile.Kind> { kinds(shot) { imported[$0] != nil } }
+    private func lost(_ shot: CardPhoto) -> Set<CardFile.Kind> { kinds(shot) { missing.contains($0) } }
+
+    /// What is left to import of a shot, or nil. Two things happen only when he asks for them: `again`
+    /// imports what the app no longer finds in the library, and `rest` a file that was left out before.
+    /// Photos cannot add a file to a photo it has, so the rest becomes a photo of its own.
+    func job(_ shot: CardPhoto, _ parts: ImportParts, again: Bool = false, rest: Bool = false) -> Job? {
+        let wanted = shot.files(parts), there = there(shot), lost = lost(shot)
+        if there.isEmpty, lost.isEmpty { return Job(shot: shot, files: wanted, key: shot.id) }
+        let files = wanted.filter { !there.contains($0.kind) && (lost.contains($0.kind) ? again : rest) }
+        guard let first = files.first else { return nil }
+        return Job(shot: shot, files: files, key: imported[shot.id] == nil ? shot.id : Job.key(shot.id, first.kind))
+    }
+
+    /// Whether something of this shot is imported and nothing of it can be found.
+    func isMissing(_ shot: CardPhoto) -> Bool { there(shot).isEmpty && !lost(shot).isEmpty }
+
+    /// Whether one file of a pair is imported and the other, which he wants now, never was.
+    func hasRest(_ shot: CardPhoto, _ parts: ImportParts) -> Bool {
+        let known = there(shot).union(lost(shot))
+        return !known.isEmpty && shot.files(parts).contains { !known.contains($0.kind) }
+    }
 
     // MARK: What is there already
 
@@ -93,21 +144,24 @@ import UIKit
         let present = await store.present(entries.values.map(\.asset))
         // An import that started meanwhile knows better.
         guard !isRunning else { return }
-        for (shot, entry) in entries where !entry.isDone && present.contains(entry.asset) { await settle(shot, entry.asset) }
+        for (key, entry) in entries where !entry.isDone && present.contains(entry.asset) { await settle(key, entry.asset) }
         guard !isRunning else { return }
         imported = entries.compactMapValues { present.contains($0.asset) ? $0.asset : nil }
+        // The journal says that these arrived, and not finding them does not make it wrong.
+        missing = Set(entries.filter { $0.value.isDone && !present.contains($0.value.asset) }.keys)
         if outcome == nil, let run = journal.run, !run.hasEnded {
-            let arrived = run.shots.count { imported[$0] != nil }
+            let arrived = run.shots.count { imported[$0] != nil || missing.contains($0) }
             // Closed after the last photo: nothing was cut short.
             if arrived == run.total { try? journal.end() } else { interrupted = Outcome(end: .stopped, card: run.card, total: run.total, arrived: arrived, failures: []) }
         }
     }
 
     /// The photo is in the library: its mark goes with it, and only then is the shot done.
-    private func settle(_ shot: String, _ asset: String) async {
+    private func settle(_ key: String, _ asset: String) async {
         // Without this line, the next start finds the photo by its name and gets here again.
-        if await arrived(shot, asset) { try? journal.done(shot) }
-        imported[shot] = asset
+        if await arrived(Job.shot(key), asset) { try? journal.done(key) }
+        imported[key] = asset
+        missing.remove(key)
     }
 
     func rename(_ names: [String: String]) { try? journal.rename(names) }
@@ -122,42 +176,43 @@ import UIKit
 
     // MARK: Importing
 
-    func start(_ shots: [CardPhoto], parts: ImportParts, from session: CardSession) {
+    func start(_ shots: [CardPhoto], parts: ImportParts, from session: CardSession) { start(shots.compactMap { job($0, parts) }, from: session) }
+
+    func start(_ jobs: [Job], from session: CardSession) {
         guard !isRunning, let card = session.card else { return }
-        let open = shots.filter { imported[$0.id] == nil }
         interrupted = nil
         outcome = nil
         self.session = session.id
-        progress = Progress(card: session.name, total: open.count, totalBytes: Self.bytes(open, parts))
+        progress = Progress(card: session.name, total: jobs.count, totalBytes: jobs.reduce(0) { $0 + $1.size })
         let queue = session.queue
-        work = Task { await run(open, parts: parts, card: card, queue: queue) }
+        work = Task { await run(jobs, card: card, queue: queue) }
     }
 
     /// What is on its way into the library still arrives; nothing else starts.
     func stop() { work?.cancel() }
 
-    private func run(_ shots: [CardPhoto], parts: ImportParts, card: any Card, queue: CardQueue) async {
+    private func run(_ jobs: [Job], card: any Card, queue: CardQueue) async {
         UIApplication.shared.isIdleTimerDisabled = true
         defer { UIApplication.shared.isIdleTimerDisabled = false }
         var failures: [Failure] = [], end = End.done, before: Int64 = 0
         do {
             if !isJournalRead { try journal.load(); isJournalRead = true }
-            try journal.begin(card: card.name, total: shots.count)
+            try journal.begin(card: card.name, total: jobs.count)
         } catch where Self.end(for: error) == .full { return finish(.full, failures) } catch { return finish(.refused("The list of earlier imports can’t be read, so photos might arrive twice. Try again in a moment."), failures) }
 
-        for shot in shots {
-            let files = shot.files(parts), size = files.reduce(0) { $0 + $1.size }
+        for job in jobs {
+            let files = job.files
             do {
-                try await bring(shot, files, size, before: before, card: card, queue: queue)
+                try await bring(job, before: before, card: card, queue: queue)
                 progress?.arrived += 1
             } catch {
                 CardLog.shared.write("import of \(files.map { "." + $0.type }.joined(separator: "+")) ended: \(CardLog.describe(error))")
                 if let stop = Self.end(for: error) { end = stop; break }
                 // A pulled cable can look like a broken file for a moment, until iOS says so.
                 if error is CardError, await isGone(card) { end = .disconnected; break }
-                failures.append(Failure(id: shot.id, name: files[0].name, reason: Self.reason(error, files)))
+                failures.append(Failure(id: job.key, name: files[0].name, reason: Self.reason(error, files)))
             }
-            before += size
+            before += job.size
             progress?.bytes = before
         }
         finish(end, failures)
@@ -182,19 +237,23 @@ import UIKit
         return false
     }
 
-    private func bring(_ shot: CardPhoto, _ files: [CardFile], _ size: Int64, before: Int64, card: any Card, queue: CardQueue) async throws {
+    /// An earlier run may have got as far as the library without living to see it.
+    private func arrivedBefore(_ job: Job) async throws -> Bool {
+        guard let entry = journal.entries[job.key], await store.present([entry.asset]).contains(entry.asset) else { return false }
+        try journal.adding(job.key, as: entry.asset, files: entry.files)
+        await settle(job.key, entry.asset)
+        return true
+    }
+
+    private func bring(_ job: Job, before: Int64, card: any Card, queue: CardQueue) async throws {
         while true {
             try Task.checkCancellation()
-            if shot.isUnread { throw CardError.unreadable(files[0].name) }
+            if job.shot.isUnread { throw CardError.unreadable(job.files[0].name) }
             await waitUntilActive()
-            // An earlier run may have got this far without living to see it.
-            if let entry = journal.entries[shot.id], await store.present([entry.asset]).contains(entry.asset) {
-                try journal.adding(shot.id, as: entry.asset)
-                return await settle(shot.id, entry.asset)
-            }
-            guard freeSpace() > size + Self.reserve else { throw CocoaError(.fileWriteOutOfSpace) }
+            if try await arrivedBefore(job) { return }
+            guard freeSpace() > job.size + Self.reserve else { throw CocoaError(.fileWriteOutOfSpace) }
             let pauses = Foreground.shared.pauses
-            do { return try await attempt(shot, files, before: before, card: card, queue: queue) } catch {
+            do { return try await attempt(job, before: before, card: card, queue: queue) } catch {
                 // iOS cuts the connection of an app in the background. That says nothing about the file.
                 guard Foreground.shared.pauses != pauses, !(error is CancellationError), Self.end(for: error) == nil else { throw error }
             }
@@ -207,7 +266,7 @@ import UIKit
         progress?.isPaused = false
     }
 
-    private func attempt(_ shot: CardPhoto, _ files: [CardFile], before: Int64, card: any Card, queue: CardQueue) async throws {
+    private func attempt(_ job: Job, before: Int64, card: any Card, queue: CardQueue) async throws {
         let time = Foreground.shared.begin()
         defer { Foreground.shared.end(time) }
         let place = folder.appending(path: UUID().uuidString)
@@ -215,7 +274,7 @@ import UIKit
         defer { try? FileManager.default.removeItem(at: place) }
 
         var copies: [ImportedFile] = [], start = before
-        for file in files {
+        for file in job.files {
             let copy = place.appending(path: file.name), from = start
             try await queue.run("import " + file.path, .importing) {
                 try await card.copy(file, to: copy) { done in Task { @MainActor in self.moved(to: from + min(done, file.size)) } }
@@ -227,11 +286,13 @@ import UIKit
             start += file.size
         }
         try Task.checkCancellation()
+        // Photos may have finished an import of the last run while this file was being copied.
+        if try await arrivedBefore(job) { return }
 
         // From here on nothing stops half way: the photo is in the library or it is not.
-        let journal = journal, id = shot.id
+        let journal = journal, shot = job.shot, id = job.key, kinds = Set(job.files.map(\.kind))
         let asset: String
-        do { asset = try await store.add(copies, date: shot.dateToSet, place: shot.photo.coordinate) { try journal.adding(id, as: $0) } } catch {
+        do { asset = try await store.add(copies, date: shot.dateToSet, place: shot.photo.coordinate) { try journal.adding(id, as: $0, files: kinds) } } catch {
             // An error does not prove that the photo is missing. The library does.
             guard let entry = journal.entries[id], await store.present([entry.asset]).contains(entry.asset) else { throw error }
             return await settle(id, entry.asset)

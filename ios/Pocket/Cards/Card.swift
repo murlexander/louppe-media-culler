@@ -2,7 +2,7 @@ import Foundation
 
 /// One file on a card or camera, as its listing describes it.
 struct CardFile: Hashable, Sendable {
-    enum Kind: Sendable { case raw, still, video }
+    enum Kind: String, Codable, Sendable { case raw, still, video }
 
     /// Folders and name, the same for as long as the card is connected.
     let path: String
