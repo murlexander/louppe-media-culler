@@ -49,6 +49,6 @@ enum CardWords {
     static func interrupted(_ outcome: Importer.Outcome) -> String {
         outcome.arrived == 0
             ? "The import from \(outcome.card) was cut short before a photo arrived. Your marks are kept, so you can import again."
-            : "The import from \(outcome.card) was cut short after \(outcome.arrived) of \(outcome.total). The rest are still marked Yes, and importing again brings only them."
+            : "The import from \(outcome.card) was cut short after \(outcome.arrived) of \(outcome.total). \(outcome.left == 1 ? "The other one is still marked Yes, and importing again brings only that one." : "The other \(outcome.left) are still marked Yes, and importing again brings only them.")"
     }
 }

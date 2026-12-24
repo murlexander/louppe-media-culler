@@ -35,7 +35,7 @@ struct CardsSection: View {
         case .denied:
             VStack(alignment: .leading, spacing: 10) {
                 Text("Louppe Pocket has no access to cameras and card readers. Allow Camera in Settings. A folder on a drive works without it.").foregroundStyle(Color.quiet)
-                SettingsButton()
+                SettingsButton().controlSize(.large)
             }
         case .restricted:
             Text("This device does not allow apps to read cameras and card readers. A folder on a drive may still work.").foregroundStyle(Color.quiet)
@@ -68,7 +68,7 @@ struct CardRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: symbol).font(.title2).foregroundStyle(Color.louppeAccent).frame(width: 36).accessibilityHidden(true)
+            Image(systemName: symbol).font(.title2).foregroundStyle(Color.louppeAccent).frame(minWidth: 36).accessibilityHidden(true)
             let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(spacing: 8))
             layout {
                 VStack(alignment: .leading, spacing: 2) {
