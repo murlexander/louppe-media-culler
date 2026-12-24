@@ -197,6 +197,7 @@ struct BrowserRow: View {
                     isCurrent: item.id == store.currentItem?.id,
                     isSelected: store.selectedIndices.contains(index),
                     showActionTitle: L10n.text("Show in Gallery"),
+                    isStillListed: { store.holdsItem(item.contentRevision, at: index) },
                     show: onPlainClick,
                     open: onPlainClick,
                     canRate: store.canRate,

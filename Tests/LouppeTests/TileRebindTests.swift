@@ -174,29 +174,71 @@ final class TileRebindTests: XCTestCase {
         try await mounted.settle()
     }
 
+    /// VoiceOver can hold an element, and Grid's decision button, across any change.
     func testAnAccessibilityElementNeverBecomesAnotherPhoto() async throws {
         for mode in [ViewMode.gallery, .grid] {
-            // An element kept from before an insert still acts by its old index.
-            for change in ListChange.allCases where change != .insertBefore {
+            for change in ListChange.allCases {
                 let mounted = try await mount(mode)
                 defer { mounted.close() }
                 mounted.scroll(rows: 3)
                 try await mounted.settle()
                 let store = mounted.store, index = mounted.visibleIndices[0], photo = store.items[index]
-                let element = try mounted.element(ofItem: index), current = store.currentItem?.id
+                let element = try mounted.element(ofItem: index)
                 let actions = (element.value(forKey: "accessibilityCustomActions") as? [NSAccessibilityCustomAction]) ?? []
-                let yes = try XCTUnwrap(actions.first { $0.name == L10n.label("Mark Yes") })
+                func perform(_ action: NSAccessibilityCustomAction) {
+                    _ = action.handler?()
+                    if action.handler == nil, let target = action.target as? NSObject, let selector = action.selector { target.perform(selector, with: action) }
+                }
+                perform(try XCTUnwrap(actions.first { $0.name == L10n.label("Mark Yes") }))
+                XCTAssertEqual(photo.rating, .yes, "\(mode): an unchanged list")
+                perform(try XCTUnwrap(actions.first { $0.name == L10n.label("Clear Decision") }))
+                let decision = SelectionInteractionFixture.elements(mounted.document).first {
+                    SelectionInteractionFixture.label($0) == L10n.text("Change decision for \(photo.displayName)")
+                }
+                XCTAssertEqual(decision != nil, mode == .grid)
                 XCTAssertEqual(SelectionInteractionFixture.label(element), photo.displayName)
                 try await apply(change, to: mounted, pressed: index)
-                let label = SelectionInteractionFixture.label(element)
+                let label = SelectionInteractionFixture.label(element), current = store.currentItem?.id
                 XCTAssertTrue([nil, "", photo.displayName].contains(label), "\(mode) \(change): became \(label ?? "")")
-                _ = yes.handler?()
-                if yes.handler == nil, let target = yes.target as? NSObject, let selector = yes.selector { target.perform(selector, with: yes) }
-                let rated = store.items.filter { $0.rating != .undecided }.map(\.id)
-                XCTAssertTrue(rated.isEmpty || rated == [photo.id], "\(mode) \(change): rated \(rated), not \(photo.id)")
-                element.perform(NSSelectorFromString("accessibilityPerformPress"))
-                XCTAssertTrue([current, photo.id, nil].contains(store.currentItem?.id), "\(mode) \(change): pressed \(store.currentItem?.id ?? "")")
+                func check(_ action: String) {
+                    let marked = store.items.filter { $0.ratingState != .undecided || $0.starRatingState != .unrated || $0.colorLabelState != .none }
+                    XCTAssertTrue(marked.allSatisfy { $0.id == photo.id }, "\(mode) \(change) \(action): marked \(marked.map(\.id)), not \(photo.id)")
+                    // Adding to an empty selection takes the current photo along, like a ⌘-click.
+                    XCTAssertTrue(store.selectedIndices.allSatisfy { [current, photo.id].contains(store.items[$0].id) }, "\(mode) \(change) \(action): selected another photo")
+                    store.clearSelection()
+                    XCTAssertTrue([current, photo.id, nil].contains(store.currentItem?.id), "\(mode) \(change) \(action): made \(store.currentItem?.id ?? "") current")
+                }
+                for action in actions {
+                    perform(action)
+                    check(action.name)
+                }
+                for held in [element, decision].compactMap({ $0 }) {
+                    held.perform(NSSelectorFromString("accessibilityPerformPress"))
+                    check("press")
+                }
             }
+        }
+    }
+
+    func testAHeldPlayButtonNeverMakesAnotherClipCurrent() async throws {
+        let mounted = try await mount(.grid)
+        defer { mounted.store.beginTerminationPreparation(); mounted.close() }
+        let store = mounted.store
+        store.items = store.items.map { item in
+            PhotoItem(id: item.id, primaryURL: item.primaryURL.deletingPathExtension().appendingPathExtension("MOV"), pairedURL: nil,
+                      captureDate: nil, cameraModel: nil, lensModel: nil, mediaKind: .video, videoIsPlayable: true, fileSize: 1)
+        }
+        store.rebuildDerivedDataForTesting()
+        try await mounted.settle()
+        let play = SelectionInteractionFixture.elements(mounted.document).filter {
+            SelectionInteractionFixture.label($0) == L10n.text("Play \(L10n.label(store.items[0].mediaKind.singularLabel))")
+        }
+        XCTAssertGreaterThan(play.count, 2)
+        try await apply(.insertBefore, to: mounted, pressed: mounted.visibleIndices[0])
+        let current = store.currentItem?.id
+        for button in play {
+            button.perform(NSSelectorFromString("accessibilityPerformPress"))
+            XCTAssertEqual(store.currentItem?.id, current)
         }
     }
 

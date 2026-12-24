@@ -379,6 +379,7 @@ private struct OpeningCell: View {
             isCurrent: state.currentItem?.id == item.id,
             isSelected: isSelected,
             showActionTitle: surface == .grid ? L10n.text("Make Current") : L10n.text("Show in Gallery"),
+            isStillListed: { true }, // Every action below goes by the item's ID.
             show: { state.select(item.id) },
             open: showInGallery,
             canRate: false,

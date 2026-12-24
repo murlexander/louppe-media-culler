@@ -28,6 +28,14 @@ extension EnvironmentValues {
     }
 }
 
+extension SessionStore {
+    /// A menu or a VoiceOver element can outlive the list it was made for, and
+    /// its index then belongs to another photo.
+    func holdsItem(_ revision: PhotoContentRevision, at index: Int) -> Bool {
+        items.indices.contains(index) && items[index].contentRevision == revision
+    }
+}
+
 /// Native menus expose modifier-click and review actions to touch and pointer
 /// users without requiring a keyboard or relying on hover.
 struct MediaTileContextMenu: View {
@@ -37,9 +45,7 @@ struct MediaTileContextMenu: View {
     let revision: PhotoContentRevision
     let open: () -> Void
 
-    private var isCurrentItem: Bool {
-        store.items.indices.contains(index) && store.items[index].contentRevision == revision
-    }
+    private var isCurrentItem: Bool { store.holdsItem(revision, at: index) }
 
     var body: some View {
         let _ = tileMenuUse?.noteBuilt()
@@ -161,6 +167,7 @@ private struct MediaTileAccessibilityModifier: ViewModifier {
     let isCurrent: Bool
     let isSelected: Bool
     let showActionTitle: String
+    let isStillListed: () -> Bool
     let show: () -> Void
     let open: () -> Void
     let canRate: Bool
@@ -168,6 +175,11 @@ private struct MediaTileAccessibilityModifier: ViewModifier {
     let setStars: (StarRating?) -> Void
     let setColor: (PhotoColorLabel?) -> Void
     let toggleSelection: () -> Void
+
+    /// VoiceOver can keep this element after the list changed.
+    private func ifListed(_ action: @escaping () -> Void) -> () -> Void {
+        { if isStillListed() { action() } }
+    }
 
     func body(content: Content) -> some View {
         content
@@ -187,29 +199,29 @@ private struct MediaTileAccessibilityModifier: ViewModifier {
             .accessibilityAddTraits(
                 isCurrent || isSelected ? .isSelected : []
             )
-            .accessibilityAction(.default, show)
-            .accessibilityAction(named: Text(showActionTitle), show)
-            .accessibilityAction(named: Text(L10n.text("Open in Gallery")), open)
+            .accessibilityAction(.default, ifListed(show))
+            .accessibilityAction(named: Text(showActionTitle), ifListed(show))
+            .accessibilityAction(named: Text(L10n.text("Open in Gallery")), ifListed(open))
             .modifier(
                 MediaTileRatingActionsModifier(
                     actions: MediaTileAccessibility.ratingActions(
                         canRate: canRate
                     ),
-                    rate: rate
+                    rate: { rating in if isStillListed() { rate(rating) } }
                 )
             )
             .modifier(
                 MediaTileMetadataActionsModifier(
                     isEnabled: canRate,
-                    setStars: setStars,
-                    setColor: setColor
+                    setStars: { stars in if isStillListed() { setStars(stars) } },
+                    setColor: { label in if isStillListed() { setColor(label) } }
                 )
             )
             .accessibilityAction(
                 named: Text(
                     isSelected ? L10n.text("Remove from Selection") : L10n.text("Add to Selection")
                 ),
-                toggleSelection
+                ifListed(toggleSelection)
             )
     }
 }
@@ -285,6 +297,7 @@ extension View {
         isCurrent: Bool,
         isSelected: Bool,
         showActionTitle: String = L10n.text("Show Item"),
+        isStillListed: @escaping () -> Bool,
         show: @escaping () -> Void,
         open: @escaping () -> Void,
         canRate: Bool,
@@ -299,6 +312,7 @@ extension View {
                 isCurrent: isCurrent,
                 isSelected: isSelected,
                 showActionTitle: showActionTitle,
+                isStillListed: isStillListed,
                 show: show,
                 open: open,
                 canRate: canRate,

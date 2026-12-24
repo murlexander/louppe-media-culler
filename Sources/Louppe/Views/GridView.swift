@@ -249,6 +249,7 @@ struct GridCell: View {
                                 isCurrent: index == store.currentIndex,
                                 isSelected: store.selectedIndices.contains(index),
                                 showActionTitle: L10n.text("Make Current"),
+                                isStillListed: { store.holdsItem(item.contentRevision, at: index) },
                                 show: {
                                     actions.makeCurrent()
                                 },
@@ -335,7 +336,7 @@ struct GridCell: View {
             .overlay {
                 DecisionBadgeLayout {
                     Button {
-                        actions.cycleRating()
+                        if store.holdsItem(item.contentRevision, at: index) { actions.cycleRating() }
                     } label: {
                         Color.clear.contentShape(Rectangle())
                     }
@@ -379,6 +380,7 @@ struct GridCell: View {
                 ? L10n.text("Pause \(L10n.label(item.mediaKind.singularLabel))")
                 : L10n.text("Play \(L10n.label(item.mediaKind.singularLabel))")
             let toggle = {
+                guard store.holdsItem(item.contentRevision, at: index) else { return }
                 if index != store.currentIndex {
                     store.setIndex(index)
                     onPointerCurrentChange()
