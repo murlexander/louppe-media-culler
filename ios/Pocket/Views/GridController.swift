@@ -29,6 +29,7 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
     private let press = HoldPress()
     private var holding: Holding?
     private var clock: Timer?
+    private var lastTick: TimeInterval = 0
     private var width: CGFloat = 0
     private let selection = UISelectionFeedbackGenerator()
     private let impact = UIImpactFeedbackGenerator(style: .medium)
@@ -270,11 +271,13 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
             hold(holding)
             // A finger lying still reports nothing, yet time decides when a push stops being a scroll,
             // and large stacks run on at the edge.
+            lastTick = ProcessInfo.processInfo.systemUptime
             clock = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.tick() } }
             RunLoop.main.add(clock!, forMode: .common)
-        case .changed:
-            follow { $0.move(to: self.view.convert(press.point, from: nil), at: press.elapsed) }
+            catchUp()
+        case .changed: catchUp()
         case .ended:
+            catchUp()
             if let holding, let verdict = holding.gesture.verdict { decide(holding.stack.photos[holding.gesture.index], verdict) }
             endHold()
         case .cancelled, .failed: endHold()
@@ -282,9 +285,20 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
         }
     }
 
+    /// Feeds every reported place with the time it was reported for, however late it arrives.
+    private func catchUp() {
+        for sample in press.takeSamples() {
+            follow { $0.move(to: self.view.convert(sample.point, from: nil), at: sample.time) }
+        }
+    }
+
     private func tick() {
+        let now = ProcessInfo.processInfo.systemUptime
+        defer { lastTick = now }
+        // After a stall, movements still wait to be delivered. The clock must not judge the finger before them.
+        guard now - lastTick < 0.25 else { return }
         follow {
-            $0.move(to: self.view.convert(self.press.point, from: nil), at: ProcessInfo.processInfo.systemUptime - self.press.downTime)
+            $0.move(to: self.view.convert(self.press.point, from: nil), at: now - self.press.downTime)
             _ = $0.runOn()
         }
     }
@@ -294,6 +308,8 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
         change(&next.gesture)
         guard let before = holding?.gesture, next.gesture != before else { return }
         if next.gesture.phase == .scrolling { return endHold() }
+        // A list that already moved under the finger is being scrolled, whatever the clock says.
+        if before.phase == .settling, abs(collectionView.contentOffset.y - press.startOffset) > 4 { return endHold() }
         if before.phase == .settling, next.gesture.phase != .settling {
             // From here on the finger browses or decides, and the list stays put.
             collectionView.panGestureRecognizer.isEnabled = false
@@ -395,12 +411,23 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
 
 /// A long press that also knows when and where the finger came down. A second finger ends it.
 final class HoldPress: UILongPressGestureRecognizer {
+    /// For tests: the app stands still for a while, this long after a finger came down.
+    private static let stall = ProcessInfo.processInfo.environment["POCKET_STALL"].flatMap(Double.init)
+
     /// In the window.
     private(set) var start = CGPoint.zero
     private(set) var point = CGPoint.zero
     private(set) var downTime: TimeInterval = 0
-    private(set) var elapsed: TimeInterval = 0
+    /// Where the list stood when the finger came down.
+    private(set) var startOffset: CGFloat = 0
     private var finger: UITouch?
+    private var samples: [(point: CGPoint, time: TimeInterval)] = []
+
+    /// The places reported since the last call, oldest first.
+    func takeSamples() -> [(point: CGPoint, time: TimeInterval)] {
+        defer { samples = [] }
+        return samples
+    }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
         if finger != nil || touches.count > 1 {
@@ -412,14 +439,16 @@ final class HoldPress: UILongPressGestureRecognizer {
         start = touch.location(in: nil)
         point = start
         downTime = touch.timestamp
-        elapsed = 0
+        startOffset = (view as? UIScrollView)?.contentOffset.y ?? 0
+        samples = []
         super.touchesBegan(touches, with: event)
+        if let stall = Self.stall { DispatchQueue.main.asyncAfter(deadline: .now() + stall) { Thread.sleep(forTimeInterval: 0.8) } }
     }
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
         if let finger, touches.contains(finger) {
             point = finger.location(in: nil)
-            elapsed = finger.timestamp - downTime
+            samples += (event.coalescedTouches(for: finger) ?? [finger]).map { ($0.location(in: nil), $0.timestamp - downTime) }
         }
         super.touchesMoved(touches, with: event)
     }
@@ -427,5 +456,6 @@ final class HoldPress: UILongPressGestureRecognizer {
     override func reset() {
         super.reset()
         finger = nil
+        samples = []
     }
 }

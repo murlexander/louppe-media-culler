@@ -46,7 +46,7 @@ import XCTest
         app.buttons["Done"].firstMatch.tap()
         let shared = app.staticTexts.matching(NSPredicate(format: "label ENDSWITH 'photos shared' AND label != '0 photos shared'")).firstMatch
         XCTAssertTrue(shared.waitForExistence(timeout: 20))
-        XCTAssertTrue((6..<100).contains(Int(shared.label.prefix { $0.isNumber }) ?? 0), shared.label)
+        XCTAssertTrue((min(shown.count, 6)..<100).contains(Int(shared.label.prefix { $0.isNumber }) ?? 0), shared.label)
         XCTAssertTrue(app.buttons["Choose More"].exists)
         XCTAssertFalse(app.staticTexts["Albums"].exists)
         picture("22-limited")

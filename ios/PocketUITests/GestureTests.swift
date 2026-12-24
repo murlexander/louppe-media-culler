@@ -62,6 +62,29 @@ import XCTest
         }
     }
 
+    /// A busy phone hears of the push late. It still began before anyone could have looked.
+    func testAPushDuringAStallScrolls() {
+        for stall in ["0.2", "0.33"] {
+            app.launchEnvironment["POCKET_STALL"] = stall
+            app.launch()
+            app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Bansko'")).firstMatch.tap()
+            XCTAssertTrue(app.buttons["hidden"].waitForExistence(timeout: 60))
+            sleep(1)
+            for (rest, speed) in [(0.25, 200.0), (0.35, 200), (0.35, 500), (0.5, 200)] {
+                let (label, center, top) = tile("Photo")
+                Fingers.play([[(center, 0), (center, rest)] + Fingers.line(center, CGPoint(x: center.x + 18, y: center.y - 200), from: rest + 1 / 60, to: rest + 200 / speed)])
+                sleep(2)
+                let isMarked = post.exists, moved = self.top(label).map { top - $0 } ?? 999
+                print("NOTE stall at \(stall) s, rest \(rest) s, \(Int(speed)) pt/s: \(isMarked ? "MARKED" : "no mark"), moved \(Int(moved))")
+                XCTAssertFalse(isMarked, "a scroll marked a photo")
+                XCTAssertGreaterThan(moved, 100, "a scroll did not move the grid")
+                if isMarked { app.buttons["Undo"].firstMatch.tap(); sleep(1) }
+                for _ in 0..<2 { app.collectionViews["grid"].swipeDown(velocity: .fast) }
+                sleep(1)
+            }
+        }
+    }
+
     /// Looks at the photo, then decides.
     func testHoldOnPurposeMarks() {
         var right = 0, total = 0
