@@ -109,14 +109,13 @@ actor Analyzer {
 
 enum PictureReader {
     /// The simulator's feature prints are random: the same picture read twice differs as much as
-    /// two scenes do. It uses a plain description instead. Both limits come from Tools/calibrate.
+    /// two scenes do. It uses a plain description instead. The limits come from Tools/calibrate.
     #if targetEnvironment(simulator)
     static let similarity = PlainPrint.similarity
-    static let framing = Float.infinity
     #else
-    static let similarity: Float = 0.65
-    static let framing: Float = 0.2
+    static let similarity: Float = 1.02
     #endif
+    static let framing: Float = 1.5
 
     static func read(_ asset: PHAsset, photo: Photo, old: PhotoReading? = nil) async -> PhotoReading {
         let image = await ImageLoader.pictureForReading(asset)

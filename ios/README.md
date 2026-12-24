@@ -41,7 +41,7 @@ open Pocket.xcodeproj                  # choose a simulator, press Run
 Tools/seed.sh <pictures folder> <udid> # optional: 648 test pictures, 512 of them one trip
 ```
 
-`Tools/make-project.py` rewrites the project file. `Tools/make-card.swift` makes the folder of a test card. Simulators have no USB port, so tests set `POCKET_CARD` to a folder, and the app treats it as a card that is plugged in while the folder exists. That code is only in the Debug and Testing configurations. Tests use Testing, which is optimised like Release. `Tools/calibrate` measures stacking against the test library’s known scenes. `Tools/cloud-only.sh` marks simulator photos as iCloud-only. Tests: `xcodebuild test -scheme Pocket -destination id=<udid>`, with AccessTests first because they grant access.
+`Tools/make-project.py` rewrites the project file. `Tools/make-card.swift` makes the folder of a test card. Simulators have no USB port, so tests set `POCKET_CARD` to a folder, and the app treats it as a card that is plugged in while the folder exists. That code is only in the Debug and Testing configurations. Tests use Testing, which is optimised like Release. `Tools/calibrate` measures stacking against known scenes, in the test library or in real shoots that you describe in a manifest. `Tools/cloud-only.sh` marks simulator photos as iCloud-only. Tests: `xcodebuild test -scheme Pocket -destination id=<udid>`, with AccessTests first because they grant access.
 
 ## Run it on your iPhone
 
@@ -69,16 +69,26 @@ An app signed with a free account stops opening after 7 days. Running it from Xc
 ## How it decides
 
 - **Trips.** Home is the place with photos on the most different days within four months. A run of days more than 60 km from it is a trip, and a travel day gives the trip only the photos taken away from home. Days without places count when they hold at least four photos and three times the usual number. Up to two quiet days without places beside a trip belong to it. Names and time zones come from a list of 65,000 towns inside the app, because Apple’s geocoder needs the network.
-- **Stacks.** A camera burst is one stack. Other shots join when they were taken within four minutes and their Vision feature prints are at most 0.65 apart and they are framed alike, with a layout distance of at most 0.20.
+- **Stacks.** A camera burst is one stack. Other shots join when they show the same thing and are framed alike. The app adds the distance between their Vision feature prints to 1.5 times the distance between their layouts. The limit for that sum depends on the pause between the two shots: 1.02 up to two seconds, 0.59 after 20 seconds, 0.38 after a minute, 0.12 after four. A shot must pass against the latest shot in the stack, and against the first one with a limit 1.4 times as high. A longer pause always starts a new stack.
 - **Hidden pictures.** iOS flags screenshots. A receipt needs a line that says “total” with an amount no smaller than the prices above it. A web picture is a PNG, GIF or WebP under 2,000 pixels with no camera, date or place inside. Everything else stays in the grid, including film scans, exports and photos from messages.
 - **Hold.** The photo opens after 0.3 seconds. A push up or down that starts within 0.7 seconds of the touch scrolls the grid, even when a busy phone hears of it late. Turning the phone, a second finger or an interruption ends the hold without a mark.
 - **Decisions.** Yes, No and Unmarked, as in Louppe, kept in one file on the device with a second copy beside it. A damaged entry costs only itself, a damaged file is restored from the copy, and a failed save is repeated. Marks also carry Photos’ iCloud names, so that they can find their photos again on a new phone.
 
 ## What was measured
 
-Vision’s feature prints do not work in the simulator, so the app uses a plain substitute there. Every stack count from a simulator describes that substitute, not a phone. On this Mac, where Vision works, the phone’s limits put 648 test shots of 197 scenes into 279 stacks and never joined two scenes. The test for different subjects in one place uses two crops of the same picture. Vision’s distance alone at 0.70 joined 71% of crops from opposite sides and 56% from opposite corners. The two limits together join 21% and 6%. The price is that more shots of one scene stay apart.
+Vision’s feature prints do not work in the simulator, so the app uses a plain substitute there. Every stack count from a simulator describes that substitute, not a phone. The figures below come from a Mac, where Vision works.
 
-The Vision limit was measured on a Mac with synthetic bursts made from 28 pictures. Real bursts, snow and faces will need their own tuning.
+The limits were set on 576 real shots from two cameras and checked on 505 others from different days. An AI agent labeled the scenes from contact sheets, before it saw any stacks, and left pairs that could go either way out of the count. Recall is the share of pairs from one scene that share a stack. Precision is the share of stacked pairs that belong together.
+
+| Shots | Precision before | Precision now | Recall before | Recall now |
+| --- | --- | --- | --- | --- |
+| Real, used for the limits | 0.81 | 0.98 | 0.76 | 0.85 |
+| Real, kept aside | 0.94 | 0.98 | 0.82 | 0.86 |
+| Synthetic, 619 | 1.00 | 1.00 | 0.63 | 0.67 |
+
+“Before” is one limit of 0.65 for the print and 0.20 for the layout, whatever the pause. It put different views of one forest or stream into one stack.
+
+The weak spot is a quick turn to another subject in the same place. Tested with two crops from opposite sides of one picture, 43% join when the shots are 3 seconds apart and 21% when they are 10 seconds apart. It was 21% at any pause. Phone photos have hardly been tested: nearly all real shots came from a Nikon Z50 and a Fujifilm X-T50, and most were black and white.
 
 ## What a real product still needs
 
