@@ -551,9 +551,15 @@ persistence, and undo checks cover this boundary.
 
 `SessionStore` caches the multi-selection scan-metadata summary. Every `items`
 or `selectedIndices` assignment invalidates it, including same-index replacement;
-ratings, stars, colors, playback, and unrelated publications do not. Live review
-aggregates read once per body, walk without sorting/state-array allocation, and
-stop at the first mixed value. Never cache them as immutable scan summaries.
+ratings, stars, colors, playback, and unrelated publications do not. One pass
+builds it without copying a photo's record.
+
+The decision, stars and color a multi-selection shares are read together, once,
+in a pass that stops when all three are mixed. Assigning `items` or
+`selectedIndices` clears them, and so does `publishMetadataMutation`. Marks live
+outside `items`, so code that changes one on a published photo must call
+`publishMetadataMutation` in the same main-actor turn. `reviewStateRevision` is
+not the signal: a filter change advances it too.
 
 ## Lazy thumbnail invalidation
 

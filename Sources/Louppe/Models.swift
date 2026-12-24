@@ -651,6 +651,25 @@ struct PhotoItemMetadataState: Equatable, Sendable {
     }
 }
 
+extension PhotoItemMetadataState {
+    static let unmarked = PhotoItemMetadataState(decision: .undecided, stars: .unrated, color: .none)
+
+    init(decision: PhotoItemRatingState, stars: PhotoItemStarRatingState, color: PhotoItemColorLabelState) {
+        self.decision = decision
+        self.stars = stars
+        self.color = color
+    }
+
+    /// What a selection shows for both: each value they share, or Mixed.
+    func common(with other: Self) -> Self {
+        Self(decision: decision == other.decision ? decision : .mixed,
+             stars: stars == other.stars ? stars : .mixed,
+             color: color == other.color ? color : .mixed)
+    }
+
+    var isMixedThroughout: Bool { decision == .mixed && stars == .mixed && color == .mixed }
+}
+
 /// Immutable identity of the physical bytes represented by a scanned item.
 ///
 /// Relative item IDs intentionally survive a same-folder rescan, so they are
@@ -1173,31 +1192,48 @@ struct PhotoSelectionSummary: Equatable {
     let fileTypes: [String]
 
     init(items: [PhotoItem]) {
-        count = items.count
-        fileCount = items.reduce(0) { $0 + $1.allURLs.count }
-        photoCount = items.count { $0.mediaKind == .photo }
-        videoCount = items.count { $0.mediaKind == .video }
-        audioCount = items.count { $0.mediaKind == .audio }
-        textCount = items.count { $0.mediaKind == .text }
-        cameras = Self.distinctMetadataLabels(items.map(\.cameraModel))
-        lenses = Self.distinctMetadataLabels(items.map(\.lensModel))
-        filmSimulations = Set(items.compactMap(\.filmSimulation).map(\.label))
-            .sorted(by: Self.localizedOrder)
-
-        let captureDays = items.compactMap(\.captureDay)
-        captureDayRange = captureDays.min().flatMap { earliest in
-            captureDays.max().map { earliest...$0 }
-        }
-        unknownDateCount = items.count - captureDays.count
-
-        totalBytes = items.reduce(into: Int64(0)) { total, item in
-            let (sum, overflowed) = total.addingReportingOverflow(item.totalFileSize)
-            total = overflowed ? Int64.max : sum
-        }
-        fileTypes = Set(items.map(\.fileTypeLabel)).sorted(by: Self.localizedOrder)
+        self.init(items: items, selected: items.indices)
     }
 
-    private static func distinctMetadataLabels(_ values: [String?]) -> [String] {
+    /// One pass that copies no photo's record. `selected` holds valid indices.
+    init(items: [PhotoItem], selected: some Collection<Int>) {
+        var fileCount = 0, unknownDateCount = 0
+        var kinds: [MediaKind: Int] = [:]
+        var cameras = Set<String?>(), lenses = Set<String?>(), fileTypes = Set<String>()
+        var filmSimulations = Set<FujiFilmSimulation>()
+        var captureDayRange: ClosedRange<Date>?
+        var totalBytes: Int64 = 0
+        for index in selected {
+            fileCount += items[index].pairedFile == nil ? 1 : 2
+            kinds[items[index].mediaKind, default: 0] += 1
+            cameras.insert(items[index].cameraModel)
+            lenses.insert(items[index].lensModel)
+            if let film = items[index].filmSimulation { filmSimulations.insert(film) }
+            fileTypes.insert(items[index].fileTypeLabel)
+            if let day = items[index].captureDay {
+                captureDayRange = captureDayRange.map { min($0.lowerBound, day)...max($0.upperBound, day) } ?? day...day
+            } else {
+                unknownDateCount += 1
+            }
+            let (sum, overflowed) = totalBytes.addingReportingOverflow(items[index].totalFileSize)
+            totalBytes = overflowed ? Int64.max : sum
+        }
+        count = selected.count
+        self.fileCount = fileCount
+        photoCount = kinds[.photo] ?? 0
+        videoCount = kinds[.video] ?? 0
+        audioCount = kinds[.audio] ?? 0
+        textCount = kinds[.text] ?? 0
+        self.cameras = Self.distinctMetadataLabels(cameras)
+        self.lenses = Self.distinctMetadataLabels(lenses)
+        self.filmSimulations = Set(filmSimulations.map(\.label)).sorted(by: Self.localizedOrder)
+        self.captureDayRange = captureDayRange
+        self.unknownDateCount = unknownDateCount
+        self.totalBytes = totalBytes
+        self.fileTypes = fileTypes.sorted(by: Self.localizedOrder)
+    }
+
+    private static func distinctMetadataLabels(_ values: Set<String?>) -> [String] {
         var known = Set<String>()
         var hasUnknown = false
         for value in values {

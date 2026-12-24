@@ -34,6 +34,46 @@ final class SelectionStateTests: XCTestCase {
         XCTAssertNil(store.multiSelectionSummary)
     }
 
+    /// The one-pass summary against the separate passes it replaced.
+    func testSelectionSummaryMatchesSeparatePasses() {
+        let cameras: [String?] = ["X-T5", " X-T5\n", "Z 8", "z 9", "", "  ", nil]
+        let films: [FujiFilmSimulation?] = [.provia, .velvia, .astia, nil]
+        let kinds: [MediaKind] = [.photo, .photo, .video, .audio, .text]
+        func labels(_ values: [String?]) -> [String] {
+            let trimmed = values.map { $0?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "" }
+            return Set(trimmed.filter { !$0.isEmpty }).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+                + (trimmed.contains("") ? [L10n.text("Unknown")] : [])
+        }
+        for round in 0..<200 {
+            let items = (0..<Int.random(in: 0...30)).map { index in
+                PhotoItem(
+                    id: "\(index)", primaryURL: URL(fileURLWithPath: "/tmp/\(index).\(["JPG", "RAF", "mov"].randomElement()!)"),
+                    pairedURL: Bool.random() ? URL(fileURLWithPath: "/tmp/\(index)b.JPG") : nil,
+                    captureDate: Bool.random() ? Date(timeIntervalSince1970: Double.random(in: 0...1e9)) : nil,
+                    cameraModel: cameras.randomElement()!, lensModel: cameras.randomElement()!,
+                    filmSimulation: films.randomElement()!, mediaKind: kinds.randomElement()!,
+                    fileSize: round.isMultiple(of: 9) ? Int64.max / 3 : Int64.random(in: 0...1_000), pairedFileSize: 5)
+            }
+            let summary = PhotoSelectionSummary(items: items)
+            XCTAssertEqual(summary.count, items.count)
+            XCTAssertEqual(summary.fileCount, items.reduce(0) { $0 + $1.allURLs.count })
+            XCTAssertEqual([summary.photoCount, summary.videoCount, summary.audioCount, summary.textCount],
+                           [MediaKind.photo, .video, .audio, .text].map { kind in items.count { $0.mediaKind == kind } })
+            XCTAssertEqual(summary.cameras, labels(items.map(\.cameraModel)))
+            XCTAssertEqual(summary.lenses, labels(items.map(\.lensModel)))
+            XCTAssertEqual(Set(summary.filmSimulations), Set(items.compactMap { $0.filmSimulation?.label }))
+            let days = items.compactMap(\.captureDay)
+            XCTAssertEqual(summary.captureDayRange?.lowerBound, days.min())
+            XCTAssertEqual(summary.captureDayRange?.upperBound, days.max())
+            XCTAssertEqual(summary.unknownDateCount, items.count - days.count)
+            XCTAssertEqual(summary.totalBytes, items.reduce(Int64(0)) {
+                let (sum, overflowed) = $0.addingReportingOverflow($1.totalFileSize)
+                return overflowed ? .max : sum
+            })
+            XCTAssertEqual(Set(summary.fileTypes), Set(items.map(\.fileTypeLabel)))
+        }
+    }
+
     func testSelectionMetadataReadsStayLiveForUniformMixedAndEmptySelections() {
         let store = readyStore()
         store.selectAllVisible()

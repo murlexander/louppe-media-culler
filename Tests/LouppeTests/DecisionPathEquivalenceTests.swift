@@ -650,6 +650,109 @@ final class DecisionPathEquivalenceTests: XCTestCase {
         XCTAssertEqual(store.visibleIndices, fresh.visibleIndices)
     }
 
+    // MARK: - Marks and summary of a selection
+
+    /// Info keeps the marks a selection shares. After every way to change a
+    /// mark, the selection or the photos, they equal a read of each photo.
+    func testMarksOfASelectionMatchAReadOfEveryPhoto() throws {
+        for separate in [false, true] {
+            let root = try disposableRoot()
+            let (store, cleanup) = makeStore(countersFixture(root: root, separate: separate), root: root)
+            defer { cleanup() }
+            store.replaceArchiveFolderIndex(ArchiveFolderIndex(root: root, directories: [], items: store.items))
+            var random = Generator(state: separate ? 0x3A7E : 0x1CE5)
+            let ratings: [Rating] = [.yes, .no, .undecided]
+            let stars: [StarRating?] = [.one, .four, nil]
+            let labels: [PhotoColorLabel?] = [.red, .blue, nil]
+            var held = 0, uniform = 0
+            for step in 0..<1_500 {
+                let count = store.items.count, pick = random.next(count), other = random.next(count)
+                let flag = random.next(2) == 0
+                let marksBefore = Self.marksOfEveryPhoto(store), selectionBefore = store.selectedIndices
+                switch random.next(20) {
+                case 0: store.setSelection(Set((0..<random.next(6)).map { _ in random.next(count) }))
+                case 1: store.selectAllVisible()
+                case 2: store.toggleSelection(of: pick)
+                case 3: store.rate(ratings[random.next(3)])
+                case 4: store.rate(ratings[random.next(3)], at: pick)
+                case 5: store.toggleRating(at: pick)
+                case 6: store.rate(ratings[random.next(3)], all: [pick, other]) // A map pin's own photos.
+                case 7: store.setStarRating(stars[random.next(3)])
+                case 8: store.setStarRating(stars[random.next(3)], at: pick)
+                case 9: store.setColorLabel(labels[random.next(3)])
+                case 10: store.setColorLabel(labels[random.next(3)], at: pick)
+                case 11: store.undo()
+                case 12: if random.next(6) == 0 { store.clearAllRatings() }
+                case 13: if random.next(6) == 0 { store.clearStarsAndLabels() }
+                case 14:
+                    store.filter.excludedDecisionStates = [[], [.yes], [.undecided], [.mixed]][random.next(4)]
+                    if flag { store.flushPendingFilter() }
+                case 15: store.filter.excludedStarStates = flag ? [] : [.stars(.one)]
+                case 16: store.selectArchiveFolder(["", "A", "B", "A/C"][random.next(4)])
+                case 17: // Read from disk again: same place, other marks.
+                    store.items[pick] = PhotoItem(primaryFile: PhotoFile(
+                        id: store.items[pick].id, url: store.items[pick].primaryURL, captureDate: nil, cameraModel: nil,
+                        lensModel: nil, fileSize: 1, rating: ratings[random.next(3)], starRating: stars[random.next(3)],
+                        colorLabel: labels[random.next(3)]))
+                case 18: store.items.swapAt(pick, other)
+                default: if count > 30, random.next(4) == 0 { store.items.remove(at: pick) }
+                }
+                let expected = Self.marksOfEveryPhoto(store)
+                XCTAssertEqual(store.effectiveDecisionState, expected.decision, "step \(step), separate \(separate)")
+                XCTAssertEqual(store.effectiveStarRatingState, expected.stars, "step \(step), separate \(separate)")
+                XCTAssertEqual(store.effectiveColorLabelState, expected.color, "step \(step), separate \(separate)")
+                if store.selectedIndices.count > 1 {
+                    let selected = store.selectedIndices.filter { store.items.indices.contains($0) }.map { store.items[$0] }
+                    XCTAssertEqual(store.multiSelectionSummary, selected.count > 1 ? PhotoSelectionSummary(items: selected) : nil)
+                    if store.selectedIndices == selectionBefore, expected != marksBefore { held += 1 }
+                    if !expected.isMixedThroughout { uniform += 1 }
+                }
+                if store.items.count != count || step.isMultiple(of: 50) {
+                    store.rebuildDerivedDataForTesting(sourceFolder: root)
+                }
+            }
+            XCTAssertGreaterThan(held, 60, "marks changed under a held selection")
+            XCTAssertGreaterThan(uniform, 200)
+        }
+    }
+
+    /// The previous computation: every selected photo, one value at a time.
+    private static func marksOfEveryPhoto(_ store: SessionStore) -> PhotoItemMetadataState {
+        func common<Value: Equatable>(_ keyPath: KeyPath<PhotoItem, Value>, empty: Value, mixed: Value) -> Value {
+            var first: Value?
+            for index in store.effectiveSelection where store.items.indices.contains(index) {
+                let value = store.items[index][keyPath: keyPath]
+                if let first {
+                    if value != first { return mixed }
+                } else {
+                    first = value
+                }
+            }
+            return first ?? empty
+        }
+        return PhotoItemMetadataState(decision: common(\.ratingState, empty: .undecided, mixed: .mixed),
+                                      stars: common(\.starRatingState, empty: .unrated, mixed: .mixed),
+                                      color: common(\.colorLabelState, empty: .none, mixed: .mixed))
+    }
+
+    /// A saved decision recovered in the background shows in a held selection.
+    func testRecoveredDecisionReachesAHeldSelection() async throws {
+        let (photos, backups, _) = try await proofOrderFixture()
+        let gate = PlanningGate()
+        let store = gatedProofStore(backups: backups, gate: gate, verified: VerifiedOrder())
+        store.openFolder(photos)
+        try await wait { if case .ready = store.phase { return true }; return false }
+        try await waitAsync { await gate.parked == 1 }
+        let held = Set(store.items.indices.filter { ["A.png", "Z.png"].contains(store.items[$0].id) })
+        store.setSelection(held)
+        XCTAssertEqual(store.effectiveDecisionState, .mixed, "Z.png waits for its content check")
+        await gate.release()
+        try await wait { store.sessionContentCheck == .finished }
+        XCTAssertEqual(store.selectedIndices, held)
+        XCTAssertEqual(store.effectiveDecisionState, .yes)
+        store.beginTerminationPreparation()
+    }
+
     private func assertSameReview(_ fast: SessionStore, _ reference: SessionStore, _ message: String,
                                   file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertEqual(fast.visibleIndices, reference.visibleIndices, message, file: file, line: line)

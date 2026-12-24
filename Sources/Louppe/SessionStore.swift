@@ -320,6 +320,7 @@ final class SessionStore: ObservableObject {
         didSet {
             cancelNeighbourPrefetch()
             cachedSelectionSummary = nil
+            cachedSelectionMarks = nil
             resetCleanUpAvailability()
             preparedIndex.invalidateItemOrder()
             itemStructureNeedsRebuild = true
@@ -767,6 +768,7 @@ final class SessionStore: ObservableObject {
     @Published private(set) var selectedIndices: Set<Int> = [] {
         didSet {
             cachedSelectionSummary = nil
+            cachedSelectionMarks = nil
             rebuildSelectedCleanUpAvailability()
             if selectedIndices != oldValue {
                 qualityCueSelectionOrder = nil
@@ -782,6 +784,9 @@ final class SessionStore: ObservableObject {
     /// Scan metadata is immutable between item generations. Rating, playback,
     /// and other UI publications do not change this potentially large summary.
     private var cachedSelectionSummary: PhotoSelectionSummary?
+    /// The marks a multi-selection shares. Every mark, Undo, conflict choice
+    /// and recovered decision reaches `publishMetadataMutation`, which clears it.
+    private var cachedSelectionMarks: PhotoItemMetadataState?
     /// Stable authority for the multi-selection. `selectedIndices` is its
     /// render-facing projection into the current `items` generation.
     private var selectionState = SelectionState()
@@ -3275,6 +3280,7 @@ final class SessionStore: ObservableObject {
         knownDecisions: KnownDecisions? = nil,
         keepsDecisionFilterMembership: Bool = false
     ) {
+        cachedSelectionMarks = nil
         sessionContentPendingFileIDs.formUnion(affectedFileIDs)
         // A stale physical-file map keeps the general path, exactly as before.
         let known = itemStructureNeedsRebuild ? nil : knownDecisions
@@ -5031,42 +5037,41 @@ final class SessionStore: ObservableObject {
     }
 
     var effectiveDecisionState: PhotoItemRatingState {
-        commonSelectionValue(\.ratingState, empty: .undecided, mixed: .mixed)
+        effectiveMarks.decision
     }
 
     var effectiveStarRatingState: PhotoItemStarRatingState {
-        commonSelectionValue(\.starRatingState, empty: .unrated, mixed: .mixed)
+        effectiveMarks.stars
     }
 
     var effectiveColorLabelState: PhotoItemColorLabelState {
-        commonSelectionValue(\.colorLabelState, empty: .none, mixed: .mixed)
+        effectiveMarks.color
     }
 
-    private func commonSelectionValue<Value: Equatable>(
-        _ keyPath: KeyPath<PhotoItem, Value>,
-        empty: Value,
-        mixed: Value
-    ) -> Value {
-        var first: Value?
+    /// Info asks for each value several times per update, so a multi-selection
+    /// is read once, without copying a photo's record.
+    private var effectiveMarks: PhotoItemMetadataState {
+        let isMultiple = selectedIndices.count > 1
+        if isMultiple, let cachedSelectionMarks { return cachedSelectionMarks }
+        let items = self.items
+        var common: PhotoItemMetadataState?
         for index in effectiveSelection where items.indices.contains(index) {
-            let value = items[index][keyPath: keyPath]
-            if let first {
-                if value != first { return mixed }
-            } else {
-                first = value
-            }
+            let next = items[index].metadataState
+            common = common?.common(with: next) ?? next
+            if common?.isMixedThroughout == true { break }
         }
-        return first ?? empty
+        let marks = common ?? .unmarked
+        if isMultiple { cachedSelectionMarks = marks }
+        return marks
     }
 
     var multiSelectionSummary: PhotoSelectionSummary? {
         guard selectedIndices.count > 1 else { return nil }
         if let cachedSelectionSummary { return cachedSelectionSummary }
-        let selectedItems = selectedIndices.compactMap { index in
-            items.indices.contains(index) ? items[index] : nil
-        }
-        guard selectedItems.count > 1 else { return nil }
-        let summary = PhotoSelectionSummary(items: selectedItems)
+        let items = self.items
+        let selected = selectedIndices.filter { items.indices.contains($0) }
+        guard selected.count > 1 else { return nil }
+        let summary = PhotoSelectionSummary(items: items, selected: selected)
         cachedSelectionSummary = summary
         return summary
     }

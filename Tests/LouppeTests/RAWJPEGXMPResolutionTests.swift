@@ -215,11 +215,16 @@ final class RAWJPEGXMPResolutionTests: XCTestCase {
             context: [fixture.rawItem, fixture.jpegItem],
             generation: store.xmpConflictSessionGeneration
         )
+        store.selectAllVisible()
+        XCTAssertEqual(store.effectiveDecisionState, .mixed)
         let outcome = store.applyXMPConflictResolutions([
             XMPConflictResolutionRequest(conflict: conflict, choice: .useRAW)
         ])
         XCTAssertEqual(outcome.appliedCount, 1)
         XCTAssertEqual(store.yesCount, 2)
+        XCTAssertEqual(store.effectiveDecisionState, .yes, "a held selection shows the choice")
+        XCTAssertEqual(store.effectiveStarRatingState, .stars(.five))
+        XCTAssertEqual(store.effectiveColorLabelState, .label(.green))
         XCTAssertNil(store.usageCounts.state.firstMark)
         store.undo()
         XCTAssertEqual(fixture.jpegItem.rating, .no)
