@@ -15,7 +15,8 @@ it to every view.
 | `Sources/Louppe/SessionStore.swift` | Main-actor ratings/counts, undo, navigation, selection, prepared filters/sort/day groups, file operations, save snapshots, recents |
 | `Sources/Louppe/ReviewPreferences.swift` | App-domain review defaults; independent of folder session snapshots |
 | `Sources/Louppe/PhotoPlaces.swift`, `MapClustering.swift` | Pure coordinates, areas (date line and poles), the place filter, and grouping per zoom step |
-| `Sources/Louppe/MapReviewState.swift` | The map view's consent, located items and canvas while one folder is open; its selection and filter commands |
+| `Sources/Louppe/MapReviewState.swift` | The map view's consent, located items and canvas while one folder is open |
+| `Sources/Louppe/SessionStore+Map.swift` | What clicks, ⌘A, arrows and Return reach on the map: visible items with a location |
 | `Sources/Louppe/Views/MapCanvas.swift` | Every MapKit call: pins, clicks, Shift-drag, fitting and following |
 | `Sources/Louppe/ConnectedDrives.swift` | Read-only physical-drive discovery, capacity snapshots, mounted-device identity, and welcome-screen refresh lifecycle |
 | `Sources/Louppe/PreparedSessionIndex.swift` | Pure item-ID/sort/filter/group/header/location maps projected by `SessionStore`; owns stable Grid group identity and performance signposts |
@@ -1445,11 +1446,30 @@ precedence over the remembered position; it keeps the opening's verified folder.
   - `MapReviewState` (`SessionStore.mapReview`) holds the consent flag
     (`map.showsAppleMaps.v1`), the located points and the one `MapCanvas`, which lives until the folder closes so
     the position survives a visit to Gallery. No `MKMapView` exists before **Show Map**,
-    or when nothing shown has a location. Fitting the map tells Apple the area that holds the photos.
-    The guide and the first-use sentence say so.
+    or when nothing shown has a location. Fitting the map tells Apple the area that holds the
+    photos, so Apple can see roughly where they were taken. The first-use text, Settings and the guide
+    say so. **Show Map** is not the default button, so Return alone never contacts Apple.
+    **Settings → Apple’s map** withdraws the choice and removes the canvas at once.
   - `MapClusterLevel` groups points in Web Mercator space once per zoom step (half a
     power of two), for the whole world, off the main thread. Panning only picks pins from
     a finished level. MapKit's own clustering is unused: it regroups on the main thread while panning.
+  - A pin is reused only for exactly the same members (`PhotoPin.Key`), whatever rounding does to
+    its center. Clicks, menus and VoiceOver actions look up the pin's members when they run and act
+    only on those that are still the same photos and still visible.
+  - Every group in the window has a pin. `maximumPins` limits only the margin prepared around it.
+  - `SessionStore.publishMetadataMutation` reports marked items to `MapReviewState.noteMarked`.
+    The canvas keeps Yes, No and selected counts per pin and redraws only the pins that changed. Menus and
+    VoiceOver values are made when asked for, so a mark costs the same with ten pins or a thousand.
+  - `SessionStore.canRateSelection` holds back F, D, stars, labels and ⌘⌫ on the map until photos,
+    or the notice about hidden ones, are on screen.
+  - In Together mode opening never reads a pair's JPEG. When the RAW has no location, a JPEG
+    location from an earlier Separate opening is used if the index has it. `MapPointSet.unreadPartners` counts the rest.
+  - The map's shortcut is saved in its own `mapBindings` field. Louppe 1.15 and 1.16 drop all custom
+    shortcuts when `layoutBindings` or `physicalBindings` names an action they do not know. Give
+    every later action the same treatment.
+  - `MovieUserDataLocation` reads `©xyz` and `loci` from MP4 and 3GP headers, which AVFoundation leaves out.
+  - A white sheet at the overlay level under the names mutes the light map. Offscreen captures
+    can only imitate it.
   - `MapCanvasView` reads clicks in a local event monitor. Gesture recognizers beside MapKit's
     own lose a quick click on another pin during the double-click interval.
   - `PhotoFilter.place` (`PlaceFilter`) is an area or “without a location”. It is an
@@ -1571,7 +1591,7 @@ or font token scale. `SourceConventionsTests` guards these conventions.
 | [`NativeSearchField`](../Sources/Louppe/Views/NativeSearchField.swift) | Native search editing, IME and scoped focus without another key monitor. |
 | [`ArchiveNavigationHeader`](../Sources/Louppe/Views/ArchiveNavigationViews.swift) | Folder navigation and breadcrumb header. |
 | [`ReviewCollection`](../Sources/Louppe/Views/ReviewCollection.swift) / [`PersistentVerticalScroller`](../Sources/Louppe/Views/PersistentVerticalScroller.swift) | Reused native review cells and vertical scrolling with a stable gutter. |
-| [`PhotoPinView`](../Sources/Louppe/Views/PhotoPinView.swift) | A photo or group on the map: the tile corner and outline, a count, the decision badge. |
+| [`PhotoPinView`](../Sources/Louppe/Views/PhotoPinView.swift) | A photo or group on the map: a pointer to the spot, an accent outline when current or selected, a count, decisions as a small bar on a group or a badge on one photo. |
 | [`TileBadgeLayout` / `RatingBadge`](../Sources/Louppe/Views/ThumbnailView.swift) / [`ReviewGridCaption`](../Sources/Louppe/Views/ReviewCollectionGeometry.swift) | Media badge geometry, decisions and Grid filenames. |
 | [`WelcomeSourceRow`](../Sources/Louppe/Views/WelcomeView.swift) | Aligned Welcome source buttons and supporting details. |
 | [`MediaTileAccessibility`](../Sources/Louppe/Views/MediaTileAccessibility.swift) | Shared spoken media/rating descriptions and review actions. |

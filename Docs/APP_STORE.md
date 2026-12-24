@@ -132,7 +132,7 @@ Review-notes paragraph (paste into App Store Connect):
 > installs older than the counts); no identifier,
 > version, file or photo data. The com.apple.security.network.client
 > entitlement is also used by the map view, which shows Apple's map through MapKit
-> after the person chooses Show Map. Louppe sends no photo or coordinate itself. The rating request uses
+> after the person chooses Show Map. The map opens on the area where the photos were taken; Louppe sends no photos or file names. The choice can be withdrawn in Settings. The rating request uses
 > Apple's standard prompt with no pre-prompt.
 
 ## Build checks

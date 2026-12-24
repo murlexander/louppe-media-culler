@@ -4,11 +4,12 @@ A user sees the open folder's photos and videos where they were taken, selects a
 
 ## Sub-features
 
-- `map-consent` shows one sentence and Show Map the first time, and loads nothing before.
+- `map-consent` says what Apple can see and offers Show Map the first time, and loads nothing before. Settings withdraws it.
 - `map-groups` gathers close photos into a group with a count that comes apart on zoom.
+- `map-progress` draws a group's Yes, No and unmarked shares around it.
 - `map-select` makes a clicked photo current, or selects a clicked group.
 - `map-area` filters all views to the visible area or to a Shift-dragged rectangle.
-- `map-missing` counts items without a location and opens them in Grid.
+- `map-missing` counts items without a location and opens them in Grid. A notice names a current or selected one.
 - `map-offline` keeps photos in their places without Apple's map.
 
 ## How to get to it (user POV)
@@ -25,8 +26,8 @@ Preconditions:
 
 Tier B:
 
-- **Behavior.** Run `Scripts/test.sh --filter 'MapReviewTests|MapClusteringTests|PhotoPlacesTests'`. All pass. The tests contact Apple's map server with invented places.
-- **Rendered views.** Run `Scripts/capture_ui.sh --topic verify-map 'session-map-*'`. Trip, photo, filter, no locations, offline and first opening appear in light and dark.
+- **Behavior.** Run `Scripts/test.sh --filter 'MapReviewTests|MapReviewTargetTests|MapClusteringTests|PhotoPlacesTests'`. All pass. The tests contact Apple's map server with invented places.
+- **Rendered views.** Run `Scripts/capture_ui.sh --topic verify-map 'session-map-*'`. Trip, photo, filter, progress, unlocated, no locations, offline and first opening appear in light and dark.
 
 Tier C (handover):
 

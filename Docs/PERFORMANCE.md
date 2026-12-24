@@ -1099,8 +1099,15 @@ Rating changes use `transitionRatingCount` or deliberately replace batch tallies
 
 Locations come from the header read that opening already does, so the map adds no
 pass over the folder. Grouping runs off the main thread, once per zoom step for the
-whole world. The main thread only picks the pins around the visible part, at most
-`MapCanvas.maximumPins` (600), and updates a pin's layers when its values change.
+whole world. The main thread only picks pins: every group in the window, whatever the
+window's size, and around it up to `MapCanvas.maximumPins` (600) in all, so a short pan
+finds its pins ready.
+
+A mark, a selection change or a step redraws only the pins it touches.
+`SessionStore.publishMetadataMutation` tells `MapReviewState.noteMarked` which items changed,
+`MapCanvas.updatePins` finds their pins through the zoom step's group index, and each pin keeps
+running counts of Yes, No and selected. Menus and VoiceOver actions are built when they are
+opened.
 
 `LouppeSpeedMapTests` measures this with disposable in-memory items in an offscreen
 1400 × 900 window. On 23 December 2026, release build, M-series Mac with other work running:

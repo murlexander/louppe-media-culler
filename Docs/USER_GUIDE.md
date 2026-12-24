@@ -282,21 +282,33 @@ and undo are the same in all three views.
 
 - **Groups.** Photos whose thumbnails would touch form a group with a count.
   Zoom in and it comes apart. Click a group to select all its photos. Double-click
-  it to zoom to them.
+  it to zoom to them. **Shift**-click or **⌘**-click adds another pin to the selection, and only
+  that pin.
+- **What is left.** A bar on a group shows its decisions: a whole green line for Yes, a dashed
+  red one for No, and an empty part for photos you have not marked. A group without
+  decisions has no bar.
 - **One photo.** Click a photo to make it current. Double-click it, or press
-  Return, to open it in Gallery. The map keeps its position for when you return.
-- **Keys.** The arrows, J and L step through the items in their usual order. The map moves
+  Return, to open it in Gallery. From then on F, D and ⌘⌫ act on that photo alone, even if
+  its whole group was selected. The map keeps its position for when you return.
+- **Keys.** The arrows, J and L step through the photos on the map in their usual order, and
+  ⌘A selects all of them. Items without a location are left out. The map moves
   only when the next photo is out of view. ⌘+ and ⌘− zoom.
 - **One place.** **Show Only This Area** hides everything outside the map's edges.
   To choose a smaller area, hold **Shift** and drag a rectangle. Gallery and Grid
   show the same area. **Show All Places** or Filter's Reset clears it.
 - **No location.** The count at the bottom of the map opens the items that saved
-  no location in Grid. **Filter → Location** has the same choice.
+  no location in Grid. **Filter → Location** has the same choice. If the current or a selected
+  item has no location, a notice at the top names it before you mark it.
+- **RAW and JPEG together.** The location comes from the RAW file. Louppe leaves the
+  JPEG closed to open the folder faster, so it uses the JPEG's location only if you
+  have reviewed that folder with RAW and JPEG separate before. The count's help tag says how
+  many pairs this affects.
 
-The map comes from Apple. Louppe loads nothing until you choose **Show Map**, which
-it asks once on each Mac. From then on, opening the map sends Apple the area on
-screen, as in Apple Maps. The first area is the one that holds your photos. Louppe does not
-send Apple your photos, their names or their coordinates. Without a
+The map comes from Apple, and **Apple can see roughly where your photos were taken**,
+because the map opens on those places. As you move and zoom, Apple sees which area is on
+screen, as in Apple Maps. Louppe sends Apple no photos or file names. Nothing loads until you
+choose **Show Map**, which Louppe asks once on each Mac. To take that back, turn off
+**Settings → Apple’s map → Show Apple’s map**. An open map disappears at once. Without a
 connection the map is empty, and the photos keep their places on it.
 
 Locations come from the files themselves. Louppe reads them with the date and

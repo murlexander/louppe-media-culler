@@ -83,8 +83,10 @@ None counts as passed until run in its stated environment. Owner: **Alex** unles
 
 - [ ] **Apple's map in the signed Store build:** after Show Map, tiles load inside the sandbox with the current five entitlements. Owner: agent with the signing identities.
 - [ ] **Live map, light and dark:** pinch, scroll and double-click zoom, zoom buttons, quick clicks on neighbouring pins, Shift-drag, and how groups come apart. Offscreen captures can't show MapKit's own drawing or motion.
+- [ ] **Muted light map:** the white sheet lies under the town names and has no seam at the date line. Captures only imitate it.
 - [ ] **Connection lost and restored:** the notice appears with Wi-Fi off and goes when tiles load again.
-- [ ] **VoiceOver:** order of the pins, a group's label and actions, the count of items without a location.
+- [ ] **VoiceOver:** order of the pins, a group's label, decisions and actions, the notice about an item without a location, the count of such items.
+- [ ] **Location in phone and camera videos:** a real Android MP4 (`©xyz`) and 3GP (`loci`). Tests add these tags to generated files.
 - [ ] **Location in real camera files:** a Canon, Nikon, Sony and Fujifilm RAW with GPS, and an iPhone Live Photo pair. Tests use small generated files with made-up places.
 - [ ] **macOS 14:** the first map opening and the muted map style.
 - [ ] **Translations:** the map strings in Spanish, Simplified Chinese, Hindi, Portuguese and Arabic, reviewed by a native speaker.
