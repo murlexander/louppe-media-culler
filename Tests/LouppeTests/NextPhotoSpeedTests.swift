@@ -522,13 +522,30 @@ final class NextPhotoSpeedTests: XCTestCase {
         let before = gate.started.count
         store.goPrevious()
         try await eventually { gate.started.dropFirst(before).contains("p16.jpg") }
-        // The cache may have dropped p19 itself, which then decodes again first.
-        XCTAssertEqual(gate.started.dropFirst(before).filter { $0 != "p19.jpg" }.prefix(3), ["p18.jpg", "p17.jpg", "p16.jpg"])
+        XCTAssertEqual(Array(gate.started.dropFirst(before)), ["p18.jpg", "p17.jpg", "p16.jpg"], "p19 is still decoded")
         // Marking moves on, whatever the last step was.
         store.rate(.yes)
         store.rate(.yes)
         XCTAssertEqual(store.currentIndex, 21)
         try await eventually { gate.started.contains("p24.jpg") }
+    }
+
+    /// `NSCache` dropped photos the jump had just prepared, so the next step
+    /// decoded them again.
+    func testStepsAroundAJumpDecodeEachPhotoOnce() async throws {
+        let session = try await gatedSession(photos: 60)
+        defer { session.close() }
+        let store = session.store, gate = session.gate
+        gate.releaseAll()
+        for target in [40, 30, 20] {
+            store.setIndex(target)
+            try await eventually { gate.started.contains("p\(target + 3).jpg") && gate.started.contains("p\(target - 1).jpg") }
+            store.goNext()
+            try await eventually { gate.started.contains("p\(target + 4).jpg") }
+            store.goPrevious()
+        }
+        try await Task.sleep(for: .milliseconds(400))
+        XCTAssertEqual(gate.started.count, Set(gate.started).count, "a photo decoded twice: \(gate.started)")
     }
 
     // MARK: Helpers

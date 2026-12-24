@@ -77,6 +77,49 @@ final class ImagePipelineCacheTests: XCTestCase {
         for request in requests { await request.value }
     }
 
+    /// After steps and jumps every photo of the window is still decoded, and
+    /// the ones used longest ago made room for it.
+    func testFitCacheKeepsTheWindowAndDropsTheLongestUnused() {
+        let cache = FitPreviewCache(countLimit: 8, costLimit: 384)
+        func visit(_ position: Int) -> [Int] {
+            let window = [0, 1, 2, 3, -1].map { position + $0 }
+            cache.setWindow(window.map(String.init))
+            let missing = window.filter { cache.image(forKey: "\($0)") == nil }
+            for photo in missing { cache.insert(NSImage(), forKey: "\(photo)", cost: 43) }
+            return missing
+        }
+        for position in 30...40 { _ = visit(position) }
+        for position in [100, 92, 84, 76] {
+            XCTAssertEqual(visit(position), [0, 1, 2, 3, -1].map { position + $0 })
+            XCTAssertEqual(visit(position + 1), [position + 4], "only the photo new to the window decodes")
+            XCTAssertEqual(visit(position), [], "going back decodes nothing")
+        }
+        XCTAssertNil(cache.image(forKey: "100"), "photos far behind make room")
+    }
+
+    /// Five square 21-megapixel photos do not fit: the last neighbours go,
+    /// never the photo on screen, and the byte limit holds.
+    func testFitCacheHoldsItsLimitWhenTheWindowIsTooLarge() {
+        let cache = FitPreviewCache(countLimit: 8, costLimit: 384)
+        let window = ["current", "next", "second", "third", "previous"]
+        cache.setWindow(window)
+        for key in window { cache.insert(NSImage(), forKey: key, cost: 85) }
+        XCTAssertEqual(window.filter { cache.image(forKey: $0) != nil }, ["current", "next", "second", "third"])
+        cache.insert(NSImage(), forKey: "huge", cost: 385)
+        XCTAssertNil(cache.image(forKey: "huge"))
+        XCTAssertNotNil(cache.image(forKey: "current"))
+    }
+
+    func testFitCacheKeepsOnlyThePhotoOnScreenUnderMemoryPressure() {
+        let cache = FitPreviewCache(countLimit: 8, costLimit: 384)
+        cache.setWindow(["current", "next"])
+        for key in ["old", "current", "next"] { cache.insert(NSImage(), forKey: key, cost: 43) }
+        cache.keepOnlyCurrent()
+        XCTAssertEqual(["old", "current", "next"].filter { cache.image(forKey: $0) != nil }, ["current"])
+        for number in 0..<7 { cache.insert(NSImage(), forKey: "\(number)", cost: 43) }
+        XCTAssertNotNil(cache.image(forKey: "0"), "the freed bytes count as free again")
+    }
+
     /// Every value in every channel, in the layouts ImageIO hands back.
     func testSurfaceBackedFitKeepsPixelsAndColorSpace() throws {
         let width = 256, height = 48

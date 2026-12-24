@@ -8240,14 +8240,16 @@ final class SessionStore: ObservableObject {
             let item = items[visibleIndices[p]]
             return item.mediaKind == .photo && item.isSupported ? item : nil
         }
+        let current = items.indices.contains(currentIndex) ? items[currentIndex] : nil
+        let mode = RawDisplayMode(rawValue: UserDefaults.standard.string(forKey: RawDisplayMode.preferenceKey) ?? "") ?? .fast
+        let decoder = AppleRawDecoder.load()
+        // Before the debounce, so a held arrow moves the kept photos along.
+        ImagePipeline.shared.keepFullImages(for: [current].compactMap { $0 } + photos, mode: mode, decoder: decoder)
         guard !photos.isEmpty else {
             retireHandedOverPrefetch()
             return
         }
-        let current = items.indices.contains(currentIndex) ? items[currentIndex] : nil
         let generation = prefetchGeneration
-        let mode = RawDisplayMode(rawValue: UserDefaults.standard.string(forKey: RawDisplayMode.preferenceKey) ?? "") ?? .fast
-        let decoder = AppleRawDecoder.load()
         prefetchRawDisplayMode = mode
         prefetchRawDecoder = decoder
         let preparesHighResolution = zoomMode == .actual

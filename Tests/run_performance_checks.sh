@@ -44,6 +44,7 @@ swiftc "${optimization[@]}" \
     Sources/Louppe/NativeMediaHeaderRead.swift \
     Sources/Louppe/RawDisplay.swift \
     Sources/Louppe/MediaReadAccess.swift \
+    Sources/Louppe/FitPreviewCache.swift \
     Sources/Louppe/ImagePipeline.swift \
     Sources/Louppe/HistogramPipeline.swift \
     Sources/Louppe/CameraQualityWarnings.swift \

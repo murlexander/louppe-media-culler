@@ -127,7 +127,7 @@ final class ImagePipeline: @unchecked Sendable {
     /// the shared coordinator's 750 ms per-wait escape.
     private let visibleFullDecodes = ForegroundWorkCoordinator(quietInterval: .zero)
     private let thumbCache = NSCache<NSString, NSImage>()
-    private let fullCache = NSCache<NSString, NSImage>()
+    private let fullCache = FitPreviewCache(countLimit: 8, costLimit: 384 * 1024 * 1024)
     private let fullDecodeQueue: OperationQueue = {
         let queue = OperationQueue()
         queue.name = "louppe.decode.full"
@@ -389,8 +389,6 @@ final class ImagePipeline: @unchecked Sendable {
         maintenanceRecordsDefaults = schedulesMaintenance
         thumbCache.countLimit = 1200
         thumbCache.totalCostLimit = 256 * 1024 * 1024
-        fullCache.countLimit = 8
-        fullCache.totalCostLimit = 384 * 1024 * 1024
         try? FileManager.default.createDirectory(at: diskCacheRoot, withIntermediateDirectories: true)
         guard schedulesMaintenance else { return }
         let lastPrunedAt = UserDefaults.standard.object(
@@ -417,7 +415,7 @@ final class ImagePipeline: @unchecked Sendable {
     /// thumbnail as a low-res preview) instead of flashing an empty pane.
     func cachedFullImage(for item: PhotoItem, mode: RawDisplayMode = .fast, decoder: AppleRawDecoder = .appleDefault, sizing: FitDecodeSizing? = nil) -> NSImage? {
         let sizing = sizing ?? FitDecodeSizing(item: item, mode: mode, coverage: Self.displayCoverage)
-        return fullCache.object(forKey: Self.fullCacheKey(for: item, mode: mode, decoder: decoder, sizing: sizing) as NSString)
+        return fullCache.image(forKey: Self.fullCacheKey(for: item, mode: mode, decoder: decoder, sizing: sizing))
     }
 
     func cachedThumbnail(for item: PhotoItem) -> NSImage? {
@@ -428,7 +426,7 @@ final class ImagePipeline: @unchecked Sendable {
     /// Leaves the disk cache, so a speed test can scroll thumbnails it must read back.
     func dropMemoryCachesForTesting() {
         thumbCache.removeAllObjects()
-        fullCache.removeAllObjects()
+        fullCache.removeAll()
     }
     #endif
 
@@ -473,7 +471,7 @@ final class ImagePipeline: @unchecked Sendable {
         // One coverage snapshot sizes both the key and the decode.
         let sizing = sizing ?? FitDecodeSizing(item: item, mode: mode, coverage: Self.displayCoverage)
         let key = Self.fullCacheKey(for: item, mode: mode, decoder: decoder, sizing: sizing)
-        if let cached = fullCache.object(forKey: key as NSString) { return cached }
+        if let cached = fullCache.image(forKey: key) { return cached }
         return await fullImage(
             for: MediaSourceRevision(item),
             key: key,
@@ -492,14 +490,14 @@ final class ImagePipeline: @unchecked Sendable {
     func fullImageIfCachedOrInFlight(for item: PhotoItem, sourceAccess: MediaReadAccess? = nil) async -> NSImage? {
         guard !item.isAudio && !item.isText, !Task.isCancelled else { return nil }
         let key = Self.fullCacheKey(for: item, mode: .fast)
-        if let cached = fullCache.object(forKey: key as NSString) { return cached }
+        if let cached = fullCache.image(forKey: key) { return cached }
         let request = DecodeRequest(kind: .full, key: key)
         let waiterID = UUID()
         return await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
                 inFlightLock.lock()
                 let cancelled = Task.isCancelled
-                let cached = cancelled ? nil : fullCache.object(forKey: key as NSString)
+                let cached = cancelled ? nil : fullCache.image(forKey: key)
                 guard !cancelled, cached == nil, let pending = inFlight[request] else {
                     inFlightLock.unlock()
                     continuation.resume(returning: cached)
@@ -540,6 +538,12 @@ final class ImagePipeline: @unchecked Sendable {
         }
     }
 
+    /// The photo on screen, then its neighbours in decode order: the cache
+    /// keeps these when it is full.
+    func keepFullImages(for items: [PhotoItem], mode: RawDisplayMode, decoder: AppleRawDecoder) {
+        fullCache.setWindow(items.map { Self.fullCacheKey(for: $0, mode: mode, decoder: decoder) })
+    }
+
     /// The session retains this handle and cancels it on navigation, folder,
     /// projection or decoder changes. Cancellation propagates to each neighbour
     /// waiter without cancelling a foreground caller sharing the same decode.
@@ -566,7 +570,7 @@ final class ImagePipeline: @unchecked Sendable {
         if let current, current.mediaKind == .photo, current.isSupported {
             let sizing = FitDecodeSizing(item: current, mode: mode, coverage: coverage)
             let key = Self.fullCacheKey(for: current, mode: mode, decoder: decoder, sizing: sizing)
-            if fullCache.object(forKey: key as NSString) == nil {
+            if fullCache.image(forKey: key) == nil {
                 neighbours.append((current, key, sizing))
                 leading += 1
             }
@@ -575,7 +579,7 @@ final class ImagePipeline: @unchecked Sendable {
             let sizing = FitDecodeSizing(item: item, mode: mode, coverage: coverage)
             let key = Self.fullCacheKey(for: item, mode: mode, decoder: decoder, sizing: sizing)
             guard keys.insert(key).inserted else { continue }
-            if fullCache.object(forKey: key as NSString) == nil { neighbours.append((item, key, sizing)) }
+            if fullCache.image(forKey: key) == nil { neighbours.append((item, key, sizing)) }
             if keys.count == Self.neighbourPrefetchLimit { break }
         }
         // In the caller's order (direction of travel first), one at a time:
@@ -644,7 +648,7 @@ final class ImagePipeline: @unchecked Sendable {
                 let cached: NSImage?
                 switch kind {
                 case .thumbnail, .wholeImageThumbnail, .unreadVideoThumbnail: cached = thumbCache.object(forKey: key as NSString)
-                case .full: cached = fullCache.object(forKey: key as NSString)
+                case .full: cached = fullCache.image(forKey: key)
                 }
                 if let cached {
                     inFlightLock.unlock()
@@ -860,7 +864,7 @@ final class ImagePipeline: @unchecked Sendable {
                 if !pending.isBackgroundThumbnail {
                     thumbCache.setObject(result.image, forKey: request.key as NSString, cost: result.cost)
                 }
-            case .full: fullCache.setObject(result.image, forKey: request.key as NSString, cost: result.cost)
+            case .full: fullCache.insert(result.image, forKey: request.key, cost: result.cost)
             }
             if let write = result.diskWrite {
                 // Only a live operation may warm memory or schedule disk I/O.

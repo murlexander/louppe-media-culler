@@ -728,7 +728,7 @@ Quit take a finite checkpoint independently of decision durability. See
 | Cache | Limit |
 |---|---|
 | Thumbnails | 1,200 objects; 256 MiB decoded |
-| Full previews | 8 objects; 384 MiB decoded |
+| Full previews | 8 objects; 384 MiB decoded, a hard limit (`FitPreviewCache`); see below |
 | Clipping previews | 2 objects; 128 MiB decoded |
 | Focus peaking layers | 2 objects; 128 MiB decoded; computed from the decoded Fit preview, resampled to the displayed size, on one lane; emptied when peaking turns off |
 | Histograms | 256 numeric results; temporary 1,024-pixel previews. JPEG XL measures the cached or decoding Fit preview, else a temporary uncached 4,096-pixel decode (Info, and the cue in Grid), reduced to 1,024 |
@@ -790,6 +790,13 @@ other RAW formats still build the recipe. A JPEG XL recipe decodes and holds the
 whole image, so Fit builds one only after the dwell above, and only once 100%
 has been used on a JPEG XL photo; the first such zoom builds it (about 0.2 s,
 once per process).
+
+`FitPreviewCache` replaces `NSCache`, which after a jump kept old photos and
+dropped the ones just decoded. Navigation names the photo on screen and its
+prefetch window at once, before the prefetch debounce; those stay, and of the
+rest the photo used longest ago leaves first. If the window alone exceeds the
+limit (five square photos over 77 MiB each), its last neighbours leave, never the
+photo on screen. A memory-pressure warning leaves only the photo on screen.
 
 Neighbour prefetch follows the direction of travel ([+1, +2, +3, −1], mirrored
 after a single step back; a jump or a mark faces forward again) and decodes one

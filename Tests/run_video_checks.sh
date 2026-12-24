@@ -38,6 +38,7 @@ swiftc \
     Sources/Louppe/RawDisplay.swift \
     Sources/Louppe/SecurityScopedAccess.swift \
     Sources/Louppe/MediaReadAccess.swift \
+    Sources/Louppe/FitPreviewCache.swift \
     Sources/Louppe/ImagePipeline.swift \
     Sources/Louppe/VideoPlaybackController.swift \
     Tests/VideoChecks/main.swift \
