@@ -271,7 +271,7 @@ final class PictureFileTests: XCTestCase {
         for file in some { _ = try await store.preview("card:" + file.path, .inView) }
         let kept = try FileManager.default.contentsOfDirectory(at: place, includingPropertiesForKeys: [.fileSizeKey]).compactMap { try $0.resourceValues(forKeys: [.fileSizeKey]).fileSize }
         XCTAssertEqual(kept.count, some.count)
-        print("NOTE \(files[0].type) kept previews: \(kept.min()!) to \(kept.max()!) bytes, so 3,000 take about \(kept.reduce(0, +) / kept.count * 3000 >> 20) MB")
+        print("NOTE \(files[0].type) kept previews: \(kept.min()!) to \(kept.max()!) bytes, so 3,000 take about \((kept.reduce(0, +) / kept.count * 3000) >> 20) MB")
         try FileManager.default.removeItem(at: place)
         func say(_ values: [Double]) -> String { let sorted = values.sorted(); return String(format: "median %.1f ms, slowest %.1f", sorted[sorted.count / 2], sorted.last!) }
         print("NOTE \(files[0].type): \(bytes.count) files of \(files[0].size) bytes and alike. Listing: \(PictureFile.headSize) bytes or little more, \(say(heads)). Preview: \(bytes.min()!) to \(bytes.max()!) bytes, \(say(pictures))")
