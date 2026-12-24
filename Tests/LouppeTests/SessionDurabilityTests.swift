@@ -2695,6 +2695,26 @@ final class SessionDurabilityTests: XCTestCase {
         XCTAssertNil(cancelled)
     }
 
+    /// Another window or Mac can save between the early decode and the read.
+    func testEarlyReadOfAReplacedSidecarIsNotReused() async throws {
+        let fixture = try makeFixture(named: "StaleEarlyRead")
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        let source = fixture.photos.appendingPathComponent("A.png")
+        let sidecar = fixture.photos.appendingPathComponent(SessionConstants.sidecarName)
+        let identity = try SessionPersistence.SourceFolderIdentity.capture(at: fixture.photos)
+        let persistence = SessionPersistence(backupDirectory: fixture.backup)
+        try writeSession(currentSession(folder: fixture.photos, file: source, rating: .yes), to: sidecar)
+        let early = await persistence.prepareRead(for: fixture.photos)
+        let prepared = try XCTUnwrap(early)
+
+        try writeSession(currentSession(folder: fixture.photos, file: source, rating: .no), to: sidecar)
+        let result = await persistence.read(for: fixture.photos, folderIdentity: identity,
+                                            legacySidecarRelocationAuthorization: nil, prepared: prepared)
+        XCTAssertEqual(result.origin, .sidecar)
+        XCTAssertEqual(result.session?.entries.first?.rating, Rating.no.rawValue)
+        XCTAssertEqual(result.problems, [])
+    }
+
     func testSnapshotGenerationOutranksWallClockAndLegacySnapshots() async throws {
         let fixture = try makeFixture(named: "SnapshotGenerationOrdering")
         defer { try? FileManager.default.removeItem(at: fixture.root) }
