@@ -135,6 +135,44 @@ enum Shots {
         return data
     }
 
+    private static func number(_ value: Int, _ size: Int, _ isLittle: Bool) -> Data {
+        let bytes = (0..<size).map { UInt8(truncatingIfNeeded: value >> (8 * $0)) }
+        return Data(isLittle ? bytes : bytes.reversed())
+    }
+
+    private static func table(_ entries: [(tag: Int, type: Int, count: Int, value: Int)], next: Int = 0, _ isLittle: Bool) -> Data {
+        var data = number(entries.count, 2, isLittle)
+        for entry in entries {
+            data += number(entry.tag, 2, isLittle) + number(entry.type, 2, isLittle) + number(entry.count, 4, isLittle)
+            data += entry.type == 3 ? number(entry.value, 2, isLittle) + Data(count: 2) : number(entry.value, 4, isLittle)
+        }
+        return data + number(next, 4, isLittle)
+    }
+
+    /// A first table with two others below it, one for each JPEG, and one for the sensor.
+    static func tiffRAW(small: Data, large: Data, sensor: Int, orientation: Int, isLittle: Bool) -> Data {
+        let places = [8, 100, 200, 300, 400], start = 2000
+        let lossless = Data([0xFF, 0xD8, 0xFF, 0xC3, 0, 17, 14, 0x20, 0, 0x30, 0, 2]) + Data(count: sensor)
+        let parts = [
+            table([(0x103, 3, 1, 1), (0x112, 3, 1, orientation), (0x14A, 4, 3, places[4])], isLittle),
+            table([(0x103, 3, 1, 6), (0x201, 4, 1, start), (0x202, 4, 1, small.count)], isLittle),
+            table([(0x103, 3, 1, 6), (0x201, 4, 1, start + small.count), (0x202, 4, 1, large.count)], isLittle),
+            table([(0x103, 3, 1, 7), (0x111, 4, 1, start + small.count + large.count), (0x117, 4, 1, lossless.count)], isLittle),
+            [1, 2, 3].reduce(Data()) { $0 + number(places[$1], 4, isLittle) },
+        ]
+        var data = Data((isLittle ? "II" : "MM").utf8) + number(42, 2, isLittle) + number(8, 4, isLittle)
+        for (place, part) in zip(places, parts) { data += Data(count: place - data.count) + part }
+        return data + Data(count: start - data.count) + small + large + lossless
+    }
+
+    static func cr3(_ jpeg: Data, orientation: Int) -> Data {
+        func box(_ name: String, _ body: Data) -> Data { number(body.count + 8, 4, false) + Data(name.utf8) + body }
+        let facts = Data("II".utf8) + number(42, 2, true) + number(8, 4, true) + table([(0x112, 3, 1, orientation)], true)
+        let preview = Data(count: 6) + number(1620, 2, false) + number(1080, 2, false) + number(1, 2, false) + number(jpeg.count, 4, false) + jpeg
+        return box("ftyp", Data("crx ".utf8) + Data(count: 12)) + box("moov", box("uuid", Data(count: 16) + box("CMT1", facts)))
+            + box("uuid", Data(count: 24) + box("PRVW", preview)) + box("mdat", Data(count: 9_000_000))
+    }
+
     /// The least a QuickTime file says about its length, with the table at the end as cameras put it.
     static func movie(seconds: Int, made: UInt32 = 3_900_000_000, media: Int = 200_000) -> Data {
         func number(_ value: UInt32) -> Data { withUnsafeBytes(of: value.bigEndian) { Data($0) } }

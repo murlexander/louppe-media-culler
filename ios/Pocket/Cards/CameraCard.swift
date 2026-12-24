@@ -136,6 +136,10 @@ final class CameraCard: NSObject, Card, @unchecked Sendable {
         }
     }
 
+    @MainActor private func reopen() {
+        if isPresent, !camera.hasOpenSession { camera.requestOpenSession() }
+    }
+
     // MARK: Listing
 
     func list() -> AsyncThrowingStream<[CardFile], any Error> {
@@ -392,11 +396,12 @@ extension CameraCard: ICCameraDeviceDelegate {
         guard let error else { return log.write("session open") }
         log.write("session failed: \(CardLog.describe(error))")
         lock.withLock { isLost = true }
-        end(CardError.closed(switch (error as NSError).code {
+        let why = switch (error as NSError).code {
         case -9943: "It is locked. Unlock it, tap Trust if it asks, and try again."
         case -21343: "iOS does not let Louppe Pocket open it."
         default: "It can’t be opened. Unplug it and plug it in again."
-        }))
+        }
+        end(CardError.closed(why))
     }
 
     func device(_ device: ICDevice, didCloseSessionWithError error: (any Error)?) {
@@ -405,11 +410,10 @@ extension CameraCard: ICCameraDeviceDelegate {
         if isOver { return }
         if isListing { return end(CardError.closed("It closed the connection. Unplug it and plug it in again.")) }
         // It is still plugged in. Requests underway wait until it is ready again.
-        nonisolated(unsafe) let camera = camera
         Task { @MainActor in
             await Foreground.shared.wait()
             log.write("opening the session again")
-            if isPresent, !camera.hasOpenSession { camera.requestOpenSession() }
+            reopen()
         }
     }
 

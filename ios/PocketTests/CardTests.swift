@@ -160,6 +160,46 @@ final class PictureFileTests: XCTestCase {
         }
     }
 
+    /// As NEF, ARW and CR2 are built: a small JPEG, a large one, and sensor data that is a JPEG in name only.
+    func testATIFFRawIsReadOnlyWhereItsJPEGsLie() async throws {
+        for isLittle in [true, false] {
+            let small = Shots.jpeg(0.3, width: 600, height: 400, date: nil), large = Shots.file(Shots.image(0.3, width: 3000, height: 2000, isNoisy: true), type: .jpeg, date: nil)
+            let data = Shots.tiffRAW(small: small, large: large, sensor: 20_000_000, orientation: 6, isLittle: isLittle)
+            let (raw, card) = picture("A.NEF", data)
+            let head = try await raw.head()
+            XCTAssertEqual([head.width, head.height], [2000, 3000], "it lies on its side")
+            XCTAssertLessThan(card.reads.reduce(0) { $0 + $1.count }, 150 << 10)
+            let before = card.reads.count
+            let tile = try await raw.picture(side: 500), preview = try await raw.picture(side: 1400), whole = try await raw.picture(side: 0)
+            XCTAssertEqual([tile.width, tile.height], [333, 500])
+            XCTAssertEqual([preview.width, preview.height], [933, 1400])
+            XCTAssertEqual([whole.width, whole.height], [2000, 3000])
+            XCTAssertLessThan(card.reads[before...].reduce(0) { $0 + $1.count }, small.count + 2 * large.count + 200_000)
+        }
+    }
+
+    /// The layout is Canon’s as published. No real CR3 was at hand.
+    func testACR3IsReadOnlyWhereItsJPEGLies() async throws {
+        let jpeg = Shots.jpeg(0.3, width: 1620, height: 1080, date: nil)
+        let (raw, card) = picture("A.CR3", Shots.cr3(jpeg, orientation: 8))
+        let image = try await raw.picture(side: 1400)
+        XCTAssertEqual([image.width, image.height], [933, 1400])
+        XCTAssertLessThan(card.reads.reduce(0) { $0 + $1.count }, jpeg.count + 150_000)
+    }
+
+    func testADamagedRAWEndsInsteadOfRunningOn() async throws {
+        let small = Shots.jpeg(0.3, width: 600, height: 400, date: nil)
+        let good = Shots.tiffRAW(small: small, large: small, sensor: 5000, orientation: 1, isLittle: true)
+        var random = SplitMix(state: 5)
+        for _ in 0..<300 {
+            var bad = good
+            for _ in 0..<6 { bad[Int.random(in: 4..<400, using: &random)] = UInt8.random(in: 0...255, using: &random) }
+            let (raw, _) = picture("A.NEF", bad)
+            _ = try? await raw.head()
+            _ = try? await raw.picture(side: 500)
+        }
+    }
+
     func testAVideoTellsItsLength() async throws {
         let (movie, card) = picture("DSCF0009.MOV", Shots.movie(seconds: 83))
         let head = try await movie.head()
@@ -170,26 +210,30 @@ final class PictureFileTests: XCTestCase {
     }
 
     /// With his own files, which are only read: POCKET_RAF names a folder of them.
-    func testRealRAFs() async throws {
+    func testRealRAWs() async throws {
         guard let path = ProcessInfo.processInfo.environment["POCKET_RAF"] else { throw XCTSkip("No real files") }
         let folder = FolderCard(URL(fileURLWithPath: path))
         var files: [CardFile] = []
-        for try await some in folder.list() { files += some.filter { $0.type == "raf" } }
+        for try await some in folder.list() { files += some.filter { $0.kind == .raw } }
         XCTAssertGreaterThan(files.count, 0)
         var heads: [Double] = [], pictures: [Double] = [], bytes: [Int] = []
         for file in files.prefix(20) {
             let card = CountingCard(folder), picture = PictureFile(file: file, card: card), clock = ContinuousClock()
             var head = PictureFile.Head()
             heads.append(try await clock.measure { head = try await picture.head() } / .milliseconds(1))
-            XCTAssertEqual(card.bytes, PictureFile.headSize)
+            // Other makes keep the tables of their JPEGs further inside.
+            if file.type == "raf" { XCTAssertEqual(card.bytes, PictureFile.headSize) } else { XCTAssertLessThan(card.bytes, 200 << 10) }
             XCTAssertNotNil(head.stamp); XCTAssertNotNil(head.thumbnail); XCTAssertNotNil(head.zone)
+            XCTAssertGreaterThan(max(head.width, head.height), 1400)
             let before = card.bytes
-            pictures.append(try await clock.measure { XCTAssertEqual(max(try await picture.picture(side: 1400).width, 1400), 1400) } / .milliseconds(1))
+            var side = 0
+            pictures.append(try await clock.measure { let image = try await picture.picture(side: 1400); side = max(image.width, image.height) } / .milliseconds(1))
+            XCTAssertEqual(side, 1400)
             bytes.append(card.bytes - before)
             XCTAssertLessThan(card.bytes, 8 << 20)
         }
         func say(_ values: [Double]) -> String { let sorted = values.sorted(); return String(format: "median %.1f ms, slowest %.1f", sorted[sorted.count / 2], sorted.last!) }
-        print("NOTE RAF: \(bytes.count) files of \(files[0].size) bytes and alike. Listing: \(PictureFile.headSize) bytes, \(say(heads)). Preview: \(bytes.min()!) to \(bytes.max()!) bytes, \(say(pictures))")
+        print("NOTE \(files[0].type): \(bytes.count) files of \(files[0].size) bytes and alike. Listing: \(PictureFile.headSize) bytes or little more, \(say(heads)). Preview: \(bytes.min()!) to \(bytes.max()!) bytes, \(say(pictures))")
     }
 }
 

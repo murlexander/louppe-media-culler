@@ -36,8 +36,8 @@ actor CardQueue {
         count += 1
         let number = count
         try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { go in
-                if Task.isCancelled { return go.resume(throwing: CancellationError()) }
+            try await withCheckedThrowingContinuation { (go: CheckedContinuation<Void, any Error>) in
+                if Task.isCancelled { go.resume(throwing: CancellationError()); return }
                 waiting.append(Entry(number: number, key: key, priority: priority, go: go))
             }
         } onCancel: { Task { await self.drop(number) } }

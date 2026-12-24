@@ -39,7 +39,7 @@ enum ImportParts: String, CaseIterable, Codable, Sendable { case both, jpeg, raw
 
 /// Puts files together into shots while a card is still being listed. A partner may come late.
 struct CardAssembler {
-    private struct Place: Hashable { var folder: String, base: String, isVideo: Bool, number: Int }
+    fileprivate struct Place: Hashable { var folder: String, base: String, isVideo: Bool, number: Int }
     private struct Open { var raw: CardFile?, still: CardFile?, video: CardFile?; var id: String? }
 
     private var places: [Place: Open] = [:]

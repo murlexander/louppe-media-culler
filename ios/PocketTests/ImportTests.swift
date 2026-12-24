@@ -209,7 +209,7 @@ private func forever() async throws { while true { try await Task.sleep(for: .se
         let card = ScriptedCard(Shots.pairs(3)), session = await session(card), importer = launch()
         card.halved = ["DSCF0002.JPG"]
         card.before = { moment, card in
-            if moment == .copy("DSCF0002.JPG", half: true) { Task { try await Task.sleep(for: .milliseconds(300)); card.pull() } }
+            if moment == .copy("DSCF0002.JPG", half: true) { Task { try? await Task.sleep(for: .milliseconds(300)); card.pull() } }
         }
         importer.start(shots(session), parts: .both, from: session)
         let outcome = await ended(importer)
@@ -356,7 +356,7 @@ private func forever() async throws { while true { try await Task.sleep(for: .se
         let model = PocketModel(file: file, cards: center), session = center.connect(ScriptedCard(files))
         _ = await waitUntil { session.state == .open }
         let ids = session.photos.map(\.id)
-        model.change { for id in [ids[2], ids[0]] { $0.mark(id, .yes) }; $0.mark(ids[1], .no) }
+        model.change { $0.mark([ids[2]], .yes); $0.mark([ids[0]], .yes); $0.mark([ids[1]], .no) }
         center.importer.start(CardPost(session, model: model).open, parts: .both, from: session)
         let outcome = await ended(center.importer)
         XCTAssertEqual(outcome?.arrived, 2)

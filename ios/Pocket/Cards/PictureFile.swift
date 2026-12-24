@@ -1,4 +1,4 @@
-import CoreGraphics
+import CoreImage
 import Foundation
 import ImageIO
 
@@ -42,30 +42,51 @@ struct PictureFile: Sendable {
         return data
     }
 
+    /// Whether this start of a file is that of a RAW which RawFile can look through.
+    private func raw(_ start: Data) async throws -> RawFile? {
+        file.kind == .raw ? try await RawFile(size: file.size, start: start) { try await bytes($0, $1) } : nil
+    }
+
     func head() async throws -> Head {
         if file.kind == .video { return try await movie() }
-        let start = try await bytes(0, Int(min(Int64(Self.headSize), file.size)))
+        var start = try await bytes(0, Int(min(Int64(Self.headSize), file.size)))
         if let jpeg = Self.jpegInRAF(start) {
             guard jpeg.offset < start.count else { throw CardError.unreadable(file.name) }
-            return Self.facts(CGImageSourceCreateWithData(start[Int(jpeg.offset)...].asData as CFData, nil))
+            return Self.facts(start[Int(jpeg.offset)...].asData)
         }
-        if start.starts(with: [0xFF, 0xD8]) { return Self.facts(CGImageSourceCreateWithData(start as CFData, nil)) }
-        return try await throughImageIO(start: start) { Self.facts($0) }
+        // Cut off here, a file still tells everything that was written at its start.
+        var head = Self.facts(start)
+        if head.stamp == nil, start.count < file.size, !start.starts(with: [0xFF, 0xD8]) {
+            // Some programs put the facts of a HEIF or TIFF behind the picture. A RAW is not read that far.
+            start = try await bytes(0, file.kind == .raw ? Int(min(1 << 20, file.size)) : Int(file.size))
+            head = Self.facts(start)
+        }
+        // A RAW calls itself as small as its thumbnail. The JPEG inside has the shape of the photo.
+        if let raw = try await raw(start), let largest = raw.jpegs.last {
+            head = Self.facts(start, size: raw.orientation >= 5 ? (largest.height, largest.width) : (largest.width, largest.height))
+        }
+        return head
     }
 
     /// The picture at about the size asked for, upright. `side` 0 asks for all there is.
     func picture(side: Int) async throws -> CGImage {
-        let start = try await bytes(0, Int(min(160, file.size)))
-        var data: Data?
-        if let jpeg = Self.jpegInRAF(start) { data = try await bytes(jpeg.offset, jpeg.count) }
-        if start.starts(with: [0xFF, 0xD8]) { data = try await bytes(0, Int(file.size)) }
+        let start = try await bytes(0, Int(min(file.kind == .raw ? 4096 : 160, file.size)))
         let image: CGImage?
-        if let data {
-            image = await Self.decoding { CGImageSourceCreateWithData(data as CFData, nil).flatMap { Self.render($0, side: side) } }
+        if let jpeg = Self.jpegInRAF(start) {
+            image = await Self.decoded(try await bytes(jpeg.offset, jpeg.count), side: side)
+        } else if let raw = try await raw(start) {
+            guard let jpeg = side > 0 ? raw.jpegs.first(where: { $0.side >= side }) ?? raw.jpegs.last : raw.jpegs.last else { return try await small(side: side) }
+            image = await Self.decoded(try await bytes(jpeg.offset, jpeg.count), side: side, orientation: raw.orientation)
         } else {
-            image = try await throughImageIO(start: start) { $0.flatMap { Self.render($0, side: side) } }
+            image = await Self.decoded(try await bytes(0, Int(file.size)), side: side)
         }
         guard let image else { throw CardError.unreadable(file.name) }
+        return image
+    }
+
+    /// For a RAW without a JPEG that can be found: the small picture the camera gives out.
+    private func small(side: Int) async throws -> CGImage {
+        guard let data = try await card.thumbnail(of: file, side: side), let image = await Self.decoded(data, side: side) else { throw CardError.unreadable(file.name) }
         return image
     }
 
@@ -80,14 +101,15 @@ struct PictureFile: Sendable {
 
     // MARK: ImageIO
 
-    private static func facts(_ source: CGImageSource?) -> Head {
+    /// `size` is that of the photo, where the file does not say it plainly.
+    private static func facts(_ start: Data, size: (width: Int, height: Int)? = nil) -> Head {
         var head = Head()
-        guard let source, let all = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any] else { return head }
+        guard let source = CGImageSourceCreateWithData(start as CFData, nil), let all = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any] else { return head }
         let exif = all[kCGImagePropertyExifDictionary] as? [CFString: Any] ?? [:]
         let turned = (all[kCGImagePropertyOrientation] as? Int ?? 1) >= 5
         let width = all[kCGImagePropertyPixelWidth] as? Int ?? exif[kCGImagePropertyExifPixelXDimension] as? Int ?? 0
         let height = all[kCGImagePropertyPixelHeight] as? Int ?? exif[kCGImagePropertyExifPixelYDimension] as? Int ?? 0
-        (head.width, head.height) = turned ? (height, width) : (width, height)
+        (head.width, head.height) = size ?? (turned ? (height, width) : (width, height))
         let tiff = all[kCGImagePropertyTIFFDictionary] as? [CFString: Any] ?? [:]
         if let taken = exif[kCGImagePropertyExifDateTimeOriginal] as? String ?? tiff[kCGImagePropertyTIFFDateTime] as? String {
             let part = (exif[kCGImagePropertyExifSubsecTimeOriginal] as? String ?? "").filter(\.isNumber)
@@ -128,21 +150,13 @@ struct PictureFile: Sendable {
         return TimeZone(secondsFromGMT: (hours * 60 + minutes) * (match.1 == "-" ? -60 : 60))
     }
 
-    private static func render(_ source: CGImageSource, side: Int) -> CGImage? {
-        var options: [CFString: Any] = [kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceShouldCacheImmediately: true]
-        if side > 0 {
-            options[kCGImageSourceThumbnailMaxPixelSize] = side
-            // An embedded copy that is large enough saves developing the RAW; a small one is no use.
-            options[kCGImageSourceCreateThumbnailFromImageIfAbsent] = true
-            if let ready = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary), max(ready.width, ready.height) >= min(side, 1000) { return ready }
-        }
-        options[kCGImageSourceCreateThumbnailFromImageAlways] = true
+    private static func render(_ source: CGImageSource, side: Int, isTurned: Bool) -> CGImage? {
+        var options: [CFString: Any] = [kCGImageSourceCreateThumbnailWithTransform: isTurned, kCGImageSourceShouldCacheImmediately: true, kCGImageSourceCreateThumbnailFromImageAlways: true]
+        if side > 0 { options[kCGImageSourceThumbnailMaxPixelSize] = side }
         return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
     }
 
-    // MARK: Files ImageIO finds its own way through
-
-    /// Decoding blocks its thread, and so does waiting for a card.
+    /// Decoding blocks its thread, so it gets threads of its own.
     private static let queue: OperationQueue = {
         let queue = OperationQueue()
         queue.maxConcurrentOperationCount = 4
@@ -150,68 +164,18 @@ struct PictureFile: Sendable {
         return queue
     }()
 
-    private static func decoding<T: Sendable>(_ work: @escaping @Sendable () -> T) async -> T {
-        await withCheckedContinuation { continuation in queue.addOperation { continuation.resume(returning: work()) } }
-    }
-
-    /// Lets ImageIO ask for the parts it needs. `start` has been read already.
-    private func throughImageIO<T: Sendable>(start: Data, _ work: @escaping @Sendable (CGImageSource?) -> T) async throws -> T {
-        let ranges = Ranges(file: file, start: start) { try await bytes($0, $1) }
-        let result = await withTaskCancellationHandler {
-            await Self.decoding { work(ranges.provider().flatMap { CGImageSourceCreateWithDataProvider($0, nil) }) }
-        } onCancel: { ranges.stop() }
-        try Task.checkCancellation()
-        if let error = ranges.error { throw error }
-        return result
-    }
-
-    /// Answers ImageIO's reads, which cannot wait for anything but the thread they are on.
-    private final class Ranges: @unchecked Sendable {
-        private let size: Int64, start: Data
-        private let fetch: @Sendable (Int64, Int) async throws -> Data
-        private let lock = NSLock()
-        private var problem: (any Error)?
-        private var window: (offset: Int64, data: Data)
-
-        var error: (any Error)? { lock.withLock { problem } }
-        func stop() { lock.withLock { problem = CancellationError() } }
-
-        init(file: CardFile, start: Data, fetch: @escaping @Sendable (Int64, Int) async throws -> Data) {
-            (size, self.start, self.fetch) = (file.size, start, fetch)
-            window = (0, start)
-        }
-
-        func provider() -> CGDataProvider? {
-            var callbacks = CGDataProviderDirectCallbacks(version: 0, getBytePointer: nil, releaseBytePointer: nil, getBytesAtPosition: { info, buffer, position, count in
-                Unmanaged<Ranges>.fromOpaque(info!).takeUnretainedValue().read(into: buffer, at: Int64(position), count)
-            }, releaseInfo: { Unmanaged<Ranges>.fromOpaque($0!).release() })
-            return CGDataProvider(directInfo: Unmanaged.passRetained(self).toOpaque(), size: off_t(size), callbacks: &callbacks)
-        }
-
-        private func read(into buffer: UnsafeMutableRawPointer, at position: Int64, _ count: Int) -> Int {
-            let count = Int(min(Int64(count), size - position))
-            guard count > 0, error == nil else { return 0 }
-            let kept = lock.withLock { window }
-            var part = kept
-            if position < kept.offset || position + Int64(count) > kept.offset + Int64(kept.data.count) {
-                // ImageIO asks in small steps. A little ahead saves most of the trips to the card.
-                let wanted = Int(min(Int64(max(count, 64 << 10)), size - position))
-                let done = DispatchSemaphore(value: 0), answer = Answer(), fetch = fetch
-                Task.detached(priority: .userInitiated) {
-                    do { answer.data = try await fetch(position, wanted) } catch { answer.error = error }
-                    done.signal()
+    /// `orientation` is for a JPEG that does not know its own, as inside a RAW.
+    private static func decoded(_ data: Data, side: Int, orientation: Int? = nil) async -> CGImage? {
+        await withCheckedContinuation { continuation in
+            queue.addOperation {
+                var image = CGImageSourceCreateWithData(data as CFData, nil).flatMap { render($0, side: side, isTurned: orientation == nil) }
+                if let flat = image, let orientation, orientation > 1, let turn = CGImagePropertyOrientation(rawValue: UInt32(orientation)) {
+                    let turned = CIImage(cgImage: flat).oriented(turn)
+                    image = CIContext().createCGImage(turned, from: turned.extent)
                 }
-                done.wait()
-                guard let data = answer.data else { lock.withLock { problem = problem ?? answer.error }; return 0 }
-                part = (position, data)
-                lock.withLock { window = part }
+                continuation.resume(returning: image)
             }
-            let from = Int(position - part.offset)
-            part.data.withUnsafeBytes { buffer.copyMemory(from: $0.baseAddress! + from, byteCount: count) }
-            return count
         }
-
-        private final class Answer: @unchecked Sendable { var data: Data?; var error: (any Error)? }
     }
 
     // MARK: Videos
