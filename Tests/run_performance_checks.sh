@@ -34,6 +34,7 @@ swiftc "${optimization[@]}" \
     Sources/Louppe/PinnedFolders.swift \
     Sources/Louppe/PinnedFolderPreparation.swift \
     Sources/Louppe/SessionOpeningMetadata.swift \
+    Sources/Louppe/FileSelection.swift \
     Sources/Louppe/FolderScanner.swift \
     Sources/Louppe/ArchiveFolderIndex.swift \
     Sources/Louppe/ArchiveFolderProgress.swift \
