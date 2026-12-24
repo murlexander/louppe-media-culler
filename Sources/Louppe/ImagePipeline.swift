@@ -246,7 +246,7 @@ final class ImagePipeline: @unchecked Sendable {
         var isBackgroundThumbnail = false
         /// A cue waiter requires disk output even if a tile joins/promotes it.
         var needsThumbnailDiskWrite = false
-        /// `releasedFullImages` when the decode began.
+        /// `releasedFullImages` when the newest waiter asked.
         var releasedFullImages = 0
 
         init(waiters: [UUID: CheckedContinuation<NSImage?, Never>], operation: BlockOperation, readAccess: MediaOperationReadAccess) {
@@ -435,7 +435,8 @@ final class ImagePipeline: @unchecked Sendable {
     }
 
     /// The folder closed: nothing shows its Fit previews any more. A decode
-    /// that is still running answers its waiters but stays out of the cache.
+    /// that is still running answers its waiters but stays out of the cache,
+    /// unless someone asks for it again.
     func releaseFullImages() {
         inFlightLock.withLock { releasedFullImages += 1 }
         fullCache.removeAll()
@@ -689,6 +690,8 @@ final class ImagePipeline: @unchecked Sendable {
                 if let pending = inFlight[request] {
                     pending.readAccess.retainIfNeeded(sourceAccess)
                     pending.waiters[waiterID] = continuation
+                    // The folder may have closed and opened again meanwhile.
+                    pending.releasedFullImages = releasedFullImages
                     if queuePriority == .low, kind != .full { pending.needsThumbnailDiskWrite = true }
                     // Visible work can promote an existing neighbour prefetch,
                     // and a tile the cue walk's thumbnail build.

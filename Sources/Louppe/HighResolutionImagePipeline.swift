@@ -84,6 +84,8 @@ final class HighResolutionImagePipeline: @unchecked Sendable {
         var submitted = false
         /// Neighbour or dwell work that no visible caller has promoted.
         var isPrefetch = false
+        /// `releasedSources` when the newest waiter asked.
+        var releasedSources = 0
 
         init(
             waiters: [UUID: CheckedContinuation<ZoomImageSource?, Never>],
@@ -144,6 +146,8 @@ final class HighResolutionImagePipeline: @unchecked Sendable {
     private var sourceCache: [String: ZoomImageSource] = [:]
     private var sourceCacheOrder: [String] = []
     private var sourceInFlight: [String: PendingSource] = [:]
+    /// How often a closing folder freed its recipes. Guarded by lock.
+    private var releasedSources = 0
     private var tileCache: [TileKey: TileCacheEntry] = [:]
     private var tileCacheCost = 0
     private var tileAccessCounter: UInt64 = 0
@@ -234,6 +238,7 @@ final class HighResolutionImagePipeline: @unchecked Sendable {
                 if let pending = sourceInFlight[key] {
                     pending.readAccess.retainIfNeeded(sourceAccess)
                     pending.waiters[waiterID] = continuation
+                    pending.releasedSources = releasedSources
                     var next: (String, BlockOperation)?
                     if queuePriority == .veryHigh {
                         pending.operation.queuePriority = .veryHigh
@@ -280,6 +285,7 @@ final class HighResolutionImagePipeline: @unchecked Sendable {
                 operation.queuePriority = queuePriority
                 let pending = PendingSource(waiters: [waiterID: continuation], operation: operation, readAccess: readAccess)
                 pending.isPrefetch = queuePriority == .low
+                pending.releasedSources = releasedSources
                 sourceInFlight[key] = pending
                 if pending.isPrefetch, waitsForAdmission {
                     // Neighbour recipes yield to navigation like full previews.
@@ -581,9 +587,11 @@ final class HighResolutionImagePipeline: @unchecked Sendable {
         withStateLock { tileCache.count }
     }
 
-    /// The folder closed: nothing zooms into its photos any more.
+    /// The folder closed: nothing zooms into its photos any more. A recipe
+    /// still being built stays out of the cache, unless someone asks again.
     func releaseSourcesAndTiles() {
         let released = withStateLock {
+            releasedSources += 1
             defer { sourceCache = [:]; sourceCacheOrder = []; tileCache = [:]; tileCacheCost = 0 }
             return (sourceCache, tileCache)
         }
@@ -746,7 +754,7 @@ final class HighResolutionImagePipeline: @unchecked Sendable {
         }
         sourceInFlight.removeValue(forKey: key)
         let source = source?.retainingSourceAccess(pending.readAccess.sourceAccess)
-        if let source, !operation.isCancelled {
+        if let source, !operation.isCancelled, pending.releasedSources == releasedSources {
             sourceCache[key] = source
             touchSource(key)
             while sourceCacheOrder.count > 4 {

@@ -801,8 +801,9 @@ over 77 MiB each), a far neighbour makes room, not the photo on screen or the
 next one. A memory-pressure warning leaves only the photo used last, normally
 the one on screen.
 
-Closing to Welcome frees the previews, the 100% recipes and the tiles, and a Fit
-decode that ends later stays out of the cache. Switching straight to another
+Closing to Welcome frees the previews, the 100% recipes and the tiles, and a
+preview or recipe that ends later stays out of the cache unless it is asked for
+again. Switching straight to another
 folder or to Photos frees nothing: the old photos leave as new ones need room.
 
 Neighbour prefetch follows the direction of travel ([+1, +2, +3, −1], mirrored

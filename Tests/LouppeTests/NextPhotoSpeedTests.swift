@@ -645,6 +645,41 @@ final class NextPhotoSpeedTests: XCTestCase {
         XCTAssertNotNil(ImagePipeline.shared.cachedFullImage(for: photo))
     }
 
+    /// Closing a folder keeps its running decodes out of the caches. Opening
+    /// it again and asking for the same photo joins that decode and keeps it.
+    func testAFolderOpenedAgainKeepsTheDecodeItJoins() async throws {
+        let folder = try temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        for reopens in [false, true] {
+            let gate = OrderedGate()
+            defer { gate.releaseAll() }
+            let fit = ImagePipeline(testingDiskCacheRoot: folder, foregroundWork: ForegroundWorkCoordinator(quietInterval: .zero)) { url, _ in
+                gate.work(url.lastPathComponent)
+            }
+            let full = HighResolutionImagePipeline(testingSourceConcurrency: 1) { revision, key, decoder in
+                _ = gate.work("recipe")
+                return ZoomImageSource(key: key, image: CIImage(color: .white).cropped(to: CGRect(x: 0, y: 0, width: 1, height: 1)),
+                                       pixelSize: CGSize(width: 1, height: 1), sourceRevision: revision, decoder: decoder)
+            }
+            let photo = item("photo.jxl")
+            var waiting = [Task { _ = await fit.fullImage(for: photo) }, Task { _ = await full.source(for: photo) }]
+            try await eventually { Set(gate.started) == ["photo.jxl", "recipe"] }
+            fit.releaseFullImages()
+            full.releaseSourcesAndTiles()
+            if reopens {
+                waiting += [Task { _ = await fit.fullImage(for: photo) }, Task { _ = await full.source(for: photo) }]
+                try await eventually {
+                    fit.decodeWaiterCountForTesting(for: photo, full: true) == 2 && full.sourceWaiterCountForTesting(for: photo) == 2
+                }
+            }
+            gate.releaseAll()
+            for task in waiting { await task.value }
+            XCTAssertEqual(gate.started.count, 2, "joined, not decoded again")
+            XCTAssertEqual(fit.cachedFullImage(for: photo) != nil, reopens, "Fit, opened again: \(reopens)")
+            XCTAssertEqual(full.sourceIsCachedForTesting(for: photo), reopens, "100%, opened again: \(reopens)")
+        }
+    }
+
     // MARK: Helpers
 
     /// A ready session of real photos whose full decodes in the shared pipeline wait for the gate.
