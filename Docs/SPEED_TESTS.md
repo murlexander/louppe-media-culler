@@ -205,8 +205,8 @@ What the rows mean:
   culling. "Decodes after it" counts full decodes from the mark on; a decode
   thrown away and repeated adds one.
 - "After a jump" waits until the jump's five photos are decoded, then steps once.
-  Its "decodes" count both: six is one per photo. More means the cache dropped
-  a photo it still needed.
+  Its "decodes" count both. One per photo is six for next and eight for
+  previous. More means the cache dropped a photo it still needed.
 - "Tiles undecoded" (JPEG XL) jumps with every cache empty, so the photo, the
   next one and the tiles around them all decode at once.
 - An offscreen window has no vsync, GPU cost or display latency. A frame over

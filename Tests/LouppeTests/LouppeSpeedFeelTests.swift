@@ -767,8 +767,8 @@ private final class FeelRun {
     }
 
     /// A jump, a pause until its neighbours are decoded, then one step. The
-    /// jump needs five decodes and the step one more; a photo dropped from the
-    /// cache and decoded again adds one.
+    /// jump needs five decodes. The next photo needs one more, the previous one
+    /// three, because the window turns around. Any above that is a repeat.
     private func stepAfterJumps(_ type: String, _ positions: Range<Int>) throws {
         let steps = [("next", { self.pressNext() }), ("previous", { self.key("\u{F702}", 123, [.numericPad, .function]) })]
         for sample in 0..<(quick ? 2 : 4) {
@@ -776,6 +776,8 @@ private final class FeelRun {
                 let position = positions.upperBound - 8 - (sample * 2 + offset) * 9
                 let before = ImagePipeline.shared.sourceDecodesForTesting.full
                 try show(position)
+                // JPEG XL neighbours start more than a quiet spell apart while tiles load.
+                clock.run(until: { (-1...3).allSatisfy { self.isPrefetched(position + $0) } }, timeout: 4_000)
                 waitForQuietDecodes()
                 try take("step", "\(type) \(step.0) after a jump", goals: [("sharp", { self.isSharp })], step.1)
                 waitForQuietDecodes()
@@ -784,12 +786,12 @@ private final class FeelRun {
         }
     }
 
-    /// No new full decode for longer than a neighbour waits for admission.
+    /// No new full decode for longer than a neighbour usually waits for its turn.
     private func waitForQuietDecodes() {
         var last = -1
         while last != ImagePipeline.shared.sourceDecodesForTesting.full {
             last = ImagePipeline.shared.sourceDecodesForTesting.full
-            clock.run(milliseconds: 600)
+            clock.run(milliseconds: 1_200)
         }
     }
 
