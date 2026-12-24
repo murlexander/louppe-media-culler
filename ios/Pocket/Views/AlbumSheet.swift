@@ -80,7 +80,7 @@ struct AlbumSheet: View {
         ContentUnavailableView {
             Label("Albums Need Full Access", systemImage: "rectangle.stack.badge.plus")
         } description: {
-            Text("With access to selected photos only, iOS does not let Louppe Pocket make albums. Your picks are kept.")
+            Text("With access to selected photos only, iOS does not let Louppe Pocket make albums. Your picks are kept.").foregroundStyle(Color.quiet)
         } actions: {
             SettingsButton()
         }

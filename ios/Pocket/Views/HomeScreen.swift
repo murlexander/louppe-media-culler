@@ -36,7 +36,7 @@ struct HomeScreen: View {
             ContentUnavailableView {
                 Label("Choose from Your Photos", systemImage: "photo.stack")
             } description: {
-                Text("Photos stay on this device. Louppe Pocket never edits or deletes them.")
+                Text("Photos stay on this device. Louppe Pocket never edits or deletes them.").foregroundStyle(Color.quiet)
             } actions: {
                 Button("Continue") { Task { await model.askForAccess() } }.buttonStyle(.glassProminent).tint(.louppeFilledAccent)
             }
@@ -44,7 +44,7 @@ struct HomeScreen: View {
             ContentUnavailableView {
                 Label("No Access to Photos", systemImage: "lock")
             } description: {
-                Text("Allow access in Settings to choose from your photos.")
+                Text("Allow access in Settings to choose from your photos.").foregroundStyle(Color.quiet)
             } actions: { SettingsButton() }
         case .limited, .full:
             if !model.isLoaded { ProgressView() } else { library }
@@ -56,7 +56,7 @@ struct HomeScreen: View {
             VStack(alignment: .leading, spacing: 28) {
                 if model.access == .limited { limited }
                 if model.photos.isEmpty {
-                    ContentUnavailableView("No Photos", systemImage: "photo.on.rectangle", description: Text("Take some, then come back."))
+                    ContentUnavailableView("No Photos", systemImage: "photo.on.rectangle", description: Text("Take some, then come back.").foregroundStyle(Color.quiet))
                 } else {
                     if !model.trips.isEmpty {
                         section("Trips") {

@@ -86,7 +86,7 @@ struct CloudLabel: View {
 
     var body: some View {
         if CloudState.shared.away.contains(id) {
-            Label("Small copy, original in iCloud", systemImage: "icloud")
+            Label("Original in iCloud", systemImage: "icloud")
                 .accessibilityIdentifier("in iCloud")
         }
     }

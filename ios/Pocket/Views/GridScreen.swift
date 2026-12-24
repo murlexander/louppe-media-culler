@@ -157,12 +157,12 @@ struct GridScreen: View {
             ContentUnavailableView {
                 Label("No Camera Photos", systemImage: "camera")
             } description: {
-                Text(Self.describe(scan.filtered.hidden))
+                Text(Self.describe(scan.filtered.hidden)).foregroundStyle(Color.quiet)
             } actions: {
                 Button("Show Hidden Pictures") { scan.show = .hidden }.buttonStyle(.glass)
             }
         } else {
-            ContentUnavailableView("No Photos", systemImage: "photo.on.rectangle", description: Text("Nothing was taken on these days."))
+            ContentUnavailableView("No Photos", systemImage: "photo.on.rectangle", description: Text("Nothing was taken on these days.").foregroundStyle(Color.quiet))
         }
     }
 

@@ -193,11 +193,12 @@ import XCTest
         app.buttons["Shot 2"].tap(); sleep(1)
         app.buttons["Only This"].tap()
         XCTAssertTrue(app.buttons["Only This"].waitForNonExistence(timeout: 5))
-        XCTAssertEqual(value(inFrame: frame), "Yes, 1 marked No")
+        // The notice first, because it goes after a moment.
         XCTAssertEqual(notice, "\(count - 2) shots you have not looked at stay unmarked")
+        XCTAssertEqual(value(inFrame: frame), "Yes, 1 marked No")
         app.buttons["Undo"].firstMatch.tap(); sleep(1)
-        XCTAssertEqual(value(inFrame: frame), "Unmarked")
         XCTAssertEqual(notice, "Undid Only This on 2 photos")
+        XCTAssertEqual(value(inFrame: frame), "Unmarked")
     }
 
     func testUndoStaysInTheOpenTrip() {
@@ -299,20 +300,19 @@ import XCTest
         XCTAssertEqual(picks.count, 4)
     }
 
-    /// The hold in both appearances, taken while a finger is down.
+    /// The hold, taken while a finger is down.
     func testHoldForPicture() {
-        for (appearance, name) in [(XCUIDevice.Appearance.dark, "dark"), (.light, "light")] {
-            XCUIDevice.shared.appearance = appearance
-            start(); openBansko()
-            let stack = visible(stacks).max { $0.label.count < $1.label.count }!, at = center(stack)
-            let aside = CGPoint(x: at.x + (at.x < app.frame.midX ? 90 : -90), y: at.y)
-            Fingers.play([[(at, 0), (at, 0.8)] + Fingers.line(at, aside, from: 0.82, to: 1.2) + [(aside, 3.5)]], background: true)
-            Thread.sleep(forTimeInterval: 2.4)
-            shot("24-hold-\(name)")
-            Thread.sleep(forTimeInterval: 2)
-            XCTAssertFalse(app.buttons["Undo"].firstMatch.exists && app.buttons["Undo"].firstMatch.isEnabled, "lifting in the row marks nothing")
-        }
-        XCUIDevice.shared.appearance = .light
+        // Set from outside with `simctl ui <udid> appearance`: XCTest's own switch does nothing here.
+        let name = ProcessInfo.processInfo.environment["POCKET_LOOK"] ?? "light"
+        start(); sleep(2); shot("01-home-\(name)")
+        openBansko()
+        let stack = visible(stacks).max { $0.label.count < $1.label.count }!, at = center(stack)
+        let aside = CGPoint(x: at.x + (at.x < app.frame.midX ? 90 : -90), y: at.y)
+        Fingers.play([[(at, 0), (at, 0.8)] + Fingers.line(at, aside, from: 0.82, to: 1.2) + [(aside, 3.5)]], background: true)
+        Thread.sleep(forTimeInterval: 2.4)
+        shot("24-hold-\(name)")
+        Thread.sleep(forTimeInterval: 2)
+        XCTAssertFalse(app.buttons["Undo"].firstMatch.exists && app.buttons["Undo"].firstMatch.isEnabled, "lifting in the row marks nothing")
     }
 
     /// With pictures that Tools/cloud-only.sh has turned into iCloud-only ones.
@@ -328,7 +328,7 @@ import XCTest
         shot("26-cloud-hold")
         Thread.sleep(forTimeInterval: 2)
         away[0].tap(); sleep(1)
-        XCTAssertTrue(app.descendants(matching: .any)["position"].firstMatch.label.contains("original in iCloud"))
+        XCTAssertTrue(app.descendants(matching: .any)["position"].firstMatch.label.contains("Original in iCloud"))
         shot("27-cloud-viewer")
     }
 

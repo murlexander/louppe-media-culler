@@ -207,7 +207,8 @@ struct ViewerScreen: View {
     private var position: some View {
         VStack(spacing: 1) {
             if viewer.stack.count > 1 { Text("\(viewer.shot + 1) of \(viewer.stack.count)").font(.headline).monospacedDigit() }
-            Text(viewer.photo.when(.dateTime.day().month().hour().minute()))
+            // The largest text leaves room for the time only. The day stands above the grid.
+            Text(viewer.photo.when(textSize.isAccessibilitySize ? .dateTime.hour().minute() : .dateTime.day().month().hour().minute()))
                 .font(viewer.stack.count > 1 ? .caption : .headline)
                 .foregroundStyle(viewer.stack.count > 1 ? Color.quiet : .white)
             CloudLabel(id: viewer.photo.id).font(.caption).foregroundStyle(Color.quiet)

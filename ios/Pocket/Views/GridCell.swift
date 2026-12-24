@@ -12,7 +12,7 @@ final class GridCell: UICollectionViewCell {
     private let border = UIView()
     /// How many shots of a stack are out, while others are not.
     private let out = UILabel()
-    private let cloud = UIImageView(image: UIImage(systemName: "icloud", withConfiguration: UIImage.SymbolConfiguration(pointSize: 13, weight: .semibold)))
+    private let cloud = UIImageView(image: UIImage(systemName: "icloud", withConfiguration: UIImage.SymbolConfiguration(pointSize: 11, weight: .semibold)))
     private var request: PHImageRequestID?
     private var shown: String?
 
@@ -43,10 +43,8 @@ final class GridCell: UICollectionViewCell {
         out.clipsToBounds = true
         cloud.tintColor = .white
         cloud.contentMode = .center
-        cloud.layer.shadowColor = UIColor.black.cgColor
-        cloud.layer.shadowOpacity = 0.6
-        cloud.layer.shadowRadius = 2
-        cloud.layer.shadowOffset = .zero
+        cloud.backgroundColor = countShade.backgroundColor
+        cloud.clipsToBounds = true
         for view in [picture, countShade, count, out, cloud, ring, border] { contentView.addSubview(view) }
         isAccessibilityElement = true
         accessibilityTraits = [.image, .button]
@@ -69,7 +67,8 @@ final class GridCell: UICollectionViewCell {
         let outSize = CGSize(width: out.intrinsicContentSize.width + 12, height: out.intrinsicContentSize.height + 4)
         out.frame = CGRect(x: mirrored ? bounds.maxX - outSize.width - 5 : 5, y: bounds.maxY - outSize.height - 5, width: outSize.width, height: outSize.height)
         out.layer.cornerRadius = outSize.height / 2
-        cloud.frame = CGRect(x: mirrored ? bounds.maxX - 28 : 2, y: 2, width: 26, height: 22)
+        cloud.frame = CGRect(x: mirrored ? bounds.maxX - 33 : 5, y: 5, width: 28, height: 20)
+        cloud.layer.cornerRadius = 10
     }
 
     override func prepareForReuse() {

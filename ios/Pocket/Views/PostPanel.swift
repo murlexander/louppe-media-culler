@@ -11,7 +11,7 @@ struct PostPanel: View {
     var body: some View {
         VStack(spacing: 0) {
             if picks.isEmpty {
-                ContentUnavailableView("No Picks", systemImage: "checkmark.circle", description: Text("Photos you mark Yes line up here."))
+                ContentUnavailableView("No Picks", systemImage: "checkmark.circle", description: Text("Photos you mark Yes line up here.").foregroundStyle(Color.quiet))
             } else {
                 HStack(alignment: .firstTextBaseline) {
                     PickCount(count: picks.count).font(.title3.weight(.semibold)).dynamicTypeSize(...DynamicTypeSize.accessibility2)
