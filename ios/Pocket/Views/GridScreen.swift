@@ -246,8 +246,9 @@ struct GridScreen: View {
         }
         ToolbarItem(placement: .topBarTrailing) {
             Menu("Show", systemImage: "line.3.horizontal.decrease") {
-                // The tray holds only what is left to import. This way also leads to an album and to the other file of a pair.
-                if isOnCard, !model.picks(in: scan.ids).isEmpty { Section { Button("Import", systemImage: "square.and.arrow.down") { showsImport = true } } }
+                // Import stands beside the picks while something is left to import. After that, this way
+                // leads to the other file of a pair and to photos the library no longer shows.
+                if isOnCard, picks.isEmpty, !model.picks(in: scan.ids).isEmpty { Section { Button("Import", systemImage: "square.and.arrow.down") { showsImport = true } } }
                 Toggle(isOn: showing(.cameraOnly)) {
                     Text("Camera Photos")
                     if scan.filtered.hiddenCount > 0 { Text(Self.describe(scan.filtered.hidden)) }
