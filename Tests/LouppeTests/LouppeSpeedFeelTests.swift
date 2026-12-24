@@ -776,9 +776,8 @@ private final class FeelRun {
                 let position = positions.upperBound - 8 - (sample * 2 + offset) * 9
                 let before = ImagePipeline.shared.sourceDecodesForTesting.full
                 try show(position)
-                // JPEG XL neighbours start more than a quiet spell apart while tiles load.
-                clock.run(until: { (-1...3).allSatisfy { self.isPrefetched(position + $0) } }, timeout: 4_000)
-                waitForQuietDecodes()
+                // The same pause for every build: JPEG XL needs some two seconds for all five.
+                clock.run(milliseconds: 3_000)
                 try take("step", "\(type) \(step.0) after a jump", goals: [("sharp", { self.isSharp })], step.1)
                 waitForQuietDecodes()
                 add("step", "\(type) \(step.0) after a jump, decodes", "", Double(ImagePipeline.shared.sourceDecodesForTesting.full - before))

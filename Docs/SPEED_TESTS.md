@@ -204,7 +204,7 @@ What the rows mean:
 - "Next still decoding" marks Yes while the next photo's decode runs, as in fast
   culling. "Decodes after it" counts full decodes from the mark on; a decode
   thrown away and repeated adds one.
-- "After a jump" waits until the jump's five photos are decoded, then steps once.
+- "After a jump" pauses 3 s, enough for the jump's five photos, then steps once.
   Its "decodes" count both. One per photo is six for next and eight for
   previous. More means the cache dropped a photo it still needed.
 - "Tiles undecoded" (JPEG XL) jumps with every cache empty, so the photo, the
