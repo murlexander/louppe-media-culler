@@ -15,7 +15,7 @@ struct CardEmpty: View {
         case .closed(let why):
             ContentUnavailableView {
                 Label("Can’t Open \(session.name)", systemImage: "exclamationmark.triangle")
-            } description: { Text(why).foregroundStyle(Color.quiet) } actions: { Button("Try Again") { session.open() }.buttonStyle(.glass) }
+            } description: { Text(why).foregroundStyle(Color.quiet) } actions: { Button("Try Again") { session.open() }.buttonStyle(.glass).controlSize(.large) }
         }
     }
 }
@@ -33,7 +33,7 @@ struct CardBanner: View {
                 Spacer(minLength: 0)
                 // iOS does not say when a drive chosen by hand is back.
                 if !session.isConnected, session.isFolder { ChooseFolderButton { _ in } }
-                if session.isConnected, session.isCutShort { Button("Try Again") { session.open() }.buttonStyle(.glass) }
+                if session.isConnected, session.isCutShort { Button("Try Again") { session.open() }.buttonStyle(.glass).controlSize(.large) }
             }
             .padding(.horizontal, 16).padding(.vertical, 10)
             .background(.regularMaterial)
@@ -44,6 +44,11 @@ struct CardBanner: View {
 
     private var text: String? {
         if !session.isConnected { return session.isFolder ? "Disconnected. Your marks are kept. Plug it in, then choose the folder again." : "Disconnected. Your marks are kept. Plug it in again to go on." }
+        // A file that can't be read has a sign on its tile. This says that the rest is not held up by it.
+        let unread = session.shots.values.count(where: \.isUnread)
+        if unread > 0, session.problem == (unread == 1 ? "1 file can’t be read." : "\(unread) files can’t be read.") {
+            return unread == 1 ? "1 file can’t be read. The import leaves it out." : "\(unread) files can’t be read. The import leaves them out."
+        }
         return session.problem
     }
 }
@@ -58,7 +63,7 @@ struct PhotoStatus: View {
             if CardPictures.shared.unreadable.contains(id) {
                 Label("Can’t be read", systemImage: "exclamationmark.triangle").accessibilityIdentifier("unreadable")
             } else if model.cards.importer.imported[id] != nil {
-                Label("In Photos", systemImage: "checkmark.rectangle.stack").accessibilityIdentifier("in Photos")
+                Label("In Photos", systemImage: GridCell.importedSymbol).accessibilityIdentifier("in Photos")
             }
         } else {
             CloudLabel(id: id)

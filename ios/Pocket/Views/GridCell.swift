@@ -66,8 +66,10 @@ final class GridCell: UICollectionViewCell {
         let outSize = CGSize(width: out.intrinsicContentSize.width + 12, height: out.intrinsicContentSize.height + 4)
         out.frame = CGRect(x: mirrored ? bounds.maxX - outSize.width - 5 : 5, y: bounds.maxY - outSize.height - 5, width: outSize.width, height: outSize.height)
         out.layer.cornerRadius = outSize.height / 2
-        cloud.frame = CGRect(x: mirrored ? bounds.maxX - 33 : 5, y: 5, width: 28, height: 20)
-        cloud.layer.cornerRadius = 10
+        // The smallest tiles have a stack's count close by.
+        let label = bounds.width < 60 ? CGSize(width: 20, height: 16) : CGSize(width: 28, height: 20)
+        cloud.frame = CGRect(x: mirrored ? bounds.maxX - label.width - 5 : 5, y: 5, width: label.width, height: label.height)
+        cloud.layer.cornerRadius = label.height / 2
     }
 
     override func prepareForReuse() {
@@ -105,23 +107,28 @@ final class GridCell: UICollectionViewCell {
     }
 
     /// The length of a video, in the place where a stack says how many of its shots are out.
-    private static func length(_ photo: Photo) -> NSAttributedString {
+    private static func length(_ photo: Photo, isShort: Bool) -> NSAttributedString {
         let play = NSTextAttachment(image: UIImage(systemName: "play.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 9, weight: .heavy))!.withTintColor(.white))
         let text = NSMutableAttributedString(attachment: play)
-        if let duration = photo.duration { text.append(NSAttributedString(string: " " + CardWords.length(duration))) }
+        if let duration = photo.duration, !isShort { text.append(NSAttributedString(string: " " + CardWords.length(duration))) }
         return text
     }
 
     /// What only photos on a card can be.
     enum CardState { case imported, unreadable }
 
+    /// An arrow into a tray, as iOS draws saving. A check would read as Yes.
+    static let importedSymbol = "square.and.arrow.down.fill"
+
+    /// Imported stands on the app's colour, so that a look over the grid finds what is done.
     private func show(_ state: CardState?) {
         let symbol = switch state {
-        case .imported: "checkmark.rectangle.stack"
-        case .unreadable: "exclamationmark.triangle"
+        case .imported: Self.importedSymbol
+        case .unreadable: "exclamationmark.triangle.fill"
         case nil: "icloud"
         }
         cloud.image = UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 11, weight: .semibold))
+        cloud.backgroundColor = state == .imported ? .louppeFilledAccent : countShade.backgroundColor
         cloud.isHidden = state == nil
     }
 
@@ -162,7 +169,8 @@ final class GridCell: UICollectionViewCell {
         let outs = stack.photos.count { decisions[$0.id] == .no }
         out.isHidden = outs == 0 || outs == stack.count || bounds.width < 60
         if !out.isHidden { out.attributedText = Self.crossed(outs) }
-        if stack.count == 1, cover.isVideo, bounds.width >= 60 { out.isHidden = false; out.attributedText = Self.length(cover) }
+        // Beside a mark, a narrow tile has room for the sign of a video and not for its length.
+        if stack.count == 1, cover.isVideo, bounds.width >= 60 { out.isHidden = false; out.attributedText = Self.length(cover, isShort: decision != nil && bounds.width < Self.smallestMarkable) }
         border.layer.borderColor = (isFocused ? UIColor.louppeAccent : .yesFill).resolvedColor(with: traitCollection).cgColor
 
         let when = cover.when(.dateTime.day().month(.wide).hour().minute())
