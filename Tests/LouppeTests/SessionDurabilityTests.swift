@@ -2679,6 +2679,22 @@ final class SessionDurabilityTests: XCTestCase {
         XCTAssertEqual(invalid.problems, [.invalidEntry(.sidecar), .invalidEntry(.backup)])
     }
 
+    func testCancelledEarlyReadStopsBeforeDecoding() async throws {
+        let fixture = try makeFixture(named: "CancelledEarlyRead")
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        let source = fixture.photos.appendingPathComponent("A.png")
+        try writeSession(currentSession(folder: fixture.photos, file: source, rating: .yes),
+                         to: fixture.photos.appendingPathComponent(SessionConstants.sidecarName))
+        let persistence = SessionPersistence(backupDirectory: fixture.backup)
+        let prepared = await persistence.prepareRead(for: fixture.photos)
+        XCTAssertNotNil(prepared)
+        let cancelled = await Task { [folder = fixture.photos] in
+            withUnsafeCurrentTask { $0?.cancel() }
+            return await persistence.prepareRead(for: folder)
+        }.value
+        XCTAssertNil(cancelled)
+    }
+
     func testSnapshotGenerationOutranksWallClockAndLegacySnapshots() async throws {
         let fixture = try makeFixture(named: "SnapshotGenerationOrdering")
         defer { try? FileManager.default.removeItem(at: fixture.root) }

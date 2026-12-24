@@ -21,7 +21,7 @@ protocol SessionPersistenceClient: Sendable {
     ) async -> SessionPersistence.ReadResult
 
     /// Optional head start for the `read` that takes it.
-    func prepareRead(for folder: URL) -> SessionPersistence.PreparedRead?
+    func prepareRead(for folder: URL) async -> SessionPersistence.PreparedRead?
 
     func read(
         for folder: URL,
@@ -33,7 +33,7 @@ protocol SessionPersistenceClient: Sendable {
 }
 
 extension SessionPersistenceClient {
-    func prepareRead(for folder: URL) -> SessionPersistence.PreparedRead? { nil }
+    func prepareRead(for folder: URL) async -> SessionPersistence.PreparedRead? { nil }
 
     func read(
         for folder: URL,
@@ -472,7 +472,7 @@ actor SessionPersistence: SessionPersistenceClient {
     /// still reads both files itself, at its own time, and uses this only for
     /// bytes with the same SHA-256.
     struct PreparedRead: Sendable {
-        fileprivate let snapshot: Task<DecodedSnapshot?, Never>
+        fileprivate let snapshot: DecodedSnapshot
     }
 
     private struct CandidateRead {
@@ -1159,16 +1159,15 @@ actor SessionPersistence: SessionPersistenceClient {
         )
     }
 
-    nonisolated func prepareRead(for folder: URL) -> PreparedRead? {
-        let sidecar = Self.sidecarURL(for: folder)
-        let limit = maximumSnapshotBytes
-        return PreparedRead(snapshot: Task.detached(priority: .userInitiated) {
-            guard let data = try? DurableFileIO.readRegularFile(at: sidecar, maximumBytes: limit),
-                  let session = try? Self.decodeSnapshot(data),
-                  SessionConstants.supportedSchemaVersions.contains(session.version),
-                  Self.entriesAreValid(in: session) else { return nil }
-            return DecodedSnapshot(revision: .content(Self.digest(data)), session: session)
-        })
+    nonisolated func prepareRead(for folder: URL) async -> PreparedRead? {
+        guard let data = try? DurableFileIO.readRegularFile(
+                at: Self.sidecarURL(for: folder), maximumBytes: maximumSnapshotBytes),
+              !Task.isCancelled,
+              let session = try? Self.decodeSnapshot(data),
+              SessionConstants.supportedSchemaVersions.contains(session.version),
+              Self.entriesAreValid(in: session) else { return nil }
+        return PreparedRead(snapshot: DecodedSnapshot(
+            revision: .content(Self.digest(data)), session: session))
     }
 
     private static func decodeSnapshot(_ data: Data) throws -> SessionFile {
@@ -1195,7 +1194,6 @@ actor SessionPersistence: SessionPersistenceClient {
         prepared: PreparedRead?
     ) async -> ReadResult {
         let sourceFolder = folder
-        let decoded = await prepared?.snapshot.value
         guard folderIdentity.matches(folder: sourceFolder) else {
             return ReadResult(
                 session: nil,
@@ -1211,7 +1209,7 @@ actor SessionPersistence: SessionPersistenceClient {
             sourceFolder: sourceFolder,
             legacySidecarRelocationAuthorization:
                 legacySidecarRelocationAuthorization,
-            decoded: decoded
+            decoded: prepared?.snapshot
         )
         afterSidecarReadForTesting?()
         let sidecarCandidate = sidecarRead.candidate

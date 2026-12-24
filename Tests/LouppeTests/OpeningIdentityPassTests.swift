@@ -332,6 +332,42 @@ final class OpeningIdentitySessionTests: XCTestCase {
         _ = await store.saveSessionForTermination()
     }
 
+    /// The caller's folder lease ends with `prepare`, so the early sidecar
+    /// decode must be cancelled and finished by then.
+    func testNoExitLeavesTheEarlySidecarDecodeRunning() async throws {
+        for cancels in [false, true] {
+            let fixture = try IdentityFixture()
+            defer { fixture.remove() }
+            let decode = EarlyDecode()
+            let inDiscovery = expectation(description: "decode running during discovery")
+            let proceed = DispatchSemaphore(value: 0)
+            var hooks = SessionOpeningWorker.Hooks()
+            hooks.metadataReader = { MetadataExtractor.scanInfo(for: $0) }
+            hooks.willBeginStage = { stage in
+                guard stage == .pairing else { return }
+                _ = decode.started.wait(timeout: .now() + 5)
+                inDiscovery.fulfill()
+                _ = proceed.wait(timeout: .now() + 5)
+                if !cancels { throw FolderScanner.ScanError.filesChangedDuringScan }
+            }
+            let opening = Task.detached { [hooks] in
+                defer { decode.openingEnded() }
+                _ = try await SessionOpeningWorker.prepare(
+                    folder: fixture.source, pairingMode: .together,
+                    persistence: EarlyDecodePersistence(decode: decode),
+                    recorder: SessionOpeningRecorder(), nestedSessions: nil, hooks: hooks)
+            }
+            await fulfillment(of: [inDiscovery], timeout: 8)
+            if cancels { opening.cancel() }
+            proceed.signal()
+            do {
+                try await opening.value
+                XCTFail("the opening must not finish, cancels=\(cancels)")
+            } catch { XCTAssertEqual(error is CancellationError, cancels) }
+            XCTAssertEqual(decode.events, ["decode cancelled", "decode ended", "opening ended"], "cancels=\(cancels)")
+        }
+    }
+
     /// Pin positions and folder memory load after the worker's final barrier;
     /// the repeated barrier must stop a replacement made during that load.
     func testReplacementWhileLoadingOpeningStateNeverReachesReady() async throws {
@@ -552,6 +588,37 @@ private actor IdentityPersistence: SessionPersistenceClient {
         saveCount += 1
         return .savedToSidecar
     }
+}
+
+private final class EarlyDecode: @unchecked Sendable {
+    let started = DispatchSemaphore(value: 0)
+    private let lock = NSLock()
+    private var log: [String] = []
+    var events: [String] { lock.withLock { log } }
+    func openingEnded() { lock.withLock { log.append("opening ended") } }
+    func run() async {
+        started.signal()
+        let limit = ContinuousClock.now + .seconds(5)
+        while !Task.isCancelled, ContinuousClock.now < limit { try? await Task.sleep(for: .milliseconds(5)) }
+        if Task.isCancelled { lock.withLock { log.append("decode cancelled") } }
+        // A read in progress ignores cancellation.
+        await Task.detached { try? await Task.sleep(for: .milliseconds(200)) }.value
+        lock.withLock { log.append("decode ended") }
+    }
+}
+
+private struct EarlyDecodePersistence: SessionPersistenceClient {
+    let decode: EarlyDecode
+    func prepareRead(for folder: URL) async -> SessionPersistence.PreparedRead? {
+        await decode.run()
+        return nil
+    }
+    func read(for folder: URL, folderIdentity: SessionPersistence.SourceFolderIdentity,
+              legacySidecarRelocationAuthorization: SessionPersistence.LegacySidecarRelocationAuthorization?) async -> SessionPersistence.ReadResult {
+        .init(session: nil, origin: nil, problems: [])
+    }
+    func save(_ session: SessionFile, for folder: URL, sequence: UInt64,
+              access: SessionPersistence.AccessContext) async -> SessionPersistence.SaveResult { .savedToSidecar }
 }
 
 private final class NamedReads: @unchecked Sendable {

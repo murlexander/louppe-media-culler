@@ -356,7 +356,9 @@ Opening identity passes (`SessionOpeningWorker`):
 
 The opened folder is also checked before its sidecar is read. `prepareRead` decodes
 the sidecar while discovery runs; the later `read` still reads and hashes sidecar and
-backup itself and reuses that decode only for bytes with the same SHA-256. Barrier passes
+backup itself and reuses that decode only for bytes with the same SHA-256. The early
+decode is a child task of the opening: every exit cancels it and waits for it, so it
+never outlives the opening's folder lease. Barrier passes
 run on up to 8 workers over contiguous ranges (small inputs stay serial), poll
 cancellation before every file and before an empty pass, stop at the first
 mismatch and log only that one. Each pass uses a fresh
