@@ -88,8 +88,9 @@ import UniformTypeIdentifiers
             if unreadable.contains(id) { unreadable.remove(id) }
             return image
         } catch {
-            // An answer that comes after the card was pulled says nothing about the file.
-            if !(error is CancellationError), (error as? CardError) != .disconnected, origins[id] != nil { unreadable.insert(id) }
+            // A card that was pulled or gives nothing out says nothing about the file.
+            let isCard = switch error as? CardError { case .disconnected, .closed: true; default: false }
+            if !(error is CancellationError), !isCard, origins[id] != nil { unreadable.insert(id) }
             throw error
         }
     }

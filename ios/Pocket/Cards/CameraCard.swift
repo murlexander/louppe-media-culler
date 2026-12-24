@@ -14,8 +14,10 @@ final class CameraCard: Card, @unchecked Sendable {
     struct Patience: Sendable {
         /// For an answer to a new session.
         var session = 30.0
-        /// For the list of files to be complete again in a session that was opened once more.
+        /// Without a new file, for a list that was complete before and comes once more in a new session.
         var relist = 15.0
+        /// Without a new file, for a list that comes for the first time. iOS may say nothing for a while.
+        var silence = 60.0
         /// For the news that the device is gone or its session closed, once a request has failed.
         var news = 2.0
         var answer = 30.0
@@ -27,7 +29,9 @@ final class CameraCard: Card, @unchecked Sendable {
     private let log = CardLog.shared
     private let lock = NSLock()
     // Everything below is touched only under the lock.
+    /// Those of the session that is open. An item of an earlier one answers nothing any more.
     private var items: [String: any CameraItem] = [:]
+    /// What each path has meant so far, in every session.
     private var files: [String: CardFile] = [:]
     /// Items and paths met in this session.
     private var met: Set<ObjectIdentifier> = []
@@ -37,6 +41,14 @@ final class CameraCard: Card, @unchecked Sendable {
     private var isGone = false
     /// The list was complete once.
     private var wasListed = false
+    /// The session is open and its list does not go on. Only a new session may help.
+    private var isStuck = false
+    /// The session is being closed to open a new one.
+    private var isRenewing = false
+    /// The session being watched, and the seconds since it was last heard of.
+    private var watched = -1
+    private var quiet = 0.0
+    private var tell: (@Sendable (String?) -> Void)?
     /// The session was lost and could not be opened again, and why.
     private var lost: String?
     /// Counts the sessions asked for, so that waiting for one never ends another.
@@ -64,37 +76,57 @@ final class CameraCard: Card, @unchecked Sendable {
 
     // MARK: The session
 
-    /// Opens a session, unless there is one.
+    /// Opens a session, or goes on with the one there is.
     @MainActor private func open() {
-        guard isPresent, !device.hasSession else { return }
-        let number = lock.withLock { attempt += 1; return attempt }
+        guard isPresent else { return }
+        lock.withLock { attempt += 1 }
+        if device.hasSession { return opened(nil) }
         device.openSession()
-        after(patience.session, number) { [self] in
-            if !device.hasSession { lose("It does not answer. Unplug it, unlock this \(UIDevice.current.model), and plug it in again.") }
+        watch()
+    }
+
+    /// Ends the waiting when the device falls silent. Every time it is heard of, the count starts again.
+    @MainActor private func watch() {
+        let number = lock.withLock { quiet = 0; defer { watched = attempt }; return watched == attempt ? nil : attempt }
+        guard let number else { return }
+        let step = min(0.25, patience.relist / 4)
+        Task { @MainActor [weak self] in
+            while true {
+                try? await Task.sleep(for: .seconds(step))
+                guard let self, isPresent, lock.withLock({ attempt == number && !isReady }) else { return }
+                // In the background every device is silent. Counting steps leaves out the time iOS holds the app.
+                guard Foreground.shared.isActive else { continue }
+                let (quiet, isKnown) = lock.withLock { self.quiet += step; return (self.quiet, wasListed && listing == nil) }
+                if !device.hasSession {
+                    if quiet >= patience.session { return lose("It does not answer. Unplug it, unlock this \(UIDevice.current.model), and plug it in again.") }
+                } else if quiet >= (isKnown ? patience.relist : patience.silence) { return fellSilent(isKnown) }
+            }
         }
     }
 
-    /// Does something later, if nothing else has happened to the session by then.
-    @MainActor private func after(_ seconds: Double, _ number: Int, _ work: @escaping @MainActor () -> Void) {
-        Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .seconds(seconds))
-            guard let self, isPresent, lock.withLock({ attempt }) == number else { return }
-            work()
-        }
+    @MainActor private func fellSilent(_ isKnown: Bool) {
+        added(device.items)
+        let (count, before) = lock.withLock { (items.count, files.count) }
+        log.write("silent for \(isKnown ? patience.relist : patience.silence) s after \(count) files, \(before) known, the end of the list never came")
+        // Some devices may not say that their list is complete a second time.
+        if isKnown, count >= before { return ready() }
+        lock.withLock { isStuck = true }
+        lose(isKnown ? "It has not listed all its files again. Try again, or unplug it and plug it in again." : "It stopped before its list was complete. Try again, or unplug it and plug it in again.")
     }
 
     private func lose(_ why: String) {
-        lock.withLock { (lost, attempt) = (why, attempt + 1) }
-        end(CardError.closed(why))
+        lock.withLock { (lost, attempt, isRenewing) = (why, attempt + 1, false) }
+        if !end(CardError.closed(why)) { lock.withLock { tell }?(why) }
     }
 
+    func onLost(_ tell: @escaping @Sendable (String?) -> Void) { lock.withLock { self.tell = tell } }
+
     @MainActor func opened(_ error: (any Error)?) {
-        guard let error else {
-            log.write("session open")
-            let (number, isKnown) = lock.withLock { lost = nil; return (attempt, wasListed && listing == nil) }
-            // Some devices may not list their files a second time.
-            if isKnown { after(patience.relist, number) { [self] in if device.hasSession, !lock.withLock({ isReady }) { ready() } } }
-            return
+        // The last two say that a session is open already.
+        guard let error, ![-21347, -9914].contains((error as NSError).code) else {
+            log.write("session open" + (error.map { ": " + CardLog.describe($0) } ?? ""))
+            lock.withLock { lost = nil }
+            return watch()
         }
         log.write("session failed: \(CardLog.describe(error))")
         switch (error as NSError).code {
@@ -106,14 +138,15 @@ final class CameraCard: Card, @unchecked Sendable {
 
     @MainActor func closed(_ error: (any Error)?) {
         log.write("session closed" + (error.map { ": " + CardLog.describe($0) } ?? ""))
-        let (isListing, isOver) = lock.withLock {
+        let (isListing, isOver, isRenewed) = lock.withLock {
             // Items and addresses belong to the session that is over.
-            (isReady, met, taken, addresses) = (false, [], [], [:])
+            (isReady, isStuck, met, taken, items, addresses) = (false, false, [], [], [:], [:])
             attempt += 1
-            return (listing != nil, isGone || lost != nil)
+            defer { isRenewing = false }
+            return (listing != nil, isGone || lost != nil, isRenewing)
         }
         if isOver { return }
-        if isListing { return lose("It closed the connection. Try again, or unplug it and plug it in again.") }
+        if isListing, !isRenewed { return lose("It closed the connection. Try again, or unplug it and plug it in again.") }
         // It is still plugged in. Requests underway wait until it is ready again.
         Task { @MainActor in
             await Foreground.shared.wait()
@@ -138,27 +171,35 @@ final class CameraCard: Card, @unchecked Sendable {
         }
         earlier?.finish(throwing: CancellationError())
         DispatchQueue.main.async { [self] in
-            if !isPresent { return end(CardError.disconnected) }
+            if !isPresent { end(CardError.disconnected); return }
             if lock.withLock({ isReady }) { return ready() }
-            open()
+            guard lock.withLock({ isStuck }), device.hasSession else { return open() }
+            log.write("closing the session to open a new one")
+            lock.withLock { (attempt, isStuck, isRenewing) = (attempt + 1, false, true) }
+            watch()
+            device.endSession()
         }
         return stream
     }
 
-    private func end(_ error: (any Error)?) {
+    /// Answers whether someone was waiting for the list.
+    @discardableResult private func end(_ error: (any Error)?) -> Bool {
         let listing = lock.withLock { defer { self.listing = nil }; return self.listing }
         listing?.finish(throwing: error)
+        return listing != nil
     }
 
     /// The list is complete. Pairs may have shown only one of their files until now.
     @MainActor func ready() {
         added(device.items)
-        lock.withLock { (isReady, wasListed, lost) = (true, true, nil) }
+        lock.withLock { (isReady, wasListed, isStuck, lost) = (true, true, false, nil) }
         end(nil)
+        lock.withLock { tell }?(nil)
     }
 
     @MainActor func added(_ items: [any CameraItem]) {
         var found: [CardFile] = []
+        if !items.isEmpty { lock.withLock { quiet = 0 } }
         for item in items {
             lock.withLock {
                 guard !met.contains(ObjectIdentifier(item)), let file = place(item) else { return }
@@ -188,7 +229,8 @@ final class CameraCard: Card, @unchecked Sendable {
         try lock.withLock {
             if isGone { throw CardError.disconnected }
             if let lost { throw CardError.closed(lost) }
-            guard let item = items[file.path] else { throw CardError.unreadable(file.name) }
+            // Another card in the same reader may hold a different file under this path.
+            guard let item = items[file.path], files[file.path] == file else { throw CardError.unreadable(file.name) }
             return item
         }
     }
@@ -203,7 +245,7 @@ final class CameraCard: Card, @unchecked Sendable {
     private func patiently<T>(_ file: CardFile, _ work: () async throws -> T) async throws -> T {
         let (wasReady, session) = lock.withLock { (isReady, attempt) }
         do { return try await work() } catch {
-            if error is CancellationError { throw error }
+            if error is CancellationError || Task.isCancelled { throw CancellationError() }
             let isBroken = Self.isBroken(error)
             if isBroken {
                 let end = ContinuousClock.now + .seconds(patience.news)
@@ -220,7 +262,8 @@ final class CameraCard: Card, @unchecked Sendable {
 
     /// ImageCaptureCore’s own numbers say little to anyone.
     private func plain(_ error: any Error, _ file: CardFile) -> any Error {
-        if error is CancellationError { return error }
+        // A device answers a download that was stopped with an error of its own.
+        if error is CancellationError || Task.isCancelled { return CancellationError() }
         let (isGone, lost) = lock.withLock { (self.isGone, self.lost) }
         if isGone { return CardError.disconnected }
         if let lost { return CardError.closed(lost) }
@@ -296,9 +339,6 @@ final class CameraCard: Card, @unchecked Sendable {
     }
 
     func copy(_ file: CardFile, to place: URL, progress: @escaping @Sendable (Int64) -> Void) async throws {
-        // An import is worth another try with a device that could not be opened before.
-        let wasLost = lock.withLock { defer { if listing == nil { lost = nil } }; return lost != nil && listing == nil }
-        if wasLost { await open() }
         try await patiently(file) {
             // What a first try has left on this device.
             if FileManager.default.fileExists(atPath: place.path) { try FileManager.default.removeItem(at: place) }
@@ -315,16 +355,18 @@ final class CameraCard: Card, @unchecked Sendable {
     }
 
     private func download(_ file: CardFile, to place: URL, progress: @escaping @Sendable (Int64) -> Void) async throws {
-        let item = try item(file), folder = place.deletingLastPathComponent(), running = Running()
+        let item = try item(file), folder = place.deletingLastPathComponent(), running = Running(), before = Self.bytes(in: folder)
         let watch = Task {
             // Seconds that count only while the app runs: in the background the camera is silent by design.
-            var last = -1.0, still = 0
+            var last: Int64 = -1, still = 0
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(250))
-                let part = running.progress?.fractionCompleted ?? 0
-                progress(Int64(part * Double(file.size)))
-                still = part == last ? still + 1 : 0
-                last = part
+                // Not every device moves its progress. Then the file itself shows that it grows, under
+                // whatever name it has until it is complete.
+                let done = max(Int64((running.progress?.fractionCompleted ?? 0) * Double(file.size)), Self.bytes(in: folder) - before)
+                progress(done)
+                still = done == last ? still + 1 : 0
+                last = done
                 if Double(still) / 4 > patience.answer { running.stall(); return }
             }
         }
@@ -347,6 +389,11 @@ final class CameraCard: Card, @unchecked Sendable {
             throw CardError.unreadable(file.name)
         }
         progress(file.size)
+    }
+
+    private static func bytes(in folder: URL) -> Int64 {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        return names.reduce(0) { $0 + ((try? FileManager.default.attributesOfItem(atPath: folder.path + "/" + $1)[.size] as? Int64) ?? 0) }
     }
 
     func thumbnail(of file: CardFile, side: Int) async throws -> Data? {

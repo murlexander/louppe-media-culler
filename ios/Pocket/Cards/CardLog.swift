@@ -114,6 +114,7 @@ final class LoggedCard: Card, @unchecked Sendable {
     }
 
     func close() { inner.close() }
+    func onLost(_ tell: @escaping @Sendable (String?) -> Void) { inner.onLost(tell) }
 
     private static func speed(_ bytes: Int64, _ time: Duration) -> String { String(format: "%.1f MB/s", Double(bytes) / 1e6 / max(0.001, time / .seconds(1))) }
 }

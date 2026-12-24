@@ -37,8 +37,8 @@ final class FolderCard: Card, Sendable {
                             folders += inside.reversed()
                         } catch CardError.disconnected { throw CardError.disconnected } catch { problem = problem ?? error }
                     }
-                    // One bad folder does not cost the others, but it is said.
-                    continuation.finish(throwing: problem)
+                    // One bad folder does not cost the others, but it is said. Pairs lie in one folder.
+                    continuation.finish(throwing: problem.map { CardError.partly($0.localizedDescription) })
                 } catch { continuation.finish(throwing: error) }
             }
             continuation.onTermination = { _ in work.cancel() }

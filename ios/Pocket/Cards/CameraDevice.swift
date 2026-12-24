@@ -7,6 +7,8 @@ protocol CameraDevice: AnyObject {
     @MainActor var hasSession: Bool { get }
     /// Answers with `opened`, or never.
     @MainActor func openSession()
+    /// Closes the session and answers with `closed`, or never.
+    @MainActor func endSession()
     /// Nothing is heard of the device afterwards.
     @MainActor func close()
     /// Every file listed so far.
@@ -49,6 +51,8 @@ final class ICCamera: CameraDevice {
         if camera.capabilities.contains(ICDeviceCapability.cameraDeviceSupportsHEIF.rawValue) { camera.mediaPresentation = .originalAssets }
         camera.requestOpenSession()
     }
+
+    func endSession() { camera.requestCloseSession() }
 
     func close() {
         camera.delegate = nil

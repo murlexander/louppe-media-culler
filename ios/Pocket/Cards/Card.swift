@@ -35,13 +35,15 @@ enum CardError: LocalizedError, Equatable {
     case incomplete(String)
     /// The card or camera cannot be opened at all, and why.
     case closed(String)
+    /// The list is complete except for one place, and why. No pair is torn by it.
+    case partly(String)
 
     var errorDescription: String? {
         switch self {
         case .disconnected: "It was disconnected."
         case .unreadable(let name): "\(name) can’t be read."
         case .incomplete(let name): "Only part of \(name) could be read."
-        case .closed(let why): why
+        case .closed(let why), .partly(let why): why
         }
     }
 }
@@ -74,4 +76,10 @@ protocol Card: AnyObject, Sendable {
 
     /// Lets go of the card. It stays as it is.
     func close()
+
+    /// Told, on any thread, when a card that was listed gives nothing out any more, and why. Told nil
+    /// when it does again.
+    func onLost(_ tell: @escaping @Sendable (String?) -> Void)
 }
+
+extension Card { func onLost(_ tell: @escaping @Sendable (String?) -> Void) {} }

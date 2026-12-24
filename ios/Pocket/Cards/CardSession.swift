@@ -22,10 +22,14 @@ import Observation
     private(set) var shots: [String: CardPhoto] = [:]
     /// In the order they were taken.
     private(set) var photos: [Photo] = []
-    /// Said beside a list that is there but may lack something.
-    private(set) var problem: String?
-    /// The list broke off, so there may be more on the card. `open` reads it once more.
-    private(set) var isCutShort = false
+    /// What the last list lacks, if it lacks something.
+    private var gap: String?
+    /// The list ended with an error.
+    private var hasFailed = false
+    /// The rest of the list never came, so a pair may show only one of its files.
+    private var isTorn = false
+    /// The card gives nothing out since it was listed, and why.
+    private var lost: String?
     /// Goes up when the shots change.
     private(set) var revision = 0
 
@@ -45,6 +49,12 @@ import Observation
     }
 
     var isConnected: Bool { state != .disconnected }
+    /// Said beside a list that is there but may lack something.
+    var problem: String? { lost ?? gap }
+    /// Something broke off, and `open` tries once more.
+    var isCutShort: Bool { hasFailed || lost != nil }
+    /// Every pair has both its files. Before that nothing is imported.
+    var isComplete: Bool { state == .open && !isTorn && lost == nil }
     var videoCount: Int { photos.count(where: \.isVideo) }
     var source: Source { Source(id: "card-" + id, kind: .card(id), title: name, dates: "", photos: photos) }
 
@@ -54,8 +64,10 @@ import Observation
     func open() {
         guard let card, state != .listing, state != .open || isCutShort, state != .disconnected else { return }
         state = .listing
-        problem = nil
-        isCutShort = false
+        (gap, lost, hasFailed, isTorn) = (nil, nil, false, false)
+        card.onLost { [weak self, weak card] why in
+            Task { @MainActor in if let self, let card, self.card === card { self.lost = why } }
+        }
         work = Task { await list(card) }
     }
 
@@ -155,8 +167,9 @@ import Observation
             photos.removeAll { missing.contains($0.id) }
             revision += 1
         }
-        problem = failure.map(\.localizedDescription) ?? (unread == 0 ? nil : unread == 1 ? "1 file can’t be read." : "\(unread) files can’t be read.")
-        isCutShort = failure != nil
+        gap = failure.map(\.localizedDescription) ?? (unread == 0 ? nil : unread == 1 ? "1 file can’t be read." : "\(unread) files can’t be read.")
+        hasFailed = failure != nil
+        isTorn = if case .partly? = failure as? CardError { false } else { hasFailed }
         state = .open
     }
 

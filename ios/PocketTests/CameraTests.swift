@@ -11,6 +11,7 @@ import XCTest
     /// What happens after the n-th request for a session, counted from 0.
     var onOpen: (Int) async -> Void = { _ in }
     private(set) var opens = 0
+    private(set) var ends = 0
     private(set) var isClosed = false
     var items: [any CameraItem] { all }
 
@@ -21,6 +22,8 @@ import XCTest
     }
 
     func close() { isClosed = true; hasSession = false }
+    /// Closed as the app asked.
+    func endSession() { ends += 1; end() }
 
     func answer() { hasSession = true; card?.opened(nil) }
     func list() { card?.added(all); card?.ready() }
@@ -32,9 +35,10 @@ import XCTest
     func add(_ files: [(path: String, data: Data)]) { all += files.map { FakeItem($0.path, $0.data, self) } }
 
     /// The card of this camera, with little patience.
-    func plugIn(isCamera: Bool = true, session: Double = 5) -> CameraCard {
+    func plugIn(isCamera: Bool = true, session: Double = 5, answer: Double = 3) -> CameraCard {
         var patience = CameraCard.Patience()
-        (patience.session, patience.relist, patience.news, patience.answer, patience.address) = (session, 0.5, 0.3, 3, 1)
+        (patience.session, patience.relist, patience.news, patience.answer, patience.address) = (session, 0.5, 0.3, answer, 1)
+        patience.silence = 1
         let card = CameraCard(name: "X-T50", isCamera: isCamera, self, patience: patience)
         self.card = card
         return card
@@ -45,14 +49,22 @@ private final class FakeItem: CameraItem, @unchecked Sendable {
     let place: String
     let data: Data
     var length: Int64 { Int64(data.count) }
-    let changed: Date? = Date(timeIntervalSince1970: 1_790_000_000)
+    let changed: Date?
     private weak var camera: FakeCamera?
+    /// The session it was listed in. Items of a session that is over give no answers.
+    var session: Int?
+    /// How long a download takes. It writes ten parts and says nothing of its progress.
+    var slowness = 0.0
     /// Fails or changes what an answer would be. Runs on the main thread.
     var onRead: @MainActor () -> (any Error)? = { nil }
     var onSave: @MainActor (URL) -> (any Error)? = { _ in nil }
     var address: (@MainActor () -> URL)?
 
-    init(_ place: String, _ data: Data, _ camera: FakeCamera) { (self.place, self.data, self.camera) = (place, data, camera) }
+    init(_ place: String, _ data: Data, _ camera: FakeCamera, changed: Date = Date(timeIntervalSince1970: 1_790_000_000)) {
+        (self.place, self.data, self.camera, self.changed) = (place, data, camera, changed)
+    }
+
+    @MainActor private func isOpen(_ camera: FakeCamera?) -> Bool { camera?.hasSession == true && (session == nil || session == camera?.opens) }
 
     static let noSession = NSError(domain: "com.apple.ImageCaptureCore", code: -21348)
 
@@ -60,7 +72,7 @@ private final class FakeItem: CameraItem, @unchecked Sendable {
 
     func read(at offset: Int64, count: Int, then: @escaping @Sendable (Data?, (any Error)?) -> Void) {
         answer { [self] camera in
-            if let error = onRead() ?? (camera?.hasSession == true ? nil : Self.noSession) { return then(nil, error) }
+            if let error = onRead() ?? (isOpen(camera) ? nil : Self.noSession) { return then(nil, error) }
             then(data.subdata(in: Int(offset)..<Int(offset) + count), nil)
         }
     }
@@ -79,11 +91,31 @@ private final class FakeItem: CameraItem, @unchecked Sendable {
 
     func save(to place: URL, then: @escaping @Sendable (String?, (any Error)?) -> Void) -> Progress? {
         answer { [self] camera in
-            if let error = onSave(place) ?? (camera?.hasSession == true ? nil : Self.noSession) { return then(nil, error) }
+            if let error = onSave(place) ?? (isOpen(camera) ? nil : Self.noSession) { return then(nil, error) }
+            if slowness > 0 { return write(to: place, then) }
             do { try data.write(to: place); then(place.lastPathComponent, nil) } catch { then(nil, error) }
         }
         return nil
     }
+
+    private func write(to place: URL, _ then: @escaping @Sendable (String?, (any Error)?) -> Void) {
+        Task { [self] in
+            // Under a name of its own until it is whole.
+            let part = place.deletingLastPathComponent().appending(path: ".part"), size = data.count / 10 + 1
+            for number in 1...10 {
+                try? await Task.sleep(for: .seconds(slowness / 10))
+                try? data.prefix(number * size).write(to: part)
+            }
+            do { try FileManager.default.moveItem(at: part, to: place); then(place.lastPathComponent, nil) } catch { then(nil, error) }
+        }
+    }
+}
+
+private final class Highest: @unchecked Sendable {
+    private let lock = NSLock()
+    private var held: Int64 = 0
+    var value: Int64 { lock.withLock { held } }
+    func see(_ new: Int64) { lock.withLock { held = max(held, new) } }
 }
 
 @MainActor final class CameraCardTests: XCTestCase {
@@ -156,6 +188,9 @@ private final class FakeItem: CameraItem, @unchecked Sendable {
             after?.list()
         }
         session.reconnect(after.plugIn())
+        importer.start(session.photos.map { session.shots[$0.id]! }, parts: .both, from: session)
+        XCTAssertFalse(importer.isRunning, "not before the list is complete")
+        _ = await waitUntil { session.state == .open }
         let outcome = await bring(session, importer)
         XCTAssertEqual(outcome, Importer.Outcome(end: .done, card: "X-T50", total: 4, arrived: 4, failures: []))
         XCTAssertEqual(library.assets.count, 4)
@@ -291,6 +326,204 @@ private final class FakeItem: CameraItem, @unchecked Sendable {
         session.open()
         let hasEnded = await waitUntil { if case .closed(let why) = session.state { why.hasPrefix("It does not answer.") } else { false } }
         XCTAssertTrue(hasEnded, "\(session.state)")
+    }
+
+    // MARK: A list that comes in pieces
+
+    private func files(_ card: CameraCard) async throws -> [CardFile] {
+        var files: [CardFile] = []
+        for try await some in card.list() { files += some }
+        return files
+    }
+
+    /// Listing again after a lock takes longer than the app waits for the next file, all in all.
+    func testAListThatComesSlowlyAgainIsWaitedFor() async {
+        let camera = FakeCamera(), files = Shots.pairs(6)
+        camera.add(files)
+        for item in camera.all { item.session = 1 }
+        camera.onOpen = { [weak camera] number in
+            guard let camera else { return }
+            camera.answer()
+            if number == 0 { return camera.list() }
+            // New objects for the same files, one every 0.3 seconds. The app waits 0.5 for each.
+            let old = camera.all
+            camera.all = []
+            for item in old {
+                try? await Task.sleep(for: .milliseconds(300))
+                let new = FakeItem(item.place, item.data, camera)
+                new.session = 2
+                camera.all.append(new)
+                camera.card?.added([new])
+            }
+            camera.card?.ready()
+        }
+        let session = session(camera.plugIn())
+        session.open()
+        _ = await waitUntil { session.state == .open }
+        camera.end()
+        let outcome = await bring(session, importer())
+        XCTAssertEqual(outcome, Importer.Outcome(end: .done, card: "X-T50", total: 6, arrived: 6, failures: []))
+    }
+
+    /// The end of the second list never comes, though every file does.
+    func testASecondListWithoutAnEndIsEnough() async throws {
+        let camera = FakeCamera(), place = place
+        camera.add(Shots.pairs(2))
+        camera.onOpen = { [weak camera] number in camera?.answer(); if number == 0 { camera?.list() } else { camera?.card?.added(camera!.all) } }
+        let card = camera.plugIn(), files = try await files(card)
+        camera.end()
+        try await card.copy(files[3], to: place.appending(path: "copy")) { _ in }
+        XCTAssertEqual(camera.opens, 2)
+    }
+
+    /// Only a part of the files is listed again. The rest is not broken.
+    func testASecondListThatStopsIsSaidAndCanBeTriedAgain() async {
+        let camera = FakeCamera()
+        camera.add(Shots.pairs(3))
+        let all = camera.all
+        camera.onOpen = { [weak camera] number in
+            guard let camera else { return }
+            camera.answer()
+            camera.all = number == 1 ? Array(all.prefix(2)) : all
+            if number == 1 { camera.card?.added(camera.all) } else { camera.list() }
+        }
+        let session = session(camera.plugIn()), importer = importer()
+        session.open()
+        _ = await waitUntil { session.state == .open }
+        camera.end()
+        let outcome = await bring(session, importer), why = "It has not listed all its files again. Try again, or unplug it and plug it in again."
+        XCTAssertEqual(outcome?.failures, [], "no file is called broken")
+        XCTAssertEqual(outcome?.end, .refused(why))
+        let isSaid = await waitUntil { session.isCutShort }
+        XCTAssertTrue(isSaid)
+        XCTAssertEqual(session.problem, why)
+        session.open()
+        let isWhole = await waitUntil { session.state == .open && !session.isCutShort }
+        XCTAssertTrue(isWhole)
+        let rest = await bring(session, importer)
+        XCTAssertEqual(rest?.end, .done)
+        XCTAssertEqual(library.assets.count, 3)
+    }
+
+    /// The session opens and no end of the list ever comes, with or without some files.
+    func testAListThatNeverEndsIsSaidAndCanBeTriedAgain() async {
+        for listed in [0, 4] {
+            let camera = FakeCamera(), why = "It stopped before its list was complete. Try again, or unplug it and plug it in again."
+            camera.add(Shots.pairs(3))
+            camera.onOpen = { [weak camera] number in
+                guard let camera else { return }
+                camera.answer()
+                if number > 0 { return camera.list() }
+                // Each file starts the wait again: 1.6 seconds for four, and the app waits 1.
+                for item in camera.all.prefix(listed) { try? await Task.sleep(for: .milliseconds(400)); camera.card?.added([item]) }
+            }
+            let session = session(camera.plugIn())
+            session.open()
+            let hasEnded = await waitUntil(5) { session.state != .listing }
+            XCTAssertTrue(hasEnded, "it must not load for ever")
+            if listed == 0 { XCTAssertEqual(session.state, .closed(why)) } else {
+                XCTAssertEqual(session.photos.count, 2)
+                XCTAssertEqual(session.problem, why)
+            }
+            session.open()
+            let isOpen = await waitUntil(5) { session.state == .open && session.photos.count == 3 && !session.isCutShort }
+            XCTAssertTrue(isOpen, "\(session.state)")
+            XCTAssertEqual(camera.opens, 2, "a new session, since the old one was stuck")
+        }
+    }
+
+    /// Two cards that both hold a DSCF0001 of the same size, one after the other in the same reader.
+    func testAnotherFileUnderTheSamePathIsNotTaken() async throws {
+        for isSameDate in [true, false] {
+            let first = FakeCamera(), second = FakeCamera(), path = "DCIM/100_FUJI/DSCF0001.RAF", place = place
+            first.behave(); second.behave()
+            first.add([(path, Data(repeating: 1, count: 5000))])
+            second.all = [FakeItem(path, Data(repeating: 2, count: isSameDate ? 5001 : 5000), second, changed: Date(timeIntervalSince1970: isSameDate ? 1_790_000_000 : 1_790_009_000))]
+            let wanted = try await files(first.plugIn())[0], card = second.plugIn()
+            _ = try await files(card)
+            do {
+                try await card.copy(wanted, to: place.appending(path: "copy")) { _ in }
+                XCTFail("a different picture came")
+            } catch { XCTAssertEqual(error as? CardError, .unreadable("DSCF0001.RAF")) }
+            do { _ = try await card.read(wanted, at: 0, count: 100); XCTFail("a different picture came") } catch {}
+        }
+    }
+
+    // MARK: Downloads
+
+    /// A device answers a stopped download with an error of its own.
+    func testStopIsNotABrokenFile() async {
+        let camera = FakeCamera()
+        camera.behave(); camera.add(Shots.pairs(3))
+        let session = session(camera.plugIn()), importer = importer()
+        session.open()
+        _ = await waitUntil { session.state == .open }
+        for item in camera.all where item.place.contains("0002") { item.onSave = { _ in importer.stop(); return NSError(domain: "com.apple.ImageCaptureCore", code: -9937) } }
+        let outcome = await bring(session, importer)
+        XCTAssertEqual(outcome, Importer.Outcome(end: .stopped, card: "X-T50", total: 3, arrived: 1, failures: []))
+    }
+
+    /// It takes longer than the app waits for an answer, and only the file shows that it goes on.
+    func testASlowDownloadWithoutProgressIsNotGivenUp() async throws {
+        let camera = FakeCamera(), place = place, data = Data(count: 400_000), bytes = Highest()
+        camera.behave(); camera.add([("DCIM/100_FUJI/DSCF0001.RAF", data)])
+        camera.all[0].slowness = 3
+        let card = camera.plugIn(answer: 1), file = try await files(card)[0]
+        try await card.copy(file, to: place.appending(path: "copy.RAF")) { done in if done < 400_000 { bytes.see(done) } }
+        XCTAssertEqual(try Data(contentsOf: place.appending(path: "copy.RAF")), data)
+        XCTAssertGreaterThan(bytes.value, 0, "the bar moves too")
+    }
+
+    /// One that really stands still ends.
+    func testADownloadThatStandsStillEnds() async throws {
+        let camera = FakeCamera(), place = place
+        camera.behave(); camera.add([("DCIM/100_FUJI/DSCF0001.RAF", Data(count: 4000))])
+        camera.all[0].slowness = 60
+        let card = camera.plugIn(answer: 1), file = try await files(card)[0]
+        do { try await card.copy(file, to: place.appending(path: "copy.RAF")) { _ in }; XCTFail("it cannot be there") } catch { XCTAssertEqual(error as? CardError, .incomplete("DSCF0001.RAF")) }
+    }
+
+    // MARK: Sessions that open or do not
+
+    func testASessionThatIsOpenAlreadyIsGood() async {
+        for code in [-21347, -9914] {
+            let camera = FakeCamera()
+            camera.add(Shots.pairs(2))
+            camera.onOpen = { [weak camera] _ in
+                camera?.hasSession = true
+                camera?.card?.opened(NSError(domain: "com.apple.ImageCaptureCore", code: code))
+                camera?.list()
+            }
+            let session = session(camera.plugIn())
+            session.open()
+            _ = await waitUntil { session.state != .listing }
+            XCTAssertEqual(session.state, .open)
+            XCTAssertNil(session.problem)
+        }
+    }
+
+    /// The whole list was there. Then the phone was locked, and the camera does not open again.
+    func testACardThatDoesNotOpenAgainIsSaid() async throws {
+        let camera = FakeCamera(), why = "It can’t be opened. Unplug it and plug it in again.", pictures = CardPictures(folder: place.appending(path: "pictures"))
+        camera.add(Shots.pairs(2))
+        camera.onOpen = { [weak camera] number in
+            if number == 1 { camera?.card?.opened(NSError(domain: "com.apple.ImageCaptureCore", code: -9927)) } else { camera?.answer(); camera?.list() }
+        }
+        let session = CardSession(camera.plugIn(), pictures: pictures)
+        session.open()
+        _ = await waitUntil { session.state == .open }
+        camera.end()
+        let isSaid = await waitUntil(3) { session.isCutShort }
+        XCTAssertTrue(isSaid, "there is a way to try again")
+        XCTAssertEqual(session.problem, why)
+        let id = session.photos[0].id
+        do { _ = try await pictures.preview(id, .inView); XCTFail("the card is closed") } catch { XCTAssertEqual(error as? CardError, .closed(why)) }
+        XCTAssertFalse(pictures.unreadable.contains(id), "the file is not to blame")
+        session.open()
+        let isBack = await waitUntil(3) { session.state == .open && !session.isCutShort }
+        XCTAssertTrue(isBack)
+        XCTAssertNil(session.problem)
+        _ = try await pictures.preview(id, .inView)
     }
 
     // MARK: Two cards in one camera
