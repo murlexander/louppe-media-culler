@@ -13,7 +13,10 @@ struct AlbumSheet: View {
     @State private var failure: String?
     @State private var result: Result?
 
-    private struct Result { let album: String; let added: Int }
+    /// An album of the same name that he has not been asked about.
+    @State private var twin: PhotoLibrary.Album?
+
+    struct Result { let name: String; let what: PhotoLibrary.Added }
 
     private var trimmed: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
 
@@ -29,7 +32,9 @@ struct AlbumSheet: View {
             }
         }
         .presentationDetents(result == nil ? [.large] : [.medium])
-        .onAppear { if name.isEmpty { name = suggestedName } }
+        .presentationBackground(Color(uiColor: result == nil ? .systemGroupedBackground : .systemBackground))
+        .onAppear { if name.isEmpty { name = suggestedName }; twin = namesake }
+        .onChange(of: name) { twin = namesake }
         .alert("Not Added", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) { } message: { Text(failure ?? "") }
     }
 
@@ -37,7 +42,13 @@ struct AlbumSheet: View {
         Form {
             Section("New Album") {
                 TextField("Name", text: $name).submitLabel(.done).accessibilityIdentifier("album name")
-                Button("Create and Add") { add(to: .new(trimmed), title: trimmed) }.disabled(trimmed.isEmpty)
+                if let twin {
+                    Text("You already have an album “\(twin.title)” with \(twin.count == 1 ? "1 photo" : "\(twin.count) photos").").foregroundStyle(Color.quiet)
+                    Button("Add to It") { add(to: .existing(twin.id), title: twin.title) }
+                    Button("Make a Second One") { add(to: .new(trimmed), title: trimmed) }
+                } else {
+                    Button("Create and Add") { create() }.disabled(trimmed.isEmpty)
+                }
             }
             let albums = model.albums.filter(\.canAdd)
             if !albums.isEmpty {
@@ -53,12 +64,16 @@ struct AlbumSheet: View {
 
     private func done(_ result: Result) -> some View {
         ContentUnavailableView {
-            Label(result.added == 0 ? "Already There" : result.added == 1 ? "1 Photo Added" : "\(result.added) Photos Added", systemImage: "checkmark.circle")
+            Label(result.title, systemImage: "checkmark.circle")
         } description: {
-            Text(result.added < picks.count && result.added > 0 ? "The other \(picks.count - result.added) were already in “\(result.album)”." : "“\(result.album)” in Photos holds them in this order.")
+            Text(result.details).foregroundStyle(Color.quiet)
         } actions: {
             Button("Done") { dismiss() }.buttonStyle(.glassProminent).tint(.louppeFilledAccent)
         }
+    }
+
+    private var namesake: PhotoLibrary.Album? {
+        model.albums.first { $0.canAdd && $0.title.compare(trimmed, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame }
     }
 
     private var limited: some View {
@@ -71,12 +86,52 @@ struct AlbumSheet: View {
         }
     }
 
+    /// Asks Photos once more, since the list may be a moment old.
+    private func create() {
+        let title = trimmed
+        isWorking = true
+        Task {
+            twin = await Task.detached { PhotoLibrary.album(named: title) }.value
+            isWorking = false
+            if twin == nil { add(to: .new(title), title: title) }
+        }
+    }
+
     private func add(to target: PhotoLibrary.AlbumTarget, title: String) {
         isWorking = true
         Task {
-            do { result = Result(album: title, added: try await PhotoLibrary.add(picks, to: target).added) } catch { failure = error.localizedDescription }
+            do { result = Result(name: title, what: try await PhotoLibrary.add(picks, to: target)) } catch { failure = error.localizedDescription }
             isWorking = false
         }
+    }
+}
+
+extension AlbumSheet.Result {
+    var title: String {
+        switch what.added {
+        case 0: "Nothing New to Add"
+        case 1: "1 Photo Added"
+        default: "\(what.added) Photos Added"
+        }
+    }
+
+    /// Each sentence is there only when it is true.
+    var details: String {
+        var lines: [String] = []
+        if what.present > 0 {
+            if what.added == 0 {
+                lines.append(what.present == 1 ? "The photo is already in “\(name)”." : "All \(what.present) are already in “\(name)”.")
+            } else {
+                lines.append(what.present == 1 ? "Another was already in “\(name)”." : "\(what.present) others were already in “\(name)”.")
+            }
+        }
+        if what.missing > 0 { lines.append(what.missing == 1 ? "One pick is no longer in your library." : "\(what.missing) picks are no longer in your library.") }
+        if what.added + what.present > 1 {
+            lines.append(what.isInOrder ? "“\(name)” holds them in the order of your post." : "The album keeps its own order, which is not the order of your post.")
+        } else if lines.isEmpty {
+            lines.append("It is in “\(name)” in Photos.")
+        }
+        return lines.joined(separator: " ")
     }
 }
 
@@ -91,7 +146,7 @@ struct AlbumRow: View {
             .frame(width: 48, height: 48).clipShape(.rect(cornerRadius: 8))
             Text(album.title)
             Spacer()
-            Text("\(album.count)").foregroundStyle(.secondary).monospacedDigit()
+            Text("\(album.count)").foregroundStyle(Color.quiet).monospacedDigit()
         }
         .contentShape(.rect)
         .accessibilityElement(children: .ignore)

@@ -16,11 +16,11 @@ struct HomeScreen: View {
             content
                 .navigationTitle("Louppe Pocket")
                 .navigationBarTitleDisplayMode(textSize.isAccessibilitySize ? .inline : .large)
-                .navigationDestination(for: Source.self) { GridScreen(source: $0, picks: Set(model.decisions.order)) }
+                .navigationDestination(for: Source.self) { GridScreen(source: $0, decisions: model.decisions) }
         }
         .environment(hold)
         .overlay {
-            if let holding = hold.current { HoldOverlay(holding: holding, decisions: model.decisions).transition(.opacity) }
+            if let holding = hold.current { HoldOverlay(holding: holding).transition(.opacity) }
         }
         .animation(.easeOut(duration: 0.14), value: hold.current == nil)
         .sheet(isPresented: $asksForDates) { DatesSheet { path.append($0) } }
@@ -62,7 +62,7 @@ struct HomeScreen: View {
                         section("Trips") {
                             LazyVGrid(columns: [GridItem(.adaptive(minimum: 320), spacing: 20, alignment: .top)], spacing: 24) {
                                 ForEach(model.trips) { trip in
-                                    NavigationLink(value: trip) { TripCard(source: trip, picks: model.picks(in: trip).count) }.buttonStyle(.plain)
+                                    NavigationLink(value: trip) { TripCard(source: trip, picks: model.picks(in: Set(trip.photos.map(\.id))).count) }.buttonStyle(.plain)
                                 }
                             }
                         }
@@ -130,7 +130,7 @@ private struct TripCard: View {
             layout {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(source.title).font(.headline)
-                    Text(source.dates).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Text(source.dates).font(.subheadline).foregroundStyle(Color.quiet).fixedSize(horizontal: false, vertical: true)
                 }
                 if !isLarge { Spacer() }
                 VStack(alignment: isLarge ? .leading : .trailing, spacing: 2) {

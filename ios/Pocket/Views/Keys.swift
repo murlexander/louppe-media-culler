@@ -33,6 +33,8 @@ final class KeyView: UIView {
     }
 
     override var canBecomeFirstResponder: Bool { isEnabled }
+    /// It listens to a real keyboard only. Without this, opening a menu brings up the one on screen.
+    override var inputView: UIView? { UIView(frame: .zero) }
 
     override func didMoveToWindow() {
         super.didMoveToWindow()

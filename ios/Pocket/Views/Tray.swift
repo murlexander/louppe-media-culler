@@ -8,6 +8,7 @@ struct Tray: View {
     let canUndo: Bool
     let undo: () -> Void
     let open: () -> Void
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         GlassEffectContainer(spacing: 8) {
@@ -21,8 +22,9 @@ struct Tray: View {
                         .glassEffect(.regular.interactive(), in: .circle)
                 }
                 if picks.isEmpty {
-                    Text("Hold a photo to see it large. Slide up to pick it.")
+                    Text(textSize.isAccessibilitySize ? "Hold a photo, slide up to pick it" : "Hold a photo to see it large. Slide up to pick it.")
                         .font(.subheadline.weight(.medium))
+                        .minimumScaleFactor(0.6)
                         .padding(.horizontal, 20).padding(.vertical, 10)
                         .frame(maxWidth: .infinity, minHeight: 56)
                         .glassEffect(in: .rect(cornerRadius: 28))
@@ -37,7 +39,7 @@ struct Tray: View {
         .padding(.horizontal, 16)
         .padding(.bottom, 4)
         .padding(.top, 8)
-        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
 
     private var strip: some View {
@@ -68,7 +70,7 @@ struct PickCount: View {
     let count: Int
 
     var body: some View {
-        Text("\(Text("\(count)").foregroundStyle(count > Carousel.limit ? Color.no : .primary)) \(Text("/ \(Carousel.limit)").foregroundStyle(.secondary))")
+        Text("\(Text("\(count)").foregroundStyle(count > Carousel.limit ? Color.no : .primary)) \(Text("/ \(Carousel.limit)").fontWeight(.regular))")
             .monospacedDigit()
             .contentTransition(.numericText())
             .fixedSize()

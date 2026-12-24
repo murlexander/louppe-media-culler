@@ -29,14 +29,12 @@ struct ZoomPane: UIViewRepresentable {
     /// Drags that are not panning a zoomed photo.
     var drag: (UIPanGestureRecognizer) -> Void = { _ in }
     var tap: () -> Void = {}
-    var inCloud: (Bool) -> Void = { _ in }
 
     func makeUIView(context: Context) -> PaneView { PaneView(zoom: zoom) }
 
     func updateUIView(_ view: PaneView, context: Context) {
         view.drag = drag
         view.tap = tap
-        view.inCloud = inCloud
         view.show(photo)
     }
 
@@ -46,7 +44,6 @@ struct ZoomPane: UIViewRepresentable {
 final class PaneView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate {
     var drag: (UIPanGestureRecognizer) -> Void = { _ in }
     var tap: () -> Void = {}
-    var inCloud: (Bool) -> Void = { _ in }
 
     private let zoom: SharedZoom
     private let scroll = UIScrollView()
@@ -96,9 +93,8 @@ final class PaneView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate 
         guard photo != self.photo else { return }
         self.photo = photo
         hasOriginal = false
-        accessibilityLabel = "Photo, \(photo.date.formatted(.dateTime.day().month(.wide).hour().minute().second()))"
+        accessibilityLabel = "Photo, \(photo.when(.dateTime.day().month(.wide).hour().minute().second()))"
         picture.image = ImageLoader.shared.ready(photo.id)
-        inCloud(false)
         ImageLoader.shared.load(photo.id, .preview) { [weak self] image in
             if let self, self.photo == photo, !self.hasOriginal { self.picture.image = image }
         }
@@ -158,9 +154,7 @@ final class PaneView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate 
     private func sharpen() {
         guard let photo, !hasOriginal, zoom.scale > 1.3 else { return }
         hasOriginal = true
-        ImageLoader.shared.load(photo.id, .original, missing: { [weak self] in
-            if self?.photo == photo { self?.inCloud(true) }
-        }) { [weak self] image in
+        ImageLoader.shared.load(photo.id, .original) { [weak self] image in
             if self?.photo == photo { self?.picture.image = image }
         }
     }

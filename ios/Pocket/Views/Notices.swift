@@ -1,0 +1,55 @@
+import SwiftUI
+
+/// One line that says what just happened, for a moment. A failed save stays until it is mended.
+struct Notices: View {
+    @Environment(PocketModel.self) private var model
+    @Binding var text: String?
+
+    var body: some View {
+        VStack(spacing: 6) {
+            if model.isUnsaved { line("Not saved yet. Trying again.", "exclamationmark.triangle") }
+            if let text {
+                line(text, nil)
+                    .task(id: text) {
+                        AccessibilityNotification.Announcement(text).post()
+                        try? await Task.sleep(for: .seconds(4))
+                        if !Task.isCancelled { self.text = nil }
+                    }
+            }
+        }
+        .animation(.easeOut(duration: 0.15), value: text)
+        .animation(.easeOut(duration: 0.15), value: model.isUnsaved)
+        .padding(.horizontal, 16)
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+        .allowsHitTesting(false)
+    }
+
+    private func line(_ text: String, _ symbol: String?) -> some View {
+        HStack(spacing: 6) {
+            if let symbol { Image(systemName: symbol) }
+            Text(text)
+        }
+        .font(.subheadline.weight(.medium))
+        .foregroundStyle(.white)
+        .multilineTextAlignment(.center)
+        .padding(.horizontal, 14).padding(.vertical, 8)
+        .background(Color.black.opacity(0.82), in: .rect(cornerRadius: 18))
+        .accessibilityIdentifier("notice")
+        .transition(.opacity)
+    }
+}
+
+extension Decisions.Undone {
+    var text: String {
+        let photos = ids.count == 1 ? "1 photo" : "\(ids.count) photos"
+        return switch act {
+        case .yes: "Undid Yes on \(photos)"
+        case .no: "Undid No on \(photos)"
+        case .clear: "Put back the mark on \(photos)"
+        case .onlyThis: "Undid Only This on \(photos)"
+        case .order: "Put back the order of the post"
+        case .split: "Undid the split"
+        case .join: "Undid the join"
+        }
+    }
+}

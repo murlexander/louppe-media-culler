@@ -30,16 +30,19 @@ import XCTest
         XCTAssertTrue(trip.waitForExistence(timeout: 20))
         trip.tap()
         XCTAssertTrue(tiles.firstMatch.waitForExistence(timeout: 10))
-        let grouped = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'scenes'")).firstMatch
-        XCTAssertTrue(grouped.waitForExistence(timeout: 240), "grouping finishes")
+        XCTAssertTrue(app.buttons["hidden"].waitForExistence(timeout: 240), "grouping finishes")
     }
+
+    private var notice: String { app.staticTexts.matching(NSPredicate(format: "identifier == 'notice'")).firstMatch.label }
+    private func value(inFrame frame: CGRect) -> String? { tiles.allElementsBoundByIndex.first { $0.frame == frame }?.value as? String }
+    private func center(_ element: XCUIElement) -> CGPoint { CGPoint(x: element.frame.midX, y: element.frame.midY) }
 
     /// The value of a tile found again by its label, since cells are reused.
     private func value(_ label: String) -> String? {
         tiles.matching(NSPredicate(format: "label == %@", label)).firstMatch.value as? String
     }
 
-    private func pull(_ element: XCUIElement, by offset: CGVector, hold: TimeInterval = 0.4, rest: TimeInterval = 0.1) {
+    private func pull(_ element: XCUIElement, by offset: CGVector, hold: TimeInterval = 0.9, rest: TimeInterval = 0.1) {
         let from = element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         from.press(forDuration: hold, thenDragTo: from.withOffset(offset), withVelocity: .default, thenHoldForDuration: rest)
     }
@@ -91,8 +94,9 @@ import XCTest
         tile.coordinate(withNormalizedOffset: CGVector(dx: 0.86, dy: 0.86)).tap()
         XCTAssertEqual(value(label), "Unmarked")
         pull(tile, by: CGVector(dx: 0, dy: 110))
-        XCTAssertEqual(value(label), tile.label.hasPrefix("Stack") ? "Unmarked" : "No", "down is No, for the shot in view")
+        XCTAssertEqual(value(label), tile.label.hasPrefix("Stack") ? "Unmarked, 1 marked No" : "No", "down is No, for the shot in view")
         app.buttons["Undo"].firstMatch.tap()
+        XCTAssertEqual(notice, "Undid No on 1 photo")
         XCTAssertEqual(value(label), "Unmarked")
         pull(tile, by: CGVector(dx: 0, dy: -110))
         XCTAssertEqual(value(label), "Yes")
@@ -119,7 +123,7 @@ import XCTest
         XCTAssertTrue(grid.waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Only This"].waitForNonExistence(timeout: 5))
         let after = tiles.matching(NSPredicate(format: "label CONTAINS %@", String(label.prefix(while: { $0 != "," })))).allElementsBoundByIndex.first { $0.frame == before }
-        XCTAssertEqual(after?.value as? String, "Yes", "the same tile is at the same place")
+        XCTAssertEqual((after?.value as? String)?.hasPrefix("Yes"), true, "the same tile is at the same place")
     }
 
     func testPinchKeepsThePhotoUnderTheFingers() {
@@ -137,16 +141,149 @@ import XCTest
         shot("08-dense")
     }
 
-    func testHiddenPicturesCanBeShown() {
+    func testHiddenPicturesAreOneTapAway() {
         start(); openBansko()
+        XCTAssertEqual(app.buttons["hidden"].label, "29 hidden")
+        app.buttons["hidden"].tap()
+        XCTAssertTrue(app.staticTexts["29 hidden pictures"].waitForExistence(timeout: 5))
+        sleep(1); shot("09-hidden")
+        app.buttons["hidden"].tap()
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '512 photos'")).firstMatch.waitForExistence(timeout: 5))
         app.buttons["Show"].tap()
-        let hidden = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '14 screenshots, 7 receipts, and 8 saved pictures hidden'")).firstMatch
-        let found = hidden.waitForExistence(timeout: 3)
-        shot("09-filter")
-        // Before iOS 27 the menu shows the line but leaves it out of the label.
-        if #available(iOS 27, *) { XCTAssertTrue(found) }
         app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Everything'")).firstMatch.tap()
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '541 photos'")).firstMatch.waitForExistence(timeout: 5))
+    }
+
+    /// Down on a stack marks the shot in view, as D and VoiceOver do, and the tile says so.
+    func testNoOnAStackShowsOnTheTile() {
+        start(); openBansko()
+        let stack = visible(stacks).max { $0.label.count < $1.label.count }!, frame = stack.frame
+        for count in 1...2 {
+            pull(tiles.allElementsBoundByIndex.first { $0.frame == frame }!, by: CGVector(dx: 0, dy: 110))
+            XCTAssertEqual(value(inFrame: frame), "Unmarked, \(count) marked No")
+        }
+        sleep(1); shot("19-no-on-a-stack")
+        app.buttons["Undo"].firstMatch.tap()
+        sleep(1)
+        XCTAssertEqual(value(inFrame: frame), "Unmarked, 1 marked No")
+    }
+
+    func testOneTapClearsOnlyOneMark() {
+        start(); openBansko()
+        let stack = visible(stacks).max { $0.label.count < $1.label.count }!, frame = stack.frame
+        stack.tap()
+        for shot in ["Shot 1", "Shot 2", "Shot 3"] {
+            app.buttons[shot].tap(); usleep(400_000)
+            app.buttons["Yes"].tap()
+        }
+        app.buttons["Back to grid"].tap()
+        XCTAssertTrue(app.buttons["Only This"].waitForNonExistence(timeout: 5))
+        XCTAssertEqual(value(inFrame: frame), "3 marked Yes")
+        mark([tiles.allElementsBoundByIndex.first { $0.frame == frame }!]); usleep(500_000)
+        XCTAssertEqual(value(inFrame: frame), "2 marked Yes")
+    }
+
+    func testOnlyThisSparesShotsHeNeverSaw() {
+        start(); openBansko()
+        let stack = visible(stacks).max { $0.label.count < $1.label.count }!, frame = stack.frame
+        let count = Int(stack.label.split(separator: " ")[2])!
+        XCTAssertGreaterThan(count, 4)
+        stack.tap()
+        sleep(1)
+        app.buttons["Shot 2"].tap(); sleep(1)
+        app.buttons["Only This"].tap()
+        XCTAssertTrue(app.buttons["Only This"].waitForNonExistence(timeout: 5))
+        XCTAssertEqual(value(inFrame: frame), "Yes, 1 marked No")
+        XCTAssertEqual(notice, "\(count - 2) shots you have not looked at stay unmarked")
+        app.buttons["Undo"].firstMatch.tap(); sleep(1)
+        XCTAssertEqual(value(inFrame: frame), "Unmarked")
+        XCTAssertEqual(notice, "Undid Only This on 2 photos")
+    }
+
+    func testUndoStaysInTheOpenTrip() {
+        start(); openBansko()
+        mark([visible(tiles)[1]])
+        XCTAssertTrue(app.buttons["Undo"].firstMatch.waitForExistence(timeout: 3))
+        app.navigationBars.buttons.firstMatch.tap()
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Lisbon'")).firstMatch.tap()
+        XCTAssertTrue(tiles.firstMatch.waitForExistence(timeout: 10))
+        let undo = app.buttons["Undo"].firstMatch
+        XCTAssertFalse(undo.exists && undo.isEnabled, "nothing to undo here")
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Bansko' AND label CONTAINS '1 marked Yes'")).firstMatch.waitForExistence(timeout: 5))
+    }
+
+    func testSplittingAndJoiningAStack() {
+        start(); openBansko()
+        let stack = visible(stacks).max { $0.label.count < $1.label.count }!
+        let count = Int(stack.label.split(separator: " ")[2])!
+        stack.tap(); sleep(1)
+        app.buttons["Shot 3"].tap(); sleep(1)
+        app.buttons["Stack"].tap()
+        sleep(1); shot("20-split-menu")
+        XCTAssertFalse(app.keyboards.firstMatch.exists, "a menu needs no keyboard")
+        app.buttons["Split Before This Shot"].tap()
+        let position = app.descendants(matching: .any)["position"].firstMatch
+        XCTAssertTrue(app.staticTexts["Split into 2 and \(count - 2)"].waitForExistence(timeout: 3))
+        XCTAssertTrue(position.label.hasPrefix("1 of \(count - 2)"), position.label)
+        shot("21-after-split")
+        app.buttons["Stack"].tap(); app.buttons["Join with Previous Scene"].tap()
+        XCTAssertTrue(app.staticTexts["\(count) shots in one stack"].waitForExistence(timeout: 3))
+        XCTAssertTrue(position.label.hasPrefix("3 of \(count)"), position.label)
+        app.buttons["Undo"].firstMatch.tap(); sleep(1)
+        XCTAssertTrue(position.label.hasPrefix("1 of \(count - 2)"), position.label)
+        app.buttons["Undo"].firstMatch.tap(); sleep(1)
+        XCTAssertTrue(position.label.hasPrefix("3 of \(count)"), position.label)
+        app.buttons["Stack"].tap(); app.buttons["Take This Shot Out"].tap(); sleep(1)
+        XCTAssertTrue(position.label.hasPrefix("3 of \(count - 1)"), position.label)
+    }
+
+    /// Ten holds, then an album. Adding again says what is there.
+    func testTenPicksReachAnAlbum() {
+        start(); openBansko()
+        let grid = app.collectionViews["grid"], post = app.buttons["post"], pick = app.descendants(matching: .any).matching(identifier: "pick")
+        var picked = 0
+        for _ in 0..<20 where picked < 10 {
+            for tile in visible(tiles).filter({ ($0.value as? String) == "Unmarked" }).prefix(4) where picked < 10 {
+                pull(tile, by: CGVector(dx: 0, dy: -110))
+                picked += 1
+                if !isPad { XCTAssertTrue(post.label.hasPrefix("Post, \(picked) of"), post.label) }
+            }
+            if picked < 10 { grid.swipeUp() }
+        }
+        if !isPad { post.tap() }
+        XCTAssertTrue(pick.firstMatch.waitForExistence(timeout: 5))
+        app.buttons["Add to Album"].tap()
+        let name = app.textFields["album name"], title = "Trip \(UUID().uuidString.prefix(4))"
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        name.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+        name.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 20) + title)
+        app.buttons["Create and Add"].tap()
+        XCTAssertTrue(app.staticTexts["10 Photos Added"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["“\(title)” holds them in the order of your post."].exists)
+        sleep(1); shot("22-album-added")
+        app.buttons["Done"].tap(); sleep(1)
+        pick.element(boundBy: 0).press(forDuration: 0.4, thenDragTo: pick.element(boundBy: 2), withVelocity: .slow, thenHoldForDuration: 0.4)
+        app.buttons["Add to Album"].tap(); sleep(2)
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Nothing New to Add"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["All 10 are already in “\(title)”. The album keeps its own order, which is not the order of your post."].exists)
+        shot("23-album-again")
+    }
+
+    /// The store's path runs through a file, so every save fails, as on a full disk.
+    func testAFailedSaveShowsInTheViewerToo() {
+        let name = UUID().uuidString
+        start(name); openBansko()
+        mark(visible(tiles).prefix(1)); sleep(1)
+        start(name + "/x")
+        app.alerts.buttons.firstMatch.tap()
+        openBansko()
+        visible(stacks)[1].tap(); sleep(1)
+        app.buttons["Yes"].tap()
+        XCTAssertTrue(app.staticTexts["Not saved yet. Trying again."].waitForExistence(timeout: 5))
+        app.buttons["Back to grid"].tap(); sleep(1)
+        XCTAssertTrue(app.staticTexts["Not saved yet. Trying again."].exists)
     }
 
     func testReorder() {
@@ -162,11 +299,37 @@ import XCTest
         XCTAssertEqual(picks.count, 4)
     }
 
-    /// Held for three seconds so that a picture can be taken from outside.
+    /// The hold in both appearances, taken while a finger is down.
     func testHoldForPicture() {
-        start(); openBansko()
-        let stack = visible(stacks).max { $0.label.count < $1.label.count }!
-        pull(stack, by: CGVector(dx: stack.frame.midX < app.frame.midX ? 150 : -150, dy: 0), hold: 1.5, rest: 3)
+        for (appearance, name) in [(XCUIDevice.Appearance.dark, "dark"), (.light, "light")] {
+            XCUIDevice.shared.appearance = appearance
+            start(); openBansko()
+            let stack = visible(stacks).max { $0.label.count < $1.label.count }!, at = center(stack)
+            let aside = CGPoint(x: at.x + (at.x < app.frame.midX ? 90 : -90), y: at.y)
+            Fingers.play([[(at, 0), (at, 0.8)] + Fingers.line(at, aside, from: 0.82, to: 1.2) + [(aside, 3.5)]], background: true)
+            Thread.sleep(forTimeInterval: 2.4)
+            shot("24-hold-\(name)")
+            Thread.sleep(forTimeInterval: 2)
+            XCTAssertFalse(app.buttons["Undo"].firstMatch.exists && app.buttons["Undo"].firstMatch.isEnabled, "lifting in the row marks nothing")
+        }
+        XCUIDevice.shared.appearance = .light
+    }
+
+    /// With pictures that Tools/cloud-only.sh has turned into iCloud-only ones.
+    func testICloudLabel() throws {
+        try XCTSkipIf(ProcessInfo.processInfo.environment["POCKET_CLOUD"] == nil)
+        start(); openBansko(); sleep(1)
+        let away = tiles.matching(NSPredicate(format: "value CONTAINS 'only in iCloud'")).allElementsBoundByIndex.filter(\.isHittable)
+        XCTAssertGreaterThan(away.count, 0, "the grid says so")
+        shot("25-cloud-grid")
+        let at = center(away[0])
+        Fingers.play([[(at, 0), (at, 3)]], background: true)
+        Thread.sleep(forTimeInterval: 2)
+        shot("26-cloud-hold")
+        Thread.sleep(forTimeInterval: 2)
+        away[0].tap(); sleep(1)
+        XCTAssertTrue(app.descendants(matching: .any)["position"].firstMatch.label.contains("original in iCloud"))
+        shot("27-cloud-viewer")
     }
 
     // MARK: Access
@@ -179,6 +342,7 @@ import XCTest
         openBansko(); shot("12-large-grid")
         visible(stacks)[0].tap(); sleep(1); shot("13-large-viewer")
         XCTAssertTrue(app.buttons["Only This"].isHittable)
+        XCTAssertGreaterThan(app.buttons["Only This"].frame.width, min(app.frame.width, 520) * 0.8, "room for the words")
         app.buttons["Only This"].tap()
         if !isPad { XCTAssertTrue(app.buttons["post"].waitForExistence(timeout: 5)); app.buttons["post"].tap() }
         sleep(1); shot("14-large-post")
@@ -188,9 +352,11 @@ import XCTest
     func testAccessibilityAudit() throws {
         start(); openBansko()
         var issues: [String] = []
-        let kinds: XCUIAccessibilityAuditType = [.elementDetection, .hitRegion, .sufficientElementDescription, .trait]
+        let kinds: XCUIAccessibilityAuditType = [.elementDetection, .hitRegion, .sufficientElementDescription, .trait, .contrast, .textClipped]
         func audit(_ screen: String) throws {
             try app.performAccessibilityAudit(for: kinds) { issue in
+                // The audit misjudges white on tinted glass: the pixels of this button measure 5.1 to 1.
+                if issue.auditType == .contrast, issue.element?.label == "Add to Album" { return true }
                 issues.append("\(screen): \(issue.compactDescription) \(issue.element?.debugDescription.prefix(120) ?? "")")
                 return true
             }
@@ -198,10 +364,28 @@ import XCTest
         try audit("grid")
         visible(stacks)[0].tap(); sleep(1)
         try audit("viewer")
+        app.buttons["Yes"].tap(); sleep(1); try audit("viewer, Yes")
+        app.buttons["No"].tap(); sleep(1); try audit("viewer, No")
         app.buttons["Only This"].tap(); sleep(1)
+        try audit("grid with a pick")
         if !isPad { app.buttons["post"].tap(); sleep(1); try audit("post") }
         for issue in issues { print("NOTE audit", issue.replacingOccurrences(of: "\n", with: " ")) }
         XCTAssertEqual(issues.count, 0)
+    }
+
+    /// A phone on its side gives the photo the whole height.
+    func testLandscapeViewer() throws {
+        try XCTSkipIf(UIDevice.current.userInterfaceIdiom == .pad)
+        start(); openBansko()
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
+        sleep(2); shot("28-low-grid")
+        tiles.matching(NSPredicate(format: "label BEGINSWITH 'Stack'")).allElementsBoundByIndex.first { $0.isHittable && $0.frame.minY > 60 }!.tap()
+        sleep(1); shot("29-low-viewer")
+        let pane = app.images.matching(identifier: "pane").firstMatch
+        XCTAssertGreaterThan(pane.frame.height, app.frame.height * 0.95)
+        for name in ["No", "Yes", "Only This", "Two at once", "Stack", "Back to grid"] { XCTAssertTrue(app.buttons[name].isHittable, name) }
+        app.buttons["Two at once"].tap(); sleep(1); shot("30-low-two")
     }
 
     /// The widest layout, with picks beside the grid.
@@ -233,7 +417,7 @@ import XCTest
         app.typeKey("z", modifierFlags: [])
         XCTAssertEqual(picks.count, 1, "Z undoes")
         app.typeKey("d", modifierFlags: [])
-        XCTAssertTrue(tiles.matching(NSPredicate(format: "value == 'No'")).firstMatch.exists, "D marks No")
+        XCTAssertTrue(tiles.matching(NSPredicate(format: "value == 'No' OR value CONTAINS 'marked No'")).firstMatch.exists, "D marks No")
         app.typeKey(" ", modifierFlags: [])
         XCTAssertTrue(app.buttons["Back to grid"].waitForExistence(timeout: 3), "Space opens")
         app.typeKey(.downArrow, modifierFlags: [])

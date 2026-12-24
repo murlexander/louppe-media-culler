@@ -14,7 +14,7 @@ struct PostPanel: View {
                 ContentUnavailableView("No Picks", systemImage: "checkmark.circle", description: Text("Photos you mark Yes line up here."))
             } else {
                 HStack(alignment: .firstTextBaseline) {
-                    PickCount(count: picks.count).font(.title3.weight(.semibold))
+                    PickCount(count: picks.count).font(.title3.weight(.semibold)).dynamicTypeSize(...DynamicTypeSize.accessibility2)
                     Spacer()
                     if picks.count > Carousel.limit {
                         Text("\(picks.count - Carousel.limit) too many for a carousel").font(.subheadline).foregroundStyle(Color.no)
@@ -30,10 +30,11 @@ struct PostPanel: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .safeAreaInset(edge: .bottom) {
             if !picks.isEmpty {
-                Button(action: addToAlbum) { Text("Add to Album").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6) }
+                Button(action: addToAlbum) { Text("Add to Album").font(.headline).lineLimit(1).minimumScaleFactor(0.6).frame(maxWidth: .infinity).padding(.vertical, 6) }
                     .buttonStyle(.glassProminent)
                     .tint(.louppeFilledAccent)
                     .padding(.horizontal, 16).padding(.vertical, 8)
+                    .dynamicTypeSize(...DynamicTypeSize.accessibility2)
             }
         }
         .background(Color(uiColor: .systemBackground))
@@ -59,6 +60,7 @@ final class PicksController: UICollectionViewController {
     var reorder: ([String]) -> Void = { _ in }
     var remove: (String) -> Void = { _ in }
     private var picks: [String] = []
+    private var edits: [Int] = []
     private let impact = UIImpactFeedbackGenerator(style: .light)
 
     init() {
@@ -90,7 +92,9 @@ final class PicksController: UICollectionViewController {
     }
 
     func show(_ picks: [String]) {
-        guard picks != self.picks else { return }
+        let edits = picks.map { PhotoEdits.shared.count[$0, default: 0] }
+        guard picks != self.picks || edits != self.edits else { return }
+        self.edits = edits
         self.picks = picks
         collectionView.reloadData()
     }
@@ -151,7 +155,7 @@ final class PickCell: UICollectionViewCell {
     private let picture = UIImageView()
     private let number = UILabel()
     private let button = UIButton(type: .system)
-    private var id: String?
+    private var version: String?
     private var remove: () -> Void = {}
 
     override init(frame: CGRect) {
@@ -194,14 +198,15 @@ final class PickCell: UICollectionViewCell {
     func show(_ id: String, number: Int, isOver: Bool, remove: @escaping () -> Void) {
         self.remove = remove
         self.number.text = "\(number)"
-        self.number.backgroundColor = isOver ? .no : UIColor.black.withAlphaComponent(0.55)
+        self.number.backgroundColor = isOver ? .noFill : UIColor.black.withAlphaComponent(0.55)
         picture.alpha = isOver ? 0.45 : 1
         setNeedsLayout()
-        guard id != self.id else { return }
-        self.id = id
+        let version = "\(id) \(PhotoEdits.shared.count[id, default: 0])"
+        guard version != self.version else { return }
+        self.version = version
         picture.image = ImageLoader.shared.ready(id)
         ImageLoader.shared.load(id, .preview) { [weak self] image in
-            if self?.id == id { self?.picture.image = image }
+            if self?.version == version { self?.picture.image = image }
         }
     }
 }

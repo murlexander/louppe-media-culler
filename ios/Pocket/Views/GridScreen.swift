@@ -7,6 +7,7 @@ struct GridView: UIViewControllerRepresentable {
     let scan: Scan
     let decisions: Decisions
     let focus: String?
+    let note: DayHeader.Note?
     let proxy: GridProxy
     @Binding var density: Int
     var hold: (GridController.Holding?) -> Void
@@ -25,7 +26,7 @@ struct GridView: UIViewControllerRepresentable {
         controller.decide = decide
         controller.touched = { scan.isTouched = $0 }
         controller.densityChanged = { new in Task { @MainActor in density = new } }
-        controller.update(days: scan.days, decisions: decisions, focus: focus)
+        controller.update(days: scan.days, decisions: decisions, focus: focus, note: note)
     }
 }
 
@@ -35,6 +36,7 @@ struct GridScreen: View {
     @Environment(HoldState.self) private var hold
     @Environment(\.horizontalSizeClass) private var widthClass
     @Environment(\.dynamicTypeSize) private var textSize
+    @Environment(\.colorScheme) private var colorScheme
     @AppStorage("density") private var density = 2
     @State private var scan: Scan
     @State private var proxy = GridProxy()
@@ -42,15 +44,15 @@ struct GridScreen: View {
     @State private var focus: String?
     @State private var showsPost = false
     @State private var showsAlbums = false
+    @State private var notice: String?
 
-    let source: Source
-
-    init(source: Source, picks: Set<String>) {
-        self.source = source
-        _scan = State(initialValue: Scan(source: source, picks: picks))
+    init(source: Source, decisions: Decisions) {
+        _scan = State(initialValue: Scan(source: source, decisions: decisions))
     }
 
-    private var picks: [String] { model.picks(in: source) }
+    private var source: Source { scan.source }
+    private var picks: [String] { model.picks(in: scan.ids) }
+    private var canUndo: Bool { model.decisions.canUndo(in: scan.ids) }
     private var isWide: Bool { widthClass == .regular }
     private var isCovered: Bool { viewing != nil || showsPost || showsAlbums }
 
@@ -65,14 +67,19 @@ struct GridScreen: View {
         }
         .ignoresSafeArea(.keyboard)
         .navigationTitle(source.title)
-        .navigationSubtitle(subtitle)
+        .navigationSubtitle(textSize.isAccessibilitySize ? "" : subtitle)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
+        // The hold is dark in either appearance, and the clock must stay readable on it.
+        .toolbarColorScheme(hold.current == nil ? colorScheme : .dark, for: .navigationBar)
         .background { keys }
         .onChange(of: model.decisions.order) { scan.picks = Set(model.decisions.order) }
+        .onChange(of: model.decisions.groups) { scan.groups = model.decisions.groups }
+        .onChange(of: model.revision) { Task { await follow() } }
         .fullScreenCover(item: $viewing) { start in
-            ViewerScreen(scenes: start.scenes, scene: start.scene) { last in
+            ViewerScreen(scan: scan, photo: start.photo) { last, words in
                 close(at: last)
+                if let words { notice = words }
             }
             .presentationBackground(.clear)
         }
@@ -92,29 +99,56 @@ struct GridScreen: View {
         }
     }
 
+    /// Photos has changed underneath: photos edited, deleted or new.
+    private func follow() async {
+        let now = await model.current(source)
+        guard now.photos != source.photos else { return }
+        await ImageLoader.shared.prepare(now.photos.map(\.id))
+        scan.update(now)
+        await scan.read()
+    }
+
     private var albumSheet: some View { AlbumSheet(picks: picks, suggestedName: source.title) }
 
     private var subtitle: String {
-        let isLarge = textSize.isAccessibilitySize
-        if let progress = scan.progress { return (isLarge ? "" : "Grouping ") + "\(progress) of \(source.photos.count)" }
-        if isLarge { return scan.stackCount == 1 ? "1 scene" : "\(scan.stackCount) scenes" }
+        if let progress = scan.progress { return "Grouping \(progress) of \(source.photos.count)" }
         let photos = scan.filtered.shown.count
+        if scan.show == .hidden { return photos == 1 ? "1 hidden picture" : "\(photos) hidden pictures" }
         let text = photos == 1 ? "1 photo" : "\(photos) photos"
         return scan.stackCount == photos ? text : "\(text) in \(scan.stackCount) scenes"
     }
 
     @ViewBuilder private var grid: some View {
         ZStack {
-            GridView(scan: scan, decisions: model.decisions, focus: focus, proxy: proxy, density: $density,
+            GridView(scan: scan, decisions: model.decisions, focus: focus, note: note, proxy: proxy, density: $density,
                      hold: { hold.current = $0 },
                      act: act, decide: { photo, decision in model.change { $0.mark([photo.id], decision) } })
                 .ignoresSafeArea()
             if scan.days.isEmpty { empty }
         }
+        .overlay(alignment: .bottom) {
+            VStack(spacing: 6) {
+                // Large text leaves no room for this under the title.
+                if textSize.isAccessibilitySize, scan.progress != nil { Text(subtitle).font(.body).padding(10).background(.regularMaterial, in: .capsule).dynamicTypeSize(.accessibility1) }
+                Notices(text: $notice)
+            }
+            .padding(.bottom, 6)
+        }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if !isWide && !source.photos.isEmpty {
-                Tray(picks: picks, canUndo: model.decisions.canUndo, undo: undo) { showsPost = true }
+                Tray(picks: picks, canUndo: canUndo, undo: undo) { showsPost = true }
             }
+        }
+    }
+
+    /// How many pictures the filter leaves out, on the grid itself, with a tap that shows them.
+    private var note: DayHeader.Note? {
+        let count = scan.filtered.hiddenCount
+        guard count > 0, scan.progress == nil else { return nil }
+        return switch scan.show {
+        case .cameraOnly: DayHeader.Note(text: "\(count) hidden") { scan.show = .hidden }
+        case .hidden: DayHeader.Note(text: "Back to photos") { scan.show = .cameraOnly }
+        case .everything: DayHeader.Note(text: "Hide \(count)") { scan.show = .cameraOnly }
         }
     }
 
@@ -125,7 +159,7 @@ struct GridScreen: View {
             } description: {
                 Text(Self.describe(scan.filtered.hidden))
             } actions: {
-                Button("Show Everything") { scan.show = .everything }.buttonStyle(.glass)
+                Button("Show Hidden Pictures") { scan.show = .hidden }.buttonStyle(.glass)
             }
         } else {
             ContentUnavailableView("No Photos", systemImage: "photo.on.rectangle", description: Text("Nothing was taken on these days."))
@@ -147,7 +181,7 @@ struct GridScreen: View {
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         if isWide {
             ToolbarItem(placement: .topBarTrailing) {
-                Button("Undo", systemImage: "arrow.uturn.backward", action: undo).disabled(!model.decisions.canUndo)
+                Button("Undo", systemImage: "arrow.uturn.backward", action: undo).disabled(!canUndo)
             }
         }
         ToolbarItem(placement: .topBarTrailing) {
@@ -157,6 +191,7 @@ struct GridScreen: View {
                     if scan.filtered.hiddenCount > 0 { Text(Self.describe(scan.filtered.hidden)) }
                     Image(systemName: "camera")
                 }
+                if scan.filtered.hiddenCount > 0 { Toggle(isOn: showing(.hidden)) { Label("Hidden Pictures", systemImage: "eye.slash") } }
                 Toggle(isOn: showing(.everything)) { Label("Everything", systemImage: "photo.on.rectangle") }
                 Section {
                     Button("Larger Tiles", systemImage: "plus.magnifyingglass") { proxy.controller?.setDensity(density - 1) }
@@ -174,21 +209,23 @@ struct GridScreen: View {
 
     // MARK: Actions
 
+    /// Marks go to the shot the tile shows, as in the hold. Shots behind it stay as they are.
     private func act(_ stack: Stack, _ action: GridAction) {
-        let ids = stack.photos.map(\.id)
+        let shown = stack.cover(model.decisions).id
         switch action {
         case .open:
             focus = focus == nil ? nil : stack.id
-            let scenes = scan.days.flatMap(\.stacks)
-            withoutSlide { viewing = Viewing(scenes: scenes, scene: scenes.firstIndex { $0.id == stack.id } ?? 0) }
-        case .yes: model.change { $0.mark([stack.cover($0).id], .yes) }
-        case .no: model.change { $0.mark(ids, .no) }
-        case .clear: model.change { $0.mark(ids, nil) }
+            scan.isTouched = true
+            withoutSlide { viewing = Viewing(photo: shown) }
+        case .yes: model.change { $0.mark([shown], .yes) }
+        case .no: model.change { $0.mark([shown], .no) }
+        case .clear: model.change { $0.mark([shown], nil) }
         }
     }
 
     private func close(at last: Stack) {
         withoutSlide { viewing = nil }
+        scan.isTouched = false
         proxy.controller?.reveal(last.id, animated: false)
         if focus != nil { focus = last.id }
     }
@@ -201,11 +238,13 @@ struct GridScreen: View {
     }
 
     private func undo() {
-        var touched: [String] = []
-        model.change { touched = $0.undo() }
-        guard let id = touched.first,
-              let stack = scan.days.lazy.flatMap(\.stacks).first(where: { $0.photos.contains { $0.id == id } }) else { return }
-        proxy.controller?.reveal(stack.id, animated: true)
+        guard let undone = model.undo(in: scan.ids) else { return }
+        notice = undone.text
+        scan.groups = model.decisions.groups
+        let ids = Set(undone.ids)
+        guard let stack = scan.days.lazy.flatMap(\.stacks).first(where: { $0.photos.contains { ids.contains($0.id) } }) else { return }
+        // After the grid has taken in the change.
+        DispatchQueue.main.async { proxy.controller?.point(to: stack.id) }
     }
 
     // MARK: Keyboard
@@ -216,7 +255,7 @@ struct GridScreen: View {
 
     private func toggle(_ decision: Decision) {
         guard let stack = focused else { return }
-        act(stack, stack.decision(model.decisions) == decision ? .clear : decision == .yes ? .yes : .no)
+        act(stack, model.decisions[stack.cover(model.decisions).id] == decision ? .clear : decision == .yes ? .yes : .no)
     }
 
     private var keys: some View {
@@ -238,6 +277,5 @@ struct GridScreen: View {
 
 struct Viewing: Identifiable {
     let id = UUID()
-    let scenes: [Stack]
-    let scene: Int
+    let photo: String
 }
