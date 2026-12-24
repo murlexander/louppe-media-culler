@@ -349,12 +349,13 @@ final class TileRebindTests: XCTestCase {
 
     /// The same press in the mounted Grid, across every way its list can change.
     func testAPressThatSlidOffNeverRatesAnotherPhotoInTheGrid() async throws {
-        for change in ListChange.allCases {
+        // An insert refills tiles in no fixed order, so it is tried from several.
+        for (change, tile) in ListChange.allCases.map({ ($0, 2) }) + (0..<4).map({ (.insertBefore, $0) }) {
             let mounted = try await mount(.grid)
             defer { mounted.close() }
-            mounted.scroll(rows: 3)
+            if change != .insertBefore { mounted.scroll(rows: 3) }
             try await mounted.settle()
-            let store = mounted.store, index = mounted.visibleIndices[2], photo = store.items[index]
+            let store = mounted.store, index = mounted.visibleIndices[tile], photo = store.items[index]
             let button = try XCTUnwrap(decision(of: photo, in: mounted.document))
             let on = try center(of: button, in: mounted.window), off = try mounted.mediaPoint(ofItem: index)
             let hosts = SelectionInteractionFixture.descendants(mounted.document).compactMap { $0 as? ReviewTileHost }
