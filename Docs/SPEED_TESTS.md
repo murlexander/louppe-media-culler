@@ -190,7 +190,7 @@ What the rows mean:
   empty memory caches and thumbnails on disk. "From memory" preloads them.
 - The 100% pan moves the clip view, because that view tracks a gesture in its
   own event loop. Search and filter rows set the store's filter as the controls
-  do, without an open popover. Search includes its 150 ms typing delay.
+  do, without an open popover. Search includes its 50 ms typing delay.
 - "Typing every N ms" types five letters into Filter's real search field. "Letter
   shown" runs from when a letter was due to the commit that shows it, so a letter
   that arrives during a list change counts as late. "Lists shown" counts the

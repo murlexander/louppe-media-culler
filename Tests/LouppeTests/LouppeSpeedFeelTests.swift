@@ -1048,7 +1048,7 @@ private final class FeelRun {
                 self.store.filter.excludedTypes = Set(types.dropFirst())
             }
             try change("clear type filter", count: everything) { self.store.filter = PhotoFilter() }
-            // Search waits 150 ms for the next keystroke by design; the row includes it.
+            // Search waits 50 ms for the next letter by design; the row includes it.
             try change("search keystroke") { self.store.filter.searchText = "1" }
             try change("second search keystroke") { self.store.filter.searchText = "12" }
             try change("clear search", count: everything) { self.store.filter = PhotoFilter() }

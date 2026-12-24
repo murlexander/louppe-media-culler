@@ -2770,11 +2770,13 @@ final class SessionStore: ObservableObject {
             self.applyFilter()
         }
         filterDebounce = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15, execute: work)
+        // The list change must end before the next letter of fast typing. Past
+        // this size it can't, so it waits for a pause instead.
+        DispatchQueue.main.asyncAfter(deadline: .now() + (items.count > 20_000 ? 0.15 : 0.05), execute: work)
     }
 
     /// Destructive actions must use the filter text currently on screen, not
-    /// the results from up to 150 ms ago while search typing is debounced.
+    /// the results from before the last letter while search typing is debounced.
     func flushPendingFilter() {
         guard filterDebounce != nil else { return }
         filterDebounce?.cancel()

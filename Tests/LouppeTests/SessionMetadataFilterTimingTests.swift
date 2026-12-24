@@ -79,7 +79,7 @@ final class SessionMetadataFilterTimingTests: XCTestCase {
         store.setIndex(a)
         if selectAll { store.selectAllVisible() }
         store.filter.searchText = matches ? "B.png" : "absent"
-        // Stay in the same actor turn: the 150 ms search debounce has not fired.
+        // Stay in the same actor turn: the search debounce has not fired.
         edit(store)
         XCTAssertEqual(store.visibleIndices, matches ? [b] : [], "The edit must first commit the search currently on screen")
         XCTAssertEqual(store.items[a].starRatingState, .unrated, "Hidden files must stay untouched")
