@@ -2,17 +2,17 @@
 
 An iPhone and iPad prototype for one job: turning 500 trip photos into a post. It works on the real Photos library, has no dependencies and never uses the network. It adds picks to albums. It never edits or deletes a photo.
 
-1. **Open a trip.** The app finds trips from dates and places on the device. Albums and any date range work too.
-2. **Scan the grid.** Near-identical shots sit in one stack with a count. Screenshots, receipts and saved pictures are hidden, and the menu at the top right says how many and can show them. Pinch to change the tile size.
-3. **Choose in one touch.** Hold a stack to see it large, slide sideways through its shots, slide up for Yes or down for No, then lift. A tap on the ring in a tile's corner marks it Yes without opening it.
-4. **Compare when it is close.** Tap a stack. Drag across the photo to flip between shots in place, or put two side by side at the same zoom. “Only This” keeps one, marks the rest No and returns to the same spot in the grid.
+1. **Open a trip.** The app finds trips from dates and places on the device. A run of busy days without places is offered by its dates. Albums and any date range work too.
+2. **Scan the grid.** Near-identical shots and camera bursts sit in one stack with a count. Screenshots, receipts and small web pictures are hidden. The grid says how many, and one tap shows them. Pinch to change the tile size.
+3. **Choose in one touch.** Hold a stack to see it large on a dark surround, slide sideways through its shots, slide up for Yes or down for No, then lift. The mark goes to the shot in view. The shot stays fixed once the finger moves up or down. A tap on the ring in a tile’s corner marks the shot it shows.
+4. **Compare when it is close.** Tap a stack. Drag across the photo to flip between shots in place, or put two side by side at the same zoom. “Only This” keeps one shot and marks No only the others you have looked at. The stack menu splits a stack, takes a shot out or joins two.
 5. **Shape the post.** Picks line up in the tray. Drag to reorder them, then add them to a new or existing album in that order. The count turns red past the 20 photos a carousel holds.
 
-Ten picks from 512 photos into a new album take 19 touches: one to open the trip, 5 scrolls, 10 holds and 3 for the album. Apple Photos takes 61 for ten picks made from thumbnails alone: 40 scrolls, 10 taps and 11 to select, name and save. Opening its bursts to compare shots adds more. `TouchTests` counts both.
+Undo works inside the open trip and shows what it took back. A cloud marks photos whose original is in iCloud. The app reads their small local copies and downloads nothing.
 
 Keys on iPad: arrows move, F is Yes, D is No, Space opens and closes, Z undoes. In the viewer, S shows two shots and Return is “Only This”.
 
-## Run it
+## Run it in a simulator
 
 You need Xcode 27 and an iOS 26 or later simulator. There is no signing.
 
@@ -21,20 +21,49 @@ open Pocket.xcodeproj                  # choose a simulator, press Run
 Tools/seed.sh <pictures folder> <udid> # optional: 648 test pictures, 512 of them one trip
 ```
 
-`Tools/make-project.py` rewrites the project file. `Tools/calibrate` measures stacking against the test library's known scenes. Tests: `xcodebuild test -scheme Pocket -destination id=<udid>`.
+`Tools/make-project.py` rewrites the project file. `Tools/calibrate` measures stacking against the test library’s known scenes. `Tools/cloud-only.sh` marks simulator photos as iCloud-only. Tests: `xcodebuild test -scheme Pocket -destination id=<udid>`, with AccessTests first because they grant access.
+
+## Run it on your iPhone
+
+The project is ready for a phone, but nothing is signed and no team is set. It has never run on a real device.
+
+1. Connect the iPhone by cable and tap Trust. In Settings, Privacy & Security, turn on Developer Mode and restart when asked.
+2. Open `Pocket.xcodeproj`. In Xcode’s Settings, Accounts, sign in with your Apple Account if it is not there.
+3. Select the project, then the Pocket target, then Signing & Capabilities. Choose your team. Leave “Automatically manage signing” on. If Xcode says the bundle identifier is taken, add a word to its end.
+4. Choose your iPhone at the top of the window and press Run. With a free account, iOS then asks you to trust the developer in Settings, General, VPN & Device Management.
+5. Allow access to all photos. With selected photos only, the app cannot make albums.
+
+An app signed with a free account stops opening after 7 days. Running it from Xcode again renews it.
+
+**In the first ten minutes**, look at these, because no simulator can show them:
+
+- Open a trip you know. Are its first and last days right, and is a flight day split at the right place?
+- Scroll the grid with your usual thumb, resting now and then. Nothing may get a mark.
+- Hold and choose ten shots. Does the photo come up soon enough, and is the marked shot the one you meant?
+- Look through the stacks. Two subjects in one stack is the fault to note. Too many small stacks is the milder one.
+- Tap “hidden” above the first day. Any real photo there is a mistake worth writing down.
+- Note how long the grouping takes on the first opening, and whether the phone gets warm.
+
+**To remove it**, delete the app from the Home Screen, which also deletes its picks. Albums you made stay in Photos until you delete them, and deleting an album keeps its photos. Turn Developer Mode off again in Settings if you do not need it.
 
 ## How it decides
 
-- **Trips.** Home is the place with photos on the most different days within four months. A run of days more than 60 km from it is a trip. Names come from a list of 65,000 towns inside the app, because Apple's geocoder needs the network.
-- **Stacks.** Shots within four minutes whose Vision feature prints are close to both the last and the first shot of the stack.
-- **Camera photos.** iOS flags screenshots. A receipt is a photo with four or more lines ending in a price. A saved picture is a file that names no camera.
-- **Decisions.** Yes, No and Unmarked, as in Louppe, kept in one file on the device.
+- **Trips.** Home is the place with photos on the most different days within four months. A run of days more than 60 km from it is a trip, and a travel day gives the trip only the photos taken away from home. Days without places count when they hold at least four photos and three times the usual number. Up to two quiet days without places beside a trip belong to it. Names and time zones come from a list of 65,000 towns inside the app, because Apple’s geocoder needs the network.
+- **Stacks.** A camera burst is one stack. Other shots join when they were taken within four minutes and their Vision feature prints are at most 0.65 apart and they are framed alike, with a layout distance of at most 0.20.
+- **Hidden pictures.** iOS flags screenshots. A receipt needs a line that says “total” with an amount no smaller than the prices above it. A web picture is a PNG, GIF or WebP under 2,000 pixels with no camera, date or place inside. Everything else stays in the grid, including film scans, exports and photos from messages.
+- **Hold.** The photo opens after 0.3 seconds. A push up or down that starts within 0.7 seconds of the touch scrolls the grid. Turning the phone, a second finger or an interruption ends the hold without a mark.
+- **Decisions.** Yes, No and Unmarked, as in Louppe, kept in one file on the device with a second copy beside it. A damaged entry costs only itself, a damaged file is restored from the copy, and a failed save is repeated. Marks also carry Photos’ iCloud names, so that they can find their photos again on a new phone.
+
+## What was measured
+
+Vision’s feature prints do not work in the simulator, so the app uses a plain substitute there. Every stack count from a simulator describes that substitute, not a phone. On this Mac, where Vision works, the phone’s limits put 648 test shots of 197 scenes into 279 stacks and never joined two scenes. The test for different subjects in one place uses two crops of the same picture. Vision’s distance alone at 0.70 joined 71% of crops from opposite sides and 56% from opposite corners. The two limits together join 21% and 6%. The price is that more shots of one scene stay apart.
+
+The Vision limit was measured on a Mac with synthetic bursts made from 28 pictures. Real bursts, snow and faces will need their own tuning.
 
 ## What a real product still needs
 
-- **A run on a phone with a real library.** Vision's feature prints do not work in the simulator, so the simulator uses a plain substitute. The limit for devices was measured on a Mac with synthetic bursts. Real bursts, snow and faces will need their own tuning.
-- **A way to correct a stack**, by splitting it or taking a shot out.
-- **iCloud originals.** The app shows the local copy and says so. Louppe on the Mac asks before it downloads, and this should too.
+- **A run on a phone with a real library.** Vision, thumb, iCloud and speed all need one.
+- **Downloads on request.** Louppe on the Mac asks before it downloads an original, and this should too.
 - **Video and Live Photos.** Only stills are shown.
 - **Sharing to Instagram.** The app stops at the album.
 - **Sync with Louppe on the Mac**, translations, and a credit for GeoNames in the app.

@@ -29,9 +29,10 @@ targets = [  # name, folder, product, product type, settings
     }),
 ]
 common = {
-    "SDKROOT": "iphoneos", "SUPPORTED_PLATFORMS": "iphonesimulator", "TARGETED_DEVICE_FAMILY": "1,2",
+    "SDKROOT": "iphoneos", "SUPPORTED_PLATFORMS": "iphoneos iphonesimulator", "TARGETED_DEVICE_FAMILY": "1,2",
     "IPHONEOS_DEPLOYMENT_TARGET": "26.0", "SWIFT_VERSION": "6.0", "GENERATE_INFOPLIST_FILE": "YES",
-    "CODE_SIGNING_ALLOWED": "NO", "CODE_SIGNING_REQUIRED": "NO", "CODE_SIGN_IDENTITY": "",
+    # Simulators need no signing. For a phone, Xcode signs once a team is chosen; none is set here.
+    "CODE_SIGN_STYLE": "Automatic", "DEVELOPMENT_TEAM": "", "CODE_SIGNING_ALLOWED[sdk=iphonesimulator*]": "NO",
     "PRODUCT_NAME": "$(TARGET_NAME)", "MARKETING_VERSION": "0.1", "CURRENT_PROJECT_VERSION": "1",
     "ENABLE_USER_SCRIPT_SANDBOXING": "YES", "SWIFT_EMIT_LOC_STRINGS": "NO", "ENABLE_TESTABILITY": "YES",
     "SWIFT_TREAT_WARNINGS_AS_ERRORS": "NO", "ALWAYS_SEARCH_USER_PATHS": "NO", "ONLY_ACTIVE_ARCH": "YES", "ARCHS": "arm64",
@@ -96,6 +97,6 @@ def ref(name, product):
     <TestableReference skipped="NO" parallelizable="NO">{ref("PocketTests", "PocketTests.xctest")}</TestableReference>
     <TestableReference skipped="NO" parallelizable="NO">{ref("PocketUITests", "PocketUITests.xctest")}</TestableReference>
   </Testables></TestAction>
-  <LaunchAction buildConfiguration="Debug"><BuildableProductRunnable runnableDebuggingMode="0">{ref("Pocket", "Pocket.app")}</BuildableProductRunnable></LaunchAction>
+  <LaunchAction buildConfiguration="Release"><BuildableProductRunnable runnableDebuggingMode="0">{ref("Pocket", "Pocket.app")}</BuildableProductRunnable></LaunchAction>
 </Scheme>
 ''')
