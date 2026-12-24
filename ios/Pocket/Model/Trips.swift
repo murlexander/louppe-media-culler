@@ -10,11 +10,11 @@ struct Trip: Identifiable, Hashable, Sendable {
     var end: Date { photos[photos.count - 1].date }
 }
 
-/// Finds trips: runs of days spent away from home.
+/// Finds trips: runs of days spent away from home, and runs of busy days whose photos have no place.
 ///
 /// Home is wherever photos were taken on the most different days around that time, so a move to
-/// another city does not turn the new home into one endless trip. With no places to go by, a run
-/// of busy days counts instead.
+/// another city does not turn the new home into one endless trip. Days without places are judged
+/// against his usual number of photos a day.
 struct TripFinder: Sendable {
     var calendar = Calendar.current
     var awayDistance = 60.0
@@ -24,49 +24,60 @@ struct TripFinder: Sendable {
     /// Home needs photos on days at least this far apart; one trip alone in a library is not a home.
     var homeSpan = 30
     var homeWindow = 120
+    /// A day without places is busy from this many photos, or from three times his usual day.
+    var fewestOnBusyDay = 4
+    /// Quiet days without places that may follow or lead a trip.
+    var quietDays = 2
+
+    /// A day, or the part of a travel day before or after the journey.
+    private struct Part {
+        enum Kind { case home, away, busy, quiet }
+        var number: Int
+        var kind: Kind
+        var photos: [Photo]
+    }
 
     private struct Day {
         var number: Int
         var photos: [Photo] = []
         var center: Coordinate?
+        /// Taken together: a burst counts as one photo.
+        var count = 0
     }
 
     func trips(in photos: [Photo]) -> [Trip] {
         let days = days(photos)
         guard !days.isEmpty else { return [] }
-        var runs: [[Day]] = []
-        var run: [Day] = []
-        /// Days without any place, kept until the next day shows whether the trip went on.
-        var undecided: [Day] = []
+        var trips: [Trip] = []
+        /// Days that make the trip what it is, and quiet days since, which count only near one of those.
+        var run: [Part] = [], quiet: [Part] = []
 
         func close() {
-            if !run.isEmpty { runs.append(run) }
-            run = []; undecided = []
+            let near = quiet.prefix { $0.number - (run.last?.number ?? .min / 2) <= quietDays }
+            let photos = (run + near).flatMap(\.photos)
+            if !run.isEmpty, Self.count(photos) >= fewestPhotos { trips.append(Trip(photos: photos, places: Self.places(photos))) }
+            run = []; quiet = []
         }
 
-        let homes = homes(days)
-        for (index, day) in days.enumerated() {
-            if let last = (undecided.last ?? run.last), day.number - last.number > longestGap + 1 { close() }
-            guard let center = day.center else {
-                // A day with no places at all belongs to a trip only if it is in the middle of one.
-                if !run.isEmpty { undecided.append(day) } else if homes[index] == nil { run.append(day) }
-                continue
-            }
-            if let home = homes[index], center.distance(to: home) < awayDistance {
-                close()
-            } else {
-                run += undecided; undecided = []
-                run.append(day)
+        for part in parts(days) {
+            if let last = (quiet.last ?? run.last), part.number - last.number > longestGap + 1 { close() }
+            switch part.kind {
+            case .home: close()
+            case .quiet: quiet.append(part)
+            case .away, .busy:
+                run += run.isEmpty ? quiet.filter { part.number - $0.number <= quietDays } : quiet
+                quiet = []
+                run.append(part)
             }
         }
         close()
+        return trips.sorted { $0.start > $1.start }
+    }
 
-        return runs.compactMap { days in
-            let photos = days.flatMap(\.photos)
-            guard photos.count >= fewestPhotos else { return nil }
-            return Trip(photos: photos, places: Self.places(photos))
-        }
-        .sorted { $0.start > $1.start }
+    // MARK: Days
+
+    private static func count(_ photos: [Photo]) -> Int {
+        photos.count { $0.burst == nil } + Set(photos.compactMap(\.burst)).count
     }
 
     private func days(_ photos: [Photo]) -> [Day] {
@@ -77,8 +88,56 @@ struct TripFinder: Sendable {
             if days.last?.number != number { days.append(Day(number: number)) }
             days[days.count - 1].photos.append(photo)
         }
-        for index in days.indices { days[index].center = Self.places(days[index].photos).first }
+        for index in days.indices {
+            days[index].center = Self.places(days[index].photos).first
+            days[index].count = Self.count(days[index].photos)
+        }
         return days
+    }
+
+    private func parts(_ days: [Day]) -> [Part] {
+        let homes = homes(days), usual = usual(days)
+        return days.indices.flatMap { index -> [Part] in
+            let day = days[index]
+            guard day.center != nil else {
+                let isBusy = day.count >= max(fewestOnBusyDay, usual[index] * 3)
+                return [Part(number: day.number, kind: isBusy ? .busy : .quiet, photos: day.photos)]
+            }
+            guard let home = homes[index] else { return [Part(number: day.number, kind: .away, photos: day.photos)] }
+            // A photo without a place was taken where the nearest one in time was.
+            let placed = day.photos.compactMap { photo in photo.coordinate.map { (photo.date, $0.distance(to: home) >= awayDistance) } }
+            var next = 0
+            var parts: [Part] = []
+            for photo in day.photos {
+                while next + 1 < placed.count, abs(placed[next + 1].0.timeIntervalSince(photo.date)) <= abs(placed[next].0.timeIntervalSince(photo.date)) { next += 1 }
+                let kind: Part.Kind = placed[next].1 ? .away : .home
+                if parts.last?.kind != kind { parts.append(Part(number: day.number, kind: kind, photos: [])) }
+                parts[parts.count - 1].photos.append(photo)
+            }
+            // A few photos "at home" between others far away are wrong places, not a visit.
+            if parts.count > 2, parts.first?.kind == .away, parts.last?.kind == .away { return [Part(number: day.number, kind: .away, photos: day.photos)] }
+            return parts
+        }
+    }
+
+    /// Photos on his usual day around each day: the middle one of all days, empty ones too.
+    private func usual(_ days: [Day]) -> [Int] {
+        var lower = 0, upper = 0
+        var counts: [Int: Int] = [:]
+        return days.indices.map { index in
+            while upper < days.count, days[upper].number <= days[index].number + homeWindow { counts[days[upper].count, default: 0] += 1; upper += 1 }
+            while days[lower].number < days[index].number - homeWindow { counts[days[lower].count]! -= 1; lower += 1 }
+            let first = max(days[0].number, days[index].number - homeWindow), last = min(days[days.count - 1].number, days[index].number + homeWindow)
+            // In a library of a few days there is no usual day yet.
+            let span = max(2 * homeSpan, last - first + 1)
+            var left = span / 2 - (span - (upper - lower))
+            guard left >= 0 else { return 0 }
+            for count in counts.keys.sorted() {
+                left -= counts[count]!
+                if left < 0 { return count }
+            }
+            return 0
+        }
     }
 
     /// Home as seen from each day.

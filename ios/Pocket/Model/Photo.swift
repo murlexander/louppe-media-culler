@@ -23,8 +23,28 @@ struct Photo: Identifiable, Hashable, Sendable {
     var height = 3024
     var isScreenshot = false
     var isFavorite = false
+    /// Shared by all shots of one camera burst.
+    var burst: String?
+    /// Changes when the photo is edited in Photos.
+    var modified: Date?
+    /// Where the photo was taken, if that is known.
+    var zone: TimeZone?
 
     var aspectRatio: Double { height > 0 ? Double(width) / Double(height) : 1 }
+}
+
+extension Photo {
+    /// The date as clocks showed it where the photo was taken.
+    func when(_ style: Date.FormatStyle) -> String {
+        var style = style
+        if let zone { style.timeZone = zone }
+        return date.formatted(style)
+    }
+
+    /// The day on the calendar where the photo was taken, as a running number.
+    var day: Int {
+        Int(((date.timeIntervalSince1970 + Double((zone ?? .current).secondsFromGMT(for: date))) / 86400).rounded(.down))
+    }
 }
 
 /// Where a picture came from. Screenshots are known at once; the rest needs a look inside the file.
@@ -35,15 +55,27 @@ enum PhotoKind: String, Codable, CaseIterable, Sendable {
 /// The result of looking inside one picture: its kind and its feature print.
 struct PhotoReading: Codable, Sendable {
     var kind: PhotoKind
+    /// What the picture shows.
     var print: [Float]
+    /// Where in the frame its light and edges lie.
+    var layout: [Float] = []
+    /// The longer side of the copy that was read, in pixels. Small when the photo is in iCloud.
+    var side = 1200
+    /// The version of the photo that was read.
+    var modified: Date?
+
+    static let fullSide = 600
 }
 
 enum Show: String, CaseIterable, Sendable {
     case cameraOnly, everything
+    /// What the camera filter leaves out, to check it.
+    case hidden
 }
 
 struct Filtered: Equatable, Sendable {
     var shown: [Photo]
+    /// What the camera filter leaves out, whether or not it is on.
     var hidden: [PhotoKind: Int]
     var hiddenCount: Int { hidden.values.reduce(0, +) }
 }
@@ -59,11 +91,9 @@ enum CameraFilter {
         var result = Filtered(shown: [], hidden: [:])
         for photo in photos {
             let kind = kind(of: photo, reading: readings[photo.id])
-            if show == .everything || kind == .camera || picks.contains(photo.id) {
-                result.shown.append(photo)
-            } else {
-                result.hidden[kind, default: 0] += 1
-            }
+            let isCamera = kind == .camera || picks.contains(photo.id)
+            if !isCamera { result.hidden[kind, default: 0] += 1 }
+            if show == .everything || isCamera == (show == .cameraOnly) { result.shown.append(photo) }
         }
         return result
     }
