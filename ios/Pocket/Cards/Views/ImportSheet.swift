@@ -26,7 +26,8 @@ struct ImportSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            header.measured { heights[.header] = $0 }
+            // The header and the buttons keep their height while the sheet grows towards a new one.
+            header.fixedSize(horizontal: false, vertical: true).measured { heights[.header] = $0 }
             ScrollView {
                 Group {
                     if let progress { running(progress) } else if let outcome { ended(outcome) } else { form }
@@ -40,6 +41,7 @@ struct ImportSheet: View {
             Spacer(minLength: 0)
             actions
                 .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 12)
+                .fixedSize(horizontal: false, vertical: true)
                 .measured { heights[.actions] = $0 }
         }
         .frame(idealHeight: height)
@@ -115,6 +117,8 @@ struct ImportSheet: View {
         let post = post, jobs = jobs, videos = jobs.count(where: \.shot.photo.isVideo), block = post.block(jobs, free: free)
         let still = Self.stillName(post), others = post.rest(parts)
         return VStack(alignment: .leading, spacing: 14) {
+            // What stands in the way comes first, where large text shows it without scrolling.
+            if block != nil { note(block, post) }
             if !jobs.isEmpty {
                 ScrollView(.horizontal) {
                     HStack(spacing: 3) {
@@ -141,13 +145,13 @@ struct ImportSheet: View {
                 question("Import the Other File of \(CardWords.count(others.count))", $rest, "rest",
                          "Only the RAW or only the \(still) was imported before. Photos can’t add a file to a photo it has, so the other file becomes a second photo.")
             }
-            note(block, post)
+            if block == nil { note(block, post) }
             if !post.assets.isEmpty, !jobs.isEmpty {
                 HStack(alignment: .firstTextBaseline) {
                     Text(post.assets.count == 1 ? "1 more is in your library already." : "\(post.assets.count) more are in your library already.")
                         .foregroundStyle(Color.quiet).fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 8)
-                    Button("Add to Album") { showsAlbums = true }.frame(minHeight: 44)
+                    Button { showsAlbums = true } label: { Text("Add to Album").frame(minHeight: 44).contentShape(.rect) }
                 }
                 .font(.subheadline)
             }
