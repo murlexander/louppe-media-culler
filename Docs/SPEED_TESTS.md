@@ -191,6 +191,11 @@ What the rows mean:
 - The 100% pan moves the clip view, because that view tracks a gesture in its
   own event loop. Search and filter rows set the store's filter as the controls
   do, without an open popover. Search includes its 150 ms typing delay.
+- "Typing every N ms" types five letters into Filter's real search field. "Letter
+  shown" runs from when a letter was due to the commit that shows it, so a letter
+  that arrives during a list change counts as late. "Lists shown" counts the
+  lists the Grid built, "work" all main-thread time until the tiles settle. The
+  first 90 ms take also loads thumbnails, so read "tiles settled" at 140 ms.
 - Held rows press the arrow every 33 ms ("30/s") and every 75 ms ("13/s"). Their
   peak memory is the largest footprint seen at a press.
 - "No caches" has no metadata index or thumbnails. The Mac's file cache is

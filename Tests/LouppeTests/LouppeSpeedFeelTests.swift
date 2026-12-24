@@ -1056,6 +1056,59 @@ private final class FeelRun {
             try change("sort by decision") { self.store.sort = PhotoSort(key: .decision, ascending: true) }
             try change("sort by date") { self.store.sort = PhotoSort(key: .captureDate, ascending: true) }
         }
+        for interval in [90.0, 140] {
+            for _ in 0..<(quick ? 2 : 4) { try typeSearch(every: interval) }
+        }
+    }
+
+    /// Five letters in Filter's search field. A letter is late when the main
+    /// thread was filtering as it arrived, so it shows after its own frame.
+    private func typeSearch(every interval: Double) throws {
+        let name = "typing every \(Int(interval)) ms", letters = ["x", "t", "0", "1", "2"]
+        let expected = store.items.count { $0.searchableText.contains(letters.joined()) }
+        let panel = FeelWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 340, height: 560),
+                               styleMask: [.titled], backing: .buffered, defer: false)
+        panel.isReleasedWhenClosed = false
+        panel.contentView = NSHostingView(rootView: FilterView(store: store).tint(Color.louppeAccent))
+        panel.orderBack(nil)
+        defer {
+            panel.contentView = nil
+            panel.close()
+            store.filter = PhotoFilter()
+        }
+        settle()
+        guard let field = descendants(of: panel.contentView!).compactMap({ $0 as? NativeSearchField.SearchField }).first,
+              panel.makeFirstResponder(field), let editor = field.currentEditor() as? NSTextView
+        else { throw FeelError(description: "No search field to type in") }
+        settle()
+        clock.forget()
+        let cpu = FeelProcess.cpuSeconds, projections = grid?.projectionGeneration ?? 0
+        let start = FeelClock.now + 50
+        var typed = 0, shown: [Double] = []
+        clock.afterBusy = { end in
+            while shown.count < typed { shown.append(end - start - Double(shown.count) * interval) }
+        }
+        signposted(name) {
+            clock.tick(every: 1, until: { typed == letters.count }) { now in
+                guard now >= start + Double(typed) * interval else { return }
+                editor.insertText(letters[typed], replacementRange: NSRange(location: NSNotFound, length: 0))
+                typed += 1
+            }
+            clock.run(until: {
+                self.store.visibleIndices.count == expected && self.isFilled(self.grid)
+            }, timeout: 10_000)
+        }
+        let settled = FeelClock.now - start - Double(letters.count - 1) * interval
+        clock.afterBusy = nil
+        guard field.stringValue == letters.joined(), store.visibleIndices.count == expected
+        else { throw FeelError(description: "\(name): \(field.stringValue) left \(store.visibleIndices.count) photos") }
+        add("filter", "\(name), letter shown, median", "ms", Self.percentile(shown, 0.5))
+        add("filter", "\(name), letter shown, latest", "ms", shown.max() ?? 0)
+        add("filter", "\(name), last letter → tiles settled", "ms", settled)
+        add("filter", "\(name), lists shown", "", Double((grid?.projectionGeneration ?? 0) - projections))
+        add("filter", "\(name), longest main block", "ms", clock.busy.map { $0.end - $0.start }.max() ?? 0)
+        add("filter", "\(name), work", "ms", clock.busy.map { $0.end - $0.start }.reduce(0, +))
+        add("filter", "\(name), CPU", "s", FeelProcess.cpuSeconds - cpu)
     }
 
     // MARK: View switch
