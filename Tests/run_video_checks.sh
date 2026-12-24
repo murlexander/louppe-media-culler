@@ -26,6 +26,7 @@ swiftc \
     Sources/Louppe/ForegroundWorkCoordinator.swift \
     Sources/Louppe/ArchiveMetadataIndex.swift \
     Sources/Louppe/SessionOpeningMetadata.swift \
+    Sources/Louppe/LeftOutItems.swift \
     Sources/Louppe/FolderScanner.swift \
     Sources/Louppe/QualityCueWorkPolicy.swift \
     Sources/Louppe/PinnedFolders.swift \
