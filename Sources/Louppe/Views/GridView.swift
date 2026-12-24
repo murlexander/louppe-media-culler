@@ -404,7 +404,7 @@ struct GridCell: View {
 /// Draws nothing, like a plain button around a clear label. A press, keyboard
 /// focus or VoiceOver element must end when the tile takes another photo, so
 /// only then is the button replaced: a new one costs a third of a refilled tile.
-private struct DecisionTargetStyle: ButtonStyle {
+struct DecisionTargetStyle: ButtonStyle {
     let photoID: String
     let replace: () -> Void
 
@@ -412,18 +412,29 @@ private struct DecisionTargetStyle: ButtonStyle {
         Target(label: configuration.label, isPressed: configuration.isPressed, photoID: photoID, replace: replace)
     }
 
+    /// A press that slid off still acts when it returns, though it no longer
+    /// reads as pressed. SwiftUI doesn't tell when it ends, so a finished click
+    /// also counts; the replacement it causes starts over.
+    static func outlivesItsPhoto(isPressed: Bool, wasPressed: Bool, isFocused: Bool, wasReadByAccessibility: Bool) -> Bool {
+        isPressed || wasPressed || isFocused || wasReadByAccessibility
+    }
+
     private struct Target: View {
         @Environment(\.isFocused) private var isFocused
         @Environment(\.tileMenuUse) private var tileUse
+        @State private var wasPressed = false
         let label: Configuration.Label
         let isPressed: Bool
         let photoID: String
         let replace: () -> Void
 
         var body: some View {
-            label.onChange(of: photoID) {
-                if isPressed || isFocused || tileUse?.wasReadByAccessibility == true { replace() }
-            }
+            label
+                .onChange(of: isPressed) { wasPressed = true }
+                .onChange(of: photoID) {
+                    if outlivesItsPhoto(isPressed: isPressed, wasPressed: wasPressed, isFocused: isFocused,
+                                        wasReadByAccessibility: tileUse?.wasReadByAccessibility == true) { replace() }
+                }
         }
     }
 }

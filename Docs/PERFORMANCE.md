@@ -988,8 +988,8 @@ vertical document with arithmetic section/row geometry and reusable
 realized. A retired host stays in the window and takes an incoming tile in the
 same pass; removing and adding it costs more than the content. Controls inside a
 tile take no per-photo `.id`, which rebuilds them on every refill;
-`DecisionTargetStyle` replaces its button only while pressed or focused, or once
-accessibility read the tile. Leftovers receive
+`DecisionTargetStyle` replaces its button only while focused, or once it was
+pressed or accessibility read the tile. Leftovers receive
 an empty root before entering a viewport-sized reuse pool, releasing media tasks
 and store observations. A changed list or size sets the final scroll position
 first, then realizes once. Hosts keep their content across projections of one

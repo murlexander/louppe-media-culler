@@ -264,11 +264,7 @@ final class TileRebindTests: XCTestCase {
         let window = SelectionInteractionFixture.mount(host, size: CGSize(width: 170, height: 200))
         defer { store.beginTerminationPreparation(); window.contentView = nil; window.close() }
         try await SelectionInteractionFixture.settle(host)
-        func mouse(_ type: NSEvent.EventType, at point: CGPoint) throws {
-            NSApp.sendEvent(try XCTUnwrap(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
-                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
-                eventNumber: 1, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1)))
-        }
+        func mouse(_ type: NSEvent.EventType, at point: CGPoint) throws { try send(type, at: point, to: window) }
         func center(_ label: String) throws -> CGPoint {
             let button = try XCTUnwrap(SelectionInteractionFixture.elements(host).first { SelectionInteractionFixture.label($0) == label }, label)
             let frame = window.convertFromScreen(try XCTUnwrap(button.value(forKey: "accessibilityFrame") as? NSValue).rectValue)
@@ -300,6 +296,115 @@ final class TileRebindTests: XCTestCase {
             store.items.indices.forEach { store.rate(.undecided, at: $0) }
             store.setIndex(2)
         }
+    }
+
+    /// A press that slid off the button is still held: it acts again when it
+    /// slides back, so it must end with its photo too.
+    func testAPressThatSlidOffNeverRatesThePhotoThatTookItsTile() async throws {
+        let fixture = try SelectionInteractionFixture()
+        defer { fixture.remove() }
+        let store = try fixture.readyStore(count: 3), sizes = GridTileImageSizes()
+        store.setIndex(2)
+        func tile(_ index: Int) -> AnyView {
+            AnyView(GridCell(store: store, index: index, id: store.items[index].id, onPointerCurrentChange: {}, tileImageSizes: sizes)
+                .environment(\.accessibilityEnabled, true))
+        }
+        let host = NSHostingView(rootView: tile(0))
+        let window = SelectionInteractionFixture.mount(host, size: CGSize(width: 170, height: 200))
+        defer { store.beginTerminationPreparation(); window.contentView = nil; window.close() }
+        try await SelectionInteractionFixture.settle(host)
+        let button = try XCTUnwrap(decision(of: store.items[0], in: host))
+        let on = try center(of: button, in: window), off = CGPoint(x: host.bounds.midX, y: 3)
+        for settles in [true, false] {
+            func pause() async throws { if settles { try await SelectionInteractionFixture.settle(host) } }
+            for (refills, slides) in [(false, 1), (true, 1), (true, 2)] {
+                let name = "settles \(settles), refills \(refills), slides \(slides)"
+                host.rootView = tile(0)
+                try await SelectionInteractionFixture.settle(host)
+                try send(.leftMouseDown, at: on, to: window)
+                try await pause()
+                for slide in 1...slides {
+                    try send(.leftMouseDragged, at: off, to: window)
+                    try await pause()
+                    if slide < slides { try send(.leftMouseDragged, at: on, to: window); try await pause() }
+                }
+                if refills { host.rootView = tile(1); host.layoutSubtreeIfNeeded(); try await pause() }
+                try send(.leftMouseDragged, at: on, to: window)
+                try await pause()
+                try send(.leftMouseUp, at: on, to: window)
+                try await SelectionInteractionFixture.settle(host)
+                XCTAssertEqual(store.items.map(\.rating), [refills ? .undecided : .yes, .undecided, .undecided], name)
+                store.items.indices.forEach { store.rate(.undecided, at: $0) }
+                store.setIndex(2)
+                // The next whole press rates the photo shown.
+                try send(.leftMouseDown, at: on, to: window)
+                try send(.leftMouseUp, at: on, to: window)
+                try await SelectionInteractionFixture.settle(host)
+                XCTAssertEqual(store.items.map(\.rating), refills ? [.undecided, .yes, .undecided] : [.yes, .undecided, .undecided], name)
+                store.items.indices.forEach { store.rate(.undecided, at: $0) }
+                store.setIndex(2)
+            }
+        }
+    }
+
+    /// The same press in the mounted Grid, across every way its list can change.
+    func testAPressThatSlidOffNeverRatesAnotherPhotoInTheGrid() async throws {
+        for change in ListChange.allCases {
+            let mounted = try await mount(.grid)
+            defer { mounted.close() }
+            mounted.scroll(rows: 3)
+            try await mounted.settle()
+            let store = mounted.store, index = mounted.visibleIndices[2], photo = store.items[index]
+            let button = try XCTUnwrap(decision(of: photo, in: mounted.document))
+            let on = try center(of: button, in: mounted.window), off = try mounted.mediaPoint(ofItem: index)
+            let hosts = SelectionInteractionFixture.descendants(mounted.document).compactMap { $0 as? ReviewTileHost }
+            let host = try XCTUnwrap(hosts.first { $0.convert($0.bounds, to: nil).contains(on) })
+            let place = host.convert(on, from: nil)
+            // Only the press may hold the button here.
+            hosts.forEach { $0.menuUse.wasReadByAccessibility = false }
+            try send(.leftMouseDown, at: on, to: mounted.window)
+            try await mounted.settle()
+            try send(.leftMouseDragged, at: off, to: mounted.window)
+            try await mounted.settle()
+            try await apply(change, to: mounted, pressed: index)
+            // Back over the button of the same tile, wherever the change put it.
+            let back = host.window == nil ? on : host.convert(place, to: nil)
+            try send(.leftMouseDragged, at: back, to: mounted.window)
+            try await mounted.settle()
+            try send(.leftMouseUp, at: back, to: mounted.window)
+            try await mounted.settle()
+            let marked = store.items.filter { $0.rating != .undecided }.map(\.id)
+            XCTAssertTrue(marked.isEmpty || marked == [photo.id], "\(change): marked \(marked), not \(photo.id)")
+        }
+    }
+
+    /// Keyboard focus needs a key window, so only the rule is tested here.
+    func testWhatEndsWithTheTilesPhoto() {
+        func ends(_ pressed: Bool, _ wasPressed: Bool, _ focused: Bool, _ read: Bool) -> Bool {
+            DecisionTargetStyle.outlivesItsPhoto(isPressed: pressed, wasPressed: wasPressed, isFocused: focused, wasReadByAccessibility: read)
+        }
+        XCTAssertFalse(ends(false, false, false, false), "an untouched button stays")
+        XCTAssertTrue(ends(true, false, false, false))
+        XCTAssertTrue(ends(false, true, false, false))
+        XCTAssertTrue(ends(false, false, true, false))
+        XCTAssertTrue(ends(false, false, false, true))
+    }
+
+    private func send(_ type: NSEvent.EventType, at point: CGPoint, to window: NSWindow) throws {
+        NSApp.sendEvent(try XCTUnwrap(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
+            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
+            eventNumber: 1, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1)))
+    }
+
+    private func decision(of item: PhotoItem, in root: NSView) -> NSObject? {
+        SelectionInteractionFixture.elements(root).first {
+            SelectionInteractionFixture.label($0) == L10n.text("Change decision for \(item.displayName)")
+        }
+    }
+
+    private func center(of element: NSObject, in window: NSWindow) throws -> CGPoint {
+        let frame = window.convertFromScreen(try XCTUnwrap(element.value(forKey: "accessibilityFrame") as? NSValue).rectValue)
+        return CGPoint(x: frame.midX, y: frame.midY)
     }
 
     /// VoiceOver can hold a tile's decision button while the tile takes another photo.
