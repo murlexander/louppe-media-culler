@@ -17,7 +17,7 @@ Keys on iPad: arrows move, F is Yes, D is No, Space opens and closes, Z undoes. 
 Plug a USB card reader or a camera into the iPhone or iPad. It appears at the top of the Home screen by its name. iOS asks once for access to cameras and card readers. For a drive that iOS shows only in Files, tap Choose Folder. The app reads its subfolders too.
 
 - **Choosing.** A card opens in the same grid, with the same stacks, hold, viewer and undo. Tiles appear while the card is still being read. A RAW with a JPEG or HEIF of the same name in the same folder is one photo. Videos are single tiles with their length.
-- **Importing.** Import copies the photos marked Yes into Photos in the order of the row, with their files unchanged. A pair becomes one photo with both files inside, or you import only the JPEG or only the RAW. Afterwards you can add the photos to an album.
+- **Importing.** Import copies the photos marked Yes into Photos in the order of the row, with their files unchanged. Photos dates them by the camera’s clock. A pair becomes one photo with both files inside, or you import only the JPEG or only the RAW. Afterwards you can add the photos to an album.
 - **Interruptions.** Pull the cable, lock the phone, fill it up or close the app at any moment. The app says how many photos arrived, and the next import goes on with the rest. A photo counts as imported only when the app has found it in the library.
 - **Marks.** They stay when the card is gone, and the app recognises the card in another reader. Imported photos carry a badge and keep their Yes in the library.
 

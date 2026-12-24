@@ -1,3 +1,4 @@
+import CoreLocation
 import Foundation
 import Photos
 
@@ -5,7 +6,7 @@ import Photos
 protocol PhotoStore: Sendable {
     /// Adds the files as one photo or video and returns its name. The files are moved out of their
     /// folder. `note` hears that name before anything is kept; if it throws, nothing is added.
-    func add(_ files: [ImportedFile], note: @escaping @Sendable (String) throws -> Void) async throws -> String
+    func add(_ files: [ImportedFile], of photo: Photo, note: @escaping @Sendable (String) throws -> Void) async throws -> String
 
     /// Which of these are in the library.
     func present(_ ids: [String]) async -> Set<String>
@@ -17,15 +18,18 @@ struct ImportedFile: Sendable {
 }
 
 struct PhotosStore: PhotoStore {
-    func add(_ files: [ImportedFile], note: @escaping @Sendable (String) throws -> Void) async throws -> String {
+    func add(_ files: [ImportedFile], of photo: Photo, note: @escaping @Sendable (String) throws -> Void) async throws -> String {
         let box = Box()
         do {
-            try await PHPhotoLibrary.shared().performChanges {
+            try await PHPhotoLibrary.shared().performChanges { @Sendable in
                 let request = PHAssetCreationRequest.forAsset()
                 guard let id = request.placeholderForCreatedAsset?.localIdentifier else { return }
                 // Without its files the request is refused, so a name that was not written down is never used.
                 do { try note(id) } catch { box.error = error; return }
                 box.id = id
+                // Photos would date it by the import, and it would be missing from its trip.
+                if photo.date > .distantPast { request.creationDate = photo.date }
+                if let place = photo.coordinate { request.location = CLLocation(latitude: place.latitude, longitude: place.longitude) }
                 for (index, file) in files.enumerated() {
                     let options = PHAssetResourceCreationOptions()
                     options.originalFilename = file.file.name

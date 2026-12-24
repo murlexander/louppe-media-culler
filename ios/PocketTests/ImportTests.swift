@@ -15,7 +15,7 @@ final class MemoryStore: PhotoStore, @unchecked Sendable {
     /// Runs at each step of the n-th photo, counted from 0, and may wait or throw.
     var at: @Sendable (Step, Int) async throws -> Void = { _, _ in }
 
-    func add(_ files: [ImportedFile], note: @escaping @Sendable (String) throws -> Void) async throws -> String {
+    func add(_ files: [ImportedFile], of photo: Photo, note: @escaping @Sendable (String) throws -> Void) async throws -> String {
         let number = lock.withLock { count += 1; return count - 1 }
         try await at(.before, number)
         let asset = Asset(id: UUID().uuidString + "/L0/001", names: files.map(\.file.name), data: try files.map { try Data(contentsOf: $0.place) })
@@ -391,7 +391,7 @@ private func forever() async throws { while true { try await Task.sleep(for: .se
         return ImportedFile(place: place, file: CardFile(path: name, size: Int64(data.count), modified: nil)!)
     }
 
-    private func bytes(_ resource: PHAssetResource) async throws -> Data {
+    private nonisolated func bytes(_ resource: PHAssetResource) async throws -> Data {
         final class Box: @unchecked Sendable { var data = Data() }
         let box = Box()
         try await withCheckedThrowingContinuation { (done: CheckedContinuation<Void, any Error>) in
@@ -401,6 +401,7 @@ private func forever() async throws { while true { try await Task.sleep(for: .se
     }
 
     private let day = "2001:05:05 12:00:00"
+    private let photo = Photo(id: "card:x", date: Date(timeIntervalSince1970: 989_056_800), coordinate: Coordinate(latitude: 42.5, longitude: 23.5))
 
     func testAPairIsOnePhotoWithBothFilesUnchanged() async throws {
         let jpeg = Shots.jpeg(0.4, date: day), raf: Data
@@ -411,9 +412,11 @@ private func forever() async throws { while true { try await Task.sleep(for: .se
         for (name, still) in [("DSCF0001.JPG", jpeg), ("DSCF0002.HIF", heif)] {
             let raw = (name as NSString).deletingPathExtension + ".RAF"
             do {
-                let id = try await PhotosStore().add([try file(name, still), try file(raw, raf)]) { _ in }
+                let id = try await PhotosStore().add([try file(name, still), try file(raw, raf)], of: photo) { _ in }
                 let asset = try XCTUnwrap(PHAsset.fetchAssets(withLocalIdentifiers: [id], options: nil).firstObject)
                 let resources = PHAssetResource.assetResources(for: asset)
+                XCTAssertEqual(asset.creationDate, photo.date)
+                XCTAssertEqual(asset.location?.coordinate.latitude ?? 0, 42.5, accuracy: 0.001)
                 print("NOTE \(name) + RAF (\(raf.count) bytes): accepted as \(resources.map { "\($0.type.rawValue) \($0.originalFilename) \($0.uniformTypeIdentifier)" }), \(asset.pixelWidth)x\(asset.pixelHeight)")
                 XCTAssertEqual(resources.map(\.type).filter { [.photo, .alternatePhoto].contains($0) }.count, 2)
                 for (type, data, file) in [(PHAssetResourceType.photo, still, name), (.alternatePhoto, raf, raw)] {
@@ -430,7 +433,7 @@ private func forever() async throws { while true { try await Task.sleep(for: .se
             }
         }
         do {
-            let id = try await PhotosStore().add([try file("DSCF0003.RAF", raf), try file("DSCF0003.JPG", jpeg)]) { _ in }
+            let id = try await PhotosStore().add([try file("DSCF0003.RAF", raf), try file("DSCF0003.JPG", jpeg)], of: photo) { _ in }
             print("NOTE RAF first, then JPEG: accepted", PHAssetResource.assetResources(for: PHAsset.fetchAssets(withLocalIdentifiers: [id], options: nil).firstObject!).map(\.type.rawValue))
         } catch { print("NOTE RAF first, then JPEG: refused, \((error as NSError).domain) \((error as NSError).code)") }
     }
@@ -440,7 +443,7 @@ private func forever() async throws { while true { try await Task.sleep(for: .se
         final class Box: @unchecked Sendable { var id: String? }
         let box = Box(), before = PHAsset.fetchAssets(with: nil).count
         do {
-            _ = try await PhotosStore().add([try file("DSCF0001.JPG", Shots.jpeg(0.2, date: day))]) { box.id = $0; throw POSIXError(.EIO) }
+            _ = try await PhotosStore().add([try file("DSCF0001.JPG", Shots.jpeg(0.2, date: day))], of: photo) { box.id = $0; throw POSIXError(.EIO) }
             XCTFail("added without a note")
         } catch { XCTAssertEqual((error as? POSIXError)?.code, .EIO) }
         XCTAssertEqual(PHAsset.fetchAssets(with: nil).count, before)
@@ -451,7 +454,7 @@ private func forever() async throws { while true { try await Task.sleep(for: .se
     func testABrokenFileIsRefusedAndNothingIsAdded() async throws {
         let before = PHAsset.fetchAssets(with: nil).count
         do {
-            _ = try await PhotosStore().add([try file("DSCF0001.JPG", Data(repeating: 3, count: 900))]) { _ in }
+            _ = try await PhotosStore().add([try file("DSCF0001.JPG", Data(repeating: 3, count: 900))], of: photo) { _ in }
             XCTFail("no picture")
         } catch { print("NOTE broken file: \((error as NSError).domain) \((error as NSError).code), \(Importer.reason(error, [CardFile(path: "A.JPG", size: 1, modified: nil)!]))") }
         XCTAssertEqual(PHAsset.fetchAssets(with: nil).count, before)
