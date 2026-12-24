@@ -246,6 +246,8 @@ final class ImagePipeline: @unchecked Sendable {
         var isBackgroundThumbnail = false
         /// A cue waiter requires disk output even if a tile joins/promotes it.
         var needsThumbnailDiskWrite = false
+        /// `releasedFullImages` when the decode began.
+        var releasedFullImages = 0
 
         init(waiters: [UUID: CheckedContinuation<NSImage?, Never>], operation: BlockOperation, readAccess: MediaOperationReadAccess) {
             self.waiters = waiters
@@ -288,6 +290,8 @@ final class ImagePipeline: @unchecked Sendable {
     }
     private let inFlightLock = NSLock()
     private var inFlight: [DecodeRequest: PendingDecode] = [:]
+    /// How often a closing folder freed its previews. Guarded by inFlightLock.
+    private var releasedFullImages = 0
     // Guarded by inFlightLock. Unpromoted neighbour work occupies at most one
     // full-decode lane, so the current photo always has the other.
     private var prefetchLane = PrefetchLane<DecodeRequest>()
@@ -430,8 +434,12 @@ final class ImagePipeline: @unchecked Sendable {
         thumbCache.object(forKey: Self.cacheKey(for: item) as NSString)
     }
 
-    /// The folder closed: nothing shows its Fit previews any more.
-    func releaseFullImages() { fullCache.removeAll() }
+    /// The folder closed: nothing shows its Fit previews any more. A decode
+    /// that is still running answers its waiters but stays out of the cache.
+    func releaseFullImages() {
+        inFlightLock.withLock { releasedFullImages += 1 }
+        fullCache.removeAll()
+    }
 
     #if LOUPPE_TEST_SEAMS
     /// Leaves the disk cache, so a speed test can scroll thumbnails it must read back.
@@ -737,6 +745,7 @@ final class ImagePipeline: @unchecked Sendable {
                 pending.isPrefetch = queuePriority == .low && kind == .full
                 pending.isBackgroundThumbnail = queuePriority == .low && kind != .full
                 pending.needsThumbnailDiskWrite = pending.isBackgroundThumbnail
+                pending.releasedFullImages = releasedFullImages
                 inFlight[request] = pending
                 if queuePriority == .low {
                     pending.leadsNeighbours = leadsNeighbours
@@ -888,7 +897,10 @@ final class ImagePipeline: @unchecked Sendable {
                 if !pending.isBackgroundThumbnail {
                     thumbCache.setObject(result.image, forKey: request.key as NSString, cost: result.cost)
                 }
-            case .full: evicted = fullCache.insert(result.image, forKey: request.key, cost: result.cost)
+            case .full:
+                if pending.releasedFullImages == releasedFullImages {
+                    evicted = fullCache.insert(result.image, forKey: request.key, cost: result.cost)
+                }
             }
             if let write = result.diskWrite {
                 // Only a live operation may warm memory or schedule disk I/O.

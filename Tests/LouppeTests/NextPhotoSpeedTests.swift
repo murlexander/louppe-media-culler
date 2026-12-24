@@ -626,6 +626,25 @@ final class NextPhotoSpeedTests: XCTestCase {
         XCTAssertFalse(HighResolutionImagePipeline.shared.sourceIsCachedForTesting(for: photo))
     }
 
+    /// The view still waits for its photo when the folder closes.
+    func testADecodeThatEndsAfterClosingStaysOutOfTheCache() async throws {
+        let session = try await gatedSession(photos: 6)
+        defer { session.close() }
+        let store = session.store
+        let photo = store.items[2]
+        let view = Task { await ImagePipeline.shared.fullImage(for: photo) }
+        try await eventually { session.gate.started.contains("p2.jpg") }
+        store.closeSession()
+        try await eventually { if case .welcome = store.phase { true } else { false } }
+        session.gate.releaseAll()
+        let shown = await view.value
+        XCTAssertNotNil(shown)
+        XCTAssertNil(ImagePipeline.shared.cachedFullImage(for: photo))
+        // Only what was running at the time; opening the photo again caches it.
+        _ = await ImagePipeline.shared.fullImage(for: photo)
+        XCTAssertNotNil(ImagePipeline.shared.cachedFullImage(for: photo))
+    }
+
     // MARK: Helpers
 
     /// A ready session of real photos whose full decodes in the shared pipeline wait for the gate.

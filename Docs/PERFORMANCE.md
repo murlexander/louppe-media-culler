@@ -797,8 +797,11 @@ marks its window as used, the photo on screen last, before it starts and after
 each neighbour. If the window alone exceeds the limit (five near-square photos
 over 77 MiB each), a far neighbour makes room, not the photo on screen or the
 next one. A memory-pressure warning leaves only the photo used last, normally
-the one on screen; closing the folder frees the previews, the 100% recipes and the
-tiles.
+the one on screen.
+
+Closing to Welcome frees the previews, the 100% recipes and the tiles, and a Fit
+decode that ends later stays out of the cache. Switching straight to another
+folder or to Photos frees nothing: the old photos leave as new ones need room.
 
 Neighbour prefetch follows the direction of travel ([+1, +2, +3, −1], mirrored
 after a single step back; a mark faces forward again; a jump has no direction
