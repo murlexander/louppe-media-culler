@@ -47,6 +47,8 @@ enum CardWords {
 
     /// On the Home screen, after the app was closed in the middle of an import.
     static func interrupted(_ outcome: Importer.Outcome) -> String {
-        "The import from \(outcome.card) was cut short. \(outcome.arrived == 0 ? "Nothing" : "\(outcome.arrived)") of \(outcome.total) arrived in your library. Plug it in again to go on; nothing arrives twice."
+        outcome.arrived == 0
+            ? "The import from \(outcome.card) was cut short before a photo arrived. Your marks are kept, so you can import again."
+            : "The import from \(outcome.card) was cut short after \(outcome.arrived) of \(outcome.total). The rest are still marked Yes, and importing again brings only them."
     }
 }
