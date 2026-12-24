@@ -32,7 +32,7 @@ struct Tray: View {
                 if picks.isEmpty, imported > 0 {
                     done
                 } else if picks.isEmpty {
-                    Text(textSize.isAccessibilitySize ? "Hold a photo, slide up to pick it" : "Hold a photo to see it large. Slide up to pick it.")
+                    Text(textSize.isAccessibilitySize ? "Hold a photo, slide up to pick it" : isImport ? "Hold a photo to see it large. Slide up to pick it for the import." : "Hold a photo to see it large. Slide up to pick it.")
                         .font(.subheadline.weight(.medium))
                         .minimumScaleFactor(0.6)
                         .padding(.horizontal, 20).padding(.vertical, 10)
