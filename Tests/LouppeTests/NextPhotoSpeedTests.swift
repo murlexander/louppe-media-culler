@@ -477,6 +477,7 @@ final class NextPhotoSpeedTests: XCTestCase {
     func testNeighbourWindowFollowsDirectionOfTravel() {
         XCTAssertEqual(SessionStore.neighbourOffsets(direction: 1), [1, 2, 3, -1])
         XCTAssertEqual(SessionStore.neighbourOffsets(direction: -1), [-1, -2, -3, 1])
+        XCTAssertEqual(SessionStore.neighbourOffsets(direction: 0), [1, -1, 2, 3], "a jump has no direction yet")
     }
 
     // MARK: The session's window
@@ -515,9 +516,9 @@ final class NextPhotoSpeedTests: XCTestCase {
             return Array(gate.started[before..<(before + count)])
         }
         var order = try await decodes(5) { store.setIndex(40) }
-        XCTAssertEqual(order, ["p40.jpg", "p41.jpg", "p42.jpg", "p43.jpg", "p39.jpg"])
+        XCTAssertEqual(order, ["p40.jpg", "p41.jpg", "p39.jpg", "p42.jpg", "p43.jpg"])
         order = try await decodes(5) { store.setIndex(20) }
-        XCTAssertEqual(order, ["p20.jpg", "p21.jpg", "p22.jpg", "p23.jpg", "p19.jpg"],
+        XCTAssertEqual(order, ["p20.jpg", "p21.jpg", "p19.jpg", "p22.jpg", "p23.jpg"],
                        "a jump back says nothing about the next step")
         let before = gate.started.count
         store.goPrevious()

@@ -799,7 +799,8 @@ limit (five square photos over 77 MiB each), its last neighbours leave, never th
 photo on screen. A memory-pressure warning leaves only the photo on screen.
 
 Neighbour prefetch follows the direction of travel ([+1, +2, +3, −1], mirrored
-after a single step back; a jump or a mark faces forward again) and decodes one
+after a single step back; a mark faces forward again; a jump has no direction
+and takes [+1, −1, +2, +3]) and decodes one
 photo at a time: first the current photo (joining or starting its preview before
 the view's 40 ms debounce ends, so no neighbour races ahead of it; on an
 isolated step the view's request comes first and the window joins it), then the

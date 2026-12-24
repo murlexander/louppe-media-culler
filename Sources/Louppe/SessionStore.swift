@@ -1256,7 +1256,7 @@ final class SessionStore: ObservableObject {
     private var handedOverFullPrefetch: Task<Void, Never>?
     private var handedOverSourcePrefetch: Task<Void, Never>?
     private var prefetchGeneration: UInt64 = 0
-    /// -1 after stepping back; neighbour prefetch leads in this direction.
+    /// 1 after a step forward or a mark, -1 after a step back, 0 after a jump.
     private var navigationDirection = 1
     private var prefetchRawDisplayMode = RawDisplayMode(
         rawValue: UserDefaults.standard.string(forKey: RawDisplayMode.preferenceKey) ?? ""
@@ -7972,8 +7972,8 @@ final class SessionStore: ObservableObject {
         guard clamped != currentIndex else { return }
         if let from = preparedIndex.location(forItemIndex: currentIndex)?.position,
            let to = preparedIndex.location(forItemIndex: clamped)?.position {
-            // Only a step back says the next one goes back too; a jump doesn't.
-            navigationDirection = to == from - 1 ? -1 : 1
+            // A step says where the next one goes; a jump doesn't.
+            navigationDirection = abs(to - from) == 1 ? to - from : 0
         }
         currentIndex = clamped
         prefetchAroundCurrent(handingOver: true)
@@ -8206,8 +8206,9 @@ final class SessionStore: ObservableObject {
     }
 
     /// Direction of travel first; pipelines decode neighbours in this order.
+    /// 0 is a jump: the next photo, then the one before it.
     static func neighbourOffsets(direction: Int) -> [Int] {
-        [1, 2, 3, -1].map { $0 * (direction < 0 ? -1 : 1) }
+        direction == 0 ? [1, -1, 2, 3] : [1, 2, 3, -1].map { $0 * direction }
     }
 
     private func prefetchAroundCurrent(handingOver: Bool = false) {
