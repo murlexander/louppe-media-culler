@@ -334,7 +334,7 @@ private struct OpeningCollectionContent: View, Equatable {
 
     var body: some View {
         let entries = state.items.enumerated().map { index, item in
-            ReviewCollectionEntry(id: item.id, index: index, physicalFileIDs: item.individualFiles.map(\.id))
+            ReviewCollectionEntry(id: item.id, index: index, physicalFileIDs: item.physicalFileIDs)
         }
         let projection = ReviewCollectionProjection(sections: [ReviewCollectionSection(id: "opening", title: nil, entries: entries)])
         ReviewCollection(projection: projection,

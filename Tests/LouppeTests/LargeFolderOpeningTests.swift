@@ -254,6 +254,28 @@ final class LargeFolderOpeningTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(final.pairedFile?.ratedAt, date)
     }
 
+    func testOpeningPreparesTheGroupsReadyShows() async throws {
+        let root = try fixture(["B.NEF", "B.JPG", "A.JPG", "Trip/C.JPG"])
+        defer { try? FileManager.default.removeItem(at: root) }
+        for grouped in [true, false] {
+            let sort = PhotoSort(key: .subfolder)
+            let prepared = try await SessionOpeningWorker.prepare(
+                folder: root, pairingMode: .together, persistence: OpeningPersistence(),
+                sort: sort, isGroupingEnabled: grouped, recorder: SessionOpeningRecorder(),
+                hooks: .init(metadataReader: { _ in .init() })
+            )
+            let items = prepared.restoration.items
+            var expected = PreparedSessionIndex()
+            expected.rebuildItems(items, sort: sort)
+            expected.applyFilter(PhotoFilter(), to: items, sort: sort, isGroupingEnabled: grouped)
+            XCTAssertEqual(items.count, 3)
+            XCTAssertEqual(prepared.preparedIndex.visibleIndices, expected.visibleIndices)
+            XCTAssertEqual(prepared.preparedIndex.visibleGroups, expected.visibleGroups)
+            XCTAssertEqual(prepared.preparedIndex.visibleGridGroups, expected.visibleGridGroups)
+            XCTAssertEqual(prepared.preparedIndex.visibleGroupTitles, expected.visibleGroupTitles)
+        }
+    }
+
     func testUnsafeCapabilitiesAndRescanSuppressPreview() async throws {
         let root = try fixture(["A.JPG"])
         defer { try? FileManager.default.removeItem(at: root) }

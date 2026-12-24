@@ -135,6 +135,7 @@ enum SessionOpeningWorker {
         expectedPinnedIdentity: PinnedFolderIdentity? = nil,
         persistence: any SessionPersistenceClient,
         sort: PhotoSort = PhotoSort(),
+        isGroupingEnabled: Bool = true,
         legacySidecarRelocationAuthorization: SessionPersistence.LegacySidecarRelocationAuthorization? = nil,
         replaceSavedSession: Bool = false,
         recorder: SessionOpeningRecorder,
@@ -306,6 +307,9 @@ enum SessionOpeningWorker {
                 var index = PreparedSessionIndex()
                 if !cancelFlag.isSet {
                     index.rebuildItems(restoration.items, sort: sort, subfolderGroupIDs: facets.subfolderGroupIDs)
+                    // Ready's own pass keeps these groups when it shows everything.
+                    index.applyFilter(PhotoFilter(), to: restoration.items, sort: sort,
+                                      isGroupingEnabled: isGroupingEnabled)
                 }
                 let folders = photosBatch == nil
                     ? ArchiveFolderIndex(root: folder, directories: inventory.directories, items: restoration.items) : nil

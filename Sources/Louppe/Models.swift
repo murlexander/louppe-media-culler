@@ -902,6 +902,10 @@ struct PhotoItem: Identifiable, Sendable {
         if let pairedFile { files.append(pairedFile) }
         return files
     }
+    /// Copies no file record, unlike `individualFiles`: lists read it for every item.
+    var physicalFileIDs: [String] {
+        pairedFile.map { [primaryFile.id, $0.id] } ?? [primaryFile.id]
+    }
     var ratingSnapshots: [PhotoFileRatingSnapshot] {
         metadataSnapshots
     }

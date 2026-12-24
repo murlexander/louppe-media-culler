@@ -1136,7 +1136,8 @@ bytes before first Source Organization so later priority changes rebuild without
 nesting old layouts. Traversal has no depth cutoff; skip symlink directories and
 package descendants to avoid loops while preserving deep archives.
 
-Structural `items` changes call `rebuildDerivedData()` then `applyFilter()`.
+Structural `items` changes call `rebuildDerivedData()` then `applyFilter()`. An opening's
+worker prepares both for the unfiltered review, so Ready reuses its order and groups.
 Rating changes use `transitionRatingCount` or deliberately replace batch tallies.
 
 ## Clean Up lifecycle

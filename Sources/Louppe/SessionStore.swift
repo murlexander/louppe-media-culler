@@ -2878,23 +2878,21 @@ final class SessionStore: ObservableObject {
 
     /// Pass `subfolderGroupIDs` only from a facet pass over the current items.
     private func rebuildStructuralIndices(subfolderGroupIDs: [UInt32]? = nil) {
-        rebuildFileItemIndex()
         preparedIndex.rebuildItems(items, sort: sort, subfolderGroupIDs: subfolderGroupIDs)
+        rebuildFileItemIndex()
         itemStructureNeedsRebuild = false
 #if LOUPPE_TEST_SEAMS
         structuralIndexGenerationForTesting &+= 1
 #endif
     }
 
+    /// Follows `preparedIndex`'s own rebuild: an item's ID is its primary
+    /// file's, so only the hidden half of a pair is missing there.
     private func rebuildFileItemIndex() {
-        var indexByFileID: [String: Int] = [:]
-        indexByFileID.reserveCapacity(
-            items.reduce(0) { $0 + $1.individualFiles.count }
-        )
-        for (index, item) in items.enumerated() {
-            for file in item.individualFiles {
-                indexByFileID[file.id] = index
-            }
+        var indexByFileID = preparedIndex.itemIndexByID
+        let items = items
+        for index in items.indices {
+            if let paired = items[index].pairedFile { indexByFileID[paired.id] = index }
         }
         itemIndexByFileID = indexByFileID
         rebuildSessionRecoveryIndex()
@@ -4085,6 +4083,7 @@ final class SessionStore: ObservableObject {
         if photosBatch == nil { addToRecents(url) }
         let pairingMode = rawJPEGPairingMode
         let openingSort = sort
+        let groupsOpening = isGroupingEnabled
         let openingViewMode = viewMode
         let openingHooks = openingWorkerHooksForTesting
         let readAuthority = sourceFolderAccess?.makeReadAuthority()
@@ -4136,7 +4135,7 @@ final class SessionStore: ObservableObject {
                 let result = try await SessionOpeningWorker.prepare(
                     folder: standardizedURL, pairingMode: pairingMode,
                     expectedPinnedIdentity: expectedPinnedIdentity,
-                    persistence: self.persistence, sort: openingSort,
+                    persistence: self.persistence, sort: openingSort, isGroupingEnabled: groupsOpening,
                     legacySidecarRelocationAuthorization: legacySidecarRelocationAuthorization,
                     replaceSavedSession: replaceSavedSession, recorder: recorder,
                     allowsPreview: allowsOpeningPreview,

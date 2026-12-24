@@ -112,13 +112,14 @@ struct BrowserCollectionContent: View, Equatable {
             #if LOUPPE_TEST_SEAMS
             Self.didBuildProjection?()
             #endif
+            let items = store.items
             return ReviewCollectionProjection(sections: groups.map { group in
                 ReviewCollectionSection(
                     id: String(describing: group.id), title: group.title,
                     entries: group.entries.compactMap { entry in
-                        guard store.items.indices.contains(entry.index) else { return nil }
+                        guard items.indices.contains(entry.index) else { return nil }
                         return ReviewCollectionEntry(id: entry.id, index: entry.index,
-                            physicalFileIDs: store.items[entry.index].individualFiles.map(\.id))
+                            physicalFileIDs: items[entry.index].physicalFileIDs)
                     }
                 )
             }, owner: source.owner)
