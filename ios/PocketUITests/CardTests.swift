@@ -234,4 +234,26 @@ import XCTest
         XCTAssertTrue(text("holds none").waitForExistence(timeout: 10))
         sleep(1); shot("24-empty")
     }
+
+    func test9TheOtherFileFollows() {
+        start(); openCard(); mark(2); openImport()
+        button("JPEG only").tap()
+        app.buttons["import"].tap()
+        XCTAssertEqual(ending, "2 Imported")
+        app.buttons["Done"].tap(); sleep(1)
+        if !isPad { button("Close").tap(); sleep(1) }
+        // Nothing is left in the tray, so the way back is the menu.
+        app.buttons["Show"].tap()
+        app.buttons.matching(NSPredicate(format: "label == 'Import'")).firstMatch.tap()
+        XCTAssertTrue(app.buttons["import"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["import"].isEnabled, "every photo is there")
+        button("RAW and JPEG").tap()
+        let rest = app.switches["rest"]
+        XCTAssertTrue(rest.waitForExistence(timeout: 5))
+        rest.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+        XCTAssertTrue(app.buttons["import"].wait(for: \.isEnabled, toEqual: true, timeout: 5))
+        sleep(1); shot("25-other-file")
+        app.buttons["import"].tap()
+        XCTAssertTrue(ending.hasSuffix("Imported"))
+    }
 }
