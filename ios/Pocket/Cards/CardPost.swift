@@ -39,6 +39,10 @@ import Foundation
 
     enum Block: Equatable {
         case nothing, disconnected, space(needed: Int64, free: Int64)
+        /// Its list is not complete yet, so the other file of a pair may still come.
+        case listing
+        /// Its list broke off, and why. `CardSession.open` tries once more.
+        case cutShort(String)
         /// Another card is being imported from. Its name.
         case busy(String)
     }
@@ -47,6 +51,7 @@ import Foundation
     func block(_ jobs: [Importer.Job], free: Int64) -> Block? {
         if jobs.isEmpty { return .nothing }
         if session.card == nil { return .disconnected }
+        if !session.isComplete { return session.problem.map(Block.cutShort) ?? .listing }
         if let other = importer.progress { return .busy(other.card) }
         let needed = jobs.reduce(0) { $0 + $1.size } + Importer.reserve
         return free < needed ? .space(needed: needed, free: free) : nil

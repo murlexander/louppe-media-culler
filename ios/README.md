@@ -23,6 +23,11 @@ Plug a USB card reader or a camera into the iPhone or iPad. It appears at the to
 
 Tiles and previews come from the JPEG inside a RAW, read in parts of at most 2 MB, so the app never loads a whole RAW to show it. It finds that JPEG in RAF, NEF, ARW, CR2, CR3, DNG, PEF, SRW and RW2. Zoom shows the largest JPEG there is, which in an X-T50 RAF is 4416 pixels wide and not the full 7728. Other RAW types show only the small picture the camera hands out, and can be imported.
 
+Two known limits:
+
+- A camera that writes a backup to its second card shows each photo twice, and both can be imported.
+- When a pair is in Photos as two photos and one of them is deleted there, its tile still says that it is in Photos. The import sheet offers the missing file again.
+
 An X-T50 needs two settings on the camera: CONNECTION MODE on USB CARD READER, and USB POWER SUPPLY/COMM SETTING on POWER SUPPLY OFF/COMM ON.
 
 The app keeps a log of what it met: device names, permission and connection results, listing times, file counts by type, the first errors with their codes and reading speeds. It holds no pictures and no places. It is `Documents/card-log.txt` in the app, up to 512 KB. To copy it to the Mac over Wi-Fi while the reader uses the USB port:

@@ -68,6 +68,7 @@ struct ImportSheet: View {
                     .font(.headline).frame(maxWidth: .infinity)
                     .disabled(post.block(jobs, free: free) != nil)
                     .accessibilityIdentifier("import")
+                tryAgain
                 if !post.assets.isEmpty { album }
             } footer: { footer(post.block(jobs, free: free)) }
         }
@@ -77,10 +78,16 @@ struct ImportSheet: View {
         switch block {
         case .nothing: Text(post.missing.isEmpty ? "Every photo marked Yes is in your library." : "Every photo marked Yes was imported before.")
         case .disconnected: Text("\(session.name) is disconnected. Plug it in again to import.")
+        case .listing: Text("\(session.name) is still being read. The import can start when the list is complete, so that no pair loses a file.")
+        case .cutShort(let why): Text("\(why) The import waits until the list is complete, so that no pair loses a file.")
         case .busy(let other): Text("Photos from \(other) are being imported. This card can follow when that has ended.")
         case .space(let needed, let free): Text("This needs \(CardWords.size(needed)) and \(CardWords.size(free)) is free. Free some space or unmark some photos.")
         case nil: Text("Files are copied unchanged. Nothing on \(session.name) is changed or deleted.")
         }
+    }
+
+    @ViewBuilder private var tryAgain: some View {
+        if session.isConnected, session.isCutShort, !session.isComplete { Button("Read \(session.name) Again") { session.open() }.accessibilityIdentifier("read again") }
     }
 
     private var album: some View { Button("Add \(post.assets.count) to Album") { showsAlbums = true } }
@@ -129,10 +136,11 @@ struct ImportSheet: View {
             Section {
                 if words.canGoOn, !jobs.isEmpty {
                     Button(outcome.end == .done ? "Try Again" : "Continue with \(jobs.count)") { start() }.disabled(post.block(jobs, free: free) != nil)
+                    tryAgain
                 }
                 if !post.assets.isEmpty { album }
                 Button("Done") { dismiss() }
-            }
+            } footer: { if words.canGoOn, session.isConnected, !session.isComplete { footer(post.block(jobs, free: free)) } }
         }
     }
 }

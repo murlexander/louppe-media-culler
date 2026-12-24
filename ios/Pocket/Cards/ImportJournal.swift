@@ -22,7 +22,7 @@ final class ImportJournal: @unchecked Sendable {
     }
 
     private struct Line: Codable {
-        enum Kind: String, Codable { case begin, adding, done, end }
+        enum Kind: String, Codable { case begin, adding, done, renamed, end }
         var kind: Kind
         var run: String?
         var card: String?
@@ -30,6 +30,8 @@ final class ImportJournal: @unchecked Sendable {
         var shot: String?
         var asset: String?
         var files: [CardFile.Kind]?
+        /// The name Photos gives `asset` from now on.
+        var new: String?
     }
 
     static let standard = ImportJournal(url: URL.applicationSupportDirectory.appending(path: "imports.jsonl"))
@@ -37,9 +39,14 @@ final class ImportJournal: @unchecked Sendable {
     private let url: URL
     private let lock = NSLock()
     private var saved: [String: Entry] = [:]
+    /// Imports of what a finished entry holds already. Until one of them is done, that entry stands.
+    private var again: [String: Entry] = [:]
     private var last: Run?
 
     var entries: [String: Entry] { lock.withLock { saved } }
+    var replacements: [String: Entry] { lock.withLock { again } }
+    /// What was written down under one name, the latest first.
+    func notes(_ key: String) -> [Entry] { lock.withLock { [again[key], saved[key]].compactMap(\.self) } }
     var run: Run? { lock.withLock { last } }
 
     init(url: URL) { self.url = url }
@@ -49,7 +56,7 @@ final class ImportJournal: @unchecked Sendable {
         let data: Data
         do { data = try Data(contentsOf: url) } catch CocoaError.fileReadNoSuchFile { data = Data() }
         lock.withLock {
-            (saved, last) = ([:], nil)
+            (saved, again, last) = ([:], [:], nil)
             // The line being written when the app was killed may be torn. Nothing followed from it yet.
             for text in data.split(separator: UInt8(ascii: "\n")) {
                 if let line = try? JSONDecoder().decode(Line.self, from: Data(text)) { take(line) }
@@ -62,9 +69,17 @@ final class ImportJournal: @unchecked Sendable {
         case .begin: last = Run(id: line.run ?? "", card: line.card ?? "", total: line.total ?? 0)
         case .adding:
             guard let shot = line.shot, let asset = line.asset else { return }
-            saved[shot] = Entry(asset: asset, isDone: false, files: Set(line.files ?? []))
+            let entry = Entry(asset: asset, isDone: false, files: Set(line.files ?? []))
+            if saved[shot]?.isDone != true { saved[shot] = entry } else if saved[shot]!.asset != asset { again[shot] = entry }
             last?.shots.insert(shot)
-        case .done: if let shot = line.shot { saved[shot]?.isDone = true }
+        case .done:
+            guard let shot = line.shot else { return }
+            if let new = again.removeValue(forKey: shot) { saved[shot] = new }
+            saved[shot]?.isDone = true
+        case .renamed:
+            guard let old = line.asset, let new = line.new else { return }
+            for (shot, entry) in saved where entry.asset == old { saved[shot]!.asset = new }
+            for (shot, entry) in again where entry.asset == old { again[shot]!.asset = new }
         case .end: last?.hasEnded = true
         }
     }
@@ -90,10 +105,8 @@ final class ImportJournal: @unchecked Sendable {
 
     /// After a move to another phone, where the library has given its photos new names.
     func rename(_ names: [String: String]) throws {
-        for (shot, entry) in entries {
-            guard let new = names[entry.asset] else { continue }
-            try adding(shot, as: new, files: entry.files)
-            if entry.isDone { try done(shot) }
+        for asset in Set((Array(entries.values) + Array(replacements.values)).map(\.asset)) {
+            if let new = names[asset] { try write(Line(kind: .renamed, asset: asset, new: new)) }
         }
     }
 }

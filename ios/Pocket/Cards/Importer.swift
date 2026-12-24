@@ -25,6 +25,8 @@ import UIKit
         var files: [CardFile]
         /// Its name in the journal. A shot whose files were imported one after the other has two.
         var key: String
+        /// He was asked, because some of this shot was imported before.
+        var isAsked = false
 
         var size: Int64 { files.reduce(0) { $0 + $1.size } }
 
@@ -56,8 +58,11 @@ import UIKit
 
     private(set) var progress: Progress?
     private(set) var outcome: Outcome?
-    /// Shots seen in the library, by their names on the card.
+    /// Shots seen in the library, by their names on the card. The second photo of a shot stands here under
+    /// its own name, and under that of the shot too when the first one is gone.
     private(set) var imported: [String: String] = [:]
+    /// The same without the latter: what each entry of the journal stands for.
+    private var seen: [String: String] = [:]
     /// Shots that did arrive, and whose photos the app no longer sees. They may be deleted or hidden, or
     /// he allows the app only some of his photos.
     private(set) var missing: Set<String> = []
@@ -80,6 +85,8 @@ import UIKit
     private var session: String?
     private var endedSession: String?
     @ObservationIgnored private var isJournalRead = false
+    /// The journal was held against the library.
+    @ObservationIgnored private var isChecked = false
 
     init(journal: ImportJournal = .standard, store: any PhotoStore = PhotosStore(), folder: URL = URL.temporaryDirectory.appending(path: "import")) {
         (self.journal, self.store, self.folder) = (journal, store, folder)
@@ -102,16 +109,21 @@ import UIKit
 
     // MARK: What to import
 
-    private func kinds(_ shot: CardPhoto, _ isIn: (String) -> Bool) -> Set<CardFile.Kind> {
-        let entries = journal.entries
-        return [shot.id, Job.key(shot.id, .raw), Job.key(shot.id, .still)].filter(isIn).reduce(into: []) { found, key in
-            let files = entries[key]?.files ?? []
-            found.formUnion(files.isEmpty ? [.raw, .still, .video] : files)
+    private static func files(of entry: ImportJournal.Entry?) -> Set<CardFile.Kind> {
+        entry.map { $0.files.isEmpty ? [.raw, .still, .video] : $0.files } ?? []
+    }
+
+    private static func keys(_ shot: CardPhoto) -> [String] { [shot.id, Job.key(shot.id, .raw), Job.key(shot.id, .still)] }
+
+    private func there(_ shot: CardPhoto) -> Set<CardFile.Kind> {
+        Self.keys(shot).reduce(into: []) { found, key in
+            if let asset = seen[key] { found.formUnion(Self.files(of: journal.notes(key).first { $0.asset == asset })) }
         }
     }
 
-    private func there(_ shot: CardPhoto) -> Set<CardFile.Kind> { kinds(shot) { imported[$0] != nil } }
-    private func lost(_ shot: CardPhoto) -> Set<CardFile.Kind> { kinds(shot) { missing.contains($0) } }
+    private func lost(_ shot: CardPhoto) -> Set<CardFile.Kind> {
+        Self.keys(shot).filter(missing.contains).reduce(into: []) { $0.formUnion(Self.files(of: journal.entries[$1])) }
+    }
 
     /// What is left to import of a shot, or nil. Two things happen only when he asks for them: `again`
     /// imports what the app no longer finds in the library, and `rest` a file that was left out before.
@@ -121,11 +133,17 @@ import UIKit
         if there.isEmpty, lost.isEmpty { return Job(shot: shot, files: wanted, key: shot.id) }
         let files = wanted.filter { !there.contains($0.kind) && (lost.contains($0.kind) ? again : rest) }
         guard let first = files.first else { return nil }
-        return Job(shot: shot, files: files, key: imported[shot.id] == nil ? shot.id : Job.key(shot.id, first.kind))
+        // An entry that tells of other files too must stay, or they would count as never imported.
+        let kinds = Set(files.map(\.kind)), entries = journal.entries
+        let isFree = Self.files(of: entries[shot.id]).isSubset(of: kinds)
+        return Job(shot: shot, files: files, key: isFree ? shot.id : Job.key(shot.id, first.kind), isAsked: true)
     }
 
-    /// Whether something of this shot is imported and nothing of it can be found.
-    func isMissing(_ shot: CardPhoto) -> Bool { there(shot).isEmpty && !lost(shot).isEmpty }
+    /// Whether a file of this shot was imported and can no longer be found.
+    func isMissing(_ shot: CardPhoto) -> Bool {
+        let gone = lost(shot).subtracting(there(shot))
+        return shot.files(.both).contains { gone.contains($0.kind) }
+    }
 
     /// Whether one file of a pair is imported and the other, which he wants now, never was.
     func hasRest(_ shot: CardPhoto, _ parts: ImportParts) -> Bool {
@@ -137,34 +155,57 @@ import UIKit
 
     /// Reads the journal and holds it against the library, which may have changed since.
     func refresh() async {
-        do {
-            if !isJournalRead { try journal.load(); isJournalRead = true }
-        } catch { return }
-        let entries = journal.entries
-        let present = await store.present(entries.values.map(\.asset))
+        do { try readJournal() } catch { return }
         // An import that started meanwhile knows better.
-        guard !isRunning else { return }
-        for (key, entry) in entries where !entry.isDone && present.contains(entry.asset) { await settle(key, entry.asset) }
-        guard !isRunning else { return }
-        imported = entries.compactMapValues { present.contains($0.asset) ? $0.asset : nil }
-        // The journal says that these arrived, and not finding them does not make it wrong.
-        missing = Set(entries.filter { $0.value.isDone && !present.contains($0.value.asset) }.keys)
+        guard await compare(unless: { self.isRunning }) else { return }
         if outcome == nil, let run = journal.run, !run.hasEnded {
-            let arrived = run.shots.count { imported[$0] != nil || missing.contains($0) }
+            let replacements = journal.replacements
+            let arrived = run.shots.count { key in
+                // The entry a new import was to replace says nothing about that import.
+                if let new = replacements[key] { return seen[key] == new.asset }
+                return seen[key] != nil || missing.contains(key)
+            }
             // Closed after the last photo: nothing was cut short.
             if arrived == run.total { try? journal.end() } else { interrupted = Outcome(end: .stopped, card: run.card, total: run.total, arrived: arrived, failures: []) }
         }
+    }
+
+    private func readJournal() throws {
+        if !isJournalRead { try journal.load(); isJournalRead = true }
+    }
+
+    /// Answers whether it came to an end.
+    private func compare(unless isOver: () -> Bool = { false }) async -> Bool {
+        let open = journal.entries.filter { !$0.value.isDone }.merging(journal.replacements) { $1 }
+        let present = await store.present((Array(journal.entries.values) + Array(open.values)).map(\.asset))
+        if isOver() { return false }
+        for (key, entry) in open where present.contains(entry.asset) { await settle(key, entry.asset) }
+        if isOver() { return false }
+        let entries = journal.entries
+        // A replacement whose mark could not be saved is still open, and is there.
+        seen = entries.merging(journal.replacements.filter { present.contains($0.value.asset) }) { $1 }.compactMapValues { present.contains($0.asset) ? $0.asset : nil }
+        // The journal says that these arrived, and not finding them does not make it wrong.
+        missing = Set(entries.filter { $0.value.isDone && seen[$0.key] == nil }.keys)
+        imported = seen
+        for (key, asset) in seen where seen[Job.shot(key)] == nil { imported[Job.shot(key)] = asset }
+        isChecked = true
+        return true
     }
 
     /// The photo is in the library: its mark goes with it, and only then is the shot done.
     private func settle(_ key: String, _ asset: String) async {
         // Without this line, the next start finds the photo by its name and gets here again.
         if await arrived(Job.shot(key), asset) { try? journal.done(key) }
-        imported[key] = asset
+        (seen[key], imported[key]) = (asset, asset)
+        let shot = Job.shot(key)
+        if seen[shot] == nil { imported[shot] = asset }
         missing.remove(key)
     }
 
-    func rename(_ names: [String: String]) { try? journal.rename(names) }
+    /// On a new phone this comes before anything else has read the journal.
+    func rename(_ names: [String: String]) {
+        do { try readJournal(); try journal.rename(names) } catch { CardLog.shared.write("renaming earlier imports: \(CardLog.describe(error))") }
+    }
 
     func readInterruption() {
         interrupted = nil
@@ -179,7 +220,7 @@ import UIKit
     func start(_ shots: [CardPhoto], parts: ImportParts, from session: CardSession) { start(shots.compactMap { job($0, parts) }, from: session) }
 
     func start(_ jobs: [Job], from session: CardSession) {
-        guard !isRunning, let card = session.card else { return }
+        guard !isRunning, session.isComplete, let card = session.card else { return }
         interrupted = nil
         outcome = nil
         self.session = session.id
@@ -196,7 +237,8 @@ import UIKit
         defer { UIApplication.shared.isIdleTimerDisabled = false }
         var failures: [Failure] = [], end = End.done, before: Int64 = 0
         do {
-            if !isJournalRead { try journal.load(); isJournalRead = true }
+            try readJournal()
+            if !isChecked { _ = await compare() }
             try journal.begin(card: card.name, total: jobs.count)
         } catch where Self.end(for: error) == .full { return finish(.full, failures) } catch { return finish(.refused("The list of earlier imports can’t be read, so photos might arrive twice. Try again in a moment."), failures) }
 
@@ -239,9 +281,11 @@ import UIKit
 
     /// An earlier run may have got as far as the library without living to see it.
     private func arrivedBefore(_ job: Job) async throws -> Bool {
-        guard let entry = journal.entries[job.key], await store.present([entry.asset]).contains(entry.asset) else { return false }
+        let notes = journal.notes(job.key), present = await store.present(notes.map(\.asset))
+        guard let entry = notes.first(where: { present.contains($0.asset) }) else { return false }
         try journal.adding(job.key, as: entry.asset, files: entry.files)
         await settle(job.key, entry.asset)
+        guard Self.files(of: entry).isSuperset(of: job.files.map(\.kind)) else { throw Unasked() }
         return true
     }
 
@@ -251,6 +295,8 @@ import UIKit
             if job.shot.isUnread { throw CardError.unreadable(job.files[0].name) }
             await waitUntilActive()
             if try await arrivedBefore(job) { return }
+            // Chosen before the app knew what is imported already.
+            if !job.isAsked, !lost(job.shot).union(there(job.shot)).isEmpty { throw Unasked() }
             guard freeSpace() > job.size + Self.reserve else { throw CocoaError(.fileWriteOutOfSpace) }
             let pauses = Foreground.shared.pauses
             do { return try await attempt(job, before: before, card: card, queue: queue) } catch {
@@ -294,7 +340,7 @@ import UIKit
         let asset: String
         do { asset = try await store.add(copies, date: shot.dateToSet, place: shot.photo.coordinate) { try journal.adding(id, as: $0, files: kinds) } } catch {
             // An error does not prove that the photo is missing. The library does.
-            guard let entry = journal.entries[id], await store.present([entry.asset]).contains(entry.asset) else { throw error }
+            guard let entry = journal.notes(id).first, await store.present([entry.asset]).contains(entry.asset) else { throw error }
             return await settle(id, entry.asset)
         }
         guard await store.present([asset]).contains(asset) else { throw CocoaError(.fileWriteUnknown, userInfo: [NSLocalizedDescriptionKey: "Photos took it but did not keep it."]) }
@@ -306,6 +352,8 @@ import UIKit
     }
 
     // MARK: What went wrong
+
+    private struct Unasked: LocalizedError { var errorDescription: String? { "Some of it was imported before. Open Import again to choose what to do." } }
 
     /// Troubles that would meet every shot after this one too.
     static func end(for error: any Error) -> End? {

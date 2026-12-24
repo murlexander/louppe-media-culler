@@ -31,6 +31,8 @@ final class MemoryStore: PhotoStore, @unchecked Sendable {
     func present(_ ids: [String]) async -> Set<String> { Set(ids).intersection(assets.map(\.id)).subtracting(lock.withLock { unseen }) }
     /// He allows the app only some of his photos, and this one is not among them.
     func hide(_ id: String) { _ = lock.withLock { unseen.insert(id) } }
+    /// As on a new phone, where the same photo has another name.
+    func rename(_ old: String, _ new: String) { lock.withLock { for index in kept.indices where kept[index].id == old { kept[index].id = new } } }
     func delete(_ id: String) { lock.withLock { kept.removeAll { $0.id == id } } }
 }
 
@@ -377,6 +379,145 @@ private func forever() async throws { while true { try await Task.sleep(for: .se
             XCTAssertEqual(last.imported.count, 4)
             XCTAssertTrue(shots.allSatisfy { last.job($0, .both, again: true, rest: true) == nil })
         }
+    }
+
+    // MARK: Again
+
+    /// A pair half listed: the RAW is there, its JPEG may still come.
+    func testNothingIsImportedBeforeTheListIsComplete() async throws {
+        let files = Shots.pairs(2), card = ScriptedCard(files, portion: 3), importer = launch(), center = CardCenter(importer: importer, pictures: CardPictures(folder: place.appending(path: "pictures")))
+        let model = PocketModel(file: DecisionFile(url: place.appending(path: "decisions.json")), cards: center), gate = Counter()
+        // The JPEG of the second pair comes later, or the cable ends the list before it.
+        card.before = { moment, _ in if moment == .list(1) { while gate.count == 0 { try await Task.sleep(for: .milliseconds(10)) }; if gate.count == 1 { throw CardError.closed("It closed the connection.") } } }
+        let session = center.connect(card)
+        _ = await waitUntil { session.photos.count == 2 }
+        XCTAssertEqual(session.state, .listing)
+        model.change { $0.mark(session.photos.map(\.id), .yes) }
+        func block() -> CardPost.Block? { let post = CardPost(session, model: model); return post.block(post.jobs(.both), free: 1 << 40) }
+        XCTAssertNotNil(block(), "marking is possible, importing is not")
+        importer.start(shots(session), parts: .both, from: session)
+        XCTAssertFalse(importer.isRunning)
+        _ = gate.next()
+        _ = await waitUntil { session.state == .open }
+        XCTAssertTrue(session.isCutShort)
+        XCTAssertNotNil(block(), "one half of a pair must not go without a word")
+        importer.start(shots(session), parts: .both, from: session)
+        XCTAssertFalse(importer.isRunning)
+        _ = gate.next()
+        session.open()
+        _ = await waitUntil { session.state == .open && !session.isCutShort }
+        XCTAssertNil(block())
+        importer.start(shots(session), parts: .both, from: session)
+        _ = await ended(importer)
+        check(files)
+    }
+
+    /// One folder of a drive cannot be read. Its photos are missing, but no pair is torn.
+    func testABadFolderDoesNotStopTheImport() async throws {
+        let root = place.appending(path: "drive"), bad = root.appending(path: "DCIM/101_FUJI")
+        for file in Shots.pairs(2) {
+            let url = root.appending(path: file.path)
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try file.data.write(to: url)
+        }
+        try FileManager.default.createDirectory(at: bad, withIntermediateDirectories: true, attributes: [.posixPermissions: 0])
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: bad.path) }
+        let session = CardSession(FolderCard(root), pictures: CardPictures(folder: place.appending(path: "pictures"))), importer = launch()
+        session.open()
+        _ = await waitUntil { session.state == .open }
+        XCTAssertEqual(session.problem, "The folder “101_FUJI” can’t be read.")
+        importer.start(shots(session), parts: .both, from: session)
+        let outcome = await ended(importer)
+        XCTAssertEqual(outcome?.arrived, 2)
+    }
+
+    /// The JPEG was imported and hidden since. Bringing the RAW must not make the app forget the JPEG.
+    func testTheOtherFileKeepsWhatIsKnownOfTheFirst() async {
+        for first in [ImportParts.jpeg, .raw] {
+            place = URL.temporaryDirectory.appending(path: UUID().uuidString)
+            for asset in library.assets { library.delete(asset.id) }
+            let session = await session(ScriptedCard(Shots.pairs(1))), importer = launch(), shot = shots(session)[0]
+            importer.start([shot], parts: first, from: session)
+            _ = await ended(importer)
+            library.hide(library.assets[0].id)
+            let next = launch()
+            await next.refresh()
+            next.start([next.job(shot, .both, rest: true)!], from: session)
+            let outcome = await ended(next)
+            XCTAssertEqual(outcome?.arrived, 1)
+            for app in [next, launch()] {
+                if app !== next { await app.refresh() }
+                XCTAssertNil(app.job(shot, .both, rest: true), "the first file was imported before, so it is no rest")
+                XCTAssertTrue(app.isMissing(shot), "and can be asked for")
+                XCTAssertEqual(app.job(shot, .both, again: true)?.files.map(\.kind), [first == .jpeg ? .still : .raw])
+                XCTAssertNotNil(app.imported[shot.id], "one of its photos is there")
+            }
+        }
+    }
+
+    /// Imported again, and that import fails or is killed on its way.
+    func testAnImportAgainThatFailsForgetsNothing() async {
+        for isKilled in [false, true] {
+            place = URL.temporaryDirectory.appending(path: UUID().uuidString)
+            for asset in library.assets { library.delete(asset.id) }
+            library.at = { _, _ in }
+            let session = await session(ScriptedCard(Shots.pairs(1))), importer = launch(), shot = shots(session)[0], reached = Counter()
+            importer.start([shot], parts: .both, from: session)
+            _ = await ended(importer)
+            library.hide(library.assets[0].id)
+            await importer.refresh()
+            library.at = { step, _ in
+                guard step == .noted else { return }
+                _ = reached.next()
+                if isKilled { try await forever() } else { throw PHPhotosError(.invalidResource) }
+            }
+            importer.start([importer.job(shot, .both, again: true)!], from: session)
+            _ = await waitUntil { reached.count > 0 && (isKilled || importer.outcome != nil) }
+            library.at = { _, _ in }
+            let next = launch()
+            await next.refresh()
+            XCTAssertNil(next.job(shot, .both), "it was imported once, so the app asks")
+            XCTAssertTrue(next.isMissing(shot))
+            XCTAssertEqual(next.interrupted, isKilled ? Importer.Outcome(end: .stopped, card: "X-T50", total: 1, arrived: 0, failures: []) : nil)
+            // It works the next time, and then the new photo counts.
+            next.start([next.job(shot, .both, again: true)!], from: session)
+            _ = await ended(next)
+            let last = launch()
+            await last.refresh()
+            XCTAssertEqual(last.imported[shot.id], library.assets.last?.id)
+            XCTAssertFalse(last.isMissing(shot))
+            XCTAssertEqual(library.assets.count, 2)
+        }
+    }
+
+    /// The import starts before the app has looked at what came before.
+    func testAStartBeforeTheFirstLookStillAsks() async {
+        let session = await session(ScriptedCard(Shots.pairs(2))), importer = launch()
+        importer.start(shots(session), parts: .both, from: session)
+        _ = await ended(importer)
+        library.hide(library.assets[0].id)
+        let next = launch()
+        next.start(shots(session), parts: .both, from: session)
+        let outcome = await ended(next)
+        XCTAssertEqual(library.assets.count, 2, "nothing arrives twice")
+        XCTAssertEqual(outcome?.arrived, 1)
+        XCTAssertEqual(outcome?.failures.map(\.id), [shots(session)[0].id])
+        XCTAssertTrue(next.isMissing(shots(session)[0]))
+    }
+
+    /// On a new phone the photos have new names, and that comes up before the journal was read.
+    func testNewNamesReachAJournalThatWasNotReadYet() async {
+        let session = await session(ScriptedCard(Shots.pairs(2))), importer = launch()
+        importer.start(shots(session), parts: .both, from: session)
+        _ = await ended(importer)
+        let old = library.assets.map(\.id), names = Dictionary(uniqueKeysWithValues: old.map { ($0, "new " + $0) })
+        for (old, new) in names { library.rename(old, new) }
+        let next = launch()
+        next.rename(names)
+        await next.refresh()
+        XCTAssertEqual(shots(session).map { next.imported[$0.id] }, old.map { names[$0] })
+        XCTAssertEqual(next.missing, [])
+        XCTAssertNil(next.interrupted)
     }
 
     /// Killed while Photos was at work, which goes on without the app and ends after the next start,
