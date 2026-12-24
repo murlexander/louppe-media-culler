@@ -378,6 +378,7 @@ It uses that answer only when each scan field comes from the Exif segment itself
 because ImageIO fills Exif's gaps from XMP or not, depending on the IPTC block. It
 falls back to the full read when a field is missing (a lens name may be, if XMP
 has none), the header is unusual, or an IPTC or XMP date differs from Exif's.
+Location needs no rule: ImageIO fills it from XMP the same way in both reads.
 
 Fuji film simulation is a finite scan-time value on each physical file. Reuse
 ImageIO metadata, then bound the read-only MakerNote/container fallback to 1 MiB,
@@ -385,7 +386,8 @@ ImageIO metadata, then bound the read-only MakerNote/container fallback to 1 MiB
 share one resolver. Existing scan/lazy-enrichment revision checks remain in force;
 Info, search, filter changes and cached facet counts do not trigger another Fuji
 read. A paired item's primary file remains authoritative; hidden JPEG metadata
-is loaded only through the existing Separate projection path.
+is loaded only through the existing Separate projection path. A primary
+without a location takes its hidden JPEG's from the metadata index, if it is there.
 
 ## Apple Photos selections
 

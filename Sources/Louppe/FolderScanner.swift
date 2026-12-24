@@ -712,7 +712,7 @@ enum FolderScanner {
         if isCancelled() { throw CancellationError() }
 
         let paths = RelativePaths(root: root)
-        // A hidden pair partner stays bare, as `prepareMetadata` leaves it.
+        // A hidden pair partner stays bare, except for a location below.
         var partners = Set<Int>()
         for case let (_, partner?) in pairs { partners.insert(partner) }
         let built = try buildLightweightFiles(candidates, facts: facts, paths: paths, metadataIndex: metadataIndex,
@@ -720,7 +720,10 @@ enum FolderScanner {
         var items: [PhotoItem] = []
         items.reserveCapacity(pairs.count)
         for pair in pairs {
-            items.append(PhotoItem(primaryFile: built[pair.primary], pairedFile: pair.paired.map { built[$0] }))
+            let primary = built[pair.primary], partner = pair.paired.map { built[$0] }
+            // `prepareMetadata` never sees a primary that is already loaded.
+            items.append(PhotoItem(primaryFile: primary, pairedFile: primary.metadataIsLoaded
+                ? partnerWithKnownLocation(partner, of: primary, in: metadataIndex) : partner))
         }
         let pairIDs = physicalPairs.map { (raw: built[$0.raw].id, jpeg: built[$0.jpeg].id) }
         recorder?.record(.pairing, seconds: ProcessInfo.processInfo.systemUptime - pairingStart)
@@ -1270,14 +1273,8 @@ enum FolderScanner {
                                            worker: worker, foregroundWork: foregroundWork, isCancelled: isCancelled)
                     }
                     if isCancelled() { return }
-                    var paired = source.pairedFile
-                    // A RAW without a location may have a JPEG with one. Take
-                    // it when an earlier opening read it, never by opening it.
-                    if file.location == nil, let hidden = paired, !hidden.metadataIsLoaded,
-                       let known = metadataIndex?.metadata(for: hidden), known.latitude != nil {
-                        paired = known.applying(to: hidden)
-                    }
-                    let item = PhotoItem(primaryFile: file, pairedFile: paired)
+                    let item = PhotoItem(primaryFile: file, pairedFile: partnerWithKnownLocation(
+                        source.pairedFile, of: file, in: metadataIndex))
                     let completed = results.store(item, at: slot)
                     metadataReady?(OpeningMetadataUpdate(item: item))
                     if completed % 25 == 0 || completed == inventoryItems.count {
@@ -1291,6 +1288,16 @@ enum FolderScanner {
         }
         if isCancelled() { throw CancellationError() }
         return try results.finished()
+    }
+
+    /// A RAW without a location may have a JPEG with one. Take it when an
+    /// earlier opening read it, never by opening it.
+    private static func partnerWithKnownLocation(
+        _ partner: PhotoFile?, of primary: PhotoFile, in metadataIndex: ArchiveMetadataIndex?
+    ) -> PhotoFile? {
+        guard primary.location == nil, let partner, !partner.metadataIsLoaded,
+              let known = metadataIndex?.metadata(for: partner), known.latitude != nil else { return partner }
+        return known.applying(to: partner)
     }
 
     /// A hidden JPEG needs only facts already returned by folder enumeration.

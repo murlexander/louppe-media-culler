@@ -135,6 +135,82 @@ final class ArchiveMetadataIndexTests: XCTestCase {
         try fixture.assertOriginalBytes()
     }
 
+    /// A whole opening equals bare discovery followed by `prepareMetadata`,
+    /// whatever the index knows, down to a pair's location from its JPEG.
+    func testOpeningWithTheIndexEqualsBareDiscoveryWithLocations() async throws {
+        enum Cache: CaseIterable { case cold, everyFile, primariesOnly, partly, priorSchema }
+        let old = "2|Europe/Copenhagen|27.1.0|26A1", current = "3|Europe/Copenhagen|27.1.0|26A1"
+        for cache in Cache.allCases {
+            for mode in [RawJPEGPairingMode.separate, .together] {
+                let fixture = try ArchiveMetadataFixture(names: ["Plain.JPG", "note.txt"])
+                defer { fixture.remove() }
+                let source = fixture.source
+                func photo(_ name: String, _ place: (Double, Double)?, status: String? = nil, second: Int = 0) throws {
+                    try MapMedia.photo(source, name, type: name.hasSuffix("DNG") ? .tiff : .jpeg, at: place, status: status, second: second)
+                }
+                try photo("OnlyJPEG.DNG", nil); try photo("OnlyJPEG.JPG", (12.25, -34.5))
+                try photo("Both.DNG", (1, 2)); try photo("Both.JPG", (3, 4))
+                try photo("Neither.DNG", nil); try photo("Neither.JPG", nil)
+                try photo("Void.DNG", (5, 6), status: "V"); try photo("Void.JPG", (7, 8), status: "V")
+                try photo("NewRAW.DNG", (1, 2)); try photo("NewRAW.JPG", (9, 10))
+                try photo("NewJPEG.DNG", nil); try photo("NewJPEG.JPG", (11, 12))
+                try photo("Single.JPG", (-20, 30))
+                _ = try await MapMedia.movie(source, "Clip.MOV", iso6709: "+12.2500-034.5000/")
+                func index(_ context: String) throws -> ArchiveMetadataIndex {
+                    try XCTUnwrap(ArchiveMetadataIndex(folder: source, cacheDirectory: fixture.cache,
+                        interpretationContext: context, allowsOSBuildReuse: true))
+                }
+                if cache != .cold {
+                    _ = try FolderScanner.prepareMetadata(
+                        in: FolderScanner.discoverInventory(source, pairingMode: cache == .primariesOnly ? .together : .separate),
+                        metadataReaderForTesting: { url in
+                            var info = MetadataExtractor.scanInfo(for: url)
+                            if cache == .priorSchema { info.location = nil }
+                            return info
+                        }, metadataIndex: index(cache == .priorSchema ? old : current))
+                }
+                if cache == .partly {
+                    try photo("NewRAW.DNG", nil, second: 1)
+                    try photo("NewJPEG.JPG", (13, 14), second: 1)
+                    try photo("Added.DNG", nil); try photo("Added.JPG", (15, 16))
+                }
+                let persistence = SessionPersistence(backupDirectory: fixture.root.appendingPathComponent("backups"))
+                let rated = SessionFile(version: SessionConstants.currentSchemaVersion, sourcePath: source.path, scannedAt: Date(),
+                    entries: try ["OnlyJPEG.DNG", "OnlyJPEG.JPG", "Single.JPG"].map { name in
+                        SessionEntry(filename: name, pairedFilename: nil, rating: Rating.yes.rawValue, ratedAt: nil,
+                                     fileIdentity: try FileOperationJournal.captureIdentity(at: source.appendingPathComponent(name)))
+                    }, fileIDEncoding: .percentEncodedFileSystemPath)
+                let save = await persistence.save(rated, for: source, sequence: 1)
+                XCTAssertEqual(save, .savedToSidecar)
+
+                let bareReads = ArchiveMetadataReads(), reads = ArchiveMetadataReads()
+                let bare = try FolderScanner.discoverInventory(source, pairingMode: mode)
+                let restored = try SessionOpeningRestoration.prepare(scanned: bare.items, url: source,
+                    persistenceResult: await persistence.read(for: source), replaceSavedSession: false, isCancelled: { false })
+                let expected = try FolderScanner.prepareMetadata(
+                    in: .init(root: bare.root, items: restored.items, rawJPEGFileIDs: bare.rawJPEGFileIDs, directories: bare.directories),
+                    metadataReaderForTesting: { bareReads.read($0) }, metadataIndex: index(current), commitsMetadataIndex: false)
+                let opened = try await SessionOpeningWorker.prepare(folder: source, pairingMode: mode, persistence: persistence,
+                    recorder: SessionOpeningRecorder(), nestedSessions: nil,
+                    hooks: .init(metadataReader: { reads.read($0) }, metadataIndex: index(current))).restoration.items
+
+                XCTAssertEqual(fields(opened), fields(expected), "\(cache) \(mode)")
+                XCTAssertEqual(reads.total, bareReads.total, "\(cache) \(mode)")
+                XCTAssertTrue(opened.contains { $0.rating == .yes }, "\(cache) \(mode)")
+                guard mode == .together else { continue }
+                func latitude(_ name: String) -> Double? {
+                    opened.first { $0.displayName == name }?.location.map { ($0.latitude * 100).rounded() / 100 }
+                }
+                let knowsPartners = cache == .everyFile || cache == .partly
+                XCTAssertEqual(latitude("OnlyJPEG.DNG"), knowsPartners ? 12.25 : nil, "\(cache)")
+                XCTAssertEqual(latitude("Both.DNG"), cache == .priorSchema ? nil : 1, "\(cache)")
+                XCTAssertEqual(latitude("NewRAW.DNG"), cache == .partly ? 9 : cache == .priorSchema ? nil : 1, "\(cache)")
+                XCTAssertEqual(latitude("NewJPEG.DNG"), cache == .everyFile ? 11 : nil, "\(cache)")
+                XCTAssertNil(latitude("Added.DNG"), "\(cache)")
+            }
+        }
+    }
+
     /// Discovery with the index and `prepareMetadata` with it agree on every
     /// field, a hidden pair partner stays bare, and nothing cached is read.
     func testIndexedDiscoveryBuildsTheSameFilesOnce() throws {
@@ -154,16 +230,6 @@ final class ArchiveMetadataIndexTests: XCTestCase {
             XCTAssertEqual(reads.total, warmReads, "\(mode)")
             XCTAssertEqual(recorder.snapshot().metadataIndexHits,
                            indexed.items.count(where: \.primaryFile.metadataIsLoaded), "\(mode)")
-            func fields(_ items: [PhotoItem]) -> [[String]] {
-                items.map { item in
-                    [item.searchableText] + item.individualFiles.flatMap { file in
-                        Mirror(reflecting: file).children.compactMap { child in
-                            // Reference storage is compared through its values.
-                            child.label?.hasSuffix("Storage") == true ? nil : "\(child.label ?? ""): \(String(reflecting: child.value))"
-                        } + [String(reflecting: file.scannedIdentity), String(reflecting: file.metadataSnapshot)]
-                    }
-                }
-            }
             XCTAssertEqual(fields(once), fields(bare), "\(mode)")
         }
         // Changed bytes are a miss: the file is built bare and read again.
@@ -353,6 +419,18 @@ final class ArchiveMetadataIndexTests: XCTestCase {
         urls = try FileManager.default.contentsOfDirectory(at: fixture.cache, includingPropertiesForKeys: [.fileSizeKey])
         let bytes = try urls.reduce(0) { $0 + (try $1.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0) }
         XCTAssertLessThanOrEqual(bytes, ArchiveMetadataIndex.maximumTotalBytes)
+    }
+}
+
+/// Every stored field of every file, for comparing two openings.
+private func fields(_ items: [PhotoItem]) -> [[String]] {
+    items.map { item in
+        [item.searchableText] + item.individualFiles.flatMap { file in
+            Mirror(reflecting: file).children.compactMap { child in
+                // Reference storage is compared through its values.
+                child.label?.hasSuffix("Storage") == true ? nil : "\(child.label ?? ""): \(String(reflecting: child.value))"
+            } + [String(reflecting: file.scannedIdentity), String(reflecting: file.metadataSnapshot)]
+        }
     }
 }
 
