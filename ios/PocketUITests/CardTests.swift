@@ -53,7 +53,11 @@ import XCTest
     private func mark(_ count: Int, after skipped: Int = 0) {
         let frames = tiles.allElementsBoundByIndex.filter { $0.isHittable && $0.frame.minY > 170 && $0.frame.maxY < app.frame.maxY - 130 }.dropFirst(skipped).prefix(count).map(\.frame)
         XCTAssertEqual(frames.count, count)
-        for frame in frames { app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.minX + frame.width * 0.86, dy: frame.minY + frame.height * 0.86)).tap() }
+        for frame in frames { tapRing(frame) }
+    }
+
+    private func tapRing(_ frame: CGRect) {
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.minX + frame.width * 0.86, dy: frame.minY + frame.height * 0.86)).tap()
     }
 
     /// Straight from the grid, or by way of the list of picks.
@@ -129,7 +133,9 @@ import XCTest
         app.buttons["import"].tap()
         let arrived = app.staticTexts["arrived"]
         XCTAssertTrue(arrived.waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["2 of 5"].waitForExistence(timeout: 30))
+        // Read from the count itself: a busy Mac can miss the moment at which it says "2 of 5".
+        for _ in 0..<150 where arrived.exists && !["2", "3"].contains(arrived.label.prefix(1)) { usleep(200_000) }
+        XCTAssertTrue(arrived.exists && ["2", "3"].contains(arrived.label.prefix(1)), "pulled in the middle")
         shot("09-importing")
         try pull()
         XCTAssertEqual(ending, "X-T50 Was Disconnected")
@@ -171,7 +177,11 @@ import XCTest
         start(); openCard()
         XCTAssertTrue(tiles.matching(NSPredicate(format: "value CONTAINS 'can’t be read'")).firstMatch.waitForExistence(timeout: 20))
         sleep(1); shot("16-unreadable")
-        mark(3); openImport()
+        // The broken one by name, because the order of the tiles is not the order on the screen.
+        let broken = tiles.matching(NSPredicate(format: "value CONTAINS 'can’t be read'")).firstMatch.frame
+        let sound = tiles.allElementsBoundByIndex.filter { $0.isHittable && $0.frame.minY > 170 && $0.frame != broken }.prefix(2).map(\.frame)
+        for frame in sound + [broken] { tapRing(frame) }
+        openImport()
         app.buttons["import"].tap()
         XCTAssertEqual(ending, "Partly Imported")
         sleep(1); shot("17-partly")
