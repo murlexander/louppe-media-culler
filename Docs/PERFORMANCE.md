@@ -553,8 +553,10 @@ instead of rebuilding it. State that belongs to one photo is keyed inside the
 tile: `ThumbnailView` by `contentRevision`, `PhotosThumbnailView` by asset ID,
 buttons by item ID, and `GridImmediateClickSurface.photoID` ends a press.
 New tile state needs the same; `TileRebindTests` refills hosts to check it.
-SwiftUI also updates an open context menu in place, so a tile whose menu was
-built is replaced for its next photo (`TileMenuUse`). Opening tiles keep `.id`.
+SwiftUI also updates an open context menu in place, and with VoiceOver on it
+moves a tile's accessibility elements to the next photo. So a tile whose menu was
+built or that VoiceOver read is replaced for its next photo (`TileMenuUse`).
+Opening tiles keep `.id`.
 `PublicationTurnTests` counts store publication turns per action
 (`publicationTurnsForTesting`) and tile bodies (`BrowserRow`/`GridCell.didEvaluateBody`):
 a Gallery step is one turn and one body per realized row.

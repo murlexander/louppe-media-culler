@@ -561,14 +561,17 @@ final class ReviewCollectionDocument: NSView {
     private func bind(_ host: ReviewTileHost, to content: Content) {
         contentBindCount += 1
         // SwiftUI updates the tile it already built. State that belongs to one
-        // photo is keyed by that photo inside the tile, except an open menu.
-        let view = switch content {
-        case .item(let entry): cell(entry)
-        case .header(_, let title): AnyView(ReviewGroupHeader(title: title ?? "", style: style))
+        // photo is keyed by that photo inside the tile, except an open menu and
+        // what VoiceOver has read.
+        let (view, id): (AnyView, AnyHashable) = switch content {
+        case .item(let entry): (cell(entry), entry.id)
+        case .header(let id, let title): (AnyView(ReviewGroupHeader(title: title ?? "", style: style)), id)
         }
+        // VoiceOver may also learn of an element without asking the tile.
+        if environment.accessibilityVoiceOverEnabled { host.menuUse.wasReadByAccessibility = true }
         host.rootView = AnyView(hostedContent(view)
             .environment(\.tileMenuUse, host.menuUse)
-            .id(host.menuUse.identityOfNextTile())
+            .id(host.menuUse.identityOfNextTile(showing: id))
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top))
     }
 

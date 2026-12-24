@@ -8,13 +8,17 @@ import SwiftUI
 final class TileMenuUse {
     private var wasBuilt = false
     private var identity = 0
+    private var shownID: AnyHashable?
     /// VoiceOver may hold one of the tile's controls from now on.
     var wasReadByAccessibility = false
 
     func noteBuilt() { wasBuilt = true }
 
-    func identityOfNextTile() -> Int {
-        if wasBuilt { identity += 1; wasBuilt = false }
+    /// With VoiceOver on, SwiftUI moves the elements of a kept tile to the next
+    /// photo, so a tile it has read is built again for another photo.
+    func identityOfNextTile(showing id: AnyHashable) -> Int {
+        if wasBuilt || (wasReadByAccessibility && id != shownID) { identity += 1; wasBuilt = false }
+        shownID = id
         return identity
     }
 }

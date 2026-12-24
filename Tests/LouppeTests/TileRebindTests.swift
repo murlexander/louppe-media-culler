@@ -176,6 +176,33 @@ final class TileRebindTests: XCTestCase {
 
     /// VoiceOver can hold an element, and Grid's decision button, across any change.
     func testAnAccessibilityElementNeverBecomesAnotherPhoto() async throws {
+        try await checkHeldElements()
+    }
+
+    /// Only with this setting, which VoiceOver turns on, does SwiftUI keep its
+    /// elements up to date and move them along when it updates a tile in place.
+    func testAnElementVoiceOverReadNeverBecomesAnotherPhoto() async throws {
+        _ = NSApplication.shared
+        let setting = NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface")
+        NSApp.accessibilitySetValue(true, forAttribute: setting)
+        defer { NSApp.accessibilitySetValue(false, forAttribute: setting) }
+        try await checkHeldElements()
+    }
+
+    /// The same photo keeps its tile, or VoiceOver would lose its place.
+    func testOnlyAnotherPhotoReplacesATileThatWasRead() {
+        let use = TileMenuUse()
+        let first = use.identityOfNextTile(showing: "a")
+        XCTAssertEqual(use.identityOfNextTile(showing: "b"), first, "nothing read it")
+        use.wasReadByAccessibility = true
+        XCTAssertEqual(use.identityOfNextTile(showing: "b"), first)
+        let second = use.identityOfNextTile(showing: "c")
+        XCTAssertNotEqual(second, first)
+        XCTAssertEqual(use.identityOfNextTile(showing: "c"), second)
+        XCTAssertNotEqual(use.identityOfNextTile(showing: "a"), second, "once read, always replaced")
+    }
+
+    private func checkHeldElements() async throws {
         for mode in [ViewMode.gallery, .grid] {
             for change in ListChange.allCases {
                 let mounted = try await mount(mode)
