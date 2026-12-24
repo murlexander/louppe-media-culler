@@ -59,8 +59,9 @@ final class Scan {
         guard open > 0, !Task.isCancelled else { return }
         progress = source.photos.count - open
         await analyzer.read(source.photos) { [weak self] new in await self?.received(new) }
-        guard !Task.isCancelled else { return }
+        // Also when the card was pulled out meanwhile: nothing is being grouped any more.
         progress = nil
+        guard !Task.isCancelled else { return }
         regroup()
     }
 
