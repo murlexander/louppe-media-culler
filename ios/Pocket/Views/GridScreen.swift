@@ -157,7 +157,8 @@ struct GridScreen: View {
         }
         let photos = scan.filtered.shown.count
         if scan.show == .hidden { return photos == 1 ? "1 hidden picture" : "\(photos) hidden pictures" }
-        let text = photos == 1 ? "1 photo" : "\(photos) photos"
+        let videos = scan.filtered.shown.count { $0.duration != nil }
+        let text = CardWords.count(photos - videos, videos)
         return scan.stackCount == photos ? text : "\(text) in \(scan.stackCount) scenes"
     }
 
