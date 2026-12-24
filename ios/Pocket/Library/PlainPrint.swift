@@ -1,8 +1,9 @@
 import CoreGraphics
 import Foundation
 
-/// A feature print without a trained model, for simulators, where Vision's gives random answers.
-/// It describes tones, and edge directions in a few overlapping areas. Devices never use it.
+/// Where the tones and edges of a picture lie, without a trained model. On a device it says whether
+/// two shots are framed alike. In simulators, where Vision's feature prints are random, it is the
+/// feature print too.
 enum PlainPrint {
     static let similarity: Float = 0.25
 

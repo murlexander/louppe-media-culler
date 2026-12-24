@@ -25,12 +25,13 @@ let copenhagen = Place(lat: 55.6761, lon: 12.5683, altitude: 5)
 let malmo = Place(lat: 55.6050, lon: 13.0038, altitude: 12)
 let lisbon = Place(lat: 38.7223, lon: -9.1393, altitude: 60)
 
-enum Maker { case phone, camera, none }
+/// `bare` is a film scan, an export or a photo from a message: nothing inside says where it came from.
+enum Maker { case phone, camera, none, bare }
 
 struct Shot {
     let name: String
     let scene: String      // ground truth for stacking
-    let kind: String       // camera, receipt, saved, screenshot
+    let kind: String       // camera, receipt, saved, screenshot; `bare` files count as camera
     let date: Date
     let place: Place?
     let maker: Maker
@@ -58,6 +59,7 @@ func date(_ text: String) -> Date {
 }
 
 func metadata(_ shot: Shot) -> [CFString: Any] {
+    if shot.maker == .bare { return [kCGImageDestinationLossyCompressionQuality: 0.72] }
     let formatter = DateFormatter()
     formatter.locale = Locale(identifier: "en_US_POSIX")
     formatter.timeZone = TimeZone(identifier: "Europe/Sofia")
@@ -72,7 +74,7 @@ func metadata(_ shot: Shot) -> [CFString: Any] {
     switch shot.maker {
     case .phone: tiff[kCGImagePropertyTIFFMake] = "Apple"; tiff[kCGImagePropertyTIFFModel] = "iPhone 17 Pro"
     case .camera: tiff[kCGImagePropertyTIFFMake] = "FUJIFILM"; tiff[kCGImagePropertyTIFFModel] = "X-T5"
-    case .none: break
+    case .none, .bare: break
     }
     if shot.kind == "screenshot" { exif[kCGImagePropertyExifUserComment] = "Screenshot" }
     var result: [CFString: Any] = [kCGImagePropertyExifDictionary: exif, kCGImagePropertyTIFFDictionary: tiff,
@@ -174,6 +176,13 @@ func screenshot(_ index: Int) -> CGImage {
     }
 }
 
+func poster(_ index: Int) -> CGImage {
+    draw(CGSize(width: 900, height: 900)) { cg in
+        NSColor(hue: Double(index) / 8, saturation: 0.5, brightness: 0.9, alpha: 1).setFill(); cg.fill(CGRect(x: 0, y: 0, width: 900, height: 900))
+        text(["Snow report", "Lift closed", "Saturday, 20:00", "Good morning"][index % 4], 90, 420, 88, .white, bold: true)
+    }
+}
+
 func receipt(_ index: Int) -> CGImage {
     let paper = draw(CGSize(width: 1100, height: 2200)) { cg in
         NSColor(white: 0.97, alpha: 1).setFill(); cg.fill(CGRect(x: 0, y: 0, width: 1100, height: 2200))
@@ -248,7 +257,7 @@ for (day, start) in days.enumerated() {
         let place: Place? = framingIndex % 9 == 0 ? nil : (day == 0 && framingIndex < 5 ? sofia : (framingIndex % 3 == 0 ? bansko : piste))
         clock = add(scene: "bansko-\(framingIndex)", framing: framing, count: count, start: clock,
                     step: burst ? 0.12...0.4 : (count >= 20 ? 3...14 : 1.5...9), wobble: burst ? 0.5 : 1, place: place,
-                    maker: framingIndex % 4 == 0 ? .camera : .phone)
+                    maker: framingIndex % 25 == 7 ? .bare : framingIndex % 4 == 0 ? .camera : .phone)
         clock += Double.random(in: 150...900, using: &random)
         left -= count; remaining -= count
     }
@@ -264,10 +273,10 @@ for index in 0..<7 {
     let when = days[index] + 4 * 3600 + 900
     jobs.append((Shot(name: "IMG_\(3100 + index)", scene: "receipt-\(index)", kind: "receipt", date: when, place: bansko, maker: .phone), { (receipt(index), false) }))
 }
+// Small pictures saved from the web.
 for index in 0..<8 {
     let when = days[index % 7] + 6 * 3600 + Double(index) * 60
-    let framing = Framing(picture: (index * 3 + 1) % pictures.count, crop: CGRect(x: 0.1, y: 0.1, width: 0.7, height: 0.7), portrait: true, mirrored: true)
-    jobs.append((Shot(name: "received-\(index)", scene: "saved-\(index)", kind: "saved", date: when, place: nil, maker: .none), { (render(framing, wobble: 0, seed: UInt64(index)), false) }))
+    jobs.append((Shot(name: "received-\(index)", scene: "saved-\(index)", kind: "saved", date: when, place: nil, maker: .bare), { (poster(index), true) }))
 }
 
 // Home, a few photos a week over a year, with a day in Malmö that is too near to be a trip.

@@ -7,7 +7,7 @@ import Vision
 /// Reads pictures in the background: a feature print for stacking, and whether the picture is a
 /// camera photo at all. Results are kept on disk, so a trip is read once.
 actor Analyzer {
-    static let shared = Analyzer(folder: URL.cachesDirectory.appending(path: "readings-2"))
+    static let shared = Analyzer(folder: URL.cachesDirectory.appending(path: "readings-4"))
 
     private let folder: URL
     private var months: [String: [String: PhotoReading]] = [:]
@@ -17,6 +17,7 @@ actor Analyzer {
 
     // MARK: Saved readings, one file a month
 
+    /// Includes readings of an earlier version of a photo, which serve until it has been read again.
     func known(_ photos: [Photo]) -> [String: PhotoReading] {
         var result: [String: PhotoReading] = [:]
         for photo in photos {
@@ -60,9 +61,19 @@ actor Analyzer {
 
     // MARK: Reading
 
-    /// Reads what is not known yet, a few pictures at a time, and reports in batches.
+    /// How many are still to be read.
+    func open(_ photos: [Photo]) -> Int { photos.count(where: isOpen) }
+
+    /// Unread, edited since, or read from a small copy: the full one may have arrived.
+    private func isOpen(_ photo: Photo) -> Bool {
+        guard let reading = month(of: photo)[photo.id] else { return true }
+        return reading.modified != photo.modified || reading.side < min(PhotoReading.fullSide, max(photo.width, photo.height))
+    }
+
+    /// Reads what is not known yet, a few pictures at a time, and reports in batches. Every photo
+    /// gets a reading, an empty one if there is no picture of it on the device at all.
     func read(_ photos: [Photo], batch: Int = 24, report: @escaping @Sendable ([String: PhotoReading]) async -> Void) async {
-        let unknown = photos.filter { month(of: $0)[$0.id] == nil }
+        let unknown = photos.filter(isOpen)
         var start = 0
         while start < unknown.count, !Task.isCancelled {
             let slice = Array(unknown[start..<min(start + batch, unknown.count)])
@@ -72,9 +83,10 @@ actor Analyzer {
                 var waiting = slice.makeIterator()
                 func next() {
                     guard let photo = waiting.next() else { return }
-                    let asset = assets[photo.id]
+                    let asset = assets[photo.id], old = month(of: photo)[photo.id]
                     group.addTask(priority: .utility) {
-                        guard !Task.isCancelled, let asset, let reading = await PictureReader.read(asset, photo: photo) else { return nil }
+                        guard !Task.isCancelled, let asset else { return nil }
+                        let reading = await PictureReader.read(asset, photo: photo, old: old)
                         return (photo, reading)
                     }
                 }
@@ -98,18 +110,24 @@ enum PictureReader {
     /// two scenes do. It uses a plain description instead. Both limits come from Tools/calibrate.
     #if targetEnvironment(simulator)
     static let similarity = PlainPrint.similarity
+    static let framing = Float.infinity
     #else
-    static let similarity: Float = 0.7
+    static let similarity: Float = 0.65
+    static let framing: Float = 0.2
     #endif
 
-    static func read(_ asset: PHAsset, photo: Photo) async -> PhotoReading? {
-        guard let image = await ImageLoader.pictureForReading(asset) else { return nil }
-        let isSaved = photo.isScreenshot ? false : await hasCamera(asset) == false
+    static func read(_ asset: PHAsset, photo: Photo, old: PhotoReading? = nil) async -> PhotoReading {
+        let image = await ImageLoader.pictureForReading(asset)
+        let side = image.map { max($0.width, $0.height) } ?? 0
+        if let old, old.modified == photo.modified, old.side >= side { return old }
+        guard let image else { return PhotoReading(kind: photo.isScreenshot ? .screenshot : .camera, print: [], side: 0, modified: photo.modified) }
+        let isSmall = side < PhotoReading.fullSide
+        let isSaved = photo.isScreenshot || photo.coordinate != nil ? false : await FileFacts.read(asset)?.isFromTheWeb == true
         return await withCheckedContinuation { continuation in
             queue.addOperation {
-                guard let print = featurePrint(of: image) else { return continuation.resume(returning: nil) }
-                let kind: PhotoKind = photo.isScreenshot ? .screenshot : isSaved ? .saved : ReceiptFinder.look(at: image).isReceipt ? .receipt : .camera
-                continuation.resume(returning: PhotoReading(kind: kind, print: print))
+                // A small copy is enough to group a photo, not to read text in it.
+                let kind: PhotoKind = photo.isScreenshot ? .screenshot : isSaved ? .saved : !isSmall && ReceiptFinder.isReceipt(image) ? .receipt : .camera
+                continuation.resume(returning: PhotoReading(kind: kind, print: featurePrint(of: image) ?? [], layout: layout(of: image), side: side, modified: photo.modified))
             }
         }
     }
@@ -131,6 +149,15 @@ enum PictureReader {
         #endif
     }
 
+    /// The simulator's print already is the layout.
+    private static func layout(of image: CGImage) -> [Float] {
+        #if targetEnvironment(simulator)
+        return []
+        #else
+        return PlainPrint.make(image) ?? []
+        #endif
+    }
+
     static func visionPrint(of image: CGImage) -> [Float]? {
         let request = VNGenerateImageFeaturePrintRequest()
         request.revision = VNGenerateImageFeaturePrintRequestRevision2
@@ -138,10 +165,39 @@ enum PictureReader {
               let result = request.results?.first, result.elementType == .float else { return nil }
         return result.data.withUnsafeBytes { Array($0.bindMemory(to: Float.self)) }
     }
+}
 
-    /// Whether the file names the camera that took it. Nil when the original is not on the device,
-    /// or the file could not be read. Only the start of the file is loaded.
-    static func hasCamera(_ asset: PHAsset) async -> Bool? {
+/// What a file says about where it came from.
+struct FileFacts: Equatable, Sendable {
+    var camera: String?
+    var hasDate = false
+    var type: String?
+    var side = 0
+
+    /// Only pictures that are surely no photo of his: small ones in a format no camera writes, with
+    /// neither a camera nor a date inside. Film scans, exports and photos sent in a message often
+    /// name no camera either, and stay in the grid.
+    var isFromTheWeb: Bool {
+        camera == nil && !hasDate && side > 0 && side < 2000 && ["public.png", "com.compuserve.gif", "org.webmproject.webp"].contains(type)
+    }
+
+    init(camera: String? = nil, hasDate: Bool = false, type: String?, side: Int) {
+        (self.camera, self.hasDate, self.type, self.side) = (camera, hasDate, type, side)
+    }
+
+    fileprivate init?(_ source: CGImageSource) {
+        guard let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = properties[kCGImagePropertyPixelWidth] as? Int, let height = properties[kCGImagePropertyPixelHeight] as? Int else { return nil }
+        let tiff = properties[kCGImagePropertyTIFFDictionary] as? [CFString: Any], exif = properties[kCGImagePropertyExifDictionary] as? [CFString: Any]
+        camera = (tiff?[kCGImagePropertyTIFFMake] as? String).flatMap { $0.isEmpty ? nil : $0 }
+        hasDate = exif?[kCGImagePropertyExifDateTimeOriginal] != nil
+        type = CGImageSourceGetType(source) as String?
+        side = max(width, height)
+    }
+
+    /// Nil when the original is not on the device, or the file could not be read. Only the start of
+    /// the file is loaded.
+    static func read(_ asset: PHAsset) async -> FileFacts? {
         let resources = PHAssetResource.assetResources(for: asset)
         guard let original = resources.first(where: { $0.type == .photo }) ?? resources.first else { return nil }
         let options = PHAssetResourceRequestOptions()
@@ -164,34 +220,27 @@ enum PictureReader {
         private var data = Data()
         private let source = CGImageSourceCreateIncremental(nil)
         private var done = false
-        var continuation: CheckedContinuation<Bool?, Never>?
+        var continuation: CheckedContinuation<FileFacts?, Never>?
         var cancel: (@Sendable () -> Void)?
 
         func append(_ more: Data) {
             lock.lock()
             guard !done else { return lock.unlock() }
             data.append(more)
-            let answer = properties(final: false)
-            if let answer { return resume(answer) }
+            CGImageSourceUpdateData(source, data as CFData, false)
+            if let facts = FileFacts(source) { return resume(facts) }
             lock.unlock()
         }
 
         func finish() {
             lock.lock()
             guard !done else { return lock.unlock() }
-            resume(data.isEmpty ? nil : properties(final: true) ?? false)
-        }
-
-        private func properties(final: Bool) -> Bool? {
-            CGImageSourceUpdateData(source, data as CFData, final)
-            guard let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-                  properties[kCGImagePropertyPixelWidth] != nil else { return nil }
-            let tiff = properties[kCGImagePropertyTIFFDictionary] as? [CFString: Any]
-            return (tiff?[kCGImagePropertyTIFFMake] as? String)?.isEmpty == false
+            CGImageSourceUpdateData(source, data as CFData, true)
+            resume(FileFacts(source))
         }
 
         /// Called with the lock held.
-        private func resume(_ answer: Bool?) {
+        private func resume(_ answer: FileFacts?) {
             done = true
             let waiting = continuation, stop = cancel
             continuation = nil
