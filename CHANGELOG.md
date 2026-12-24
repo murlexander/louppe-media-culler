@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- See a folder's photos and videos where they were taken: choose Map beside Gallery and Grid, or press M. Photos close together form a group with a count that comes apart as you zoom in. Click a group to select it, then mark it with F or D like any selection. A small bar on the group shows which part is Yes, which is No, and what is left. Show Only This Area, or Shift-dragging a rectangle, filters every view to that place until you clear it. A count shows how many items have no location and opens them in Grid. The map comes from Apple and loads only after you choose Show Map. It opens where the photos were taken, so Apple can see roughly where that is. You can turn it off again in Settings. Without a connection the photos keep their places on an empty map.
+- See a folder's photos and videos where they were taken: choose Map beside Gallery and Grid, or press M. Photos close together form a group with a count that comes apart as you zoom in. Click a group to select it, then mark it with F or D like any selection. If you have moved the map away from the current photo, the first press brings it back and the next one marks it. A small bar on the group shows which part is Yes, which is No, and what is left. Show Only This Area, or Shift-dragging a rectangle, filters every view to that place until you clear it. A count shows how many items have no location and opens them in Grid. The map comes from Apple and loads only after you choose Show Map. It opens where the photos were taken, so Apple can see roughly where that is. You can turn it off again in Settings. Without a connection the photos keep their places on an empty map.
 
 ## 1.16.0 (21) — 2026-12-22
 

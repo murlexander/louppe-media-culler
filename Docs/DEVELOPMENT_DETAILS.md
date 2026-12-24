@@ -1460,8 +1460,13 @@ precedence over the remembered position; it keeps the opening's verified folder.
   - `SessionStore.publishMetadataMutation` reports marked items to `MapReviewState.noteMarked`.
     The canvas keeps Yes, No and selected counts per pin and redraws only the pins that changed. Menus and
     VoiceOver values are made when asked for, so a mark costs the same with ten pins or a thousand.
-  - `SessionStore.canRateSelection` holds back F, D, stars, labels and ⌘⌫ on the map until photos,
-    or the notice about hidden ones, are on screen.
+  - On the map a mark or a move to the Trash reaches a selection made on purpose, or else the current
+    photo while its whole pin is in view. `SessionStore.mapAdmitsAction()` is the one gate, inside `rate(_:)`,
+    `setStarRating(_:)`, `setColorLabel(_:)`, `requestCleanUp` and `performCleanUp`. With the current photo off
+    screen it only brings that into view. `mapHasTarget` answers menus and buttons. Actions with photos of
+    their own (a pin's menu, a Browser tile) need no gate. Clear All Decisions (R) and Trash No keep their own scope.
+  - `MapCanvas` judges “in view” where a running move will stop (`destination`), so a steady F, F, F
+    is never swallowed while the next photo glides in. A pan, scroll or pinch by the person drops the destination.
   - In Together mode opening never reads a pair's JPEG. When the RAW has no location, a JPEG
     location from an earlier Separate opening is used if the index has it. `MapPointSet.unreadPartners` counts the rest.
   - The map's shortcut is saved in its own `mapBindings` field. Louppe 1.15 and 1.16 drop all custom
@@ -1477,6 +1482,8 @@ precedence over the remembered position; it keeps the opening's verified folder.
     or by closing the folder. `GeoArea` may cross the date line.
   - Map is never the starting view, and it opens only at Ready. Selecting elsewhere moves the map only
     if the pin is out of view or under the controls, and never changes the zoom.
+  - MapKit stops gliding and placing pins five seconds after a hidden window got its content. Longer map
+    tests call `MapTestWindow.wake()`. Seen with a bare `MKMapView`; not yet checked in a window on screen.
   - A hidden window can't draw MapKit's Metal layer. `Support/MapCapture.swift` puts an
     `MKMapSnapshotter` image under the live pins for `session-map-*` captures, and
     `OffscreenCapture` takes these from the window server so glass and MapKit's buttons are real.

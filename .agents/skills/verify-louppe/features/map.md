@@ -8,6 +8,7 @@ A user sees the open folder's photos and videos where they were taken, selects a
 - `map-groups` gathers close photos into a group with a count that comes apart on zoom.
 - `map-progress` draws a group's Yes, No and unmarked shares around it.
 - `map-select` makes a clicked photo current, or selects a clicked group.
+- `map-target` lets F, D, stars, labels and ⌘⌫ reach only the selection or a current photo in view. Off screen, the first press shows it.
 - `map-area` filters all views to the visible area or to a Shift-dragged rectangle.
 - `map-missing` counts items without a location and opens them in Grid. A notice names a current or selected one.
 - `map-offline` keeps photos in their places without Apple's map.
@@ -26,7 +27,7 @@ Preconditions:
 
 Tier B:
 
-- **Behavior.** Run `Scripts/test.sh --filter 'MapReviewTests|MapReviewTargetTests|MapClusteringTests|PhotoPlacesTests'`. All pass. The tests contact Apple's map server with invented places.
+- **Behavior.** Run `Scripts/test.sh --filter 'MapReviewTests|MapReviewTargetTests|MapReviewRuleTests|MapClusteringTests|PhotoPlacesTests'`. All pass. The tests contact Apple's map server with invented places.
 - **Rendered views.** Run `Scripts/capture_ui.sh --topic verify-map 'session-map-*'`. Trip, photo, filter, progress, unlocated, no locations, offline and first opening appear in light and dark.
 
 Tier C (handover):

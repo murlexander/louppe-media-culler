@@ -82,7 +82,7 @@ None counts as passed until run in its stated environment. Owner: **Alex** unles
 ### Map view checks (unreleased)
 
 - [ ] **Apple's map in the signed Store build:** after Show Map, tiles load inside the sandbox with the current five entitlements. Owner: agent with the signing identities.
-- [ ] **Live map, light and dark:** pinch, scroll and double-click zoom, zoom buttons, quick clicks on neighbouring pins, Shift-drag, and how groups come apart. Offscreen captures can't show MapKit's own drawing or motion.
+- [ ] **Live map, light and dark:** pinch, scroll and double-click zoom, zoom buttons, quick clicks on neighbouring pins, Shift-drag, and how groups come apart. Press F in a steady rhythm for half a minute with “advance after decision” on: every photo glides in and every pin stays on its spot. Offscreen captures can't show MapKit's own drawing or motion.
 - [ ] **Muted light map:** the white sheet lies under the town names and has no seam at the date line. Captures only imitate it.
 - [ ] **Connection lost and restored:** the notice appears with Wi-Fi off and goes when tiles load again.
 - [ ] **VoiceOver:** order of the pins, a group's label, decisions and actions, the notice about an item without a location, the count of such items.

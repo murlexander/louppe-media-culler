@@ -287,6 +287,11 @@ and undo are the same in all three views.
 - **What is left.** A bar on a group shows its decisions: a whole green line for Yes, a dashed
   red one for No, and an empty part for photos you have not marked. A group without
   decisions has no bar.
+- **What a key reaches.** F, D, stars, labels and ⌘⌫ act on what you selected, or
+  else on the current photo while its pin is in view. If you have moved the map away from
+  the current photo, the first press only brings it back. Press again to mark it.
+- **A pin's menu.** Mark Yes, Mark No and Clear Decision act on that pin. If the pin is part
+  of your selection, they act on the whole selection, and the menu says how many items that is.
 - **One photo.** Click a photo to make it current. Double-click it, or press
   Return, to open it in Gallery. From then on F, D and ⌘⌫ act on that photo alone, even if
   its whole group was selected. The map keeps its position for when you return.
@@ -298,7 +303,8 @@ and undo are the same in all three views.
   show the same area. **Show All Places** or Filter's Reset clears it.
 - **No location.** The count at the bottom of the map opens the items that saved
   no location in Grid. **Filter → Location** has the same choice. If the current or a selected
-  item has no location, a notice at the top names it before you mark it.
+  item has no location, a notice at the top names it. To mark a current one, open it from the
+  notice with **Show in Gallery**.
 - **RAW and JPEG together.** The location comes from the RAW file. Louppe leaves the
   JPEG closed to open the folder faster, so it uses the JPEG's location only if you
   have reviewed that folder with RAW and JPEG separate before. The count's help tag says how
