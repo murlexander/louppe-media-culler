@@ -375,6 +375,17 @@ private func forever() async throws { while true { try await Task.sleep(for: .se
     }
 }
 
+/// A file of a photo as Photos keeps it. Photos hands it over on a thread of its own.
+private func storedBytes(_ id: String, _ type: PHAssetResourceType) async throws -> Data {
+    final class Box: @unchecked Sendable { var data = Data() }
+    let box = Box(), asset = try XCTUnwrap(PHAsset.fetchAssets(withLocalIdentifiers: [id], options: nil).firstObject)
+    let resource = try XCTUnwrap(PHAssetResource.assetResources(for: asset).first { $0.type == type })
+    try await withCheckedThrowingContinuation { (done: CheckedContinuation<Void, any Error>) in
+        PHAssetResourceManager.default().requestData(for: resource, options: nil) { box.data.append($0) } completionHandler: { if let error = $0 { done.resume(throwing: error) } else { done.resume() } }
+    }
+    return box.data
+}
+
 /// With the real Photos library of the simulator. The photos are dated 2001, away from the test trips.
 @MainActor final class PhotosStoreTests: XCTestCase {
     private var place = URL.temporaryDirectory
@@ -389,15 +400,6 @@ private func forever() async throws { while true { try await Task.sleep(for: .se
         let place = place.appending(path: UUID().uuidString + "-" + name)
         try data.write(to: place)
         return ImportedFile(place: place, file: CardFile(path: name, size: Int64(data.count), modified: nil)!)
-    }
-
-    private nonisolated func bytes(_ resource: PHAssetResource) async throws -> Data {
-        final class Box: @unchecked Sendable { var data = Data() }
-        let box = Box()
-        try await withCheckedThrowingContinuation { (done: CheckedContinuation<Void, any Error>) in
-            PHAssetResourceManager.default().requestData(for: resource, options: nil) { box.data.append($0) } completionHandler: { if let error = $0 { done.resume(throwing: error) } else { done.resume() } }
-        }
-        return box.data
     }
 
     private let day = "2001:05:05 12:00:00"
@@ -422,7 +424,7 @@ private func forever() async throws { while true { try await Task.sleep(for: .se
                 for (type, data, file) in [(PHAssetResourceType.photo, still, name), (.alternatePhoto, raf, raw)] {
                     let resource = try XCTUnwrap(resources.first { $0.type == type })
                     XCTAssertEqual(resource.originalFilename, file)
-                    let kept = try await bytes(resource)
+                    let kept = try await storedBytes(id, type)
                     XCTAssertEqual(kept, data, "\(file) is unchanged")
                 }
                 let present = await PhotosStore().present([id, "nothing/L0/001"])
