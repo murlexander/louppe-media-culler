@@ -222,7 +222,12 @@ final class PictureFileTests: XCTestCase {
         }
         // The length of the second part, written with 64 bits, is as large as it can be.
         for (name, kind) in [("B.CR3", "crx "), ("B.MOV", "qt  ")] {
-            let box = Data([0, 0, 0, 16]) + Data("ftyp\(kind)".utf8) + Data(count: 4) + Data([0, 0, 0, 1]) + Data("free".utf8) + Data([0x7F] + [UInt8](repeating: 0xFF, count: 7)) + Data(count: 400)
+            var box = Data([0, 0, 0, 16])
+            box.append(Data("ftyp\(kind)".utf8))
+            box.append(contentsOf: [0, 0, 0, 0, 0, 0, 0, 1])
+            box.append(Data("free".utf8))
+            box.append(contentsOf: [0x7F] + [UInt8](repeating: 0xFF, count: 7))
+            box.append(Data(count: 400))
             let (file, _) = picture(name, box)
             _ = try? await file.head()
         }
@@ -260,6 +265,14 @@ final class PictureFileTests: XCTestCase {
             bytes.append(card.bytes - before)
             XCTAssertLessThan(card.bytes, 8 << 20)
         }
+        // As kept on the phone, to know what a full card takes.
+        let place = URL.temporaryDirectory.appending(path: UUID().uuidString), pictures = await CardPictures(folder: place), some = Array(files.prefix(20))
+        await pictures.add(some.map { CardPhoto(photo: Photo(id: "card:" + $0.path, date: .now), raw: $0) }, on: folder, queue: CardQueue(width: 1))
+        for file in some { _ = try await pictures.preview("card:" + file.path, .inView) }
+        let kept = try FileManager.default.contentsOfDirectory(at: place, includingPropertiesForKeys: [.fileSizeKey]).compactMap { try $0.resourceValues(forKeys: [.fileSizeKey]).fileSize }
+        XCTAssertEqual(kept.count, some.count)
+        print("NOTE \(files[0].type) kept previews: \(kept.min()!) to \(kept.max()!) bytes, so 3,000 take about \(kept.reduce(0, +) / kept.count * 3000 >> 20) MB")
+        try FileManager.default.removeItem(at: place)
         func say(_ values: [Double]) -> String { let sorted = values.sorted(); return String(format: "median %.1f ms, slowest %.1f", sorted[sorted.count / 2], sorted.last!) }
         print("NOTE \(files[0].type): \(bytes.count) files of \(files[0].size) bytes and alike. Listing: \(PictureFile.headSize) bytes or little more, \(say(heads)). Preview: \(bytes.min()!) to \(bytes.max()!) bytes, \(say(pictures))")
     }

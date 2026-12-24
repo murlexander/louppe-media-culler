@@ -33,6 +33,7 @@ struct CardBanner: View {
                 Spacer(minLength: 0)
                 // iOS does not say when a drive chosen by hand is back.
                 if !session.isConnected, session.isFolder { ChooseFolderButton { _ in } }
+                if session.isConnected, session.isCutShort { Button("Try Again") { session.open() }.buttonStyle(.glass) }
             }
             .padding(.horizontal, 16).padding(.vertical, 10)
             .background(.regularMaterial)

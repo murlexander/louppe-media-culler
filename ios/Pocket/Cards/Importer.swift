@@ -207,9 +207,9 @@ import UIKit
                 progress?.arrived += 1
             } catch {
                 CardLog.shared.write("import of \(files.map { "." + $0.type }.joined(separator: "+")) ended: \(CardLog.describe(error))")
-                if let stop = Self.end(for: error) { end = stop; break }
                 // A pulled cable can look like a broken file for a moment, until iOS says so.
-                if error is CardError, await isGone(card) { end = .disconnected; break }
+                if let error = error as? CardError, error != .disconnected, await isGone(card) { end = .disconnected; break }
+                if let stop = Self.end(for: error) { end = stop; break }
                 failures.append(Failure(id: job.key, name: files[0].name, reason: Self.reason(error, files)))
             }
             before += job.size
@@ -310,7 +310,12 @@ import UIKit
     /// Troubles that would meet every shot after this one too.
     static func end(for error: any Error) -> End? {
         if error is CancellationError { return .stopped }
-        if (error as? CardError) == .disconnected { return .disconnected }
+        switch error as? CardError {
+        case .disconnected: return .disconnected
+        // It is still plugged in, and gives nothing out.
+        case .closed(let why): return .refused(why)
+        default: break
+        }
         if (error as? CocoaError)?.code == .fileWriteOutOfSpace || (error as? POSIXError)?.code == .ENOSPC || (error as? PHPhotosError)?.code == .notEnoughSpace { return .full }
         switch (error as? PHPhotosError)?.code {
         case .accessUserDenied, .accessRestricted: return .refused("Louppe Pocket may not add to Photos. Allow it in Settings.")

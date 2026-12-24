@@ -1,3 +1,4 @@
+import AVFoundation
 import Photos
 import XCTest
 @testable import Pocket
@@ -542,39 +543,62 @@ private func storedBytes(_ id: String, _ type: PHAssetResourceType) async throws
     private let day = "2001:05:05 12:00:00"
     private let photo = Photo(id: "card:x", date: Date(timeIntervalSince1970: 989_056_800), coordinate: Coordinate(latitude: 42.5, longitude: 23.5))
 
-    func testAPairIsOnePhotoWithBothFilesUnchanged() async throws {
-        let jpeg = Shots.jpeg(0.4, date: day), raf: Data
+    private func raf() throws -> Data {
         if let real = ProcessInfo.processInfo.environment["POCKET_RAF"], let name = try FileManager.default.contentsOfDirectory(atPath: real).filter({ $0.hasSuffix(".RAF") && Shots.isHere(URL(fileURLWithPath: real).appending(path: $0)) }).sorted().first {
-            raf = try Data(contentsOf: URL(fileURLWithPath: real).appending(path: name))
-        } else { raf = Shots.raf(jpeg) }
-        let heif = Shots.file(Shots.image(0.7, width: 900, height: 600), type: .heic, date: day)
-        for (name, still) in [("DSCF0001.JPG", jpeg), ("DSCF0002.HIF", heif)] {
-            let raw = (name as NSString).deletingPathExtension + ".RAF"
-            do {
-                let id = try await PhotosStore().add([try file(name, still), try file(raw, raf)], date: photo.date, place: photo.coordinate) { _ in }
-                let asset = try XCTUnwrap(PHAsset.fetchAssets(withLocalIdentifiers: [id], options: nil).firstObject)
-                let resources = PHAssetResource.assetResources(for: asset)
-                XCTAssertEqual(asset.creationDate, photo.date)
-                XCTAssertEqual(asset.location?.coordinate.latitude ?? 0, 42.5, accuracy: 0.001)
-                print("NOTE \(name) + RAF (\(raf.count) bytes): accepted as \(resources.map { "\($0.type.rawValue) \($0.originalFilename) \($0.uniformTypeIdentifier)" }), \(asset.pixelWidth)x\(asset.pixelHeight)")
-                XCTAssertEqual(resources.map(\.type).filter { [.photo, .alternatePhoto].contains($0) }.count, 2)
-                for (type, data, file) in [(PHAssetResourceType.photo, still, name), (.alternatePhoto, raf, raw)] {
-                    let resource = try XCTUnwrap(resources.first { $0.type == type })
-                    XCTAssertEqual(resource.originalFilename, file)
-                    let kept = try await storedBytes(id, type)
-                    XCTAssertEqual(kept, data, "\(file) is unchanged")
-                }
-                let present = await PhotosStore().present([id, "nothing/L0/001"])
-                XCTAssertEqual(present, [id])
-            } catch {
-                print("NOTE \(name) + RAF (\(raf.count) bytes): refused, \(error as NSError)")
-                XCTAssertNotEqual(name, "DSCF0001.JPG", "RAF with JPEG must work: \(error)")
-            }
+            return try Data(contentsOf: URL(fileURLWithPath: real).appending(path: name))
         }
+        return Shots.raf(Shots.jpeg(0.4, date: day))
+    }
+
+    func testARAFAndAJPEGAreOnePhotoWithBothFilesUnchanged() async throws { try await checkPair("DSCF0001.JPG", Shots.jpeg(0.4, date: day)) }
+
+    /// Skipped, and not passed, where Photos refuses this pair.
+    func testARAFAndAHEIFAreOnePhotoWithBothFilesUnchanged() async throws {
+        do { try await checkPair("DSCF0002.HIF", Shots.file(Shots.image(0.7, width: 900, height: 600), type: .heic, date: day)) } catch let error as PHPhotosError {
+            throw XCTSkip("Photos refuses a RAF with a HEIF: \(error.code.rawValue)")
+        }
+    }
+
+    private func checkPair(_ name: String, _ still: Data) async throws {
+        let raf = try raf(), raw = (name as NSString).deletingPathExtension + ".RAF"
+        let id = try await PhotosStore().add([try file(name, still), try file(raw, raf)], date: photo.date, place: photo.coordinate) { _ in }
+        let asset = try XCTUnwrap(PHAsset.fetchAssets(withLocalIdentifiers: [id], options: nil).firstObject)
+        let resources = PHAssetResource.assetResources(for: asset)
+        XCTAssertEqual(asset.creationDate, photo.date)
+        XCTAssertEqual(asset.location?.coordinate.latitude ?? 0, 42.5, accuracy: 0.001)
+        print("NOTE \(name) + RAF (\(raf.count) bytes): accepted as \(resources.map { "\($0.type.rawValue) \($0.originalFilename) \($0.uniformTypeIdentifier)" }), \(asset.pixelWidth)x\(asset.pixelHeight)")
+        XCTAssertEqual(resources.map(\.type).filter { [.photo, .alternatePhoto].contains($0) }.count, 2)
+        for (type, data, file) in [(PHAssetResourceType.photo, still, name), (.alternatePhoto, raf, raw)] {
+            let resource = try XCTUnwrap(resources.first { $0.type == type })
+            XCTAssertEqual(resource.originalFilename, file)
+            let kept = try await storedBytes(id, type)
+            XCTAssertEqual(kept, data, "\(file) is unchanged")
+        }
+        let present = await PhotosStore().present([id, "nothing/L0/001"])
+        XCTAssertEqual(present, [id])
+    }
+
+    /// The camera's picture has to come first, and Photos says so.
+    func testTheOrderOfAPair() async throws {
         do {
-            let id = try await PhotosStore().add([try file("DSCF0003.RAF", raf), try file("DSCF0003.JPG", jpeg)], date: photo.date, place: nil) { _ in }
+            let id = try await PhotosStore().add([try file("DSCF0003.RAF", try raf()), try file("DSCF0003.JPG", Shots.jpeg(0.4, date: day))], date: photo.date, place: nil) { _ in }
             print("NOTE RAF first, then JPEG: accepted", PHAssetResource.assetResources(for: PHAsset.fetchAssets(withLocalIdentifiers: [id], options: nil).firstObject!).map(\.type.rawValue))
         } catch { print("NOTE RAF first, then JPEG: refused, \((error as NSError).domain) \((error as NSError).code)") }
+    }
+
+    /// The test card has a real one. Photos reads the date in it, with its time zone.
+    func testAVideoKeepsItsOwnDate() async throws {
+        guard let folder = ProcessInfo.processInfo.environment["POCKET_CARD_FOLDER"] else { throw XCTSkip("No test card") }
+        var video: CardFile?
+        let card = FolderCard(URL(fileURLWithPath: folder))
+        for try await files in card.list() { video = video ?? files.first { $0.kind == .video } }
+        let found = try XCTUnwrap(video), data = try Data(contentsOf: URL(fileURLWithPath: folder).appending(path: found.path))
+        let own = try await AVURLAsset(url: URL(fileURLWithPath: folder).appending(path: found.path)).load(.creationDate)?.load(.dateValue)
+        let head = try await PictureFile(file: found, card: card).head()
+        XCTAssertNotNil(head.stamp)
+        let id = try await PhotosStore().add([try file("DSCF0009.MOV", data)], date: nil, place: nil) { _ in }
+        let asset = try XCTUnwrap(PHAsset.fetchAssets(withLocalIdentifiers: [id], options: nil).firstObject)
+        XCTAssertEqual(asset.creationDate!.timeIntervalSince1970, try XCTUnwrap(own).timeIntervalSince1970, accuracy: 1)
     }
 
     /// The journal could not be written: the photo must not appear without its name on disk.

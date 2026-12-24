@@ -1,129 +1,53 @@
-@preconcurrency import ImageCaptureCore
+import Foundation
 import UIKit
 
-/// Finds cameras and card readers on the USB port.
-@MainActor final class CameraFinder: NSObject, CardFinder {
-    private let browser = ICDeviceBrowser()
-    private weak var center: CardCenter?
-    private var cards: [ObjectIdentifier: LoggedCard] = [:]
-    private let log = CardLog.shared
-
-    func start(center: CardCenter) {
-        self.center = center
-        // Without a delegate `start` is ignored, and the browser does not keep it.
-        browser.delegate = self
-        browser.browsedDeviceTypeMask = ICDeviceTypeMask(rawValue: ICDeviceTypeMask.camera.rawValue | ICDeviceLocationTypeMask.local.rawValue)!
-        log.write("start: \(UIDevice.current.systemName) \(UIDevice.current.systemVersion), permission \(browser.contentsAuthorizationStatus.rawValue)")
-        take(browser.contentsAuthorizationStatus)
-    }
-
-    private func take(_ status: ICAuthorizationStatus) {
-        let access: CardCenter.Access = switch status {
-        case .authorized: .allowed
-        case .denied: .denied
-        case .restricted: .restricted
-        default: .unknown
-        }
-        center?.accessChanged(access)
-        // Browsing before the permission is there finds nothing on some versions of iOS.
-        if access == .allowed, !browser.isBrowsing { browser.start() }
-    }
-
-    func askForAccess() async {
-        let answer: ICAuthorizationStatus? = await withCheckedContinuation { continuation in
-            let once = Once(continuation)
-            // It answers on any thread, where a closure of the main actor would end the app.
-            browser.requestContentsAuthorization { @Sendable in once.answer($0) }
-            // The question stays on screen for as long as he likes, and the app is inactive meanwhile.
-            Task {
-                var quiet = 0
-                while quiet < 10 {
-                    try? await Task.sleep(for: .seconds(1))
-                    quiet = UIApplication.shared.applicationState == .active ? quiet + 1 : 0
-                }
-                once.answer(nil)
-            }
-        }
-        log.write("permission asked: \(answer?.rawValue ?? "no answer")")
-        take(answer ?? browser.contentsAuthorizationStatus)
-    }
-
-    func cameBack() { take(browser.contentsAuthorizationStatus) }
-
-    private final class Once: @unchecked Sendable {
-        private let lock = NSLock()
-        private var continuation: CheckedContinuation<ICAuthorizationStatus?, Never>?
-        init(_ continuation: CheckedContinuation<ICAuthorizationStatus?, Never>) { self.continuation = continuation }
-        func answer(_ status: ICAuthorizationStatus?) {
-            let waiting = lock.withLock { defer { continuation = nil }; return continuation }
-            waiting?.resume(returning: status)
-        }
-    }
-}
-
-/// ImageCaptureCore promises the main thread for its delegates. Should it break that once, the app
-/// goes on instead of ending.
-private func onMain(_ work: @escaping @MainActor () -> Void) {
-    if Thread.isMainThread { MainActor.assumeIsolated(work) } else { DispatchQueue.main.async(execute: work) }
-}
-
-extension CameraFinder: ICDeviceBrowserDelegate {
-    nonisolated func deviceBrowser(_ browser: ICDeviceBrowser, didAdd device: ICDevice, moreComing: Bool) {
-        nonisolated(unsafe) let device = device
-        onMain { [self] in
-            log.write("found “\(device.name ?? "")”, kind \(device.productKind ?? "?"), transport \(device.transportType ?? "?"), capabilities \(device.capabilities.joined(separator: " "))")
-            guard let camera = device as? ICCameraDevice, cards[ObjectIdentifier(device)] == nil else { return }
-            let card = LoggedCard(CameraCard(camera))
-            cards[ObjectIdentifier(device)] = card
-            center?.connect(card, needsAccess: true)
-        }
-    }
-
-    nonisolated func deviceBrowser(_ browser: ICDeviceBrowser, didRemove device: ICDevice, moreGoing: Bool) {
-        nonisolated(unsafe) let device = device
-        onMain { [self] in
-            log.write("lost “\(device.name ?? "")”")
-            guard let card = cards.removeValue(forKey: ObjectIdentifier(device)) else { return }
-            (card.inner as? CameraCard)?.gone()
-            center?.disconnect(card)
-        }
-    }
-
-    nonisolated func deviceBrowserDidSuspendOperations(_ browser: ICDeviceBrowser) { CardLog.shared.write("suspended in the background") }
-    nonisolated func deviceBrowserDidResumeOperations(_ browser: ICDeviceBrowser) { CardLog.shared.write("resumed") }
-}
-
-/// A camera or a card reader as ImageCaptureCore gives it. Nothing here deletes, renames, sends or
-/// ejects anything, and a download never asks for the original to be removed.
-final class CameraCard: NSObject, Card, @unchecked Sendable {
+/// A camera or card reader as a card: its list, its session with the app, and what happens when one
+/// of them breaks off.
+final class CameraCard: Card, @unchecked Sendable {
     let name: String
     /// A camera on a cable speaks PTP. Everything else is a disk of some kind.
     let isCamera: Bool
     var isPresent: Bool { !lock.withLock { isGone } }
     let isFolder = false
 
-    private let camera: ICCameraDevice
+    /// How long the app waits for a device, in seconds.
+    struct Patience: Sendable {
+        /// For an answer to a new session.
+        var session = 30.0
+        /// For the list of files to be complete again in a session that was opened once more.
+        var relist = 15.0
+        /// For the news that the device is gone or its session closed, once a request has failed.
+        var news = 2.0
+        var answer = 30.0
+        var address = 5.0
+    }
+
+    private let device: any CameraDevice
+    private let patience: Patience
     private let log = CardLog.shared
     private let lock = NSLock()
     // Everything below is touched only under the lock.
-    private var files: [String: ICCameraFile] = [:]
-    /// Files met so far. One may show its folder only later, and must not count as a second file then.
+    private var items: [String: any CameraItem] = [:]
+    private var files: [String: CardFile] = [:]
+    /// Items and paths met in this session.
     private var met: Set<ObjectIdentifier> = []
+    private var taken: Set<String> = []
     private var listing: AsyncThrowingStream<[CardFile], any Error>.Continuation?
     private var isReady = false
     private var isGone = false
-    /// The session was lost and could not be opened again.
-    private var isLost = false
+    /// The list was complete once.
+    private var wasListed = false
+    /// The session was lost and could not be opened again, and why.
+    private var lost: String?
+    /// Counts the sessions asked for, so that waiting for one never ends another.
+    private var attempt = 0
     /// Whether files have addresses here, once that is known.
     private var hasAddresses: Bool?
     private var addresses: [String: URL] = [:]
+    private var asked: Set<ObjectIdentifier> = []
 
-    @MainActor init(_ camera: ICCameraDevice) {
-        self.camera = camera
-        name = camera.name ?? "Camera"
-        isCamera = camera.transportType == ICDeviceTransport.transportTypeUSB.rawValue
-        super.init()
-        camera.delegate = self
+    init(name: String, isCamera: Bool, _ device: any CameraDevice, patience: Patience = Patience()) {
+        (self.name, self.isCamera, self.device, self.patience) = (name, isCamera, device, patience)
     }
 
     /// Unplugged. Whatever still waits sees it.
@@ -134,147 +58,210 @@ final class CameraCard: NSObject, Card, @unchecked Sendable {
 
     func close() {
         gone()
-        nonisolated(unsafe) let camera = camera
-        DispatchQueue.main.async {
-            camera.delegate = nil
-            // A session left open hides some cameras until they are plugged in again.
-            if camera.hasOpenSession { camera.requestCloseSession() }
+        nonisolated(unsafe) let device = device
+        DispatchQueue.main.async { device.close() }
+    }
+
+    // MARK: The session
+
+    /// Opens a session, unless there is one.
+    @MainActor private func open() {
+        guard isPresent, !device.hasSession else { return }
+        let number = lock.withLock { attempt += 1; return attempt }
+        device.openSession()
+        after(patience.session, number) { [self] in
+            if !device.hasSession { lose("It does not answer. Unplug it, unlock this \(UIDevice.current.model), and plug it in again.") }
         }
     }
 
-    @MainActor private func reopen() {
-        if isPresent, !camera.hasOpenSession { camera.requestOpenSession() }
+    /// Does something later, if nothing else has happened to the session by then.
+    @MainActor private func after(_ seconds: Double, _ number: Int, _ work: @escaping @MainActor () -> Void) {
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(seconds))
+            guard let self, isPresent, lock.withLock({ attempt }) == number else { return }
+            work()
+        }
+    }
+
+    private func lose(_ why: String) {
+        lock.withLock { (lost, attempt) = (why, attempt + 1) }
+        end(CardError.closed(why))
+    }
+
+    @MainActor func opened(_ error: (any Error)?) {
+        guard let error else {
+            log.write("session open")
+            let (number, isKnown) = lock.withLock { lost = nil; return (attempt, wasListed && listing == nil) }
+            // Some devices may not list their files a second time.
+            if isKnown { after(patience.relist, number) { [self] in if device.hasSession, !lock.withLock({ isReady }) { ready() } } }
+            return
+        }
+        log.write("session failed: \(CardLog.describe(error))")
+        switch (error as NSError).code {
+        case -9943: lose("It is locked. Unlock it, tap Trust if it asks, and try again.")
+        case -21343: lose("iOS does not let Louppe Pocket open it.")
+        default: lose("It can’t be opened. Unplug it and plug it in again.")
+        }
+    }
+
+    @MainActor func closed(_ error: (any Error)?) {
+        log.write("session closed" + (error.map { ": " + CardLog.describe($0) } ?? ""))
+        let (isListing, isOver) = lock.withLock {
+            // Items and addresses belong to the session that is over.
+            (isReady, met, taken, addresses) = (false, [], [], [:])
+            attempt += 1
+            return (listing != nil, isGone || lost != nil)
+        }
+        if isOver { return }
+        if isListing { return lose("It closed the connection. Try again, or unplug it and plug it in again.") }
+        // It is still plugged in. Requests underway wait until it is ready again.
+        Task { @MainActor in
+            await Foreground.shared.wait()
+            log.write("opening the session again")
+            open()
+        }
+    }
+
+    @MainActor func locked() {
+        log.write("locked")
+        if lock.withLock({ listing != nil }) { lose("It is locked. Unlock it, tap Trust if it asks, and try again.") }
     }
 
     // MARK: Listing
 
     func list() -> AsyncThrowingStream<[CardFile], any Error> {
         let (stream, continuation) = AsyncThrowingStream.makeStream(of: [CardFile].self)
-        let isReady = lock.withLock {
-            listing = continuation
-            (files, met, isLost) = ([:], [], false)
-            return self.isReady
+        let earlier = lock.withLock {
+            defer { listing = continuation }
+            (met, taken, lost) = ([], [], nil)
+            return listing
         }
-        nonisolated(unsafe) let camera = camera
+        earlier?.finish(throwing: CancellationError())
         DispatchQueue.main.async { [self] in
-            if isReady { return finishList() }
-            if camera.capabilities.contains(ICDeviceCapability.cameraDeviceSupportsHEIF.rawValue) { camera.mediaPresentation = .originalAssets }
-            if camera.hasOpenSession { return }
-            camera.requestOpenSession()
-            // It answers with `didOpenSessionWithError`, or not at all.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 30) { [weak self] in
-                guard let self, !camera.hasOpenSession else { return }
-                end(CardError.closed("It does not answer. Unplug it, unlock this \(UIDevice.current.model), and plug it in again."))
-            }
+            if !isPresent { return end(CardError.disconnected) }
+            if lock.withLock({ isReady }) { return ready() }
+            open()
         }
         return stream
     }
 
     private func end(_ error: (any Error)?) {
         let listing = lock.withLock { defer { self.listing = nil }; return self.listing }
-        guard let listing else { return }
-        listing.finish(throwing: error)
+        listing?.finish(throwing: error)
     }
 
-    @MainActor private func finishList() {
-        // Pairs may show only one of their files until now.
-        take((camera.mediaFiles ?? []) + (camera.contents ?? []))
-        lock.withLock { (isReady, isLost) = (true, false) }
+    /// The list is complete. Pairs may have shown only one of their files until now.
+    @MainActor func ready() {
+        added(device.items)
+        lock.withLock { (isReady, wasListed, lost) = (true, true, nil) }
         end(nil)
     }
 
-    @MainActor private func take(_ items: [ICCameraItem]) {
+    @MainActor func added(_ items: [any CameraItem]) {
         var found: [CardFile] = []
-        func look(_ item: ICCameraItem) {
-            if let folder = item as? ICCameraFolder { for inside in folder.contents ?? [] { look(inside) }; return }
-            guard let file = item as? ICCameraFile, let name = file.name ?? file.originalFilename else { return }
-            defer { for beside in (file.sidecarFiles ?? []) + [file.pairedRawImage].compactMap(\.self) where beside !== file { look(beside) } }
-            if lock.withLock({ met.contains(ObjectIdentifier(file)) }) { return }
-            var parts = [name], folder = file.parentFolder
-            while let one = folder { parts.insert(one.name ?? "", at: 0); folder = one.parentFolder }
-            let path = parts.filter { !$0.isEmpty }.joined(separator: "/")
-            if let entry = CardFile(path: path, size: file.fileSize, modified: file.fileModificationDate ?? file.modificationDate ?? file.creationDate) {
-                // Kept with the file, so that its identity cannot pass to another one.
-                let isNew = lock.withLock { met.insert(ObjectIdentifier(file)); return files.updateValue(file, forKey: path) == nil }
-                if isNew { found.append(entry) }
+        for item in items {
+            lock.withLock {
+                guard !met.contains(ObjectIdentifier(item)), let file = place(item) else { return }
+                met.insert(ObjectIdentifier(item))
+                taken.insert(file.path)
+                self.items[file.path] = item
+                files[file.path] = file
+                found.append(file)
             }
         }
-        for item in items { look(item) }
-        guard !found.isEmpty else { return }
-        _ = lock.withLock { listing }?.yield(found)
+        if !found.isEmpty { _ = lock.withLock { listing }?.yield(found) }
+    }
+
+    /// The file under a path of its own. A camera with two cards may name a file of each alike, and
+    /// after the session was opened again a path must still mean the same file.
+    private func place(_ item: any CameraItem) -> CardFile? {
+        for number in 1...9 {
+            guard let file = CardFile(path: (number == 1 ? "" : "Card \(number)/") + item.place, size: item.length, modified: item.changed) else { return nil }
+            if !taken.contains(file.path), files[file.path] == nil || files[file.path] == file { return file }
+        }
+        return nil
     }
 
     // MARK: Reading
 
-    // ImageCaptureCore answers these requests on any thread, so no answer may belong to the main actor.
-
-    private func item(_ file: CardFile) throws -> ICCameraFile {
+    private func item(_ file: CardFile) throws -> any CameraItem {
         try lock.withLock {
             if isGone { throw CardError.disconnected }
-            guard let item = files[file.path] else { throw CardError.unreadable(file.name) }
+            if let lost { throw CardError.closed(lost) }
+            guard let item = items[file.path] else { throw CardError.unreadable(file.name) }
             return item
         }
     }
 
     /// Waits for the list to be complete, or for the news that it never will be. Stop ends it too.
     private func untilReady() async throws {
-        while lock.withLock({ !isReady && !isGone && !isLost }) { try await Task.sleep(for: .milliseconds(100)) }
+        while lock.withLock({ !isReady && !isGone && lost == nil }) { try await Task.sleep(for: .milliseconds(50)) }
     }
 
-    /// A request made while the camera still lists its files may fail for that reason alone.
+    /// A request may fail for the state of the connection alone: the camera still lists its files, or
+    /// its session closed and is being opened again. Then it is made once more when that is over.
     private func patiently<T>(_ file: CardFile, _ work: () async throws -> T) async throws -> T {
-        let wasReady = lock.withLock { isReady }
+        let (wasReady, session) = lock.withLock { (isReady, attempt) }
         do { return try await work() } catch {
             if error is CancellationError { throw error }
-            // The session may have closed under the request, and is being opened again.
-            if !wasReady || !lock.withLock({ isReady }) {
-                try await untilReady()
-                do { return try await work() } catch { throw plain(error, file) }
+            let isBroken = Self.isBroken(error)
+            if isBroken {
+                let end = ContinuousClock.now + .seconds(patience.news)
+                while ContinuousClock.now < end, lock.withLock({ isReady && !isGone }) { try await Task.sleep(for: .milliseconds(50)) }
             }
-            throw plain(error, file)
+            guard isBroken || !wasReady || lock.withLock({ attempt }) != session else { throw plain(error, file) }
+            try await untilReady()
+            do { return try await work() } catch { throw plain(error, file) }
         }
     }
 
+    /// Driver gone, session closed, ejected; communication lost, no device, device not open; no session.
+    private static func isBroken(_ error: any Error) -> Bool { [-21350, -21349, -21348, -9900, -9901, -9902, -9958].contains((error as NSError).code) }
+
     /// ImageCaptureCore’s own numbers say little to anyone.
     private func plain(_ error: any Error, _ file: CardFile) -> any Error {
-        if error is CardError || error is CancellationError { return error }
-        if lock.withLock({ isGone }) { return CardError.disconnected }
+        if error is CancellationError { return error }
+        let (isGone, lost) = lock.withLock { (self.isGone, self.lost) }
+        if isGone { return CardError.disconnected }
+        if let lost { return CardError.closed(lost) }
+        if error is CardError || error is CocoaError || error is POSIXError { return error }
         log.write("ImageCaptureCore: \(CardLog.describe(error))")
-        let code = (error as NSError).code
-        // Driver gone, session closed, ejected; communication lost, no device, device not open; no session.
-        if [-21350, -21349, -21348, -9900, -9901, -9902, -9958].contains(code) { return CardError.disconnected }
+        // It is still plugged in, so “disconnected” would be wrong.
+        if Self.isBroken(error) { return CardError.closed("\(name) stopped answering. Unplug it and plug it in again.") }
         return CardError.unreadable(file.name)
     }
 
     /// Card readers give out an address for each file, and reading there is many times faster.
     /// Whether this one does is found out with the first file.
-    func address(of file: CardFile) async throws -> URL? {
+    func address(of file: CardFile) async throws -> URL? { try await patiently(file) { try await located(file) } }
+
+    private func located(_ file: CardFile) async throws -> URL? {
         let item = try item(file)
         if lock.withLock({ hasAddresses }) == false { return nil }
         if let known = lock.withLock({ addresses[file.path] }) { return known }
         do {
             let url: URL = try await withCheckedThrowingContinuation { continuation in
                 let once = Answer<URL>(continuation)
-                item.requestSecurityScopedURL { @Sendable url, error in
+                item.fetchAddress { url, error in
                     if let url { once.succeed(url) } else { once.fail(error ?? CardError.unreadable(file.name)) }
                 }
-                once.expire(after: 5)
+                once.expire(after: patience.address)
             }
-            let isFirst = lock.withLock { defer { hasAddresses = true; addresses[file.path] = url }; return hasAddresses == nil }
+            let isFirst = lock.withLock { defer { hasAddresses = true; if isReady { addresses[file.path] = url } }; return hasAddresses == nil }
             if isFirst { log.write("files have addresses") }
             return url
         } catch {
             let isFirst = lock.withLock { hasAddresses == nil }
-            if isFirst, lock.withLock({ isReady }) { lock.withLock { hasAddresses = false } }
+            if isFirst, !Self.isBroken(error), lock.withLock({ isReady }) { lock.withLock { hasAddresses = false } }
             if isFirst { log.write("no address for a file: \(CardLog.describe(error))") }
-            if lock.withLock({ hasAddresses }) == true { throw plain(error, file) }
+            if Self.isBroken(error) || lock.withLock({ hasAddresses }) == true { throw error }
             return nil
         }
     }
 
     /// Opens the file at its address for as long as the work takes. Nil when there is no address.
     private func opened<T>(_ file: CardFile, _ work: (Int32) async throws -> T) async throws -> T? {
-        guard let url = try await address(of: file) else { return nil }
+        guard let url = try await located(file) else { return nil }
         let isScoped = url.startAccessingSecurityScopedResource()
         defer { if isScoped { url.stopAccessingSecurityScopedResource() } }
         let handle = Darwin.open(url.path, O_RDONLY)
@@ -297,10 +284,10 @@ final class CameraCard: NSObject, Card, @unchecked Sendable {
             let item = try item(file)
             let data: Data = try await withCheckedThrowingContinuation { continuation in
                 let once = Answer<Data>(continuation)
-                item.requestReadData(atOffset: off_t(offset), length: off_t(count)) { @Sendable data, error in
+                item.read(at: offset, count: count) { data, error in
                     if let error { once.fail(error) } else { once.succeed(data ?? Data()) }
                 }
-                once.expire(after: 30)
+                once.expire(after: patience.answer)
             }
             // Too large a read is answered with nothing, and without an error.
             guard data.count == count else { throw CardError.incomplete(file.name) }
@@ -309,23 +296,26 @@ final class CameraCard: NSObject, Card, @unchecked Sendable {
     }
 
     func copy(_ file: CardFile, to place: URL, progress: @escaping @Sendable (Int64) -> Void) async throws {
-        if try await opened(file, { handle in
-            try await FileCopy.run(to: place, next: { buffer in
-                let got = Darwin.read(handle, buffer.baseAddress, buffer.count)
-                if got < 0 { throw lock.withLock { isGone } ? CardError.disconnected : CardError.unreadable(file.name) }
-                return got
-            }, progress: progress)
-            return true
-        }) != nil { return }
-        try await patiently(file) { try await download(file, to: place, progress: progress) }
+        // An import is worth another try with a device that could not be opened before.
+        let wasLost = lock.withLock { defer { if listing == nil { lost = nil } }; return lost != nil && listing == nil }
+        if wasLost { await open() }
+        try await patiently(file) {
+            // What a first try has left on this device.
+            if FileManager.default.fileExists(atPath: place.path) { try FileManager.default.removeItem(at: place) }
+            if try await opened(file, { handle in
+                try await FileCopy.run(to: place, next: { buffer in
+                    let got = Darwin.read(handle, buffer.baseAddress, buffer.count)
+                    if got < 0 { throw CardError.unreadable(file.name) }
+                    return got
+                }, progress: progress)
+                return true
+            }) != nil { return }
+            try await download(file, to: place, progress: progress)
+        }
     }
 
     private func download(_ file: CardFile, to place: URL, progress: @escaping @Sendable (Int64) -> Void) async throws {
         let item = try item(file), folder = place.deletingLastPathComponent(), running = Running()
-        let options: [ICDownloadOption: Any] = [
-            .downloadsDirectoryURL: folder, .saveAsFilename: place.lastPathComponent, .overwrite: true,
-            .deleteAfterSuccessfulDownload: false, .sidecarFiles: false,
-        ]
         let watch = Task {
             // Seconds that count only while the app runs: in the background the camera is silent by design.
             var last = -1.0, still = 0
@@ -335,7 +325,7 @@ final class CameraCard: NSObject, Card, @unchecked Sendable {
                 progress(Int64(part * Double(file.size)))
                 still = part == last ? still + 1 : 0
                 last = part
-                if still > 120 { running.stall(); return }
+                if Double(still) / 4 > patience.answer { running.stall(); return }
             }
         }
         defer { watch.cancel() }
@@ -343,7 +333,7 @@ final class CameraCard: NSObject, Card, @unchecked Sendable {
             try await withCheckedThrowingContinuation { continuation in
                 let once = Answer<String>(continuation)
                 running.stalled = { once.fail(CardError.incomplete(file.name)) }
-                running.progress = item.requestDownload(options: options) { @Sendable name, error in
+                running.progress = item.save(to: place) { name, error in
                     if let error { once.fail(error) } else { once.succeed(name ?? "") }
                 }
             }
@@ -362,16 +352,19 @@ final class CameraCard: NSObject, Card, @unchecked Sendable {
     func thumbnail(of file: CardFile, side: Int) async throws -> Data? {
         try await patiently(file) {
             let item = try item(file)
+            // The device asks back before it fetches one.
+            _ = lock.withLock { asked.insert(ObjectIdentifier(item)) }
             return try await withCheckedThrowingContinuation { continuation in
                 let once = Answer<Data?>(continuation)
-                // The small picture the camera keeps. A larger one would be made from the whole file.
-                item.requestThumbnailData(options: nil) { @Sendable data, error in
+                item.fetchThumbnail { data, error in
                     if let data { once.succeed(data) } else { once.fail(error ?? CardError.unreadable(file.name)) }
                 }
-                once.expire(after: 30)
+                once.expire(after: patience.answer)
             }
         }
     }
+
+    func wantsThumbnail(_ item: AnyObject) -> Bool { lock.withLock { asked.contains(ObjectIdentifier(item)) } }
 
     /// Resumes exactly once, whichever comes first: the answer, or the end of patience.
     private final class Answer<T: Sendable>: @unchecked Sendable {
@@ -382,7 +375,7 @@ final class CameraCard: NSObject, Card, @unchecked Sendable {
         func succeed(_ value: T) { take()?.resume(returning: value) }
         func fail(_ error: any Error) { take()?.resume(throwing: error) }
         func expire(after seconds: Double) {
-            DispatchQueue.global().asyncAfter(deadline: .now() + seconds) { self.fail(CocoaError(.fileReadUnknown, userInfo: [NSLocalizedDescriptionKey: "no answer in \(Int(seconds)) seconds"])) }
+            DispatchQueue.global().asyncAfter(deadline: .now() + seconds) { self.fail(URLError(.timedOut)) }
         }
     }
 
@@ -396,62 +389,4 @@ final class CameraCard: NSObject, Card, @unchecked Sendable {
         }
         func stall() { progress?.cancel(); stalled() }
     }
-}
-
-extension CameraCard: ICCameraDeviceDelegate {
-    func device(_ device: ICDevice, didOpenSessionWithError error: (any Error)?) {
-        guard let error else { return log.write("session open") }
-        log.write("session failed: \(CardLog.describe(error))")
-        lock.withLock { isLost = true }
-        let why = switch (error as NSError).code {
-        case -9943: "It is locked. Unlock it, tap Trust if it asks, and try again."
-        case -21343: "iOS does not let Louppe Pocket open it."
-        default: "It can’t be opened. Unplug it and plug it in again."
-        }
-        end(CardError.closed(why))
-    }
-
-    func device(_ device: ICDevice, didCloseSessionWithError error: (any Error)?) {
-        log.write("session closed" + (error.map { ": " + CardLog.describe($0) } ?? ""))
-        let (isListing, isOver) = lock.withLock { isReady = false; return (listing != nil, isGone) }
-        if isOver { return }
-        if isListing { return end(CardError.closed("It closed the connection. Unplug it and plug it in again.")) }
-        // It is still plugged in. Requests underway wait until it is ready again.
-        Task { @MainActor in
-            await Foreground.shared.wait()
-            log.write("opening the session again")
-            reopen()
-        }
-    }
-
-    func didRemove(_ device: ICDevice) { gone() }
-
-    func cameraDevice(_ camera: ICCameraDevice, didAdd items: [ICCameraItem]) {
-        nonisolated(unsafe) let items = items
-        onMain { [self] in take(items) }
-    }
-
-    func deviceDidBecomeReady(withCompleteContentCatalog device: ICCameraDevice) {
-        log.write("ready, \(device.mediaFiles?.count ?? 0) media files, \(device.contents?.count ?? 0) storages, locked \(device.isLocked), permission \(ICDeviceBrowser().contentsAuthorizationStatus.rawValue)")
-        onMain { [self] in finishList() }
-    }
-
-    func device(_ device: ICDevice, didEncounterError error: (any Error)?) { if let error { log.write("device error: \(CardLog.describe(error))") } }
-
-    func cameraDeviceDidEnableAccessRestriction(_ device: ICDevice) {
-        log.write("locked")
-        end(CardError.closed("It is locked. Unlock it, tap Trust if it asks, and try again."))
-    }
-
-    func cameraDeviceDidRemoveAccessRestriction(_ device: ICDevice) { log.write("unlocked") }
-    func cameraDeviceDidChangeCapability(_ camera: ICCameraDevice) {}
-    func cameraDevice(_ camera: ICCameraDevice, didRemove items: [ICCameraItem]) {}
-    func cameraDevice(_ camera: ICCameraDevice, didRenameItems items: [ICCameraItem]) {}
-    func cameraDevice(_ camera: ICCameraDevice, didReceivePTPEvent eventData: Data) {}
-    func cameraDevice(_ camera: ICCameraDevice, didReceiveThumbnail thumbnail: CGImage?, for item: ICCameraItem, error: (any Error)?) {}
-    func cameraDevice(_ camera: ICCameraDevice, didReceiveMetadata metadata: [AnyHashable: Any]?, for item: ICCameraItem, error: (any Error)?) {}
-
-    /// Only what is asked for. Fetching for every file by itself takes most of the time on the cable.
-    func cameraDevice(_ cameraDevice: ICCameraDevice, shouldGetMetadataOf item: ICCameraItem) -> Bool { false }
-    func cameraDevice(_ cameraDevice: ICCameraDevice, shouldGetThumbnailOf item: ICCameraItem) -> Bool { false }
 }

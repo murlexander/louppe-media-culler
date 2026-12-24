@@ -24,6 +24,8 @@ import Observation
     private(set) var photos: [Photo] = []
     /// Said beside a list that is there but may lack something.
     private(set) var problem: String?
+    /// The list broke off, so there may be more on the card. `open` reads it once more.
+    private(set) var isCutShort = false
     /// Goes up when the shots change.
     private(set) var revision = 0
 
@@ -50,9 +52,10 @@ import Observation
 
     /// Asks once more after a failure too.
     func open() {
-        guard let card, state != .listing, state != .open, state != .disconnected else { return }
+        guard let card, state != .listing, state != .open || isCutShort, state != .disconnected else { return }
         state = .listing
         problem = nil
+        isCutShort = false
         work = Task { await list(card) }
     }
 
@@ -118,6 +121,8 @@ import Observation
                     fresh.append(shot)
                 case .failure(CardError.disconnected): failure = failure ?? CardError.disconnected
                 case .failure(is CancellationError): return
+                // The card closed, which says nothing about this file.
+                case .failure(CardError.closed(let why)): failure = failure ?? CardError.closed(why)
                 case .failure:
                     // It still gets a tile, which says that it cannot be read.
                     unread += 1
@@ -151,6 +156,7 @@ import Observation
             revision += 1
         }
         problem = failure.map(\.localizedDescription) ?? (unread == 0 ? nil : unread == 1 ? "1 file can’t be read." : "\(unread) files can’t be read.")
+        isCutShort = failure != nil
         state = .open
     }
 
@@ -161,6 +167,7 @@ import Observation
             let pauses = Foreground.shared.pauses
             do { return try await queue.run("head " + file.path, .listing) { try await PictureFile(file: file, card: card).head() } } catch {
                 if error is CancellationError || (error as? CardError) == .disconnected { throw error }
+                if case .closed? = error as? CardError { throw error }
                 // In the background nothing is answered, which says nothing about the file.
                 if Foreground.shared.pauses == pauses { tries += 1 }
                 if tries == 3 { throw error }
