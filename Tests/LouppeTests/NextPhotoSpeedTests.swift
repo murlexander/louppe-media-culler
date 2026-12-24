@@ -449,6 +449,41 @@ final class NextPhotoSpeedTests: XCTestCase {
         for task in jpegs { _ = await task.value }
     }
 
+    /// The photo is sharp, but the next one still decodes: tiles keep to one
+    /// lane until it ends, and only then spread out.
+    func testWholeImageThumbnailsYieldToTheNextPhotoToo() async throws {
+        let folder = try temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let gate = OrderedGate()
+        defer { gate.releaseAll() }
+        let coordinator = ForegroundWorkCoordinator(quietInterval: .zero)
+        let pipeline = ImagePipeline(testingDiskCacheRoot: folder, fullConcurrency: 2, foregroundWork: coordinator) { url, _ in
+            gate.work(url.lastPathComponent)
+        }
+        let photo = item("current.jxl")
+        pipeline.yieldWholeImageThumbnails(to: photo, mode: .fast, decoder: .appleDefault)
+        let current = Task { await pipeline.fullImage(for: photo) }
+        let window = pipeline.prefetchFullImages(items: [item("next.jxl")], after: photo)
+        defer { window.cancel() }
+        let tiles = ["a.jxl", "b.jxl", "c.jxl"].map { name in Task { await pipeline.thumbnail(for: item(name)) } }
+        defer { tiles.forEach { $0.cancel() } }
+        try await eventually { gate.started.contains("current.jxl") }
+        // The yield holds for 150 ms after navigation whatever finishes.
+        try await Task.sleep(for: .milliseconds(200))
+        gate.release("current.jxl")
+        _ = await current.value
+        try await eventually { gate.started.contains("next.jxl") }
+        XCTAssertNotNil(pipeline.wholeImageYieldForTesting.generation)
+        XCTAssertEqual(pipeline.wholeImageYieldForTesting.width, 1)
+        gate.release("next.jxl")
+        await window.value
+        XCTAssertNil(pipeline.wholeImageYieldForTesting.generation)
+        XCTAssertEqual(pipeline.wholeImageYieldForTesting.width, ImagePipeline.thumbnailLaneWidth)
+        gate.releaseAll()
+        for tile in tiles { _ = await tile.value }
+        await pipeline.waitForPendingDiskWrites()
+    }
+
     func testSourcePrefetchWaitsForAdmissionAndRunsOnOneLane() async throws {
         let coordinator = ForegroundWorkCoordinator(maximumDeferral: .seconds(10))
         let demand = coordinator.beginForegroundDemand()

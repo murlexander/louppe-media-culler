@@ -180,6 +180,8 @@ final class ImagePipeline: @unchecked Sendable {
     static let thumbnailLaneWidth = min(4, max(2, ProcessInfo.processInfo.activeProcessorCount / 2))
     // Guarded by inFlightLock.
     private var visibleFullDecodeCount = 0
+    /// Prefetch windows still decoding the photo on screen or the nearest neighbour.
+    private var leadingWindowCount = 0
     private var wholeImageYield: (generation: UInt64, since: ContinuousClock.Instant)?
     private var wholeImageYieldGeneration: UInt64 = 0
     private let diskQueue = DispatchQueue(label: "louppe.thumbnail-disk-cache", qos: .utility)
@@ -588,13 +590,23 @@ final class ImagePipeline: @unchecked Sendable {
         // In the caller's order (direction of travel first), one at a time:
         // each neighbour waits for admission only after the previous decode.
         // The nearest uncached one starts as soon as the visible decode ends.
+        inFlightLock.withLock { leadingWindowCount += 1 }
         return Task.detached(priority: .utility) { [self, neighbours, leading] in
             // `previous` may own the only waiter of a decode this window needs:
             // cancel it after the first waiter here is registered.
             defer { previous?.cancel() }
+            var leads = true
+            func endLead() {
+                guard leads else { return }
+                leads = false
+                inFlightLock.withLock { leadingWindowCount -= 1 }
+                endWholeImageYield(generation: nil)
+            }
+            defer { endLead() }
             let releasePrevious: @Sendable () -> Void = { previous?.cancel() }
             for (index, neighbour) in neighbours.enumerated() {
                 guard !Task.isCancelled else { break }
+                if index >= leading { endLead() }
                 _ = await fullImage(
                     for: MediaSourceRevision(neighbour.item),
                     key: neighbour.key,
@@ -755,7 +767,7 @@ final class ImagePipeline: @unchecked Sendable {
                 // The deadline is a hard cap, even if Fit is still decoding.
                 guard generation == yield.generation else { return }
             } else {
-                guard visibleFullDecodeCount == 0,
+                guard visibleFullDecodeCount == 0, leadingWindowCount == 0,
                       ContinuousClock.now - yield.since >= .milliseconds(150) else { return }
             }
             wholeImageYield = nil

@@ -818,8 +818,8 @@ Close cancel at once.
 
 JPEG XL thumbnails decode the whole image on many threads. After Gallery
 navigation to a photo with no cached preview, JPEG XL thumbnails requested
-before that photo's full preview finishes (at most one second) go to a separate
-lane that starts one at a time; its backlog then drains at the thumbnail lane's
+before that photo's full preview and the nearest neighbour's finish (at most one
+second) go to a separate lane that starts one at a time; its backlog then drains at the thumbnail lane's
 width. Leaving Gallery or retiring the session ends the yield immediately;
 the matching deadline also ends it while Fit is still decoding. Otherwise, and always in Grid, they share the normal thumbnail lane. Dropped optional
 disk writes are counted for measurement.
