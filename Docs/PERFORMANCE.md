@@ -558,6 +558,10 @@ New tile state needs the same; `TileRebindTests` refills hosts to check it.
 SwiftUI also updates an open context menu in place, and with VoiceOver on it
 moves a tile's accessibility elements to the next photo. So a tile whose menu was
 built or that VoiceOver read is replaced for its next photo (`TileMenuUse`).
+A hit test from another app asks a tile only `hitTest(_:)`, as every wheel event
+does. Requests are served while the main run loop runs and AppKit dispatches
+events between its runs, so a hit test inside the loop counts as a read. Counting
+wheel events too would rebuild every tile that scrolls by under the pointer.
 Opening tiles keep `.id`.
 `PublicationTurnTests` counts store publication turns per action
 (`publicationTurnsForTesting`) and tile bodies (`BrowserRow`/`GridCell.didEvaluateBody`):

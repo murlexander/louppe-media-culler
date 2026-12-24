@@ -103,6 +103,22 @@ final class SelectionInteractionFixture {
         try click(CGPoint(x: frame.midX, y: frame.midY), window: window)
     }
 
+    /// For `NSApp.sendEvent`. No public call gives an event a place in a window
+    /// off every screen: AppKit takes it from the window server's own field.
+    static func wheelEvent(in window: NSWindow, at point: CGPoint, y: Int, phase: CGScrollPhase? = nil) -> NSEvent {
+        let event = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: Int32(y), wheel2: 0, wheel3: 0)!
+        event.timestamp = DispatchTime.now().uptimeNanoseconds
+        event.flags = []
+        if let phase { event.setIntegerValueField(.scrollWheelEventScrollPhase, value: Int64(phase.rawValue)) }
+        for field in [CGEventField(rawValue: 51)!, .mouseEventWindowUnderMousePointer, .mouseEventWindowUnderMousePointerThatCanHandleThisEvent] {
+            event.setIntegerValueField(field, value: Int64(window.windowNumber))
+        }
+        typealias SetLocation = @convention(c) (CGEvent, CGPoint) -> Void
+        let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGEventSetWindowLocation")!
+        unsafeBitCast(symbol, to: SetLocation.self)(event, CGPoint(x: point.x, y: window.frame.height - point.y))
+        return NSEvent(cgEvent: event)!
+    }
+
     static func click(_ point: CGPoint, window: NSWindow, modifiers: NSEvent.ModifierFlags = []) throws {
         let time = ProcessInfo.processInfo.systemUptime
         let down = try XCTUnwrap(NSEvent.mouseEvent(with: .leftMouseDown, location: point,

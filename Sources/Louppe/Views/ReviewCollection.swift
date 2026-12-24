@@ -134,6 +134,14 @@ final class ReviewTileHost: NSHostingView<AnyView> {
         menuUse.wasReadByAccessibility = true
         return super.accessibilityFocusedUIElement
     }
+
+    /// An accessibility hit test on the window asks a tile only this, and so
+    /// does AppKit for every wheel event. AppKit dispatches events between runs
+    /// of the main run loop; a request from another app is served inside one.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        if RunLoop.main.currentMode != nil { menuUse.wasReadByAccessibility = true }
+        return super.hitTest(point)
+    }
 }
 
 /// Retains only viewport cells, one row of overscan and a viewport-sized reuse

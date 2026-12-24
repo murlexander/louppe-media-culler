@@ -199,7 +199,9 @@ final class TileRebindTests: XCTestCase {
         let second = use.identityOfNextTile(showing: "c")
         XCTAssertNotEqual(second, first)
         XCTAssertEqual(use.identityOfNextTile(showing: "c"), second)
-        XCTAssertNotEqual(use.identityOfNextTile(showing: "a"), second, "once read, always replaced")
+        XCTAssertEqual(use.identityOfNextTile(showing: "a"), second, "nothing read the new tile")
+        use.wasReadByAccessibility = true
+        XCTAssertNotEqual(use.identityOfNextTile(showing: "b"), second)
     }
 
     private func checkHeldElements() async throws {
@@ -388,12 +390,12 @@ final class TileRebindTests: XCTestCase {
             let hosts = SelectionInteractionFixture.descendants(mounted.document).compactMap { $0 as? ReviewTileHost }
             let host = try XCTUnwrap(hosts.first { $0.convert($0.bounds, to: nil).contains(on) })
             let place = host.convert(on, from: nil)
-            // Only the press may hold the button here.
-            hosts.forEach { $0.menuUse.wasReadByAccessibility = false }
             try send(.leftMouseDown, at: on, to: mounted.window)
             try await mounted.settle()
             try send(.leftMouseDragged, at: off, to: mounted.window)
             try await mounted.settle()
+            // Only the press may hold the button here.
+            hosts.forEach { $0.menuUse.wasReadByAccessibility = false }
             try await apply(change, to: mounted, pressed: index)
             // Back over the button of the same tile, wherever the change put it.
             let back = host.window == nil ? on : host.convert(place, to: nil)
@@ -464,6 +466,140 @@ final class TileRebindTests: XCTestCase {
         host.menuUse.wasReadByAccessibility = false
         XCTAssertTrue(handsOutAnElement(window.accessibilityHitTest(screen)))
         XCTAssertTrue(host.menuUse.wasReadByAccessibility, "a hit test from the window")
+    }
+
+    /// SwiftUI answers a hit test on the window from the collection's outer view,
+    /// and asks the tile only what AppKit asks for an ordinary click.
+    func testAnElementFoundByAHitTestNeverBecomesAnotherPhoto() async throws {
+        _ = NSApplication.shared
+        let setting = NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface")
+        defer { NSApp.accessibilitySetValue(false, forAttribute: setting) }
+        for (mode, on) in [(ViewMode.gallery, true), (.grid, true), (.gallery, false), (.grid, false)] {
+            NSApp.accessibilitySetValue(on, forAttribute: setting)
+            let mounted = try await mount(mode)
+            defer { mounted.close() }
+            let store = mounted.store, clip = mounted.document.enclosingScrollView!.contentView
+            var held: [(element: NSObject, photo: PhotoItem)] = []
+            mounted.scroll(rows: 3)
+            // Later rounds read tiles that were replaced once already.
+            for round in 1...3 {
+                try await mounted.settle()
+                let name = "\(mode), setting \(on), round \(round)", hosts = mounted.document.subviews.compactMap { $0 as? ReviewTileHost }
+                hosts.forEach { $0.menuUse.wasReadByAccessibility = false }
+                let count = held.count
+                for y in stride(from: clip.bounds.minY + 5, to: clip.bounds.maxY, by: 15) {
+                    for x in stride(from: CGFloat(20), to: clip.bounds.maxX, by: 25) {
+                        let point = mounted.window.convertPoint(toScreen: mounted.document.convert(CGPoint(x: x, y: y), to: nil))
+                        // Seen from inside the app, most tiles answer as a whole view.
+                        guard let element = mounted.window.accessibilityHitTest(point) as? NSObject, !(element is NSView),
+                              let label = SelectionInteractionFixture.label(element), !held.contains(where: { $0.element === element }),
+                              let photo = store.items.first(where: { label.contains($0.displayName) }) else { continue }
+                        held.append((element, photo))
+                    }
+                }
+                XCTAssertGreaterThan(held.count, count, "\(name): found an element")
+                XCTAssertTrue(hosts.filter { clip.bounds.intersects($0.frame) }.allSatisfy { $0.menuUse.wasReadByAccessibility }, name)
+                mounted.scroll(rows: 6)
+                try await mounted.settle()
+                for (element, photo) in held {
+                    let label = SelectionInteractionFixture.label(element) ?? ""
+                    XCTAssertTrue(label.isEmpty || label.contains(photo.displayName), "\(name): \(photo.displayName) became \(label)")
+                    let actions = (element.value(forKey: "accessibilityCustomActions") as? [NSAccessibilityCustomAction]) ?? []
+                    _ = actions.first { $0.name == L10n.label("Mark Yes") }?.handler?()
+                    element.perform(NSSelectorFromString("accessibilityPerformPress"))
+                    let marked = store.items.filter { $0.rating != .undecided }.map(\.id)
+                    XCTAssertTrue(marked.isEmpty || marked == [photo.id], "\(name): \(photo.displayName) marked \(marked)")
+                    store.items.indices.forEach { store.rate(.undecided, at: $0) }
+                }
+            }
+        }
+    }
+
+    /// AppKit hit-tests every tile for every event. Were that a read, the tiles
+    /// under a resting pointer would be built again as they scroll by. Not
+    /// async: like AppKit, it sends events while the main run loop is idle.
+    func testOnlyAccessibilityHitTestsAreReads() throws {
+        for mode in [ViewMode.gallery, .grid] {
+            let mounted = try mountUnsettled(mode)
+            defer { mounted.close() }
+            func settle() {
+                mounted.host.layoutSubtreeIfNeeded()
+                RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.15))
+                mounted.host.layoutSubtreeIfNeeded()
+            }
+            settle()
+            mounted.scroll(rows: 3)
+            settle()
+            let point = try mounted.mediaPoint(ofItem: mounted.visibleIndices[2]), window = mounted.window
+            let clip = mounted.document.enclosingScrollView!.contentView, start = clip.bounds.minY
+            var hosts: [ReviewTileHost] { SelectionInteractionFixture.descendants(mounted.document).compactMap { $0 as? ReviewTileHost } }
+            func read() -> Int { hosts.count { $0.menuUse.wasReadByAccessibility } }
+            func forget() { hosts.forEach { $0.menuUse.wasReadByAccessibility = false } }
+            func hitTest() { _ = window.accessibilityHitTest(window.convertPoint(toScreen: point)) }
+            forget()
+            for _ in 0..<5 {
+                NSApp.sendEvent(SelectionInteractionFixture.wheelEvent(in: window, at: point, y: -40))
+                settle()
+            }
+            XCTAssertGreaterThan(clip.bounds.minY, start, "the event reached the collection")
+            try send(.leftMouseDown, at: point, to: window)
+            try send(.leftMouseUp, at: point, to: window)
+            settle()
+            XCTAssertNotEqual(mounted.store.currentIndex, 0, "the click reached the tile")
+            XCTAssertEqual(read(), 0, "\(mode): a wheel event or a click")
+
+            // A request that was already waiting when the event came.
+            let request = WaitingRequest(hitTest)
+            NSApp.sendEvent(SelectionInteractionFixture.wheelEvent(in: window, at: point, y: -1))
+            XCTAssertEqual(read(), 0, "\(mode): served early")
+            settle()
+            XCTAssertTrue(request.wasServed)
+            XCTAssertGreaterThan(read(), 0, "\(mode): a request right after a wheel event")
+
+            // A menu or a drag serves requests before its event ends, in any window.
+            for loop in [RunLoop.Mode.eventTracking, .modalPanel, WaitingRequest.accessibilityOnly] {
+                forget()
+                let nested = WaitingRequest(hitTest), tracking = TrackingView(loop: loop)
+                let other = SelectionInteractionFixture.mount(tracking, size: CGSize(width: 50, height: 50))
+                defer { other.contentView = nil; other.close() }
+                try send(.leftMouseDown, at: CGPoint(x: 25, y: 25), to: other)
+                XCTAssertTrue(nested.wasServed, "\(loop): served while the event is handled")
+                XCTAssertGreaterThan(read(), 0, "\(mode): a request in \(loop)")
+            }
+        }
+    }
+
+    /// Reaches the main run loop as accessibility requests do: through a port,
+    /// in the modes theirs is in.
+    private final class WaitingRequest: NSObject, PortDelegate {
+        static let accessibilityOnly = RunLoop.Mode("com.apple.accessibilityServerIPC")
+        private let port: Port = NSMachPort(), serve: () -> Void
+        private(set) var wasServed = false
+
+        init(_ serve: @escaping () -> Void) {
+            self.serve = serve
+            super.init()
+            port.setDelegate(self)
+            for mode in [RunLoop.Mode.common, Self.accessibilityOnly] { RunLoop.main.add(port, forMode: mode) }
+            XCTAssertTrue(port.send(before: .now, components: nil, from: nil, reserved: 0))
+        }
+
+        func handle(_ message: PortMessage) {
+            serve()
+            wasServed = true
+            port.invalidate()
+        }
+    }
+
+    /// Runs the main run loop while it handles a press.
+    private final class TrackingView: NSView {
+        private let loop: RunLoop.Mode
+        init(loop: RunLoop.Mode) { self.loop = loop; super.init(frame: .zero) }
+        required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+        override func mouseDown(with event: NSEvent) {
+            for _ in 0..<5 { RunLoop.main.run(mode: loop, before: Date(timeIntervalSinceNow: 0.05)) }
+        }
     }
 
     /// Keyboard focus needs a key window, so only the rule is tested here.
@@ -779,6 +915,12 @@ final class TileRebindTests: XCTestCase {
     }
 
     private func mount(_ mode: ViewMode) async throws -> Mounted {
+        let mounted = try mountUnsettled(mode)
+        try await mounted.settle()
+        return mounted
+    }
+
+    private func mountUnsettled(_ mode: ViewMode) throws -> Mounted {
         let fixture = try SelectionInteractionFixture()
         let store = try fixture.readyStore(count: 100)
         store.viewMode = mode
@@ -788,7 +930,7 @@ final class TileRebindTests: XCTestCase {
         }.environment(\.accessibilityEnabled, true))
         let window = SelectionInteractionFixture.mount(host, size: CGSize(
             width: mode == .gallery ? BrowserView.width : 700, height: 560))
-        try await SelectionInteractionFixture.settle(host)
+        host.layoutSubtreeIfNeeded()
         let document = try XCTUnwrap(SelectionInteractionFixture.descendants(host)
             .compactMap { $0 as? ReviewCollectionDocument }.first)
         return Mounted(fixture: fixture, store: store, host: host, window: window, document: document, mode: mode)

@@ -17,7 +17,12 @@ final class TileMenuUse {
     /// With VoiceOver on, SwiftUI moves the elements of a kept tile to the next
     /// photo, so a tile it has read is built again for another photo.
     func identityOfNextTile(showing id: AnyHashable) -> Int {
-        if wasBuilt || (wasReadByAccessibility && id != shownID) { identity += 1; wasBuilt = false }
+        if wasBuilt || (wasReadByAccessibility && id != shownID) {
+            identity += 1
+            wasBuilt = false
+            // What was read belongs to the tile replaced here.
+            wasReadByAccessibility = false
+        }
         shownID = id
         return identity
     }
