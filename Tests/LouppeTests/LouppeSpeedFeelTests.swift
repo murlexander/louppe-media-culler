@@ -416,18 +416,20 @@ private final class FeelRun {
 
     /// Every tile in view last rendered with pixels. Reads the projection, not
     /// the view tree, because marker views are off (see `TileEvidence`).
-    private func isFilled(_ document: ReviewCollectionDocument?) -> Bool {
+    /// With `index`, that item's tile has to be among them.
+    private func isFilled(_ document: ReviewCollectionDocument?, around index: Int? = nil) -> Bool {
         guard let document, let projection = document.projection, let geometry = document.geometry,
               let rendered = TileEvidence.rendered else { return false }
         let items = store.openingSession?.items ?? store.items
-        var tiles = 0
+        var tiles = 0, reached = index == nil
         for element in geometry.elements(in: document.visibleRect, projection: projection) {
             guard case .item(let position) = element.key else { continue }
-            let index = projection.entries[position].index
-            guard items.indices.contains(index), rendered[items[index].contentRevision] == true else { return false }
+            let shown = projection.entries[position].index
+            guard items.indices.contains(shown), rendered[items[shown].contentRevision] == true else { return false }
+            reached = reached || shown == index
             tiles += 1
         }
-        return tiles > 0
+        return tiles > 0 && reached
     }
 
     /// The fitted photo's drag overlay exists only around drawn pixels.
@@ -751,12 +753,64 @@ private final class FeelRun {
             // Each jump lands before the last one, where nothing is decoded yet.
             for sample in 0..<(quick ? 3 : 6) {
                 let position = positions.lowerBound + 78 - sample * 8, index = store.visibleIndices[position]
-                try take("step", "\(type) jump back", goals: [("next photo ready", { self.isPrefetched(position + 1) })]) {
-                    self.store.setIndex(index)
-                }
+                try take("step", "\(type) jump back", goals: [
+                    ("next photo ready", { self.isPrefetched(position + 1) }),
+                    ("previous photo ready", { self.isPrefetched(position - 1) })
+                ]) { self.store.setIndex(index) }
+            }
+            try stepAfterJumps(type, positions)
+            if positions.allSatisfy({ ImagePipeline.decodesWholeImage(store.items[store.visibleIndices[$0]]) }) {
+                try jumpWhileTilesLoad(type, positions)
             }
         }
         add("memory", "after steps", "MB", FeelProcess.footprintMB)
+    }
+
+    /// A jump, a pause until its neighbours are decoded, then one step. The
+    /// jump needs five decodes and the step one more; a photo dropped from the
+    /// cache and decoded again adds one.
+    private func stepAfterJumps(_ type: String, _ positions: Range<Int>) throws {
+        let steps = [("next", { self.pressNext() }), ("previous", { self.key("\u{F702}", 123, [.numericPad, .function]) })]
+        for sample in 0..<(quick ? 2 : 4) {
+            for (offset, step) in steps.enumerated() {
+                let position = positions.upperBound - 8 - (sample * 2 + offset) * 9
+                let before = ImagePipeline.shared.sourceDecodesForTesting.full
+                try show(position)
+                waitForQuietDecodes()
+                try take("step", "\(type) \(step.0) after a jump", goals: [("sharp", { self.isSharp })], step.1)
+                waitForQuietDecodes()
+                add("step", "\(type) \(step.0) after a jump, decodes", "", Double(ImagePipeline.shared.sourceDecodesForTesting.full - before))
+            }
+        }
+    }
+
+    /// No new full decode for longer than a neighbour waits for admission.
+    private func waitForQuietDecodes() {
+        var last = -1
+        while last != ImagePipeline.shared.sourceDecodesForTesting.full {
+            last = ImagePipeline.shared.sourceDecodesForTesting.full
+            clock.run(milliseconds: 600)
+        }
+    }
+
+    /// Nothing is cached, so the tiles around the photo decode too. A JPEG XL
+    /// tile decodes its whole photo and competes with the photo and the next one.
+    private func jumpWhileTilesLoad(_ type: String, _ positions: Range<Int>) throws {
+        for sample in 0..<(quick ? 3 : 6) {
+            waitForQuietDecodes()
+            try drain("disk writes") { await ImagePipeline.shared.waitForPendingDiskWrites() }
+            for file in try FileManager.default.contentsOfDirectory(at: ImagePipeline.sharedDiskCacheRoot, includingPropertiesForKeys: nil) {
+                try FileManager.default.removeItem(at: file)
+            }
+            ImagePipeline.shared.dropMemoryCachesForTesting()
+            let position = sample.isMultiple(of: 2) ? positions.lowerBound + 20 + sample : positions.upperBound - 20 - sample
+            let index = store.visibleIndices[position]
+            try take("step", "\(type) jump, tiles undecoded", goals: [
+                ("sharp", { self.isSharp }),
+                ("next photo ready", { self.isPrefetched(position + 1) }),
+                ("Browser filled", { self.isFilled(self.browser, around: index) })
+            ]) { self.store.setIndex(index) }
+        }
     }
 
     /// Without Browser no tile loads the thumbnail Gallery stands in with; it is only on disk.

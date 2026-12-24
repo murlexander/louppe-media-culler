@@ -204,6 +204,11 @@ What the rows mean:
 - "Next still decoding" marks Yes while the next photo's decode runs, as in fast
   culling. "Decodes after it" counts full decodes from the mark on; a decode
   thrown away and repeated adds one.
+- "After a jump" waits until the jump's five photos are decoded, then steps once.
+  Its "decodes" count both: six is one per photo. More means the cache dropped
+  a photo it still needed.
+- "Tiles undecoded" (JPEG XL) jumps with every cache empty, so the photo, the
+  next one and the tiles around them all decode at once.
 - An offscreen window has no vsync, GPU cost or display latency. A frame over
   8.3 ms here will miss a 120 Hz frame on screen. A frame under it may still
   miss one.
