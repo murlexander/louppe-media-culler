@@ -602,7 +602,9 @@ session's dates, order and filters where values changed, keeping
 revision-matching cue evidence. A file changed during the recheck is left out
 (a miss next time); a replaced folder or root rejects the job. Close, another
 opening and Quit stop it; it never writes originals or sidecars or changes
-decisions. Opening metrics record the snapshot reason (`hit`, `none`, `schema`,
+decisions. Discovery builds each primary file it finds in the index with that
+metadata at once; a complete hit skips the metadata pass (an OS recheck keeps the
+bare files, whose own dates it needs). Opening metrics record the snapshot reason (`hit`, `none`, `schema`,
 `zone`, `osBuild`, `identity`) and per-reason miss counts. On UUID volumes, the
 UUID replaces the device number (`st_dev`) and mount root in the folder key and
 entry match. A remount with a new device number or at `/Volumes/<name> 1` still

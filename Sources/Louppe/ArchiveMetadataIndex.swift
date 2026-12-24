@@ -152,32 +152,43 @@ final class ArchiveMetadataIndex: @unchecked Sendable {
         }
 
         func applying(to file: PhotoFile) -> PhotoFile {
-            let decision = file.metadataSnapshot
-            // Path, type, filesystem fallback dates, size, identity and all
-            // decisions always come from this opening's fresh physical record.
+            photoFile(id: file.id, url: file.url, displayRelativePath: file.legacyPersistenceID,
+                      captureDate: file.captureDate, captureDateEvidence: file.captureDateEvidence,
+                      mediaKind: file.mediaKind, modificationDate: file.modificationDate,
+                      fileSize: file.fileSize, scannedIdentity: file.scannedIdentity,
+                      decision: file.metadataSnapshot)
+        }
+
+        /// Path, type, filesystem fallback dates, size, identity and all
+        /// decisions always come from this opening's fresh physical record.
+        func photoFile(id: String, url: URL, displayRelativePath: String,
+                       captureDate: Date?, captureDateEvidence: CaptureDateEvidence?,
+                       mediaKind: MediaKind, modificationDate: Date?, fileSize: Int64,
+                       scannedIdentity: FileOperationJournal.FileIdentity?,
+                       decision: PhotoFileMetadataSnapshot? = nil) -> PhotoFile {
             let evidence = capture?.evidence
             let refreshedEvidence = evidence?.source == .fileCreation
-                ? file.captureDateEvidence : evidence
+                ? captureDateEvidence : evidence
             let dimensions: CGSize?
             if let width, let height {
                 dimensions = VideoMetadataExtractor.sanitizedDimensions(width: CGFloat(width), height: CGFloat(height))
             } else { dimensions = nil }
             return PhotoFile(
-                id: file.id, url: file.url, displayRelativePath: file.legacyPersistenceID,
-                captureDate: refreshedEvidence?.date ?? file.captureDate,
-                captureDateEvidence: refreshedEvidence ?? file.captureDateEvidence,
+                id: id, url: url, displayRelativePath: displayRelativePath,
+                captureDate: refreshedEvidence?.date ?? captureDate,
+                captureDateEvidence: refreshedEvidence ?? captureDateEvidence,
                 cameraModel: camera, lensModel: lens,
                 filmSimulation: film.flatMap(FujiFilmSimulation.init(rawValue:)),
                 aperture: MediaNumeric.aperture(aperture), shutterSpeed: MediaNumeric.shutterSpeed(shutter),
-                iso: MediaNumeric.iso(iso), mediaKind: file.mediaKind,
+                iso: MediaNumeric.iso(iso), mediaKind: mediaKind,
                 duration: MediaNumeric.duration(duration), videoDimensions: dimensions,
                 videoCodec: videoCodec, videoFrameRate: MediaNumeric.frameRate(frameRate),
                 videoIsPlayable: videoPlayable, audioCodec: audioCodec, audioIsPlayable: audioPlayable,
-                modificationDate: file.modificationDate, fileSize: file.fileSize,
-                scannedIdentity: file.scannedIdentity, metadataIsLoaded: true,
-                rating: decision.rating, ratedAt: decision.ratedAt,
-                starRating: decision.starRating, starsChangedAt: decision.starsChangedAt,
-                colorLabel: decision.colorLabel, colorChangedAt: decision.colorChangedAt
+                modificationDate: modificationDate, fileSize: fileSize,
+                scannedIdentity: scannedIdentity, metadataIsLoaded: true,
+                rating: decision?.rating ?? .undecided, ratedAt: decision?.ratedAt,
+                starRating: decision?.starRating, starsChangedAt: decision?.starsChangedAt,
+                colorLabel: decision?.colorLabel, colorChangedAt: decision?.colorChangedAt
             )
         }
     }
@@ -365,9 +376,13 @@ final class ArchiveMetadataIndex: @unchecked Sendable {
     }
 
     func metadata(for file: PhotoFile) -> Metadata? {
-        guard let expected = file.scannedIdentity,
-              let entry = entries[FolderScanner.fileSystemIdentityPath(for: file.url)],
-              Self.cachedIdentity(entry.identity, matches: expected) else { return nil }
+        file.scannedIdentity.flatMap {
+            metadata(path: FolderScanner.fileSystemIdentityPath(for: file.url), identity: $0)
+        }
+    }
+
+    func metadata(path: String, identity: FileOperationJournal.FileIdentity) -> Metadata? {
+        guard let entry = entries[path], Self.cachedIdentity(entry.identity, matches: identity) else { return nil }
         return entry.metadata
     }
 

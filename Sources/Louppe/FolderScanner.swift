@@ -373,9 +373,12 @@ enum FolderScanner {
     /// file in traversal order after the walk and before pairing.
     /// `walkWorkers` and `walkQoS` bound background callers (pinned-folder
     /// preparation); they never change the result.
+    /// With a `metadataIndex`, a primary file it holds is built with that
+    /// metadata at once, not built bare and then again in `prepareMetadata`.
     static func discoverInventory(
         _ root: URL,
         pairingMode: RawJPEGPairingMode = .separate,
+        metadataIndex: ArchiveMetadataIndex? = nil,
         isCancelled: @Sendable () -> Bool = { false },
         recorder: SessionOpeningRecorder? = nil,
         beforeEnumeratingURLForTesting: ((URL) throws -> Void)? = nil,
@@ -422,7 +425,7 @@ enum FolderScanner {
         }
         let paired = try pairInventory(
             root: root, files: files, facts: facts, directories: directories,
-            pairingMode: pairingMode, isCancelled: isCancelled, recorder: recorder,
+            pairingMode: pairingMode, metadataIndex: metadataIndex, isCancelled: isCancelled, recorder: recorder,
             discoveryStart: discoveryStart, stageWillBegin: stageWillBegin, progress: progress
         )
         return Inventory(root: paired.root, items: paired.items, rawJPEGFileIDs: paired.rawJPEGFileIDs,
@@ -688,6 +691,7 @@ enum FolderScanner {
         facts: [FileFacts?],
         directories: [ArchiveFolderIndex.Directory],
         pairingMode: RawJPEGPairingMode,
+        metadataIndex: ArchiveMetadataIndex? = nil,
         isCancelled: @Sendable () -> Bool,
         recorder: SessionOpeningRecorder?,
         discoveryStart: TimeInterval,
@@ -707,7 +711,11 @@ enum FolderScanner {
         if isCancelled() { throw CancellationError() }
 
         let paths = RelativePaths(root: root)
-        let built = try buildLightweightFiles(candidates, facts: facts, paths: paths, isCancelled: isCancelled)
+        // A hidden pair partner stays bare, as `prepareMetadata` leaves it.
+        var partners = Set<Int>()
+        for case let (_, partner?) in pairs { partners.insert(partner) }
+        let built = try buildLightweightFiles(candidates, facts: facts, paths: paths, metadataIndex: metadataIndex,
+                                              partners: partners, isCancelled: isCancelled)
         var items: [PhotoItem] = []
         items.reserveCapacity(pairs.count)
         for pair in pairs {
@@ -727,11 +735,26 @@ enum FolderScanner {
         _ candidates: [PairingCandidate],
         facts: [FileFacts?],
         paths: RelativePaths,
+        metadataIndex: ArchiveMetadataIndex?,
+        partners: Set<Int>,
         isCancelled: @Sendable () -> Bool
     ) throws -> [PhotoFile] {
         let slots = PhotoFileSlots(count: candidates.count)
         try forEachInParallel(count: candidates.count, minimumChunk: 512, isCancelled: isCancelled) { index in
-            slots.set(lightweightFile(candidates[index], facts: facts[index], paths: paths), at: index)
+            let candidate = candidates[index], facts = facts[index]
+            if let metadataIndex, let identity = facts?.identity, !partners.contains(index),
+               let metadata = metadataIndex.metadata(path: candidate.identityPath, identity: identity) {
+                slots.set(metadata.photoFile(
+                    id: paths.identity(of: candidate.url, identityPath: candidate.identityPath),
+                    url: candidate.url, displayRelativePath: paths.display(of: candidate.url),
+                    captureDate: facts?.creationDate, captureDateEvidence: facts?.creationDate.map {
+                        CaptureDateEvidence(date: $0, source: .fileCreation)
+                    },
+                    mediaKind: candidate.mediaKind, modificationDate: facts?.modificationDate,
+                    fileSize: facts?.size ?? 0, scannedIdentity: identity), at: index)
+            } else {
+                slots.set(lightweightFile(candidate, facts: facts, paths: paths), at: index)
+            }
         }
         return slots.files()
     }
@@ -1206,13 +1229,19 @@ enum FolderScanner {
     ) throws -> [PhotoItem] {
         if isCancelled() { throw CancellationError() }
         guard !inventoryItems.isEmpty else { return [] }
-        let results = MetadataSlots(count: inventoryItems.count)
+        let results = MetadataSlots(inventoryItems)
+        let loaded = results.loadedCount
+        recorder?.recordMetadataHits(loaded)
+        guard loaded < inventoryItems.count else {
+            recorder?.progress(.metadata, completed: loaded, total: loaded)
+            return inventoryItems
+        }
         let slotByPhysicalID = metadataInterest.map { _ in
             Dictionary(uniqueKeysWithValues: inventoryItems.enumerated().flatMap { slot, item in
                 item.individualFiles.map { ($0.id, slot) }
             })
         }
-        recorder?.progress(.metadata, completed: 0, total: inventoryItems.count)
+        recorder?.progress(.metadata, completed: loaded, total: inventoryItems.count)
         DispatchQueue.concurrentPerform(iterations: min(workers, inventoryItems.count)) { worker in
             while !isCancelled() {
                 let deferredSince = ContinuousClock.now
@@ -1589,12 +1618,16 @@ enum FolderScanner {
         private var values: [PhotoItem?]
         private var next = 0
         private var claimed: [Bool]
-        private var completed = 0
+        private var completed: Int
         private var firstError: Error?
+        /// Files discovery already built from the metadata index.
+        let loadedCount: Int
 
-        init(count: Int) {
-            values = Array(repeating: nil, count: count)
-            claimed = Array(repeating: false, count: count)
+        init(_ items: [PhotoItem]) {
+            claimed = items.map(\.primaryFile.metadataIsLoaded)
+            values = items.map { $0.primaryFile.metadataIsLoaded ? $0 : nil }
+            loadedCount = claimed.count { $0 }
+            completed = loadedCount
         }
 
         func claim(prioritizing preferred: Int?, allowing: (Int) -> Bool) -> Int? {

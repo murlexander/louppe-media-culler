@@ -199,7 +199,10 @@ enum SessionOpeningWorker {
                 }
             }
             let inventory = try FolderScanner.discoverInventory(
-                folder, pairingMode: pairingMode, isCancelled: { cancelFlag.isSet },
+                folder, pairingMode: pairingMode,
+                // The post-Ready recheck needs the bare files' own dates.
+                metadataIndex: metadataIndex?.needsOSBuildRecheck == false ? metadataIndex : nil,
+                isCancelled: { cancelFlag.isSet },
                 recorder: recorder, beforeEnumeratingURLForTesting: hooks.beforeEnumeratingURL,
                 stageWillBegin: checkpoint
             )

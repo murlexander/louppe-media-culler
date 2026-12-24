@@ -77,6 +77,10 @@ final class SessionOpeningRecorder: @unchecked Sendable {
         }
     }
 
+    func recordMetadataHits(_ count: Int) {
+        lock.withLock { indexHits += count }
+    }
+
     func measure<T>(_ stage: SessionOpeningStage, _ operation: () throws -> T) rethrows -> T {
         let start = ProcessInfo.processInfo.systemUptime
         let interval = Self.signposter.beginInterval("Opening Stage", "\(stage.rawValue, privacy: .public)")
