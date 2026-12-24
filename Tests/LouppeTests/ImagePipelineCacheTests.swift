@@ -122,21 +122,37 @@ final class ImagePipelineCacheTests: XCTestCase {
         let width = 256, height = 48
         for name in [CGColorSpace.sRGB, CGColorSpace.displayP3, CGColorSpace.adobeRGB1998] {
             let space = try XCTUnwrap(CGColorSpace(name: name))
-            for alpha in [CGImageAlphaInfo.noneSkipFirst, .noneSkipLast, .premultipliedLast, .premultipliedFirst, .last, .first] {
+            let layouts = [CGImageAlphaInfo.noneSkipFirst, .noneSkipLast, .premultipliedLast, .premultipliedFirst, .last, .first]
+                .flatMap { alpha in [CGBitmapInfo.byteOrderDefault, .byteOrder32Big, .byteOrder32Little].map { (alpha, $0) } }
+            for (alpha, order) in layouts {
+                let alphaLeads = [.noneSkipFirst, .premultipliedFirst, .first].contains(alpha)
+                let alphaByte = alphaLeads == (order == .byteOrder32Little) ? 3 : 0
                 let bytes = (0..<width * height * 4).map { offset -> UInt8 in
                     let x = offset / 4 % width, y = offset / 4 / width, channel = offset % 4
                     // A skipped byte can hold anything; it must not show.
-                    if channel == ([.noneSkipFirst, .premultipliedFirst, .first].contains(alpha) ? 0 : 3) {
+                    if channel == alphaByte {
                         return [.noneSkipFirst, .noneSkipLast].contains(alpha) ? 7 : 255
                     }
                     return UInt8(truncatingIfNeeded: x + y * (channel + 5))
                 }
-                let image = try makeImage(bytes, width: width, height: height, bits: 8, space: space, alpha: alpha)
+                let image = try makeImage(bytes, width: width, height: height, bits: 8, space: space, alpha: alpha, order: order)
                 let backed = try XCTUnwrap(ImagePipeline.surfaceBacked(image))
                 XCTAssertEqual(backed.colorSpace, space)
-                XCTAssertEqual(try rgba(backed, space: space), try rgba(image, space: space))
+                XCTAssertEqual(try rgba(backed, space: space), try rgba(image, space: space), "\(alpha) \(order)")
             }
         }
+    }
+
+    /// A decode array changes what the bytes mean, so they can't be copied as they are.
+    func testSurfaceBackedFitAppliesTheDecodeArray() throws {
+        let sRGB = try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB))
+        let bytes = (0..<16 * 16 * 4).map { UInt8(truncatingIfNeeded: $0 % 4 == 3 ? 255 : $0) }
+        let plain = try makeImage(bytes, width: 16, height: 16, bits: 8, space: sRGB, alpha: .noneSkipLast)
+        let inverted = try makeImage(bytes, width: 16, height: 16, bits: 8, space: sRGB, alpha: .noneSkipLast,
+                                     decode: [1, 0, 1, 0, 1, 0])
+        let expected = try rgba(inverted, space: sRGB)
+        XCTAssertNotEqual(expected, try rgba(plain, space: sRGB))
+        XCTAssertEqual(try rgba(try XCTUnwrap(ImagePipeline.surfaceBacked(inverted)), space: sRGB), expected)
     }
 
     /// The pipeline has to hand out the surface: without it nothing looks
@@ -172,13 +188,13 @@ final class ImagePipelineCacheTests: XCTestCase {
     }
 
     private func makeImage(_ bytes: [UInt8], width: Int, height: Int, bits: Int, space: CGColorSpace,
-                           alpha: CGImageAlphaInfo) throws -> CGImage {
+                           alpha: CGImageAlphaInfo, order: CGBitmapInfo = [], decode: [CGFloat]? = nil) throws -> CGImage {
         let pixel = bytes.count / (width * height)
         return try XCTUnwrap(CGImage(
             width: width, height: height, bitsPerComponent: bits, bitsPerPixel: pixel * 8, bytesPerRow: width * pixel,
-            space: space, bitmapInfo: CGBitmapInfo(rawValue: alpha.rawValue),
+            space: space, bitmapInfo: CGBitmapInfo(rawValue: alpha.rawValue | order.rawValue),
             provider: try XCTUnwrap(CGDataProvider(data: Data(bytes) as CFData)),
-            decode: nil, shouldInterpolate: false, intent: .defaultIntent))
+            decode: decode, shouldInterpolate: false, intent: .defaultIntent))
     }
 
     private func rgba(_ image: CGImage, space: CGColorSpace) throws -> [UInt8] {
