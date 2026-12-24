@@ -125,10 +125,13 @@ final class ImagePipelineCacheTests: XCTestCase {
         let width = 256, height = 48
         for name in [CGColorSpace.sRGB, CGColorSpace.displayP3, CGColorSpace.adobeRGB1998] {
             let space = try XCTUnwrap(CGColorSpace(name: name))
-            for alpha in [CGImageAlphaInfo.noneSkipFirst, .noneSkipLast, .last] {
+            for alpha in [CGImageAlphaInfo.noneSkipFirst, .noneSkipLast, .premultipliedLast, .premultipliedFirst, .last, .first] {
                 let bytes = (0..<width * height * 4).map { offset -> UInt8 in
                     let x = offset / 4 % width, y = offset / 4 / width, channel = offset % 4
-                    if channel == (alpha == .noneSkipFirst ? 0 : 3) { return 255 }
+                    // A skipped byte can hold anything; it must not show.
+                    if channel == ([.noneSkipFirst, .premultipliedFirst, .first].contains(alpha) ? 0 : 3) {
+                        return [.noneSkipFirst, .noneSkipLast].contains(alpha) ? 7 : 255
+                    }
                     return UInt8(truncatingIfNeeded: x + y * (channel + 5))
                 }
                 let image = try makeImage(bytes, width: width, height: height, bits: 8, space: space, alpha: alpha)
