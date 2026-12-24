@@ -8328,12 +8328,13 @@ final class SessionStore: ObservableObject {
             fullImagePrefetchTask = Task { await session.preheat(assetIDs: ids) }
             return
         }
-        let photos = windowOffsets.compactMap { offset -> PhotoItem? in
+        func photo(at offset: Int) -> PhotoItem? {
             let p = pos + offset
             guard visibleIndices.indices.contains(p), items.indices.contains(visibleIndices[p]) else { return nil }
             let item = items[visibleIndices[p]]
             return item.mediaKind == .photo && item.isSupported ? item : nil
         }
+        let photos = windowOffsets.compactMap(photo)
         let current = items.indices.contains(currentIndex) ? items[currentIndex] : nil
         let mode = RawDisplayMode(rawValue: UserDefaults.standard.string(forKey: RawDisplayMode.preferenceKey) ?? "") ?? .fast
         let decoder = AppleRawDecoder.load()
@@ -8344,7 +8345,9 @@ final class SessionStore: ObservableObject {
         let generation = prefetchGeneration
         prefetchRawDisplayMode = mode
         prefetchRawDecoder = decoder
-        let preparesHighResolution = zoomMode == .actual
+        // 100% prepares the next two photos and the one before: a fourth
+        // would push out the recipe of the photo on screen.
+        let actualSizePhotos = zoomMode == .actual ? windowOffsets.filter { abs($0) < 3 }.compactMap(photo) : []
         let work = DispatchWorkItem { [weak self] in
             guard let self, self.prefetchGeneration == generation,
                   case .ready = self.phase, self.viewMode == .gallery,
@@ -8358,8 +8361,9 @@ final class SessionStore: ObservableObject {
             self.fullImagePrefetchTask = ImagePipeline.shared.prefetchFullImages(
                 items: photos, after: current, mode: mode, decoder: decoder, sourceAccess: self.mediaReadAccess,
                 replacing: replaced)
-            if preparesHighResolution {
-                self.highResolutionPrefetchTask = HighResolutionImagePipeline.shared.prefetchSources(items: photos, decoder: decoder, sourceAccess: self.mediaReadAccess)
+            if !actualSizePhotos.isEmpty {
+                self.highResolutionPrefetchTask = HighResolutionImagePipeline.shared.prefetchSources(
+                    items: actualSizePhotos, around: current, decoder: decoder, sourceAccess: self.mediaReadAccess)
             }
         }
         prefetchDebounce = work

@@ -344,17 +344,23 @@ final class HighResolutionImagePipeline: @unchecked Sendable {
     }
 
     /// Retain and replace this handle with the session's neighbour window.
-    /// Four recipes match the existing source cache. They run in the caller's
+    /// The photo on screen and three neighbours fill the source cache, so no
+    /// neighbour pushes that photo's recipe out. They run in the caller's
     /// order, one waiter at a time, each after background admission.
     @discardableResult
-    func prefetchSources(items: [PhotoItem], decoder: AppleRawDecoder = AppleRawDecoder.load(), sourceAccess: MediaReadAccess? = nil) -> Task<Void, Never> {
+    func prefetchSources(items: [PhotoItem], around shown: PhotoItem? = nil, decoder: AppleRawDecoder = AppleRawDecoder.load(), sourceAccess: MediaReadAccess? = nil) -> Task<Void, Never> {
         guard !Task.isCancelled else { return Task {} }
+        let shownKey = shown.map { Self.sourceKey(for: $0, decoder: decoder) }
         var keys = Set<String>()
         var neighbours: [PhotoItem] = []
         for item in items where item.mediaKind == .photo && item.isSupported {
             guard keys.insert(Self.sourceKey(for: item, decoder: decoder)).inserted else { continue }
             neighbours.append(item)
-            if neighbours.count == ImagePipeline.neighbourPrefetchLimit { break }
+            if neighbours.count == Self.sourceCacheLimit - 1 { break }
+        }
+        // Older photos make room, not this window.
+        withStateLock {
+            for key in Array(keys) + [shownKey].compactMap({ $0 }) where sourceCache[key] != nil { touchSource(key) }
         }
         return Task.detached(priority: .utility) { [self, neighbours] in
             for item in neighbours {
@@ -757,7 +763,7 @@ final class HighResolutionImagePipeline: @unchecked Sendable {
         if let source, !operation.isCancelled, pending.releasedSources == releasedSources {
             sourceCache[key] = source
             touchSource(key)
-            while sourceCacheOrder.count > 4 {
+            while sourceCacheOrder.count > Self.sourceCacheLimit {
                 let removed = sourceCacheOrder.removeFirst()
                 sourceCache.removeValue(forKey: removed)
             }
@@ -797,6 +803,9 @@ final class HighResolutionImagePipeline: @unchecked Sendable {
             waiter.resume(returning: tile)
         }
     }
+
+    /// A JPEG XL recipe holds a whole decoded photo.
+    private static let sourceCacheLimit = 4
 
     private func touchSource(_ key: String) {
         sourceCacheOrder.removeAll { $0 == key }

@@ -923,6 +923,23 @@ private final class FeelRun {
                 toActual()
                 try wait("Fit", until: isFit)
             }
+            try show(positions.lowerBound + 70)
+            toActual()
+            try wait("100%", until: isActual)
+            // The neighbours get ready first, as they do while a photo is looked at.
+            for _ in 0..<(quick ? 3 : 6) {
+                clock.run(milliseconds: 1_500)
+                try take("zoom", "\(type) next photo at 100%", goals: [("sharp", isActual)]) { self.pressNext() }
+            }
+            clock.run(milliseconds: 1_500)
+            add("zoom", "\(type) at 100%, memory", "MB", FeelProcess.footprintMB)
+            try take("zoom", "\(type) previous photo at 100%", goals: [("sharp", isActual)]) {
+                self.key("\u{F702}", 123, [.numericPad, .function])
+            }
+            toActual()
+            try wait("Fit", until: isFit)
+            clock.run(milliseconds: 1_500)
+            add("zoom", "\(type) back at Fit, memory", "MB", FeelProcess.footprintMB)
         }
     }
 

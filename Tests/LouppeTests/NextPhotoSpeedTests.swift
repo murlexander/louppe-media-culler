@@ -509,6 +509,30 @@ final class NextPhotoSpeedTests: XCTestCase {
         XCTAssertEqual(gate.started, ["p1.JPG", "p2.JPG", "m1.JPG"])
     }
 
+    /// Going to Fit and back finds the recipe: prefetch never pushes out the
+    /// photo on screen, nor the next or the previous one.
+    func testPhotoOnScreenKeepsItsRecipeWhileNeighboursArePrepared() async throws {
+        let gate = OrderedGate()
+        gate.releaseAll()
+        let pipeline = HighResolutionImagePipeline(testingSourceConcurrency: 1, foregroundWork: ForegroundWorkCoordinator(quietInterval: .zero)) { revision, key, decoder in
+            _ = gate.work(revision.url.lastPathComponent)
+            return ZoomImageSource(key: key, image: CIImage(color: .white).cropped(to: CGRect(x: 0, y: 0, width: 1, height: 1)),
+                                   pixelSize: CGSize(width: 1, height: 1), sourceRevision: revision, decoder: decoder)
+        }
+        let photos = (0..<30).map { item("p\($0).JPG") }
+        for position in 10...20 {
+            _ = await pipeline.source(for: photos[position])
+            // More neighbours than fit, in the session's order.
+            let neighbours = [1, 2, -1, 3, 4].map { photos[position + $0] }
+            await pipeline.prefetchSources(items: neighbours, around: photos[position], decoder: .appleDefault).value
+            for offset in [0, 1, 2, -1] {
+                XCTAssertTrue(pipeline.sourceIsCachedForTesting(for: photos[position + offset]), "p\(position), neighbour \(offset)")
+            }
+        }
+        // Four for the first window, then one a step.
+        XCTAssertEqual(gate.started.count, 4 + 10, "\(gate.started)")
+    }
+
     func testNeighbourWindowFollowsDirectionOfTravel() {
         XCTAssertEqual(SessionStore.neighbourOffsets(direction: 1), [1, 2, 3, -1])
         XCTAssertEqual(SessionStore.neighbourOffsets(direction: -1), [-1, -2, -3, 1])
@@ -542,6 +566,20 @@ final class NextPhotoSpeedTests: XCTestCase {
     }
 
     // MARK: The session's window
+
+    func testSessionPreparesActualSizeAroundThePhotoOnScreen() async throws {
+        let session = try await gatedSession(photos: 9)
+        defer { session.close() }
+        session.gate.releaseAll()
+        let store = session.store, pipeline = HighResolutionImagePipeline.shared
+        store.setIndex(3)
+        store.setIndex(4)
+        _ = await pipeline.source(for: store.items[4])
+        store.zoomMode = .actual
+        let isCached = { pipeline.sourceIsCachedForTesting(for: store.items[$0]) }
+        try await eventually { [3, 5, 6].allSatisfy(isCached) }
+        XCTAssertTrue(isCached(4), "the photo on screen keeps its recipe")
+    }
 
     func testMarkUnderDecisionFilterKeepsTheNextPhotosRunningDecode() async throws {
         let session = try await gatedSession(photos: 6)

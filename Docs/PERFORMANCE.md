@@ -223,8 +223,10 @@ persistence reads and final identity checks.
   for meters/waveforms. Multi-track files report analysis unavailable: the
   standalone reader cannot prove the player’s selected track, and paused player
   enabled-track state can lag media selection.
-- `HighResolutionImagePipeline` retains four lazy oriented Core Image recipes
-  and runs two 1,024-source-pixel tile renders. Identical requests coalesce;
+- `HighResolutionImagePipeline` retains four lazy oriented Core Image recipes,
+  at 100% those of the photo on screen, the next two and the one before. Prefetch
+  marks them as used first, so older photos make room and going to Fit and back
+  finds the recipe. It runs two 1,024-source-pixel tile renders. Identical requests coalesce;
   stale generations cannot display. Request visible tiles plus one tile margin.
 - Video first frames share thumbnail queues, caches, and coalescing.
   `AVAssetImageGenerator` runs asynchronously in background with exact zero-time
@@ -333,7 +335,7 @@ The handoff checks only the current, the selection's files and the viewport
 anchors against the validated scan, so it costs under 1 ms.
 
 Gallery retains cancellation ownership for four unique neighboring full previews;
-actual-size mode also retains source-recipe interest. Grid cancels full prefetch.
+actual-size mode also retains source-recipe interest for three of them. Grid cancels full prefetch.
 Changing the neighborhood removes only its waiters, preserving foreground joins
 and occupied lanes until worker exit. Thumbnail cells keep valid same-revision
 pixels after NSCache eviction. Optional disk writes coalesce keys and retain at
