@@ -1070,7 +1070,8 @@ identical to the comparison sort. A decision that keeps every edited item's deci
 membership, under a non-decision sort with no search, quality-cue, recovery or
 structural projection pending, keeps the projection and applies only the
 selection and current-item rules. Search/camera-setting drafts
-use 150 ms debounce and one valid filter assignment per commit.
+use 150 ms debounce and one valid filter assignment per commit. Filter's own sections run on every letter: read counts or make one pass
+without copying items (`captureBurstCoverageSummary`).
 
 Date/exposure controls stay visible. Folder-wide full ranges are neutral and
 keep unknowns visible; set internal flags only when narrowed. Rescan retains

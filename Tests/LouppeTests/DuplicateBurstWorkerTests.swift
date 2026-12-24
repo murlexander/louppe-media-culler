@@ -91,6 +91,21 @@ final class DuplicateBurstWorkerTests: XCTestCase {
         XCTAssertTrue(cancelled)
     }
 
+    #if LOUPPE_TEST_SEAMS
+    @MainActor
+    func testCoverageCountsPhotosWithAndWithoutARecordedDate() throws {
+        let fixture = try SelectionInteractionFixture()
+        defer { fixture.remove() }
+        let store = fixture.store(), date = Date(timeIntervalSince1970: 0)
+        let inferred = PhotoFile(id: "created.jpg", url: URL(fileURLWithPath: "/created.jpg"), captureDate: date,
+                                 captureDateEvidence: .init(date: date, source: .fileCreation), cameraModel: nil, lensModel: nil, fileSize: 1)
+        store.items = [file("a.jpg", date: date), file("b.jpg", date: date), inferred, file("undated.jpg", date: nil),
+                       file("clip.mov", date: date, kind: .video)].map { PhotoItem(primaryFile: $0) }
+        XCTAssertEqual(store.captureBurstCoverageSummary,
+                       L10n.text("Photo dates: \(L10n.number(3)) of \(L10n.number(4)); \(L10n.number(1)) inferred. Missing dates are excluded."))
+    }
+    #endif
+
     private func fixture(count: Int) -> DuplicateBurstAnalysis.Result {
         let ids = (0..<count).map { String(format: "%06d", $0) }
         return .init(

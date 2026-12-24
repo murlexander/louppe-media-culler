@@ -2049,10 +2049,16 @@ final class SessionStore: ObservableObject {
     }
 
     var captureBurstCoverageSummary: String {
-        let photos = items.filter { $0.mediaKind == .photo }
-        let dated = photos.filter { $0.captureDate != nil }
-        let inferred = dated.filter { $0.captureDateEvidence?.isInferred ?? true }.count
-        return L10n.text("Photo dates: \(L10n.number(dated.count)) of \(L10n.number(photos.count)); \(L10n.number(inferred)) inferred. Missing dates are excluded.")
+        // Filter reads this on every keystroke, so one pass that copies no item.
+        let items = self.items
+        var photos = 0, dated = 0, inferred = 0
+        for index in items.indices where items[index].mediaKind == .photo {
+            photos += 1
+            guard items[index].captureDate != nil else { continue }
+            dated += 1
+            if items[index].captureDateEvidence?.isInferred ?? true { inferred += 1 }
+        }
+        return L10n.text("Photo dates: \(L10n.number(dated)) of \(L10n.number(photos)); \(L10n.number(inferred)) inferred. Missing dates are excluded.")
     }
 
     var duplicateBurstAnalysisSummary: String {
