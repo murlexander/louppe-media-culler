@@ -13,8 +13,12 @@ extension SessionStore {
     /// purpose, or else the current photo while its whole pin is in view. This
     /// answers menus and buttons: there is such a target, if perhaps off screen.
     var mapHasTarget: Bool {
-        mapReview.showsPhotos(of: self) && (!selectedIndices.isEmpty || isOnMap(currentIndex))
+        mapReview.showsPhotos(of: self) && (selectedIndices.count > 1 || isOnMap(loneMapTarget))
     }
+
+    /// The one photo an action would reach without a selection of several. A
+    /// selection of one shows no count, so its pin must be in view as well.
+    private var loneMapTarget: Int { selectedIndices.first ?? currentIndex }
 
     /// The gate for every such action without photos of its own. With the
     /// current photo off screen it only brings that into view: the person sees
@@ -22,7 +26,7 @@ extension SessionStore {
     func mapAdmitsAction() -> Bool {
         guard viewMode == .map else { return true }
         guard mapHasTarget else { return false }
-        return !selectedIndices.isEmpty || mapReview.bringIntoView(currentIndex)
+        return selectedIndices.count > 1 || mapReview.bringIntoView(loneMapTarget)
     }
 
     // MARK: - Selection

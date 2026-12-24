@@ -5163,7 +5163,8 @@ final class SessionStore: ObservableObject {
     /// selection the clicked photo's next rating in one undoable step; the
     /// selection stays so the user can keep cycling.
     func toggleRating(at index: Int) {
-        guard canRate else { return }
+        // The Info panel's decision button also works beside the map.
+        guard canRate, mapAdmitsAction() else { return }
         flushPendingFilter()
         guard items.indices.contains(index) else { return }
         let next: Rating

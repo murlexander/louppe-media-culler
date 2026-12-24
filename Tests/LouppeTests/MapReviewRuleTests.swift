@@ -187,6 +187,43 @@ final class MapReviewRuleTests: XCTestCase {
         XCTAssertEqual(marked(.yes), [])
     }
 
+    /// The Info panel stays beside the map, and its decision button names no pin.
+    func testTheInfoPanelsDecisionButtonOnlyShowsAPhotoOffScreenFirst() async throws {
+        show([(48.85, 2.35), (35.60, 139.60), (35.75, 139.80)])
+        let canvas = try await mountCanvas()
+        XCTAssertEqual(store.currentIndex, 0)
+        pan(canvas, south: 35.4, north: 35.95, west: 139.3, east: 140.1)
+        try await until { self.isSeen(1, on: canvas) && self.isSeen(2, on: canvas) }
+        store.toggleRating(at: store.currentIndex)
+        XCTAssertEqual(marked(.yes), [])
+        try await atRest(canvas)
+        XCTAssertTrue(isSeen(0, on: canvas))
+        store.toggleRating(at: store.currentIndex)
+        XCTAssertEqual(marked(.yes), [0])
+    }
+
+    /// A drag in Grid can select one photo. The toolbar shows no count for it.
+    func testASelectionOfOneIsNoReasonToActUnseen() async throws {
+        let trash = try await open([(48.85, 2.35), (35.60, 139.60), (35.75, 139.80)])
+        let canvas = try await mountCanvas()
+        pan(canvas, south: 35.4, north: 35.95, west: 139.3, east: 140.1)
+        try await until { self.isSeen(1, on: canvas) && self.isSeen(2, on: canvas) }
+        store.setSelection([0])
+        XCTAssertEqual(store.selectedIndices, [0])
+        press(3, "f")
+        XCTAssertEqual(marked(.yes), [])
+        try await atRest(canvas)
+        XCTAssertTrue(isSeen(0, on: canvas))
+        pan(canvas, south: 35.4, north: 35.95, west: 139.3, east: 140.1)
+        try await until { self.isSeen(1, on: canvas) && !self.isSeen(0, on: canvas) }
+        press(51, "\u{7F}", .command)
+        try await atRest(canvas)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: trash.path), [])
+        XCTAssertEqual(store.items.count, 3)
+        press(3, "f")
+        XCTAssertEqual(marked(.yes), [0])
+    }
+
     func testAPhotoNearThePoleCanStillBeMarked() async throws {
         show([(84, 20), (10, 20), (-84, 20)])
         store.setIndex(1)
