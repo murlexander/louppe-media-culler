@@ -78,6 +78,7 @@
 "All decisions" = "Todas las decisiones";
 "All selected" = "Todos seleccionados";
 "All {0} folder items are considered, even those hidden by filters." = "Se consideran los {0} elementos de la carpeta, incluidos los ocultos por filtros.";
+"Allow Access" = "Permitir acceso";
 "Allow replacing or removing external color labels" = "Permitir reemplazar o quitar etiquetas de color externas";
 "Already Organized" = "Ya está organizado";
 "Already current" = "Ya actualizado";
@@ -104,10 +105,14 @@
 "Application" = "Aplicación";
 "Application packets copied unchanged" = "Paquetes de aplicación copiados sin cambios";
 "Applies to video and audio playback." = "Se aplica a la reproducción de vídeo y audio.";
+"Choose “{0}”, the folder that holds the selected files." = "Elige “{0}”, la carpeta que contiene los archivos seleccionados.";
 "Don’t Share" = "No compartir";
 "Leave a Tip…" = "Dejar una propina…";
+"Louppe can’t open these files. Select a folder, or photos, videos, audio or text files." = "Louppe no puede abrir estos archivos. Selecciona una carpeta, o fotos, vídeos, audio o archivos de texto.";
 "Louppe is free and open source. Tips are optional." = "Louppe es gratis y de código abierto. Las propinas son opcionales.";
 "Louppe is free. Tips are optional and unlock nothing." = "Louppe es gratis. Las propinas son opcionales y no desbloquean nada.";
+"Louppe needs to check the decisions already saved in “{0}”. Open the whole folder once, then open your selection again. Nothing was changed." = "Louppe debe comprobar las decisiones ya guardadas en “{0}”. Abre la carpeta completa una vez y vuelve a abrir tu selección. No se ha cambiado nada.";
+"Louppe saves your decisions in “{0}”. Allow access to that folder to review the selected files." = "Louppe guarda tus decisiones en “{0}”. Permite el acceso a esa carpeta para revisar los archivos seleccionados.";
 "Mark No; advance if enabled in Review settings. Press again to make it Unmarked." = "Marcar No; avanzar si está activado en Ajustes → Revisión. Vuelve a pulsar para dejarlo sin marcar.";
 "Apply Resolutions" = "Aplicar soluciones";
 "Mark Yes; advance if enabled in Review settings. Press again to make it Unmarked." = "Marcar Sí; avanzar si está activado en Ajustes → Revisión. Vuelve a pulsar para dejarlo sin marcar.";
@@ -183,6 +188,10 @@
 "Faster Playback" = "Reproducción más rápida";
 "Choose Folder…" = "Elegir carpeta…";
 "Choose Media Folder…" = "Elegir carpeta de medios…";
+"Only the files you selected in {0}. Open the folder to review everything in it." = "Solo los archivos que seleccionaste en {0}. Abre la carpeta para revisar todo su contenido.";
+"Release to open in Louppe" = "Suelta para abrir en Louppe";
+"Select files from one folder at a time." = "Selecciona archivos de una sola carpeta a la vez.";
+"Selected in {0}" = "Selección en {0}";
 "Share" = "Compartir";
 "Share anonymous stats" = "Compartir datos anónimos";
 "Share anonymous stats with Louppe?" = "¿Compartir datos anónimos con Louppe?";
@@ -311,7 +320,6 @@
 "Double-click to inspect this point at 100 percent." = "Haz doble clic para inspeccionar este punto al 100%.";
 "Drag to change folder priority" = "Arrastra para cambiar la prioridad de las carpetas";
 "Drive availability changed. Choose a connected drive again." = "Cambió la disponibilidad de las unidades. Elige otra vez una unidad conectada.";
-"Drop a folder containing photos, videos, audio, or text files, not an individual file." = "Arrastra una carpeta con fotos, vídeos, audio o texto, no un archivo suelto.";
 "Duration" = "Duración";
 "Each route must match an item. Remove empty routes or change their criteria." = "Cada ruta debe coincidir con algún elemento. Elimina las rutas vacías o cambia sus criterios.";
 "Each route must match at least one item." = "Cada ruta debe coincidir al menos con un elemento.";
@@ -708,7 +716,7 @@
 "Photo zoom" = "Ampliar foto";
 "Photos" = "Fotos";
 "Photos first" = "Fotos primero";
-"Photos: RAW, JPEG, HEIC, PNG, TIFF, and other ImageIO formats. Video: MOV, MP4, M4V, and other macOS formats. Audio: MP3, M4A, WAV, FLAC, and more." = "Fotos: RAW, JPEG, HEIC, PNG, TIFF y otros formatos de ImageIO. Video: MOV, MP4, M4V y otros formatos de macOS. Audio: MP3, M4A, WAV, FLAC, etc.";
+"Photos: RAW, JPEG, HEIC, HIF (Fujifilm, Canon, Sony), PNG, TIFF, and other ImageIO formats. Video: MOV, MP4, M4V, and other macOS formats. Audio: MP3, M4A, WAV, FLAC, and more." = "Fotos: RAW, JPEG, HEIC, HIF (Fujifilm, Canon, Sony), PNG, TIFF y otros formatos de ImageIO. Video: MOV, MP4, M4V y otros formatos de macOS. Audio: MP3, M4A, WAV, FLAC, etc.";
 "Physical media files" = "Archivos físicos de medios";
 "Physical photo files" = "Archivos físicos de fotos";
 "Picture in Picture" = "Imagen en Imagen";
@@ -773,7 +781,6 @@
 "Red to Purple" = "Rojo a morado";
 "Refresh Local Analysis" = "Actualizar análisis local";
 "Refreshing the session…" = "Actualizando la sesión…";
-"Release to open this folder" = "Suelta para abrir esta carpeta";
 "Remove" = "Eliminar";
 "Remove Yes and No decisions while keeping stars and color labels" = "Elimina las decisiones Sí y No y conserva las estrellas y etiquetas de color";
 "Remove from Selection" = "Quitar de la selección";
@@ -2238,3 +2245,35 @@
 "Orange" = "Naranja";
 "Pink" = "Rosa";
 "Louppe adjusts the brightness so the color stays readable in light and dark." = "Louppe ajusta el brillo para que el color se lea bien en modo claro y oscuro.";
+
+/* Map view. Not yet reviewed by a native speaker. */
+"Map" = "Mapa";
+"Show Map" = "Mostrar mapa";
+"Checking locations…" = "Comprobando ubicaciones…";
+"No Locations" = "Sin ubicaciones";
+"None of these items saved where it was taken." = "Ninguno de estos elementos guardó dónde se tomó.";
+"None of the filtered items saved where it was taken." = "Ninguno de los elementos filtrados guardó dónde se tomó.";
+"Show All Places" = "Mostrar todos los lugares";
+"The map opens when the folder is ready." = "El mapa se abre cuando la carpeta esté lista.";
+"Show Only This Area" = "Mostrar solo esta zona";
+"Hide everything outside the map’s edges. Hold ⇧ and drag to choose a smaller area." = "Oculta todo lo que queda fuera de los bordes del mapa. Mantén ⇧ y arrastra para elegir una zona más pequeña.";
+"Show these items in Grid. They did not save where they were taken." = "Muestra estos elementos en la cuadrícula. No guardaron dónde se tomaron.";
+"Apple’s map can’t load. Photos keep their places." = "El mapa de Apple no se puede cargar. Las fotos siguen en su lugar.";
+"Switch between Gallery and Grid ({0}) or show the map ({1})" = "Alternar entre Galería y Cuadrícula ({0}) o mostrar el mapa ({1})";
+"Show / Hide Map" = "Mostrar u ocultar mapa";
+"Location" = "Ubicación";
+"Only items without a location" = "Solo elementos sin ubicación";
+"Only the area chosen on the map" = "Solo la zona elegida en el mapa";
+"Choose an Area on the Map" = "Elegir una zona en el mapa";
+"Switch to Map" = "Cambiar al mapa";
+"Review photos and videos where they were taken" = "Revisar fotos y videos donde se tomaron";
+"location" = "ubicación";
+"place" = "lugar";
+"Apple draws this map. It opens on the places where the photos were taken, so Apple can see roughly where that is. Louppe sends Apple no photos or file names. You can turn the map off in Settings." = "Apple dibuja este mapa. Se abre en los lugares donde se hicieron las fotos, así que Apple puede ver más o menos dónde están. Louppe no envía a Apple fotos ni nombres de archivo. Puedes desactivar el mapa en Ajustes.";
+"Apple’s map" = "Mapa de Apple";
+"Show Apple’s map" = "Mostrar el mapa de Apple";
+"The map view opens on the places where your photos were taken, so Apple can see roughly where that is. Louppe sends Apple no photos or file names. With this off, the map view asks before it loads anything." = "La vista de mapa se abre en los lugares donde se hicieron tus fotos, así que Apple puede ver más o menos dónde están. Louppe no envía a Apple fotos ni nombres de archivo. Si lo desactivas, la vista de mapa pregunta antes de cargar nada.";
+"{0} Yes, {1} No, {2} Unmarked" = "{0} Sí, {1} No, {2} sin marcar";
+"“{0}” has no location, so it isn’t on the map." = "“{0}” no tiene ubicación, así que no está en el mapa.";
+"The RAW file of “{0}” has no location, so it isn’t on the map. Its JPEG was not checked." = "El archivo RAW de “{0}” no tiene ubicación, así que no está en el mapa. No se ha revisado su JPEG.";
+"“{0}” isn’t on the map yet. Louppe is still checking locations." = "“{0}” aún no está en el mapa. Louppe todavía está comprobando ubicaciones.";

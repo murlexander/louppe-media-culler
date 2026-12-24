@@ -10,6 +10,7 @@ current source; installed releases may differ. Check the
 - [Quick start](#quick-start)
 - [Apple Photos](#apple-photos)
 - [Review and file handling](#review-and-file-handling)
+- [Map](#map)
 - [Media and inspection](#media-and-inspection)
 - [Keyboard shortcuts](#keyboard-shortcuts)
 - [Interface languages](#interface-languages)
@@ -24,6 +25,17 @@ current source; installed releases may differ. Check the
 In Finder, select a media folder and choose **Services → Open in Louppe**.
 Install Louppe in Applications first to register the service. It opens the
 folder in the existing window.
+
+To review only some files, select them in Finder or on the Desktop, then
+Control-click and choose **Open With → Louppe** or **Services → Open in
+Louppe**, or drop them on Louppe. They must be in one folder. The toolbar says
+**Selected in** and the folder's name, and Clean Up and Export see only those
+files. Decisions are saved in that folder, so they are there when you open all of
+it later, and the other files' decisions stay as they were. If another app
+replaced a file you had marked, open the whole folder to check its old decision.
+Rescan keeps the selection. Rename, Organize and Pin need the whole folder. Text files open by
+dropping them in the Louppe window or through Open With → Other. The App Store version may ask once for
+access to the folder.
 
 You can also drop one folder onto the Dock icon or anywhere in the main window,
 including while reviewing another folder. Louppe saves current decisions before
@@ -194,6 +206,7 @@ unavailable originals must be made accessible in Photos first.
 - Fuji film simulation appears in Info and **Filter → Film simulation**. Include
   any combination of the recorded simulations, including monochrome and ACROS
   variants; hidden photos keep their decisions. **All** restores that facet.
+- **Map** (**M**) shows the items where they were taken. See [Map](#map).
 - **Sort → Folder hierarchy** shows root files, then each folder before its
   descendants. Reversing changes sibling order; headers show relative paths.
 - **Sort → Review groups → Analyze Folder Locally** finds exact duplicates,
@@ -280,14 +293,61 @@ Changed-file decisions remain in recovery history while you keep reviewing.
 and returning originals recover automatically. Older sessions need confirmation.
 Sessions saved by 1.11 use a newer format that 1.10 cannot read.
 
+## Map
+
+Choose **Map** in the toolbar or press **M** to see photos and videos where they
+were taken. M again returns to Gallery or Grid. Filters, sort, selection, decisions
+and undo are the same in all three views.
+
+- **Groups.** Photos whose thumbnails would touch form a group with a count.
+  Zoom in and it comes apart. Click a group to select all its photos. Double-click
+  it to zoom to them. **Shift**-click or **⌘**-click adds another pin to the selection, and only
+  that pin.
+- **What is left.** A bar on a group shows its decisions: a whole green line for Yes, a dashed
+  red one for No, and an empty part for photos you have not marked. A group without
+  decisions has no bar.
+- **What a key reaches.** F, D, stars, labels and ⌘⌫ act on what you selected, or
+  else on the current photo while its pin is in view. If you have moved the map away from
+  the current photo, the first press only brings it back. Press again to mark it.
+- **A pin's menu.** Mark Yes, Mark No and Clear Decision act on that pin. If the pin is part
+  of your selection, they act on the whole selection, and the menu says how many items that is.
+- **One photo.** Click a photo to make it current. Double-click it, or press
+  Return, to open it in Gallery. From then on F, D and ⌘⌫ act on that photo alone, even if
+  its whole group was selected. The map keeps its position for when you return.
+- **Keys.** The arrows, J and L step through the photos on the map in their usual order, and
+  ⌘A selects all of them. Items without a location are left out. The map moves
+  only when the next photo is out of view. ⌘+ and ⌘− zoom.
+- **One place.** **Show Only This Area** hides everything outside the map's edges.
+  To choose a smaller area, hold **Shift** and drag a rectangle. Gallery and Grid
+  show the same area. **Show All Places** or Filter's Reset clears it.
+- **No location.** The count at the bottom of the map opens the items that saved
+  no location in Grid. **Filter → Location** has the same choice. If the current or a selected
+  item has no location, a notice at the top names it. To mark a current one, open it from the
+  notice with **Show in Gallery**.
+- **RAW and JPEG together.** The location comes from the RAW file. Louppe leaves the
+  JPEG closed to open the folder faster, so it uses the JPEG's location only if you
+  have reviewed that folder with RAW and JPEG separate before. The count's help tag says how
+  many pairs this affects.
+
+The map comes from Apple, and **Apple can see roughly where your photos were taken**,
+because the map opens on those places. As you move and zoom, Apple sees which area is on
+screen, as in Apple Maps. Louppe sends Apple no photos or file names. Nothing loads until you
+choose **Show Map**, which Louppe asks once on each Mac. To take that back, turn off
+**Settings → Apple’s map → Show Apple’s map**. An open map disappears at once. Without a
+connection the map is empty, and the photos keep their places on it.
+
+Locations come from the files themselves. Louppe reads them with the date and
+camera, and never writes one. In a folder you opened with an earlier version,
+they appear shortly after opening.
+
 ## Media and inspection
 
 Zoom with the slider or pinch; pan with two-finger scrolling or dragging.
 Double-click a point in a photo to inspect it at 100%. Use the photo size
 controls to return to Fit, 100%, or Phone size.
 
-Louppe supports common camera RAW, JPEG, TIFF, PNG, HEIC, JPEG XL (.jxl),
-WebP, AVIF, video, audio, and text formats. Unsupported files remain available to rate and export.
+Louppe supports common camera RAW, JPEG, TIFF, PNG, HEIC, HIF (Fujifilm, Canon,
+Sony), JPEG XL (.jxl), WebP, AVIF, video, audio, and text formats. Unsupported files remain available to rate and export.
 Opening a folder skips hidden items, packages such as Photos libraries, Capture
 One's own `CaptureOne` cache folders (those holding only `Cache` and `Settings`
 folders) and Lightroom `.lrdata` preview folders. Capture One session folders
@@ -341,8 +401,8 @@ set the interval in **Settings → General → Capture bursts**. It can merge se
 presses or cameras. Inferred dates are labeled.
 
 When a photo has valid GPS coordinates, **Info** shows them with an **Open in
-Maps** button (not for a fix the camera marked void, or 0,0). Louppe looks nothing up and sends nothing until you click it; Maps then
-shows that point.
+Maps** button (not for a fix the camera marked void, or 0,0). Louppe sends that point nowhere until you click the button; Maps then
+shows it. To see all photos at once, use [Map](#map).
 
 Text previews are read-only and selectable. TXT, TEXT, MD/MARKDOWN, XML,
 JSON, CSV, TSV, LOG, YAML, and YML appear alongside media. Markdown supports
@@ -406,7 +466,7 @@ assignments and their view/media contexts, including customized keys.
 | **D** | Mark No; advance if enabled in Review settings. Press again to make it Unmarked |
 | **0** to **5** | Clear the star rating or assign 1 to 5 stars |
 | **← / →** | Previous / next item; in Gallery video, seek 0.5 seconds |
-| **↑ / ↓** | Previous / next item in Gallery; previous / next row in Grid |
+| **↑ / ↓** | Previous / next item in Gallery and Map; previous / next row in Grid |
 | **J / L** | Previous / next item |
 | **Space / K** | Play or pause video/audio; Space advances on photos |
 | **Shift + ← / →** | Seek 5 seconds in Gallery video |
@@ -414,13 +474,14 @@ assignments and their view/media contexts, including customized keys.
 | **A** | Toggle phone-sized preview in Gallery |
 | **X** | Show or hide the clipping overlay in Gallery |
 | **P** | Show or hide focus peaking in Gallery |
-| **Tab / G** | Switch between Gallery and Grid |
+| **Tab / G** | Switch between Gallery and Grid; from Map, open Grid |
+| **M** | Show the map; again to return to the previous view |
 | **Q** | Show or hide the Gallery thumbnail browser; switch from Folders to Browser |
 | **T** | Show or hide Folders in Gallery or Grid |
 | **[ / ]** | Previous / next folder with direct media, in outline order |
 | **⌘↑** | Enclosing folder; top-level folders return to All Media |
 | **W** | Show or hide the Info panel |
-| **⌘+ / ⌘−** | Make Grid thumbnails larger / smaller |
+| **⌘+ / ⌘−** | Make Grid thumbnails larger / smaller; zoom the map |
 | **E / ⌘E** | Open Export |
 | **R** | Clear All Decisions in the current folder (asks first above 15) |
 | **Z / ⌘Z** | Undo the latest review or file action |

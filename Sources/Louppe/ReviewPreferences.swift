@@ -26,7 +26,8 @@ struct ReviewPreferences: Equatable, Sendable {
             ),
             isGroupingEnabled: defaults.object(forKey: Keys.isGroupingEnabled) as? Bool ?? true,
             defaultView: defaults.string(forKey: Keys.defaultView)
-                .flatMap(ViewMode.init(rawValue:)) ?? .gallery
+                .flatMap(ViewMode.init(rawValue:))
+                .flatMap { ViewMode.startingViews.contains($0) ? $0 : nil } ?? .gallery
         )
     }
 

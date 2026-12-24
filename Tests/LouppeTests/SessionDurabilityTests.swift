@@ -1260,6 +1260,61 @@ final class SessionDurabilityTests: XCTestCase {
         XCTAssertEqual(migrated.entries.count, 2)
     }
 
+    /// While iCloud Drive uploads a new Desktop or Documents folder it writes
+    /// the creation date back 80 ns off. That is still the opened folder.
+    func testSaveContinuesAfterICloudRoundsFolderCreationDate() async throws {
+        let fixture = try makeFixture(named: "ICloudCreationDate")
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        let persistence = SessionPersistence(backupDirectory: fixture.backup)
+        let opened = try SessionPersistence.SourceFolderIdentity.capture(at: fixture.photos)
+        let read = await persistence.read(for: fixture.photos, folderIdentity: opened)
+        let access = try XCTUnwrap(read.access)
+        var session = currentSession(
+            folder: fixture.photos,
+            file: fixture.photos.appendingPathComponent("A.png"),
+            rating: .yes
+        )
+        let first = await persistence.save(
+            session, for: fixture.photos, sequence: 1, access: access
+        )
+        XCTAssertEqual(first, .savedToSidecar)
+
+        try shiftCreationDate(of: fixture.photos, byNanoseconds: -80)
+        let rounded = try SessionPersistence.SourceFolderIdentity.capture(at: fixture.photos)
+        XCTAssertNotEqual(rounded.birthTime, opened.birthTime)
+        XCTAssertEqual(rounded, opened)
+        XCTAssertEqual(rounded.hashValue, opened.hashValue)
+        session.entries[0].rating = Rating.no.rawValue
+        let second = await persistence.save(
+            session, for: fixture.photos, sequence: 2, access: access
+        )
+        XCTAssertEqual(second, .savedToSidecar)
+        let reread = await persistence.read(for: fixture.photos)
+        XCTAssertEqual(reread.session?.entries.first?.rating, Rating.no.rawValue)
+
+        // A creation date further away is another folder on a reused inode.
+        try shiftCreationDate(of: fixture.photos, byNanoseconds: 1_000_000)
+        let replaced = await persistence.save(
+            session, for: fixture.photos, sequence: 3, access: access
+        )
+        XCTAssertEqual(replaced, .sourceFolderChanged)
+    }
+
+    private func shiftCreationDate(of url: URL, byNanoseconds delta: Int) throws {
+        var info = stat()
+        XCTAssertEqual(lstat(url.path, &info), 0)
+        var time = info.st_birthtimespec
+        time.tv_nsec += delta
+        if time.tv_nsec < 0 { time.tv_nsec += 1_000_000_000; time.tv_sec -= 1 }
+        if time.tv_nsec >= 1_000_000_000 { time.tv_nsec -= 1_000_000_000; time.tv_sec += 1 }
+        var attributes = attrlist()
+        attributes.bitmapcount = UInt16(ATTR_BIT_MAP_COUNT)
+        attributes.commonattr = attrgroup_t(ATTR_CMN_CRTIME)
+        XCTAssertEqual(
+            setattrlist(url.path, &attributes, &time, MemoryLayout<timespec>.size, 0), 0
+        )
+    }
+
     func testFolderPathSwapCannotTouchNewFolderOrOriginalBackup() async throws {
         let fixture = try makeFixture(named: "FolderPathSwap")
         defer { try? FileManager.default.removeItem(at: fixture.root) }

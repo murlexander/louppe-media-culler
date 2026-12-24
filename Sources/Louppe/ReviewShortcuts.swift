@@ -106,6 +106,7 @@ enum ReviewShortcutAction: String, CaseIterable, Codable, Sendable {
     // Append only: default assignment IDs depend on case order.
     case folders, previousFolder, nextFolder
     case focusPeaking
+    case map
 
     var title: String {
         switch self {
@@ -126,6 +127,7 @@ enum ReviewShortcutAction: String, CaseIterable, Codable, Sendable {
         case .clipping: L10n.text("Toggle clipping overlay")
         case .focusPeaking: L10n.text("Toggle focus peaking")
         case .grid: L10n.text("Switch Gallery / Grid")
+        case .map: L10n.text("Show / Hide Map")
         case .export: L10n.text("Open Export")
         case .clear: L10n.text("Clear all Yes / No decisions")
         case .undo: L10n.text("Undo")
@@ -144,7 +146,7 @@ enum ReviewShortcutAction: String, CaseIterable, Codable, Sendable {
         case .yes, .no, .export, .clear, .undo: .review
         case .previous, .next, .previousRow, .nextRow, .previousFolder, .nextFolder: .navigation
         case .playPause, .seekBackward, .seekForward: .playback
-        case .browser, .folders, .info, .clipping, .focusPeaking, .grid, .actualSize, .phoneSize: .view
+        case .browser, .folders, .info, .clipping, .focusPeaking, .grid, .map, .actualSize, .phoneSize: .view
         case .clearStars, .oneStar, .twoStars, .threeStars, .fourStars, .fiveStars: .stars
         }
     }
@@ -167,6 +169,7 @@ enum ReviewShortcutAction: String, CaseIterable, Codable, Sendable {
         case .clipping: "x"
         case .focusPeaking: "p"
         case .grid: "g"
+        case .map: "m"
         case .export: "e"
         case .clear: "r"
         case .undo: "z"
@@ -205,7 +208,7 @@ enum ReviewShortcutAction: String, CaseIterable, Codable, Sendable {
     var allowedScopes: [ReviewShortcutScope] {
         ReviewShortcutScope.allCases.filter { !$0.contexts.intersection(contexts).isEmpty }
     }
-    var isSafeDuringFileOperation: Bool { [.browser, .folders, .info, .clipping, .focusPeaking, .grid].contains(self) }
+    var isSafeDuringFileOperation: Bool { [.browser, .folders, .info, .clipping, .focusPeaking, .grid, .map].contains(self) }
 }
 
 enum ReviewShortcutInterpretation: String, CaseIterable, Codable, Sendable {
@@ -279,7 +282,14 @@ struct ReviewShortcutPreferences: Codable, Equatable, Sendable {
     init(interpretation: ReviewShortcutInterpretation = .physicalPosition) {
         self.interpretation = interpretation
     }
-    private enum CodingKeys: String, CodingKey { case schemaVersion, interpretation, layoutBindings, physicalBindings, customBindings }
+    private enum CodingKeys: String, CodingKey { case schemaVersion, interpretation, layoutBindings, physicalBindings, customBindings, mapBindings }
+    /// Louppe 1.15 and 1.16 drop every shortcut when a table names an action
+    /// they do not know, and ignore a field they do not know. The map's keys
+    /// therefore stay out of both tables. A later new action needs the same.
+    private struct MapBindings: Codable {
+        var layout: [ReviewShortcutAssignment]?
+        var physical: [ReviewShortcutAssignment]?
+    }
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         interpretation = try container.decode(ReviewShortcutInterpretation.self, forKey: .interpretation)
@@ -308,7 +318,14 @@ struct ReviewShortcutPreferences: Codable, Equatable, Sendable {
             }
             interpretation = try container.decode(ReviewShortcutInterpretation.self, forKey: .interpretation)
         }
+        // A damaged map part costs only itself.
+        let map = (try? container.decodeIfPresent(MapBindings.self, forKey: .mapBindings)) ?? nil
+        let savedMap = MapBindings(layout: map?.layout ?? layoutBindings[ReviewShortcutAction.map.rawValue],
+                                   physical: map?.physical ?? physicalBindings[ReviewShortcutAction.map.rawValue])
+        layoutBindings[ReviewShortcutAction.map.rawValue] = nil
+        physicalBindings[ReviewShortcutAction.map.rawValue] = nil
         yieldNewDefaultsToSavedBindings()
+        restoreMapBindings(savedMap)
         guard hasValidBindings else {
             throw DecodingError.dataCorruptedError(forKey: .layoutBindings, in: container, debugDescription: "Ambiguous shortcuts")
         }
@@ -321,7 +338,7 @@ struct ReviewShortcutPreferences: Codable, Equatable, Sendable {
         for mode in ReviewShortcutInterpretation.allCases {
             interpretation = mode
             let saved = mode == .keyboardLayout ? layoutBindings : physicalBindings
-            for action in [ReviewShortcutAction.folders, .previousFolder, .nextFolder, .focusPeaking] where saved[action.rawValue] == nil {
+            for action in [ReviewShortcutAction.folders, .previousFolder, .nextFolder, .focusPeaking, .map] where saved[action.rawValue] == nil {
                 let defaults = Self.defaultAssignments(for: action)
                 let retained = defaults.filter { candidate in
                     !ReviewShortcutAction.allCases.contains { other in
@@ -337,12 +354,33 @@ struct ReviewShortcutPreferences: Codable, Equatable, Sendable {
         }
     }
 
+    /// An older version may have given the map's key to another action since.
+    /// The map gives way then, so nothing else is lost.
+    private mutating func restoreMapBindings(_ saved: MapBindings) {
+        let originalMode = interpretation
+        defer { interpretation = originalMode }
+        for mode in ReviewShortcutInterpretation.allCases {
+            guard let values = mode == .keyboardLayout ? saved.layout : saved.physical else { continue }
+            interpretation = mode
+            store([], for: .map)
+            for value in values.prefix(64) where value.binding.isValid && !effectiveContexts(for: .map, scope: value.scope).isEmpty
+                && conflict(for: value.binding, action: .map, scope: value.scope) == nil
+                && !ReviewShortcutAction.allCases.contains(where: { assignments(for: $0).contains { $0.id == value.id } }) {
+                store(assignments(for: .map) + [value], for: .map)
+            }
+        }
+    }
+
     func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
+        let map = ReviewShortcutAction.map.rawValue
         try container.encode(2, forKey: .schemaVersion)
         try container.encode(interpretation, forKey: .interpretation)
-        try container.encode(layoutBindings, forKey: .layoutBindings)
-        try container.encode(physicalBindings, forKey: .physicalBindings)
+        try container.encode(layoutBindings.filter { $0.key != map }, forKey: .layoutBindings)
+        try container.encode(physicalBindings.filter { $0.key != map }, forKey: .physicalBindings)
+        if layoutBindings[map] != nil || physicalBindings[map] != nil {
+            try container.encode(MapBindings(layout: layoutBindings[map], physical: physicalBindings[map]), forKey: .mapBindings)
+        }
     }
     func assignments(for action: ReviewShortcutAction) -> [ReviewShortcutAssignment] {
         let map = interpretation == .keyboardLayout ? layoutBindings : physicalBindings

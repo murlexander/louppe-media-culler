@@ -165,7 +165,7 @@ struct WelcomeView: View {
 
                 Label(
                     isFolderDropTarget
-                        ? L10n.text("Release to open this folder")
+                        ? L10n.text("Release to open in Louppe")
                         : L10n.text("or drag a media folder in this window"),
                     systemImage: isFolderDropTarget
                         ? "folder.badge.plus"

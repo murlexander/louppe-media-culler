@@ -47,7 +47,7 @@ struct ArchiveExpansionSummary: Equatable {
 extension SessionStore {
     var hasArchiveFolders: Bool { (archiveFolderIndex?.nodes.count ?? 0) > 1 }
     var isLeadingPaneVisible: Bool {
-        showBrowser && (viewMode == .gallery || archiveLeadingPane == .folders && hasArchiveFolders)
+        showBrowser && (viewMode.hasBrowser || archiveLeadingPane == .folders && hasArchiveFolders)
     }
     func toggleLeadingPane() {
         if viewMode == .grid {
@@ -72,7 +72,7 @@ extension SessionStore {
         isLeadingPaneVisible && archiveLeadingPane == .folders && hasArchiveFolders
     }
     var isArchiveBrowserVisible: Bool {
-        isLeadingPaneVisible && viewMode == .gallery && !(archiveLeadingPane == .folders && hasArchiveFolders)
+        isLeadingPaneVisible && viewMode.hasBrowser && !(archiveLeadingPane == .folders && hasArchiveFolders)
     }
 
     /// Q: hides the Browser when it is showing; otherwise shows it, replacing

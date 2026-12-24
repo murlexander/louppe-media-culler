@@ -56,6 +56,38 @@ final class CaptureScenariosTests: XCTestCase {
             fixture.ready(mode: .gallery)
             return Surface(view: AnyView(SessionView(store: fixture.store)), size: CGSize(width: 1280, height: 800), requiresToolbar: true)
         },
+        // Map view (Support/MapCapture.swift)
+        Scenario(name: "session-map-trip", description: "Map fitted to a made-up trip: groups with counts, and items without a location.") { fixture in
+            try fixture.map { _ in }
+        },
+        Scenario(name: "session-map-photo", description: "Map close to one stop with one current photo and its Info.") { fixture in
+            try fixture.map { store in store.showMetadataPanel = true; store.setIndex(store.items.lastIndex { ($0.location?.latitude ?? 0) < -44.98 && ($0.location?.longitude ?? 180) < 169 } ?? 0) }
+        },
+        Scenario(name: "session-map-filter", description: "Map with the area filter in use and its photos selected.") { fixture in
+            try fixture.map { _ in }
+        },
+        Scenario(name: "session-map-progress", description: "Map with groups in different states: all Yes, all No, partly marked, unmarked; two groups selected.") { fixture in
+            try fixture.map { MapCapture.markSomeStops($0) }
+        },
+        Scenario(name: "session-map-unlocated", description: "Map opened on a photo that has no location.") { fixture in
+            try fixture.map { store in store.setIndex(store.items.firstIndex { $0.location == nil } ?? 0) }
+        },
+        Scenario(name: "session-map-none", description: "Map view of a folder where nothing saved a location.") { fixture in
+            try fixture.map { store in store.items = store.items.filter { $0.location == nil }; store.rebuildDerivedDataForTesting(sourceFolder: fixture.media) }
+        },
+        Scenario(name: "session-map-offline", description: "Map without a connection: pins in their places and a notice.") { fixture in
+            try fixture.map { store in _ = store.mapReview.canvas(for: store); store.mapReview.setOfflineForTesting(true) }
+        },
+        Scenario(name: "session-map-first-opening", description: "The map view before Show Map: nothing has been loaded.") { fixture in
+            try fixture.map(asksFirst: true) { _ in }
+        },
+        Scenario(name: "session-map-narrow", description: "Map in the smallest window, with a shortened folder name.") { fixture in
+            Surface(view: try fixture.map { _ in }.view, size: CGSize(width: 900, height: 640), requiresToolbar: true)
+        },
+        Scenario(name: "popover-filter-location", description: "Filter popover with the map's area filter in use.") { fixture in
+            _ = try fixture.map { store in store.showOnly(GeoArea(south: -41.12, north: -40.76, west: 172.72, east: 173.2)) }
+            return Surface(view: AnyView(FilterView(store: fixture.store)), size: CGSize(width: 340, height: 720))
+        },
         // 1.15 drag-out, Open With, Maps
         Scenario(name: "session-gallery-exif", description: "Gallery Info for a disposable JPEG with camera EXIF and no GPS (pair with session-gallery-gps).") { fixture in
             try CaptureScenariosTests.rewriteFirstPhotoAsJPEG(fixture, gps: false)
@@ -849,7 +881,12 @@ final class CaptureScenariosTests: XCTestCase {
                 } else {
                     try await OffscreenCapture.capture(controller, size: surface.size, title: scenario.name,
                         appearance: appearance, to: output.appendingPathComponent(file), requiresToolbar: surface.requiresToolbar,
-                        prepare: prepare)
+                        usesWindowServer: scenario.name.hasPrefix("session-map-")) { controller in
+                        try prepare(controller)
+                        if scenario.name.hasPrefix("session-map-") {
+                            try await MapCapture.compose(fixture.store, scenario: scenario.name)
+                        }
+                    }
                 }
                 if scenario.name == "session-photos-portrait" {
                     await fixture.closePortrait()
@@ -1133,6 +1170,18 @@ final class CaptureScenariosTests: XCTestCase {
             store.viewMode = mode
             store.showBrowser = true
             store.showMetadataPanel = true
+        }
+
+        /// A made-up trip in the map view, after `change` has set it up.
+        func map(asksFirst: Bool = false, _ change: (SessionStore) -> Void) throws -> Surface {
+            items = try MapCapture.trip(in: media)
+            ready(mode: .map)
+            store.showMetadataPanel = false
+            store.setIndex(0)
+            for index in store.items.indices where index % 4 != 3 { store.rate(index % 5 == 2 ? .no : .yes, at: index) }
+            if !asksFirst { store.mapReview.allowAppleMaps() }
+            change(store)
+            return Surface(view: AnyView(SessionView(store: store)), size: CGSize(width: 1280, height: 800), requiresToolbar: true)
         }
 
         /// Picks scenarios: turn the fixture's No items into Unmarked.

@@ -2028,5 +2028,53 @@
 			<string>%2$@ आइटम जोड़े गए</string>
 		</dict>
 	</dict>
+	<key>%lld without location</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>बिना स्थान: %2$@</string>
+			<key>other</key>
+			<string>बिना स्थान: %2$@</string>
+		</dict>
+	</dict>
+	<key>%lld selected items have no location, so they aren’t on the map.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>चुने गए %2$@ आइटम में स्थान नहीं है, इसलिए यह नक्शे पर नहीं है।</string>
+			<key>other</key>
+			<string>चुने गए %2$@ आइटम में स्थान नहीं है, इसलिए वे नक्शे पर नहीं हैं।</string>
+		</dict>
+	</dict>
+	<key>In %lld RAW+JPEG pairs only the RAW file was checked.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%2$@ RAW+JPEG जोड़ी में केवल RAW फ़ाइल की जाँच हुई।</string>
+			<key>other</key>
+			<string>%2$@ RAW+JPEG जोड़ियों में केवल RAW फ़ाइल की जाँच हुई।</string>
+		</dict>
+	</dict>
 </dict>
 </plist>

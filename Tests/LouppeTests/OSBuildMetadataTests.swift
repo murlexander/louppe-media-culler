@@ -97,7 +97,8 @@ final class OSBuildMetadataTests: XCTestCase {
     }
 
     func testSchemaAndZoneMismatchStayCold() async throws {
-        for (context, reason) in [("3|Europe/Copenhagen|27.2.0|26B2", ArchiveMetadataIndex.MissReason.schema),
+        for (context, reason) in [("4|Europe/Copenhagen|27.2.0|26B2", ArchiveMetadataIndex.MissReason.schema),
+                                  ("3|UTC|27.2.0|26B2", .zone),
                                   ("2|UTC|27.2.0|26B2", .zone)] {
             let fixture = try ArchiveMetadataFixture(names: ["A.JPG", "B.JPG"])
             defer { fixture.remove() }
@@ -115,6 +116,46 @@ final class OSBuildMetadataTests: XCTestCase {
             XCTAssertEqual(recorder.snapshot().metadataMissReasons[reason], 2)
             XCTAssertNil(result.metadataCommit?.recheck)
         }
+    }
+
+    /// A cache from before locations were read opens warm, then adds them.
+    func testSnapshotWithoutLocationsOpensWarmAndGainsThemAfterReady() async throws {
+        let fixture = try ArchiveMetadataFixture(names: ["B.JPG"])
+        defer { fixture.remove() }
+        try MapMedia.photo(fixture.source, "A.JPG", at: (12.25, -34.5))
+        let writer = try index(fixture, context: contextA, reuse: false)
+        _ = try FolderScanner.prepareMetadata(in: FolderScanner.discoverInventory(fixture.source),
+            metadataReaderForTesting: { url in
+                var info = MetadataExtractor.scanInfo(for: url)
+                info.location = nil
+                return info
+            }, metadataIndex: writer)
+        let index = try index(fixture, context: "3|Europe/Copenhagen|27.1.0|26A1")
+        XCTAssertEqual(index.snapshotReason, .priorSchema)
+        let probe = OSBuildProbe()
+        defer { probe.release.signal() }
+        let store = makeStore(fixture)
+        store.openingWorkerHooksForTesting = .init(metadataReader: { probe.read($0) }, metadataIndex: index,
+                                                   willCommitMetadataIndex: { probe.hold() })
+        store.openFolder(fixture.source)
+        try await until { probe.isHeld }
+        guard case .ready = store.phase else { return XCTFail("locations must not delay Ready") }
+        XCTAssertEqual(probe.readCount, 0)
+        XCTAssertEqual(store.openingMetrics?.metadataIndexHits, 2)
+        XCTAssertTrue(store.items.allSatisfy { $0.location == nil })
+        XCTAssertTrue(store.mapReview.isCheckingLocations)
+        store.items[0].setRating(.yes, ratedAt: Date())
+        store.filter.place = .withoutLocation
+        XCTAssertEqual(store.visibleIndices.count, 2)
+        probe.release.signal()
+        await store.waitForMetadataIndexCommitForTesting()
+        XCTAssertFalse(store.mapReview.isCheckingLocations)
+        let located = try XCTUnwrap(store.items.first { $0.displayName == "A.JPG" })
+        XCTAssertEqual(try XCTUnwrap(located.location).latitude, 12.25, accuracy: 1e-5)
+        XCTAssertEqual(store.items.filter { $0.rating == .yes }.count, 1, "Decisions survive")
+        XCTAssertEqual(store.visibleIndices.map { store.items[$0].displayName }, ["B.JPG"], "The filter follows")
+        XCTAssertEqual(try self.index(fixture, context: "3|Europe/Copenhagen|27.1.0|26A1").snapshotReason, .hit)
+        store.beginTerminationPreparation()
     }
 
     func testCloseMidRecheckStopsReadsAndLeavesOldSnapshot() async throws {

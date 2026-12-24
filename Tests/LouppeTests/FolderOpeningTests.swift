@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 
 @MainActor
 final class FolderOpeningTests: XCTestCase {
-    func testOnlyOneLocalFolderIsAccepted() async throws {
+    func testOneLocalFolderOrItsFilesAreAccepted() async throws {
         let folder = try makeFolder()
         defer { try? FileManager.default.removeItem(at: folder) }
         let file = folder.appendingPathComponent("photo.txt")
@@ -22,7 +22,8 @@ final class FolderOpeningTests: XCTestCase {
         XCTAssertNotNil(FolderOpening.requestError(for: [URL(string: "https://example.com/photos")!]))
         XCTAssertNil(opening.open([file]))
         await opening.validationTask?.value
-        XCTAssertEqual(opening.error, L10n.text("Drop a folder containing photos, videos, audio, or text files, not an individual file."))
+        XCTAssertNil(opening.error, "A file opens alone: FileSelectionTests")
+        store.cancelScan()
         XCTAssertNil(opening.open([folder.appendingPathComponent("missing")]))
         await opening.validationTask?.value
         XCTAssertEqual(opening.error, L10n.text("Louppe couldn't read the dropped folder. Please try again."))

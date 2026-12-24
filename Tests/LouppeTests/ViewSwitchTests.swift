@@ -208,6 +208,8 @@ final class ViewSwitchTests: XCTestCase {
         case .grid:
             expected = .grid
             unexpected = .gallery
+        case .map:
+            return XCTFail("The map has no render marker")
         }
         for _ in 0..<200 {
             hostingView.layoutSubtreeIfNeeded()

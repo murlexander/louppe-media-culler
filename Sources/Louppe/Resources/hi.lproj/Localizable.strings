@@ -78,6 +78,7 @@
 "All decisions" = "सभी निर्णय";
 "All selected" = "सभी चयनित";
 "All {0} folder items are considered, even those hidden by filters." = "फ़ोल्डर के सभी {0} आइटम शामिल हैं, फ़िल्टर से छिपे हुए भी।";
+"Allow Access" = "ऐक्सेस दें";
 "Allow replacing or removing external color labels" = "बाहरी रंग लेबल बदलने या हटाने की अनुमति दें";
 "Already Organized" = "पहले से व्यवस्थित";
 "Already current" = "पहले से अद्यतित";
@@ -104,10 +105,14 @@
 "Application" = "ऐप";
 "Application packets copied unchanged" = "ऐप के पैकेट बिना बदले कॉपी हुए";
 "Applies to video and audio playback." = "वीडियो और ऑडियो प्लेबैक के लिए लागू होता है।";
+"Choose “{0}”, the folder that holds the selected files." = "“{0}” चुनें, यानी वह फ़ोल्डर जिसमें चुनी गई फ़ाइलें हैं।";
 "Don’t Share" = "साझा न करें";
 "Leave a Tip…" = "टिप दें…";
+"Louppe can’t open these files. Select a folder, or photos, videos, audio or text files." = "Louppe ये फ़ाइलें नहीं खोल सकता। कोई फ़ोल्डर, या फ़ोटो, वीडियो, ऑडियो या टेक्स्ट फ़ाइलें चुनें।";
 "Louppe is free and open source. Tips are optional." = "Louppe मुफ़्त और ओपन सोर्स है। टिप देना वैकल्पिक है।";
 "Louppe is free. Tips are optional and unlock nothing." = "Louppe मुफ़्त है। टिप देना वैकल्पिक है और इससे कुछ भी अनलॉक नहीं होता।";
+"Louppe needs to check the decisions already saved in “{0}”. Open the whole folder once, then open your selection again. Nothing was changed." = "Louppe को “{0}” में पहले से सहेजे गए निर्णय जाँचने हैं। पूरा फ़ोल्डर एक बार खोलें, फिर अपना चयन दोबारा खोलें। कुछ भी नहीं बदला गया।";
+"Louppe saves your decisions in “{0}”. Allow access to that folder to review the selected files." = "Louppe आपके निर्णय “{0}” में सहेजता है। चुनी गई फ़ाइलें देखने के लिए उस फ़ोल्डर का ऐक्सेस दें।";
 "Mark No; advance if enabled in Review settings. Press again to make it Unmarked." = "“नहीं” चिह्नित करें; समीक्षा सेटिंग में सक्षम होने पर आगे बढ़ें। दोबारा दबाने पर यह अचिह्नित हो जाता है।";
 "Apply Resolutions" = "समाधान लागू करें";
 "Mark Yes; advance if enabled in Review settings. Press again to make it Unmarked." = "“हाँ” चिह्नित करें; समीक्षा सेटिंग में सक्षम होने पर आगे बढ़ें। दोबारा दबाने पर यह अचिह्नित हो जाता है।";
@@ -183,6 +188,10 @@
 "Faster Playback" = "तेज़ प्लेबैक";
 "Choose Folder…" = "फ़ोल्डर चुनें…";
 "Choose Media Folder…" = "मीडिया फ़ोल्डर चुनें…";
+"Only the files you selected in {0}. Open the folder to review everything in it." = "केवल वे फ़ाइलें जो आपने {0} में चुनीं। सब कुछ देखने के लिए फ़ोल्डर खोलें।";
+"Release to open in Louppe" = "Louppe में खोलने के लिए छोड़ें";
+"Select files from one folder at a time." = "एक बार में एक ही फ़ोल्डर की फ़ाइलें चुनें।";
+"Selected in {0}" = "{0} में चुनी गई";
 "Share" = "साझा करें";
 "Share anonymous stats" = "गुमनाम आँकड़े साझा करें";
 "Share anonymous stats with Louppe?" = "Louppe के साथ गुमनाम आँकड़े साझा करें?";
@@ -311,7 +320,6 @@
 "Double-click to inspect this point at 100 percent." = "इस बिंदु का 100 प्रतिशत पर निरीक्षण करने के लिए डबल क्लिक करें।";
 "Drag to change folder priority" = "फ़ोल्डर की प्राथमिकता बदलने के लिए खींचें";
 "Drive availability changed. Choose a connected drive again." = "ड्राइव की उपलब्धता बदल गई। जुड़ी हुई ड्राइव फिर चुनें।";
-"Drop a folder containing photos, videos, audio, or text files, not an individual file." = "फोटो, वीडियो, ऑडियो या टेक्स्ट फ़ाइलों वाला फ़ोल्डर छोड़ें, कोई एक फ़ाइल नहीं।";
 "Duration" = "अवधि";
 "Each route must match an item. Remove empty routes or change their criteria." = "हर रूट से कम से कम एक आइटम मेल खाना चाहिए। खाली रूट हटाएँ या उनकी शर्तें बदलें।";
 "Each route must match at least one item." = "प्रत्येक मार्ग को कम से कम एक आइटम से मिलान करना चाहिए।";
@@ -708,7 +716,7 @@
 "Photo zoom" = "फोटो ज़ूम";
 "Photos" = "फ़ोटो";
 "Photos first" = "फ़ोटो पहले";
-"Photos: RAW, JPEG, HEIC, PNG, TIFF, and other ImageIO formats. Video: MOV, MP4, M4V, and other macOS formats. Audio: MP3, M4A, WAV, FLAC, and more." = "तस्वीरें: RAW, JPEG, HEIC, PNG, TIFF, और अन्य ImageIO प्रारूप. वीडियो: MOV, MP4, M4V, और अन्य macOS प्रारूप. ऑडियो: MP3, M4A, WAV, FLAC, और अधिक.";
+"Photos: RAW, JPEG, HEIC, HIF (Fujifilm, Canon, Sony), PNG, TIFF, and other ImageIO formats. Video: MOV, MP4, M4V, and other macOS formats. Audio: MP3, M4A, WAV, FLAC, and more." = "तस्वीरें: RAW, JPEG, HEIC, HIF (Fujifilm, Canon, Sony), PNG, TIFF, और अन्य ImageIO प्रारूप. वीडियो: MOV, MP4, M4V, और अन्य macOS प्रारूप. ऑडियो: MP3, M4A, WAV, FLAC, और अधिक.";
 "Physical media files" = "वास्तविक मीडिया फ़ाइलें";
 "Physical photo files" = "वास्तविक फ़ोटो फ़ाइलें";
 "Picture in Picture" = "चित्र में चित्र";
@@ -773,7 +781,6 @@
 "Red to Purple" = "लाल से बैंगनी";
 "Refresh Local Analysis" = "स्थानीय विश्लेषण फिर करें";
 "Refreshing the session…" = "सत्र को ताज़ा करना...";
-"Release to open this folder" = "यह फ़ोल्डर खोलने के लिए छोड़ें";
 "Remove" = "हटाएँ";
 "Remove Yes and No decisions while keeping stars and color labels" = "हाँ और नहीं के निर्णय हटाएँ; स्टार रेटिंग और रंग लेबल रखें";
 "Remove from Selection" = "चयन से हटाएँ";
@@ -2238,3 +2245,35 @@
 "Orange" = "नारंगी";
 "Pink" = "गुलाबी";
 "Louppe adjusts the brightness so the color stays readable in light and dark." = "Louppe चमक को समायोजित करता है ताकि रंग लाइट और डार्क दोनों में पढ़ने योग्य रहे।";
+
+/* Map view. Not yet reviewed by a native speaker. */
+"Map" = "मानचित्र";
+"Show Map" = "मानचित्र दिखाएँ";
+"Checking locations…" = "स्थान जाँचे जा रहे हैं…";
+"No Locations" = "कोई स्थान नहीं";
+"None of these items saved where it was taken." = "इनमें से किसी भी आइटम में यह दर्ज नहीं है कि उसे कहाँ लिया गया।";
+"None of the filtered items saved where it was taken." = "फ़िल्टर किए गए किसी भी आइटम में यह दर्ज नहीं है कि उसे कहाँ लिया गया।";
+"Show All Places" = "सभी जगहें दिखाएँ";
+"The map opens when the folder is ready." = "फ़ोल्डर तैयार होने पर मानचित्र खुलेगा।";
+"Show Only This Area" = "केवल यह क्षेत्र दिखाएँ";
+"Hide everything outside the map’s edges. Hold ⇧ and drag to choose a smaller area." = "मानचित्र के किनारों से बाहर का सब कुछ छिपाएँ। छोटा क्षेत्र चुनने के लिए ⇧ दबाकर खींचें।";
+"Show these items in Grid. They did not save where they were taken." = "ये आइटम ग्रिड में दिखाएँ। इनमें यह दर्ज नहीं है कि इन्हें कहाँ लिया गया।";
+"Apple’s map can’t load. Photos keep their places." = "Apple का मानचित्र लोड नहीं हो पा रहा। तस्वीरें अपनी जगह पर हैं।";
+"Switch between Gallery and Grid ({0}) or show the map ({1})" = "गैलरी और ग्रिड के बीच बदलें ({0}) या मानचित्र दिखाएँ ({1})";
+"Show / Hide Map" = "मानचित्र दिखाएँ / छिपाएँ";
+"Location" = "स्थान";
+"Only items without a location" = "केवल बिना स्थान वाले आइटम";
+"Only the area chosen on the map" = "केवल मानचित्र पर चुना गया क्षेत्र";
+"Choose an Area on the Map" = "मानचित्र पर क्षेत्र चुनें";
+"Switch to Map" = "मानचित्र पर स्विच करें";
+"Review photos and videos where they were taken" = "तस्वीरें और वीडियो वहीं देखें जहाँ वे लिए गए";
+"location" = "स्थान";
+"place" = "जगह";
+"Apple draws this map. It opens on the places where the photos were taken, so Apple can see roughly where that is. Louppe sends Apple no photos or file names. You can turn the map off in Settings." = "यह नक्शा Apple बनाता है। यह उन जगहों पर खुलता है जहाँ फ़ोटो ली गई थीं, इसलिए Apple मोटे तौर पर देख सकता है कि वे कहाँ हैं। Louppe Apple को कोई फ़ोटो या फ़ाइल नाम नहीं भेजता। आप सेटिंग्ज़ में नक्शा बंद कर सकते हैं।";
+"Apple’s map" = "Apple का नक्शा";
+"Show Apple’s map" = "Apple का नक्शा दिखाएँ";
+"The map view opens on the places where your photos were taken, so Apple can see roughly where that is. Louppe sends Apple no photos or file names. With this off, the map view asks before it loads anything." = "नक्शा दृश्य उन जगहों पर खुलता है जहाँ आपकी फ़ोटो ली गई थीं, इसलिए Apple मोटे तौर पर देख सकता है कि वे कहाँ हैं। Louppe Apple को कोई फ़ोटो या फ़ाइल नाम नहीं भेजता। इसे बंद करने पर नक्शा दृश्य कुछ भी लोड करने से पहले पूछता है।";
+"{0} Yes, {1} No, {2} Unmarked" = "{0} हाँ, {1} नहीं, {2} अचिह्नित";
+"“{0}” has no location, so it isn’t on the map." = "“{0}” में स्थान नहीं है, इसलिए यह नक्शे पर नहीं है।";
+"The RAW file of “{0}” has no location, so it isn’t on the map. Its JPEG was not checked." = "“{0}” की RAW फ़ाइल में स्थान नहीं है, इसलिए यह नक्शे पर नहीं है। इसकी JPEG की जाँच नहीं हुई।";
+"“{0}” isn’t on the map yet. Louppe is still checking locations." = "“{0}” अभी नक्शे पर नहीं है। Louppe अब भी स्थानों की जाँच कर रहा है।";

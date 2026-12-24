@@ -7,6 +7,14 @@ import os
 enum ViewMode: String, CaseIterable, Sendable {
     case gallery
     case grid
+    case map
+
+    /// Views a folder can start in. The map shows part of a folder and needs
+    /// Apple's map, so it is always the photographer's own step.
+    static let startingViews: [ViewMode] = [.gallery, .grid]
+
+    /// Grid shows every thumbnail itself; the others keep the Browser beside them.
+    var hasBrowser: Bool { self != .grid }
 }
 
 enum AppPhase {
@@ -304,6 +312,10 @@ final class SessionStore: ObservableObject {
     func consumeOpeningViewportReceipt(for surface: OpeningViewportSurface) {
         openingViewportReceipts.removeValue(forKey: surface)
     }
+    /// Advances whenever `items` changes, so the map can tell without comparing.
+    private(set) var itemsGeneration: UInt64 = 0
+    /// The map view's position, consent and located items.
+    private(set) lazy var mapReview = MapReviewState(defaults: reviewDefaults)
     @Published var items: [PhotoItem] = [] {
         didSet {
             cancelNeighbourPrefetch()
@@ -311,6 +323,7 @@ final class SessionStore: ObservableObject {
             resetCleanUpAvailability()
             preparedIndex.invalidateItemOrder()
             itemStructureNeedsRebuild = true
+            itemsGeneration &+= 1
             invalidateQualityCueAnalysis()
             qualityCueInterestReset &+= 1
         }
@@ -340,6 +353,7 @@ final class SessionStore: ObservableObject {
     @Published var viewMode: ViewMode = .gallery {
         didSet {
             if viewMode != oldValue {
+                if viewMode == .map { mapReview.previousView = oldValue }
                 prefetchAroundCurrent()
                 qualityCueShownPhotoDidChange()
             }
@@ -811,6 +825,8 @@ final class SessionStore: ObservableObject {
     /// to the chooser once the window has no sheet (`RootView`).
     @Published private(set) var isPhotosChooserReturnPending = false
     @Published private(set) var photosBatch: PhotosReviewBatch?
+    /// Only these files of `sourceFolder` are open; nil reviews the folder.
+    @Published private(set) var fileSelection: FileSelection?
     @Published var photosReviewNetwork = false {
         didSet {
             guard photosReviewNetwork != oldValue else { return }
@@ -1066,6 +1082,8 @@ final class SessionStore: ObservableObject {
             && !isFileOperationRunning
             && !isLegacySessionMigrationConfirmationPresented
     }
+    /// `canRate` for the current photo or selection.
+    var canRateSelection: Bool { canRate && (viewMode != .map || mapHasTarget) }
     var canExport: Bool {
         !items.isEmpty
             && !isNewFileOperationBlocked
@@ -1077,7 +1095,8 @@ final class SessionStore: ObservableObject {
             && !isLegacySessionMigrationConfirmationPresented
     }
     var canOrganizeSource: Bool {
-        photosBatch == nil && !items.isEmpty
+        // Rename and Organize plan against the whole folder.
+        photosBatch == nil && fileSelection == nil && !items.isEmpty
             && !isNewFileOperationBlocked
             && !isLegacySessionMigrationConfirmationPresented
     }
@@ -1319,6 +1338,7 @@ final class SessionStore: ObservableObject {
     private var deferredPinnedFolderIdentity: PinnedFolderIdentity?
     /// The source-request generation that parked `deferredFolderOpen`.
     private var deferredFolderOpenGeneration: UInt64?
+    private var deferredFileSelection: FileSelection?
     /// The session affected by an interrupted mutation. Both the exact path
     /// bytes and stable directory identity must still match before a delayed
     /// rescan can touch the current session.
@@ -1650,7 +1670,8 @@ final class SessionStore: ObservableObject {
 
             let deferred = self.takeDeferredFolderOpen()
             if let deferred {
-                self.openFolder(deferred.url, expectedPinnedIdentity: deferred.pinnedIdentity)
+                self.openFolder(deferred.url, expectedPinnedIdentity: deferred.pinnedIdentity,
+                                selection: deferred.selection)
             } else if let rescanTarget,
                       self.recoveryRescanTargetMatchesCurrentSession(
                         rescanTarget
@@ -1713,7 +1734,8 @@ final class SessionStore: ObservableObject {
                 self.recoveryRescanTarget = nil
             }
             if let deferred {
-                self.openFolder(deferred.url, expectedPinnedIdentity: deferred.pinnedIdentity)
+                self.openFolder(deferred.url, expectedPinnedIdentity: deferred.pinnedIdentity,
+                                selection: deferred.selection)
             } else if let rescanTarget,
                       self.recoveryRescanTargetMatchesCurrentSession(
                         rescanTarget
@@ -2549,13 +2571,15 @@ final class SessionStore: ObservableObject {
         let existing = qualityCueEvidenceCache
         let items = self.items
         let known = qualityCueEvidence
+        let isPartOfFolder = fileSelection != nil
         let loading = Task.detached(priority: .utility) { () -> (QualityCueEvidenceCache?, [(String, QualityCueEvidence)])? in
             guard !Task.isCancelled else { return nil }
             // A folder left a moment ago may still hold unsaved evidence:
             // `open` returns that instance instead of an older snapshot.
             let cache = existing.flatMap { $0.serves(folder: folder, folderIdentity: identity, cacheDirectory: directory) ? $0 : nil }
                 ?? QualityCueEvidenceCache.open(folder: folder, folderIdentity: identity, cacheDirectory: directory)
-            let hits = cache?.evidence(for: items, excluding: known, isCancelled: { Task.isCancelled }) ?? []
+            let hits = cache?.evidence(for: items, excluding: known, keepsOtherFiles: isPartOfFolder,
+                                       isCancelled: { Task.isCancelled }) ?? []
             if !hits.isEmpty, !Task.isCancelled { cache?.noteUsed() }
             return (cache, hits)
         }
@@ -2923,6 +2947,9 @@ final class SessionStore: ObservableObject {
         sessionRecoveryRecordIndicesByFileID = [:]
         for (index, record) in sessionRecoveryEntries.enumerated() {
             let physicalIDs = record.entry.fileIdentity.flatMap { filesByIdentity[.init($0)] } ?? []
+            // A selection can't tell whether another file now holds the original,
+            // so a recorded name alone proves nothing there.
+            guard physicalIDs.count == 1 || fileSelection == nil else { continue }
             let fileID = physicalIDs.count == 1 ? physicalIDs[0] : record.entry.filename
             guard itemIndexByFileID[fileID] != nil else { continue }
             sessionRecoveryFileIDs[record.id] = fileID
@@ -3251,6 +3278,9 @@ final class SessionStore: ObservableObject {
         sessionContentPendingFileIDs.formUnion(affectedFileIDs)
         // A stale physical-file map keeps the general path, exactly as before.
         let known = itemStructureNeedsRebuild ? nil : knownDecisions
+        if dimension == .decision || dimension == .all {
+            mapReview.noteMarked(known?.itemIndices ?? affectedFileIDs.compactMap { itemIndexByFileID[$0] })
+        }
         if dimension == .decision || dimension == .all {
             if let known {
                 updateCleanUpAvailability(known)
@@ -3902,23 +3932,37 @@ final class SessionStore: ObservableObject {
     /// Recovery parks one folder choice until its safe boundary. Like pending
     /// validation or bookmark resolution, a newer source request admitted
     /// meanwhile retires it; `nil` leaves the outcome to that request.
-    private func takeDeferredFolderOpen() -> (url: URL, pinnedIdentity: PinnedFolderIdentity?)? {
+    private func takeDeferredFolderOpen()
+        -> (url: URL, pinnedIdentity: PinnedFolderIdentity?, selection: FileSelection?)? {
         defer {
+            deferredFileSelection = nil
             deferredFolderOpen = nil
             deferredPinnedFolderIdentity = nil
             deferredFolderOpenGeneration = nil
         }
         guard let url = deferredFolderOpen,
               deferredFolderOpenGeneration == sourceOpenRequestGeneration else { return nil }
-        return (url, deferredPinnedFolderIdentity)
+        return (url, deferredPinnedFolderIdentity, deferredFileSelection)
     }
 
-    func openFolder(_ url: URL, expectedPinnedIdentity: PinnedFolderIdentity? = nil) {
+    /// A URL that keeps its access to `folder` after this session closes: the
+    /// open session's own grant, or a recent folder's.
+    func authorizedURL(forFolder folder: URL) -> URL? {
+        if sourceFolder?.standardizedFileURL.path == folder.path, photosBatch == nil {
+            return sourceFolderAccess?.makeReadAuthority().authorizedURL
+        }
+        return recentFolders.first { $0.standardizedFileURL.path == folder.path }
+    }
+
+    /// With a `selection`, `url` is its folder and only those files open.
+    func openFolder(_ url: URL, expectedPinnedIdentity: PinnedFolderIdentity? = nil,
+                    selection: FileSelection? = nil) {
         sourceOpenRequestGeneration &+= 1
         pinnedFolderPreparation.cancel()
         if isRecoveringInterruptedOperations {
             deferredFolderOpen = url
             deferredPinnedFolderIdentity = expectedPinnedIdentity
+            deferredFileSelection = selection
             deferredFolderOpenGeneration = sourceOpenRequestGeneration
             return
         }
@@ -3932,7 +3976,7 @@ final class SessionStore: ObservableObject {
                 await self.cancelAndAwaitXMPPublication()
                 self.isExportPresented = false
                 self.isSessionTransitioning = false
-                self.openFolder(url, expectedPinnedIdentity: expectedPinnedIdentity)
+                self.openFolder(url, expectedPinnedIdentity: expectedPinnedIdentity, selection: selection)
             }
             return
         }
@@ -3951,11 +3995,19 @@ final class SessionStore: ObservableObject {
                 guard result?.canDiscardInMemoryState != false,
                       self.sourceFolder?.standardizedFileURL
                         == currentFolder.standardizedFileURL else { return }
-                self.beginOpeningFolder(url, expectedPinnedIdentity: expectedPinnedIdentity)
+                self.beginOpening(url, selection: selection, expectedPinnedIdentity: expectedPinnedIdentity)
             }
             return
         }
-        beginOpeningFolder(url, expectedPinnedIdentity: expectedPinnedIdentity)
+        beginOpening(url, selection: selection, expectedPinnedIdentity: expectedPinnedIdentity)
+    }
+
+    /// Other files of the same folder are a new review: the previous filter
+    /// or position must not hide or skip any of them.
+    private func beginOpening(_ url: URL, selection: FileSelection?, expectedPinnedIdentity: PinnedFolderIdentity?) {
+        let changesFiles = fileSelection != selection
+        fileSelection = selection
+        beginOpeningFolder(url, expectedPinnedIdentity: expectedPinnedIdentity, changesFiles: changesFiles)
     }
 
     private func beginOpeningFolder(
@@ -3964,7 +4016,8 @@ final class SessionStore: ObservableObject {
         expectedPinnedIdentity: PinnedFolderIdentity? = nil,
         legacySidecarRelocationAuthorization:
             SessionPersistence.LegacySidecarRelocationAuthorization? = nil,
-        replaceSavedSession: Bool = false
+        replaceSavedSession: Bool = false,
+        changesFiles: Bool = false
     ) {
         sourceOpenRequestGeneration &+= 1
         activePinnedOpeningIdentity = expectedPinnedIdentity
@@ -3974,6 +4027,7 @@ final class SessionStore: ObservableObject {
             photosBatch = nil
             Task { await self.photosLibrary.remove(batch) }
         }
+        if photosBatch != nil || fileSelection?.folder.path != standardizedURL.path { fileSelection = nil }
         // A new explicit bookmark/picker URL may renew access at the same path.
         // Never equate grant authority by a standardized identity pathname.
         let nextAccess = SecurityScopedFolderAccess(url: url, resourceAccess: sourceResourceAccess)
@@ -3991,6 +4045,7 @@ final class SessionStore: ObservableObject {
            ) {
             deferredFolderOpen = url
             deferredPinnedFolderIdentity = expectedPinnedIdentity
+            deferredFileSelection = fileSelection
             deferredFolderOpenGeneration = sourceOpenRequestGeneration
             beginInterruptedOperationRecovery()
             return
@@ -4008,8 +4063,8 @@ final class SessionStore: ObservableObject {
         canOpenMismatchedSessionAnyway = false
         canOpenIdentityConflictAsNewSession = false
         videoPlayback.resetRememberedPositions()
-        let isSameFolder =
-            sourceFolder?.standardizedFileURL == standardizedURL
+        let isSameFolder = !changesFiles
+            && sourceFolder?.standardizedFileURL == standardizedURL
         let navigationResume = isSameFolder ? currentArchiveMemory() : nil
         let navigationResumeRoot = isSameFolder ? archiveNavigationRootIdentity : nil
         if !isSameFolder {
@@ -4078,6 +4133,7 @@ final class SessionStore: ObservableObject {
         resetDerivedData()
         if !preservesCurrentFilter {
             filter = PhotoFilter()
+            mapReview.reset()
             if !preservesReviewPreferences { applyReviewDefaults() }
         }
         undoStack = []
@@ -4088,7 +4144,8 @@ final class SessionStore: ObservableObject {
         let nestedSessions = photosBatch == nil && !replaceSavedSession
             ? nestedSessionEnvironment(recents: SecurityScopedFolderBookmarks.nestedSessionGrants(from: reviewDefaults))
             : nil
-        if photosBatch == nil { addToRecents(url) }
+        // A recent folder would open everything in it, not these files.
+        if photosBatch == nil, fileSelection == nil { addToRecents(url) }
         let pairingMode = rawJPEGPairingMode
         let openingSort = sort
         let groupsOpening = isGroupingEnabled
@@ -4100,6 +4157,7 @@ final class SessionStore: ObservableObject {
         // after a failed or cancelled opening keeps neither and previews.
         let allowsOpeningPreview = !preservesCurrentFilter && scanResumeIdentity == nil && photosBatch == nil
         let openingPhotosBatch = photosBatch
+        let openingSelection = fileSelection
 
         // A cancelled preparation job stops between files; discovery starts
         // after it exits, or after a short bound if one read is slow.
@@ -4147,12 +4205,12 @@ final class SessionStore: ObservableObject {
                     legacySidecarRelocationAuthorization: legacySidecarRelocationAuthorization,
                     replaceSavedSession: replaceSavedSession, recorder: recorder,
                     allowsPreview: allowsOpeningPreview,
-                    photosBatch: openingPhotosBatch,
+                    photosBatch: openingPhotosBatch, selection: openingSelection,
                     preview: { snapshot in
                         // Start on the remembered folder when its directory still
                         // has the remembered identity. Folder memory is optional
                         // UI state: a read failure or an empty scope shows All Media.
-                        let memory = if let root = snapshot.rootIdentity {
+                        let memory = if openingSelection == nil, let root = snapshot.rootIdentity {
                             try? await navigationPersistence.load(for: PinnedFolderIdentity(source: root))
                         } else { ArchiveNavigationMemory?.none }
                         var shown = snapshot
@@ -4219,7 +4277,7 @@ final class SessionStore: ObservableObject {
                 )
                 try Task.checkCancellation()
                 var rememberedPosition: PinnedFolderRestoredPosition?
-                if openingPhotosBatch == nil, let sourceIdentity = result.persistenceResult.access?.folderIdentity {
+                if openingPhotosBatch == nil, openingSelection == nil, let sourceIdentity = result.persistenceResult.access?.folderIdentity {
                     let identity = PinnedFolderIdentity(source: sourceIdentity)
                     if let position = await pins.position(for: identity) {
                         let candidates = result.restoration.items.flatMap { item in
@@ -4233,7 +4291,8 @@ final class SessionStore: ObservableObject {
                 let restoredPosition = rememberedPosition
                 var restoredNavigation: ArchiveNavigationMemory?
                 var navigationWarning: String?
-                if let identity = result.persistenceResult.access?.folderIdentity, let index = result.folderIndex {
+                if openingSelection == nil, let identity = result.persistenceResult.access?.folderIdentity,
+                   let index = result.folderIndex {
                     do {
                         let root = PinnedFolderIdentity(source: identity)
                         if navigationResumeRoot == root, let navigationResume {
@@ -4335,6 +4394,7 @@ final class SessionStore: ObservableObject {
     private func runMetadataIndexCommit(_ commit: SessionOpeningMetadataCommit,
                                         access: SecurityScopedFolderAccess?, generation: UInt64) {
         metadataIndexRecheckIsRunning = commit.recheck != nil
+        mapReview.isCheckingLocations = commit.recheck != nil && commit.index.snapshotReason == .priorSchema
         metadataIndexCommitTask = Task.detached(priority: .utility) { [weak self] in
             let cancelled = FolderScanner.CancelFlag()
             await withTaskCancellationHandler {
@@ -4377,6 +4437,7 @@ final class SessionStore: ObservableObject {
                 guard let self else { return }
                 self.metadataIndexCommitTask = nil
                 self.metadataIndexRecheckIsRunning = false
+                self.mapReview.isCheckingLocations = false
                 guard let next = self.pendingMetadataIndexCommit else { return }
                 self.pendingMetadataIndexCommit = nil
                 if self.isPreparingForTermination {
@@ -4714,7 +4775,9 @@ final class SessionStore: ObservableObject {
         }
         resetArchiveNavigation()
         self.archiveFolderIndex = archiveFolderIndex
-        self.archiveNavigationRootIdentity = persistenceResult.access.map { PinnedFolderIdentity(source: $0.folderIdentity) }
+        // Without a root identity nothing is written over the folder's remembered place.
+        self.archiveNavigationRootIdentity = fileSelection == nil
+            ? persistenceResult.access.map { PinnedFolderIdentity(source: $0.folderIdentity) } : nil
         self.archiveNavigationCanReset = archiveNavigationWarning != nil
         self.archiveNavigationWarning = archiveNavigationWarning
         self.archiveNavigationMemory = archiveNavigation
@@ -5050,6 +5113,7 @@ final class SessionStore: ObservableObject {
     /// ⌘-click: add or remove a single photo.
     func toggleSelection(of index: Int) {
         guard !isFileOperationRunning else { return }
+        if viewMode == .map { return selectOnMap([index], modifiers: .command) }
         let previousIndices = selectionState.indices
         let replacementCurrent = selectionState.toggle(
             index,
@@ -5071,6 +5135,7 @@ final class SessionStore: ObservableObject {
     /// visible photo, current one included.
     func selectToEdge(forward: Bool) {
         guard !isFileOperationRunning else { return }
+        if viewMode == .map { return selectToEdgeOnMap(forward: forward) }
         let changed = selectionState.selectToEdge(
             from: currentIndex,
             forward: forward,
@@ -5083,9 +5148,11 @@ final class SessionStore: ObservableObject {
         }
     }
 
-    /// ⌘A: select every photo that passes the current filter.
+    /// ⌘A: select every photo that passes the current filter, on the map those
+    /// that have a pin.
     func selectAllVisible() {
         guard !isFileOperationRunning else { return }
+        if viewMode == .map { return selectAllOnMap() }
         let changed = selectionState.selectAllVisible(
             visibleIndices,
             items: items
@@ -5127,8 +5194,9 @@ final class SessionStore: ObservableObject {
     /// with the Review preference on; a clear, stars and colors never advance.
     /// `.undecided` is an explicit clear.
     func rate(_ rating: Rating) {
-        guard canRate else { return }
+        guard canRateSelection else { return }
         flushPendingFilter()
+        guard mapAdmitsAction() else { return }
         // One locked read per physical file serves the toggle, the tallies
         // and Undo; a uniform 100k selection is not read twice.
         guard let before = Self.decisionBeforeImages(for: effectiveSelection.sorted(), in: items) else { return }
@@ -5174,7 +5242,8 @@ final class SessionStore: ObservableObject {
     /// selection the clicked photo's next rating in one undoable step; the
     /// selection stays so the user can keep cycling.
     func toggleRating(at index: Int) {
-        guard canRate else { return }
+        // The Info panel's decision button also works beside the map.
+        guard canRate, mapAdmitsAction() else { return }
         flushPendingFilter()
         guard items.indices.contains(index) else { return }
         let next: Rating
@@ -5203,13 +5272,20 @@ final class SessionStore: ObservableObject {
         guard items.indices.contains(index) else { return }
         let items = self.items
         if selectedIndices.count > 1, selectedIndices.contains(index) {
-            guard let before = Self.decisionBeforeImages(for: selectedIndices.sorted(), in: items) else { return }
-            applyRating(rating.resolvingDecisionToggle(for: before.states), before: before)
+            rate(rating, all: selectedIndices.sorted())
         } else {
             setIndex(index)
             setRating(rating.resolvingDecisionToggle(for: CollectionOfOne(items[index].ratingState)),
                       atIndex: index, recordUndo: true)
         }
+    }
+
+    /// The same for exactly these photos: a map pin's menu names its own.
+    func rate(_ rating: Rating, all indices: [Int]) {
+        guard canRate else { return }
+        flushPendingFilter()
+        guard let before = Self.decisionBeforeImages(for: indices, in: items) else { return }
+        applyRating(rating.resolvingDecisionToggle(for: before.states), before: before)
     }
 
     /// Applies one rating to several photos as a single undoable step.
@@ -5310,8 +5386,9 @@ final class SessionStore: ObservableObject {
     /// Applies stars independently of the Yes/No decision. Numeric shortcuts
     /// and the Info panel use this batch-aware entry point and never advance.
     func setStarRating(_ rating: StarRating?) {
-        guard canRate else { return }
+        guard canRateSelection else { return }
         flushPendingFilter()
+        guard mapAdmitsAction() else { return }
         applyStarRating(rating, to: effectiveSelection.sorted())
     }
 
@@ -5342,8 +5419,9 @@ final class SessionStore: ObservableObject {
 
     /// Applies a color label independently of decision and stars.
     func setColorLabel(_ label: PhotoColorLabel?) {
-        guard canRate else { return }
+        guard canRateSelection else { return }
         flushPendingFilter()
+        guard mapAdmitsAction() else { return }
         applyColorLabel(label, to: effectiveSelection.sorted())
     }
 
@@ -5945,6 +6023,7 @@ final class SessionStore: ObservableObject {
     /// selection boundaries rebuild their counters; decisions update them in
     /// place. Confirmation and execution always resolve fresh physical targets.
     func hasCleanUpTargets(for mode: CleanUpMode) -> Bool {
+        if viewMode == .map, takesSelection(mode), !mapHasTarget { return false }
         if mode == .selection { return !effectiveSelection.isEmpty }
         switch cleanUpScope {
         case .all: return archiveCleanUpAvailability.contains(mode)
@@ -5952,6 +6031,9 @@ final class SessionStore: ObservableObject {
         case .selected: return selectedCleanUpAvailability.contains(mode)
         }
     }
+
+    /// Aimed at the current photo or the selection, not at the whole list.
+    private func takesSelection(_ mode: CleanUpMode) -> Bool { mode == .selection || cleanUpScope == .selected }
 
     /// How many photos (and actual files, counting RAW+JPEG pairs as two)
     /// a clean-up mode would move to the Trash, respecting the chosen scope.
@@ -6279,7 +6361,7 @@ final class SessionStore: ObservableObject {
         guard canCleanUp else { return }
         cleanUpStalePhotos = []
         flushPendingFilter()
-        guard hasCleanUpTargets(for: mode) else { return }
+        guard hasCleanUpTargets(for: mode), !takesSelection(mode) || mapAdmitsAction() else { return }
         pendingCleanUp = mode
     }
 
@@ -6291,6 +6373,7 @@ final class SessionStore: ObservableObject {
     func performCleanUp(_ mode: CleanUpMode) {
         guard photosBatch == nil, !isNewFileOperationBlocked else { return }
         flushPendingFilter()
+        guard !takesSelection(mode) || mapAdmitsAction() else { return }
         // Resolve targets first — .selection reads the live selection —
         // then drop it: indices are about to shift.
         let snapshots = cleanUpSnapshots(for: mode)
@@ -7956,6 +8039,10 @@ final class SessionStore: ObservableObject {
 
     private func stepVisible(_ delta: Int) {
         guard !visibleIndices.isEmpty else { return }
+        if viewMode == .map {
+            if let next = nextOnMap(delta) { setIndex(next) }
+            return
+        }
         guard let pos = preparedIndex.location(forItemIndex: currentIndex)?.position else {
             setIndex(visibleIndices[0])
             return
@@ -7991,9 +8078,11 @@ final class SessionStore: ObservableObject {
         guard !visibleIndices.isEmpty, !previousOrder.isEmpty else { return }
         let position = min(position ?? 0, previousOrder.count - 1)
         func isVisible(_ index: Int) -> Bool { preparedIndex.location(forItemIndex: index) != nil }
-        let next = previousOrder.dropFirst(position + 1).first(where: isVisible)
+        // The map steps only to photos it can show.
+        func isReachable(_ index: Int) -> Bool { viewMode == .map ? isOnMap(index) : isVisible(index) }
+        let next = previousOrder.dropFirst(position + 1).first(where: isReachable)
             ?? (isVisible(previousOrder[position]) ? previousOrder[position] : nil)
-            ?? previousOrder.prefix(position).last(where: isVisible)
+            ?? previousOrder.prefix(position).last(where: isReachable)
             ?? visibleIndices.first
         if let next {
             currentIndex = next
@@ -8013,7 +8102,10 @@ final class SessionStore: ObservableObject {
             preparedIndex.location(forItemIndex: index) != nil
                 && (selectedIndices.isEmpty || selectedIndices.contains(index))
         }
-        let next = previousOrder.dropFirst(start).first(where: eligible)
+        func onMap(_ index: Int) -> Bool { eligible(index) && isOnMap(index) }
+        let shown = viewMode == .map
+            ? previousOrder.dropFirst(start).first(where: onMap) ?? previousOrder.prefix(start).last(where: onMap) : nil
+        let next = shown ?? previousOrder.dropFirst(start).first(where: eligible)
             ?? previousOrder.prefix(start).last(where: eligible)
             ?? visibleIndices.first
         if let next {
@@ -8031,8 +8123,9 @@ final class SessionStore: ObservableObject {
         viewMode = preferences.defaultView
     }
 
+    /// From the map, the Grid key goes to Grid.
     func toggleViewMode() {
-        viewMode = (viewMode == .gallery) ? .grid : .gallery
+        viewMode = (viewMode == .grid) ? .gallery : .grid
     }
 
     /// The leading pane while a folder opens: Q and the toolbar in Gallery,
@@ -8045,11 +8138,11 @@ final class SessionStore: ObservableObject {
         showBrowser.toggle()
     }
 
-    /// The Browser column exists only in the Gallery view, so its toolbar
-    /// button and the Q hotkey both come through this guard — the Grid must
-    /// not change the Gallery's layout invisibly.
+    /// The Browser column exists only beside the Gallery and the map, so its
+    /// toolbar button and the Q hotkey both come through this guard — the Grid
+    /// must not change their layout invisibly.
     func toggleBrowser() {
-        guard viewMode == .gallery else { return }
+        guard viewMode.hasBrowser else { return }
         showBrowser.toggle()
     }
 
@@ -8276,7 +8369,8 @@ final class SessionStore: ObservableObject {
     // MARK: - Saved decision recovery
 
     var pendingSessionRecoveryEntries: [SessionRecoveryEntry] {
-        sessionRecoveryEntries.filter { $0.resolvedFileID == nil }
+        // Records for files outside a selection wait for the whole folder.
+        sessionRecoveryEntries.filter { $0.resolvedFileID == nil && (fileSelection == nil || recoveryFile(for: $0) != nil) }
     }
 
     var showsSessionRecoveryNotice: Bool {
@@ -9173,13 +9267,14 @@ final class SessionStore: ObservableObject {
     // MARK: - Pinned folders and browsing positions
 
     var currentPinnedFolderID: UUID? {
-        guard photosBatch == nil, let identity = persistenceAccess?.folderIdentity else { return nil }
+        guard photosBatch == nil, fileSelection == nil,
+              let identity = persistenceAccess?.folderIdentity else { return nil }
         return pinnedFolders.folders.first { $0.identity.matches(identity) }?.id
     }
 
     var canPinCurrentFolder: Bool {
         guard case .ready = phase else { return false }
-        return photosBatch == nil && sourceFolder != nil && persistenceAccess != nil
+        return photosBatch == nil && fileSelection == nil && sourceFolder != nil && persistenceAccess != nil
             && !isFileOperationRunning && !isSessionTransitioning && !isPreparingForTermination
     }
 
@@ -9516,6 +9611,7 @@ final class SessionStore: ObservableObject {
         videoPlayback.sourceAccess = nil
         activePinnedOpeningIdentity = nil
         sourceFolder = nil
+        fileSelection = nil
         if let batch = photosBatch {
             photosBatch = nil
             Task { await self.photosLibrary.remove(batch) }
@@ -9532,6 +9628,7 @@ final class SessionStore: ObservableObject {
         currentIndex = 0
         filter = PhotoFilter()
         applyReviewDefaults()
+        mapReview.reset()
         visibleIndices = []
         isFilterPresented = false
         isSortPresented = false

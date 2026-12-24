@@ -79,6 +79,19 @@ submission replaces one still in review, so coordinate with the App Store sessio
 These are verification gaps, not evidence that each area needs new implementation.
 None counts as passed until run in its stated environment. Owner: **Alex** unless noted.
 
+### 1.16 map view checks
+
+- [ ] **Apple's map in the signed Store build:** after Show Map, tiles load inside the sandbox with the current five entitlements. Owner: agent with the signing identities.
+- [ ] **Live map, light and dark:** pinch, scroll and double-click zoom, zoom buttons, quick clicks on neighbouring pins, Shift-drag, and how groups come apart. Press F in a steady rhythm for half a minute with “advance after decision” on: every photo glides in and every pin stays on its spot. Offscreen captures can't show MapKit's own drawing or motion.
+- [ ] **Muted light map:** the white sheet lies under the town names and has no seam at the date line. Captures only imitate it.
+- [ ] **Connection lost and restored:** the notice appears with Wi-Fi off and goes when tiles load again.
+- [ ] **VoiceOver:** order of the pins, a group's label, decisions and actions, the notice about an item without a location, the count of such items.
+- [ ] **Location in phone and camera videos:** a real Android MP4 (`©xyz`) and 3GP (`loci`). Tests add these tags to generated files.
+- [ ] **Location in real camera files:** a Canon, Nikon, Sony and Fujifilm RAW with GPS, and an iPhone Live Photo pair. Tests use small generated files with made-up places.
+- [ ] **macOS 14:** the first map opening and the muted map style.
+- [ ] **Translations:** the map strings in Spanish, Simplified Chinese, Hindi, Portuguese and Arabic, reviewed by a native speaker.
+- [ ] **louppe.eu privacy page:** the map text is on website branch `site-1.16`; publish it before this ships.
+
 ### 1.16 checks
 
 - [ ] **Usage counts end to end:** a release build (direct and signed Store) sends `opted_in`, `first_mark` and `second_day` once each to the deployed Worker, and Don’t Share sends nothing. Owner: agent with the Worker deployed.
@@ -127,6 +140,13 @@ None counts as passed until run in its stated environment. Owner: **Alex** unles
   destination for Export preflight and Copy Stop; removable/network media for
   Info EXIF reads; full-file recovery hashing on removable media
   (AUD-03, 06, 10, 14, 15, 18).
+- [ ] **iCloud Desktop/Documents.** Live: open a folder made seconds earlier, mark
+  during its upload, then Clean Up without a rescan. Still exact, so they can ask
+  for a rescan or refuse the folder: scan ctime in Copy/Move/Rename/Organize, and
+  folder creation dates in pins and `DirectoryBinding`.
+- [ ] **Open selected files, live.** Finder's Open With and Services on several
+  Desktop photos, a drop on the Dock icon, and the folder question in the signed
+  App Store build.
 - [ ] **Sustained installed-app runs.** A large RAW folder (the October RawCamera
   stall/crash did not reproduce in 3,328 test operations), a long session for live
   thumbnail pruning, and battery vs AC energy (AUD-09, 29).
@@ -178,6 +198,7 @@ jobs within 0.69–1.17× of 1.14.0, so the census redesign below waits. The 1.1
 checks above remain unverified for 1.15.0.
 
 - [ ] **1.16: finish the usage-counts release (Alex approved adding them to 1.16 on 22 December; the release itself needs his yes).** The app side is on `main`. The website side stays in `~/.louppe-worktrees/funnel-website` until the release, because a push of website `main` publishes it: eight commits, `4ae2f6303` through `c25171135`, on top of `938f29c02` (privacy page in six languages, the `app_counts` collector, `workers/louppe-counts`). The Worker and D1 database are already live at `louppe-counts.alex-markin.com` and hold no rows; the read token is in Keychain `louppe-counts`/`read-token`, and the Worker keeps only its SHA-256. At release: publish the website stack before the app, so “What’s sent” opens the finished privacy page; run the update-feed preparation and `Scripts/verify_release.sh --publishing`; update the `louppe-stats` skill (add app counts; `Louppe.zip` counts installs, `Louppe-update.zip` counts Sparkle updates); in App Store Connect, set the privacy answers to Product Interaction, Analytics, not linked, no tracking, and add a review note about the counts and `network.client`; upload the Store screenshot below; then remove the worktree. Optional with the next Worker deploy: rate-limit IPv6 callers by /64 prefix, not by single address.
+- [ ] **1.16: the map view ships in it (Alex approved 24 December).** The packages prepared on 22 December are out of date: rebuild, sign, and notarize from `main`, and correct the changelog date. The website for 1.16 is now branch `site-1.16` (`eb490337c`, worktree `~/.push-worktrees/louppe-site-116`). It holds the live site, the usage-counts stack below, and the map text, so publish it instead of `funnel-website`. Store text for all locales, the App Store privacy answers, and the review note are in `~/Documents/code/Codex/2026-12-23-bold-push/louppe-growth/` (`release-1.16-map.md`, `store-listing-1.16.md`). Polish, Korean, Italian, and Dutch Store pages and the US name test: Alex approved them for after 1.16; Apple accepts new locales only with an app version.
 - [ ] **Store first screenshot for 1.16 (Alex approved the design 8 December): upload it.** Recaptured live on 22 December from `c2d98277` in all 11 locales: `media-library/2026-12-22-store-first-shot/exports/`. Replace only scene 1, keep the subtitle “Rate & sort RAW, JPEG, video”, and recapture if the Grid or toolbar changes before 1.16 ships. The captions outside English have had no native review.
 - [ ] **Candidates after 1.15.0: consistency review leftovers (don't start without Alex's yes).** From the 19 November review (Opus + Fable, artifact `WHYu4ekaQePsAfMgg53Cc9`): the folder as the native window title with counts as its subtitle (F15; the prototype in `~/.louppe-worktrees/consistency-ae` needs rework); Customize Toolbar (O13); system symbol transitions on single icons (O15/F16); native drag-to-reorder in Rename and Organize on macOS 27, with locked levels in their own non-reorderable group (O11). The video corner capsule and Welcome's size observer are on `main`. Dropped after the 21 December review: toolbar priorities and the Export check animation.
 - [x] **Name skipped files too (Alex approved on 22 December, for after 1.16).** The notice that names a left-out folder also names photo, video and audio files whose names macOS can't read, and any file whose extension it can't read. Text files with such names are still skipped with no notice.

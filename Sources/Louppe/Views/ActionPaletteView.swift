@@ -512,7 +512,7 @@ struct ActionPaletteView: View {
                 symbol: "checkmark.circle",
                 shortcut: shortcut(.yes),
                 keywords: [L10n.text("keep photo"), L10n.text("accept photo"), L10n.text("yes decision")],
-                isEnabled: store.canRate,
+                isEnabled: store.canRateSelection,
                 perform: { store.rate(.yes) }
             ),
             ActionPaletteAction(
@@ -523,7 +523,7 @@ struct ActionPaletteView: View {
                 symbol: "xmark.circle",
                 shortcut: shortcut(.no),
                 keywords: [L10n.text("reject photo")],
-                isEnabled: store.canRate,
+                isEnabled: store.canRateSelection,
                 perform: { store.rate(.no) }
             ),
             ActionPaletteAction(
@@ -534,7 +534,7 @@ struct ActionPaletteView: View {
                 symbol: "star.slash",
                 shortcut: shortcut(.clearStars),
                 keywords: [L10n.text("zero stars"), "unrated", L10n.text("remove star rating")],
-                isEnabled: store.canRate,
+                isEnabled: store.canRateSelection,
                 perform: { store.setStarRating(nil) }
             ),
         ]
@@ -547,7 +547,7 @@ struct ActionPaletteView: View {
                 detail: L10n.text("Remove the color label from the current photo or selection"),
                 symbol: "tag.slash",
                 keywords: [L10n.text("remove color label"), L10n.text("no color"), "unlabel"],
-                isEnabled: store.canRate,
+                isEnabled: store.canRateSelection,
                 perform: { store.setColorLabel(nil) }
             ),
         ]
@@ -866,7 +866,7 @@ struct ActionPaletteView: View {
                 shortcut: shortcut(.grid),
                 keywords: ["view", "single"],
                 isEnabled: store.viewMode != .gallery,
-                perform: { store.toggleViewMode() }
+                perform: { store.viewMode = .gallery }
             ),
             ActionPaletteAction(
                 id: "grid",
@@ -877,7 +877,18 @@ struct ActionPaletteView: View {
                 shortcut: shortcut(.grid),
                 keywords: ["view", "thumbnails"],
                 isEnabled: store.viewMode != .grid,
-                perform: { store.toggleViewMode() }
+                perform: { store.viewMode = .grid }
+            ),
+            ActionPaletteAction(
+                id: "map",
+                category: L10n.text("View"),
+                title: L10n.text("Switch to Map"),
+                detail: L10n.text("Review photos and videos where they were taken"),
+                symbol: "map",
+                shortcut: shortcut(.map),
+                keywords: ["view", L10n.text("location"), L10n.text("place"), "gps"],
+                isEnabled: store.viewMode != .map,
+                perform: { store.viewMode = .map }
             ),
             ActionPaletteAction(
                 id: "grid-zoom-in",
@@ -1102,7 +1113,7 @@ struct ActionPaletteView: View {
                 symbol: "star",
                 shortcut: shortcut([ReviewShortcutAction.oneStar, .twoStars, .threeStars, .fourStars, .fiveStars][rating.count - 1]),
                 keywords: ["rating", "metadata", "xmp"],
-                isEnabled: store.canRate,
+                isEnabled: store.canRateSelection,
                 perform: { store.setStarRating(rating) }
             )
         }
@@ -1118,7 +1129,7 @@ struct ActionPaletteView: View {
                 detail: L10n.text("Apply a portable color label to the current photo or selection"),
                 symbol: "tag",
                 keywords: ["color", "label", "metadata", "xmp", label.rawValue],
-                isEnabled: store.canRate,
+                isEnabled: store.canRateSelection,
                 perform: { store.setColorLabel(label) }
             )
         }

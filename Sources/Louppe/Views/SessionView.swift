@@ -10,8 +10,8 @@ import AppKit
 ///   Q browser · W info panel · X preview clipping overlay · P focus peaking · E export
 ///   Space/K video or audio play/pause (photo: Space = next)
 ///   ←/→ prev/next (Gallery video: seek −/+ 0.5 seconds) · J/L always prev/next
-///   ↑/↓ prev/next in the Gallery view · same-column photo in the Grid view
-///   Tab/G switch view · Z/⌘Z undo · ⌘+/⌘− grid size
+///   ↑/↓ prev/next in the Gallery and Map views · same-column photo in the Grid view
+///   Tab/G switch view · M map · Z/⌘Z undo · ⌘+/⌘− grid size or map zoom
 ///   ⌘←/→ slower/faster media (photo: prev/next) · ⌘A select all
 ///   ⌘⇧←/→ select to first/last
 ///   Esc clear selection
@@ -31,9 +31,9 @@ struct SessionView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.isCoveredByProgressPanel) private var isCoveredByProgressPanel
     @Environment(\.layoutDirection) private var layoutDirection
-    /// Below this width the opening status shares the toolbar with the longest
-    /// folder label only when capped (see `OpeningSessionStatus`).
-    @State private var isToolbarNarrow = true
+    /// The window's width, in steps of ten points.
+    @State private var toolbarWidth: CGFloat = 900
+    @State private var statusWidth: CGFloat = 180
     @AppStorage("louppe.showQuickStart") private var showQuickStart = true
     @AppStorage(ReviewShortcutPreferences.preferenceKey) private var shortcutSettings = ""
     @AppStorage(CommandShortcutPreferences.preferenceKey) private var commandShortcutSettings = ""
@@ -88,7 +88,7 @@ struct SessionView: View {
             viewPicker: live,
             undo: live && !opening && !store.isFileOperationRunning && store.canUndo,
             clearAll: live && !opening && !store.isFileOperationRunning && store.archiveRatedCount > 0,
-            leadingPaneToggle: effectiveViewMode == .gallery || hasLeadingPaneFolders || openingHasFolders,
+            leadingPaneToggle: effectiveViewMode.hasBrowser || hasLeadingPaneFolders || openingHasFolders,
             info: live,
             cleanUp: live && !opening && store.canCleanUp,
             export: live && !opening && store.canExport
@@ -130,7 +130,7 @@ struct SessionView: View {
                     .background(Color.appBackground)
                     .inspectorColumnWidth(min: 260, ideal: 280, max: 380)
             }
-            .onGeometryChange(for: Bool.self, of: { $0.size.width < 1040 }, action: { isToolbarNarrow = $0 })
+            .onGeometryChange(for: CGFloat.self, of: { ($0.size.width / 10).rounded(.down) * 10 }, action: { toolbarWidth = $0 })
             .navigationTitle("")
             // Menu commands stay unavailable until Ready, as before this
             // view rendered the opening.
@@ -433,10 +433,30 @@ struct SessionView: View {
     /// The status opens only the quick-start tips, while they are enabled.
     private var hasReviewStatusDetails: Bool { showQuickStart }
 
-    @ViewBuilder
     private var principalStatus: some View {
-        if let opening { OpeningSessionStatus(state: opening, progress: store.openingProgress, isNarrow: isToolbarNarrow) } else { statusText }
+        Group {
+            if let opening {
+                OpeningSessionStatus(state: opening, progress: store.openingProgress, isNarrow: toolbarWidth < 1040)
+            } else {
+                statusText
+            }
+        }
+        // Steps of twenty points, so a growing count does not nudge the label.
+        .onGeometryChange(for: CGFloat.self, of: { ($0.size.width / 20).rounded(.up) * 20 }, action: { statusWidth = $0 })
     }
+
+    /// What the buttons and the status leave for the folder's name. The
+    /// toolbar moves items that don't fit into its overflow menu instead of
+    /// compressing them, and a hidden button is worse than a shortened name,
+    /// whose tooltip has the full path.
+    private var folderLabelWidth: CGFloat { min(max(toolbarWidth - toolbarButtonsWidth - statusWidth, 64), 220) }
+
+    /// With the name at its shortest, a long status ends in "…" too. The
+    /// spinner and the arrow take 44 points.
+    private var statusTextWidth: CGFloat { toolbarWidth - toolbarButtonsWidth - 64 - 44 }
+
+    /// Everything but the name and the status, with the gaps between groups.
+    private var toolbarButtonsWidth: CGFloat { toolbarAvailability.leadingPaneToggle ? 590 : 550 }
 
     private var statusText: some View {
         Group {
@@ -466,6 +486,7 @@ struct SessionView: View {
         SessionPrincipalStatus(
             title: Text(subtitle).monospacedDigit(),
             detail: Text(store.sessionSaveStatus),
+            maxTextWidth: statusTextWidth,
             showsDisclosure: hasReviewStatusDetails
         ) {
             // Background-work spinner. Always present (just invisible when
@@ -475,6 +496,7 @@ struct SessionView: View {
                                    isAnalyzingDuplicateBursts: store.isDuplicateBurstAnalysisRunning)
         }
         .contentShape(Rectangle())
+        .help(subtitle)
     }
 
     @ViewBuilder
@@ -538,6 +560,8 @@ struct SessionView: View {
                                 },
                                 onViewportRestored: { _ in store.consumeOpeningViewportReceipt(for: .grid) })
                                 .id(store.archiveViewportGeneration)
+                        case .map:
+                            MapReviewView(store: store)
                         }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -592,6 +616,12 @@ struct SessionView: View {
     /// Toolbar order and Liquid Glass groups (2026-07-15):
     /// {sidebar · folder} {filter · sort · view picker} = status =
     /// {undo · clear all} {info} {clean up} {export}.
+    private var folderButtonTitle: String {
+        if let batch = store.photosBatch { return batch.snapshot.title }
+        guard let folder = store.sourceFolder?.lastPathComponent else { return L10n.text("Folder") }
+        return store.fileSelection == nil ? folder : L10n.text("Selected in \(folder)")
+    }
+
     /// On macOS 26, fixed ToolbarSpacers are Apple's native separator between
     /// neighbouring glass groups. Earlier systems keep the same control order.
     @ToolbarContentBuilder
@@ -608,17 +638,21 @@ struct SessionView: View {
             Button {
                 if isOpening { store.cancelScan() } else { store.closeSession() }
             } label: {
-                Label(store.photosBatch?.snapshot.title ?? store.sourceFolder?.lastPathComponent ?? L10n.text("Folder"),
-                      systemImage: store.photosBatch == nil ? "folder" : "photo.on.rectangle")
+                Label(folderButtonTitle,
+                      systemImage: store.photosBatch != nil ? "photo.on.rectangle"
+                        : store.fileSelection != nil ? "checkmark.rectangle.stack" : "folder")
                     .labelStyle(.titleAndIcon)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                    .frame(maxWidth: 220)
+                    .frame(maxWidth: folderLabelWidth)
             }
             .disabled(!toolbarAvailability.folder)
-            .accessibilityLabel(store.photosBatch?.snapshot.title ?? L10n.text("Current folder: \(store.sourceFolder?.path ?? "none")"))
+            .accessibilityLabel(store.photosBatch != nil || store.fileSelection != nil ? folderButtonTitle
+                : L10n.text("Current folder: \(store.sourceFolder?.path ?? "none")"))
             .help(isOpening
                 ? L10n.text("Cancel scanning and return to the start screen (Esc)")
+                : store.fileSelection != nil
+                ? L10n.text("Only the files you selected in \(store.sourceFolder?.path ?? ""). Open the folder to review everything in it.")
                 : store.photosBatch == nil ? (store.sourceFolder?.path ?? L10n.text("Choose another media folder (⌘O)")) : L10n.text("Close Photos review"))
 
         }
@@ -663,10 +697,13 @@ struct SessionView: View {
                 Image(systemName: "square.grid.3x3")
                     .accessibilityLabel(L10n.text("Grid"))
                     .tag(ViewMode.grid)
+                Image(systemName: "map")
+                    .accessibilityLabel(L10n.text("Map"))
+                    .tag(ViewMode.map)
             }
             .pickerStyle(.segmented)
             .tint(Color.louppeFilledAccent)
-            .help(L10n.text("Switch between Gallery and Grid views (\(toolbarShortcutHint(for: .grid)))"))
+            .help(L10n.text("Switch between Gallery and Grid (\(toolbarShortcutHint(for: .grid))) or show the map (\(toolbarShortcutHint(for: .map)))"))
             .disabled(!toolbarAvailability.viewPicker)
         }
 
@@ -943,6 +980,16 @@ struct SessionView: View {
             return true
         }
 
+        // ⌘+ / ⌘− zoom the map.
+        if acceptsAppCommand, store.viewMode == .map, let canvas = store.mapReview.canvas,
+           modifiers == [.command] || modifiers == [.command, .shift] {
+            switch event.charactersIgnoringModifiers {
+            case "=", "+": canvas.zoom(larger: true); return true
+            case "-": canvas.zoom(larger: false); return true
+            default: break
+            }
+        }
+
         // These menu-equivalent actions stay here rather than on global menu
         // key equivalents so another window or a focused editor owns its keys.
         if acceptsAppCommand, modifiers == [.command] {
@@ -968,8 +1015,7 @@ struct SessionView: View {
         if context.acceptsReviewShortcuts,
            modifiers == [.command],
            event.keyCode == 51 {
-            guard store.canCleanUp,
-                  store.hasCleanUpTargets(for: .selection) else {
+            guard store.canCleanUp, store.hasCleanUpTargets(for: .selection) else {
                 return false
             }
             store.performCleanUp(.selection)
@@ -1037,6 +1083,15 @@ struct SessionView: View {
             return true
         }
 
+        // Return opens the map's current item in Gallery. Before "Show Map" it
+        // belongs to that button.
+        if event.keyCode == 36 || event.keyCode == 76, store.viewMode == .map {
+            guard context.acceptsNavigationShortcuts, acceptsNavigationModifiers,
+                  store.mapReview.canvas != nil, store.currentItem != nil else { return false }
+            store.openInGalleryFromMap()
+            return true
+        }
+
         // All configurable aliases share one context-aware authority. Native
         // controls retain directional/Space/Tab input; review letters still
         // work after an ordinary control has focus.
@@ -1080,6 +1135,7 @@ struct SessionView: View {
         case .previousRow: opening.moveVertically(by: -1)
         case .nextRow: opening.moveVertically(by: 1)
         case .grid: opening.toggleViewMode()
+        case .map: opening.toggleMap()
         case .browser:
             // A remembered folder opens with Ready's Folders pane; there is
             // no Browser to show until Ready.
@@ -1096,16 +1152,23 @@ struct SessionView: View {
     }
 
     private func performReviewShortcut(_ shortcut: ReviewShortcutAction) -> Bool {
+        // Nothing on the map to mark, as before "Show Map": beep.
+        if store.viewMode == .map, !store.canRateSelection,
+           [.yes, .no, .clearStars, .oneStar, .twoStars, .threeStars, .fourStars, .fiveStars].contains(shortcut) { return false }
         switch shortcut {
         case .yes: store.rate(.yes); return true
         case .no: store.rate(.no); return true
         case .previous: store.goPrevious(); return true
         case .next: store.goNext(); return true
-        case .previousRow: store.goVertical(-1); return true
-        case .nextRow: store.goVertical(1); return true
+        // The map has no rows: ↑ and ↓ follow the same order as ← and →.
+        case .previousRow: store.viewMode == .map ? store.goPrevious() : store.goVertical(-1); return true
+        case .nextRow: store.viewMode == .map ? store.goNext() : store.goVertical(1); return true
         case .seekBackward: store.seekCurrentVideo(by: -0.5); return true
         case .seekForward: store.seekCurrentVideo(by: 0.5); return true
-        case .playPause: return store.toggleCurrentPlayableMedia()
+        case .playPause:
+            // Nothing plays inside a pin.
+            if store.viewMode == .map, store.canToggleCurrentPlayableMedia { store.openInGalleryFromMap() }
+            return store.toggleCurrentPlayableMedia()
         case .browser:
             withAnimation(reduceMotion ? nil : .default) { store.toggleArchiveBrowser() }
             return true
@@ -1119,6 +1182,7 @@ struct SessionView: View {
         case .clipping: return store.toggleClippingWarnings()
         case .focusPeaking: return store.toggleFocusPeaking()
         case .grid: store.toggleViewMode(); return true
+        case .map: store.toggleMap(); return true
         case .export:
             guard store.canExport else { return false }
             store.presentExport()

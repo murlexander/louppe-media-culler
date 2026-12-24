@@ -34,12 +34,14 @@ swiftc "${optimization[@]}" \
     Sources/Louppe/PinnedFolders.swift \
     Sources/Louppe/PinnedFolderPreparation.swift \
     Sources/Louppe/SessionOpeningMetadata.swift \
+    Sources/Louppe/FileSelection.swift \
     Sources/Louppe/FolderScanner.swift \
     Sources/Louppe/LeftOutItems.swift \
     Sources/Louppe/ArchiveFolderIndex.swift \
     Sources/Louppe/ArchiveFolderProgress.swift \
     Sources/Louppe/MetadataExtractor.swift \
     Sources/Louppe/FujiFilmSimulation.swift \
+    Sources/Louppe/PhotoPlaces.swift \
     Sources/Louppe/VideoSupport.swift \
     Sources/Louppe/NativeMediaHeaderRead.swift \
     Sources/Louppe/RawDisplay.swift \
@@ -68,6 +70,8 @@ swiftc "${optimization[@]}" \
     Sources/Louppe/SecurityScopedAccess.swift \
     Sources/Louppe/SessionPersistence.swift \
     Sources/Louppe/SessionRatingRecovery.swift \
+    Sources/Louppe/SessionStore+Map.swift \
+    Tests/PerformanceChecks/MapReviewStub.swift \
     Tests/PerformanceChecks/XMPPublicationStubs.swift \
     Sources/Louppe/XMP/XMPSidecarResolver.swift \
     Sources/Louppe/ReviewPreferences.swift \

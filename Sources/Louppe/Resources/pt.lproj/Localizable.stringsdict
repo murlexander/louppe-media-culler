@@ -2290,5 +2290,59 @@
 			<string>%2$@ itens adicionados</string>
 		</dict>
 	</dict>
+	<key>%lld without location</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%2$@ sem local</string>
+			<key>many</key>
+			<string>%2$@ sem local</string>
+			<key>other</key>
+			<string>%2$@ sem local</string>
+		</dict>
+	</dict>
+	<key>%lld selected items have no location, so they aren’t on the map.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%2$@ item selecionado não tem localização, por isso não está no mapa.</string>
+			<key>many</key>
+			<string>%2$@ de itens selecionados não têm localização, por isso não estão no mapa.</string>
+			<key>other</key>
+			<string>%2$@ itens selecionados não têm localização, por isso não estão no mapa.</string>
+		</dict>
+	</dict>
+	<key>In %lld RAW+JPEG pairs only the RAW file was checked.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>Em %2$@ par RAW+JPEG só o arquivo RAW foi verificado.</string>
+			<key>many</key>
+			<string>Em %2$@ de pares RAW+JPEG só o arquivo RAW foi verificado.</string>
+			<key>other</key>
+			<string>Em %2$@ pares RAW+JPEG só o arquivo RAW foi verificado.</string>
+		</dict>
+	</dict>
 </dict>
 </plist>

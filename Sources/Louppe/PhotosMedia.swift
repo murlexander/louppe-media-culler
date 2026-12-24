@@ -274,7 +274,8 @@ actor PhotosMediaSession {
                 videoDimensions: video?.dimensions, videoCodec: video?.codec, videoFrameRate: video?.frameRate,
                 videoIsPlayable: video.flatMap { $0.extractionSucceeded ? $0.isPlayable : nil } ?? item.isVideo, fileSize: bytes, scannedIdentity: identity,
                 rating: metadata.rating, ratedAt: metadata.ratedAt, starRating: metadata.starRating,
-                starsChangedAt: metadata.starsChangedAt, colorLabel: metadata.colorLabel, colorChangedAt: metadata.colorChangedAt)
+                starsChangedAt: metadata.starsChangedAt, colorLabel: metadata.colorLabel, colorChangedAt: metadata.colorChangedAt,
+                location: item.location)
             originalBytes += bytes
             return PhotosOriginalLease(item: PhotoItem(primaryFile: file, pairedFile: nil)) { [weak self] in
                 await self?.releaseOriginal(directory: directory, bytes: bytes)
@@ -473,6 +474,7 @@ struct PhotosReviewAsset: Sendable {
     var modificationDate: Date? = nil
     var mediaKind: MediaKind = .photo
     var duration: TimeInterval? = nil
+    var location: PhotoGPSCoordinate? = nil
 }
 
 /// Synchronous metadata access keeps preparation serial and cancellable without
@@ -507,7 +509,11 @@ final class ApplePhotosReviewInventory: PhotosReviewInventory, @unchecked Sendab
             let name = video ? videoLabel : photoLabel
             return PhotosReviewAsset(id: asset.localIdentifier, filename: "\(name) \(index + 1)",
                 captureDate: asset.creationDate, modificationDate: asset.modificationDate,
-                mediaKind: video ? .video : .photo, duration: video ? asset.duration : nil)
+                mediaKind: video ? .video : .photo, duration: video ? asset.duration : nil,
+                location: asset.location.flatMap {
+                    PhotoGPSCoordinate(latitude: $0.coordinate.latitude, latitudeRef: nil,
+                                       longitude: $0.coordinate.longitude, longitudeRef: nil)
+                })
         }
     }
 }
@@ -595,7 +601,7 @@ private struct PhotosReviewBatchBuilder {
             rating: metadata?.rating ?? .undecided, ratedAt: metadata?.ratedAt,
             starRating: metadata?.starRating, starsChangedAt: metadata?.starsChangedAt,
             colorLabel: metadata?.colorLabel, colorChangedAt: metadata?.colorChangedAt,
-            photosMedia: PhotosMediaReference(assetID: asset.id, session: mediaSession))
+            photosMedia: PhotosMediaReference(assetID: asset.id, session: mediaSession), location: asset.location)
         items.append(PhotoItem(primaryFile: file, pairedFile: nil))
     }
     func finish(snapshot: PhotosLibrarySnapshot, range: PhotosBatchRange) -> PhotosReviewBatch {

@@ -398,6 +398,9 @@ struct PhotoFile: Identifiable, Sendable {
     let aperture: Double?
     let shutterSpeed: Double?
     let iso: Double?
+    /// Where the camera or phone recorded this file, read with the rest of its
+    /// header. Only the map view and its place filter use it.
+    let location: PhotoGPSCoordinate?
     let modificationDate: Date?
     let fileSize: Int64
     /// Physical identity captured during folder scanning. File operations and
@@ -468,6 +471,7 @@ struct PhotoFile: Identifiable, Sendable {
         colorLabel: PhotoColorLabel? = nil,
         colorChangedAt: Date? = nil,
         photosMedia: PhotosMediaReference? = nil,
+        location: PhotoGPSCoordinate? = nil,
         calendar: Calendar = .current
     ) {
         let displayName = url.lastPathComponent
@@ -503,6 +507,7 @@ struct PhotoFile: Identifiable, Sendable {
         self.aperture = aperture
         self.shutterSpeed = shutterSpeed
         self.iso = iso
+        self.location = location
         self.modificationDate = modificationDate
         self.fileSize = fileSize
         self.identityStorage = PhotoFileIdentityStorage(scannedIdentity)
@@ -844,6 +849,8 @@ struct PhotoItem: Identifiable, Sendable {
     var aperture: Double? { primaryFile.aperture }
     var shutterSpeed: Double? { primaryFile.shutterSpeed }
     var iso: Double? { primaryFile.iso }
+    /// A pair is one moment: a RAW without a position uses its loaded JPEG's.
+    var location: PhotoGPSCoordinate? { primaryFile.location ?? pairedFile?.location }
     var primaryModificationDate: Date? { primaryFile.modificationDate }
     var fileSize: Int64 { primaryFile.fileSize }
     var pairedFileSize: Int64 { pairedFile?.fileSize ?? 0 }
@@ -970,7 +977,8 @@ struct PhotoItem: Identifiable, Sendable {
         starRating: StarRating? = nil,
         starsChangedAt: Date? = nil,
         colorLabel: PhotoColorLabel? = nil,
-        colorChangedAt: Date? = nil
+        colorChangedAt: Date? = nil,
+        location: PhotoGPSCoordinate? = nil
     ) {
         primaryFile = PhotoFile(
             id: id,
@@ -1000,7 +1008,8 @@ struct PhotoItem: Identifiable, Sendable {
             starRating: starRating,
             starsChangedAt: starsChangedAt,
             colorLabel: colorLabel,
-            colorChangedAt: colorChangedAt
+            colorChangedAt: colorChangedAt,
+            location: location
         )
         if let pairedURL {
             let parent = (id as NSString).deletingLastPathComponent
@@ -2141,6 +2150,8 @@ struct PhotoFilter: Equatable {
     var excludedDecisionStates: Set<PhotoItemRatingState> = []
     var excludedStarStates: Set<PhotoItemStarRatingState> = []
     var excludedColorStates: Set<PhotoItemColorLabelState> = []
+    /// One area of the map, or everything without a location.
+    var place: PlaceFilter?
 
     var isActive: Bool {
         !selectedQualityCues.isEmpty || !searchText.trimmingCharacters(in: .whitespaces).isEmpty
@@ -2161,6 +2172,7 @@ struct PhotoFilter: Equatable {
             || !excludedDecisionStates.isEmpty
             || !excludedStarStates.isEmpty
             || !excludedColorStates.isEmpty
+            || place != nil
     }
 
 }
@@ -2181,6 +2193,7 @@ struct PreparedPhotoFilter {
     private let excludedDecisionBits: UInt8
     let excludedStarStates: Set<PhotoItemStarRatingState>
     let excludedColorStates: Set<PhotoItemColorLabelState>
+    let place: PlaceFilter?
     let dateRange: Range<Date>?
     let usesSpecificDates: Bool
     let excludedDates: Set<Date>
@@ -2211,6 +2224,7 @@ struct PreparedPhotoFilter {
         excludedDecisionBits = filter.excludedDecisionStates.reduce(0) { $0 | $1.filterBit }
         excludedStarStates = filter.excludedStarStates
         excludedColorStates = filter.excludedColorStates
+        place = filter.place
         usesSpecificDates = filter.dateEnabled && filter.dateMode == .specificDates
         excludedDates = filter.excludedDates
         excludesUnknownDate = filter.excludesUnknownDate
@@ -2275,6 +2289,7 @@ struct PreparedPhotoFilter {
             }
         }
         if !excludedSubfolders.isEmpty, excludedSubfolders.contains(item.subfolderLabel) { return false }
+        if let place, !place.matches(item) { return false }
         if !excludedStarStates.isEmpty || !excludedColorStates.isEmpty {
             // Combined facets read one coherent snapshot per physical file.
             let metadata = item.metadataState
@@ -2732,7 +2747,8 @@ struct OriginalHandoffAlert: Equatable, Identifiable {
     }
 }
 
-/// A validated, signed WGS-84 position read from a photo's EXIF GPS tags.
+/// A validated, signed WGS-84 position read from a photo's EXIF GPS tags or a
+/// video's location tag.
 struct PhotoGPSCoordinate: Equatable, Sendable {
     let latitude: Double
     let longitude: Double

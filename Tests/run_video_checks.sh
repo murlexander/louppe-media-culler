@@ -34,6 +34,7 @@ swiftc \
     Sources/Louppe/ArchiveFolderIndex.swift \
     Sources/Louppe/MetadataExtractor.swift \
     Sources/Louppe/FujiFilmSimulation.swift \
+    Sources/Louppe/PhotoPlaces.swift \
     Sources/Louppe/VideoSupport.swift \
     Sources/Louppe/NativeMediaHeaderRead.swift \
     Sources/Louppe/RawDisplay.swift \

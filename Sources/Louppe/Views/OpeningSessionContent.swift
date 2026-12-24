@@ -22,7 +22,7 @@ struct OpeningSessionContent: View {
                     OpeningFoldersPane(scope: scope, path: path, width: foldersPaneWidth)
                     Divider()
                 }
-            } else if state.viewMode == .gallery, showsBrowser {
+            } else if state.viewMode.hasBrowser, showsBrowser {
                 OpeningCollection(state: state, surface: .browser, thumbnailSize: gridThumbnailSize)
                     .frame(width: BrowserView.width)
                 Divider()
@@ -35,6 +35,8 @@ struct OpeningSessionContent: View {
                 Group {
                     if state.viewMode == .grid {
                         OpeningCollection(state: state, surface: .grid, thumbnailSize: gridThumbnailSize)
+                    } else if state.viewMode == .map {
+                        MapOpeningPlaceholder()
                     } else if let item = state.currentItem {
                         OpeningPhotoView(item: item, sourceAccess: state.sourceAccess, fitted: true)
                             .accessibilityElement(children: .ignore)
@@ -130,10 +132,8 @@ struct OpeningSessionStatus: View {
     let state: OpeningSessionState
     let progress: SessionOpeningProgress?
     var isNarrow = false
-    /// With the spinner this fits a 900-point window beside a folder name of
-    /// about 17 characters, with about 25 points to spare. The toolbar moves
-    /// items that don't fit, buttons included, into its overflow menu instead
-    /// of compressing them.
+    /// With the spinner this leaves a 900-point window about 120 points for
+    /// the folder's name (see `SessionView.folderLabelWidth`).
     static let narrowWidth: CGFloat = 156
 
     var body: some View {

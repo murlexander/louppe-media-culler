@@ -385,6 +385,7 @@ enum FolderScanner {
         stageWillBegin: (SessionOpeningStage) throws -> Void = { _ in },
         walkWorkers: Int? = nil,
         walkQoS: DispatchQoS.QoSClass = .userInitiated,
+        onlyNames: Set<String>? = nil,
         progress: (Int) -> Void = { _ in }
     ) throws -> Inventory {
         try stageWillBegin(.discovery)
@@ -394,7 +395,7 @@ enum FolderScanner {
         let rootDirectory = ArchiveFolderIndex.Directory(id: "", parentID: nil,
             name: root.lastPathComponent, identity: try FileOperationJournal.captureIdentity(at: root))
         let walk = DiscoveryWalk(root: root, workers: walkWorkers ?? DiscoveryWalk.maximumWorkers, qos: walkQoS)
-        try walk.run(isCancelled: isCancelled) { count in
+        try walk.run(onlyNames: onlyNames, isCancelled: isCancelled) { count in
             progress(count)
             recorder?.progress(.discovery, completed: count)
         }
@@ -1269,7 +1270,14 @@ enum FolderScanner {
                                            worker: worker, foregroundWork: foregroundWork, isCancelled: isCancelled)
                     }
                     if isCancelled() { return }
-                    let item = PhotoItem(primaryFile: file, pairedFile: source.pairedFile)
+                    var paired = source.pairedFile
+                    // A RAW without a location may have a JPEG with one. Take
+                    // it when an earlier opening read it, never by opening it.
+                    if file.location == nil, let hidden = paired, !hidden.metadataIsLoaded,
+                       let known = metadataIndex?.metadata(for: hidden), known.latitude != nil {
+                        paired = known.applying(to: hidden)
+                    }
+                    let item = PhotoItem(primaryFile: file, pairedFile: paired)
                     let completed = results.store(item, at: slot)
                     metadataReady?(OpeningMetadataUpdate(item: item))
                     if completed % 25 == 0 || completed == inventoryItems.count {
@@ -1578,7 +1586,8 @@ enum FolderScanner {
             starRating: metadata.starRating,
             starsChangedAt: metadata.starsChangedAt,
             colorLabel: metadata.colorLabel,
-            colorChangedAt: metadata.colorChangedAt
+            colorChangedAt: metadata.colorChangedAt,
+            location: info.location ?? videoInfo?.location
         )
     }
 
@@ -1944,6 +1953,13 @@ extension FolderScanner {
             var hasSessionSidecar = false
             var leftOut = LeftOutPaths()
 
+            func keepingFiles(named names: Set<String>) -> Listing {
+                var kept = Listing()
+                kept.files = files.filter { names.contains(String(decoding: $0.path.lastComponent, as: UTF8.self)) }
+                kept.order = kept.files.indices.map { (false, $0) }
+                return kept
+            }
+
             var visibleChildren: [(name: String, isDirectory: Bool)] {
                 (directories.map(\.path) + leftOut.folders.first).map { (String(decoding: $0.lastComponent, as: UTF8.self), true) }
                     + Array(repeating: ("", false), count: visibleNonDirectoryCount)
@@ -2031,7 +2047,8 @@ extension FolderScanner {
         /// Lists the root on the calling thread, then lets bounded workers
         /// finish the tree. The calling thread alone polls `isCancelled` and
         /// reports progress, so neither closure escapes to a worker.
-        func run(isCancelled: @Sendable () -> Bool, progress: (Int) -> Void) throws {
+        /// `onlyNames` keeps those files of the root and no folder at all.
+        func run(onlyNames: Set<String>? = nil, isCancelled: @Sendable () -> Bool, progress: (Int) -> Void) throws {
             let rootPath = try openRoot()
             var rootInfo = stat()
             guard Self.lstat(rootPath, &rootInfo) == 0 else {
@@ -2047,7 +2064,7 @@ extension FolderScanner {
             }
             if isCancelled() { throw CancellationError() }
             condition.lock()
-            schedule(rootListing, into: 0, device: rootInfo.st_dev)
+            schedule(onlyNames.map(rootListing.keepingFiles) ?? rootListing, into: 0, device: rootInfo.st_dev)
             let workers = workerCount
             liveWorkers = workers
             condition.unlock()

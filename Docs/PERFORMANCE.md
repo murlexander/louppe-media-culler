@@ -1167,6 +1167,62 @@ Structural `items` changes call `rebuildDerivedData()` then `applyFilter()`. An 
 worker prepares both for the unfiltered review, so Ready reuses its order and groups.
 Rating changes use `transitionRatingCount` or deliberately replace batch tallies.
 
+## Map view
+
+Locations come from the header read that opening already does, so the map adds no
+pass over the folder. Grouping runs off the main thread, once per zoom step for the
+whole world. The main thread only picks pins: every group in the window, whatever the
+window's size, and around it up to `MapCanvas.maximumPins` (600) in all, so a short pan
+finds its pins ready.
+
+A mark, a selection change or a step redraws only the pins it touches.
+`SessionStore.publishMetadataMutation` tells `MapReviewState.noteMarked` which items changed,
+`MapCanvas.updatePins` finds their pins through the zoom step's group index, and each pin keeps
+running counts of Yes, No and selected. Menus and VoiceOver actions are built when they are
+opened.
+
+`LouppeSpeedMapTests` measures this with disposable in-memory items in an offscreen
+1400 × 900 window. On 23 December 2026, release build, M-series Mac with other work running:
+
+| | 20,000 photos in 200 places | 5,000 photos at one spot |
+| --- | --- | --- |
+| Collect the located items | 1.8 ms | 0.2 ms |
+| Group 20 zoom steps, off the main thread | 27 ms | 1.3 ms |
+| Zoom, main thread per frame | median 0.3, p95 6.6, max 14.1 ms | p95 1.8, max 2.3 ms |
+| Pan, main thread per frame | median 0.2, p95 4.2, max 8.0 ms | p95 1.6, max 6.1 ms |
+| Step to another item | p95 2.2 ms | p95 1.0 ms |
+
+These times cover Louppe's work and AppKit layout. MapKit draws its tiles on the GPU in its
+own time, which needs a visible window to judge.
+
+Marking one photo with 20,000 on the map, the map's part on the main thread. The old build
+redrew every pin, so its time grew with their number. Release builds, median of 40 marks,
+load average 11.7 before, 7.8 and about 100 in the two runs after:
+
+| Pins on the map | Before | After |
+| --- | --- | --- |
+| 1 | 1.43 ms | 0.04 to 0.11 ms |
+| 59 | 4.04 ms | 0.04 to 0.05 ms |
+| 125 | 5.87 ms | 0.04 ms |
+
+Marking all 20,000 at once changes every pin. It takes the map 3 to 10 ms, as before.
+
+Reading locations adds nothing measurable to opening 5,000 disposable files. Release builds
+of 1.16 and of the map view on 24 December 2026, two runs of three each in the order before,
+after, after, before, load average 8 to 10:
+
+| | Before | After |
+| --- | --- | --- |
+| First opening, no cache (median of each run) | 737 and 533 ms | 526 and 532 ms |
+| Opening again, RAW and JPEG separate | 126 and 118 ms | 116 and 122 ms |
+| Opening again, RAW and JPEG together | 130 and 116 ms | 115 and 123 ms |
+
+The 737 ms is the first run of the series and includes warming up.
+
+```sh
+LOUPPE_SPEED_FILTER=LouppeSpeedMapTests ./Tests/run_speed_tests.sh
+```
+
 ## Clean Up lifecycle
 
 Pair-component scope tests its own displayed index. Separate never borrows
@@ -1245,7 +1301,9 @@ Verify identity before moving/removing; never overwrite. Disconnected, replaced,
 or rewritten sources leave retryable journals. Volume UUID supersedes changing
 mount/device numbers. Source checks include ctime; created-copy checks exclude it
 because asynchronous provenance may change ctime without changing bytes or
-volume/inode/birth/size/mtime.
+volume/inode/birth/size/mtime. Clean Up also ignores ctime when it compares files
+bound for the Trash with the scan (iCloud, tags, permissions), then plans and
+enforces their current identity; a pair member that stays must match exactly.
 
 Export stages through `.louppe-<operation>-<index>.partial`: before rename the
 journal owns the temporary; afterward its staged identity owns the destination.

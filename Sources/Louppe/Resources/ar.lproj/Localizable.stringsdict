@@ -3076,5 +3076,77 @@
 			<string>أُضيف %2$@ عنصر</string>
 		</dict>
 	</dict>
+	<key>%lld without location</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>zero</key>
+			<string>بلا موقع: %2$@</string>
+			<key>one</key>
+			<string>بلا موقع: %2$@</string>
+			<key>two</key>
+			<string>بلا موقع: %2$@</string>
+			<key>few</key>
+			<string>بلا موقع: %2$@</string>
+			<key>many</key>
+			<string>بلا موقع: %2$@</string>
+			<key>other</key>
+			<string>بلا موقع: %2$@</string>
+		</dict>
+	</dict>
+	<key>%lld selected items have no location, so they aren’t on the map.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>zero</key>
+			<string>العناصر المحددة بلا موقع والتي لا تظهر على الخريطة: %2$@.</string>
+			<key>one</key>
+			<string>العناصر المحددة بلا موقع والتي لا تظهر على الخريطة: %2$@.</string>
+			<key>two</key>
+			<string>العناصر المحددة بلا موقع والتي لا تظهر على الخريطة: %2$@.</string>
+			<key>few</key>
+			<string>العناصر المحددة بلا موقع والتي لا تظهر على الخريطة: %2$@.</string>
+			<key>many</key>
+			<string>العناصر المحددة بلا موقع والتي لا تظهر على الخريطة: %2$@.</string>
+			<key>other</key>
+			<string>العناصر المحددة بلا موقع والتي لا تظهر على الخريطة: %2$@.</string>
+		</dict>
+	</dict>
+	<key>In %lld RAW+JPEG pairs only the RAW file was checked.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>zero</key>
+			<string>أزواج RAW+JPEG التي فُحص فيها ملف RAW فقط: %2$@.</string>
+			<key>one</key>
+			<string>أزواج RAW+JPEG التي فُحص فيها ملف RAW فقط: %2$@.</string>
+			<key>two</key>
+			<string>أزواج RAW+JPEG التي فُحص فيها ملف RAW فقط: %2$@.</string>
+			<key>few</key>
+			<string>أزواج RAW+JPEG التي فُحص فيها ملف RAW فقط: %2$@.</string>
+			<key>many</key>
+			<string>أزواج RAW+JPEG التي فُحص فيها ملف RAW فقط: %2$@.</string>
+			<key>other</key>
+			<string>أزواج RAW+JPEG التي فُحص فيها ملف RAW فقط: %2$@.</string>
+		</dict>
+	</dict>
 </dict>
 </plist>

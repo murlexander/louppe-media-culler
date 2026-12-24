@@ -242,6 +242,20 @@ cat > "$APP_DIR/Contents/Info.plist" <<PLIST
             <key>LSItemContentTypes</key>
             <array><string>public.folder</string></array>
         </dict>
+        <dict>
+            <key>CFBundleTypeName</key>
+            <string>Photo, Video or Audio File</string>
+            <key>CFBundleTypeRole</key>
+            <string>Viewer</string>
+            <key>LSHandlerRank</key>
+            <string>Alternate</string>
+            <key>LSItemContentTypes</key>
+            <array>
+                <string>public.image</string>
+                <string>public.movie</string>
+                <string>public.audio</string>
+            </array>
+        </dict>
     </array>
     <key>NSServices</key>
     <array>
@@ -258,6 +272,9 @@ cat > "$APP_DIR/Contents/Info.plist" <<PLIST
             <key>NSSendFileTypes</key>
             <array>
                 <string>public.folder</string>
+                <string>public.image</string>
+                <string>public.movie</string>
+                <string>public.audio</string>
             </array>
             <key>NSRequiredContext</key>
             <dict>

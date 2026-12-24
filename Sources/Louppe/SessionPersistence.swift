@@ -226,7 +226,20 @@ actor SessionPersistence: SessionPersistenceClient {
             }
             return sameVolume
                 && rhs.fileNumber == lhs.fileNumber
-                && rhs.birthTime == lhs.birthTime
+                && isSameCreationDate(rhs.birthTime, lhs.birthTime)
+        }
+
+        /// While iCloud Drive uploads a new folder it can write the creation
+        /// date back through a floating-point date, up to a few hundred
+        /// nanoseconds off. Volume and inode carry the identity; the date only
+        /// rules out a reused inode, so 1 µs of tolerance is enough.
+        private static func isSameCreationDate(
+            _ lhs: FileOperationJournal.FileIdentity.Timestamp,
+            _ rhs: FileOperationJournal.FileIdentity.Timestamp
+        ) -> Bool {
+            let seconds = lhs.seconds - rhs.seconds
+            guard (-1...1).contains(seconds) else { return false }
+            return abs(seconds * 1_000_000_000 + lhs.nanoseconds - rhs.nanoseconds) <= 1_000
         }
 
         func hash(into hasher: inout Hasher) {
@@ -238,9 +251,9 @@ actor SessionPersistence: SessionPersistenceClient {
                 hasher.combine(volumeRootPath)
                 hasher.combine(systemNumber)
             }
+            // `==` tolerates iCloud's creation-date rounding, so equal values
+            // may differ there; leave the date out of the hash.
             hasher.combine(fileNumber)
-            hasher.combine(birthTime.seconds)
-            hasher.combine(birthTime.nanoseconds)
         }
 
 #if LOUPPE_TEST_SEAMS
