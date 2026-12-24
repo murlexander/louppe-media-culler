@@ -328,11 +328,9 @@ private final class FakeItem: CameraItem, @unchecked Sendable {
             gone = card
         }
         let delegate = try XCTUnwrap(device.delegate as? CameraEars)
-        weak var ears = delegate
         card = nil
         let isOver = await waitUntil { gone == nil }
         XCTAssertTrue(isOver, "the card itself is let go")
-        XCTAssertNotNil(ears)
         delegate.device(device, didCloseSessionWithError: nil)
         delegate.cameraDevice(device, didAdd: [])
         XCTAssertFalse(delegate.cameraDevice(device, shouldGetThumbnailOf: ICCameraItem()))

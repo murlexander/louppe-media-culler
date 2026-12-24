@@ -266,9 +266,9 @@ final class PictureFileTests: XCTestCase {
             XCTAssertLessThan(card.bytes, 8 << 20)
         }
         // As kept on the phone, to know what a full card takes.
-        let place = URL.temporaryDirectory.appending(path: UUID().uuidString), pictures = await CardPictures(folder: place), some = Array(files.prefix(20))
-        await pictures.add(some.map { CardPhoto(photo: Photo(id: "card:" + $0.path, date: .now), raw: $0) }, on: folder, queue: CardQueue(width: 1))
-        for file in some { _ = try await pictures.preview("card:" + file.path, .inView) }
+        let place = URL.temporaryDirectory.appending(path: UUID().uuidString), store = await CardPictures(folder: place), some = Array(files.prefix(20))
+        await store.add(some.map { CardPhoto(photo: Photo(id: "card:" + $0.path, date: .now), raw: $0) }, on: folder, queue: CardQueue(width: 1))
+        for file in some { _ = try await store.preview("card:" + file.path, .inView) }
         let kept = try FileManager.default.contentsOfDirectory(at: place, includingPropertiesForKeys: [.fileSizeKey]).compactMap { try $0.resourceValues(forKeys: [.fileSizeKey]).fileSize }
         XCTAssertEqual(kept.count, some.count)
         print("NOTE \(files[0].type) kept previews: \(kept.min()!) to \(kept.max()!) bytes, so 3,000 take about \(kept.reduce(0, +) / kept.count * 3000 >> 20) MB")
