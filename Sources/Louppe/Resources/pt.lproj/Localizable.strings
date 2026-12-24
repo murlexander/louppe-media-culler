@@ -2239,7 +2239,6 @@
 /* Map view. Not yet reviewed by a native speaker. */
 "Map" = "Mapa";
 "Show Map" = "Mostrar mapa";
-"The map comes from Apple, which sees the area on screen but not your photos." = "O mapa é da Apple, que vê a área na tela, mas não as suas fotos.";
 "Checking locations…" = "Verificando locais…";
 "No Locations" = "Sem locais";
 "None of these items saved where it was taken." = "Nenhum destes itens guardou onde foi feito.";
@@ -2260,3 +2259,11 @@
 "Review photos and videos where they were taken" = "Revisar fotos e vídeos onde foram feitos";
 "location" = "local";
 "place" = "lugar";
+"Apple draws this map. It opens on the places where the photos were taken, so Apple can see roughly where that is. Louppe sends Apple no photos or file names. You can turn the map off in Settings." = "A Apple desenha este mapa. Ele abre nos lugares onde as fotos foram tiradas, então a Apple consegue ver mais ou menos onde ficam. O Louppe não envia à Apple fotos nem nomes de arquivos. Você pode desativar o mapa nos Ajustes.";
+"Apple’s map" = "Mapa da Apple";
+"Show Apple’s map" = "Mostrar o mapa da Apple";
+"The map view opens on the places where your photos were taken, so Apple can see roughly where that is. Louppe sends Apple no photos or file names. With this off, the map view asks before it loads anything." = "A visualização de mapa abre nos lugares onde suas fotos foram tiradas, então a Apple consegue ver mais ou menos onde ficam. O Louppe não envia à Apple fotos nem nomes de arquivos. Com isto desativado, a visualização de mapa pergunta antes de carregar qualquer coisa.";
+"{0} Yes, {1} No, {2} Unmarked" = "{0} Sim, {1} Não, {2} sem marcação";
+"“{0}” has no location, so it isn’t on the map." = "“{0}” não tem localização, por isso não está no mapa.";
+"The RAW file of “{0}” has no location, so it isn’t on the map. Its JPEG was not checked." = "O arquivo RAW de “{0}” não tem localização, por isso não está no mapa. O JPEG dele não foi verificado.";
+"“{0}” isn’t on the map yet. Louppe is still checking locations." = "“{0}” ainda não está no mapa. O Louppe ainda está verificando localizações.";

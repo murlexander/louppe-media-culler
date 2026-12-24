@@ -2239,7 +2239,6 @@
 /* Map view. Not yet reviewed by a native speaker. */
 "Map" = "मानचित्र";
 "Show Map" = "मानचित्र दिखाएँ";
-"The map comes from Apple, which sees the area on screen but not your photos." = "मानचित्र Apple का है। Apple को स्क्रीन पर दिख रहा क्षेत्र पता चलता है, आपकी तस्वीरें नहीं।";
 "Checking locations…" = "स्थान जाँचे जा रहे हैं…";
 "No Locations" = "कोई स्थान नहीं";
 "None of these items saved where it was taken." = "इनमें से किसी भी आइटम में यह दर्ज नहीं है कि उसे कहाँ लिया गया।";
@@ -2260,3 +2259,11 @@
 "Review photos and videos where they were taken" = "तस्वीरें और वीडियो वहीं देखें जहाँ वे लिए गए";
 "location" = "स्थान";
 "place" = "जगह";
+"Apple draws this map. It opens on the places where the photos were taken, so Apple can see roughly where that is. Louppe sends Apple no photos or file names. You can turn the map off in Settings." = "यह नक्शा Apple बनाता है। यह उन जगहों पर खुलता है जहाँ फ़ोटो ली गई थीं, इसलिए Apple मोटे तौर पर देख सकता है कि वे कहाँ हैं। Louppe Apple को कोई फ़ोटो या फ़ाइल नाम नहीं भेजता। आप सेटिंग्ज़ में नक्शा बंद कर सकते हैं।";
+"Apple’s map" = "Apple का नक्शा";
+"Show Apple’s map" = "Apple का नक्शा दिखाएँ";
+"The map view opens on the places where your photos were taken, so Apple can see roughly where that is. Louppe sends Apple no photos or file names. With this off, the map view asks before it loads anything." = "नक्शा दृश्य उन जगहों पर खुलता है जहाँ आपकी फ़ोटो ली गई थीं, इसलिए Apple मोटे तौर पर देख सकता है कि वे कहाँ हैं। Louppe Apple को कोई फ़ोटो या फ़ाइल नाम नहीं भेजता। इसे बंद करने पर नक्शा दृश्य कुछ भी लोड करने से पहले पूछता है।";
+"{0} Yes, {1} No, {2} Unmarked" = "{0} हाँ, {1} नहीं, {2} अचिह्नित";
+"“{0}” has no location, so it isn’t on the map." = "“{0}” में स्थान नहीं है, इसलिए यह नक्शे पर नहीं है।";
+"The RAW file of “{0}” has no location, so it isn’t on the map. Its JPEG was not checked." = "“{0}” की RAW फ़ाइल में स्थान नहीं है, इसलिए यह नक्शे पर नहीं है। इसकी JPEG की जाँच नहीं हुई।";
+"“{0}” isn’t on the map yet. Louppe is still checking locations." = "“{0}” अभी नक्शे पर नहीं है। Louppe अब भी स्थानों की जाँच कर रहा है।";

@@ -31,9 +31,9 @@ struct SessionView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.isCoveredByProgressPanel) private var isCoveredByProgressPanel
     @Environment(\.layoutDirection) private var layoutDirection
-    /// Below 1080 points the toolbar holds every button only with a short
-    /// folder label and a capped opening status (see `OpeningSessionStatus`).
-    @State private var isToolbarNarrow = true
+    /// The window's width, in steps of ten points.
+    @State private var toolbarWidth: CGFloat = 900
+    @State private var statusWidth: CGFloat = 180
     @AppStorage("louppe.showQuickStart") private var showQuickStart = true
     @AppStorage(ReviewShortcutPreferences.preferenceKey) private var shortcutSettings = ""
     @AppStorage(CommandShortcutPreferences.preferenceKey) private var commandShortcutSettings = ""
@@ -130,7 +130,7 @@ struct SessionView: View {
                     .background(Color.appBackground)
                     .inspectorColumnWidth(min: 260, ideal: 280, max: 380)
             }
-            .onGeometryChange(for: Bool.self, of: { $0.size.width < 1080 }, action: { isToolbarNarrow = $0 })
+            .onGeometryChange(for: CGFloat.self, of: { ($0.size.width / 10).rounded(.down) * 10 }, action: { toolbarWidth = $0 })
             .navigationTitle("")
             // Menu commands stay unavailable until Ready, as before this
             // view rendered the opening.
@@ -428,10 +428,30 @@ struct SessionView: View {
     /// The status opens only the quick-start tips, while they are enabled.
     private var hasReviewStatusDetails: Bool { showQuickStart }
 
-    @ViewBuilder
     private var principalStatus: some View {
-        if let opening { OpeningSessionStatus(state: opening, progress: store.openingProgress, isNarrow: isToolbarNarrow) } else { statusText }
+        Group {
+            if let opening {
+                OpeningSessionStatus(state: opening, progress: store.openingProgress, isNarrow: toolbarWidth < 1040)
+            } else {
+                statusText
+            }
+        }
+        // Steps of twenty points, so a growing count does not nudge the label.
+        .onGeometryChange(for: CGFloat.self, of: { ($0.size.width / 20).rounded(.up) * 20 }, action: { statusWidth = $0 })
     }
+
+    /// What the buttons and the status leave for the folder's name. The
+    /// toolbar moves items that don't fit into its overflow menu instead of
+    /// compressing them, and a hidden button is worse than a shortened name,
+    /// whose tooltip has the full path.
+    private var folderLabelWidth: CGFloat { min(max(toolbarWidth - toolbarButtonsWidth - statusWidth, 64), 220) }
+
+    /// With the name at its shortest, a long status ends in "…" too. The
+    /// spinner and the arrow take 44 points.
+    private var statusTextWidth: CGFloat { toolbarWidth - toolbarButtonsWidth - 64 - 44 }
+
+    /// Everything but the name and the status, with the gaps between groups.
+    private var toolbarButtonsWidth: CGFloat { toolbarAvailability.leadingPaneToggle ? 590 : 550 }
 
     private var statusText: some View {
         Group {
@@ -461,6 +481,7 @@ struct SessionView: View {
         SessionPrincipalStatus(
             title: Text(subtitle).monospacedDigit(),
             detail: Text(store.sessionSaveStatus),
+            maxTextWidth: statusTextWidth,
             showsDisclosure: hasReviewStatusDetails
         ) {
             // Background-work spinner. Always present (just invisible when
@@ -470,6 +491,7 @@ struct SessionView: View {
                                    isAnalyzingDuplicateBursts: store.isDuplicateBurstAnalysisRunning)
         }
         .contentShape(Rectangle())
+        .help(subtitle)
     }
 
     @ViewBuilder
@@ -610,9 +632,7 @@ struct SessionView: View {
                     .labelStyle(.titleAndIcon)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                    // Its tooltip has the full path; a button in the overflow
-                    // menu is worse than a shortened name.
-                    .frame(maxWidth: isToolbarNarrow ? 110 : 220)
+                    .frame(maxWidth: folderLabelWidth)
             }
             .disabled(!toolbarAvailability.folder)
             .accessibilityLabel(store.photosBatch?.snapshot.title ?? L10n.text("Current folder: \(store.sourceFolder?.path ?? "none")"))
@@ -980,7 +1000,7 @@ struct SessionView: View {
         if context.acceptsReviewShortcuts,
            modifiers == [.command],
            event.keyCode == 51 {
-            guard store.canCleanUp,
+            guard store.canCleanUp, store.viewMode != .map || store.mapReview.showsPhotos(of: store),
                   store.hasCleanUpTargets(for: .selection) else {
                 return false
             }
@@ -1118,6 +1138,9 @@ struct SessionView: View {
     }
 
     private func performReviewShortcut(_ shortcut: ReviewShortcutAction) -> Bool {
+        // Before "Show Map" a mark would land on a photo nobody sees: beep.
+        if store.viewMode == .map, !store.canRateSelection,
+           [.yes, .no, .clearStars, .oneStar, .twoStars, .threeStars, .fourStars, .fiveStars].contains(shortcut) { return false }
         switch shortcut {
         case .yes: store.rate(.yes); return true
         case .no: store.rate(.no); return true
@@ -1130,7 +1153,7 @@ struct SessionView: View {
         case .seekForward: store.seekCurrentVideo(by: 0.5); return true
         case .playPause:
             // Nothing plays inside a pin.
-            if store.viewMode == .map, store.canToggleCurrentPlayableMedia { store.viewMode = .gallery }
+            if store.viewMode == .map, store.canToggleCurrentPlayableMedia { store.openInGalleryFromMap() }
             return store.toggleCurrentPlayableMedia()
         case .browser:
             withAnimation(reduceMotion ? nil : .default) { store.toggleArchiveBrowser() }

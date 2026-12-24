@@ -67,6 +67,7 @@ swiftc "${optimization[@]}" \
     Sources/Louppe/SecurityScopedAccess.swift \
     Sources/Louppe/SessionPersistence.swift \
     Sources/Louppe/SessionRatingRecovery.swift \
+    Sources/Louppe/SessionStore+Map.swift \
     Tests/PerformanceChecks/MapReviewStub.swift \
     Tests/PerformanceChecks/XMPPublicationStubs.swift \
     Sources/Louppe/XMP/XMPSidecarResolver.swift \

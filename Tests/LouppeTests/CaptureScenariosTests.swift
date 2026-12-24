@@ -66,6 +66,12 @@ final class CaptureScenariosTests: XCTestCase {
         Scenario(name: "session-map-filter", description: "Map with the area filter in use and its photos selected.") { fixture in
             try fixture.map { _ in }
         },
+        Scenario(name: "session-map-progress", description: "Map with groups in different states: all Yes, all No, partly marked, unmarked; two groups selected.") { fixture in
+            try fixture.map { MapCapture.markSomeStops($0) }
+        },
+        Scenario(name: "session-map-unlocated", description: "Map opened on a photo that has no location.") { fixture in
+            try fixture.map { store in store.setIndex(store.items.firstIndex { $0.location == nil } ?? 0) }
+        },
         Scenario(name: "session-map-none", description: "Map view of a folder where nothing saved a location.") { fixture in
             try fixture.map { store in store.items = store.items.filter { $0.location == nil }; store.rebuildDerivedDataForTesting(sourceFolder: fixture.media) }
         },

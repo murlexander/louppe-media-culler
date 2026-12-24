@@ -81,6 +81,30 @@ enum MapCapture {
         return try XCTUnwrap(bitmap.representation(using: .jpeg, properties: [.compressionFactor: 0.8]))
     }
 
+    /// The day in the made-up trip names the stop.
+    static func markSomeStops(_ store: SessionStore) {
+        var seen: [Int: Int] = [:]
+        var stops: [Int: [Int]] = [:]
+        for (index, item) in store.items.enumerated() where item.location != nil {
+            let stop = Int(((item.captureDate?.timeIntervalSince1970 ?? 0) - 1_790_000_000) / 86_400)
+            let place = seen[stop, default: 0]
+            seen[stop] = place + 1
+            stops[stop, default: []].append(index)
+            let rating: Rating
+            switch stop % 5 {
+            case 0: rating = .yes
+            case 1: rating = place % 4 == 0 ? .yes : place % 4 == 1 ? .no : .undecided
+            case 2: rating = place < 9 ? place % 3 == 0 ? .yes : .no : .undecided
+            case 3: rating = .undecided
+            default: rating = stop == 4 ? .no : place % 2 == 0 ? .yes : .no
+            }
+            item.setRating(rating, ratedAt: Date())
+        }
+        store.rebuildDerivedDataForTesting(sourceFolder: store.sourceFolder)
+        store.setSelection(Set((stops[2] ?? []) + (stops[11] ?? [])))
+        store.commitSelectionAnchor()
+    }
+
     /// Runs after the view has settled, before the capture itself.
     static func compose(_ store: SessionStore, scenario: String) async throws {
         await wait("the located items") { store.mapReview.points != nil }
@@ -134,6 +158,11 @@ enum MapCapture {
             let rect = CGRect(origin: .zero, size: size)
             if let base {
                 base.draw(in: rect)
+                // The live sheet lies under the names; here it covers them too.
+                if canvas.view.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .aqua {
+                    NSColor.white.withAlphaComponent(MapCanvas.paperOpacity).setFill()
+                    rect.fill(using: .sourceOver)
+                }
             } else {
                 // MapKit's own empty ground.
                 (canvas.view.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua

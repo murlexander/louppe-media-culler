@@ -36,7 +36,14 @@ struct MapReviewView: View {
                 consent
             } else {
                 MapCanvasHost(store: store, state: state)
-                    .overlay(alignment: .top) { if state.isOffline { MapOfflineNotice() } }
+                    .overlay(alignment: .top) {
+                        VStack(spacing: 8) {
+                            if state.isOffline { MapOfflineNotice() }
+                            MapUnlocatedNotice(store: store, isChecking: state.isCheckingLocations)
+                        }
+                        .padding(.top, 12)
+                        .padding(.horizontal, 16)
+                    }
                     .overlay(alignment: .bottom) { MapControls(store: store, state: state, points: points) }
             }
         }
@@ -46,12 +53,13 @@ struct MapReviewView: View {
         ContentUnavailableView {
             Label(L10n.text("Map"), systemImage: "map")
         } description: {
-            Text(L10n.text("The map comes from Apple, which sees the area on screen but not your photos."))
+            Text(L10n.paragraph(L10n.text("Apple draws this map. It opens on the places where the photos were taken, so Apple can see roughly where that is. Louppe sends Apple no photos or file names. You can turn the map off in Settings.")))
         } actions: {
+            // Not the default button: Return also opens a photo in this view,
+            // and a stray one must not contact Apple.
             Button(L10n.text("Show Map")) { state.allowAppleMaps() }
                 .buttonStyle(.borderedProminent)
                 .tint(Color.louppeFilledAccent)
-                .keyboardShortcut(.defaultAction)
                 .accessibilityIdentifier("mapConsent")
         }
     }
@@ -67,9 +75,10 @@ struct MapReviewView: View {
             ContentUnavailableView {
                 Label(L10n.text("No Locations"), systemImage: "mappin.slash")
             } description: {
-                Text(store.filter.isActive
+                Text(verbatim: [store.filter.isActive
                      ? L10n.text("None of the filtered items saved where it was taken.")
-                     : L10n.text("None of these items saved where it was taken."))
+                     : L10n.text("None of these items saved where it was taken."),
+                     state.points?.unreadPartnersNote].compactMap { $0 }.joined(separator: " "))
             } actions: {
                 if store.filter.place != nil {
                     Button(L10n.text("Show All Places")) { store.showAllPlaces() }
@@ -125,10 +134,9 @@ private struct MapControls: View {
                     Button { store.showItemsWithoutLocation() } label: {
                         label(L10n.plural("%lld without location", points.withoutLocation))
                     }
-                    .tint(currentHasNoLocation ? Color.louppeAccent : Color.primary)
-                    .fontWeight(currentHasNoLocation ? .semibold : .regular)
-                    .help(L10n.text("Show these items in Grid. They did not save where they were taken."))
-                    .accessibilityValue(currentHasNoLocation ? L10n.text("Current item") : "")
+                    .tint(Color.primary)
+                    .help([L10n.text("Show these items in Grid. They did not save where they were taken."),
+                           points.unreadPartnersNote].compactMap { $0 }.joined(separator: " "))
                 }
             }
         }
@@ -148,10 +156,82 @@ private struct MapControls: View {
             .frame(minHeight: 36)
             .contentShape(Rectangle())
     }
+}
 
-    /// Stepping onto such an item moves nothing on the map, so the count says why.
-    private var currentHasNoLocation: Bool {
-        store.currentItem.map { $0.location == nil } ?? false
+private extension MapPointSet {
+    /// Together mode never opens a pair's JPEG, so its location stays unknown.
+    var unreadPartnersNote: String? {
+        unreadPartners > 0 ? L10n.plural("In %lld RAW+JPEG pairs only the RAW file was checked.", unreadPartners) : nil
+    }
+}
+
+/// F, D, stars and labels act on the current photo or the selection. Whatever
+/// of that has no pin is named here, so nothing is marked unseen.
+private struct MapUnlocatedNotice: View {
+    @ObservedObject var store: SessionStore
+    let isChecking: Bool
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    var body: some View {
+        let targets = store.unlocatedTargets
+        let text = text(for: targets)
+        // The container stays, so a change of the text is announced.
+        ZStack {
+            if let text {
+                HStack(spacing: 12) {
+                    Label(text, systemImage: "mappin.slash")
+                        .lineLimit(3)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if targets.count == 1, let index = targets.first {
+                        Button(L10n.text("Show in Gallery")) { store.openInGalleryFromMap(index) }
+                            .buttonStyle(.borderless)
+                            .tint(Color.louppeAccent)
+                            .fontWeight(.semibold)
+                            .fixedSize()
+                    }
+                }
+                .font(.callout)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .frame(minHeight: 36)
+                .modifier(FloatingControlSurface(shape: RoundedRectangle(cornerRadius: 18, style: .continuous),
+                                                 reduceTransparency: reduceTransparency, contrast: contrast, role: .panel))
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("mapUnlocated")
+            }
+        }
+        .onChange(of: text, initial: true) { _, text in
+            if let text { AccessibilityNotification.Announcement(text).post() }
+        }
+    }
+
+    private func text(for targets: [Int]) -> String? {
+        guard let first = targets.first, store.items.indices.contains(first) else { return nil }
+        if targets.count > 1 { return L10n.plural("%lld selected items have no location, so they aren’t on the map.", targets.count) }
+        let item = store.items[first], name = item.displayName
+        if isChecking { return L10n.text("“\(name)” isn’t on the map yet. Louppe is still checking locations.") }
+        return item.pairedFile?.metadataIsLoaded == false
+            ? L10n.text("The RAW file of “\(name)” has no location, so it isn’t on the map. Its JPEG was not checked.")
+            : L10n.text("“\(name)” has no location, so it isn’t on the map.")
+    }
+}
+
+/// Settings' switch for the choice first made with "Show Map".
+struct MapSettingsSection: View {
+    @ObservedObject var state: MapReviewState
+
+    var body: some View {
+        Section {
+            Toggle(L10n.text("Show Apple’s map"), isOn: Binding(
+                get: { state.allowsAppleMaps }, set: { state.setAllowsAppleMaps($0) }))
+                .accessibilityIdentifier("louppe.settings.appleMap")
+        } header: {
+            Text(L10n.text("Apple’s map"))
+        } footer: {
+            Text(L10n.paragraph(L10n.text("The map view opens on the places where your photos were taken, so Apple can see roughly where that is. Louppe sends Apple no photos or file names. With this off, the map view asks before it loads anything.")))
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 }
 
@@ -166,7 +246,6 @@ private struct MapOfflineNotice: View {
             .frame(minHeight: 36)
             .modifier(FloatingControlSurface(shape: Capsule(), reduceTransparency: reduceTransparency,
                                              contrast: contrast, role: .panel))
-            .padding(.top, 12)
             .accessibilityElement(children: .combine)
     }
 }
@@ -181,7 +260,7 @@ private struct MapCanvasHost: NSViewRepresentable {
     func makeNSView(context: Context) -> NSView { NSView() }
 
     func updateNSView(_ host: NSView, context: Context) {
-        let canvas = state.canvas(for: store)
+        guard let canvas = state.canvas(for: store) else { return }
         if canvas.view.superview !== host {
             canvas.view.frame = host.bounds
             canvas.view.autoresizingMask = [.width, .height]

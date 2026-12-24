@@ -58,7 +58,7 @@ struct MetadataEditingControls: View {
                     }
                     .buttonStyle(.plain)
                     .foregroundStyle(.secondary)
-                    .disabled(!store.canRate)
+                    .disabled(!store.canRateSelection)
                     .accessibilityLabel(L10n.text("Clear stars"))
                     .accessibilityValue(MediaTileAccessibility.starDescription(for: stars))
                     .help(L10n.text("Clear stars"))
@@ -74,7 +74,7 @@ struct MetadataEditingControls: View {
                         }
                         .buttonStyle(.plain)
                         .foregroundStyle(starColor(for: rating, state: stars))
-                        .disabled(!store.canRate)
+                        .disabled(!store.canRateSelection)
                         .accessibilityLabel(title)
                         .accessibilityValue(MediaTileAccessibility.starDescription(for: stars))
                         .accessibilityAddTraits(stars == .stars(rating) ? .isSelected : [])
@@ -110,7 +110,7 @@ struct MetadataEditingControls: View {
                     }
                 }
                 .fixedSize()
-                .disabled(!store.canRate)
+                .disabled(!store.canRateSelection)
             }
         }
     }
@@ -163,7 +163,7 @@ struct MetadataDecisionButton: View {
             .frame(width: max(36, size + 6), height: max(36, size + 6))
         }
         .buttonStyle(.plain)
-        .disabled(!store.canRate)
+        .disabled(!store.canRateSelection)
         .accessibilityLabel(L10n.text("Change decision"))
         .accessibilityValue(
             MediaTileAccessibility.decisionDescription(

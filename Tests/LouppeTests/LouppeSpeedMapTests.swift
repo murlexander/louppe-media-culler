@@ -16,6 +16,63 @@ final class LouppeSpeedMapTests: XCTestCase {
         try report.finish()
     }
 
+    /// One F or D with the map open: the decision itself, then what the map
+    /// draws for it. The second must not grow with the number of pins.
+    func testMarkingWithTheMapOpen() async throws {
+        try SpeedBenchmark.requireEnabled()
+        let report = SpeedReport(suite: "map-marking")
+        var seed: UInt64 = 11
+        func random() -> Double {
+            seed = seed &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+            return Double(seed >> 33) / Double(1 << 31)
+        }
+        let spread = (0..<20_000).map { _ in (latitude: 40 + random() * 8, longitude: 5 + random() * 15) }
+        let spot = Array(repeating: (latitude: 41.0, longitude: 12.0), count: 20_000)
+        for (name, places, size) in [("spot", spot, CGSize(width: 1400, height: 900)), ("spread", spread, CGSize(width: 600, height: 400)),
+                                     ("spread", spread, CGSize(width: 1400, height: 900)), ("spread", spread, CGSize(width: 2560, height: 1400))] {
+            let fixture = try SelectionInteractionFixture()
+            defer { fixture.remove() }
+            let store = fixture.store()
+            store.items = places.enumerated().map { MapMedia.item(String(format: "P%05d.JPG", $0.offset), at: $0.element) }
+            store.phase = .ready
+            store.isGroupingEnabled = false
+            store.rebuildDerivedDataForTesting()
+            store.mapReview.allowAppleMaps()
+            defer { store.mapReview.reset(); store.beginTerminationPreparation() }
+            store.viewMode = .map
+            let window = MapTestWindow.mount(NSHostingView(rootView: MapReviewView(store: store)), size: size)
+            defer { window.contentView = nil; window.close() }
+            for _ in 0..<1000 where store.mapReview.canvas?.pinsForTesting.isEmpty != false { try await Task.sleep(for: .milliseconds(10)) }
+            let canvas = try XCTUnwrap(store.mapReview.canvas)
+            try await Task.sleep(for: .seconds(1))
+            var decision: [Double] = [], drawing: [Double] = []
+            for index in 0..<40 {
+                store.setIndex(index * 397 % places.count)
+                canvas.update(isRightToLeft: false, reduceMotion: true)
+                var start = ContinuousClock.now
+                store.rate(index % 2 == 0 ? .yes : .no)
+                decision.append(SpeedBenchmark.milliseconds(start))
+                start = .now
+                canvas.update(isRightToLeft: false, reduceMotion: true)
+                drawing.append(SpeedBenchmark.milliseconds(start))
+            }
+            store.selectAllVisible()
+            canvas.update(isRightToLeft: false, reduceMotion: true)
+            var all: [Double] = []
+            for index in 0..<6 {
+                store.rate(index % 2 == 0 ? .yes : .no)
+                let start = ContinuousClock.now
+                canvas.update(isRightToLeft: false, reduceMotion: true)
+                all.append(SpeedBenchmark.milliseconds(start))
+            }
+            let label = "map.mark.\(name).pins-\(canvas.pinsForTesting.count)"
+            try report.recordObservations(name: label + ".decision", count: 40, samplesMS: decision)
+            try report.recordObservations(name: label + ".map", count: 40, samplesMS: drawing)
+            try report.recordObservations(name: label + ".all-20000.map", count: 6, samplesMS: all)
+        }
+        try report.finish()
+    }
+
     /// 200 made-up places over a continent, each with photos within a few kilometers.
     private static func trip(_ count: Int) -> [(latitude: Double, longitude: Double)] {
         var seed: UInt64 = 7

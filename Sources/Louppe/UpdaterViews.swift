@@ -193,6 +193,8 @@ struct LouppeSettingsView: View {
 
             UsageCountsSettingsSection(usageCounts: store.usageCounts)
 
+            MapSettingsSection(state: store.mapReview)
+
             Section {
                 VStack(alignment: .leading, spacing: 8) {
                     #if APP_STORE

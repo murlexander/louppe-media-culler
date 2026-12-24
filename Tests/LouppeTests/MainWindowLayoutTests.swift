@@ -94,31 +94,89 @@ final class MainWindowLayoutTests: XCTestCase {
         }
     }
 
+    /// L10n follows launch-time preferences, so a check in every language runs
+    /// its test again in one process per language. True inside such a process.
+    private func isLanguageChild(of test: String) throws -> Bool {
+        let childKey = "LOUPPE_LANGUAGE_CHILD"
+        if let language = ProcessInfo.processInfo.environment[childKey] {
+            XCTAssertEqual(L10n.language, language)
+            return true
+        }
+        for language in L10n.supportedLanguages {
+            let process = Process()
+            let output = Pipe()
+            process.executableURL = URL(fileURLWithPath: "/usr/bin/xcrun")
+            process.arguments = ["xctest", "-AppleLanguages", "(\(language))", "-XCTest",
+                                 "LouppeTests.MainWindowLayoutTests/\(test)", Bundle(for: Self.self).bundlePath]
+            process.environment = ProcessInfo.processInfo.environment.merging([childKey: language]) { $1 }
+            process.standardOutput = output
+            process.standardError = output
+            try process.run()
+            let log = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+            process.waitUntilExit()
+            XCTAssertEqual(process.terminationStatus, 0, "\(language): \(log)")
+            for line in log.split(separator: "\n") where line.hasPrefix("Overflow after one step:")
+                || line.hasPrefix("Ready toolbar:") { print(line) }
+        }
+        return false
+    }
+
+    /// Every toolbar button stays in place while marking, with a long folder
+    /// name and with a filter and a selection in the status. The name gives way
+    /// only as far as the buttons need.
+    func testReadyToolbarKeepsItsButtonsAndAsMuchOfTheNameAsFitsInEveryLanguage() async throws {
+        guard try isLanguageChild(of: "testReadyToolbarKeepsItsButtonsAndAsMuchOfTheNameAsFitsInEveryLanguage")
+        else { return }
+        _ = NSApplication.shared
+        for (isFiltered, count) in [(false, 12), (true, 12), (true, 16_848)] {
+            let fixture = try SelectionInteractionFixture()
+            defer { fixture.remove() }
+            let store = try fixture.readyStore(count: 12)
+            if count > 12 {
+                store.items = (0..<count).map { MapMedia.item(String(format: "P%05d.JPG", $0), at: nil) }
+            }
+            store.rebuildDerivedDataForTesting(
+                sourceFolder: URL(fileURLWithPath: "/tmp/2026-12-23 Disposable photos, long name"))
+            store.items[0].setRating(.no, ratedAt: Date())
+            if isFiltered {
+                store.filter.excludedDecisionStates = [.yes]
+                store.selectAllVisible()
+            }
+            for width in [900.0, 960, 1079, 1280, 1600] {
+                let controller = NSHostingController(rootView: SessionView(store: store).localizedInterface()
+                    .background(WindowContentLayout(layout: .session,
+                                                    minimumContentSize: MainWindowLayout.session.minimumContentSize)))
+                controller.sceneBridgingOptions = [.toolbars, .title]
+                let window = NSWindow(contentRect: CGRect(x: -20_000, y: -20_000, width: width, height: 640),
+                                      styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
+                window.isReleasedWhenClosed = false
+                window.contentViewController = controller
+                defer { window.close() }
+                window.setContentSize(CGSize(width: width, height: 640))
+                window.setFrameOrigin(NSPoint(x: -20_000, y: -20_000))
+                try await Task.sleep(for: .milliseconds(500))
+                window.contentView?.superview?.layoutSubtreeIfNeeded()
+                let toolbar = try XCTUnwrap(window.toolbar)
+                let widths = toolbar.items.map { Int(($0.view?.frame.width ?? 0).rounded()) }
+                let log = "\(L10n.language) \(Int(width)), \(count) items, filtered \(isFiltered): "
+                    + "\(toolbar.visibleItems?.count ?? 0) of \(toolbar.items.count) items, widths \(widths)"
+                print("Ready toolbar: \(log)")
+                XCTAssertEqual(toolbar.visibleItems?.count, toolbar.items.count, log)
+                // 547 points of buttons and gaps, the name's own 16 included.
+                // The two widths step by 10 and 20 points.
+                let status = try XCTUnwrap(toolbar.items.first {
+                    toolbar.centeredItemIdentifiers.contains($0.itemIdentifier)
+                }?.view).bounds.width
+                let room = min(220, width - 547 - status)
+                XCTAssertGreaterThanOrEqual(CGFloat(widths[2]) - 16, min(room - 34, 220), "The name gives way too early, \(log)")
+            }
+        }
+    }
+
     /// The opening's two status lines leave every toolbar button in place at
     /// the minimum window width, in each app language.
     func testOpeningStatusFitsTheMinimumWindowInEveryLanguage() async throws {
-        let childKey = "LOUPPE_OPENING_STATUS_CHILD"
-        guard ProcessInfo.processInfo.environment[childKey] != nil else {
-            // L10n follows launch-time preferences.
-            for language in L10n.supportedLanguages {
-                let process = Process()
-                let output = Pipe()
-                process.executableURL = URL(fileURLWithPath: "/usr/bin/xcrun")
-                process.arguments = ["xctest", "-AppleLanguages", "(\(language))", "-XCTest",
-                    "LouppeTests.MainWindowLayoutTests/testOpeningStatusFitsTheMinimumWindowInEveryLanguage",
-                    Bundle(for: Self.self).bundlePath]
-                process.environment = ProcessInfo.processInfo.environment.merging([childKey: language]) { $1 }
-                process.standardOutput = output
-                process.standardError = output
-                try process.run()
-                let log = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-                process.waitUntilExit()
-                XCTAssertEqual(process.terminationStatus, 0, "\(language): \(log)")
-                for line in log.split(separator: "\n") where line.hasPrefix("Overflow after one step:") { print(line) }
-            }
-            return
-        }
-        XCTAssertEqual(L10n.language, ProcessInfo.processInfo.environment[childKey])
+        guard try isLanguageChild(of: "testOpeningStatusFitsTheMinimumWindowInEveryLanguage") else { return }
         _ = NSApplication.shared
         let identity = try FileOperationJournal.captureIdentity(at: FileManager.default.temporaryDirectory)
         let items = [PhotoItem(primaryFile: PhotoFile(id: "A/one.JPG", url: URL(fileURLWithPath: "/tmp/A/one.JPG"),

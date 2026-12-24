@@ -2256,7 +2256,6 @@
 /* Map view. Not yet reviewed by a native speaker. */
 "Map" = "地图";
 "Show Map" = "显示地图";
-"The map comes from Apple, which sees the area on screen but not your photos." = "地图由 Apple 提供，Apple 会知道屏幕上显示的区域，但看不到你的照片。";
 "Checking locations…" = "正在检查位置…";
 "No Locations" = "没有位置信息";
 "None of these items saved where it was taken." = "这些项目都没有记录拍摄地点。";
@@ -2277,3 +2276,11 @@
 "Review photos and videos where they were taken" = "在拍摄地点查看照片和视频";
 "location" = "位置";
 "place" = "地点";
+"Apple draws this map. It opens on the places where the photos were taken, so Apple can see roughly where that is. Louppe sends Apple no photos or file names. You can turn the map off in Settings." = "此地图由 Apple 提供。它会打开照片的拍摄地点，因此 Apple 能看到大致位置。Louppe 不会向 Apple 发送照片或文件名。你可以在“设置”中关闭地图。";
+"Apple’s map" = "Apple 地图";
+"Show Apple’s map" = "显示 Apple 地图";
+"The map view opens on the places where your photos were taken, so Apple can see roughly where that is. Louppe sends Apple no photos or file names. With this off, the map view asks before it loads anything." = "地图视图会打开照片的拍摄地点，因此 Apple 能看到大致位置。Louppe 不会向 Apple 发送照片或文件名。关闭后，地图视图会先询问，再加载任何内容。";
+"{0} Yes, {1} No, {2} Unmarked" = "{0} 个是，{1} 个否，{2} 个未标记";
+"“{0}” has no location, so it isn’t on the map." = "“{0}”没有位置信息，因此不在地图上。";
+"The RAW file of “{0}” has no location, so it isn’t on the map. Its JPEG was not checked." = "“{0}”的 RAW 文件没有位置信息，因此不在地图上。未检查它的 JPEG。";
+"“{0}” isn’t on the map yet. Louppe is still checking locations." = "“{0}”尚未显示在地图上。Louppe 仍在检查位置。";

@@ -42,12 +42,20 @@ final class MapReviewTests: XCTestCase {
         store.rebuildDerivedDataForTesting()
     }
 
+    /// Marks reach the photos only once they stand on Apple's map.
+    private func showOnTheMap() async {
+        store.viewMode = .map
+        store.mapReview.allowAppleMaps()
+        store.mapReview.refresh(from: store)
+        await store.mapReview.waitForPointsForTesting()
+    }
+
     private let firstTown = GeoArea(south: 9.9, north: 10.1, west: 19.9, east: 20.1)
 
     // MARK: - Selection
 
-    func testClickingPinsUsesTheSessionsOwnSelection() {
-        store.viewMode = .map
+    func testClickingPinsUsesTheSessionsOwnSelection() async {
+        await showOnTheMap()
         store.selectOnMap([5], modifiers: [])
         XCTAssertEqual(store.currentIndex, 5)
         XCTAssertTrue(store.selectedIndices.isEmpty, "One photo is current, as after a Grid click")
@@ -67,7 +75,7 @@ final class MapReviewTests: XCTestCase {
         XCTAssertTrue(store.items.allSatisfy { $0.rating == .undecided })
     }
 
-    func testKeysWorkOnTheMap() {
+    func testKeysWorkOnTheMap() async {
         let view = SessionView(store: store)
         func press(_ code: UInt16, _ characters: String) -> Bool {
             let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0,
@@ -88,13 +96,17 @@ final class MapReviewTests: XCTestCase {
         XCTAssertEqual(store.currentIndex, 2, "↓ follows the order; the map has no rows")
         XCTAssertTrue(press(126, "\u{F700}"))
         XCTAssertEqual(store.currentIndex, 1)
-        XCTAssertTrue(press(3, "f"))
-        XCTAssertEqual(store.items[1].rating, .yes)
         XCTAssertTrue(press(5, "g"))
         XCTAssertEqual(store.viewMode, .grid)
         store.viewMode = .map
-        XCTAssertFalse(press(36, "\r"), "Before Show Map, Return belongs to that button")
+        XCTAssertFalse(press(36, "\r"), "Before Show Map there is nothing to open")
+        XCTAssertFalse(press(3, "f"), "Nor anything to mark")
+        XCTAssertEqual(store.items[1].rating, .undecided)
         store.mapReview.allowAppleMaps()
+        store.mapReview.refresh(from: store)
+        await store.mapReview.waitForPointsForTesting()
+        XCTAssertTrue(press(3, "f"))
+        XCTAssertEqual(store.items[1].rating, .yes)
         _ = store.mapReview.canvas(for: store)
         XCTAssertTrue(press(36, "\r"))
         XCTAssertEqual(store.viewMode, .gallery)
@@ -117,8 +129,8 @@ final class MapReviewTests: XCTestCase {
 
     // MARK: - Filter
 
-    func testAreaFilterFollowsIntoEveryViewWithUndoAndResets() {
-        store.viewMode = .map
+    func testAreaFilterFollowsIntoEveryViewWithUndoAndResets() async {
+        await showOnTheMap()
         store.showOnly(firstTown)
         XCTAssertEqual(store.visibleIndices, [0, 1, 2])
         XCTAssertTrue(store.isFilterActive)
@@ -163,7 +175,7 @@ final class MapReviewTests: XCTestCase {
         store.openFolder(folder)
         try await until { if case .ready = self.store.phase { true } else { false } }
         XCTAssertNotNil(store.items.first?.location)
-        store.viewMode = .map
+        await showOnTheMap()
         store.showOnly(GeoArea(south: 12, north: 13, west: -46, east: -45))
         XCTAssertEqual(store.visibleIndices.count, 1)
         store.rate(.yes)
@@ -240,8 +252,10 @@ final class MapReviewTests: XCTestCase {
             canvas.pinsForTesting.count == count && canvas.pinsForTesting.allSatisfy { pin in
                 guard let view = canvas.pinViewForTesting(pin), view.window != nil else { return false }
                 let place = canvas.mapView.convert(pin.coordinate, toPointTo: canvas.view)
-                let frame = view.convert(view.bounds, to: canvas.view)
-                return hypot(frame.midX - place.x, frame.midY - place.y) < 2
+                // The picture stands above its spot; the pointer reaches it.
+                let foot = view.convert(CGPoint(x: view.bounds.midX, y: view.isFlipped ? view.bounds.maxY : 0), to: canvas.view)
+                let down = canvas.view.isFlipped ? 1.0 : -1
+                return hypot(foot.x - place.x, foot.y + down * PhotoPinView.pointerHeight - place.y) < 2
             }
         }
     }
@@ -372,6 +386,7 @@ final class MapReviewTests: XCTestCase {
             XCTAssertEqual(view.accessibilityLabel(), pin.isCluster
                 ? L10n.plural("%lld items", pin.itemIndices.count) : store.items[pin.itemIndices[0]].displayName)
             XCTAssertGreaterThanOrEqual(view.accessibilityCustomActions()?.count ?? 0, 5)
+            XCTAssertEqual((view.accessibilityValue() as? String)?.isEmpty, false)
             XCTAssertTrue(view.accessibilityPerformPress())
             XCTAssertTrue(pin.isCluster ? store.selectedIndices == Set(pin.itemIndices) : store.currentIndex == pin.itemIndices[0])
         }

@@ -12,5 +12,7 @@ final class MapReviewState {
     init(defaults: UserDefaults) {}
 
     func reset() {}
+    func noteMarked(_ items: @autoclosure () -> some Sequence<Int>) {}
+    func showsPhotos(of store: SessionStore) -> Bool { true }
 }
 #endif

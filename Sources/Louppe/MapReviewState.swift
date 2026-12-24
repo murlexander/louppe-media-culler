@@ -49,9 +49,36 @@ final class MapReviewState: ObservableObject {
         allowsAppleMaps = defaults.bool(forKey: Self.consentKey)
     }
 
-    func allowAppleMaps() {
-        defaults.set(true, forKey: Self.consentKey)
-        allowsAppleMaps = true
+    /// "Show Map", and the switch in Settings. Turning it off removes the map
+    /// at once, so nothing more is asked of Apple.
+    func setAllowsAppleMaps(_ allows: Bool) {
+        guard allows != allowsAppleMaps else { return }
+        defaults.set(allows, forKey: Self.consentKey)
+        allowsAppleMaps = allows
+        if !allows { removeCanvas() }
+    }
+
+    func allowAppleMaps() { setAllowsAppleMaps(true) }
+
+    // MARK: - What the canvas has to follow
+
+    /// Items marked since the canvas last looked. Without a canvas nobody asks.
+    private var markedItems: [Int] = []
+
+    func noteMarked(_ items: @autoclosure () -> some Sequence<Int>) {
+        if canvas != nil { markedItems.append(contentsOf: items()) }
+    }
+
+    func takeMarkedItems() -> [Int] {
+        defer { markedItems = [] }
+        return markedItems
+    }
+
+    /// Photos stand on the map now, together with a notice about current or
+    /// selected ones that do not. Before "Show Map", and in a folder without
+    /// locations, a key would mark something nobody sees.
+    func showsPhotos(of store: SessionStore) -> Bool {
+        allowsAppleMaps && pointsGeneration == store.itemsGeneration && points?.points.isEmpty == false
     }
 
     /// Follows the visible items. Cheap when neither the items nor the filter,
@@ -85,8 +112,10 @@ final class MapReviewState: ObservableObject {
 
     private var countsCache: (generation: UInt64, located: Int)?
 
-    /// The one place that creates MapKit's view, after "Show Map".
-    func canvas(for store: SessionStore) -> MapCanvas {
+    /// The one place that creates MapKit's view, and only after "Show Map". A
+    /// view on its way out may still ask once the map was turned off.
+    func canvas(for store: SessionStore) -> MapCanvas? {
+        guard allowsAppleMaps else { return nil }
         if let canvas { return canvas }
         let canvas = MapCanvas(store: store, state: self)
         self.canvas = canvas
@@ -99,15 +128,20 @@ final class MapReviewState: ObservableObject {
         pointsTask?.cancel()
         pointsTask = nil
         pointsKey = nil
-        canvas?.stop()
-        canvas = nil
-        pathMonitor?.cancel()
-        pathMonitor = nil
+        removeCanvas()
         if points != nil { points = nil }
         if hasItemsInView { hasItemsInView = false }
+        previousView = .gallery
+    }
+
+    private func removeCanvas() {
+        canvas?.stop()
+        canvas = nil
+        markedItems = []
+        pathMonitor?.cancel()
+        pathMonitor = nil
         hasNetwork = true
         tilesFailed = false
-        previousView = .gallery
     }
 
     func mapDidLoad() { if tilesFailed { tilesFailed = false } }
@@ -141,52 +175,4 @@ final class MapReviewState: ObservableObject {
 
     func waitForPointsForTesting() async { await pointsTask?.value }
 #endif
-}
-
-extension SessionStore {
-    /// The map key: to the map, or back to the view it was opened from.
-    func toggleMap() {
-        viewMode = viewMode == .map ? mapReview.previousView : .map
-    }
-
-    /// A click on a pin. One photo behaves like a Grid tile; a cluster selects
-    /// all its photos, or adds and removes them with ⌘ and ⇧.
-    func selectOnMap(_ indices: [Int], modifiers: NSEvent.ModifierFlags) {
-        guard !isFileOperationRunning, let first = indices.first else { return }
-        if indices.count == 1 {
-            handleThumbnailClick(at: first, modifiers: modifiers) { setIndex(first) }
-            return
-        }
-        let cluster = Set(indices)
-        guard modifiers.contains(.command) || modifiers.contains(.shift) else {
-            setSelection(cluster)
-            commitSelectionAnchor()
-            return
-        }
-        // As in Grid, the current item belongs to a selection being extended.
-        var selection = selectedIndices.isEmpty && currentItem != nil ? [currentIndex] : selectedIndices
-        if modifiers.contains(.command), cluster.isSubset(of: selection) {
-            selection.subtract(cluster)
-        } else {
-            selection.formUnion(cluster)
-        }
-        setSelection(selection)
-        commitSelectionAnchor()
-    }
-
-    func openInGalleryFromMap(_ index: Int? = nil) {
-        guard let index = index ?? (currentItem == nil ? nil : currentIndex) else { return }
-        if index != currentIndex { setIndex(index) }
-        viewMode = .gallery
-    }
-
-    func showOnly(_ area: GeoArea) { filter.place = .area(area) }
-
-    func showAllPlaces() { filter.place = nil }
-
-    /// Files without a location cannot stand on the map, so they show in Grid.
-    func showItemsWithoutLocation() {
-        filter.place = .withoutLocation
-        viewMode = .grid
-    }
 }

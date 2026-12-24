@@ -6,7 +6,7 @@ import SwiftUI
 /// clicks and the area rectangle. Grouping runs off the main thread for the
 /// whole world at once, so moving the map only picks from a finished level.
 @MainActor
-final class MapCanvas: NSObject, MKMapViewDelegate {
+final class MapCanvas: NSObject, MKMapViewDelegate, PhotoPinActions {
     let view: MapCanvasView
     var mapView: MKMapView { view.mapView }
 
@@ -19,12 +19,19 @@ final class MapCanvas: NSObject, MKMapViewDelegate {
     private var levelTask: Task<Void, Never>?
     private var levelTaskStep: Int?
     private var pins: [PhotoPin.Key: PhotoPin] = [:]
+    /// The pins by their group in `level`, so a mark finds its pin at once.
+    private var pinByCluster: [Int: PhotoPin] = [:]
+    /// Each point's decision when its pin was last drawn.
+    private var decisions: [PinDecision] = []
     /// The part of the world that `pins` covers.
     private var coveredRect: WorldRect?
     private var hasFitted = false
     private var needsFit = false
     private var shown = Shown()
     private var areaOverlay: MKPolygon?
+    private let paperOverlay = MKPolygon(points: [
+        MKMapPoint(x: 0, y: 0), MKMapPoint(x: MKMapRect.world.maxX, y: 0),
+        MKMapPoint(x: MKMapRect.world.maxX, y: MKMapRect.world.maxY), MKMapPoint(x: 0, y: MKMapRect.world.maxY)], count: 4)
     private var isRightToLeft = false
     private var reduceMotion = false
     private var observers: [NSObjectProtocol] = []
@@ -33,21 +40,35 @@ final class MapCanvas: NSObject, MKMapViewDelegate {
     private struct Shown: Equatable {
         var currentIndex = -1
         var selection: Set<Int> = []
-        var revision: UInt64 = 0
         var place: PlaceFilter?
         var isRightToLeft = false
     }
 
-    /// More pins than any window has room for.
+    private enum PinDecision: UInt8 {
+        case open, yes, no
+
+        init(_ item: PhotoItem) {
+            switch item.ratingState {
+            case .yes: self = .yes
+            case .no: self = .no
+            // A pair with two answers still needs one.
+            case .undecided, .mixed: self = .open
+            }
+        }
+    }
+
+    /// Pins outside the window are prepared up to this many in all. Every
+    /// group inside the window has a pin whatever its size.
     static let maximumPins = 600
     /// Closest automatic zoom: about 1.5 km across at the equator.
     private static let minimumFitWidth = 1.5 / 40_075
-    /// Room for a whole pin, the controls below and the offline notice above.
+    /// Room for a whole pin above its spot, the controls below and a notice above.
     private var pinInsets: NSEdgeInsets {
-        NSEdgeInsets(top: state?.isOffline == true ? 80 : 32, left: 32, bottom: 80, right: 32)
+        let notices = (state?.isOffline == true ? 1.0 : 0) + (store?.unlocatedTargets.isEmpty == false ? 1 : 0)
+        return NSEdgeInsets(top: 76 + 44 * notices, left: 40, bottom: 60, right: 40)
     }
     private var fitInsets: NSEdgeInsets {
-        NSEdgeInsets(top: pinInsets.top + 12, left: 44, bottom: 92, right: 44)
+        NSEdgeInsets(top: pinInsets.top + 12, left: 52, bottom: 76, right: 52)
     }
 
     init(store: SessionStore, state: MapReviewState) {
@@ -75,6 +96,8 @@ final class MapCanvas: NSObject, MKMapViewDelegate {
             forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.renderPins() }
             })
+        updatePaperOverlay()
+        view.onAppearance = { [weak self] in self?.updatePaperOverlay() }
     }
 
     func stop() {
@@ -102,14 +125,14 @@ final class MapCanvas: NSObject, MKMapViewDelegate {
         guard state.pointsGeneration == store.itemsGeneration else { return }
         let previous = shown
         shown = Shown(currentIndex: store.currentItem == nil ? -1 : store.currentIndex, selection: store.selectedIndices,
-                      revision: store.reviewStateRevision, place: store.filter.place, isRightToLeft: isRightToLeft)
+                      place: store.filter.place, isRightToLeft: isRightToLeft)
         if pointsVersion != state.pointsVersion {
             pointsVersion = state.pointsVersion
             setPoints(points, generation: state.pointsGeneration)
-        } else if shown == previous {
-            return
         } else {
-            updatePins()
+            let marked = state.takeMarkedItems()
+            if marked.isEmpty, shown == previous { return }
+            updatePins(marked: marked, previous: previous)
         }
         if shown.place != previous.place { updateAreaOverlay() }
         if shown.currentIndex != previous.currentIndex { followCurrent() }
@@ -123,7 +146,12 @@ final class MapCanvas: NSObject, MKMapViewDelegate {
         levelTaskStep = nil
         levels = [:]
         level = nil
+        pinByCluster = [:]
         self.points = points
+        // The one full read of the decisions; marks arrive one by one later.
+        _ = state?.takeMarkedItems()
+        let items = store?.items ?? []
+        decisions = points.itemIndices.map { items.indices.contains($0) ? PinDecision(items[$0]) : .open }
         if pointsGeneration != generation {
             // New items: old pins would name the wrong photos.
             pointsGeneration = generation
@@ -250,46 +278,82 @@ final class MapCanvas: NSObject, MKMapViewDelegate {
     private func show(_ next: MapClusterLevel, points: MapPointSet) {
         let previous = level
         level = next
-        let visible = visibleRect
-        let covered = visible.insetBy(dx: -visible.width * 0.3, dy: -visible.height * 0.3)
+        let (clusters, covered) = clustersToShow(in: next)
         coveredRect = covered
         let zoomsIn = previous.map { next.step > $0.step } ?? false
         var wanted: [PhotoPin.Key: PhotoPin] = [:]
         var added: [PhotoPin] = []
-        for (index, cluster) in next.clusters.enumerated() where covered.contains(cluster.center) {
-            guard wanted.count < Self.maximumPins else { break }
-            let items = next.members(of: index).map { points.itemIndices[Int($0)] }
-            let key = PhotoPin.key(items)
-            if let existing = pins[key], existing.center == cluster.center {
-                existing.origin = nil
-                wanted[key] = existing
-                continue
+        pinByCluster = [:]
+        for index in clusters {
+            let members = next.members(of: index)
+            let key = PhotoPin.Key(members: members.map { points.itemIndices[Int($0)] })
+            let pin: PhotoPin
+            if let existing = pins[key] {
+                // Rounding may move the group's average by less than a pixel.
+                pin = existing
+                pin.origin = nil
+            } else {
+                pin = PhotoPin(key: key, center: next.clusters[index].center)
+                if zoomsIn, let previous, let first = members.first {
+                    pin.origin = previous.clusters[Int(previous.clusterByPoint[Int(first)])].center
+                }
+                added.append(pin)
             }
-            let pin = PhotoPin(itemIndices: items, center: cluster.center)
-            if zoomsIn, let previous, let first = next.members(of: index).first {
-                pin.origin = previous.clusters[Int(previous.clusterByPoint[Int(first)])].center
+            pin.yes = 0
+            pin.no = 0
+            pin.selected = 0
+            for point in members {
+                switch decisions[Int(point)] {
+                case .open: break
+                case .yes: pin.yes += 1
+                case .no: pin.no += 1
+                }
             }
             wanted[key] = pin
-            added.append(pin)
+            pinByCluster[index] = pin
         }
+        // One pass over the selection, not over every pin's members.
+        for item in shown.selection { pin(forItem: item)?.selected += 1 }
         let removed = pins.filter { wanted[$0.key] !== $0.value }.map(\.value)
         pins = wanted
         mapView.removeAnnotations(removed)
         mapView.addAnnotations(added)
-        updatePins()
+        for pin in wanted.values { draw(pin) }
         updateHasItemsInView()
+    }
+
+    /// Every group in the window, and as much around it as the limit allows,
+    /// so a short pan finds its pins ready.
+    private func clustersToShow(in level: MapClusterLevel) -> (clusters: [Int], covered: WorldRect) {
+        let visible = visibleRect, size = view.bounds.size
+        // A pin reaches this far into the window from a spot outside it.
+        let reach = Double(PhotoPinView.side + PhotoPinView.pointerHeight + 20)
+        let reachX = reach / Double(max(size.width, 1)), reachY = reach / Double(max(size.height, 1))
+        func clusters(margin: Double) -> (clusters: [Int], covered: WorldRect) {
+            let covered = visible.insetBy(dx: -visible.width * max(margin, reachX), dy: -visible.height * max(margin, reachY))
+            return (level.clusters.indices.filter { covered.contains(level.clusters[$0].center) }, covered)
+        }
+        for margin in [0.3, 0.15] {
+            let wide = clusters(margin: margin)
+            if wide.clusters.count <= Self.maximumPins { return wide }
+        }
+        return clusters(margin: 0)
     }
 
     private func removeAllPins() {
         mapView.removeAnnotations(Array(pins.values))
         pins = [:]
+        pinByCluster = [:]
         coveredRect = nil
     }
 
     func mapView(_ mapView: MKMapView, viewFor annotation: MKAnnotation) -> MKAnnotationView? {
         guard let pin = annotation as? PhotoPin else { return nil }
         let view = mapView.dequeueReusableAnnotationView(withIdentifier: PhotoPinView.reuseIdentifier, for: pin)
-        if let view = view as? PhotoPinView { configure(view, pin: pin, selected: selectedCount(in: pin)) }
+        if let view = view as? PhotoPinView {
+            view.actions = self
+            configure(view, pin: pin)
+        }
         return view
     }
 
@@ -317,27 +381,52 @@ final class MapCanvas: NSObject, MKMapViewDelegate {
         }
     }
 
-    private func updatePins() {
-        guard let level, let points else { return }
-        // One pass over the selection, not over every pin's members.
-        var selected: [Int: Int] = [:]
-        for item in shown.selection {
-            guard let point = points.point(forItem: item) else { continue }
-            selected[Int(level.clusterByPoint[point]), default: 0] += 1
-        }
-        for pin in pins.values {
-            guard let view = mapView.view(for: pin) as? PhotoPinView, let first = pin.itemIndices.first,
-                  let point = points.point(forItem: first) else { continue }
-            configure(view, pin: pin, selected: selected[Int(level.clusterByPoint[point])] ?? 0)
-        }
+    /// The pin that holds an item, if it is on the map near the window.
+    private func pin(forItem index: Int) -> PhotoPin? {
+        guard let level, let point = points?.point(forItem: index) else { return nil }
+        return pinByCluster[Int(level.clusterByPoint[point])]
     }
 
-    private func selectedCount(in pin: PhotoPin) -> Int {
-        guard !shown.selection.isEmpty else { return 0 }
-        return pin.itemIndices.reduce(0) { shown.selection.contains($1) ? $0 + 1 : $0 }
+    /// Redraws only the pins that a mark, the selection or the current photo
+    /// touched, so a mark costs the same with ten pins and with a thousand.
+    private func updatePins(marked: [Int], previous: Shown) {
+        guard let points, let items = store?.items else { return }
+        var changed: Set<PhotoPin> = []
+        for item in marked {
+            guard let point = points.point(forItem: item), items.indices.contains(item) else { continue }
+            let old = decisions[point], new = PinDecision(items[item])
+            decisions[point] = new
+            guard let pin = pin(forItem: item) else { continue }
+            changed.insert(pin)
+            if old == .yes { pin.yes -= 1 } else if old == .no { pin.no -= 1 }
+            if new == .yes { pin.yes += 1 } else if new == .no { pin.no += 1 }
+        }
+        if shown.selection != previous.selection {
+            for item in previous.selection where !shown.selection.contains(item) {
+                if let pin = pin(forItem: item) { pin.selected -= 1; changed.insert(pin) }
+            }
+            for item in shown.selection where !previous.selection.contains(item) {
+                if let pin = pin(forItem: item) { pin.selected += 1; changed.insert(pin) }
+            }
+        }
+        if shown.currentIndex != previous.currentIndex {
+            for item in [previous.currentIndex, shown.currentIndex] {
+                if let pin = pin(forItem: item) { changed.insert(pin) }
+            }
+        }
+        if shown.isRightToLeft != previous.isRightToLeft { changed.formUnion(pins.values) }
+        for pin in changed { draw(pin) }
     }
 
-    private func configure(_ view: PhotoPinView, pin: PhotoPin, selected: Int) {
+    /// MapKit makes views only for pins near the window.
+    private func draw(_ pin: PhotoPin) {
+#if LOUPPE_TEST_SEAMS
+        drawnPinsForTesting += 1
+#endif
+        if let view = mapView.view(for: pin) as? PhotoPinView { configure(view, pin: pin) }
+    }
+
+    private func configure(_ view: PhotoPinView, pin: PhotoPin) {
         guard let store, let first = pin.itemIndices.first else { return }
         let isCurrent = isCurrent(pin)
         // The current photo is its group's face, so stepping shows progress.
@@ -346,34 +435,13 @@ final class MapCanvas: NSObject, MKMapViewDelegate {
         let item = store.items[face]
         view.show(item, sourceAccess: store.mediaReadAccess)
         view.apply(PhotoPinAppearance(
-            count: pin.itemIndices.count, isCurrent: isCurrent, isSelected: selected > 0,
-            isWhollySelected: selected == pin.itemIndices.count,
+            count: pin.itemIndices.count, yes: pin.isCluster ? pin.yes : 0, no: pin.isCluster ? pin.no : 0,
+            isCurrent: isCurrent, isSelected: pin.selected > 0, isWhollySelected: pin.selected == pin.itemIndices.count,
             rating: pin.isCluster ? .undecided : item.rating, isRightToLeft: isRightToLeft))
-        view.makeMenu = { [weak self, weak pin] in pin.flatMap { self?.menu(for: $0) } }
-        view.press = { [weak self, weak pin] in
-            guard let self, let pin else { return }
-            self.store?.selectOnMap(pin.itemIndices, modifiers: [])
-        }
-        if pin.isCluster {
-            view.setAccessibilityLabel(L10n.plural("%lld items", pin.itemIndices.count))
-            var parts: [String] = []
-            if isCurrent { parts.append(L10n.text("Current item")) }
-            if selected > 0 { parts.append(L10n.plural("%lld selected", selected)) }
-            view.setAccessibilityValue(parts.joined(separator: ", "))
-        } else {
-            view.setAccessibilityLabel(item.displayName)
-            view.setAccessibilityValue(MediaTileAccessibility.value(for: item, isCurrent: isCurrent, isSelected: selected > 0))
-        }
-        view.setAccessibilitySelected(isCurrent || selected > 0)
-        view.setAccessibilityCustomActions(accessibilityActions(for: pin))
     }
 
     private func isCurrent(_ pin: PhotoPin) -> Bool {
-        guard shown.currentIndex >= 0, let points else { return false }
-        if !pin.isCluster { return pin.itemIndices[0] == shown.currentIndex }
-        guard let level, let current = points.point(forItem: shown.currentIndex),
-              let first = points.point(forItem: pin.itemIndices[0]) else { return false }
-        return level.clusterByPoint[current] == level.clusterByPoint[first]
+        shown.currentIndex >= 0 && self.pin(forItem: shown.currentIndex) === pin
     }
 
     private func renderPins() {
@@ -403,39 +471,44 @@ final class MapCanvas: NSObject, MKMapViewDelegate {
             return
         }
         if count == 1 {
-            store.selectOnMap(pin.itemIndices, modifiers: modifiers)
+            store.selectOnMap(presentItems(of: pin), modifiers: modifiers)
         } else if modifiers.isDisjoint(with: [.command, .shift]) {
             open(pin)
         }
     }
 
+    /// The pin's photos that are still in the list. After a filter change a
+    /// pin is a moment older than the list; after new items it names others.
+    private func presentItems(of pin: PhotoPin) -> [Int] {
+        guard let store, pointsGeneration == store.itemsGeneration else { return [] }
+        return pin.itemIndices.filter { store.visiblePosition(ofItem: $0) != nil }
+    }
+
     /// A photo opens in Gallery. A group comes apart, or opens in Gallery when
     /// its photos share one spot.
     private func open(_ pin: PhotoPin) {
-        guard let store else { return }
-        if !pin.isCluster {
-            store.openInGalleryFromMap(pin.itemIndices[0])
-        } else if canSeparate(pin) {
-            zoom(to: pin)
-        } else {
-            let current = isCurrent(pin) ? shown.currentIndex : pin.itemIndices[0]
-            store.openInGalleryFromMap(current)
-        }
+        let indices = presentItems(of: pin)
+        if canSeparate(indices) { zoom(to: indices) } else { openInGallery(indices) }
     }
 
-    private func bounds(of pin: PhotoPin) -> WorldRect? {
+    private func openInGallery(_ indices: [Int]) {
+        guard let store, let first = indices.first else { return }
+        store.openInGalleryFromMap(indices.contains(store.currentIndex) ? store.currentIndex : first)
+    }
+
+    private func bounds(of indices: [Int]) -> WorldRect? {
         guard let points else { return nil }
-        return WorldRect.fitting(pin.itemIndices.compactMap { points.point(forItem: $0) }.map { points.points[$0] })
+        return WorldRect.fitting(indices.compactMap { points.point(forItem: $0) }.map { points.points[$0] })
     }
 
-    private func canSeparate(_ pin: PhotoPin) -> Bool {
-        guard let bounds = bounds(of: pin) else { return false }
+    private func canSeparate(_ indices: [Int]) -> Bool {
+        guard indices.count > 1, let bounds = bounds(of: indices) else { return false }
         // About two meters: closer than that MapKit cannot zoom usefully.
         return max(bounds.width, bounds.height) > 5e-8
     }
 
-    private func zoom(to pin: PhotoPin) {
-        guard let bounds = bounds(of: pin) else { return }
+    private func zoom(to indices: [Int]) {
+        guard let bounds = bounds(of: indices) else { return }
         // A tight group may need more than the usual closest fit.
         let width = max(bounds.width, bounds.height * Double(view.bounds.width / max(view.bounds.height, 1)), 1e-7)
         let height = width * Double(view.bounds.height / max(view.bounds.width, 1))
@@ -447,62 +520,99 @@ final class MapCanvas: NSObject, MKMapViewDelegate {
         let title: String
         var isEnabled = true
         var startsGroup = false
-        let run: () -> Void
+        /// Gets the photos that are left when the action is chosen.
+        let run: ([Int]) -> Void
     }
 
-    /// One list for the context menu and for VoiceOver's actions.
+    /// One list for the context menu and for VoiceOver's actions, made when
+    /// either is opened. Nothing here is prepared while photos are marked.
     private func actions(for pin: PhotoPin) -> [PinAction] {
-        guard let store else { return [] }
-        let isSelected = Set(pin.itemIndices).isSubset(of: store.selectedIndices)
+        let indices = presentItems(of: pin)
+        guard let store, !store.isFileOperationRunning, !indices.isEmpty else { return [] }
+        let isSelected = store.selectedIndices.isSuperset(of: indices)
         var actions: [PinAction] = []
-        if pin.isCluster, canSeparate(pin) {
-            actions.append(PinAction(title: L10n.text("Zoom In")) { [weak self] in self?.zoom(to: pin) })
+        if canSeparate(indices) {
+            actions.append(PinAction(title: L10n.text("Zoom In")) { [weak self] in self?.zoom(to: $0) })
         } else {
-            actions.append(PinAction(title: L10n.text("Show in Gallery")) { [weak self] in
-                guard let self else { return }
-                self.store?.openInGalleryFromMap(self.isCurrent(pin) ? self.shown.currentIndex : pin.itemIndices[0])
-            })
+            actions.append(PinAction(title: L10n.text("Show in Gallery")) { [weak self] in self?.openInGallery($0) })
         }
         actions.append(PinAction(title: isSelected ? L10n.text("Remove from Selection") : L10n.text("Add to Selection")) {
-            store.selectOnMap(pin.itemIndices, modifiers: .command)
+            store.selectOnMap($0, modifiers: .command)
         })
-        if pin.isCluster {
+        if indices.count > 1 {
             actions.append(PinAction(title: L10n.text("Show Only This Area")) { [weak self] in
-                guard let self, let bounds = self.bounds(of: pin) else { return }
+                guard let self, let bounds = self.bounds(of: $0) else { return }
                 // Rounding must not lose the photos on the edge.
                 self.store?.showOnly(GeoArea(bounds.insetBy(dx: -1e-9, dy: -1e-9)))
             })
         }
         for (offset, action) in MediaTileAccessibility.RatingAction.allCases.enumerated() {
             actions.append(PinAction(title: L10n.label(action.rawValue), isEnabled: store.canRate, startsGroup: offset == 0) {
-                if pin.isCluster {
-                    store.selectOnMap(pin.itemIndices, modifiers: [])
+                if $0.count > 1 {
+                    store.selectOnMap($0, modifiers: [])
                     store.rate(action.rating)
                 } else {
-                    store.rate(action.rating, at: pin.itemIndices[0])
+                    store.rate(action.rating, at: $0[0])
                 }
             })
         }
-        return actions
+        // A filter, a rescan or a clean-up can run while a menu is open. As in
+        // Grid, an action then reaches only the same photos that are still there.
+        let items = store.items, members = pin.itemIndices
+        return actions.map { action in
+            PinAction(title: action.title, isEnabled: action.isEnabled, startsGroup: action.startsGroup) { [weak store] _ in
+                guard let store, !store.isFileOperationRunning else { return }
+                let left = members.filter {
+                    store.items.indices.contains($0) && store.visiblePosition(ofItem: $0) != nil
+                        && store.items[$0].contentRevision == items[$0].contentRevision
+                }
+                if !left.isEmpty { action.run(left) }
+            }
+        }
     }
 
-    private func menu(for pin: PhotoPin) -> NSMenu? {
-        guard store?.isFileOperationRunning == false else { return nil }
+    func menu(for pin: PhotoPin) -> NSMenu? {
+        let actions = actions(for: pin)
+        guard !actions.isEmpty else { return nil }
         let menu = NSMenu()
         menu.autoenablesItems = false
-        for action in actions(for: pin) {
+        for action in actions {
             if action.startsGroup { menu.addItem(.separator()) }
-            let item = MapMenuItem(title: action.title, run: action.run)
+            let item = MapMenuItem(title: action.title) { action.run([]) }
             item.isEnabled = action.isEnabled
             menu.addItem(item)
         }
         return menu
     }
 
-    private func accessibilityActions(for pin: PhotoPin) -> [NSAccessibilityCustomAction] {
+    // MARK: - VoiceOver
+
+    func press(_ pin: PhotoPin) { store?.selectOnMap(presentItems(of: pin), modifiers: []) }
+
+    func accessibilityActions(for pin: PhotoPin) -> [NSAccessibilityCustomAction] {
         actions(for: pin).filter(\.isEnabled).map { action in
-            NSAccessibilityCustomAction(name: action.title) { action.run(); return true }
+            NSAccessibilityCustomAction(name: action.title) { action.run([]); return true }
         }
+    }
+
+    private func onlyItem(of pin: PhotoPin) -> PhotoItem? {
+        guard !pin.isCluster, let items = store?.items, let index = pin.itemIndices.first, items.indices.contains(index) else { return nil }
+        return items[index]
+    }
+
+    func accessibilityName(of pin: PhotoPin) -> String {
+        onlyItem(of: pin)?.displayName ?? L10n.plural("%lld items", pin.itemIndices.count)
+    }
+
+    func accessibilityState(of pin: PhotoPin) -> String {
+        if let item = onlyItem(of: pin) {
+            return MediaTileAccessibility.value(for: item, isCurrent: isCurrent(pin), isSelected: pin.selected > 0)
+        }
+        let open = pin.itemIndices.count - pin.yes - pin.no
+        var parts = [L10n.text("\(L10n.number(pin.yes)) Yes, \(L10n.number(pin.no)) No, \(L10n.number(open)) Unmarked")]
+        if isCurrent(pin) { parts.append(L10n.text("Current item")) }
+        if pin.selected > 0 { parts.append(L10n.plural("%lld selected", pin.selected)) }
+        return parts.joined(separator: ", ")
     }
 
     // MARK: - Area
@@ -534,9 +644,25 @@ final class MapCanvas: NSObject, MKMapViewDelegate {
         mapView.addOverlay(polygon)
     }
 
+    /// How far the light map fades toward white. Its names stay as they are.
+    static let paperOpacity = 0.35
+
+    /// Even MapKit's muted light style is stronger than the pins' pictures. A
+    /// thin white sheet under the names calms it; the dark style needs none.
+    private func updatePaperOverlay() {
+        let isDark = view.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        let isShown = mapView.overlays.contains { $0 === paperOverlay }
+        if isDark, isShown { mapView.removeOverlay(paperOverlay) }
+        if !isDark, !isShown { mapView.insertOverlay(paperOverlay, at: 0, level: .aboveRoads) }
+    }
+
     func mapView(_ mapView: MKMapView, rendererFor overlay: MKOverlay) -> MKOverlayRenderer {
         guard let polygon = overlay as? MKPolygon else { return MKOverlayRenderer(overlay: overlay) }
         let renderer = MKPolygonRenderer(polygon: polygon)
+        if polygon === paperOverlay {
+            renderer.fillColor = NSColor.white.withAlphaComponent(Self.paperOpacity)
+            return renderer
+        }
         view.effectiveAppearance.performAsCurrentDrawingAppearance {
             let ink = NSColor(cgColor: NSColor.louppeAccentColor.cgColor) ?? .louppeAccentColor
             renderer.strokeColor = ink
@@ -549,6 +675,8 @@ final class MapCanvas: NSObject, MKMapViewDelegate {
 #if LOUPPE_TEST_SEAMS
     var pinsForTesting: [PhotoPin] { Array(pins.values) }
     var levelForTesting: MapClusterLevel? { level }
+    /// Pins redrawn so far.
+    private(set) var drawnPinsForTesting = 0
     func pinViewForTesting(_ pin: PhotoPin) -> PhotoPinView? { mapView.view(for: pin) as? PhotoPinView }
     func chooseAreaForTesting(_ rect: CGRect) { chooseArea(rect) }
     func menuForTesting(_ pin: PhotoPin) -> NSMenu? { menu(for: pin) }
@@ -607,6 +735,7 @@ final class MapCanvasView: NSView {
         set { areaView.onArea = newValue }
     }
     var isPin: ((CGPoint) -> Bool)?
+    var onAppearance: (() -> Void)?
     private var monitor: Any?
     private var press: (point: CGPoint, isTaken: Bool)?
 
@@ -633,6 +762,11 @@ final class MapCanvasView: NSView {
     override func layout() {
         super.layout()
         onLayout?()
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        onAppearance?()
     }
 
     override func viewDidMoveToWindow() {

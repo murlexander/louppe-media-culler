@@ -132,10 +132,8 @@ struct OpeningSessionStatus: View {
     let state: OpeningSessionState
     let progress: SessionOpeningProgress?
     var isNarrow = false
-    /// With the spinner this fits a 900-point window beside the shortened
-    /// folder label, with about 20 points to spare. The toolbar moves
-    /// items that don't fit, buttons included, into its overflow menu instead
-    /// of compressing them.
+    /// With the spinner this leaves a 900-point window about 120 points for
+    /// the folder's name (see `SessionView.folderLabelWidth`).
     static let narrowWidth: CGFloat = 156
 
     var body: some View {

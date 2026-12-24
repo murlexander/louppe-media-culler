@@ -2239,7 +2239,6 @@
 /* Map view. Not yet reviewed by a native speaker. */
 "Map" = "Mapa";
 "Show Map" = "Mostrar mapa";
-"The map comes from Apple, which sees the area on screen but not your photos." = "El mapa es de Apple, que ve la zona en pantalla pero no tus fotos.";
 "Checking locations…" = "Comprobando ubicaciones…";
 "No Locations" = "Sin ubicaciones";
 "None of these items saved where it was taken." = "Ninguno de estos elementos guardó dónde se tomó.";
@@ -2260,3 +2259,11 @@
 "Review photos and videos where they were taken" = "Revisar fotos y videos donde se tomaron";
 "location" = "ubicación";
 "place" = "lugar";
+"Apple draws this map. It opens on the places where the photos were taken, so Apple can see roughly where that is. Louppe sends Apple no photos or file names. You can turn the map off in Settings." = "Apple dibuja este mapa. Se abre en los lugares donde se hicieron las fotos, así que Apple puede ver más o menos dónde están. Louppe no envía a Apple fotos ni nombres de archivo. Puedes desactivar el mapa en Ajustes.";
+"Apple’s map" = "Mapa de Apple";
+"Show Apple’s map" = "Mostrar el mapa de Apple";
+"The map view opens on the places where your photos were taken, so Apple can see roughly where that is. Louppe sends Apple no photos or file names. With this off, the map view asks before it loads anything." = "La vista de mapa se abre en los lugares donde se hicieron tus fotos, así que Apple puede ver más o menos dónde están. Louppe no envía a Apple fotos ni nombres de archivo. Si lo desactivas, la vista de mapa pregunta antes de cargar nada.";
+"{0} Yes, {1} No, {2} Unmarked" = "{0} Sí, {1} No, {2} sin marcar";
+"“{0}” has no location, so it isn’t on the map." = "“{0}” no tiene ubicación, así que no está en el mapa.";
+"The RAW file of “{0}” has no location, so it isn’t on the map. Its JPEG was not checked." = "El archivo RAW de “{0}” no tiene ubicación, así que no está en el mapa. No se ha revisado su JPEG.";
+"“{0}” isn’t on the map yet. Louppe is still checking locations." = "“{0}” aún no está en el mapa. Louppe todavía está comprobando ubicaciones.";

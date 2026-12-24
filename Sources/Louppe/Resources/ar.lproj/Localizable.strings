@@ -2239,7 +2239,6 @@
 /* Map view. Not yet reviewed by a native speaker. */
 "Map" = "الخريطة";
 "Show Map" = "إظهار الخريطة";
-"The map comes from Apple, which sees the area on screen but not your photos." = "الخريطة من Apple التي تعرف المنطقة المعروضة على الشاشة ولا ترى صورك.";
 "Checking locations…" = "جارٍ التحقق من المواقع…";
 "No Locations" = "لا توجد مواقع";
 "None of these items saved where it was taken." = "لم يحفظ أي من هذه العناصر مكان التقاطه.";
@@ -2260,3 +2259,11 @@
 "Review photos and videos where they were taken" = "مراجعة الصور والفيديوهات حيث التُقطت";
 "location" = "موقع";
 "place" = "مكان";
+"Apple draws this map. It opens on the places where the photos were taken, so Apple can see roughly where that is. Louppe sends Apple no photos or file names. You can turn the map off in Settings." = "ترسم Apple هذه الخريطة. تُفتح على الأماكن التي التُقطت فيها الصور، لذلك يمكن لـ Apple معرفة موقعها التقريبي. لا يرسل Louppe إلى Apple أي صور أو أسماء ملفات. يمكنك إيقاف الخريطة من الإعدادات.";
+"Apple’s map" = "خريطة Apple";
+"Show Apple’s map" = "إظهار خريطة Apple";
+"The map view opens on the places where your photos were taken, so Apple can see roughly where that is. Louppe sends Apple no photos or file names. With this off, the map view asks before it loads anything." = "يُفتح عرض الخريطة على الأماكن التي التُقطت فيها صورك، لذلك يمكن لـ Apple معرفة موقعها التقريبي. لا يرسل Louppe إلى Apple أي صور أو أسماء ملفات. عند إيقاف هذا الخيار يسألك عرض الخريطة قبل تحميل أي شيء.";
+"{0} Yes, {1} No, {2} Unmarked" = "نعم: {0}، لا: {1}، بلا علامة: {2}";
+"“{0}” has no location, so it isn’t on the map." = "لا يحتوي “{0}” على موقع، لذلك لا يظهر على الخريطة.";
+"The RAW file of “{0}” has no location, so it isn’t on the map. Its JPEG was not checked." = "لا يحتوي ملف RAW للعنصر “{0}” على موقع، لذلك لا يظهر على الخريطة. لم يُفحص ملف JPEG الخاص به.";
+"“{0}” isn’t on the map yet. Louppe is still checking locations." = "لا يظهر “{0}” على الخريطة بعد. ما زال Louppe يتحقق من المواقع.";

@@ -1064,6 +1064,9 @@ final class SessionStore: ObservableObject {
             && !isFileOperationRunning
             && !isLegacySessionMigrationConfirmationPresented
     }
+    /// `canRate` for the current photo or selection. On the map it needs
+    /// photos, or the notice about hidden ones, on screen.
+    var canRateSelection: Bool { canRate && (viewMode != .map || mapReview.showsPhotos(of: self)) }
     var canExport: Bool {
         !items.isEmpty
             && !isNewFileOperationBlocked
@@ -3240,6 +3243,9 @@ final class SessionStore: ObservableObject {
         // A stale physical-file map keeps the general path, exactly as before.
         let known = itemStructureNeedsRebuild ? nil : knownDecisions
         if dimension == .decision || dimension == .all {
+            mapReview.noteMarked(known?.itemIndices ?? affectedFileIDs.compactMap { itemIndexByFileID[$0] })
+        }
+        if dimension == .decision || dimension == .all {
             if let known {
                 updateCleanUpAvailability(known)
             } else {
@@ -5050,6 +5056,7 @@ final class SessionStore: ObservableObject {
     /// visible photo, current one included.
     func selectToEdge(forward: Bool) {
         guard !isFileOperationRunning else { return }
+        if viewMode == .map { return selectToEdgeOnMap(forward: forward) }
         let changed = selectionState.selectToEdge(
             from: currentIndex,
             forward: forward,
@@ -5062,9 +5069,11 @@ final class SessionStore: ObservableObject {
         }
     }
 
-    /// ⌘A: select every photo that passes the current filter.
+    /// ⌘A: select every photo that passes the current filter, on the map those
+    /// that have a pin.
     func selectAllVisible() {
         guard !isFileOperationRunning else { return }
+        if viewMode == .map { return selectAllOnMap() }
         let changed = selectionState.selectAllVisible(
             visibleIndices,
             items: items
@@ -5106,7 +5115,7 @@ final class SessionStore: ObservableObject {
     /// with the Review preference on; a clear, stars and colors never advance.
     /// `.undecided` is an explicit clear.
     func rate(_ rating: Rating) {
-        guard canRate else { return }
+        guard canRateSelection else { return }
         flushPendingFilter()
         // One locked read per physical file serves the toggle, the tallies
         // and Undo; a uniform 100k selection is not read twice.
@@ -5289,7 +5298,7 @@ final class SessionStore: ObservableObject {
     /// Applies stars independently of the Yes/No decision. Numeric shortcuts
     /// and the Info panel use this batch-aware entry point and never advance.
     func setStarRating(_ rating: StarRating?) {
-        guard canRate else { return }
+        guard canRateSelection else { return }
         flushPendingFilter()
         applyStarRating(rating, to: effectiveSelection.sorted())
     }
@@ -5321,7 +5330,7 @@ final class SessionStore: ObservableObject {
 
     /// Applies a color label independently of decision and stars.
     func setColorLabel(_ label: PhotoColorLabel?) {
-        guard canRate else { return }
+        guard canRateSelection else { return }
         flushPendingFilter()
         applyColorLabel(label, to: effectiveSelection.sorted())
     }
@@ -7935,6 +7944,10 @@ final class SessionStore: ObservableObject {
 
     private func stepVisible(_ delta: Int) {
         guard !visibleIndices.isEmpty else { return }
+        if viewMode == .map {
+            if let next = nextOnMap(delta) { setIndex(next) }
+            return
+        }
         guard let pos = preparedIndex.location(forItemIndex: currentIndex)?.position else {
             setIndex(visibleIndices[0])
             return
@@ -7969,9 +7982,11 @@ final class SessionStore: ObservableObject {
         guard !visibleIndices.isEmpty, !previousOrder.isEmpty else { return }
         let position = min(position ?? 0, previousOrder.count - 1)
         func isVisible(_ index: Int) -> Bool { preparedIndex.location(forItemIndex: index) != nil }
-        let next = previousOrder.dropFirst(position + 1).first(where: isVisible)
+        // The map steps only to photos it can show.
+        func isReachable(_ index: Int) -> Bool { viewMode == .map ? isOnMap(index) : isVisible(index) }
+        let next = previousOrder.dropFirst(position + 1).first(where: isReachable)
             ?? (isVisible(previousOrder[position]) ? previousOrder[position] : nil)
-            ?? previousOrder.prefix(position).last(where: isVisible)
+            ?? previousOrder.prefix(position).last(where: isReachable)
             ?? visibleIndices.first
         if let next {
             currentIndex = next
@@ -7990,7 +8005,10 @@ final class SessionStore: ObservableObject {
             preparedIndex.location(forItemIndex: index) != nil
                 && (selectedIndices.isEmpty || selectedIndices.contains(index))
         }
-        let next = previousOrder.dropFirst(start).first(where: eligible)
+        func onMap(_ index: Int) -> Bool { eligible(index) && isOnMap(index) }
+        let shown = viewMode == .map
+            ? previousOrder.dropFirst(start).first(where: onMap) ?? previousOrder.prefix(start).last(where: onMap) : nil
+        let next = shown ?? previousOrder.dropFirst(start).first(where: eligible)
             ?? previousOrder.prefix(start).last(where: eligible)
             ?? visibleIndices.first
         if let next {
