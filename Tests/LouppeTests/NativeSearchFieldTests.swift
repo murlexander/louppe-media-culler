@@ -137,6 +137,16 @@ final class NativeSearchFieldTests: XCTestCase {
         XCTAssertEqual(editor.selectedRange(), NSRange(location: 2, length: 1))
     }
 
+    func testACommandAfterAClickIsRouted() throws {
+        let fixture = Fixture(text: "search")
+        defer { fixture.dismantle() }
+        let editor = try fixture.beginEditing()
+        let click = try XCTUnwrap(NSEvent.mouseEvent(with: .leftMouseUp, location: .zero, modifierFlags: [],
+            timestamp: 0, windowNumber: fixture.window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 0))
+        XCTAssertTrue(fixture.coordinator.route(#selector(NSResponder.moveDown(_:)), editor: editor, event: click))
+        XCTAssertEqual(fixture.state.commands, ["move 1"])
+    }
+
     func testFocusRequestWaitsForAttachedKeyWindowAndDoesNotRepeatOnUpdates() {
         let fixture = Fixture(text: "", focusRequested: true)
         defer { fixture.dismantle() }

@@ -165,7 +165,8 @@ struct NativeSearchField: NSViewRepresentable {
             guard !editor.hasMarkedText() else { return false }
             if let event {
                 var modifiers = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
-                if 123...126 ~= event.keyCode { modifiers.subtract([.numericPad, .function]) }
+                // Only a key event has a key code; AppKit throws for a click.
+                if event.type == .keyDown || event.type == .keyUp, 123...126 ~= event.keyCode { modifiers.subtract([.numericPad, .function]) }
                 if NSWorkspace.shared.isVoiceOverEnabled && modifiers.contains(.capsLock) { return false }
                 modifiers.remove(.capsLock)
                 guard modifiers.isEmpty else { return false }
