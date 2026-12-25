@@ -42,11 +42,13 @@ import XCTest
         row.tap()
         let tiles = app.cells.matching(identifier: "tile")
         XCTAssertTrue(tiles.firstMatch.waitForExistence(timeout: 30))
-        sleep(3)
+        // POCKET_EARLY goes in before the grid has read its tiles from the card.
+        let isEarly = environment["POCKET_EARLY"] != nil
+        if !isEarly { sleep(3) }
         tiles.element(boundBy: tile).tap()
         XCTAssertTrue(pane.waitForExistence(timeout: 10))
         if flow != "buttons" { XCTAssertTrue(rail.waitForExistence(timeout: 5)) }
-        sleep(1)
+        if !isEarly { sleep(1) }
     }
 
     private func shot(_ name: String) {
@@ -59,18 +61,23 @@ import XCTest
 
     private func middle(_ element: XCUIElement) -> CGPoint { CGPoint(x: element.frame.midX, y: element.frame.midY) }
 
+    /// Where the photo and the strip are, asked once. Asking the app where something is keeps its
+    /// main thread busy, which the timing test must not do while it measures.
+    private var known: (pane: CGRect, rail: CGRect)?
+
     /// One flick on or back, the way the flow has it.
     private func flick(_ flow: String, _ by: Int, from start: Double = 0) -> Fingers.Path {
         let at = start
         switch flow {
         case "tap":
-            let point = CGPoint(x: pane.frame.minX + pane.frame.width * (by > 0 ? 0.85 : 0.15), y: pane.frame.midY)
+            let frame = known?.pane ?? pane.frame
+            let point = CGPoint(x: frame.minX + frame.width * (by > 0 ? 0.85 : 0.15), y: frame.midY)
             return [(point, at), (point, at + 0.04)]
         case "swipe":
-            let from = middle(pane)
+            let from = known.map { CGPoint(x: $0.pane.midX, y: $0.pane.midY) } ?? middle(pane)
             return Fingers.line(from, CGPoint(x: from.x - CGFloat(by) * 32, y: from.y), from: at, to: at + 0.08)
         default:
-            let from = middle(rail)
+            let from = known.map { CGPoint(x: $0.rail.midX, y: $0.rail.midY) } ?? middle(rail)
             return Fingers.line(from, CGPoint(x: from.x + CGFloat(by) * 26, y: from.y), from: at, to: at + 0.08)
         }
     }
@@ -299,11 +306,17 @@ import XCTest
         guard let log = environment["POCKET_FLICK_LOG"] else { throw XCTSkip("No log named") }
         let flow = environment["POCKET_FLOW_SHOWN"] ?? "dial"
         open(flow, ["POCKET_FLICK_LOG": log, "POCKET_CARD_SLOW": environment["POCKET_SLOW"] ?? "0"])
-        for _ in 0..<30 { Fingers.play([flick(flow, 1)]); usleep(300_000) }
-        sleep(3)
-        for _ in 0..<30 { Fingers.play([flick(flow, -1)]); usleep(300_000) }
-        sleep(3)
+        known = (pane.frame, flow == "buttons" ? .zero : rail.frame)
+        // POCKET_RAPID starts with the fast part, on photos that nothing has read yet.
+        if environment["POCKET_RAPID"] == nil {
+            for _ in 0..<30 { Fingers.play([flick(flow, 1)]); usleep(300_000) }
+            sleep(3)
+            for _ in 0..<30 { Fingers.play([flick(flow, -1)]); usleep(300_000) }
+            sleep(3)
+        }
         Fingers.play((0..<30).map { flick(flow, 1, from: Double($0) * 0.1) })
+        // Long enough for a slow card to hand over the photo the thumb stopped on.
+        sleep(4)
         Fingers.play((0..<30).map { flick(flow, -1, from: Double($0) * 0.1) })
         sleep(2)
     }

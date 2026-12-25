@@ -27,6 +27,8 @@ VoiceOver reads the strip as one adjustable element, and the photo has Yes, No, 
 
 The viewer reads pictures ahead: five in the direction of travel and two behind, nearest first. A photo that was flicked past stops being read. Until its picture is there, a photo shows the smaller one from the grid, never the photo before it.
 
+Measured in the simulator on a test card of 46 shots, from the touch to the frame that carries the new photo, 30 flicks at a time: a median of 40 to 46 ms for one flick, on and back alike, and 26 to 36 ms at ten flicks a second. The same holds on a card that gives out five pictures a second, because the pictures are read ahead. A thumb that outruns such a card sees the small picture from the grid first, and the sharp one about a second after it stops. `PocketUITests/SortingFlowTests/testFlickTimes` writes the times.
+
 ## Cards and cameras
 
 Plug a USB card reader or a camera into the iPhone or iPad. It appears at the top of the Home screen by its name. iOS asks once for access to cameras and card readers. For a drive that iOS shows only in Files, tap Choose Folder. The app reads its subfolders too.

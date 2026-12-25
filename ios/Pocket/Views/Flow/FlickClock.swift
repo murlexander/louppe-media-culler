@@ -17,10 +17,13 @@ import UIKit
     private static var waiting: [(what: String, id: String, touched: TimeInterval, set: TimeInterval)] = []
     private static var lines: [String] = []
     private static let frames = Frames()
+    private static let writing = DispatchQueue(label: "flick log")
+    private static let pulse = Pulse()
 
     /// A picture of this photo was put in view. `what` is preview, tile or blank.
     static func showed(_ id: String, _ what: String) {
         guard path != nil, touched > 0 else { return }
+        pulse.start()
         asked[id] = touched
         waiting.append((what, id, touched, ProcessInfo.processInfo.systemUptime))
         frames.next()
@@ -39,7 +42,40 @@ import UIKit
             lines.append(String(format: "%@ set=%.1f frame=%.1f at=%.2f %@", entry.what, (entry.set - entry.touched) * 1000, (time - entry.touched) * 1000, entry.set, String(entry.id.suffix(12))))
         }
         waiting = []
-        try? lines.joined(separator: "\n").write(toFile: path, atomically: true, encoding: .utf8)
+        write()
+    }
+
+    /// The main thread answered this late: a line of its own, to tell a busy app from a late frame.
+    fileprivate static func late(_ time: TimeInterval, at now: TimeInterval) {
+        lines.append(String(format: "late=%.1f at=%.2f", time * 1000, now))
+        write()
+    }
+
+    private static func write() {
+        guard let path else { return }
+        let text = lines.joined(separator: "\n")
+        // Not on the main thread, which is what is being timed.
+        writing.async { try? text.write(toFile: path, atomically: true, encoding: .utf8) }
+    }
+
+    /// Asks the main thread for an answer a hundred times a second.
+    private final class Pulse: @unchecked Sendable {
+        private var isOn = false
+
+        @MainActor func start() {
+            guard !isOn else { return }
+            isOn = true
+            Thread.detachNewThread {
+                while true {
+                    let asked = ProcessInfo.processInfo.systemUptime
+                    DispatchQueue.main.async {
+                        let now = ProcessInfo.processInfo.systemUptime
+                        if now - asked > 0.1 { FlickClock.late(now - asked, at: now) }
+                    }
+                    Thread.sleep(forTimeInterval: 0.01)
+                }
+            }
+        }
     }
 
     private final class Frames: NSObject {
