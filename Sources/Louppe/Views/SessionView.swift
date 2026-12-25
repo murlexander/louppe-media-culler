@@ -636,26 +636,18 @@ struct SessionView: View {
         FolderToolbarItem(status: statusWidth, room: toolbarWidth - toolbarButtonsWidth) { nameWidth in
             // Current folder: click it to return to the start screen and pick
             // another folder (the session is saved first).
-            Button {
-                if isOpening { store.cancelScan() } else { store.closeSession() }
-            } label: {
-                Label(folderButtonTitle,
-                      systemImage: store.photosBatch != nil ? "photo.on.rectangle"
-                        : store.fileSelection != nil ? "checkmark.rectangle.stack" : "folder")
-                    .labelStyle(.titleAndIcon)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .frame(maxWidth: nameWidth)
+            ToolbarButton(look: folderLook(nameWidth: nameWidth)) { look in
+                Button {
+                    if isOpening { store.cancelScan() } else { store.closeSession() }
+                } label: {
+                    Label(look.name, systemImage: look.symbol)
+                        .labelStyle(.titleAndIcon)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .frame(maxWidth: look.nameWidth)
+                }
             }
-            .disabled(!toolbarAvailability.folder)
-            .accessibilityLabel(store.photosBatch != nil || store.fileSelection != nil ? folderButtonTitle
-                : L10n.text("Current folder: \(store.sourceFolder?.path ?? "none")"))
-            .help(isOpening
-                ? L10n.text("Cancel scanning and return to the start screen (Esc)")
-                : store.fileSelection != nil
-                ? L10n.text("Only the files you selected in \(store.sourceFolder?.path ?? ""). Open the folder to review everything in it.")
-                : store.photosBatch == nil ? (store.sourceFolder?.path ?? L10n.text("Choose another media folder (⌘O)")) : L10n.text("Close Photos review"))
-
+            .equatable()
         }
 
         if #available(macOS 26.0, *) {
@@ -663,32 +655,30 @@ struct SessionView: View {
         }
 
         ToolbarItemGroup(placement: .navigation) {
-            Button {
-                store.isFilterPresented.toggle()
-            } label: {
-                ToolbarStateIcon(symbol: ToolbarStateIcon.filterSymbol, isActive: store.isFilterActive)
+            ToolbarButton(look: filterLook) { look in
+                Button { store.isFilterPresented.toggle() } label: {
+                    ToolbarStateIcon(symbol: look.symbol, isActive: look.isActive)
+                }
+                .accessibilityValue(look.isActive ? L10n.text("Active") : L10n.text("Not active"))
             }
+            .equatable()
             .popover(isPresented: $store.isFilterPresented, arrowEdge: .bottom) {
                 // Toolbar popovers follow the Mac's language, not the window's, and
                 // take the direction only from inside their content.
                 FilterView(store: store).localizedInterface()
             }
-            .accessibilityLabel(L10n.text("Filter Media"))
-            .accessibilityValue(store.isFilterActive ? L10n.text("Active") : L10n.text("Not active"))
-            .help(L10n.text("Filter media by date, type, duration, subfolder, camera, or lens"))
             .disabled(!toolbarAvailability.filter)
 
-            Button {
-                store.isSortPresented.toggle()
-            } label: {
-                ToolbarStateIcon(symbol: ToolbarStateIcon.sortSymbol, isActive: store.isSortActive)
+            ToolbarButton(look: sortLook) { look in
+                Button { store.isSortPresented.toggle() } label: {
+                    ToolbarStateIcon(symbol: look.symbol, isActive: look.isActive)
+                }
+                .accessibilityValue(look.isActive ? L10n.text("Active") : L10n.text("Not active"))
             }
+            .equatable()
             .popover(isPresented: $store.isSortPresented, arrowEdge: .bottom) {
                 SortView(store: store).localizedInterface()
             }
-            .accessibilityLabel(L10n.text("Sort Media"))
-            .accessibilityValue(store.isSortActive ? L10n.text("Active") : L10n.text("Not active"))
-            .help(L10n.text("Sort media by date, name, type, duration, or metadata"))
             .disabled(!toolbarAvailability.sort)
 
             ViewModePicker(
@@ -712,24 +702,14 @@ struct SessionView: View {
         }
 
         ToolbarItemGroup {
-            Button {
-                store.undo()
-            } label: {
-                Image(systemName: "arrow.uturn.backward")
+            ToolbarButton(look: undoLook) { look in
+                Button { store.undo() } label: { Image(systemName: look.symbol) }
             }
-            .disabled(!toolbarAvailability.undo)
-            .accessibilityLabel(L10n.text("Undo"))
-            .help(L10n.text("Undo the last decision, stars, color label, or clean-up (\(toolbarShortcutHint(for: .undo, command: .undo)))"))
-            Button {
-                store.requestClearAllRatings()
-            } label: {
-                Image(systemName: "eraser")
+            .equatable()
+            ToolbarButton(look: clearLook) { look in
+                Button { store.requestClearAllRatings() } label: { Image(systemName: look.symbol) }
             }
-            .disabled(!toolbarAvailability.clearAll)
-            .accessibilityLabel(L10n.text("Clear All Decisions"))
-            .help(store.archiveScopeIndices == nil
-                ? L10n.text("Clear all Yes/No decisions (\(toolbarShortcutHint(for: .clear)))")
-                : L10n.text("Clear Yes/No decisions in this folder (\(toolbarShortcutHint(for: .clear)))"))
+            .equatable()
         }
 
         if #available(macOS 26.0, *) {
@@ -737,16 +717,10 @@ struct SessionView: View {
         }
 
         ToolbarItem {
-            Button {
-                store.showMetadataPanel.toggle()
-            } label: {
-                Image(systemName: "info.circle")
+            ToolbarButton(look: infoLook) { look in
+                Button { store.showMetadataPanel.toggle() } label: { Image(systemName: look.symbol) }
             }
-            .accessibilityLabel(
-                store.showMetadataPanel ? L10n.text("Hide Info") : L10n.text("Show Info")
-            )
-            .help(L10n.text("Show or hide media information (\(toolbarShortcutHint(for: .info)))"))
-            .disabled(!toolbarAvailability.info)
+            .equatable()
         }
 
         if #available(macOS 26.0, *) {
@@ -763,26 +737,96 @@ struct SessionView: View {
     }
 
     private var leadingPaneButton: some View {
+        ToolbarButton(look: leadingPaneLook) { look in
+            Button {
+                withAnimation(look.isAnimated ? .default : nil) {
+                    if isOpening { store.toggleOpeningBrowser() } else { store.toggleLeadingPane() }
+                }
+            } label: {
+                Label(look.title, systemImage: look.symbol)
+                    .labelStyle(.iconOnly)
+            }
+        }
+        .equatable()
+    }
+
+    // MARK: - What the toolbar buttons show
+
+    func folderLook(nameWidth: CGFloat) -> ToolbarButtonLook {
+        let path = store.sourceFolder?.path
+        var look = ToolbarButtonLook(
+            isEnabled: toolbarAvailability.folder,
+            symbol: store.photosBatch != nil ? "photo.on.rectangle"
+                : store.fileSelection != nil ? "checkmark.rectangle.stack" : "folder",
+            title: store.photosBatch != nil || store.fileSelection != nil ? folderButtonTitle
+                : L10n.text("Current folder: \(path ?? "none")"),
+            help: isOpening
+                ? L10n.text("Cancel scanning and return to the start screen (Esc)")
+                : store.fileSelection != nil
+                ? L10n.text("Only the files you selected in \(path ?? ""). Open the folder to review everything in it.")
+                : store.photosBatch == nil ? (path ?? L10n.text("Choose another media folder (⌘O)")) : L10n.text("Close Photos review")
+        )
+        look.name = folderButtonTitle
+        look.nameWidth = nameWidth
+        return look
+    }
+
+    var filterLook: ToolbarButtonLook {
+        ToolbarButtonLook(isEnabled: toolbarAvailability.filter, symbol: ToolbarStateIcon.filterSymbol,
+                          title: L10n.text("Filter Media"),
+                          help: L10n.text("Filter media by date, type, duration, subfolder, camera, or lens"),
+                          isActive: store.isFilterActive)
+    }
+
+    var sortLook: ToolbarButtonLook {
+        ToolbarButtonLook(isEnabled: toolbarAvailability.sort, symbol: ToolbarStateIcon.sortSymbol,
+                          title: L10n.text("Sort Media"),
+                          help: L10n.text("Sort media by date, name, type, duration, or metadata"),
+                          isActive: store.isSortActive)
+    }
+
+    var undoLook: ToolbarButtonLook {
+        ToolbarButtonLook(isEnabled: toolbarAvailability.undo, symbol: "arrow.uturn.backward", title: L10n.text("Undo"),
+                          help: L10n.text("Undo the last decision, stars, color label, or clean-up (\(toolbarShortcutHint(for: .undo, command: .undo)))"))
+    }
+
+    var clearLook: ToolbarButtonLook {
+        ToolbarButtonLook(isEnabled: toolbarAvailability.clearAll, symbol: "eraser", title: L10n.text("Clear All Decisions"),
+                          help: store.archiveScopeIndices == nil
+                              ? L10n.text("Clear all Yes/No decisions (\(toolbarShortcutHint(for: .clear)))")
+                              : L10n.text("Clear Yes/No decisions in this folder (\(toolbarShortcutHint(for: .clear)))"))
+    }
+
+    var infoLook: ToolbarButtonLook {
+        ToolbarButtonLook(isEnabled: toolbarAvailability.info, symbol: "info.circle",
+                          title: store.showMetadataPanel ? L10n.text("Hide Info") : L10n.text("Show Info"),
+                          help: L10n.text("Show or hide media information (\(toolbarShortcutHint(for: .info)))"))
+    }
+
+    var exportLook: ToolbarButtonLook {
+        ToolbarButtonLook(isEnabled: toolbarAvailability.export, symbol: "square.and.arrow.up", title: L10n.text("Export"),
+                          help: store.photosBatch == nil
+                              ? L10n.text("Copy or move selected media, or write Metadata (XMP) sidecars (\(toolbarShortcutHint(for: .export, command: .export)))")
+                              : L10n.text("Copy selected Photos originals to another folder (\(toolbarShortcutHint(for: .export, command: .export)))"))
+    }
+
+    var leadingPaneLook: ToolbarButtonLook {
         let showsFolders = (hasLeadingPaneFolders && store.archiveLeadingPane == .folders)
             || effectiveViewMode == .grid || openingHasFolders
         let title = showsFolders
             ? (isLeadingPaneVisible ? L10n.text("Hide Folders") : L10n.text("Show Folders"))
             : (isLeadingPaneVisible ? L10n.text("Hide Browser") : L10n.text("Show Browser"))
         let side = layoutDirection == .rightToLeft ? "right" : "left"
-        return Button {
-            withAnimation(reduceMotion ? nil : .default) {
-                if isOpening { store.toggleOpeningBrowser() } else { store.toggleLeadingPane() }
-            }
-        } label: {
-            Label(title, systemImage: isLeadingPaneVisible ? "sidebar.squares.\(side)" : "sidebar.\(side)")
-                .labelStyle(.iconOnly)
-        }
-        .accessibilityLabel(title)
-        // Visible as before; locked like the rest while a job runs.
-        .disabled(store.isProgressFlowLocking)
-        .help(showsFolders
-            ? L10n.text("Show or hide Folders (\(toolbarShortcutHint(for: .folders)))")
-            : L10n.text("Show or hide the Browser in the Gallery view (\(toolbarShortcutHint(for: .browser)))"))
+        var look = ToolbarButtonLook(
+            // Visible as before; locked like the rest while a job runs.
+            isEnabled: !store.isProgressFlowLocking,
+            symbol: isLeadingPaneVisible ? "sidebar.squares.\(side)" : "sidebar.\(side)",
+            title: title,
+            help: showsFolders
+                ? L10n.text("Show or hide Folders (\(toolbarShortcutHint(for: .folders)))")
+                : L10n.text("Show or hide the Browser in the Gallery view (\(toolbarShortcutHint(for: .browser)))"))
+        look.isAnimated = !reduceMotion
+        return look
     }
 
     /// Kept as a nested builder so the parent toolbar stays below Swift 5.9's
@@ -814,21 +858,17 @@ struct SessionView: View {
         // Label with hidden text) so the icon centers in the circle instead
         // of being nudged aside by reserved label space.
         ToolbarItem {
-            Button {
-                store.presentExport()
-            } label: {
-                Image(systemName: "square.and.arrow.up")
-                    // Nudge up a touch to visually center the share glyph.
-                    .offset(y: -1)
+            ToolbarButton(look: exportLook) { look in
+                Button { store.presentExport() } label: {
+                    Image(systemName: look.symbol)
+                        // Nudge up a touch to visually center the share glyph.
+                        .offset(y: -1)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(Color.louppeFilledAccent)
+                .buttonBorderShape(.circle)
             }
-            .disabled(!toolbarAvailability.export)
-            .buttonStyle(.borderedProminent)
-            .tint(Color.louppeFilledAccent)
-            .buttonBorderShape(.circle)
-            .accessibilityLabel(L10n.text("Export"))
-            .help(store.photosBatch == nil
-                  ? L10n.text("Copy or move selected media, or write Metadata (XMP) sidecars (\(toolbarShortcutHint(for: .export, command: .export)))")
-                  : L10n.text("Copy selected Photos originals to another folder (\(toolbarShortcutHint(for: .export, command: .export)))"))
+            .equatable()
         }
 
         if toolbarAvailability.leadingPaneToggle && !paneUsesNativeLeadingEdge {
@@ -1583,6 +1623,44 @@ private struct FolderToolbarItem<FolderButton: View>: ToolbarContent {
         ToolbarItemGroup(placement: .navigation) {
             button(min(max(room - status.points, 64), 220))
         }
+    }
+}
+
+/// What a toolbar button shows.
+struct ToolbarButtonLook: Equatable {
+    let isEnabled: Bool
+    let symbol: String
+    /// For VoiceOver and the overflow menu.
+    let title: String
+    let help: String
+    var isActive = false
+    /// The text beside the folder's symbol, and the most room it gets.
+    var name = ""
+    var nameWidth: CGFloat = 0
+    var isAnimated = false
+
+    #if LOUPPE_TEST_SEAMS
+    @MainActor static var didDraw: ((ToolbarButtonLook) -> Void)?
+    #endif
+}
+
+/// Every step redraws `SessionView`, and its toolbar buttons are a large part of
+/// that, so a button is drawn again only when its look changes. Draw it from the
+/// look alone: anything else read here would go stale. Actions read the store.
+struct ToolbarButton<Content: View>: View, Equatable {
+    let look: ToolbarButtonLook
+    @ViewBuilder let button: (ToolbarButtonLook) -> Content
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool { lhs.look == rhs.look }
+
+    var body: some View {
+        #if LOUPPE_TEST_SEAMS
+        let _ = ToolbarButtonLook.didDraw?(look)
+        #endif
+        button(look)
+            .accessibilityLabel(look.title)
+            .help(look.help)
+            .disabled(!look.isEnabled)
     }
 }
 

@@ -158,6 +158,9 @@ persistence reads and final identity checks.
   `SessionView` state, it redraws the whole session window a second time.
   `ViewModePicker` is `Equatable`: a step changes nothing in it, and drawing it
   again took 15 % of a held step's main-thread instructions.
+  The other toolbar buttons, all but Clean Up, are a `ToolbarButton`, drawn again
+  only when its `ToolbarButtonLook` changes. A button may show nothing that isn't
+  in its look. Drawing them again took 13 % of a held step's instructions.
 - The app scene must not observe the store: `SessionStoreOwner` keeps it and
   never publishes. A scene that follows it is updated on every step and mark,
   and draws the whole window a second time. Views and `Commands` observe the
