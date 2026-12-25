@@ -96,7 +96,7 @@ final class Scan {
         let purpose = isGrouped ? Analyzer.Purpose.grouping : .kinds
         let known = await analyzer.known(source.photos)
         guard mine == reads, !Task.isCancelled else { return }
-        if !known.isEmpty { readings = known; rebuild() }
+        if !known.isEmpty { readings = known; regroup() }
         let open = await analyzer.open(source.photos, for: purpose)
         guard open > 0, mine == reads, !Task.isCancelled else { return }
         progress = isGrouped ? source.photos.count - open : nil

@@ -219,6 +219,29 @@ import XCTest
         shot("22-pad-grouped")
     }
 
+    /// 3,000 shots, in the folder POCKET_LONG_CARD. The clock starts before the tap and stops at what shows.
+    func testLongCard() throws {
+        guard let folder = ProcessInfo.processInfo.environment["POCKET_LONG_CARD"] else { throw XCTSkip("No long card") }
+        app.launchEnvironment = ["POCKET_CARD": folder, "POCKET_STORE": UUID().uuidString]
+        app.launch()
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS '2,9' OR label CONTAINS '3,0' OR label CONTAINS '29' OR label CONTAINS '30'")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 60))
+        func time(_ name: String, _ work: () -> Void) { let start = Date(); work(); print("NOTE long card: \(name)", String(format: "%.2f s", Date().timeIntervalSince(start))) }
+        time("tiles") { row.tap(); XCTAssertTrue(tiles.firstMatch.waitForExistence(timeout: 20)) }
+        XCTAssertTrue(filter("videos").waitForExistence(timeout: 90))
+        time("videos") { tap("videos"); XCTAssertTrue(filter("videos").isSelected) }
+        time("all") { tap("all"); XCTAssertTrue(filter("all").isSelected) }
+        for _ in 0..<6 { grid.swipeUp(velocity: .fast) }
+        sleep(1)
+        // Into the edge, where the photos run on, and back out of it to the other edge.
+        let from = shown()[5].frame, at = CGPoint(x: from.midX, y: from.midY), right = CGPoint(x: app.frame.maxX - 6, y: at.y), left = CGPoint(x: 6, y: at.y)
+        let still = { (point: CGPoint, start: Double, end: Double) -> Fingers.Path in stride(from: start, to: end, by: 0.1).map { (CGPoint(x: point.x - Double(Int($0 * 10) % 2), y: point.y), $0) } }
+        Fingers.play([[(at, 0), (at, 0.85)] + Fingers.line(at, right, from: 0.87, to: 1.2) + still(right, 1.3, 15) + Fingers.line(right, left, from: 15.1, to: 15.5) + still(left, 15.6, 29)])
+        XCTAssertEqual(count("yes"), "0", "looking marks nothing")
+        let places = shown().map(\.frame)
+        for number in 1...6 { time("mark \(number)") { tapCircle(places[number]); XCTAssertEqual(count("yes"), "\(number)") } }
+    }
+
     /// The row in another appearance or text size, set from outside with `simctl ui`. POCKET_LOOK names
     /// the pictures.
     func testLook() throws {
@@ -233,7 +256,8 @@ import XCTest
         tap("type"); shot("\(look)-6-types")
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'JPEG only'")).firstMatch.tap(); shot("\(look)-7-jpeg")
         var notes: [String] = []
-        try app.performAccessibilityAudit(for: [.elementDetection, .hitRegion, .sufficientElementDescription, .trait, .contrast, .textClipped]) { issue in
+        // Contrast is measured on the pictures, since the audit misjudges text on glass. See FlowTests.
+        try app.performAccessibilityAudit(for: [.elementDetection, .hitRegion, .sufficientElementDescription, .trait, .textClipped]) { issue in
             notes.append("\(issue.compactDescription) \(issue.element?.debugDescription.prefix(160) ?? "")".replacingOccurrences(of: "\n", with: " "))
             return true
         }

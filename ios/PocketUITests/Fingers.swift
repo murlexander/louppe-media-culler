@@ -41,7 +41,10 @@ extension XCUIApplication {
     struct Tile: Equatable { var label: String, value: String, frame: CGRect }
 
     /// The tiles in full view between the bars.
-    func tilesInView() -> [Tile] { tiles().filter { $0.frame.minY > 170 && $0.frame.maxY < frame.maxY - 130 } }
+    func tilesInView() -> [Tile] {
+        let end = frame.maxY - 130
+        return tiles().filter { $0.frame.minY > 170 && $0.frame.maxY < end }
+    }
 
     /// The tiles on the screen in the order of the grid. It asks the app once, because
     /// asking for each of 60 tiles in turn takes many seconds.
