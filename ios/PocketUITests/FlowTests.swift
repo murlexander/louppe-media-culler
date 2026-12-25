@@ -1,6 +1,7 @@
 import XCTest
 
-/// Drives the app against the simulator's real Photos library, filled by Tools/make-seed.swift.
+/// Drives the app against the simulator's real Photos library, filled by Tools/make-seed.swift. These
+/// tests are about stacks, so they start with grouping on. FilterFlowTests has the plain grid.
 @MainActor final class FlowTests: XCTestCase {
     let app = XCUIApplication()
     private let shots = ProcessInfo.processInfo.environment["POCKET_SHOTS"]
@@ -11,6 +12,7 @@ import XCTest
 
     func start(_ store: String = UUID().uuidString) {
         app.launchEnvironment["POCKET_STORE"] = store
+        app.launchEnvironment["POCKET_GROUP"] = "1"
         app.launch()
     }
 
@@ -32,7 +34,10 @@ import XCTest
         for _ in 0..<8 where !trip.exists || !trip.isHittable { app.swipeUp(); sleep(1) }
         trip.tap()
         XCTAssertTrue(tiles.firstMatch.waitForExistence(timeout: 10))
-        XCTAssertTrue(app.buttons["hidden"].waitForExistence(timeout: 240), "grouping finishes")
+        // Kinds may be known from an earlier test while the prints are not.
+        sleep(1)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Grouping'")).firstMatch.waitForNonExistence(timeout: 240), "grouping finishes")
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label == '29 hidden'")).firstMatch.waitForExistence(timeout: 10))
     }
 
     private var notice: String { app.staticTexts.matching(NSPredicate(format: "identifier == 'notice'")).firstMatch.label }
@@ -49,7 +54,7 @@ import XCTest
         from.press(forDuration: hold, thenDragTo: from.withOffset(offset), withVelocity: .default, thenHoldForDuration: rest)
     }
 
-    private func visible(_ query: XCUIElementQuery) -> [XCUIElement] {
+    func visible(_ query: XCUIElementQuery) -> [XCUIElement] {
         query.allElementsBoundByIndex.filter { $0.isHittable && $0.frame.minY > 170 && $0.frame.maxY < app.frame.maxY - 130 }
     }
 
@@ -151,8 +156,8 @@ import XCTest
         sleep(1); shot("09-hidden")
         app.buttons["hidden"].tap()
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '512 photos'")).firstMatch.waitForExistence(timeout: 5))
-        app.buttons["Show"].tap()
-        app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Everything'")).firstMatch.tap()
+        app.buttons["More"].tap()
+        app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Hidden Pictures Among the Photos'")).firstMatch.tap()
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '541 photos'")).firstMatch.waitForExistence(timeout: 5))
     }
 

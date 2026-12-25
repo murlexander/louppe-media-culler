@@ -3,7 +3,6 @@ import XCTest
 /// The hold against the scroll, with real touches on the real grid.
 @MainActor final class GestureTests: XCTestCase {
     private let app = XCUIApplication()
-    private var tiles: XCUIElementQuery { app.cells.matching(identifier: "tile") }
     private var post: XCUIElement { app.buttons["post"] }
     private var isMeasuring: Bool { ProcessInfo.processInfo.environment["POCKET_MEASURE"] != nil }
 
@@ -13,26 +12,21 @@ import XCTest
         app.launch()
         let trip = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Bansko'")).firstMatch
         XCTAssertTrue(trip.waitForExistence(timeout: 30)); trip.tap()
-        XCTAssertTrue(app.buttons["hidden"].waitForExistence(timeout: 240))
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label == '29 hidden'")).firstMatch.waitForExistence(timeout: 240))
         sleep(1)
     }
 
-    private func tile(_ prefix: String, column: Int = 1) -> (label: String, center: CGPoint, top: CGFloat) {
-        let frame = app.frame
-        let seen = tiles.allElementsBoundByIndex.map { ($0.label, $0.frame, $0.value as? String) }
-            .filter { $0.0.hasPrefix(prefix) && $0.2 == "Unmarked" && $0.1.minY > frame.height * 0.4 && $0.1.maxY < frame.maxY - 130 }
-        let chosen = seen.min { abs($0.1.midX - frame.midX) < abs($1.1.midX - frame.midX) }!
-        return (chosen.0, CGPoint(x: chosen.1.midX, y: chosen.1.midY), chosen.1.minY)
+    /// Photos of the same minute share a label, so a label stands for the first tile that has it.
+    private func tile(_ prefix: String) -> (label: String, center: CGPoint, top: CGFloat) {
+        let frame = app.frame, all = app.tiles()
+        let seen = all.enumerated().filter { index, tile in !all[..<index].contains { $0.label == tile.label } }.map(\.element)
+            .filter { $0.label.hasPrefix(prefix) && $0.value == "Unmarked" && $0.frame.minY > frame.height * 0.4 && $0.frame.maxY < frame.maxY - 130 }
+        let chosen = seen.min { abs($0.frame.midX - frame.midX) < abs($1.frame.midX - frame.midX) }!
+        return (chosen.label, CGPoint(x: chosen.frame.midX, y: chosen.frame.midY), chosen.frame.minY)
     }
 
-    private func value(_ label: String) -> String {
-        let found = tiles.matching(NSPredicate(format: "label == %@", label)).firstMatch
-        return found.exists ? found.value as? String ?? "none" : "out of view"
-    }
-    private func top(_ label: String) -> CGFloat? {
-        let found = tiles.matching(NSPredicate(format: "label == %@", label)).firstMatch
-        return found.exists ? found.frame.minY : nil
-    }
+    private func value(_ label: String) -> String { app.tiles().first { $0.label == label }?.value ?? "out of view" }
+    private func top(_ label: String) -> CGFloat? { app.tiles().first { $0.label == label }?.frame.minY }
 
     /// Rests, then pushes up as in a scroll, leaning a little as a thumb does.
     func testRestThenPushScrolls() {

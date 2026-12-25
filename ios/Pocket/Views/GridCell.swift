@@ -216,64 +216,31 @@ enum GridAction {
 }
 
 final class DayHeader: UICollectionReusableView {
-    /// A line beside the first heading, and what a tap on it does.
-    struct Note: Equatable {
-        var text: String
-        static func == (a: Note, b: Note) -> Bool { a.text == b.text }
-        var action: () -> Void
-    }
-
     private let label = UILabel()
-    private let button = UIButton(type: .system)
-    private var note: Note?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
         label.adjustsFontSizeToFitWidth = true
         label.minimumScaleFactor = 0.7
         label.accessibilityTraits = .header
-        button.accessibilityIdentifier = "hidden"
-        button.setTitleColor(.louppeAccent, for: .normal)
-        button.titleLabel?.adjustsFontSizeToFitWidth = true
-        button.addAction(UIAction { [weak self] _ in self?.note?.action() }, for: .touchUpInside)
         addSubview(label)
-        addSubview(button)
     }
 
     required init?(coder: NSCoder) { fatalError() }
 
     static var font: UIFont { UIFontMetrics(forTextStyle: .headline).scaledFont(for: .systemFont(ofSize: 17, weight: .semibold), maximumPointSize: 34) }
-    private static var noteFont: UIFont { UIFontMetrics(forTextStyle: .subheadline).scaledFont(for: .systemFont(ofSize: 15), maximumPointSize: 30) }
     static var height: CGFloat { ceil(font.lineHeight) + 28 }
-    /// With large text the note needs a line of its own.
-    static func extra(for note: Note?, _ traits: UITraitCollection) -> CGFloat {
-        note != nil && traits.preferredContentSizeCategory.isAccessibilityCategory ? ceil(noteFont.lineHeight) + 16 : 0
-    }
 
     override func layoutSubviews() {
         super.layoutSubviews()
         let area = bounds.inset(by: safeAreaInsets).insetBy(dx: 16, dy: 0)
         let line = ceil(label.font.lineHeight)
         label.frame = CGRect(x: area.minX, y: bounds.maxY - line - 8, width: area.width, height: line)
-        guard !button.isHidden else { return }
-        let size = button.titleLabel!.sizeThatFits(area.size), height = max(44, size.height)
-        let isMirrored = effectiveUserInterfaceLayoutDirection == .rightToLeft
-        if traitCollection.preferredContentSizeCategory.isAccessibilityCategory {
-            button.frame = CGRect(x: isMirrored ? area.maxX - size.width : area.minX, y: 4, width: min(size.width, area.width), height: height)
-        } else {
-            button.frame = CGRect(x: isMirrored ? area.minX : area.maxX - size.width, y: label.frame.midY - height / 2, width: size.width, height: height)
-            label.frame.size.width -= size.width + 12
-            if isMirrored { label.frame.origin.x += size.width + 12 }
-        }
     }
 
-    func show(_ title: String, note: Note?) {
-        self.note = note
+    func show(_ title: String) {
         label.font = Self.font
         label.text = title
-        button.isHidden = note == nil
-        button.titleLabel?.font = Self.noteFont
-        button.setTitle(note?.text, for: .normal)
         setNeedsLayout()
     }
 }

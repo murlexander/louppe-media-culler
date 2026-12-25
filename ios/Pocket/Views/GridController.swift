@@ -9,7 +9,8 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
     static let sides: [CGFloat] = [190, 128, 98, 70, 50]
 
     struct Holding: Equatable {
-        var stack: Stack
+        /// The shots of the stack, or all photos shown where each stands alone.
+        var photos: [Photo]
         var gesture: HoldGesture
         /// Where the finger came down, in the window.
         var finger = CGPoint.zero
@@ -25,10 +26,17 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
     private var decisions = Decisions()
     private(set) var focus: String?
     private(set) var density: Int
-    private var note: DayHeader.Note?
+    private var isGrouped = false
     private var marksOnCard: [String: GridCell.CardState] = [:]
     private let press = HoldPress()
     private var holding: Holding?
+    /// Where he last scrolled to. Going through the filters and back leads there again, though a filter
+    /// with few photos had no such place.
+    private var place = Place.top
+    private var hasMoved = false
+    private var restingTop: CGFloat = 0
+    /// The heights of what SwiftUI lays over the grid above and below. It does not tell a controller.
+    var bars = UIEdgeInsets.zero { didSet { if bars != oldValue { additionalSafeAreaInsets = bars } } }
     private var clock: Timer?
     private var lastTick: TimeInterval = 0
     private var width: CGFloat = 0
@@ -68,14 +76,13 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
         NotificationCenter.default.addObserver(self, selector: #selector(cancelHold), name: UIApplication.willResignActiveNotification, object: nil)
         registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (self: Self, _) in
             self.layout.headerHeight = DayHeader.height
-            self.layout.firstExtra = DayHeader.extra(for: self.note, self.traitCollection)
             self.layout.invalidateLayout()
         }
         registerForTraitChanges([UITraitUserInterfaceStyle.self, UITraitAccessibilityContrast.self]) { (self: Self, _) in self.refresh() }
     }
 
     private func makeLayout(_ density: Int) -> GridLayout {
-        GridLayout(columns: columns(density), headerHeight: DayHeader.height, firstExtra: DayHeader.extra(for: note, traitCollection))
+        GridLayout(columns: columns(density), headerHeight: DayHeader.height)
     }
 
     override func viewWillTransition(to size: CGSize, with coordinator: any UIViewControllerTransitionCoordinator) {
@@ -95,6 +102,7 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
         cancelHold()
         // A new window width keeps the reader's place.
         let anchor = middle()
+        hasMoved = hasMoved || width > 0
         width = collectionView.bounds.width
         guard width > 0 else { return }
         let next = makeLayout(density)
@@ -106,29 +114,28 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
 
     // MARK: Content
 
-    func update(days: [Scan.Day], decisions: Decisions, focus: String?, note: DayHeader.Note? = nil, onCard: [String: GridCell.CardState] = [:]) {
-        let noteChanged = note != self.note
-        self.note = note
-        if noteChanged { layout.firstExtra = DayHeader.extra(for: note, traitCollection); layout.invalidateLayout() }
+    private enum Place { case top, photo(String, Date, center: CGPoint) }
+
+    func update(days: [Scan.Day], decisions: Decisions, focus: String?, isGrouped: Bool = false, onCard: [String: GridCell.CardState] = [:]) {
+        self.isGrouped = isGrouped
         let marksChanged = decisions != self.decisions, focusChanged = focus != self.focus
         let cardChanged = onCard != marksOnCard
         marksOnCard = onCard
         self.decisions = decisions
         self.focus = focus
         if days != self.days {
-            // Regrouping changes what lies above. Hold on to the first photo in view.
-            let kept = anchorPhoto()
+            // Regrouping or a filter changes what lies above. Hold on to the first photo in view.
+            if hasMoved { place = placeInView(); hasMoved = false }
             self.days = days
             collectionView.reloadData()
             collectionView.layoutIfNeeded()
-            if let kept, let index = index(ofPhoto: kept.photo, near: kept.date) {
-                collectionView.contentOffset = layout.offset(keeping: (index, kept.center))
+            switch place {
+            case .photo(let id, let date, let center):
+                if let index = index(ofPhoto: id, near: date) { collectionView.contentOffset = layout.offset(keeping: (index, center)) }
+            case .top: if !collectionView.isTracking { collectionView.contentOffset.y = -collectionView.adjustedContentInset.top }
             }
-        } else {
-            if marksChanged || focusChanged || cardChanged { refresh() }
-            if noteChanged, let header = collectionView.supplementaryView(forElementKind: UICollectionView.elementKindSectionHeader, at: IndexPath(item: 0, section: 0)) as? DayHeader {
-                header.show(days[0].title, note: note)
-            }
+        } else if marksChanged || focusChanged || cardChanged {
+            refresh()
         }
         if focusChanged, let focus { reveal(focus, animated: true) }
     }
@@ -170,13 +177,13 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
         return before ?? (days.isEmpty ? nil : IndexPath(item: 0, section: 0))
     }
 
-    private func anchorPhoto() -> (photo: String, date: Date, center: CGPoint)? {
+    private func placeInView() -> Place {
+        // After a jump the visible tiles are the old ones until the next layout.
+        collectionView.layoutIfNeeded()
         let top = collectionView.contentOffset.y + collectionView.adjustedContentInset.top
-        guard top > 1 else { return nil }
-        let first = collectionView.indexPathsForVisibleItems.sorted().first { layout.frame(at: $0).midY >= top }
-        guard let first else { return nil }
+        guard top > 1, let first = collectionView.indexPathsForVisibleItems.sorted().first(where: { layout.frame(at: $0).midY >= top }) else { return .top }
         let cover = stack(at: first).photos[0]
-        return (cover.id, cover.date, CGPoint(x: 0, y: layout.frame(at: first).midY - collectionView.contentOffset.y))
+        return .photo(cover.id, cover.date, center: CGPoint(x: 0, y: layout.frame(at: first).midY - collectionView.contentOffset.y))
     }
 
     private func middle() -> (index: IndexPath, center: CGPoint)? {
@@ -193,6 +200,7 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
         let visible = collectionView.bounds.inset(by: collectionView.adjustedContentInset)
         guard !visible.contains(frame.insetBy(dx: 0, dy: 1)) else { return }
         let animated = animated && !UIAccessibility.isReduceMotionEnabled
+        hasMoved = true
         collectionView.scrollToItem(at: index, at: frame.minY < visible.minY ? .top : .bottom, animated: animated)
     }
 
@@ -204,6 +212,9 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
             (collectionView.cellForItem(at: index) as? GridCell)?.flash()
         }
     }
+
+    /// The tile of a photo, or the nearest one before it where the filter leaves that photo out.
+    func tile(of id: String, near date: Date) -> String? { index(ofPhoto: id, near: date).map { stack(at: $0).id } }
 
     func frameOnScreen(of id: String) -> CGRect? {
         index(of: id).map { collectionView.convert(layout.frame(at: $0), to: nil) }
@@ -269,8 +280,10 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
         case .began:
             guard let index = collectionView.indexPathForItem(at: collectionView.convert(press.start, from: nil)) else { return }
             let stack = stack(at: index), start = view.convert(press.start, from: nil)
-            let first = stack.photos.firstIndex(of: stack.cover(decisions)) ?? 0
-            holding = Holding(stack: stack, gesture: HoldGesture(count: stack.count, first: first, start: start, width: view.bounds.width), finger: press.start)
+            // Where every photo stands alone, the row to slide through is the grid itself.
+            let photos = isGrouped ? stack.photos : days.flatMap { $0.stacks.map { $0.photos[0] } }
+            let first = isGrouped ? stack.photos.firstIndex(of: stack.cover(decisions)) ?? 0 : days[..<index.section].reduce(index.item) { $0 + $1.stacks.count }
+            holding = Holding(photos: photos, gesture: HoldGesture(count: photos.count, first: first, start: start, width: view.bounds.width, isRow: !isGrouped), finger: press.start)
             touched(true)
             selection.prepare(); impact.prepare()
             impact.impactOccurred(intensity: 0.5)
@@ -284,8 +297,12 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
         case .changed: catchUp()
         case .ended:
             catchUp()
-            if let holding, let verdict = holding.gesture.verdict { decide(holding.stack.photos[holding.gesture.index], verdict) }
+            let marked = holding.flatMap { held in held.gesture.verdict.map { (photo: held.photos[held.gesture.index], verdict: $0, isElsewhere: held.gesture.isRow && held.gesture.index != held.gesture.first) } }
             endHold()
+            guard let marked else { return }
+            decide(marked.photo, marked.verdict)
+            // The finger may have gone further than the screen shows.
+            if marked.isElsewhere { reveal(marked.photo.id, animated: true) }
         case .cancelled, .failed: endHold()
         default: break
         }
@@ -362,6 +379,7 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
         guard next != density, columns(next) != layout.columns else { density = next; return }
         density = next
         densityChanged(next)
+        hasMoved = true
         var anchor = middle()
         if let point, let index = collectionView.indexPathForItem(at: point) {
             anchor = (index, CGPoint(x: 0, y: layout.frame(at: index).midY - collectionView.contentOffset.y))
@@ -379,6 +397,14 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
     // MARK: Scrolling
 
     override func scrollViewWillBeginDragging(_ scrollView: UIScrollView) { touched(true) }
+    override func scrollViewDidScroll(_ scrollView: UIScrollView) { if scrollView.isTracking || scrollView.isDecelerating { hasMoved = true } }
+    /// The bars come a moment after the grid, and one may come later. A grid at its top stays there.
+    override func scrollViewDidChangeAdjustedContentInset(_ scrollView: UIScrollView) {
+        let top = -collectionView.adjustedContentInset.top, wasAtTop = collectionView.contentOffset.y <= restingTop + 1
+        restingTop = top
+        if wasAtTop, !collectionView.isTracking { collectionView.contentOffset.y = top }
+    }
+    override func scrollViewDidScrollToTop(_ scrollView: UIScrollView) { hasMoved = true }
     override func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) { if !decelerate { touched(false) } }
     override func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) { touched(false) }
 
@@ -395,7 +421,7 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
 
     override func collectionView(_ collectionView: UICollectionView, viewForSupplementaryElementOfKind kind: String, at indexPath: IndexPath) -> UICollectionReusableView {
         let header = collectionView.dequeueReusableSupplementaryView(ofKind: kind, withReuseIdentifier: "day", for: indexPath) as! DayHeader
-        header.show(days[indexPath.section].title, note: indexPath.section == 0 ? note : nil)
+        header.show(days[indexPath.section].title)
         return header
     }
 

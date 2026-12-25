@@ -1,0 +1,247 @@
+import XCTest
+
+/// The plain grid, the row of filters above it, and the hold among neighbours, on the test card of 45
+/// shots and one video. Tools/make-card.swift makes it; POCKET_CARD_FOLDER says where it is.
+@MainActor final class FilterFlowTests: XCTestCase {
+    private let app = XCUIApplication()
+
+    override func setUp() async throws { continueAfterFailure = false }
+
+    private func start(_ more: [String: String] = [:]) throws {
+        guard let folder = ProcessInfo.processInfo.environment["POCKET_CARD_FOLDER"] else { throw XCTSkip("No test card") }
+        app.launchEnvironment = more.merging(["POCKET_CARD": folder]) { $1 }
+        if app.launchEnvironment["POCKET_STORE"] == nil { app.launchEnvironment["POCKET_STORE"] = UUID().uuidString }
+        app.launch()
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'card' OR label BEGINSWITH 'X-T50'")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 30))
+        row.tap()
+        XCTAssertTrue(tiles.firstMatch.waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["filter videos"].waitForExistence(timeout: 30), "the video comes last")
+    }
+
+    private func shot(_ name: String) {
+        guard let folder = ProcessInfo.processInfo.environment["POCKET_SHOTS"] else { return }
+        try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+        sleep(1)
+        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: folder).appendingPathComponent(name + ".png"))
+    }
+
+    private var tiles: XCUIElementQuery { app.cells.matching(identifier: "tile") }
+    private var grid: XCUIElement { app.collectionViews["grid"] }
+    private var isPad: Bool { app.windows.firstMatch.frame.width > 700 }
+    private func title(_ text: String) -> Bool { app.staticTexts[text].waitForExistence(timeout: 5) }
+    private func filter(_ name: String) -> XCUIElement { app.buttons["filter \(name)"] }
+    private func count(_ name: String) -> String? { filter(name).value as? String }
+
+    private func shown() -> [XCUIApplication.Tile] { app.tilesInView() }
+    private func value(at frame: CGRect) -> String? { shown().first { $0.frame == frame }?.value }
+    private func tapCircle(_ frame: CGRect) {
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.minX + frame.width * 0.86, dy: frame.minY + frame.height * 0.86)).tap()
+    }
+    /// The row is longer than a small screen.
+    private func tap(_ name: String) {
+        let button = filter(name)
+        let line = app.coordinate(withNormalizedOffset: .zero), width = grid.frame.width
+        for _ in 0..<4 where button.frame.minX < 0 || button.frame.maxX > width {
+            let y = button.frame.midY, back = button.frame.minX < 0
+            line.withOffset(CGVector(dx: width * (back ? 0.3 : 0.7), dy: y)).press(forDuration: 0.05, thenDragTo: line.withOffset(CGVector(dx: width * (back ? 0.8 : 0.2), dy: y)))
+        }
+        button.tap()
+    }
+    private func choose(type: String) {
+        tap("type")
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", type)).firstMatch.tap()
+    }
+
+    func test1AFreshCardIsPlainTiles() throws {
+        try start()
+        XCTAssertTrue(title("45 photos and 1 video"))
+        XCTAssertEqual(tiles.matching(NSPredicate(format: "label BEGINSWITH 'Stack'")).count, 0)
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Grouping'")).firstMatch.exists)
+        XCTAssertTrue(filter("all").isSelected)
+        XCTAssertEqual(["photos", "videos", "unmarked", "yes", "no"].map(count), ["45", "1", "46", "0", "0"])
+        XCTAssertFalse(filter("yes").isEnabled, "nothing is marked yet")
+        let heading = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'day, '")).allElementsBoundByIndex.first { $0.frame.minY > filter("all").frame.maxY - 8 && $0.frame.maxY <= shown()[0].frame.minY }
+        XCTAssertNotNil(heading, "the first day has its heading below the row")
+        shot("01-fresh")
+    }
+
+    func test2PhotosVideosAndTypes() throws {
+        try start()
+        tap("videos")
+        XCTAssertTrue(title("Videos, 1 of 46"))
+        XCTAssertEqual(tiles.count, 1)
+        XCTAssertFalse(filter("all").isSelected)
+        shot("02-videos")
+        tap("photos")
+        XCTAssertTrue(title("Photos, 45 of 46"))
+        shot("03-photos")
+        tap("type"); shot("04-type-menu")
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'RAW only'")).firstMatch.tap()
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'RAW only, '")).firstMatch.waitForExistence(timeout: 5))
+        XCTAssertFalse(filter("photos").isSelected, "one kind at a time")
+        shot("05-raw-only")
+        choose(type: "RAW + JPEG"); shot("06-pairs")
+        tap("all")
+        XCTAssertTrue(title("45 photos and 1 video"))
+    }
+
+    func test3MarksAndUndo() throws {
+        try start()
+        let places = shown().prefix(6).map(\.frame)
+        for frame in places.prefix(3) { tapCircle(frame) }
+        XCTAssertEqual(count("yes"), "3")
+        tap("yes")
+        XCTAssertTrue(title("Marked Yes, 3 of 46"))
+        XCTAssertEqual(tiles.count, 3)
+        shot("07-yes")
+        tap("unmarked")
+        XCTAssertTrue(title("Unmarked, 43 of 46"))
+        shot("08-unmarked")
+        // A mark leaves the photo where it is.
+        let first = shown()[0].frame
+        tapCircle(first)
+        XCTAssertEqual(value(at: first), "Yes")
+        XCTAssertTrue(title("Unmarked, 42 of 46"))
+        // The viewer goes, and with it what was marked.
+        shown()[1].frame.tapped(in: app)
+        XCTAssertTrue(app.buttons["Back to grid"].waitForExistence(timeout: 5))
+        app.buttons["No"].firstMatch.tap()
+        app.buttons["Back to grid"].tap()
+        XCTAssertTrue(app.buttons["Back to grid"].waitForNonExistence(timeout: 5))
+        XCTAssertTrue(title("Unmarked, 41 of 46"))
+        XCTAssertFalse(shown().contains { $0.value.hasPrefix("Yes") || $0.value.hasPrefix("No") })
+        // Undo brings it back into the unmarked ones.
+        app.buttons["Undo"].firstMatch.tap()
+        XCTAssertTrue(title("Unmarked, 42 of 46"))
+        // Undo of what this filter hides says so.
+        tap("all"); tap("videos")
+        app.buttons["Undo"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Undid Yes on 1 photo. The filter hides it."].waitForExistence(timeout: 3))
+    }
+
+    func test4NothingLeft() throws {
+        try start()
+        tap("videos")
+        tapCircle(shown()[0].frame)
+        tap("yes")
+        XCTAssertTrue(title("Videos marked Yes, 1 of 46"))
+        tapCircle(shown()[0].frame)
+        XCTAssertEqual(tiles.count, 1, "it stays under the finger")
+        shown()[0].frame.tapped(in: app)
+        XCTAssertTrue(app.buttons["Back to grid"].waitForExistence(timeout: 5))
+        app.buttons["Back to grid"].tap()
+        XCTAssertTrue(app.buttons["show all"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Nothing Marked Yes"].exists)
+        shot("09-nothing")
+        app.buttons["show all"].tap()
+        XCTAssertTrue(title("45 photos and 1 video"))
+    }
+
+    /// The import brings every Yes, whatever the filter shows, and says so.
+    func test5TheImportCountsWhatTheFilterHides() throws {
+        try start()
+        for place in shown().prefix(2) { tapCircle(place.frame) }
+        tap("videos")
+        XCTAssertEqual(app.buttons["import picks"].firstMatch.label, "Import 2")
+        app.buttons["import picks"].firstMatch.tap()
+        let summary = app.descendants(matching: .any)["import summary"].firstMatch
+        XCTAssertTrue(summary.waitForExistence(timeout: 5))
+        XCTAssertTrue(summary.label.contains("2 photos"), summary.label)
+        XCTAssertTrue(summary.label.contains("The filter hides all of them in the grid."), summary.label)
+        shot("10-import-under-a-filter")
+    }
+
+    func test6GroupingIsRemembered() throws {
+        try start()
+        app.switches["group"].firstMatch.exists ? app.switches["group"].firstMatch.tap() : app.buttons["Group Similar"].firstMatch.tap()
+        let scenes = app.staticTexts.matching(NSPredicate(format: "label CONTAINS ' scenes'")).firstMatch
+        XCTAssertTrue(scenes.waitForExistence(timeout: 60))
+        XCTAssertGreaterThan(tiles.matching(NSPredicate(format: "label BEGINSWITH 'Stack'")).count, 2)
+        shot("11-grouped")
+        tap("photos")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Photos, 45 of 46 in '")).firstMatch.waitForExistence(timeout: 5))
+        app.terminate()
+        try start(["POCKET_GROUP": "keep"])
+        XCTAssertTrue(scenes.waitForExistence(timeout: 60), "as he left it")
+    }
+
+    /// Hold, slide to the photo beside, stroke. Back works as forward does.
+    func test7AHoldReachesTheNeighbours() throws {
+        try start()
+        let places = shown().map(\.frame)
+        // The second row begins on the left edge, where there is the least room to go back.
+        let columns = places.filter { $0.minY == places[0].minY }.count
+        for (from, side, up) in [(columns + 1, 1, true), (columns + 1, -1, false), (columns * 2, -1, true), (columns * 2 - 1, 1, false)] {
+            let frame = places[from], at = CGPoint(x: frame.midX, y: frame.midY), beside = CGPoint(x: at.x + 21 * Double(side), y: at.y)
+            let end = CGPoint(x: beside.x, y: beside.y + (up ? -110 : 110))
+            Fingers.play([[(at, 0), (at, 0.85)] + Fingers.line(at, beside, from: 0.87, to: 1.05) + [(beside, 1.5)] + Fingers.line(beside, end, from: 1.52, to: 1.8)])
+            sleep(1)
+            XCTAssertEqual(value(at: places[from + side]), up ? "Yes" : "No", "from \(from) by \(side)")
+            XCTAssertEqual(value(at: frame), "Unmarked")
+            app.buttons["Undo"].firstMatch.tap(); sleep(1)
+        }
+        let frame = places[columns + 1], at = CGPoint(x: frame.midX, y: frame.midY), beside = CGPoint(x: at.x + 45, y: at.y)
+        Fingers.play([[(at, 0), (at, 0.85)] + Fingers.line(at, beside, from: 0.87, to: 1.1) + [(beside, 4)]], background: true)
+        Thread.sleep(forTimeInterval: 1.6)
+        shot("12-hold")
+        Thread.sleep(forTimeInterval: 2)
+    }
+
+    func test8ThePlaceSurvivesAFilter() throws {
+        try start()
+        grid.swipeUp(velocity: .slow); sleep(1)
+        let before = shown().map(\.frame)
+        XCTAssertTrue(app.buttons["filter all"].isHittable, "the row stays")
+        shot("13-scrolled")
+        tap("videos"); XCTAssertEqual(tiles.count, 1)
+        tap("all"); sleep(1)
+        XCTAssertEqual(shown().map(\.frame), before)
+    }
+
+    func test9Keyboard() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad)
+        try start()
+        shot("20-pad")
+        app.typeKey("v", modifierFlags: [])
+        XCTAssertTrue(title("Videos, 1 of 46"))
+        app.typeKey("a", modifierFlags: [])
+        XCTAssertTrue(title("45 photos and 1 video"))
+        app.typeKey(.rightArrow, modifierFlags: []); app.typeKey("f", modifierFlags: [])
+        app.typeKey(.rightArrow, modifierFlags: []); app.typeKey("d", modifierFlags: [])
+        app.typeKey("u", modifierFlags: [])
+        XCTAssertTrue(title("Unmarked, 44 of 46"))
+        app.typeKey(.rightArrow, modifierFlags: []); app.typeKey("f", modifierFlags: [])
+        XCTAssertTrue(title("Unmarked, 43 of 46"), "the arrows go on among the photos shown")
+        shot("21-pad-unmarked")
+        app.typeKey("g", modifierFlags: [])
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS ' scenes'")).firstMatch.waitForExistence(timeout: 60))
+        shot("22-pad-grouped")
+    }
+
+    /// The row in another appearance or text size, set from outside with `simctl ui`. POCKET_LOOK names
+    /// the pictures.
+    func testLook() throws {
+        guard let look = ProcessInfo.processInfo.environment["POCKET_LOOK"] else { throw XCTSkip("No look named") }
+        try start()
+        shot("\(look)-1-fresh")
+        for place in shown().prefix(2) { tapCircle(place.frame) }
+        tap("unmarked"); shot("\(look)-2-unmarked")
+        grid.swipeUp(velocity: .slow); shot("\(look)-3-scrolled")
+        tap("yes"); shot("\(look)-4-yes")
+        tap("all"); tap("videos"); shot("\(look)-5-videos")
+        tap("type"); shot("\(look)-6-types")
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'JPEG only'")).firstMatch.tap(); shot("\(look)-7-jpeg")
+        var notes: [String] = []
+        try app.performAccessibilityAudit(for: [.elementDetection, .hitRegion, .sufficientElementDescription, .trait, .contrast, .textClipped]) { issue in
+            notes.append("\(issue.compactDescription) \(issue.element?.debugDescription.prefix(160) ?? "")".replacingOccurrences(of: "\n", with: " "))
+            return true
+        }
+        for note in notes { print("NOTE audit \(look):", note) }
+        XCTAssertEqual(notes.count, 0)
+    }
+}
+
+private extension CGRect {
+    @MainActor func tapped(in app: XCUIApplication) { app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: midX, dy: minY + height * 0.3)).tap() }
+}

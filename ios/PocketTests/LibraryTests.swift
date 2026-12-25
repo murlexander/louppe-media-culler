@@ -52,7 +52,7 @@ import XCTest
         }
         XCTAssertEqual(wrong, [], "kinds")
 
-        let shown = CameraFilter.apply(.cameraOnly, to: trip.photos, readings: Self.readings, keeping: []).shown
+        let shown = Filtered(trip.photos, GridFilter(), marks: [:], settled: [:], readings: Self.readings).shown
         XCTAssertEqual(shown.count, 512)
         let stacks = Stacker(similarity: PictureReader.similarity).stacks(shown, readings: Self.readings)
         let mixed = stacks.filter { Set($0.photos.map { Self.truth[$0.id]!.scene }).count > 1 }
@@ -60,6 +60,29 @@ import XCTest
         print("NOTE \(shown.count) photos, \(scenes) scenes, \(stacks.count) stacks, \(mixed.count) mixed")
         XCTAssertEqual(mixed.count, 0, "no stack hides another scene")
         XCTAssertLessThan(stacks.count, scenes * 3 / 2)
+    }
+
+    /// Without grouping only the kinds are looked for, and the same pictures are hidden. Grouping later
+    /// adds the prints.
+    func test2WithoutGroupingTheSamePicturesAreHidden() async throws {
+        let trip = try XCTUnwrap(Self.trip)
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString), analyzer = Analyzer(folder: folder)
+        let scan = Scan(source: trip, decisions: Decisions()), clock = ContinuousClock()
+        XCTAssertGreaterThan(scan.photoCount, 512, "the grid is there before anything was read")
+        let time = await clock.measure { await scan.read(with: analyzer) }
+        print("NOTE kinds of \(trip.photos.count) in \(time)")
+        XCTAssertEqual(scan.photoCount, 512)
+        XCTAssertEqual(scan.stackCount, 512)
+        XCTAssertEqual(scan.counts.hiddenCount, 29)
+        let known = await analyzer.known(trip.photos)
+        XCTAssertTrue(known.values.allSatisfy { $0.print.isEmpty && $0.layout.isEmpty }, "nothing was made to compare")
+        scan.isGrouped = true
+        await scan.read(with: analyzer)
+        XCTAssertEqual(scan.photoCount, 512)
+        XCTAssertLessThan(scan.stackCount, 512)
+        let types = await clock.measure { await scan.readKinds() }
+        print("NOTE file types of \(trip.photos.count) in \(types): \(scan.counts.kinds.map { "\($0.value) \($0.key.name(besidePairs: true))" })")
+        XCTAssertEqual(scan.counts.kinds.values.reduce(0, +), 512, "each photo has one")
     }
 
     /// Scrolls the real grid as fast as a hard flick, and measures how late each frame is.

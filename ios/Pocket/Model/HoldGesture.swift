@@ -1,8 +1,9 @@
 import CoreGraphics
 import Foundation
 
-/// The whole choice in one touch: hold a photo to see it large, slide sideways through its stack,
-/// slide up for Yes or down for No, lift. The verdict is always about the shot in view.
+/// The whole choice in one touch: hold a photo to see it large, slide sideways through its stack, or
+/// to its neighbours where photos stand alone, slide up for Yes or down for No, lift. The verdict is
+/// always about the shot in view.
 ///
 /// It is fed every position of the finger with its time, and keeps three things apart:
 /// a push that scrolls, a slide that browses, and a stroke that decides.
@@ -19,6 +20,9 @@ struct HoldGesture: Equatable, Sendable {
     static let steps: ClosedRange<CGFloat> = 8...40
     /// At the edges of the screen a large stack runs on by itself.
     static let edge: CGFloat = 28
+    /// Among neighbours the first one on either side is this close, or closer beside the edge of the
+    /// screen. It is far enough that a stroke may lean, and near enough to flick to and fro.
+    static let neighbour: CGFloat = 24
 
     enum Phase: Equatable, Sendable {
         case settling, browsing
@@ -31,14 +35,19 @@ struct HoldGesture: Equatable, Sendable {
     let count: Int
     let first: Int
     let step: CGFloat
-    private let width: CGFloat
     /// The finger covers the shots on the wider side only up to a point; larger stacks need the edges.
     let runsAtEdges: Bool
+    /// All photos of the grid, as far as they go, instead of a stack that wraps around.
+    let isRow: Bool
+    /// Where running on begins.
+    private let edges: ClosedRange<CGFloat>
 
     private(set) var phase = Phase.settling
     private(set) var verdict: Decision?
-    /// Shots from the first one, in either direction. The row wraps.
+    /// Shots from the first one, in either direction. A stack wraps.
     private var offset = 0
+    /// How long the finger has been at an edge, in calls of `runOn`.
+    private var ticks = 0
     /// Where the finger would be with `offset` at zero.
     private var origin: CGFloat
     private var rest: CGPoint
@@ -54,14 +63,24 @@ struct HoldGesture: Equatable, Sendable {
     var index: Int { ((first + offset) % count + count) % count }
 
     /// `start` is where the finger came down.
-    init(count: Int, first: Int, start: CGPoint, width: CGFloat) {
+    init(count: Int, first: Int, start: CGPoint, width: CGFloat, isRow: Bool = false) {
         self.count = count
         self.first = first
-        self.width = width
-        let room = max(start.x, width - start.x) - Self.edge
-        let wanted = count > 1 ? room / CGFloat(count - 1) : Self.steps.upperBound
-        step = min(Self.steps.upperBound, max(Self.steps.lowerBound, wanted))
-        runsAtEdges = wanted < Self.steps.lowerBound
+        self.isRow = isRow
+        if isRow {
+            // Beside an edge there is little room to go back in, so it begins later there and the steps
+            // are shorter, in both directions alike.
+            let left = min(Self.edge, start.x * 0.4), right = min(Self.edge, (width - start.x) * 0.4)
+            edges = left...max(left, width - right)
+            step = min(Self.neighbour, max(Self.steps.lowerBound, min(start.x - left, width - right - start.x) * 1.2))
+            runsAtEdges = true
+        } else {
+            edges = Self.edge...max(Self.edge, width - Self.edge)
+            let room = max(start.x, width - start.x) - Self.edge
+            let wanted = count > 1 ? room / CGFloat(count - 1) : Self.steps.upperBound
+            step = min(Self.steps.upperBound, max(Self.steps.lowerBound, wanted))
+            runsAtEdges = wanted < Self.steps.lowerBound
+        }
         origin = start.x
         rest = start
         point = start
@@ -128,6 +147,10 @@ struct HoldGesture: Equatable, Sendable {
         let place = (point.x - origin) / step + 0.5
         if place >= CGFloat(offset) + 1.25 { offset = Int((place - 0.25).rounded(.down)) }
         if place < CGFloat(offset) - 0.25 { offset = Int((place + 0.25).rounded(.down)) }
+        guard isRow else { return }
+        let last = min(max(offset, -first), count - 1 - first)
+        // Past the first or the last photo nothing builds up, so turning around works at once.
+        if last != offset { offset = last; origin = point.x - CGFloat(offset) * step }
     }
 
     /// Looks back along the trail for a clear movement up or down, and for the place where it began.
@@ -180,9 +203,13 @@ struct HoldGesture: Equatable, Sendable {
 
     /// Called about ten times a second while the finger is down. Returns whether the shot changed.
     mutating func runOn() -> Bool {
-        guard runsAtEdges, phase == .browsing, abs(point.x - rest.x) > Self.edge else { return false }
-        let forward = point.x > width - Self.edge
-        guard forward || point.x < Self.edge else { return false }
+        guard runsAtEdges, phase == .browsing, isRow || abs(point.x - rest.x) > Self.edge, !edges.contains(point.x) else { ticks = 0; return false }
+        let forward = point.x > edges.upperBound
+        if isRow {
+            // Slowly at first, so that one more photo stays one more photo.
+            ticks += 1
+            guard ticks > 12 || ticks % 3 == 0, (0..<count).contains(first + offset + (forward ? 1 : -1)) else { return false }
+        }
         origin -= forward ? step : -step
         offset += forward ? 1 : -1
         trail = [Sample(point: point, offset: offset)]

@@ -95,7 +95,7 @@ import Observation
                 // Tiles that were never read before the cable was pulled are asked for again.
                 if missing.remove(shot.id) != nil { PhotoEdits.shared.changed(shot.id) }
             }
-            photos = shots.values.map(\.photo).sorted { $0.date == $1.date ? $0.id < $1.id : $0.date < $1.date }
+            photos = shots.values.map(\.listed).sorted { $0.date == $1.date ? $0.id < $1.id : $0.date < $1.date }
             revision += 1
             fresh = []
             shown = .now

@@ -142,10 +142,12 @@ final class PocketModel {
         }
     }
 
-    /// The newest trip is the likeliest choice, so it is read before anyone opens it.
+    /// The newest trip is the likeliest choice, so it is read before anyone opens it: for grouping if he
+    /// has that on, and else only to find what is no photo.
     private func readAhead() {
         guard let trip = trips.first, reading == nil else { return }
-        reading = Task(priority: .utility) { await Analyzer.shared.read(trip.photos) { _ in } }
+        let purpose = UserDefaults.standard.bool(forKey: Scan.groupingKey) ? Analyzer.Purpose.grouping : .kinds
+        reading = Task(priority: .utility) { await Analyzer.shared.read(trip.photos, for: purpose) { _ in } }
     }
 
     func stopReadingAhead() { reading?.cancel() }
