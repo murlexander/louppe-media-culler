@@ -235,7 +235,6 @@ final class MainWindowLayoutTests: XCTestCase {
     /// Steps leave the view picker alone; it still follows the view, whoever
     /// changes it, and changes the view itself.
     func testTheViewPickerRedrawsOnlyWhenItChanges() async throws {
-        _ = NSApplication.shared
         let fixture = try SelectionInteractionFixture()
         defer { fixture.remove() }
         let store = try fixture.readyStore(count: 12)
@@ -245,17 +244,103 @@ final class MainWindowLayoutTests: XCTestCase {
         SessionView.didEvaluateBody = { sessions += 1 }
         ViewModePicker.didEvaluateBody = { pickers += 1 }
         defer { SessionView.didEvaluateBody = nil; ViewModePicker.didEvaluateBody = nil }
-        let controller = NSHostingController(rootView: SessionView(store: store).localizedInterface()
-            .background(WindowContentLayout(layout: .session,
-                                            minimumContentSize: MainWindowLayout.session.minimumContentSize)))
-        controller.sceneBridgingOptions = [.toolbars, .title]
-        let window = NSWindow(contentRect: CGRect(x: -20_000, y: -20_000, width: 1_200, height: 640),
-                              styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentViewController = controller
+        let window = ViewPickerWindow(store: store)
         defer { window.close() }
-        window.setContentSize(CGSize(width: 1_200, height: 640))
-        window.setFrameOrigin(NSPoint(x: -20_000, y: -20_000))
+
+        try await window.settle()
+        let shown = try window.picker()
+        XCTAssertEqual(shown.control.segmentCount, 3)
+        XCTAssertTrue(shown.control.isEnabled)
+        XCTAssertEqual(shown.item.label, L10n.text("View"))
+        XCTAssertEqual(try window.checkedOverflowViews(), [0])
+        XCTAssertFalse((shown.item.toolTip ?? "").isEmpty)
+        XCTAssertGreaterThan(pickers, 0, "The count follows the picker")
+
+        let before = (sessions, pickers)
+        for _ in 0..<5 {
+            store.goNext()
+            try await window.settle()
+        }
+        XCTAssertEqual(store.currentIndex, 5)
+        XCTAssertGreaterThanOrEqual(sessions - before.0, 5, "The status shows each step")
+        XCTAssertEqual(pickers, before.1, "A step changes nothing in the picker")
+
+        for (segment, mode) in [(1, ViewMode.grid), (2, .map), (0, .gallery)] {
+            let drawn = pickers
+            store.viewMode = mode
+            try await window.settle()
+            XCTAssertGreaterThan(pickers, drawn, "\(mode) redraws the picker")
+            XCTAssertEqual(try window.picker().control.selectedSegment, segment, "\(mode) by key or menu")
+            XCTAssertEqual(try window.checkedOverflowViews(), [segment], "\(mode) in the overflow menu")
+        }
+        try window.click(1)
+        XCTAssertEqual(store.viewMode, .grid)
+        try await window.settle()
+        XCTAssertEqual(try window.picker().control.selectedSegment, 1)
+        XCTAssertEqual(try window.checkedOverflowViews(), [1])
+    }
+
+    /// The opening's picker and Ready's look the same in Gallery, but each sets its own view.
+    func testTheViewPickerSetsTheReadyViewAfterTheOpening() async throws {
+        let fixture = try SelectionInteractionFixture()
+        defer { fixture.remove() }
+        let store = try fixture.readyStore(count: 12)
+        store.viewMode = .gallery
+        let opening = OpeningSessionState(snapshot: .init(items: store.items), viewMode: .gallery, sourceAccess: nil)
+        store.presentOpeningSessionForTesting(opening)
+        let window = ViewPickerWindow(store: store)
+        defer { window.close() }
+        try await window.settle()
+        XCTAssertEqual(try window.picker().control.selectedSegment, 0)
+
+        store.finishOpeningSessionForTesting()
+        try await window.settle()
+        try window.click(1)
+        XCTAssertEqual(store.viewMode, .grid)
+        XCTAssertEqual(opening.viewMode, .gallery, "The opening is over")
+        try await window.settle()
+        XCTAssertEqual(try window.picker().control.selectedSegment, 1)
+    }
+
+    /// A click that is undone before the window redraws leaves the view as it
+    /// was, so only the control itself has changed.
+    func testTheViewPickerFollowsAViewThatChangesBackAtOnce() async throws {
+        let fixture = try SelectionInteractionFixture()
+        defer { fixture.remove() }
+        let store = try fixture.readyStore(count: 12)
+        store.viewMode = .gallery
+        let window = ViewPickerWindow(store: store)
+        defer { window.close() }
+        try await window.settle()
+
+        try window.click(2)
+        XCTAssertEqual(store.viewMode, .map)
+        store.viewMode = .gallery
+        try await window.settle()
+        XCTAssertEqual(try window.picker().control.selectedSegment, 0)
+        XCTAssertEqual(try window.checkedOverflowViews(), [0])
+    }
+
+    /// `SessionView` with its toolbar in a window off screen.
+    @MainActor
+    private struct ViewPickerWindow {
+        private let window: NSWindow
+
+        init(store: SessionStore) {
+            _ = NSApplication.shared
+            let controller = NSHostingController(rootView: SessionView(store: store).localizedInterface()
+                .background(WindowContentLayout(layout: .session,
+                                                minimumContentSize: MainWindowLayout.session.minimumContentSize)))
+            controller.sceneBridgingOptions = [.toolbars, .title]
+            window = NSWindow(contentRect: CGRect(x: -20_000, y: -20_000, width: 1_200, height: 640),
+                              styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.contentViewController = controller
+            window.setContentSize(CGSize(width: 1_200, height: 640))
+            window.setFrameOrigin(NSPoint(x: -20_000, y: -20_000))
+        }
+
+        func close() { window.close() }
 
         func settle() async throws {
             for _ in 0..<3 {
@@ -263,44 +348,31 @@ final class MainWindowLayoutTests: XCTestCase {
                 window.contentView?.superview?.layoutSubtreeIfNeeded()
             }
         }
-        func segments(in view: NSView) -> [NSSegmentedControl] {
-            [view as? NSSegmentedControl].compactMap { $0 } + view.subviews.flatMap(segments)
-        }
+
         func picker() throws -> (item: NSToolbarItem, control: NSSegmentedControl) {
+            func segments(in view: NSView) -> [NSSegmentedControl] {
+                [view as? NSSegmentedControl].compactMap { $0 } + view.subviews.flatMap(segments)
+            }
             for item in try XCTUnwrap(window.toolbar).items {
                 if let control = item.view.flatMap({ segments(in: $0).first }) { return (item, control) }
             }
             return try XCTUnwrap(nil, "No picker in the toolbar")
         }
 
-        try await settle()
-        let shown = try picker()
-        XCTAssertEqual(shown.control.segmentCount, 3)
-        XCTAssertTrue(shown.control.isEnabled)
-        XCTAssertEqual(shown.item.label, L10n.text("View"))
-        XCTAssertEqual(shown.item.menuFormRepresentation?.submenu?.items.count, 3, "The overflow menu keeps the views")
-        XCTAssertFalse((shown.item.toolTip ?? "").isEmpty)
-
-        let before = (sessions, pickers)
-        for _ in 0..<5 {
-            store.goNext()
-            try await settle()
+        func click(_ segment: Int) throws {
+            let control = try picker().control
+            control.selectedSegment = segment
+            control.sendAction(control.action, to: control.target)
         }
-        XCTAssertEqual(store.currentIndex, 5)
-        XCTAssertGreaterThanOrEqual(sessions - before.0, 5, "The status shows each step")
-        XCTAssertEqual(pickers, before.1, "A step changes nothing in the picker")
 
-        for (segment, mode) in [(1, ViewMode.grid), (2, .map), (0, .gallery)] {
-            store.viewMode = mode
-            try await settle()
-            XCTAssertEqual(try picker().control.selectedSegment, segment, "\(mode) by key or menu")
+        /// The checked views in the menu the toolbar shows when the picker doesn't fit.
+        func checkedOverflowViews() throws -> [Int] {
+            let menu = try XCTUnwrap(try picker().item.menuFormRepresentation?.submenu)
+            menu.delegate?.menuNeedsUpdate?(menu)
+            menu.update()
+            XCTAssertEqual(menu.items.count, 3, "The overflow menu keeps the views")
+            return menu.items.indices.filter { menu.items[$0].state == .on }
         }
-        let control = try picker().control
-        control.selectedSegment = 1
-        control.sendAction(control.action, to: control.target)
-        XCTAssertEqual(store.viewMode, .grid)
-        try await settle()
-        XCTAssertEqual(try picker().control.selectedSegment, 1)
     }
     #endif
 

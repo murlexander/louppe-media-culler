@@ -1597,7 +1597,9 @@ struct ViewModePicker: View, Equatable {
     let owner: ObjectIdentifier
     let help: String
     let isEnabled: Bool
-    let language = L10n.language
+    /// A click moves the control's segment at once. If the view changes back
+    /// before the next redraw, nothing above changed, yet the control must follow.
+    @State private var clicks = 0
 
     #if LOUPPE_TEST_SEAMS
     static var didEvaluateBody: (() -> Void)?
@@ -1605,14 +1607,18 @@ struct ViewModePicker: View, Equatable {
 
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.mode == rhs.mode && lhs.owner == rhs.owner && lhs.help == rhs.help
-            && lhs.isEnabled == rhs.isEnabled && lhs.language == rhs.language
+            && lhs.isEnabled == rhs.isEnabled
     }
 
     var body: some View {
         #if LOUPPE_TEST_SEAMS
         let _ = Self.didEvaluateBody?()
         #endif
-        Picker(L10n.text("View"), selection: selection) {
+        let _ = clicks
+        Picker(L10n.text("View"), selection: Binding(
+            get: { selection.wrappedValue },
+            set: { selection.wrappedValue = $0; clicks += 1 }
+        )) {
             Image(systemName: "photo")
                 .accessibilityLabel(L10n.text("Gallery"))
                 .tag(ViewMode.gallery)
