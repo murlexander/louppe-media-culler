@@ -227,10 +227,18 @@ persistence reads and final identity checks.
   for meters/waveforms. Multi-track files report analysis unavailable: the
   standalone reader cannot prove the player’s selected track, and paused player
   enabled-track state can lag media selection.
-- `HighResolutionImagePipeline` retains four lazy oriented Core Image recipes,
-  at 100% those of the photo on screen, the next two and the one before. Prefetch
-  marks them as used first, so older photos make room and going to Fit and back
-  finds the recipe. It runs two 1,024-source-pixel tile renders. Identical requests coalesce;
+- `HighResolutionImagePipeline` retains five lazy oriented Core Image recipes, at
+  100% those of the photo on screen, the next two, the one before and the third
+  ahead (mirrored after a step back; a jump takes the next, the one before, then
+  two more ahead). The third is prepared last and makes room first. Prefetch
+  ranks this window before it starts, so older photos leave first and going to
+  Fit and back finds the recipe. A photo behind two videos is prepared too. At
+  40 MP a RAW recipe holds no pixels, a JPEG about 60 MB and a JPEG XL, the
+  whole decoded photo, 120 MB. Four JPEG XL recipes are kept whatever their
+  size, a fifth recipe only while all of them, counted at 4 bytes a pixel (8
+  above 8 bits), fit in 1 GB. Five 40 MP photos do. One that won't fit isn't
+  decoded.
+  It runs two 1,024-source-pixel tile renders. Identical requests coalesce;
   stale generations cannot display. Request visible tiles plus one tile margin.
 - Video first frames share thumbnail queues, caches, and coalescing.
   `AVAssetImageGenerator` runs asynchronously in background with exact zero-time
@@ -339,7 +347,7 @@ The handoff checks only the current, the selection's files and the viewport
 anchors against the validated scan, so it costs under 1 ms.
 
 Gallery retains cancellation ownership for four unique neighboring full previews;
-actual-size mode also retains source-recipe interest for three of them. Grid cancels full prefetch.
+actual-size mode also retains source-recipe interest for them. Grid cancels full prefetch.
 Changing the neighborhood removes only its waiters, preserving foreground joins
 and occupied lanes until worker exit. Thumbnail cells keep valid same-revision
 pixels after NSCache eviction. Optional disk writes coalesce keys and retain at
@@ -761,7 +769,7 @@ Quit take a finite checkpoint independently of decision durability. See
 | Focus peaking layers | 2 objects; 128 MiB decoded; computed from the decoded Fit preview, resampled to the displayed size, on one lane; emptied when peaking turns off |
 | Histograms | 256 numeric results; temporary 1,024-pixel previews. JPEG XL measures the cached or decoding Fit preview, else a temporary uncached 4,096-pixel decode (Info, and the cue in Grid), reduced to 1,024 |
 | RAW histograms | 128 numeric results; temporary extended-linear RGBA-float bitmap near 1,024 pixels on longest side |
-| Actual-size tiles | 128 MiB total; 1,024 × 1,024 source-pixel tiles, normal, clipping and focus-peaking variants; lazy recipes retain no whole bitmap (JPEG XL recipes do) |
+| Actual-size tiles | 128 MiB total; 1,024 × 1,024 source-pixel tiles, normal, clipping and focus-peaking variants; RAW recipes retain no pixels; JPEG and JPEG XL recipes do, see above |
 | Disk thumbnails | 512 MiB; 90-day age; utility pass at most daily after launch delay, plus live passes after 64 MiB of writes before the total is known, then when known total + writes exceed 512 MiB; evicts to 448 MiB; one pass at a time; undeleted files stay counted and fail the pass; live retries after failed passes wait 1, 2, 4, then 8 intervals of writes until one succeeds; test hosts use a disposable root and prune only with injected limits |
 | Archive metadata snapshots | 250k entries/32 MiB each; 256 unpinned folders; 256 MiB total, pins evicted last |
 

@@ -8309,6 +8309,11 @@ final class SessionStore: ObservableObject {
         direction == 0 ? [1, -1, 2, 3] : [1, 2, 3, -1].map { $0 * direction }
     }
 
+    /// 100% prepares the photo three away last. It is also the first to make room.
+    static func actualSizeOffsets(direction: Int) -> [Int] {
+        direction == 0 ? neighbourOffsets(direction: 0) : [1, 2, -1, 3].map { $0 * direction }
+    }
+
     private func prefetchAroundCurrent(handingOver: Bool = false) {
         // Admitted tasks own individual coalesced waiters. Retire those
         // waiters as well as the debounce; foreground requests stay alive.
@@ -8350,9 +8355,8 @@ final class SessionStore: ObservableObject {
         let generation = prefetchGeneration
         prefetchRawDisplayMode = mode
         prefetchRawDecoder = decoder
-        // 100% prepares the next two photos and the one before: a fourth
-        // would push out the recipe of the photo on screen.
-        let actualSizePhotos = zoomMode == .actual ? windowOffsets.filter { abs($0) < 3 }.compactMap(photo) : []
+        let actualSizePhotos = zoomMode == .actual
+            ? Self.actualSizeOffsets(direction: navigationDirection).compactMap(photo) : []
         let work = DispatchWorkItem { [weak self] in
             guard let self, self.prefetchGeneration == generation,
                   case .ready = self.phase, self.viewMode == .gallery,

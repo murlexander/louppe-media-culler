@@ -509,34 +509,66 @@ final class NextPhotoSpeedTests: XCTestCase {
         XCTAssertEqual(gate.started, ["p1.JPG", "p2.JPG", "m1.JPG"])
     }
 
-    /// Going to Fit and back finds the recipe: prefetch never pushes out the
-    /// photo on screen, nor the next or the previous one.
-    func testPhotoOnScreenKeepsItsRecipeWhileNeighboursArePrepared() async throws {
-        let gate = OrderedGate()
-        gate.releaseAll()
-        let pipeline = HighResolutionImagePipeline(testingSourceConcurrency: 1, foregroundWork: ForegroundWorkCoordinator(quietInterval: .zero)) { revision, key, decoder in
-            _ = gate.work(revision.url.lastPathComponent)
-            return ZoomImageSource(key: key, image: CIImage(color: .white).cropped(to: CGRect(x: 0, y: 0, width: 1, height: 1)),
-                                   pixelSize: CGSize(width: 1, height: 1), sourceRevision: revision, decoder: decoder)
+    /// Going to Fit and back finds the recipe, and so do three quick presses:
+    /// prefetch never pushes out the photo on screen or one of its neighbours.
+    func testActualSizeWindowKeepsFiveRecipes() async throws {
+        for (type, bytes) in [("JPG", 0), ("RAF", 0), ("jxl", 160_000_000)] {
+            let gate = OrderedGate()
+            gate.releaseAll()
+            let pipeline = recipePipeline(gate) { _ in bytes }
+            let photos = (0..<40).map { item("p\($0).\(type)") }
+            func cached(around position: Int) -> [Int] {
+                (-4...4).filter { pipeline.sourceIsCachedForTesting(for: photos[position + $0]) }
+            }
+            for position in 10...20 {
+                _ = await pipeline.source(for: photos[position])
+                XCTAssertTrue(pipeline.sourceIsCachedForTesting(for: photos[position]))
+                // More neighbours than fit.
+                let neighbours = (SessionStore.actualSizeOffsets(direction: 1) + [4]).map { photos[position + $0] }
+                await pipeline.prefetchSources(items: neighbours, around: photos[position], decoder: .appleDefault).value
+                XCTAssertEqual(cached(around: position), [-1, 0, 1, 2, 3], "\(type) p\(position)")
+            }
+            // Five for the first window, the farthest last, then one a step.
+            XCTAssertEqual(gate.started, [10, 11, 12, 9, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23].map { "p\($0).\(type)" })
+            // A photo from elsewhere takes the place of the farthest one.
+            _ = await pipeline.source(for: photos[35])
+            XCTAssertEqual(cached(around: 20), [-1, 0, 1, 2], type)
         }
-        let photos = (0..<30).map { item("p\($0).JPG") }
-        for position in 10...20 {
-            _ = await pipeline.source(for: photos[position])
-            // More neighbours than fit, in the session's order.
-            let neighbours = [1, 2, -1, 3, 4].map { photos[position + $0] }
-            await pipeline.prefetchSources(items: neighbours, around: photos[position], decoder: .appleDefault).value
-            for offset in [0, 1, 2, -1] {
-                XCTAssertTrue(pipeline.sourceIsCachedForTesting(for: photos[position + offset]), "p\(position), neighbour \(offset)")
+    }
+
+    /// Four decoded JPEG XL photos are kept whatever their size, a fifth only
+    /// while all of them fit in the limit.
+    func testLargeJPEGXLPhotosKeepFourRecipes() async throws {
+        let share = HighResolutionImagePipeline.fifthDecodedByteLimit / 5
+        // The size of each photo, and of the farthest one, which only its recipe tells.
+        for (bytes, farthest, builds) in [(share, share, 5), (share + 1, share + 1, 4), (share, share + 1, 5)] {
+            let gate = OrderedGate()
+            gate.releaseAll()
+            let pipeline = recipePipeline(gate) { $0 == "p13.jxl" ? farthest : bytes }
+            let photos = (0..<20).map { item("p\($0).jxl") }
+            _ = await pipeline.source(for: photos[10])
+            let neighbours = SessionStore.actualSizeOffsets(direction: 1).map { photos[10 + $0] }
+            await pipeline.prefetchSources(items: neighbours, around: photos[10], decoder: .appleDefault).value
+            for position in 9...12 {
+                XCTAssertTrue(pipeline.sourceIsCachedForTesting(for: photos[position]), "p\(position), \(bytes), \(farthest)")
+            }
+            XCTAssertEqual(pipeline.sourceIsCachedForTesting(for: photos[13]), bytes == share && farthest == share)
+            XCTAssertEqual(gate.started.count, builds, "a photo that can't be kept isn't decoded")
+            // Back in Fit, a dwell on the farthest photo keeps its recipe.
+            await pipeline.warmSource(for: photos[13])
+            for position in 10...13 {
+                XCTAssertTrue(pipeline.sourceIsCachedForTesting(for: photos[position]), "p\(position) after a dwell, \(bytes), \(farthest)")
             }
         }
-        // Four for the first window, then one a step.
-        XCTAssertEqual(gate.started.count, 4 + 10, "\(gate.started)")
     }
 
     func testNeighbourWindowFollowsDirectionOfTravel() {
         XCTAssertEqual(SessionStore.neighbourOffsets(direction: 1), [1, 2, 3, -1])
         XCTAssertEqual(SessionStore.neighbourOffsets(direction: -1), [-1, -2, -3, 1])
         XCTAssertEqual(SessionStore.neighbourOffsets(direction: 0), [1, -1, 2, 3], "a jump has no direction yet")
+        XCTAssertEqual(SessionStore.actualSizeOffsets(direction: 1), [1, 2, -1, 3])
+        XCTAssertEqual(SessionStore.actualSizeOffsets(direction: -1), [-1, -2, 1, -3])
+        XCTAssertEqual(SessionStore.actualSizeOffsets(direction: 0), [1, -1, 2, 3])
     }
 
     /// Only four near-square photos of 81 MiB fit in the cache. The last
@@ -577,8 +609,30 @@ final class NextPhotoSpeedTests: XCTestCase {
         _ = await pipeline.source(for: store.items[4])
         store.zoomMode = .actual
         let isCached = { pipeline.sourceIsCachedForTesting(for: store.items[$0]) }
-        try await eventually { [3, 5, 6].allSatisfy(isCached) }
+        try await eventually { [3, 5, 6, 7].allSatisfy(isCached) }
         XCTAssertTrue(isCached(4), "the photo on screen keeps its recipe")
+        // Stepping back mirrors the window.
+        store.goPrevious()
+        try await eventually { [0, 1, 2, 4].allSatisfy(isCached) }
+        XCTAssertTrue(isCached(3), "the photo on screen keeps its recipe")
+    }
+
+    func testSessionPreparesActualSizeBehindTwoVideos() async throws {
+        let session = try await gatedSession(photos: 9)
+        defer { session.close() }
+        session.gate.releaseAll()
+        let store = session.store
+        for index in [4, 5] {
+            store.items[index] = PhotoItem(primaryFile: PhotoFile(
+                id: "clip\(index).mov", url: URL(fileURLWithPath: "/private/tmp/louppe-next-photo-synthetic/clip\(index).mov"),
+                captureDate: nil, cameraModel: nil, lensModel: nil, fileSize: 1, scannedIdentity: nil))
+        }
+        store.rebuildDerivedDataForTesting()
+        store.setIndex(3)
+        store.zoomMode = .actual
+        try await eventually {
+            [2, 6].allSatisfy { HighResolutionImagePipeline.shared.sourceIsCachedForTesting(for: store.items[$0]) }
+        }
     }
 
     func testMarkUnderDecisionFilterKeepsTheNextPhotosRunningDecode() async throws {
@@ -719,6 +773,17 @@ final class NextPhotoSpeedTests: XCTestCase {
     }
 
     // MARK: Helpers
+
+    /// Recipes that hold as many decoded bytes as `bytes` says for the file name.
+    private func recipePipeline(_ gate: OrderedGate, bytes: @escaping @Sendable (String) -> Int) -> HighResolutionImagePipeline {
+        HighResolutionImagePipeline(testingSourceConcurrency: 1, foregroundWork: ForegroundWorkCoordinator(quietInterval: .zero)) { revision, key, decoder in
+            let name = revision.url.lastPathComponent
+            _ = gate.work(name)
+            return ZoomImageSource(key: key, image: CIImage(color: .white).cropped(to: CGRect(x: 0, y: 0, width: 1, height: 1)),
+                                   pixelSize: CGSize(width: 1, height: 1), sourceRevision: revision, decoder: decoder,
+                                   decodedByteCount: bytes(name))
+        }
+    }
 
     /// A ready session of real photos whose full decodes in the shared pipeline wait for the gate.
     private struct GatedSession {
