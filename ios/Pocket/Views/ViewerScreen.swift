@@ -148,6 +148,8 @@ struct ViewerScreen: View {
     @State private var heading = 1
     /// A sideways drag on a photo that only zooms. It does nothing.
     @State private var isIdleDrag = false
+    /// Lets the photos run on while the thumb rests at an end of the strip.
+    @State private var running: Task<Void, Never>?
     private let scan: Scan
     private let close: (Stack, String?) -> Void
 
@@ -297,13 +299,14 @@ struct ViewerScreen: View {
             .scaleEffect(1 - min(pull, 300) / 1500)
             .overlay(alignment: .bottomTrailing) {
                 // What is marked is always in sight, beside the thumb.
-                if flow.hasRail, let decision { Mark(decision: decision).font(.largeTitle).padding(12).accessibilityHidden(true) }
+                if flow.hasRail, let decision { Mark(decision: decision, font: .system(size: 40)).padding(12).allowsHitTesting(false).accessibilityHidden(true) }
             }
             .overlay {
                 if let stroke = viewer.stroke, let leaning = stroke.leaning {
+                    // High up for either verdict, where a thumb that works low never covers it.
                     VerdictSign(verdict: leaning, isArmed: stroke.verdict != nil, clears: decision == leaning)
-                        .frame(maxHeight: .infinity, alignment: leaning == .yes ? .top : .bottom)
-                        .padding(.vertical, 40)
+                        .frame(maxHeight: .infinity, alignment: .top)
+                        .padding(.top, 48)
                         .allowsHitTesting(false)
                 }
             }
@@ -485,6 +488,8 @@ struct ViewerScreen: View {
         if clears { Touch.cleared() } else if decision == .yes { Touch.yes() } else { Touch.no() }
         AccessibilityNotification.Announcement(clears ? "Unmarked" : decision == .yes ? "Marked Yes" : "Marked No").post()
         guard flow.movesOn, !clears else { return }
+        // The photo leaves, so its mark is said in words. The strip keeps it in colour.
+        notice = decision == .yes ? "Marked Yes" : "Marked No"
         if let next = viewer.place(after: viewer.place, where: { model.decisions[$0] == nil }) {
             heading = 1
             viewer.go(to: next)
@@ -496,8 +501,19 @@ struct ViewerScreen: View {
     /// One finger on the strip or on the photo: sideways flicks, up or down decides, lifting marks.
     private func stroke(_ event: Stroke, direction: Int, steps: Bool) {
         switch event {
-        case .began(let point):
+        case .began(let point, let width):
             viewer.stroke = FlowTouch(start: point, direction: direction, steps: steps)
+            running?.cancel()
+            guard width > 0 else { return }
+            running = Task {
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .milliseconds(150))
+                    guard !Task.isCancelled, var touch = viewer.stroke else { return }
+                    let by = touch.runOn(width: width)
+                    // At the end of the list it stops, and says so once.
+                    if by != 0 { if walk(by) == by { viewer.stroke = touch } else { return } }
+                }
+            }
         case .moved(let point):
             guard var touch = viewer.stroke else { return }
             let armed = touch.verdict
@@ -509,10 +525,12 @@ struct ViewerScreen: View {
             if touch.verdict != nil, touch.verdict != armed { Touch.armed() }
             viewer.stroke = touch
         case .ended(let tap):
+            running?.cancel()
             let touch = viewer.stroke
             viewer.stroke = nil
             if let verdict = touch?.verdict { mark(verdict) } else if let tap, touch?.isResting == true { walk(tap) }
         case .cancelled:
+            running?.cancel()
             viewer.stroke = nil
         }
     }
@@ -522,7 +540,7 @@ struct ViewerScreen: View {
         let point = pan.location(in: pan.view), moved = pan.translation(in: pan.view), steps = flow == .swipe
         switch pan.state {
         case .began:
-            stroke(.began((pan.view as? PaneView)?.touchDown ?? CGPoint(x: point.x - moved.x, y: point.y - moved.y)), direction: -1, steps: steps)
+            stroke(.began((pan.view as? PaneView)?.touchDown ?? CGPoint(x: point.x - moved.x, y: point.y - moved.y), width: 0), direction: -1, steps: steps)
             stroke(.moved(point), direction: -1, steps: steps)
         case .changed: stroke(.moved(point), direction: -1, steps: steps)
         case .ended: stroke(.ended(tap: nil), direction: -1, steps: steps)
@@ -637,12 +655,13 @@ struct ViewerScreen: View {
 
 struct Mark: View {
     let decision: Decision
+    var font = Font.title2
 
     var body: some View {
         Image(systemName: decision == .yes ? "checkmark.circle.fill" : "xmark.circle.fill")
             .symbolRenderingMode(.palette)
             .foregroundStyle(.white, decision == .yes ? Color.yesFill : .noFill)
-            .font(.title2)
+            .font(font)
             .accessibilityLabel(decision == .yes ? "Marked Yes" : "Marked No")
     }
 }

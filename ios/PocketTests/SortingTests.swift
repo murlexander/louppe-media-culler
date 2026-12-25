@@ -112,6 +112,23 @@ final class FlowTouchTests: XCTestCase {
         XCTAssertEqual(slide(&touch, from: end, by: CGVector(dx: 60, dy: 0)).photos, 2)
     }
 
+    func testAThumbAtTheEndOfTheStripLetsThePhotosRunOn() {
+        let width: CGFloat = 440
+        var touch = FlowTouch(start: CGPoint(x: 220, y: 700), direction: 1, steps: true)
+        XCTAssertEqual(touch.runOn(width: width), 0, "not before it has moved")
+        let slid = slide(&touch, from: CGPoint(x: 220, y: 700), by: CGVector(dx: 200, dy: 0))
+        XCTAssertEqual(slid.photos, 6)
+        XCTAssertEqual((0..<5).map { _ in touch.runOn(width: width) }, [1, 1, 1, 1, 1])
+        XCTAssertEqual(touch.offset, 11)
+        // Back from the edge it stops, and the way back begins there.
+        let back = slide(&touch, from: slid.end, by: CGVector(dx: -50, dy: 0))
+        XCTAssertEqual(back.photos, -1)
+        XCTAssertEqual(touch.runOn(width: width), 0)
+        var resting = FlowTouch(start: CGPoint(x: 430, y: 700), direction: 1, steps: true)
+        _ = resting.move(to: CGPoint(x: 432, y: 701))
+        XCTAssertEqual(resting.runOn(width: width), 0, "a thumb that came down at the end only rests there")
+    }
+
     func testTheEndOfTheListHoldsTheFinger() {
         var touch = FlowTouch(start: start, direction: 1, steps: true)
         let end = slide(&touch, from: start, by: CGVector(dx: 90, dy: 0)).end

@@ -5,12 +5,27 @@ An iPhone and iPad prototype for one job: turning 500 trip photos into a post. I
 1. **Open a trip.** The app finds trips from dates and places on the device. A run of busy days without places is offered by its dates. Albums and any date range work too.
 2. **Scan the grid.** Near-identical shots and camera bursts sit in one stack with a count. Screenshots, receipts and small web pictures are hidden. The grid says how many, and one tap shows them. Pinch to change the tile size.
 3. **Choose in one touch.** Hold a stack to see it large on a dark surround, slide sideways through its shots, slide up for Yes or down for No, then lift. The mark goes to the shot in view. The shot stays fixed once the finger moves up or down. A tap on the ring in a tile’s corner marks the shot it shows.
-4. **Compare when it is close.** Tap a stack. Drag across the photo to flip between shots in place, or put two side by side at the same zoom. “Only This” keeps one shot and marks No only the others you have looked at. The stack menu splits a stack, takes a shot out or joins two.
+4. **Look closer.** Tap a photo. The viewer goes through every photo of the grid in place and keeps the zoom, and it has four ways to sort, described under “Sorting in the viewer”. With Buttons, two shots stand side by side at the same zoom, and “Only This” keeps one shot and marks No only the others you have looked at. The stack menu splits a stack, takes a shot out or joins two.
 5. **Shape the post.** Picks line up in the tray. Drag to reorder them, then add them to a new or existing album in that order. The count turns red past the 20 photos a carousel holds.
 
 Undo works inside the open trip and shows what it took back. A cloud marks photos whose original is in iCloud. The app reads their small local copies and downloads nothing.
 
 Keys on iPad: arrows move, F is Yes, D is No, Space opens and closes, Z undoes. In the viewer, S shows two shots and Return is “Only This”.
+
+## Sorting in the viewer
+
+A photo changes in place, without a slide, and the zoom and the spot stay. Two near-identical photos are compared by going on and back, and one step back is as quick as one step on. The round button in the corner changes the way to sort at any moment. The photo in view stays, and the app remembers the choice.
+
+- **Dial.** A strip under the photo has one tick for each photo, in the colour of its mark, with the photo in view in the middle. Slide the thumb along the strip to flick, 30 points a photo, or tap its right or left half. A thumb that slides to an end of the strip and rests there lets the photos run on. Push up from the strip for Yes or down for No, and lift. The photo itself only zooms, so no touch on it can mark.
+- **Tap.** Tap the right or left side of the photo. Push the photo up for Yes or down for No. A double tap in the middle zooms.
+- **Swipe.** Swipe across the photo, which changes while the finger moves. A push up or down marks, and the next unmarked photo comes.
+- **Buttons.** Drag across the photo, and mark with Yes and No.
+
+The first three share the strip, so a zoomed photo can still be flicked and marked there. A push shows on the photo what lifting will do. It needs 64 points, and coming back takes it away. The same push again removes the mark. A second finger, a turned phone or an interruption ends it without a mark. Each end of the list is a bar on the strip, a line of text and its own tap in the hand.
+
+VoiceOver reads the strip as one adjustable element, and the photo has Yes, No, Next, Previous and Undo as actions. F, D, the arrows and Z work in every way to sort.
+
+The viewer reads pictures ahead: five in the direction of travel and two behind, nearest first. A photo that was flicked past stops being read. Until its picture is there, a photo shows the smaller one from the grid, never the photo before it.
 
 ## Cards and cameras
 

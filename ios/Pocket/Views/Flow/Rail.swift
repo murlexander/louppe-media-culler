@@ -3,7 +3,8 @@ import UIKit
 
 /// What a finger does on the strip or the photo, as a flow hears of it.
 enum Stroke {
-    case began(CGPoint)
+    /// With the width of the strip, or 0 on the photo.
+    case began(CGPoint, width: CGFloat)
     case moved(CGPoint)
     /// A tap is told apart by the side it was on: -1 left, 1 right.
     case ended(tap: Int?)
@@ -85,7 +86,7 @@ final class PadView: UIView {
         start = touch.location(in: self)
         began = touch.timestamp
         strayed = false
-        stroke(.began(start))
+        stroke(.began(start, width: bounds.width))
     }
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {

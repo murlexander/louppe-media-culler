@@ -9,6 +9,8 @@ import XCTest
 
     override func setUp() async throws {
         continueAfterFailure = false
+        // A test that failed on its side leaves the phone there.
+        XCUIDevice.shared.orientation = .portrait
         guard let folder = environment["POCKET_CARD_FOLDER"] else { throw XCTSkip("No test card") }
         let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         card = home.appendingPathComponent("X-T50")
@@ -30,8 +32,10 @@ import XCTest
     private var place: Int { Int((rail.value as? String ?? "").prefix { $0.isNumber }) ?? -1 }
     private var mark: String { (rail.value as? String ?? "").components(separatedBy: ", ").last ?? "" }
 
-    private func open(_ flow: String, _ more: [String: String] = [:], at tile: Int = 0) {
+    private func open(_ flow: String, _ more: [String: String] = [:], at tile: Int = 0, hints: Bool = false) {
         app.launchEnvironment = more.merging(["POCKET_STORE": UUID().uuidString, "POCKET_CARD": card.path, "POCKET_FLOW": flow]) { $1 }
+        // As on the first day, when every flow still says how it works.
+        if hints { app.launchArguments += ["dial", "tap", "swipe", "buttons"].flatMap { ["-flowHint-\($0)", "NO"] } }
         app.launch()
         let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'X-T50'")).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 30))
@@ -199,8 +203,16 @@ import XCTest
         open("dial")
         Fingers.play([flick("dial", -1)])
         // The video is the last file on the card.
-        for _ in 0..<6 { Fingers.play([Fingers.line(middle(rail), CGPoint(x: rail.frame.maxX - 8, y: rail.frame.midY), from: 0, to: 0.4)]) }
-        XCTAssertTrue(app.staticTexts["Last photo"].waitForExistence(timeout: 3) || place > 40)
+        // A thumb that slides to the end of the strip and rests there lets the photos run on.
+        let end = CGPoint(x: rail.frame.maxX - 8, y: rail.frame.midY)
+        Fingers.play([Fingers.line(middle(rail), end, from: 0, to: 0.4) + [(end, 8)]])
+        XCTAssertEqual(place, 46)
+        // The end is said each time he asks for more.
+        sleep(4)
+        Fingers.play([flick("dial", 1)])
+        XCTAssertTrue(app.staticTexts["Last photo"].waitForExistence(timeout: 3))
+        XCTAssertEqual(place, 46)
+        XCTAssertFalse(undo.isEnabled, "running on marks nothing")
         let play = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Play'")).firstMatch
         XCTAssertTrue(play.waitForExistence(timeout: 5), "the video has its button")
         play.tap()
@@ -211,13 +223,18 @@ import XCTest
         XCUIDevice.shared.orientation = .landscapeLeft
         defer { XCUIDevice.shared.orientation = .portrait }
         sleep(2)
-        let before = place
-        Fingers.play([flick("dial", -1)])
+        // XCTest's own drags here: the fingers above do not turn with the phone.
+        let before = place, thumb = rail.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        thumb.press(forDuration: 0.05, thenDragTo: thumb.withOffset(CGVector(dx: -40, dy: 0)), withVelocity: .slow, thenHoldForDuration: 0.1)
         XCTAssertEqual(place, before - 1)
-        Fingers.play([push("dial", up: true, by: 80)])
+        thumb.press(forDuration: 0.05, thenDragTo: thumb.withOffset(CGVector(dx: 0, dy: -90)), withVelocity: .slow, thenHoldForDuration: 0.2)
         XCTAssertEqual(mark, "Yes")
-        for name in ["Back to grid", "Undo", "flow"] { XCTAssertTrue(app.buttons[name].isHittable, name) }
+        XCTAssertGreaterThan(pane.frame.height, app.frame.height * 0.75, "the photo keeps most of the height")
         shot("dial-landscape")
+        // The grid behind has an Undo of its own.
+        for name in ["Back to grid", "Undo", "flow"] {
+            XCTAssertTrue(app.buttons.matching(identifier: name).allElementsBoundByIndex.contains { $0.isHittable }, name)
+        }
     }
 
     /// F, D, the arrows and Z, with the strip in view.
@@ -244,25 +261,26 @@ import XCTest
     /// POCKET_FLOW_SHOWN names the flow, and POCKET_SHOTS the folder that gets the times of the task.
     func testTaskForRecording() throws {
         guard let flow = environment["POCKET_FLOW_SHOWN"], let folder = environment["POCKET_SHOTS"] else { throw XCTSkip("No flow named") }
-        open(flow, ["POCKET_TOUCHES": "1"])
+        open(flow, ["POCKET_TOUCHES": "1"], hints: true)
         shot("\(flow)-1-start")
-        let moves = flow == "swipe" ? "> > n y > < < > > n y n > n y" : "> > n > y > > < < > n > y > n > > n > y"
+        // Swipe goes on by itself after a mark, so it needs fewer flicks for the same ten photos.
+        let moves = flow == "swipe" ? "> > n y > < < > > n y n n y" : "> > n > y > > < < > n > y > n > > n > y"
         func stamp(_ name: String) { try? "\(Date().timeIntervalSince1970)".write(toFile: "\(folder)/\(flow)-\(name).txt", atomically: true, encoding: .utf8) }
         stamp("from")
         for move in moves.split(separator: " ") {
             switch move {
             case ">": if flow == "buttons" { buttonsFlick(1) } else { Fingers.play([flick(flow, 1)]) }
             case "<": if flow == "buttons" { buttonsFlick(-1) } else { Fingers.play([flick(flow, -1)]) }
-            case "y": if flow == "buttons" { app.buttons["Yes"].tap() } else { Fingers.play([push(flow, up: true, hold: 0.3)]) }
-            default: if flow == "buttons" { app.buttons["No"].tap() } else { Fingers.play([push(flow, up: false, hold: 0.3)]) }
+            case "y": if flow == "buttons" { app.buttons["Yes"].tap() } else { Fingers.play([push(flow, up: true, hold: 0.25)]) }
+            default: if flow == "buttons" { app.buttons["No"].tap() } else { Fingers.play([push(flow, up: false, hold: 0.25)]) }
             }
-            usleep(250_000)
+            usleep(120_000)
         }
         stamp("to")
         sleep(1)
         shot("\(flow)-2-after")
         guard flow != "buttons" else { return }
-        XCTAssertEqual(place, 10)
+        XCTAssertEqual(place, flow == "swipe" ? 11 : 10)
         // The sign, while the thumb is still down.
         Fingers.play([push(flow, up: false, hold: 2.5)], background: true)
         Thread.sleep(forTimeInterval: 1.2)

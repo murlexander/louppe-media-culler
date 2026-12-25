@@ -15,6 +15,8 @@ struct FlowTouch: Equatable, Sendable {
     static let release: CGFloat = 40
     /// Vertical travel at which a stroke counts as one that decides.
     static let turn: CGFloat = 24
+    /// A thumb held this near an end of the strip lets the photos run on by themselves.
+    static let edge: CGFloat = 30
 
     enum Phase: Equatable, Sendable { case resting, stepping, deciding }
 
@@ -66,6 +68,17 @@ struct FlowTouch: Equatable, Sendable {
     mutating func blocked(_ lost: Int) {
         offset -= lost
         origin = point.x - CGFloat(direction * offset) * Self.step
+    }
+
+    /// Called a few times a second while the finger is down on a strip of this width. A thumb that
+    /// slid to an end and stays there goes on one photo each time. Returns the step it took.
+    mutating func runOn(width: CGFloat) -> Int {
+        guard steps, phase == .stepping, abs(point.x - start.x) > Self.edge else { return 0 }
+        let side = point.x > width - Self.edge ? 1 : point.x < Self.edge ? -1 : 0
+        guard side != 0 else { return 0 }
+        offset += side * direction
+        origin -= CGFloat(side) * Self.step
+        return side * direction
     }
 
     private mutating func rest() {
