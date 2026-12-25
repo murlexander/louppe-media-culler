@@ -6,8 +6,8 @@ before editing; update them when behavior changes. Project-wide rules stay in
 
 ## Architecture map
 
-`LouppeApp` creates one `SessionStore` (`@MainActor ObservableObject`) and passes
-it to every view.
+`LouppeApp` creates one `SessionStore` (`@MainActor ObservableObject`), keeps it
+in `SessionStoreOwner`, which never publishes, and passes it to every view.
 
 | File | Responsibility |
 |---|---|

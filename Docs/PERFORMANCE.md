@@ -155,6 +155,10 @@ persistence reads and final identity checks.
   `SessionView` state, it redraws the whole session window a second time.
   `ViewModePicker` is `Equatable`: a step changes nothing in it, and drawing it
   again took 15 % of a held step's main-thread instructions.
+- The app scene must not observe the store: `SessionStoreOwner` keeps it and
+  never publishes. A scene that follows it is updated on every step and mark,
+  and draws the whole window a second time. Views and `Commands` observe the
+  store themselves. `AppSceneTests` counts the scene's updates in the running app.
 - `HistogramPipeline` runs two 1,024-pixel photo decodes, coalesces requests,
   and retains 256 numeric results. Background operations use utility/low priority;
   Info uses user-initiated/high priority and promotes shared work without splitting

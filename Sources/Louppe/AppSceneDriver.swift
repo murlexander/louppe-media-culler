@@ -1,0 +1,151 @@
+#if LOUPPE_TEST_SEAMS
+import AppKit
+import SwiftUI
+
+/// Drives the whole running app, with its scene and menus, which no hosted view
+/// can mount. A test starts a throwaway copy of the app with LOUPPE_APP_DRIVER
+/// and reads LOUPPE_APP_OUTPUT. The app never becomes active, its windows stay
+/// invisible, and it quits itself the normal way.
+@MainActor
+enum AppSceneDriver {
+    private static let environment = ProcessInfo.processInfo.environment
+    static let isRunning = environment["LOUPPE_APP_DRIVER"] != nil
+    /// Updates of the app's scene since launch.
+    private(set) static var sceneUpdates = 0
+    private static var isStarted = false
+
+    static func noteSceneUpdate() { sceneUpdates += 1 }
+
+    /// Before the first window exists, so that none is ever seen.
+    static func prepare() {
+        guard isRunning else { return }
+        let observer = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.allActivities.rawValue, true, .min) { _, _ in
+            MainActor.assumeIsolated {
+                for window in NSApp?.windows ?? [] where window.alphaValue != 0 {
+                    window.alphaValue = 0
+                    window.ignoresMouseEvents = true
+                    window.setFrameOrigin(NSPoint(x: -20_000, y: -20_000))
+                }
+            }
+        }
+        CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
+    }
+
+    static func start(store: SessionStore) {
+        guard isRunning, !isStarted, let output = environment["LOUPPE_APP_OUTPUT"] else { return }
+        isStarted = true
+        Task {
+            var report = MenuReport()
+            do {
+                try await ready(store)
+                await menus(store, &report)
+            } catch {
+                report.failure = "\(error)"
+            }
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+            try? encoder.encode(report).write(to: URL(fileURLWithPath: output), options: .atomic)
+            // From a timer: inside a main-actor job, the save that Quit waits for could not run.
+            NSApp.perform(#selector(NSApplication.terminate(_:)), with: nil, afterDelay: 0)
+        }
+    }
+
+    struct Failure: Error { let description: String }
+
+    static func ready(_ store: SessionStore) async throws {
+        for _ in 0..<600 {
+            if case .ready = store.phase, store.currentPhotoRepresentation == .preview { return }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        throw Failure(description: "Not ready after 30 seconds: \(store.phase)")
+    }
+
+    // MARK: Menus
+
+    struct MenuReport: Codable {
+        struct Item: Codable, Equatable {
+            let isEnabled: Bool
+            let isChecked: Bool
+            let shortcut: String
+        }
+        struct Situation: Codable {
+            let name: String
+            let sceneUpdates: Int
+            let windows: [String]
+            let items: [String: Item]
+        }
+        var situations: [Situation] = []
+        var failure: String?
+    }
+
+    /// The menus as they would open now: SwiftUI fills a menu only when it opens.
+    private static func situation(_ name: String) async -> MenuReport.Situation {
+        try? await Task.sleep(for: .milliseconds(400))
+        var items: [String: MenuReport.Item] = [:]
+        func read(_ menu: NSMenu, _ path: String) {
+            menu.delegate?.menuNeedsUpdate?(menu)
+            menu.update()
+            for item in menu.items where !item.isSeparatorItem {
+                items[path + item.title] = .init(isEnabled: item.isEnabled, isChecked: item.state == .on,
+                                                 shortcut: "\(item.keyEquivalentModifierMask.rawValue) \(item.keyEquivalent)")
+                // Not Louppe's own: these list the Mac's services, windows and apps.
+                if let submenu = item.submenu, submenu !== NSApp.servicesMenu, submenu !== NSApp.windowsMenu,
+                   item.title != L10n.text("Open With") { read(submenu, path + item.title + " > ") }
+            }
+        }
+        if let menu = NSApp.mainMenu {
+            NotificationCenter.default.post(name: NSMenu.didBeginTrackingNotification, object: menu)
+            read(menu, "")
+            NotificationCenter.default.post(name: NSMenu.didEndTrackingNotification, object: menu)
+        }
+        return .init(name: name, sceneUpdates: sceneUpdates,
+                     windows: NSApp.windows.filter { $0.isVisible && $0.canBecomeMain }.map(\.title), items: items)
+    }
+
+    private static func choose(_ title: String, in menuTitle: String) {
+        guard let menu = NSApp.mainMenu?.items.first(where: { $0.title == menuTitle })?.submenu,
+              let index = menu.items.firstIndex(where: { $0.title == title }) else { return }
+        menu.delegate?.menuNeedsUpdate?(menu)
+        menu.update()
+        menu.performActionForItem(at: index)
+    }
+
+    private static func menus(_ store: SessionStore, _ report: inout MenuReport) async {
+        func record(_ name: String) async { report.situations.append(await situation(name)) }
+        store.viewMode = .gallery
+        await record("gallery")
+        for _ in 0..<5 {
+            store.goNext()
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        await record("five steps")
+        store.rate(.yes)
+        await record("marked")
+        store.undo()
+        await record("undone")
+        store.viewMode = .grid
+        await record("grid")
+        store.toggleSelection(of: 1)
+        store.toggleSelection(of: 2)
+        await record("selected")
+        store.clearSelection()
+        store.viewMode = .gallery
+        await record("gallery again")
+        // The menu item's own click, first undone in the same turn.
+        let clipping = L10n.text("Clipping Overlay"), view = L10n.text("View")
+        choose(clipping, in: view)
+        store.toggleClippingWarnings()
+        await record("overlay on and off at once")
+        choose(clipping, in: view)
+        await record("overlay on")
+        choose(clipping, in: view)
+        store.presentCleanUpProgressForTesting(.init(action: .movingToTrash, done: 1, total: 3))
+        await record("cleaning up")
+        store.presentCleanUpProgressForTesting(nil)
+        await record("cleaned up")
+        store.presentCleanUpProgressForTesting(.init(action: .movingToTrash, done: 1, total: 3))
+        store.presentCleanUpProgressForTesting(nil)
+        await record("cleaned up at once")
+    }
+}
+#endif

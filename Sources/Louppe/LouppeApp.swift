@@ -10,14 +10,15 @@ struct LouppeApp: App {
     @Environment(\.openWindow) private var openWindow
     @StateObject private var folderOpening = FolderOpening()
     #if APP_STORE
-    @StateObject private var store = SessionStore(
-        automaticallyRecoversInterruptedOperations: false
+    @StateObject private var owner = SessionStoreOwner(
+        store: SessionStore(automaticallyRecoversInterruptedOperations: false)
     )
     #else
-    @StateObject private var store = SessionStore(
-        automaticallyRecoversInterruptedOperations: true
+    @StateObject private var owner = SessionStoreOwner(
+        store: SessionStore(automaticallyRecoversInterruptedOperations: true)
     )
     #endif
+    private var store: SessionStore { owner.store }
     #if APP_STORE
     @StateObject private var tipStore = TipStore()
     #endif
@@ -26,6 +27,9 @@ struct LouppeApp: App {
     #endif
 
     init() {
+        #if LOUPPE_TEST_SEAMS
+        AppSceneDriver.prepare()
+        #endif
         // Initialize the bundled XMPCore runtime once before any explicit
         // Metadata (XMP), Copy-with-XMP, or Move-with-XMP request reaches it.
         _ = XMPFieldMapping.runtimeIsAvailable
@@ -39,6 +43,9 @@ struct LouppeApp: App {
     }
 
     var body: some Scene {
+        #if LOUPPE_TEST_SEAMS
+        let _ = AppSceneDriver.noteSceneUpdate()
+        #endif
         // Configure from the scene lifecycle, before a document-open launch
         // can suppress the default window and prevent RootView.onAppear.
         let _ = appDelegate.configure(
@@ -49,6 +56,9 @@ struct LouppeApp: App {
             RootView(store: store, folderOpening: folderOpening)
                 .localizedInterface()
                 .onAppear {
+                    #if LOUPPE_TEST_SEAMS
+                    AppSceneDriver.start(store: store)
+                    #endif
                     #if APP_STORE
                     // Initialize the listener even when the tip window stays closed.
                     _ = tipStore
@@ -91,30 +101,11 @@ struct LouppeApp: App {
                 Link(L10n.text("Support Louppe…"), destination: AppBuildInfo.directTipURL)
                 #endif
             }
-            #if !APP_STORE
-            CommandGroup(after: .appInfo) {
-                if !AppBuildInfo.isReviewBuild {
-                    CheckForUpdatesView(
-                        updater: updaterController.updater,
-                        isFileOperationRunning: store.isFileOperationRunning || store.isProgressFlowLocking
-                    )
-                }
-            }
+            #if APP_STORE
+            AppStateCommands(store: store)
+            #else
+            AppStateCommands(store: store, updater: updaterController.updater)
             #endif
-            CommandGroup(replacing: .newItem) {
-                Button(L10n.text("Open Folder…")) {
-                    store.promptForSourceFolder()
-                }
-                .keyboardShortcut("o")
-                .disabled(
-                    store.isFileOperationRunning
-                        || store.isSessionCommandPresentationActive
-                )
-            }
-            CommandGroup(after: .newItem) {
-                Button(L10n.text("Open Apple Photos…")) { store.presentPhotosLibrary() }
-                    .disabled(store.isFileOperationRunning || store.isSessionCommandPresentationActive)
-            }
             FocusedLouppeSessionCommands(store: store)
             CommandGroup(replacing: .help) {
                 Button(L10n.text("Louppe Help")) {
@@ -194,6 +185,51 @@ struct LouppeApp: App {
     }
 }
 
+/// Keeps the store for the life of the app and never publishes. An app scene
+/// that observes the store is updated on every step and mark, and its update
+/// draws the whole window again. Views and `Commands` observe the store
+/// themselves; the scene must not read state from it.
+@MainActor
+final class SessionStoreOwner: ObservableObject {
+    let store: SessionStore
+    init(store: SessionStore) { self.store = store }
+}
+
+/// The app's own menu items that depend on the store, whichever window is focused.
+private struct AppStateCommands: Commands {
+    @ObservedObject var store: SessionStore
+    #if !APP_STORE
+    let updater: SPUUpdater
+    #endif
+
+    var body: some Commands {
+        #if !APP_STORE
+        CommandGroup(after: .appInfo) {
+            if !AppBuildInfo.isReviewBuild {
+                CheckForUpdatesView(
+                    updater: updater,
+                    isFileOperationRunning: store.isFileOperationRunning || store.isProgressFlowLocking
+                )
+            }
+        }
+        #endif
+        CommandGroup(replacing: .newItem) {
+            Button(L10n.text("Open Folder…")) {
+                store.promptForSourceFolder()
+            }
+            .keyboardShortcut("o")
+            .disabled(
+                store.isFileOperationRunning
+                    || store.isSessionCommandPresentationActive
+            )
+        }
+        CommandGroup(after: .newItem) {
+            Button(L10n.text("Open Apple Photos…")) { store.presentPhotosLibrary() }
+                .disabled(store.isFileOperationRunning || store.isSessionCommandPresentationActive)
+        }
+    }
+}
+
 /// Session commands are available only while Louppe's photo window is the
 /// focused scene. `SessionView` owns their key equivalents because it can prove
 /// the live window and responder context; keeping duplicate equivalents out of
@@ -203,6 +239,10 @@ private struct FocusedLouppeSessionCommands: Commands {
     @FocusedValue(\.louppeSessionStore) private var sceneStore
 
     private var focusedStore: SessionStore? {
+        #if LOUPPE_TEST_SEAMS
+        // Its window never takes the focus; answer as if it had it.
+        if AppSceneDriver.isRunning { return store }
+        #endif
         guard sceneStore === store else { return nil }
         return sceneStore
     }
@@ -584,7 +624,10 @@ final class LouppeApplicationDelegate: NSObject, NSApplicationDelegate {
 
     private func presentMainWindow() {
         showMainWindow?()
-        NSApp.activate(ignoringOtherApps: true)
+        // Background test launches must leave the user's focus alone.
+        if !LouppeLaunchEnvironment.isBackgroundLaunch() {
+            NSApp.activate(ignoringOtherApps: true)
+        }
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
