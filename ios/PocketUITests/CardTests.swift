@@ -381,7 +381,7 @@ import XCTest
         app.buttons["Done"].tap(); sleep(1)
         // No Import button is left beside the picks, so the way back is the menu.
         XCTAssertFalse(app.buttons["import picks"].exists)
-        app.buttons["More"].tap()
+        app.buttons["More"].tap(); sleep(1)
         app.buttons.matching(NSPredicate(format: "label == 'Import'")).firstMatch.tap()
         XCTAssertTrue(text("Every photo marked Yes is in your library").waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["import"].exists, "every photo is there")

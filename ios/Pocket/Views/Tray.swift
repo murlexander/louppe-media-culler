@@ -10,6 +10,8 @@ struct Tray: View {
     var isImport = false
     /// Whether a hold slides through a stack or to the photos beside it.
     var isGrouped = false
+    /// Whether there is a photo to hold.
+    var showsHint = true
     /// On a card: how many picks an import would bring now, and how many are in the library already.
     var importCount = 0
     var imported = 0
@@ -33,6 +35,8 @@ struct Tray: View {
                 }
                 if picks.isEmpty, imported > 0 {
                     done
+                } else if picks.isEmpty, !showsHint {
+                    Spacer(minLength: 0)
                 } else if picks.isEmpty {
                     Text(textSize.isAccessibilitySize ? "Hold a photo, slide up to pick it" : isGrouped ? "Hold a photo to see it large. Slide up to pick it\(isImport ? " for the import" : "")." : "Hold a photo to see it large. Slide sideways for the next one, up to pick it\(isImport ? " for the import" : "").")
                         .font(.subheadline.weight(.medium))

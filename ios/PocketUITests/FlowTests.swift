@@ -37,7 +37,8 @@ import XCTest
         // Kinds may be known from an earlier test while the prints are not.
         sleep(1)
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Grouping'")).firstMatch.waitForNonExistence(timeout: 240), "grouping finishes")
-        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label == '29 hidden'")).firstMatch.waitForExistence(timeout: 10))
+        // The largest text has them in its one menu.
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label == '29 hidden' OR identifier == 'filter menu'")).firstMatch.waitForExistence(timeout: 10))
     }
 
     private var notice: String { app.staticTexts.matching(NSPredicate(format: "identifier == 'notice'")).firstMatch.label }
@@ -350,6 +351,12 @@ import XCTest
         XCTAssertTrue(app.buttons["Choose Folder"].waitForExistence(timeout: 20))
         sleep(1); shot("11-large-home")
         openBansko(); shot("12-large-grid")
+        app.buttons["filter menu"].tap(); sleep(1); shot("12-large-menu")
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH '29 hidden'")).firstMatch.tap(); sleep(1)
+        XCTAssertEqual(app.buttons["filter menu"].value as? String, "Hidden, 29")
+        app.buttons["filter menu"].tap(); sleep(1)
+        app.buttons["All"].firstMatch.tap(); sleep(1)
+        XCTAssertEqual(app.buttons["filter menu"].value as? String, "All, 512")
         visible(stacks)[0].tap(); sleep(1); shot("13-large-viewer")
         XCTAssertTrue(app.buttons["Only This"].isHittable)
         XCTAssertGreaterThan(app.buttons["Only This"].frame.width, min(app.frame.width, 520) * 0.8, "room for the words")

@@ -1,7 +1,13 @@
 import SwiftUI
 
 /// The hold in progress. It is shown above the navigation bar, which must not move meanwhile.
-@MainActor @Observable final class HoldState { var current: GridController.Holding? }
+@MainActor @Observable final class HoldState {
+    var current: GridController.Holding? {
+        didSet { if isHolding != (current != nil) { isHolding = current != nil } }
+    }
+    /// Changes twice in a hold, where `current` changes with every move of the finger.
+    private(set) var isHolding = false
+}
 
 /// What the thumb sees while it holds a tile: the shot, its place in the stack or among all photos
 /// shown, and what lifting would do. Always dark, so that a photo is judged against the same surround in either appearance.

@@ -50,6 +50,9 @@ struct GridScreen: View {
     @State private var showsImport = false
     @State private var notice: String?
     @State private var bars = UIEdgeInsets.zero
+    @State private var width: CGFloat = 0
+    /// What the buttons beside the title take of a narrow bar.
+    private static let barButtons: CGFloat = 200
 
     init(source: Source, decisions: Decisions) {
         _scan = State(initialValue: Scan(source: source, decisions: decisions, isGrouped: UserDefaults.standard.bool(forKey: Scan.groupingKey)))
@@ -74,7 +77,7 @@ struct GridScreen: View {
     private var isWide: Bool { widthClass == .regular }
     private var isCovered: Bool { viewing != nil || showsPost || showsAlbums || showsImport }
 
-    var body: some View {
+    private var page: some View {
         HStack(spacing: 0) {
             grid
             if isWide {
@@ -84,12 +87,19 @@ struct GridScreen: View {
         }
         .ignoresSafeArea(.keyboard)
         .navigationTitle(source.title)
-        .navigationSubtitle(textSize.isAccessibilitySize ? "" : subtitle)
+        .navigationSubtitle(textSize.isAccessibilitySize ? "" : title.text(width: isWide ? .infinity : width - Self.barButtons))
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        // The choice itself is heard from its button. What came of it stands far above.
+        .onChange(of: scan.filter) { AccessibilityNotification.Announcement(title.wordings[0]).post() }
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
         // The hold is dark in either appearance, and the clock must stay readable on it.
-        .toolbarColorScheme(hold.current == nil ? colorScheme : .dark, for: .navigationBar)
+        .toolbarColorScheme(hold.isHolding ? .dark : colorScheme, for: .navigationBar)
         .background { keys }
+    }
+
+    var body: some View {
+        page
         .onChange(of: model.decisions) { scan.take(model.decisions) }
         .onChange(of: isGrouped) { scan.isGrouped = isGrouped }
         .onChange(of: model.revision) { Task { await follow() } }
@@ -129,8 +139,12 @@ struct GridScreen: View {
             await scan.read()
         }
         .onChange(of: session?.revision) { Task { await follow() } }
-        .onAppear { session?.isShown = true }
-        .onDisappear { if viewing == nil, let session { model.cards.left(session) } }
+        .onAppear { session?.isShown = true; scan.enter() }
+        .onDisappear {
+            guard viewing == nil else { return }
+            scan.leave()
+            if let session { model.cards.left(session) }
+        }
     }
 
     private struct CardReading: Equatable { var state: CardSession.State?, isGrouped: Bool }
@@ -169,19 +183,10 @@ struct GridScreen: View {
     /// A card's photos can go into an album once they are in the library.
     private var albumSheet: some View { AlbumSheet(picks: isOnCard ? importedPicks : picks, suggestedName: source.title) }
 
-    private var subtitle: String {
-        if let progress = scan.progress { return "Grouping \(progress) of \(source.photos.count)" }
-        if let session, session.state == .listing {
-            let videos = session.videoCount
-            return CardWords.state(.listing, photos: session.photos.count - videos, videos: videos)
-        }
-        let counts = scan.counts, scenes = scan.stackCount == scan.photoCount ? "" : " in \(scan.stackCount) scenes"
-        switch (scan.filter.what, scan.filter.mark) {
-        case (.all, nil): return CardWords.count(counts.photos, counts.videos) + scenes
-        case (.hidden, nil): return counts.matching == 1 ? "1 hidden picture" : "\(counts.matching) hidden pictures"
-        case (.everything, nil): return "\(CardWords.count(counts.matching)), \(counts.hiddenCount) of them usually hidden"
-        default: return "\(scan.filter.name(besidePairs: counts.hasPairs)), \(counts.matching) of \(scan.filter.what == .hidden ? counts.hiddenCount : scan.filter.what == .everything ? counts.total + counts.hiddenCount : counts.total)\(scenes)"
-        }
+    private var isListing: Bool { session?.state == .listing }
+
+    private var title: GridTitle {
+        GridTitle(filter: scan.filter, counts: scan.counts, scenes: scan.stackCount == scan.photoCount ? nil : scan.stackCount, grouped: scan.progress, isListing: isListing)
     }
 
     @ViewBuilder private var grid: some View {
@@ -197,7 +202,7 @@ struct GridScreen: View {
         .overlay(alignment: .bottom) {
             VStack(spacing: 6) {
                 // Large text leaves no room for this under the title.
-                if textSize.isAccessibilitySize, scan.progress != nil { Text(subtitle).font(.body).padding(10).background(.regularMaterial, in: .capsule).dynamicTypeSize(.accessibility1) }
+                if textSize.isAccessibilitySize, scan.progress != nil { Text(title.wordings.last!).font(.body).padding(10).background(.regularMaterial, in: .capsule).dynamicTypeSize(.accessibility1) }
                 Notices(text: $notice)
             }
             .padding(.bottom, 6)
@@ -206,7 +211,7 @@ struct GridScreen: View {
             VStack(spacing: 0) {
                 if !source.photos.isEmpty {
                     if let session { CardBanner(session: session) }
-                    FilterRow(counts: scan.counts, filter: $scan.filter)
+                    FilterRow(counts: scan.counts, isOnCard: isOnCard, isListing: isListing, filter: $scan.filter)
                 }
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bars.top = $0 }
@@ -217,7 +222,7 @@ struct GridScreen: View {
                     Button { showsImport = true } label: { ImportLine(progress: progress).padding(.horizontal, 16).padding(.vertical, 10).background(.regularMaterial) }.buttonStyle(.plain)
                 }
                 if !isWide && !source.photos.isEmpty {
-                    Tray(picks: picks, canUndo: canUndo, isImport: isOnCard, isGrouped: isGrouped, importCount: importCount, imported: importedPicks.count, undo: undo, open: { showsPost = true },
+                    Tray(picks: picks, canUndo: canUndo, isImport: isOnCard, isGrouped: isGrouped, showsHint: !scan.days.isEmpty, importCount: importCount, imported: importedPicks.count, undo: undo, open: { showsPost = true },
                          start: { showsImport = true }, album: { showsAlbums = true })
                 }
             }
@@ -368,8 +373,8 @@ struct GridScreen: View {
             Key("Up", UIKeyCommand.inputUpArrow) { move(.keyboardUpArrow) },
             Key("Down", UIKeyCommand.inputDownArrow) { move(.keyboardDownArrow) },
             Key("Show All", "a") { scan.filter = GridFilter() },
-            Key("Photos", "p") { if scan.counts.offersMedia { scan.filter.toggle(.photos) } },
-            Key("Videos", "v") { if scan.counts.offersMedia { scan.filter.toggle(.videos) } },
+            Key("Photos", "p") { if scan.counts.photos > 0 || scan.filter.what == .photos { scan.filter.toggle(.photos) } },
+            Key("Videos", "v") { if scan.counts.videos > 0 || scan.filter.what == .videos { scan.filter.toggle(.videos) } },
             Key("Unmarked", "u") { scan.filter.toggle(.unmarked) },
             Key("Marked Yes", "y") { scan.filter.toggle(.yes) },
             Key("Marked No", "n") { scan.filter.toggle(.no) },

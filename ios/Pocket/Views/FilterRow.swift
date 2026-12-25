@@ -1,79 +1,105 @@
 import SwiftUI
 
-/// What the grid shows, in one line above it. Photos, videos and the three marks are a tap each, and a
-/// second tap takes the choice back. File types are a menu, because a card may hold many. “All” is lit
-/// while nothing is left out, and leads back from any choice.
+/// What the grid shows, in one line above it: one of all, photos, videos or a file type, and beside it one
+/// of the three marks. A second tap takes a choice back. “All” is lit while nothing is left out, and leads
+/// back from any choice.
 struct FilterRow: View {
     let counts: FilterCounts
+    var isOnCard = false
+    var isListing = false
     @Binding var filter: GridFilter
-    @State private var hasRoom = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var textSize
 
     private var kind: FileKind? { if case .kind(let kind) = filter.what { kind } else { nil } }
+    /// A card has both from the start, dimmed while there are none, so that nothing moves under a thumb.
+    private var offersMedia: Bool { isOnCard || counts.offersMedia }
+    /// Files of a pair are found one after the other, so types come and go until a card’s list is complete.
+    private var kinds: [FileKind] { isListing && kind == nil ? [] : counts.offeredKinds }
 
-    var body: some View {
-        ScrollViewReader { row in
-            line
-                .onGeometryChange(for: Bool.self) { $0.size.width > 680 } action: { hasRoom = $0 }
-                .onChange(of: filter) {
-                    // What he chose is in full view, and its count with it.
-                    guard let end = kind != nil ? "type" : filter.what == .hidden || filter.what == .everything ? "hidden" : filter.isOn ? nil : "media" else { return }
-                    withAnimation(reduceMotion ? nil : .smooth) { row.scrollTo(end) }
-                }
-        }
+    /// From the roomiest to the tightest.
+    private struct Room {
+        var hasWords = false, hasCounts = true, saysHidden = true
+        var width: CGFloat = 44, padding: CGFloat = 8
+        static let all = [Room(hasWords: true), Room(), Room(width: 36, padding: 6), Room(hasCounts: false), Room(hasCounts: false, width: 36, padding: 6),
+                          Room(hasCounts: false, saysHidden: false, width: 36, padding: 6)]
     }
 
-    private var line: some View {
-        ScrollView(.horizontal) {
-            GlassEffectContainer(spacing: 4) {
-                HStack(spacing: 6) {
-                    capsule {
-                        segment("All", isOn: !filter.isOn, isQuiet: true, identifier: "filter all") { filter = GridFilter() }
-                        if counts.offersMedia {
-                            segment("Photos", counts.photos, isOn: filter.what == .photos, identifier: "filter photos") { filter.toggle(.photos) }
-                            segment("Videos", counts.videos, isOn: filter.what == .videos, identifier: "filter videos") { filter.toggle(.videos) }
-                        }
-                    }
-                    .id("media")
-                    capsule {
-                        // The signs of the tiles, so that the line stays one line. A wide line has room for the words too.
-                        ForEach(GridFilter.Mark.allCases, id: \.self) { mark in
-                            segment(hasRoom ? mark.word : nil, counts.marks[mark, default: 0], symbol: mark.symbol, isOn: filter.mark == mark, fill: mark.fill,
-                                    label: GridFilter.name(mark), identifier: "filter \(mark)") { filter.toggle(mark) }
-                        }
-                    }
-                    if !counts.offeredKinds.isEmpty { capsule { types }.id("type") }
-                    if counts.hiddenCount > 0 {
-                        capsule {
-                            segment("\(counts.hiddenCount) hidden", symbol: filter.what == .everything ? "eye" : "eye.slash", isOn: filter.what == .hidden || filter.what == .everything,
-                                    label: "\(counts.hiddenCount) hidden", identifier: "hidden") {
-                                // All of them, whatever they are marked.
-                                filter = GridFilter(what: filter.what == .hidden || filter.what == .everything ? .all : .hidden)
-                            }
-                        }
-                        .id("hidden")
-                    }
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            ForEach(Room.all.indices, id: \.self) { index in
+                // Full counts keep the row from changing its form when a mark brings one more digit.
+                ZStack(alignment: .leading) {
+                    row(Room.all[index], isFull: true).hidden()
+                    row(Room.all[index])
                 }
+                .padding(.horizontal, 12)
             }
-            .padding(.vertical, 4)
+            ScrollView(.horizontal) { row(Room.all.last!) }
+                .scrollIndicators(.hidden)
+                .scrollClipDisabled()
+                .contentMargins(.horizontal, 12, for: .scrollContent)
         }
-        .scrollIndicators(.hidden)
-        .scrollClipDisabled()
-        .scrollBounceBehavior(.basedOnSize)
-        .contentMargins(.horizontal, 12, for: .scrollContent)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 4)
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Filter")
     }
 
+    private func row(_ room: Room, isFull: Bool = false) -> some View {
+        GlassEffectContainer(spacing: 4) {
+            HStack(spacing: 6) {
+                if textSize.isAccessibilitySize {
+                    capsule { oneMenu(room) }
+                } else {
+                    capsule {
+                        segment("All", room, isOn: !filter.isOn, isQuiet: true, identifier: "filter all") { filter = GridFilter() }
+                        if offersMedia {
+                            segment("Photos", room, counts.photos, isOn: filter.what == .photos, identifier: "filter photos") { filter.toggle(.photos) }
+                            segment("Videos", room, counts.videos, isOn: filter.what == .videos, identifier: "filter videos") { filter.toggle(.videos) }
+                        }
+                        if !kinds.isEmpty { types(room) }
+                    }
+                }
+                capsule {
+                    // The signs of the tiles, so that the line stays one line. A wide one has room for the words too.
+                    ForEach(GridFilter.Mark.allCases, id: \.self) { mark in
+                        segment(room.hasWords ? mark.word : nil, room, counts.marks[mark, default: 0], shown: number(at: mark, room, isFull: isFull), symbol: mark.symbol,
+                                isOn: filter.mark == mark, fill: mark.fill, label: GridFilter.name(mark), identifier: "filter \(mark)") { filter.toggle(mark) }
+                    }
+                }
+                if counts.hiddenCount > 0, !textSize.isAccessibilitySize {
+                    capsule {
+                        segment("\(counts.hiddenCount)\(room.saysHidden ? " hidden" : "")", room, symbol: filter.what == .everything ? "eye" : "eye.slash", isOn: showsHidden,
+                                label: "\(counts.hiddenCount) hidden", identifier: "hidden", action: toggleHidden)
+                    }
+                }
+            }
+        }
+        .fixedSize()
+    }
+
+    /// Unmarked has none: the title says how many the choice shows. No number says that there are none.
+    private func number(at mark: GridFilter.Mark, _ room: Room, isFull: Bool) -> String? {
+        guard room.hasCounts, mark != .unmarked else { return nil }
+        if isFull { return String(repeating: "0", count: String(counts.total).count) }
+        let count = counts.marks[mark, default: 0]
+        return count == 0 ? nil : "\(count)"
+    }
+
+    private var showsHidden: Bool { filter.what == .hidden || filter.what == .everything }
+    /// All of them, whatever they are marked.
+    private func toggleHidden() { filter = GridFilter(what: showsHidden ? .all : .hidden) }
+
     private func capsule(@ViewBuilder _ content: () -> some View) -> some View {
         HStack(spacing: 0, content: content).padding(.horizontal, 3).glassEffect(.regular.interactive(), in: .capsule)
     }
 
-    private func segment(_ text: String?, _ count: Int? = nil, symbol: String? = nil, isOn: Bool, isQuiet: Bool = false, fill: Color = .louppeFilledAccent,
-                         label: String? = nil, identifier: String, action: @escaping () -> Void) -> some View {
+    /// `count` is what a tap shows. VoiceOver says it, and none can’t be chosen.
+    private func segment(_ text: String?, _ room: Room, _ count: Int? = nil, shown: String? = nil, symbol: String? = nil, isOn: Bool, isQuiet: Bool = false,
+                         fill: Color = .louppeFilledAccent, label: String? = nil, identifier: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            FilterLabel(text: text, count: count, symbol: symbol, isOn: isOn, isQuiet: isQuiet, fill: fill)
+            FilterLabel(text: text, count: shown, symbol: symbol, isOn: isOn, isQuiet: isQuiet, fill: fill, width: room.width, padding: room.padding)
         }
         .buttonStyle(.plain)
         .disabled(count == 0 && !isOn)
@@ -83,22 +109,54 @@ struct FilterRow: View {
         .accessibilityIdentifier(identifier)
     }
 
-    private var types: some View {
-        Menu {
-            ForEach(counts.offeredKinds, id: \.self) { kind in
-                Toggle(isOn: Binding { self.kind == kind } set: { _ in filter.toggle(.kind(kind)) }) {
-                    Text(kind.name(besidePairs: counts.hasPairs))
-                    Text(meaning(of: kind))
-                }
-            }
-        } label: {
-            FilterLabel(text: kind?.name(besidePairs: counts.hasPairs) ?? "Type", count: kind.map { counts.kinds[$0, default: 0] }, isOn: kind != nil, opensMenu: true)
+    private func types(_ room: Room) -> some View {
+        Menu { kindChoices } label: {
+            // The title has the count, and a lit choice is known to open again.
+            FilterLabel(text: kind?.name(besidePairs: counts.hasPairs) ?? "Type", isOn: kind != nil, opensMenu: kind == nil, width: room.width, padding: room.padding)
         }
         .menuOrder(.fixed)
         .buttonStyle(.plain)
         .accessibilityLabel("File type")
         .accessibilityValue(kind.map { "\($0.name(besidePairs: counts.hasPairs)), \(counts.kinds[$0, default: 0])" } ?? "All")
         .accessibilityIdentifier("filter type")
+    }
+
+    private var kindChoices: some View {
+        ForEach(kinds, id: \.self) { kind in choice(kind.name(besidePairs: counts.hasPairs), meaning(of: kind), .kind(kind)) }
+    }
+
+    private func choice(_ name: String, _ detail: String, _ what: GridFilter.What) -> some View {
+        Toggle(isOn: Binding { filter.what == what } set: { _ in filter.toggle(what) }) {
+            Text(name)
+            Text(detail)
+        }
+    }
+
+    /// The largest text has no room for a row of names, nor for a line under the title. One menu holds them
+    /// all and shows what is chosen, with its count.
+    private func oneMenu(_ room: Room) -> some View {
+        let name = switch filter.what {
+        case .all: "All"
+        case .hidden: "Hidden"
+        case .everything: "With hidden"
+        default: GridFilter(what: filter.what).name(besidePairs: counts.hasPairs)
+        }
+        return Menu {
+            Toggle("All", isOn: Binding { !filter.isOn } set: { _ in filter = GridFilter() })
+            if offersMedia {
+                choice("Photos", "\(counts.photos)", .photos).disabled(counts.photos == 0)
+                choice("Videos", "\(counts.videos)", .videos).disabled(counts.videos == 0)
+            }
+            kindChoices
+            if counts.hiddenCount > 0 { Toggle("\(counts.hiddenCount) hidden", isOn: Binding { showsHidden } set: { _ in toggleHidden() }) }
+        } label: {
+            FilterLabel(text: "\(name) \(counts.matching)", isOn: filter.what != .all, opensMenu: true, width: room.width, padding: room.padding)
+        }
+        .menuOrder(.fixed)
+        .buttonStyle(.plain)
+        .accessibilityLabel("Show")
+        .accessibilityValue("\(name), \(counts.matching)")
+        .accessibilityIdentifier("filter menu")
     }
 
     /// Says for each type what is counted: a photo with two files is one photo, and only there.
@@ -112,25 +170,27 @@ struct FilterRow: View {
 private struct FilterLabel: View {
     @Environment(\.isEnabled) private var isEnabled
     var text: String?
-    var count: Int?
+    var count: String?
     var symbol: String?
     var isOn: Bool
     var isQuiet = false
     var fill = Color.louppeFilledAccent
     var opensMenu = false
+    var width: CGFloat
+    var padding: CGFloat
 
     var body: some View {
         HStack(spacing: 4) {
             if let symbol { Image(systemName: symbol).imageScale(.medium) }
             if let text { Text(text) }
-            if let count { Text("\(count)").monospacedDigit().foregroundStyle(isOn && !isQuiet ? .white : text == nil ? .primary : Color.quiet).contentTransition(.numericText()) }
+            if let count { Text(count).monospacedDigit().contentTransition(.numericText()) }
             if opensMenu { Image(systemName: "chevron.down").imageScale(.small) }
         }
         .font(.subheadline.weight(.medium))
         .foregroundStyle(isOn && !isQuiet ? .white : .primary)
         .lineLimit(1).fixedSize()
-        .padding(.horizontal, 8)
-        .frame(minWidth: 36, minHeight: 36)
+        .padding(.horizontal, padding)
+        .frame(minWidth: width, minHeight: 36)
         .background(isOn ? (isQuiet ? Color.primary.opacity(0.12) : fill) : .clear, in: .capsule)
         .opacity(isEnabled ? 1 : 0.4)
         // The whole height of the row takes the tap.

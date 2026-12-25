@@ -14,14 +14,14 @@ Keys on iPad: arrows move, F is Yes, D is No, Space opens and closes, Z undoes. 
 
 ## Filters
 
-The row above the grid offers only what the trip or card holds, each with its count.
+The row above the grid offers only what the trip or card holds. With the largest text sizes, one menu holds all choices but the marks.
 
 - **Photos and videos.** One tap shows only those. A second tap on a lit choice takes it back, and All takes back everything.
 - **Marks.** The ring is Unmarked, the check Yes and the cross No, as on the tiles. They combine with the other choices, such as unmarked videos. A photo you mark stays in view until you leave the viewer or change the filter.
 - **Type.** The menu lists the file types. A RAW and a JPEG of one shot are one photo with one tile, so each photo counts under one type: “RAW + JPEG” has both files, “RAW only” and “JPEG only” have that file alone. The filter chooses which photos you see. The import sheet chooses which files of a pair are copied.
 - **Hidden pictures.** “29 hidden” shows only them. The menu at the top right puts them among the photos.
 
-The title says which filter is on and how many photos it shows. Each count is what a tap would show with the other choices as they are. After a filter, the grid returns to the place you had scrolled to. A trip or card always opens without a filter.
+The title says which filter is on and how many photos match it. Yes and No show their counts where the row has room, each of them what a tap would show with the other choice as it is. Where every photo has the same type, there is no Type menu and the title names the type. After a filter, the grid returns to the place you had scrolled to. A trip or card always opens without a filter.
 
 An import brings every photo marked Yes, also those the filter hides. The import sheet says how many it hides.
 
