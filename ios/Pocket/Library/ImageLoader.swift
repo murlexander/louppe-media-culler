@@ -86,6 +86,9 @@ final class ImageLoader {
 
     func readyTile(_ id: String) -> UIImage? { tiles.object(forKey: id as NSString) }
 
+    /// Whether the picture that fills a phone is at hand, so that the viewer need not read it ahead.
+    func hasPreview(_ id: String) -> Bool { previews.object(forKey: id as NSString) != nil }
+
     /// Calls back on the main thread, first with a rough copy if one is quicker. `isNear` is for
     /// shots beside the one in view: a card gives out one at a time, and that one goes first.
     @discardableResult

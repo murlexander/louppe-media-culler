@@ -28,13 +28,22 @@ struct ZoomPane: UIViewRepresentable {
     let zoom: SharedZoom
     /// Drags that are not panning a zoomed photo.
     var drag: (UIPanGestureRecognizer) -> Void = { _ in }
-    var tap: () -> Void = {}
+    /// The side that was tapped: -1 left, 1 right, 0 the middle or anywhere when sides do not count.
+    var tap: (Int) -> Void = { _ in }
+    /// Taps on the left and right of the photo act at once, and only the middle zooms on a double tap.
+    var hasSides = false
+    /// For VoiceOver: the mark of the photo, and what can be done with it.
+    var mark: Decision?
+    var actions: [(name: String, run: () -> Void)] = []
 
     func makeUIView(context: Context) -> PaneView { PaneView(zoom: zoom) }
 
     func updateUIView(_ view: PaneView, context: Context) {
         view.drag = drag
         view.tap = tap
+        view.hasSides = hasSides
+        view.accessibilityValue = mark.name
+        view.actions = actions
         view.show(photo)
     }
 
@@ -43,14 +52,24 @@ struct ZoomPane: UIViewRepresentable {
 
 final class PaneView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate {
     var drag: (UIPanGestureRecognizer) -> Void = { _ in }
-    var tap: () -> Void = {}
+    var tap: (Int) -> Void = { _ in }
+    var hasSides = false
+    var actions: [(name: String, run: () -> Void)] = []
 
     private let zoom: SharedZoom
     private let scroll = UIScrollView()
     private let picture = UIImageView()
     private let pan = UIPanGestureRecognizer()
+    private let double = UITapGestureRecognizer()
+    private let single = UITapGestureRecognizer()
+    /// A tap on a side, which never waits for a second one.
+    private let quick = UITapGestureRecognizer()
     private var photo: Photo?
+    private var asksOriginal = false
     private var hasOriginal = false
+    /// What is being read for the photo in view. It stops when another photo takes its place.
+    private var preview: ImageLoader.Request?
+    private var original: ImageLoader.Request?
     private var following = false
     private var laidOut = CGSize.zero
 
@@ -73,12 +92,15 @@ final class PaneView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate 
         pan.delegate = self
         pan.maximumNumberOfTouches = 1
         addGestureRecognizer(pan)
-        let double = UITapGestureRecognizer(target: self, action: #selector(doubleTapped))
+        double.addTarget(self, action: #selector(doubleTapped))
         double.numberOfTapsRequired = 2
-        addGestureRecognizer(double)
-        let single = UITapGestureRecognizer(target: self, action: #selector(singleTapped))
+        single.addTarget(self, action: #selector(singleTapped))
         single.require(toFail: double)
-        addGestureRecognizer(single)
+        quick.addTarget(self, action: #selector(sideTapped))
+        for tap in [double, single, quick] {
+            tap.delegate = self
+            addGestureRecognizer(tap)
+        }
         zoom.join(self) { [weak self] in self?.follow() }
         isAccessibilityElement = true
         accessibilityTraits = .image
@@ -87,16 +109,43 @@ final class PaneView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate 
 
     required init?(coder: NSCoder) { fatalError() }
 
-    func end() { zoom.leave(self) }
+    func end() {
+        zoom.leave(self)
+        stopReading()
+    }
+
+    private func stopReading() {
+        ImageLoader.shared.cancel(preview)
+        ImageLoader.shared.cancel(original)
+        (preview, original) = (nil, nil)
+    }
+
+    override var accessibilityCustomActions: [UIAccessibilityCustomAction]? {
+        get { actions.map { action in UIAccessibilityCustomAction(name: action.name) { _ in action.run(); return true } } }
+        set {}
+    }
 
     func show(_ photo: Photo) {
         guard photo != self.photo else { return }
+        // A photo flicked past is no longer worth a place in the line for the card.
+        stopReading()
         self.photo = photo
-        hasOriginal = false
+        (asksOriginal, hasOriginal) = (false, false)
         accessibilityLabel = "Photo, \(photo.when(.dateTime.day().month(.wide).hour().minute().second()))"
-        picture.image = ImageLoader.shared.ready(photo.id)
-        ImageLoader.shared.load(photo.id, .preview) { [weak self] image in
-            if let self, self.photo == photo, !self.hasOriginal { self.picture.image = image }
+        // The best copy at hand shows at once: never the photo before, and no blank where a tile is known.
+        let ready = ImageLoader.shared.ready(photo.id), isSharp = ImageLoader.shared.hasPreview(photo.id)
+        picture.image = ready
+        #if DEBUG
+        FlickClock.showed(photo.id, isSharp ? "preview" : ready == nil ? "blank" : "tile")
+        #endif
+        if !isSharp {
+            preview = ImageLoader.shared.load(photo.id, .preview) { [weak self] image in
+                guard let self, self.photo == photo, !self.hasOriginal else { return }
+                self.picture.image = image
+                #if DEBUG
+                if ImageLoader.shared.hasPreview(photo.id) { FlickClock.sharpened(photo.id) }
+                #endif
+            }
         }
         laidOut = .zero
         setNeedsLayout()
@@ -152,10 +201,13 @@ final class PaneView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate 
 
     /// The original is decoded only once someone zooms in.
     private func sharpen() {
-        guard let photo, !hasOriginal, zoom.scale > 1.3 else { return }
-        hasOriginal = true
-        ImageLoader.shared.load(photo.id, .original) { [weak self] image in
-            if self?.photo == photo { self?.picture.image = image }
+        guard let photo, !asksOriginal, zoom.scale > 1.3 else { return }
+        asksOriginal = true
+        original = ImageLoader.shared.load(photo.id, .original) { [weak self] image in
+            guard let self, self.photo == photo else { return }
+            // From here on the preview, if it comes later, must not take its place.
+            self.hasOriginal = true
+            self.picture.image = image
         }
     }
 
@@ -164,12 +216,26 @@ final class PaneView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate 
     func scrollViewDidScroll(_ scrollView: UIScrollView) { share() }
     func scrollViewDidEndZooming(_ scrollView: UIScrollView, with view: UIView?, atScale scale: CGFloat) { sharpen() }
 
+    /// A second finger makes it a pinch. The stroke of the first ends without a mark.
+    func scrollViewWillBeginZooming(_ scrollView: UIScrollView, with view: UIView?) {
+        pan.isEnabled = false
+        pan.isEnabled = true
+    }
+
     override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
         gestureRecognizer !== pan || scroll.zoomScale < 1.05
     }
 
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        guard gestureRecognizer !== pan else { return true }
+        guard hasSides else { return gestureRecognizer !== quick }
+        let isMiddle = abs(touch.location(in: self).x / max(bounds.width, 1) - 0.5) < 0.15
+        return gestureRecognizer === quick ? !isMiddle : isMiddle
+    }
+
     @objc private func panned() { drag(pan) }
-    @objc private func singleTapped() { tap() }
+    @objc private func singleTapped() { tap(0) }
+    @objc private func sideTapped() { tap(quick.location(in: self).x < bounds.midX ? -1 : 1) }
 
     /// Moves every pane in one animation. The scroll view's own animated zoom reports positions
     /// on the way that the other pane would take over.

@@ -1,0 +1,133 @@
+#if DEBUG
+import SwiftUI
+import UIKit
+
+/// For tests and recordings, and not part of the app that is installed. `POCKET_FLICK_LOG` names a
+/// file that gets one line for every picture shown: the time from the touch that asked for it
+/// until the picture was set, and until the frame that carries it. `POCKET_TOUCHES` draws a dot
+/// under every finger, so that a screen recording shows what the thumb did.
+@MainActor enum FlickClock {
+    private static let path = ProcessInfo.processInfo.environment["POCKET_FLICK_LOG"]
+    static let showsTouches = ProcessInfo.processInfo.environment["POCKET_TOUCHES"] != nil
+    static var isOn: Bool { path != nil || showsTouches }
+
+    /// When the latest touch event happened, on the clock that counts from the device's start.
+    static var touched: TimeInterval = 0
+    private static var asked: [String: TimeInterval] = [:]
+    private static var waiting: [(what: String, id: String, touched: TimeInterval, set: TimeInterval)] = []
+    private static var lines: [String] = []
+    private static let frames = Frames()
+
+    /// A picture of this photo was put in view. `what` is preview, tile or blank.
+    static func showed(_ id: String, _ what: String) {
+        guard path != nil, touched > 0 else { return }
+        asked[id] = touched
+        waiting.append((what, id, touched, ProcessInfo.processInfo.systemUptime))
+        frames.next()
+    }
+
+    /// The sharp picture came after a rougher one.
+    static func sharpened(_ id: String) {
+        guard path != nil, let touched = asked.removeValue(forKey: id) else { return }
+        waiting.append(("sharp", id, touched, ProcessInfo.processInfo.systemUptime))
+        frames.next()
+    }
+
+    fileprivate static func frame(at time: TimeInterval) {
+        guard let path else { return }
+        for entry in waiting {
+            lines.append(String(format: "%@ set=%.1f frame=%.1f %@", entry.what, (entry.set - entry.touched) * 1000, (time - entry.touched) * 1000, String(entry.id.suffix(12))))
+        }
+        waiting = []
+        try? lines.joined(separator: "\n").write(toFile: path, atomically: true, encoding: .utf8)
+    }
+
+    private final class Frames: NSObject {
+        private var link: CADisplayLink?
+
+        func next() {
+            guard link == nil else { return }
+            link = CADisplayLink(target: self, selector: #selector(fired))
+            link?.add(to: .main, forMode: .common)
+        }
+
+        @objc private func fired(_ link: CADisplayLink) {
+            let time = link.targetTimestamp
+            link.invalidate()
+            self.link = nil
+            MainActor.assumeIsolated { FlickClock.frame(at: time) }
+        }
+    }
+}
+
+/// Sees every touch in the window without taking any.
+private final class TouchWatch: UIGestureRecognizer {
+    private var dots: [ObjectIdentifier: CALayer] = [:]
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) { note(touches) }
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) { note(touches) }
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) { note(touches, lifted: true); finish(event) }
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { note(touches, lifted: true); finish(event) }
+    override func canPrevent(_ other: UIGestureRecognizer) -> Bool { false }
+    override func canBePrevented(by other: UIGestureRecognizer) -> Bool { false }
+
+    private func finish(_ event: UIEvent) {
+        if event.allTouches?.allSatisfy({ $0.phase == .ended || $0.phase == .cancelled }) != false { state = .failed }
+    }
+
+    private func note(_ touches: Set<UITouch>, lifted: Bool = false) {
+        for touch in touches {
+            FlickClock.touched = max(FlickClock.touched, touch.timestamp)
+            guard FlickClock.showsTouches, let view else { continue }
+            let key = ObjectIdentifier(touch)
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            let dot = dots[key] ?? {
+                let dot = CALayer()
+                dot.bounds = CGRect(x: 0, y: 0, width: 46, height: 46)
+                dot.cornerRadius = 23
+                dot.backgroundColor = UIColor.white.withAlphaComponent(0.45).cgColor
+                dot.borderColor = UIColor.white.cgColor
+                dot.borderWidth = 2
+                dot.zPosition = 10_000
+                view.layer.addSublayer(dot)
+                dots[key] = dot
+                return dot
+            }()
+            dot.position = touch.location(in: view)
+            CATransaction.commit()
+            if lifted {
+                dots[key] = nil
+                let fade = CABasicAnimation(keyPath: "opacity")
+                (fade.fromValue, fade.toValue, fade.duration) = (1, 0, 0.3)
+                dot.opacity = 0
+                dot.add(fade, forKey: "fade")
+                Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(300))
+                    dot.removeFromSuperlayer()
+                }
+            }
+        }
+    }
+}
+
+/// Puts the watch on the window of the screen it is part of.
+struct TouchWatching: UIViewRepresentable {
+    func makeUIView(context: Context) -> WatchView { WatchView() }
+    func updateUIView(_ view: WatchView, context: Context) {}
+
+    final class WatchView: UIView {
+        private static weak var watched: UIWindow?
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            guard let window, window !== Self.watched else { return }
+            Self.watched = window
+            let watch = TouchWatch()
+            watch.cancelsTouchesInView = false
+            watch.delaysTouchesEnded = false
+            window.addGestureRecognizer(watch)
+        }
+    }
+}
+#endif
