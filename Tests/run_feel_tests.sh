@@ -70,11 +70,16 @@ unchanged() {
 }
 
 id="com.alexandermarkin.louppe.feel"
+# The staged apps of one `app` run, their homes, and the one that is running.
+driven="$perf/feel/app-$$"
 
 # Puts the built executable in a throwaway bundle with its own identifier. The
 # review flag keeps Sparkle off; the private home keeps caches and journals apart.
 stage_app() {
     local products="${1:h}" stage="$2"
+    # An older app would ignore the driver and open a visible window that stays.
+    [[ -z "${3:-}" ]] || grep -qa AppFeelDriver "$products/Louppe" \
+        || { print -u2 "$products/Louppe has no app driver. Build it from a checkout with AppFeelDriver.swift."; return 1; }
     local contents="$stage/LouppeFeel.app/Contents"
     mkdir -p "$contents/MacOS" "$contents/Frameworks" "$contents/Resources"
     cp -c "$products/Louppe" "$contents/MacOS/"
@@ -121,9 +126,11 @@ drive_app() {
         "$stage/LouppeFeel.app/Contents/MacOS/Louppe" -AppleLanguages "(en)" -openFolder "$perf/feel/$folder" \
         > "$results/$folder.log" 2>&1 &
     pid=$!
+    print $pid > "$driven/pid"
     for (( second = 0; second < 180; second++ )); do kill -0 $pid 2>/dev/null || break; sleep 1; done
-    # Never forced: the app may still be saving. Its files stay for a look.
-    ! kill -0 $pid 2>/dev/null || { print -u2 "The driven app $pid has not quit after 3 minutes. Quit it and remove ${stage:h}."; return 2; }
+    # finish_app asks it to quit.
+    ! kill -0 $pid 2>/dev/null || { print -u2 "The driven app $pid has not finished after 3 minutes."; return 1; }
+    rm -f "$driven/pid"
     wait $pid || { print -u2 "The driven app failed: $results/$folder.log"; return 1; }
     find "$perf/feel/$folder" -name ".louppe_session*" -delete
     unchanged "$folder"
@@ -131,38 +138,48 @@ drive_app() {
 }
 
 app() {
-    local stage="$perf/feel/app-$$" sides=(A) side folder order results before code
+    local sides=(A) side folder order results before
     [[ -z "${2:-}" ]] || sides=(A B)
-    # Not `( … ) || code=$?`, which would switch `set -e` off inside.
-    set +e
-    (
-        set -e
-        stage_app "$1" "$stage/A" agent
-        [[ -z "${2:-}" ]] || stage_app "$2" "$stage/B" agent
-        # Fills each side's thumbnails and metadata index.
-        for side in $sides; do
-            for folder in ${(s:,:)folders}; do drive_app "$stage/$side" "$folder" open "$output/warm-up/$side"; done
-        done
-        for (( n = 1; n <= ${LOUPPE_FEEL_ROUNDS:-5}; n++ )); do
-            if (( n % 2 )); then order=($sides); else order=(${(Oa)sides}); fi
-            for side in $order; do
-                print "Round $n, app $side"
-                results="$output/$side/$n"
-                mkdir -p "$results"
-                for folder in ${(s:,:)folders}; do
-                    before="$(load)"
-                    ps -Aceo pcpu,comm -r | sed -n 2,6p > "$results/$folder.busy"
-                    drive_app "$stage/$side" "$folder" feel "$results"
-                    print "$before $(load)" > "$results/$folder.load"
-                done
+    stage_app "$1" "$driven/A" agent
+    [[ -z "${2:-}" ]] || stage_app "$2" "$driven/B" agent
+    # Fills each side's thumbnails and metadata index.
+    for side in $sides; do
+        for folder in ${(s:,:)folders}; do drive_app "$driven/$side" "$folder" open "$output/warm-up/$side"; done
+    done
+    for (( n = 1; n <= ${LOUPPE_FEEL_ROUNDS:-5}; n++ )); do
+        if (( n % 2 )); then order=($sides); else order=(${(Oa)sides}); fi
+        for side in $order; do
+            print "Round $n, app $side"
+            results="$output/$side/$n"
+            mkdir -p "$results"
+            for folder in ${(s:,:)folders}; do
+                before="$(load)"
+                ps -Aceo pcpu,comm -r | sed -n 2,6p > "$results/$folder.busy"
+                drive_app "$driven/$side" "$folder" feel "$results"
+                print "$before $(load)" > "$results/$folder.load"
             done
         done
-    )
-    code=$?
-    set -e
-    if (( code != 2 )); then rm -rf "$stage"; forget_preferences; fi
+    done
+}
+
+# After the last round, a failure, a timeout or Control-C. An app that is still
+# running is asked to quit the normal way and never forced: it may be saving.
+# Fails while it runs, and then nothing it uses is removed.
+finish_app() {
+    local pid="$(cat "$driven/pid" 2>/dev/null)" folder
+    if [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null; then
+        print -u2 "Asking the driven app $pid to quit."
+        osascript -l JavaScript -e 'ObjC.import("AppKit"); function run(a) { const app = $.NSRunningApplication.runningApplicationWithProcessIdentifier(Number(a[0])); return app.isNil() ? false : app.terminate }' "$pid" > /dev/null
+        for (( second = 0; second < 60; second++ )); do kill -0 "$pid" 2>/dev/null || break; sleep 1; done
+        if kill -0 "$pid" 2>/dev/null; then
+            print -u2 "STILL RUNNING: the driven app $pid did not quit within a minute, so $lock stays."
+            print -u2 "When it has ended, remove $driven and $lock, and .louppe_session* in $perf/feel/{$folders}."
+            return 1
+        fi
+    fi
+    rm -rf "$driven"
+    forget_preferences
     for folder in ${(s:,:)folders}; do find "$perf/feel/$folder" -name ".louppe_session*" -delete; done
-    return $code
 }
 
 [[ "$command" == build ]] && { build; exit; }
@@ -194,6 +211,7 @@ set +e
     esac
 )
 result=$?
+[[ "$command" != app ]] || finish_app || exit 1
 rmdir "$lock"
 (( result == 0 )) || exit $result
 set -e

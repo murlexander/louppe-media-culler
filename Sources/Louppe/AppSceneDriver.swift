@@ -16,19 +16,67 @@ enum AppSceneDriver {
 
     static func noteSceneUpdate() { sceneUpdates += 1 }
 
-    /// Before the first window exists, so that none is ever seen.
+    /// Before the first window exists: from then on AppKit can order a window
+    /// in only fully transparent and far from every display.
     static func prepare() {
         guard isRunning else { return }
-        let observer = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.allActivities.rawValue, true, .min) { _, _ in
-            MainActor.assumeIsolated {
-                for window in NSApp?.windows ?? [] where window.alphaValue != 0 {
-                    window.alphaValue = 0
-                    window.ignoresMouseEvents = true
-                    window.setFrameOrigin(NSPoint(x: -20_000, y: -20_000))
-                }
+        func offscreen(_ frame: NSRect) -> NSRect { NSRect(origin: NSPoint(x: -20_000, y: -20_000), size: frame.size) }
+        func hide(_ window: NSWindow) {
+            window.alphaValue = 0
+            window.ignoresMouseEvents = true
+            // In whichever Space is in front, so a test can see that nothing shows.
+            window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+            window.setFrame(offscreen(window.frame), display: false)
+        }
+        wrap("setAlphaValue:") { original, selector in
+            typealias Method = @convention(c) (NSWindow, Selector, CGFloat) -> Void
+            let call = unsafeBitCast(original, to: Method.self)
+            let block: @convention(block) (NSWindow, CGFloat) -> Void = { window, _ in call(window, selector, 0) }
+            return block
+        }
+        wrap("setFrame:display:") { original, selector in
+            typealias Method = @convention(c) (NSWindow, Selector, NSRect, Bool) -> Void
+            let call = unsafeBitCast(original, to: Method.self)
+            let block: @convention(block) (NSWindow, NSRect, Bool) -> Void = { call($0, selector, offscreen($1), $2) }
+            return block
+        }
+        wrap("setFrameOrigin:") { original, selector in
+            typealias Method = @convention(c) (NSWindow, Selector, NSPoint) -> Void
+            let call = unsafeBitCast(original, to: Method.self)
+            let block: @convention(block) (NSWindow, NSPoint) -> Void = { window, _ in call(window, selector, offscreen(.zero).origin) }
+            return block
+        }
+        wrap("constrainFrameRect:toScreen:") { _, _ in
+            let block: @convention(block) (NSWindow, NSRect, NSScreen?) -> NSRect = { _, frame, _ in offscreen(frame) }
+            return block
+        }
+        for name in ["orderFront:", "orderBack:", "makeKeyAndOrderFront:"] {
+            wrap(name) { original, selector in
+                typealias Method = @convention(c) (NSWindow, Selector, AnyObject?) -> Void
+                let call = unsafeBitCast(original, to: Method.self)
+                let block: @convention(block) (NSWindow, AnyObject?) -> Void = { hide($0); call($0, selector, $1) }
+                return block
             }
         }
-        CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
+        wrap("orderFrontRegardless") { original, selector in
+            typealias Method = @convention(c) (NSWindow, Selector) -> Void
+            let call = unsafeBitCast(original, to: Method.self)
+            let block: @convention(block) (NSWindow) -> Void = { hide($0); call($0, selector) }
+            return block
+        }
+        wrap("orderWindow:relativeTo:") { original, selector in
+            typealias Method = @convention(c) (NSWindow, Selector, Int, Int) -> Void
+            let call = unsafeBitCast(original, to: Method.self)
+            let block: @convention(block) (NSWindow, Int, Int) -> Void = { hide($0); call($0, selector, $1, $2) }
+            return block
+        }
+    }
+
+    private static func wrap(_ name: String, _ make: (_ original: IMP, _ selector: Selector) -> Any) {
+        let selector = NSSelectorFromString(name)
+        // Without one of these a window could show; better no app at all.
+        guard let method = class_getInstanceMethod(NSWindow.self, selector) else { fatalError("NSWindow has no \(name)") }
+        method_setImplementation(method, imp_implementationWithBlock(make(method_getImplementation(method), selector)))
     }
 
     static func start(store: SessionStore) {

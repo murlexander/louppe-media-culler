@@ -53,9 +53,14 @@ final class AppSceneTests: XCTestCase {
         let products = Bundle(for: Self.self).bundleURL.deletingLastPathComponent(), files = FileManager.default
         let root = files.temporaryDirectory.appendingPathComponent("LouppeAppScene-\(UUID().uuidString)")
         let identifier = "com.alexandermarkin.louppe.scene-test"
+        var app: NSRunningApplication?
+        // Never under a running app: it may still be saving.
+        func hasEnded() -> Bool { app?.isTerminated != false }
         defer {
-            try? files.removeItem(at: root)
-            UserDefaults.standard.removePersistentDomain(forName: identifier)
+            if hasEnded() {
+                try? files.removeItem(at: root)
+                UserDefaults.standard.removePersistentDomain(forName: identifier)
+            }
         }
         let contents = root.appendingPathComponent("LouppeScene.app/Contents"), home = root.appendingPathComponent("home")
         for folder in ["MacOS", "Frameworks", "Resources"] {
@@ -78,7 +83,7 @@ final class AppSceneTests: XCTestCase {
             .write(to: contents.appendingPathComponent("Info.plist"))
 
         let fixture = try SelectionInteractionFixture()
-        defer { fixture.remove() }
+        defer { if hasEnded() { fixture.remove() } }
         _ = try fixture.readyStore(count: 12)
         let output = root.appendingPathComponent("report.json"), launch = NSWorkspace.OpenConfiguration()
         launch.activates = false
@@ -88,17 +93,64 @@ final class AppSceneTests: XCTestCase {
         launch.environment = ["LOUPPE_BACKGROUND_LAUNCH": "1", "CFFIXED_USER_HOME": home.path,
                               "LOUPPE_APP_DRIVER": "menus", "LOUPPE_APP_OUTPUT": output.path]
         // As Finder opens a folder with an app that isn't running.
-        let app = try await NSWorkspace.shared.open(
+        let watch = WindowWatch()
+        defer { watch.stop() }
+        let running = try await NSWorkspace.shared.open(
             [fixture.root], withApplicationAt: contents.deletingLastPathComponent(), configuration: launch)
-        let deadline = ContinuousClock.now + .seconds(60)
-        while !app.isTerminated, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(50)) }
-        guard app.isTerminated else {
-            app.terminate()
-            throw AppSceneDriver.Failure(description: "The app did not finish; asked \(app.processIdentifier) to quit")
+        app = running
+        func waitForEnd(_ limit: Duration) async {
+            let deadline = ContinuousClock.now + limit
+            while !running.isTerminated, ContinuousClock.now < deadline { try? await Task.sleep(for: .milliseconds(50)) }
         }
+        await waitForEnd(.seconds(60))
+        if !running.isTerminated {
+            running.terminate()
+            await waitForEnd(.seconds(60))
+            throw AppSceneDriver.Failure(description: running.isTerminated
+                ? "The app did not finish in a minute and quit when asked"
+                : "The app \(running.processIdentifier) is still running. Quit it, then remove \(root.path) and \(fixture.root.path)")
+        }
+        let windows = watch.stop()[running.processIdentifier]
+        XCTAssertGreaterThan(windows?.samples ?? 0, 100, "The watch must have seen the app's windows")
+        XCTAssertEqual(windows?.shown, [], "No window of the driven app may be visible or on a display, not even for a moment")
         if let failure = try? String(contentsOfFile: output.path + ".failure", encoding: .utf8) {
             throw AppSceneDriver.Failure(description: failure)
         }
         return try JSONDecoder().decode(AppSceneDriver.MenuReport.self, from: Data(contentsOf: output))
+    }
+}
+
+/// Asks the window server for the ordered-in windows of every Louppe, from
+/// before the app starts, about every two milliseconds.
+private final class WindowWatch: @unchecked Sendable {
+    struct Windows { var samples = 0; var shown: [String] = [] }
+    private let lock = NSLock()
+    private var isStopped = false
+    private var found: [pid_t: Windows] = [:]
+
+    init() {
+        let displays = NSScreen.screens.map { CGDisplayBounds($0.deviceDescription[.init("NSScreenNumber")] as! CGDirectDisplayID) }
+        Thread.detachNewThread { [self] in
+            while !lock.withLock({ isStopped }) {
+                let windows = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]] ?? []
+                for window in windows {
+                    guard (window[kCGWindowOwnerName as String] as? String)?.contains("Louppe") == true,
+                          let pid = window[kCGWindowOwnerPID as String] as? pid_t,
+                          let bounds = CGRect(dictionaryRepresentation: window[kCGWindowBounds as String] as! CFDictionary) else { continue }
+                    let alpha = window[kCGWindowAlpha as String] as? Double ?? 1
+                    let isShown = alpha > 0 || displays.contains { $0.intersects(bounds) }
+                    lock.withLock {
+                        found[pid, default: Windows()].samples += 1
+                        if isShown { found[pid]!.shown.append("\(bounds) alpha \(alpha)") }
+                    }
+                }
+                usleep(2_000)
+            }
+        }
+    }
+
+    @discardableResult
+    func stop() -> [pid_t: Windows] {
+        lock.withLock { isStopped = true; return found }
     }
 }
