@@ -310,10 +310,14 @@ final class JPEGXLHeaderPreviewTests: XCTestCase {
         let gallery = mount(photos[0], pipeline)
         defer { gallery.close() }
         try await waitUntil { gallery.layout(); return reads.waiting == 1 }
-        for photo in photos.dropFirst() {
+        var ahead: Task<Void, Never>?
+        for (index, photo) in photos.enumerated().dropFirst() {
+            ahead?.cancel()
+            ahead = pipeline.prefetchHeaderPreviews(for: Array(photos[index..<min(index + 3, photos.count)]))
             gallery.show(photo)
             gallery.layout()
             try await Task.sleep(for: .milliseconds(33))
+            XCTAssertLessThanOrEqual(pipeline.headerPreviewRequestsForTesting, 2, "step \(index)")
         }
         // The first read still runs; of the rest only the photo on screen waits.
         try await waitUntil { gallery.layout(); return pipeline.headerPreviewRequestsForTesting == 2 }
@@ -333,11 +337,7 @@ final class JPEGXLHeaderPreviewTests: XCTestCase {
         let gate = Gate()
         defer { gate.open() }
         gate.sharpSize = (1600, 2400)
-        let url = root.appendingPathComponent("measured.jxl")
-        try FileManager.default.copyItem(at: Self.fixture, to: url)
-        let photo = PhotoItem(primaryFile: PhotoFile(id: "measured.jxl", url: url, captureDate: nil, cameraModel: nil, lensModel: nil,
-                                                     fileSize: 1, scannedIdentity: try FileOperationJournal.captureIdentity(at: url)))
-        let gallery = mount(photo, pipeline(gate))
+        let gallery = mount(try fixtureItem(), pipeline(gate))
         defer { gallery.close() }
         try await waitUntil { gallery.layout(); return gallery.color != "empty" }
         try await Task.sleep(for: .milliseconds(200))
@@ -346,6 +346,95 @@ final class JPEGXLHeaderPreviewTests: XCTestCase {
         gate.open()
         try await waitUntil { gallery.layout(); return !gallery.scales.isEmpty }
         XCTAssertEqual(gallery.color, "white")
+    }
+
+    /// Its thumbnail settles the scale, which turns the zoom slider on before the photo is sharp.
+    func testScaleIsMeasuredOnceTheThumbnailShows() async throws {
+        try requireScreen()
+        FullImageView.fitRequestTimingForTesting = (debounceNanoseconds: 300_000_000, isolatedStepInterval: .milliseconds(1))
+        let gate = Gate()
+        defer { gate.open() }
+        let gallery = mount(try fixtureItem(), pipeline(gate))
+        defer { gallery.close() }
+        try await waitUntil { gallery.layout(); return gallery.color != "empty" }
+        XCTAssertEqual(gallery.scales, [])
+        try await gallery.shows("blue")
+        try await waitUntil { gallery.layout(); return !gallery.scales.isEmpty }
+        XCTAssertEqual(gallery.color, "blue", "the photo is still not sharp")
+    }
+
+    /// The next photos' stand-ins are read ahead, so no empty frame shows between two photos.
+    func testAStepShowsItsStandInInTheSameFrame() async throws {
+        try requireScreen()
+        FullImageView.fitRequestTimingForTesting = (debounceNanoseconds: 30_000_000_000, isolatedStepInterval: .seconds(60))
+        let gate = Gate(), reads = Gate()
+        defer { gate.open() }
+        reads.open()
+        let pipeline = pipeline(gate)
+        pipeline.beforeHeaderPreviewForTesting = { _ in reads.wait() }
+        var plain = Synthetic(width: 6000, height: 4000)
+        plain.preview = nil
+        let photos = try (0..<6).map {
+            try item($0 == 4 ? plain : Synthetic(width: 6000, height: 4000, solid: $0.isMultiple(of: 2) ? .red : .green), "ahead-\($0).jxl")
+        }
+        let gallery = mount(photos[0], pipeline)
+        defer { gallery.close() }
+        for (index, photo) in photos.enumerated() {
+            let expected = index == 4 ? "empty" : index.isMultiple(of: 2) ? "red" : "green"
+            gallery.show(photo)
+            gallery.layout()
+            if index > 0 { XCTAssertEqual(gallery.color, expected, "photo \(index), first frame") }
+            await pipeline.prefetchHeaderPreviews(for: Array(photos[index..<min(index + 3, 6)]))?.value
+            try await gallery.shows(expected)
+            for _ in 0..<5 {
+                gallery.layout()
+                XCTAssertEqual(gallery.color, expected, "photo \(index)")
+                try await Task.sleep(for: .milliseconds(10))
+            }
+        }
+        XCTAssertEqual(reads.passed, 6, "each header is read once")
+        XCTAssertEqual(photos.filter { pipeline.cachedHeaderPreview(for: $0) != nil }.map(\.id), ["ahead-5.jxl"], "only the window is kept")
+        XCTAssertEqual(pipeline.sourceDecodesForTesting.thumbnail, 0)
+    }
+
+    func testADroppedWindowKeepsNothing() async throws {
+        let gate = Gate(), reads = Gate()
+        defer { gate.open(); reads.open() }
+        let pipeline = pipeline(gate)
+        pipeline.beforeHeaderPreviewForTesting = { _ in reads.wait() }
+        let photos = try (0..<2).map { try item(Synthetic(width: 6000, height: 4000, solid: .red), "dropped-\($0).jxl") }
+        let window = pipeline.prefetchHeaderPreviews(for: photos)
+        try await waitUntil { reads.waiting == 1 }
+        window?.cancel()
+        XCTAssertNil(pipeline.prefetchHeaderPreviews(for: []))
+        reads.open()
+        try await waitUntil { pipeline.headerPreviewRequestsForTesting == 0 }
+        await window?.value
+        XCTAssertEqual(reads.passed, 1)
+        XCTAssertTrue(photos.allSatisfy { pipeline.cachedHeaderPreview(for: $0) == nil })
+    }
+
+    func testTheSessionReadsStandInsAheadInTheDirectionOfTravel() async throws {
+        let suite = "louppe-stand-ins-\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let store = SessionStore(reviewDefaults: defaults)
+        defer { store.phase = .welcome; defaults.removePersistentDomain(forName: suite) }
+        store.items = try (0..<9).map { try item(Synthetic(width: 6000, height: 4000, solid: .red), "s\($0).jxl") }
+        store.phase = .ready
+        store.rebuildDerivedDataForTesting()
+        let kept = { store.items.indices.filter { ImagePipeline.shared.cachedHeaderPreview(for: store.items[$0]) != nil } }
+        store.setIndex(2)
+        store.goNext()
+        try await waitUntil { kept() == [3, 4, 5] }
+        store.goNext()
+        store.goPrevious()
+        try await waitUntil { kept() == [1, 2, 3] }
+        store.zoomMode = .actual
+        XCTAssertEqual(kept(), [], "100% shows no stand-in")
+        store.zoomMode = .fit
+        try await waitUntil { kept() == [1, 2, 3] }
+        store.viewMode = .grid
+        XCTAssertEqual(kept(), [])
     }
 
     func testActualSizeNeverShowsIt() async throws {
@@ -374,6 +463,13 @@ final class JPEGXLHeaderPreviewTests: XCTestCase {
 
     private static let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
         .appendingPathComponent("Fixtures/ModernImages/portrait-preview.jxl")
+
+    private func fixtureItem() throws -> PhotoItem {
+        let url = root.appendingPathComponent("measured.jxl")
+        try FileManager.default.copyItem(at: Self.fixture, to: url)
+        return PhotoItem(primaryFile: PhotoFile(id: "measured.jxl", url: url, captureDate: nil, cameraModel: nil, lensModel: nil,
+                                                fileSize: 1, scannedIdentity: try FileOperationJournal.captureIdentity(at: url)))
+    }
 
     private func requireScreen() throws {
         guard NSScreen.main != nil else { throw XCTSkip("A WindowServer screen is required to mount Gallery") }

@@ -223,9 +223,10 @@ struct FullImageView: View {
         let retainedTierImage = sameRepresentation
             ? tierStandIn ?? (loadedSizing != sizing ? image : nil)
             : nil
-        let thumbnailPreview = rendersRAW ? nil : currentLoad
-            ? preview ?? (zoomMode == .actual ? nil : headerPreview)
-            : imagePipeline.cachedThumbnail(for: item)
+        let currentHeaderPreview = rendersRAW || zoomMode == .actual ? nil : currentLoad
+            ? headerPreview
+            : imagePipeline.cachedHeaderPreview(for: item)
+        let thumbnailPreview = rendersRAW ? nil : (currentLoad ? preview : imagePipeline.cachedThumbnail(for: item)) ?? currentHeaderPreview
         let displayedPreview = retainedTierImage ?? thumbnailPreview
         let displayedClippingImage = clippingRevision == contentRevision && clippingDisplayMode == mode && clippingDecoder == rawDecoder
             ? clippingImage
@@ -351,7 +352,7 @@ struct FullImageView: View {
                             measuresPeaking: showsFocusPeaking,
                             onPeakingMeasuredLongEdge: { if peakingMeasuredLongEdge != $0 { peakingMeasuredLongEdge = $0 } },
                             decoder: rawDecoder,
-                            measuresScale: presentationPreview !== headerPreview,
+                            measuresScale: presentationPreview !== currentHeaderPreview,
                             warmsZoomSource: false,
                             maximumSize: zoomMode == .small
                                 ? CGSize(width: 400, height: 600)
@@ -437,7 +438,7 @@ struct FullImageView: View {
             preview = cachedFull == nil && !rendersRAW
                 ? imagePipeline.cachedThumbnail(for: requestedItem)
                 : nil
-            headerPreview = nil
+            headerPreview = cachedFull == nil && !rendersRAW ? imagePipeline.cachedHeaderPreview(for: requestedItem) : nil
             failedToLoad = false
             imageRevision = requestedRevision
             let timing = Self.fitRequestTiming
@@ -515,7 +516,7 @@ struct FullImageView: View {
             guard !Task.isCancelled, rawDecoder == decoder, loadedDisplayMode == mode,
                   loadedDecoder == decoder, imageRevision == requestedRevision, loadedSizing == sizing, image == nil
             else { return }
-            headerPreview = small
+            if headerPreview !== small { headerPreview = small }
         }
         .task(
             id: ClippingLoadID(
@@ -796,7 +797,7 @@ private struct ZoomableFittedImage: View {
                     containerSize = size
                 }
         }
-        .task(id: HighResolutionImagePipeline.sourceKey(for: item, decoder: decoder)) {
+        .task(id: measuresScale ? HighResolutionImagePipeline.sourceKey(for: item, decoder: decoder) : nil) {
             guard measuresScale else { return }
             let requestedItem = item
             let revision = requestedItem.contentRevision

@@ -1277,6 +1277,7 @@ final class SessionStore: ObservableObject {
     private var prefetchDebounce: DispatchWorkItem?
     private var fullImagePrefetchTask: Task<Void, Never>?
     private var highResolutionPrefetchTask: Task<Void, Never>?
+    private var standInPrefetchTask: Task<Void, Never>?
     private var handedOverFullPrefetch: Task<Void, Never>?
     private var handedOverSourcePrefetch: Task<Void, Never>?
     private var prefetchGeneration: UInt64 = 0
@@ -8270,6 +8271,7 @@ final class SessionStore: ObservableObject {
         prefetchGeneration &+= 1
         prefetchDebounce?.cancel()
         prefetchDebounce = nil
+        if !handingOver { prefetchStandIns([]) }
         let full = fullImagePrefetchTask, source = highResolutionPrefetchTask
         fullImagePrefetchTask = nil
         highResolutionPrefetchTask = nil
@@ -8314,6 +8316,11 @@ final class SessionStore: ObservableObject {
         direction == 0 ? neighbourOffsets(direction: 0) : [1, 2, -1, 3].map { $0 * direction }
     }
 
+    private func prefetchStandIns(_ photos: [PhotoItem], mode: RawDisplayMode = .fast, decoder: AppleRawDecoder = .appleDefault) {
+        standInPrefetchTask?.cancel()
+        standInPrefetchTask = ImagePipeline.shared.prefetchHeaderPreviews(for: photos, mode: mode, decoder: decoder, sourceAccess: mediaReadAccess)
+    }
+
     private func prefetchAroundCurrent(handingOver: Bool = false) {
         // Admitted tasks own individual coalesced waiters. Retire those
         // waiters as well as the debounce; foreground requests stay alive.
@@ -8323,6 +8330,7 @@ final class SessionStore: ObservableObject {
               !isChangingRawJPEGPairingMode,
               let pos = preparedIndex.location(forItemIndex: currentIndex)?.position else {
             retireHandedOverPrefetch()
+            prefetchStandIns([])
             return
         }
         let windowOffsets = Self.neighbourOffsets(direction: navigationDirection)
@@ -8348,6 +8356,8 @@ final class SessionStore: ObservableObject {
         let current = items.indices.contains(currentIndex) ? items[currentIndex] : nil
         let mode = RawDisplayMode(rawValue: UserDefaults.standard.string(forKey: RawDisplayMode.preferenceKey) ?? "") ?? .fast
         let decoder = AppleRawDecoder.load()
+        // Before any pause: key repeat never leaves one. 100% shows no stand-in.
+        prefetchStandIns(zoomMode == .actual ? [] : [current].compactMap { $0 } + photos.prefix(2), mode: mode, decoder: decoder)
         guard !photos.isEmpty else {
             retireHandedOverPrefetch()
             return

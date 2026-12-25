@@ -166,7 +166,7 @@ named with the busiest processes.
 | `LOUPPE_FEEL_PATHS` | Quick: all but `cull` and `pointer` | `open`, `scroll`, `pointer`, `step`, `zoom`, `mark`, `cull`, `filter`, `view` |
 | `LOUPPE_FEEL_FOLDERS` | Quick: `archive`; full: both | `small` is 1,000 files, `archive` 17,000 in 650 folders, `exports` 1,000 JPEGs with an IPTC block (use it with `open`) |
 | `LOUPPE_FEEL_OUTPUT` | New folder in `~/.louppe-perf/results` | JSON, log, load and busiest processes |
-| `LOUPPE_FEEL_IMAGES` | Unset | Folder for layout check images. They cannot show Gallery's photo |
+| `LOUPPE_FEEL_IMAGES` | Unset | Folder for layout check images, which cannot show Gallery's photo, and for 60 real window pictures of each held row. They slow the hold, so ignore that run's times |
 | `LOUPPE_FEEL_MARKERS` | `0` | `1` mounts the tile marker views other tests use |
 
 `Tests/make_feel_fixture.py` clones the folders into `~/.louppe-perf/feel` from
@@ -199,7 +199,9 @@ What the rows mean:
   lists the Grid built, "work" all main-thread time until the tiles settle. The
   first 90 ms take also loads thumbnails, so read "tiles settled" at 140 ms.
 - Held rows press the arrow every 33 ms ("30/s") and every 75 ms ("13/s"). Their
-  peak memory is the largest footprint seen at a press.
+  peak memory is the largest footprint seen at a press. "Blank frames" counts the
+  120 Hz refreshes that find no photo pixels in the last commit, "blank per step"
+  the time between two presses without any.
 - "Three quick next at 100%" rests until the neighbours' 100% recipes are ready,
   then presses Next three times, 120 ms apart. Time runs from the third press.
   "Third ready before" says whether that photo's recipe was prepared at rest.

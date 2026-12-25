@@ -188,6 +188,55 @@ private final class FeelWindow: NSWindow {
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { offscreen(frameRect) }
 }
 
+/// The window server's own pictures of the window during a hold, one per 60 Hz
+/// refresh for a second. Taking them slows the hold: never read its times.
+private final class FeelStrip: @unchecked Sendable {
+    private static let count = 60
+    private let lock = NSLock()
+    private var pictures: [(time: Double, image: CGImage)] = []
+    private let done = DispatchSemaphore(value: 0)
+
+    @MainActor
+    init(_ window: NSWindow) {
+        // As in OffscreenCapture, at one pixel a point.
+        typealias Create = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
+        let create = unsafeBitCast(dlsym(dlopen(nil, RTLD_NOW), "CGWindowListCreateImage"), to: Create.self)
+        let number = UInt32(window.windowNumber)
+        Thread.detachNewThread { [self] in
+            let start = FeelClock.now + 300
+            for index in 0..<Self.count {
+                Thread.sleep(forTimeInterval: max(0, start + Double(index) * 1000 / 60 - FeelClock.now) / 1000)
+                let time = FeelClock.now
+                guard let image = create(.null, 1 << 3, number, 1 | 1 << 4)?.takeRetainedValue() else { continue }
+                lock.withLock { pictures.append((time, image)) }
+            }
+            done.signal()
+        }
+    }
+
+    /// A contact sheet, left to right, with the milliseconds since the first picture.
+    @MainActor
+    func write(_ name: String, to folder: URL) throws {
+        done.wait()
+        let pictures = lock.withLock { self.pictures }
+        guard let first = pictures.first else { throw FeelError(description: "The window server returned no picture") }
+        let columns = 6, width = 480, height = width * first.image.height / first.image.width
+        let rows = (pictures.count + columns - 1) / columns
+        let sheet = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: columns * width, pixelsHigh: rows * (height + 20), bitsPerSample: 8,
+                                     samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+        NSGraphicsContext.saveGraphicsState()
+        defer { NSGraphicsContext.restoreGraphicsState() }
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: sheet)
+        for (index, picture) in pictures.enumerated() {
+            let origin = NSPoint(x: index % columns * width, y: (rows - 1 - index / columns) * (height + 20))
+            NSImage(cgImage: picture.image, size: .zero).draw(in: NSRect(x: origin.x + 2, y: origin.y, width: Double(width) - 4, height: Double(height)))
+            "\(Int(picture.time - first.time)) ms".draw(at: NSPoint(x: origin.x + 4, y: origin.y + Double(height) + 2), withAttributes: [.foregroundColor: NSColor.red])
+        }
+        try sheet.representation(using: .png, properties: [:])!
+            .write(to: folder.appendingPathComponent(name.replacingOccurrences(of: "/", with: " per ") + ".png"))
+    }
+}
+
 // MARK: - Results
 
 private struct FeelRow: Codable {
@@ -872,7 +921,10 @@ private final class FeelRun {
         let cpu = FeelProcess.cpuSeconds
         let first = store.currentIndex
         var edges: [Double] = [], pressed = 0, shown = Set<Int>(), sharp = Set<Int>(), peakMB = 0.0
-        clock.afterBusy = { _ in
+        var commits: [(time: Double, isBlank: Bool)] = []
+        let strip = checkImages.map { _ in FeelStrip(window) }
+        clock.afterBusy = { end in
+            commits.append((end, !self.hasPhotoPixels))
             if self.isStandIn { shown.insert(self.store.currentIndex) }
             if self.isSharp { sharp.insert(self.store.currentIndex) }
         }
@@ -883,6 +935,7 @@ private final class FeelRun {
             pressed += 1
         } }
         let released = FeelClock.now
+        try strip?.write(name, to: checkImages!)
         try wait("the last held photo") { self.isSharp }
         let settled = FeelClock.now
         clock.afterBusy = nil
@@ -894,6 +947,20 @@ private final class FeelRun {
         add("step", "\(name), work per step, p95", "ms", Self.percentile(work, 0.95))
         add("step", "\(name), work per step, max", "ms", work.max() ?? 0)
         add("step", "\(name), photos without pixels", "of \(steps)", Double(steps - shown.count))
+        // What each display refresh finds: the last commit before it.
+        let refreshes = Array(stride(from: edges[0], to: edges.last!, by: Self.frameMS))
+        var next = 0, isBlank = false, blank = 0
+        for refresh in refreshes {
+            while next < commits.count, commits[next].time <= refresh { isBlank = commits[next].isBlank; next += 1 }
+            if isBlank { blank += 1 }
+        }
+        let blanks = zip(commits, commits.dropFirst()).filter { $0.0.isBlank }.map { ($0.time, $1.time) }
+        let perStep = zip(edges, edges.dropFirst()).map { start, end in
+            blanks.reduce(0.0) { $0 + max(0, min(end, $1.1) - max(start, $1.0)) }
+        }
+        add("step", "\(name), blank frames at 120 Hz", "%", 100 * Double(blank) / Double(refreshes.count))
+        add("step", "\(name), blank per step, median", "ms", Self.percentile(perStep, 0.5))
+        add("step", "\(name), blank per step, p95", "ms", Self.percentile(perStep, 0.95))
         add("step", "\(name), photos never sharp", "of \(steps)", Double(steps - sharp.count))
         add("step", "\(name), release → sharp", "ms", settled - released)
         add("step", "\(name), CPU", "s", FeelProcess.cpuSeconds - cpu)

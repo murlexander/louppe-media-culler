@@ -151,6 +151,11 @@ final class ImagePipeline: @unchecked Sendable {
     }()
     /// Header reads for the JPEG XL stand-in: tiny, serial, never on a decode lane.
     private let headerPreviewQueue = DispatchQueue(label: "louppe.header-preview", qos: .userInitiated)
+    // Guarded by inFlightLock. Pictures are kept for the window only, and nil
+    // for a header that has none, so each is read once.
+    private var headerPreviewsInFlight: [String: HeaderPreviewRequest] = [:]
+    private var headerPreviewWindow: Set<String> = []
+    private var headerPreviews: [String: NSImage?] = [:]
     /// JPEG XL has no preview fit for a tile: each thumbnail decodes the whole image
     /// on many threads. On the shared lane four at once help a cold Grid, but in
     /// Gallery they made the visible photo's Fit decode about five times
@@ -304,8 +309,6 @@ final class ImagePipeline: @unchecked Sendable {
     var beforeFullDecodeForTesting: (@Sendable (URL) -> Void)?
     /// The same for each JPEG XL header read.
     var beforeHeaderPreviewForTesting: (@Sendable (URL) -> Void)?
-    /// Header requests not answered yet. Guarded by inFlightLock.
-    private var headerPreviewRequests = 0
     // Guarded by inFlightLock. Source files decoded after every cache missed.
     private var thumbnailSourceDecodes = 0
     private var fullSourceDecodes = 0
@@ -493,81 +496,107 @@ final class ImagePipeline: @unchecked Sendable {
     }
 
     /// The camera's own small preview from a JPEG XL header, shown in Fit until
-    /// the thumbnail or the full preview arrives. It never decodes the photo
-    /// and enters no cache. Nil when the disk has a thumbnail, which is sharper.
+    /// the thumbnail or the full preview arrives. It never decodes the photo.
+    /// Nil when the disk has a thumbnail, which is sharper.
     func headerPreview(for item: PhotoItem, sourceAccess: MediaReadAccess? = nil) async -> NSImage? {
         guard Self.decodesWholeImage(item), !Task.isCancelled else { return nil }
-        let thumbnailURL = diskCacheRoot.appendingPathComponent(Self.diskFileName(for: Self.cacheKey(for: item)))
+        let key = Self.cacheKey(for: item)
+        if let known = inFlightLock.withLock({ headerPreviews[key] }) { return known }
         // Before the queue, which a sleeping drive can hold.
-        guard !FileManager.default.fileExists(atPath: thumbnailURL.path) else { return nil }
+        guard !FileManager.default.fileExists(atPath: diskCacheRoot.appendingPathComponent(Self.diskFileName(for: key)).path)
+        else { return nil }
         let revision = MediaSourceRevision(item)
-        let request = HeaderPreviewRequest(MediaOperationReadAccess(sourceAccess))
-        #if LOUPPE_TEST_SEAMS
-        inFlightLock.withLock { headerPreviewRequests += 1 }
-        defer { inFlightLock.withLock { headerPreviewRequests -= 1 } }
-        #endif
+        let waiter = UUID()
         return await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
-                request.wait(continuation)
-                headerPreviewQueue.async { [self] in
-                    guard request.beginReading() else { return }
-                    #if LOUPPE_TEST_SEAMS
-                    beforeHeaderPreviewForTesting?(revision.url)
-                    #endif
-                    request.finish(autoreleasepool {
-                        revision.read { JPEGXLHeaderPreview.image(url: revision.url) }
-                    })
+                inFlightLock.lock()
+                guard !Task.isCancelled else {
+                    inFlightLock.unlock()
+                    return continuation.resume(returning: nil)
                 }
+                if let pending = headerPreviewsInFlight[key] {
+                    pending.readAccess.retainIfNeeded(sourceAccess)
+                    pending.waiters[waiter] = continuation
+                    return inFlightLock.unlock()
+                }
+                let request = HeaderPreviewRequest(readAccess: MediaOperationReadAccess(sourceAccess), waiters: [waiter: continuation])
+                headerPreviewsInFlight[key] = request
+                inFlightLock.unlock()
+                headerPreviewQueue.async { [self] in read(request, key: key, revision: revision) }
             }
         } onCancel: {
-            request.cancel()
+            cancelHeaderPreview(waiter, key: key)
         }
     }
 
-    /// Holding an arrow key on a sleeping drive leaves many of these behind one
-    /// read. A request nobody waits for any more answers and gives its folder
-    /// access back at once; the executing read keeps both until it exits.
+    /// The photo on screen, then the next ones, so a step shows its stand-in in
+    /// its own frame. One read at a time: behind a sleeping drive nothing else
+    /// waits. Only these photos' previews are kept.
+    func prefetchHeaderPreviews(for items: [PhotoItem], mode: RawDisplayMode = .fast, decoder: AppleRawDecoder = .appleDefault,
+                                sourceAccess: MediaReadAccess? = nil) -> Task<Void, Never>? {
+        let photos = items.filter {
+            Self.decodesWholeImage($0) && cachedThumbnail(for: $0) == nil && cachedFullImage(for: $0, mode: mode, decoder: decoder) == nil
+        }
+        let keys = Set(photos.map(Self.cacheKey))
+        inFlightLock.withLock {
+            headerPreviewWindow = keys
+            headerPreviews = headerPreviews.filter { keys.contains($0.key) }
+        }
+        guard !photos.isEmpty else { return nil }
+        return Task.detached(priority: .userInitiated) { [self] in
+            for photo in photos where !Task.isCancelled { _ = await headerPreview(for: photo, sourceAccess: sourceAccess) }
+        }
+    }
+
+    /// Synchronous lookup for the frame of a step.
+    func cachedHeaderPreview(for item: PhotoItem) -> NSImage? {
+        guard Self.decodesWholeImage(item) else { return nil }
+        return inFlightLock.withLock { headerPreviews[Self.cacheKey(for: item)] ?? nil }
+    }
+
+    /// Guarded by inFlightLock.
     private final class HeaderPreviewRequest: @unchecked Sendable {
-        private let lock = NSLock()
-        private let readAccess: MediaOperationReadAccess
-        private var waiter: CheckedContinuation<NSImage?, Never>?
-        private var isReading = false
-        private var isOver = false
+        let readAccess: MediaOperationReadAccess
+        var waiters: [UUID: CheckedContinuation<NSImage?, Never>]
+        var isReading = false
 
-        init(_ readAccess: MediaOperationReadAccess) { self.readAccess = readAccess }
-
-        func wait(_ continuation: CheckedContinuation<NSImage?, Never>) {
-            let isOver = lock.withLock {
-                if !self.isOver { waiter = continuation }
-                return self.isOver
-            }
-            if isOver { continuation.resume(returning: nil) }
+        init(readAccess: MediaOperationReadAccess, waiters: [UUID: CheckedContinuation<NSImage?, Never>]) {
+            self.readAccess = readAccess
+            self.waiters = waiters
         }
+    }
 
-        func beginReading() -> Bool {
-            lock.withLock {
-                isReading = !isOver
-                return isReading
-            }
+    private func read(_ request: HeaderPreviewRequest, key: String, revision: MediaSourceRevision) {
+        let isWanted = inFlightLock.withLock {
+            request.isReading = headerPreviewsInFlight[key] === request
+            return request.isReading
         }
+        guard isWanted else { return }
+        #if LOUPPE_TEST_SEAMS
+        beforeHeaderPreviewForTesting?(revision.url)
+        #endif
+        let image = autoreleasepool { revision.read { JPEGXLHeaderPreview.image(url: revision.url) } }
+        let waiters = inFlightLock.withLock {
+            headerPreviewsInFlight[key] = nil
+            if headerPreviewWindow.contains(key) { headerPreviews[key] = .some(image) }
+            return request.waiters
+        }
+        request.readAccess.finish()
+        waiters.values.forEach { $0.resume(returning: image) }
+    }
 
-        func cancel() {
-            let isWaiting = lock.withLock {
-                if !isReading { isOver = true }
-                return !isReading
-            }
-            if isWaiting { finish(nil) }
+    /// Holding an arrow key on a sleeping drive leaves many requests behind one
+    /// read. One nobody waits for any more gives its folder access back at once;
+    /// the executing read keeps its own until it exits.
+    private func cancelHeaderPreview(_ waiter: UUID, key: String) {
+        let (continuation, retired) = inFlightLock.withLock { () -> (CheckedContinuation<NSImage?, Never>?, HeaderPreviewRequest?) in
+            guard let request = headerPreviewsInFlight[key], let continuation = request.waiters.removeValue(forKey: waiter) else { return (nil, nil) }
+            guard request.waiters.isEmpty, !request.isReading else { return (continuation, nil) }
+            headerPreviewsInFlight[key] = nil
+            return (continuation, request)
         }
-
-        func finish(_ image: NSImage?) {
-            let waiter = lock.withLock {
-                isOver = true
-                defer { self.waiter = nil }
-                return self.waiter
-            }
-            readAccess.finish()
-            waiter?.resume(returning: image)
-        }
+        retired?.readAccess.finish()
+        continuation?.resume(returning: nil)
     }
 
     func fullImage(for item: PhotoItem, mode: RawDisplayMode = .fast, decoder: AppleRawDecoder = .appleDefault, sizing: FitDecodeSizing? = nil, sourceAccess: MediaReadAccess? = nil) async -> NSImage? {
@@ -1114,7 +1143,7 @@ final class ImagePipeline: @unchecked Sendable {
         return inFlightLock.withLock { inFlight[request]?.waiters.count ?? 0 }
     }
 
-    var headerPreviewRequestsForTesting: Int { inFlightLock.withLock { headerPreviewRequests } }
+    var headerPreviewRequestsForTesting: Int { inFlightLock.withLock { headerPreviewsInFlight.count } }
 
     /// Source decodes started so far; memory and disk-cache hits do not count.
     var sourceDecodesForTesting: (thumbnail: Int, full: Int) {

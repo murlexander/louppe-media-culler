@@ -862,13 +862,19 @@ photo that has no thumbnail yet. `JPEGXLHeaderPreview` reads the box headers,
 the start of the codestream and the Exif box (plain or Brotli, at most 256 KB)
 on its own serial queue and never decodes the photo. A photo left before its
 turn is not read and gives its folder access back at once, so holding an arrow
-on a sleeping drive leaves one running read and the photo on screen. The
-thumbnail never waits for this read. Fit's scale isn't measured while this
-preview shows: that opens the file again and redraws the zoom control. It crops
-the black bars to the photo's shape and applies the codestream's orientation, as
-ImageIO does. It shows nothing when Exif's size or orientation differs from the
-codestream's, when the bars hold a picture, or when the colors aren't sRGB. It
-enters no cache and is used in Fit and phone size only.
+on a sleeping drive leaves one running read and the photo on screen. Each step
+reads ahead the previews of the next two photos in the direction of travel
+(after a jump, the next and the one before), one at a time and after the photo
+on screen's, so a step draws its stand-in in its own frame. Photos with a
+thumbnail or a full preview in memory are left out. Only these three pictures
+are kept, until the next step, and none at 100%, in Grid or after closing. The
+thumbnail never waits for this read. Fit's scale is measured once a thumbnail or
+the photo replaces this preview: that opens the file again and redraws the zoom
+control. It crops the black bars to the photo's shape and applies the
+codestream's orientation, as ImageIO does. It shows nothing when Exif's size or
+orientation differs from the codestream's, when the bars hold a picture, or when
+the colors aren't sRGB. It enters no other cache and is used in Fit and phone
+size only.
 
 JPEG XL thumbnails decode the whole image on many threads. After Gallery
 navigation to a photo with no cached preview, JPEG XL thumbnails requested
