@@ -49,7 +49,8 @@ import XCTest
         button.tap()
     }
     private func choose(type: String) {
-        tap("type")
+        // A tap while the menu still opens is lost.
+        tap("type"); sleep(1)
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", type)).firstMatch.tap()
     }
 
@@ -76,7 +77,7 @@ import XCTest
         tap("photos")
         XCTAssertTrue(title("Photos, 45 of 46"))
         shot("03-photos")
-        tap("type"); shot("04-type-menu")
+        tap("type"); sleep(1); shot("04-type-menu")
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'RAW only'")).firstMatch.tap()
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'RAW only, '")).firstMatch.waitForExistence(timeout: 5))
         XCTAssertFalse(filter("photos").isSelected, "one kind at a time")
@@ -253,7 +254,7 @@ import XCTest
         grid.swipeUp(velocity: .slow); shot("\(look)-3-scrolled")
         tap("yes"); shot("\(look)-4-yes")
         tap("all"); tap("videos"); shot("\(look)-5-videos")
-        tap("type"); shot("\(look)-6-types")
+        tap("type"); sleep(1); shot("\(look)-6-types")
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'JPEG only'")).firstMatch.tap(); shot("\(look)-7-jpeg")
         var notes: [String] = []
         // Contrast is measured on the pictures, since the audit misjudges text on glass. See FlowTests.

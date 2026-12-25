@@ -182,7 +182,9 @@ final class GridFilterTests: XCTestCase {
         XCTAssertTrue(known.isEmpty)
         scan.isGrouped = true
         await scan.read(with: analyzer)
-        XCTAssertGreaterThan(card.reads.count, before, "grouping reads them")
+        // The pictures may be kept from an earlier run, so the readings tell and not the reads of the card.
+        let read = await analyzer.known(session.photos)
+        XCTAssertEqual(read.count, 8, "grouping reads them")
         XCTAssertNil(scan.progress)
     }
 }
