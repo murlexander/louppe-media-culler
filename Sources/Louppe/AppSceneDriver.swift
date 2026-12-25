@@ -12,9 +12,12 @@ enum AppSceneDriver {
     static let isRunning = environment["LOUPPE_APP_DRIVER"] != nil
     /// Updates of the app's scene since launch.
     private(set) static var sceneUpdates = 0
+    /// Updates of the session's menus since launch.
+    private(set) static var menuUpdates = 0
     private static var isStarted = false
 
     static func noteSceneUpdate() { sceneUpdates += 1 }
+    static func noteMenuUpdate() { menuUpdates += 1 }
 
     /// Before the first window exists: from then on AppKit can order a window
     /// in only fully transparent and far from every display.
@@ -129,7 +132,11 @@ enum AppSceneDriver {
         struct Situation: Codable {
             let name: String
             let sceneUpdates: Int
+            /// Times the session's menus were built, so far.
+            let menuUpdates: Int
             let windows: [String]
+            /// Every menu from top to bottom, "-" for a separator.
+            let order: [String]
             let items: [String: Item]
         }
         var situations: [Situation] = []
@@ -138,11 +145,13 @@ enum AppSceneDriver {
     /// The menus as they would open now: SwiftUI fills a menu only when it opens.
     private static func situation(_ name: String) async -> MenuReport.Situation {
         try? await Task.sleep(for: .milliseconds(400))
-        var items: [String: MenuReport.Item] = [:]
+        var items: [String: MenuReport.Item] = [:], order: [String] = []
         func read(_ menu: NSMenu, _ path: String) {
             menu.delegate?.menuNeedsUpdate?(menu)
             menu.update()
-            for item in menu.items where !item.isSeparatorItem {
+            for item in menu.items {
+                order.append(path + (item.isSeparatorItem ? "-" : item.title))
+                guard !item.isSeparatorItem else { continue }
                 items[path + item.title] = .init(isEnabled: item.isEnabled, isChecked: item.state == .on,
                                                  shortcut: "\(item.keyEquivalentModifierMask.rawValue) \(item.keyEquivalent)")
                 // Not Louppe's own: these list the Mac's services, windows and apps.
@@ -152,11 +161,13 @@ enum AppSceneDriver {
         }
         if let menu = NSApp.mainMenu {
             NotificationCenter.default.post(name: NSMenu.didBeginTrackingNotification, object: menu)
+            // The main loop turns before anyone can move on to another menu.
+            try? await Task.sleep(for: .milliseconds(50))
             read(menu, "")
             NotificationCenter.default.post(name: NSMenu.didEndTrackingNotification, object: menu)
         }
-        return .init(name: name, sceneUpdates: sceneUpdates,
-                     windows: NSApp.windows.filter { $0.isVisible && $0.canBecomeMain }.map(\.title), items: items)
+        return .init(name: name, sceneUpdates: sceneUpdates, menuUpdates: menuUpdates,
+                     windows: NSApp.windows.filter { $0.isVisible && $0.canBecomeMain }.map(\.title), order: order, items: items)
     }
 
     private static func choose(_ title: String, in menuTitle: String) {
@@ -194,6 +205,9 @@ enum AppSceneDriver {
         choose(clipping, in: view)
         store.toggleClippingWarnings()
         await record("overlay on and off at once")
+        choose(L10n.text("Grid"), in: view)
+        store.viewMode = .gallery
+        await record("Grid and back at once")
         choose(clipping, in: view)
         await record("overlay on")
         choose(clipping, in: view)

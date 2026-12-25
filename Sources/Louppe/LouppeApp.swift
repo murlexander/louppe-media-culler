@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import Combine
 #if !APP_STORE
 import Sparkle
 #endif
@@ -102,11 +103,11 @@ struct LouppeApp: App {
                 #endif
             }
             #if APP_STORE
-            AppStateCommands(store: store)
+            AppStateCommands(store: store, menus: owner.menus)
             #else
-            AppStateCommands(store: store, updater: updaterController.updater)
+            AppStateCommands(store: store, menus: owner.menus, updater: updaterController.updater)
             #endif
-            FocusedLouppeSessionCommands(store: store)
+            FocusedLouppeSessionCommands(store: store, menus: owner.menus)
             CommandGroup(replacing: .help) {
                 Button(L10n.text("Louppe Help")) {
                     openWindow(id: LouppeHelpWindow.id)
@@ -192,12 +193,130 @@ struct LouppeApp: App {
 @MainActor
 final class SessionStoreOwner: ObservableObject {
     let store: SessionStore
-    init(store: SessionStore) { self.store = store }
+    let menus: SessionMenus
+    init(store: SessionStore) { self.store = store; menus = SessionMenus(store: store) }
+}
+
+/// Everything the menus show of the session. Its names are the store's own.
+struct SessionMenuState: Equatable {
+    let isSessionCommandPresentationActive, isFileOperationRunning, isProgressFlowLocking: Bool
+    let hasSourceFolder, isPhotosReview, isEmpty: Bool
+    let canUndo, hasDecisions, canClearArchiveStarsAndLabels, hasSessionRecoveryEntries: Bool
+    let canAddToPhotosAlbum, canOrganizeSource, canRenameSource, canExport, canHandOffSelection, canCleanUp: Bool
+    let viewMode: ViewMode
+    let archiveLeadingPane: ArchiveLeadingPane
+    let hasArchiveFolders, isLeadingPaneVisible, canExpandAllArchiveFolders, canCollapseAllArchiveFolders: Bool
+    let canSelectEnclosingArchiveFolder, canSelectPreviousArchiveFolder, canSelectNextArchiveFolder: Bool
+    let canSelectNextUnfinishedArchiveFolder, canRevealCurrentItemArchiveFolder, canSelectAllArchiveMedia: Bool
+    let canChangeGalleryImageSize: Bool
+    let showClippingWarnings, canToggleClippingWarnings, showFocusPeaking, canToggleFocusPeaking: Bool
+    let isXMPPublicationRunning, isGroupedReviewActive: Bool
+
+    @MainActor
+    init(_ store: SessionStore) {
+        isSessionCommandPresentationActive = store.isSessionCommandPresentationActive
+        isFileOperationRunning = store.isFileOperationRunning
+        isProgressFlowLocking = store.isProgressFlowLocking
+        hasSourceFolder = store.sourceFolder != nil
+        isPhotosReview = store.photosBatch != nil
+        isEmpty = store.items.isEmpty
+        canUndo = store.canUndo
+        hasDecisions = store.archiveRatedCount != 0
+        canClearArchiveStarsAndLabels = store.canClearArchiveStarsAndLabels
+        hasSessionRecoveryEntries = !store.sessionRecoveryEntries.isEmpty
+        canAddToPhotosAlbum = store.canAddToPhotosAlbum
+        canOrganizeSource = store.canOrganizeSource
+        canRenameSource = store.canRenameSource
+        canExport = store.canExport
+        canHandOffSelection = store.canHandOffOriginals(.selection)
+        canCleanUp = store.canCleanUp
+        viewMode = store.viewMode
+        archiveLeadingPane = store.archiveLeadingPane
+        hasArchiveFolders = store.hasArchiveFolders
+        isLeadingPaneVisible = store.isLeadingPaneVisible
+        canExpandAllArchiveFolders = store.canExpandAllArchiveFolders
+        canCollapseAllArchiveFolders = store.canCollapseAllArchiveFolders
+        canSelectEnclosingArchiveFolder = store.canSelectEnclosingArchiveFolder
+        canSelectPreviousArchiveFolder = store.canSelectPreviousArchiveFolder
+        canSelectNextArchiveFolder = store.canSelectNextArchiveFolder
+        canSelectNextUnfinishedArchiveFolder = store.canSelectNextUnfinishedArchiveFolder
+        canRevealCurrentItemArchiveFolder = store.canRevealCurrentItemArchiveFolder
+        canSelectAllArchiveMedia = store.canSelectAllArchiveMedia
+        canChangeGalleryImageSize = store.viewMode == .gallery
+            && store.currentItem.map { $0.mediaKind == .photo && $0.isSupported } == true
+        showClippingWarnings = store.showClippingWarnings
+        canToggleClippingWarnings = store.canToggleClippingWarnings
+        showFocusPeaking = store.showFocusPeaking
+        canToggleFocusPeaking = store.canToggleFocusPeaking
+        isXMPPublicationRunning = store.isXMPPublicationRunning
+        isGroupedReviewActive = store.isGroupedReviewActive
+    }
+}
+
+/// Lets the menus be built again only when something they show has changed, or
+/// when the menu bar opens. The store publishes on every step, and most steps
+/// change no menu item.
+@MainActor
+final class SessionMenus: ObservableObject {
+    private(set) var state: SessionMenuState
+    private let store: SessionStore
+    private var subscriptions: Set<AnyCancellable> = []
+    private var isUpdateScheduled = false, wasClicked = false
+    /// The store has published since the menus were built.
+    private var hasStoreChanged = false
+
+    init(store: SessionStore) {
+        self.store = store
+        state = SessionMenuState(store)
+        store.objectWillChange.sink { [weak self] in
+            self?.hasStoreChanged = true
+            self?.scheduleUpdate()
+        }.store(in: &subscriptions)
+        // AppKit drops some of `MenuShortcutColumns`' hints while other menus
+        // open; items that are built again get theirs back.
+        NotificationCenter.default.publisher(for: NSMenu.didBeginTrackingNotification)
+            .sink { @Sendable [weak self] notification in
+                guard Thread.isMainThread else { return }
+                let menu = (notification.object as? NSMenu).map(ObjectIdentifier.init)
+                MainActor.assumeIsolated {
+                    guard let self, self.hasStoreChanged, menu == NSApp.mainMenu.map(ObjectIdentifier.init) else { return }
+                    self.build(SessionMenuState(self.store))
+                }
+            }.store(in: &subscriptions)
+    }
+
+    /// A click checks a menu item at once. If the session changes back before
+    /// the update, the state is the same, yet the checkmark must follow.
+    func noteClick() {
+        wasClicked = true
+        scheduleUpdate()
+    }
+
+    /// The store publishes before it changes, and often several times in a turn.
+    private func scheduleUpdate() {
+        guard !isUpdateScheduled else { return }
+        isUpdateScheduled = true
+        DispatchQueue.main.async { [weak self] in self?.update() }
+    }
+
+    private func update() {
+        isUpdateScheduled = false
+        let new = SessionMenuState(store)
+        if new != state || wasClicked { build(new) }
+    }
+
+    private func build(_ new: SessionMenuState) {
+        wasClicked = false
+        hasStoreChanged = false
+        objectWillChange.send()
+        state = new
+    }
 }
 
 /// The app's own menu items that depend on the store, whichever window is focused.
 private struct AppStateCommands: Commands {
-    @ObservedObject var store: SessionStore
+    let store: SessionStore
+    @ObservedObject var menus: SessionMenus
     #if !APP_STORE
     let updater: SPUUpdater
     #endif
@@ -208,7 +327,7 @@ private struct AppStateCommands: Commands {
             if !AppBuildInfo.isReviewBuild {
                 CheckForUpdatesView(
                     updater: updater,
-                    isFileOperationRunning: store.isFileOperationRunning || store.isProgressFlowLocking
+                    isFileOperationRunning: menus.state.isFileOperationRunning || menus.state.isProgressFlowLocking
                 )
             }
         }
@@ -219,13 +338,13 @@ private struct AppStateCommands: Commands {
             }
             .keyboardShortcut("o")
             .disabled(
-                store.isFileOperationRunning
-                    || store.isSessionCommandPresentationActive
+                menus.state.isFileOperationRunning
+                    || menus.state.isSessionCommandPresentationActive
             )
         }
         CommandGroup(after: .newItem) {
             Button(L10n.text("Open Apple Photos…")) { store.presentPhotosLibrary() }
-                .disabled(store.isFileOperationRunning || store.isSessionCommandPresentationActive)
+                .disabled(menus.state.isFileOperationRunning || menus.state.isSessionCommandPresentationActive)
         }
     }
 }
@@ -235,7 +354,8 @@ private struct AppStateCommands: Commands {
 /// the live window and responder context; keeping duplicate equivalents out of
 /// the menu prevents them from bypassing text selection or AppKit's Undo.
 private struct FocusedLouppeSessionCommands: Commands {
-    @ObservedObject var store: SessionStore
+    let store: SessionStore
+    @ObservedObject var menus: SessionMenus
     @FocusedValue(\.louppeSessionStore) private var sceneStore
 
     private var focusedStore: SessionStore? {
@@ -255,14 +375,17 @@ private struct FocusedLouppeSessionCommands: Commands {
         return focusedStore
     }
 
-    private var canChangeGalleryImageSize: Bool {
-        guard let actionableStore,
-              actionableStore.viewMode == .gallery,
-              let item = actionableStore.currentItem else { return false }
-        return item.mediaKind == .photo && item.isSupported
+    /// What the items show. Reading the store here instead would miss its changes.
+    private var focused: SessionMenuState? { focusedStore == nil ? nil : menus.state }
+
+    private var actionable: SessionMenuState? {
+        focused?.isSessionCommandPresentationActive == false ? focused : nil
     }
 
     var body: some Commands {
+        #if LOUPPE_TEST_SEAMS
+        let _ = AppSceneDriver.noteMenuUpdate()
+        #endif
         CommandGroup(after: .newItem) {
             Button {
                 actionableStore?.presentActionPalette()
@@ -270,7 +393,7 @@ private struct FocusedLouppeSessionCommands: Commands {
                 Text(L10n.text("Command Palette…"))
             }
             .disabled(
-                actionableStore?.isFileOperationRunning != false
+                actionable?.isFileOperationRunning != false
             )
 
             Divider()
@@ -281,16 +404,16 @@ private struct FocusedLouppeSessionCommands: Commands {
                 Text(L10n.text("Rescan Folder"))
             }
             .disabled(
-                actionableStore?.sourceFolder == nil
-                    || actionableStore?.isFileOperationRunning != false
+                actionable?.hasSourceFolder != true
+                    || actionable?.isFileOperationRunning != false
             )
 
-            Button(store.photosBatch == nil ? L10n.text("Close Folder") : L10n.text("Close Photos review")) {
+            Button(menus.state.isPhotosReview ? L10n.text("Close Photos review") : L10n.text("Close Folder")) {
                 actionableStore?.closeSession()
             }
             .disabled(
-                actionableStore?.sourceFolder == nil
-                    || actionableStore?.isFileOperationRunning != false
+                actionable?.hasSourceFolder != true
+                    || actionable?.isFileOperationRunning != false
             )
         }
 
@@ -301,8 +424,8 @@ private struct FocusedLouppeSessionCommands: Commands {
                 Text(L10n.text("Undo Louppe Action"))
             }
             .disabled(
-                actionableStore?.isFileOperationRunning != false
-                    || actionableStore?.canUndo != true
+                actionable?.isFileOperationRunning != false
+                    || actionable?.canUndo != true
             )
 
             Button {
@@ -311,8 +434,8 @@ private struct FocusedLouppeSessionCommands: Commands {
                 Text(L10n.text("Clear All Decisions…"))
             }
             .disabled(
-                actionableStore?.archiveRatedCount == 0
-                    || actionableStore?.isFileOperationRunning != false
+                actionable?.hasDecisions != true
+                    || actionable?.isFileOperationRunning != false
             )
 
             Button {
@@ -320,30 +443,30 @@ private struct FocusedLouppeSessionCommands: Commands {
             } label: {
                 Text(L10n.text("Clear Stars and Labels…"))
             }
-            .disabled(actionableStore?.canClearArchiveStarsAndLabels != true)
+            .disabled(actionable?.canClearArchiveStarsAndLabels != true)
         }
 
         CommandGroup(after: .saveItem) {
             Button(L10n.text("Check Saved Decisions…")) {
                 actionableStore?.isSessionRecoveryPresented = true
             }
-            .disabled(actionableStore?.sessionRecoveryEntries.isEmpty != false)
+            .disabled(actionable?.hasSessionRecoveryEntries != true)
 
             Divider()
             Button(L10n.text("Add to Album…")) { actionableStore?.presentPhotosOrganization() }
-                .disabled(actionableStore?.canAddToPhotosAlbum != true)
+                .disabled(actionable?.canAddToPhotosAlbum != true)
 
             Button(L10n.text("Organize Source Folder…")) {
                 actionableStore?.presentSourceOrganization()
             }
             .disabled(
-                actionableStore?.canOrganizeSource != true
+                actionable?.canOrganizeSource != true
             )
 
             Button(L10n.text("Rename Files…")) {
                 actionableStore?.presentMetadataFileRenaming()
             }
-            .disabled(actionableStore?.canRenameSource != true)
+            .disabled(actionable?.canRenameSource != true)
 
             Button {
                 actionableStore?.presentExport()
@@ -351,14 +474,14 @@ private struct FocusedLouppeSessionCommands: Commands {
                 Text(L10n.text("Export…"))
             }
             .disabled(
-                actionableStore?.canExport != true
+                actionable?.canExport != true
             )
 
             // The selection's originals, sent or opened in place; no key equivalents.
             ShareOriginalsButton(store: store, origin: .selection)
-                .disabled(actionableStore?.canHandOffOriginals(.selection) != true)
+                .disabled(actionable?.canHandOffSelection != true)
             OpenWithMenu(store: store, origin: .selection)
-                .disabled(actionableStore?.canHandOffOriginals(.selection) != true)
+                .disabled(actionable?.canHandOffSelection != true)
 
             Divider()
 
@@ -368,14 +491,14 @@ private struct FocusedLouppeSessionCommands: Commands {
                 CleanUpMenuItems(store: store)
             }
             .disabled(
-                actionableStore?.canCleanUp != true
+                actionable?.canCleanUp != true
             )
         }
 
         CommandGroup(after: .toolbar) {
             Picker(L10n.text("View"), selection: Binding(
-                get: { focusedStore?.viewMode ?? .gallery },
-                set: { actionableStore?.viewMode = $0 }
+                get: { focused?.viewMode ?? .gallery },
+                set: { actionableStore?.viewMode = $0; menus.noteClick() }
             )) {
                 Text(L10n.text("Gallery")).tag(ViewMode.gallery)
                 Text(L10n.text("Grid")).tag(ViewMode.grid)
@@ -383,12 +506,12 @@ private struct FocusedLouppeSessionCommands: Commands {
             }
             .pickerStyle(.inline)
             .labelsHidden()
-            .disabled(actionableStore == nil)
+            .disabled(actionable == nil)
 
             Divider()
             Picker(L10n.text("Sidebar"), selection: Binding(
-                get: { focusedStore?.archiveLeadingPane ?? .browser },
-                set: { actionableStore?.showLeadingPane($0) }
+                get: { focused?.archiveLeadingPane ?? .browser },
+                set: { actionableStore?.showLeadingPane($0); menus.noteClick() }
             )) {
                 Text(L10n.text("Browser")).tag(ArchiveLeadingPane.browser)
                 Text(L10n.text("Folders")).tag(ArchiveLeadingPane.folders)
@@ -397,29 +520,29 @@ private struct FocusedLouppeSessionCommands: Commands {
             .labelsHidden()
             // Pane content and visibility are view-only, like Q and the
             // toolbar button, so file operations do not disable them.
-            .disabled(actionableStore?.hasArchiveFolders != true)
-            Button(focusedStore?.isLeadingPaneVisible == true ? L10n.text("Hide Sidebar") : L10n.text("Show Sidebar")) {
+            .disabled(actionable?.hasArchiveFolders != true)
+            Button(focused?.isLeadingPaneVisible == true ? L10n.text("Hide Sidebar") : L10n.text("Show Sidebar")) {
                 actionableStore?.toggleLeadingPane()
             }
-            .disabled(actionableStore.map { $0.viewMode.hasBrowser || $0.hasArchiveFolders } != true)
+            .disabled(actionable.map { $0.viewMode.hasBrowser || $0.hasArchiveFolders } != true)
             Button(L10n.text("Expand All Folders")) { actionableStore?.expandAllArchiveFolders() }
-                .disabled(actionableStore?.canExpandAllArchiveFolders != true)
+                .disabled(actionable?.canExpandAllArchiveFolders != true)
             Button(L10n.text("Collapse All Folders")) { actionableStore?.collapseAllArchiveFolders() }
-                .disabled(actionableStore?.canCollapseAllArchiveFolders != true)
+                .disabled(actionable?.canCollapseAllArchiveFolders != true)
 
             Divider()
             Button(L10n.text("Enclosing Folder")) { actionableStore?.selectEnclosingArchiveFolder() }
-                .disabled(actionableStore?.canSelectEnclosingArchiveFolder != true)
+                .disabled(actionable?.canSelectEnclosingArchiveFolder != true)
             Button(L10n.text("Previous Folder")) { actionableStore?.selectPreviousArchiveFolder() }
-                .disabled(actionableStore?.canSelectPreviousArchiveFolder != true)
+                .disabled(actionable?.canSelectPreviousArchiveFolder != true)
             Button(L10n.text("Next Folder")) { actionableStore?.selectNextArchiveFolder() }
-                .disabled(actionableStore?.canSelectNextArchiveFolder != true)
+                .disabled(actionable?.canSelectNextArchiveFolder != true)
             Button(L10n.text("Next Folder with Unmarked Items")) { actionableStore?.selectNextUnfinishedArchiveFolder() }
-                .disabled(actionableStore?.canSelectNextUnfinishedArchiveFolder != true)
+                .disabled(actionable?.canSelectNextUnfinishedArchiveFolder != true)
             Button(L10n.text("Show Current Item’s Folder")) { actionableStore?.revealCurrentItemArchiveFolder() }
-                .disabled(actionableStore?.canRevealCurrentItemArchiveFolder != true)
+                .disabled(actionable?.canRevealCurrentItemArchiveFolder != true)
             Button(L10n.text("All Media")) { actionableStore?.selectArchiveFolder("") }
-                .disabled(actionableStore?.canSelectAllArchiveMedia != true)
+                .disabled(actionable?.canSelectAllArchiveMedia != true)
 
             Divider()
 
@@ -428,21 +551,21 @@ private struct FocusedLouppeSessionCommands: Commands {
             } label: {
                 Text(L10n.text("Zoom In"))
             }
-            .disabled(actionableStore?.viewMode != .grid)
+            .disabled(actionable?.viewMode != .grid)
 
             Button {
                 actionableStore?.zoomGrid(larger: false)
             } label: {
                 Text(L10n.text("Zoom Out"))
             }
-            .disabled(actionableStore?.viewMode != .grid)
+            .disabled(actionable?.viewMode != .grid)
 
             Divider()
 
             Button(L10n.text("Fit Photo in Gallery")) {
                 actionableStore?.zoomToFit()
             }
-            .disabled(!canChangeGalleryImageSize)
+            .disabled(actionable?.canChangeGalleryImageSize != true)
 
             Button {
                 if actionableStore?.isAtActualSize != true {
@@ -451,7 +574,7 @@ private struct FocusedLouppeSessionCommands: Commands {
             } label: {
                 Text(L10n.text("View Photo at 100%"))
             }
-            .disabled(!canChangeGalleryImageSize)
+            .disabled(actionable?.canChangeGalleryImageSize != true)
 
             Button {
                 if actionableStore?.zoomMode != .small {
@@ -460,27 +583,27 @@ private struct FocusedLouppeSessionCommands: Commands {
             } label: {
                 Text(L10n.text("View Photo at Phone Size"))
             }
-            .disabled(!canChangeGalleryImageSize)
+            .disabled(actionable?.canChangeGalleryImageSize != true)
 
             Divider()
 
             // Checkmarks show the state; the X and P keys stay owned by
             // SessionView's monitor, so neither item has a key equivalent.
             Toggle(isOn: Binding(
-                get: { focusedStore?.showClippingWarnings == true },
-                set: { _ in _ = actionableStore?.toggleClippingWarnings() }
+                get: { focused?.showClippingWarnings == true },
+                set: { _ in _ = actionableStore?.toggleClippingWarnings(); menus.noteClick() }
             )) {
                 Text(L10n.text("Clipping Overlay"))
             }
-            .disabled(actionableStore?.canToggleClippingWarnings != true)
+            .disabled(actionable?.canToggleClippingWarnings != true)
 
             Toggle(isOn: Binding(
-                get: { focusedStore?.showFocusPeaking == true },
-                set: { _ in _ = actionableStore?.toggleFocusPeaking() }
+                get: { focused?.showFocusPeaking == true },
+                set: { _ in _ = actionableStore?.toggleFocusPeaking(); menus.noteClick() }
             )) {
                 Text(L10n.text("Focus Peaking"))
             }
-            .disabled(actionableStore?.canToggleFocusPeaking != true)
+            .disabled(actionable?.canToggleFocusPeaking != true)
 
             Divider()
 
@@ -489,9 +612,9 @@ private struct FocusedLouppeSessionCommands: Commands {
                     actionableStore?.analyzeDuplicateAndBurstGroups()
                 }
                 .disabled(
-                    actionableStore?.items.isEmpty != false
-                        || actionableStore?.isFileOperationRunning != false
-                        || actionableStore?.isXMPPublicationRunning == true
+                    actionable?.isEmpty != false
+                        || actionable?.isFileOperationRunning != false
+                        || actionable?.isXMPPublicationRunning == true
                 )
 
                 Divider()
@@ -508,9 +631,9 @@ private struct FocusedLouppeSessionCommands: Commands {
                     }
                 }
                 .disabled(
-                    actionableStore?.items.isEmpty != false
-                        || actionableStore?.isFileOperationRunning != false
-                        || actionableStore?.isXMPPublicationRunning == true
+                    actionable?.isEmpty != false
+                        || actionable?.isFileOperationRunning != false
+                        || actionable?.isXMPPublicationRunning == true
                 )
 
                 Divider()
@@ -518,12 +641,12 @@ private struct FocusedLouppeSessionCommands: Commands {
                 Button(L10n.text("Return to Normal Review")) {
                     actionableStore?.exitGroupedReview()
                 }
-                .disabled(actionableStore?.isGroupedReviewActive != true)
+                .disabled(actionable?.isGroupedReviewActive != true)
 
                 Button(L10n.text("Review Group Settings…")) {
                     actionableStore?.isSortPresented = true
                 }
-                .disabled(actionableStore?.isFileOperationRunning != false)
+                .disabled(actionable?.isFileOperationRunning != false)
             }
         }
     }

@@ -165,6 +165,11 @@ persistence reads and final identity checks.
   never publishes. A scene that follows it is updated on every step and mark,
   and draws the whole window a second time. Views and `Commands` observe the
   store themselves. `AppSceneTests` counts the scene's updates in the running app.
+- The menus follow `SessionMenus`, not the store. It publishes once per turn, and
+  only when `SessionMenuState` changed; when the menu bar opens, it publishes once
+  for anything since. A new menu item adds what it shows to the state; only its
+  action reads the store. A picker or toggle calls `noteClick()`.
+  Building them on every step took 6 % of a held step's instructions.
 - `HistogramPipeline` runs two 1,024-pixel photo decodes, coalesces requests,
   and retains 256 numeric results. Background operations use utility/low priority;
   Info uses user-initiated/high priority and promotes shared work without splitting

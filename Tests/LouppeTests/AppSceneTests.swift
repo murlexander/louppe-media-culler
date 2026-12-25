@@ -44,6 +44,22 @@ final class AppSceneTests: XCTestCase {
         XCTAssertNil(situations["gallery again"]?.items["File > Clean Up > Trash 3 Selected…"])
         XCTAssertTrue(try item("File > Open Folder…", "gallery").shortcut.hasSuffix(" o"))
 
+        // A session change moves, adds or drops no item. Clean Up names what is selected.
+        func fixed(_ order: [String]) -> [String] {
+            order.filter { !$0.hasPrefix("File > Clean Up > ") }.map { $0 == "View > Show Sidebar" ? "View > Hide Sidebar" : $0 }
+        }
+        let first = try XCTUnwrap(report.situations.first)
+        for situation in report.situations { XCTAssertEqual(fixed(situation.order), fixed(first.order), situation.name) }
+        let session = ["Command Palette…", "Rescan Folder", "Close Folder", "Check Saved Decisions…", "Add to Album…",
+                       "Organize Source Folder…", "Rename Files…", "Export…", "Share…", "Open With", "Clean Up"].map { "File > " + $0 }
+        XCTAssertEqual(first.order.filter(session.contains), session)
+        // Even after other menus have opened, the View menu keeps its hints.
+        for situation in ["grid", "selected"] {
+            XCTAssertTrue(try item("View > Zoom In", situation).shortcut.hasSuffix("⌘+"), situation)
+        }
+        XCTAssertEqual(try XCTUnwrap(situations["five steps"]).menuUpdates, first.menuUpdates + 1,
+                       "Five steps change no menu item; opening the menu bar builds the menus once")
+
         let updates = report.situations.map(\.sceneUpdates)
         XCTAssertEqual(updates.last, updates.first, "The session changes, the app's scene does not: \(updates)")
         XCTAssertTrue(report.situations.allSatisfy { $0.windows.count == 1 })
