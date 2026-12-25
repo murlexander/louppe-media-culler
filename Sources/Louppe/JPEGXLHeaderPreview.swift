@@ -16,8 +16,10 @@ enum JPEGXLHeaderPreview {
         guard file >= 0 else { return nil }
         defer { close(file) }
         guard let header = header(file: file), let exif = Exif(box: header.exif),
-              // Decoders ignore Exif's orientation and size. An edit that left
-              // them behind also left the old preview.
+              // Decoders ignore Exif's orientation and size, so a difference
+              // means an edit left the old Exif and preview behind. An edit that
+              // keeps both, such as a flip, goes unnoticed: its old preview
+              // shows until the photo is decoded.
               exif.orientation == header.photo.orientation,
               exif.width == header.photo.width, exif.height == header.photo.height
         else { return nil }

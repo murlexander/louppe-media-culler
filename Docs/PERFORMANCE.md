@@ -852,7 +852,8 @@ Close cancel at once.
 The camera's small Exif preview (usually 160 × 120) stands in for a JPEG XL photo
 that has no thumbnail yet. `JPEGXLHeaderPreview` reads the box headers, the start
 of the codestream and the Exif box (plain or Brotli, at most 256 KB) on its own
-serial queue and never decodes the photo. It crops the black bars to the photo's
+serial queue and never decodes the photo. A photo left before its turn is not
+read, and the thumbnail never waits for this read. It crops the black bars to the photo's
 shape and applies the codestream's orientation, as ImageIO does. It shows nothing
 when Exif's size or orientation differs from the codestream's, when the bars hold
 a picture, or when the colors aren't sRGB. It enters no cache and is used in Fit

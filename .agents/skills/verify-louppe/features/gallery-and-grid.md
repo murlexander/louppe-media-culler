@@ -5,6 +5,7 @@ A user reviews items one at a time in Gallery, with the Browser strip and the In
 ## Sub-features
 
 - `view-gallery` shows the current item large, with Browser and Info.
+- `view-stand-in` shows a blurred picture in the photo's exact place until the sharp one arrives: the thumbnail, or for a JPEG XL photo without one the small preview in its header.
 - `view-grid` shows thumbnails with decision, star and label badges.
 - `view-switch` switches views with G, the toolbar control or View, Gallery or Grid.
 - `view-navigate` moves with arrows and J and L. Up and down move by row in Grid.
@@ -31,6 +32,7 @@ Tier B:
 
 - **Grid and scrolling.** Run `Scripts/test.sh --gates`, which includes `BrowserScrollTests`, `GridScrollTests` and `PersistentVerticalScrollerTests`. All pass.
 - **Rendered views.** Run `Scripts/capture_ui.sh --topic verify --pair session-gallery-ready session-grid-ready`. The pair shows the same session in both views, light and dark.
+- **JPEG XL stand-in.** Run `Scripts/test.sh --filter JPEGXLHeaderPreviewTests`. It mounts Gallery offscreen and checks place, shape, colors and replacement. The launch fixtures hold no JPEG XL photos.
 
 Tier C (handover):
 
@@ -39,6 +41,7 @@ Tier C (handover):
 
 ## Gotchas
 
+- A JPEG XL photo without a thumbnail shows nothing until it is decoded when its header has no preview, or when size, orientation, bars or colors leave doubt. That is intended.
 - Tab moves focus instead of switching views when macOS Keyboard Navigation is on. Use G.
 - Offscreen captures show the inactive window look, with grey traffic lights and muted selection.
 - Layout changes need RTL captures too. Add the `-rtl` scenarios.

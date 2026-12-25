@@ -195,10 +195,16 @@ final class JPEGXLHeaderPreviewTests: XCTestCase {
         try await waitUntil { gallery.layout(); return reads.waiting == 1 }
         gallery.show(new)
         gallery.layout()
-        var seen = Set<String>()
+        // Only the old read ends; the new one is still held.
+        reads.letOnePass()
+        try await waitUntil { gallery.layout(); return reads.waiting == 2 }
+        for _ in 0..<20 {
+            gallery.layout()
+            XCTAssertEqual(gallery.color, "empty")
+            try await Task.sleep(for: .milliseconds(10))
+        }
         reads.open()
-        try await waitUntil { seen.insert(gallery.color); return gallery.color == "green" }
-        XCTAssertFalse(seen.contains("red"), "\(seen)")
+        try await gallery.shows("green")
         // A photo without a preview keeps nothing of the one before it.
         var plain = Synthetic(width: 6000, height: 4000)
         plain.preview = nil
@@ -210,6 +216,63 @@ final class JPEGXLHeaderPreviewTests: XCTestCase {
         XCTAssertEqual(gallery.color, "empty")
     }
 
+    func testPhotosLeftBeforeTheirTurnAreNotRead() async throws {
+        try requireScreen()
+        FullImageView.fitRequestTimingForTesting = (debounceNanoseconds: 30_000_000_000, isolatedStepInterval: .zero)
+        let gate = Gate(), reads = Gate()
+        defer { gate.open(); reads.open() }
+        let pipeline = pipeline(gate)
+        pipeline.beforeHeaderPreviewForTesting = { _ in reads.wait() }
+        let photos = try ["a", "b", "c", "d"].map {
+            try item(Synthetic(width: 6000, height: 4000, solid: $0 == "d" ? .green : .red), "\($0).jxl")
+        }
+        let gallery = mount(photos[0], pipeline)
+        defer { gallery.close() }
+        try await waitUntil { gallery.layout(); return reads.waiting == 1 }
+        for photo in photos.dropFirst() {
+            gallery.show(photo)
+            gallery.layout()
+            // Long enough for each to queue its read behind the held one.
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        reads.open()
+        try await gallery.shows("green")
+        XCTAssertEqual(reads.passed, 2)
+    }
+
+    /// The first photo's drive is asleep; the next photo's thumbnail is on this Mac.
+    func testAThumbnailOnDiskNeverWaitsForAnotherPhotosHeader() async throws {
+        try requireScreen()
+        FullImageView.fitRequestTimingForTesting = (debounceNanoseconds: 1_000_000_000, isolatedStepInterval: .zero)
+        let gate = Gate(), reads = Gate()
+        defer { gate.open(); reads.open() }
+        let asleep = try item(Synthetic(width: 6000, height: 4000, solid: .red), "asleep.jxl")
+        let known = try item(Synthetic(width: 6000, height: 4000, solid: .red), "known.jxl")
+        let writer = pipeline(gate)
+        _ = await writer.thumbnail(for: known)
+        await writer.waitForPendingDiskWrites()
+
+        let pipeline = pipeline(gate)
+        pipeline.beforeHeaderPreviewForTesting = { _ in reads.wait() }
+        let gallery = mount(asleep, pipeline)
+        defer { gallery.close() }
+        try await waitUntil { gallery.layout(); return reads.waiting == 1 }
+        gallery.show(known)
+        try await waitUntil {
+            gallery.layout()
+            let color = gallery.color
+            XCTAssertNotEqual(color, "red", "the thumbnail on disk wins")
+            return color == "blue"
+        }
+        XCTAssertEqual(reads.passed, 0, "the first read must still be held")
+        reads.open()
+        try await Task.sleep(for: .milliseconds(150))
+        gallery.layout()
+        XCTAssertEqual(gallery.color, "blue")
+        XCTAssertEqual(reads.passed, 1)
+        XCTAssertEqual(pipeline.sourceDecodesForTesting.thumbnail, 0)
+    }
+
     func testKeyRepeatReadsOnlyTheFirstAndTheLastPhoto() async throws {
         try requireScreen()
         // Stretched so slow steps on a busy machine still count as key repeat.
@@ -217,7 +280,7 @@ final class JPEGXLHeaderPreviewTests: XCTestCase {
         let gate = Gate(), reads = Gate()
         reads.open()
         defer { gate.open() }
-        // After key repeat the thumbnail is requested right behind the header read.
+        // After key repeat the thumbnail is requested together with the header read.
         let pipeline = pipeline(gate, holdsThumbnails: true)
         pipeline.beforeHeaderPreviewForTesting = { _ in reads.wait() }
         let photos = try (0..<5).map {
@@ -384,7 +447,7 @@ private func waitUntil(_ what: String = "condition", _ condition: () -> Bool) as
 private final class Gate: @unchecked Sendable {
     private let condition = NSCondition()
     private var isOpen = false
-    private var waits = 0, passes = 0
+    private var waits = 0, passes = 0, permits = 0
     private var size = (6000, 4000)
     var waiting: Int { condition.withLock { waits } }
     var passed: Int { condition.withLock { passes } }
@@ -395,11 +458,13 @@ private final class Gate: @unchecked Sendable {
 
     func open() { condition.withLock { isOpen = true; condition.broadcast() } }
     func close() { condition.withLock { isOpen = false } }
+    func letOnePass() { condition.withLock { permits += 1; condition.broadcast() } }
     func wait() {
         condition.withLock {
             waits += 1
             let deadline = Date().addingTimeInterval(20)
-            while !isOpen, condition.wait(until: deadline) {}
+            while !isOpen, permits == 0, condition.wait(until: deadline) {}
+            permits = max(0, permits - 1)
             passes += 1
         }
     }

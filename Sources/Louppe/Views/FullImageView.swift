@@ -478,33 +478,46 @@ struct FullImageView: View {
                   imagePipeline.cachedFullImage(for: requestedItem, mode: mode, decoder: decoder) == nil,
                   imagePipeline.cachedThumbnail(for: requestedItem) == nil
             else { return }
-            func isCurrent() -> Bool {
-                !Task.isCancelled && rawDecoder == decoder && loadedDisplayMode == mode
-                    && loadedDecoder == decoder && imageRevision == requestedRevision && loadedSizing == sizing && image == nil
-            }
             // An isolated step reads the thumbnail at once. A JPEG XL photo without
-            // one would start a second whole-image decode, so it still waits for Fit
-            // and shows the preview in its header meanwhile.
+            // one would start a second whole-image decode, so it still waits for Fit.
             let timing = Self.fitRequestTiming
             let isolatedStep = previewChanges.isIsolated(loadID, after: timing.isolatedStepInterval)
-            if !isolatedStep {
+            if !isolatedStep || ImagePipeline.decodesWholeImage(requestedItem) {
                 try? await Task.sleep(nanoseconds: timing.debounceNanoseconds)
-                guard isCurrent() else { return }
-            }
-            if ImagePipeline.decodesWholeImage(requestedItem) {
-                if zoomMode != .actual {
-                    let small = await imagePipeline.headerPreview(for: requestedItem, sourceAccess: mediaReadAccess)
-                    guard isCurrent() else { return }
-                    headerPreview = small
-                }
-                if isolatedStep {
-                    try? await Task.sleep(nanoseconds: timing.debounceNanoseconds)
-                    guard isCurrent() else { return }
-                }
+                guard !Task.isCancelled, rawDecoder == decoder, loadedDisplayMode == mode,
+                      loadedDecoder == decoder, imageRevision == requestedRevision, loadedSizing == sizing, image == nil
+                else { return }
             }
             let thumb = await imagePipeline.thumbnail(for: requestedItem, sourceAccess: mediaReadAccess)
-            guard isCurrent() else { return }
+            guard !Task.isCancelled, rawDecoder == decoder, loadedDisplayMode == mode,
+                  loadedDecoder == decoder, imageRevision == requestedRevision, loadedSizing == sizing, image == nil
+            else { return }
             preview = thumb
+        }
+        .task(id: StandInLoadID(
+            preview: loadID,
+            fullIsLoaded: currentLoad && image != nil
+        )) {
+            // A JPEG XL photo without a thumbnail shows its header's preview
+            // meanwhile. Its own task: the photo's drive may be asleep, and a
+            // thumbnail on this Mac must not wait for it.
+            let requestedItem = item
+            let requestedRevision = requestedItem.contentRevision
+            let decoder = rawDecoder
+            guard requestedItem.isSupported, !rendersRAW, zoomMode != .actual,
+                  ImagePipeline.decodesWholeImage(requestedItem),
+                  imagePipeline.cachedFullImage(for: requestedItem, mode: mode, decoder: decoder) == nil,
+                  imagePipeline.cachedThumbnail(for: requestedItem) == nil
+            else { return }
+            let timing = Self.fitRequestTiming
+            if !previewChanges.isIsolated(loadID, after: timing.isolatedStepInterval) {
+                try? await Task.sleep(nanoseconds: timing.debounceNanoseconds)
+            }
+            let small = await imagePipeline.headerPreview(for: requestedItem, sourceAccess: mediaReadAccess)
+            guard !Task.isCancelled, rawDecoder == decoder, loadedDisplayMode == mode,
+                  loadedDecoder == decoder, imageRevision == requestedRevision, loadedSizing == sizing, image == nil
+            else { return }
+            headerPreview = small
         }
         .task(
             id: ClippingLoadID(

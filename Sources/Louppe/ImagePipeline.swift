@@ -498,19 +498,32 @@ final class ImagePipeline: @unchecked Sendable {
         let thumbnailURL = diskCacheRoot.appendingPathComponent(Self.diskFileName(for: Self.cacheKey(for: item)))
         let revision = MediaSourceRevision(item)
         let readAccess = MediaOperationReadAccess(sourceAccess)
-        return await withCheckedContinuation { continuation in
-            headerPreviewQueue.async { [self] in
-                // The executing read owns its lease until it exits.
-                defer { readAccess.finish() }
-                #if LOUPPE_TEST_SEAMS
-                beforeHeaderPreviewForTesting?(revision.url)
-                #endif
-                let image = FileManager.default.fileExists(atPath: thumbnailURL.path) ? nil : autoreleasepool {
-                    revision.read { JPEGXLHeaderPreview.image(url: revision.url) }
+        let retired = HeaderPreviewRequest()
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                headerPreviewQueue.async { [self] in
+                    // The executing read owns its lease until it exits.
+                    defer { readAccess.finish() }
+                    guard !retired.isCancelled, !FileManager.default.fileExists(atPath: thumbnailURL.path)
+                    else { return continuation.resume(returning: nil) }
+                    #if LOUPPE_TEST_SEAMS
+                    beforeHeaderPreviewForTesting?(revision.url)
+                    #endif
+                    continuation.resume(returning: autoreleasepool {
+                        revision.read { JPEGXLHeaderPreview.image(url: revision.url) }
+                    })
                 }
-                continuation.resume(returning: image)
             }
+        } onCancel: {
+            retired.cancel()
         }
+    }
+
+    private final class HeaderPreviewRequest: @unchecked Sendable {
+        private let lock = NSLock()
+        private var cancelled = false
+        var isCancelled: Bool { lock.withLock { cancelled } }
+        func cancel() { lock.withLock { cancelled = true } }
     }
 
     func fullImage(for item: PhotoItem, mode: RawDisplayMode = .fast, decoder: AppleRawDecoder = .appleDefault, sizing: FitDecodeSizing? = nil, sourceAccess: MediaReadAccess? = nil) async -> NSImage? {
