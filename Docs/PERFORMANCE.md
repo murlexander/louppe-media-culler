@@ -791,7 +791,7 @@ fresh source decode; replacements never inherit old pixels, even for slow RAW.
 | Deferred work | Dwell |
 |---|---|
 | Neighbour prefetch | 60 ms debounce |
-| Full/clipping view decode, focus peaking | 40 ms; memory hits remain immediate. The full preview and its thumbnail stand-in are requested at once when the previous preview change was 150 ms or more ago; clipping, and the thumbnail of a JPEG XL photo, keep 40 ms. A JPEG XL photo with no thumbnail in memory or on disk shows its header's preview meanwhile, read under the same rule |
+| Full/clipping view decode, focus peaking | 40 ms; memory hits remain immediate. The full preview and its thumbnail stand-in are requested at once when the previous preview change was 150 ms or more ago; clipping, and the thumbnail of a JPEG XL photo, keep 40 ms. A JPEG XL photo with no thumbnail in memory or on disk shows its header's preview meanwhile, requested at once, during key repeat too |
 | 100% recipe for the current Fit photo | 500 ms after the full preview mounts, then admitted as neighbour work; JPEG XL only after 100% has shown a JPEG XL photo in this process |
 | Secondary Info EXIF/histogram | 80 ms; EXIF reads use one lane, and a retired waiter never starts a read; a JPEG XL histogram waits for a Fit that is decoding and never starts one |
 | RAW histogram in Info | 700 ms; separate utility lane; background quality requests have no dwell |
@@ -857,15 +857,18 @@ so a running neighbour's result is not discarded and decoded again (a mark that
 hides its photo moves onto that neighbour). View, decoder and folder changes and
 Close cancel at once.
 
-The camera's small Exif preview (usually 160 × 120) stands in for a JPEG XL photo
-that has no thumbnail yet. `JPEGXLHeaderPreview` reads the box headers, the start
-of the codestream and the Exif box (plain or Brotli, at most 256 KB) on its own
-serial queue and never decodes the photo. A photo left before its turn is not
-read, and the thumbnail never waits for this read. It crops the black bars to the photo's
-shape and applies the codestream's orientation, as ImageIO does. It shows nothing
-when Exif's size or orientation differs from the codestream's, when the bars hold
-a picture, or when the colors aren't sRGB. It enters no cache and is used in Fit
-and phone size only.
+The camera's small Exif preview (usually 160 × 120) stands in for a JPEG XL
+photo that has no thumbnail yet. `JPEGXLHeaderPreview` reads the box headers,
+the start of the codestream and the Exif box (plain or Brotli, at most 256 KB)
+on its own serial queue and never decodes the photo. A photo left before its
+turn is not read and gives its folder access back at once, so holding an arrow
+on a sleeping drive leaves one running read and the photo on screen. The
+thumbnail never waits for this read. Fit's scale isn't measured while this
+preview shows: that opens the file again and redraws the zoom control. It crops
+the black bars to the photo's shape and applies the codestream's orientation, as
+ImageIO does. It shows nothing when Exif's size or orientation differs from the
+codestream's, when the bars hold a picture, or when the colors aren't sRGB. It
+enters no cache and is used in Fit and phone size only.
 
 JPEG XL thumbnails decode the whole image on many threads. After Gallery
 navigation to a photo with no cached preview, JPEG XL thumbnails requested

@@ -24,8 +24,7 @@ final class JPEGXLHeaderPreviewTests: XCTestCase {
     // MARK: Reading
 
     func testRealFileMatchesItsDecodedPhoto() throws {
-        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Fixtures/ModernImages/portrait-preview.jxl")
+        let url = Self.fixture
         let preview = try XCTUnwrap(JPEGXLHeaderPreview.image(url: url))
         let photo = try XCTUnwrap(ImagePipeline.decodeImage(url: url, maxPixel: ImagePipeline.thumbPixelSize))
         XCTAssertEqual(photo.width, 160)
@@ -265,6 +264,8 @@ final class JPEGXLHeaderPreviewTests: XCTestCase {
             return color == "blue"
         }
         XCTAssertEqual(reads.passed, 0, "the first read must still be held")
+        let answered = await pipeline.headerPreview(for: known)
+        XCTAssertNil(answered, "the disk check must not wait for the held read either")
         reads.open()
         try await Task.sleep(for: .milliseconds(150))
         gallery.layout()
@@ -273,30 +274,78 @@ final class JPEGXLHeaderPreviewTests: XCTestCase {
         XCTAssertEqual(pipeline.sourceDecodesForTesting.thumbnail, 0)
     }
 
-    func testKeyRepeatReadsOnlyTheFirstAndTheLastPhoto() async throws {
+    func testKeyRepeatShowsEachStandInAndStartsNoDecode() async throws {
         try requireScreen()
-        // Stretched so slow steps on a busy machine still count as key repeat.
-        FullImageView.fitRequestTimingForTesting = (debounceNanoseconds: 1_000_000_000, isolatedStepInterval: .seconds(60))
-        let gate = Gate(), reads = Gate()
-        reads.open()
+        // Every step counts as key repeat, and nothing that waits for a rest starts.
+        FullImageView.fitRequestTimingForTesting = (debounceNanoseconds: 30_000_000_000, isolatedStepInterval: .seconds(60))
+        let gate = Gate()
         defer { gate.open() }
-        // After key repeat the thumbnail is requested together with the header read.
-        let pipeline = pipeline(gate, holdsThumbnails: true)
-        pipeline.beforeHeaderPreviewForTesting = { _ in reads.wait() }
-        let photos = try (0..<5).map {
-            try item(Synthetic(width: 6000, height: 4000, solid: $0 == 4 ? .green : .red), "step-\($0).jxl")
+        let pipeline = pipeline(gate)
+        let photos = try (0..<6).map {
+            try item(Synthetic(width: 6000, height: 4000, solid: $0.isMultiple(of: 2) ? .red : .green), "step-\($0).jxl")
         }
         let gallery = mount(photos[0], pipeline)
         defer { gallery.close() }
         try await gallery.shows("red")
-        for photo in photos.dropFirst() {
+        for (index, photo) in photos.enumerated().dropFirst() {
             gallery.show(photo)
             gallery.layout()
             XCTAssertEqual(gallery.color, "empty", "a step must drop the previous photo's stand-in")
-            try await Task.sleep(for: .milliseconds(20))
+            try await gallery.shows(index.isMultiple(of: 2) ? "red" : "green")
         }
+        XCTAssertEqual(pipeline.sourceDecodesForTesting.thumbnail, 0)
+        XCTAssertEqual(pipeline.sourceDecodesForTesting.full, 1, "only the first photo's, which was no key repeat")
+    }
+
+    func testHoldingAnArrowOnASleepingDriveReadsOnlyThePhotoOnScreen() async throws {
+        try requireScreen()
+        FullImageView.fitRequestTimingForTesting = (debounceNanoseconds: 30_000_000_000, isolatedStepInterval: .seconds(60))
+        let gate = Gate(), reads = Gate()
+        defer { gate.open(); reads.open() }
+        let pipeline = pipeline(gate)
+        pipeline.beforeHeaderPreviewForTesting = { _ in reads.wait() }
+        let photos = try (0..<30).map {
+            try item(Synthetic(width: 6000, height: 4000, solid: $0 == 29 ? .green : .red), "held-\($0).jxl")
+        }
+        let gallery = mount(photos[0], pipeline)
+        defer { gallery.close() }
+        try await waitUntil { gallery.layout(); return reads.waiting == 1 }
+        for photo in photos.dropFirst() {
+            gallery.show(photo)
+            gallery.layout()
+            try await Task.sleep(for: .milliseconds(33))
+        }
+        // The first read still runs; of the rest only the photo on screen waits.
+        try await waitUntil { gallery.layout(); return pipeline.headerPreviewRequestsForTesting == 2 }
+        XCTAssertEqual(reads.waiting, 1)
+        reads.open()
         try await gallery.shows("green")
         XCTAssertEqual(reads.passed, 2)
+        XCTAssertEqual(pipeline.headerPreviewRequestsForTesting, 0)
+        XCTAssertEqual(pipeline.sourceDecodesForTesting.thumbnail, 0)
+        XCTAssertEqual(pipeline.sourceDecodesForTesting.full, 1)
+    }
+
+    /// The zoom control shows no percentage before Fit is ready, so the stand-in doesn't open the file for it.
+    func testScaleIsMeasuredOnceThePhotoIsSharp() async throws {
+        try requireScreen()
+        FullImageView.fitRequestTimingForTesting = (debounceNanoseconds: 30_000_000_000, isolatedStepInterval: .zero)
+        let gate = Gate()
+        defer { gate.open() }
+        gate.sharpSize = (1600, 2400)
+        let url = root.appendingPathComponent("measured.jxl")
+        try FileManager.default.copyItem(at: Self.fixture, to: url)
+        let photo = PhotoItem(primaryFile: PhotoFile(id: "measured.jxl", url: url, captureDate: nil, cameraModel: nil, lensModel: nil,
+                                                     fileSize: 1, scannedIdentity: try FileOperationJournal.captureIdentity(at: url)))
+        let gallery = mount(photo, pipeline(gate))
+        defer { gallery.close() }
+        try await waitUntil { gallery.layout(); return gallery.color != "empty" }
+        try await Task.sleep(for: .milliseconds(200))
+        gallery.layout()
+        XCTAssertEqual(gallery.scales, [])
+        gate.open()
+        try await waitUntil { gallery.layout(); return !gallery.scales.isEmpty }
+        XCTAssertEqual(gallery.color, "white")
     }
 
     func testActualSizeNeverShowsIt() async throws {
@@ -322,6 +371,9 @@ final class JPEGXLHeaderPreviewTests: XCTestCase {
     }
 
     // MARK: Helpers
+
+    private static let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        .appendingPathComponent("Fixtures/ModernImages/portrait-preview.jxl")
 
     private func requireScreen() throws {
         guard NSScreen.main != nil else { throw XCTSkip("A WindowServer screen is required to mount Gallery") }
@@ -377,10 +429,12 @@ private final class MountedGallery {
     private let pipeline: ImagePipeline
     private let host: NSHostingView<FullImageView>
     private let window: NSWindow
+    private let measured = Measured()
+    var scales: [CGFloat] { measured.scales }
 
     init(_ photo: PhotoItem, _ pipeline: ImagePipeline) {
         self.pipeline = pipeline
-        host = NSHostingView(rootView: Self.view(photo, .fit, pipeline))
+        host = NSHostingView(rootView: Self.view(photo, .fit, pipeline, measured))
         window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 500, height: 400), styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = host
@@ -389,14 +443,17 @@ private final class MountedGallery {
         layout()
     }
 
-    func show(_ photo: PhotoItem, zoom: ZoomMode = .fit) { host.rootView = Self.view(photo, zoom, pipeline) }
+    func show(_ photo: PhotoItem, zoom: ZoomMode = .fit) { host.rootView = Self.view(photo, zoom, pipeline, measured) }
     func layout() { host.layoutSubtreeIfNeeded() }
     func close() { window.orderOut(nil); window.contentView = nil; window.close() }
 
-    private static func view(_ photo: PhotoItem, _ zoom: ZoomMode, _ pipeline: ImagePipeline) -> FullImageView {
+    private static func view(_ photo: PhotoItem, _ zoom: ZoomMode, _ pipeline: ImagePipeline, _ measured: Measured) -> FullImageView {
         FullImageView(item: photo, zoomMode: .constant(zoom), actualSizeViewport: ActualSizeViewport(),
-                      onZoomToActual: { _ in }, onZoomToFit: {}, imagePipeline: pipeline)
+                      onZoomToActual: { _ in }, onZoomToFit: {},
+                      onFittedScaleMeasured: { scale, _, _ in measured.scales.append(scale) }, imagePipeline: pipeline)
     }
+
+    private final class Measured { var scales: [CGFloat] = [] }
 
     private var bitmap: NSBitmapImageRep {
         host.displayIfNeeded()

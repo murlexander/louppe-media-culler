@@ -351,6 +351,7 @@ struct FullImageView: View {
                             measuresPeaking: showsFocusPeaking,
                             onPeakingMeasuredLongEdge: { if peakingMeasuredLongEdge != $0 { peakingMeasuredLongEdge = $0 } },
                             decoder: rawDecoder,
+                            measuresScale: presentationPreview !== headerPreview,
                             warmsZoomSource: false,
                             maximumSize: zoomMode == .small
                                 ? CGSize(width: 400, height: 600)
@@ -499,8 +500,9 @@ struct FullImageView: View {
             fullIsLoaded: currentLoad && image != nil
         )) {
             // A JPEG XL photo without a thumbnail shows its header's preview
-            // meanwhile. Its own task: the photo's drive may be asleep, and a
-            // thumbnail on this Mac must not wait for it.
+            // meanwhile, during key repeat too: the read is small, and leaving the
+            // photo retires it. Its own task: the photo's drive may be asleep, and
+            // a thumbnail on this Mac must not wait for it.
             let requestedItem = item
             let requestedRevision = requestedItem.contentRevision
             let decoder = rawDecoder
@@ -509,10 +511,6 @@ struct FullImageView: View {
                   imagePipeline.cachedFullImage(for: requestedItem, mode: mode, decoder: decoder) == nil,
                   imagePipeline.cachedThumbnail(for: requestedItem) == nil
             else { return }
-            let timing = Self.fitRequestTiming
-            if !previewChanges.isIsolated(loadID, after: timing.isolatedStepInterval) {
-                try? await Task.sleep(nanoseconds: timing.debounceNanoseconds)
-            }
             let small = await imagePipeline.headerPreview(for: requestedItem, sourceAccess: mediaReadAccess)
             guard !Task.isCancelled, rawDecoder == decoder, loadedDisplayMode == mode,
                   loadedDecoder == decoder, imageRevision == requestedRevision, loadedSizing == sizing, image == nil
@@ -705,6 +703,9 @@ private struct ZoomableFittedImage: View {
     var measuresPeaking = false
     var onPeakingMeasuredLongEdge: (CGFloat?) -> Void = { _ in }
     var decoder: AppleRawDecoder = .appleDefault
+    /// Off for a JPEG XL header's preview: measuring opens the file again and
+    /// redraws the zoom control, which shows no percentage before Fit is ready.
+    var measuresScale = true
     /// Only the settled full preview prepares the 100% recipe after a dwell.
     var warmsZoomSource = true
     var maximumSize: CGSize? = nil
@@ -796,6 +797,7 @@ private struct ZoomableFittedImage: View {
                 }
         }
         .task(id: HighResolutionImagePipeline.sourceKey(for: item, decoder: decoder)) {
+            guard measuresScale else { return }
             let requestedItem = item
             let revision = requestedItem.contentRevision
             // Header properties, not the recipe: passing photos never decode

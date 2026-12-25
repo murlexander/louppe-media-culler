@@ -5,7 +5,7 @@ A user reviews items one at a time in Gallery, with the Browser strip and the In
 ## Sub-features
 
 - `view-gallery` shows the current item large, with Browser and Info.
-- `view-stand-in` shows a blurred picture in the photo's exact place until the sharp one arrives: the thumbnail, or for a JPEG XL photo without one the small preview in its header.
+- `view-stand-in` shows a blurred picture in the photo's exact place until the sharp one arrives: the thumbnail, or for a JPEG XL photo without one the small preview in its header. That one also shows while an arrow key is held; thumbnails and sharp photos wait for a rest of 40 ms.
 - `view-grid` shows thumbnails with decision, star and label badges.
 - `view-switch` switches views with G, the toolbar control or View, Gallery or Grid.
 - `view-navigate` moves with arrows and J and L. Up and down move by row in Grid.
