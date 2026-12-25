@@ -39,10 +39,22 @@ final class AppSceneTests: XCTestCase {
         try assertEnabled("View > View Photo at 100%", in: all.subtracting(grid).subtracting(busy))
         try assertChecked("View > Gallery", in: all.subtracting(grid))
         try assertChecked("View > Grid", in: grid)
-        try assertChecked("View > Clipping Overlay", in: ["overlay on"])
+        try assertChecked("View > Clipping Overlay", in: ["overlay on", "overlay by key"])
         XCTAssertEqual(try item("File > Clean Up > Trash 3 Selected…", "selected").isEnabled, true)
         XCTAssertNil(situations["gallery again"]?.items["File > Clean Up > Trash 3 Selected…"])
         XCTAssertTrue(try item("File > Open Folder…", "gallery").shortcut.hasSuffix(" o"))
+
+        // Opening the menu bar builds the menus again. They must be right before that too.
+        for situation in report.situations {
+            XCTAssertEqual(Set(situation.closed.keys), Set(situation.items.keys), situation.name)
+            for (path, open) in situation.items {
+                guard let closed = situation.closed[path] else { continue }
+                XCTAssertEqual(closed.isEnabled, open.isEnabled, "\(path), \(situation.name), before the menu bar opens")
+                XCTAssertEqual(closed.isChecked, open.isChecked, "\(path), \(situation.name), before the menu bar opens")
+                // MenuShortcutColumns adds its hints only while a menu is open.
+                if closed.shortcut != open.shortcut { XCTAssertEqual(closed.shortcut, "0 ", "\(path), \(situation.name)") }
+            }
+        }
 
         // A session change moves, adds or drops no item. Clean Up names what is selected.
         func fixed(_ order: [String]) -> [String] {

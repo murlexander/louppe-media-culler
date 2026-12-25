@@ -6,15 +6,23 @@ import Combine
 import Sparkle
 
 /// Publishes Sparkle's KVO state so the application-menu command is disabled
-/// while another check is already running.
+/// while another check is already running. The app keeps one: the menus are built
+/// again as they open, and a new one could show the item wrongly until they close.
 @MainActor
 final class CheckForUpdatesViewModel: ObservableObject {
-    @Published private(set) var canCheckForUpdates = false
+    let updater: SPUUpdater
+    @Published private(set) var canCheckForUpdates: Bool
 
-    init(updater: SPUUpdater) {
-        updater.publisher(for: \.canCheckForUpdates)
-            .receive(on: RunLoop.main)
-            .assign(to: &$canCheckForUpdates)
+    convenience init(updater: SPUUpdater) {
+        self.init(updater: updater, canCheckForUpdates: updater.canCheckForUpdates,
+                  changes: updater.publisher(for: \.canCheckForUpdates, options: .new))
+    }
+
+    init(updater: SPUUpdater, canCheckForUpdates: Bool, changes: some Publisher<Bool, Never>) {
+        self.updater = updater
+        self.canCheckForUpdates = canCheckForUpdates
+        // The main queue also delivers while a menu is open; RunLoop.main waits until it closes.
+        changes.receive(on: DispatchQueue.main).assign(to: &$canCheckForUpdates)
     }
 }
 
@@ -23,19 +31,12 @@ final class CheckForUpdatesViewModel: ObservableObject {
 /// operations. Automatic installation is also stopped by the app delegate's
 /// termination guard while an operation is running.
 struct CheckForUpdatesView: View {
-    @ObservedObject private var viewModel: CheckForUpdatesViewModel
-    private let updater: SPUUpdater
+    @ObservedObject var updates: CheckForUpdatesViewModel
     let isFileOperationRunning: Bool
 
-    init(updater: SPUUpdater, isFileOperationRunning: Bool) {
-        self.updater = updater
-        self.isFileOperationRunning = isFileOperationRunning
-        viewModel = CheckForUpdatesViewModel(updater: updater)
-    }
-
     var body: some View {
-        Button(L10n.text("Check for Updates…"), action: updater.checkForUpdates)
-            .disabled(!viewModel.canCheckForUpdates || isFileOperationRunning)
+        Button(L10n.text("Check for Updates…"), action: updates.updater.checkForUpdates)
+            .disabled(!updates.canCheckForUpdates || isFileOperationRunning)
     }
 }
 
@@ -83,7 +84,7 @@ struct LouppeSettingsView: View {
     @ObservedObject var store: SessionStore
     @Environment(\.openWindow) private var openWindow
     #if !APP_STORE
-    let updater: SPUUpdater
+    let updates: CheckForUpdatesViewModel
     #endif
 
     @State private var selectedPage: SettingsPage = .general
@@ -176,9 +177,9 @@ struct LouppeSettingsView: View {
                     Text(L10n.text("Updates are disabled in this review build."))
                         .foregroundStyle(.secondary)
                 } else {
-                    CheckForUpdatesView(updater: updater,
+                    CheckForUpdatesView(updates: updates,
                                         isFileOperationRunning: store.isFileOperationRunning || store.isProgressFlowLocking)
-                    UpdaterSettingsView(updater: updater)
+                    UpdaterSettingsView(updater: updates.updater)
                 }
                 #endif
                 Link(L10n.text("Version History"), destination: AppBuildInfo.releaseHistoryURL)

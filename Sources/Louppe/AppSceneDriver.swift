@@ -138,6 +138,8 @@ enum AppSceneDriver {
             /// Every menu from top to bottom, "-" for a separator.
             let order: [String]
             let items: [String: Item]
+            /// The same items before the menu bar opened, which builds the menus again.
+            let closed: [String: Item]
         }
         var situations: [Situation] = []
     }
@@ -159,7 +161,11 @@ enum AppSceneDriver {
                    item.title != L10n.text("Open With") { read(submenu, path + item.title + " > ") }
             }
         }
+        var closed: [String: MenuReport.Item] = [:]
         if let menu = NSApp.mainMenu {
+            read(menu, "")
+            closed = items
+            (items, order) = ([:], [])
             NotificationCenter.default.post(name: NSMenu.didBeginTrackingNotification, object: menu)
             // The main loop turns before anyone can move on to another menu.
             try? await Task.sleep(for: .milliseconds(50))
@@ -167,7 +173,7 @@ enum AppSceneDriver {
             NotificationCenter.default.post(name: NSMenu.didEndTrackingNotification, object: menu)
         }
         return .init(name: name, sceneUpdates: sceneUpdates, menuUpdates: menuUpdates,
-                     windows: NSApp.windows.filter { $0.isVisible && $0.canBecomeMain }.map(\.title), order: order, items: items)
+                     windows: NSApp.windows.filter { $0.isVisible && $0.canBecomeMain }.map(\.title), order: order, items: items, closed: closed)
     }
 
     private static func choose(_ title: String, in menuTitle: String) {
@@ -218,6 +224,9 @@ enum AppSceneDriver {
         store.presentCleanUpProgressForTesting(.init(action: .movingToTrash, done: 1, total: 3))
         store.presentCleanUpProgressForTesting(nil)
         await record("cleaned up at once")
+        // One value alone, changed by its key: no other change builds the menus with it.
+        store.toggleClippingWarnings()
+        await record("overlay by key")
         return try JSONEncoder().encode(report)
     }
 }

@@ -844,7 +844,7 @@ final class LocalizationTests: XCTestCase {
         let settings = AnyView(LouppeSettingsView(store: store))
         #else
         let updater = SPUStandardUpdaterController(startingUpdater: false, updaterDelegate: nil, userDriverDelegate: nil)
-        let settings = AnyView(LouppeSettingsView(store: store, updater: updater.updater))
+        let settings = AnyView(LouppeSettingsView(store: store, updates: CheckForUpdatesViewModel(updater: updater.updater)))
         #endif
         let scenes: [(String, AnyView, CGSize)] = [
             ("settings", settings, CGSize(width: 520, height: 600)),

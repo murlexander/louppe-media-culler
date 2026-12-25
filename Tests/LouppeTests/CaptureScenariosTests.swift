@@ -1507,7 +1507,7 @@ final class CaptureScenariosTests: XCTestCase {
             #if APP_STORE
             AnyView(LouppeSettingsView(store: store))
             #else
-            AnyView(LouppeSettingsView(store: store, updater: updater.updater))
+            AnyView(LouppeSettingsView(store: store, updates: CheckForUpdatesViewModel(updater: updater.updater)))
             #endif
         }
 

@@ -25,6 +25,8 @@ struct LouppeApp: App {
     #endif
     #if !APP_STORE
     private let updaterController: SPUStandardUpdaterController
+    /// Not observed here: only the menu item and Settings follow it.
+    private let updates: CheckForUpdatesViewModel
     #endif
 
     init() {
@@ -40,6 +42,7 @@ struct LouppeApp: App {
             updaterDelegate: nil,
             userDriverDelegate: nil
         )
+        updates = CheckForUpdatesViewModel(updater: updaterController.updater)
         #endif
     }
 
@@ -105,7 +108,7 @@ struct LouppeApp: App {
             #if APP_STORE
             AppStateCommands(store: store, menus: owner.menus)
             #else
-            AppStateCommands(store: store, menus: owner.menus, updater: updaterController.updater)
+            AppStateCommands(store: store, menus: owner.menus, updates: updates)
             #endif
             FocusedLouppeSessionCommands(store: store, menus: owner.menus)
             CommandGroup(replacing: .help) {
@@ -133,7 +136,7 @@ struct LouppeApp: App {
         Settings {
             Group {
             #if !APP_STORE
-            LouppeSettingsView(store: store, updater: updaterController.updater)
+            LouppeSettingsView(store: store, updates: updates)
             #else
             LouppeSettingsView(store: store)
             #endif
@@ -318,7 +321,7 @@ private struct AppStateCommands: Commands {
     let store: SessionStore
     @ObservedObject var menus: SessionMenus
     #if !APP_STORE
-    let updater: SPUUpdater
+    let updates: CheckForUpdatesViewModel
     #endif
 
     var body: some Commands {
@@ -326,7 +329,7 @@ private struct AppStateCommands: Commands {
         CommandGroup(after: .appInfo) {
             if !AppBuildInfo.isReviewBuild {
                 CheckForUpdatesView(
-                    updater: updater,
+                    updates: updates,
                     isFileOperationRunning: menus.state.isFileOperationRunning || menus.state.isProgressFlowLocking
                 )
             }

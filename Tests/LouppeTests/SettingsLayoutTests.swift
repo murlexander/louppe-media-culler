@@ -74,7 +74,7 @@ final class SettingsLayoutTests: XCTestCase {
         let controller = SPUStandardUpdaterController(
             startingUpdater: false, updaterDelegate: nil, userDriverDelegate: nil
         )
-        let settings = LouppeSettingsView(store: store, updater: controller.updater)
+        let settings = LouppeSettingsView(store: store, updates: CheckForUpdatesViewModel(updater: controller.updater))
         #endif
         let host = NSHostingController(rootView: settings.preferredColorScheme(.dark))
         let window = NSWindow(contentViewController: host)
@@ -122,7 +122,7 @@ final class SettingsLayoutTests: XCTestCase {
         let controller = SPUStandardUpdaterController(
             startingUpdater: false, updaterDelegate: nil, userDriverDelegate: nil
         )
-        let settings = LouppeSettingsView(store: store, updater: controller.updater)
+        let settings = LouppeSettingsView(store: store, updates: CheckForUpdatesViewModel(updater: controller.updater))
         #endif
         let host = NSHostingView(rootView: settings.preferredColorScheme(.dark))
         let window = NSWindow(

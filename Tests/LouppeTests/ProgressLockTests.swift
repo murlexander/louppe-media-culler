@@ -436,7 +436,7 @@ final class ProgressLockTests: XCTestCase {
         let settings = LouppeSettingsView(store: store)
         #else
         let controller = SPUStandardUpdaterController(startingUpdater: false, updaterDelegate: nil, userDriverDelegate: nil)
-        let settings = LouppeSettingsView(store: store, updater: controller.updater)
+        let settings = LouppeSettingsView(store: store, updates: CheckForUpdatesViewModel(updater: controller.updater))
         #endif
         let host = NSHostingView(rootView: settings.environment(\.accessibilityEnabled, true))
         let window = SelectionInteractionFixture.mount(host, size: CGSize(width: 620, height: 600))
