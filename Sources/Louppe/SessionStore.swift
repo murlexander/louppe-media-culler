@@ -201,6 +201,13 @@ final class GalleryActivity: ObservableObject {
     }
 }
 
+/// Saves run after most marks; only the toolbar's save text follows each one,
+/// so their count publishes here. The store keeps the rules and forwards reads.
+@MainActor
+final class SaveActivity: ObservableObject {
+    @Published fileprivate(set) var activeSaves = 0
+}
+
 /// Quality-cue evidence changes publish here, not on `SessionStore`: the
 /// background walk measures every photo, and only cue icons, Info's cue rows
 /// and Filter's coverage line read the results. It holds no state; observers
@@ -626,7 +633,10 @@ final class SessionStore: ObservableObject {
     /// A non-blocking warning when ratings are safe only in Louppe's backup,
     /// or are not currently persisted anywhere. A successful sidecar write
     /// clears it automatically.
-    @Published private(set) var persistenceWarning: String?
+    /// Every save writes it, so an unchanged value must not redraw the window.
+    private(set) var persistenceWarning: String? {
+        willSet { if newValue != persistenceWarning { objectWillChange.send() } }
+    }
     /// Folders and media files the open review leaves out because macOS can't
     /// read their names. Each scan finds them again; they are never saved.
     @Published private(set) var leftOut = LeftOutItems()
@@ -1221,7 +1231,15 @@ final class SessionStore: ObservableObject {
     private var sessionChangeGeneration: UInt64 = 0
     private var durableSessionChangeGeneration: UInt64?
     private var persistenceGenerationAccessID: UUID?
-    @Published private(set) var activePersistenceSaveCount = 0
+    let saveActivity = SaveActivity()
+    private(set) var activePersistenceSaveCount: Int {
+        get { saveActivity.activeSaves }
+        set {
+            // The warning banner and problem sheet hide Retry while a save runs.
+            if persistenceWarning != nil { objectWillChange.send() }
+            saveActivity.activeSaves = newValue
+        }
+    }
     private var saveRequestedWhilePersistenceBusy = false
     /// Inspectable by focused concurrency tests; production uses the flag only
     /// to coalesce repeated maximum-age checkpoints behind one active write.

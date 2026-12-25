@@ -97,6 +97,9 @@ persistence reads and final identity checks.
   Quit; unsecured new changes do. Pairing reprojects files without discarding
   them. AppKit's asynchronous terminate-later reply allows retry/refusal, and
   the termination barrier rejects mutations after the final snapshot boundary.
+- A save's start and end publish on `SaveActivity` (toolbar save text), not on
+  the store, unless a save warning with Retry is showing; an unchanged warning
+  publishes nothing.
 - Saves use a 500 ms trailing delay and five-second maximum dirty age. While a
   write is slow, checkpoints coalesce into one replaceable newest request.
   Main-actor capture freezes metadata/identity; a detached task builds entries

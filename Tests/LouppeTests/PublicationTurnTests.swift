@@ -171,6 +171,68 @@ final class PublicationTurnTests: XCTestCase {
         XCTAssertEqual(fingerprintTurns, 0, "Fingerprint progress has no reader without recovery records")
     }
 
+    func testSaveRedrawsOnlyTheSaveTextUntilAWarningNeedsRetry() async throws {
+        guard NSScreen.main != nil else { throw XCTSkip("A WindowServer screen is required to mount the save text") }
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("PublicationTurnSave-\(UUID())")
+        let media = root.appendingPathComponent("media")
+        defer {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: media.path)
+            try? FileManager.default.removeItem(at: root)
+        }
+        try FileManager.default.createDirectory(at: media, withIntermediateDirectories: true)
+        for index in 0..<2 { _ = try writePhoto(index: index, in: media) }
+        let (defaults, removeDefaults) = try disabledCueDefaults()
+        defer { removeDefaults() }
+        let store = SessionStore(
+            persistence: SessionPersistence(backupDirectory: root.appendingPathComponent("backups")),
+            saveTrailingDelay: 0.5, saveMaximumDelay: 5, reviewDefaults: defaults)
+        store.openFolder(media)
+        try await waitUntil { if case .ready = store.phase { return true }; return false }
+        defer { store.beginTerminationPreparation() }
+        let host = NSHostingView(rootView: SaveStatusReader(activity: store.saveActivity) { Text(store.sessionSaveStatus) }
+            .environment(\.accessibilityEnabled, true))
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 200, height: 40),
+                              styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        window.setFrameOrigin(NSPoint(x: -20_000, y: -20_000))
+        window.orderBack(nil)
+        defer { window.orderOut(nil); window.contentView = nil; window.close() }
+        func shows(_ text: String) -> Bool {
+            host.layoutSubtreeIfNeeded()
+            return accessibilityTexts(in: host).contains(text)
+        }
+        try await quiet()
+
+        store.rate(.yes, at: 0)
+        XCTAssertEqual(store.sessionSaveStatus, L10n.text("Saving…"))
+        // The rating's own turn is not counted; only what the save adds.
+        try await Task.sleep(for: .milliseconds(50))
+        var turns = store.publicationTurnsForTesting
+        var saves = 0
+        let subscription = store.saveActivity.objectWillChange.sink { saves += 1 }
+        defer { subscription.cancel() }
+        try await waitUntil { saves == 1 }
+        try await waitUntil { shows(L10n.text("Saving…")) || store.activePersistenceSaveCount == 0 }
+        try await waitUntil { saves == 2 && shows(L10n.text("Saved")) }
+        try await quiet()
+        XCTAssertEqual(store.publicationTurnsForTesting - turns, 0, "A save that changes no warning must not redraw the window")
+        XCTAssertNil(store.persistenceWarning)
+
+        // A warning's Retry button follows the count, so then the window redraws.
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: media.path)
+        store.rate(.no, at: 0)
+        try await waitUntil { store.persistenceWarning != nil && store.canRetryPersistence }
+        try await quiet()
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: media.path)
+        turns = store.publicationTurnsForTesting
+        store.retryPersistence()
+        XCTAssertFalse(store.canRetryPersistence)
+        XCTAssertGreaterThan(store.publicationTurnsForTesting, turns, "Retry must disappear while it runs")
+        try await waitUntil { store.persistenceWarning == nil && store.activePersistenceSaveCount == 0 }
+        XCTAssertEqual(store.sessionSaveStatus, L10n.text("Saved"))
+    }
+
     func testCueIconsLetClicksThroughAndKeepTheirHoverLabel() async throws {
         guard NSScreen.main != nil else { throw XCTSkip("A WindowServer screen is required to mount cue views") }
         let (store, cleanup) = try cueStore(count: 2)

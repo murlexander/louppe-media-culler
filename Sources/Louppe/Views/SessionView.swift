@@ -445,7 +445,7 @@ struct SessionView: View {
             if let opening {
                 OpeningSessionStatus(state: opening, progress: store.openingProgress, isNarrow: toolbarWidth < 1040)
             } else {
-                statusText
+                SaveStatusReader(activity: store.saveActivity) { statusText }
             }
         }
         // Steps of twenty points, so a growing count does not nudge the label.
@@ -1634,6 +1634,14 @@ struct ViewModePicker: View, Equatable {
         .help(help)
         .disabled(!isEnabled)
     }
+}
+
+/// Redraws only the toolbar's save text when a save starts or ends.
+struct SaveStatusReader<Content: View>: View {
+    @ObservedObject var activity: SaveActivity
+    @ViewBuilder let content: () -> Content
+
+    var body: some View { content() }
 }
 
 /// Gallery decodes change the spinner several times per step; observing them
