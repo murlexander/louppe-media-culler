@@ -47,11 +47,11 @@ import XCTest
         XCTAssertTrue(row.waitForExistence(timeout: 30))
         row.tap()
         XCTAssertTrue(tiles.firstMatch.waitForExistence(timeout: 20))
-        XCTAssertTrue(text("scenes").waitForExistence(timeout: 60), "grouping finishes")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label MATCHES '[0-9]+ photos( and 1 video)?'")).firstMatch.waitForExistence(timeout: 60), "the list is complete")
     }
 
     private func mark(_ count: Int, after skipped: Int = 0) {
-        let frames = tiles.allElementsBoundByIndex.filter { $0.isHittable && $0.frame.minY > 170 && $0.frame.maxY < app.frame.maxY - 130 }.dropFirst(skipped).prefix(count).map(\.frame)
+        let frames = app.tilesInView().dropFirst(skipped).prefix(count).map(\.frame)
         XCTAssertEqual(frames.count, count)
         for frame in frames { tapCircle(frame) }
     }
@@ -181,11 +181,14 @@ import XCTest
         for name in ["DSCF1001.JPG", "DSCF1001.RAF"] { try Data(repeating: 7, count: 4000).write(to: folder.appendingPathComponent(name)) }
         start(); openCard()
         let broken = tiles.matching(NSPredicate(format: "value CONTAINS 'can’t be read'")).firstMatch
-        XCTAssertTrue(broken.waitForExistence(timeout: 20))
+        // Without a date of its own it stands at the end, and only a tile in view is read.
+        for _ in 0..<6 where !broken.waitForExistence(timeout: 2) { grid.swipeUp() }
+        XCTAssertTrue(broken.exists)
+        grid.swipeUp(); sleep(1)
         sleep(1); shot("16-unreadable")
         // Two sound ones and the broken one, which may be among the first tiles the test is told of.
         let place = broken.frame
-        let sound = tiles.allElementsBoundByIndex.filter { $0.isHittable && $0.frame.minY > 170 && $0.frame != place }.prefix(2).map(\.frame)
+        let sound = app.tilesInView().map(\.frame).filter { $0 != place }.prefix(2)
         for frame in sound + [place] { tapCircle(frame) }
         openImport()
         app.buttons["import"].tap()
@@ -260,8 +263,6 @@ import XCTest
         picture("1-home")
         row.tap()
         XCTAssertTrue(tiles.firstMatch.waitForExistence(timeout: 20))
-        // Large text has no line for the count of scenes, so the grouping is given its time.
-        sleep(12)
         mark(3)
         picture("2-grid-picks")
         openImport()
@@ -380,7 +381,7 @@ import XCTest
         app.buttons["Done"].tap(); sleep(1)
         // No Import button is left beside the picks, so the way back is the menu.
         XCTAssertFalse(app.buttons["import picks"].exists)
-        app.buttons["Show"].tap()
+        app.buttons["More"].tap()
         app.buttons.matching(NSPredicate(format: "label == 'Import'")).firstMatch.tap()
         XCTAssertTrue(text("Every photo marked Yes is in your library").waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["import"].exists, "every photo is there")

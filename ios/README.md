@@ -3,14 +3,27 @@
 An iPhone and iPad prototype for one job: turning 500 trip photos into a post. It works on the real Photos library, has no dependencies and never uses the network. It adds picks to albums and imports photos from cards and cameras. It never edits or deletes a photo, and never changes anything on a card.
 
 1. **Open a trip.** The app finds trips from dates and places on the device. A run of busy days without places is offered by its dates. Albums and any date range work too.
-2. **Scan the grid.** Near-identical shots and camera bursts sit in one stack with a count. Screenshots, receipts and small web pictures are hidden. The grid says how many, and one tap shows them. Pinch to change the tile size.
-3. **Choose in one touch.** Hold a stack to see it large on a dark surround, slide sideways through its shots, slide up for Yes or down for No, then lift. The mark goes to the shot in view. The shot stays fixed once the finger moves up or down. A tap on the ring in a tile’s corner marks the shot it shows.
-4. **Look closer.** Tap a photo. The viewer goes through every photo of the grid in place and keeps the zoom, and it has four ways to sort, described under “Sorting in the viewer”. With Buttons, two shots stand side by side at the same zoom, and “Only This” keeps one shot and marks No only the others you have looked at. The stack menu splits a stack, takes a shot out or joins two.
+2. **Scan the grid.** Every photo has its own tile. Screenshots, receipts and small web pictures are hidden. The row above the grid says how many, and one tap shows them. Pinch to change the tile size. The stack button at the top right groups near-identical shots and camera bursts into one tile with a count, and the app remembers that choice.
+3. **Choose in one touch.** Hold a photo to see it large on a dark surround, slide sideways to its neighbours, slide up for Yes or down for No, then lift. The mark goes to the photo in view. The photo stays fixed once the finger moves up or down. With grouping on, sliding sideways goes through the shots of the stack. A tap on the ring in a tile’s corner marks the photo it shows.
+4. **Look closer.** Tap a photo. The viewer goes through every photo the grid shows, in place, and keeps the zoom. It has four ways to sort, described under “Sorting in the viewer”. With grouping on and Buttons chosen, two shots stand side by side at the same zoom, “Only This” keeps one shot and marks No only the others you have looked at, and the stack menu splits a stack, takes a shot out or joins two.
 5. **Shape the post.** Picks line up in the tray. Drag to reorder them, then add them to a new or existing album in that order. The count turns red past the 20 photos a carousel holds.
 
-Undo works inside the open trip and shows what it took back. A cloud marks photos whose original is in iCloud. The app reads their small local copies and downloads nothing.
+Undo works inside the open trip and shows what it took back, and says so when the filter hides that photo. A cloud marks photos whose original is in iCloud. The app reads their small local copies and downloads nothing.
 
-Keys on iPad: arrows move, F is Yes, D is No, Space opens and closes, Z undoes. In the viewer, S shows two shots and Return is “Only This”.
+Keys on iPad: arrows move, F is Yes, D is No, Space opens and closes, Z undoes. A shows all, P photos, V videos, U unmarked, Y Yes and N No. G turns grouping on or off. In the viewer, S shows two shots and Return is “Only This”.
+
+## Filters
+
+The row above the grid offers only what the trip or card holds, each with its count.
+
+- **Photos and videos.** One tap shows only those. A second tap on a lit choice takes it back, and All takes back everything.
+- **Marks.** The ring is Unmarked, the check Yes and the cross No, as on the tiles. They combine with the other choices, such as unmarked videos. A photo you mark stays in view until you leave the viewer or change the filter.
+- **Type.** The menu lists the file types. A RAW and a JPEG of one shot are one photo with one tile, so each photo counts under one type: “RAW + JPEG” has both files, “RAW only” and “JPEG only” have that file alone. The filter chooses which photos you see. The import sheet chooses which files of a pair are copied.
+- **Hidden pictures.** “29 hidden” shows only them. The menu at the top right puts them among the photos.
+
+The title says which filter is on and how many photos it shows. Each count is what a tap would show with the other choices as they are. After a filter, the grid returns to the place you had scrolled to. A trip or card always opens without a filter.
+
+An import brings every photo marked Yes, also those the filter hides. The import sheet says how many it hides.
 
 ## Sorting in the viewer
 
@@ -33,7 +46,7 @@ Measured in the simulator on a test card of 46 shots, from the touch to the fram
 
 Plug a USB card reader or a camera into the iPhone or iPad. It appears at the top of the Home screen by its name. iOS asks once for access to cameras and card readers. For a drive that iOS shows only in Files, tap Choose Folder. The app reads its subfolders too.
 
-- **Choosing.** A card opens in the same grid, with the same stacks, hold, viewer and undo. Tiles appear while the card is still being read. A RAW with a JPEG or HEIF of the same name in the same folder is one photo. Videos are single tiles with their length.
+- **Choosing.** A card opens in the same grid, with the same filters, hold, viewer and undo. Tiles appear while the card is still being read. With grouping off, the app reads a photo only when its tile comes into view or you hold or open it, so a file that can’t be read shows its sign only then. With grouping on, it reads every photo once. A RAW with a JPEG or HEIF of the same name in the same folder is one photo. Videos are single tiles with their length.
 - **Importing.** Import copies the photos marked Yes into Photos in the order of the row, with their files unchanged. Photos dates them by the camera’s clock, and a video by its own date. A pair becomes one photo with both files inside, or you import only the JPEG or only the RAW. The other file can follow later as a second photo, because Photos can’t add a file to a photo it has. Once every marked photo is imported, Import is in the menu at the top right. Afterwards you can add the photos to an album.
 - **Interruptions.** Pull the cable, lock the phone, fill it up or close the app at any moment. The app says how many photos arrived, and the next import goes on with the rest. A photo counts as imported only when the app has found it in the library. If the library later stops showing it, because it was deleted or hidden or because access is limited to some photos, the app asks before it imports the photo again.
 - **Marks.** They stay when the card is gone, and the app recognises the card in another reader. Imported photos carry a badge and keep their Yes in the library.
@@ -63,7 +76,7 @@ open Pocket.xcodeproj                  # choose a simulator, press Run
 Tools/seed.sh <pictures folder> <udid> # optional: 648 test pictures, 512 of them one trip
 ```
 
-`Tools/make-project.py` rewrites the project file. `Tools/make-card.swift` makes the folder of a test card. Simulators have no USB port, so tests set `POCKET_CARD` to a folder, and the app treats it as a card that is plugged in while the folder exists. That code is only in the Debug and Testing configurations. Tests use Testing, which is optimised like Release. `Tools/calibrate` measures stacking against known scenes, in the test library or in real shoots that you describe in a manifest. `Tools/cloud-only.sh` marks simulator photos as iCloud-only. Tests: `xcodebuild test -scheme Pocket -destination id=<udid>`, with AccessTests first because they grant access.
+`Tools/make-project.py` rewrites the project file. `Tools/make-card.swift` makes the folder of a test card. `POCKET_GROUP=1` starts a debug or test build with grouping on, `keep` leaves it as the last run did, and without it grouping is off. Simulators have no USB port, so tests set `POCKET_CARD` to a folder, and the app treats it as a card that is plugged in while the folder exists. That code is only in the Debug and Testing configurations. Tests use Testing, which is optimised like Release. `Tools/calibrate` measures stacking against known scenes, in the test library or in real shoots that you describe in a manifest. `Tools/cloud-only.sh` marks simulator photos as iCloud-only. Tests: `xcodebuild test -scheme Pocket -destination id=<udid>`, with AccessTests first because they grant access.
 
 ## Run it on your iPhone
 
@@ -82,18 +95,18 @@ An app signed with a free account stops opening after 7 days. Running it from Xc
 - Open a trip you know. Are its first and last days right, and is a flight day split at the right place?
 - Scroll the grid with your usual thumb, resting now and then. Nothing may get a mark.
 - Hold and choose ten shots. Does the photo come up soon enough, and is the marked shot the one you meant?
-- Look through the stacks. Two subjects in one stack is the fault to note. Too many small stacks is the milder one.
-- Tap “hidden” above the first day. Any real photo there is a mistake worth writing down.
-- Note how long the grouping takes on the first opening, and whether the phone gets warm.
+- Turn grouping on and look through the stacks. Two subjects in one stack is the fault to note. Too many small stacks is the milder one.
+- Tap “hidden” in the row above the grid. Any real photo there is a mistake worth writing down.
+- Note how long grouping takes the first time you turn it on, and whether the phone gets warm.
 
 **To remove it**, delete the app from the Home Screen, which also deletes its picks. Albums you made stay in Photos until you delete them, and deleting an album keeps its photos. Turn Developer Mode off again in Settings if you do not need it.
 
 ## How it decides
 
 - **Trips.** Home is the place with photos on the most different days within four months. A run of days more than 60 km from it is a trip, and a travel day gives the trip only the photos taken away from home. Days without places count when they hold at least four photos and three times the usual number. Up to two quiet days without places beside a trip belong to it. Names and time zones come from a list of 65,000 towns inside the app, because Apple’s geocoder needs the network.
-- **Stacks.** A camera burst is one stack. Other shots join when they show the same thing and are framed alike. The app adds the distance between their Vision feature prints to 1.5 times the distance between their layouts. The limit for that sum depends on the pause between the two shots: 1.02 up to two seconds, 0.59 after 20 seconds, 0.38 after a minute, 0.12 after four. A shot must pass against the latest shot in the stack, and against the first one with a limit 1.4 times as high. A longer pause always starts a new stack.
-- **Hidden pictures.** iOS flags screenshots. A receipt needs a line that says “total” with an amount no smaller than the prices above it. A web picture is a PNG, GIF or WebP under 2,000 pixels with no camera, date or place inside. Everything else stays in the grid, including film scans, exports and photos from messages.
-- **Hold.** The photo opens after 0.3 seconds. A push up or down that starts within 0.7 seconds of the touch scrolls the grid, even when a busy phone hears of it late. Turning the phone, a second finger or an interruption ends the hold without a mark.
+- **Stacks.** They are made only while grouping is on. A camera burst is one stack. Other shots join when they show the same thing and are framed alike. The app adds the distance between their Vision feature prints to 1.5 times the distance between their layouts. The limit for that sum depends on the pause between the two shots: 1.02 up to two seconds, 0.59 after 20 seconds, 0.38 after a minute, 0.12 after four. A shot must pass against the latest shot in the stack, and against the first one with a limit 1.4 times as high. A longer pause always starts a new stack.
+- **Hidden pictures.** iOS flags screenshots. A receipt needs a line that says “total” with an amount no smaller than the prices above it. A web picture is a PNG, GIF or WebP under 2,000 pixels with no camera, date or place inside. Everything else stays in the grid, including film scans, exports and photos from messages. Screenshots are gone at once. Receipts and web pictures leave the grid while the app reads the trip for the first time. Nothing on a card is hidden.
+- **Hold.** The photo opens after 0.3 seconds. Sideways, each step of about 24 points brings the next photo, and at the edge of the screen the photos run on. A push up or down that starts within 0.7 seconds of the touch scrolls the grid, even when a busy phone hears of it late. Turning the phone, a second finger or an interruption ends the hold without a mark.
 - **Decisions.** Yes, No and Unmarked, as in Louppe, kept in one file on the device with a second copy beside it. A damaged entry costs only itself, a damaged file is restored from the copy, and a failed save is repeated. Marks also carry Photos’ iCloud names, so that they can find their photos again on a new phone.
 
 ## What was measured

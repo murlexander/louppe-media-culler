@@ -36,3 +36,25 @@ import XCTest
         if background { DispatchQueue.global().async { _ = go(ready, selector, nil) } } else { XCTAssertTrue(go(ready, selector, nil)) }
     }
 }
+
+extension XCUIApplication {
+    struct Tile: Equatable { var label: String, value: String, frame: CGRect }
+
+    /// The tiles in full view between the bars.
+    func tilesInView() -> [Tile] {
+        let end = frame.maxY - 130
+        return tiles().filter { $0.frame.minY > 170 && $0.frame.maxY < end }
+    }
+
+    /// The tiles on the screen in the order of the grid. It asks the app once, because
+    /// asking for each of 60 tiles in turn takes many seconds.
+    func tiles() -> [Tile] {
+        guard let tree = try? snapshot() else { return [] }
+        var tiles: [Tile] = []
+        func walk(_ element: any XCUIElementSnapshot) {
+            if element.identifier == "tile" { tiles.append(Tile(label: element.label, value: element.value as? String ?? "", frame: element.frame)) } else { element.children.forEach(walk) }
+        }
+        walk(tree)
+        return tiles.sorted { $0.frame.minY == $1.frame.minY ? $0.frame.minX < $1.frame.minX : $0.frame.minY < $1.frame.minY }
+    }
+}

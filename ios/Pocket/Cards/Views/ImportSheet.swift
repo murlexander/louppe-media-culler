@@ -7,6 +7,8 @@ struct ImportSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var textSize
     let session: CardSession
+    /// The photos in the grid while a filter is on.
+    var shown: Set<String>?
     @AppStorage("import parts") private var parts = ImportParts.both
     @State private var free: Int64 = 0
     @State private var showsAlbums = false
@@ -142,6 +144,7 @@ struct ImportSheet: View {
                     Text(CardWords.count(jobs.count - videos, videos)).font(.title3.weight(.semibold))
                     Text("\(CardWords.size(jobs.reduce(0) { $0 + $1.size })), and \(CardWords.size(free)) is free on this \(UIDevice.current.model)")
                         .foregroundStyle(Color.quiet).monospacedDigit()
+                    if let shown, let words = Self.hidden(jobs.count { !shown.contains($0.shot.id) }, of: jobs.count) { Text(words).foregroundStyle(Color.quiet) }
                 }
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("import summary")
@@ -167,6 +170,12 @@ struct ImportSheet: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// An import brings every photo marked Yes, and not only those the filter leaves in the grid.
+    static func hidden(_ count: Int, of total: Int) -> String? {
+        if count == 0 { return nil }
+        return count < total ? "The filter hides \(count) of them in the grid." : total == 1 ? "The filter hides it in the grid." : "The filter hides all of them in the grid."
     }
 
     /// One row for a choice he makes once. The size above follows it.

@@ -5,8 +5,6 @@ import UIKit
 final class GridLayout: UICollectionViewLayout {
     let columns: Int
     var headerHeight: CGFloat
-    /// Room above the first heading.
-    var firstExtra: CGFloat = 0
     /// The tile that must stay where it is while the layout changes, and its place on screen.
     var anchor: (index: IndexPath, center: CGPoint)?
 
@@ -16,16 +14,13 @@ final class GridLayout: UICollectionViewLayout {
     private var counts: [Int] = []
     private var height: CGFloat = 0
 
-    init(columns: Int, headerHeight: CGFloat, firstExtra: CGFloat = 0) {
+    init(columns: Int, headerHeight: CGFloat) {
         self.columns = columns
-        self.firstExtra = firstExtra
         self.headerHeight = headerHeight
         super.init()
     }
 
     required init?(coder: NSCoder) { fatalError() }
-
-    private func headerHeight(of section: Int) -> CGFloat { section == 0 ? headerHeight + firstExtra : headerHeight }
 
     private var isRightToLeft: Bool { collectionView?.effectiveUserInterfaceLayoutDirection == .rightToLeft }
 
@@ -38,7 +33,7 @@ final class GridLayout: UICollectionViewLayout {
             let count = collectionView.numberOfItems(inSection: section)
             counts.append(count)
             let rows = CGFloat((count + columns - 1) / columns)
-            height += headerHeight(of: section) + rows * (side + Self.gap)
+            height += headerHeight + rows * (side + Self.gap)
         }
     }
 
@@ -49,7 +44,7 @@ final class GridLayout: UICollectionViewLayout {
         var column = index.item % columns
         if isRightToLeft { column = columns - 1 - column }
         return CGRect(x: CGFloat(column) * (side + Self.gap),
-                      y: origins[index.section] + headerHeight(of: index.section) + CGFloat(index.item / columns) * (side + Self.gap), width: side, height: side)
+                      y: origins[index.section] + headerHeight + CGFloat(index.item / columns) * (side + Self.gap), width: side, height: side)
     }
 
     override func layoutAttributesForElements(in rect: CGRect) -> [UICollectionViewLayoutAttributes]? {
@@ -61,7 +56,7 @@ final class GridLayout: UICollectionViewLayout {
             if let attributes = layoutAttributesForSupplementaryView(ofKind: UICollectionView.elementKindSectionHeader, at: header), attributes.frame.intersects(rect) {
                 result.append(attributes)
             }
-            let top = origins[section] + headerHeight(of: section)
+            let top = origins[section] + headerHeight
             let first = max(0, Int((rect.minY - top) / (side + Self.gap))) * columns
             let last = min(counts[section], (max(0, Int((rect.maxY - top) / (side + Self.gap))) + 1) * columns)
             for item in first..<max(first, last) { result.append(layoutAttributesForItem(at: IndexPath(item: item, section: section))!) }
@@ -79,7 +74,7 @@ final class GridLayout: UICollectionViewLayout {
     override func layoutAttributesForSupplementaryView(ofKind kind: String, at indexPath: IndexPath) -> UICollectionViewLayoutAttributes? {
         guard indexPath.section < origins.count else { return nil }
         let attributes = UICollectionViewLayoutAttributes(forSupplementaryViewOfKind: kind, with: indexPath)
-        attributes.frame = CGRect(x: 0, y: origins[indexPath.section], width: collectionView?.bounds.width ?? 0, height: headerHeight(of: indexPath.section))
+        attributes.frame = CGRect(x: 0, y: origins[indexPath.section], width: collectionView?.bounds.width ?? 0, height: headerHeight)
         return attributes
     }
 

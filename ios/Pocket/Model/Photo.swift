@@ -32,6 +32,8 @@ struct Photo: Identifiable, Hashable, Sendable {
     var isVideo = false
     /// In seconds, for videos whose length is known.
     var duration: TimeInterval?
+    /// The files it consists of, for photos on a card. Photos tells it later, see `PhotoLibrary.fileKinds`.
+    var files: FileKind?
 
     var aspectRatio: Double { height > 0 ? Double(width) / Double(height) : 1 }
 }
@@ -66,38 +68,15 @@ struct PhotoReading: Codable, Sendable {
     var side = 1200
     /// The version of the photo that was read.
     var modified: Date?
+    /// Only the kind was asked for, so the prints for grouping are still to be made.
+    var isKindOnly: Bool?
 
     static let fullSide = 600
 }
 
-enum Show: String, CaseIterable, Sendable {
-    case cameraOnly, everything
-    /// What the camera filter leaves out, to check it.
-    case hidden
-}
-
-struct Filtered: Equatable, Sendable {
-    var shown: [Photo]
-    /// What the camera filter leaves out, whether or not it is on.
-    var hidden: [PhotoKind: Int]
-    var hiddenCount: Int { hidden.values.reduce(0, +) }
-}
-
+/// A picture not looked at yet counts as a photo.
 enum CameraFilter {
     static func kind(of photo: Photo, reading: PhotoReading?) -> PhotoKind {
         photo.isScreenshot ? .screenshot : reading?.kind ?? .camera
-    }
-
-    /// A picture not looked at yet stays visible, and so does one marked Yes: a wrong guess
-    /// must never make a pick disappear.
-    static func apply(_ show: Show, to photos: [Photo], readings: [String: PhotoReading], keeping picks: Set<String>) -> Filtered {
-        var result = Filtered(shown: [], hidden: [:])
-        for photo in photos {
-            let kind = kind(of: photo, reading: readings[photo.id])
-            let isCamera = kind == .camera || picks.contains(photo.id)
-            if !isCamera { result.hidden[kind, default: 0] += 1 }
-            if show == .everything || isCamera == (show == .cameraOnly) { result.shown.append(photo) }
-        }
-        return result
     }
 }

@@ -17,6 +17,12 @@ struct CardPhoto: Hashable, Sendable {
     var dateToSet: Date? { photo.date == .distantPast || (video != nil && hasOwnDate) ? nil : photo.date }
 
     var id: String { photo.id }
+    /// The photo with the types of its files, for the filter. The second file of a pair may come late.
+    var listed: Photo {
+        var photo = photo
+        photo.files = FileKind(hasRaw: raw != nil, still: still.map { FileKind.name(ofType: $0.type) }, video: video.map { FileKind.name(ofType: $0.type) })
+        return photo
+    }
     var isPair: Bool { raw != nil && still != nil }
     /// The cheapest file to show it from. The JPEG inside a RAW is smaller than the one beside it.
     var shown: CardFile { raw ?? still ?? video! }

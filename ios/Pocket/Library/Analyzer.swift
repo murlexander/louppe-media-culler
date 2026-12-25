@@ -9,6 +9,9 @@ import Vision
 actor Analyzer {
     static let shared = Analyzer(folder: URL.cachesDirectory.appending(path: "readings-4"))
 
+    /// What a look inside is for. Grouping needs the kinds too, and prints to compare.
+    enum Purpose: Sendable { case kinds, grouping }
+
     private let folder: URL
     private var months: [String: [String: PhotoReading]] = [:]
     private var changed: Set<String> = []
@@ -62,18 +65,19 @@ actor Analyzer {
     // MARK: Reading
 
     /// How many are still to be read.
-    func open(_ photos: [Photo]) -> Int { photos.count(where: isOpen) }
+    func open(_ photos: [Photo], for purpose: Purpose = .grouping) -> Int { photos.count { isOpen($0, for: purpose) } }
 
     /// Unread, edited since, or read from a small copy: the full one may have arrived.
-    private func isOpen(_ photo: Photo) -> Bool {
+    private func isOpen(_ photo: Photo, for purpose: Purpose) -> Bool {
         guard let reading = month(of: photo)[photo.id] else { return true }
+        if purpose == .grouping, reading.isKindOnly == true { return true }
         return reading.modified != photo.modified || reading.side < min(PhotoReading.fullSide, max(photo.width, photo.height))
     }
 
     /// Reads what is not known yet, a few pictures at a time, and reports in batches. Every photo
     /// gets a reading, an empty one if there is no picture of it on the device at all.
-    func read(_ photos: [Photo], batch: Int = 24, report: @escaping @Sendable ([String: PhotoReading]) async -> Void) async {
-        let unknown = photos.filter(isOpen)
+    func read(_ photos: [Photo], for purpose: Purpose = .grouping, batch: Int = 24, report: @escaping @Sendable ([String: PhotoReading]) async -> Void) async {
+        let unknown = photos.filter { isOpen($0, for: purpose) }
         var start = 0
         while start < unknown.count, !Task.isCancelled {
             let slice = Array(unknown[start..<min(start + batch, unknown.count)])
@@ -88,7 +92,7 @@ actor Analyzer {
                         guard !Task.isCancelled else { return nil }
                         if CardPhoto.isOnCard(photo.id) { return await PictureReader.read(onCard: photo).map { (photo, $0) } }
                         guard let asset else { return nil }
-                        let reading = await PictureReader.read(asset, photo: photo, old: old)
+                        let reading = await PictureReader.read(asset, photo: photo, for: purpose, old: old)
                         return (photo, reading)
                     }
                 }
@@ -117,17 +121,22 @@ enum PictureReader {
     #endif
     static let framing: Float = 1.5
 
-    static func read(_ asset: PHAsset, photo: Photo, old: PhotoReading? = nil) async -> PhotoReading {
+    static func read(_ asset: PHAsset, photo: Photo, for purpose: Analyzer.Purpose = .grouping, old: PhotoReading? = nil) async -> PhotoReading {
+        // Photos says so itself, so without grouping there is nothing to look for inside.
+        if purpose == .kinds, photo.isScreenshot { return PhotoReading(kind: .screenshot, print: [], side: PhotoReading.fullSide, modified: photo.modified, isKindOnly: true) }
         let image = await ImageLoader.pictureForReading(asset)
         let side = image.map { max($0.width, $0.height) } ?? 0
-        if let old, old.modified == photo.modified, old.side >= side { return old }
+        // Known from the same copy, though the prints may be missing.
+        let known = old.flatMap { $0.modified == photo.modified && $0.side >= side ? $0 : nil }
+        if let known, purpose == .kinds || known.isKindOnly != true { return known }
         guard let image else { return PhotoReading(kind: photo.isScreenshot ? .screenshot : .camera, print: [], side: 0, modified: photo.modified) }
         let isSmall = side < PhotoReading.fullSide
-        let isSaved = photo.isScreenshot || photo.coordinate != nil ? false : await FileFacts.read(asset)?.isFromTheWeb == true
+        let isSaved = known != nil || photo.isScreenshot || photo.coordinate != nil ? false : await FileFacts.read(asset)?.isFromTheWeb == true
         return await withCheckedContinuation { continuation in
             queue.addOperation {
                 // A small copy is enough to group a photo, not to read text in it.
-                let kind: PhotoKind = photo.isScreenshot ? .screenshot : isSaved ? .saved : !isSmall && ReceiptFinder.isReceipt(image) ? .receipt : .camera
+                let kind: PhotoKind = known?.kind ?? (photo.isScreenshot ? .screenshot : isSaved ? .saved : !isSmall && ReceiptFinder.isReceipt(image) ? .receipt : .camera)
+                if purpose == .kinds { return continuation.resume(returning: PhotoReading(kind: kind, print: [], side: side, modified: photo.modified, isKindOnly: true)) }
                 continuation.resume(returning: PhotoReading(kind: kind, print: featurePrint(of: image) ?? [], layout: layout(of: image), side: side, modified: photo.modified))
             }
         }

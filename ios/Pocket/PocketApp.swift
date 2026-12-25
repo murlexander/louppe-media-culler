@@ -4,10 +4,13 @@ import SwiftUI
 struct PocketApp: App {
     @State private var model = PocketModel(file: Self.file, cards: Self.cards)
 
-    /// Tests keep their decisions apart from yours, and start at the usual tile size.
+    /// Tests keep their decisions apart from yours, and start at the usual tile size without grouping.
+    /// `POCKET_GROUP` is 1 for a start with grouping, and `keep` to find it as the last run left it.
     private static var file: DecisionFile {
         guard let name = ProcessInfo.processInfo.environment["POCKET_STORE"] else { return .standard }
         UserDefaults.standard.removeObject(forKey: "density")
+        let group = ProcessInfo.processInfo.environment["POCKET_GROUP"]
+        if group != "keep" { UserDefaults.standard.set(group == "1", forKey: Scan.groupingKey) }
         return DecisionFile(url: URL.applicationSupportDirectory.appending(path: name))
     }
 

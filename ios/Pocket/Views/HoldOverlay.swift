@@ -3,14 +3,15 @@ import SwiftUI
 /// The hold in progress. It is shown above the navigation bar, which must not move meanwhile.
 @MainActor @Observable final class HoldState { var current: GridController.Holding? }
 
-/// What the thumb sees while it holds a tile: the shot, its place in the stack, and what lifting
-/// would do. Always dark, so that a photo is judged against the same surround in either appearance.
+/// What the thumb sees while it holds a tile: the shot, its place in the stack or among all photos
+/// shown, and what lifting would do. Always dark, so that a photo is judged against the same surround in either appearance.
 struct HoldOverlay: View {
     @Environment(PocketModel.self) private var model
     let holding: GridController.Holding
+    @State private var pictures = HoldPictures()
 
     private var gesture: HoldGesture { holding.gesture }
-    private var photo: Photo { holding.stack.photos[gesture.index] }
+    private var photo: Photo { holding.photos[gesture.index] }
 
     var body: some View {
         GeometryReader { space in
@@ -31,10 +32,13 @@ struct HoldOverlay: View {
         }
         .background { Color.surround.ignoresSafeArea() }
         .environment(\.colorScheme, .dark)
-        .task(id: holding.stack.id) {
-            for photo in holding.stack.photos.prefix(40) { ImageLoader.shared.load(photo.id, .preview, isNear: true) { _ in } }
-            for photo in holding.stack.photos.prefix(60) { CloudState.shared.check(photo.id) }
+        .task {
+            guard !gesture.isRow else { return }
+            for photo in holding.photos.prefix(40) { ImageLoader.shared.load(photo.id, .preview, isNear: true) { _ in } }
+            for photo in holding.photos.prefix(60) { CloudState.shared.check(photo.id) }
         }
+        .onChange(of: gesture.index, initial: true) { if gesture.isRow { pictures.look(at: gesture.index, of: holding.photos) } }
+        .onDisappear { pictures.stop() }
         .task(id: photo.id) {
             // Long enough to have looked at it, not just slid past.
             try? await Task.sleep(for: .milliseconds(250))
@@ -55,20 +59,22 @@ struct HoldOverlay: View {
     private var caption: some View {
         VStack(spacing: 7) {
             HStack(spacing: 14) {
-                if holding.stack.count > 1 { Text("\(gesture.index + 1) of \(holding.stack.count)").monospacedDigit() }
+                if holding.photos.count > 1 { Text("\(gesture.index + 1) of \(holding.photos.count)").monospacedDigit() }
+                // A stack shows this in its row of ticks.
+                if gesture.isRow, let decision = model.decisions[photo.id] { Mark(decision: decision).font(.system(size: 17, weight: .semibold)) }
                 PhotoStatus(id: photo.id)
             }
             .font(.system(size: 17, weight: .semibold))
             .lineLimit(1)
             .frame(height: 20)
-            if holding.stack.count > 1 { ticks }
+            if holding.photos.count > 1, !gesture.isRow { ticks }
         }
         .foregroundStyle(.white)
     }
 
     private var ticks: some View {
-        HStack(spacing: holding.stack.count > 60 ? 1 : 3) {
-            ForEach(Array(holding.stack.photos.enumerated()), id: \.element.id) { index, photo in
+        HStack(spacing: holding.photos.count > 60 ? 1 : 3) {
+            ForEach(Array(holding.photos.enumerated()), id: \.element.id) { index, photo in
                 Capsule()
                     .fill(index == gesture.index ? Color.white : model.decisions[photo.id] == .yes ? .yes : model.decisions[photo.id] == .no ? .no : Color.white.opacity(0.35))
                     .frame(maxWidth: 22)
@@ -152,18 +158,22 @@ struct HoldLayout: Equatable {
 
 private struct HeldPhoto: View {
     let photo: Photo
-    @State private var image: UIImage?
+    /// With the photo it is of, so that the last one never stands in for the next.
+    @State private var loaded: (photo: Photo, image: UIImage)?
 
     var body: some View {
         Color.white.opacity(0.08)
             .overlay {
                 // The copy at hand shows at once, so sliding never waits.
-                if let image = image ?? ImageLoader.shared.ready(photo.id) { Image(uiImage: image).resizable() }
+                if let image = loaded.flatMap({ $0.photo == photo ? $0.image : nil }) ?? ImageLoader.shared.ready(photo.id) { Image(uiImage: image).resizable() }
             }
             .clipShape(.rect(cornerRadius: 10, style: .continuous))
             .task(id: photo) {
-                image = nil
-                ImageLoader.shared.load(photo.id, .preview) { image = $0 }
+                let photo = photo
+                let request = ImageLoader.shared.load(photo.id, .preview) { loaded = (photo, $0) }
+                // A photo slid past makes room for the one in view.
+                while !Task.isCancelled { try? await Task.sleep(for: .seconds(60)) }
+                ImageLoader.shared.cancel(request)
             }
     }
 }

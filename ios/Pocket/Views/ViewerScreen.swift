@@ -336,12 +336,15 @@ struct ViewerScreen: View {
             .disabled(!model.decisions.canUndo(in: scan.ids))
     }
 
-    private var pairButton: some View {
-        Button(viewer.isPair ? "One" : "Two at once", systemImage: viewer.isPair ? "rectangle" : "rectangle.split.2x1") {
-            withAnimation(reduceMotion ? nil : .snappy(duration: 0.2)) { viewer.togglePair() }
+    /// Only with grouping on: a photo that stands alone has no second shot to show.
+    @ViewBuilder private var pairButton: some View {
+        if scan.isGrouped {
+            Button(viewer.isPair ? "One" : "Two at once", systemImage: viewer.isPair ? "rectangle" : "rectangle.split.2x1") {
+                withAnimation(reduceMotion ? nil : .snappy(duration: 0.2)) { viewer.togglePair() }
+            }
+            .buttonStyle(ViewerButton())
+            .disabled(viewer.stack.count < 2)
         }
-        .buttonStyle(ViewerButton())
-        .disabled(viewer.stack.count < 2)
     }
 
     /// Changes the way to sort at any moment. The photo in view stays.
@@ -377,7 +380,12 @@ struct ViewerScreen: View {
     }
 
     /// Mends a stack that holds too much or too little.
-    private var stackMenu: some View {
+    /// Only with grouping on: without it there is nothing to split or join.
+    @ViewBuilder private var stackMenu: some View {
+        if scan.isGrouped { stackChoices }
+    }
+
+    private var stackChoices: some View {
         Menu("Stack", systemImage: "square.stack") {
             if viewer.stack.count > 1 {
                 Section {
@@ -567,7 +575,8 @@ struct ViewerScreen: View {
     private func undo() {
         guard let undone = model.undo(in: scan.ids) else { return }
         notice = undone.text
-        scan.groups = model.decisions.groups
+        // The marks too, or a photo that the filter hid again would be missing from the list.
+        scan.take(model.decisions)
         let scenes = scan.days.flatMap(\.stacks)
         // Go where the change is, unless it is in view already.
         let isInView = viewer.shots.contains { undone.ids.contains(viewer.stack.photos[$0].id) }
@@ -577,7 +586,7 @@ struct ViewerScreen: View {
 
     private func regroup(_ lists: [[Photo]], as act: Decisions.Act, showing id: String, saying words: String) {
         model.change { $0.group(lists.map { $0.map(\.id) }, as: act) }
-        scan.groups = model.decisions.groups
+        scan.take(model.decisions)
         viewer.update(scan.days.flatMap(\.stacks), showing: id)
         notice = words
     }

@@ -8,6 +8,8 @@ struct Tray: View {
     let canUndo: Bool
     /// Photos on a card are imported, so no carousel limits them.
     var isImport = false
+    /// Whether a hold slides through a stack or to the photos beside it.
+    var isGrouped = false
     /// On a card: how many picks an import would bring now, and how many are in the library already.
     var importCount = 0
     var imported = 0
@@ -32,7 +34,7 @@ struct Tray: View {
                 if picks.isEmpty, imported > 0 {
                     done
                 } else if picks.isEmpty {
-                    Text(textSize.isAccessibilitySize ? "Hold a photo, slide up to pick it" : isImport ? "Hold a photo to see it large. Slide up to pick it for the import." : "Hold a photo to see it large. Slide up to pick it.")
+                    Text(textSize.isAccessibilitySize ? "Hold a photo, slide up to pick it" : isGrouped ? "Hold a photo to see it large. Slide up to pick it\(isImport ? " for the import" : "")." : "Hold a photo to see it large. Slide sideways for the next one, up to pick it\(isImport ? " for the import" : "").")
                         .font(.subheadline.weight(.medium))
                         .minimumScaleFactor(0.6)
                         .padding(.horizontal, 20).padding(.vertical, 10)

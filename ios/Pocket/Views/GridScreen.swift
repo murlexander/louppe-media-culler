@@ -7,8 +7,8 @@ struct GridView: UIViewControllerRepresentable {
     let scan: Scan
     let decisions: Decisions
     let focus: String?
-    let note: DayHeader.Note?
     var onCard: [String: GridCell.CardState] = [:]
+    var bars = UIEdgeInsets.zero
     let proxy: GridProxy
     @Binding var density: Int
     var hold: (GridController.Holding?) -> Void
@@ -22,12 +22,13 @@ struct GridView: UIViewControllerRepresentable {
     }
 
     func updateUIViewController(_ controller: GridController, context: Context) {
+        controller.bars = bars
         controller.hold = hold
         controller.act = act
         controller.decide = decide
         controller.touched = { scan.isTouched = $0 }
         controller.densityChanged = { new in Task { @MainActor in density = new } }
-        controller.update(days: scan.days, decisions: decisions, focus: focus, note: note, onCard: onCard)
+        controller.update(days: scan.days, decisions: decisions, focus: focus, isGrouped: scan.isGrouped, onCard: onCard)
     }
 }
 
@@ -39,6 +40,7 @@ struct GridScreen: View {
     @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.colorScheme) private var colorScheme
     @AppStorage("density") private var density = 2
+    @AppStorage(Scan.groupingKey) private var isGrouped = false
     @State private var scan: Scan
     @State private var proxy = GridProxy()
     @State private var viewing: Viewing?
@@ -47,9 +49,10 @@ struct GridScreen: View {
     @State private var showsAlbums = false
     @State private var showsImport = false
     @State private var notice: String?
+    @State private var bars = UIEdgeInsets.zero
 
     init(source: Source, decisions: Decisions) {
-        _scan = State(initialValue: Scan(source: source, decisions: decisions))
+        _scan = State(initialValue: Scan(source: source, decisions: decisions, isGrouped: UserDefaults.standard.bool(forKey: Scan.groupingKey)))
     }
 
     private var source: Source { scan.source }
@@ -87,8 +90,8 @@ struct GridScreen: View {
         // The hold is dark in either appearance, and the clock must stay readable on it.
         .toolbarColorScheme(hold.current == nil ? colorScheme : .dark, for: .navigationBar)
         .background { keys }
-        .onChange(of: model.decisions.order) { scan.picks = Set(model.decisions.order) }
-        .onChange(of: model.decisions.groups) { scan.groups = model.decisions.groups }
+        .onChange(of: model.decisions) { scan.take(model.decisions) }
+        .onChange(of: isGrouped) { scan.isGrouped = isGrouped }
         .onChange(of: model.revision) { Task { await follow() } }
         .fullScreenCover(item: $viewing) { start in
             ViewerScreen(scan: scan, photo: start.photo) { last, words in
@@ -110,16 +113,19 @@ struct GridScreen: View {
         // With everything imported, the list of what to import has nothing left to show.
         .onChange(of: showsImport) { if !showsImport, isOnCard, picks.isEmpty { showsPost = false } }
         .sheet(isPresented: Binding(get: { showsAlbums && !showsPost }, set: { showsAlbums = $0 })) { albumSheet }
-        .task {
+        .task(id: isGrouped) {
             model.stopReadingAhead()
             guard !isOnCard else { return }
             await ImageLoader.shared.prepare(source.photos.map(\.id))
+            scan.isGrouped = isGrouped
             await scan.read()
         }
-        // A card is read once its list is complete, and again when it has come back.
-        .task(id: session?.state) {
+        .task { await scan.readKinds() }
+        // A card is read for grouping once its list is complete, and again when it has come back.
+        .task(id: CardReading(state: session?.state, isGrouped: isGrouped)) {
             guard let session, session.state == .open else { return }
             await follow()
+            scan.isGrouped = isGrouped
             await scan.read()
         }
         .onChange(of: session?.revision) { Task { await follow() } }
@@ -127,13 +133,18 @@ struct GridScreen: View {
         .onDisappear { if viewing == nil, let session { model.cards.left(session) } }
     }
 
+    private struct CardReading: Equatable { var state: CardSession.State?, isGrouped: Bool }
+
     private var panel: some View {
         PostPanel(picks: picks, source: source, isImport: isOnCard, importCount: importCount, imported: importedPicks.count, album: { showsAlbums = true }) {
             if isOnCard { showsImport = true } else { showsAlbums = true }
         }
     }
 
-    @ViewBuilder private var importSheet: some View { if let session { ImportSheet(session: session) } }
+    /// An import brings every photo marked Yes, so the sheet says which of them the filter hides.
+    @ViewBuilder private var importSheet: some View {
+        if let session { ImportSheet(session: session, shown: scan.filter.isOn ? Set(scan.days.flatMap(\.stacks).flatMap(\.photos).map(\.id)) : nil) }
+    }
 
     /// Badges on tiles.
     private var onCard: [String: GridCell.CardState] {
@@ -152,7 +163,7 @@ struct GridScreen: View {
         await ImageLoader.shared.prepare(now.photos.map(\.id))
         scan.update(now)
         // A card is read when its list is complete.
-        if !isOnCard { await scan.read() }
+        if !isOnCard { await scan.readKinds(); await scan.read() }
     }
 
     /// A card's photos can go into an album once they are in the library.
@@ -164,20 +175,24 @@ struct GridScreen: View {
             let videos = session.videoCount
             return CardWords.state(.listing, photos: session.photos.count - videos, videos: videos)
         }
-        let photos = scan.filtered.shown.count
-        if scan.show == .hidden { return photos == 1 ? "1 hidden picture" : "\(photos) hidden pictures" }
-        let videos = scan.filtered.shown.count { $0.duration != nil }
-        let text = CardWords.count(photos - videos, videos)
-        return scan.stackCount == photos ? text : "\(text) in \(scan.stackCount) scenes"
+        let counts = scan.counts, scenes = scan.stackCount == scan.photoCount ? "" : " in \(scan.stackCount) scenes"
+        switch (scan.filter.what, scan.filter.mark) {
+        case (.all, nil): return CardWords.count(counts.photos, counts.videos) + scenes
+        case (.hidden, nil): return counts.matching == 1 ? "1 hidden picture" : "\(counts.matching) hidden pictures"
+        case (.everything, nil): return "\(CardWords.count(counts.matching)), \(counts.hiddenCount) of them usually hidden"
+        default: return "\(scan.filter.name(besidePairs: counts.hasPairs)), \(counts.matching) of \(scan.filter.what == .hidden ? counts.hiddenCount : scan.filter.what == .everything ? counts.total + counts.hiddenCount : counts.total)\(scenes)"
+        }
     }
 
     @ViewBuilder private var grid: some View {
         ZStack {
-            GridView(scan: scan, decisions: model.decisions, focus: focus, note: note, onCard: onCard, proxy: proxy, density: $density,
+            GridView(scan: scan, decisions: model.decisions, focus: focus, onCard: onCard, bars: bars, proxy: proxy, density: $density,
                      hold: { hold.current = $0 },
                      act: act, decide: { photo, decision in model.change { $0.mark([photo.id], decision) } })
                 .ignoresSafeArea()
-            if scan.days.isEmpty { if let session { CardEmpty(session: session) } else { empty } }
+            if scan.days.isEmpty {
+                if let session, source.photos.isEmpty { CardEmpty(session: session) } else if scan.filter.isOn { FilterEmpty(filter: scan.filter, counts: scan.counts) { scan.filter = GridFilter() } } else { empty }
+            }
         }
         .overlay(alignment: .bottom) {
             VStack(spacing: 6) {
@@ -187,39 +202,37 @@ struct GridScreen: View {
             }
             .padding(.bottom, 6)
         }
-        .safeAreaInset(edge: .top, spacing: 0) { if let session, !scan.days.isEmpty { CardBanner(session: session) } }
+        .safeAreaBar(edge: .top, spacing: 0) {
+            VStack(spacing: 0) {
+                if !source.photos.isEmpty {
+                    if let session { CardBanner(session: session) }
+                    FilterRow(counts: scan.counts, filter: $scan.filter)
+                }
+            }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bars.top = $0 }
+        }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 0) {
                 if let session, let progress = model.cards.importer.progress, model.cards.importer.isBusy(with: session) {
                     Button { showsImport = true } label: { ImportLine(progress: progress).padding(.horizontal, 16).padding(.vertical, 10).background(.regularMaterial) }.buttonStyle(.plain)
                 }
                 if !isWide && !source.photos.isEmpty {
-                    Tray(picks: picks, canUndo: canUndo, isImport: isOnCard, importCount: importCount, imported: importedPicks.count, undo: undo, open: { showsPost = true },
+                    Tray(picks: picks, canUndo: canUndo, isImport: isOnCard, isGrouped: isGrouped, importCount: importCount, imported: importedPicks.count, undo: undo, open: { showsPost = true },
                          start: { showsImport = true }, album: { showsAlbums = true })
                 }
             }
-        }
-    }
-
-    /// How many pictures the filter leaves out, on the grid itself, with a tap that shows them.
-    private var note: DayHeader.Note? {
-        let count = scan.filtered.hiddenCount
-        guard count > 0, scan.progress == nil else { return nil }
-        return switch scan.show {
-        case .cameraOnly: DayHeader.Note(text: "\(count) hidden") { scan.show = .hidden }
-        case .hidden: DayHeader.Note(text: "Back to photos") { scan.show = .cameraOnly }
-        case .everything: DayHeader.Note(text: "Hide \(count)") { scan.show = .cameraOnly }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bars.bottom = $0 }
         }
     }
 
     @ViewBuilder private var empty: some View {
-        if scan.filtered.hiddenCount > 0 {
+        if scan.counts.hiddenCount > 0 {
             ContentUnavailableView {
                 Label("No Camera Photos", systemImage: "camera")
             } description: {
-                Text(Self.describe(scan.filtered.hidden)).foregroundStyle(Color.quiet)
+                Text(Self.describe(scan.counts.hidden)).foregroundStyle(Color.quiet)
             } actions: {
-                Button("Show Hidden Pictures") { scan.show = .hidden }.buttonStyle(.glass)
+                Button("Show Hidden Pictures") { scan.filter.what = .hidden }.buttonStyle(.glass)
             }
         } else {
             ContentUnavailableView("No Photos", systemImage: "photo.on.rectangle", description: Text("Nothing was taken on these days.").foregroundStyle(Color.quiet))
@@ -245,17 +258,20 @@ struct GridScreen: View {
             }
         }
         ToolbarItem(placement: .topBarTrailing) {
-            Menu("Show", systemImage: "line.3.horizontal.decrease") {
+            Toggle(isOn: grouping) { Label("Group Similar", systemImage: "square.stack") }.accessibilityIdentifier("group")
+        }
+        ToolbarItem(placement: .topBarTrailing) {
+            Menu("More", systemImage: "ellipsis") {
                 // Import stands beside the picks while something is left to import. After that, this way
                 // leads to the other file of a pair and to photos the library no longer shows.
                 if isOnCard, picks.isEmpty, !model.picks(in: scan.ids).isEmpty { Section { Button("Import", systemImage: "square.and.arrow.down") { showsImport = true } } }
-                Toggle(isOn: showing(.cameraOnly)) {
-                    Text("Camera Photos")
-                    if scan.filtered.hiddenCount > 0 { Text(Self.describe(scan.filtered.hidden)) }
-                    Image(systemName: "camera")
+                if scan.counts.hiddenCount > 0 {
+                    Toggle(isOn: Binding { scan.filter.what == .everything } set: { scan.filter = GridFilter(what: $0 ? .everything : .all) }) {
+                        Text("Hidden Pictures Among the Photos")
+                        Text(Self.describe(scan.counts.hidden))
+                        Image(systemName: "eye")
+                    }
                 }
-                if scan.filtered.hiddenCount > 0 { Toggle(isOn: showing(.hidden)) { Label("Hidden Pictures", systemImage: "eye.slash") } }
-                Toggle(isOn: showing(.everything)) { Label("Everything", systemImage: "photo.on.rectangle") }
                 Section {
                     Button("Larger Tiles", systemImage: "plus.magnifyingglass") { proxy.controller?.setDensity(density - 1) }
                         .disabled(density == 0)
@@ -266,8 +282,11 @@ struct GridScreen: View {
         }
     }
 
-    private func showing(_ show: Show) -> Binding<Bool> {
-        Binding { scan.show == show } set: { if $0 { scan.show = show } }
+    private var grouping: Binding<Bool> {
+        Binding { isGrouped } set: { new in
+            isGrouped = new
+            notice = new ? "Similar photos share a tile" : "Every photo has its own tile"
+        }
     }
 
     // MARK: Actions
@@ -288,9 +307,22 @@ struct GridScreen: View {
 
     private func close(at last: Stack) {
         withoutSlide { viewing = nil }
+        guard scan.filter.isOn else {
+            scan.isTouched = false
+            proxy.controller?.reveal(last.id, animated: false)
+            if focus != nil { focus = last.id }
+            return
+        }
+        // Photos marked in the viewer leave a filter for unmarked ones now, and the last one may be among them.
+        scan.take(model.decisions)
+        scan.settle()
         scan.isTouched = false
-        proxy.controller?.reveal(last.id, animated: false)
-        if focus != nil { focus = last.id }
+        // After the grid has taken in the change.
+        DispatchQueue.main.async {
+            guard let controller = proxy.controller, let tile = controller.tile(of: last.id, near: last.date) else { return }
+            controller.reveal(tile, animated: false)
+            if focus != nil { focus = tile }
+        }
     }
 
     /// The viewer fades over the grid by itself; the system's slide would hide that nothing moved.
@@ -302,10 +334,13 @@ struct GridScreen: View {
 
     private func undo() {
         guard let undone = model.undo(in: scan.ids) else { return }
-        notice = undone.text
-        scan.groups = model.decisions.groups
+        scan.take(model.decisions)
         let ids = Set(undone.ids)
-        guard let stack = scan.days.lazy.flatMap(\.stacks).first(where: { $0.photos.contains { ids.contains($0.id) } }) else { return }
+        guard let stack = scan.days.lazy.flatMap(\.stacks).first(where: { $0.photos.contains { ids.contains($0.id) } }) else {
+            notice = undone.text + (undone.ids.count == 1 ? ". The filter hides it." : ". The filter hides them.")
+            return
+        }
+        notice = undone.text
         // After the grid has taken in the change.
         DispatchQueue.main.async { proxy.controller?.point(to: stack.id) }
     }
@@ -332,6 +367,13 @@ struct GridScreen: View {
             Key("Right", UIKeyCommand.inputRightArrow) { move(.keyboardRightArrow) },
             Key("Up", UIKeyCommand.inputUpArrow) { move(.keyboardUpArrow) },
             Key("Down", UIKeyCommand.inputDownArrow) { move(.keyboardDownArrow) },
+            Key("Show All", "a") { scan.filter = GridFilter() },
+            Key("Photos", "p") { if scan.counts.offersMedia { scan.filter.toggle(.photos) } },
+            Key("Videos", "v") { if scan.counts.offersMedia { scan.filter.toggle(.videos) } },
+            Key("Unmarked", "u") { scan.filter.toggle(.unmarked) },
+            Key("Marked Yes", "y") { scan.filter.toggle(.yes) },
+            Key("Marked No", "n") { scan.filter.toggle(.no) },
+            Key("Group Similar", "g") { grouping.wrappedValue.toggle() },
             Key("Larger Tiles", "+", .command) { proxy.controller?.setDensity(density - 1) },
             Key("Smaller Tiles", "-", .command) { proxy.controller?.setDensity(density + 1) },
         ])

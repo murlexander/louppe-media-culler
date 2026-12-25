@@ -237,26 +237,39 @@ final class CameraFilterTests: XCTestCase {
     private let photos = [photo("camera"), photo("shot", screenshot: true), photo("receipt"), photo("saved"), photo("unread")]
     private let readings: [String: PhotoReading] = ["camera": .init(kind: .camera, print: []), "receipt": .init(kind: .receipt, print: []), "saved": .init(kind: .saved, print: [])]
 
+    private func apply(_ what: GridFilter.What, yes: String? = nil) -> Filtered {
+        let marks: [String: Decision] = yes.map { [$0: .yes] } ?? [:]
+        return Filtered(photos, GridFilter(what: what), marks: marks, settled: marks, readings: readings)
+    }
+
     func testOnlyCameraPhotosByDefault() {
-        let result = CameraFilter.apply(.cameraOnly, to: photos, readings: readings, keeping: [])
+        let result = apply(.all)
         XCTAssertEqual(result.shown.map(\.id), ["camera", "unread"], "a picture not read yet stays visible")
-        XCTAssertEqual(result.hidden, [.screenshot: 1, .receipt: 1, .saved: 1])
+        XCTAssertEqual(result.counts.hidden, [.screenshot: 1, .receipt: 1, .saved: 1])
+        XCTAssertEqual(result.counts.total, 2)
     }
 
     func testOnlyTheHiddenOnes() {
-        let result = CameraFilter.apply(.hidden, to: photos, readings: readings, keeping: ["saved"])
+        let result = apply(.hidden, yes: "saved")
         XCTAssertEqual(result.shown.map(\.id), ["shot", "receipt"])
-        XCTAssertEqual(result.hiddenCount, 2)
+        XCTAssertEqual(result.counts.hiddenCount, 2)
     }
 
     func testEverything() {
-        let result = CameraFilter.apply(.everything, to: photos, readings: readings, keeping: [])
+        let result = apply(.everything)
         XCTAssertEqual(result.shown, photos)
-        XCTAssertEqual(result.hiddenCount, 3, "still counted, so that they can be hidden again")
+        XCTAssertEqual(result.counts.hiddenCount, 3, "still counted, so that they can be hidden again")
     }
 
     func testAPickIsNeverHidden() {
-        XCTAssertEqual(CameraFilter.apply(.cameraOnly, to: photos, readings: readings, keeping: ["receipt"]).shown.map(\.id), ["camera", "receipt", "unread"])
+        XCTAssertEqual(apply(.all, yes: "receipt").shown.map(\.id), ["camera", "receipt", "unread"])
+    }
+
+    func testAPickAmongTheHiddenOnesStaysUnderTheFinger() {
+        let marked = Filtered(photos, GridFilter(what: .hidden), marks: ["receipt": .yes], settled: [:], readings: readings)
+        XCTAssertEqual(marked.shown.map(\.id), ["shot", "receipt", "saved"])
+        let cleared = Filtered(photos, GridFilter(), marks: [:], settled: ["receipt": .yes], readings: readings)
+        XCTAssertEqual(cleared.shown.map(\.id), ["camera", "receipt", "unread"])
     }
 }
 
