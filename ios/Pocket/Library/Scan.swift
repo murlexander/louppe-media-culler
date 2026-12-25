@@ -29,16 +29,33 @@ final class Scan {
         didSet { if filter != oldValue { settle() } }
     }
     var isGrouped: Bool {
-        didSet { if isGrouped != oldValue { rebuild() } }
+        didSet {
+            guard isGrouped != oldValue else { return }
+            stopReading()
+            rebuild()
+        }
     }
     /// A finger on the grid, or the open viewer, holds back regrouping: tiles must not move under it.
     @ObservationIgnored var isTouched = false {
-        didSet { if !isTouched, isWaiting { rebuild() } }
+        didSet { catchUp() }
     }
+    /// For a moment after a mark too, or the next tap could land on a tile that has just moved there.
+    @ObservationIgnored private var isMarking = false {
+        didSet { catchUp() }
+    }
+    @ObservationIgnored private var marking: Task<Void, Never>?
+    private var isHeld: Bool { isTouched || isMarking }
     @ObservationIgnored private var isWaiting = false
     @ObservationIgnored private var sinceRebuild = 0
+    /// What the grid goes by, and what has been read since. The new ones hide pictures and change stacks,
+    /// so they wait until nothing holds the grid.
     @ObservationIgnored private var readings: [String: PhotoReading] = [:]
+    @ObservationIgnored private var fresh: [String: PhotoReading] = [:]
+    /// There is one reading at a time, and none once the screen is left.
+    @ObservationIgnored private var reading: Task<Void, Never>?
     @ObservationIgnored private var reads = 0
+    @ObservationIgnored private var kindReads = 0
+    @ObservationIgnored private var isLeft = false
     /// The file types of photos in the library. Photos on a card bring theirs along.
     @ObservationIgnored private var kinds: [String: FileKind] = [:]
     @ObservationIgnored private var marks: [String: Decision]
@@ -73,14 +90,23 @@ final class Scan {
         groups = decisions.groups
         guard marks != decisions.marks else { return }
         marks = decisions.marks
-        let photos = choose()
+        marking?.cancel()
+        isMarking = true
+        marking = Task { [weak self] in
+            try? await Task.sleep(for: Self.markingPause)
+            if !Task.isCancelled { self?.isMarking = false }
+        }
+        let photos = choose(keeping: shown)
         if photos.count != photoCount { gather(photos) }
     }
+
+    /// Longer than the pause between two quick taps.
+    static let markingPause = Duration.seconds(1.2)
 
     /// Lets go of the photos that a mark has taken out of the filter.
     func settle() {
         settled = marks
-        rebuild()
+        rebuild(isHeld: false)
     }
 
     // MARK: Reading
@@ -89,34 +115,61 @@ final class Scan {
     /// Without grouping only a library is looked at, to find receipts and saved pictures. On a card there
     /// are none, and nothing is read.
     func read(with analyzer: Analyzer = .shared) async {
-        reads += 1
-        let mine = reads, isGrouped = isGrouped
+        guard !Task.isCancelled, !isLeft else { return }
+        stopReading()
+        let mine = reads
+        let task = Task { await look(with: analyzer, as: mine) }
+        reading = task
+        await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
+    }
+
+    private func look(with analyzer: Analyzer, as mine: Int) async {
         defer { if mine == reads { progress = nil } }
         guard isGrouped || source.card == nil else { return }
         let purpose = isGrouped ? Analyzer.Purpose.grouping : .kinds
         let known = await analyzer.known(source.photos)
         guard mine == reads, !Task.isCancelled else { return }
-        if !known.isEmpty { readings = known; regroup() }
+        if !known.isEmpty { fresh.merge(known) { $1 }; regroup() }
         let open = await analyzer.open(source.photos, for: purpose)
         guard open > 0, mine == reads, !Task.isCancelled else { return }
         progress = isGrouped ? source.photos.count - open : nil
-        await analyzer.read(source.photos, for: purpose) { [weak self] new in await self?.received(new) }
-        // A later reading goes on in its place. And a card pulled out meanwhile leaves nothing to group.
+        await analyzer.read(source.photos, for: purpose) { [weak self] new in await self?.received(new, by: mine) }
+        // A card pulled out meanwhile leaves nothing to group.
         guard mine == reads, !Task.isCancelled else { return }
         regroup()
     }
 
-    /// Asks Photos for the file types, for the filter alone.
-    func readKinds() async {
-        guard source.card == nil else { return }
-        let new = await PhotoLibrary.fileKinds(of: source.photos.map(\.id))
-        guard !Task.isCancelled, new != kinds else { return }
+    private func stopReading() {
+        reads += 1
+        reading?.cancel()
+        reading = nil
+        progress = nil
+    }
+
+    /// The screen is left: nothing is read for it any more.
+    func leave() {
+        isLeft = true
+        kindReads += 1
+        stopReading()
+    }
+
+    func enter() { isLeft = false }
+
+    /// Asks Photos for the file types, for the filter alone. Two may be under way after a change in
+    /// Photos, and the later one counts whichever ends first.
+    func readKinds(from ask: ([String]) async -> [String: FileKind] = PhotoLibrary.fileKinds) async {
+        guard source.card == nil, !Task.isCancelled, !isLeft else { return }
+        kindReads += 1
+        let mine = kindReads, new = await ask(source.photos.map(\.id))
+        guard mine == kindReads, !Task.isCancelled, new != kinds else { return }
         kinds = new
         regroup()
     }
 
-    private func received(_ new: [String: PhotoReading]) {
-        readings.merge(new) { $1 }
+    private func received(_ new: [String: PhotoReading], by reader: Int) {
+        // What was read is true, whoever asked for it.
+        fresh.merge(new) { $1 }
+        guard reader == reads else { if !isLeft { regroup() }; return }
         if let done = progress { progress = min(source.photos.count, done + new.count) }
         sinceRebuild += new.count
         // A very long source would otherwise stay ungrouped for minutes.
@@ -124,22 +177,29 @@ final class Scan {
     }
 
     private func regroup() {
-        if isTouched { isWaiting = true } else { rebuild() }
+        if isHeld { isWaiting = true } else { rebuild() }
     }
+
+    private func catchUp() { if isWaiting, !isHeld { rebuild() } }
 
     // MARK: What is shown
 
-    private func choose() -> [Photo] {
-        let new = Filtered(source.photos, filter, marks: marks, settled: settled, kinds: kinds, readings: readings)
+    private var shown: Set<String> { Set(days.lazy.flatMap(\.stacks).flatMap(\.photos).map(\.id)) }
+
+    private func choose(keeping kept: Set<String> = []) -> [Photo] {
+        let new = Filtered(source.photos, filter, marks: marks, settled: settled, keeping: kept, kinds: kinds, readings: readings)
         // From now on these stay too, whatever they are marked next.
         for id in new.arrived { settled[id] = marks[id] }
         if new.counts != counts { counts = new.counts }
         return new.shown
     }
 
-    private func rebuild() {
-        isWaiting = false
-        let photos = choose()
+    /// While something holds the grid, no photo leaves it but one that is gone from the source.
+    private func rebuild(isHeld: Bool? = nil) {
+        let isHeld = isHeld ?? self.isHeld
+        isWaiting = isHeld
+        if !isHeld { readings.merge(fresh) { $1 }; fresh = [:] }
+        let photos = choose(keeping: isHeld ? shown : [])
         // Nothing is hidden any more, so there is no such choice.
         if filter.what == .hidden && photos.isEmpty && filter.mark == nil || filter.what == .everything && counts.hiddenCount == 0 { filter.what = .all; return }
         gather(photos)

@@ -80,14 +80,24 @@ struct FilterCounts: Equatable, Sendable {
     /// What the source holds, whatever is chosen. A choice stays in its place when its count falls to 0.
     var hasPhotos = false, hasVideos = false
     var allKinds: Set<FileKind> = []
+    /// Photos whose type is not known, or not yet.
+    var untyped = 0
+
+    /// The type chosen now.
+    var chosen: FileKind?
 
     /// A choice between photos and videos needs both.
     var offersMedia: Bool { hasPhotos && hasVideos }
-    /// Types of photo, and types of video where there is more than one. Photos of a single type need
-    /// no choice, but a RAW is worth a word: whether its JPEG is with it decides what can be imported.
+    /// Types of photo, and types of video, where there is more than one. The chosen one is always among
+    /// them, or there would be no way back from it.
     var offeredKinds: [FileKind] {
         let photos = allKinds.filter { $0.video == nil }, videos = allKinds.filter { $0.video != nil }
-        return ((photos.count > 1 || photos.contains(where: \.hasRaw) ? Array(photos) : []) + (videos.count > 1 ? Array(videos) : [])).sorted(by: FileKind.comesFirst)
+        return Set((photos.count > 1 ? Array(photos) : []) + (videos.count > 1 ? Array(videos) : []) + [chosen].compactMap { $0 }).sorted(by: FileKind.comesFirst)
+    }
+    /// The type of every photo here, if it is only one.
+    var onlyPhotoKind: FileKind? {
+        let photos = allKinds.filter { $0.video == nil }
+        return photos.count == 1 && untyped == 0 ? photos.first : nil
     }
     var hasPairs: Bool { allKinds.contains(where: \.isPair) }
 }
@@ -103,9 +113,11 @@ struct Filtered: Equatable, Sendable {
     /// `marks` are the decisions now, and `settled` those at the time the filter was chosen. A photo that
     /// passes with either is shown, so a mark never makes one vanish under the finger, and a mark that
     /// is taken back brings its photo in. The counts go by the marks as they are now.
-    init(_ photos: [Photo], _ filter: GridFilter, marks: [String: Decision], settled: [String: Decision],
+    /// Those in `kept` are shown whatever has changed.
+    init(_ photos: [Photo], _ filter: GridFilter, marks: [String: Decision], settled: [String: Decision], keeping kept: Set<String> = [],
          kinds: [String: FileKind] = [:], readings: [String: PhotoReading] = [:]) {
         shown.reserveCapacity(photos.count)
+        if case .kind(let kind) = filter.what { counts.chosen = kind }
         for photo in photos {
             let picture = CameraFilter.kind(of: photo, reading: readings[photo.id])
             // A picture marked Yes counts as a photo: a wrong guess must never make a pick disappear.
@@ -125,7 +137,7 @@ struct Filtered: Equatable, Sendable {
             if isCamera {
                 counts.total += 1
                 if photo.isVideo { counts.hasVideos = true } else { counts.hasPhotos = true }
-                if let kind { counts.allKinds.insert(kind) }
+                if let kind { counts.allKinds.insert(kind) } else { counts.untyped += 1 }
                 if passes {
                     if photo.isVideo { counts.videos += 1 } else { counts.photos += 1 }
                     if let kind { counts.kinds[kind, default: 0] += 1 }
@@ -138,9 +150,10 @@ struct Filtered: Equatable, Sendable {
                 if passes { counts.matching += 1 }
             }
             let stayed = belongs(wasCamera) && (filter.mark == nil || filter.mark == GridFilter.Mark(settled[photo.id]))
-            guard stayed || belongs(isCamera) && passes else { continue }
+            let arrives = !stayed && belongs(isCamera) && passes
+            guard stayed || arrives || kept.contains(photo.id) else { continue }
             shown.append(photo)
-            if !stayed { arrived.append(photo.id) }
+            if arrives { arrived.append(photo.id) }
         }
     }
 }
