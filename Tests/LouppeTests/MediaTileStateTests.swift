@@ -130,6 +130,16 @@ final class MediaTileStateTests: XCTestCase {
             test.store.videoPlayback.toggle(test.store.items[2])
             try await test.waitUntil { test.store.videoPlayback.isPlaying }
         },
+        Change(name: "stopped playing", index: 2, modes: [.grid], before: { test in
+            test.store.videoPlayback.toggle(test.store.items[2])
+            try await test.waitUntil { test.store.videoPlayback.isPlaying }
+        }) { test in
+            test.store.videoPlayback.toggle(test.store.items[2])
+            try await test.waitUntil { !test.store.videoPlayback.isPlaying }
+        },
+        Change(name: "playable video", index: 0, before: { try await $0.replace(0, with: $0.video(isPlayable: false)) }) {
+            try await $0.replace(0, with: $0.video(isPlayable: true))
+        },
         Change(name: "paired file", index: 0) { test in
             let old = test.store.items[0]
             try await test.replace(0, with: PhotoItem(primaryFile: old.primaryFile, pairedFile: test.store.items[1].primaryFile))
@@ -235,6 +245,7 @@ final class MediaTileStateTests: XCTestCase {
             let index = try XCTUnwrap(store.items.firstIndex { $0.id == photo.id })
             show(index, mode, in: kept)
             try await settle()
+            XCTAssertEqual(try dragged(from: kept), [photo.primaryURL.lastPathComponent], "\(mode): a drag")
             try perform(L10n.text("Add to Selection"), on: photo, in: kept)
             XCTAssertTrue(store.selectedIndices.contains(index), "\(mode)")
             store.setSelection([])
@@ -243,6 +254,40 @@ final class MediaTileStateTests: XCTestCase {
             store.clearAllRatings()
             store.setIndex(3)
         }
+    }
+
+    func testAKeptGridTileReadsItsNewImageSizes() async throws {
+        let kept = mountTile(0, .grid)
+        try await settle()
+        XCTAssertEqual(try dragged(from: kept), ["PHOTO_000.JPG"])
+        sizes = GridTileImageSizes()
+        // So narrow that the point is beside the photo.
+        sizes.report(CGSize(width: 10, height: 320), for: store.items[0].contentRevision, from: ObjectIdentifier(self))
+        show(0, .grid, in: kept)
+        try await settle()
+        XCTAssertEqual(try dragged(from: kept), [])
+    }
+
+    /// The list trades the playing file for a changed one and back. Playback
+    /// says nothing of it, and nothing rebinds the tile.
+    func testGridsPlayButtonFollowsAStorePublicationAlone() async throws {
+        let playing = store.items[2], changed = sound(playing, duration: playing.duration, isPlayable: true, size: 2)
+        store.setIndex(3)
+        store.items[2] = changed
+        store.videoPlayback.toggle(playing)
+        try await waitUntil { self.store.videoPlayback.currentTimeSeconds > 0.1 }
+        let kept = mountTile(2, .grid)
+        try await settle()
+        let kind = L10n.label(playing.mediaKind.singularLabel), titles = [L10n.text("Play \(kind)"), L10n.text("Pause \(kind)")]
+        func shown() -> [String] { SelectionInteractionFixture.elements(kept).compactMap(SelectionInteractionFixture.label).filter(titles.contains) }
+        XCTAssertEqual(shown(), [titles[0]])
+        store.items[2] = playing
+        try await settle()
+        XCTAssertEqual(shown(), [titles[1]])
+        store.items[2] = changed
+        try await settle()
+        XCTAssertEqual(shown(), [titles[0]])
+        XCTAssertTrue(store.videoPlayback.isPlaying)
     }
 
     /// Two sessions can hold equal items, as a folder opened again does.
@@ -454,14 +499,28 @@ final class MediaTileStateTests: XCTestCase {
         return PhotoItem(id: name, primaryURL: url, pairedURL: nil, captureDate: nil, cameraModel: nil, lensModel: nil, fileSize: 1)
     }
 
-    private func sound(_ old: PhotoItem, duration: TimeInterval?, isPlayable: Bool) -> PhotoItem {
+    private func sound(_ old: PhotoItem, duration: TimeInterval?, isPlayable: Bool, size: Int64 = 1) -> PhotoItem {
         PhotoItem(id: old.id, primaryURL: old.primaryURL, pairedURL: nil, captureDate: nil, cameraModel: nil, lensModel: nil,
-                  mediaKind: .audio, duration: duration, audioIsPlayable: isPlayable, fileSize: old.fileSize)
+                  mediaKind: .audio, duration: duration, audioIsPlayable: isPlayable, fileSize: size)
     }
 
     /// Cached pixels are in a tile's first frame, so no tile waits on a decode.
     private func loadThumbnails() async throws {
         for item in store.items where item.hasVisualPreview { _ = await ImagePipeline.shared.thumbnail(for: item) }
+    }
+
+    private func video(isPlayable: Bool) -> PhotoItem {
+        PhotoItem(id: "PHOTO_000.JPG", primaryURL: fixture.root.appendingPathComponent("CLIP.MOV"), pairedURL: nil, captureDate: nil,
+                  cameraModel: nil, lensModel: nil, mediaKind: .video, duration: 3, videoIsPlayable: isPlayable, fileSize: 1)
+    }
+
+    /// The files a drag from the middle of the tile would take.
+    private func dragged(from host: NSView) throws -> [String] {
+        let surface = try XCTUnwrap(SelectionInteractionFixture.descendants(host)
+            .compactMap { $0 as? GridImmediateClickSurface.ClickView }.first { $0.dragPlan != nil })
+        // Left of Grid's center, clear of the decision, on the photo's lower half.
+        let point = CGPoint(x: surface.bounds.width * 0.3, y: surface.bounds.height * 0.6)
+        return surface.dragPlan?(point, surface.bounds)?()?.targets.files.map(\.url.lastPathComponent) ?? []
     }
 
     private func replace(_ index: Int, with item: PhotoItem) async throws {
@@ -509,7 +568,7 @@ final class MediaTileStateTests: XCTestCase {
         .disabled(!look.isEnabled))
     }
 
-    private let sizes = GridTileImageSizes()
+    private var sizes = GridTileImageSizes()
 
     private func mountTile(_ index: Int, _ mode: ViewMode) -> NSHostingView<AnyView> {
         let host = NSHostingView(rootView: tile(index, mode))

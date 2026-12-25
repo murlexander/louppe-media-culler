@@ -174,6 +174,7 @@ struct BrowserTile: View, Equatable {
         let item = state.item, index = state.index
         ThumbnailView(
                 item: item,
+                marks: state.marks,
                 isCurrent: state.isCurrent,
                 isSelected: state.isSelected,
                 showsRatingBadge: true,
@@ -208,6 +209,7 @@ struct BrowserTile: View, Equatable {
                    height: ReviewCollectionMetrics.browserTileHeight)
             .mediaTileAccessibility(
                 item: item,
+                marks: state.marks,
                 isCurrent: state.isCurrent,
                 isSelected: state.isSelected,
                 showActionTitle: L10n.text("Show in Gallery"),

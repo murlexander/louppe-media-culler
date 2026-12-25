@@ -103,14 +103,16 @@ enum MediaTileAccessibility {
 
     static func value(
         for item: PhotoItem,
+        marks: PhotoItemMetadataState? = nil,
         isCurrent: Bool,
         isSelected: Bool
     ) -> String {
+        let marks = marks ?? item.metadataState
         var parts = [
             mediaDescription(for: item),
-            decisionDescription(for: item.ratingState),
-            starDescription(for: item.starRatingState),
-            colorDescription(for: item.colorLabelState),
+            decisionDescription(for: marks.decision),
+            starDescription(for: marks.stars),
+            colorDescription(for: marks.color),
         ]
         if isCurrent { parts.append(L10n.text("Current item")) }
         if isSelected { parts.append(L10n.text("Selected")) }
@@ -175,6 +177,7 @@ enum MediaTileAccessibility {
 /// leaving its visual behavior to the Browser or Grid.
 private struct MediaTileAccessibilityModifier: ViewModifier {
     let item: PhotoItem
+    let marks: PhotoItemMetadataState?
     let isCurrent: Bool
     let isSelected: Bool
     let showActionTitle: String
@@ -199,6 +202,7 @@ private struct MediaTileAccessibilityModifier: ViewModifier {
             .accessibilityValue(
                 MediaTileAccessibility.value(
                     for: item,
+                    marks: marks,
                     isCurrent: isCurrent,
                     isSelected: isSelected
                 )
@@ -305,6 +309,7 @@ private struct MediaTileRatingActionsModifier: ViewModifier {
 extension View {
     func mediaTileAccessibility(
         item: PhotoItem,
+        marks: PhotoItemMetadataState? = nil,
         isCurrent: Bool,
         isSelected: Bool,
         showActionTitle: String = L10n.text("Show Item"),
@@ -320,6 +325,7 @@ extension View {
         modifier(
             MediaTileAccessibilityModifier(
                 item: item,
+                marks: marks,
                 isCurrent: isCurrent,
                 isSelected: isSelected,
                 showActionTitle: showActionTitle,

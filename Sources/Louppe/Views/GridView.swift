@@ -280,6 +280,7 @@ struct GridTile: View, Equatable {
                         )
                         .mediaTileAccessibility(
                             item: item,
+                            marks: state.marks,
                             isCurrent: state.isCurrent,
                             isSelected: state.isSelected,
                             showActionTitle: L10n.text("Make Current"),
@@ -308,6 +309,7 @@ struct GridTile: View, Equatable {
 
                 ThumbnailView(
                     item: item,
+                    marks: state.marks,
                     isCurrent: state.isCurrent,
                     isSelected: state.isSelected,
                     showsRatingBadge: false,

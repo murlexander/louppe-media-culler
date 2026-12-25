@@ -721,6 +721,7 @@ struct ThumbnailView: View {
 
     init(
         item: PhotoItem,
+        marks: PhotoItemMetadataState? = nil,
         isCurrent: Bool,
         isSelected: Bool = false,
         showsRatingBadge: Bool = true,
@@ -743,9 +744,10 @@ struct ThumbnailView: View {
         self.gridControls = gridControls
         self.tileOverlay = tileOverlay
         self.onImageSizeChange = onImageSizeChange
-        self.ratingState = item.ratingState
-        self.starRatingState = item.starRatingState
-        self.colorLabelState = item.colorLabelState
+        let marks = marks ?? item.metadataState
+        self.ratingState = marks.decision
+        self.starRatingState = marks.stars
+        self.colorLabelState = marks.color
     }
 
     var body: some View {
