@@ -183,8 +183,13 @@ final class PublicationTurnTests: XCTestCase {
         for index in 0..<2 { _ = try writePhoto(index: index, in: media) }
         let (defaults, removeDefaults) = try disabledCueDefaults()
         defer { removeDefaults() }
+        let gate = SaveGate()
+        defer { gate.open() }
         let store = SessionStore(
-            persistence: SessionPersistence(backupDirectory: root.appendingPathComponent("backups")),
+            persistence: SessionPersistence(
+                backupDirectory: root.appendingPathComponent("backups"),
+                beforeSaveLockForTesting: { gate.waitWhileHeld() },
+                beforeBackupValidationForTesting: { try gate.checkBackup() }),
             saveTrailingDelay: 0.5, saveMaximumDelay: 5, reviewDefaults: defaults)
         store.openFolder(media)
         try await waitUntil { if case .ready = store.phase { return true }; return false }
@@ -202,8 +207,11 @@ final class PublicationTurnTests: XCTestCase {
             host.layoutSubtreeIfNeeded()
             return accessibilityTexts(in: host).contains(text)
         }
+        // Opening the folder saves once too.
+        try await waitUntil { store.activePersistenceSaveCount == 0 && shows(L10n.text("Saved")) }
         try await quiet()
 
+        gate.hold()
         store.rate(.yes, at: 0)
         XCTAssertEqual(store.sessionSaveStatus, L10n.text("Saving…"))
         // The rating's own turn is not counted; only what the save adds.
@@ -212,24 +220,52 @@ final class PublicationTurnTests: XCTestCase {
         var saves = 0
         let subscription = store.saveActivity.objectWillChange.sink { saves += 1 }
         defer { subscription.cancel() }
-        try await waitUntil { saves == 1 }
-        try await waitUntil { shows(L10n.text("Saving…")) || store.activePersistenceSaveCount == 0 }
+        // The text observes only the save's own activity, so nothing else can redraw it.
+        try await waitUntil { gate.isWaiting && saves == 1 && shows(L10n.text("Saving…")) }
+        XCTAssertFalse(shows(L10n.text("Saved")))
+        gate.open()
         try await waitUntil { saves == 2 && shows(L10n.text("Saved")) }
+        XCTAssertFalse(shows(L10n.text("Saving…")))
         try await quiet()
         XCTAssertEqual(store.publicationTurnsForTesting - turns, 0, "A save that changes no warning must not redraw the window")
         XCTAssertNil(store.persistenceWarning)
 
         // A warning's Retry button follows the count, so then the window redraws.
+        let rootWindow = PinnedOffscreenWindow(contentRect: CGRect(x: -20_000, y: -20_000, width: 1100, height: 760),
+                                          styleMask: [.titled], backing: .buffered, defer: false)
+        rootWindow.isReleasedWhenClosed = false
+        let session = NSHostingView(rootView: RootView(store: store).environment(\.accessibilityEnabled, true))
+        rootWindow.contentView = session
+        rootWindow.setFrameOrigin(.zero)
+        rootWindow.orderBack(nil)
+        defer { rootWindow.orderOut(nil); rootWindow.contentView = nil; rootWindow.close() }
+        func showsRetry() -> Bool {
+            session.layoutSubtreeIfNeeded()
+            return SelectionInteractionFixture.elements(session)
+                .contains { SelectionInteractionFixture.label($0) == L10n.text("Retry Saving") }
+        }
+        try await quiet()
+        XCTAssertFalse(showsRetry())
+        // Neither the folder nor the backup takes the save.
+        gate.failsBackup = true
         try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: media.path)
         store.rate(.no, at: 0)
-        try await waitUntil { store.persistenceWarning != nil && store.canRetryPersistence }
+        try await waitUntil { showsRetry() && shows(L10n.text("Not saved")) }
+        XCTAssertTrue(store.canRetryPersistence)
         try await quiet()
+
+        gate.failsBackup = false
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: media.path)
+        gate.hold()
         turns = store.publicationTurnsForTesting
         store.retryPersistence()
         XCTAssertFalse(store.canRetryPersistence)
         XCTAssertGreaterThan(store.publicationTurnsForTesting, turns, "Retry must disappear while it runs")
-        try await waitUntil { store.persistenceWarning == nil && store.activePersistenceSaveCount == 0 }
+        try await waitUntil { gate.isWaiting && !showsRetry() }
+        XCTAssertTrue(shows(L10n.text("Not saved")))
+        gate.open()
+        try await waitUntil { store.persistenceWarning == nil && shows(L10n.text("Saved")) }
+        XCTAssertFalse(showsRetry())
         XCTAssertEqual(store.sessionSaveStatus, L10n.text("Saved"))
     }
 
@@ -326,11 +362,11 @@ final class PublicationTurnTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(300))
     }
 
-    private func waitUntil(timeout: Duration = .seconds(5), _ condition: () -> Bool) async throws {
+    private func waitUntil(timeout: Duration = .seconds(5), line: UInt = #line, _ condition: () -> Bool) async throws {
         let deadline = ContinuousClock.now.advanced(by: timeout)
         while !condition() {
             guard ContinuousClock.now < deadline else {
-                XCTFail("Condition did not settle before deadline")
+                XCTFail("Condition did not settle before deadline", line: line)
                 throw NSError(domain: "PublicationTurnTests", code: 1)
             }
             try await Task.sleep(for: .milliseconds(5))
@@ -431,6 +467,34 @@ private final class GalleryFixture {
         store.beginTerminationPreparation()
         UserDefaults(suiteName: defaultsName)?.removePersistentDomain(forName: defaultsName)
         try? FileManager.default.removeItem(at: root)
+    }
+}
+
+/// Holds a save open before it takes its lock, or fails its backup copy.
+private final class SaveGate: @unchecked Sendable {
+    private let condition = NSCondition()
+    private var isHeld = false, waiting = false, failing = false
+
+    var isWaiting: Bool { condition.withLock { waiting } }
+    var failsBackup: Bool {
+        get { condition.withLock { failing } }
+        set { condition.withLock { failing = newValue } }
+    }
+
+    func hold() { condition.withLock { isHeld = true } }
+    func open() { condition.withLock { isHeld = false; condition.broadcast() } }
+
+    func waitWhileHeld() {
+        condition.withLock {
+            waiting = true
+            let deadline = Date(timeIntervalSinceNow: 20)
+            while isHeld, condition.wait(until: deadline) {}
+            waiting = false
+        }
+    }
+
+    func checkBackup() throws {
+        if failsBackup { throw CocoaError(.fileWriteOutOfSpace) }
     }
 }
 
