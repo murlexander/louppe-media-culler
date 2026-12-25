@@ -3,9 +3,9 @@ import AppKit
 import SwiftUI
 
 /// Drives the whole running app, with its scene and menus, which no hosted view
-/// can mount. A test starts a throwaway copy of the app with LOUPPE_APP_DRIVER
-/// and reads LOUPPE_APP_OUTPUT. The app never becomes active, its windows stay
-/// invisible, and it quits itself the normal way.
+/// can mount. A test or `Tests/run_feel_tests.sh app` starts a throwaway copy of
+/// the app with LOUPPE_APP_DRIVER and reads LOUPPE_APP_OUTPUT. The app never
+/// becomes active, its windows stay invisible, and it quits itself normally.
 @MainActor
 enum AppSceneDriver {
     private static let environment = ProcessInfo.processInfo.environment
@@ -34,17 +34,27 @@ enum AppSceneDriver {
     static func start(store: SessionStore) {
         guard isRunning, !isStarted, let output = environment["LOUPPE_APP_OUTPUT"] else { return }
         isStarted = true
+        // Without this, macOS slows the timers of an app nobody sees.
+        let activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .latencyCritical], reason: "Driven by a test")
         Task {
-            var report = MenuReport()
             do {
                 try await ready(store)
-                await menus(store, &report)
+                let plan = environment["LOUPPE_APP_DRIVER"], data: Data
+                switch plan {
+                case "open":
+                    // Time for the metadata index and the first thumbnails.
+                    try await Task.sleep(for: .seconds(5))
+                    data = Data("{}".utf8)
+                case "feel":
+                    data = try await AppFeelDriver(store: store).run()
+                default:
+                    data = try await menus(store)
+                }
+                try data.write(to: URL(fileURLWithPath: output), options: .atomic)
             } catch {
-                report.failure = "\(error)"
+                try? "\(error)".write(toFile: output + ".failure", atomically: true, encoding: .utf8)
             }
-            let encoder = JSONEncoder()
-            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-            try? encoder.encode(report).write(to: URL(fileURLWithPath: output), options: .atomic)
+            ProcessInfo.processInfo.endActivity(activity)
             // From a timer: inside a main-actor job, the save that Quit waits for could not run.
             NSApp.perform(#selector(NSApplication.terminate(_:)), with: nil, afterDelay: 0)
         }
@@ -75,7 +85,6 @@ enum AppSceneDriver {
             let items: [String: Item]
         }
         var situations: [Situation] = []
-        var failure: String?
     }
 
     /// The menus as they would open now: SwiftUI fills a menu only when it opens.
@@ -110,7 +119,8 @@ enum AppSceneDriver {
         menu.performActionForItem(at: index)
     }
 
-    private static func menus(_ store: SessionStore, _ report: inout MenuReport) async {
+    private static func menus(_ store: SessionStore) async throws -> Data {
+        var report = MenuReport()
         func record(_ name: String) async { report.situations.append(await situation(name)) }
         store.viewMode = .gallery
         await record("gallery")
@@ -146,6 +156,7 @@ enum AppSceneDriver {
         store.presentCleanUpProgressForTesting(.init(action: .movingToTrash, done: 1, total: 3))
         store.presentCleanUpProgressForTesting(nil)
         await record("cleaned up at once")
+        return try JSONEncoder().encode(report)
     }
 }
 #endif

@@ -151,6 +151,7 @@ LOUPPE_FEEL_MODE=full Tests/run_feel_tests.sh      # both folders, every path, a
 Tests/run_feel_tests.sh build                 # print this checkout's test bundle
 Tests/run_feel_tests.sh compare A.xctest B.xctest  # interleaved rounds of two builds
 Tests/run_feel_tests.sh launch                # process start to window and to Ready
+Tests/run_feel_tests.sh app A.xctest B.xctest # input in the whole running app, about 15 minutes
 python3 Tests/compare_feel.py A B --changed   # read saved rounds again
 ```
 
@@ -223,3 +224,16 @@ What the rows mean:
   and home folder. It reports when the window server lists a window, not when
   the window takes input. Louppe has no path that restores the last folder, so
   the folder rows use `-openFolder`.
+- `app` drives the whole running app, with the scene, menus and `NSApp.run` that
+  the offscreen window leaves out. `AppFeelDriver` sits inside the app behind
+  `LOUPPE_TEST_SEAMS`, so it exists only in the bundles `build` makes. Each
+  launch is a throwaway copy with its own identifier, home and settings. Its
+  windows are invisible, it never becomes active, and it quits itself. Keys go
+  through the app's event queue. A Grid click calls what the tile's button calls,
+  because a mouse event could bring the app forward.
+- `app` runs `small` (JPEG and RAW held) and `archive` (JPEG held) in the order
+  of `compare`. Before the first round each app opens each folder once to fill
+  its caches. The first take of every action is left out. Instructions (M is a
+  million) count the main thread's own work and hardly change with the Mac's
+  load. "0.1 to 1 s" after Yes covers the save. "Yes during a save" presses a
+  second Yes the moment the first one's save starts.

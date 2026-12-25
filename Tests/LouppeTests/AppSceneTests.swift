@@ -96,8 +96,9 @@ final class AppSceneTests: XCTestCase {
             app.terminate()
             throw AppSceneDriver.Failure(description: "The app did not finish; asked \(app.processIdentifier) to quit")
         }
-        let report = try JSONDecoder().decode(AppSceneDriver.MenuReport.self, from: Data(contentsOf: output))
-        XCTAssertNil(report.failure)
-        return report
+        if let failure = try? String(contentsOfFile: output.path + ".failure", encoding: .utf8) {
+            throw AppSceneDriver.Failure(description: failure)
+        }
+        return try JSONDecoder().decode(AppSceneDriver.MenuReport.self, from: Data(contentsOf: output))
     }
 }
