@@ -128,11 +128,11 @@ final class MediaTileStateTests: XCTestCase {
         },
         Change(name: "playing", index: 2, modes: [.grid]) { test in
             test.store.videoPlayback.toggle(test.store.items[2])
-            try await test.waitUntil { test.store.videoPlayback.isPlaying }
+            try await test.waitUntil { test.store.videoPlayback.isPlaying && test.store.videoPlayback.currentTimeSeconds > 0.1 }
         },
         Change(name: "stopped playing", index: 2, modes: [.grid], before: { test in
             test.store.videoPlayback.toggle(test.store.items[2])
-            try await test.waitUntil { test.store.videoPlayback.isPlaying }
+            try await test.waitUntil { test.store.videoPlayback.isPlaying && test.store.videoPlayback.currentTimeSeconds > 0.1 }
         }) { test in
             test.store.videoPlayback.toggle(test.store.items[2])
             try await test.waitUntil { !test.store.videoPlayback.isPlaying }
@@ -207,7 +207,9 @@ final class MediaTileStateTests: XCTestCase {
         GridCell.didEvaluateBody = { _ in reads += 1 }
         defer { GridCell.didEvaluateBody = nil }
         func check(_ name: String, isPlaying: Bool) async throws {
-            try await waitUntil { playback.isPlaying == isPlaying }
+            // The player can report waiting once more until its time moves.
+            let from = playback.currentTimeSeconds
+            try await waitUntil { playback.isPlaying == isPlaying && (!isPlaying || playback.currentTimeSeconds != from) }
             try await settle()
             let labels = SelectionInteractionFixture.elements(kept).compactMap(SelectionInteractionFixture.label)
             let kind = L10n.label(item.mediaKind.singularLabel)
