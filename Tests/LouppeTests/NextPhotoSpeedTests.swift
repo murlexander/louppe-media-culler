@@ -512,7 +512,7 @@ final class NextPhotoSpeedTests: XCTestCase {
     /// Going to Fit and back finds the recipe, and so do three quick presses:
     /// prefetch never pushes out the photo on screen or one of its neighbours.
     func testActualSizeWindowKeepsFiveRecipes() async throws {
-        for (type, bytes) in [("JPG", 0), ("RAF", 0), ("jxl", 160_000_000)] {
+        for (type, bytes) in [("JPG", 160_000_000), ("RAF", 0), ("jxl", 160_000_000)] {
             let gate = OrderedGate()
             gate.releaseAll()
             let pipeline = recipePipeline(gate) { _ in bytes }
@@ -536,29 +536,75 @@ final class NextPhotoSpeedTests: XCTestCase {
         }
     }
 
-    /// Four decoded JPEG XL photos are kept whatever their size, a fifth only
-    /// while all of them fit in the limit.
-    func testLargeJPEGXLPhotosKeepFourRecipes() async throws {
+    /// Four decoded photos are kept whatever their size, a fifth only while
+    /// all of them fit in the limit.
+    func testLargePhotosKeepFourRecipes() async throws {
         let share = HighResolutionImagePipeline.fifthDecodedByteLimit / 5
-        // The size of each photo, and of the farthest one, which only its recipe tells.
-        for (bytes, farthest, builds) in [(share, share, 5), (share + 1, share + 1, 4), (share, share + 1, 5)] {
+        for type in ["jxl", "TIF", "HEIC", "JPG"] {
+            // The size of each photo, and of the farthest one, which only its recipe tells.
+            for (bytes, farthest, builds) in [(share, share, 5), (share + 1, share + 1, 4), (share, share + 1, 5)] {
+                let gate = OrderedGate()
+                gate.releaseAll()
+                let pipeline = recipePipeline(gate) { $0 == "p13.\(type)" ? farthest : bytes }
+                let photos = (0..<20).map { item("p\($0).\(type)") }, what = "\(type), \(bytes), \(farthest)"
+                _ = await pipeline.source(for: photos[10])
+                let neighbours = SessionStore.actualSizeOffsets(direction: 1).map { photos[10 + $0] }
+                // The window restarts on every mark, zoom and filter change.
+                for _ in 0..<3 {
+                    await pipeline.prefetchSources(items: neighbours, around: photos[10], decoder: .appleDefault).value
+                }
+                for position in 9...12 {
+                    XCTAssertTrue(pipeline.sourceIsCachedForTesting(for: photos[position]), "p\(position), \(what)")
+                }
+                XCTAssertEqual(pipeline.sourceIsCachedForTesting(for: photos[13]), bytes == share && farthest == share, what)
+                XCTAssertEqual(gate.started.count, builds, "a photo that can't be kept isn't decoded again, \(what)")
+                // Back in Fit, a dwell on the farthest photo keeps its recipe.
+                await pipeline.warmSource(for: photos[13])
+                for position in 10...13 {
+                    XCTAssertTrue(pipeline.sourceIsCachedForTesting(for: photos[position]), "p\(position) after a dwell, \(what)")
+                }
+            }
+        }
+    }
+
+    /// A RAW recipe holds nothing, but as a fifth it would have to go again
+    /// while the other four are too large.
+    func testARawPhotoBehindLargeOnesIsNotBuilt() async throws {
+        let limit = HighResolutionImagePipeline.fifthDecodedByteLimit
+        for (bytes, builds) in [(limit / 4, 5), (limit / 4 + 1, 4)] {
             let gate = OrderedGate()
             gate.releaseAll()
-            let pipeline = recipePipeline(gate) { $0 == "p13.jxl" ? farthest : bytes }
-            let photos = (0..<20).map { item("p\($0).jxl") }
+            let pipeline = recipePipeline(gate) { $0.hasSuffix("RAF") ? 0 : bytes }
+            let photos = (0..<20).map { item("p\($0).\($0 == 13 ? "RAF" : "TIF")") }
             _ = await pipeline.source(for: photos[10])
             let neighbours = SessionStore.actualSizeOffsets(direction: 1).map { photos[10 + $0] }
-            await pipeline.prefetchSources(items: neighbours, around: photos[10], decoder: .appleDefault).value
-            for position in 9...12 {
-                XCTAssertTrue(pipeline.sourceIsCachedForTesting(for: photos[position]), "p\(position), \(bytes), \(farthest)")
+            for _ in 0..<2 {
+                await pipeline.prefetchSources(items: neighbours, around: photos[10], decoder: .appleDefault).value
             }
-            XCTAssertEqual(pipeline.sourceIsCachedForTesting(for: photos[13]), bytes == share && farthest == share)
-            XCTAssertEqual(gate.started.count, builds, "a photo that can't be kept isn't decoded")
-            // Back in Fit, a dwell on the farthest photo keeps its recipe.
-            await pipeline.warmSource(for: photos[13])
-            for position in 10...13 {
-                XCTAssertTrue(pipeline.sourceIsCachedForTesting(for: photos[position]), "p\(position) after a dwell, \(bytes), \(farthest)")
-            }
+            XCTAssertEqual(gate.started.count, builds)
+            XCTAssertEqual(pipeline.sourceIsCachedForTesting(for: photos[13]), builds == 5)
+        }
+    }
+
+    func testDecodedBytesFollowTheDepth() async throws {
+        let size = CGSize(width: 10, height: 6)
+        XCTAssertEqual(HighResolutionImagePipeline.decodedByteCount(size, depth: 8), 240)
+        XCTAssertEqual(HighResolutionImagePipeline.decodedByteCount(size, depth: 10), 480)
+        XCTAssertEqual(HighResolutionImagePipeline.decodedByteCount(size, depth: 16), 480)
+        XCTAssertEqual(HighResolutionImagePipeline.decodedByteCount(size, depth: nil), 480, "unknown counts as the larger one")
+
+        let folder = try temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        for (bits, expected) in [(8, 240), (16, 480)] {
+            let context = try XCTUnwrap(CGContext(data: nil, width: 10, height: 6, bitsPerComponent: bits, bytesPerRow: 0,
+                                                  space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                                  bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue | (bits == 16 ? CGBitmapInfo.byteOrder16Little.rawValue : 0)))
+            let url = folder.appendingPathComponent("\(bits).tif")
+            let destination = try XCTUnwrap(CGImageDestinationCreateWithURL(url as CFURL, "public.tiff" as CFString, 1, nil))
+            CGImageDestinationAddImage(destination, try XCTUnwrap(context.makeImage()), nil)
+            XCTAssertTrue(CGImageDestinationFinalize(destination))
+            let source = await HighResolutionImagePipeline.shared.source(for: try scannedItem(at: url))
+            XCTAssertEqual(source?.decodedByteCount, expected, "\(bits)-bit TIFF")
         }
     }
 

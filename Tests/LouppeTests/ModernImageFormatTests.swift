@@ -51,7 +51,7 @@ final class ModernImageFormatTests: XCTestCase {
         let zoom = try XCTUnwrap(loadedZoom)
         XCTAssertEqual(zoom.pixelSize.width, 8)
         XCTAssertEqual(zoom.pixelSize.height, 8)
-        XCTAssertEqual(zoom.decodedByteCount > 0, ext == "jxl", "\(ext) recipe holds the decoded photo")
+        XCTAssertGreaterThanOrEqual(zoom.decodedByteCount, 8 * 8 * 4, "\(ext) recipe can hold the decoded photo")
         let tile = await HighResolutionImagePipeline.shared.tile(
             for: zoom, coordinate: ZoomTileCoordinate(column: 0, row: 0)
         )

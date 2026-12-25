@@ -3,7 +3,7 @@ import CoreImage
 import ImageIO
 
 /// A lazy, oriented Core Image recipe for one source file. Holding this object
-/// does not allocate a full RGB bitmap, except for JPEG XL
+/// allocates no pixels for RAW and up to a whole decoded photo for other formats
 /// (`decodedByteCount`); individual source-pixel tiles are rendered on demand.
 final class ZoomImageSource: @unchecked Sendable {
     let key: String
@@ -12,7 +12,7 @@ final class ZoomImageSource: @unchecked Sendable {
     let sourceRevision: MediaSourceRevision?
     let decoder: AppleRawDecoder
     let sourceAccess: MediaReadAccess?
-    /// At most what a JPEG XL recipe holds; zero for other formats.
+    /// An upper estimate of what this recipe holds; zero for RAW.
     let decodedByteCount: Int
 
     init(key: String, image: CIImage, pixelSize: CGSize, sourceRevision: MediaSourceRevision? = nil, decoder: AppleRawDecoder = .appleDefault, sourceAccess: MediaReadAccess? = nil, decodedByteCount: Int = 0) {
@@ -150,6 +150,8 @@ final class HighResolutionImagePipeline: @unchecked Sendable {
     /// The first cached one makes room. Prefetch ranks its window here before
     /// the recipes exist, so one that is ready keeps its place.
     private var sourceCacheOrder: [String] = []
+    /// A photo that had to go isn't decoded again only to go once more.
+    private var lastEvicted: (key: String, decodedByteCount: Int)?
     private var sourceInFlight: [String: PendingSource] = [:]
     /// How often a closing folder freed its recipes. Guarded by lock.
     private var releasedSources = 0
@@ -375,21 +377,21 @@ final class HighResolutionImagePipeline: @unchecked Sendable {
         return Task.detached(priority: .utility) { [self, neighbours, window] in
             for item in neighbours {
                 guard !Task.isCancelled else { break }
-                if ImagePipeline.decodesWholeImage(item), !hasRoom(for: item, in: window, decoder: decoder) { continue }
+                guard hasRoom(for: item, in: window, decoder: decoder) else { continue }
                 _ = await source(for: item, decoder: decoder, qualityOfService: .utility, queuePriority: .low, sourceAccess: sourceAccess)
             }
         }
     }
 
-    /// Whether a JPEG XL photo fits when the four before it in the window have
-    /// recipes. Assumes it is as large as the largest of them, as in one shoot.
+    /// Whether a photo fits when the four before it in the window have recipes.
+    /// Until its own size is known it counts as the largest of them, as in one shoot.
     private func hasRoom(for item: PhotoItem, in window: [String], decoder: AppleRawDecoder) -> Bool {
         withStateLock {
             let key = Self.sourceKey(for: item, decoder: decoder)
             guard sourceCache[key] == nil else { return true }
             let held = window.prefix { $0 != key }.compactMap { sourceCache[$0]?.decodedByteCount }
-            return held.count < Self.sourceCacheLimit - 1
-                || held.reduce(held.max() ?? 0, +) <= Self.fifthDecodedByteLimit
+            let own = item.isRaw ? 0 : lastEvicted?.key == key ? lastEvicted!.decodedByteCount : held.max() ?? 0
+            return held.count < Self.sourceCacheLimit - 1 || held.reduce(own, +) <= Self.fifthDecodedByteLimit
         }
     }
 
@@ -670,10 +672,15 @@ final class HighResolutionImagePipeline: @unchecked Sendable {
             pixelSize: extent.size,
             sourceRevision: revision,
             decoder: FolderScanner.rawExtensions.contains(ext) ? decoder : .appleDefault,
-            decodedByteCount: ImagePipeline.wholeImageThumbnailExtensions.contains(ext)
-                ? Int(extent.width * extent.height) * ((original.properties[kCGImagePropertyDepth as String] as? Int ?? 8) > 8 ? 8 : 4)
-                : 0
+            decodedByteCount: FolderScanner.rawExtensions.contains(ext)
+                ? 0
+                : Self.decodedByteCount(extent.size, depth: original.properties[kCGImagePropertyDepth as String] as? Int)
         )
+    }
+
+    /// Four bytes a pixel, or eight above 8 bits or when the depth is unknown.
+    static func decodedByteCount(_ size: CGSize, depth: Int?) -> Int {
+        Int(size.width * size.height) * (depth.map { $0 <= 8 } == true ? 4 : 8)
     }
 
     private func validatedTile(
@@ -793,7 +800,8 @@ final class HighResolutionImagePipeline: @unchecked Sendable {
                 || sourceCache.count == Self.sourceCacheLimit
                     && sourceCache.values.reduce(0, { $0 + $1.decodedByteCount }) > Self.fifthDecodedByteLimit,
                 let first = sourceCacheOrder.firstIndex(where: { sourceCache[$0] != nil }) {
-                sourceCache.removeValue(forKey: sourceCacheOrder.remove(at: first))
+                let evicted = sourceCacheOrder.remove(at: first)
+                lastEvicted = (evicted, sourceCache.removeValue(forKey: evicted)?.decodedByteCount ?? 0)
             }
         }
         let waiters = Array(pending.waiters.values)
@@ -833,10 +841,10 @@ final class HighResolutionImagePipeline: @unchecked Sendable {
     }
 
     private static let sourceCacheLimit = 5
-    /// A JPEG XL recipe holds a whole decoded photo. Four are always kept,
-    /// whatever their size; a fifth recipe only while all of them fit in this.
+    /// Every recipe but a RAW one can hold a decoded photo. Four are always
+    /// kept, whatever their size; a fifth only while all of them fit in this.
     /// Counted at four bytes a pixel, or eight above 8 bits: 0.8 GB for five
-    /// 40 MP photos, which really hold 0.6 GB.
+    /// 40 MP photos, which really hold 0.3 GB as JPEG and 0.6 GB as JPEG XL.
     static let fifthDecodedByteLimit = 1_000_000_000
 
     private func touchSource(_ key: String) {

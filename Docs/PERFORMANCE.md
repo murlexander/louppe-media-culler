@@ -233,11 +233,12 @@ persistence reads and final identity checks.
   two more ahead). The third is prepared last and makes room first. Prefetch
   ranks this window before it starts, so older photos leave first and going to
   Fit and back finds the recipe. A photo behind two videos is prepared too. At
-  40 MP a RAW recipe holds no pixels, a JPEG about 60 MB and a JPEG XL, the
-  whole decoded photo, 120 MB. Four JPEG XL recipes are kept whatever their
-  size, a fifth recipe only while all of them, counted at 4 bytes a pixel (8
-  above 8 bits), fit in 1 GB. Five 40 MP photos do. One that won't fit isn't
-  decoded.
+  40 MP a RAW recipe holds no pixels, a JPEG or HEIC about 60 MB, a JPEG XL
+  120 MB and a TIFF 160 MB. Four recipes are kept whatever their size, a
+  fifth only while all of them fit in 1 GB. Every format but RAW counts at 4
+  bytes a pixel, or 8 above 8 bits or when the depth is unknown. Five 40 MP
+  photos fit. One that won't fit isn't decoded, and one that only its own recipe
+  showed to be too large is decoded once.
   It runs two 1,024-source-pixel tile renders. Identical requests coalesce;
   stale generations cannot display. Request visible tiles plus one tile margin.
 - Video first frames share thumbnail queues, caches, and coalescing.
@@ -777,7 +778,7 @@ Quit take a finite checkpoint independently of decision durability. See
 | Focus peaking layers | 2 objects; 128 MiB decoded; computed from the decoded Fit preview, resampled to the displayed size, on one lane; emptied when peaking turns off |
 | Histograms | 256 numeric results; temporary 1,024-pixel previews. JPEG XL measures the cached or decoding Fit preview, else a temporary uncached 4,096-pixel decode (Info, and the cue in Grid), reduced to 1,024 |
 | RAW histograms | 128 numeric results; temporary extended-linear RGBA-float bitmap near 1,024 pixels on longest side |
-| Actual-size tiles | 128 MiB total; 1,024 × 1,024 source-pixel tiles, normal, clipping and focus-peaking variants; RAW recipes retain no pixels; JPEG and JPEG XL recipes do, see above |
+| Actual-size tiles | 128 MiB total; 1,024 × 1,024 source-pixel tiles, normal, clipping and focus-peaking variants; RAW recipes retain no pixels; other recipes do, see above |
 | Disk thumbnails | 512 MiB; 90-day age; utility pass at most daily after launch delay, plus live passes after 64 MiB of writes before the total is known, then when known total + writes exceed 512 MiB; evicts to 448 MiB; one pass at a time; undeleted files stay counted and fail the pass; live retries after failed passes wait 1, 2, 4, then 8 intervals of writes until one succeeds; test hosts use a disposable root and prune only with injected limits |
 | Archive metadata snapshots | 250k entries/32 MiB each; 256 unpinned folders; 256 MiB total, pins evicted last |
 
