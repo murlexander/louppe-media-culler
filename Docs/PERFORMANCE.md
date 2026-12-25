@@ -235,9 +235,11 @@ persistence reads and final identity checks.
   Fit and back finds the recipe. A photo behind two videos is prepared too. At
   40 MP a RAW recipe holds no pixels, a JPEG or HEIC about 60 MB, a JPEG XL
   120 MB and a TIFF 160 MB. Four recipes are kept whatever their size, a
-  fifth only while all of them fit in 1 GB. Every format but RAW counts at 4
-  bytes a pixel, or 8 above 8 bits or when the depth is unknown. Five 40 MP
-  photos fit. One that won't fit isn't decoded, and one that only its own recipe
+  fifth only while all of them fit in 1 GB. RAW counts as nothing, JPEG and
+  8-bit HEIC at 3 bytes a pixel, 10-bit HEIC at 4, other formats at 4, or 8 above
+  8 bits, and any unknown depth at 8. Measured: 3 for a 4:4:4 JPEG; 3, 4 and 6
+  for a 10-bit HEIC in 4:2:0, 4:2:2 (the most cameras write) and 4:4:4. Five
+  61 MP JPEGs or 40 MP 10-bit HEICs fit, five 102 MP JPEGs don't. One that won't fit isn't decoded, and one that only its own recipe
   showed to be too large is decoded once.
   It runs two 1,024-source-pixel tile renders. Identical requests coalesce;
   stale generations cannot display. Request visible tiles plus one tile margin.

@@ -586,12 +586,29 @@ final class NextPhotoSpeedTests: XCTestCase {
         }
     }
 
+    /// The third photo ahead is ready on 61 MP cameras, not on 102 MP ones.
+    func testFiveCameraPhotosFitByTheirRealSize() async throws {
+        for (type, width, height, depth, fits) in [("JPG", 9504, 6336, 8, true), ("JPG", 11648, 8736, 8, false),
+                                                   ("HIF", 7728, 5152, 10, true), ("HIF", 11648, 8736, 10, false)] {
+            let bytes = HighResolutionImagePipeline.decodedByteCount(CGSize(width: width, height: height), depth: depth, ext: type.lowercased())
+            let gate = OrderedGate()
+            gate.releaseAll()
+            let pipeline = recipePipeline(gate) { _ in bytes }
+            let photos = (0..<20).map { item("p\($0).\(type)") }
+            _ = await pipeline.source(for: photos[10])
+            let neighbours = SessionStore.actualSizeOffsets(direction: 1).map { photos[10 + $0] }
+            await pipeline.prefetchSources(items: neighbours, around: photos[10], decoder: .appleDefault).value
+            XCTAssertEqual(pipeline.sourceIsCachedForTesting(for: photos[13]), fits, "\(type), \(width) wide")
+        }
+    }
+
     func testDecodedBytesFollowTheDepth() async throws {
         let size = CGSize(width: 10, height: 6)
-        XCTAssertEqual(HighResolutionImagePipeline.decodedByteCount(size, depth: 8), 240)
-        XCTAssertEqual(HighResolutionImagePipeline.decodedByteCount(size, depth: 10), 480)
-        XCTAssertEqual(HighResolutionImagePipeline.decodedByteCount(size, depth: 16), 480)
-        XCTAssertEqual(HighResolutionImagePipeline.decodedByteCount(size, depth: nil), 480, "unknown counts as the larger one")
+        for (ext, eight, ten) in [("jpg", 180, 480), ("jpeg", 180, 480), ("heic", 180, 240), ("heif", 180, 240), ("hif", 180, 240), ("tif", 240, 480), ("jxl", 240, 480)] {
+            XCTAssertEqual(HighResolutionImagePipeline.decodedByteCount(size, depth: 8, ext: ext), eight, ext)
+            XCTAssertEqual(HighResolutionImagePipeline.decodedByteCount(size, depth: 10, ext: ext), ten, ext)
+            XCTAssertEqual(HighResolutionImagePipeline.decodedByteCount(size, depth: nil, ext: ext), 480, "\(ext), unknown counts as the largest")
+        }
 
         let folder = try temporaryFolder()
         defer { try? FileManager.default.removeItem(at: folder) }

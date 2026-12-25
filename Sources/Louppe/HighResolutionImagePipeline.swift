@@ -674,13 +674,22 @@ final class HighResolutionImagePipeline: @unchecked Sendable {
             decoder: FolderScanner.rawExtensions.contains(ext) ? decoder : .appleDefault,
             decodedByteCount: FolderScanner.rawExtensions.contains(ext)
                 ? 0
-                : Self.decodedByteCount(extent.size, depth: original.properties[kCGImagePropertyDepth as String] as? Int)
+                : Self.decodedByteCount(extent.size, depth: original.properties[kCGImagePropertyDepth as String] as? Int, ext: ext)
         )
     }
 
     /// Four bytes a pixel, or eight above 8 bits or when the depth is unknown.
-    static func decodedByteCount(_ size: CGSize, depth: Int?) -> Int {
-        Int(size.width * size.height) * (depth.map { $0 <= 8 } == true ? 4 : 8)
+    /// JPEG and HEIC stay in the file's own color layout, which is smaller:
+    /// three at 8 bits (4:4:4), four in a 10-bit HEIC (4:2:2, the most cameras write).
+    static func decodedByteCount(_ size: CGSize, depth: Int?, ext: String) -> Int {
+        let bytes: Int
+        switch (ext, depth) {
+        case ("jpg", let depth?), ("jpeg", let depth?): bytes = depth <= 8 ? 3 : 8
+        case ("heic", let depth?), ("heif", let depth?), ("hif", let depth?): bytes = depth <= 8 ? 3 : 4
+        case (_, let depth?): bytes = depth <= 8 ? 4 : 8
+        case (_, nil): bytes = 8
+        }
+        return Int(size.width * size.height) * bytes
     }
 
     private func validatedTile(
@@ -843,8 +852,8 @@ final class HighResolutionImagePipeline: @unchecked Sendable {
     private static let sourceCacheLimit = 5
     /// Every recipe but a RAW one can hold a decoded photo. Four are always
     /// kept, whatever their size; a fifth only while all of them fit in this.
-    /// Counted at four bytes a pixel, or eight above 8 bits: 0.8 GB for five
-    /// 40 MP photos, which really hold 0.3 GB as JPEG and 0.6 GB as JPEG XL.
+    /// Counted by `decodedByteCount`: 0.9 GB for five 61 MP JPEGs, 0.8 GB for
+    /// five 40 MP 10-bit HEICs or 8-bit JPEG XL photos, 1.5 GB for five 102 MP JPEGs.
     static let fifthDecodedByteLimit = 1_000_000_000
 
     private func touchSource(_ key: String) {
