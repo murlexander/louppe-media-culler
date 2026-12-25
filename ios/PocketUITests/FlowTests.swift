@@ -273,7 +273,10 @@ import XCTest
         app.buttons["Done"].tap(); sleep(1)
         pick.element(boundBy: 0).press(forDuration: 0.4, thenDragTo: pick.element(boundBy: 2), withVelocity: .slow, thenHoldForDuration: 0.4)
         app.buttons["Add to Album"].tap(); sleep(2)
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch.tap()
+        // Earlier tests leave albums too, and the list makes only the rows it shows.
+        let album = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
+        for _ in 0..<8 where !album.exists { app.swipeUp(); sleep(1) }
+        album.tap()
         XCTAssertTrue(app.staticTexts["Nothing New to Add"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["All 10 are already in “\(title)”. The album keeps its own order, which is not the order of your post."].exists)
         shot("23-album-again")
