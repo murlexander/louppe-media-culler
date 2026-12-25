@@ -69,6 +69,8 @@ final class PaneView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate 
     private var hasOriginal = false
     /// What is being read for the photo in view. It stops when another photo takes its place.
     private var preview: ImageLoader.Request?
+    /// Where the finger of the present drag came down.
+    private(set) var touchDown = CGPoint.zero
     private var original: ImageLoader.Request?
     private var following = false
     private var laidOut = CGSize.zero
@@ -227,7 +229,8 @@ final class PaneView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate 
     }
 
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-        guard gestureRecognizer !== pan else { return true }
+        // A drag is known only some points after it began. A stroke counts from where the finger came down.
+        guard gestureRecognizer !== pan else { touchDown = touch.location(in: self); return true }
         guard hasSides else { return gestureRecognizer !== quick }
         let isMiddle = abs(touch.location(in: self).x / max(bounds.width, 1) - 0.5) < 0.15
         return gestureRecognizer === quick ? !isMiddle : isMiddle

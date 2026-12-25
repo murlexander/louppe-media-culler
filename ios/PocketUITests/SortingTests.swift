@@ -125,8 +125,10 @@ import XCTest
         shot("\(flow)-zoomed-b")
         XCTAssertEqual(place, first + 1, "the flick works while zoomed")
         Fingers.play([flow == "swipe" ? flick("dial", -1) : flick(flow, -1)])
-        pane.pinch(withScale: 0.5, velocity: -2)
+        // Out again by the same double tap, in with two fingers, and out.
         Fingers.play([[(center, 0), (center, 0.04)], [(center, 0.16), (center, 0.2)]])
+        sleep(1)
+        pane.pinch(withScale: 2.5, velocity: 2)
         sleep(1)
         Fingers.play([[(center, 0), (center, 0.04)], [(center, 0.16), (center, 0.2)]])
         sleep(1)

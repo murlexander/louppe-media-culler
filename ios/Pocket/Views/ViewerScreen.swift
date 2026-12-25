@@ -522,7 +522,7 @@ struct ViewerScreen: View {
         let point = pan.location(in: pan.view), moved = pan.translation(in: pan.view), steps = flow == .swipe
         switch pan.state {
         case .began:
-            stroke(.began(CGPoint(x: point.x - moved.x, y: point.y - moved.y)), direction: -1, steps: steps)
+            stroke(.began((pan.view as? PaneView)?.touchDown ?? CGPoint(x: point.x - moved.x, y: point.y - moved.y)), direction: -1, steps: steps)
             stroke(.moved(point), direction: -1, steps: steps)
         case .changed: stroke(.moved(point), direction: -1, steps: steps)
         case .ended: stroke(.ended(tap: nil), direction: -1, steps: steps)
