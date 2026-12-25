@@ -578,7 +578,16 @@ not the signal: a filter change advances it too.
 On macOS 26, realized `LazyVStack` rows retained stale badges/current frames
 until recreation (e.g. Grid and back). `BrowserRow` therefore observes the
 store directly through `@ObservedObject`; do not restore a plain `ForEach`
-subtree. A host takes its next photo without `.id`, so SwiftUI updates the tile
+subtree. Every publication reaches every realized tile, so `BrowserRow` and
+`GridCell` only read a `MediaTileState`, and SwiftUI rebuilds the tile inside
+(`BrowserTile`, `GridTile`) when that differs: a step rebuilds two tiles, a mark
+one. A tile shows nothing of the store that isn't in `MediaTileState`; a value
+read elsewhere in its body goes stale. Child views that observe the store
+themselves (cue icons, the context menu) and environment values need no entry.
+`MediaTileStateTests` compares a kept tile's pixels and accessibility with a
+fresh one after a change to each input and after random changes.
+
+A host takes its next photo without `.id`, so SwiftUI updates the tile
 instead of rebuilding it. State that belongs to one photo is keyed inside the
 tile: `ThumbnailView` by `contentRevision`, `PhotosThumbnailView` by asset ID,
 buttons by item ID, and `GridImmediateClickSurface.photoID` ends a press.
@@ -592,11 +601,10 @@ events between its runs, so a hit test inside the loop counts as a read. Countin
 wheel events too would rebuild every tile that scrolls by under the pointer.
 Opening tiles keep `.id`.
 `PublicationTurnTests` counts store publication turns per action
-(`publicationTurnsForTesting`) and tile bodies (`BrowserRow`/`GridCell.didEvaluateBody`):
-a Gallery step is one turn and one body per realized row.
+(`publicationTurnsForTesting`) and state reads (`BrowserRow`/`GridCell.didEvaluateBody`):
+a Gallery step is one turn and one read per realized row.
 
-Each realized `GridCell` likewise observes `SessionStore` and reads current
-`PhotoItem` in `body`. Pointer, keyboard,
+Pointer, keyboard,
 Clear All, and undo must redraw controls without replacing `items`. Photo/rating
 clicks suppress the next follow-scroll because the tile is already under the
 pointer; keyboard and structural changes still follow stable media IDs.

@@ -198,15 +198,14 @@ struct GridCollectionContent: View, Equatable {
 /// One live Grid tile. Like BrowserRow, it observes the store directly because
 /// macOS lazy containers can retain an already-created value subtree after the
 /// shared per-file rating storage changes. Keeping the observation here makes
-/// the badge, selection frame, and accessibility value update immediately.
+/// the badge, selection frame, and accessibility value update immediately; the
+/// tile is rebuilt only when its `MediaTileState` differs.
 struct GridCell: View {
     @ObservedObject var store: SessionStore
-    @Environment(\.layoutDirection) private var layoutDirection
     let index: Int
     let id: String
     let onPointerCurrentChange: () -> Void
     let tileImageSizes: GridTileImageSizes
-    @State private var decisionTarget = 0
 
     #if LOUPPE_TEST_SEAMS
     static var didEvaluateBody: ((String) -> Void)?
@@ -216,87 +215,116 @@ struct GridCell: View {
         #if LOUPPE_TEST_SEAMS
         let _ = Self.didEvaluateBody?(id)
         #endif
-        if store.items.indices.contains(index), store.items[index].id == id {
-            let item = store.items[index]
-            let actions = GridCellActions(
-                store: store,
-                index: index,
-                onPointerCurrentChange: onPointerCurrentChange
-            )
-            VStack(spacing: ReviewCollectionMetrics.captionSpacing) {
-                ZStack {
-                    // A representable has a 100x100 default ideal size. Keep
-                    // it in an overlay so it receives the media square's real
-                    // size without participating in the Grid cell's layout.
-                    Color.clear
-                        .overlay {
-                            GridImmediateClickSurface(
-                                onSingleClick: actions.selectPhoto,
-                                onDoubleClick: actions.openInGallery,
-                                dragPlan: { point, bounds in mediaDragResolver(item: item, point: point, slot: bounds) },
-                                photoID: item.id
-                            )
-                            .mediaTileAccessibility(
-                                item: item,
-                                isCurrent: index == store.currentIndex,
-                                isSelected: store.selectedIndices.contains(index),
-                                showActionTitle: L10n.text("Make Current"),
-                                isStillListed: { store.holdsItem(item.contentRevision, at: index) },
-                                show: {
-                                    actions.makeCurrent()
-                                },
-                                open: {
-                                    actions.openInGallery()
-                                },
-                                canRate: store.canRate,
-                                rate: { rating in
-                                    store.rate(rating, at: index)
-                                },
-                                setStars: { stars in
-                                    store.setStarRating(stars, at: index)
-                                },
-                                setColor: { label in
-                                    store.setColorLabel(label, at: index)
-                                },
-                                toggleSelection: {
-                                    store.toggleSelection(of: index)
-                                }
-                            )
-                        }
+        if let state = MediaTileState(store: store, index: index, id: id) {
+            GridTile(store: store, state: state, onPointerCurrentChange: onPointerCurrentChange,
+                     tileImageSizes: tileImageSizes)
+                .equatable()
+        }
+    }
+}
 
-                    ThumbnailView(
-                        item: item,
-                        isCurrent: index == store.currentIndex,
-                        isSelected: store.selectedIndices.contains(index),
-                        showsRatingBadge: false,
-                        videoPlayback: store.videoPlayback,
-                        mediaAlignment: .bottom,
-                        gridControls: .init(reservesCueRow: item.mediaKind == .photo
-                                                && store.qualityCuePreferences.hasEnabledRules,
-                                            showsPlayback: item.isPlayableMedia,
-                                            reservesCaption: item.isAudio && item.isPlayableMedia),
-                        tileOverlay: AnyView(tileControls(item: item, actions: actions)),
-                        onImageSizeChange: tileImageSizes.report
-                    )
-                }
-                .frame(maxWidth: .infinity)
-                .aspectRatio(1, contentMode: .fit)
+/// The cell's content. It shows only `state`; see `MediaTileState`.
+struct GridTile: View, Equatable {
+    @Environment(\.layoutDirection) private var layoutDirection
+    @State private var decisionTarget = 0
+    let store: SessionStore
+    let state: MediaTileState
+    let onPointerCurrentChange: () -> Void
+    let tileImageSizes: GridTileImageSizes
 
-                ReviewGridCaption(title: item.displayName)
-                    .accessibilityHidden(true)
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.store === rhs.store && lhs.tileImageSizes === rhs.tileImageSizes && lhs.state == rhs.state
+    }
+
+    #if LOUPPE_TEST_SEAMS
+    static var didEvaluateBody: ((String) -> Void)?
+    #endif
+
+    var body: some View {
+        #if LOUPPE_TEST_SEAMS
+        let _ = Self.didEvaluateBody?(state.item.id)
+        #endif
+        let item = state.item, index = state.index
+        let actions = GridCellActions(
+            store: store,
+            index: index,
+            onPointerCurrentChange: onPointerCurrentChange
+        )
+        let isStillListed = { store.holdsItem(item.contentRevision, at: index) }
+        let select: (NSEvent.ModifierFlags) -> Void = { if isStillListed() { actions.selectPhoto(modifiers: $0) } }
+        let open = { if isStillListed() { actions.openInGallery() } }
+        VStack(spacing: ReviewCollectionMetrics.captionSpacing) {
+            ZStack {
+                // A representable has a 100x100 default ideal size. Keep
+                // it in an overlay so it receives the media square's real
+                // size without participating in the Grid cell's layout.
+                Color.clear
                     .overlay {
                         GridImmediateClickSurface(
-                            onSingleClick: actions.selectPhoto,
-                            onDoubleClick: actions.openInGallery,
+                            onSingleClick: select,
+                            onDoubleClick: open,
+                            dragPlan: { point, bounds in mediaDragResolver(item: item, point: point, slot: bounds) },
                             photoID: item.id
                         )
-                        .accessibilityHidden(true)
+                        .mediaTileAccessibility(
+                            item: item,
+                            isCurrent: state.isCurrent,
+                            isSelected: state.isSelected,
+                            showActionTitle: L10n.text("Make Current"),
+                            isStillListed: isStillListed,
+                            show: {
+                                actions.makeCurrent()
+                            },
+                            open: {
+                                actions.openInGallery()
+                            },
+                            canRate: state.canRate,
+                            rate: { rating in
+                                store.rate(rating, at: index)
+                            },
+                            setStars: { stars in
+                                store.setStarRating(stars, at: index)
+                            },
+                            setColor: { label in
+                                store.setColorLabel(label, at: index)
+                            },
+                            toggleSelection: {
+                                store.toggleSelection(of: index)
+                            }
+                        )
                     }
+
+                ThumbnailView(
+                    item: item,
+                    isCurrent: state.isCurrent,
+                    isSelected: state.isSelected,
+                    showsRatingBadge: false,
+                    videoPlayback: store.videoPlayback,
+                    mediaAlignment: .bottom,
+                    gridControls: .init(reservesCueRow: state.reservesCueRow,
+                                        showsPlayback: item.isPlayableMedia,
+                                        reservesCaption: item.isAudio && item.isPlayableMedia),
+                    tileOverlay: AnyView(tileControls(item: item, actions: actions)),
+                    onImageSizeChange: tileImageSizes.report
+                )
             }
             .frame(maxWidth: .infinity)
-            .contextMenu {
-                MediaTileContextMenu(store: store, index: index, revision: item.contentRevision, open: actions.openInGallery)
-            }
+            .aspectRatio(1, contentMode: .fit)
+
+            ReviewGridCaption(title: item.displayName)
+                .accessibilityHidden(true)
+                .overlay {
+                    GridImmediateClickSurface(
+                        onSingleClick: select,
+                        onDoubleClick: open,
+                        photoID: item.id
+                    )
+                    .accessibilityHidden(true)
+                }
+        }
+        .frame(maxWidth: .infinity)
+        .contextMenu {
+            MediaTileContextMenu(store: store, index: index, revision: state.revision, open: actions.openInGallery)
         }
     }
 
@@ -304,6 +332,7 @@ struct GridCell: View {
     /// arms drag-out; the rubber band's classification uses the same rule.
     /// Mouse-down does only this geometry; the originals resolve at the threshold.
     private func mediaDragResolver(item: PhotoItem, point: CGPoint, slot: CGRect) -> OriginalFileDragArm.Resolver? {
+        let index = state.index
         guard store.canDragOriginal(at: index), store.items[index].contentRevision == item.contentRevision
         else { return nil }
         let imageSize = tileImageSizes[item.contentRevision]
@@ -328,27 +357,27 @@ struct GridCell: View {
             .overlay {
                 DecisionBadgeLayout {
                     Button {
-                        if store.holdsItem(item.contentRevision, at: index) { actions.cycleRating() }
+                        if store.holdsItem(item.contentRevision, at: state.index) { actions.cycleRating() }
                     } label: {
                         Color.clear.contentShape(Rectangle())
                     }
                     .buttonStyle(DecisionTargetStyle(photoID: item.id) { decisionTarget += 1 })
                     .id(decisionTarget)
-                    .disabled(!store.canRate)
+                    .disabled(!state.canRate)
                     .help(L10n.text("Change Yes/No decision"))
                     .accessibilityLabel(L10n.text("Change decision for \(item.displayName)"))
                     .accessibilityValue(
                         MediaTileAccessibility.ratingDescription(
-                            for: item.ratingState
+                            for: state.marks.decision
                         )
                     )
 
                     RatingBadge(
-                        rating: item.rating,
-                        isMixed: item.hasMixedRatings,
+                        rating: state.marks.decision.effectiveRating,
+                        isMixed: state.marks.decision == .mixed,
                         size: TileBadgeLayout.height
                     )
-                    .opacity(store.canRate ? 1 : 0.5)
+                    .opacity(state.canRate ? 1 : 0.5)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
                 }
@@ -366,7 +395,7 @@ struct GridCell: View {
     @ViewBuilder
     private func playbackButton(item: PhotoItem) -> some View {
         if item.isPlayableMedia {
-            let isPlaying = store.videoPlayback.isActive(item) && store.videoPlayback.isPlaying
+            let isPlaying = state.isPlaying, index = state.index
             let title = isPlaying
                 ? L10n.text("Pause \(L10n.label(item.mediaKind.singularLabel))")
                 : L10n.text("Play \(L10n.label(item.mediaKind.singularLabel))")

@@ -4,9 +4,11 @@ import Combine
 
 /// Identity and media access exist before any local original does. The URL on
 /// PhotoFile is only a stable display/cache key until an original lease exists.
-struct PhotosMediaReference: Sendable {
+struct PhotosMediaReference: Equatable, Sendable {
     let assetID: String
     let session: PhotosMediaSession
+
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.assetID == rhs.assetID && lhs.session === rhs.session }
 }
 
 struct PhotosReviewImage: @unchecked Sendable {

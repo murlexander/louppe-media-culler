@@ -134,7 +134,9 @@ typealias PhotoFileRatingSnapshot = PhotoFileMetadataSnapshot
 /// review-metadata value behind shared storage lets culling update one file
 /// without copying the entire `@Published [PhotoItem]` session. A lock makes
 /// complete snapshots safe for detached persistence and pairing workers.
-private final class PhotoFileMetadataStorage: @unchecked Sendable {
+private final class PhotoFileMetadataStorage: Equatable, @unchecked Sendable {
+    static func == (lhs: PhotoFileMetadataStorage, rhs: PhotoFileMetadataStorage) -> Bool { lhs === rhs }
+
     private struct Value {
         var rating: Rating
         var ratedAt: Date?
@@ -238,7 +240,9 @@ private final class PhotoFileMetadataStorage: @unchecked Sendable {
 /// That changes its filesystem status timestamp without changing the photo.
 /// Sharing this tiny, locked identity cell lets a background rollback refresh
 /// the live session's safety checkpoint without rebuilding every PhotoItem.
-private final class PhotoFileIdentityStorage: @unchecked Sendable {
+private final class PhotoFileIdentityStorage: Equatable, @unchecked Sendable {
+    static func == (lhs: PhotoFileIdentityStorage, rhs: PhotoFileIdentityStorage) -> Bool { lhs === rhs }
+
     private let lock = NSLock()
     private var value: FileOperationJournal.FileIdentity?
 
@@ -370,7 +374,10 @@ struct CaptureYear: Hashable, Comparable, Sendable {
 /// their own metadata and ratings even while `PhotoItem` exposes them as one
 /// review item. A JPEG partner discovered during a paired scan starts as a
 /// lightweight record and is enriched only if separate review is requested.
-struct PhotoFile: Identifiable, Sendable {
+/// Equal files are the same scanned record. Copies share their decision, stars,
+/// color and scanned identity, so equality can't see any of those change:
+/// compare `metadataState` and `contentRevision` too.
+struct PhotoFile: Identifiable, Equatable, Sendable {
     let id: String
     /// Previous human-readable sidecars used the decoded relative path. Keep
     /// that alias for one-way migration to the byte-exact percent-encoded ID.
@@ -823,7 +830,9 @@ struct PhotoContentRevision: Hashable, Sendable {
     }
 }
 
-struct PhotoItem: Identifiable, Sendable {
+/// Equality is that of `PhotoFile`: it can't see a changed decision, star
+/// rating, color label or scanned identity.
+struct PhotoItem: Identifiable, Equatable, Sendable {
     /// The primary file is the visible authority while a RAW+JPEG pair is
     /// grouped. `pairedFile` still retains the JPEG's independent rating and
     /// metadata so regrouping never loses information.

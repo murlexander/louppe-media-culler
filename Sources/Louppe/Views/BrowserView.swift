@@ -127,6 +127,9 @@ struct BrowserCollectionContent: View, Equatable {
 /// recreated, most visibly after Clear All Decisions), so a row must never
 /// depend on the container to learn about store changes. Do not turn this
 /// back into a plain value subtree.
+///
+/// Each publication re-reads `MediaTileState`; the tile is rebuilt only when
+/// that differs.
 struct BrowserRow: View {
     @ObservedObject var store: SessionStore
     let index: Int
@@ -143,71 +146,90 @@ struct BrowserRow: View {
         #if LOUPPE_TEST_SEAMS
         let _ = Self.didEvaluateBody?(id)
         #endif
-        // The bounds check stays inside the row: it re-renders independently
-        // of the parent, and visibleIndices must never outlive items.
-        if store.items.indices.contains(index), store.items[index].id == id {
-            let item = store.items[index]
-            ThumbnailView(
-                    item: item,
-                    isCurrent: item.id == store.currentItem?.id,
-                    isSelected: store.selectedIndices.contains(index),
-                    // This observed row rebuilds the thumbnail's scalar
-                    // metadata snapshots when shared file decisions change.
-                    showsRatingBadge: true,
-                    badgePlacement: .browser(reservesCueRow: item.mediaKind == .photo
-                        && store.qualityCuePreferences.hasEnabledRules),
-                    browserCues: AnyView(QualityCueTileIcons(store: store, item: item, wraps: true)),
-                    tileOverlay: AnyView(
-                        ZStack {
-                            // Native pointer surface; the cue icons let clicks through:
-                            // ⇧-click: range · ⌘-click: add/remove · click: jump,
-                            // committed on mouse-up. A drag past 8 points copies
-                            // the originals out instead; one-finger touch scrolls.
-                            GridImmediateClickSurface(
-                                onSingleClick: { modifiers in
-                                    store.handleThumbnailClick(at: index, modifiers: modifiers,
-                                                               plainClick: onPlainClick)
-                                },
-                                onDoubleClick: nil,
-                                dragPlan: { _, bounds in
-                                    guard store.canDragOriginal(at: index) else { return nil }
-                                    let revision = item.contentRevision
-                                    return { store.originalFileDragPlan(index: index, revision: revision,
-                                                                        mediaFrame: bounds) }
-                                },
-                                photoID: item.id
-                            )
-                            .accessibilityHidden(true)
-                        }
-                    )
-                )
-                .frame(width: ReviewCollectionMetrics.browserTileWidth,
-                       height: ReviewCollectionMetrics.browserTileHeight)
-                .mediaTileAccessibility(
-                    item: item,
-                    isCurrent: item.id == store.currentItem?.id,
-                    isSelected: store.selectedIndices.contains(index),
-                    showActionTitle: L10n.text("Show in Gallery"),
-                    isStillListed: { store.holdsItem(item.contentRevision, at: index) },
-                    show: onPlainClick,
-                    open: onPlainClick,
-                    canRate: store.canRate,
-                    rate: { rating in
-                        store.rate(rating, at: index)
-                    },
-                    setStars: { stars in
-                        store.setStarRating(stars, at: index)
-                    },
-                    setColor: { label in
-                        store.setColorLabel(label, at: index)
-                    },
-                    toggleSelection: {
-                        store.toggleSelection(of: index)
+        if let state = MediaTileState(store: store, index: index, id: id) {
+            BrowserTile(store: store, state: state, onPlainClick: onPlainClick)
+                .equatable()
+        }
+    }
+}
+
+/// The row's content. It shows only `state`; see `MediaTileState`.
+struct BrowserTile: View, Equatable {
+    let store: SessionStore
+    let state: MediaTileState
+    let onPlainClick: () -> Void
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.store === rhs.store && lhs.state == rhs.state
+    }
+
+    #if LOUPPE_TEST_SEAMS
+    static var didEvaluateBody: ((String) -> Void)?
+    #endif
+
+    var body: some View {
+        #if LOUPPE_TEST_SEAMS
+        let _ = Self.didEvaluateBody?(state.item.id)
+        #endif
+        let item = state.item, index = state.index
+        ThumbnailView(
+                item: item,
+                isCurrent: state.isCurrent,
+                isSelected: state.isSelected,
+                showsRatingBadge: true,
+                badgePlacement: .browser(reservesCueRow: state.reservesCueRow),
+                browserCues: AnyView(QualityCueTileIcons(store: store, item: item, wraps: true)),
+                tileOverlay: AnyView(
+                    ZStack {
+                        // Native pointer surface; the cue icons let clicks through:
+                        // ⇧-click: range · ⌘-click: add/remove · click: jump,
+                        // committed on mouse-up. A drag past 8 points copies
+                        // the originals out instead; one-finger touch scrolls.
+                        GridImmediateClickSurface(
+                            onSingleClick: { modifiers in
+                                guard store.holdsItem(item.contentRevision, at: index) else { return }
+                                store.handleThumbnailClick(at: index, modifiers: modifiers,
+                                                           plainClick: onPlainClick)
+                            },
+                            onDoubleClick: nil,
+                            dragPlan: { _, bounds in
+                                guard store.canDragOriginal(at: index) else { return nil }
+                                let revision = item.contentRevision
+                                return { store.originalFileDragPlan(index: index, revision: revision,
+                                                                    mediaFrame: bounds) }
+                            },
+                            photoID: item.id
+                        )
+                        .accessibilityHidden(true)
                     }
                 )
-                .contextMenu {
-                    MediaTileContextMenu(store: store, index: index, revision: item.contentRevision, open: onPlainClick)
+            )
+            .frame(width: ReviewCollectionMetrics.browserTileWidth,
+                   height: ReviewCollectionMetrics.browserTileHeight)
+            .mediaTileAccessibility(
+                item: item,
+                isCurrent: state.isCurrent,
+                isSelected: state.isSelected,
+                showActionTitle: L10n.text("Show in Gallery"),
+                isStillListed: { store.holdsItem(item.contentRevision, at: index) },
+                show: onPlainClick,
+                open: onPlainClick,
+                canRate: state.canRate,
+                rate: { rating in
+                    store.rate(rating, at: index)
+                },
+                setStars: { stars in
+                    store.setStarRating(stars, at: index)
+                },
+                setColor: { label in
+                    store.setColorLabel(label, at: index)
+                },
+                toggleSelection: {
+                    store.toggleSelection(of: index)
                 }
-        }
+            )
+            .contextMenu {
+                MediaTileContextMenu(store: store, index: index, revision: state.revision, open: onPlainClick)
+            }
     }
 }

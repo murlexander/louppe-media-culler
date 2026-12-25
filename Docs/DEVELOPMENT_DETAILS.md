@@ -1417,7 +1417,8 @@ precedence over the remembered position; it keeps the opening's verified folder.
   that identity skips follow. A transaction returning to the observed current
   cannot suppress later keyboard navigation to another item.
   `BrowserRow` and `GridCell` observe `SessionStore` directly so badges/current
-  frames update without rebuilding the collection projection. Reuse clears old
+  frames update without rebuilding the collection projection; each rebuilds its
+  tile only when its `MediaTileState` differs. Reuse clears old
   roots before assigning new entries. Read-only opening supplies the same native
   bridge from its separate state owner. See `Docs/PERFORMANCE.md`.
 - While a folder opens, `RootView` keeps one `SessionView` (and its single key
