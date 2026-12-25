@@ -161,6 +161,11 @@ persistence reads and final identity checks.
   The other toolbar buttons, all but Clean Up, are a `ToolbarButton`, drawn again
   only when its `ToolbarButtonLook` changes. A button may show nothing that isn't
   in its look. Drawing them again took 13 % of a held step's instructions.
+  The Browser and Folders switch (`ArchivePanePicker`) is `Equatable` too, and
+  Info's stars, color, decision and histogram header are in a `DrawnOnce`, drawn
+  again only when its look changes. A segmented picker also counts its clicks:
+  a click moves the segment by itself, so one that is undone in the same turn
+  would leave the wrong segment lit.
 - The app scene must not observe the store: `SessionStoreOwner` keeps it and
   never publishes. A scene that follows it is updated on every step and mark,
   and draws the whole window a second time. Views and `Commands` observe the

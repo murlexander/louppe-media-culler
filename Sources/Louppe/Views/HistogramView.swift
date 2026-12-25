@@ -28,44 +28,13 @@ struct HistogramSection: View {
         VStack(alignment: .leading, spacing: 6) {
             // A header row keeps the overlay toggles off the chart's data,
             // matching the other captioned Info sections.
-            HStack(alignment: .center, spacing: 6) {
-                Text(L10n.text("Histogram"))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .accessibilityAddTraits(.isHeader)
-                if let sourceLabel {
-                    Text(sourceLabel)
-                        .font(.caption2)
-                        .foregroundStyle(.tertiary)
-                        .accessibilityHidden(true)
-                }
-                Spacer(minLength: 4)
-                if store.viewMode == .gallery {
-                    HStack(spacing: 0) {
-                        // Peaking measures the photo, not the histogram.
-                        overlayToggle(
-                            symbol: "dot.viewfinder", isOn: store.showFocusPeaking,
-                            label: L10n.text("Focus Peaking"), help: help(for: .focusPeaking),
-                            identifier: "histogram.focusPeaking"
-                        ) { store.toggleFocusPeaking(announce: false) }
-                            .disabled(!store.canToggleFocusPeaking)
-                        // Distinct from the half-filled "Mixed" decision symbol.
-                        let clipping = overlayToggle(
-                            symbol: "sun.max.trianglebadge.exclamationmark", isOn: store.showClippingWarnings,
-                            label: L10n.text("Clipping Overlay"),
-                            help: help(for: .clipping), identifier: "histogram.clipping"
-                        ) { store.toggleClippingWarnings(announce: false) }
-                        // A failed histogram offers no overlay but keeps the
-                        // slot (no clicks, tooltip or VoiceOver element), so
-                        // the peaking icon stays put between photos.
-                        if loadFailed { clipping.hidden() } else { clipping }
-                    }
-                    // Full 36-point targets in a row that stays 16 points
-                    // high, so Info doesn't shift between Grid and Gallery.
-                    .padding(.vertical, -10)
-                    .padding(.trailing, -8)
-                }
-            }
+            DrawnOnce(store: store, look: HeaderLook(
+                sourceLabel: sourceLabel, showsToggles: store.viewMode == .gallery,
+                isPeakingOn: store.showFocusPeaking, isClippingOn: store.showClippingWarnings,
+                canPeak: store.canToggleFocusPeaking, loadFailed: loadFailed,
+                peakingHelp: help(for: .focusPeaking), clippingHelp: help(for: .clipping)
+            )) { header($0) }
+            .equatable()
             .frame(height: 16)
             // The targets' 4 points over the chart belong to the toggles.
             .zIndex(1)
@@ -74,6 +43,53 @@ struct HistogramSection: View {
                 .frame(height: Self.chartHeight)
         }
         .frame(maxWidth: .infinity)
+    }
+
+    private struct HeaderLook: Equatable {
+        let sourceLabel: String?, showsToggles: Bool
+        let isPeakingOn: Bool, isClippingOn: Bool, canPeak: Bool, loadFailed: Bool
+        let peakingHelp: String, clippingHelp: String
+    }
+
+    private func header(_ look: HeaderLook) -> some View {
+        HStack(alignment: .center, spacing: 6) {
+            Text(L10n.text("Histogram"))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .accessibilityAddTraits(.isHeader)
+            if let sourceLabel = look.sourceLabel {
+                Text(sourceLabel)
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
+            }
+            Spacer(minLength: 4)
+            if look.showsToggles {
+                HStack(spacing: 0) {
+                    // Peaking measures the photo, not the histogram.
+                    overlayToggle(
+                        symbol: "dot.viewfinder", isOn: look.isPeakingOn,
+                        label: L10n.text("Focus Peaking"), help: look.peakingHelp,
+                        identifier: "histogram.focusPeaking"
+                    ) { store.toggleFocusPeaking(announce: false) }
+                        .disabled(!look.canPeak)
+                    // Distinct from the half-filled "Mixed" decision symbol.
+                    let clipping = overlayToggle(
+                        symbol: "sun.max.trianglebadge.exclamationmark", isOn: look.isClippingOn,
+                        label: L10n.text("Clipping Overlay"),
+                        help: look.clippingHelp, identifier: "histogram.clipping"
+                    ) { store.toggleClippingWarnings(announce: false) }
+                    // A failed histogram offers no overlay but keeps the
+                    // slot (no clicks, tooltip or VoiceOver element), so
+                    // the peaking icon stays put between photos.
+                    if look.loadFailed { clipping.hidden() } else { clipping }
+                }
+                // Full 36-point targets in a row that stays 16 points
+                // high, so Info doesn't shift between Grid and Gallery.
+                .padding(.vertical, -10)
+                .padding(.trailing, -8)
+            }
+        }
     }
 
     @ViewBuilder

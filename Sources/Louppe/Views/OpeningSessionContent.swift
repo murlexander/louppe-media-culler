@@ -173,21 +173,15 @@ struct SessionPrincipalStatus<Activity: View>: View {
     var body: some View {
         HStack(spacing: 8) {
             VStack(spacing: 2) {
-                ViewThatFits(in: .horizontal) {
-                    title
-                    shortTitle
-                }
-                .font(.subheadline)
-                .lineLimit(1)
-                // The longest translated first line needs 171 points.
-                .minimumScaleFactor(maxTextWidth == nil ? 1 : 0.9)
-                if detail != nil {
-                    ViewThatFits(in: .horizontal) {
-                        detail
-                        shortDetail
-                    }
-                    .font(.caption)
+                fitting(title, or: shortTitle)
+                    .font(.subheadline)
                     .lineLimit(1)
+                    // The longest translated first line needs 171 points.
+                    .minimumScaleFactor(maxTextWidth == nil ? 1 : 0.9)
+                if let detail {
+                    fitting(detail, or: shortDetail)
+                        .font(.caption)
+                        .lineLimit(1)
                 }
             }
             .frame(maxWidth: maxTextWidth)
@@ -198,6 +192,19 @@ struct SessionPrincipalStatus<Activity: View>: View {
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }
+        }
+    }
+
+    /// Ready's text has no shorter form; measuring it to choose costs a layout per step.
+    @ViewBuilder
+    private func fitting(_ text: Text, or short: Text?) -> some View {
+        if let short {
+            ViewThatFits(in: .horizontal) {
+                text
+                short
+            }
+        } else {
+            text
         }
     }
 }

@@ -149,18 +149,57 @@ struct ArchivePaneSplitter: NSViewRepresentable {
 /// there returns to Gallery with the Browser showing.
 struct ArchivePaneSwitcher: View {
     let selection: Binding<ArchiveLeadingPane>
+    private let owner: ObjectIdentifier?
     @AppStorage(ReviewShortcutPreferences.preferenceKey) private var shortcutSettings = ""
 
     init(store: SessionStore) {
         selection = Binding(get: { store.archiveLeadingPane }, set: { store.showLeadingPane($0) })
+        owner = ObjectIdentifier(store)
     }
 
     /// The opening's disabled copy, before the store has folders.
-    init(selection: Binding<ArchiveLeadingPane>) { self.selection = selection }
+    init(selection: Binding<ArchiveLeadingPane>) {
+        self.selection = selection
+        owner = nil
+    }
 
     var body: some View {
+        ArchivePanePicker(selection: selection, pane: selection.wrappedValue, owner: owner, shortcutSettings: shortcutSettings)
+            .equatable()
+    }
+}
+
+/// Every step redraws the leading pane, and this costs as much to draw as
+/// `ViewModePicker`. It too is redrawn only when something in it changes.
+struct ArchivePanePicker: View, Equatable {
+    let selection: Binding<ArchiveLeadingPane>
+    /// The selection's value now; the binding of an older picker reads the same.
+    let pane: ArchiveLeadingPane
+    /// Whose pane `selection` sets; none in the opening.
+    let owner: ObjectIdentifier?
+    let shortcutSettings: String
+    /// A click moves the control's segment at once. If the pane changes back
+    /// before the next redraw, nothing above changed, yet the control must follow.
+    @State private var clicks = 0
+
+    #if LOUPPE_TEST_SEAMS
+    static var didEvaluateBody: (() -> Void)?
+    #endif
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.pane == rhs.pane && lhs.owner == rhs.owner && lhs.shortcutSettings == rhs.shortcutSettings
+    }
+
+    var body: some View {
+        #if LOUPPE_TEST_SEAMS
+        let _ = Self.didEvaluateBody?()
+        #endif
+        let _ = clicks
         let shortcuts = ReviewShortcutPreferences.decode(shortcutSettings)
-        Picker(L10n.text("Navigation"), selection: selection) {
+        Picker(L10n.text("Navigation"), selection: Binding(
+            get: { selection.wrappedValue },
+            set: { selection.wrappedValue = $0; clicks += 1 }
+        )) {
             Label(L10n.text("Browser"), systemImage: "photo.on.rectangle")
                 .labelStyle(.iconOnly)
                 .help(Self.help(L10n.text("Browser"), shortcuts.hint(for: .browser)))

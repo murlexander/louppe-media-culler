@@ -30,11 +30,23 @@ struct MetadataEditingControls: View {
     @ObservedObject var store: SessionStore
     var showsDecision = true
 
+    private struct Look: Equatable {
+        let stars: PhotoItemStarRatingState, color: PhotoItemColorLabelState
+        let isEnabled: Bool, showsDecision: Bool
+    }
+
     var body: some View {
-        let stars = store.effectiveStarRatingState
-        let color = store.effectiveColorLabelState
-        VStack(alignment: .leading, spacing: 9) {
-            if showsDecision {
+        DrawnOnce(store: store, look: Look(
+            stars: store.effectiveStarRatingState, color: store.effectiveColorLabelState,
+            isEnabled: store.canRateSelection, showsDecision: showsDecision
+        )) { controls($0) }
+        .equatable()
+    }
+
+    private func controls(_ look: Look) -> some View {
+        let stars = look.stars, color = look.color
+        return VStack(alignment: .leading, spacing: 9) {
+            if look.showsDecision {
                 HStack {
                     Text(L10n.text("Decision"))
                         .font(.caption)
@@ -58,7 +70,7 @@ struct MetadataEditingControls: View {
                     }
                     .buttonStyle(.plain)
                     .foregroundStyle(.secondary)
-                    .disabled(!store.canRateSelection)
+                    .disabled(!look.isEnabled)
                     .accessibilityLabel(L10n.text("Clear stars"))
                     .accessibilityValue(MediaTileAccessibility.starDescription(for: stars))
                     .help(L10n.text("Clear stars"))
@@ -74,7 +86,7 @@ struct MetadataEditingControls: View {
                         }
                         .buttonStyle(.plain)
                         .foregroundStyle(starColor(for: rating, state: stars))
-                        .disabled(!store.canRateSelection)
+                        .disabled(!look.isEnabled)
                         .accessibilityLabel(title)
                         .accessibilityValue(MediaTileAccessibility.starDescription(for: stars))
                         .accessibilityAddTraits(stars == .stars(rating) ? .isSelected : [])
@@ -110,7 +122,7 @@ struct MetadataEditingControls: View {
                     }
                 }
                 .fixedSize()
-                .disabled(!store.canRateSelection)
+                .disabled(!look.isEnabled)
             }
         }
     }
@@ -150,9 +162,20 @@ struct MetadataDecisionButton: View {
     @ObservedObject var store: SessionStore
     let size: CGFloat
 
+    private struct Look: Equatable {
+        let decision: PhotoItemRatingState, isEnabled: Bool, size: CGFloat
+    }
+
     var body: some View {
-        let decision = store.effectiveDecisionState
-        Button {
+        DrawnOnce(store: store, look: Look(
+            decision: store.effectiveDecisionState, isEnabled: store.canRateSelection, size: size
+        )) { button($0) }
+        .equatable()
+    }
+
+    private func button(_ look: Look) -> some View {
+        let decision = look.decision, size = look.size
+        return Button {
             store.toggleRating(at: store.currentIndex)
         } label: {
             RatingBadge(
@@ -163,7 +186,7 @@ struct MetadataDecisionButton: View {
             .frame(width: max(36, size + 6), height: max(36, size + 6))
         }
         .buttonStyle(.plain)
-        .disabled(!store.canRateSelection)
+        .disabled(!look.isEnabled)
         .accessibilityLabel(L10n.text("Change decision"))
         .accessibilityValue(
             MediaTileAccessibility.decisionDescription(
