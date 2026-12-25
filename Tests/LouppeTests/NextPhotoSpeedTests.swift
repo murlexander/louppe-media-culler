@@ -836,6 +836,141 @@ final class NextPhotoSpeedTests: XCTestCase {
         }
     }
 
+    // MARK: A jump asks for its photo at the press
+
+    /// The main thread is blocked, so no view and no neighbour window can ask.
+    private func assertRequests(_ expected: Int, for photo: PhotoItem, _ what: String = "", line: UInt = #line) {
+        let count = { ImagePipeline.shared.decodeWaiterCountForTesting(for: photo, full: true) }
+        if expected == 0 { usleep(80_000) }
+        for _ in 0..<2_000 where count() != expected { usleep(1_000) }
+        XCTAssertEqual(count(), expected, what, line: line)
+    }
+
+    func testAJumpDecodesItsPhotoOnceAndBeforeTheRedraw() async throws {
+        guard NSScreen.main != nil else { throw XCTSkip("A WindowServer screen is required to mount Gallery") }
+        let session = try await gatedSession(photos: 40)
+        defer { session.close() }
+        let originalCoverage = ImagePipeline.displayCoverage, standard = UserDefaults.standard
+        let preferences = [RawDisplayMode.preferenceKey, AppleRawDecoder.preferenceKey].map { ($0, standard.object(forKey: $0)) }
+        defer {
+            ImagePipeline.setDisplayCoverageForTesting(originalCoverage)
+            preferences.forEach { standard.set($0.1, forKey: $0.0) }
+        }
+        let store = session.store, gate = session.gate
+        for index in [10, 35] {
+            let url = store.items[index].primaryURL.deletingPathExtension().appendingPathExtension("RAF")
+            try Data("not a photo".utf8).write(to: url)
+            store.items[index] = try scannedItem(at: url)
+        }
+        store.rebuildDerivedDataForTesting()
+        let host = NSHostingView(rootView: GalleryView(store: store).frame(width: 500, height: 400))
+        let window = NSWindow(contentRect: CGRect(x: -20000, y: -20000, width: 500, height: 400),
+                              styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        window.order(.below, relativeTo: 0)
+        defer { window.orderOut(nil); window.contentView = nil; window.close() }
+        try await eventually { host.layoutSubtreeIfNeeded(); return store.fullImageLoads == 1 }
+        gate.release("p0.jpg")
+        try await eventually { host.layoutSubtreeIfNeeded(); return store.fullImageLoads == 0 }
+
+        let laptop = CGSize(width: 3024, height: 1964), desktop = CGSize(width: 5120, height: 2880)
+        for (index, coverage, mode, decoder) in [(20, laptop, RawDisplayMode.fast, AppleRawDecoder.appleDefault),
+                                                 (30, desktop, .fast, .appleDefault), (10, desktop, .fast, .appleDefault),
+                                                 (35, laptop, .raw, .raw9)] {
+            ImagePipeline.setDisplayCoverageForTesting(coverage)
+            standard.set(mode.rawValue, forKey: RawDisplayMode.preferenceKey)
+            standard.set(decoder.rawValue, forKey: AppleRawDecoder.preferenceKey)
+            window.setContentSize(CGSize(width: 300 + index * 10, height: 300))
+            // The view meets the new settings and leaves the last photo.
+            try await Task.sleep(for: .milliseconds(300))
+            host.layoutSubtreeIfNeeded()
+            let name = store.items[index].primaryURL.lastPathComponent
+            store.setIndex(index)
+            for _ in 0..<2_000 where !gate.started.contains(name) { usleep(1_000) }
+            XCTAssertTrue(gate.started.contains(name), "\(name) waits for the redraw")
+            // The view and the window around the photo join.
+            try await eventually { host.layoutSubtreeIfNeeded(); return store.fullImageLoads == 1 }
+            try await Task.sleep(for: .milliseconds(150))
+            gate.release(name)
+            try await eventually { host.layoutSubtreeIfNeeded(); return store.fullImageLoads == 0 }
+            XCTAssertEqual(gate.started.filter { $0 == name }.count, 1, "\(name) decodes once")
+        }
+    }
+
+    func testOnlyAJumpInGalleryAsksAtThePress() async throws {
+        let session = try await gatedSession(photos: 40)
+        defer { session.close(); FullImageView.fitRequestTimingForTesting = nil }
+        let store = session.store
+        func check(_ what: String, _ expected: Int, isolated: Bool = true, prepare: () -> Void = {}, _ move: () -> Void) async throws {
+            store.phase = .ready
+            store.viewMode = .gallery
+            store.zoomMode = .fit
+            store.filter = PhotoFilter()
+            store.applyFilter()
+            store.setIndex(0)
+            // Zero: every step is isolated. An hour: every step is key repeat.
+            FullImageView.fitRequestTimingForTesting = (debounceNanoseconds: 0, isolatedStepInterval: isolated ? .zero : .seconds(3600))
+            prepare()
+            move()
+            let photo = try XCTUnwrap(store.currentItem)
+            XCTAssertNotEqual(store.currentIndex, 0, what)
+            assertRequests(expected, for: photo, what)
+            store.viewMode = .grid
+            assertRequests(0, for: photo, "\(what), then Grid")
+        }
+        try await check("a click", 1) { store.setIndex(20) }
+        try await check("a step", 1) { store.goNext() }
+        try await check("a held arrow", 0, isolated: false) { store.goNext() }
+        try await check("Grid", 0, prepare: { store.viewMode = .grid }) { store.setIndex(20) }
+        try await check("100%", 0, prepare: { store.zoomMode = .actual }) { store.setIndex(20) }
+        try await check("opening", 0, prepare: { store.phase = .scanning(found: 0) }) { store.setIndex(20) }
+        try await check("entering a folder", 0, prepare: { store.archiveIsRestoringPosition = true }) { store.setIndex(20) }
+        store.archiveIsRestoringPosition = false
+        try await check("Use Preview", 0, prepare: { store.galleryActivity.previewFallbackRevision = store.items[20].contentRevision }) { store.setIndex(20) }
+        store.galleryActivity.previewFallbackRevision = nil
+        store.setIndex(0)
+        store.rate(.yes)
+        try await check("a filter", 0) {
+            store.filter.excludedDecisionStates = [.yes]
+            store.applyFilter()
+        }
+        let video = store.items[20].primaryURL.deletingPathExtension().appendingPathExtension("mov")
+        store.items[20] = PhotoItem(primaryFile: PhotoFile(id: "p20.mov", url: video, captureDate: nil, cameraModel: nil,
+                                                           lensModel: nil, fileSize: 1, scannedIdentity: nil))
+        store.rebuildDerivedDataForTesting()
+        try await check("a video", 0) { store.setIndex(20) }
+        session.gate.releaseAll()
+        _ = await ImagePipeline.shared.fullImage(for: store.items[30])
+        try await check("a decoded photo", 0) { store.setIndex(30) }
+        XCTAssertEqual(session.gate.started.filter { $0 == "p30.jpg" }.count, 1)
+    }
+
+    func testTheRequestFollowsThePhotoNotItsPosition() async throws {
+        let session = try await gatedSession(photos: 40)
+        defer { session.close(); FullImageView.fitRequestTimingForTesting = nil }
+        FullImageView.fitRequestTimingForTesting = (debounceNanoseconds: 0, isolatedStepInterval: .zero)
+        let store = session.store, twenty = store.items[20], twelve = store.items[12]
+        store.setIndex(20)
+        assertRequests(1, for: twenty)
+        store.filter.excludedDecisionStates = [.yes]
+        store.applyFilter()
+        store.zoomMode = .small
+        assertRequests(1, for: twenty, "the photo stays, and so does its decode")
+        // The file was replaced: another photo in the same place.
+        try writeJPEG(to: twenty.primaryURL, width: 200, height: 300, orientation: 1)
+        store.items[20] = try scannedItem(at: twenty.primaryURL)
+        store.applyFilter()
+        assertRequests(0, for: twenty)
+        store.setIndex(5)
+        assertRequests(1, for: store.items[5])
+        store.setIndex(12)
+        assertRequests(0, for: store.items[5], "the next step retires it")
+        assertRequests(1, for: store.items[12])
+        store.closeSession()
+        assertRequests(0, for: twelve)
+    }
+
     // MARK: Helpers
 
     /// Recipes that hold as many decoded bytes as `bytes` says for the file name.

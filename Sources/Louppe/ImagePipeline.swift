@@ -6,6 +6,24 @@ import AVFoundation
 import OSLog
 import VideoToolbox
 
+/// When the Fit photo is asked for after a step, for the view and the session alike.
+@MainActor
+enum FitRequestTiming {
+    nonisolated static let debounceNanoseconds: UInt64 = 40_000_000
+    /// A photo change this long after the previous one is not key repeat.
+    nonisolated static let isolatedStepInterval: Duration = .milliseconds(150)
+    #if LOUPPE_TEST_SEAMS
+    /// Stretched by tests so a busy machine cannot blur immediate and debounced requests.
+    static var forTesting: (debounceNanoseconds: UInt64, isolatedStepInterval: Duration)?
+    #endif
+    static var current: (debounceNanoseconds: UInt64, isolatedStepInterval: Duration) {
+        #if LOUPPE_TEST_SEAMS
+        if let forTesting { return forTesting }
+        #endif
+        return (debounceNanoseconds, isolatedStepInterval)
+    }
+}
+
 /// One operation owns this lease from registration through synchronous worker
 /// exit. A coalescing join may supply missing authority, but never clears it.
 /// Neither cache identity nor a normalized source URL can create authority.

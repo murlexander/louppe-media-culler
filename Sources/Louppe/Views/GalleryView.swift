@@ -62,6 +62,7 @@ struct GalleryView: View {
                                     viewportAnchor: anchor
                                 )
                             },
+                            onPreviewFallback: { store.galleryActivity.previewFallbackRevision = $0 },
                             onRepresentation: { representation, revision in
                                 store.reportPhotoRepresentation(representation, revision: revision)
                             },

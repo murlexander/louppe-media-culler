@@ -5,18 +5,12 @@ import AppKit
 struct FullImageView: View {
     @Environment(\.mediaReadAccess) private var mediaReadAccess
     /// Key-repeat protection before clipping or peaking work; Photos previews share it.
-    static let navigationDebounceNanoseconds: UInt64 = 40_000_000
-    /// A preview change this long after the previous one is not key repeat.
-    private static let isolatedStepInterval: Duration = .milliseconds(150)
-    private static var fitRequestTiming: (debounceNanoseconds: UInt64, isolatedStepInterval: Duration) {
-        #if LOUPPE_TEST_SEAMS
-        if let fitRequestTimingForTesting { return fitRequestTimingForTesting }
-        #endif
-        return (navigationDebounceNanoseconds, isolatedStepInterval)
-    }
+    static let navigationDebounceNanoseconds = FitRequestTiming.debounceNanoseconds
     #if LOUPPE_TEST_SEAMS
-    /// Stretched by tests so a busy machine cannot blur immediate and debounced requests.
-    static var fitRequestTimingForTesting: (debounceNanoseconds: UInt64, isolatedStepInterval: Duration)?
+    static var fitRequestTimingForTesting: (debounceNanoseconds: UInt64, isolatedStepInterval: Duration)? {
+        get { FitRequestTiming.forTesting }
+        set { FitRequestTiming.forTesting = newValue }
+    }
     #endif
     @Environment(\.openWindow) private var openWindow
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
@@ -42,6 +36,7 @@ struct FullImageView: View {
     /// there instead of flashing one in the middle of the photo area.
     var onLoading: (Bool) -> Void
     let onRepresentation: (PhotoRepresentation, PhotoContentRevision) -> Void
+    let onPreviewFallback: (PhotoContentRevision) -> Void
 
     @State private var image: NSImage?
     /// Previous tier's full pixels, valid only for the same content/mode/decoder.
@@ -156,6 +151,7 @@ struct FullImageView: View {
         onZoomScaleChanged: @escaping (CGFloat, Bool) -> Void = { _, _ in },
         onFittedScaleMeasured: @escaping (CGFloat, PhotoContentRevision, ZoomMode) -> Void = { _, _, _ in },
         onZoomFromFit: @escaping (CGFloat, NormalizedImagePosition, CGPoint, PhotoContentRevision) -> Void = { _, _, _, _ in },
+        onPreviewFallback: @escaping (PhotoContentRevision) -> Void = { _ in },
         onRepresentation: @escaping (PhotoRepresentation, PhotoContentRevision) -> Void = { _, _ in },
         onLoading: @escaping (Bool) -> Void = { _ in },
         imagePipeline: ImagePipeline = .shared
@@ -174,6 +170,7 @@ struct FullImageView: View {
         self.onZoomFromFit = onZoomFromFit
         self.onLoading = onLoading
         self.onRepresentation = onRepresentation
+        self.onPreviewFallback = onPreviewFallback
         let revision = item.contentRevision
         self._imageRevision = State(initialValue: revision)
         self._clippingRevision = State(initialValue: revision)
@@ -441,7 +438,7 @@ struct FullImageView: View {
             headerPreview = cachedFull == nil && !rendersRAW ? imagePipeline.cachedHeaderPreview(for: requestedItem) : nil
             failedToLoad = false
             imageRevision = requestedRevision
-            let timing = Self.fitRequestTiming
+            let timing = FitRequestTiming.current
             let isolatedStep = previewChanges.isIsolated(loadID, after: timing.isolatedStepInterval)
             guard requestedItem.isSupported, cachedFull == nil else { return }
 
@@ -482,7 +479,7 @@ struct FullImageView: View {
             else { return }
             // An isolated step reads the thumbnail at once. A JPEG XL photo without
             // one would start a second whole-image decode, so it still waits for Fit.
-            let timing = Self.fitRequestTiming
+            let timing = FitRequestTiming.current
             let isolatedStep = previewChanges.isIsolated(loadID, after: timing.isolatedStepInterval)
             if !isolatedStep || ImagePipeline.decodesWholeImage(requestedItem) {
                 try? await Task.sleep(nanoseconds: timing.debounceNanoseconds)
@@ -635,6 +632,7 @@ struct FullImageView: View {
             }
             Button(L10n.text("Use Preview")) {
                 fallbackRevision = contentRevision
+                onPreviewFallback(contentRevision)
                 if isActualSize { onZoomToFit() }
             }
         }

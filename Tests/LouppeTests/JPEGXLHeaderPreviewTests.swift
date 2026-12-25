@@ -437,6 +437,30 @@ final class JPEGXLHeaderPreviewTests: XCTestCase {
         XCTAssertEqual(kept(), [])
     }
 
+    /// The photo's decode starts at the press, and its stand-in still comes first.
+    func testAJumpReadsTheStandInWhileThePhotoDecodes() async throws {
+        let suite = "louppe-stand-ins-\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let store = SessionStore(reviewDefaults: defaults)
+        let gate = Gate(), prefix = root.path
+        ImagePipeline.shared.beforeFullDecodeForTesting = { if $0.path.hasPrefix(prefix) { gate.wait() } }
+        defer {
+            gate.open()
+            store.phase = .welcome
+            ImagePipeline.shared.beforeFullDecodeForTesting = nil
+            defaults.removePersistentDomain(forName: suite)
+        }
+        store.items = try (0..<20).map { try item(Synthetic(width: 6000, height: 4000, solid: .red), "j\($0).jxl") }
+        store.phase = .ready
+        store.rebuildDerivedDataForTesting()
+        store.setIndex(12)
+        let photo = store.items[12]
+        // The main thread is blocked, so no view has asked.
+        for _ in 0..<2_000 where gate.waiting == 0 || ImagePipeline.shared.cachedHeaderPreview(for: photo) == nil { usleep(1_000) }
+        XCTAssertEqual(gate.waiting, 1)
+        XCTAssertNotNil(ImagePipeline.shared.cachedHeaderPreview(for: photo))
+    }
+
     func testActualSizeNeverShowsIt() async throws {
         try requireScreen()
         FullImageView.fitRequestTimingForTesting = (debounceNanoseconds: 30_000_000_000, isolatedStepInterval: .zero)

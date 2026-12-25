@@ -183,6 +183,8 @@ final class GalleryActivity: ObservableObject {
     @Published private(set) var fittedPhotoZoomScale: CGFloat?
     private(set) var fittedPhotoZoomRevision: PhotoContentRevision?
     private(set) var fittedPhotoZoomMode: ZoomMode?
+    /// The RAW photo that shows its camera preview after Use Preview.
+    var previewFallbackRevision: PhotoContentRevision?
 
     func setPhotoRepresentation(_ representation: PhotoRepresentation, revision: PhotoContentRevision) {
         let changed = photoRepresentationRevision != revision || photoRepresentation != representation
@@ -344,6 +346,9 @@ final class SessionStore: ObservableObject {
                 // navigation performed after the authoritative session mounts.
                 if case .ready = phase { openingViewportReceipts.removeAll() }
                 ForegroundWorkCoordinator.shared.noteInteraction()
+                let now = ContinuousClock.now
+                isIsolatedStep = lastStep.map { now - $0 >= FitRequestTiming.current.isolatedStepInterval } ?? true
+                lastStep = now
                 schedulePinnedPositionSave()
                 if !archiveIsRestoringPosition {
                     scheduleArchiveNavigationSave()
@@ -1298,6 +1303,10 @@ final class SessionStore: ObservableObject {
     private var standInPrefetchTask: Task<Void, Never>?
     private var handedOverFullPrefetch: Task<Void, Never>?
     private var handedOverSourcePrefetch: Task<Void, Never>?
+    /// The new photo's Fit decode, asked for at the press. Its view joins it.
+    private var stepRequest: (revision: PhotoContentRevision, task: Task<Void, Never>)?
+    private var lastStep: ContinuousClock.Instant?
+    private var isIsolatedStep = true
     private var prefetchGeneration: UInt64 = 0
     /// 1 after a step forward or a mark, -1 after a step back, 0 after a jump.
     private var navigationDirection = 1
@@ -8087,7 +8096,8 @@ final class SessionStore: ObservableObject {
             navigationDirection = abs(to - from) == 1 ? to - from : 0
         }
         currentIndex = clamped
-        prefetchAroundCurrent(handingOver: true)
+        // Entering a folder moves the photo as a filter does.
+        prefetchAroundCurrent(handingOver: true, requestsCurrent: isIsolatedStep && !archiveIsRestoringPosition)
     }
 
     /// Moves to the first still-visible item after the anchor in the order
@@ -8290,6 +8300,11 @@ final class SessionStore: ObservableObject {
         prefetchDebounce?.cancel()
         prefetchDebounce = nil
         if !handingOver { prefetchStandIns([]) }
+        // A filter or zoom change keeps the request while its photo stays.
+        if let request = stepRequest, !handingOver || request.revision != currentItem?.contentRevision {
+            request.task.cancel()
+            stepRequest = nil
+        }
         let full = fullImagePrefetchTask, source = highResolutionPrefetchTask
         fullImagePrefetchTask = nil
         highResolutionPrefetchTask = nil
@@ -8339,7 +8354,20 @@ final class SessionStore: ObservableObject {
         standInPrefetchTask = ImagePipeline.shared.prefetchHeaderPreviews(for: photos, mode: mode, decoder: decoder, sourceAccess: mediaReadAccess)
     }
 
-    private func prefetchAroundCurrent(handingOver: Bool = false) {
+    /// The decode the photo's view asks for after its redraw, at the same size
+    /// (the display's, whatever the panes), RAW mode, decoder and priority. Key
+    /// repeat and 100% leave it to the view.
+    private func requestStep(to photo: PhotoItem, mode: RawDisplayMode, decoder: AppleRawDecoder) {
+        let revision = photo.contentRevision, sourceAccess = mediaReadAccess
+        guard zoomMode != .actual, photo.mediaKind == .photo, photo.isSupported,
+              galleryActivity.previewFallbackRevision != revision,
+              ImagePipeline.shared.cachedFullImage(for: photo, mode: mode, decoder: decoder) == nil else { return }
+        stepRequest = (revision, Task.detached(priority: .userInitiated) {
+            _ = await ImagePipeline.shared.fullImage(for: photo, mode: mode, decoder: decoder, sourceAccess: sourceAccess)
+        })
+    }
+
+    private func prefetchAroundCurrent(handingOver: Bool = false, requestsCurrent: Bool = false) {
         // Admitted tasks own individual coalesced waiters. Retire those
         // waiters as well as the debounce; foreground requests stay alive.
         cancelNeighbourPrefetch(handingOver: handingOver)
@@ -8376,6 +8404,7 @@ final class SessionStore: ObservableObject {
         let decoder = AppleRawDecoder.load()
         // Before any pause: key repeat never leaves one. 100% shows no stand-in.
         prefetchStandIns(zoomMode == .actual ? [] : [current].compactMap { $0 } + photos.prefix(2), mode: mode, decoder: decoder)
+        if requestsCurrent, let current { requestStep(to: current, mode: mode, decoder: decoder) }
         guard !photos.isEmpty else {
             retireHandedOverPrefetch()
             return

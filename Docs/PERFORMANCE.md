@@ -872,7 +872,7 @@ after a single step back; a mark faces forward again; a jump has no direction
 and takes [+1, −1, +2, +3]) and decodes one
 photo at a time: first the current photo (joining or starting its preview before
 the view's 40 ms debounce ends, so no neighbour races ahead of it; on an
-isolated step the view's request comes first and the window joins it), then the
+isolated step the request comes first and the window joins it), then the
 nearest uncached neighbour, which waits only for visible full-preview decodes
 (750 ms escape), then the rest after shared background admission. Unpromoted
 neighbour work holds at most one of the two full-decode lanes and one of the two
@@ -883,6 +883,16 @@ over: the new window cancels it only after joining the current photo's decode,
 so a running neighbour's result is not discarded and decoded again (a mark that
 hides its photo moves onto that neighbour). View, decoder and folder changes and
 Close cancel at once.
+
+An isolated step to a photo that isn't decoded asks for its Fit preview at the
+press (`SessionStore.requestStep`), not after the redraw, 17 to 54 ms later. The
+view and the window join that decode, so its size, RAW mode, decoder and priority
+must be the view's. The size depends on the largest display only, never on the
+window, Browser or Info. Key repeat, 100%, Grid, videos, opening, entering a
+folder, a mark that moves on, Undo, Photos reviews, and a filter or sort that
+moves the photo leave the request to the view.
+It ends with the decode, at the next step, or when another file takes the
+photo's place; a filter or zoom change that keeps the photo keeps it.
 
 The camera's small Exif preview (usually 160 × 120) stands in for a JPEG XL
 photo that has no thumbnail yet. `JPEGXLHeaderPreview` reads the box headers,
