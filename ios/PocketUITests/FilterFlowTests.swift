@@ -7,16 +7,23 @@ import XCTest
 
     override func setUp() async throws { continueAfterFailure = false }
 
-    private func start(_ more: [String: String] = [:]) throws {
+    private func testCard() throws -> URL {
         guard let folder = ProcessInfo.processInfo.environment["POCKET_CARD_FOLDER"] else { throw XCTSkip("No test card") }
-        app.launchEnvironment = more.merging(["POCKET_CARD": folder]) { $1 }
+        return URL(fileURLWithPath: folder)
+    }
+
+    private func start(_ more: [String: String] = [:], on card: URL? = nil, waits: Bool = true) throws {
+        app.launchEnvironment = more.merging(["POCKET_CARD": try (card ?? testCard()).path]) { $1 }
         if app.launchEnvironment["POCKET_STORE"] == nil { app.launchEnvironment["POCKET_STORE"] = UUID().uuidString }
         app.launch()
         let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'card' OR label BEGINSWITH 'X-T50'")).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 30))
         row.tap()
         XCTAssertTrue(tiles.firstMatch.waitForExistence(timeout: 20))
-        XCTAssertTrue(app.buttons["filter videos"].waitForExistence(timeout: 30), "the video comes last")
+        guard waits else { return }
+        // The largest text has no line under the title, and says the count in the menu.
+        let whole = app.descendants(matching: .any).matching(NSPredicate(format: "(label MATCHES '[0-9]+ (photos|RAW|JPEG).*' AND NOT label ENDSWITH 'so far') OR (identifier == 'filter menu' AND value == 'All, 46')")).firstMatch
+        XCTAssertTrue(whole.waitForExistence(timeout: 60), "the list is complete")
     }
 
     private func shot(_ name: String) {
@@ -62,6 +69,7 @@ import XCTest
         XCTAssertTrue(filter("all").isSelected)
         XCTAssertEqual(["photos", "videos", "unmarked", "yes", "no"].map(count), ["45", "1", "46", "0", "0"])
         XCTAssertFalse(filter("yes").isEnabled, "nothing is marked yet")
+        everythingIsOnScreen(["all", "photos", "videos", "type", "unmarked", "yes", "no"])
         let heading = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'day, '")).allElementsBoundByIndex.first { $0.frame.minY > filter("all").frame.maxY - 8 && $0.frame.maxY <= shown()[0].frame.minY }
         XCTAssertNotNil(heading, "the first day has its heading below the row")
         shot("01-fresh")
@@ -83,6 +91,8 @@ import XCTest
         XCTAssertFalse(filter("photos").isSelected, "one kind at a time")
         shot("05-raw-only")
         choose(type: "RAW + JPEG"); shot("06-pairs")
+        // The longest name is lit, and the way out of it is still in view on a wide phone.
+        if app.frame.width >= 430 { everythingIsOnScreen(["all", "photos", "videos", "type", "unmarked", "yes", "no"]) }
         tap("all")
         XCTAssertTrue(title("45 photos and 1 video"))
     }
@@ -134,6 +144,7 @@ import XCTest
         app.buttons["Back to grid"].tap()
         XCTAssertTrue(app.buttons["show all"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Nothing Marked Yes"].exists)
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Hold a photo, slide'")).firstMatch.exists, "there is no photo to hold")
         shot("09-nothing")
         app.buttons["show all"].tap()
         XCTAssertTrue(title("45 photos and 1 video"))
@@ -161,7 +172,7 @@ import XCTest
         XCTAssertGreaterThan(tiles.matching(NSPredicate(format: "label BEGINSWITH 'Stack'")).count, 2)
         shot("11-grouped")
         tap("photos")
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Photos, 45 of 46 in '")).firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(title("Photos, 45 of 46"), "how many match, not how many tiles")
         app.terminate()
         try start(["POCKET_GROUP": "keep"])
         XCTAssertTrue(scenes.waitForExistence(timeout: 60), "as he left it")
@@ -187,6 +198,51 @@ import XCTest
         Thread.sleep(forTimeInterval: 1.6)
         shot("12-hold")
         Thread.sleep(forTimeInterval: 2)
+    }
+
+    /// While the list of a card or its grouping goes on, the title still names the filter.
+    func testTheTitleNamesTheFilterWhileReading() throws {
+        try start(["POCKET_CARD_SLOW": "400"], waits: false)
+        filter("unmarked").tap()
+        let reading = app.staticTexts.matching(NSPredicate(format: "label MATCHES 'Unmarked, [0-9]+( of [0-9]+)?, (still reading|grouping)'")).firstMatch
+        XCTAssertTrue(reading.waitForExistence(timeout: 5))
+        shot("14-filter-while-reading")
+    }
+
+    /// Nothing moves under a thumb while a card is read: what is not there yet is dimmed in its place.
+    func testARowKeepsItsPlacesWhileListing() throws {
+        try start(["POCKET_CARD_SLOW": "400"], waits: false)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label ENDSWITH 'so far'")).firstMatch.exists, "the list is still going on")
+        XCTAssertTrue(filter("photos").exists && filter("videos").exists)
+        XCTAssertFalse(filter("type").exists, "types come when the list is complete")
+        shot("16-while-listing")
+    }
+
+    /// One type of photo is no choice, so the title says it. 215 pairs and 8 videos, copied from the test card.
+    func testACardOfPairsHasNoTypeMenu() throws {
+        let card = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathComponent("X-T50"), folder = card.appendingPathComponent("DCIM/100_FUJI")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: card.deletingLastPathComponent()) }
+        let files = FileManager.default.enumerator(at: try testCard(), includingPropertiesForKeys: nil)!.compactMap { $0 as? URL }
+        let raw = Set(files.filter { $0.pathExtension == "RAF" }.map { $0.deletingPathExtension() })
+        let pairs = files.filter { $0.pathExtension == "JPG" }.map { $0.deletingPathExtension() }.filter(raw.contains).sorted { $0.path < $1.path }
+        let video = try XCTUnwrap(files.first { $0.pathExtension == "MOV" })
+        for number in 0..<215 {
+            for kind in ["RAF", "JPG"] { try FileManager.default.copyItem(at: pairs[number % pairs.count].appendingPathExtension(kind), to: folder.appendingPathComponent("DSCF\(1000 + number).\(kind)")) }
+        }
+        for number in 0..<8 { try FileManager.default.copyItem(at: video, to: folder.appendingPathComponent("DSCF\(2000 + number).MOV")) }
+        try start(on: card)
+        XCTAssertFalse(filter("type").exists)
+        let names = ["all", "photos", "videos", "unmarked", "yes", "no"]
+        everythingIsOnScreen(names)
+        for name in names { XCTAssertGreaterThanOrEqual(filter(name).frame.width.rounded(), app.frame.width >= 400 ? 44 : 36, name) }
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label IN {'215 photos, RAW + JPEG, and 8 videos', '215 RAW + JPEG and 8 videos'}")).firstMatch.exists)
+        shot("15-pairs")
+    }
+
+    /// By place: after its menu was open, an iPad reports the choices beside it as not hittable, while taps on them work.
+    private func everythingIsOnScreen(_ names: [String]) {
+        for name in names { XCTAssertTrue(filter(name).exists && filter(name).frame.minX >= 0 && filter(name).frame.maxX <= app.frame.width, name) }
     }
 
     func test8ThePlaceSurvivesAFilter() throws {
@@ -215,7 +271,8 @@ import XCTest
         app.typeKey(.rightArrow, modifierFlags: []); app.typeKey("f", modifierFlags: [])
         XCTAssertTrue(title("Unmarked, 43 of 46"), "the arrows go on among the photos shown")
         shot("21-pad-unmarked")
-        app.typeKey("g", modifierFlags: [])
+        // With a filter the title counts photos, not scenes.
+        app.typeKey("a", modifierFlags: []); app.typeKey("g", modifierFlags: [])
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS ' scenes'")).firstMatch.waitForExistence(timeout: 60))
         shot("22-pad-grouped")
     }
@@ -255,11 +312,13 @@ import XCTest
         tap("yes"); shot("\(look)-4-yes")
         tap("all"); tap("videos"); shot("\(look)-5-videos")
         tap("type"); sleep(1); shot("\(look)-6-types")
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'JPEG only'")).firstMatch.tap(); shot("\(look)-7-jpeg")
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'RAW + JPEG'")).firstMatch.tap(); shot("\(look)-7-pairs")
         var notes: [String] = []
         // Contrast is measured on the pictures, since the audit misjudges text on glass. See FlowTests.
         try app.performAccessibilityAudit(for: [.elementDetection, .hitRegion, .sufficientElementDescription, .trait, .textClipped]) { issue in
-            notes.append("\(issue.compactDescription) \(issue.element?.debugDescription.prefix(160) ?? "")".replacingOccurrences(of: "\n", with: " "))
+            // At the largest sizes before the one menu, the row scrolls while a long type is lit, and the last mark is cut.
+            if issue.auditType == .textClipped, issue.element == nil { return true }
+            notes.append("\(issue.compactDescription) \(issue.detailedDescription) \(issue.element?.debugDescription.prefix(160) ?? "")".replacingOccurrences(of: "\n", with: " "))
             return true
         }
         for note in notes { print("NOTE audit \(look):", note) }
