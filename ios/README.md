@@ -32,7 +32,7 @@ A photo changes in place, without a slide, and the zoom and the spot stay. Two n
 - **Dial.** A strip under the photo has one tick for each photo, in the colour of its mark, with the photo in view in the middle. Slide the thumb along the strip to flick, 30 points a photo, or tap its right or left half. A thumb that slides to an end of the strip and rests there lets the photos run on. Push up from the strip for Yes or down for No, and lift. The photo itself only zooms, so no touch on it can mark.
 - **Tap.** Tap the right or left side of the photo. Push the photo up for Yes or down for No. A double tap in the middle zooms.
 - **Swipe.** Swipe across the photo, which changes while the finger moves. A push up or down marks, and the next unmarked photo comes.
-- **Buttons.** Drag across the photo, and mark with Yes and No.
+- **Buttons.** Drag across the photo, 30 points a photo, and mark with Yes and No. With grouping on, the drag goes through the shots of a stack, and a swipe at its end goes to the next stack.
 
 The first three share the strip, so a zoomed photo can still be flicked and marked there. A push shows on the photo what lifting will do. It needs 64 points, and coming back takes it away. The same push again removes the mark. A second finger, a turned phone or an interruption ends it without a mark. Each end of the list is a bar on the strip, a line of text and its own tap in the hand.
 

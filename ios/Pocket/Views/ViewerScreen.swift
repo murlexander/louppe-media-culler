@@ -148,6 +148,9 @@ struct ViewerScreen: View {
     @State private var heading = 1
     /// A sideways drag on a photo that only zooms. It does nothing.
     @State private var isIdleDrag = false
+    /// A drag through all the photos with Buttons: the place and the spot it began at, and the steps so far.
+    @State private var lineFrom: (place: Int, x: CGFloat)?
+    @State private var lineSteps = 0
     /// Lets the photos run on while the thumb rests at an end of the strip.
     @State private var running: Task<Void, Never>?
     private let scan: Scan
@@ -362,15 +365,15 @@ struct ViewerScreen: View {
 
     private var position: some View {
         VStack(spacing: 1) {
-            if flow.hasRail {
+            if flow.hasRail || !scan.isGrouped {
                 Text("\(viewer.place + 1) of \(viewer.count)").font(.headline).monospacedDigit()
             } else if viewer.stack.count > 1 {
                 Text("\(viewer.shot + 1) of \(viewer.stack.count)").font(.headline).monospacedDigit()
             }
             // The largest text leaves room for the time only. The day stands above the grid.
             Text(viewer.photo.when(textSize.isAccessibilitySize ? .dateTime.hour().minute() : .dateTime.day().month().hour().minute()))
-                .font(viewer.stack.count > 1 || flow.hasRail ? .caption : .headline)
-                .foregroundStyle(viewer.stack.count > 1 || flow.hasRail ? Color.quiet : .white)
+                .font(viewer.stack.count > 1 || flow.hasRail || !scan.isGrouped ? .caption : .headline)
+                .foregroundStyle(viewer.stack.count > 1 || flow.hasRail || !scan.isGrouped ? Color.quiet : .white)
             PhotoStatus(id: viewer.photo.id).font(.caption).foregroundStyle(Color.quiet)
         }
         .foregroundStyle(.white)
@@ -609,18 +612,25 @@ struct ViewerScreen: View {
     }
 
     /// Sideways flips through the scene in place, as the hold in the grid does; down goes back.
+    /// Without grouping every photo stands alone, and sideways goes through all of them, 30 points each.
     private func drag(_ pan: UIPanGestureRecognizer, in index: Int) {
         if flow.pushesPhoto { return push(pan) }
-        let moved = pan.translation(in: pan.view)
+        let moved = pan.translation(in: pan.view), point = pan.location(in: pan.view)
         switch pan.state {
         case .began:
             viewer.active = index
             let isSideways = abs(pan.velocity(in: pan.view).x) >= abs(pan.velocity(in: pan.view).y)
-            scrubStart = isSideways && flow == .buttons ? viewer.shot : nil
+            let walksLine = isSideways && flow == .buttons && !scan.isGrouped
+            lineFrom = walksLine ? (viewer.place, (pan.view as? PaneView)?.touchDown.x ?? point.x - moved.x) : nil
+            lineSteps = 0
+            scrubStart = isSideways && flow == .buttons && !walksLine ? viewer.shot : nil
             isIdleDrag = isSideways && flow != .buttons
+            if walksLine { follow(point.x) }
         case .changed:
             if isIdleDrag { return }
-            if let scrubStart, viewer.stack.count > 1 {
+            if lineFrom != nil {
+                follow(point.x)
+            } else if let scrubStart, viewer.stack.count > 1 {
                 let step = min(48, max(12, (pan.view?.bounds.width ?? 400) * 0.8 / CGFloat(viewer.stack.count)))
                 let wanted = max(0, min(viewer.stack.count - 1, scrubStart - Int((moved.x / step).rounded(.towardZero))))
                 if wanted != viewer.shot, !viewer.isPair || wanted != viewer.shots[1 - viewer.active] { viewer.select(wanted) }
@@ -628,7 +638,9 @@ struct ViewerScreen: View {
                 pull = max(0, moved.y)
             }
         default:
-            if isIdleDrag {
+            if lineFrom != nil {
+                lineFrom = nil
+            } else if isIdleDrag {
                 isIdleDrag = false
             } else if scrubStart != nil {
                 // A lone photo, or the end of a stack: the swipe goes on to the next scene.
@@ -642,6 +654,20 @@ struct ViewerScreen: View {
             }
             scrubStart = nil
         }
+    }
+
+    /// The finger is here now. A step needs a full 30 points, so a finger that rests on a border
+    /// does not flip between two photos.
+    private func follow(_ x: CGFloat) {
+        guard let from = lineFrom else { return }
+        let far = (from.x - x) / 30
+        var steps = lineSteps
+        if far >= CGFloat(steps) + 1 { steps = Int(far.rounded(.down)) } else if far <= CGFloat(steps) - 1 { steps = Int(far.rounded(.up)) }
+        guard steps != lineSteps else { return }
+        lineSteps = steps
+        let by = from.place + steps - viewer.place
+        // At an end the drag starts over from here, so that turning round acts at once.
+        if by != 0, walk(by) != by { (lineFrom, lineSteps) = ((viewer.place, x), 0) }
     }
 
     private var keys: some View {

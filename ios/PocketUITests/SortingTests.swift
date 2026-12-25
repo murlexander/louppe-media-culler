@@ -212,7 +212,8 @@ import XCTest
         // The video is the last file on the card.
         // A thumb that slides to the end of the strip and rests there lets the photos run on.
         let end = CGPoint(x: rail.frame.maxX - 8, y: rail.frame.midY)
-        Fingers.play([Fingers.line(middle(rail), end, from: 0, to: 0.4) + [(end, 8)]])
+        // Fourteen seconds are twice what 45 photos need, for a Mac that is busy with other things.
+        Fingers.play([Fingers.line(middle(rail), end, from: 0, to: 0.4) + [(end, 14)]])
         XCTAssertEqual(place, 46)
         // The end is said each time he asks for more.
         sleep(4)
@@ -262,6 +263,42 @@ import XCTest
         shot("dial-pad")
     }
 
+    /// Buttons on a grid without stacks: a drag goes through all the photos, and only the buttons mark.
+    func testButtons() {
+        open("buttons")
+        XCTAssertTrue(app.staticTexts["1 of 46"].waitForExistence(timeout: 5))
+        var seen = [pane.label]
+        for _ in 0..<20 {
+            buttonsFlick(1)
+            seen.append(pane.label)
+        }
+        XCTAssertTrue(app.staticTexts["21 of 46"].exists, "twenty flicks on")
+        XCTAssertEqual(Set(seen).count, 21, "every flick shows another photo")
+        for index in (0..<20).reversed() {
+            buttonsFlick(-1)
+            XCTAssertEqual(pane.label, seen[index], "back at \(index)")
+        }
+        XCTAssertFalse(undo.isEnabled, "flicking marks nothing")
+        // A long drag goes several photos on while the finger moves, and back again.
+        let from = middle(pane)
+        Fingers.play([Fingers.line(from, CGPoint(x: from.x - 100, y: from.y), from: 0, to: 0.3) + Fingers.line(CGPoint(x: from.x - 100, y: from.y), CGPoint(x: from.x - 55, y: from.y), from: 0.35, to: 0.5)])
+        XCTAssertTrue(app.staticTexts["3 of 46"].exists, "three on and one back in one drag")
+        XCTAssertFalse(undo.isEnabled, "dragging marks nothing")
+        // The start of the list is said.
+        for _ in 0..<3 { buttonsFlick(-1) }
+        XCTAssertTrue(app.staticTexts["First photo"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["1 of 46"].exists)
+        app.buttons["Yes"].tap()
+        XCTAssertEqual(pane.value as? String, "Yes")
+        buttonsFlick(1)
+        app.buttons["No"].tap()
+        XCTAssertEqual(pane.value as? String, "No")
+        undo.tap()
+        XCTAssertEqual(pane.value as? String, "Unmarked")
+        buttonsFlick(-1)
+        XCTAssertEqual(pane.value as? String, "Yes", "the mark before stays")
+    }
+
     // MARK: For Alex
 
     /// The same task in every flow, for a screen recording: ten photos, back twice, three Yes, four No.
@@ -286,7 +323,7 @@ import XCTest
         stamp("to")
         sleep(1)
         shot("\(flow)-2-after")
-        guard flow != "buttons" else { return }
+        guard flow != "buttons" else { return XCTAssertTrue(app.staticTexts["10 of 46"].exists, "ten photos on") }
         XCTAssertEqual(place, flow == "swipe" ? 11 : 10)
         // The sign, while the thumb is still down.
         Fingers.play([push(flow, up: false, hold: 2.5)], background: true)
@@ -295,9 +332,10 @@ import XCTest
         Thread.sleep(forTimeInterval: 2)
     }
 
+    /// One photo on or back with Buttons: a drag of 40 points across the photo.
     private func buttonsFlick(_ by: Int) {
         let from = middle(pane)
-        Fingers.play([Fingers.line(from, CGPoint(x: from.x - CGFloat(by) * 90, y: from.y), from: 0, to: 0.1)])
+        Fingers.play([Fingers.line(from, CGPoint(x: from.x - CGFloat(by) * 40, y: from.y), from: 0, to: 0.1)])
     }
 
     /// Times from the touch to the picture, written by the app to POCKET_FLICK_LOG: thirty flicks
