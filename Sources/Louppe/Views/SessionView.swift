@@ -691,21 +691,12 @@ struct SessionView: View {
             .help(L10n.text("Sort media by date, name, type, duration, or metadata"))
             .disabled(!toolbarAvailability.sort)
 
-            Picker(L10n.text("View"), selection: viewModeSelection) {
-                Image(systemName: "photo")
-                    .accessibilityLabel(L10n.text("Gallery"))
-                    .tag(ViewMode.gallery)
-                Image(systemName: "square.grid.3x3")
-                    .accessibilityLabel(L10n.text("Grid"))
-                    .tag(ViewMode.grid)
-                Image(systemName: "map")
-                    .accessibilityLabel(L10n.text("Map"))
-                    .tag(ViewMode.map)
-            }
-            .pickerStyle(.segmented)
-            .tint(Color.louppeFilledAccent)
-            .help(L10n.text("Switch between Gallery and Grid (\(toolbarShortcutHint(for: .grid))) or show the map (\(toolbarShortcutHint(for: .map)))"))
-            .disabled(!toolbarAvailability.viewPicker)
+            ViewModePicker(
+                selection: viewModeSelection, mode: effectiveViewMode, owner: ObjectIdentifier(opening ?? store),
+                help: L10n.text("Switch between Gallery and Grid (\(toolbarShortcutHint(for: .grid))) or show the map (\(toolbarShortcutHint(for: .map)))"),
+                isEnabled: toolbarAvailability.viewPicker
+            )
+            .equatable()
         }
 
         // Session status stays centered and opts out of a glass capsule.
@@ -1592,6 +1583,50 @@ private struct FolderToolbarItem<FolderButton: View>: ToolbarContent {
         ToolbarItemGroup(placement: .navigation) {
             button(min(max(room - status.points, 64), 220))
         }
+    }
+}
+
+/// Gallery, Grid or Map. Every step redraws `SessionView`, and drawing the
+/// segmented control again is a large part of that, so the picker is redrawn
+/// only when something in it changes.
+struct ViewModePicker: View, Equatable {
+    let selection: Binding<ViewMode>
+    /// The selection's value now; the binding of an older picker reads the same.
+    let mode: ViewMode
+    /// Whose view mode `selection` sets: the opening's or the store's.
+    let owner: ObjectIdentifier
+    let help: String
+    let isEnabled: Bool
+    let language = L10n.language
+
+    #if LOUPPE_TEST_SEAMS
+    static var didEvaluateBody: (() -> Void)?
+    #endif
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.mode == rhs.mode && lhs.owner == rhs.owner && lhs.help == rhs.help
+            && lhs.isEnabled == rhs.isEnabled && lhs.language == rhs.language
+    }
+
+    var body: some View {
+        #if LOUPPE_TEST_SEAMS
+        let _ = Self.didEvaluateBody?()
+        #endif
+        Picker(L10n.text("View"), selection: selection) {
+            Image(systemName: "photo")
+                .accessibilityLabel(L10n.text("Gallery"))
+                .tag(ViewMode.gallery)
+            Image(systemName: "square.grid.3x3")
+                .accessibilityLabel(L10n.text("Grid"))
+                .tag(ViewMode.grid)
+            Image(systemName: "map")
+                .accessibilityLabel(L10n.text("Map"))
+                .tag(ViewMode.map)
+        }
+        .pickerStyle(.segmented)
+        .tint(Color.louppeFilledAccent)
+        .help(help)
+        .disabled(!isEnabled)
     }
 }
 

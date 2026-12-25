@@ -231,6 +231,77 @@ final class MainWindowLayoutTests: XCTestCase {
         XCTAssertLessThanOrEqual(max(one.redraws, twoAgain.redraws), two.redraws,
                                  "The status's width redraws only the folder's name")
     }
+
+    /// Steps leave the view picker alone; it still follows the view, whoever
+    /// changes it, and changes the view itself.
+    func testTheViewPickerRedrawsOnlyWhenItChanges() async throws {
+        _ = NSApplication.shared
+        let fixture = try SelectionInteractionFixture()
+        defer { fixture.remove() }
+        let store = try fixture.readyStore(count: 12)
+        store.viewMode = .gallery
+        store.setIndex(0)
+        var sessions = 0, pickers = 0
+        SessionView.didEvaluateBody = { sessions += 1 }
+        ViewModePicker.didEvaluateBody = { pickers += 1 }
+        defer { SessionView.didEvaluateBody = nil; ViewModePicker.didEvaluateBody = nil }
+        let controller = NSHostingController(rootView: SessionView(store: store).localizedInterface()
+            .background(WindowContentLayout(layout: .session,
+                                            minimumContentSize: MainWindowLayout.session.minimumContentSize)))
+        controller.sceneBridgingOptions = [.toolbars, .title]
+        let window = NSWindow(contentRect: CGRect(x: -20_000, y: -20_000, width: 1_200, height: 640),
+                              styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentViewController = controller
+        defer { window.close() }
+        window.setContentSize(CGSize(width: 1_200, height: 640))
+        window.setFrameOrigin(NSPoint(x: -20_000, y: -20_000))
+
+        func settle() async throws {
+            for _ in 0..<3 {
+                try await Task.sleep(for: .milliseconds(100))
+                window.contentView?.superview?.layoutSubtreeIfNeeded()
+            }
+        }
+        func segments(in view: NSView) -> [NSSegmentedControl] {
+            [view as? NSSegmentedControl].compactMap { $0 } + view.subviews.flatMap(segments)
+        }
+        func picker() throws -> (item: NSToolbarItem, control: NSSegmentedControl) {
+            for item in try XCTUnwrap(window.toolbar).items {
+                if let control = item.view.flatMap({ segments(in: $0).first }) { return (item, control) }
+            }
+            return try XCTUnwrap(nil, "No picker in the toolbar")
+        }
+
+        try await settle()
+        let shown = try picker()
+        XCTAssertEqual(shown.control.segmentCount, 3)
+        XCTAssertTrue(shown.control.isEnabled)
+        XCTAssertEqual(shown.item.label, L10n.text("View"))
+        XCTAssertEqual(shown.item.menuFormRepresentation?.submenu?.items.count, 3, "The overflow menu keeps the views")
+        XCTAssertFalse((shown.item.toolTip ?? "").isEmpty)
+
+        let before = (sessions, pickers)
+        for _ in 0..<5 {
+            store.goNext()
+            try await settle()
+        }
+        XCTAssertEqual(store.currentIndex, 5)
+        XCTAssertGreaterThanOrEqual(sessions - before.0, 5, "The status shows each step")
+        XCTAssertEqual(pickers, before.1, "A step changes nothing in the picker")
+
+        for (segment, mode) in [(1, ViewMode.grid), (2, .map), (0, .gallery)] {
+            store.viewMode = mode
+            try await settle()
+            XCTAssertEqual(try picker().control.selectedSegment, segment, "\(mode) by key or menu")
+        }
+        let control = try picker().control
+        control.selectedSegment = 1
+        control.sendAction(control.action, to: control.target)
+        XCTAssertEqual(store.viewMode, .grid)
+        try await settle()
+        XCTAssertEqual(try picker().control.selectedSegment, 1)
+    }
     #endif
 
     /// The opening's two status lines leave every toolbar button in place at

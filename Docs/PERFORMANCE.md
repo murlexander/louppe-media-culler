@@ -153,6 +153,8 @@ persistence reads and final identity checks.
   spinner, zoom pill), not on the store. For the same reason only the folder's
   toolbar item observes the status's width (`ToolbarStatusWidth`): kept as
   `SessionView` state, it redraws the whole session window a second time.
+  `ViewModePicker` is `Equatable`: a step changes nothing in it, and drawing it
+  again took 15 % of a held step's main-thread instructions.
 - `HistogramPipeline` runs two 1,024-pixel photo decodes, coalesces requests,
   and retains 256 numeric results. Background operations use utility/low priority;
   Info uses user-initiated/high priority and promotes shared work without splitting
