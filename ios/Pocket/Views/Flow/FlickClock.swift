@@ -36,7 +36,7 @@ import UIKit
     fileprivate static func frame(at time: TimeInterval) {
         guard let path else { return }
         for entry in waiting {
-            lines.append(String(format: "%@ set=%.1f frame=%.1f %@", entry.what, (entry.set - entry.touched) * 1000, (time - entry.touched) * 1000, String(entry.id.suffix(12))))
+            lines.append(String(format: "%@ set=%.1f frame=%.1f at=%.2f %@", entry.what, (entry.set - entry.touched) * 1000, (time - entry.touched) * 1000, entry.set, String(entry.id.suffix(12))))
         }
         waiting = []
         try? lines.joined(separator: "\n").write(toFile: path, atomically: true, encoding: .utf8)
