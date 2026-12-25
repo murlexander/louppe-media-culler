@@ -74,6 +74,7 @@ final class AppFeelDriver {
             try await holdNext(run.type, from: run.positions.lowerBound + 30)
         }
         guard let photos = runs.first?.positions else { throw AppSceneDriver.Failure(description: "No run of 100 photos") }
+        try await restedSteps(from: photos.lowerBound + 80)
         try await marks("Gallery", from: photos.lowerBound + 2)
         try await use(.grid)
         try await marks("Grid", from: photos.lowerBound + 20)
@@ -142,6 +143,20 @@ final class AppFeelDriver {
             add("step", "\(name): longest main block", "ms", longestBlock(from: posted[0], to: edges.last!))
             add("step", "\(name): press to its commit, middle", "ms", Self.median(shown))
             add("step", "\(name): press to its commit, worst", "ms", shown.max()!)
+        }
+    }
+
+    /// One press after a rest. Info's text and chart follow a tenth of a second later.
+    private func restedSteps(from position: Int) async throws {
+        store.setIndex(store.visibleIndices[position])
+        try await wait("photo \(position)") { self.isSharp }
+        await pause(900)
+        for sample in 0..<6 {
+            isWarmUp = sample == 0
+            let index = store.currentIndex
+            try await take("Step from rest", length: 1_000, details: true, goal: { self.store.currentIndex != index && self.isSharp }) {
+                self.key("\u{F703}", 124, [.numericPad, .function])
+            }
         }
     }
 
@@ -223,7 +238,7 @@ final class AppFeelDriver {
         for _ in 0..<100 where reached == nil { await pause(50) }
         afterBusy = nil
         guard let reached else { throw AppSceneDriver.Failure(description: "\(name): nothing changed in 5 seconds") }
-        let end = start + length, path = name.hasPrefix("Yes") ? "mark" : name.hasPrefix("Grid") ? "click" : "filter"
+        let end = start + length, path = ["Step": "step", "Yes": "mark", "Grid": "click"][name.prefix { $0 != " " }] ?? "filter"
         add(path, "\(name): shown", "ms", reached - start)
         add(path, "\(name): longest main block", "ms", longestBlock(from: start, to: end))
         add(path, "\(name): main-thread work", "ms", work(from: start, to: end))

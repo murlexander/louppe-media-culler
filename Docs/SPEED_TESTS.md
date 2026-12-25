@@ -237,5 +237,6 @@ What the rows mean:
   of `compare`. Before the first round each app opens each folder once to fill
   its caches. The first take of every action is left out. Instructions (M is a
   million) count the main thread's own work and hardly change with the Mac's
-  load. "0.1 to 1 s" after Yes covers the save. "Yes during a save" presses a
+  load. "0.1 to 1 s" after Yes covers the save, and after a step from rest
+  Info's text and chart. "Yes during a save" presses a
   second Yes the moment the first one's save starts.
