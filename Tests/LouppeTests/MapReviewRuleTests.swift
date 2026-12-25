@@ -122,6 +122,8 @@ final class MapReviewRuleTests: XCTestCase {
         XCTAssertEqual(store.currentIndex, 0)
         pan(canvas, south: 35.4, north: 35.95, west: 139.3, east: 140.1)
         try await until { self.isSeen(1, on: canvas) && self.isSeen(2, on: canvas) }
+        // Pins come apart after the photos are in view.
+        try await until { canvas.pinsForTesting.contains { $0.itemIndices == [1] } }
         canvas.clickForTesting(try XCTUnwrap(canvas.pinsForTesting.first { $0.itemIndices == [1] }), modifiers: .command)
         XCTAssertEqual(store.effectiveSelection, [1])
         XCTAssertTrue(press(51, "\u{7F}", .command))
