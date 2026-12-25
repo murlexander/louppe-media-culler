@@ -166,26 +166,36 @@ private enum FeelProcess {
 
 // MARK: - Window
 
-/// Stays off every display and never takes focus, yet reports the main screen:
-/// Louppe sizes its first session window from `screen`, and its tiles from the
-/// backing scale.
+/// On the main screen, as in use, but fully transparent, behind every window and
+/// deaf to the pointer; it never takes focus. For pictures, which need an opaque
+/// window, it moves beside every screen.
 private final class FeelWindow: NSWindow {
-    override var canBecomeKey: Bool { false }
-    override var canBecomeMain: Bool { false }
-    override var screen: NSScreen? { NSScreen.main }
-    override var backingScaleFactor: CGFloat { NSScreen.main?.backingScaleFactor ?? 2 }
-    override var occlusionState: NSWindow.OcclusionState { [.visible] }
+    private static let isPictured = ProcessInfo.processInfo.environment["LOUPPE_FEEL_IMAGES"] != nil
 
-    private func offscreen(_ frame: NSRect) -> NSRect {
-        var frame = frame
-        frame.origin.x = min(-20_000, (NSScreen.screens.map(\.frame.minX).min() ?? 0) - frame.width - 1_000)
-        frame.origin.y = min(-20_000, (NSScreen.screens.map(\.frame.minY).min() ?? 0) - frame.height - 1_000)
-        return frame
+    override init(contentRect: NSRect, styleMask style: NSWindow.StyleMask, backing: NSWindow.BackingStoreType, defer flag: Bool) {
+        super.init(contentRect: contentRect, styleMask: style, backing: backing, defer: flag)
+        ignoresMouseEvents = true
+        if !Self.isPictured { super.alphaValue = 0 }
     }
 
-    override func setFrame(_ frameRect: NSRect, display flag: Bool) { super.setFrame(offscreen(frameRect), display: flag) }
-    override func setFrameOrigin(_ point: NSPoint) { super.setFrameOrigin(offscreen(frame).origin) }
-    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { offscreen(frameRect) }
+    override var canBecomeKey: Bool { false }
+    override var canBecomeMain: Bool { false }
+    override var alphaValue: CGFloat { get { super.alphaValue } set {} }
+    /// Asked for once: AppKit wants both for every view it lays out, and with two
+    /// screens `NSScreen.main` asks the window server each time.
+    private static let home = NSScreen.main
+    private static let scale = home?.backingScaleFactor ?? 2
+    override var screen: NSScreen? { Self.home }
+    override var backingScaleFactor: CGFloat { Self.scale }
+    override var occlusionState: NSWindow.OcclusionState { [.visible] }
+
+    private func placed(_ frame: NSRect) -> NSRect {
+        NSRect(origin: Self.isPictured ? NSPoint(x: -20_000, y: -20_000) : Self.home?.frame.origin ?? .zero, size: frame.size)
+    }
+
+    override func setFrame(_ frameRect: NSRect, display flag: Bool) { super.setFrame(placed(frameRect), display: flag) }
+    override func setFrameOrigin(_ point: NSPoint) { super.setFrameOrigin(placed(frame).origin) }
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { placed(frameRect) }
 }
 
 /// The window server's own pictures of the window during a hold, one per 60 Hz

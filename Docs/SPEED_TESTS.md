@@ -217,15 +217,17 @@ What the rows mean:
   previous. More means the cache dropped a photo it still needed.
 - "Tiles undecoded" (JPEG XL) jumps with every cache empty, so the photo, the
   next one and the tiles around them all decode at once.
-- An offscreen window has no vsync, GPU cost or display latency. A frame over
-  8.3 ms here will miss a 120 Hz frame on screen. A frame under it may still
-  miss one.
+- The window lies on the main screen, fully transparent and behind the others, so
+  no row has vsync, GPU cost or display latency. A frame over 8.3 ms here will
+  miss a 120 Hz frame on screen. A frame under it may still miss one. Bundles from
+  before 26 December 2026 kept it beside every screen and are slow with a second
+  screen attached.
 - `launch` starts a separate bundle in the background with its own identifier
   and home folder. It reports when the window server lists a window, not when
   the window takes input. Louppe has no path that restores the last folder, so
   the folder rows use `-openFolder`.
 - `app` drives the whole running app, with the scene, menus and `NSApp.run` that
-  the offscreen window leaves out. `AppFeelDriver` sits inside the app behind
+  this window leaves out. `AppFeelDriver` sits inside the app behind
   `LOUPPE_TEST_SEAMS`, so it exists only in the bundles `build` makes. Each
   launch is a throwaway copy with its own identifier, home and settings. Its
   windows are invisible, it never becomes active, and it quits itself. Keys go
