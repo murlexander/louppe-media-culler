@@ -624,10 +624,11 @@ final class NextPhotoSpeedTests: XCTestCase {
         let store = session.store
         for index in [4, 5] {
             store.items[index] = PhotoItem(primaryFile: PhotoFile(
-                id: "clip\(index).mov", url: URL(fileURLWithPath: "/private/tmp/louppe-next-photo-synthetic/clip\(index).mov"),
+                id: "p\(index).mov", url: URL(fileURLWithPath: "/private/tmp/louppe-next-photo-synthetic/p\(index).mov"),
                 captureDate: nil, cameraModel: nil, lensModel: nil, fileSize: 1, scannedIdentity: nil))
         }
         store.rebuildDerivedDataForTesting()
+        XCTAssertEqual(store.visibleIndices, Array(0..<9), "the videos stay between the photos")
         store.setIndex(3)
         store.zoomMode = .actual
         try await eventually {
