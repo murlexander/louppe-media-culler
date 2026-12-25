@@ -24,6 +24,7 @@ struct MediaTileState: Equatable {
     let canRate: Bool
     /// Room kept for cue icons, also while there are none.
     let reservesCueRow: Bool
+    /// Grid's Play button. `GridCell` also observes `PlayStatePublication` for it.
     let isPlaying: Bool
 
     /// Nil when the list no longer holds the photo there: a tile reads the

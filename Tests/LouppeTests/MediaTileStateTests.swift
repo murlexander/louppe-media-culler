@@ -129,8 +129,6 @@ final class MediaTileStateTests: XCTestCase {
         Change(name: "playing", index: 2, modes: [.grid]) { test in
             test.store.videoPlayback.toggle(test.store.items[2])
             try await test.waitUntil { test.store.videoPlayback.isPlaying }
-            // Playback publishes on its own; tiles follow the store.
-            test.store.objectWillChange.send()
         },
         Change(name: "paired file", index: 0) { test in
             let old = test.store.items[0]
@@ -186,6 +184,43 @@ final class MediaTileStateTests: XCTestCase {
                 expect(after, equals: try snapshot(fresh), "\(mode) \(change.name)")
             }
         }
+    }
+
+    /// The current photo's playback starts, pauses and ends without the store.
+    func testGridsPlayButtonFollowsPlaybackWithoutAStorePublication() async throws {
+        store.setIndex(2)
+        let item = store.items[2], playback = store.videoPlayback
+        let kept = mountTile(2, .grid)
+        try await settle()
+        let turns = store.publicationTurnsForTesting
+        var reads = 0
+        GridCell.didEvaluateBody = { _ in reads += 1 }
+        defer { GridCell.didEvaluateBody = nil }
+        func check(_ name: String, isPlaying: Bool) async throws {
+            try await waitUntil { playback.isPlaying == isPlaying }
+            try await settle()
+            let labels = SelectionInteractionFixture.elements(kept).compactMap(SelectionInteractionFixture.label)
+            let kind = L10n.label(item.mediaKind.singularLabel)
+            XCTAssertEqual(labels.contains(L10n.text("Pause \(kind)")), isPlaying, name)
+            XCTAssertEqual(labels.contains(L10n.text("Play \(kind)")), !isPlaying, name)
+        }
+        playback.toggle(item)
+        try await check("started", isPlaying: true)
+        try await waitUntil { playback.currentTimeSeconds > 0.1 }
+        reads = 0
+        try await waitUntil { playback.currentTimeSeconds > 0.5 }
+        XCTAssertEqual(reads, 0, "Time updates reach no tile")
+        playback.toggle(item)
+        try await check("paused", isPlaying: false)
+        playback.toggle(item)
+        try await check("started again", isPlaying: true)
+        playback.seek(item, by: 19.2)
+        try await check("ended by itself", isPlaying: false)
+        playback.toggle(item)
+        try await check("played again", isPlaying: true)
+        playback.stop()
+        try await check("stopped", isPlaying: false)
+        XCTAssertEqual(store.publicationTurnsForTesting, turns)
     }
 
     /// The photo is the same; only its place in the list changes.

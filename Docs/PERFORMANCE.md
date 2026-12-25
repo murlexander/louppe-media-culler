@@ -584,7 +584,8 @@ store directly through `@ObservedObject`; do not restore a plain `ForEach`
 subtree. Every publication reaches every realized tile, so `BrowserRow` and
 `GridCell` only read a `MediaTileState`, and SwiftUI rebuilds the tile inside
 (`BrowserTile`, `GridTile`) when that differs: a step rebuilds two tiles, a mark
-one. A tile shows nothing of the store that isn't in `MediaTileState`; a value
+one. `GridCell` also observes `PlayStatePublication`, which tells its Play button
+that playback started or stopped, not the 20 time updates a second. A tile shows nothing of the store that isn't in `MediaTileState`; a value
 read elsewhere in its body goes stale. Child views that observe the store
 themselves (cue icons, the context menu) and environment values need no entry.
 `MediaTileStateTests` compares a kept tile's pixels and accessibility with a

@@ -202,10 +202,22 @@ struct GridCollectionContent: View, Equatable {
 /// tile is rebuilt only when its `MediaTileState` differs.
 struct GridCell: View {
     @ObservedObject var store: SessionStore
+    /// Playback starts, stops and ends without a store publication.
+    @ObservedObject private var playState: PlayStatePublication
     let index: Int
     let id: String
     let onPointerCurrentChange: () -> Void
     let tileImageSizes: GridTileImageSizes
+
+    init(store: SessionStore, index: Int, id: String, onPointerCurrentChange: @escaping () -> Void,
+         tileImageSizes: GridTileImageSizes) {
+        self.store = store
+        playState = store.videoPlayback.playStatePublication
+        self.index = index
+        self.id = id
+        self.onPointerCurrentChange = onPointerCurrentChange
+        self.tileImageSizes = tileImageSizes
+    }
 
     #if LOUPPE_TEST_SEAMS
     static var didEvaluateBody: ((String) -> Void)?

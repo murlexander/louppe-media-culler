@@ -64,6 +64,11 @@ private final class PlayerTimeObserverBox: @unchecked Sendable {
     deinit { remove() }
 }
 
+/// Publishes only when playback starts or stops. The controller itself also
+/// publishes 20 times a second while it plays, too often for every Grid tile.
+@MainActor
+final class PlayStatePublication: ObservableObject {}
+
 /// One native player per session. Grid and Gallery attach different native
 /// views to it, preserving position when the user switches view modes while
 /// ensuring audio and video can never play over one another.
@@ -76,7 +81,10 @@ final class VideoPlaybackController: ObservableObject {
 
     @Published private(set) var itemID: String?
     @Published private(set) var contentRevision: PhotoContentRevision?
-    @Published private(set) var isPlaying = false
+    @Published private(set) var isPlaying = false {
+        willSet { if newValue != isPlaying { playStatePublication.objectWillChange.send() } }
+    }
+    let playStatePublication = PlayStatePublication()
     @Published private(set) var errorMessage: String?
     @Published private(set) var playbackRate = 1.0
     @Published private(set) var currentTimeSeconds = 0.0
