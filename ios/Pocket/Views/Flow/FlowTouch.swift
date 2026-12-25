@@ -10,20 +10,39 @@ struct FlowTouch: Equatable, Sendable {
     static let slop: CGFloat = 10
     /// Finger travel per photo.
     static let step: CGFloat = 30
-    /// Vertical travel that gives a verdict, and the travel at which coming back takes it away.
-    static let reach: CGFloat = 64
-    static let release: CGFloat = 40
+    /// Travel up that gives a Yes, and the travel at which coming back takes it away.
+    static let reachUp: CGFloat = 64
+    static let releaseUp: CGFloat = 40
+    /// Down is nearer, because a thumb that works low has little room under it.
+    static let reachDown: CGFloat = 48
+    static let releaseDown: CGFloat = 28
+    /// The least a push down may ever be, however little room there is.
+    static let leastDown: CGFloat = 26
     /// Vertical travel at which a stroke counts as one that decides.
     static let turn: CGFloat = 24
     /// A thumb held this near an end of the strip lets the photos run on by themselves.
     static let edge: CGFloat = 30
+    /// Across the photo, a finger faster than `quick` points a second swipes: one photo, however
+    /// far it goes. Slower than `slow` it goes through the photos, one every `step`.
+    static let quick: CGFloat = 400
+    static let slow: CGFloat = 250
+    /// How often `runOn` is asked while a finger is down on the strip.
+    static let tick = Duration.milliseconds(75)
 
     enum Phase: Equatable, Sendable { case resting, stepping, deciding }
 
-    /// 1 where a finger moving right goes on, as on the strip. -1 where the photo follows the finger.
+    /// 1 where a finger moving right goes on. -1 where the photos follow the finger, as on the
+    /// strip and on the photo: moving left goes on.
     let direction: Int
     /// Whether sideways goes through the photos at all.
     let steps: Bool
+    /// Whether up or down decides. Where it does not, the touch only goes through the photos.
+    let marks: Bool
+    /// Whether a quick stroke counts as one photo, as it does on the photo.
+    let swipes: Bool
+    /// The travel down that gives a No, and where coming back takes it away, for the room under this touch.
+    let reachDown: CGFloat
+    let releaseDown: CGFloat
 
     private(set) var phase = Phase.resting
     /// What lifting now would mark.
@@ -35,6 +54,8 @@ struct FlowTouch: Equatable, Sendable {
 
     private let start: CGPoint
     private var point: CGPoint
+    /// How far to the right the last move went.
+    private var gone: CGFloat = 0
     /// Where the finger would be with `offset` at zero.
     private var origin: CGFloat
     /// The last place the finger was moving along the row.
@@ -43,22 +64,47 @@ struct FlowTouch: Equatable, Sendable {
     private var slanted = 0
     private var strokeStart = CGPoint.zero
     private var lockPoint = CGPoint.zero
+    /// A swipe: fast until it has been seen to go slowly.
+    private var isQuick = true
+    /// The way a swipe goes, in photos, and where it set out from.
+    private var heading = 0
+    private var settled = 0
+    /// The swipe went further than its one photo, and the photos stopped following the finger.
+    private var isCapped = false
+    /// The end of the strip the thumb stays at, as the way the photos go there.
+    private var runs = 0
+    /// How long the thumb has stayed at an end of the strip, in ticks.
+    private var ticks = 0
+    /// The way in which the list ended under a thumb that let the photos run on.
+    private var ended = 0
 
-    init(start: CGPoint, direction: Int, steps: Bool) {
-        (self.start, self.direction, self.steps) = (start, direction, steps)
+    /// `room` is what lies under the finger down to the edge of the screen.
+    init(start: CGPoint, direction: Int, steps: Bool, marks: Bool = true, swipes: Bool = false, room: CGFloat = .infinity) {
+        (self.start, self.direction, self.steps, self.marks, self.swipes) = (start, direction, steps, marks, swipes)
         (point, origin, anchor) = (start, start.x, start)
+        // A finger cannot leave the screen, so the push is no longer than the room, less a finger's edge.
+        reachDown = min(Self.reachDown, max(Self.leastDown, room - 10))
+        releaseDown = (reachDown * Self.releaseDown / Self.reachDown).rounded()
+    }
+
+    /// On the strip the ticks follow the thumb, as a filmstrip does: sliding left goes on.
+    static func onStrip(at start: CGPoint, room: CGFloat = .infinity) -> FlowTouch {
+        FlowTouch(start: start, direction: -1, steps: true, room: room)
     }
 
     /// A touch that never left its place is a tap.
     var isResting: Bool { phase == .resting }
+    var isDeciding: Bool { phase == .deciding }
 
-    /// Returns how many photos to go on now, or back when negative.
-    mutating func move(to point: CGPoint) -> Int {
+    /// Returns how many photos to go on now, or back when negative. `speed` is how fast the finger
+    /// moves to the right, in points a second, or nothing when that is not known.
+    mutating func move(to point: CGPoint, speed: CGFloat? = 0) -> Int {
+        gone = point.x - self.point.x
         self.point = point
         let before = offset
         switch phase {
-        case .resting: rest()
-        case .stepping: browse()
+        case .resting: rest(speed)
+        case .stepping: browse(speed)
         case .deciding: decide()
         }
         return offset - before
@@ -68,42 +114,54 @@ struct FlowTouch: Equatable, Sendable {
     mutating func blocked(_ lost: Int) {
         offset -= lost
         origin = point.x - CGFloat(direction * offset) * Self.step
+        settled = offset
+        ended = lost > 0 ? 1 : -1
     }
 
-    /// Called a few times a second while the finger is down on a strip of this width. A thumb that
-    /// slid to an end and stays there goes on one photo each time. Returns the step it took.
+    /// Called every `tick` while the finger is down on a strip of this width. A thumb that slid to
+    /// an end and stays there waits a moment, then goes on slowly, then faster. Returns the step it took.
     mutating func runOn(width: CGFloat) -> Int {
-        guard steps, phase == .stepping, abs(point.x - start.x) > Self.edge else { return 0 }
         let side = point.x > width - Self.edge ? 1 : point.x < Self.edge ? -1 : 0
-        guard side != 0 else { return 0 }
-        offset += side * direction
+        guard steps, phase == .stepping, side != 0, abs(point.x - start.x) > Self.edge else {
+            (ticks, ended, runs) = (0, 0, 0)
+            return 0
+        }
+        let way = side * direction
+        if way != runs { (ticks, runs) = (0, way) }
+        // At the end of the list it rests, until the thumb leaves this end of the strip.
+        guard way != ended else { return 0 }
+        ticks += 1
+        // Slowly at first, so that one more photo stays one more photo.
+        guard ticks >= 5, ticks > 21 ? (ticks - 21) % 2 == 0 : (ticks - 5) % 4 == 0 else { return 0 }
+        offset += way
         origin -= CGFloat(side) * Self.step
-        return side * direction
+        return way
     }
 
-    private mutating func rest() {
+    private mutating func rest(_ speed: CGFloat?) {
         let dx = abs(point.x - start.x), dy = abs(point.y - start.y)
         guard max(dx, dy) > Self.slop else { return }
-        if steps, dx >= dy {
+        if steps, dx >= dy || !marks {
             phase = .stepping
-            browse()
-        } else if dy > dx {
+            browse(speed)
+        } else if marks, dy > dx {
             lock(from: start)
         }
     }
 
     // MARK: Sideways
 
-    private mutating func browse() {
+    private mutating func browse(_ speed: CGFloat?) {
         let before = offset
         follow()
+        if swipes { pace(speed, from: before) }
         slanted += offset - before
         let dx = abs(point.x - anchor.x), dy = abs(point.y - anchor.y)
         if dx > 12, dx >= dy {
             // Still along the row, which a thumb draws as an arc.
             anchor = point
             slanted = 0
-        } else if dy >= Self.turn, dy > dx {
+        } else if marks, dy >= Self.turn, dy > dx {
             // The photo he was looking at before the stroke, not the one a leaning stroke slid on to.
             offset -= slanted
             lock(from: anchor)
@@ -115,6 +173,27 @@ struct FlowTouch: Equatable, Sendable {
         let place = CGFloat(direction) * (point.x - origin) / Self.step + 0.5
         if place >= CGFloat(offset) + 1.25 { offset = Int((place - 0.25).rounded(.down)) }
         if place < CGFloat(offset) - 0.25 { offset = Int((place + 0.25).rounded(.down)) }
+    }
+
+    /// A quick stroke is one photo from where it set out, and turning round sets out again.
+    private mutating func pace(_ speed: CGFloat?, from before: Int) {
+        // A speed that is not known changes nothing: a swipe stays one until it is seen to go slowly.
+        if let speed { if abs(speed) > Self.quick { isQuick = true } else if abs(speed) < Self.slow { isQuick = false } }
+        guard isQuick else {
+            // He slowed down. From here the photos follow the finger again, one every step.
+            if isCapped { origin = point.x - CGFloat(direction * offset) * Self.step }
+            (settled, heading, isCapped) = (offset, 0, false)
+            return
+        }
+        // The way it goes: by the speed, which a single move that strays does not turn, or by the move itself.
+        let lean = speed ?? gone
+        let way = lean == 0 ? heading : (lean > 0 ? 1 : -1) * direction
+        if way != heading { (heading, settled) = (way, before) }
+        let limit = settled + way
+        guard way > 0 ? offset > limit : offset < limit else { return }
+        offset = limit
+        origin = point.x - CGFloat(direction * offset) * Self.step
+        isCapped = true
     }
 
     // MARK: Up or down
@@ -130,8 +209,9 @@ struct FlowTouch: Equatable, Sendable {
     private mutating func decide() {
         let up = strokeStart.y - point.y
         switch verdict {
-        case nil where abs(up) >= Self.reach: verdict = up > 0 ? .yes : .no
-        case .yes where up < Self.release, .no where -up < Self.release:
+        case nil where up >= Self.reachUp: verdict = .yes
+        case nil where -up >= reachDown: verdict = .no
+        case .yes where up < Self.releaseUp, .no where -up < releaseDown:
             verdict = nil
             lockPoint = point
         default: break
@@ -145,6 +225,7 @@ struct FlowTouch: Equatable, Sendable {
             anchor = point
             leaning = nil
             phase = .stepping
+            (settled, heading) = (offset, 0)
         }
     }
 }

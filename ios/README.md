@@ -10,7 +10,7 @@ An iPhone and iPad prototype for one job: turning 500 trip photos into a post. I
 
 Undo works inside the open trip and shows what it took back, and says so when the filter hides that photo. A cloud marks photos whose original is in iCloud. The app reads their small local copies and downloads nothing.
 
-Keys on iPad: arrows move, F is Yes, D is No, Space opens and closes, Z undoes. A shows all, P photos, V videos, U unmarked, Y Yes and N No. G turns grouping on or off. In the viewer, S shows two shots and Return is “Only This”.
+Keys on iPad: arrows move, F is Yes, D is No, Space opens and closes, Z undoes. A shows all, P photos, V videos, U unmarked, Y Yes and N No. G turns grouping on or off. In the viewer with Buttons, S shows two shots, and Return is “Only This” where a stack is open.
 
 ## Filters
 
@@ -29,18 +29,22 @@ An import brings every photo marked Yes, also those the filter hides. The import
 
 A photo changes in place, without a slide, and the zoom and the spot stay. Two near-identical photos are compared by going on and back, and one step back is as quick as one step on. The round button in the corner changes the way to sort at any moment. The photo in view stays, and the app remembers the choice.
 
-- **Dial.** A strip under the photo has one tick for each photo, in the colour of its mark, with the photo in view in the middle. Slide the thumb along the strip to flick, 30 points a photo, or tap its right or left half. A thumb that slides to an end of the strip and rests there lets the photos run on. Push up from the strip for Yes or down for No, and lift. The photo itself only zooms, so no touch on it can mark.
+- **Dial.** A strip under the photo has one tick for each photo, with the photo in view in the middle. A Yes stands above the line and a No hangs below it, each in its colour. Slide the thumb along the strip to flick, 30 points a photo. The ticks follow the thumb, so sliding left goes on. A tap on the right half goes on, and one on the left half goes back. A thumb that slides to an end of the strip and rests there waits a moment, then lets the photos run on, slowly at first. Push up from the strip for Yes or down for No, and lift. On the photo itself a swipe goes on or back and never marks, and a pull down closes the viewer.
 - **Tap.** Tap the right or left side of the photo. Push the photo up for Yes or down for No. A double tap in the middle zooms.
-- **Swipe.** Swipe across the photo, which changes while the finger moves. A push up or down marks, and the next unmarked photo comes.
-- **Buttons.** Drag across the photo, 30 points a photo, and mark with Yes and No. With grouping on, the drag goes through the shots of a stack, and a swipe at its end goes to the next stack.
+- **Swipe.** Swipe across the photo. A quick swipe is one photo, however long it is, and a slow drag goes through the photos, 30 points each. A push up or down marks, and the next unmarked photo comes.
+- **Buttons.** Swipe or drag across the photo in the same way, and mark with Yes and No. With grouping on, the drag goes through the shots of a stack, and a swipe at its end goes to the next stack. Zoomed in on a grid without stacks, the strip lies over the lower edge of the photo.
 
-The first three share the strip, so a zoomed photo can still be flicked and marked there. A push shows on the photo what lifting will do. It needs 64 points, and coming back takes it away. The same push again removes the mark. A second finger, a turned phone or an interruption ends it without a mark. Each end of the list is a bar on the strip, a line of text and its own tap in the hand.
+The first three share the strip, so a zoomed photo can still be flicked and marked there. A push shows on the photo what lifting will do. Up needs 64 points and down 48. Down needs less where the screen ends sooner under the thumb, as on a phone on its side. Coming back takes the mark away before it is given, and the same push again removes a mark. A second finger anywhere on the screen, a turned phone or an interruption ends a push without a mark. A mark only goes to the photo the push began on. Each end of the list is a bar on the strip, a line of text and its own tap in the hand, once in a touch. Undo is at the lower right, under the thumb.
 
-VoiceOver reads the strip as one adjustable element, and the photo has Yes, No, Next, Previous and Undo as actions. F, D, the arrows and Z work in every way to sort.
+VoiceOver reads the strip as one adjustable element. The photo has Yes, No, Next, Previous and Undo as actions, and Next and Previous say which photo came. F, D, the arrows and Z work in every way to sort.
 
-The viewer reads pictures ahead: five in the direction of travel and two behind, nearest first. A photo that was flicked past stops being read. Until its picture is there, a photo shows the smaller one from the grid, never the photo before it.
+The viewer reads pictures ahead: the photo in view, then five in the direction of travel and two behind, nearest first. A photo more than six away stops being read. Going back and forth between two photos stops nothing, so a slow card never begins a photo again. Until its picture is there, a photo shows the smaller one from the grid, never the photo before it. A card that comes back is asked again for what it had not given out.
 
-Measured in the simulator on a test card of 46 shots, from the touch to the frame that carries the new photo, 30 flicks at a time: a median of 40 to 46 ms for one flick, on and back alike, and 26 to 36 ms at ten flicks a second. The same holds on a card that gives out five pictures a second, because the pictures are read ahead. A thumb that outruns such a card sees the small picture from the grid first, and the sharp one about a second after it stops. `PocketUITests/SortingFlowTests/testFlickTimes` writes the times.
+Zoomed in past 1.3 times, the viewer keeps three large pictures, up to 4096 pixels on the long side: the photo in view and the one on either side. Flicking between them stays sharp at the same zoom and spot. They are let go when you zoom all the way out. On a card, the large picture of a photo is read after the pictures that fill the phone.
+
+Measured in the simulator on a test card of 46 shots, from the touch to the frame that carries the new photo: a median of 40 to 46 ms for one flick, on and back alike, and 26 to 36 ms at ten flicks a second. The same holds on a card that gives out five pictures a second, because the pictures are read ahead. A thumb that outruns such a card sees the small picture from the grid first, and the sharp one about a second after it stops. Going back and forth between two photos that the card had not given out yet, both were sharp 1.1 s after the thumb arrived, and at every flick from then on.
+
+Zoomed in to three times the size, 20 flicks at a time: a median of 39 to 42 ms and 53 ms at the slowest, with the large picture in the first frame every time, on and back and between two photos, on the fast card and on the slow one. At ten flicks a second on the slow card the picture that fills the phone came first, and the large one 0.6 s after the thumb stopped. `PocketUITests/SortingFlowTests/testFlickTimes` writes the times.
 
 ## Cards and cameras
 
@@ -51,7 +55,7 @@ Plug a USB card reader or a camera into the iPhone or iPad. It appears at the to
 - **Interruptions.** Pull the cable, lock the phone, fill it up or close the app at any moment. The app says how many photos arrived, and the next import goes on with the rest. A photo counts as imported only when the app has found it in the library. If the library later stops showing it, because it was deleted or hidden or because access is limited to some photos, the app asks before it imports the photo again.
 - **Marks.** They stay when the card is gone, and the app recognises the card in another reader. Imported photos carry a badge and keep their Yes in the library.
 
-Tiles and previews come from the JPEG inside a RAW, read in parts of at most 2 MB, so the app never loads a whole RAW to show it. It finds that JPEG in RAF, NEF, ARW, CR2, CR3, DNG, PEF, SRW and RW2. Zoom shows the largest JPEG there is, which in an X-T50 RAF is 4416 pixels wide and not the full 7728. Other RAW types show only the small picture the camera hands out, and can be imported.
+Tiles and previews come from the JPEG inside a RAW, read in parts of at most 2 MB, so the app never loads a whole RAW to show it. It finds that JPEG in RAF, NEF, ARW, CR2, CR3, DNG, PEF, SRW and RW2. Zoom reads the JPEG beside the RAW, or the largest one inside it, and shows it up to 4096 pixels wide. In an X-T50 RAF that JPEG is 4416 pixels wide and not the full 7728. Other RAW types show only the small picture the camera hands out, and can be imported.
 
 Two known limits:
 

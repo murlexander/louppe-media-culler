@@ -36,7 +36,6 @@ final class ImageLoader {
         case tile(Int)
         /// Large enough to fill a phone, small enough to flip through twenty of them.
         case preview
-        case original
     }
 
     /// Something asked for that may still be cancelled.
@@ -91,10 +90,11 @@ final class ImageLoader {
 
     /// Calls back on the main thread, first with a rough copy if one is quicker. `isNear` is for
     /// shots beside the one in view: a card gives out one at a time, and that one goes first.
+    /// `finished` hears when nothing more will come, whether a picture came or not.
     @discardableResult
-    func load(_ id: String, _ size: Size, isNear: Bool = false, then show: @escaping @MainActor (UIImage) -> Void) -> Request? {
-        if CardPhoto.isOnCard(id) { return loadFromCard(id, size, isNear ? .near : .inView, then: show).map(Request.card) }
-        guard let asset = asset(id) else { return nil }
+    func load(_ id: String, _ size: Size, isNear: Bool = false, then show: @escaping @MainActor (UIImage) -> Void, finished: (@MainActor () -> Void)? = nil) -> Request? {
+        if CardPhoto.isOnCard(id) { return loadFromCard(id, size, isNear ? .near : .inView, then: show, finished: finished).map(Request.card) }
+        guard let asset = asset(id) else { finished?(); return nil }
         let options = PHImageRequestOptions()
         options.isNetworkAccessAllowed = false
         options.deliveryMode = .opportunistic
@@ -104,18 +104,18 @@ final class ImageLoader {
         switch size {
         case .tile(let side): pixels = CGSize(width: side, height: side); mode = .aspectFill
         case .preview:
-            if let ready = previews.object(forKey: id as NSString) { show(ready); return nil }
-        case .original: pixels = PHImageManagerMaximumSize; options.deliveryMode = .highQualityFormat
+            if let ready = previews.object(forKey: id as NSString) { show(ready); finished?(); return nil }
         }
         var best: UIImage?
         return .library(manager.requestImage(for: asset, targetSize: pixels, contentMode: mode, options: options) { image, info in
             let isRough = info?[PHImageResultIsDegradedKey] as? Bool ?? false
             MainActor.assumeIsolated {
                 // The asset has been edited meanwhile, and a newer request is on its way.
-                guard self.assets[id]?.modificationDate == asset.modificationDate else { return }
+                guard self.assets[id]?.modificationDate == asset.modificationDate else { finished?(); return }
                 if let image { best = image; show(image) }
                 // The rest is in iCloud, so the rough copy is the best there is.
                 if !isRough, let best { self.keep(best, of: id, size) }
+                if !isRough || image == nil { finished?() }
             }
         })
     }
@@ -125,7 +125,6 @@ final class ImageLoader {
         switch size {
         case .tile: tiles.setObject(image, forKey: id as NSString, cost: cost)
         case .preview: previews.setObject(image, forKey: id as NSString, cost: cost)
-        case .original: break
         }
     }
 
@@ -149,16 +148,16 @@ final class ImageLoader {
         keep(UIImage(cgImage: image), of: id, .tile(0))
     }
 
-    private func loadFromCard(_ id: String, _ size: Size, _ priority: CardQueue.Priority, then show: @escaping @MainActor (UIImage) -> Void) -> Task<Void, Never>? {
+    private func loadFromCard(_ id: String, _ size: Size, _ priority: CardQueue.Priority, then show: @escaping @MainActor (UIImage) -> Void, finished: (@MainActor () -> Void)?) -> Task<Void, Never>? {
         switch size {
         case .tile(let side):
             // The grid may show larger tiles by now.
-            if let ready = readyTile(id) { show(ready); if sides[id, default: 0] >= side { return nil } }
+            if let ready = readyTile(id) { show(ready); if sides[id, default: 0] >= side { finished?(); return nil } }
         case .preview:
-            if let ready = previews.object(forKey: id as NSString) { show(ready); return nil }
-        case .original: break
+            if let ready = previews.object(forKey: id as NSString) { show(ready); finished?(); return nil }
         }
         return Task {
+            defer { finished?() }
             // A failure shows on the tile and in the viewer, which watch `unreadable`.
             guard let image = try? await cardImage(id, size, priority), !Task.isCancelled else { return }
             keep(image, of: id, size)
@@ -169,7 +168,6 @@ final class ImageLoader {
 
     private func cardImage(_ id: String, _ size: Size, _ priority: CardQueue.Priority) async throws -> UIImage {
         switch size {
-        case .original: return UIImage(cgImage: try await CardPictures.shared.original(id))
         case .preview: return UIImage(cgImage: try await CardPictures.shared.preview(id, priority))
         case .tile(let side):
             let image = UIImage(cgImage: try await CardPictures.shared.preview(id, .tile))
@@ -178,6 +176,96 @@ final class ImageLoader {
             guard scale < 1 else { return image }
             return await image.byPreparingThumbnail(ofSize: CGSize(width: (image.size.width * scale).rounded(), height: (image.size.height * scale).rounded())) ?? image
         }
+    }
+
+    // MARK: Close up
+
+    /// The longest side of a picture that is looked at closely: enough to judge focus at three
+    /// times the size of a phone, and a quarter of the memory of a camera's whole picture.
+    nonisolated static let sharpSide = 4096
+
+    private var sharp: [String: UIImage] = [:]
+    private var sharpening: [String: (number: Int, request: Request?)] = [:]
+    private var sharpWaiting: [String: [@MainActor (UIImage) -> Void]] = [:]
+    /// Photos that gave no large picture, such as one whose original is in iCloud. They are not asked again while he stays zoomed in.
+    private var sharpFailed: Set<String> = []
+    private var sharpCount = 0
+
+    /// The photos he is looking at closely: the one in view first, then the ones beside it. Their
+    /// large pictures are kept, so that flicking between them stays sharp. Every other large
+    /// picture is let go, and an empty list lets go of them all.
+    func keepSharp(_ ids: [String]) {
+        for id in sharp.keys where !ids.contains(id) { sharp[id] = nil }
+        for (id, entry) in sharpening where !ids.contains(id) {
+            cancel(entry.request)
+            sharpening[id] = nil
+        }
+        for id in sharpWaiting.keys where !ids.contains(id) { sharpWaiting[id] = nil }
+        if ids.isEmpty { sharpFailed = [] }
+        for (index, id) in ids.enumerated() where sharp[id] == nil && sharpening[id] == nil && !sharpFailed.contains(id) {
+            sharpen(id, isNear: index > 0)
+        }
+        #if DEBUG
+        FlickClock.kept(sharpKept.count)
+        #endif
+    }
+
+    /// The large pictures that are kept now, for tests.
+    var sharpKept: Set<String> { Set(sharp.keys).union(sharpening.keys) }
+
+    func sharpPicture(_ id: String) -> UIImage? { sharp[id] }
+
+    /// Calls back once when the large picture of a photo that is kept has been read.
+    func whenSharp(_ id: String, then show: @escaping @MainActor (UIImage) -> Void) {
+        sharpWaiting[id, default: []].append(show)
+    }
+
+    private func sharpen(_ id: String, isNear: Bool) {
+        sharpCount += 1
+        let number = sharpCount
+        if CardPhoto.isOnCard(id) {
+            sharpening[id] = (number, .card(Task {
+                let image = try? await sharpFromCard(id, isNear: isNear)
+                if !Task.isCancelled { took(image, of: id, number) }
+            }))
+            return
+        }
+        guard let asset = asset(id) else { return }
+        let options = PHImageRequestOptions()
+        options.isNetworkAccessAllowed = false
+        options.deliveryMode = .highQualityFormat
+        options.resizeMode = .exact
+        sharpening[id] = (number, nil)
+        let side = CGFloat(Self.sharpSide)
+        let request = manager.requestImage(for: asset, targetSize: CGSize(width: side, height: side), contentMode: .aspectFit, options: options) { image, _ in
+            MainActor.assumeIsolated { self.took(image, of: id, number) }
+        }
+        if sharpening[id]?.number == number { sharpening[id]?.request = .library(request) }
+    }
+
+    private func took(_ image: UIImage?, of id: String, _ number: Int) {
+        // Let go of meanwhile, or asked for again.
+        guard sharpening[id]?.number == number else { return }
+        sharpening[id] = nil
+        guard let image else {
+            sharpFailed.insert(id)
+            sharpWaiting[id] = nil
+            return
+        }
+        sharp[id] = image
+        for show in sharpWaiting.removeValue(forKey: id) ?? [] { show(image) }
+    }
+
+    private func sharpFromCard(_ id: String, isNear: Bool) async throws -> UIImage {
+        // The picture that fills the phone goes first. It is what he sees meanwhile, and a camera
+        // gives out one file at a time: the large one must not hold up the photos beside it.
+        _ = try await CardPictures.shared.preview(id, isNear ? .near : .inView)
+        guard let origin = CardPictures.shared.origin(id) else { throw CardError.disconnected }
+        // A video has its first frame, and nothing larger.
+        guard origin.shot.still != nil || origin.shot.raw != nil else { throw CardError.unreadable(origin.shot.shown.name) }
+        return UIImage(cgImage: try await origin.queue.run(id + " sharp", .near) {
+            try await PictureFile(file: origin.shot.sharpest, card: origin.card).picture(side: Self.sharpSide)
+        })
     }
 
     private func tileOptions() -> PHImageRequestOptions {

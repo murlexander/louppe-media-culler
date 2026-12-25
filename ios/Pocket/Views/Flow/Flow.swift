@@ -35,7 +35,7 @@ enum Flow: String, CaseIterable, Identifiable, Sendable {
     /// Shown once, the first time the flow is used.
     var hint: String {
         switch self {
-        case .dial: "Slide along the strip to flick. Push up for Yes, down for No."
+        case .dial: "On the strip: slide to flick, push up for Yes, down for No."
         case .tap: "Tap the right or left side to flick. Push the photo up for Yes, down for No."
         case .swipe: "Swipe sideways to flick. Push up for Yes or down for No, and the next photo comes."
         case .buttons: "Drag across the photo to flick."
@@ -48,28 +48,46 @@ enum Flow: String, CaseIterable, Identifiable, Sendable {
     var movesOn: Bool { self == .swipe }
     var hasRail: Bool { self != .buttons }
 
+    /// Whether a sideways drag on the photo goes through all the photos. With Buttons on a grid
+    /// with stacks it goes through the shots of a stack instead, and with Tap the sides are tapped.
+    func swipesPhoto(isGrouped: Bool) -> Bool { self == .dial || self == .swipe || (self == .buttons && !isGrouped) }
+
+    /// A finger on the photo. Only Tap and Swipe mark there: on the others a pull down closes the viewer.
+    func touch(onPhotoAt start: CGPoint, room: CGFloat = .infinity) -> FlowTouch {
+        FlowTouch(start: start, direction: -1, steps: self != .tap, marks: pushesPhoto, swipes: true, room: room)
+    }
+
+    /// "Only This" needs a stack to choose from, and stands with the buttons.
+    func offersOnlyThis(shots: Int) -> Bool { self == .buttons && shots > 1 }
+
     // MARK: Remembered
 
     private static let key = "viewerFlow"
-    private static let environment = ProcessInfo.processInfo.environment
 
+    #if DEBUG
     /// Tests name the flow, or get the buttons that the older tests press. `kept` asks for the remembered one.
     private static var named: Flow? {
+        let environment = ProcessInfo.processInfo.environment
         guard environment["POCKET_STORE"] != nil, environment["POCKET_FLOW"] != "kept" else { return nil }
         return environment["POCKET_FLOW"].flatMap(Flow.init) ?? .buttons
     }
+    #else
+    private static var named: Flow? { nil }
+    #endif
 
     static var remembered: Flow {
         get { named ?? UserDefaults.standard.string(forKey: key).flatMap(Flow.init) ?? .dial }
         set { UserDefaults.standard.set(newValue.rawValue, forKey: key) }
     }
 
-    /// The hint of a flow, until it has been shown once.
-    var firstHint: String? {
-        let key = "flowHint-" + rawValue
-        guard !UserDefaults.standard.bool(forKey: key) else { return nil }
-        UserDefaults.standard.set(true, forKey: key)
-        return hint
+    var hintKey: String { "flowHint-" + rawValue }
+
+    /// The hint of a flow, until he has used the flow once. Reading it over does not count.
+    var firstHint: String? { UserDefaults.standard.bool(forKey: hintKey) ? nil : hint }
+
+    /// He has flicked or marked with this flow, so it need not explain itself again.
+    func learned() {
+        if !UserDefaults.standard.bool(forKey: hintKey) { UserDefaults.standard.set(true, forKey: hintKey) }
     }
 }
 
@@ -79,6 +97,14 @@ enum Flow: String, CaseIterable, Identifiable, Sendable {
     private static let result = UINotificationFeedbackGenerator()
     private static let soft = UIImpactFeedbackGenerator(style: .soft)
     private static let rigid = UIImpactFeedbackGenerator(style: .rigid)
+
+    /// Wakes the motor, so that the first tick of a stroke comes with the photo and not after it.
+    static func prepare() {
+        tick.prepare()
+        result.prepare()
+        soft.prepare()
+        rigid.prepare()
+    }
 
     static func next() { tick.selectionChanged() }
     /// The stroke has gone far enough: lifting now marks.

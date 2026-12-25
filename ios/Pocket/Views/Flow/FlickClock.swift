@@ -14,17 +14,19 @@ import UIKit
     /// When the latest touch event happened, on the clock that counts from the device's start.
     static var touched: TimeInterval = 0
     private static var asked: [String: TimeInterval] = [:]
+    private static var askedClose: [String: TimeInterval] = [:]
     private static var waiting: [(what: String, id: String, touched: TimeInterval, set: TimeInterval)] = []
     private static var lines: [String] = []
     private static let frames = Frames()
     private static let writing = DispatchQueue(label: "flick log")
     private static let pulse = Pulse()
 
-    /// A picture of this photo was put in view. `what` is preview, tile or blank.
+    /// A picture of this photo was put in view. `what` is zoomed, preview, tile or blank.
     static func showed(_ id: String, _ what: String) {
         guard path != nil, touched > 0 else { return }
         pulse.start()
         asked[id] = touched
+        askedClose[id] = what == "zoomed" ? nil : touched
         waiting.append((what, id, touched, ProcessInfo.processInfo.systemUptime))
         frames.next()
     }
@@ -36,8 +38,22 @@ import UIKit
         frames.next()
     }
 
+    /// Zoomed in, the large picture came after a smaller one.
+    static func closeUp(_ id: String) {
+        guard path != nil, let touched = askedClose.removeValue(forKey: id) else { return }
+        waiting.append(("close", id, touched, ProcessInfo.processInfo.systemUptime))
+        frames.next()
+    }
+
+    /// How many large pictures are kept or being read for looking closely.
+    static func kept(_ count: Int) {
+        guard path != nil else { return }
+        lines.append("kept=\(count)")
+        write()
+    }
+
     fileprivate static func frame(at time: TimeInterval) {
-        guard let path else { return }
+        guard path != nil else { return }
         for entry in waiting {
             lines.append(String(format: "%@ set=%.1f frame=%.1f at=%.2f %@", entry.what, (entry.set - entry.touched) * 1000, (time - entry.touched) * 1000, entry.set, String(entry.id.suffix(12))))
         }
