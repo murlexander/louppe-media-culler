@@ -264,7 +264,7 @@ final class SessionMenus: ObservableObject {
     private(set) var state: SessionMenuState
     private let store: SessionStore
     private var subscriptions: Set<AnyCancellable> = []
-    private var isUpdateScheduled = false, wasClicked = false
+    private var isUpdateScheduled = false
     /// The store has published since the menus were built.
     private var hasStoreChanged = false
 
@@ -288,13 +288,6 @@ final class SessionMenus: ObservableObject {
             }.store(in: &subscriptions)
     }
 
-    /// A click checks a menu item at once. If the session changes back before
-    /// the update, the state is the same, yet the checkmark must follow.
-    func noteClick() {
-        wasClicked = true
-        scheduleUpdate()
-    }
-
     /// The store publishes before it changes, and often several times in a turn.
     private func scheduleUpdate() {
         guard !isUpdateScheduled else { return }
@@ -305,11 +298,10 @@ final class SessionMenus: ObservableObject {
     private func update() {
         isUpdateScheduled = false
         let new = SessionMenuState(store)
-        if new != state || wasClicked { build(new) }
+        if new != state { build(new) }
     }
 
     private func build(_ new: SessionMenuState) {
-        wasClicked = false
         hasStoreChanged = false
         objectWillChange.send()
         state = new
@@ -501,7 +493,7 @@ private struct FocusedLouppeSessionCommands: Commands {
         CommandGroup(after: .toolbar) {
             Picker(L10n.text("View"), selection: Binding(
                 get: { focused?.viewMode ?? .gallery },
-                set: { actionableStore?.viewMode = $0; menus.noteClick() }
+                set: { actionableStore?.viewMode = $0 }
             )) {
                 Text(L10n.text("Gallery")).tag(ViewMode.gallery)
                 Text(L10n.text("Grid")).tag(ViewMode.grid)
@@ -514,7 +506,7 @@ private struct FocusedLouppeSessionCommands: Commands {
             Divider()
             Picker(L10n.text("Sidebar"), selection: Binding(
                 get: { focused?.archiveLeadingPane ?? .browser },
-                set: { actionableStore?.showLeadingPane($0); menus.noteClick() }
+                set: { actionableStore?.showLeadingPane($0) }
             )) {
                 Text(L10n.text("Browser")).tag(ArchiveLeadingPane.browser)
                 Text(L10n.text("Folders")).tag(ArchiveLeadingPane.folders)
@@ -594,7 +586,7 @@ private struct FocusedLouppeSessionCommands: Commands {
             // SessionView's monitor, so neither item has a key equivalent.
             Toggle(isOn: Binding(
                 get: { focused?.showClippingWarnings == true },
-                set: { _ in _ = actionableStore?.toggleClippingWarnings(); menus.noteClick() }
+                set: { _ in _ = actionableStore?.toggleClippingWarnings() }
             )) {
                 Text(L10n.text("Clipping Overlay"))
             }
@@ -602,7 +594,7 @@ private struct FocusedLouppeSessionCommands: Commands {
 
             Toggle(isOn: Binding(
                 get: { focused?.showFocusPeaking == true },
-                set: { _ in _ = actionableStore?.toggleFocusPeaking(); menus.noteClick() }
+                set: { _ in _ = actionableStore?.toggleFocusPeaking() }
             )) {
                 Text(L10n.text("Focus Peaking"))
             }

@@ -36,14 +36,8 @@ final class SessionMenusTests: XCTestCase {
             store.viewMode = .grid
         }
         XCTAssertEqual(count, 0, "There and back at once")
-        count = try await updates {
-            store.viewMode = .gallery
-            menus.noteClick()
-            store.viewMode = .grid
-        }
-        XCTAssertEqual(count, 1, "A click and back at once: the item it checked must follow")
         count = try await updates { store.goNext() }
-        XCTAssertEqual(count, 0, "The click counts once")
+        XCTAssertEqual(count, 0, "A step in Grid")
 
         // The menu bar opens: built once more after any change, a step too.
         let menuBar = NSApplication.shared.mainMenu
