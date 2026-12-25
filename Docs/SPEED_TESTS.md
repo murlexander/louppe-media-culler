@@ -200,6 +200,9 @@ What the rows mean:
   first 90 ms take also loads thumbnails, so read "tiles settled" at 140 ms.
 - Held rows press the arrow every 33 ms ("30/s") and every 75 ms ("13/s"). Their
   peak memory is the largest footprint seen at a press.
+- "Three quick next at 100%" rests until the neighbours' 100% recipes are ready,
+  then presses Next three times, 120 ms apart. Time runs from the third press.
+  "Third ready before" says whether that photo's recipe was prepared at rest.
 - "No caches" has no metadata index or thumbnails. The Mac's file cache is
   warm, so this is not a first read from a card.
 - RAW and JPEG XL rows run in `small` only.

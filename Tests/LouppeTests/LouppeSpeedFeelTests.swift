@@ -940,6 +940,55 @@ private final class FeelRun {
             try wait("Fit", until: isFit)
             clock.run(milliseconds: 1_500)
             add("zoom", "\(type) back at Fit, memory", "MB", FeelProcess.footprintMB)
+            for sample in 0..<(quick ? 4 : 6) {
+                try show(positions.lowerBound + 4 + sample * 6)
+                toActual()
+                try wait("100%", until: isActual)
+                try burst(type, from: positions.lowerBound + 4 + sample * 6, until: isActual)
+                toActual()
+                try wait("Fit", until: isFit)
+            }
+        }
+    }
+
+    /// Three presses faster than a recipe builds, from a photo whose neighbours are ready.
+    private func burst(_ type: String, from position: Int, until isActual: @escaping () -> Bool) throws {
+        let name = "\(type) three quick next at 100%"
+        let isReady = { (offset: Int) in
+            HighResolutionImagePipeline.shared.sourceIsCachedForTesting(for: self.store.items[self.store.visibleIndices[position + offset]])
+        }
+        try wait("the next two photos at 100%") { isReady(1) && isReady(2) }
+        waitForQuietRecipes()
+        settle()
+        add("zoom", "\(name), third ready before", "of 1", isReady(3) ? 1 : 0)
+        clock.forget()
+        let cpu = FeelProcess.cpuSeconds
+        var pressed = 0, third = 0.0, sharp: Double?
+        clock.afterBusy = { end in
+            if pressed == 3, sharp == nil, isActual() { sharp = end }
+        }
+        try signposted(name) {
+            clock.tick(every: 120, until: { pressed == 3 }) { now in
+                self.pressNext()
+                pressed += 1
+                third = now
+            }
+            try wait("the third photo at 100%") { sharp != nil }
+        }
+        clock.afterBusy = nil
+        add("zoom", "\(name), third press → sharp", "ms", sharp! - third)
+        add("zoom", "\(name), CPU until sharp", "s", FeelProcess.cpuSeconds - cpu)
+        waitForQuietRecipes()
+        add("zoom", "\(name), CPU until the next photos are ready", "s", FeelProcess.cpuSeconds - cpu)
+        XCTAssertEqual(store.currentIndex, store.visibleIndices[position + 3])
+    }
+
+    /// No new 100% recipe for longer than a neighbour usually waits for its turn.
+    private func waitForQuietRecipes() {
+        var last = -1
+        while last != HighResolutionImagePipeline.shared.recipeBuildsForTesting {
+            last = HighResolutionImagePipeline.shared.recipeBuildsForTesting
+            clock.run(milliseconds: 1_200)
         }
     }
 
