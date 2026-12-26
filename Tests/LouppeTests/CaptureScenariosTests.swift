@@ -242,7 +242,7 @@ final class CaptureScenariosTests: XCTestCase {
         Scenario(name: "welcome-camera", description: "Welcome with a connected camera above the drives, beside recent folders.") {
             try $0.welcome(recent: true, drives: true, camera: true)
         },
-        Scenario(name: "welcome-camera-only", description: "Welcome with a connected camera and nothing else.") {
+        Scenario(name: "welcome-camera-only", description: "Welcome with a camera on a slow connection and nothing else.") {
             try $0.welcome(recent: false, drives: false, camera: true)
         },
         Scenario(name: "welcome-camera-unopened", description: "Welcome after a camera didn't open.") { fixture in
@@ -1511,7 +1511,7 @@ final class CaptureScenariosTests: XCTestCase {
             let drives = ConnectedDrivesStore(loader: { mounted })
             self.drives = drives
             return Surface(view: AnyView(WelcomeView(store: store, availableScreenWidth: 900, connectedDrives: drives,
-                                                      connectedCameras: .init(finder: FakeCameraFinder(camera ? ["X-T50"] : [])))),
+                                                      connectedCameras: .init(finder: FakeCameraFinder(camera ? ["X-T50"] : [], slow: drives ? [] : ["X-T50"])))),
                            size: CGSize(width: 760, height: 600))
         }
 

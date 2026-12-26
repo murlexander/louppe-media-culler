@@ -98,6 +98,7 @@ swiftc "${optimization[@]}" \
     Sources/Louppe/CameraSession.swift \
     Sources/Louppe/CameraMovies.swift \
     Sources/Louppe/ConnectedCameras.swift \
+    Sources/Louppe/ConnectionSpeed.swift \
     Sources/Louppe/ProgressFlow.swift \
     Sources/Louppe/ExportFlowOwner.swift \
     Sources/Louppe/ExportCompletionNotice.swift \
