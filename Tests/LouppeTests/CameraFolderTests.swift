@@ -138,6 +138,26 @@ private func background<Result: Sendable>(_ work: @escaping @Sendable () throws 
         }
     }
 
+    func testBothRatingsReturnAfterOneOfTwoCardsWasOut() async throws {
+        let first = file("DSCF0001.JPG", data: try jpeg(width: 300, height: 200))
+        var second = file("DSCF0001.JPG", data: try jpeg(width: 200, height: 300))
+        second.storage = "SLOT 2/DCIM"
+        for (round, photos) in [[first, second], [second], [first, second]].enumerated() {
+            let store = makeStore()
+            store.openCamera(connected(FakeCamera(photos)), root: root)
+            try await ready(store)
+            func rating(_ size: Int) -> Rating? { store.items.first { $0.fileSize == Int64(size) }?.rating }
+            if round == 0 {
+                for index in store.items.indices { store.rate(store.items[index].fileSize == Int64(first.data.count) ? .yes : .no, at: index) }
+            }
+            try await eventually { rating(second.data.count) == .no && (photos.count == 1 || rating(first.data.count) == .yes) }
+            // A change makes sure that the session is saved again.
+            if round == 1 { store.rate(.undecided); store.rate(.no) }
+            store.closeSession()
+            try await eventually { store.sourceFolder == nil }
+        }
+    }
+
     func testTwoCardsKeepEveryDifferentPhotoAndListABackupOnce() throws {
         func second(_ name: String, _ text: String, _ date: TimeInterval = 0) -> FakeCameraFile {
             var file = file(name, text)

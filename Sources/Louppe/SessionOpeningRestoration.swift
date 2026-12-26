@@ -70,6 +70,7 @@ struct SessionOpeningRestoration: Sendable {
         var legacySessionNeedsConfirmation = false
         if !replaceSavedSession, let session = persistenceResult.session {
             let ratingIndex = SessionRatingIndex(session: session)
+            let isOnCamera = CameraFolder.containing(url) != nil
             let savedEntries = Dictionary(uniqueKeysWithValues: session.entries.map {
                 (Data($0.filename.utf8), $0)
             })
@@ -93,6 +94,11 @@ struct SessionOpeningRestoration: Sendable {
                         consumedPersistedFileIDs.insert(
                             match.persistedFileIDBytes
                         )
+                        // With one of two cards out, a photo can take the place of one that comes back later.
+                        let place = Data(file.id.utf8)
+                        if isOnCamera, place != match.persistedFileIDBytes, let displaced = savedEntries[place] {
+                            pendingConflictEntries.append(displaced)
+                        }
                         loaded[i].restoreMetadata(
                             PhotoFileMetadataSnapshot(
                                 fileID: file.id,

@@ -302,6 +302,19 @@ final class CameraFolder: @unchecked Sendable {
         }
     }
 
+    /// `begins` can't check a camera that reads no parts, so its copy comes from the camera and not from here.
+    func forgetWhole(_ url: URL) {
+        guard let stored = stored(url) else { return }
+        condition.withLock {
+            guard !readsParts, stored.missing == 0 else { return }
+            storedBytes -= Int64(stored.blocks.count) * Self.block
+            stored.blocks = Array(repeating: false, count: stored.blocks.count)
+            stored.missing = stored.blocks.count
+            stored.ready = nil
+            unlink(stored.url.path)
+        }
+    }
+
     static func head(of copy: URL) throws -> Data {
         let handle = try FileHandle(forReadingFrom: copy)
         defer { try? handle.close() }

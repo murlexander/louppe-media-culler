@@ -31,8 +31,13 @@ enum CameraCleanUp {
                 try requireSamePhoto()
                 // A card can be changed without a word from the camera.
                 for (file, copy) in zip(files, copies) where try !folder.begins(file, with: copy.head) { throw CameraError.changed(photo.item.displayName) }
+                try settle(staging)
                 let outcome = Result { try folder.delete(files) }
-                for (partner, copy) in zip(partners, kept) where (try? folder.begins(partner.url, with: copy.head, downloading: true)) != true {
+                for (partner, copy) in zip(partners, kept) {
+                    if (try? folder.begins(partner.url, with: copy.head, downloading: true)) == true {
+                        try? FileManager.default.removeItem(at: copy.url)
+                        continue
+                    }
                     leftPart = true
                     do {
                         _ = try trash(copy.url)
@@ -68,11 +73,20 @@ enum CameraCleanUp {
         return (landed, copy.head)
     }
 
+    /// The copies must be in their places on the disk before the camera forgets the photo.
+    private static func settle(_ staging: URL) throws {
+        let descriptor = open(staging.path, O_RDONLY | O_DIRECTORY | O_CLOEXEC)
+        guard descriptor >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        defer { close(descriptor) }
+        guard fcntl(descriptor, F_FULLFSYNC) == 0 || fsync(descriptor) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+    }
+
     /// Hidden until it is whole, so that nothing takes a part of it for the photo.
     private static func copy(_ url: URL, in folder: CameraFolder, to staging: URL) throws -> Copy {
         let place = staging.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: place, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         let arriving = place.appendingPathComponent(".arriving"), copy = place.appendingPathComponent(url.lastPathComponent)
+        folder.forgetWhole(url)
         try folder.save(url, to: arriving)
         try requireWhole(arriving, of: url, in: folder)
         try FileManager.default.moveItem(at: arriving, to: copy)

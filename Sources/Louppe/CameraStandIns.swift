@@ -66,7 +66,7 @@ enum CameraStandIns {
     private static func set(_ path: String, aside place: String, _ status: stat, in home: URL) throws {
         let away = waitingPlace(place, in: home)
         try makeFolder(away)
-        guard rename(path, away.appendingPathComponent("\(status.st_size)-\(status.st_mtimespec.tv_sec)").path) == 0 else {
+        guard rename(path, away.appendingPathComponent("\(status.st_size)-\(status.st_mtimespec.tv_sec)-\(status.st_ino)").path) == 0 else {
             throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
         }
     }
