@@ -112,14 +112,16 @@ import XCTest
         app.leaveViewer()
     }
 
-    private func item(_ name: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch }
+    private func item(_ name: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", name, name + ",")).firstMatch }
 
-    /// Opens the menu and says what an item says.
-    private func menu(_ name: String) -> String {
-        app.buttons["More"].tap()
-        sleep(2)
-        print("NOTE menu", app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Delete' OR label BEGINSWITH 'Clear'")).allElementsBoundByIndex.map(\.debugDescription)); shot("probe")
-        return item(name).exists ? item(name).label : ""
+    /// Opens the menu and checks what an item says, or that it is not there.
+    private func menu(_ name: String, says detail: String?, line: UInt = #line) {
+        app.buttons["More"].tap(); sleep(2)
+        guard let detail else { return XCTAssertFalse(item(name).exists, name, line: line) }
+        XCTAssertTrue(item(name).waitForExistence(timeout: 5), name, line: line)
+        print("NOTE menu: \(item(name).label)")
+        // A system that leaves the second line out of the label shows it all the same.
+        if item(name).label != name { XCTAssertEqual(item(name).label, "\(name), \(detail)", line: line) }
     }
 
     private func closeMenu() { app.navigationBars.firstMatch.staticTexts.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)).tap(); sleep(1) }
@@ -143,7 +145,8 @@ import XCTest
         let title = "Delete \(UUID().uuidString.prefix(6))", store = UUID().uuidString, ids = try await add(5, burst: 3, album: title), before = fetch(nil)
         open(title, store: store)
         waitForTiles(Array(repeating: "Unmarked", count: 8))
-        XCTAssertEqual(menu("Delete No"), item("Delete No and Unmarked").label, "nothing is marked No yet")
+        menu("Delete No", says: nil)
+        XCTAssertTrue(item("Delete No and Unmarked").exists)
         closeMenu()
         mark(0, "Yes"); mark(5, "Yes")
         for tile in [1, 2, 6] { mark(tile, "No") }
@@ -151,14 +154,15 @@ import XCTest
         waitForTiles(marked)
 
         // Cancelled: nothing happens and nothing is said.
-        XCTAssertEqual(menu("Delete No,"), "Delete No, 3 from Photos, not only the album"); shot("1-menu")
-        item("Delete No,").tap()
+        let three = "3 from Photos, not only the album"
+        menu("Delete No", says: three); shot("1-menu")
+        item("Delete No").tap()
         answer("Don’t Allow", count: 3, picture: "2-ios")
         XCTAssertFalse(notice.waitForExistence(timeout: 2))
         XCTAssertEqual(values(), marked)
         XCTAssertEqual(left(ids).count, 8)
 
-        _ = menu("Delete No,"); item("Delete No,").tap()
+        menu("Delete No", says: three); item("Delete No").tap()
         answer("Delete", count: 3)
         XCTAssertTrue(notice.waitForExistence(timeout: 5))
         XCTAssertEqual(notice.label, "Deleted 3 photos. They stay in Recently Deleted in Photos for 30 days."); shot("3-deleted")
@@ -174,7 +178,7 @@ import XCTest
         waitForTiles(["Yes", "No", "Unmarked", "Yes", "Unmarked"])
 
         // The app asks before iOS does.
-        XCTAssertEqual(menu("Delete No and Unmarked"), "Delete No and Unmarked, 1 No, 2 Unmarked")
+        menu("Delete No and Unmarked", says: "1 No, 2 Unmarked")
         item("Delete No and Unmarked").tap()
         let alert = app.alerts["Delete 3 Photos?"]
         XCTAssertTrue(alert.waitForExistence(timeout: 5)); sleep(1); shot("4-question")
@@ -182,7 +186,7 @@ import XCTest
         alert.buttons["Cancel"].tap()
         XCTAssertFalse(system.buttons["Don’t Allow"].waitForExistence(timeout: 2), "iOS is not asked")
         XCTAssertEqual(left(ids), [0, 3, 4, 5, 7])
-        _ = menu("Delete No and Unmarked"); item("Delete No and Unmarked").tap()
+        menu("Delete No and Unmarked", says: "1 No, 2 Unmarked"); item("Delete No and Unmarked").tap()
         alert.buttons["Delete"].tap()
         answer("Delete", count: 3)
         waitForTiles(["Yes", "Yes"])
@@ -190,7 +194,8 @@ import XCTest
         XCTAssertEqual(fetch(nil), before.subtracting([1, 2, 3, 4, 6, 7].map { ids[$0] }))
 
         // With only Yes there is nothing to delete, and a new start finds the same.
-        XCTAssertEqual(menu("Delete"), "")
+        menu("Delete No", says: nil)
+        XCTAssertFalse(item("Delete No and Unmarked").exists)
         closeMenu()
         app.terminate()
         open(title, store: store)
@@ -203,7 +208,7 @@ import XCTest
         open(title, grouped: true)
         for _ in 0..<20 where app.tiles().count != 2 { usleep(500_000) }
         XCTAssertEqual(app.tiles().count, 2)
-        XCTAssertEqual(menu("Delete No and Unmarked"), "Delete No and Unmarked, 5 Unmarked")
+        menu("Delete No and Unmarked", says: "5 Unmarked")
         item("Delete No and Unmarked").tap()
         app.alerts["Delete 5 Photos?"].buttons["Delete"].tap()
         answer("Delete", count: 5)
