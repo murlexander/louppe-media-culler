@@ -337,7 +337,7 @@ final class ConnectedDrivesTests: XCTestCase {
         let camera = accessibilityElements(in: host, label: L10n.text("Copy photos and videos from \("X-T50")"))
         XCTAssertEqual(camera.count, 1)
         try press(XCTUnwrap(camera.first))
-        try await eventually { copied == ["X-T50"] }
+        try await eventually { opened == ["X-T50"] }
         XCTAssertEqual(chosen, ssd.url)
         XCTAssertFalse(window.isVisible)
         XCTAssertFalse(NSApp.isActive)
