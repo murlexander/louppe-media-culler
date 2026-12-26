@@ -50,6 +50,15 @@ import UIKit
 
     func cameBack() { take(browser.contentsAuthorizationStatus) }
 
+    func knows(_ device: ICDevice) -> Bool { browser.devices?.contains { $0 === device } ?? false }
+
+    func lost(_ device: ICDevice) {
+        log.write("lost “\(device.name ?? "")”")
+        guard let card = cards.removeValue(forKey: ObjectIdentifier(device)) else { return }
+        (card.inner as? CameraCard)?.gone()
+        center?.disconnect(card)
+    }
+
     private final class Once: @unchecked Sendable {
         private let lock = NSLock()
         private var continuation: CheckedContinuation<ICAuthorizationStatus?, Never>?
@@ -65,9 +74,9 @@ extension CameraFinder: ICDeviceBrowserDelegate {
     nonisolated func deviceBrowser(_ browser: ICDeviceBrowser, didAdd device: ICDevice, moreComing: Bool) {
         nonisolated(unsafe) let device = device
         onMain { [self] in
-            log.write("found “\(device.name ?? "")”, kind \(device.productKind ?? "?"), transport \(device.transportType ?? "?"), capabilities \(device.capabilities.joined(separator: " "))")
+            log.write("found “\(device.name ?? "")”, kind \(device.productKind ?? "?"), transport \(device.transportType ?? "?"), USB \(String(format: "%04X:%04X", device.usbVendorID, device.usbProductID)), capabilities \(device.capabilities.joined(separator: " "))")
             guard let camera = device as? ICCameraDevice, cards[ObjectIdentifier(device)] == nil else { return }
-            let reader = ICCamera(camera), inner = CameraCard(name: camera.name ?? "Camera", isCamera: camera.transportType == ICDeviceTransport.transportTypeUSB.rawValue, reader)
+            let reader = ICCamera(camera, self), inner = CameraCard(name: camera.name ?? "Camera", isCamera: camera.transportType == ICDeviceTransport.transportTypeUSB.rawValue, maker: Int(device.usbVendorID), reader)
             reader.tell(inner)
             let card = LoggedCard(inner)
             cards[ObjectIdentifier(device)] = card
@@ -77,12 +86,7 @@ extension CameraFinder: ICDeviceBrowserDelegate {
 
     nonisolated func deviceBrowser(_ browser: ICDeviceBrowser, didRemove device: ICDevice, moreGoing: Bool) {
         nonisolated(unsafe) let device = device
-        onMain { [self] in
-            log.write("lost “\(device.name ?? "")”")
-            guard let card = cards.removeValue(forKey: ObjectIdentifier(device)) else { return }
-            (card.inner as? CameraCard)?.gone()
-            center?.disconnect(card)
-        }
+        onMain { [self] in lost(device) }
     }
 
     nonisolated func deviceBrowserDidSuspendOperations(_ browser: ICDeviceBrowser) { CardLog.shared.write("suspended in the background") }

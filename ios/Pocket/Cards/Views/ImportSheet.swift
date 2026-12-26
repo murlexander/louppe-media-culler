@@ -158,6 +158,7 @@ struct ImportSheet: View {
                 question("Import the Other File of \(CardWords.count(others.count))", $rest, "rest",
                          others.count == 1 ? "It becomes a second photo in your library." : "They become second photos in your library.")
             }
+            if let words = CardWords.foreign(session.foreign) { Text(words).foregroundStyle(Color.quiet).accessibilityIdentifier("foreign") }
             if block == nil { note(block, post) }
             if !post.assets.isEmpty, !jobs.isEmpty {
                 HStack(alignment: .firstTextBaseline) {

@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 /// A folder read as a card: a drive or card chosen in the document picker.
 final class FolderCard: Card, Sendable {
@@ -7,6 +8,8 @@ final class FolderCard: Card, Sendable {
     let isFolder: Bool
     private let root: URL
     private let hasScope: Bool
+    private let others = Mutex<[String: Int]>([:])
+    var foreign: [String: Int] { others.withLock { $0 } }
 
     init(_ root: URL, isFolder: Bool = true) {
         (self.root, self.isFolder) = (root, isFolder)
@@ -20,6 +23,7 @@ final class FolderCard: Card, Sendable {
     /// many times longer on exFAT cards.
     func list() -> AsyncThrowingStream<[CardFile], any Error> {
         let root = root
+        others.withLock { $0 = [:] }
         return AsyncThrowingStream { continuation in
             let work = Task.detached(priority: .userInitiated) {
                 do {
@@ -27,12 +31,13 @@ final class FolderCard: Card, Sendable {
                     while let folder = folders.popLast() {
                         try Task.checkCancellation()
                         do {
-                            var (files, inside) = try Self.look(into: folder, of: root)
+                            var (files, inside, others) = try Self.look(into: folder, of: root)
                             if folder.isEmpty, files.isEmpty, inside.isEmpty {
                                 // A drive that has just been plugged in may look empty for a moment.
                                 try await Task.sleep(for: .milliseconds(700))
-                                (files, inside) = try Self.look(into: folder, of: root)
+                                (files, inside, others) = try Self.look(into: folder, of: root)
                             }
+                            for type in others { self.others.withLock { $0[type, default: 0] += 1 } }
                             if !files.isEmpty { continuation.yield(files) }
                             folders += inside.reversed()
                         } catch CardError.disconnected { throw CardError.disconnected } catch { problem = problem ?? error }
@@ -45,7 +50,7 @@ final class FolderCard: Card, Sendable {
         }
     }
 
-    private static func look(into folder: String, of root: URL) throws -> (files: [CardFile], folders: [String]) {
+    private static func look(into folder: String, of root: URL) throws -> (files: [CardFile], folders: [String], foreign: [String]) {
         let place = folder.isEmpty ? root.path : root.path + "/" + folder
         guard let directory = opendir(place) else { throw missing(root) ? CardError.disconnected : CardError.closed("The folder “\((place as NSString).lastPathComponent)” can’t be read.") }
         defer { closedir(directory) }
@@ -57,7 +62,7 @@ final class FolderCard: Card, Sendable {
             errno = 0
         }
         guard errno == 0 else { throw CardError.disconnected }
-        var files: [CardFile] = [], folders: [String] = []
+        var files: [CardFile] = [], folders: [String] = [], foreign: [String] = []
         for name in names.sorted() {
             let path = folder.isEmpty ? name : folder + "/" + name
             var facts = stat()
@@ -67,11 +72,11 @@ final class FolderCard: Card, Sendable {
             case S_IFDIR: folders.append(path)
             case S_IFREG:
                 let date = Date(timeIntervalSince1970: Double(facts.st_mtimespec.tv_sec))
-                if let file = CardFile(path: path, size: facts.st_size, modified: date) { files.append(file) }
+                if let file = CardFile(path: path, size: facts.st_size, modified: date) { files.append(file) } else if let type = CardFile.foreignType(path) { foreign.append(type) }
             default: break
             }
         }
-        return (files, folders)
+        return (files, folders, foreign)
     }
 
     var isPresent: Bool { !Self.missing(root) }

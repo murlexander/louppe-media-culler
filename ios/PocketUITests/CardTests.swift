@@ -241,6 +241,23 @@ import XCTest
         XCTAssertTrue(row.waitForExistence(timeout: 10), "without a restart")
     }
 
+    /// The one place that explains cables and settings. It says nothing until it is opened.
+    func test7HelpForACamera() throws {
+        start(UUID().uuidString, ["POCKET_CARD_ACCESS": "allowed"])
+        let help = app.buttons["Camera Not Showing"]
+        XCTAssertTrue(help.waitForExistence(timeout: 20))
+        sleep(1); shot("03-home-help")
+        help.tap()
+        XCTAssertTrue(app.navigationBars["Camera Not Showing"].waitForExistence(timeout: 10))
+        sleep(1); shot("04-help")
+        let sony = text("USB Connection Mode: Mass Storage")
+        for _ in 0..<6 where !sony.exists || !sony.isHittable { app.swipeUp() }
+        XCTAssertTrue(sony.isHittable)
+        sleep(1); shot("05-help-end")
+        app.navigationBars.buttons["Done"].tap()
+        XCTAssertTrue(help.waitForExistence(timeout: 10))
+    }
+
     /// Every card screen once, for pictures in another appearance, text size or device. Those are set
     /// from outside with `simctl ui`, and POCKET_LOOK names the pictures.
     func test9Look() throws {

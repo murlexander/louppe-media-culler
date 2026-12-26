@@ -18,7 +18,11 @@ import Observation
     let name: String
     let isCamera: Bool
     let isFolder: Bool
-    private(set) var state = State.waiting
+    let maker: Int
+    private(set) var state = State.waiting {
+        // iOS stops talking to cameras half a minute after the screen went dark, and a full card may take minutes.
+        didSet { Awake.keep(id, state == .listing) }
+    }
     private(set) var shots: [String: CardPhoto] = [:]
     /// In the order they were taken: every shot, or each of its files.
     private(set) var photos: [Photo] = []
@@ -28,6 +32,8 @@ import Observation
     }
     /// What stands beside the RAW of a pair, such as JPEG. Nil while there is no pair.
     private(set) var pairedWith: String?
+    /// Shots that Photos turns down, counted by type.
+    private(set) var foreign: [String: Int] = [:]
     /// What the last list lacks, if it lacks something.
     private var gap: String?
     /// The list ended with an error.
@@ -36,6 +42,10 @@ import Observation
     private var isTorn = false
     /// The card gives nothing out since it was listed, and why.
     private var lost: String?
+    /// It has been listing for a while, and nothing came yet.
+    private(set) var isSlow = false
+    @ObservationIgnored private var slow: Task<Void, Never>?
+    @ObservationIgnored var slowness = Duration.seconds(12)
     /// Goes up when the shots change.
     private(set) var revision = 0
 
@@ -52,7 +62,7 @@ import Observation
     @ObservationIgnored private let pictures: CardPictures
 
     init(_ card: any Card, pictures: CardPictures = .shared) {
-        (self.card, name, isCamera, isFolder, self.pictures) = (card, card.name, card.isCamera, card.isFolder, pictures)
+        (self.card, name, isCamera, isFolder, maker, self.pictures) = (card, card.name, card.isCamera, card.isFolder, card.maker, pictures)
         queue = CardQueue(width: card.isCamera ? 1 : 3)
     }
 
@@ -82,9 +92,21 @@ import Observation
         state = .listing
         (gap, lost, hasFailed, isTorn) = (nil, nil, false, false)
         card.onLost { [weak self, weak card] why in
-            Task { @MainActor in if let self, let card, self.card === card { self.lost = why } }
+            Task { @MainActor in
+                guard let self, let card, self.card === card else { return }
+                self.lost = why
+                // It was locked, and no longer is.
+                if why == nil, case .closed = self.state { self.open() }
+            }
         }
         work = Task { await list(card) }
+        isSlow = false
+        slow?.cancel()
+        slow = Task { [weak self, slowness] in
+            try? await Task.sleep(for: slowness)
+            guard !Task.isCancelled, let self, state == .listing, shots.isEmpty else { return }
+            isSlow = true
+        }
     }
 
     private func list(_ card: any Card) async {
@@ -187,6 +209,7 @@ import Observation
             if isDone { break }
         }
         guard !Task.isCancelled else { return }
+        foreign = card.foreign
         if let failure, shots.isEmpty { state = .closed(failure.localizedDescription); return }
         // Deleted on the camera since, or on another card.
         if !missing.isEmpty, failure == nil {

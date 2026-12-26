@@ -54,6 +54,8 @@ final class LoggedCard: Card, @unchecked Sendable {
     var isCamera: Bool { inner.isCamera }
     var isPresent: Bool { inner.isPresent }
     var isFolder: Bool { inner.isFolder }
+    var maker: Int { inner.maker }
+    var foreign: [String: Int] { inner.foreign }
 
     private func failed(_ what: String, _ file: CardFile, _ error: any Error) {
         guard !(error is CancellationError) else { return }
@@ -76,6 +78,7 @@ final class LoggedCard: Card, @unchecked Sendable {
                         continuation.yield(files)
                     }
                     say("done")
+                    if !inner.foreign.isEmpty { log.write("left aside: \(inner.foreign)") }
                     continuation.finish()
                 } catch {
                     say("ended by \(CardLog.describe(error))")

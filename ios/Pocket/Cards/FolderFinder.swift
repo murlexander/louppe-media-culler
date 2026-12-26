@@ -74,10 +74,11 @@ private final class SlowCard: Card {
     var isCamera: Bool { inner.isCamera }
     var isPresent: Bool { inner.isPresent }
     var isFolder: Bool { inner.isFolder }
+    var foreign: [String: Int] { inner.foreign }
     func close() { inner.close() }
 
     func list() -> AsyncThrowingStream<[CardFile], any Error> {
-        if isLocked { return AsyncThrowingStream { $0.finish(throwing: CardError.closed("It is locked. Unlock it, tap Trust if it asks, and try again.")) } }
+        if isLocked { return AsyncThrowingStream { $0.finish(throwing: CardError.closed("It is locked. Unlock it and tap Trust if it asks.")) } }
         guard let count = cut.withLock({ defer { $0 = nil }; return $0 }) else { return inner.list() }
         let all = inner.list()
         return AsyncThrowingStream { stream in

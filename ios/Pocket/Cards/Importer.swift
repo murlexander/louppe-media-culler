@@ -262,8 +262,8 @@ import UIKit
     func stop() { work?.cancel() }
 
     private func run(_ jobs: [Job], card: any Card, queue: CardQueue) async {
-        UIApplication.shared.isIdleTimerDisabled = true
-        defer { UIApplication.shared.isIdleTimerDisabled = false }
+        Awake.keep("import", true)
+        defer { Awake.keep("import", false) }
         var failures: [Failure] = [], end = End.done, before: Int64 = 0
         do {
             try readJournal()
@@ -356,7 +356,7 @@ import UIKit
             }
             // A pulled card can end a file early without any error.
             let size = try FileManager.default.attributesOfItem(atPath: copy.path)[.size] as? Int64
-            guard size == file.size else { throw CardError.incomplete(file.name) }
+            guard let size, file.isWhole(size) else { throw CardError.incomplete(file.name) }
             copies.append(ImportedFile(place: copy, file: file))
             start += file.size
         }
@@ -409,6 +409,16 @@ import UIKit
         case .some(let code): return "Photos did not add it (\(code.rawValue))."
         case nil: return error.localizedDescription
         }
+    }
+}
+
+/// Keeps the screen on while something needs it.
+@MainActor enum Awake {
+    private static var reasons: Set<String> = []
+
+    static func keep(_ reason: String, _ isOn: Bool) {
+        if isOn { reasons.insert(reason) } else { reasons.remove(reason) }
+        UIApplication.shared.isIdleTimerDisabled = !reasons.isEmpty
     }
 }
 

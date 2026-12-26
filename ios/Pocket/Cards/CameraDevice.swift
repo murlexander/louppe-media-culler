@@ -13,6 +13,10 @@ protocol CameraDevice: AnyObject {
     @MainActor func close()
     /// Every file listed so far.
     @MainActor var items: [any CameraItem] { get }
+    /// Whether iOS still knows it.
+    @MainActor var isPluggedIn: Bool { get }
+    /// It is gone, and iOS did not say so.
+    @MainActor func vanished()
 }
 
 /// One file as the device lists it. Every answer comes on any thread, or never.
@@ -33,9 +37,13 @@ protocol CameraItem: AnyObject {
 /// download never asks for the original to be removed.
 final class ICCamera: CameraDevice {
     private let camera: ICCameraDevice
+    private weak var finder: CameraFinder?
     private nonisolated(unsafe) static let key = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
 
-    init(_ camera: ICCameraDevice) { self.camera = camera }
+    init(_ camera: ICCameraDevice, _ finder: CameraFinder? = nil) { (self.camera, self.finder) = (camera, finder) }
+
+    var isPluggedIn: Bool { finder?.knows(camera) ?? true }
+    func vanished() { finder?.lost(camera) }
 
     /// The device does not keep its delegate and still talks to it for a moment after it was
     /// unplugged. So the delegate is an object of its own that lives exactly as long as the device.
@@ -135,7 +143,7 @@ final class CameraEars: NSObject, ICCameraDeviceDelegate, @unchecked Sendable {
 
     func device(_ device: ICDevice, didEncounterError error: (any Error)?) { if let error { CardLog.shared.write("device error: \(CardLog.describe(error))") } }
     func cameraDeviceDidEnableAccessRestriction(_ device: ICDevice) { onMain { [card] in card?.locked() } }
-    func cameraDeviceDidRemoveAccessRestriction(_ device: ICDevice) { CardLog.shared.write("unlocked") }
+    func cameraDeviceDidRemoveAccessRestriction(_ device: ICDevice) { onMain { [card] in card?.unlocked() } }
     func cameraDeviceDidChangeCapability(_ camera: ICCameraDevice) {}
     func cameraDevice(_ camera: ICCameraDevice, didRemove items: [ICCameraItem]) {}
     func cameraDevice(_ camera: ICCameraDevice, didRenameItems items: [ICCameraItem]) {}

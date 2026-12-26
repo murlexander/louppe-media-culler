@@ -14,6 +14,9 @@ import XCTest
     private(set) var ends = 0
     private(set) var isClosed = false
     var items: [any CameraItem] { all }
+    var isPluggedIn = true
+    private(set) var isDropped = false
+    func vanished() { isDropped = true; card?.gone() }
 
     func openSession() {
         opens += 1
@@ -35,10 +38,10 @@ import XCTest
     func add(_ files: [(path: String, data: Data)]) { all += files.map { FakeItem($0.path, $0.data, self) } }
 
     /// The card of this camera, with little patience.
-    func plugIn(isCamera: Bool = true, session: Double = 5, answer: Double = 3) -> CameraCard {
+    func plugIn(isCamera: Bool = true, session: Double = 5, answer: Double = 3, first: Double = 1) -> CameraCard {
         var patience = CameraCard.Patience()
         (patience.session, patience.relist, patience.news, patience.answer, patience.address) = (session, 0.5, 0.3, answer, 1)
-        patience.silence = 1
+        (patience.silence, patience.first) = (1, first)
         let card = CameraCard(name: "X-T50", isCamera: isCamera, self, patience: patience)
         self.card = card
         return card
@@ -48,7 +51,9 @@ import XCTest
 private final class FakeItem: CameraItem, @unchecked Sendable {
     let place: String
     let data: Data
-    var length: Int64 { Int64(data.count) }
+    /// What the camera says, when that is not the truth.
+    var claims: Int64?
+    var length: Int64 { claims ?? Int64(data.count) }
     let changed: Date?
     private weak var camera: FakeCamera?
     /// The session it was listed in. Items of a session that is over give no answers.
@@ -57,6 +62,7 @@ private final class FakeItem: CameraItem, @unchecked Sendable {
     var slowness = 0.0
     /// Fails or changes what an answer would be. Runs on the main thread.
     var onRead: @MainActor () -> (any Error)? = { nil }
+    private(set) var saves = 0
     var onSave: @MainActor (URL) -> (any Error)? = { _ in nil }
     var address: (@MainActor () -> URL)?
 
@@ -73,6 +79,8 @@ private final class FakeItem: CameraItem, @unchecked Sendable {
     func read(at offset: Int64, count: Int, then: @escaping @Sendable (Data?, (any Error)?) -> Void) {
         answer { [self] camera in
             if let error = onRead() ?? (isOpen(camera) ? nil : Self.noSession) { return then(nil, error) }
+            // Past the end there is nothing, and no error.
+            guard Int(offset) + count <= data.count else { return then(nil, nil) }
             then(data.subdata(in: Int(offset)..<Int(offset) + count), nil)
         }
     }
@@ -91,6 +99,7 @@ private final class FakeItem: CameraItem, @unchecked Sendable {
 
     func save(to place: URL, then: @escaping @Sendable (String?, (any Error)?) -> Void) -> Progress? {
         answer { [self] camera in
+            saves += 1
             if let error = onSave(place) ?? (isOpen(camera) ? nil : Self.noSession) { return then(nil, error) }
             if slowness > 0 { return write(to: place, then) }
             do { try data.write(to: place); then(place.lastPathComponent, nil) } catch { then(nil, error) }
@@ -314,7 +323,7 @@ private final class Highest: @unchecked Sendable {
         }
         let session = session(camera.plugIn(session: 1.5))
         session.open()
-        _ = await waitUntil { session.state == .closed("It is locked. Unlock it, tap Trust if it asks, and try again.") }
+        _ = await waitUntil { session.state == .closed("It is locked. Unlock it and tap Trust if it asks.") }
         session.open()
         let hasEnded = await waitUntil { session.state != .listing }
         XCTAssertTrue(hasEnded)
@@ -433,6 +442,155 @@ private final class Highest: @unchecked Sendable {
             XCTAssertTrue(isOpen, "\(session.state)")
             XCTAssertEqual(camera.opens, 2, "a new session, since the old one was stuck")
         }
+    }
+
+    /// A Sony in its MTP mode is silent for minutes, gives out everything at once, and does so in every session.
+    func testAListThatComesAllAtOnceAfterALongSilence() async {
+        let camera = FakeCamera()
+        camera.add(Shots.pairs(3))
+        camera.onOpen = { [weak camera] _ in
+            camera?.answer()
+            try? await Task.sleep(for: .seconds(1.6))
+            camera?.list()
+        }
+        let session = session(camera.plugIn(first: 10))
+        session.slowness = .milliseconds(300)
+        session.open()
+        XCTAssertFalse(session.isSlow)
+        let isSlow = await waitUntil { session.isSlow }
+        XCTAssertTrue(isSlow, "it says that it still waits")
+        let isOpen = await waitUntil { session.state == .open }
+        XCTAssertTrue(isOpen, "\(session.state)")
+        XCTAssertEqual(session.photos.count, 3)
+        // Far longer than the app waits for a list that came in portions.
+        camera.end()
+        let outcome = await bring(session, importer())
+        XCTAssertEqual(outcome?.end, .done)
+        XCTAssertEqual(library.assets.count, 3)
+        XCTAssertEqual(camera.opens, 2)
+    }
+
+    /// An iPhone turns down the first session, and says a moment later that it may be opened.
+    func testAnUnlockedDeviceOpensByItself() async {
+        let camera = FakeCamera()
+        camera.add(Shots.pairs(2))
+        camera.onOpen = { [weak camera] number in
+            if number > 0 { camera?.answer(); camera?.list() } else { camera?.card?.opened(NSError(domain: "com.apple.ImageCaptureCore", code: -9943)) }
+        }
+        let session = session(camera.plugIn())
+        session.open()
+        let isLocked = await waitUntil { session.state == .closed("It is locked. Unlock it and tap Trust if it asks.") }
+        XCTAssertTrue(isLocked, "\(session.state)")
+        camera.card?.unlocked()
+        let isOpen = await waitUntil { session.state == .open }
+        XCTAssertTrue(isOpen, "\(session.state)")
+        XCTAssertEqual(session.photos.count, 2)
+        XCTAssertNil(session.problem)
+    }
+
+    /// Unplugged while the app was in the background, and iOS never said so.
+    func testACameraThatIsNoLongerThereIsDropped() async {
+        let camera = FakeCamera()
+        camera.isPluggedIn = false
+        camera.onOpen = { [weak camera] _ in camera?.answer() }
+        let session = session(camera.plugIn(first: 30))
+        session.open()
+        let isGone = await waitUntil { session.state == .disconnected }
+        XCTAssertTrue(isGone, "\(session.state)")
+        XCTAssertTrue(camera.isDropped)
+    }
+
+    /// A few cameras cannot read from the middle of a file.
+    func testACameraThatGivesOutWholeFilesOnly() async throws {
+        let camera = FakeCamera()
+        camera.add(Shots.pairs(5))
+        for item in camera.all { item.onRead = { NSError(domain: "com.apple.ImageCaptureCore", code: -9934) } }
+        camera.behave()
+        let session = session(camera.plugIn())
+        session.open()
+        let isOpen = await waitUntil { session.state == .open }
+        XCTAssertTrue(isOpen, "\(session.state)")
+        XCTAssertEqual(session.photos.count, 5)
+        XCTAssertEqual(session.shots.values.count(where: \.isUnread), 0)
+        XCTAssertNil(session.problem)
+        let file = try XCTUnwrap(session.shots.values.first?.still), item = try XCTUnwrap(camera.all.first { $0.place == file.path })
+        let card = try XCTUnwrap(session.card), before = item.saves
+        for offset in [0, 100, 2000] {
+            let data = try await card.read(file, at: Int64(offset), count: 64)
+            XCTAssertEqual(data, item.data.subdata(in: offset..<offset + 64))
+        }
+        XCTAssertLessThanOrEqual(item.saves, before + 1, "one copy serves them all")
+        let outcome = await bring(session, importer())
+        XCTAssertEqual(outcome?.arrived, 5)
+        XCTAssertEqual(outcome?.failures, [])
+    }
+
+    /// One file that cannot be read says nothing about the camera.
+    func testOneBrokenFileIsNotAMissingAbility() async throws {
+        let camera = FakeCamera()
+        camera.add(Shots.pairs(2))
+        let broken = camera.all[1], refusal = NSError(domain: "com.apple.ImageCaptureCore", code: -9934)
+        broken.onRead = { refusal }
+        broken.onSave = { _ in refusal }
+        camera.behave()
+        let card = camera.plugIn(), files = try await files(card)
+        for file in files.sorted(by: { ($0.path == broken.place ? 0 : 1) < ($1.path == broken.place ? 0 : 1) }) {
+            do {
+                let data = try await card.read(file, at: 0, count: 16)
+                XCTAssertEqual(data.count, 16)
+                XCTAssertNotEqual(file.path, broken.place)
+            } catch { XCTAssertEqual(file.path, broken.place) }
+        }
+        XCTAssertEqual(camera.all.map(\.saves).reduce(0, +), 1, "only the broken one was tried as a whole")
+    }
+
+    /// PTP counts bytes up to 4 GB, and a camera gives that number for everything larger.
+    func testAVideoOfUnknownSizeIsImported() async {
+        let camera = FakeCamera()
+        camera.add([("DCIM/100_FUJI/DSCF0001.MOV", Shots.movie(seconds: 5) + Data(count: 4096))])
+        camera.all[0].claims = Int64(UInt32.max)
+        camera.behave()
+        let session = session(camera.plugIn())
+        session.open()
+        _ = await waitUntil { session.state == .open }
+        XCTAssertEqual(session.photos.count, 1)
+        XCTAssertEqual(session.shots.values.count(where: \.isUnread), 0)
+        // The fake file is smaller than that number, so its copy counts as cut off.
+        let outcome = await bring(session, importer())
+        XCTAssertEqual(outcome?.arrived, 0)
+        let file = session.shots.values.first?.still ?? CardFile(path: "A.MOV", size: Int64(UInt32.max), modified: nil)!
+        XCTAssertFalse(file.isWhole(Int64(UInt32.max)))
+        XCTAssertTrue(file.isWhole(Int64(UInt32.max) + 1))
+    }
+
+    func testShotsThatStayOnTheCardAreCounted() async throws {
+        let camera = FakeCamera(), video = Shots.movie(seconds: 2)
+        camera.add(Shots.pairs(1) + [("DCIM/100/A.CRM", video), ("DCIM/100/B.crm", video), ("DCIM/100/C.LRV", video), ("PRIVATE/M4ROOT/CLIP/C0001.MP4", video), ("PRIVATE/M4ROOT/SUB/C0001S03.MP4", video)])
+        camera.behave()
+        let session = session(camera.plugIn())
+        session.open()
+        _ = await waitUntil { session.state == .open }
+        XCTAssertEqual(session.photos.count, 2, "the pair and the clip, without its small copy")
+        XCTAssertEqual(session.foreign, ["CRM": 2])
+        XCTAssertEqual(CardWords.foreign(session.foreign), "2 CRM files stay on the card. Photos can’t hold them.")
+        for path in ["one/A.INSV", "one/._B.INSV", "C.JPG"] {
+            let url = place.appending(path: "disk/" + path)
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try (path == "C.JPG" ? Shots.jpeg(0.5, date: Shots.date(1)) : video).write(to: url)
+        }
+        let disk = self.session(LoggedCard(FolderCard(place.appending(path: "disk"))))
+        disk.open()
+        _ = await waitUntil { disk.state == .open }
+        XCTAssertEqual(disk.photos.count, 1)
+        XCTAssertEqual(disk.foreign, ["INSV": 1])
+    }
+
+    func testTheGuideKnowsTheMaker() {
+        XCTAssertEqual(CameraGuide.find(0x054C, "ILCE-7CM2")?.name, "Sony")
+        XCTAssertEqual(CameraGuide.find(0x04DA, "LEICA SL (Typ 601)")?.name, "Leica")
+        XCTAssertEqual(CameraGuide.find(0x04DA, "DC-S5M2")?.name, "Panasonic")
+        XCTAssertNil(CameraGuide.find(0x05AC, "iPhone"))
+        XCTAssertEqual(Set(CameraGuide.all.map(\.name)).count, CameraGuide.all.count)
     }
 
     /// Two cards that both hold a DSCF0001 of the same size, one after the other in the same reader.

@@ -15,16 +15,33 @@ struct CardFile: Hashable, Sendable {
     var base: String { (name.lastIndex(of: ".").map { String(name[..<$0]) } ?? name).uppercased() }
     var kind: Kind { Self.kinds[type]! }
 
-    static let raws: Set = ["raf", "dng", "cr2", "cr3", "crw", "nef", "nrw", "arw", "sr2", "srf", "orf", "rw2", "raw", "pef", "srw", "3fr", "fff", "iiq", "rwl", "gpr", "erf", "mrw", "x3f", "dcr", "mos"]
-    static let stills: Set = ["jpg", "jpeg", "hif", "heif", "heic", "png", "tif", "tiff"]
+    static let raws: Set = ["raf", "dng", "cr2", "cr3", "crw", "nef", "nrw", "arw", "sr2", "srf", "orf", "rw2", "raw", "pef", "srw", "3fr", "fff", "iiq", "rwl", "gpr", "erf", "mrw", "x3f", "dcr", "mos", "ori"]
+    static let stills: Set = ["jpg", "jpeg", "hif", "heif", "heic", "png", "tif", "tiff", "jxl"]
     static let videos: Set = ["mov", "mp4", "m4v"]
     private static let kinds: [String: Kind] = Dictionary(uniqueKeysWithValues: raws.map { ($0, .raw) } + stills.map { ($0, .still) } + videos.map { ($0, .video) })
+
+    /// Shots that only the maker's own programs open, and that Photos turns down.
+    private static let foreign: Set = ["crm", "r3d", "nev", "braw", "mxf", "mts", "m2ts", "avi", "insv", "insp", "360", "osv", "arq"]
+    /// Small copies that Sony cameras keep of their videos.
+    private static let copies = ["/M4ROOT/SUB/", "/M4ROOT/THMBNL/"]
 
     /// Nil for anything that is no picture or video, and for the hidden twins a Mac leaves on cards.
     init?(path: String, size: Int64, modified: Date?) {
         (self.path, self.size, self.modified) = (path, size, modified)
-        guard size > 0, !name.hasPrefix("."), Self.kinds[type] != nil else { return nil }
+        guard size > 0, !name.hasPrefix("."), Self.kinds[type] != nil, !Self.isCopy(path) else { return nil }
     }
+
+    private static func isCopy(_ path: String) -> Bool { let path = "/" + path.uppercased(); return copies.contains { path.contains($0) } }
+
+    /// The type of a shot that has to stay on the card. Nil for everything else.
+    static func foreignType(_ path: String) -> String? {
+        let name = (path as NSString).lastPathComponent, type = (name as NSString).pathExtension.lowercased()
+        return foreign.contains(type) && !name.hasPrefix(".") && !isCopy(path) ? type.uppercased() : nil
+    }
+
+    /// Whether a copy of this many bytes is the whole file. A camera on a cable can’t say how large a file
+    /// of more than 4 GB is, and gives the largest number it has.
+    func isWhole(_ bytes: Int64) -> Bool { size == Int64(UInt32.max) ? bytes > size : bytes == size }
 }
 
 enum CardError: LocalizedError, Equatable {
@@ -55,6 +72,10 @@ protocol Card: AnyObject, Sendable {
     var isCamera: Bool { get }
     /// Chosen by hand in the document picker.
     var isFolder: Bool { get }
+    /// The number of its maker on USB, or 0.
+    var maker: Int { get }
+    /// Shots the last list met that have to stay on the card, counted by type.
+    var foreign: [String: Int] { get }
     /// Whether it still answers. Drives chosen as folders go without a word.
     var isPresent: Bool { get }
 
@@ -82,4 +103,8 @@ protocol Card: AnyObject, Sendable {
     func onLost(_ tell: @escaping @Sendable (String?) -> Void)
 }
 
-extension Card { func onLost(_ tell: @escaping @Sendable (String?) -> Void) {} }
+extension Card {
+    var maker: Int { 0 }
+    var foreign: [String: Int] { [:] }
+    func onLost(_ tell: @escaping @Sendable (String?) -> Void) {}
+}

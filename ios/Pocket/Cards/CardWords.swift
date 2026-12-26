@@ -10,14 +10,21 @@ enum CardWords {
     }
 
     /// Under the name of a card on the Home screen.
-    static func state(_ state: CardSession.State, photos: Int, videos: Int) -> String {
+    static func state(_ state: CardSession.State, photos: Int, videos: Int, isSlow: Bool = false) -> String {
         switch state {
         case .waiting: "Opening"
-        case .listing: photos + videos == 0 ? "Looking for photos" : "\(count(photos, videos)) so far"
+        case .listing: photos + videos == 0 ? isSlow ? "Still reading its list" : "Looking for photos" : "\(count(photos, videos)) so far"
         case .open: photos + videos == 0 ? "No photos or videos" : count(photos, videos)
         case .disconnected: "Disconnected"
         case .closed(let why): why
         }
+    }
+
+    /// Shots that an import cannot bring, so that nobody clears the card believing they are safe.
+    static func foreign(_ counts: [String: Int]) -> String? {
+        guard !counts.isEmpty else { return nil }
+        let all = counts.sorted { $0.key < $1.key }.map { "\($0.value) \($0.key)" }.formatted(.list(type: .and).locale(Locale(identifier: "en_US")))
+        return counts.values.reduce(0, +) == 1 ? "\(all) file stays on the card. Photos can’t hold it." : "\(all) files stay on the card. Photos can’t hold them."
     }
 
     static func length(_ seconds: TimeInterval) -> String {

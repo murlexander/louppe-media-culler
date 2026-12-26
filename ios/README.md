@@ -65,6 +65,14 @@ Two known limits:
 - A camera that writes a backup to its second card shows each photo twice, and both can be imported.
 - When a pair is in Photos as two photos and one of them is deleted there, its tile still says that it is in Photos. The import sheet offers the missing file again.
 
+**Cameras on a cable.** The app reads every camera that iOS lists over USB, as a PTP or MTP camera or as a drive. The question mark beside “Card or Camera” opens a list of the USB setting for each maker, taken from their manuals in December 2026 (`CameraGuide.swift`). A camera that opens and shares nothing is told apart by its USB number, and the empty screen names its setting. Only an X-T50 was tried on a real cable so far.
+
+- A Sony in MTP mode gives out its list in one piece after about a sixth of a second per photo: 65 seconds for 391 files, [measured by others](https://github.com/UbiquitousBear/shutter-bridge). The app waits up to 20 minutes for the first file and keeps the screen on, because iOS stops talking to cameras 30 seconds after the app leaves the screen. Once a part of a list has come, a minute of silence ends it.
+- An iPhone or a locked camera opens by itself when it is unlocked.
+- A few cameras can’t read from the middle of a file. Then the app copies the whole file to show it, and keeps the last three.
+- PTP can’t say how large a file of more than 4 GB is. Such a copy counts as whole only when it is larger than the number the camera gave.
+- Files that Photos can’t hold are counted and named in the import sheet, so nobody clears a card believing they are safe: CRM, R3D, NEV, BRAW, MXF, MTS, AVI, INSV, INSP, 360, OSV and ARQ. The small copies in Sony’s `M4ROOT/SUB` are left out.
+
 An X-T50 needs two settings on the camera: CONNECTION MODE on USB CARD READER, and USB POWER SUPPLY/COMM SETTING on POWER SUPPLY OFF/COMM ON.
 
 The app keeps a log of what it met: device names, permission and connection results, listing times, file counts by type, the first errors with their codes and reading speeds. It holds no pictures and no places. It is `Documents/card-log.txt` in the app, up to 512 KB. To copy it to the Mac over Wi-Fi while the reader uses the USB port:

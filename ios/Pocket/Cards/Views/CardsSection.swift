@@ -5,12 +5,20 @@ import UniformTypeIdentifiers
 struct CardsSection: View {
     @Environment(PocketModel.self) private var model
     let open: (CardSession) -> Void
+    @State private var isHelping = false
 
     private var cards: CardCenter { model.cards }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Card or Camera").font(.title2.bold()).accessibilityAddTraits(.isHeader)
+            HStack {
+                Text("Card or Camera").font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 0)
+                Button { isHelping = true } label: { Image(systemName: "questionmark.circle").font(.title3).frame(minWidth: 44, minHeight: 44, alignment: .trailing).contentShape(.rect) }
+                    .foregroundStyle(Color.quiet)
+                    .accessibilityLabel("Camera Not Showing")
+            }
+            .sheet(isPresented: $isHelping) { CameraHelp() }
             if let cut = cards.importer.interrupted { interrupted(cut) }
             if let progress = cards.importer.progress { ImportLine(progress: progress) }
             ForEach(cards.sessions) { session in
@@ -75,7 +83,7 @@ struct CardRow: View {
             layout {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(session.name).font(.headline)
-                    Text(CardWords.state(session.state, photos: session.photos.count - session.videoCount, videos: session.videoCount))
+                    Text(CardWords.state(session.state, photos: session.photos.count - session.videoCount, videos: session.videoCount, isSlow: session.isSlow))
                         .font(.subheadline).foregroundStyle(Color.quiet).monospacedDigit().fixedSize(horizontal: false, vertical: true)
                 }
                 if !textSize.isAccessibilitySize { Spacer(minLength: 0) }

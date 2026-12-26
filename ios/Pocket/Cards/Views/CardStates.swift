@@ -4,12 +4,19 @@ import SwiftUI
 struct CardEmpty: View {
     let session: CardSession
 
+    /// A camera in a mode for remote control or for its maker's app opens like any other, and lists nothing.
+    private var nothing: String {
+        if let words = CardWords.foreign(session.foreign) { return words }
+        guard session.isCamera, let guide = CameraGuide.find(session.maker, session.name), let mode = guide.mode else { return "\(session.name) holds none that Louppe Pocket can read." }
+        return "\(session.name) shares none. If it holds some, set \(mode.setting) to \(mode.value) on the camera and plug it in again."
+    }
+
     var body: some View {
         switch session.state {
         case .waiting, .listing:
-            ContentUnavailableView { ProgressView() } description: { Text("Looking for photos on \(session.name)").foregroundStyle(Color.quiet) }
+            ContentUnavailableView { ProgressView() } description: { Text(session.isSlow ? "Still reading the list of \(session.name). A full card may take minutes." : "Looking for photos on \(session.name)").foregroundStyle(Color.quiet) }
         case .open:
-            ContentUnavailableView("No Photos or Videos", systemImage: "sdcard", description: Text("\(session.name) holds none that Louppe Pocket can read.").foregroundStyle(Color.quiet))
+            ContentUnavailableView("No Photos or Videos", systemImage: "sdcard", description: Text(nothing).foregroundStyle(Color.quiet))
         case .disconnected:
             ContentUnavailableView("Disconnected", systemImage: "cable.connector.slash", description: Text("Plug \(session.name) in again.").foregroundStyle(Color.quiet))
         case .closed(let why):
