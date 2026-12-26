@@ -244,7 +244,7 @@ final class Scan {
 
     // MARK: What is shown
 
-    private var shown: Set<String> { Set(days.lazy.flatMap(\.stacks).flatMap(\.photos).map(\.id)) }
+    @ObservationIgnored private var shown: Set<String> = []
 
     private func choose(keeping kept: Set<String> = []) -> [Photo] {
         let new = Filtered(source.photos, filter, marks: marks, settled: settled, keeping: kept, kinds: kinds, readings: readings)
@@ -267,6 +267,7 @@ final class Scan {
 
     private func gather(_ photos: [Photo]) {
         photoCount = photos.count
+        shown = Set(photos.lazy.map(\.id))
         let stacks: [Stack]
         if isGrouped {
             let files = source.isSeparate ? Dictionary(grouping: photos) { CardPhoto.shot(of: $0.id) } : [:]

@@ -12,6 +12,12 @@ struct Coordinate: Hashable, Codable, Sendable {
             + cos(latitude * radians) * cos(other.latitude * radians) * sin(dLon / 2) * sin(dLon / 2)
         return 2 * 6371 * asin(min(1, sqrt(a)))
     }
+
+    /// Whether it is nearer than so many kilometres. A degree of latitude is over 111 of them, which settles it
+    /// for most far places without the work above.
+    func isWithin(_ kilometres: Double, of other: Coordinate) -> Bool {
+        abs(other.latitude - latitude) * 111 < kilometres && distance(to: other) < kilometres
+    }
 }
 
 /// What Pocket knows about one picture without opening it.

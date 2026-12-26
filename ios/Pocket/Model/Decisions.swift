@@ -85,7 +85,11 @@ struct Decisions: Equatable, Sendable {
     /// Marks of photos on a card, by the names they are shown under.
     func marks(of ids: Set<String>) -> [String: Decision] {
         var result: [String: Decision] = [:]
-        for id in ids { if let decision = self[id] { result[id] = decision } }
+        // Mostly no file has a mark of its own, and then the name alone says it.
+        let isByFile = marks.keys.contains { CardPhoto.kind(of: $0) != nil }
+        for id in ids {
+            if let decision = isByFile || CardPhoto.kind(of: id) != nil ? self[id] : marks[id] { result[id] = decision }
+        }
         return result
     }
 
@@ -105,13 +109,14 @@ struct Decisions: Equatable, Sendable {
 
     /// The names that these photos have among those shown.
     private static func names(_ ids: [String], in shown: Set<String>) -> [String] {
-        var seen = Set<String>()
-        return ids.flatMap { id -> [String] in
-            if shown.contains(id) { return [id] }
-            guard CardPhoto.isOnCard(id) else { return [] }
+        var seen = Set<String>(), result: [String] = []
+        func add(_ id: String) { if shown.contains(id), seen.insert(id).inserted { result.append(id) } }
+        for id in ids {
+            if shown.contains(id) || !CardPhoto.isOnCard(id) { add(id); continue }
             let shot = CardPhoto.shot(of: id)
-            return shot != id ? [shot] : [CardPhoto.file(.still, of: shot), CardPhoto.file(.raw, of: shot)]
-        }.filter { shown.contains($0) && seen.insert($0).inserted }
+            if shot != id { add(shot) } else { add(CardPhoto.file(.still, of: shot)); add(CardPhoto.file(.raw, of: shot)) }
+        }
+        return result
     }
 
     /// Those of these photos that are marked Yes, in post order.
@@ -120,7 +125,7 @@ struct Decisions: Equatable, Sendable {
     /// Those of these photos that have a mark, also a pair with only one file marked.
     func marked(in ids: Set<String>) -> [String] { Self.names(Array(marks.keys), in: ids) }
 
-    func canUndo(in ids: Set<String>) -> Bool { history.contains { $0.touches(ids) } }
+    func canUndo(in ids: Set<String>) -> Bool { history.reversed().contains { $0.touches(ids) } }
 
     // MARK: Marks
 
@@ -350,8 +355,11 @@ extension Decisions: Codable {
     fileprivate static func read(from decoder: any Decoder) throws -> (decisions: Decisions, skipped: Int) {
         let container = try decoder.container(keyedBy: Key.self)
         var result = Decisions(), skipped = 0
-        for (id, saved) in try container.decode([String: Loose].self, forKey: .marks) {
-            if let decision = saved.text.flatMap(Decision.init) { result.marks[id] = decision } else { skipped += 1 }
+        // All at once is quicker, and only a file with a bad entry has to be read one by one.
+        if let marks = try? container.decode([String: Decision].self, forKey: .marks) { result.marks = marks } else {
+            for (id, saved) in try container.decode([String: Loose].self, forKey: .marks) {
+                if let decision = saved.text.flatMap(Decision.init) { result.marks[id] = decision } else { skipped += 1 }
+            }
         }
         // This version never keeps a mark for a shot beside marks for its files. An older one, which knows
         // only shots, was used since then, and what he marked there is newer.

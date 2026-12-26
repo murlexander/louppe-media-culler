@@ -43,6 +43,8 @@ final class ImageLoader {
 
     private var assets: [String: PHAsset] = [:]
     private let tiles = NSCache<NSString, UIImage>()
+    /// The side each tile was made for. 0 stands for a rough one, such as the thumbnail the camera wrote.
+    private var sides: [String: Int] = [:]
     private let previews = NSCache<NSString, UIImage>()
     private let manager = PHCachingImageManager()
 
@@ -62,9 +64,13 @@ final class ImageLoader {
     /// Drops pictures of photos that were edited or deleted in Photos since they were loaded.
     func refresh() async {
         let old = assets
-        let now = await Task.detached(priority: .userInitiated) { PhotoAssets.fetch(Array(old.keys)) }.value
-        for (id, asset) in old where now[id]?.modificationDate != asset.modificationDate {
-            assets[id] = now[id]
+        guard !old.isEmpty else { return }
+        let changed = await Task.detached(priority: .userInitiated) {
+            let now = PhotoAssets.fetch(Array(old.keys))
+            return old.compactMap { id, asset in now[id]?.modificationDate == asset.modificationDate ? nil : (id: id, asset: now[id]) }
+        }.value
+        for (id, asset) in changed {
+            assets[id] = asset
             forget(id)
         }
     }
@@ -74,6 +80,7 @@ final class ImageLoader {
     func forget(_ id: String) {
         tiles.removeObject(forKey: id as NSString)
         previews.removeObject(forKey: id as NSString)
+        sides[id] = nil
         sharp[id] = nil
         sharpFailed.remove(id)
         if let entry = sharpening.removeValue(forKey: id) { cancel(entry.request) }
@@ -108,7 +115,7 @@ final class ImageLoader {
         options.isNetworkAccessAllowed = false
         options.deliveryMode = .opportunistic
         options.resizeMode = .fast
-        if size == .preview, let ready = previews.object(forKey: id as NSString) { show(ready); finished?(); return nil }
+        if let ready = whole(id, size) { show(ready); finished?(); return nil }
         let (pixels, mode) = Self.target(size)
         var best: UIImage?
         return .library(manager.requestImage(for: asset, targetSize: pixels, contentMode: mode, options: options) { image, info in
@@ -116,9 +123,10 @@ final class ImageLoader {
             MainActor.assumeIsolated {
                 // The asset has been edited meanwhile, and a newer request is on its way.
                 guard self.assets[id]?.modificationDate == asset.modificationDate else { finished?(); return }
-                if let image { best = image; show(image) }
-                // The rest is in iCloud, so the rough copy is the best there is.
-                if !isRough, let best { self.keep(best, of: id, size) }
+                // A rough copy never takes the place of a better picture that is there already.
+                if let image, !isRough || !self.hasBetter(than: image, id, size) { best = image; show(image) }
+                // The rest is in iCloud, so the rough copy is the best there is, and is asked for again.
+                if !isRough, let best { if image == nil, case .tile = size { self.keep(best, of: id, .tile(0)) } else { self.keep(best, of: id, size) } }
                 if !isRough || image == nil { finished?() }
             }
         })
@@ -131,10 +139,25 @@ final class ImageLoader {
         }
     }
 
+    /// The picture at hand, if it is as large as this size asks for.
+    private func whole(_ id: String, _ size: Size) -> UIImage? {
+        switch size {
+        case .tile(let side): sides[id, default: 0] >= side ? readyTile(id) : nil
+        case .preview: previews.object(forKey: id as NSString)
+        }
+    }
+
+    private func hasBetter(than image: UIImage, _ id: String, _ size: Size) -> Bool {
+        guard let ready = size == .preview ? ready(id) : readyTile(id) else { return false }
+        return ready.size.width * ready.scale >= image.size.width * image.scale
+    }
+
     private func keep(_ image: UIImage, of id: String, _ size: Size) {
         let cost = Int(image.size.width * image.scale * image.size.height * image.scale) * 4
         switch size {
-        case .tile: tiles.setObject(image, forKey: id as NSString, cost: cost)
+        case .tile(let side):
+            tiles.setObject(image, forKey: id as NSString, cost: cost)
+            sides[id] = side
         case .preview: previews.setObject(image, forKey: id as NSString, cost: cost)
         }
     }
@@ -149,30 +172,21 @@ final class ImageLoader {
 
     // MARK: Cards
 
-    /// The side each tile was made for. 0 stands for the thumbnail the camera wrote.
-    private var sides: [String: Int] = [:]
-
     /// The thumbnail that came with the listing.
     func roughTile(_ image: CGImage, of id: String) {
         guard tiles.object(forKey: id as NSString) == nil else { return }
-        sides[id] = 0
         keep(UIImage(cgImage: image), of: id, .tile(0))
     }
 
     private func loadFromCard(_ id: String, _ size: Size, _ priority: CardQueue.Priority, then show: @escaping @MainActor (UIImage) -> Void, finished: (@MainActor () -> Void)?) -> Task<Void, Never>? {
-        switch size {
-        case .tile(let side):
-            // The grid may show larger tiles by now.
-            if let ready = readyTile(id) { show(ready); if sides[id, default: 0] >= side { finished?(); return nil } }
-        case .preview:
-            if let ready = previews.object(forKey: id as NSString) { show(ready); finished?(); return nil }
-        }
+        if let ready = whole(id, size) { show(ready); finished?(); return nil }
+        // The grid may show larger tiles by now.
+        if case .tile = size, let ready = readyTile(id) { show(ready) }
         return Task {
             defer { finished?() }
             // A failure shows on the tile and in the viewer, which watch `unreadable`.
             guard let image = try? await cardImage(id, size, priority), !Task.isCancelled else { return }
             keep(image, of: id, size)
-            if case .tile(let side) = size { sides[id] = side }
             show(image)
         }
     }
@@ -296,7 +310,22 @@ final class ImageLoader {
         return options
     }
 
+    /// Large pictures of a card that are read before they scroll into view. Its tiles are not: they have
+    /// the camera's thumbnail until then, and a camera gives out one picture at a time.
+    private var ahead: [String: (number: Int, request: Request?)] = [:]
+    private var aheadCount = 0
+
+    private func readAhead(_ id: String) {
+        guard ahead[id] == nil, !hasPreview(id) else { return }
+        aheadCount += 1
+        let number = aheadCount
+        ahead[id] = (number, nil)
+        let request = load(id, .preview, isNear: true, then: { _ in }, finished: { [weak self] in if self?.ahead[id]?.number == number { self?.ahead[id] = nil } })
+        if ahead[id]?.number == number { ahead[id]?.request = request }
+    }
+
     func startCaching(_ ids: [String], _ size: Size) {
+        if size == .preview { for id in ids where CardPhoto.isOnCard(id) && !CardPictures.shared.unreadable.contains(id) { readAhead(id) } }
         let (pixels, mode) = Self.target(size)
         manager.startCachingImages(for: ids.compactMap { assets[$0] }, targetSize: pixels, contentMode: mode, options: tileOptions())
     }
@@ -304,6 +333,14 @@ final class ImageLoader {
     func stopCaching(_ ids: [String], _ size: Size) {
         let (pixels, mode) = Self.target(size)
         manager.stopCachingImages(for: ids.compactMap { assets[$0] }, targetSize: pixels, contentMode: mode, options: tileOptions())
+        for id in ids { cancel(ahead.removeValue(forKey: id)?.request) }
+    }
+
+    /// When the tiles have another size or stand elsewhere.
+    func stopCaching() {
+        manager.stopCachingImagesForAllAssets()
+        for entry in ahead.values { cancel(entry.request) }
+        ahead = [:]
     }
 
     /// The best copy on the device, up to what Vision needs for the lines of a receipt. A photo that
@@ -342,11 +379,18 @@ final class ImageLoader {
     @ObservationIgnored private var line: [String] = []
     @ObservationIgnored private var running = 0
 
+    /// The most that wait for an answer: more than any screen shows. After a long scroll the tiles that are
+    /// long out of sight would otherwise be looked at for minutes, and hold up the pictures of those in view.
+    static let longestLine = 400
+
     /// Answers at once when it knows.
     func check(_ id: String, then answer: @escaping (Bool) -> Void = { _ in }) {
         if known.contains(id) { return answer(away.contains(id)) }
         waiting[id, default: []].append(answer)
-        if waiting[id]!.count == 1 { line.append(id); next() }
+        guard waiting[id]!.count == 1 else { return }
+        line.append(id)
+        if line.count > Self.longestLine { waiting[line.removeFirst()] = nil }
+        next()
     }
 
     /// Photos may have been downloaded or sent off since.
