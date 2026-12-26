@@ -8576,9 +8576,8 @@ final class SessionStore: ObservableObject {
 #endif
 
     func startSessionContentChecks() {
-        // Photos decisions follow asset IDs, not disposable review-file hashes. On a camera every whole
-        // file would have to come over the cable.
-        guard photosBatch == nil, camera == nil, case .ready = phase, !isFileOperationRunning,
+        // Photos decisions follow asset IDs, not disposable review-file hashes.
+        guard photosBatch == nil, case .ready = phase, !isFileOperationRunning,
               !isPreparingForTermination, !sessionContentChecksPaused,
               !isLegacySessionMigrationConfirmationPresented,
               sessionContentTask == nil else { return }
@@ -8667,7 +8666,16 @@ final class SessionStore: ObservableObject {
                         SessionRatingIndex.persistedIdentityMatches(expected: $0, actual: file.scannedIdentity!)
                     } == true
                 }
+                let isOnCamera = self.camera != nil
                 let worker = Task.detached(priority: .utility) {
+                    // A stand-in can't be opened, and hashing would bring the whole file over the cable.
+                    if isOnCamera {
+                        guard let expected = file.scannedIdentity,
+                              try FileOperationJournal.captureIdentity(at: file.url) == expected else {
+                            throw SessionContentVerifier.VerificationError.changedOrUnavailable
+                        }
+                        return SessionVerifiedFile.identity(expected)
+                    }
                     if isConfirmed || isPhysicalOriginal {
                         return SessionVerifiedFile.identity(
                             try await SessionContentVerificationLane.shared.validateIdentity(file))
@@ -8733,11 +8741,11 @@ final class SessionStore: ObservableObject {
                 let record = sessionRecoveryEntries[index]
                 if sessionRecoveryConfirmations.contains(record.id) { return true }
                 guard !sessionRecoveryAttemptedIDs.contains(record.id) else { return false }
-                return record.entry.contentSHA256 != nil || record.entry.fileIdentity.map {
+                return (record.entry.contentSHA256 != nil && camera == nil) || record.entry.fileIdentity.map {
                     SessionRatingIndex.persistedIdentityMatches(expected: $0, actual: file.scannedIdentity!)
                 } == true
             }
-            if needsRecovery || (!SessionRecoveryPolicy.isUntouched(file.metadataSnapshot)
+            if needsRecovery || (camera == nil && !SessionRecoveryPolicy.isUntouched(file.metadataSnapshot)
                 && sessionContentProofs[id]?.identity != file.scannedIdentity) {
                 files.append(file)
             } else {

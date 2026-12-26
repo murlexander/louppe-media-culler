@@ -127,12 +127,12 @@ private func background<Result: Sendable>(_ work: @escaping @Sendable () throws 
         let start = try identities(try sync([mine]).folder)
         XCTAssertEqual(places(try sync([])), [])
         XCTAssertEqual(try identities(try sync([mine]).folder), start)
-        for (photo, expected) in [(mine, Rating.undecided), (its, .undecided), (mine, .yes)] {
+        for (photo, expected, rating) in [(mine, Rating.undecided, Rating.yes), (its, .undecided, .no), (mine, .yes, .yes), (its, .no, .no), (mine, .yes, .yes)] {
             let store = makeStore()
             store.openCamera(connected(FakeCamera([photo])), root: root)
             try await ready(store)
-            XCTAssertEqual(store.items.map(\.rating), [expected])
-            if photo.data == mine.data, expected == .undecided { store.rate(.yes) }
+            try await eventually { store.items.map(\.rating) == [expected] }
+            if expected != rating { store.rate(rating) }
             store.closeSession()
             try await eventually { store.sourceFolder == nil }
         }
@@ -156,7 +156,7 @@ private func background<Result: Sendable>(_ work: @escaping @Sendable () throws 
     func testOnlyMediaWithAPlainNameAndSizeIsListed() throws {
         var unknown = file("DSCF0009.MOV", "clip"), nested = file("DSCF0004.JPG", "x"), hidden = file("DSCF0005.JPG", "x")
         unknown.claimedSize = Int64(UInt32.max)
-        nested.folder = "../escape"
+        nested.folder = "nested/escape"
         hidden.folder = ".Trashes"
         let result = try sync([file("INDEX.CTG", "x"), file("._DSCF0001.JPG", "x"), file("../DSCF0003.JPG", "x"), file("DSCF0001.JPG", "x"),
                                unknown, nested, hidden], name: "../My: camera/")
@@ -530,7 +530,8 @@ private func background<Result: Sendable>(_ work: @escaping @Sendable () throws 
         }
         store.openCamera(connected(camera), root: root)
         try await ready(store)
-        XCTAssertEqual(store.items.count, 2)
+        store.setRawJPEGPairingMode(.together)
+        try await eventually { store.items.count == 2 }
         XCTAssertTrue(store.canCleanUp)
         store.rate(.no)
         store.cleanUpScope = .all
