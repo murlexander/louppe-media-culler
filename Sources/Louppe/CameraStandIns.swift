@@ -93,7 +93,7 @@ enum CameraStandIns {
 
     /// Removes what an earlier Louppe read from cameras and couldn't clear itself. A photo that was on its
     /// way to the Trash still goes there: it may be the only copy.
-    static func clearStores(in root: URL = root, trash: (URL) throws -> URL = CameraCleanUp.trash) {
+    static func clearStores(in root: URL = root, trash: (URL) throws -> URL = CameraStandIns.trash) {
         for home in (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? [] {
             try? FileManager.default.removeItem(at: store(for: home.lastPathComponent, root: root))
             let staging = staging(for: home.lastPathComponent, root: root)
@@ -105,6 +105,13 @@ enum CameraStandIns {
             }
             if isDone { try? FileManager.default.removeItem(at: staging) }
         }
+    }
+
+    @Sendable static func trash(_ url: URL) throws -> URL {
+        var landed: NSURL?
+        try FileManager.default.trashItem(at: url, resultingItemURL: &landed)
+        guard let landed = landed as URL? else { throw CameraError.incomplete }
+        return landed
     }
 
     static func staging(for key: String, root: URL = root) -> URL {

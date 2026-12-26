@@ -98,11 +98,4 @@ enum CameraCleanUp {
             throw CameraError.incomplete
         }
     }
-
-    @Sendable static func trash(_ url: URL) throws -> URL {
-        var landed: NSURL?
-        try FileManager.default.trashItem(at: url, resultingItemURL: &landed)
-        guard let landed = landed as URL? else { throw CameraError.incomplete }
-        return landed
-    }
 }

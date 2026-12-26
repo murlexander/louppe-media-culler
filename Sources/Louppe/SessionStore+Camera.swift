@@ -73,9 +73,9 @@ extension SessionStore {
         let stop = ExportWorker.CancelFlag(), staging = camera.staging
         cameraCleanUpStop = stop
         #if LOUPPE_TEST_SEAMS
-        let trash = cameraTrashForTesting ?? CameraCleanUp.trash
+        let trash = cameraTrashForTesting ?? CameraStandIns.trash
         #else
-        let trash = CameraCleanUp.trash
+        let trash = CameraStandIns.trash
         #endif
         return { CameraCleanUp.run(photos, in: folder, staging: staging, trash: trash, isStopped: { stop.isSet }, progress: progress) }
     }
