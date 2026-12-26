@@ -10,10 +10,11 @@ targets = [  # name, folder, product, product type, settings
     ("Pocket", "Pocket", "Pocket.app", "com.apple.product-type.application", {
         "PRODUCT_BUNDLE_IDENTIFIER": BUNDLE,
         "ASSETCATALOG_COMPILER_APPICON_NAME": "AppIcon",
-        "INFOPLIST_KEY_CFBundleDisplayName": "Louppe Pocket",
-        "INFOPLIST_KEY_NSPhotoLibraryUsageDescription": "Louppe Pocket shows your photos so you can choose which to post, and adds your picks to an album. It can import photos from a card or camera. It never edits or deletes a photo.",
-        "INFOPLIST_KEY_NSCameraUsageDescription": "Louppe Pocket shows the photos on a connected camera or card reader so you can choose which to import. It never changes them, and it does not take pictures.",
+        "INFOPLIST_KEY_CFBundleDisplayName": "Louppe",
+        "INFOPLIST_KEY_NSPhotoLibraryUsageDescription": "Louppe shows your photos so you can choose the ones to keep, and adds your picks to albums. It can import photos from a card or camera. It never edits a photo, and deletes one only when you ask it to.",
+        "INFOPLIST_KEY_NSCameraUsageDescription": "Louppe shows the photos on a connected camera or card reader so you can choose which to import. It never changes them, and it does not take pictures.",
         "INFOPLIST_KEY_PHPhotoLibraryPreventAutomaticLimitedAccessAlert": "YES",
+        "INFOPLIST_KEY_ITSAppUsesNonExemptEncryption": "NO",
         "INFOPLIST_FILE": "Windows.plist",
         "INFOPLIST_KEY_UILaunchScreen_Generation": "YES",
         "INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone": "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight",
@@ -35,15 +36,15 @@ common = {
     # Simulators get a local signature without a team, which Apple's test shop asks for. For a phone, Xcode signs
     # once a team is chosen; none is set here.
     "CODE_SIGN_STYLE": "Automatic", "DEVELOPMENT_TEAM": "", "CODE_SIGN_IDENTITY[sdk=iphonesimulator*]": "-",
-    "PRODUCT_NAME": "$(TARGET_NAME)", "MARKETING_VERSION": "0.1", "CURRENT_PROJECT_VERSION": "1",
-    "ENABLE_USER_SCRIPT_SANDBOXING": "YES", "SWIFT_EMIT_LOC_STRINGS": "NO", "ENABLE_TESTABILITY": "YES",
+    "PRODUCT_NAME": "$(TARGET_NAME)", "MARKETING_VERSION": "1.0", "CURRENT_PROJECT_VERSION": "1",
+    "ENABLE_USER_SCRIPT_SANDBOXING": "YES", "SWIFT_EMIT_LOC_STRINGS": "NO",
     "SWIFT_TREAT_WARNINGS_AS_ERRORS": "NO", "ALWAYS_SEARCH_USER_PATHS": "NO", "ONLY_ACTIVE_ARCH": "YES", "ARCHS": "arm64",
 }
 per_config = {
-    "Debug": {"SWIFT_OPTIMIZATION_LEVEL": "-Onone", "SWIFT_ACTIVE_COMPILATION_CONDITIONS": "DEBUG", "DEBUG_INFORMATION_FORMAT": "dwarf"},
+    "Debug": {"SWIFT_OPTIMIZATION_LEVEL": "-Onone", "SWIFT_ACTIVE_COMPILATION_CONDITIONS": "DEBUG", "DEBUG_INFORMATION_FORMAT": "dwarf", "ENABLE_TESTABILITY": "YES"},
     # As fast as Release, with the switches that only tests may use.
-    "Testing": {"SWIFT_OPTIMIZATION_LEVEL": "-O", "SWIFT_COMPILATION_MODE": "wholemodule", "SWIFT_ACTIVE_COMPILATION_CONDITIONS": "DEBUG", "DEBUG_INFORMATION_FORMAT": "dwarf"},
-    "Release": {"SWIFT_OPTIMIZATION_LEVEL": "-O", "SWIFT_COMPILATION_MODE": "wholemodule", "DEBUG_INFORMATION_FORMAT": "dwarf"},
+    "Testing": {"SWIFT_OPTIMIZATION_LEVEL": "-O", "SWIFT_COMPILATION_MODE": "wholemodule", "SWIFT_ACTIVE_COMPILATION_CONDITIONS": "DEBUG", "DEBUG_INFORMATION_FORMAT": "dwarf", "ENABLE_TESTABILITY": "YES"},
+    "Release": {"SWIFT_OPTIMIZATION_LEVEL": "-O", "SWIFT_COMPILATION_MODE": "wholemodule", "DEBUG_INFORMATION_FORMAT": "dwarf-with-dsym", "ENABLE_TESTABILITY": "NO"},
 }
 
 objects = {}

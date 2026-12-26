@@ -166,7 +166,7 @@ final class CameraCard: Card, @unchecked Sendable {
         log.write("session failed: \(CardLog.describe(error))")
         switch (error as NSError).code {
         case -9943: lose(Self.isLocked)
-        case -21343: lose("iOS does not let Louppe Pocket open it.")
+        case -21343: lose("iOS does not let Louppe open it.")
         default: lose("It can’t be opened. Unplug it and plug it in again.")
         }
     }

@@ -15,7 +15,7 @@ struct HomeScreen: View {
         @Bindable var model = model
         NavigationStack(path: $path) {
             content
-                .navigationTitle("Louppe Pocket")
+                .navigationTitle("Louppe")
                 // Large and in the bar itself, which holds nothing else.
                 .toolbarTitleDisplayMode(textSize.isAccessibilitySize ? .inline : .inlineLarge)
                 .navigationDestination(for: Source.self) { GridScreen(source: $0, decisions: model.decisions) }
@@ -39,7 +39,7 @@ struct HomeScreen: View {
             ContentUnavailableView {
                 Label("Choose from Your Photos", systemImage: "photo.stack")
             } description: {
-                Text("Photos stay on this device. Louppe Pocket never edits or deletes them.").foregroundStyle(Color.quiet)
+                Text("Photos stay on this device. Louppe never edits them, and deletes only what you tell it to.").foregroundStyle(Color.quiet)
             } actions: {
                 Button("Continue") { Task { await model.askForAccess() } }.buttonStyle(.glassProminent).tint(.louppeFilledAccent)
             }
