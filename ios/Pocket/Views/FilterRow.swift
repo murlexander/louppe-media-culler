@@ -145,17 +145,14 @@ struct FilterRow: View {
     }
 
     private var kindChoices: some View {
-        ForEach(kinds, id: \.self) { kind in choice(kind.name(besidePairs: counts.hasPairs), meaning(of: kind), .kind(kind)) }
+        ForEach(kinds, id: \.self) { kind in choice(kind.name(besidePairs: counts.hasPairs), howMany(kind), .kind(kind)) }
     }
 
     @ViewBuilder private var pairChoices: some View {
         if let pairs {
             Section {
                 Toggle("RAW + \(pairs.still) as One Photo", isOn: Binding { !pairs.isSeparate } set: { _ in pairs.isSeparate = false })
-                Toggle(isOn: Binding { pairs.isSeparate } set: { _ in pairs.isSeparate = true }) {
-                    Text("RAW and \(pairs.still) Separately")
-                    Text("Each file has its own mark and can be filtered")
-                }
+                Toggle("RAW and \(pairs.still) Separately", isOn: Binding { pairs.isSeparate } set: { _ in pairs.isSeparate = true })
             }
         }
     }
@@ -195,11 +192,9 @@ struct FilterRow: View {
         .accessibilityIdentifier("filter menu")
     }
 
-    /// Says for each type what is counted: a photo with two files is one photo, and only there.
-    private func meaning(of kind: FileKind) -> String {
+    private func howMany(_ kind: FileKind) -> String {
         let count = counts.kinds[kind, default: 0]
-        let words = kind.video == nil ? CardWords.count(count) : CardWords.count(0, count)
-        return kind.isPair ? "\(words) with both files" : counts.hasPairs && kind.video == nil ? "\(words) with this file alone" : words
+        return kind.video == nil ? CardWords.count(count) : CardWords.count(0, count)
     }
 }
 
@@ -249,20 +244,18 @@ struct FilterEmpty: View {
 
     var body: some View {
         ContentUnavailableView {
-            Label(words.title, systemImage: filter.mark == .unmarked ? "checkmark.circle" : "line.3.horizontal.decrease")
-        } description: {
-            Text(words.text).foregroundStyle(Color.quiet)
+            Label(title, systemImage: filter.mark == .unmarked ? "checkmark.circle" : "line.3.horizontal.decrease")
         } actions: {
             Button("Show All \(counts.total)", action: all).buttonStyle(.glass).controlSize(.large).accessibilityIdentifier("show all")
         }
     }
 
-    private var words: (title: String, text: String) {
+    private var title: String {
         switch filter.mark {
-        case .unmarked: ("Nothing Left to Mark", "Everything this filter covers is marked Yes or No.")
-        case .yes: ("Nothing Marked Yes", "Hold a photo and slide up to mark it.")
-        case .no: ("Nothing Marked No", "Hold a photo and slide down to mark it.")
-        case nil: ("Nothing to Show", "Nothing here fits this filter.")
+        case .unmarked: "Nothing Left to Mark"
+        case .yes: "Nothing Marked Yes"
+        case .no: "Nothing Marked No"
+        case nil: "Nothing to Show"
         }
     }
 }

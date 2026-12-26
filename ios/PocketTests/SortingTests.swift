@@ -1,7 +1,7 @@
 import XCTest
 @testable import Pocket
 
-/// The stroke that every flow shares, and the line of photos the viewer walks along.
+/// The stroke on the strip and on the photo, and the line of photos the viewer walks along.
 final class FlowTouchTests: XCTestCase {
     private let start = CGPoint(x: 200, y: 700)
 
@@ -16,7 +16,7 @@ final class FlowTouchTests: XCTestCase {
     }
 
     func testARestingThumbDoesNothing() {
-        var touch = FlowTouch(start: start, direction: 1, steps: true), random = SplitMix(state: 7)
+        var touch = FlowTouch(start: start, direction: 1), random = SplitMix(state: 7)
         for _ in 0..<600 {
             let point = CGPoint(x: start.x + .random(in: -4...4, using: &random), y: start.y + .random(in: -4...4, using: &random))
             XCTAssertEqual(touch.move(to: point), 0)
@@ -26,20 +26,20 @@ final class FlowTouchTests: XCTestCase {
     }
 
     func testSlidingAlongTheStripGoesOnePhotoEveryThirtyPoints() {
-        var touch = FlowTouch(start: start, direction: 1, steps: true)
+        var touch = FlowTouch(start: start, direction: 1)
         XCTAssertEqual(slide(&touch, from: start, by: CGVector(dx: 150, dy: 0)).photos, 5)
         XCTAssertEqual(touch.offset, 5)
         XCTAssertNil(touch.verdict)
     }
 
     func testBackIsAsNearAsOn() {
-        var on = FlowTouch(start: start, direction: 1, steps: true), back = FlowTouch(start: start, direction: 1, steps: true)
+        var on = FlowTouch(start: start, direction: 1), back = FlowTouch(start: start, direction: 1)
         XCTAssertEqual(slide(&on, from: start, by: CGVector(dx: 23, dy: 0)).photos, 1)
         XCTAssertEqual(slide(&back, from: start, by: CGVector(dx: -23, dy: 0)).photos, -1)
     }
 
     func testRockingTheThumbFlipsBetweenTwoPhotos() {
-        var touch = FlowTouch(start: start, direction: 1, steps: true), point = start, seen: [Int] = []
+        var touch = FlowTouch(start: start, direction: 1), point = start, seen: [Int] = []
         for _ in 0..<20 {
             let right = slide(&touch, from: point, by: CGVector(dx: 30, dy: 2), steps: 8)
             seen.append(touch.offset)
@@ -52,12 +52,12 @@ final class FlowTouchTests: XCTestCase {
     }
 
     func testThePhotoFollowsTheFingerTheOtherWay() {
-        var touch = FlowTouch(start: start, direction: -1, steps: true)
+        var touch = FlowTouch(start: start, direction: -1)
         XCTAssertEqual(slide(&touch, from: start, by: CGVector(dx: -60, dy: 0)).photos, 2, "a swipe to the left goes on")
     }
 
     func testAPushUpNeedsSixtyFourPointsAndComingBackTakesItAway() {
-        var touch = FlowTouch(start: start, direction: 1, steps: true)
+        var touch = FlowTouch(start: start, direction: 1)
         var end = slide(&touch, from: start, by: CGVector(dx: 0, dy: -60)).end
         XCTAssertNil(touch.verdict)
         XCTAssertEqual(touch.leaning, .yes, "the sign shows where it points")
@@ -74,7 +74,7 @@ final class FlowTouchTests: XCTestCase {
 
     func testAStrokeThatLeansDecidesAboutThePhotoHeSaw() {
         for lean in stride(from: -40.0, through: 40, by: 8) {
-            var touch = FlowTouch(start: start, direction: 1, steps: true)
+            var touch = FlowTouch(start: start, direction: 1)
             let row = slide(&touch, from: start, by: CGVector(dx: 60, dy: 0))
             XCTAssertEqual(row.photos, 2)
             let push = slide(&touch, from: row.end, by: CGVector(dx: lean, dy: -90))
@@ -84,7 +84,7 @@ final class FlowTouchTests: XCTestCase {
     }
 
     func testAnArcAlongTheRowStaysARow() {
-        var touch = FlowTouch(start: start, direction: 1, steps: true), photos = 0
+        var touch = FlowTouch(start: start, direction: 1), photos = 0
         for index in 1...60 {
             let x = CGFloat(index) * 4
             photos += touch.move(to: CGPoint(x: start.x + x, y: start.y - 45 * sin(.pi * x / 240)))
@@ -94,18 +94,8 @@ final class FlowTouchTests: XCTestCase {
         XCTAssertNil(touch.leaning)
     }
 
-    func testAPhotoThatOnlyTakesPushesNeverSteps() {
-        var touch = FlowTouch(start: start, direction: -1, steps: false)
-        let aside = slide(&touch, from: start, by: CGVector(dx: -200, dy: 6))
-        XCTAssertEqual(aside.photos, 0)
-        XCTAssertNil(touch.verdict)
-        var push = FlowTouch(start: start, direction: -1, steps: false)
-        XCTAssertEqual(slide(&push, from: start, by: CGVector(dx: 12, dy: 80)).photos, 0)
-        XCTAssertEqual(push.verdict, .no)
-    }
-
     func testAfterAVerdictTakenBackHeCanBrowseAgain() {
-        var touch = FlowTouch(start: start, direction: 1, steps: true)
+        var touch = FlowTouch(start: start, direction: 1)
         var end = slide(&touch, from: start, by: CGVector(dx: 0, dy: -70)).end
         end = slide(&touch, from: end, by: CGVector(dx: 0, dy: 66)).end
         XCTAssertNil(touch.verdict)
@@ -152,9 +142,9 @@ final class FlowTouchTests: XCTestCase {
         }
     }
 
-    /// M3. On the photo, Dial flicks sideways and never marks, whatever the finger does.
-    func testOnThePhotoDialFlicksAndNeverMarks() {
-        var touch = Flow.dial.touch(onPhotoAt: start)
+    /// M3. On the photo a finger flicks sideways and never marks, whatever it does.
+    func testOnThePhotoAFingerFlicksAndNeverMarks() {
+        var touch = FlowTouch.onPhoto(at: start)
         XCTAssertEqual(slide(&touch, from: start, by: CGVector(dx: -60, dy: 0)).photos, 2, "a slow drag to the left goes on")
         var point = CGPoint(x: start.x - 60, y: start.y)
         for by in [CGVector(dx: 4, dy: -120), CGVector(dx: -3, dy: 240), CGVector(dx: 40, dy: -90)] {
@@ -162,15 +152,18 @@ final class FlowTouchTests: XCTestCase {
             XCTAssertNil(touch.verdict)
             XCTAssertNil(touch.leaning)
         }
-        XCTAssertFalse(Flow.dial.pushesPhoto, "so a pull down still closes")
+        for dy in [-90.0, 90] {
+            var push = FlowTouch.onPhoto(at: start)
+            _ = slide(&push, from: start, by: CGVector(dx: 3, dy: dy))
+            XCTAssertNil(push.verdict, "a push of \(dy) on the photo")
+            XCTAssertNil(push.leaning)
+        }
         XCTAssertTrue(Flow.dial.swipesPhoto(isGrouped: true))
         XCTAssertTrue(Flow.buttons.swipesPhoto(isGrouped: false))
         XCTAssertFalse(Flow.buttons.swipesPhoto(isGrouped: true), "with stacks the drag goes through the stack")
-        XCTAssertFalse(Flow.tap.swipesPhoto(isGrouped: false))
-        var push = Flow.swipe.touch(onPhotoAt: start)
+        var push = FlowTouch.onPhoto(at: start)
         _ = slide(&push, from: start, by: CGVector(dx: 3, dy: -70))
         XCTAssertEqual(push.verdict, .yes, "Swipe still marks on the photo")
-        XCTAssertEqual(Flow.dial.hint, "On the strip: slide to flick, push up for Yes, down for No.")
     }
 
     /// Moves at a steady speed, as a swipe does, with the speed told as the pan tells it.
@@ -187,19 +180,17 @@ final class FlowTouchTests: XCTestCase {
 
     /// S1. A quick swipe is one photo, however long it is. A slow drag goes through them.
     func testAQuickSwipeIsOnePhotoAndASlowDragGoesThroughThem() {
-        for flow in [Flow.dial, .swipe, .buttons] {
-            for length in [100.0, 160, 220] {
-                for speed in [500.0, 900, 2500] {
-                    var on = flow.touch(onPhotoAt: start), back = flow.touch(onPhotoAt: start)
-                    XCTAssertEqual(swipe(&on, from: start, by: -length, speed: speed).photos, 1, "\(flow) \(length) at \(speed)")
-                    XCTAssertEqual(swipe(&back, from: start, by: length, speed: speed).photos, -1, "\(flow) \(length) at \(speed) back")
-                }
+        for length in [100.0, 160, 220] {
+            for speed in [500.0, 900, 2500] {
+                var on = FlowTouch.onPhoto(at: start), back = FlowTouch.onPhoto(at: start)
+                XCTAssertEqual(swipe(&on, from: start, by: -length, speed: speed).photos, 1, "\(length) at \(speed)")
+                XCTAssertEqual(swipe(&back, from: start, by: length, speed: speed).photos, -1, "\(length) at \(speed) back")
             }
-            var slow = flow.touch(onPhotoAt: start)
-            XCTAssertEqual(swipe(&slow, from: start, by: -220, speed: 150).photos, 7, "\(flow): a slow drag, one photo every 30 points")
         }
+        var slow = FlowTouch.onPhoto(at: start)
+        XCTAssertEqual(swipe(&slow, from: start, by: -220, speed: 150).photos, 7, "a slow drag, one photo every 30 points")
         // Rocking fast without lifting flips between two photos.
-        var rock = Flow.swipe.touch(onPhotoAt: start), point = start, seen: [Int] = []
+        var rock = FlowTouch.onPhoto(at: start), point = start, seen: [Int] = []
         for _ in 0..<10 {
             point = swipe(&rock, from: point, by: -120, speed: 1200).end
             seen.append(rock.offset)
@@ -208,12 +199,12 @@ final class FlowTouchTests: XCTestCase {
         }
         XCTAssertEqual(seen, Array(repeating: [1, 0], count: 10).flatMap(\.self))
         // A swipe that slows down goes on from where the finger is.
-        var mixed = Flow.swipe.touch(onPhotoAt: start)
+        var mixed = FlowTouch.onPhoto(at: start)
         let fast = swipe(&mixed, from: start, by: -150, speed: 1000)
         XCTAssertEqual(fast.photos, 1)
         XCTAssertEqual(swipe(&mixed, from: fast.end, by: -60, speed: 120).photos, 2)
         // A finger that rests before it swipes: the first move has no speed, and it is still one photo.
-        var rested = Flow.swipe.touch(onPhotoAt: start)
+        var rested = FlowTouch.onPhoto(at: start)
         XCTAssertEqual(rested.move(to: CGPoint(x: start.x - 16, y: start.y), speed: nil), 0)
         XCTAssertEqual(rested.move(to: CGPoint(x: start.x - 40, y: start.y), speed: nil), 1)
         XCTAssertEqual(swipe(&rested, from: CGPoint(x: start.x - 40, y: start.y), by: -180, speed: 1500).photos, 0)
@@ -243,16 +234,14 @@ final class FlowTouchTests: XCTestCase {
         even.move(to: 192, at: 30.048)
         XCTAssertEqual(even.speed ?? 0, -188, accuracy: 1, "four points in 16 ms, counted from the first of the two")
         // A drag at 100 points a second that reports only every 80 ms.
-        for flow in [Flow.dial, .swipe] {
-            var slow = PaceMeter(x: start.x, time: 20), touch = flow.touch(onPhotoAt: start), photos = 0
-            for index in 1...13 {
-                let x = start.x - CGFloat(index) * 8
-                slow.move(to: x, at: 20 + Double(index) * 0.08)
-                photos += touch.move(to: CGPoint(x: x, y: start.y), speed: slow.speed)
-            }
-            XCTAssertEqual(slow.speed ?? 0, -100, accuracy: 1)
-            XCTAssertEqual(photos, 3, "\(flow): 104 points slowly is three photos")
+        var slow = PaceMeter(x: start.x, time: 20), touch = FlowTouch.onPhoto(at: start), photos = 0
+        for index in 1...13 {
+            let x = start.x - CGFloat(index) * 8
+            slow.move(to: x, at: 20 + Double(index) * 0.08)
+            photos += touch.move(to: CGPoint(x: x, y: start.y), speed: slow.speed)
         }
+        XCTAssertEqual(slow.speed ?? 0, -100, accuracy: 1)
+        XCTAssertEqual(photos, 3, "104 points slowly is three photos")
     }
 
     /// S2 and S3. At an end of the strip the thumb waits, then the photos come slowly, then faster.
@@ -293,7 +282,7 @@ final class FlowTouchTests: XCTestCase {
     }
 
     func testTheEndOfTheListHoldsTheFinger() {
-        var touch = FlowTouch(start: start, direction: 1, steps: true)
+        var touch = FlowTouch(start: start, direction: 1)
         let end = slide(&touch, from: start, by: CGVector(dx: 90, dy: 0)).end
         // Only one photo was left.
         touch.blocked(2)
@@ -305,7 +294,7 @@ final class FlowTouchTests: XCTestCase {
     func testAShortQuickSwipeThatEndsSlowlyIsOnePhoto() {
         for way in [-1.0, 1.0] {
             // The last three points come in one slow move, or in two.
-            var once = Flow.swipe.touch(onPhotoAt: start), twice = Flow.swipe.touch(onPhotoAt: start)
+            var once = FlowTouch.onPhoto(at: start), twice = FlowTouch.onPhoto(at: start)
             let fast = swipe(&once, from: start, by: way * 50, speed: 600)
             XCTAssertEqual(fast.photos, Int(-way))
             XCTAssertEqual(once.move(to: CGPoint(x: fast.end.x + way * 3, y: start.y), speed: way * 180), 0, "way \(way)")
@@ -316,7 +305,7 @@ final class FlowTouchTests: XCTestCase {
             XCTAssertEqual(swipe(&twice, from: slow.end, by: way * 60, speed: 120).photos, 2 * Int(-way))
         }
         // A drag that was slow from the start loses nothing.
-        var drag = Flow.swipe.touch(onPhotoAt: start)
+        var drag = FlowTouch.onPhoto(at: start)
         XCTAssertEqual(swipe(&drag, from: start, by: -53, speed: 180).photos, 2)
     }
 
@@ -510,15 +499,13 @@ final class StrokeTargetTests: XCTestCase {
         let lean: [(x: CGFloat, y: CGFloat)] = [(-11, -8), (-18, -16), (-23, -27), (-25, -42), (-26, -82)]
         for (photo, side) in [("p4", 1.0), ("p0", -1.0)] {
             for (up, decision) in [(1.0, Decision.yes), (-1.0, .no)] {
-                for onStrip in [true, false] {
-                    let viewer = Viewer(scenes: stacks(5), photo: photo)
-                    var touch = onStrip ? FlowTouch.onStrip(at: from) : Flow.swipe.touch(onPhotoAt: from)
-                    play(&touch, lean.map { ($0.x * side, $0.y * up) }, from: from, in: viewer)
-                    let what = "\(photo) \(decision) strip \(onStrip)"
-                    XCTAssertEqual(viewer.photo.id, photo, what)
-                    XCTAssertEqual(viewer.aimed, photo, what)
-                    XCTAssertEqual(viewer.lift(), decision, what)
-                }
+                let viewer = Viewer(scenes: stacks(5), photo: photo)
+                var touch = FlowTouch.onStrip(at: from)
+                play(&touch, lean.map { ($0.x * side, $0.y * up) }, from: from, in: viewer)
+                let what = "\(photo) \(decision)"
+                XCTAssertEqual(viewer.photo.id, photo, what)
+                XCTAssertEqual(viewer.aimed, photo, what)
+                XCTAssertEqual(viewer.lift(), decision, what)
             }
         }
         // Away from the ends the same stroke goes back to the photo he saw, as before.
@@ -851,13 +838,6 @@ final class ViewerLineTests: XCTestCase {
         for _ in 0..<20 { viewer.walk(1); XCTAssertEqual(viewer.photo.id, "p5"); viewer.walk(-1); XCTAssertEqual(viewer.photo.id, "p4") }
     }
 
-    @MainActor func testTheNextUnmarkedPhotoIsFoundAfterTheOneInView() {
-        let viewer = Viewer(scenes: stacks([1, 1, 1, 1, 1]), photo: "p1")
-        let marked: Set = ["p2", "p3"]
-        XCTAssertEqual(viewer.place(after: viewer.place) { !marked.contains($0) }, 4)
-        XCTAssertNil(viewer.place(after: 4) { _ in true })
-    }
-
     @MainActor func testALineThatChangesKeepsThePhoto() {
         let viewer = Viewer(scenes: stacks([1, 1, 1, 1]), photo: "p2")
         // The same photos, now grouped.
@@ -944,33 +924,25 @@ final class PreloaderTests: XCTestCase {
 }
 
 final class FlowNameTests: XCTestCase {
-    func testEveryFlowHasAPlainNameAndOneHint() {
-        XCTAssertEqual(Flow.allCases.map(\.name), ["Dial", "Tap", "Swipe", "Buttons"])
-        for flow in Flow.allCases {
-            XCTAssertLessThanOrEqual(flow.name.split(separator: " ").count, 2)
-            XCTAssertFalse(flow.hint.isEmpty)
-            XCTAssertLessThan(flow.hint.count, 90, flow.hint)
+    func testThereAreTwoFlows() { XCTAssertEqual(Flow.allCases.map(\.name), ["Dial", "Buttons"]) }
+
+    /// An app that remembered Tap or Swipe, which are gone, opens with Dial.
+    func testAFlowThatIsGoneGivesWayToDial() {
+        let key = "viewerFlow", before = UserDefaults.standard.string(forKey: key)
+        defer { UserDefaults.standard.set(before, forKey: key) }
+        for name in ["tap", "swipe"] {
+            UserDefaults.standard.set(name, forKey: key)
+            XCTAssertEqual(Flow.remembered, .dial, name)
         }
-        XCTAssertTrue(Flow.swipe.movesOn)
-        XCTAssertFalse(Flow.dial.pushesPhoto, "on the dial the photo never marks")
+        UserDefaults.standard.set("buttons", forKey: key)
+        XCTAssertEqual(Flow.remembered, .buttons)
     }
 
     /// Return is "Only This" where there is a stack to choose from, with the buttons that show it.
     func testOnlyThisNeedsAStack() {
         XCTAssertTrue(Flow.buttons.offersOnlyThis(shots: 3))
         XCTAssertFalse(Flow.buttons.offersOnlyThis(shots: 1))
-        for flow in [Flow.dial, .tap, .swipe] { XCTAssertFalse(flow.offersOnlyThis(shots: 3)) }
-    }
-
-    /// The hint counts as seen once he has flicked or marked, not when it was shown.
-    func testTheHintStaysUntilTheFlowWasUsed() {
-        let flow = Flow.tap
-        UserDefaults.standard.removeObject(forKey: flow.hintKey)
-        defer { UserDefaults.standard.removeObject(forKey: flow.hintKey) }
-        XCTAssertEqual(flow.firstHint, flow.hint)
-        XCTAssertEqual(flow.firstHint, flow.hint, "showing it is not using it")
-        flow.learned()
-        XCTAssertNil(flow.firstHint)
+        XCTAssertFalse(Flow.dial.offersOnlyThis(shots: 3))
     }
 
     /// S10. Yes and No differ by where they stand, not only by colour.

@@ -803,7 +803,7 @@ private func forever() async throws { while true { try await Task.sleep(for: .se
         XCTAssertFalse(post.hasExceptions([]))
         XCTAssertTrue(post.hasPairs && post.hasExceptions(post.jobs(.jpeg)))
         XCTAssertEqual(post.jobs(.jpeg).map { $0.files.map(\.name) }, [["DSCF0001.JPG", "DSCF0001.RAF"], ["DSCF0002.JPG"]])
-        XCTAssertEqual(ImportSheet.bothFiles(post.bothFiles(post.jobs(.jpeg)), of: 2), "1 of them with both files, because each file has its own Yes.")
+        XCTAssertEqual(ImportSheet.bothFiles(post.bothFiles(post.jobs(.jpeg)), of: 2), "1 of them with both files.")
         model.cards.importer.start(post.jobs(.jpeg), from: session)
         _ = await ended(model.cards.importer)
         XCTAssertEqual(names(), [["DSCF0001.JPG", "DSCF0001.RAF"], ["DSCF0002.JPG"]])
@@ -955,9 +955,9 @@ private func forever() async throws { while true { try await Task.sleep(for: .se
         func words(_ shots: [CardPhoto], _ total: Int) -> String? { ImportSheet.oneFile(shots, of: total, still: "JPEG") }
         XCTAssertNil(words([], 4))
         XCTAssertEqual((0...2).map { ImportSheet.second($0, of: 4) }, [nil, "The other file of 1 of them was imported before, so it becomes a second photo.", "The other files of 2 of them were imported before, so they become second photos."])
-        XCTAssertEqual(words([shots[0].only(.still)], 1), "Only the JPEG, because the other file is not marked Yes.")
-        XCTAssertEqual(words([shots[0].only(.raw), shots[1].only(.raw)], 4), "2 of them with only the RAW, because the other file is not marked Yes.")
-        XCTAssertEqual(words([shots[0].only(.raw), shots[1].only(.still)], 4), "2 of them with only one file, because the other file is not marked Yes.")
+        XCTAssertEqual(words([shots[0].only(.still)], 1), "Only the JPEG.")
+        XCTAssertEqual(words([shots[0].only(.raw), shots[1].only(.raw)], 4), "2 of them with only the RAW.")
+        XCTAssertEqual(words([shots[0].only(.raw), shots[1].only(.still)], 4), "2 of them with only one file.")
     }
 }
 

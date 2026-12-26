@@ -43,7 +43,7 @@ struct CardBanner: View {
     }
 
     private var text: String? {
-        if !session.isConnected { return session.isFolder ? "Disconnected. Your marks are kept. Plug it in, then choose the folder again." : "Disconnected. Your marks are kept. Plug it in again to go on." }
+        if !session.isConnected { return "Disconnected. Your marks are kept." }
         // A file that can't be read has a sign on its tile. This says that the rest is not held up by it.
         let unread = session.shots.values.count(where: \.isUnread)
         if unread > 0, session.problem == (unread == 1 ? "1 file can’t be read." : "\(unread) files can’t be read.") {

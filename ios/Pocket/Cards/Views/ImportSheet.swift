@@ -142,7 +142,7 @@ struct ImportSheet: View {
                 .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(CardWords.count(jobs.count - videos, videos)).font(.title3.weight(.semibold))
-                    Text("\(CardWords.size(jobs.reduce(0) { $0 + $1.size })), and \(CardWords.size(free)) is free on this \(UIDevice.current.model)")
+                    Text("\(CardWords.size(jobs.reduce(0) { $0 + $1.size })), \(CardWords.size(free)) free")
                         .foregroundStyle(Color.quiet).monospacedDigit()
                     if let shown, let words = Self.hidden(jobs.count { job in !shown.contains(job.shot.id) && !job.files.contains { shown.contains(CardPhoto.file($0.kind, of: job.shot.id)) } }, of: jobs.count) {
                         Text(words).foregroundStyle(Color.quiet)
@@ -157,11 +157,11 @@ struct ImportSheet: View {
             if post.hasPairs { pairs(still, isForOthers: post.hasExceptions(jobs)) }
             if !post.missing.isEmpty {
                 question("Import \(CardWords.count(post.missing.count)) Again", $again, "again",
-                         "Imported before, and Louppe Pocket can’t find them in Photos now. If they are hidden there, or outside the photos it may see, you will have them twice.")
+                         "Not found in Photos now. If they are hidden there, or not shared with Louppe Pocket, you will have them twice.")
             }
             if !others.isEmpty {
                 question("Import the Other File of \(CardWords.count(others.count))", $rest, "rest",
-                         "Only the RAW or only the \(still) was imported before. Photos can’t add a file to a photo it has, so the other file becomes a second photo.")
+                         "It becomes a second photo in your library.")
             }
             if block == nil { note(block, post) }
             if !post.assets.isEmpty, !jobs.isEmpty {
@@ -188,14 +188,14 @@ struct ImportSheet: View {
         guard !shots.isEmpty else { return nil }
         let raws = shots.count { $0.raw != nil }
         let name = raws == shots.count ? "the RAW" : raws == 0 ? "the \(still)" : "one file"
-        if total == 1 { return "Only \(name), because the other file is not marked Yes." }
-        return "\(shots.count) of them with only \(name), because the other file is not marked Yes."
+        if total == 1 { return "Only \(name)." }
+        return "\(shots.count) of them with only \(name)."
     }
 
     /// Of a pair with a mark on each file, both come, whatever is chosen for the others.
     static func bothFiles(_ count: Int, of total: Int) -> String? {
         if count == 0 { return nil }
-        return total == 1 ? "With both files, because each has its own Yes." : "\(count) of them with both files, because each file has its own Yes."
+        return total == 1 ? "With both files." : "\(count) of them with both files."
     }
 
     /// The file that he marked Yes after the other one was imported.
@@ -222,9 +222,6 @@ struct ImportSheet: View {
                 Text(name).font(.subheadline).foregroundStyle(Color.quiet)
                 choice.pickerStyle(.segmented).controlSize(.large)
             }
-            Text(Self.explain(parts, still: still, card: session.name))
-                .font(.footnote).foregroundStyle(Color.quiet).fixedSize(horizontal: false, vertical: true)
-                .accessibilityIdentifier("parts note")
         }
     }
 
@@ -232,14 +229,6 @@ struct ImportSheet: View {
     static func stillName(_ post: CardPost) -> String {
         let types = Set(post.picks.compactMap { post.session.shots[$0] }.filter(\.isPair).compactMap(\.still?.type))
         return !types.isEmpty && types.isSubset(of: ["hif", "heif", "heic"]) ? "HEIF" : "JPEG"
-    }
-
-    static func explain(_ parts: ImportParts, still: String, card: String) -> String {
-        switch parts {
-        case .both: "Each becomes one photo in your library, with both files inside."
-        case .jpeg: "Only the \(still) is imported. The RAW stays on \(card) and can follow later, as a second photo."
-        case .raw: "Only the RAW is imported. The \(still) stays on \(card) and can follow later, as a second photo."
-        }
     }
 
     /// Something he has to decide, off until he says so, with what follows from it.
@@ -252,15 +241,15 @@ struct ImportSheet: View {
         .background(Color(uiColor: .secondarySystemFill), in: .rect(cornerRadius: 12))
     }
 
-    /// Why it cannot start, or what it will not do.
+    /// Why it cannot start.
     @ViewBuilder private func note(_ block: CardPost.Block?, _ post: CardPost) -> some View {
         switch block {
         case .nothing:
             trouble("checkmark.circle", !post.missing.isEmpty ? "Every photo marked Yes was imported before." : post.assets.isEmpty ? "Nothing is marked Yes on \(session.name)." : "Every photo marked Yes is in your library.")
         case .listing:
-            trouble("clock", "\(session.name) is still being read. The import can start when the list is complete, so that no pair loses a file.")
+            trouble("clock", "\(session.name) is still being read. The import can start when the list is complete.")
         case .cutShort(let why):
-            trouble("exclamationmark.triangle", "\(why) The import waits until the list is complete, so that no pair loses a file.")
+            trouble("exclamationmark.triangle", "\(why) The import waits until the list is complete.")
         case .busy(let other):
             trouble("clock", "Photos from \(other) are being imported. This card can follow when that has ended.")
         case .disconnected:
@@ -268,8 +257,7 @@ struct ImportSheet: View {
         case .space(let needed, let free):
             trouble("externaldrive.badge.exclamationmark", "This needs \(CardWords.size(needed)) and \(CardWords.size(free)) is free. Free some space or unmark some photos.")
         case nil:
-            Text("Files are copied unchanged. Nothing on \(session.name) is changed or deleted.")
-                .font(.footnote).foregroundStyle(Color.quiet).fixedSize(horizontal: false, vertical: true)
+            EmptyView()
         }
     }
 
@@ -290,7 +278,7 @@ struct ImportSheet: View {
             Text("\(progress.arrived) of \(progress.total)").font(.largeTitle.bold()).monospacedDigit().contentTransition(.numericText()).accessibilityIdentifier("arrived")
             ProgressView(value: Double(progress.bytes), total: Double(max(1, progress.totalBytes)))
             Text("\(CardWords.size(progress.bytes)) of \(CardWords.size(progress.totalBytes))").foregroundStyle(Color.quiet).monospacedDigit()
-            Text(progress.isPaused ? "Paused while the app was in the background." : "Leave \(session.name) plugged in and Louppe Pocket open.")
+            Text(progress.isPaused ? "Paused while the app was in the background." : "Keep \(session.name) plugged in.")
                 .font(.subheadline).foregroundStyle(Color.quiet).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
         }
         .padding(.top, 8)
@@ -306,11 +294,6 @@ struct ImportSheet: View {
             Image(systemName: words.symbol).font(.system(size: 44)).foregroundStyle(words.canGoOn ? Color.quiet : .yes).accessibilityHidden(true)
             Text(words.title).font(.title2.bold()).multilineTextAlignment(.center).accessibilityIdentifier("ending")
             Text(words.details).foregroundStyle(Color.quiet).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("ending details")
-            if !words.canGoOn {
-                Text("Nothing on \(outcome.card) was changed. You can unplug it.")
-                    .font(.subheadline).foregroundStyle(Color.quiet).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("unplug")
-            }
             if !outcome.failures.isEmpty {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Not Imported").font(.subheadline.weight(.semibold)).accessibilityAddTraits(.isHeader)

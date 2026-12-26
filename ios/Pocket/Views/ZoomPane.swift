@@ -46,10 +46,7 @@ struct ZoomPane: UIViewRepresentable {
     let zoom: SharedZoom
     /// Drags that are not panning a zoomed photo.
     var drag: (UIPanGestureRecognizer) -> Void = { _ in }
-    /// The side that was tapped: -1 left, 1 right, 0 the middle or anywhere when sides do not count.
-    var tap: (Int) -> Void = { _ in }
-    /// Taps on the left and right of the photo act at once, and only the middle zooms on a double tap.
-    var hasSides = false
+    var tap: () -> Void = {}
     /// For VoiceOver: the mark of the photo, and what can be done with it.
     var mark: Decision?
     var actions: [(name: String, run: () -> Void)] = []
@@ -59,7 +56,6 @@ struct ZoomPane: UIViewRepresentable {
     func updateUIView(_ view: PaneView, context: Context) {
         view.drag = drag
         view.tap = tap
-        view.hasSides = hasSides
         view.accessibilityValue = mark.name
         view.actions = actions
         view.show(photo, edits: edits)
@@ -70,8 +66,7 @@ struct ZoomPane: UIViewRepresentable {
 
 final class PaneView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate {
     var drag: (UIPanGestureRecognizer) -> Void = { _ in }
-    var tap: (Int) -> Void = { _ in }
-    var hasSides = false
+    var tap: () -> Void = {}
     var actions: [(name: String, run: () -> Void)] = []
 
     private let zoom: SharedZoom
@@ -80,8 +75,6 @@ final class PaneView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate 
     private let pan = UIPanGestureRecognizer()
     private let double = UITapGestureRecognizer()
     private let single = UITapGestureRecognizer()
-    /// A tap on a side, which never waits for a second one.
-    private let quick = UITapGestureRecognizer()
     private var photo: Photo?
     private var edits = 0
     /// The picture in view is the large one that is kept while he looks closely.
@@ -89,10 +82,8 @@ final class PaneView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate 
     private var awaitsSharp = false
     /// What is being read for the photo in view. It stops when another photo takes its place.
     private var preview: ImageLoader.Request?
-    /// Where the finger of the present drag came down, and the room under it down to the edge of the screen.
     /// Where the finger of a drag came down. Unknown once another finger has joined it.
     private(set) var touchDown: CGPoint?
-    private(set) var room = CGFloat.infinity
     private let pace = Pace()
     /// How fast the finger of the present drag goes to the right, in points a second. Nothing
     /// when it rested just before, as a finger does that comes down and then swipes.
@@ -126,11 +117,8 @@ final class PaneView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate 
         double.numberOfTapsRequired = 2
         single.addTarget(self, action: #selector(singleTapped))
         single.require(toFail: double)
-        quick.addTarget(self, action: #selector(sideTapped))
-        for tap in [double, single, quick] {
-            tap.delegate = self
-            addGestureRecognizer(tap)
-        }
+        addGestureRecognizer(double)
+        addGestureRecognizer(single)
         zoom.join(self, follow: { [weak self] in self?.follow() }, sharpen: { [weak self] in self?.sharpen() })
         isAccessibilityElement = true
         accessibilityTraits = .image
@@ -277,22 +265,14 @@ final class PaneView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate 
 
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
         // A drag is known only some points after it began. A stroke counts from where the finger came down.
-        guard gestureRecognizer !== pan else {
-            // The first finger only. One that joins it must not move where the stroke began, and
-            // which of the two goes on is not known: the drag then counts from where it began itself.
-            guard pan.numberOfTouches == 0 else { touchDown = nil; return true }
-            touchDown = touch.location(in: self)
-            room = window.map { $0.bounds.maxY - touch.location(in: $0).y } ?? .infinity
-            return true
-        }
-        guard hasSides else { return gestureRecognizer !== quick }
-        let isMiddle = abs(touch.location(in: self).x / max(bounds.width, 1) - 0.5) < 0.15
-        return gestureRecognizer === quick ? !isMiddle : isMiddle
+        // The first finger only. One that joins it must not move where the stroke began, and
+        // which of the two goes on is not known: the drag then counts from where it began itself.
+        touchDown = pan.numberOfTouches == 0 ? touch.location(in: self) : nil
+        return true
     }
 
     @objc private func panned() { drag(pan) }
-    @objc private func singleTapped() { tap(0) }
-    @objc private func sideTapped() { tap(quick.location(in: self).x < bounds.midX ? -1 : 1) }
+    @objc private func singleTapped() { tap() }
 
     /// Moves every pane in one animation. The scroll view's own animated zoom reports positions
     /// on the way that the other pane would take over.

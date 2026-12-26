@@ -119,17 +119,18 @@ import XCTest
     func testTheAlbumSheetIsTrue() async throws {
         let ids = try await Self.make([0.1, 0.4, 0.7].map { Self.jpeg($0) }), name = "Post \(UUID().uuidString.prefix(4))"
         let first = try await PhotoLibrary.add(ids, to: .new(name))
-        XCTAssertEqual(say(first), "3 Photos Added. “Post” holds them in the order of your post.")
+        XCTAssertEqual(say(first), "3 Photos Added. They are in “Post”.")
 
         let turned: [String] = ids.reversed()
         let again = try await PhotoLibrary.add(turned, to: .existing(first.album))
         XCTAssertEqual(PhotoLibrary.order(ofAlbum: first.album), ids)
-        XCTAssertEqual(say(again), "Nothing New to Add. All 3 are already in “Post”. The album keeps its own order, which is not the order of your post.")
+        XCTAssertEqual(say(again), "Nothing New to Add. All 3 are already in “Post”. The album keeps its own order.")
 
         let more = try await Self.make([Self.jpeg(0.9)])
         let some = try await PhotoLibrary.add([ids[0], more[0], "GONE/L0/001"], to: .existing(first.album))
-        XCTAssertEqual(say(some), "1 Photo Added. Another was already in “Post”. One pick is no longer in your library. “Post” holds them in the order of your post.")
+        XCTAssertEqual(say(some), "1 Photo Added. Another was already in “Post”. One pick is no longer in your library.")
 
+        XCTAssertEqual(say(.init(album: first.album, added: 0, present: 0, missing: 2, isInOrder: true)), "Nothing New to Add. 2 picks are no longer in your library.")
         XCTAssertEqual(PhotoLibrary.album(named: name.uppercased())?.id, first.album, "a second album of this name is offered, not made")
     }
 

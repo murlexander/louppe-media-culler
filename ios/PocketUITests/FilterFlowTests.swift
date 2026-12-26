@@ -97,6 +97,24 @@ import XCTest
         XCTAssertTrue(title("45 photos and 1 video"))
     }
 
+    /// The grid has the whole height until something is marked. The bar that comes then moves no tile.
+    func test2TheBarComesWithTheFirstMark() throws {
+        try start()
+        try XCTSkipIf(isPad)
+        XCTAssertFalse(app.buttons["post"].exists)
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Hold a photo'")).firstMatch.exists)
+        grid.swipeUp(velocity: .slow); sleep(1)
+        let before = shown(), frame = before[before.count / 2].frame
+        shot("06-no-bar")
+        tapCircle(frame)
+        XCTAssertTrue(app.buttons["post"].waitForExistence(timeout: 5))
+        XCTAssertEqual(value(at: frame)?.contains("Yes"), true)
+        shot("06-bar")
+        app.buttons["Undo"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["post"].waitForNonExistence(timeout: 5))
+        XCTAssertEqual(shown().map(\.frame), before.map(\.frame), "no tile moved")
+    }
+
     func test3MarksAndUndo() throws {
         try start()
         let places = shown().prefix(6).map(\.frame)
@@ -144,7 +162,6 @@ import XCTest
         app.buttons["Back to grid"].tap()
         XCTAssertTrue(app.buttons["show all"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Nothing Marked Yes"].exists)
-        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Hold a photo, slide'")).firstMatch.exists, "there is no photo to hold")
         shot("09-nothing")
         app.buttons["show all"].tap()
         XCTAssertTrue(title("45 photos and 1 video"))

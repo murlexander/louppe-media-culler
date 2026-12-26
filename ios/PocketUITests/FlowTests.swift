@@ -269,7 +269,7 @@ import XCTest
         name.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 20) + title)
         app.buttons["Create and Add"].tap()
         XCTAssertTrue(app.staticTexts["10 Photos Added"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts["“\(title)” holds them in the order of your post."].exists)
+        XCTAssertTrue(app.staticTexts["They are in “\(title)”."].exists)
         sleep(1); shot("22-album-added")
         app.buttons["Done"].tap(); sleep(1)
         pick.element(boundBy: 0).press(forDuration: 0.4, thenDragTo: pick.element(boundBy: 2), withVelocity: .slow, thenHoldForDuration: 0.4)
@@ -279,7 +279,7 @@ import XCTest
         for _ in 0..<8 where !album.exists { app.swipeUp(); sleep(1) }
         album.tap()
         XCTAssertTrue(app.staticTexts["Nothing New to Add"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts["All 10 are already in “\(title)”. The album keeps its own order, which is not the order of your post."].exists)
+        XCTAssertTrue(app.staticTexts["All 10 are already in “\(title)”. The album keeps its own order."].exists)
         shot("23-album-again")
     }
 
@@ -376,8 +376,8 @@ import XCTest
                 if issue.auditType == .contrast, issue.element?.label == "Add to Album" { return true }
                 // A choice with nothing behind it is dimmed on purpose and can’t be tapped.
                 if issue.auditType == .contrast, issue.element?.isEnabled == false { return true }
-                // Black on glass over photos: the pixels measure 9 to 1 for the hint and 10 to 1 for a count.
-                if issue.auditType == .contrast, let label = issue.element?.label, label.hasPrefix("Hold a photo") || Int(label) != nil { return true }
+                // Black on glass over photos: the pixels measure 10 to 1 for a count.
+                if issue.auditType == .contrast, let label = issue.element?.label, Int(label) != nil { return true }
                 issues.append("\(screen): \(issue.compactDescription) \(issue.element?.debugDescription.prefix(120) ?? "")")
                 return true
             }

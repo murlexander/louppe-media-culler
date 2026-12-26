@@ -126,11 +126,8 @@ extension AlbumSheet.Result {
             }
         }
         if what.missing > 0 { lines.append(what.missing == 1 ? "One pick is no longer in your library." : "\(what.missing) picks are no longer in your library.") }
-        if what.added + what.present > 1 {
-            lines.append(what.isInOrder ? "“\(name)” holds them in the order of your post." : "The album keeps its own order, which is not the order of your post.")
-        } else if lines.isEmpty {
-            lines.append("It is in “\(name)” in Photos.")
-        }
+        if what.added > 0, what.present == 0 { lines.insert(what.added == 1 ? "It is in “\(name)”." : "They are in “\(name)”.", at: 0) }
+        if what.added + what.present > 1, !what.isInOrder { lines.append("The album keeps its own order.") }
         return lines.joined(separator: " ")
     }
 }

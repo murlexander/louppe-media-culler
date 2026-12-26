@@ -189,7 +189,6 @@ struct GridScreen: View {
                 guard new != model.cards.isSeparate else { return }
                 isSeparate = new
                 model.cards.isSeparate = new
-                notice = new ? "RAW and \(still) have a tile each" : "RAW and \(still) share a tile"
             }
         })
     }
@@ -233,8 +232,9 @@ struct GridScreen: View {
                 if let session, let progress = model.cards.importer.progress, model.cards.importer.isBusy(with: session) {
                     Button { showsImport = true } label: { ImportLine(progress: progress).padding(.horizontal, 16).padding(.vertical, 10).background(.regularMaterial) }.buttonStyle(.plain)
                 }
-                if !isWide && !source.photos.isEmpty {
-                    Tray(picks: picks, canUndo: canUndo, isImport: isOnCard, isGrouped: isGrouped, showsHint: !scan.days.isEmpty, importCount: importCount, imported: importedPicks.count, undo: undo, open: { showsPost = true },
+                // With nothing marked and nothing to undo, the grid has the whole height.
+                if !isWide, !source.photos.isEmpty, canUndo || !picks.isEmpty || !importedPicks.isEmpty {
+                    Tray(picks: picks, canUndo: canUndo, isImport: isOnCard, importCount: importCount, imported: importedPicks.count, undo: undo, open: { showsPost = true },
                          start: { showsImport = true }, album: { showsAlbums = true })
                 }
             }
@@ -252,7 +252,7 @@ struct GridScreen: View {
                 Button("Show Hidden Pictures") { scan.filter.what = .hidden }.buttonStyle(.glass)
             }
         } else {
-            ContentUnavailableView("No Photos", systemImage: "photo.on.rectangle", description: Text("Nothing was taken on these days.").foregroundStyle(Color.quiet))
+            ContentUnavailableView("No Photos", systemImage: "photo.on.rectangle")
         }
     }
 
@@ -300,10 +300,7 @@ struct GridScreen: View {
     }
 
     private var grouping: Binding<Bool> {
-        Binding { isGrouped } set: { new in
-            isGrouped = new
-            notice = new ? "Similar photos share a tile" : "Every photo has its own tile"
-        }
+        Binding { isGrouped } set: { isGrouped = $0 }
     }
 
     // MARK: Actions

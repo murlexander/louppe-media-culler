@@ -1,7 +1,7 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// The top of the Home screen: what is plugged in, or how to plug something in.
+/// The top of the Home screen: what is plugged in, and the way to a folder.
 struct CardsSection: View {
     @Environment(PocketModel.self) private var model
     let open: (CardSession) -> Void
@@ -29,20 +29,19 @@ struct CardsSection: View {
         switch cards.access {
         case .unknown:
             VStack(alignment: .leading, spacing: 10) {
-                Text(cards.hasNoAnswer ? "iOS did not answer the request for access. Try again, or choose a folder." : "Choose photos on a card before you import them. iOS asks once for access to cameras and card readers.")
-                    .foregroundStyle(Color.quiet)
+                if cards.hasNoAnswer { Text("iOS did not answer the request for access.").foregroundStyle(Color.quiet) }
                 Button(cards.hasNoAnswer ? "Try Again" : "Allow Access") { Task { await cards.askForAccess() } }
                     .buttonStyle(.glassProminent).tint(.louppeFilledAccent).controlSize(.large).disabled(cards.isAsking)
             }
         case .denied:
             VStack(alignment: .leading, spacing: 10) {
-                Text("Louppe Pocket has no access to cameras and card readers. Allow Camera in Settings. A folder on a drive works without it.").foregroundStyle(Color.quiet)
+                Text("Camera access is off in Settings.").foregroundStyle(Color.quiet)
                 SettingsButton().controlSize(.large)
             }
         case .restricted:
-            Text("This device does not allow apps to read cameras and card readers. A folder on a drive may still work.").foregroundStyle(Color.quiet)
+            Text("This device does not allow apps to read cameras and card readers.").foregroundStyle(Color.quiet)
         case .allowed:
-            Text("Plug in a card reader or a camera and it appears here. If it doesn’t, choose its folder.").foregroundStyle(Color.quiet)
+            EmptyView()
         }
     }
 

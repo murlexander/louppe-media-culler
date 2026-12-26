@@ -20,13 +20,11 @@ struct PostPanel: View {
             if picks.isEmpty, isImport, imported > 0 {
                 ContentUnavailableView {
                     Label(imported == 1 ? "1 Imported" : "\(imported) Imported", systemImage: "checkmark.circle")
-                } description: {
-                    Text("Photos you mark Yes line up here for the next import.").foregroundStyle(Color.quiet)
                 } actions: {
                     Button("Add to Album", action: album).buttonStyle(.glass).controlSize(.large).accessibilityIdentifier("imported picks")
                 }
             } else if picks.isEmpty {
-                ContentUnavailableView("No Picks", systemImage: "checkmark.circle", description: Text(isImport ? "Photos you mark Yes line up here for the import." : "Photos you mark Yes line up here.").foregroundStyle(Color.quiet))
+                ContentUnavailableView("No Picks", systemImage: "checkmark.circle")
             } else {
                 HStack(alignment: .firstTextBaseline) {
                     PickCount(count: picks.count, isPost: !isImport).font(.title3.weight(.semibold)).dynamicTypeSize(...DynamicTypeSize.accessibility2)
