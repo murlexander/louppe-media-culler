@@ -90,6 +90,31 @@ import XCTest
         XCTAssertEqual(marks, 2, "nothing new, cleared and taken back")
     }
 
+    /// Apple may never answer. Then he can ask again, and an answer that comes late still counts.
+    func testAShopThatDoesNotAnswer() async {
+        final class Silent: TipShop {
+            var waiting: [CheckedContinuation<[Tip], any Error>] = []
+            func tips() async throws -> [Tip] { try await withCheckedThrowingContinuation { waiting.append($0) } }
+            func buy(_ id: String) async throws -> TipResult { .cancelled }
+            func listen(_ receive: @escaping @MainActor () -> Void) {}
+            func hasTipped() async -> Bool { false }
+        }
+        let shop = Silent(), tips = Tips(shop: shop, patience: .milliseconds(100)) {}
+        Task { await tips.load() }
+        let unavailable = Tips.Offer.failed(TipProblem.unavailable.localizedDescription)
+        let isSaid = await waitUntil { tips.offer == unavailable }
+        XCTAssertTrue(isSaid)
+        Task { await tips.load() }
+        let asksAgain = await waitUntil { shop.waiting.count == 2 }
+        XCTAssertTrue(asksAgain)
+        XCTAssertEqual(tips.offer, .loading)
+        let tip = Tip(id: Tip.ids[0], name: "Small", price: "$1")
+        shop.waiting[0].resume(returning: [tip])
+        let isThere = await waitUntil { tips.offer == .ready([tip]) }
+        XCTAssertTrue(isThere)
+        shop.waiting[1].resume(returning: [tip])
+    }
+
     // MARK: Tips, with Apple's test shop
 
     private func session() throws -> SKTestSession {
