@@ -101,7 +101,10 @@ struct HomeScreen: View {
         // Large text needs the width for the names.
         let columns = HomeCount.columns(in: width, atLeast: textSize.isAccessibilitySize ? 280 : 104, spacing: 12)
         let few = HomeCount.albums(of: model.recentAlbums.count, columns: columns)
-        AlbumsGrid(columns: columns, few: few, showsAll: showsAllAlbums) { path.append($0) }
+        AlbumsGrid(columns: columns, few: few, showsAll: showsAllAlbums) { source in
+            // A large album takes a moment to open. By then he may be somewhere else, and stays there.
+            if path.isEmpty, !asksForDates, !picksMore, support == nil { path.append(source) }
+        }
         if model.recentAlbums.count > few { UnrollLine(name: "Albums", count: model.recentAlbums.count, isUnrolled: $showsAllAlbums, page: page) }
     }
 

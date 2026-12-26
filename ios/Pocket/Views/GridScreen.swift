@@ -313,6 +313,7 @@ struct GridScreen: View {
                         Text(removal.detail(inAlbum: isAlbum))
                         Image(systemName: "trash")
                     }
+                    .disabled(removal.isWaiting)
                 }
             }
         }
@@ -331,7 +332,7 @@ struct GridScreen: View {
         case .open:
             focus = focus == nil ? nil : stack.id
             scan.isTouched = true
-            withoutSlide { viewing = Viewing(photo: shown) }
+            withoutSlide { viewing = Viewing(viewer: Viewer(scenes: scan.days.flatMap(\.stacks), photo: shown)) }
         case .yes: model.change { $0.mark([shown], .yes) }
         case .no: model.change { $0.mark([shown], .no) }
         case .clear: model.change { $0.mark([shown], nil) }
@@ -468,7 +469,7 @@ private struct ImportButton: View {
     private(set) lazy var scan = Scan(source: source, decisions: decisions, isGrouped: UserDefaults.standard.bool(forKey: Scan.groupingKey))
 }
 
-/// Keeps a mark, which changes the grid below, from making the viewer’s list of all photos anew.
+/// Keeps a mark, which changes the grid below, from drawing the viewer once more.
 private struct OpenViewer: View, @MainActor Equatable {
     let scan: Scan
     let start: Viewing
@@ -476,10 +477,12 @@ private struct OpenViewer: View, @MainActor Equatable {
 
     static func == (a: Self, b: Self) -> Bool { a.start.id == b.start.id }
 
-    var body: some View { ViewerScreen(scan: scan, photo: start.photo, close: close) }
+    var body: some View { ViewerScreen(scan: scan, viewer: start.viewer, close: close) }
 }
 
+/// The open viewer. It is made once, from what the grid showed at the tap: the grid may be empty by the time
+/// the screen is drawn again, when the last photo was deleted in Photos.
 struct Viewing: Identifiable {
     let id = UUID()
-    let photo: String
+    let viewer: Viewer
 }

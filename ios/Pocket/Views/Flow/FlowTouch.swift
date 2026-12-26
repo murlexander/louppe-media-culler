@@ -67,6 +67,8 @@ struct FlowTouch: Equatable, Sendable {
     private(set) var offset = 0
     /// Another photo came in this touch and stayed long enough to be seen, also if he then went back.
     private(set) var hasScrolled = false
+    /// The same before `runOn` took a step, in case the list has no photo for it.
+    private var hadScrolled: Bool?
 
     private let start: CGPoint
     private var point: CGPoint
@@ -126,7 +128,7 @@ struct FlowTouch: Equatable, Sendable {
     mutating func move(to point: CGPoint, speed: CGFloat?, at time: TimeInterval) -> Int {
         let fresh = recent.filter { time - $0.time <= Self.glance }
         if fresh.count < recent.count { hasScrolled = true }
-        recent = fresh
+        (recent, hadScrolled) = (fresh, nil)
         gone = point.x - self.point.x
         self.point = point
         let before = offset
@@ -147,6 +149,7 @@ struct FlowTouch: Equatable, Sendable {
         settle()
         // A step that was never taken is not one to go back when the stroke turns out to decide.
         recent.removeAll { $0.from == offset }
+        if let hadScrolled { hasScrolled = hadScrolled }
         ended = lost > 0 ? 1 : -1
     }
 
@@ -169,6 +172,7 @@ struct FlowTouch: Equatable, Sendable {
         origin += CGFloat(way) * Self.step
         settle()
         // He watched this photo come, so a push from here is about the one in view.
+        hadScrolled = hasScrolled || !recent.isEmpty
         (recent, hasScrolled) = ([], true)
         return way
     }

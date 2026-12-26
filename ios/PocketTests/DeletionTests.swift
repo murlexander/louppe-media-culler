@@ -41,10 +41,20 @@ private final class ScriptedLibrary: PhotoRemover, @unchecked Sendable {
         return model
     }
 
-    private func scan(_ model: PocketModel, _ library: ScriptedLibrary, photos: [Photo]? = nil, kind: Source.Kind? = nil, isGrouped: Bool = false) async -> Scan {
+    /// Knows every picture as this kind, as after a reading.
+    private func analyzer(_ photos: [Photo], receipts: Set<String> = []) -> Analyzer {
+        let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        try! FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let readings = Dictionary(uniqueKeysWithValues: photos.map { ($0.id, PhotoReading(kind: receipts.contains($0.id) ? .receipt : .camera, print: [])) })
+        try! PropertyListEncoder().encode(readings).write(to: folder.appending(path: "2026-1"))
+        return Analyzer(folder: folder)
+    }
+
+    private func scan(_ model: PocketModel, _ library: ScriptedLibrary, photos: [Photo]? = nil, kind: Source.Kind? = nil, isGrouped: Bool = false, isRead: Bool = true) async -> Scan {
         let source = Source(id: "x", kind: kind ?? .album("x"), title: "X", dates: "", photos: photos ?? self.photos())
         let scan = Scan(source: source, decisions: model.decisions, isGrouped: isGrouped)
         await scan.readCanDelete(from: library)
+        if isRead { await scan.read(with: analyzer(source.photos)) }
         return scan
     }
 
@@ -84,6 +94,24 @@ private final class ScriptedLibrary: PhotoRemover, @unchecked Sendable {
         let model = model(), scan = await scan(model, library())
         model.change { $0.mark(["b"], .yes) }
         XCTAssertEqual(scan.removals(model.decisions).map(\.ids), [["c"], ["c", "d", "e"]])
+    }
+
+    /// A picture not looked at yet stands in the grid as a photo, and may be a receipt.
+    func testUnmarkedPicturesWaitUntilAllHaveBeenRead() async {
+        let library = library(), model = model(), scan = await scan(model, library, isRead: false)
+        let early = scan.removals(model.decisions)
+        XCTAssertEqual(early.map(\.isWaiting), [false, true], "what he marked No himself needs no reading")
+        let words = await Deletion(library: library).run(early[1], in: scan, model)
+        XCTAssertEqual(words, Removal.changed)
+        XCTAssertEqual(library.asked, [])
+        // The receipt is found while the viewer is open, so it stays in view, and is spared all the same.
+        scan.isTouched = true
+        await scan.read(with: analyzer(photos(), receipts: ["d"]))
+        XCTAssertTrue(shown(scan).contains("d"))
+        XCTAssertEqual(scan.removals(model.decisions).map(\.ids), [["b", "c"], ["b", "c", "e"]])
+        XCTAssertEqual(scan.removals(model.decisions).map(\.isWaiting), [false, false])
+        scan.filter.what = .everything
+        XCTAssertEqual(scan.removals(model.decisions).last?.ids, ["b", "c", "s", "d", "e"], "he asked to see them")
     }
 
     func testShotsBehindACoverCountOneByOne() async {

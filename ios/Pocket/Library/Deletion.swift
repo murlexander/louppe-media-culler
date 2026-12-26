@@ -9,12 +9,14 @@ struct Removal: Equatable, Sendable {
     var unmarked: Set<String> = []
     /// Photos with these marks that Photos lets no app delete, as synced or shared ones. They are left out.
     var locked = 0
+    /// Some of these pictures have not been looked at, and may be receipts that the grid hides once they are.
+    var isWaiting = false
 
     var ids: Set<String> { no.union(unmarked) }
 
     /// The choices that would delete something. A photo counts once Photos has said whether it can be deleted.
-    static func choices(among photos: [Photo], marks: [String: Decision], canDelete: [String: Bool]) -> [Removal] {
-        var no = Removal(what: .no, no: []), both = Removal(what: .noAndUnmarked, no: [])
+    static func choices(among photos: [Photo], marks: [String: Decision], canDelete: [String: Bool], isWaiting: Bool = false) -> [Removal] {
+        var no = Removal(what: .no, no: []), both = Removal(what: .noAndUnmarked, no: [], isWaiting: isWaiting)
         for photo in photos where marks[photo.id] != .yes {
             guard let isFree = canDelete[photo.id] else { continue }
             if marks[photo.id] == .no {
@@ -50,7 +52,7 @@ struct LibraryRemover: PhotoRemover {
         scan.isDeleting = true
         defer { scan.isDeleting = false }
         let ids = Array(said.ids), can = await library.canDelete(ids)
-        guard scan.removals(model.decisions).contains(said), ids.allSatisfy({ can[$0] == true }) else { return Removal.changed }
+        guard !said.isWaiting, scan.removals(model.decisions).contains(said), ids.allSatisfy({ can[$0] == true }) else { return Removal.changed }
         var failure: Int?
         do { try await library.delete(ids) } catch PHPhotosError.userCancelled { return nil } catch { failure = (error as NSError).code }
         let gone = said.ids.subtracting(await library.canDelete(ids).keys)
@@ -72,6 +74,7 @@ extension Removal {
 
     /// Under the name in the menu. An album could be taken for the only place the photos go from.
     func detail(inAlbum: Bool) -> String {
+        if isWaiting { return "Still reading pictures" }
         let count = switch what {
         case .no: inAlbum ? "\(no.count) from Photos, not only the album" : Self.photos(no.count)
         case .noAndUnmarked: (no.isEmpty ? "" : "\(no.count) No, ") + "\(unmarked.count) Unmarked"

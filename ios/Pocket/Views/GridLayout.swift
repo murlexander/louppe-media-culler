@@ -19,6 +19,7 @@ final class GridLayout: UICollectionViewLayout {
     private var tops: [[CGFloat]] = []
     private var isFeed: Bool { columns == 1 }
     private var side: CGFloat = 0
+    private var tallest: CGFloat = 0
     private var origins: [CGFloat] = []
     private var counts: [Int] = []
     private var height: CGFloat = 0
@@ -37,6 +38,7 @@ final class GridLayout: UICollectionViewLayout {
     override func prepare() {
         guard let collectionView else { return }
         side = (collectionView.bounds.width - Self.gap * CGFloat(columns - 1)) / CGFloat(columns)
+        tallest = 0.85 * collectionView.bounds.height
         origins = []; counts = []; tops = []; height = 0
         for section in 0..<collectionView.numberOfSections {
             origins.append(height)
@@ -58,7 +60,7 @@ final class GridLayout: UICollectionViewLayout {
 
     /// As wide as the screen, unless that would make the photo higher than the screen.
     private func size(at index: IndexPath) -> CGSize {
-        let ratio = max(0.1, ratio(index)), tallest = 0.85 * (collectionView?.bounds.height ?? 0)
+        let ratio = max(0.1, ratio(index))
         let height = max(60, min(side / ratio, tallest)).rounded()
         return CGSize(width: min(side, (height * ratio).rounded()), height: height)
     }

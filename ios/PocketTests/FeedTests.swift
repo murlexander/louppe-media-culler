@@ -87,6 +87,22 @@ import XCTest
         }
     }
 
+    /// Dragging the lower edge of an iPad window changes how high the photos above may be.
+    func testANewWindowHeightKeepsThePlace() throws {
+        for (from, to) in [(1100.0, 800.0), (800, 1100)] {
+            try open(CGSize(width: 744, height: from), density: GridController.feed) { grid, window, _ in
+                let list = try XCTUnwrap(grid.collectionView)
+                list.contentOffset.y = list.contentSize.height / 2
+                list.layoutIfNeeded()
+                let visible = list.indexPathsForVisibleItems.sorted(), index = visible[visible.count / 2]
+                window.frame.size.height = to
+                window.layoutIfNeeded(); list.layoutIfNeeded()
+                XCTAssertEqual(list.bounds.height, to)
+                XCTAssertTrue(list.indexPathsForVisibleItems.contains(index), "\(from) to \(to): \(index) is not in \(list.indexPathsForVisibleItems.sorted())")
+            }
+        }
+    }
+
     /// A mark changes the tile and nothing around it.
     func testAMarkMovesNothing() throws {
         try open(CGSize(width: 402, height: 874), density: GridController.feed) { grid, _, days in

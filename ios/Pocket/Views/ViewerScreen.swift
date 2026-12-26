@@ -195,9 +195,9 @@ struct ViewerScreen: View {
     private let scan: Scan
     private let close: (Stack, String?) -> Void
 
-    init(scan: Scan, photo: String, close: @escaping (Stack, String?) -> Void) {
+    init(scan: Scan, viewer: Viewer, close: @escaping (Stack, String?) -> Void) {
         self.scan = scan
-        _viewer = State(initialValue: Viewer(scenes: scan.days.flatMap(\.stacks), photo: photo))
+        _viewer = State(initialValue: viewer)
         self.close = close
     }
 

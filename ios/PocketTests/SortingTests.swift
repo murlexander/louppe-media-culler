@@ -467,6 +467,26 @@ final class FlowTouchTests: XCTestCase {
         XCTAssertEqual((1...30).map { _ in resting.runOn(width: width) }, Array(repeating: 0, count: 30), "a thumb that came down at the end only rests there")
     }
 
+    /// On the last photo a slide to the edge brings no other, so a slide down from there still leaves.
+    func testAThumbThatFoundNoMorePhotosNeverMarks() {
+        for left in [0, 1] {
+            var touch = Stroking(at: start, on: .photo), rest = 0
+            // The viewer says at once when there was no photo to go to.
+            func walk(_ by: Int) { if by > rest { touch.blocked(by - rest); rest = 0 } else { rest -= by } }
+            for x in stride(from: start.x - 2, through: 26, by: -2) {
+                walk(touch.move(to: CGPoint(x: x, y: start.y)))
+                walk(touch.runOn(width: 440))
+            }
+            XCTAssertEqual(touch.offset, 0)
+            rest = left
+            for _ in 0..<12 { walk(touch.runOn(width: 440)) }
+            XCTAssertEqual(touch.offset, left)
+            for y in stride(from: start.y, through: start.y + 160, by: 4) { walk(touch.move(to: CGPoint(x: 26, y: y))) }
+            XCTAssertEqual(touch.verdict, left == 0 ? nil : .no, "\(left) more")
+            XCTAssertEqual(touch.touch.isClosing, left == 0)
+        }
+    }
+
     func testTheEndOfTheListHoldsTheFinger() {
         var touch = Stroking(at: start)
         let end = slide(&touch, from: start, by: CGVector(dx: -90, dy: 0)).end

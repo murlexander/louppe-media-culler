@@ -25,6 +25,8 @@ final class Scan {
     private(set) var photoCount = 0
     /// How many photos have been read, while they are read for grouping.
     private(set) var progress: Int?
+    /// Every picture here has been looked at, so the grid shows no receipt by mistake.
+    private(set) var isRead = false
     var filter = GridFilter() {
         didSet { if filter != oldValue { settle() } }
     }
@@ -91,6 +93,7 @@ final class Scan {
     func update(_ source: Source) {
         let isOther = source.isSeparate != self.source.isSeparate, old = ids
         self.source = source
+        noteRead()
         ids = Set(source.photos.map(\.id))
         marks = Self.marks(of: ids, in: source, decisions)
         guard isOther else {
@@ -128,12 +131,14 @@ final class Scan {
     }
 
     /// What can be deleted now: only photos in the grid that pass the filter with their marks of this moment.
-    /// Nothing on a card.
+    /// Nothing on a card. A picture not read yet may be a receipt that the grid is about to hide, so the
+    /// unmarked ones wait until all have been read.
     func removals(_ decisions: Decisions) -> [Removal] {
         guard source.card == nil else { return [] }
-        let marks = decisions.marks
-        let here = Filtered(days.flatMap(\.stacks).flatMap(\.photos), filter, marks: marks, settled: marks, kinds: kinds, readings: readings).shown
-        return Removal.choices(among: here, marks: marks, canDelete: canDelete)
+        let marks = decisions.marks, known = fresh.isEmpty ? readings : readings.merging(fresh) { $1 }
+        let here = Filtered(days.flatMap(\.stacks).flatMap(\.photos), filter, marks: marks, settled: marks, kinds: kinds, readings: known).shown
+        let isWaiting = !isRead && filter.what != .everything && here.contains { marks[$0.id] == nil && !$0.isScreenshot && known[$0.id] == nil }
+        return Removal.choices(among: here, marks: marks, canDelete: canDelete, isWaiting: isWaiting)
     }
 
     /// These are gone from the library. The app hears of it from Photos too, but only a moment later.
@@ -190,6 +195,7 @@ final class Scan {
         let photos = scenes, known = await analyzer.known(photos)
         guard mine == reads, !Task.isCancelled else { return }
         if !known.isEmpty { fresh.merge(known) { $1 }; regroup() }
+        noteRead()
         let open = await analyzer.open(photos, for: purpose)
         guard open > 0, mine == reads, !Task.isCancelled else { return }
         progress = isGrouped ? photos.count - open : nil
@@ -229,11 +235,17 @@ final class Scan {
     private func received(_ new: [String: PhotoReading], by reader: Int) {
         // What was read is true, whoever asked for it.
         fresh.merge(new) { $1 }
+        noteRead()
         guard reader == reads else { if !isLeft { regroup() }; return }
         if let done = progress { progress = min(scenes.count, done + new.count) }
         sinceRebuild += new.count
         // A very long source would otherwise stay ungrouped for minutes.
         if sinceRebuild >= 800 { sinceRebuild = 0; regroup() }
+    }
+
+    private func noteRead() {
+        let new = source.photos.allSatisfy { readings[$0.id] != nil || fresh[$0.id] != nil }
+        if new != isRead { isRead = new }
     }
 
     private func regroup() {

@@ -41,6 +41,7 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
     /// The heights of what SwiftUI lays over the grid above and below. It does not tell a controller.
     var bars = UIEdgeInsets.zero { didSet { if bars != oldValue { additionalSafeAreaInsets = bars } } }
     private var width: CGFloat = 0
+    private var height: CGFloat = 0
     private let impact = UIImpactFeedbackGenerator(style: .medium)
 
     init(density: Int) {
@@ -88,11 +89,12 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        guard collectionView.bounds.width != width else { return }
-        // A new window width keeps the reader's place.
+        // Whole photos are as high as the window allows, so there the height counts too.
+        guard collectionView.bounds.width != width || layout.columns == 1 && collectionView.bounds.height != height else { return }
+        // A new window size keeps the reader's place.
         let anchor = middle()
         hasMoved = hasMoved || width > 0
-        width = collectionView.bounds.width
+        (width, height) = (collectionView.bounds.width, collectionView.bounds.height)
         guard width > 0 else { return }
         let next = makeLayout(density)
         collectionView.setCollectionViewLayout(next, animated: false)
