@@ -331,7 +331,7 @@ final class CameraCard: Card, @unchecked Sendable {
     func address(of file: CardFile) async throws -> URL? { try await patiently(file) { try await located(file) } }
 
     private func located(_ file: CardFile) async throws -> URL? {
-        let item = try item(file)
+        let session = lock.withLock { attempt }, item = try item(file)
         if lock.withLock({ hasAddresses }) == false { return nil }
         if let known = lock.withLock({ addresses[file.path] }) { return known }
         do {
@@ -342,7 +342,8 @@ final class CameraCard: Card, @unchecked Sendable {
                 }
                 once.expire(after: patience.address)
             }
-            let isFirst = lock.withLock { defer { hasAddresses = true; if isReady { addresses[file.path] = url } }; return hasAddresses == nil }
+            // An address of a session that is over is no good in the next one, which may be open by now.
+            let isFirst = lock.withLock { defer { hasAddresses = true; if isReady, attempt == session { addresses[file.path] = url } }; return hasAddresses == nil }
             if isFirst { log.write("files have addresses") }
             return url
         } catch {
