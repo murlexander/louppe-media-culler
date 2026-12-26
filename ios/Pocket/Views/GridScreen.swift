@@ -52,7 +52,12 @@ struct GridScreen: View {
     /// What the buttons beside the title take of a narrow bar.
     private static let barButtons: CGFloat = 200
 
-    init(source: Source, decisions: Decisions) {
+    /// Back to Home, and to the grid of another card in place of this one.
+    private let home: () -> Void
+    private let show: (CardSession) -> Void
+
+    init(source: Source, decisions: Decisions, home: @escaping () -> Void, show: @escaping (CardSession) -> Void) {
+        (self.home, self.show) = (home, show)
         _opening = State(initialValue: Opening(source: source, decisions: decisions))
     }
 
@@ -165,7 +170,12 @@ struct GridScreen: View {
 
     /// An import brings every photo marked Yes, so the sheet says which of them the filter hides.
     @ViewBuilder private var importSheet: some View {
-        if let session { ImportSheet(session: session, shown: scan.filter.isOn ? Set(scan.days.flatMap(\.stacks).flatMap(\.photos).map(\.id)) : nil) }
+        if let session {
+            ImportSheet(session: session, shown: scan.filter.isOn ? Set(scan.days.flatMap(\.stacks).flatMap(\.photos).map(\.id)) : nil) { other in
+                (showsImport, showsPost) = (false, false)
+                show(other)
+            }
+        }
     }
 
     /// The badge of a tile. Asked for the tiles in view alone: a card may hold thousands.
@@ -216,7 +226,7 @@ struct GridScreen: View {
                      act: act)
                 .modifier(BesideTheBar())
             if scan.days.isEmpty {
-                if let session, source.photos.isEmpty { CardEmpty(session: session) } else if scan.filter.isOn { FilterEmpty(filter: scan.filter, counts: scan.counts) { scan.filter = GridFilter() } } else { empty }
+                if let session, source.photos.isEmpty { CardEmpty(session: session, show: show) } else if scan.filter.isOn, !source.photos.isEmpty { FilterEmpty(filter: scan.filter, counts: scan.counts) { scan.filter = GridFilter() } } else { empty }
             }
         }
         .overlay(alignment: .bottom) {
@@ -230,7 +240,7 @@ struct GridScreen: View {
         .safeAreaBar(edge: .top, spacing: 0) {
             VStack(spacing: 0) {
                 if !source.photos.isEmpty {
-                    if let session { CardBanner(session: session) }
+                    if let session { CardBanner(session: session, show: show) }
                     FilterRow(counts: scan.counts, isOnCard: isOnCard, isListing: isListing, pairs: pairs, filter: Bindable(scan).filter)
                 }
             }
@@ -422,6 +432,8 @@ struct GridScreen: View {
             Key("Group Similar", "g") { grouping.wrappedValue.toggle() },
             Key("Larger Tiles", "+", .command) { proxy.controller?.step(larger: true) },
             Key("Smaller Tiles", "-", .command) { proxy.controller?.step(larger: false) },
+            // Held down, the one that closed the viewer would go on to Home.
+            Key("Back to Home", UIKeyCommand.inputEscape, repeats: false, action: home),
         ])
     }
 }

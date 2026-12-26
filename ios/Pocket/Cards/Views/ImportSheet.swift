@@ -10,6 +10,8 @@ struct ImportSheet: View {
     let session: CardSession
     /// The photos in the grid while a filter is on.
     var shown: Set<String>?
+    /// Goes to the grid of another folder, chosen in place of one whose drive is gone.
+    let show: (CardSession) -> Void
     @AppStorage("import parts") private var parts = ImportParts.both
     @State private var free: Int64 = 0
     @State private var showsAlbums = false
@@ -79,15 +81,15 @@ struct ImportSheet: View {
     @ViewBuilder private var actions: some View {
         let post = post, jobs = jobs
         VStack(spacing: 10) {
-            if progress != nil {
-                Button { importer.stop() } label: { wide("Stop") }.buttonStyle(.glass)
+            if let progress {
+                Button { importer.stop() } label: { wide(progress.isStopping ? "Stopping" : "Stop") }.buttonStyle(.glass).disabled(progress.isStopping)
             } else if let outcome {
-                let canGoOn = CardWords.ending(outcome, device: "").canGoOn && !jobs.isEmpty
                 if !post.assets.isEmpty { album(post) }
-                if canGoOn {
+                if !jobs.isEmpty {
                     Button { dismiss() } label: { wide("Done") }.buttonStyle(.glass)
-                    if isCutShort { readAgain }
-                    Button { start() } label: { wide(outcome.end == .done ? "Try Again" : "Continue with \(jobs.count)") }
+                    wayBack
+                    // After an import that brought everything, these were marked since.
+                    Button { start() } label: { wide(outcome.left == 0 ? "Import \(jobs.count)" : outcome.end == .done ? "Try Again" : "Continue with \(jobs.count)") }
                         .buttonStyle(.glassProminent).tint(.louppeFilledAccent)
                         .disabled(post.block(jobs, free: free) != nil)
                 } else {
@@ -97,7 +99,7 @@ struct ImportSheet: View {
                 if !post.assets.isEmpty { album(post) }
                 Button { dismiss() } label: { wide("Done") }.buttonStyle(.glassProminent).tint(.louppeFilledAccent)
             } else {
-                if isCutShort { readAgain }
+                wayBack
                 Button { start() } label: { wide("Import \(jobs.count)") }
                     .buttonStyle(.glassProminent).tint(.louppeFilledAccent)
                     .disabled(post.block(jobs, free: free) != nil)
@@ -111,8 +113,10 @@ struct ImportSheet: View {
         Button { showsAlbums = true } label: { wide("Add \(post.assets.count) to Album") }.buttonStyle(.glass)
     }
 
-    private var readAgain: some View {
-        Button { session.open() } label: { wide("Read \(session.name) Again") }.buttonStyle(.glass).accessibilityIdentifier("read again")
+    /// To a card that the import waits for, where that takes a tap.
+    @ViewBuilder private var wayBack: some View {
+        if isCutShort { Button { session.open() } label: { wide("Read \(session.name) Again") }.buttonStyle(.glass).accessibilityIdentifier("read again") }
+        if !session.isConnected, session.isFolder { ReplaceFolderButton(session: session, show: show) }
     }
 
     private func wide(_ title: String) -> some View {
@@ -267,7 +271,7 @@ struct ImportSheet: View {
         case .busy(let other):
             trouble("clock", "Photos from \(other) are being imported. This card can follow when that has ended.")
         case .disconnected:
-            trouble("cable.connector.slash", "\(session.name) is disconnected. Your marks are kept. Plug it in again to import.")
+            trouble("cable.connector.slash", "\(session.name) is disconnected. Your marks are kept. " + (session.isFolder ? "Plug it in and choose the folder again to import." : "Plug it in again to import."))
         case .space(let needed, let free):
             trouble("externaldrive.badge.exclamationmark", "This needs \(CardWords.size(needed)) and \(CardWords.size(free)) is free. Free some space or unmark some photos.")
         case nil:
@@ -303,8 +307,8 @@ struct ImportSheet: View {
     private func ended(_ outcome: Importer.Outcome) -> some View {
         let words = CardWords.ending(outcome, device: UIDevice.current.model), post = post
         return VStack(spacing: 10) {
-            // Why it cannot go on yet, though the card is back. Not twice, if the import ended for that reason.
-            if words.canGoOn, session.isConnected, !session.isComplete, outcome.end != .refused(session.problem ?? "") { note(post.block(jobs, free: free), post).padding(.bottom, 6) }
+            // Why it cannot go on yet. Not twice, if the import ended for that reason.
+            if !jobs.isEmpty, let block = post.block(jobs, free: free), !block.isSaid(by: outcome.end) { note(block, post).padding(.bottom, 6) }
             Image(systemName: words.symbol).font(.system(size: 44)).foregroundStyle(words.canGoOn ? Color.quiet : .yes).accessibilityHidden(true)
             Text(words.title).font(.title2.bold()).multilineTextAlignment(.center).accessibilityIdentifier("ending")
             Text(words.details).foregroundStyle(Color.quiet).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("ending details")

@@ -181,6 +181,12 @@ import XCTest
         app.buttons["Stop"].tap()
         XCTAssertEqual(ending, "Import Stopped")
         sleep(1); shot("14-stopped")
+        // Pulled while he reads that, the button that goes on is off, and says why.
+        try pull()
+        XCTAssertTrue(text("X-T50 is disconnected. Your marks are kept").waitForExistence(timeout: 10))
+        XCTAssertFalse(button("Continue with").isEnabled)
+        try plugIn()
+        XCTAssertTrue(button("Continue with").wait(for: \.isEnabled, toEqual: true, timeout: 60))
         button("Continue with").tap()
         // Three or four are left, depending on how far the second one was at the tap.
         let arrived = app.staticTexts["arrived"]
@@ -324,6 +330,117 @@ import XCTest
         picture("8-import-disconnected")
         try plugIn()
         XCTAssertTrue(app.buttons["import"].wait(for: \.isEnabled, toEqual: true, timeout: 30))
+    }
+
+    /// The viewer says that the card is gone, and no longer when it is back.
+    func testPulledWhileLookingAtAPhoto() throws {
+        start(); openCard()
+        sleep(1); tiles.element(boundBy: 0).tap()
+        XCTAssertTrue(app.place.waitForExistence(timeout: 10))
+        let isGone = NSPredicate(format: "label CONTAINS 'Disconnected'"), here = app.descendants(matching: .any).matching(identifier: "position").matching(isGone).firstMatch
+        XCTAssertFalse(here.exists)
+        try pull()
+        XCTAssertTrue(here.waitForExistence(timeout: 10))
+        sleep(1); shot("40-viewer-disconnected")
+        try plugIn()
+        XCTAssertTrue(here.waitForNonExistence(timeout: 20))
+        app.leaveViewer()
+    }
+
+    /// A camera set to another mode and plugged in again shows its photos where it said that it had none.
+    func testPluggedInAgainWithPhotos() throws {
+        let photos = card.appendingPathComponent("DCIM"), aside = card.deletingLastPathComponent().appendingPathComponent("aside")
+        try FileManager.default.moveItem(at: photos, to: aside)
+        start(); untouched = nil
+        XCTAssertTrue(row.waitForExistence(timeout: 20)); row.tap()
+        XCTAssertTrue(text("holds none").waitForExistence(timeout: 10))
+        try pull()
+        XCTAssertTrue(text("Plug X-T50 in again").waitForExistence(timeout: 10))
+        try FileManager.default.moveItem(at: aside, to: away.appendingPathComponent("DCIM"))
+        try plugIn()
+        XCTAssertTrue(tiles.firstMatch.waitForExistence(timeout: 20))
+    }
+
+    /// iOS does not say when the drive of a chosen folder is back, so every place that waits for it can choose again.
+    func testAChosenFolderThatIsGone() throws {
+        let home = card.deletingLastPathComponent(), folder = home.appendingPathComponent("Drive"), files = FileManager.default
+        /// The photos up to one number, or those after it.
+        func make(_ name: String, _ isKept: (Int) -> Bool) throws -> URL {
+            let copy = home.appendingPathComponent(name), photos = copy.appendingPathComponent("DCIM/100_FUJI")
+            try files.copyItem(at: card, to: copy)
+            for file in try files.contentsOfDirectory(atPath: photos.path) where !isKept(Int(file.filter(\.isNumber).prefix(4)) ?? 0) { try files.removeItem(at: photos.appendingPathComponent(file)) }
+            return copy
+        }
+        let first = try make("first") { $0 <= 1020 }, second = try make("second") { $0 > 1020 }, empty = try make("empty") { _ in false }
+        func put(_ copy: URL) throws { try files.moveItem(at: copy, to: folder) }
+        func take(_ copy: URL) throws { try files.moveItem(at: folder, to: copy) }
+        app.launchEnvironment = ["POCKET_STORE": UUID().uuidString, "POCKET_CARD": home.path + "/none", "POCKET_CHOOSE": folder.path]
+        let choose = app.buttons["Choose Folder"].firstMatch, isGone = text("Disconnected. Your marks are kept")
+
+        // Gone before it showed a photo.
+        try put(empty)
+        app.launch()
+        XCTAssertTrue(choose.waitForExistence(timeout: 30)); choose.tap()
+        XCTAssertTrue(text("Drive holds none").waitForExistence(timeout: 10))
+        try take(empty)
+        XCTAssertTrue(text("choose the folder again").waitForExistence(timeout: 10))
+        sleep(1); shot("41-folder-gone-empty")
+        try put(first)
+        choose.tap()
+        XCTAssertTrue(tiles.firstMatch.waitForExistence(timeout: 20))
+        mark(2)
+
+        // The same folder: this grid goes on.
+        try take(first)
+        XCTAssertTrue(isGone.waitForExistence(timeout: 10))
+        sleep(1); shot("42-folder-gone")
+        try put(first)
+        choose.tap()
+        XCTAssertTrue(isGone.waitForNonExistence(timeout: 20))
+        XCTAssertEqual(tiles.matching(NSPredicate(format: "value BEGINSWITH 'Yes' OR value CONTAINS 'marked Yes'")).count, 2)
+
+        // Another one, from the import sheet: its own grid opens, without the sheet.
+        try take(first)
+        XCTAssertTrue(isGone.waitForExistence(timeout: 10))
+        openImport()
+        XCTAssertTrue(text("Plug it in and choose the folder again").exists)
+        XCTAssertFalse(app.buttons["import"].isEnabled)
+        sleep(1); shot("43-import-folder-gone")
+        try put(second)
+        app.buttons.matching(identifier: "Choose Folder").allElementsBoundByIndex.last { $0.isHittable }!.tap()
+        XCTAssertTrue(app.buttons["import"].waitForNonExistence(timeout: 20))
+        XCTAssertTrue(isGone.waitForNonExistence(timeout: 10))
+        XCTAssertTrue(tiles.firstMatch.waitForExistence(timeout: 20))
+        XCTAssertEqual(tiles.matching(NSPredicate(format: "value BEGINSWITH 'Yes' OR value CONTAINS 'marked Yes'")).count, 0)
+        sleep(1); shot("44-other-folder")
+
+        // And from the bar above the grid.
+        try take(second)
+        XCTAssertTrue(isGone.waitForExistence(timeout: 10))
+        try put(first)
+        choose.tap()
+        XCTAssertTrue(isGone.waitForNonExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["import picks"].firstMatch.waitForExistence(timeout: 20), "the marks of the first one are kept")
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(choose.waitForExistence(timeout: 10))
+        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Drive'")).count, 1, "none that is gone stays")
+    }
+
+    /// Put away in the middle of an import, and with the album sheet open.
+    func testPutAway() {
+        start(UUID().uuidString, ["POCKET_CARD_SLOW": "700"]); openCard(); mark(4); openImport()
+        app.buttons["import"].tap()
+        XCTAssertTrue(underway.waitForExistence(timeout: 60))
+        XCUIDevice.shared.press(.home); sleep(15)
+        app.activate()
+        XCTAssertEqual(ending, "4 Imported")
+        button("Add 4 to Album").tap()
+        XCTAssertTrue(app.textFields["album name"].waitForExistence(timeout: 5))
+        XCUIDevice.shared.press(.home); sleep(5)
+        app.activate(); sleep(1)
+        button("Create and Add").tap()
+        XCTAssertTrue(app.staticTexts["4 Photos Added"].waitForExistence(timeout: 20))
+        app.buttons["Done"].firstMatch.tap()
     }
 
     func test8LockedEmptyAndListing() throws {
