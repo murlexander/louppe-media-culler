@@ -109,7 +109,7 @@ struct TripFinder: Sendable {
             }
             guard let home = homes[index] else { return [Part(number: day.number, kind: .away, photos: day.photos)] }
             // A photo without a place was taken where the nearest one in time was.
-            let placed = day.photos.compactMap { photo in photo.coordinate.map { (photo.date, $0.distance(to: home) >= awayDistance) } }
+            let placed = day.photos.compactMap { photo in photo.coordinate.map { (photo.date, !$0.isWithin(awayDistance, of: home)) } }
             var next = 0
             var parts: [Part] = []
             for photo in day.photos {
@@ -153,7 +153,7 @@ struct TripFinder: Sendable {
             var clusters: [(center: Coordinate, days: Int, first: Int, last: Int)] = []
             for day in days[lower..<upper] {
                 guard let center = day.center else { continue }
-                if let match = clusters.firstIndex(where: { $0.center.distance(to: center) < awayDistance }) {
+                if let match = clusters.firstIndex(where: { $0.center.isWithin(awayDistance, of: center) }) {
                     clusters[match].days += 1
                     clusters[match].last = day.number
                 } else {
@@ -171,7 +171,7 @@ struct TripFinder: Sendable {
         for coordinate in photos.compactMap(\.coordinate) {
             if let match = clusters.firstIndex(where: { cluster in
                 Coordinate(latitude: cluster.sum.latitude / Double(cluster.count), longitude: cluster.sum.longitude / Double(cluster.count))
-                    .distance(to: coordinate) < 25
+                    .isWithin(25, of: coordinate)
             }) {
                 clusters[match].sum.latitude += coordinate.latitude
                 clusters[match].sum.longitude += coordinate.longitude
