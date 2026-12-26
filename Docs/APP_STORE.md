@@ -141,11 +141,17 @@ launch with no letter due.
 
 ## Usage counts
 
-Both builds can send three anonymous counts, each at most once per install, to
+Both builds can send six anonymous counts, each at most once per install, to
 `https://louppe-counts.alex-markin.com/v1/count` (Alex's Cloudflare Worker):
 `opted_in` when the person first chooses Share, `first_mark` for their first
-Yes or No, and `second_day` for a Yes or No on a later calendar day, 12 hours to
-30 days after the first. Each request is
+Yes or No, `second_day` for a Yes or No on a later calendar day, 12 hours to
+30 days after the first, `first_finish` for the first job that finished cleanly
+(the jobs that count toward the rating request), `first_camera` for the first
+photos opened from a camera or from a volume with a DCIM folder, and
+`first_photos` for the first opened from Apple Photos. The list is final for
+1.16: consent covers only the counts the question names, so a later addition
+means asking everyone again. The iPhone and iPad app sends the same counts, except
+`first_photos`, with the channel `ios`. Each request is
 `{"event", "channel": "store"|"direct", "cohort": "<UTC ISO week>"|"existing"}`
 and nothing else: no version, device, locale, folder, file or count. Nothing is
 sent until the person chooses **Share** on the start screen or turns on
@@ -158,9 +164,10 @@ failures wait for the next launch, with no retry loop.
 
 Review-notes paragraph (paste into App Store Connect):
 
-> Until the person answers, Louppe's start screen asks whether to share three anonymous
-> counts: that the person chose Share, their first Yes or No decision, and a
-> decision on a later day. Both buttons are equal and the app works fully
+> Until the person answers, Louppe's start screen asks whether to share six anonymous
+> counts: that the person chose Share, their first Yes or No decision, a
+> decision on a later day, their first finished job, and their first use of a
+> camera or card and of Apple Photos. Both buttons are equal and the app works fully
 > either way; Settings → General → Share anonymous stats changes the choice.
 > Each count is one HTTPS request to louppe-counts.alex-markin.com with only
 > the event name, the distribution channel and the week (or “existing” for

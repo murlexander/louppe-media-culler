@@ -153,6 +153,77 @@ final class UsageCountsTests: XCTestCase {
         }
     }
 
+    // MARK: - First finished job, camera and Apple Photos
+
+    func testEachFirstIsRecordedOnceAndSentWithItsOwnWeek() async throws {
+        let sender = ScriptedSender()
+        let (counts, clock) = try make(sender: sender)
+        counts.recordFirst(\.firstCamera)
+        clock.advance(hours: 8 * 24)
+        counts.recordFirst(\.firstCamera)
+        counts.recordFirst(\.firstPhotos)
+        counts.recordFirst(\.firstFinish)
+        await counts.waitForSendingForTesting()
+        let before = await sender.payloads
+        XCTAssertTrue(before.isEmpty, "nothing before Share")
+        // No Yes or No yet: the others don't wait for one.
+        counts.choose(.share)
+        await counts.waitForSendingForTesting()
+        let sent = await sender.payloads
+        XCTAssertEqual(sent, [
+            .init(event: .optedIn, channel: .direct, cohort: "2027-W02"),
+            .init(event: .firstFinish, channel: .direct, cohort: "2027-W02"),
+            .init(event: .firstCamera, channel: .direct, cohort: "2027-W01"),
+            .init(event: .firstPhotos, channel: .direct, cohort: "2027-W02"),
+        ])
+        counts.recordFirst(\.firstFinish)
+        counts.recordUserMark()
+        await counts.waitForSendingForTesting()
+        let events = await sender.events
+        XCTAssertEqual(events.suffix(from: 4), [.firstMark], "each goes once")
+    }
+
+    func testFirstsBeforeLaunchPreparationAreNotRecorded() throws {
+        let counts = UsageCounts(defaults: try makeDefaults(), sender: nil)
+        counts.recordFirst(\.firstFinish)
+        XCTAssertNil(counts.state.firstFinish)
+    }
+
+    /// The state a build with three counts saved still opens.
+    func testStateSavedBeforeTheNewCountsKeepsItsAnswer() throws {
+        let defaults = try makeDefaults()
+        defaults.set(Data(#"{"consent":"share","isExistingInstall":true,"optIn":{"date":0,"channel":"store"},"sent":["opted_in"],"refused":[]}"#.utf8),
+                     forKey: UsageCounts.stateKey)
+        let counts = UsageCounts(defaults: defaults, sender: nil)
+        XCTAssertEqual(counts.consent, .share)
+        XCTAssertEqual(counts.state.sent, [.optedIn])
+        XCTAssertNil(counts.state.firstCamera)
+    }
+
+    func testACardIsAVolumeWithADCIMFolder() {
+        func holds(_ path: String) -> Bool { UsageCountsCard.holds(URL(fileURLWithPath: path)) }
+        XCTAssertTrue(holds("/Volumes/CARD/DCIM/100_FUJI/A.JPG"))
+        XCTAssertTrue(holds("/Volumes/card/dcim/A.JPG"))
+        XCTAssertFalse(holds("/Volumes/T9/Archive/A.JPG"))
+        XCTAssertFalse(holds("/Users/me/Pictures/DCIM/A.JPG"), "a copy on the Mac")
+        XCTAssertFalse(holds("/Volumes/A.JPG"))
+    }
+
+    func testFinishedCopyCountsAndAFailedOneDoesNot() throws {
+        let (store, root) = try readyStore(defaults: try makeDefaults())
+        defer { try? FileManager.default.removeItem(at: root) }
+        store.usageCounts.prepareForLaunch { false }
+        func outcome(failedPhotos: Int) -> ExportManager.Outcome {
+            .init(mode: .copy, files: 1, failedPhotos: failedPhotos, inconsistentPhotos: 0, cancelled: false,
+                  cancellationReason: nil, journalFailure: false, recoveryRequired: false, failureMessage: nil,
+                  destination: root, destinations: [root], xmpSummary: nil)
+        }
+        store.presentExportCompletion(outcome(failedPhotos: 1))
+        XCTAssertNil(store.usageCounts.state.firstFinish)
+        store.presentExportCompletion(outcome(failedPhotos: 0))
+        XCTAssertNotNil(store.usageCounts.state.firstFinish)
+    }
+
     // MARK: - Payload
 
     func testPayloadHasOnlyEventChannelAndCohort() throws {
@@ -308,7 +379,7 @@ final class UsageCountsTests: XCTestCase {
         await counts.waitForSendingForTesting()
         events = await sender.events
         XCTAssertEqual(events, [.optedIn, .firstMark, .secondDay])
-        XCTAssertEqual(counts.state.sent, Set(UsageCountsEvent.allCases))
+        XCTAssertEqual(counts.state.sent, [.optedIn, .firstMark, .secondDay])
         let payloads = await sender.payloads
         XCTAssertEqual(payloads.map(\.channel), [.direct, .direct, .direct])
     }
@@ -442,7 +513,7 @@ final class UsageCountsTests: XCTestCase {
     /// Welcome's panel keeps its "What's sent" link in every language,
     /// and the link opens that language's privacy page.
     func testWelcomePanelLinksToThePrivacyPageInEveryLanguage() throws {
-        let key: L10n.Message = "Three counts, each sent once, with no files or IDs. You can change this in Settings. [What’s sent]"
+        let key: L10n.Message = "Six counts, each sent once, with no files or IDs. You can change this in Settings. [What’s sent]"
         let paths = ["en": "/privacy/", "es": "/es/privacy/", "zh-Hans": "/zh/privacy/",
                      "hi": "/hi/privacy/", "pt": "/pt/privacy/", "ar": "/ar/privacy/"]
         for language in L10n.supportedLanguages {

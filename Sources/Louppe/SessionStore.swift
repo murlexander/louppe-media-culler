@@ -3918,6 +3918,7 @@ final class SessionStore: ObservableObject {
                 do {
                     try await self.adoptPhotosBatch(batch, openingGeneration: generation)
                     adopted = true
+                    self.usageCounts.recordFirst(\.firstPhotos)
                 } catch {
                     await self.photosLibrary.remove(batch)
                     throw error
@@ -4937,6 +4938,7 @@ final class SessionStore: ObservableObject {
         }
         if self.leftOut != leftOut { self.leftOut = leftOut }
         phase = loaded.isEmpty ? .welcome : .ready
+        if let file = items.first?.primaryURL, UsageCountsCard.holds(file) { usageCounts.recordFirst(\.firstCamera) }
         startSessionContentChecks()
         if !loaded.isEmpty, let organizationUndo = deferredOrganizationUndo {
             deferredOrganizationUndo = nil
@@ -6196,7 +6198,7 @@ final class SessionStore: ObservableObject {
     /// result; a sheet still showing (no handoff) keeps it.
     func presentExportCompletion(_ outcome: ExportManager.Outcome, owner: ExportFlowOwner? = nil) {
         let notice = ExportCompletionNotice(outcome: outcome).map(SessionStatusNotice.export)
-        recordFinishedJobForReviewPrompt(.export(outcome))
+        recordFinishedJob(.export(outcome))
         if owner?.isHandedOff == true {
             finishHandedOffExportJob(notice: notice)
             return
@@ -6206,9 +6208,10 @@ final class SessionStore: ObservableObject {
         publishStatusNotice(notice)
     }
 
-    /// Counts a finished job toward the Store build's rating request;
-    /// call before the job publishes its result.
-    private func recordFinishedJobForReviewPrompt(_ job: ReviewPromptJob) {
+    /// Counts a finished job toward the Store build's rating request and the
+    /// first-job usage count; call before the job publishes its result.
+    private func recordFinishedJob(_ job: ReviewPromptJob) {
+        if job.counts { usageCounts.recordFirst(\.firstFinish) }
         #if APP_STORE
         if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String {
             appStoreReviewPrompt.recordCompletion(job, version: version)
@@ -6578,7 +6581,7 @@ final class SessionStore: ObservableObject {
         else if let problem = result.cameraProblem { cleanUpError = problem }
         // Clean Up reports no status panel: its progress has just closed.
         if result.leftPartOfAPhoto { rescan() }
-        recordFinishedJobForReviewPrompt(.cleanUp(result, mode: mode, survivorsFailed: survivorMetadataError != nil))
+        recordFinishedJob(.cleanUp(result, mode: mode, survivorsFailed: survivorMetadataError != nil))
         #if APP_STORE
         appStoreReviewPrompt.jobDidSettle(store: self)
         #endif
@@ -6962,7 +6965,7 @@ final class SessionStore: ObservableObject {
             self.photosOrganizationModel.phase = .finished(report)
             // A clean addition reports in the status panel and the flow
             // ends; any other report reopens the album sheet after the panel.
-            self.recordFinishedJobForReviewPrompt(.addToAlbum(report))
+            self.recordFinishedJob(.addToAlbum(report))
             if let notice = CountReportNotice(album: report) {
                 self.photosOrganizationContext = nil
                 self.publishStatusNotice(.countReport(notice))
@@ -7326,7 +7329,7 @@ final class SessionStore: ObservableObject {
         #endif
         guard origin != .pencil else { return }
         if let notice = SourceOperationNotice(kind: kind, outcome: outcome, error: organizationError) {
-            recordFinishedJobForReviewPrompt(.sourceOperation(outcome))
+            recordFinishedJob(.sourceOperation(outcome))
             publishStatusNotice(.sourceOperation(notice))
         } else {
             sourceOperationProblem = SourceOperationProblem(kind: kind, outcome: outcome)
@@ -7829,7 +7832,7 @@ final class SessionStore: ObservableObject {
             // A clean run reports in the status panel; any other reopens
             // the sheet on its counts.
             if self.exportJobFlow?.kind == .xmp {
-                self.recordFinishedJobForReviewPrompt(.metadataXMP(result))
+                self.recordFinishedJob(.metadataXMP(result))
                 self.finishHandedOffExportJob(notice: CountReportNotice(xmp: result).map(SessionStatusNotice.countReport))
             }
         }

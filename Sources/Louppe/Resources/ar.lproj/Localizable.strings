@@ -193,8 +193,8 @@
 "Share" = "المشاركة";
 "Share anonymous stats" = "مشاركة إحصاءات مجهولة الهوية";
 "Share anonymous stats with Louppe?" = "هل تشارك إحصاءات مجهولة الهوية مع Louppe؟";
-"Three counts, each sent once, with no files or IDs. You can change this in Settings. [What’s sent]" = "ثلاثة أعداد، يُرسل كل منها مرة واحدة، دون ملفات أو معرّفات. يمكنك تغيير ذلك من الإعدادات. [ما الذي يُرسل]";
-"Sharing sends three anonymous counts to Louppe, once each: that you chose Share, your first Yes or No, and a Yes or No on a later day within 30 days. Each includes only the week and whether you got Louppe from the App Store or as a download. Louppe sends no files or IDs." = "عند المشاركة تُرسل إلى Louppe ثلاثة أعداد مجهولة الهوية، كلٌّ منها مرة واحدة: أنك اخترت المشاركة، وأول نعم أو لا لك، ونعم أو لا في يوم لاحق خلال 30 يومًا. لا يتضمن كل منها سوى الأسبوع وما إذا كنت حصلت على Louppe من App Store أو بالتنزيل. لا يرسل Louppe ملفات أو معرّفات.";
+"Six counts, each sent once, with no files or IDs. You can change this in Settings. [What’s sent]" = "ستة أعداد، يُرسل كل منها مرة واحدة، دون ملفات أو معرّفات. يمكنك تغيير ذلك من الإعدادات. [ما الذي يُرسل]";
+"Sharing sends six anonymous counts to Louppe, once each: that you chose Share, your first Yes or No, a Yes or No on a later day within 30 days, your first finished job, such as Copy or Clean Up, and your first use of a camera or card and of Apple Photos. Each includes only the week and whether you got Louppe from the App Store or as a download. Louppe sends no files or IDs." = "عند المشاركة تُرسل إلى Louppe ستة أعداد مجهولة الهوية، كلٌّ منها مرة واحدة: أنك اخترت المشاركة، وأول نعم أو لا لك، ونعم أو لا في يوم لاحق خلال 30 يومًا، وأول مهمة أنجزتها، مثل نسخ أو تنظيف، وأول استخدام لكاميرا أو بطاقة، وأول استخدام لتطبيق صور Apple. لا يتضمن كل منها سوى الأسبوع وما إذا كنت حصلت على Louppe من App Store أو بالتنزيل. لا يرسل Louppe ملفات أو معرّفات.";
 "Slower Playback" = "إبطاء التشغيل";
 "Choose a destination folder for every route before reviewing the copy plan." = "اختر مجلد وجهة لكل مسار قبل مراجعة خطة النسخ.";
 "Choose a destination folder for every route." = "اختر مجلد وجهة لكل مسار.";

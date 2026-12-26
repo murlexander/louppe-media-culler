@@ -18,6 +18,7 @@ extension SessionStore {
                 showCameraNotice(L10n.text("“\(opened.name)” is disconnected. Photos that already loaded stay visible, and your ratings are safe. Connect it again to go on."))
             }
             self.camera = opened
+            usageCounts.recordFirst(\.firstCamera)
             openFolder(folder)
             if !opened.unusable.isEmpty {
                 showCameraNotice(L10n.text("“\(opened.name)” can’t send these files over USB, so they aren’t shown: \(opened.unusable.prefix(3).joined(separator: ", ")). Use a card reader for them."))

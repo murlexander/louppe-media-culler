@@ -491,6 +491,7 @@ final class PhotosLibraryTests: XCTestCase {
         }
         XCTAssertEqual(reopened.items.filter { $0.rating == .yes }.count, 1)
         XCTAssertNil(reopened.usageCounts.state.firstMark)
+        XCTAssertNotNil(reopened.usageCounts.state.firstPhotos)
     }
 
     private struct Fixture {
