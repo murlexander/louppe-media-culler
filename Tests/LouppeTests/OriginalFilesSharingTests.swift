@@ -7,6 +7,8 @@ import XCTest
 final class OriginalFilesSharingTests: XCTestCase {
     private var requests: [OriginalFilesSharer.Request] = []
     private var live: (@MainActor (OriginalFilesSharer.Request) -> Bool)!
+    private let existing = OriginalFilesSharer.existing
+    private let patience = OriginalFilesSharer.patience
 
     override func setUp() async throws {
         try await super.setUp()
@@ -17,6 +19,8 @@ final class OriginalFilesSharingTests: XCTestCase {
 
     override func tearDown() async throws {
         OriginalFilesSharer.present = live
+        OriginalFilesSharer.existing = existing
+        OriginalFilesSharer.patience = patience
         try await super.tearDown()
     }
 
@@ -103,6 +107,47 @@ final class OriginalFilesSharingTests: XCTestCase {
         store.isExportPresented = false
         try await Task.sleep(for: .milliseconds(300))
         XCTAssertEqual(requests.count, 1)
+    }
+
+    func testExportStaysOpenToNameMissingOriginals() async throws {
+        let fixture = try SelectionInteractionFixture()
+        defer { fixture.remove() }
+        let store = try fixture.readyStore(count: 2)
+        try FileManager.default.removeItem(at: store.items[1].primaryURL)
+        var alerts = 0, sent = 0
+        OriginalFilesSharer.share(store.originalFileTargets(forItems: [0, 1]), from: .view(ShareAnchor()), store: store,
+                                  canPresent: { _ in true }, report: { _ in alerts += 1 }, didShare: { sent += 1 })
+        try await waitUntil { self.requests.count == 1 }
+        requests[0].didChoose(true)
+        requests[0].didFinish(nil)
+        XCTAssertEqual(alerts, 1)
+        XCTAssertEqual(sent, 0, "Closing the sheet would take the alert with it")
+    }
+
+    func testADriveThatDoesNotAnswerHoldsBackOnlyItsOwnFiles() async throws {
+        let fixture = try SelectionInteractionFixture()
+        defer { fixture.remove() }
+        let store = try fixture.readyStore(count: 3)
+        let stuck = store.items[0].primaryURL, answer = DispatchSemaphore(value: 0), live = existing
+        OriginalFilesSharer.existing = { targets, check in
+            if targets.urls == [stuck] { answer.wait() }
+            return live(targets, check)
+        }
+        func share(_ index: Int) {
+            OriginalFilesSharer.share(.item(index: index, revision: store.items[index].contentRevision), from: .window, store: store)
+        }
+        share(0)
+        share(1)
+        try await waitUntil { self.requests.count == 1 }
+        XCTAssertEqual(requests[0].urls, [store.items[1].primaryURL])
+        answer.signal()
+
+        OriginalFilesSharer.patience = .milliseconds(50)
+        share(0)
+        try await waitUntil { store.originalHandoffAlert != nil }
+        answer.signal()
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertEqual(requests.count, 1, "A late answer opens no menu")
     }
 
     func testTheMenuOpensAtThePointerOrBelowTheToolbarsTrailingEnd() throws {

@@ -47,6 +47,8 @@ extension OriginalFileTargets {
 @MainActor
 final class ShareAnchor {
     fileprivate(set) weak var view: NSView?
+    /// False once the button's sheet has closed, also when a new one is open.
+    var isInWindow: Bool { view?.window != nil }
 }
 
 struct ShareAnchorView: NSViewRepresentable {
@@ -79,18 +81,29 @@ enum OriginalFilesSharer {
     /// Shows the menu and returns whether it could. Tests replace it, so they
     /// never open a share menu.
     static var present: @MainActor (Request) -> Bool = presentLive
-    private static var active: SharePresentation?
-    private static var isChecking = false
+    /// One per share still open or being sent, so each can report its own end.
+    private static var active: [SharePresentation] = []
+    /// The running file check. A newer share replaces it, so a drive that
+    /// doesn't answer holds back only its own files.
+    private static var checking: OriginalFileSweepCancellation?
+    /// How long the originals' drive may take before Louppe says so.
+    static var patience: Duration = .seconds(20)
+    /// Tests replace it to stand in for a drive that doesn't answer.
+    static var existing: @Sendable (OriginalFileTargets, OriginalFileSweepCancellation) -> OriginalFileTargets? = { targets, check in
+        targets.existing(isCancelled: { check.isCancelled })
+    }
 
     /// File, tile and Gallery menus and the Command Palette.
     static func share(_ origin: OriginalFilesOrigin, from anchor: SharePickerAnchor, store: SessionStore) {
+        guard store.admitsHandOff(origin) else { return }
         share(store.originalFileTargets(for: origin), from: anchor, store: store,
               canPresent: { !$0.isSessionCommandPresentationActive },
               report: { [weak store] in store?.originalHandoffAlert = $0 })
     }
 
     /// Files are checked off-main first. Missing or replaced originals are
-    /// left out and reported once the menu closes.
+    /// left out and reported once the menu closes. `didShare` runs only when
+    /// nothing was left out, so it can't close a sheet over that report.
     static func share(_ targets: OriginalFileTargets?, from anchor: SharePickerAnchor, store: SessionStore,
                       canPresent: @escaping @MainActor (SessionStore) -> Bool,
                       report: @escaping @MainActor (OriginalHandoffAlert) -> Void,
@@ -99,15 +112,29 @@ enum OriginalFilesSharer {
         let unavailable = OriginalHandoffAlert(title: title, message: L10n.text(
             "The originals are missing or changed since Louppe scanned them. Rescan the folder or reconnect its drive, then try again."))
         guard let targets = targets?.forSharing else { return report(unavailable) }
-        guard !isChecking else { return }
-        isChecking = true
+        checking?.cancel()
+        let check = OriginalFileSweepCancellation()
+        checking = check
+        let existing = existing
         let token = store.mediaReadAccess?.begin()
         let session = store.originalHandoffSession
+        let deadline = Task { @MainActor [weak store] in
+            try await Task.sleep(for: patience)
+            guard checking === check else { return }
+            check.cancel()
+            checking = nil
+            guard let store, store.isCurrentOriginalHandoffSession(session), canPresent(store) else { return }
+            report(OriginalHandoffAlert(title: title, message: L10n.text(
+                "The drive with these originals isn’t responding. Reconnect it, then try again.")))
+        }
         Task { @MainActor [weak store] in
             let present = await Task.detached(priority: .userInitiated) {
-                withExtendedLifetime(token) { targets.existing() }
+                withExtendedLifetime(token) { existing(targets, check) }
             }.value
-            isChecking = false
+            deadline.cancel()
+            // A newer share or the deadline took over.
+            guard checking === check else { return }
+            checking = nil
             guard let store, store.isCurrentOriginalHandoffSession(session), canPresent(store) else { return }
             guard let present else { return report(unavailable) }
             let missing = targets.files.count - present.files.count
@@ -119,7 +146,10 @@ enum OriginalFilesSharer {
             }, didFinish: { error in
                 // The chosen app may still be reading until here.
                 withExtendedLifetime(token) {}
-                guard let error else { return didShare() }
+                guard let error else {
+                    if missing == 0 { didShare() }
+                    return
+                }
                 let cancelled = (error as NSError).domain == NSCocoaErrorDomain
                     && (error as NSError).code == NSUserCancelledError
                 if !cancelled { report(OriginalHandoffAlert(title: title, message: error.localizedDescription)) }
@@ -130,18 +160,18 @@ enum OriginalFilesSharer {
     private static func presentLive(_ request: Request) -> Bool {
         guard let (view, rect) = request.anchor.resolve() else { return false }
         let presentation = SharePresentation(request: request, window: view.window)
-        active = presentation
+        active.append(presentation)
         presentation.picker.show(relativeTo: rect, of: view, preferredEdge: .minY)
         return true
     }
 
     fileprivate static func end(_ presentation: SharePresentation) {
-        if active === presentation { active = nil }
+        active.removeAll { $0 === presentation }
     }
 }
 
 /// Keeps the picker, its files' read access and the delegate alive until the
-/// chosen service ends or the next share replaces it.
+/// chosen service ends.
 @MainActor
 private final class SharePresentation: NSObject, @MainActor NSSharingServicePickerDelegate,
                                        @MainActor NSSharingServiceDelegate {
