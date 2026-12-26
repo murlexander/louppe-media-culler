@@ -214,12 +214,12 @@ import XCTest
         try start(["POCKET_CARD_SLOW": "400"], waits: false)
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label ENDSWITH 'so far'")).firstMatch.exists, "the list is still going on")
         XCTAssertTrue(filter("photos").exists && filter("videos").exists)
-        XCTAssertFalse(filter("type").exists, "types come when the list is complete")
+        XCTAssertTrue(filter("type").exists, "dimmed or not, it is where it will be")
         shot("16-while-listing")
     }
 
-    /// One type of photo is no choice, so the title says it. 215 pairs and 8 videos, copied from the test card.
-    func testACardOfPairsHasNoTypeMenu() throws {
+    /// The card he has: its menu names the one type and offers the files apart. 215 pairs and 8 videos, copied from the test card.
+    func testACardOfPairs() throws {
         let card = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathComponent("X-T50"), folder = card.appendingPathComponent("DCIM/100_FUJI")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: card.deletingLastPathComponent()) }
@@ -232,12 +232,17 @@ import XCTest
         }
         for number in 0..<8 { try FileManager.default.copyItem(at: video, to: folder.appendingPathComponent("DSCF\(2000 + number).MOV")) }
         try start(on: card)
-        XCTAssertFalse(filter("type").exists)
-        let names = ["all", "photos", "videos", "unmarked", "yes", "no"]
+        let names = ["all", "photos", "videos", "type", "unmarked", "yes", "no"]
         everythingIsOnScreen(names)
         for name in names { XCTAssertGreaterThanOrEqual(filter(name).frame.width.rounded(), app.frame.width >= 400 ? 44 : 36, name) }
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label IN {'215 photos, RAW + JPEG, and 8 videos', '215 RAW + JPEG and 8 videos'}")).firstMatch.exists)
         shot("15-pairs")
+        choose(type: "RAW and JPEG Separately"); sleep(1)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '430 photos'")).firstMatch.exists)
+        everythingIsOnScreen(names)
+        choose(type: "JPEG"); sleep(1)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'JPEG, 215'")).firstMatch.exists)
+        shot("15-pairs-jpeg")
     }
 
     /// By place: after its menu was open, an iPad reports the choices beside it as not hittable, while taps on them work.
