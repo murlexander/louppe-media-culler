@@ -140,7 +140,8 @@ import XCTest
         shot("list-upright")
         turn(.landscapeLeft)
         shot("list-side")
-        if window.width >= 960 {
+        // Beside the grid on a wide window, and on a large phone on its side.
+        if window.width >= 960 || window.width > 900 && window.height < 500 {
             XCTAssertFalse(app.navigationBars["To Import"].exists)
             XCTAssertTrue(app.collectionViews["picks"].exists)
         } else { XCTAssertTrue(app.navigationBars["To Import"].exists) }

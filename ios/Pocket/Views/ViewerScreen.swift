@@ -375,6 +375,7 @@ struct ViewerScreen: View {
 
     private var photoArea: some View {
         panes
+            .modifier(AboveFold())
             .offset(y: pull)
             .scaleEffect(1 - min(pull, 300) / 1500)
             .overlay(alignment: .bottomTrailing) {
@@ -772,6 +773,23 @@ struct ViewerScreen: View {
             Key("Back to Grid", UIKeyCommand.inputEscape) { leave() },
             Key("Back to Grid", " ") { leave() },
         ])
+    }
+}
+
+/// An iPhone Duo that stands half open like a laptop has a fold across the screen. The photo stands
+/// above it, and the strip and the buttons lie flat under the thumbs. A fold from top to bottom is
+/// left alone: half the width would make a photo too small to judge.
+private struct AboveFold: ViewModifier {
+    @State private var below: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        content
+            .padding(.bottom, below)
+            .onGeometryChange(for: CGFloat.self) { space in
+                guard #available(iOS 27.1, *) else { return 0 }
+                let fold = space.reservedRegions(kind: .division).first { $0.frame.width > $0.frame.height }
+                return fold.map { max(0, space.size.height - $0.frame.minY) } ?? 0
+            } action: { below = $0 }
     }
 }
 
