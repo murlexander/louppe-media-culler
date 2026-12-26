@@ -4,19 +4,22 @@ import SwiftUI
 struct HomeScreen: View {
     @Environment(PocketModel.self) private var model
     @Environment(\.scenePhase) private var phase
-    @Environment(\.dynamicTypeSize) private var textSize
     @State private var path: [Source] = []
     @State private var asksForDates = false
     @State private var picksMore = false
     @State private var hold = HoldState()
+    @State private var showsAllTrips = false
+    @State private var showsAllAlbums = false
 
     var body: some View {
         @Bindable var model = model
         NavigationStack(path: $path) {
             content
+                .accessibilityElement(children: .contain).accessibilityLabel("Louppe")
                 .navigationTitle("Louppe Pocket")
-                // Large and in the bar itself, which holds nothing else.
-                .toolbarTitleDisplayMode(textSize.isAccessibilitySize ? .inline : .inlineLarge)
+                // Only the way back has this name. The page itself has no bar.
+                .toolbar(.hidden, for: .navigationBar)
+                .modifier(TopFade())
                 .navigationDestination(for: Source.self) { GridScreen(source: $0, decisions: model.decisions) }
         }
         .environment(hold)
@@ -48,11 +51,11 @@ struct HomeScreen: View {
                 Text("Allow access in Settings to choose from your photos.").foregroundStyle(Color.quiet)
             } actions: { SettingsButton() }
         case .limited, .full:
-            if !model.isLoaded { ProgressView() } else { library }
+            if !model.isLoaded { ProgressView() } else { ScrollViewReader { library($0) } }
         }
     }
 
-    private var library: some View {
+    private func library(_ page: ScrollViewProxy) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
                 CardsSection { path.append($0.source) }
@@ -60,29 +63,9 @@ struct HomeScreen: View {
                 if model.photos.isEmpty {
                     ContentUnavailableView("No Photos", systemImage: "photo.on.rectangle")
                 } else {
-                    if !model.trips.isEmpty {
-                        section("Trips") {
-                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 320), spacing: 20, alignment: .top)], spacing: 24) {
-                                ForEach(model.trips) { trip in
-                                    NavigationLink(value: trip) { TripCard(source: trip, picks: model.picks(in: Set(trip.photos.map(\.id))).count) }.buttonStyle(.plain)
-                                }
-                            }
-                        }
-                    }
-                    section("Dates") {
-                        Button { asksForDates = true } label: { row { Label("Choose Dates", systemImage: "calendar") } }.buttonStyle(.plain)
-                    }
-                    let albums = model.albums.filter { $0.count > 0 }
-                    if !albums.isEmpty {
-                        section("Albums") {
-                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 320), spacing: 20)], spacing: 10) {
-                                ForEach(albums) { album in
-                                    Button { Task { path.append(await model.source(for: album)) } } label: { row { AlbumRow(album: album) } }
-                                        .buttonStyle(.plain)
-                                }
-                            }
-                        }
-                    }
+                    section("Dates") { DatesRow(open: { path.append($0) }, choose: { asksForDates = true }) }
+                    if !model.trips.isEmpty { section("Trips") { trips(page) }.id("Trips") }
+                    if model.shelves?.isEmpty != true { section("Albums") { albums(page) }.id("Albums") }
                 }
             }
             .padding(.horizontal, 16)
@@ -97,14 +80,19 @@ struct HomeScreen: View {
         }
     }
 
-    private func row(@ViewBuilder _ content: () -> some View) -> some View {
-        HStack {
-            content()
-            Spacer(minLength: 8)
-            Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary).accessibilityHidden(true)
+    @ViewBuilder private func trips(_ page: ScrollViewProxy) -> some View {
+        let shown = showsAllTrips ? model.trips[...] : model.trips.prefix(HomeCount.trips)
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 320), spacing: 20, alignment: .top)], alignment: .leading, spacing: 14) {
+            ForEach(shown) { trip in
+                NavigationLink(value: trip) { TripCard(source: trip, picks: model.picks(in: Set(trip.photos.map(\.id))).count) }.buttonStyle(.plain)
+            }
         }
-        .frame(minHeight: 48)
-        .contentShape(.rect)
+        if model.trips.count > HomeCount.trips { UnrollLine(name: "Trips", count: model.trips.count, isUnrolled: $showsAllTrips, page: page) }
+    }
+
+    @ViewBuilder private func albums(_ page: ScrollViewProxy) -> some View {
+        AlbumsGrid(showsAll: showsAllAlbums) { path.append($0) }
+        if model.recentAlbums.count > HomeCount.albums { UnrollLine(name: "Albums", count: model.recentAlbums.count, isUnrolled: $showsAllAlbums, page: page) }
     }
 
     private var limited: some View {
@@ -113,38 +101,6 @@ struct HomeScreen: View {
             Spacer()
             Button("Choose More") { picksMore = true }.buttonStyle(.glass)
         }
-    }
-}
-
-private struct TripCard: View {
-    @Environment(\.dynamicTypeSize) private var textSize
-    let source: Source
-    let picks: Int
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 2) {
-                ForEach(PocketModel.covers(source.photos)) { LibraryImage(id: $0.id, size: .tile(300)).aspectRatio(0.72, contentMode: .fit) }
-            }
-            .clipShape(.rect(cornerRadius: 14, style: .continuous))
-            let isLarge = textSize.isAccessibilitySize
-            let layout = isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
-            layout {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(source.title).font(.headline)
-                    Text(source.dates).font(.subheadline).foregroundStyle(Color.quiet).fixedSize(horizontal: false, vertical: true)
-                }
-                if !isLarge { Spacer() }
-                VStack(alignment: isLarge ? .leading : .trailing, spacing: 2) {
-                    Text("\(source.photos.count)").font(.headline).monospacedDigit()
-                    if picks > 0 { Text("\(picks) Yes").font(.subheadline).foregroundStyle(Color.yes).monospacedDigit() }
-                }
-            }
-        }
-        .contentShape(.rect)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(source.title), \(source.dates), \(source.photos.count) pictures" + (picks > 0 ? ", \(picks) marked Yes" : ""))
-        .accessibilityIdentifier("trip")
     }
 }
 

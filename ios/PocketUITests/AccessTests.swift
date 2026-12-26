@@ -49,9 +49,16 @@ import XCTest
         XCTAssertTrue(shared.waitForExistence(timeout: 20))
         XCTAssertTrue((min(shown.count, 6)..<100).contains(Int(shared.label.prefix { $0.isNumber }) ?? 0), shared.label)
         XCTAssertTrue(app.buttons["Choose More"].exists)
-        XCTAssertFalse(app.staticTexts["Albums"].exists)
         picture("22-limited")
-        app.buttons["Choose Dates"].tap()
+        // Photos names only the albums that hold a shared photo, and there may be none.
+        if app.staticTexts["Albums"].waitForExistence(timeout: 5) {
+            for _ in 0..<4 where !app.buttons["album"].exists { app.swipeUp(); sleep(1) }
+            XCTAssertTrue(app.buttons["album"].firstMatch.waitForExistence(timeout: 5))
+            XCTAssertFalse(app.staticTexts["From My Mac"].exists, "his own albums stay his own")
+            sleep(1); picture("25-limited-albums")
+            for _ in 0..<4 where !app.buttons["Custom"].isHittable { app.swipeDown(); sleep(1) }
+        }
+        app.buttons["Custom"].tap()
         app.buttons["Open"].tap()
         let tile = app.cells.matching(identifier: "tile").firstMatch
         XCTAssertTrue(tile.waitForExistence(timeout: 10))
