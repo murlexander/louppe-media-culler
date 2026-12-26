@@ -40,8 +40,10 @@ final class CameraFolder: @unchecked Sendable {
     private var storedBytes: Int64 = 0
     /// Since the camera was last listed.
     private var deleted: Set<URL> = []
-    /// Seen on this camera: one file of a RAW + JPEG pair stays when the other is deleted.
-    private var keepsPartners = false
+    /// What this camera showed: "jpg>raf" means that a RAF stays when its JPG is deleted.
+    private var staying: Set<String> = []
+    /// Files on the camera that the folder can't show.
+    private var hidden: [String] = []
     /// Told when the camera stops answering or is gone.
     var failed: (@Sendable () -> Void)?
 
@@ -80,8 +82,9 @@ final class CameraFolder: @unchecked Sendable {
         var next: Int? { blocks.first { !stored.blocks[$0] } }
     }
 
-    init(url: URL, store: URL, files: [String: any CameraFile], capacity: Int64? = nil) throws {
+    init(url: URL, store: URL, files: [String: any CameraFile], hidden: [String] = [], capacity: Int64? = nil) throws {
         self.url = url
+        self.hidden = hidden
         prefix = url.standardizedFileURL.path + "/"
         self.store = store
         self.capacity = capacity ?? min(40 << 30, max(1 << 30, (ExportDestinationValidator.availableCapacity(at: store.deletingLastPathComponent()) ?? 0) / 2))
@@ -107,8 +110,9 @@ final class CameraFolder: @unchecked Sendable {
     var isEmpty: Bool { condition.withLock { files.isEmpty } }
 
     /// After the camera was listed again. What was read before stays, for the files that are still there.
-    func update(_ listed: [String: any CameraFile]) {
+    func update(_ listed: [String: any CameraFile], hidden: [String] = []) {
         condition.withLock {
+            self.hidden = hidden
             var updated: [String: Stored] = [:]
             for (place, file) in listed {
                 // Without a date, nothing tells two uncompressed photos of one name apart.
@@ -235,7 +239,11 @@ final class CameraFolder: @unchecked Sendable {
         guard condition.withLock({ isConnected }) else { throw CameraError.disconnected }
         for stored in files {
             if stored.file.isLocked { throw CameraError.protected(stored.file.name) }
-            // A voice memo that Louppe doesn't show, for example, can't be kept safe.
+            // What Louppe can't show, such as a voice memo, it can't keep safe either.
+            let stem = (stored.file.name as NSString).deletingPathExtension.lowercased()
+            if let partner = condition.withLock({ hidden.first { ($0 as NSString).deletingPathExtension.lowercased() == stem } }) {
+                throw CameraError.tied(stored.file.name, partner)
+            }
             let place = stored.url.deletingLastPathComponent()
             // A thumbnail the camera made for a clip is no loss.
             for name in stored.file.companions where !name.lowercased().hasSuffix(".thm") {
@@ -247,34 +255,57 @@ final class CameraFolder: @unchecked Sendable {
         }
     }
 
-    /// The files that share a name with these and are meant to stay, such as the RAW of a JPEG. An X-T50
-    /// keeps them. Until this camera is seen to do so too, each needs a copy before the others go.
-    func partners(of urls: [URL]) -> [URL] {
+    /// A file that shares its name with others that are about to go, and is meant to stay.
+    struct Partner {
+        let url: URL
+        /// What it shows if it does stay, such as "jpg>raf". Files on two cards show nothing about each other.
+        fileprivate let shows: Set<String>
+    }
+
+    /// Those that need a copy first, such as the RAW of a JPEG. An X-T50 keeps it when the JPEG goes. For each
+    /// combination, a camera has to show once that it does so too.
+    func partners(of urls: [URL]) -> [Partner] {
         func stem(_ place: String) -> String { (place as NSString).deletingPathExtension.lowercased() }
+        func format(_ place: String) -> String { (place as NSString).pathExtension.lowercased() }
         let going = Set(urls.map { String($0.standardizedFileURL.path.dropFirst(prefix.count)) })
         return condition.withLock {
-            let tied = going.flatMap { place in files[place]?.file.companions.map { ((place as NSString).deletingLastPathComponent as NSString).appendingPathComponent($0) } ?? [] }
-            let stems = Set((going + tied).map(stem))
-            return keepsPartners ? [] : files.keys.filter { !going.contains($0) && stems.contains(stem($0)) }.sorted().map { url.appendingPathComponent($0) }
+            files.filter { !going.contains($0.key) }.compactMap { place, stored in
+                let others = going.filter { other in
+                    stem(other) == stem(place) || files[other]?.file.companions.contains {
+                        ((other as NSString).deletingLastPathComponent as NSString).appendingPathComponent($0) == place
+                    } == true
+                }
+                guard !others.allSatisfy({ staying.contains(format($0) + ">" + format(place)) }) else { return nil }
+                let sameCard = others.filter { files[$0]?.file.storage == stored.file.storage }
+                return Partner(url: url.appendingPathComponent(place), shows: Set(sameCard.map { format($0) + ">" + format(place) }))
+            }
         }
     }
 
-    /// Asks the camera itself, not what was read before.
-    func stillHolds(_ url: URL, copiedTo copy: URL) -> Bool {
-        guard let file = stored(url)?.file, let handle = try? FileHandle(forReadingFrom: copy) else { return false }
-        defer { try? handle.close() }
-        let count = Int(min(file.size, 64 << 10)), readsParts = condition.withLock { readsParts }
-        let isThere = queue.sync {
-            guard readsParts else {
-                let again = store.appendingPathComponent(UUID().uuidString)
-                defer { unlink(again.path) }
-                return (try? file.download(to: again)) != nil
+    /// After the others were deleted and all of these were still there.
+    func trust(_ partners: [Partner]) { condition.withLock { for partner in partners { staying.formUnion(partner.shows) } } }
+
+    /// Asks the camera itself, not what was read before. One that reads no parts is only asked if `downloading`.
+    func begins(_ url: URL, with head: Data, downloading: Bool = false) throws -> Bool {
+        guard let file = stored(url)?.file else { throw CameraError.incomplete }
+        let readsParts = condition.withLock { readsParts }
+        return try queue.sync {
+            if readsParts {
+                let data = try file.read(at: 0, count: head.count)
+                return !data.isEmpty && head.starts(with: data)
             }
-            guard let data = try? file.read(at: 0, count: count), !data.isEmpty else { return false }
-            return data == (try? handle.read(upToCount: data.count))
+            guard downloading else { return true }
+            let again = store.appendingPathComponent(UUID().uuidString)
+            defer { unlink(again.path) }
+            try file.download(to: again)
+            return try Self.head(of: again) == head
         }
-        if isThere { condition.withLock { keepsPartners = true } }
-        return isThere
+    }
+
+    static func head(of copy: URL) throws -> Data {
+        let handle = try FileHandle(forReadingFrom: copy)
+        defer { try? handle.close() }
+        return try handle.read(upToCount: 64 << 10) ?? Data()
     }
 
     func hasCompanions(_ urls: [URL]) -> Bool { urls.contains { stored($0)?.file.companions.isEmpty == false } }

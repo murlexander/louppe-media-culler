@@ -39,9 +39,9 @@ import Foundation
         unusable = result.unusable
         isConnected = true
         if let folder {
-            folder.update(result.files)
+            folder.update(result.files, hidden: result.unusable)
         } else {
-            let folder = try CameraFolder(url: result.folder, store: CameraStandIns.store(for: key, root: root), files: result.files)
+            let folder = try CameraFolder(url: result.folder, store: CameraStandIns.store(for: key, root: root), files: result.files, hidden: result.unusable)
             folder.failed = { [weak self] in
                 Task { @MainActor in
                     guard let self, self.isConnected else { return }
@@ -61,7 +61,7 @@ import Foundation
     }
 
     /// Where a photo waits for a moment on its way to the Trash.
-    var staging: URL { CameraStandIns.store(for: key, root: root).appendingPathComponent(".leaving", isDirectory: true) }
+    var staging: URL { CameraStandIns.staging(for: key, root: root) }
 
     func close() {
         lost = nil

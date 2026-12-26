@@ -6412,7 +6412,7 @@ final class SessionStore: ObservableObject {
     /// partial failure its already-trashed files are put back. If that
     /// rollback also fails, the app reports the inconsistent pair explicitly.
     func performCleanUp(_ mode: CleanUpMode) {
-        guard photosBatch == nil, !isNewFileOperationBlocked else { return }
+        guard photosBatch == nil, !isNewFileOperationBlocked, !isRefreshingCamera else { return }
         flushPendingFilter()
         guard !takesSelection(mode) || mapAdmitsAction() else { return }
         // Resolve targets first — .selection reads the live selection —

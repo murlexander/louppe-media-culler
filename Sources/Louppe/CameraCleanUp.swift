@@ -7,7 +7,9 @@ enum CameraCleanUp {
     static func run(_ photos: [CleanUpPhotoSnapshot], in folder: CameraFolder, staging: URL, trash: @Sendable (URL) throws -> URL,
                     isStopped: () -> Bool, progress: @escaping CleanUpWorker.Progress) -> TrashBatchResult {
         var reporter = ThrottledProgress(total: photos.reduce(0) { $0 + $1.item.individualFiles.count }, callback: progress)
-        var removed: [TrashedPhotoSnapshot] = [], problem: String?, leftPart = false
+        var removed: [TrashedPhotoSnapshot] = [], problem: String?, leftPart = false, keepsStaging = false
+        // Its own place: what an earlier run had to leave there stays.
+        let all = staging, staging = all.appendingPathComponent(UUID().uuidString, isDirectory: true)
         // A JPEG goes after the RAW it belongs to, also when they are listed as two photos.
         let photos = photos.enumerated().sorted {
             (folder.hasCompanions($0.element.item.individualFiles.map(\.url)) ? 1 : 0, $0.offset)
@@ -23,19 +25,27 @@ enum CameraCleanUp {
             do {
                 try requireSamePhoto()
                 try folder.requireDeletable(files)
-                let copies = try files.map { TrashedFile(original: $0, trash: try copyToTrash($0, in: folder, staging: staging, trash: trash)) }
+                let copies = try files.map { try copyToTrash($0, in: folder, staging: staging, trash: trash) }
+                let partners = folder.partners(of: files)
+                let kept = try partners.map { try copy($0.url, in: folder, to: staging) }
                 try requireSamePhoto()
-                let partners = try folder.partners(of: files).map { (url: $0, copy: try copy($0, in: folder, to: staging.appendingPathComponent("Partners"))) }
+                // A card can be changed without a word from the camera.
+                for (file, copy) in zip(files, copies) where try !folder.begins(file, with: copy.head) { throw CameraError.changed(photo.item.displayName) }
                 let outcome = Result { try folder.delete(files) }
-                for partner in partners {
-                    if !folder.stillHolds(partner.url, copiedTo: partner.copy) {
-                        _ = try trash(partner.copy)
+                for (partner, copy) in zip(partners, kept) where (try? folder.begins(partner.url, with: copy.head, downloading: true)) != true {
+                    leftPart = true
+                    do {
+                        _ = try trash(copy.url)
                         problem = CameraError.partnerGone(partner.url.lastPathComponent).localizedDescription
-                        leftPart = true
-                    } else { try? FileManager.default.removeItem(at: partner.copy) }
+                    } catch {
+                        // The next launch tries again.
+                        keepsStaging = true
+                        problem = error.localizedDescription
+                    }
                 }
                 try outcome.get()
-                removed.append(TrashedPhotoSnapshot(index: photo.index, item: photo.item, files: copies))
+                if !leftPart { folder.trust(partners) }
+                removed.append(TrashedPhotoSnapshot(index: photo.index, item: photo.item, files: zip(files, copies).map { TrashedFile(original: $0, trash: $1.url) }))
                 reporter.advance(by: files.count)
             } catch {
                 leftPart = leftPart || files.contains { folder.size(of: $0) == nil }
@@ -43,25 +53,30 @@ enum CameraCleanUp {
             }
         }
         reporter.finish()
-        try? FileManager.default.removeItem(at: staging)
+        if !keepsStaging { try? FileManager.default.removeItem(at: staging) }
+        rmdir(all.path)
         return TrashBatchResult(succeeded: removed, stalePhotos: [], failedPhotos: problem == nil ? 0 : photos.count - removed.count,
                                 inconsistentPhotos: 0, journalFailure: false, requiresRecovery: false,
                                 cameraProblem: problem, leftPartOfAPhoto: leftPart)
     }
 
-    private static func copyToTrash(_ url: URL, in folder: CameraFolder, staging: URL, trash: (URL) throws -> URL) throws -> URL {
-        let landed = try trash(try copy(url, in: folder, to: staging))
+    private typealias Copy = (url: URL, head: Data)
+
+    private static func copyToTrash(_ url: URL, in folder: CameraFolder, staging: URL, trash: (URL) throws -> URL) throws -> Copy {
+        let copy = try copy(url, in: folder, to: staging), landed = try trash(copy.url)
         try requireWhole(landed, of: url, in: folder)
-        return landed
+        return (landed, copy.head)
     }
 
-    private static func copy(_ url: URL, in folder: CameraFolder, to place: URL) throws -> URL {
+    /// Hidden until it is whole, so that nothing takes a part of it for the photo.
+    private static func copy(_ url: URL, in folder: CameraFolder, to staging: URL) throws -> Copy {
+        let place = staging.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: place, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        let copy = place.appendingPathComponent(url.lastPathComponent)
-        try? FileManager.default.removeItem(at: copy)
-        try folder.save(url, to: copy)
-        try requireWhole(copy, of: url, in: folder)
-        return copy
+        let arriving = place.appendingPathComponent(".arriving"), copy = place.appendingPathComponent(url.lastPathComponent)
+        try folder.save(url, to: arriving)
+        try requireWhole(arriving, of: url, in: folder)
+        try FileManager.default.moveItem(at: arriving, to: copy)
+        return (copy, try CameraFolder.head(of: copy))
     }
 
     private static func requireWhole(_ copy: URL, of url: URL, in folder: CameraFolder) throws {

@@ -1436,8 +1436,11 @@ precedence over the remembered position; it keeps the opening's verified folder.
   follows `ICCameraDeviceCanDeleteOneFile`. It copies every file of a photo to the Mac's
   Trash before it deletes the first one and ends at the first problem. ImageCaptureCore
   ties a JPEG to its RAW (`pairedRawImage`, not in every connection). An X-T50 keeps the
-  RAW when only the JPEG goes. Until a camera is seen to do so, the file that stays is
-  copied to the Mac first and read back from the camera afterwards.
+  RAW when only the JPEG goes. Until a camera has shown that for a combination such as
+  JPG and RAF on one card, the file that stays is copied to the Mac first and read back from
+  the camera afterwards. Right before a deletion the start of each file is compared with
+  the camera. Copies on their way wait in `.leaving`, and the next launch moves what a
+  crash left there to the Trash. Files Louppe can't show block the deletion of their namesakes.
 - Brands differ in what PTP makes optional. A camera that refuses to read a part
   gets `requestDownload` for whole files (`Progress.cancel()` stops it; the
   device's `cancelDownload()` alone doesn't). A Sony in MTP can list for minutes

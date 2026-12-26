@@ -482,6 +482,65 @@ private func background<Result: Sendable>(_ work: @escaping @Sendable () throws 
         XCTAssertEqual(try Data(contentsOf: root.appendingPathComponent("Trash/DSCF0001.RAF")), Data("RAF".utf8))
     }
 
+    /// That a JPEG outlives its RAW says nothing about the other way round.
+    func testEachCombinationHasToShowThatTheOtherFileStays() async throws {
+        let deleted = Order()
+        var files = try pair("DSCF0001", deleted: deleted) + pair("DSCF0002", deleted: deleted)
+        files[2].beforeRead = { _ in if deleted.values.contains("DSCF0002.JPG") { throw CameraError.refused("") } }
+        let (result, _, trash) = try await cleanUp(files, [["DSCF0001.RAF"], ["DSCF0002.JPG"]])
+        XCTAssertEqual(result.cameraProblem, CameraError.partnerGone("DSCF0002.RAF").localizedDescription)
+        XCTAssertEqual(trash, ["DSCF0001.RAF", "DSCF0002.JPG", "DSCF0002.RAF"])
+    }
+
+    func testNothingIsDeletedWhenTheCardChangedUnnoticed() async throws {
+        let deleted = Order(), reads = Order()
+        var files = try pair("DSCF0001", deleted: deleted)
+        files[0].beforeRead = { _ in
+            reads.add("")
+            if reads.values.count == 2 { throw CameraError.refused("no such file") }
+        }
+        let (result, _, _) = try await cleanUp(files, [["DSCF0001.RAF", "DSCF0001.JPG"]])
+        XCTAssertEqual(result.failedPhotos, 1)
+        XCTAssertEqual(deleted.values, [])
+    }
+
+    func testAPhotoBesideAClipThatCanNotBeShownStays() async throws {
+        let deleted = Order()
+        var clip = file("DSCF0001.MOV", "clip"), photo = file("DSCF0001.JPG", "photo")
+        clip.claimedSize = Int64(UInt32.max)
+        photo.onDelete = { deleted.add("JPG") }
+        let listed = try sync([clip, photo])
+        let folder = try CameraFolder(url: listed.folder, store: CameraStandIns.store(for: "key", root: root), files: listed.files, hidden: listed.unusable)
+        XCTAssertThrowsError(try folder.requireDeletable([place(folder, "DSCF0001.JPG")])) { XCTAssertEqual($0 as? CameraError, .tied("DSCF0001.JPG", "DSCF0001.MOV")) }
+    }
+
+    /// Louppe or the Mac may stop between the camera's deletion and the Trash.
+    func testAPhotoOnItsWayGoesToTheTrashAtTheNextLaunch() throws {
+        let place = CameraStandIns.staging(for: "key", root: root).appendingPathComponent("run/photo"), trash = root.appendingPathComponent("Trash")
+        for folder in [place, trash] { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
+        try Data("photo".utf8).write(to: place.appendingPathComponent("DSCF0001.RAF"))
+        try Data("ph".utf8).write(to: place.appendingPathComponent(".arriving"))
+        CameraStandIns.clearStores(in: root, trash: { _ in throw CameraError.incomplete })
+        XCTAssertTrue(FileManager.default.fileExists(atPath: place.appendingPathComponent("DSCF0001.RAF").path))
+        CameraStandIns.clearStores(in: root, trash: {
+            let landed = trash.appendingPathComponent($0.lastPathComponent)
+            try FileManager.default.moveItem(at: $0, to: landed)
+            return landed
+        })
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: trash.path), ["DSCF0001.RAF"])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: CameraStandIns.staging(for: "key", root: root).path))
+    }
+
+    func testAPhotoFromTheSecondCardKeepsItsRatingWhenItMovesUp() throws {
+        let first = file("DSCF0001.JPG", "one")
+        var second = file("DSCF0001.JPG", "second")
+        second.storage = "SLOT 2/DCIM"
+        let both = try identities(try sync([first, second]).folder), alone = try identities(try sync([second]).folder)
+        XCTAssertNotNil(both["102_FUJI 2/DSCF0001.JPG"])
+        XCTAssertEqual(alone, ["102_FUJI/DSCF0001.JPG": try XCTUnwrap(both["102_FUJI 2/DSCF0001.JPG"])])
+        XCTAssertEqual(try identities(try sync([first, second]).folder), both)
+    }
+
     func testAJPEGWhoseRAWIsChosenTooGoesAfterIt() async throws {
         let deleted = Order(), files = try pair("DSCF0001", deleted: deleted)
         let (result, _, _) = try await cleanUp(files, [["DSCF0001.JPG"], ["DSCF0001.RAF"]])

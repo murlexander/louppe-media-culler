@@ -30,16 +30,22 @@ enum CameraStandIns {
         if let names = FileManager.default.enumerator(atPath: folder.path) {
             for case let name as String in names where places[name] == nil {
                 let path = folder.path + "/" + name
-                if lstat(path, &status) == 0, isStandIn(status) { set(path, aside: name, status, in: home) }
+                if lstat(path, &status) == 0, isStandIn(status) { try set(path, aside: name, status, in: home) }
             }
         }
+        // First everything that has to go, since a photo from the second card may move up.
+        var missing: [(place: String, file: any CameraFile)] = []
         for (place, file) in places {
             let path = folder.path + "/" + place
             if lstat(path, &status) == 0 {
                 guard isStandIn(status) else { continue }
                 if status.st_size == file.size, isSame(file.modified, status.st_mtimespec) { continue }
-                set(path, aside: place, status, in: home)
+                try set(path, aside: place, status, in: home)
             }
+            missing.append((place, file))
+        }
+        for (place, file) in missing {
+            let path = folder.path + "/" + place
             if bringBack(place, of: file, to: path, in: home) { continue }
             let descriptor = open(path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0)
             guard descriptor >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
@@ -57,10 +63,12 @@ enum CameraStandIns {
 
     /// Another card, or a USB mode that shows nothing, must not cost the ratings, which belong to the
     /// stand-in itself. So it waits beside the folder until its photo is back.
-    private static func set(_ path: String, aside place: String, _ status: stat, in home: URL) {
+    private static func set(_ path: String, aside place: String, _ status: stat, in home: URL) throws {
         let away = waitingPlace(place, in: home)
-        try? makeFolder(away)
-        if rename(path, away.appendingPathComponent("\(status.st_size)-\(status.st_mtimespec.tv_sec)").path) != 0 { unlink(path) }
+        try makeFolder(away)
+        guard rename(path, away.appendingPathComponent("\(status.st_size)-\(status.st_mtimespec.tv_sec)").path) == 0 else {
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
     }
 
     private static func bringBack(_ place: String, of file: any CameraFile, to path: String, in home: URL) -> Bool {
@@ -76,15 +84,31 @@ enum CameraStandIns {
         return false
     }
 
+    /// The same for "102_FUJI" and "102_FUJI 2", because the number depends on the other card.
     private static func waitingPlace(_ place: String, in home: URL) -> URL {
-        home.appendingPathComponent(".away", isDirectory: true).appendingPathComponent(place, isDirectory: true)
+        let folder = (place as NSString).deletingLastPathComponent.replacingOccurrences(of: #"(^| )[0-9]+$"#, with: "", options: .regularExpression)
+        return home.appendingPathComponent(".away", isDirectory: true)
+            .appendingPathComponent((folder as NSString).appendingPathComponent((place as NSString).lastPathComponent), isDirectory: true)
     }
 
-    /// Removes what an earlier Louppe read from cameras and couldn't clear itself.
-    static func clearStores(in root: URL = root) {
+    /// Removes what an earlier Louppe read from cameras and couldn't clear itself. A photo that was on its
+    /// way to the Trash still goes there: it may be the only copy.
+    static func clearStores(in root: URL = root, trash: (URL) throws -> URL = CameraCleanUp.trash) {
         for home in (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? [] {
             try? FileManager.default.removeItem(at: store(for: home.lastPathComponent, root: root))
+            let staging = staging(for: home.lastPathComponent, root: root)
+            var isDone = true
+            if let copies = FileManager.default.enumerator(at: staging, includingPropertiesForKeys: [.isRegularFileKey], options: .skipsHiddenFiles) {
+                for case let copy as URL in copies where (try? copy.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true {
+                    if (try? trash(copy)) == nil { isDone = false }
+                }
+            }
+            if isDone { try? FileManager.default.removeItem(at: staging) }
         }
+    }
+
+    static func staging(for key: String, root: URL = root) -> URL {
+        root.appendingPathComponent(key, isDirectory: true).appendingPathComponent(".leaving", isDirectory: true)
     }
 
     static func store(for key: String, root: URL = root) -> URL {
