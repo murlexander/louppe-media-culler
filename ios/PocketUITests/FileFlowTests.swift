@@ -204,7 +204,7 @@ import XCTest
         return CGFloat(best)
     }
 
-    /// Chosen while the grid still runs on from a flick, the switch comes when it stops. A filter chosen then does not get it stuck.
+    /// Chosen while the grid still runs on from a flick, the switch comes when it stops. Nor does a filter chosen then keep it held.
     func test8ASwitchWhileTheGridRunsOn() throws {
         try start(); apart()
         app.buttons["filter type"].tap(); sleep(1)

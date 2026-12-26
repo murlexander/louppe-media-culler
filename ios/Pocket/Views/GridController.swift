@@ -289,8 +289,6 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
             let shown = stack.cover(decisions).id
             act(stack, decisions[shown] == nil || decisions.onlyYes(of: shown) != nil ? .yes : .clear)
         } else {
-            // From here on the viewer says when the grid is free again.
-            isMoving = false
             act(stack, .open)
         }
     }
@@ -309,7 +307,6 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
             let photos = isGrouped ? stack.photos : days.flatMap { $0.stacks.map { $0.photos[0] } }
             let first = isGrouped ? stack.photos.firstIndex(of: stack.cover(decisions)) ?? 0 : days[..<index.section].reduce(index.item) { $0 + $1.stacks.count }
             holding = Holding(photos: photos, gesture: HoldGesture(count: photos.count, first: first, start: start, width: view.bounds.width, isRow: !isGrouped), finger: press.start)
-            isMoving = false
             touched(true)
             selection.prepare(); impact.prepare()
             impact.impactOccurred(intensity: 0.5)
@@ -422,10 +419,7 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
 
     // MARK: Scrolling
 
-    /// A finger moves the list, or it still runs on.
-    private var isMoving = false
-
-    override func scrollViewWillBeginDragging(_ scrollView: UIScrollView) { isMoving = true; touched(true) }
+    override func scrollViewWillBeginDragging(_ scrollView: UIScrollView) { touched(true) }
     override func scrollViewDidScroll(_ scrollView: UIScrollView) { if scrollView.isTracking || scrollView.isDecelerating { hasMoved = true } }
     /// The bars come a moment after the grid, and one may come later. A grid at its top stays there.
     override func scrollViewDidChangeAdjustedContentInset(_ scrollView: UIScrollView) {
@@ -434,22 +428,8 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
         if wasAtTop, !collectionView.isTracking { collectionView.contentOffset.y = top }
     }
     override func scrollViewDidScrollToTop(_ scrollView: UIScrollView) { hasMoved = true }
-    override func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) { if decelerate { waitForRest() } else { rest() } }
-    override func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) { rest() }
-
-    private func rest() {
-        guard isMoving else { return }
-        isMoving = false
-        touched(false)
-    }
-
-    /// A list that gets other tiles while it runs on may stop without a word.
-    private func waitForRest() {
-        Task { [weak self] in
-            while let self, isMoving, collectionView.isDecelerating || collectionView.isTracking { try? await Task.sleep(for: .milliseconds(100)) }
-            self?.rest()
-        }
-    }
+    override func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) { if !decelerate { touched(false) } }
+    override func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) { touched(false) }
 
     // MARK: Data source
 
