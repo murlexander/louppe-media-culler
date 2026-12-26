@@ -2301,3 +2301,4 @@
 "“{0}” can’t be deleted without “{1}”, because the camera keeps them together." = "“{0}” can’t be deleted without “{1}”, because the camera keeps them together.";
 "Each photo is copied to this Mac’s Trash before it is deleted from the camera." = "Each photo is copied to this Mac’s Trash before it is deleted from the camera.";
 "Stop" = "Stop";
+"“{0}” on the camera is not the photo shown here. Use Rescan Folder, then try again." = "“{0}” on the camera is not the photo shown here. Use Rescan Folder, then try again.";

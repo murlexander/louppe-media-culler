@@ -2318,3 +2318,4 @@
 "“{0}” can’t be deleted without “{1}”, because the camera keeps them together." = "无法只删除“{0}”而保留“{1}”，因为相机将它们视为一组。";
 "Each photo is copied to this Mac’s Trash before it is deleted from the camera." = "每张照片都会先复制到这台 Mac 的废纸篓，再从相机中删除。";
 "Stop" = "停止";
+"“{0}” on the camera is not the photo shown here. Use Rescan Folder, then try again." = "相机上的“{0}”不是这里显示的照片。请使用“重新扫描文件夹”，然后重试。";

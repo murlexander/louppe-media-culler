@@ -275,7 +275,7 @@ struct ExportView: View {
     /// Share sends originals as they are, so it stands beside a plain Copy
     /// only. Apple Photos items have no original file to hand over.
     private var canShare: Bool {
-        mode == .copy && !isRoutingCopies && store.photosBatch == nil
+        mode == .copy && !isRoutingCopies && store.photosBatch == nil && store.camera == nil
     }
 
     /// Sends the items Copy would include, without XMP sidecars or the RAW of

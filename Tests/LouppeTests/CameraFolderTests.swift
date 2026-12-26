@@ -6,7 +6,7 @@ import XCTest
 /// A camera that lists scripted files and may be unplugged, stall or refuse.
 struct FakeCameraFile: CameraFile {
     var storage = "SLOT 1/DCIM", folder = "102_FUJI"
-    let name: String
+    var name: String
     var data = Data()
     var modified: Date? = Date(timeIntervalSince1970: 1_790_000_000)
     var claimedSize: Int64?
@@ -114,6 +114,23 @@ private final class Asked: @unchecked Sendable {
         XCTAssertNotNil(after[".louppe_session.json"])
     }
 
+    /// Another card, or a USB mode that lists nothing, between two sessions.
+    func testRatingsWaitWhileTheirPhotosAreAway() async throws {
+        let mine = file("DSCF0001.JPG", data: try jpeg(width: 300, height: 200)), its = file("DSCF0001.JPG", data: try jpeg(width: 200, height: 300))
+        let start = try identities(try sync([mine]).folder)
+        XCTAssertEqual(places(try sync([])), [])
+        XCTAssertEqual(try identities(try sync([mine]).folder), start)
+        for (photo, expected) in [(mine, Rating.undecided), (its, .undecided), (mine, .yes)] {
+            let store = makeStore()
+            store.openCamera(connected(FakeCamera([photo])), root: root)
+            try await ready(store)
+            XCTAssertEqual(store.items.map(\.rating), [expected])
+            if photo.data == mine.data, expected == .undecided { store.rate(.yes) }
+            store.closeSession()
+            try await eventually { store.sourceFolder == nil }
+        }
+    }
+
     func testTwoCardsKeepEveryDifferentPhotoAndListABackupOnce() throws {
         func second(_ name: String, _ text: String, _ date: TimeInterval = 0) -> FakeCameraFile {
             var file = file(name, text)
@@ -178,6 +195,26 @@ private final class Asked: @unchecked Sendable {
         XCTAssertTrue(whole.isWhole)
         XCTAssertEqual(try Data(contentsOf: whole.url), raw)
         XCTAssertLessThan(asked.bytes, raw.count + (1 << 20), "no part twice")
+    }
+
+    /// HEIF keeps the Exif among the pixels.
+    func testHEIFDetailsComeWithoutThePixels() async throws {
+        let photo = NSMutableData(), noise = try XCTUnwrap(CGImageSourceCreateWithData(try jpeg(width: 6000, height: 4000) as CFData, nil))
+        let destination = try XCTUnwrap(CGImageDestinationCreateWithData(photo, "public.heic" as CFString, 1, nil))
+        CGImageDestinationAddImageFromSource(destination, noise, 0, nil)
+        XCTAssertTrue(CGImageDestinationFinalize(destination))
+        let local = root.appendingPathComponent("local.HIF"), asked = Asked()
+        // A real one is larger than a drawing.
+        photo.append(Data([0, 0x40, 0, 0]) + Data("free".utf8) + Data(count: 0x400000 - 8))
+        try (photo as Data).write(to: local)
+        let url = place(try folder([file("DSCF0001.HIF", data: photo as Data, asked: asked)]), "DSCF0001.HIF")
+        try await background {
+            let mine = MetadataExtractor.scanInfo(for: url), its = MetadataExtractor.scanInfo(for: local)
+            XCTAssertEqual(mine.cameraModel, "X-T50")
+            XCTAssertEqual(mine.cameraModel, its.cameraModel)
+            XCTAssertEqual(mine.captureDate, its.captureDate)
+        }
+        XCTAssertLessThan(asked.bytes, 1 << 20)
     }
 
     func testAnOrdinaryFileIsReadWhereItIs() async throws {
@@ -422,6 +459,39 @@ private final class Asked: @unchecked Sendable {
         XCTAssertEqual(deleted.values, ["DSCF0001.RAF"])
     }
 
+    func testAJPEGWhoseRAWIsChosenTooGoesAfterIt() async throws {
+        let deleted = Order(), files = try pair("DSCF0001", deleted: deleted)
+        let (result, _, _) = try await cleanUp(files, [["DSCF0001.JPG"], ["DSCF0001.RAF"]])
+        XCTAssertEqual(result.succeeded.map(\.index).sorted(), [0, 1])
+        XCTAssertEqual(deleted.values, ["DSCF0001.RAF", "DSCF0001.JPG"])
+    }
+
+    func testACompanionThatIsNotShownIsNotLost() async throws {
+        let deleted = Order()
+        var photo = file("DSCF0001.JPG", "photo")
+        photo.companions = ["DSCF0001.WAV"]
+        photo.onDelete = { deleted.add("JPG") }
+        let (result, _, trash) = try await cleanUp([photo], [["DSCF0001.JPG"]])
+        XCTAssertEqual(result.failedPhotos, 1)
+        XCTAssertEqual(trash + deleted.values, [])
+    }
+
+    /// The card was changed while the old photos are still on screen.
+    func testAnotherPhotoOfTheSameNameStays() async throws {
+        let deleted = Order()
+        var other = file("DSCF0001.JPG", "another")
+        other.onDelete = { deleted.add("JPG") }
+        let folder = try folder([file("DSCF0001.JPG", "photo")]), staging = root.appendingPathComponent("Leaving")
+        let items = try await background { try FolderScanner.scan(folder.url) { _ in } }
+        folder.update(try sync([other]).files)
+        let result = try await background {
+            CameraCleanUp.run([CleanUpPhotoSnapshot(index: 0, item: items[0])], in: folder, staging: staging,
+                              trash: { $0 }, isStopped: { false }, progress: { _, _ in })
+        }
+        XCTAssertEqual(result.cameraProblem, CameraError.changed("DSCF0001.JPG").localizedDescription)
+        XCTAssertEqual(deleted.values, [])
+    }
+
     func testCleanUpEndsAtAProtectedPhotoAProblemOrAStop() async throws {
         let deleted = Order()
         var files = try pair("DSCF0001", deleted: deleted) + pair("DSCF0002", deleted: deleted, failing: "DSCF0002.JPG") + pair("DSCF0003", deleted: deleted)
@@ -523,6 +593,26 @@ private final class Asked: @unchecked Sendable {
         try await ready(store)
         XCTAssertNil(store.cameraNotice)
         XCTAssertEqual(store.items.map(\.rating), [.no, .undecided])
+        store.closeSession()
+        try await eventually { store.sourceFolder == nil }
+    }
+
+    func testACameraThatStopsAnsweringIsReportedAndTriedAgainOnRescan() async throws {
+        var photo = file("DSCF0001.JPG", data: try jpeg(width: 300, height: 200))
+        let answers = Asked(), camera = FakeCamera([photo]), store = makeStore()
+        store.openCamera(connected(camera), root: root)
+        try await ready(store)
+        photo.name = "DSCF0002.JPG"
+        photo.beforeRead = { answers.add($0); throw CameraError.noAnswer }
+        camera.files.append(photo)
+        store.rescan()
+        try await eventually { store.cameraNotice != nil && store.items.count == 2 }
+        XCTAssertFalse(store.canCleanUp)
+        camera.files[1].beforeRead = { _ in }
+        store.rescan()
+        try await eventually { store.cameraNotice == nil }
+        XCTAssertEqual(store.camera?.isConnected, true)
+        try await ready(store)
         store.closeSession()
         try await eventually { store.sourceFolder == nil }
     }

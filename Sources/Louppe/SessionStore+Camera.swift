@@ -4,6 +4,7 @@ extension SessionStore {
     /// Opens the camera's photos like a folder. They stay on the camera.
     func openCamera(_ camera: ConnectedCamera, root: URL = CameraStandIns.root) {
         guard case .welcome = phase, !isNewFileOperationBlocked, !isSessionCommandPresentationActive else { return }
+        closeCamera()
         beginProgressFlow(.cameraOpening, origin: .command)
         cameraOpening.start(camera, root: root) { [weak self] opened in
             guard let self else { opened?.close(); return }
@@ -32,13 +33,19 @@ extension SessionStore {
 
     /// Lists the camera again before the folder is scanned again.
     func refreshCamera(_ camera: CameraSession, reconnecting found: ConnectedCamera? = nil, then scan: @escaping @MainActor () -> Void) {
-        guard !isRefreshingCamera, !isCleaningUp else { return }
+        guard !isRefreshingCamera else { return }
         isRefreshingCamera = true
         Task {
+            // Photos must not change under a copy or Clean Up, and a rescan is refused while one runs.
+            @MainActor func waitForFileOperation() async {
+                while isFileOperationRunning, self.camera === camera { try? await Task.sleep(for: .milliseconds(200)) }
+            }
+            await waitForFileOperation()
             do {
                 if let found { try await camera.reconnect(found) } else { try await camera.refresh() }
                 if self.camera === camera { cameraNotice = nil }
             } catch { if self.camera === camera { showCameraNotice(error.localizedDescription) } }
+            await waitForFileOperation()
             if self.camera === camera { scan() }
             isRefreshingCamera = false
         }

@@ -2301,3 +2301,4 @@
 "“{0}” can’t be deleted without “{1}”, because the camera keeps them together." = "“{0}” को “{1}” के बिना नहीं मिटाया जा सकता, क्योंकि कैमरा उन्हें साथ रखता है।";
 "Each photo is copied to this Mac’s Trash before it is deleted from the camera." = "कैमरे से मिटाने से पहले हर फ़ोटो इस Mac के कूड़ेदान में कॉपी होती है।";
 "Stop" = "रोकें";
+"“{0}” on the camera is not the photo shown here. Use Rescan Folder, then try again." = "कैमरे पर “{0}” यहाँ दिख रही फ़ोटो नहीं है। फ़ोल्डर फिर स्कैन करें का उपयोग करें, फिर कोशिश करें।";

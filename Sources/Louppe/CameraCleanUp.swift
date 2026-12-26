@@ -8,11 +8,23 @@ enum CameraCleanUp {
                     isStopped: () -> Bool, progress: @escaping CleanUpWorker.Progress) -> TrashBatchResult {
         var reporter = ThrottledProgress(total: photos.reduce(0) { $0 + $1.item.individualFiles.count }, callback: progress)
         var removed: [TrashedPhotoSnapshot] = [], problem: String?, leftPart = false
+        // A JPEG goes after the RAW it belongs to, also when they are listed as two photos.
+        let photos = photos.enumerated().sorted {
+            (folder.hasCompanions($0.element.item.individualFiles.map(\.url)) ? 1 : 0, $0.offset)
+                < (folder.hasCompanions($1.element.item.individualFiles.map(\.url)) ? 1 : 0, $1.offset)
+        }.map(\.element)
         for photo in photos where problem == nil && !isStopped() {
             let files = photo.item.individualFiles.map(\.url)
+            // Another card may hold another photo of the same name.
+            func requireSamePhoto() throws {
+                guard photo.validationFiles.allSatisfy({ $0.scannedIdentity != nil && MediaSourceRevision(url: $0.url, identity: $0.scannedIdentity).matchesCurrentFile() })
+                else { throw CameraError.changed(photo.item.displayName) }
+            }
             do {
+                try requireSamePhoto()
                 try folder.requireDeletable(files)
                 let copies = try files.map { TrashedFile(original: $0, trash: try copyToTrash($0, in: folder, staging: staging, trash: trash)) }
+                try requireSamePhoto()
                 try folder.delete(files)
                 removed.append(TrashedPhotoSnapshot(index: photo.index, item: photo.item, files: copies))
                 reporter.advance(by: files.count)

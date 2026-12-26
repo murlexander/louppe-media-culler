@@ -528,7 +528,7 @@ enum DuplicateBurstAnalysis {
     }
 
     private static func streamDigest(at url: URL) throws -> String? {
-        guard let url = try? CameraFolder.readable(url).url, let handle = try? FileHandle(forReadingFrom: url) else { return nil }
+        guard let url = try? CameraFolder.readable(url, isCancelled: { Task.isCancelled }).url, let handle = try? FileHandle(forReadingFrom: url) else { return nil }
         defer { try? handle.close() }
         var hasher = SHA256()
         while true {
@@ -559,7 +559,9 @@ enum DuplicateBurstAnalysis {
     }
 
     private static func perceptualHash(at url: URL) -> UInt64? {
-        guard let url = try? CameraFolder.readable(url).url, let source = CGImageSourceCreateWithURL(url as CFURL, nil) else {
+        // The camera's own preview will do, and spares fetching the whole card.
+        if CameraFolder.containing(url) != nil { return ImagePipeline.decodeImage(url: url, maxPixel: 160).flatMap(perceptualHash(of:)) }
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else {
             return nil
         }
         let options: CFDictionary = [
@@ -568,9 +570,10 @@ enum DuplicateBurstAnalysis {
             kCGImageSourceThumbnailMaxPixelSize: 160,
             kCGImageSourceShouldCacheImmediately: false,
         ] as CFDictionary
-        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options) else {
-            return nil
-        }
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, options).flatMap(perceptualHash(of:))
+    }
+
+    private static func perceptualHash(of image: CGImage) -> UInt64? {
         let width = 9
         let height = 8
         var pixels = [UInt8](repeating: 0, count: width * height)

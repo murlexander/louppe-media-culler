@@ -38,6 +38,10 @@ final class CameraFolder: @unchecked Sendable {
     private var readsParts = true
     private var hasReadPart = false
     private var storedBytes: Int64 = 0
+    /// Since the camera was last listed.
+    private var deleted: Set<URL> = []
+    /// Told when the camera stops answering or is gone.
+    var failed: (@Sendable () -> Void)?
 
     private final class Stored {
         var file: any CameraFile
@@ -105,7 +109,8 @@ final class CameraFolder: @unchecked Sendable {
         condition.withLock {
             var updated: [String: Stored] = [:]
             for (place, file) in listed {
-                if let stored = files[place], stored.file.size == file.size, stored.file.modified == file.modified {
+                // Without a date, nothing tells two uncompressed photos of one name apart.
+                if let stored = files[place], stored.file.size == file.size, let date = file.modified, stored.file.modified == date {
                     stored.file = file
                     updated[place] = stored
                 } else {
@@ -115,6 +120,7 @@ final class CameraFolder: @unchecked Sendable {
                 }
             }
             files = updated
+            deleted = []
             isConnected = true
         }
         makeFolders(for: listed.keys)
@@ -149,10 +155,10 @@ final class CameraFolder: @unchecked Sendable {
 
     /// Runs `body` on the parts that suffice for most photos, and once more on the whole file when it
     /// answers nil to that.
-    static func read<Result>(_ url: URL, _ need: Need, _ body: (Readable) -> Result?) -> Result? {
-        guard let file = try? readable(url, need) else { return nil }
+    static func read<Result>(_ url: URL, _ need: Need, isCancelled: () -> Bool = { false }, _ body: (Readable) -> Result?) -> Result? {
+        guard let file = try? readable(url, need, isCancelled: isCancelled) else { return nil }
         if let result = body(file) { return result }
-        guard !file.isWhole, let whole = try? readable(url) else { return nil }
+        guard !file.isWhole, let whole = try? readable(url, isCancelled: isCancelled) else { return nil }
         return body(whole)
     }
 
@@ -229,13 +235,17 @@ final class CameraFolder: @unchecked Sendable {
             if stored.file.isLocked { throw CameraError.protected(stored.file.name) }
             // macOS may delete the RAW along with its JPEG.
             let place = stored.url.deletingLastPathComponent()
-            for name in stored.file.companions where !files.contains(where: { $0.url == place.appendingPathComponent(name) }) {
-                if condition.withLock({ self.files.values.contains { $0.url == place.appendingPathComponent(name) } }) {
+            // A thumbnail the camera made for a clip is no loss.
+            for name in stored.file.companions where !name.lowercased().hasSuffix(".thm") {
+                let companion = place.appendingPathComponent(name)
+                guard files.contains(where: { $0.url == companion }) || condition.withLock({ deleted.contains(companion) }) else {
                     throw CameraError.tied(stored.file.name, name)
                 }
             }
         }
     }
+
+    func hasCompanions(_ urls: [URL]) -> Bool { urls.contains { stored($0)?.file.companions.isEmpty == false } }
 
     /// Deletes files on the camera for good, each RAW before the JPEG it belongs to. What is deleted
     /// before an error leaves the folder.
@@ -247,6 +257,7 @@ final class CameraFolder: @unchecked Sendable {
                 try stored.file.delete()
                 condition.withLock {
                     self.files = self.files.filter { $0.value !== stored }
+                    deleted.insert(stored.url)
                     storedBytes -= Int64(stored.blocks.count - stored.missing) * Self.block
                 }
                 unlink(stored.url.path)
@@ -338,11 +349,13 @@ final class CameraFolder: @unchecked Sendable {
                     }
                 }
             } catch {
-                condition.withLock {
+                let isLost = condition.withLock {
                     // Everything waits for the same camera.
                     if let error = error as? CameraError, error == .disconnected || error == .noAnswer { isConnected = false }
                     fail(isConnected ? requests.filter { $0.stored === stored } : requests, error)
+                    return !isConnected
                 }
+                if isLost { failed?() }
             }
         }
     }
@@ -396,7 +409,9 @@ final class CameraFolder: @unchecked Sendable {
     /// A camera that counts in 32 bits starts over at 4 GB and would fill the rest with the wrong part.
     private func requireTruth(_ file: any CameraFile) throws {
         let count = Int(min(1 << 16, file.size - (1 << 32)))
-        let start = try file.read(at: 0, count: count), beyond = try file.read(at: 1 << 32, count: count)
+        let start = try file.read(at: 0, count: count), beyond: Data
+        // Some never answer there, and are fine otherwise.
+        do { beyond = try file.read(at: 1 << 32, count: count) } catch CameraError.noAnswer { throw CameraError.incomplete }
         let shared = min(start.count, beyond.count)
         guard shared > 0, start.prefix(shared) != beyond.prefix(shared) else { throw CameraError.incomplete }
     }

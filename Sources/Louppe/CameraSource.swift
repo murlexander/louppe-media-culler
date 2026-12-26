@@ -41,6 +41,7 @@ enum CameraError: LocalizedError, Equatable {
     case incomplete
     case protected(String)
     case tied(String, String)
+    case changed(String)
 
     var errorDescription: String? {
         switch self {
@@ -50,6 +51,7 @@ enum CameraError: LocalizedError, Equatable {
         case .refused(let reason): L10n.text("The camera didn’t let Louppe read it. \(reason)")
         case .incomplete: L10n.text("The camera sent only part of a file.")
         case .protected(let name): L10n.text("“\(name)” is protected on the camera, or the card is locked.")
+        case .changed(let name): L10n.text("“\(name)” on the camera is not the photo shown here. Use Rescan Folder, then try again.")
         case .tied(let name, let partner): L10n.text("“\(name)” can’t be deleted without “\(partner)”, because the camera keeps them together.")
         }
     }

@@ -30,7 +30,7 @@ enum CameraStandIns {
         if let names = FileManager.default.enumerator(atPath: folder.path) {
             for case let name as String in names where places[name] == nil {
                 let path = folder.path + "/" + name
-                if lstat(path, &status) == 0, isStandIn(status) { unlink(path) }
+                if lstat(path, &status) == 0, isStandIn(status) { set(path, aside: name, status, in: home) }
             }
         }
         for (place, file) in places {
@@ -38,8 +38,9 @@ enum CameraStandIns {
             if lstat(path, &status) == 0 {
                 guard isStandIn(status) else { continue }
                 if status.st_size == file.size, isSame(file.modified, status.st_mtimespec) { continue }
-                unlink(path)
+                set(path, aside: place, status, in: home)
             }
+            if bringBack(place, of: file, to: path, in: home) { continue }
             let descriptor = open(path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0)
             guard descriptor >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
             defer { close(descriptor) }
@@ -50,6 +51,33 @@ enum CameraStandIns {
             }
         }
         return Result(folder: folder, files: places, unusable: unusable)
+    }
+
+    // MARK: Photos that are away
+
+    /// Another card, or a USB mode that shows nothing, must not cost the ratings, which belong to the
+    /// stand-in itself. So it waits beside the folder until its photo is back.
+    private static func set(_ path: String, aside place: String, _ status: stat, in home: URL) {
+        let away = waitingPlace(place, in: home)
+        try? makeFolder(away)
+        if rename(path, away.appendingPathComponent("\(status.st_size)-\(status.st_mtimespec.tv_sec)").path) != 0 { unlink(path) }
+    }
+
+    private static func bringBack(_ place: String, of file: any CameraFile, to path: String, in home: URL) -> Bool {
+        let away = waitingPlace(place, in: home)
+        for name in (try? FileManager.default.contentsOfDirectory(atPath: away.path)) ?? [] {
+            var status = stat()
+            let waiting = away.appendingPathComponent(name).path
+            guard lstat(waiting, &status) == 0, isStandIn(status), status.st_size == file.size,
+                  isSame(file.modified, status.st_mtimespec), rename(waiting, path) == 0 else { continue }
+            rmdir(away.path)
+            return true
+        }
+        return false
+    }
+
+    private static func waitingPlace(_ place: String, in home: URL) -> URL {
+        home.appendingPathComponent(".away", isDirectory: true).appendingPathComponent(place, isDirectory: true)
     }
 
     /// Removes what an earlier Louppe read from cameras and couldn't clear itself.

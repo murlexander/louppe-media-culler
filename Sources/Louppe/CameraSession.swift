@@ -42,6 +42,13 @@ import Foundation
             folder.update(result.files)
         } else {
             let folder = try CameraFolder(url: result.folder, store: CameraStandIns.store(for: key, root: root), files: result.files)
+            folder.failed = { [weak self] in
+                Task { @MainActor in
+                    guard let self, self.isConnected else { return }
+                    self.isConnected = false
+                    self.lost?()
+                }
+            }
             folder.register()
             self.folder = folder
         }

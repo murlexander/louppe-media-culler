@@ -1125,7 +1125,7 @@ final class SessionStore: ObservableObject {
             && !isLegacySessionMigrationConfirmationPresented
     }
     var canCleanUp: Bool {
-        photosBatch == nil && camera?.canDelete != false && !items.isEmpty
+        photosBatch == nil && camera?.canDelete != false && !isRefreshingCamera && !items.isEmpty
             && !isNewFileOperationBlocked
             && !isLegacySessionMigrationConfirmationPresented
     }
@@ -5017,7 +5017,7 @@ final class SessionStore: ObservableObject {
             openPhotosBatch(page: batch.range.page, continuing: true)
             return
         }
-        if let camera, camera.isConnected, !isRefreshingCamera {
+        if let camera, !isRefreshingCamera {
             refreshCamera(camera) { [weak self] in self?.rescan() }
             return
         }
