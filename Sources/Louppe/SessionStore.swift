@@ -710,7 +710,9 @@ final class SessionStore: ObservableObject {
     }
     @Published var recentFolders: [URL] = []
     private let recentFolderOperations: SecurityScopedFolderBookmarks.Operations
-    private var isLoadingRecents = false
+    private var recents: SecurityScopedFolderBookmarks.Recents
+    private var recentsBeingResolved: [SecurityScopedFolderBookmarks.Entry] = []
+    private var recentsVolumeObserver: AnyCancellable?
     /// Stored folders that haven't resolved yet. Welcome keeps their place.
     @Published private(set) var pendingRecentCount = 0
     let pinnedFolders: PinnedFoldersStore
@@ -1596,6 +1598,7 @@ final class SessionStore: ObservableObject {
         self.duplicateBurstGrouping = duplicateBurstGrouping
         self.reviewDefaults = reviewDefaults
         self.recentFolderOperations = recentFolderOperations
+        recents = SecurityScopedFolderBookmarks.Recents(from: reviewDefaults)
         self.usageCounts = UsageCounts(defaults: reviewDefaults, sender: usageCountsSender)
         self.supportAsks = SupportAsks(defaults: reviewDefaults)
         let photosNetworkSettings = PhotosNetworkPreferences.load(from: reviewDefaults)
@@ -9562,58 +9565,72 @@ final class SessionStore: ObservableObject {
     // MARK: - Recent folders
 
     /// The list is normally ready before the first window. A sleeping drive or
-    /// a server that doesn't answer fills it in later instead of holding launch.
+    /// a server that doesn't answer adds its folders later instead of holding
+    /// launch or the other folders.
     private func loadRecents() {
-        let stored = SecurityScopedFolderBookmarks.storedRecentsCount(in: reviewDefaults)
-        guard stored > 0 else { return }
-        isLoadingRecents = true
-        let result = OSAllocatedUnfairLock<SecurityScopedFolderBookmarks.ResolvedRecents?>(initialState: nil)
-        let isResolved = DispatchSemaphore(value: 0)
-        nonisolated(unsafe) let defaults = reviewDefaults
+        resolveRecents(recents.unlisted, holdingLaunch: true)
+        // A folder on a drive that wasn't connected comes back with the drive.
+        recentsVolumeObserver = pinnedFolders.volumeEvents.sink { [weak self] event in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                if case .unmounted = event { return }
+                self.resolveRecents(self.recents.unlisted.filter { !self.recentsBeingResolved.contains($0) })
+            }
+        }
+    }
+
+    private func resolveRecents(_ entries: [SecurityScopedFolderBookmarks.Entry], holdingLaunch: Bool = false) {
+        guard !entries.isEmpty else { return }
+        recentsBeingResolved += entries
         let operations = recentFolderOperations
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let resolved = SecurityScopedFolderBookmarks.resolveRecents(from: defaults, operations: operations)
-            result.withLock { $0 = resolved }
-            isResolved.signal()
-            Task { @MainActor [weak self] in self?.finishLoadingRecents(resolved) }
+        // Nil once launch stopped waiting: later results arrive one by one.
+        let early = OSAllocatedUnfairLock<[SecurityScopedFolderBookmarks.ResolvedRecent]?>(
+            initialState: holdingLaunch ? [] : nil)
+        let group = DispatchGroup()
+        for entry in entries {
+            DispatchQueue.global(qos: .userInitiated).async(group: group) { [weak self] in
+                let resolved = SecurityScopedFolderBookmarks.resolve(entry, operations: operations)
+                let isLate = early.withLock { results in
+                    results?.append(resolved)
+                    return results == nil
+                }
+                if isLate { Task { @MainActor [weak self] in self?.finishResolvingRecents([resolved]) } }
+            }
         }
-        if isResolved.wait(timeout: .now() + .milliseconds(100)) == .success, let resolved = result.withLock({ $0 }) {
-            finishLoadingRecents(resolved)
-        } else {
-            pendingRecentCount = stored
-        }
+        guard holdingLaunch else { return }
+        _ = group.wait(timeout: .now() + .milliseconds(100))
+        finishResolvingRecents(early.withLock { results in
+            defer { results = nil }
+            return results ?? []
+        })
+        pendingRecentCount = recentsBeingResolved.count
     }
 
     /// Returns at once unless a stored folder is still slow to resolve, and
     /// gives up on one that doesn't answer.
     func waitForRecents(upTo limit: Duration = .seconds(5)) async {
         let deadline = ContinuousClock.now + limit
-        while isLoadingRecents, !Task.isCancelled, .now < deadline { try? await Task.sleep(for: .milliseconds(20)) }
+        while !recentsBeingResolved.isEmpty, !Task.isCancelled, .now < deadline {
+            try? await Task.sleep(for: .milliseconds(20))
+        }
     }
 
-    private func finishLoadingRecents(_ resolved: SecurityScopedFolderBookmarks.ResolvedRecents) {
-        guard isLoadingRecents else { return }
-        isLoadingRecents = false
-        pendingRecentCount = 0
-        SecurityScopedFolderBookmarks.storeRefreshed(resolved, to: reviewDefaults)
-        let openedMeanwhile = recentFolders
-        recentFolders = resolved.folders
-        for url in openedMeanwhile.reversed() { addToRecents(url) }
+    private func finishResolvingRecents(_ results: [SecurityScopedFolderBookmarks.ResolvedRecent]) {
+        for resolved in results {
+            recents.apply(resolved)
+            if let index = recentsBeingResolved.firstIndex(of: resolved.stored) { recentsBeingResolved.remove(at: index) }
+        }
+        recents.store(to: reviewDefaults)
+        let pending = min(pendingRecentCount, recentsBeingResolved.count)
+        if pendingRecentCount != pending { pendingRecentCount = pending }
+        if results.contains(where: { $0.folder != nil }) { recentFolders = recents.folders }
     }
 
     private func addToRecents(_ url: URL) {
         guard !LouppeLaunchEnvironment.isBackgroundLaunch() else { return }
-        var folders = recentFolders
-        folders.removeAll { $0.standardizedFileURL == url.standardizedFileURL }
-        folders.insert(url, at: 0)
-        if folders.count > 8 { folders = Array(folders.prefix(8)) }
-        if isLoadingRecents {
-            SecurityScopedFolderBookmarks.saveOpened(url, to: reviewDefaults, operations: recentFolderOperations)
-            pendingRecentCount = max(0, SecurityScopedFolderBookmarks.storedRecentsCount(in: reviewDefaults) - folders.count)
-        } else {
-            SecurityScopedFolderBookmarks.save(folders, to: reviewDefaults, operations: recentFolderOperations)
-        }
-        recentFolders = folders
+        recents.open(url, operations: recentFolderOperations)
+        recents.store(to: reviewDefaults)
+        recentFolders = recents.folders
     }
 
     // MARK: - Going back to the welcome screen

@@ -94,7 +94,7 @@ final class SecurityScopedAccessTests: XCTestCase {
         XCTAssertEqual(SecurityScopedFolderBookmarks.load(from: defaults, operations: operations), [folder])
         XCTAssertEqual(try stored("recentFolderBookmarks", in: defaults), [original])
         XCTAssertEqual(recorder.active, 0)
-        SecurityScopedFolderBookmarks.save([folder], to: defaults, operations: operations)
+        SecurityScopedFolderBookmarks.open(folder, in: defaults, operations: operations)
         XCTAssertEqual(try stored("recentFolderBookmarks", in: defaults), [original])
         XCTAssertEqual(recorder.active, 0)
     }
@@ -200,7 +200,7 @@ final class SecurityScopedAccessTests: XCTestCase {
         let recents = SecurityScopedFolderBookmarks.load(from: defaults, operations: operations)
         XCTAssertEqual(recents.map(\.absoluteString), [original])
         XCTAssertEqual(try stored("recentFolderBookmarks", in: defaults), [.init(path: path, bookmark: fresh)])
-        SecurityScopedFolderBookmarks.save(recents, to: defaults, operations: operations)
+        SecurityScopedFolderBookmarks.open(recents[0], in: defaults, operations: operations)
         XCTAssertEqual(try stored("recentFolderBookmarks", in: defaults), [.init(path: path, bookmark: fresh)])
         XCTAssertEqual(recorder.active, 0)
         XCTAssertFalse(recorder.events.contains("create-without-original-authority"))

@@ -50,6 +50,8 @@ loading indicator while Louppe checks the folder. Photos added or removed since
 the last visit appear correctly when checking finishes; decisions and file
 actions become available then. Pinning does not copy your originals.
 
+Recent folders on a disconnected drive are hidden and come back when it connects.
+
 Large folders open in the normal review window as soon as their files are
 listed, on the subfolder you were last in and where you left off. While Louppe
 checks the rest, you can move with the arrow keys, switch between Gallery and

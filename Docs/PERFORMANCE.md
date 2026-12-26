@@ -711,10 +711,13 @@ for it; Quit cancels the running commit and drops the waiting one. Cache failure
 cannot fail source opening. Warm unchanged snapshots skip encoding and I/O.
 
 Recent folders resolve off the main thread at launch. The store waits at most
-100 ms for them, so the first window normally has the list; a sleeping drive or a
-server that doesn't answer fills it in later, into space Welcome keeps for it. A
-folder opened meanwhile is stored at once ahead of the stored ones, and the late
-result only updates entries that haven't changed since it read them.
+100 ms for them, so the first window normally has the list. Each folder resolves on
+its own: one on a sleeping drive or a server that doesn't answer joins the others
+later, in its stored place, and Welcome keeps space for it. A folder opened
+meanwhile is stored at once ahead of the stored ones, and a late result only
+updates an entry that hasn't changed since it was read. A folder that can't be
+reached stays stored but hidden, within the limit of eight, and is looked for again
+when a volume mounts or is renamed.
 
 Pin positions and folder memory load after the worker returns, so `SessionStore`
 repeats the final file, folder and root barrier (`repeatFinalBarrier`) after those
