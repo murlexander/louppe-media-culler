@@ -11,7 +11,7 @@ extension UIColor {
     static let louppeFilledAccent = UIColor { traits in
         UIColor(hex: traits.userInterfaceStyle == .light && traits.accessibilityContrast != .high ? 0x9853A6 : 0x794087)
     }
-    /// Yes and No as text or a line. At least 4.5 to 1 against white, light gray and the dark surround.
+    /// Yes and No as text or a line. At least 4.5 to 1 against white, light gray and black.
     static let yes = verdict(light: 0x1A7533, strong: 0x0F5C26, dark: 0x30D158)
     static let no = verdict(light: 0xC42B1C, strong: 0xA01B10, dark: 0xFF6961)
     /// Under white ink.
@@ -19,8 +19,8 @@ extension UIColor {
     static let noFill = UIColor(hex: 0xC93025)
     /// Secondary text. The system's own is 3.4 to 1 on white.
     static let quiet = UIColor { traits in traits.userInterfaceStyle == .dark ? UIColor(white: 0.72, alpha: 1) : UIColor(white: 0.38, alpha: 1) }
-    /// Around a photo that is being judged: neutral, dark, and the same in either appearance.
-    static let surround = UIColor(white: 0.11, alpha: 1)
+    /// Around a photo that is being judged, the same in either appearance.
+    static let surround = UIColor.black
 
     private static func verdict(light: UInt32, strong: UInt32, dark: UInt32) -> UIColor {
         UIColor { traits in UIColor(hex: traits.userInterfaceStyle == .dark ? dark : traits.accessibilityContrast == .high ? strong : light) }

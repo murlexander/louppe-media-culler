@@ -85,7 +85,7 @@ import XCTest
         pane.doubleTap()
         sleep(2); shot("04-two-zoomed")
         app.buttons["Yes"].tap()
-        app.buttons["Back to grid"].tap()
+        app.leaveViewer()
         mark(visible(tiles).suffix(4))
         sleep(1); shot("05-grid-picks")
         if !hasPanel { app.buttons["post"].tap(); sleep(1); shot("06-post") }
@@ -184,7 +184,7 @@ import XCTest
             app.buttons[shot].tap(); usleep(400_000)
             app.buttons["Yes"].tap()
         }
-        app.buttons["Back to grid"].tap()
+        app.leaveViewer()
         XCTAssertTrue(app.buttons["Only This"].waitForNonExistence(timeout: 5))
         XCTAssertEqual(value(inFrame: frame), "3 marked Yes")
         mark([tiles.allElementsBoundByIndex.first { $0.frame == frame }!]); usleep(500_000)
@@ -294,7 +294,7 @@ import XCTest
         visible(stacks)[1].tap(); sleep(1)
         app.buttons["Yes"].tap()
         XCTAssertTrue(app.staticTexts["Not saved yet. Trying again."].waitForExistence(timeout: 5))
-        app.buttons["Back to grid"].tap(); sleep(1)
+        app.leaveViewer(); sleep(1)
         XCTAssertTrue(app.staticTexts["Not saved yet. Trying again."].exists)
     }
 
@@ -407,7 +407,7 @@ import XCTest
         sleep(1); shot("29-low-viewer")
         let pane = app.images.matching(identifier: "pane").firstMatch
         XCTAssertGreaterThan(pane.frame.height, app.frame.height * 0.95)
-        for name in ["No", "Yes", "Only This", "Two at once", "Stack", "Back to grid"] { XCTAssertTrue(app.buttons[name].isHittable, name) }
+        for name in ["No", "Yes", "Only This", "Two at once", "Stack"] { XCTAssertTrue(app.buttons[name].isHittable, name) }
         app.buttons["Two at once"].tap(); sleep(1); shot("30-low-two")
     }
 
@@ -444,13 +444,13 @@ import XCTest
         app.typeKey("d", modifierFlags: [])
         XCTAssertTrue(tiles.matching(NSPredicate(format: "value == 'No' OR value CONTAINS 'marked No'")).firstMatch.exists, "D marks No")
         app.typeKey(" ", modifierFlags: [])
-        XCTAssertTrue(app.buttons["Back to grid"].waitForExistence(timeout: 3), "Space opens")
+        XCTAssertTrue(app.place.waitForExistence(timeout: 3), "Space opens")
         app.typeKey(.downArrow, modifierFlags: [])
         app.typeKey("f", modifierFlags: [])
         sleep(1); shot("15-keys-viewer")
         // Escape is bound too, but the simulator does not pass it on to the app.
         app.typeKey(" ", modifierFlags: [])
-        XCTAssertTrue(app.buttons["Back to grid"].waitForNonExistence(timeout: 3))
+        XCTAssertTrue(app.place.waitForNonExistence(timeout: 3))
         XCTAssertEqual(picks.count, 2)
         sleep(1); shot("16-keys-grid")
     }

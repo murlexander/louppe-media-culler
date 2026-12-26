@@ -111,7 +111,7 @@ import XCTest
         if position.label.contains("1 of 88") { app.swipeLeft(); sleep(1) }
         XCTAssertTrue(position.label.contains("2 of 88") && position.label.contains("RAW"), position.label)
         shot("viewer-raw")
-        app.buttons["Back to grid"].tap(); sleep(1)
+        app.leaveViewer(); sleep(1)
         XCTAssertTrue(value(0).hasPrefix("Yes") && !value(1).hasPrefix("Yes"))
         together()
         tiles.element(boundBy: 0).tap(); sleep(2)
@@ -183,7 +183,7 @@ import XCTest
             // The disc of the sign is 84 points tall.
             XCTAssertEqual(longest(0x1F7F3A, in: picture, at: column) > 40, !isWhole, "green")
             XCTAssertEqual(longest(0x737373, in: picture, at: column) > 40, isWhole, "grey")
-            app.buttons["Back to grid"].tap(); sleep(1)
+            app.leaveViewer(); sleep(1)
             XCTAssertEqual(value(0).hasPrefix("Yes"), !isWhole, value(0))
             XCTAssertFalse(value(0).contains("only"))
         }

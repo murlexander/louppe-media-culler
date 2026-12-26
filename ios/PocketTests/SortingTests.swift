@@ -83,6 +83,60 @@ final class FlowTouchTests: XCTestCase {
         }
     }
 
+    /// A thumb that swings aside as it sets off, up or down at up to 35 degrees, in every mix of arc,
+    /// length and speed. The mark is for the photo he saw, and a flick stays a flick.
+    func testAThumbThatSwingsAsideMarksThePhotoHeSaw() {
+        var random = SplitMix(state: 11)
+        func play(_ dx: Double, _ dy: Double, arc: Double, hook: Double, milliseconds: Double) -> FlowTouch {
+            var touch = FlowTouch.onStrip(at: start)
+            let count = Int(milliseconds / 1000 * 120), long = hypot(dx, dy)
+            for index in 1...count {
+                let t = Double(index) / Double(count), s = t * t * (3 - 2 * t)
+                let aside = arc * sin(.pi * s) + hook * min(1, s / 0.12) * (1 - max(0, (s - 0.12) / 0.88))
+                let point = CGPoint(x: start.x + dx * s - dy / long * aside + .random(in: -0.4...0.4, using: &random), y: start.y + dy * s + dx / long * aside + .random(in: -0.4...0.4, using: &random))
+                _ = touch.move(to: point, speed: nil, at: Double(index) / 120)
+            }
+            return touch
+        }
+        for angle in [0.0, 15, 25, 35] {
+            var pushes = 0, wrong = 0, marks = 0, flicks = 0, gone = 0, mistaken = 0
+            let along = cos(angle * .pi / 180), aside = sin(angle * .pi / 180)
+            for up in [-1.0, 1] { for side in [-1.0, 1] { for arc in [-20.0, 0, 20] { for milliseconds in [90.0, 160, 300] {
+                for hook in [-22.0, -14, 0, 14, 22] { for long in [90.0, 120, 170] {
+                    let touch = play(side * aside * long, up * along * long, arc: arc, hook: hook, milliseconds: milliseconds)
+                    pushes += 1
+                    if touch.verdict != nil { marks += 1; if touch.offset != 0 { wrong += 1 } }
+                } }
+                for hook in [-8.0, 0, 8] { for long in [40.0, 90, 150] {
+                    let touch = play(side * along * long, up * aside * long, arc: arc, hook: hook, milliseconds: milliseconds)
+                    flicks += 1
+                    if touch.offset != 0 { gone += 1 }
+                    if touch.verdict != nil { mistaken += 1 }
+                } }
+            } } } }
+            print("NOTE \(Int(angle)) degrees: \(wrong) of \(pushes) pushes mark a neighbour, \(marks) mark; \(gone) of \(flicks) flicks go on, \(mistaken) mark")
+            XCTAssertLessThanOrEqual(Double(wrong) / Double(pushes), angle < 20 ? 0 : 0.03, "\(angle)")
+            XCTAssertGreaterThan(Double(marks) / Double(pushes), 0.85, "\(angle)")
+            if angle < 20 {
+                XCTAssertGreaterThan(Double(gone) / Double(flicks), 0.9, "\(angle)")
+                XCTAssertEqual(mistaken, 0, "\(angle)")
+            }
+        }
+    }
+
+    /// One photo on, looked at, and then a push: the mark is for that one. The same without the look is for the one before.
+    func testAPhotoHeLookedAtIsTheOneHeMarks() {
+        for (look, photos) in [(0.4, 1), (0.02, 0)] {
+            var touch = FlowTouch.onStrip(at: start), time = 0.0
+            for step in 1...6 { time += 0.01; _ = touch.move(to: CGPoint(x: start.x - CGFloat(step) * 4, y: start.y), speed: nil, at: time) }
+            XCTAssertEqual(touch.offset, 1)
+            time += look
+            for step in 1...12 { time += 0.008; _ = touch.move(to: CGPoint(x: start.x - 24, y: start.y - CGFloat(step) * 7), speed: nil, at: time) }
+            XCTAssertEqual(touch.verdict, .yes)
+            XCTAssertEqual(touch.offset, photos, "after \(look) s")
+        }
+    }
+
     func testAnArcAlongTheRowStaysARow() {
         var touch = FlowTouch(start: start, direction: 1), photos = 0
         for index in 1...60 {
@@ -312,7 +366,7 @@ final class FlowTouchTests: XCTestCase {
         let from = CGPoint(x: 60, y: 700)
         var touch = FlowTouch.onStrip(at: from)
         XCTAssertEqual(slide(&touch, from: from, by: CGVector(dx: -38, dy: 0)).photos, 1)
-        XCTAssertEqual(touch.move(to: CGPoint(x: 7, y: 682)), 1, "a step at a slant, which a push would take back")
+        XCTAssertEqual(touch.move(to: CGPoint(x: 7, y: 688)), 1, "a step at a slant, which a push would take back")
         XCTAssertEqual((1...5).map { _ in touch.runOn(width: 440) }, [0, 0, 0, 0, 1])
         XCTAssertEqual(touch.move(to: CGPoint(x: 7, y: 640)), 0)
         XCTAssertTrue(touch.isDeciding)

@@ -6,8 +6,8 @@ enum Stroke {
     /// With the width of the strip, or 0 on the photo, and the room under the finger down to the
     /// edge of the screen.
     case began(CGPoint, width: CGFloat, room: CGFloat)
-    /// With the speed to the right in points a second, where it is known.
-    case moved(CGPoint, speed: CGFloat?)
+    /// With the speed to the right in points a second, and the time of the move, where they are known.
+    case moved(CGPoint, speed: CGFloat?, time: TimeInterval?)
     /// A tap is told apart by the side it was on: -1 left, 1 right.
     case ended(tap: Int?)
     /// A second finger, a turned phone or an interruption. Nothing is marked.
@@ -17,7 +17,7 @@ enum Stroke {
 }
 
 /// The strip under the photo: a tick for every photo, and the one in view in the middle. A Yes
-/// stands above the line and a No hangs below it, each in its colour. The thumb slides along the
+/// stands higher and a No hangs lower, each in its colour. The thumb slides along the
 /// strip to flick, and the ticks follow it. A push up or down marks.
 struct Rail: View {
     let viewer: Viewer
@@ -34,8 +34,6 @@ struct Rail: View {
         Canvas { context, size in
             let place = viewer.place, count = viewer.count, middle = size.width / 2, y = size.height / 2
             let reach = Int(min(middle, Self.widest / 2) / Self.spacing)
-            let line = CGRect(x: middle - CGFloat(reach) * Self.spacing, y: y - 0.5, width: CGFloat(2 * reach) * Self.spacing, height: 1)
-            context.fill(Path(line), with: .color(.white.opacity(0.18)))
             for offset in -reach...reach {
                 let index = place + offset, x = middle + CGFloat(offset) * Self.spacing
                 guard index >= -1, index <= count else { continue }
@@ -63,7 +61,7 @@ struct Rail: View {
         .accessibilityIdentifier("rail")
     }
 
-    /// Where the tick of a photo is drawn around the line at `y`: a Yes above it, a No below it,
+    /// Where the tick of a photo is drawn around the middle at `y`: a Yes above it, a No below it,
     /// and a photo without a mark across it.
     nonisolated static func tick(_ decision: Decision?, isHere: Bool, x: CGFloat, y: CGFloat) -> CGRect {
         let width: CGFloat = isHere ? 6 : 4, marked: CGFloat = isHere ? 21 : 14, open: CGFloat = isHere ? 30 : 10
@@ -138,7 +136,7 @@ final class PadView: UIView {
         guard let finger, touches.contains(finger) else { return }
         let point = finger.location(in: self)
         if hypot(point.x - start.x, point.y - start.y) > FlowTouch.slop { strayed = true }
-        if !onlyTaps { stroke(.moved(point, speed: nil)) }
+        if !onlyTaps { stroke(.moved(point, speed: nil, time: finger.timestamp)) }
     }
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {

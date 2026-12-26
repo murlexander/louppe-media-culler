@@ -247,7 +247,7 @@ import XCTest
         XCTAssertGreaterThan(pane.frame.height, app.frame.height * 0.75, "the photo keeps most of the height")
         shot("dial-landscape")
         // The grid behind has an Undo of its own.
-        for name in ["Back to grid", "Undo", "flow"] {
+        for name in ["Undo", "flow"] {
             XCTAssertTrue(app.buttons.matching(identifier: name).allElementsBoundByIndex.contains { $0.isHittable }, name)
         }
     }

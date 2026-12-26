@@ -174,7 +174,7 @@ struct ViewerScreen: View {
     @State private var heading = 1
     /// What the drag on the photo is: a stroke of the flow, a drag through the shots of a stack,
     /// a pull down that closes, or nothing.
-    private enum Drag { case none, stroke, scrub(Int), pull }
+    private enum Drag { case none, unclear, stroke, scrub(Int), pull }
     @State private var dragging = Drag.none
     /// Lets the photos run on while the thumb rests at an end of the strip.
     @State private var running: Task<Void, Never>?
@@ -287,7 +287,7 @@ struct ViewerScreen: View {
     private var upright: some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
-                backButton; undoButton
+                undoButton
                 Spacer(minLength: 4)
                 position
                 Spacer(minLength: 4)
@@ -311,7 +311,7 @@ struct ViewerScreen: View {
             photoArea.ignoresSafeArea(edges: .vertical).overlay(alignment: .bottom) { zoomRail }
             if viewer.stack.count > 1 { Filmstrip(viewer: viewer, decisions: model.decisions, axis: .vertical).ignoresSafeArea(edges: .vertical) }
             VStack(spacing: 8) {
-                HStack { backButton; Spacer(); undoButton }
+                HStack { Spacer(); undoButton }
                 position
                 flowSwitch
                 Spacer(minLength: 0)
@@ -333,7 +333,7 @@ struct ViewerScreen: View {
             photoArea
             rail.frame(height: 60)
             HStack(spacing: 8) {
-                backButton; flowSwitch
+                flowSwitch
                 Spacer(minLength: 4)
                 if viewer.stack.count > 1 { stackMenu }
                 undoButton
@@ -353,7 +353,7 @@ struct ViewerScreen: View {
             }
             .ignoresSafeArea(edges: .top)
             VStack(spacing: 8) {
-                HStack { backButton; Spacer(); flowSwitch }
+                HStack { Spacer(); flowSwitch }
                 position
                 Spacer(minLength: 0)
                 HStack { if viewer.stack.count > 1 { stackMenu }; Spacer(); undoButton }
@@ -406,10 +406,6 @@ struct ViewerScreen: View {
     }
 
     // MARK: Parts
-
-    private var backButton: some View {
-        Button("Back to grid", systemImage: "chevron.down", action: leave).buttonStyle(ViewerButton())
-    }
 
     private var undoButton: some View {
         Button("Undo", systemImage: "arrow.uturn.backward", action: undo)
@@ -512,7 +508,7 @@ struct ViewerScreen: View {
         return ZoomPane(photo: photo, edits: PhotoEdits.shared.count[photo.id, default: 0], zoom: zoom, drag: { drag($0, in: index) }, tap: { viewer.active = index }, mark: model.decisions[photo.id], actions: [
             // Of two at once, VoiceOver acts on the one it stands on.
             ("Yes", { viewer.active = index; mark(.yes) }), ("No", { viewer.active = index; mark(.no) }),
-            ("Next photo", { viewer.active = index; say(1) }), ("Previous photo", { viewer.active = index; say(-1) }), ("Undo", { undo() }),
+            ("Next photo", { viewer.active = index; say(1) }), ("Previous photo", { viewer.active = index; say(-1) }), ("Undo", { undo() }), ("Back to Grid", { leave() }),
         ])
             .overlay(alignment: .bottomTrailing) {
                 if viewer.isPair, let decision = model.decisions[photo.id] { Mark(decision: decision).padding(10) }
@@ -630,10 +626,10 @@ struct ViewerScreen: View {
                     viewer.aim(touch)
                 }
             }
-        case .moved(let point, let speed):
+        case .moved(let point, let speed, let time):
             guard var touch = viewer.stroke else { return }
             let armed = touch.verdict
-            let by = touch.move(to: point, speed: speed)
+            let by = touch.move(to: point, speed: speed, at: time)
             if by != 0 {
                 let moved = walk(by)
                 if moved != by { touch.blocked(by - moved) }
@@ -724,22 +720,30 @@ struct ViewerScreen: View {
         let moved = pan.translation(in: pan.view), point = pan.location(in: pan.view), speed = pan.velocity(in: pan.view)
         if pan.state == .began {
             viewer.active = index
-            // By the way the finger has gone since it came down. The speed a drag reports as it begins is not to be trusted.
-            let pane = pan.view as? PaneView, down = pane?.touchDown ?? CGPoint(x: point.x - moved.x, y: point.y - moved.y)
-            let isSideways = point == down ? abs(speed.x) >= abs(speed.y) : abs(point.x - down.x) >= abs(point.y - down.y)
-            if isSideways, flow.swipesPhoto(isGrouped: scan.isGrouped) {
+            dragging = .unclear
+        }
+        // By the way the finger has gone since it came down. The speed a drag reports as it begins is not to be trusted.
+        let down = (pan.view as? PaneView)?.touchDown ?? CGPoint(x: point.x - moved.x, y: point.y - moved.y)
+        let across = abs(point.x - down.x), along = abs(point.y - down.y)
+        if case .unclear = dragging, pan.state == .ended || across > 1.4 * along || along >= across || across > FlowTouch.doubt {
+            if along >= across {
+                dragging = .pull
+            } else if flow.swipesPhoto(isGrouped: scan.isGrouped) {
                 dragging = .stroke
                 stroke(.began(down, width: 0, room: .infinity), onStrip: false)
-            } else if isSideways {
-                dragging = .scrub(viewer.shot)
             } else {
-                dragging = .pull
+                dragging = .scrub(viewer.shot)
             }
+        }
+        // A thumb that swung aside as it set off, and then went down: he is leaving.
+        if case .stroke = dragging, viewer.stroke?.offset == 0, point.y - down.y > FlowTouch.doubt, along > 1.5 * across {
+            endStroke()
+            dragging = .pull
         }
         switch dragging {
         case .stroke:
             switch pan.state {
-            case .began, .changed: stroke(.moved(point, speed: (pan.view as? PaneView)?.speed), onStrip: false)
+            case .began, .changed: stroke(.moved(point, speed: (pan.view as? PaneView)?.speed, time: nil), onStrip: false)
             case .ended: stroke(.ended(tap: nil), onStrip: false)
             default: stroke(.cancelled, onStrip: false)
             }
@@ -756,10 +760,10 @@ struct ViewerScreen: View {
         case .pull:
             switch pan.state {
             case .began, .changed: pull = max(0, moved.y)
-            case .ended where pull > 110 || speed.y > 900: leave()
+            case .ended where pull > 90 || (pull > 24 && speed.y > 600): leave()
             default: withAnimation(.snappy) { pull = 0 }
             }
-        case .none:
+        case .none, .unclear:
             break
         }
         if pan.state != .began, pan.state != .changed { dragging = .none }

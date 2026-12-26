@@ -97,7 +97,6 @@ import XCTest
     }
 
     private func checkViewer(_ way: String, _ flow: String) {
-        reach(app.buttons["Back to grid"], "\(way) \(flow): back")
         reach(app.buttons["Undo"].firstMatch, "\(way) \(flow): undo")
         reach(app.buttons["flow"], "\(way) \(flow): way to sort")
         if flow == "dial" { reach(app.descendants(matching: .any)["rail"].firstMatch, "\(way): strip") } else { reach(app.buttons["Yes"], "\(way): Yes"); reach(app.buttons["No"], "\(way): No") }
@@ -140,7 +139,7 @@ import XCTest
             strip.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.02, thenDragTo: strip.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: -1)), withVelocity: .default, thenHoldForDuration: 0.1)
         } else { app.buttons["Yes"].tap() }
         sleep(1)
-        app.buttons["Back to grid"].tap(); sleep(1)
+        app.leaveViewer(); sleep(1)
         XCTAssertEqual(app.buttons["import picks"].firstMatch.label, "Import 2")
         // The import, turned before and after.
         app.buttons["import picks"].firstMatch.tap()
@@ -204,14 +203,14 @@ import XCTest
         // The header of Buttons stands at the top, where the window has its own buttons.
         app.buttons["flow"].tap(); app.buttons["Buttons"].tap(); sleep(1)
         checkViewer("small", "buttons")
-        XCTAssertGreaterThan(app.buttons["Back to grid"].frame.minX, 60, "beside the buttons of the window")
+        XCTAssertGreaterThan(app.buttons["Undo"].firstMatch.frame.minX, 60, "beside the buttons of the window")
         app.buttons["flow"].tap(); app.buttons["Dial"].tap(); sleep(1)
         let small = window
         point(small.maxX - 10, small.maxY - 10).press(forDuration: 0.3, thenDragTo: point(whole.maxX - 10, whole.maxY - 10), withVelocity: .slow, thenHoldForDuration: 0.3)
         sleep(2)
         checkViewer("again", "dial")
         XCTAssertTrue(app.descendants(matching: .any)["position"].firstMatch.label.hasPrefix("1 of"))
-        app.buttons["Back to grid"].tap(); sleep(1)
+        app.leaveViewer(); sleep(1)
         checkGrid("again")
     }
 
@@ -234,7 +233,7 @@ import XCTest
             XCTAssertFalse(app.buttons["Undo"].firstMatch.isEnabled, "a mark by itself")
             if windows.last != window.size { windows.append(window.size); print("FOLD window", window.size) }
             // While the system moves the app to the other display, nothing can be tapped for a moment.
-            for name in ["Back to grid", "flow", "Undo"] {
+            for name in ["flow", "Undo"] {
                 let settled = Date.now.addingTimeInterval(10)
                 var ready = false
                 while !ready, Date.now < settled {
@@ -249,7 +248,7 @@ import XCTest
         checkViewer("folded", "dial")
         app.descendants(matching: .any)["rail"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap(); sleep(1)
         XCTAssertNotEqual(place.label, first)
-        app.buttons["Back to grid"].firstMatch.tap()
+        app.leaveViewer()
         XCTAssertTrue(tiles.firstMatch.waitForExistence(timeout: 5)); shot("grid-folded")
     }
 }

@@ -15,7 +15,8 @@ struct HomeScreen: View {
         NavigationStack(path: $path) {
             content
                 .navigationTitle("Louppe Pocket")
-                .navigationBarTitleDisplayMode(textSize.isAccessibilitySize ? .inline : .large)
+                // Large and in the bar itself, which holds nothing else.
+                .toolbarTitleDisplayMode(textSize.isAccessibilitySize ? .inline : .inlineLarge)
                 .navigationDestination(for: Source.self) { GridScreen(source: $0, decisions: model.decisions) }
         }
         .environment(hold)

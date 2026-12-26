@@ -40,6 +40,16 @@ import XCTest
 extension XCUIApplication {
     struct Tile: Equatable { var label: String, value: String, frame: CGRect }
 
+    /// The counter stands in the viewer and nowhere else.
+    var place: XCUIElement { descendants(matching: .any)["position"].firstMatch }
+
+    /// The photo slides down, and the grid is there again.
+    func leaveViewer(line: UInt = #line) {
+        let pane = images.matching(identifier: "pane").firstMatch
+        pane.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)).press(forDuration: 0.02, thenDragTo: pane.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8)), withVelocity: .default, thenHoldForDuration: 0)
+        XCTAssertTrue(place.waitForNonExistence(timeout: 5), "the viewer is still there", line: line)
+    }
+
     /// The tiles in full view between the bars.
     func tilesInView() -> [Tile] {
         let end = frame.maxY - 130
