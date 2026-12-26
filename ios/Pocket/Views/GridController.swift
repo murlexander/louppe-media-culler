@@ -28,6 +28,8 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
     private(set) var density: Int
     private var isGrouped = false
     private var marksOnCard: [String: GridCell.CardState] = [:]
+    /// Counts every change to what the tiles show. A tile carries the number it was last filled in with.
+    private var revision = 0
     private let press = HoldPress()
     private var holding: Holding?
     /// Where he last scrolled to. Going through the filters and back leads there again, though a filter
@@ -141,12 +143,22 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
     }
 
     private func refresh() {
+        revision += 1
         for index in collectionView.indexPathsForVisibleItems {
             if let cell = collectionView.cellForItem(at: index) as? GridCell { configure(cell, at: index) }
         }
     }
 
+    /// The list makes tiles ready before they scroll into view, and `refresh` reaches only those
+    /// in view. Such a tile has missed what changed meanwhile: a mark, the frame, or that its
+    /// file can’t be read. It catches up as it comes into view.
+    override func collectionView(_ collectionView: UICollectionView, willDisplay cell: UICollectionViewCell, forItemAt indexPath: IndexPath) {
+        guard cell.tag != revision, let cell = cell as? GridCell, indexPath.section < days.count, indexPath.item < days[indexPath.section].stacks.count else { return }
+        configure(cell, at: indexPath)
+    }
+
     private func configure(_ cell: GridCell, at index: IndexPath) {
+        cell.tag = revision
         let stack = days[index.section].stacks[index.item]
         cell.show(stack, decisions: decisions, pixels: pixels, isFocused: stack.id == focus, card: marksOnCard[stack.cover(decisions).id])
         cell.perform = { [weak self] in self?.act(stack, $0) }
