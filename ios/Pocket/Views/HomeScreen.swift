@@ -57,12 +57,12 @@ struct HomeScreen: View {
     private func library(_ page: ScrollViewProxy) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
-                CardsSection { path.append($0.source) }
+                CardsSection { open($0.source) }
                 if model.access == .limited { limited }
                 if model.photos.isEmpty {
                     ContentUnavailableView("No Photos", systemImage: "photo.on.rectangle")
                 } else {
-                    section("Dates") { DatesRow(open: { path.append($0) }, choose: { asksForDates = true }) }
+                    section("Dates") { DatesRow(open: open, choose: { asksForDates = true }) }
                     if !model.trips.isEmpty { section("Trips") { trips(page) } }
                     if model.shelves?.isEmpty != true { section("Albums") { albums(page) } }
                 }
@@ -75,6 +75,11 @@ struct HomeScreen: View {
                 .font(.subheadline).foregroundStyle(Color.quiet).buttonStyle(.plain)
                 .frame(minHeight: 44).contentShape(.rect).padding(.bottom, 12)
         }
+    }
+
+    /// Two quick taps open one grid, not two.
+    private func open(_ source: Source) {
+        if path.isEmpty, !asksForDates, !picksMore, support == nil { path.append(source) }
     }
 
     private func section(_ title: String, @ViewBuilder content: () -> some View) -> some View {
@@ -103,7 +108,7 @@ struct HomeScreen: View {
         let few = HomeCount.albums(of: model.recentAlbums.count, columns: columns)
         AlbumsGrid(columns: columns, few: few, showsAll: showsAllAlbums) { source in
             // A large album takes a moment to open. By then he may be somewhere else, and stays there.
-            if path.isEmpty, !asksForDates, !picksMore, support == nil { path.append(source) }
+            open(source)
         }
         if model.recentAlbums.count > few { UnrollLine(name: "Albums", count: model.recentAlbums.count, isUnrolled: $showsAllAlbums, page: page) }
     }

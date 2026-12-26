@@ -207,6 +207,9 @@ import XCTest
         }
         let model = temporaryModel()
         await model.load()
+        // The new albums make Photos report a change, and a second look at the library may overtake this one.
+        let isThere = await waitUntil(30) { made.allSatisfy { id in model.recentAlbums.contains { $0.id == id } } }
+        XCTAssertTrue(isThere)
         let shelves = try XCTUnwrap(model.shelves), recent = model.recentAlbums
         XCTAssertEqual(recent.map(\.id).filter(made.contains), [made[1], made[2], made[0]], "also one in a folder")
         XCTAssertEqual(Set(recent), Set(shelves.flatMap(\.albums)))
