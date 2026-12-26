@@ -1,7 +1,7 @@
 import Foundation
 import OSLog
 
-// Anonymous usage counts: three events, each sent at most once per install
+// Anonymous usage counts: six events, each sent at most once per install
 // and only while the photographer has chosen Share. Milestones are recorded
 // locally either way; nothing leaves the Mac before Share.
 
@@ -12,6 +12,12 @@ enum UsageCountsEvent: String, Codable, CaseIterable, Sendable {
     case firstMark = "first_mark"
     /// A Yes or No on a later calendar day, 12 hours to 30 days after the first.
     case secondDay = "second_day"
+    /// The first job that finished cleanly, such as Copy or Clean Up.
+    case firstFinish = "first_finish"
+    /// The first time photos opened from a camera or its card.
+    case firstCamera = "first_camera"
+    /// The first time photos opened from Apple Photos.
+    case firstPhotos = "first_photos"
 }
 
 enum UsageCountsChannel: String, Codable, Sendable {
@@ -78,6 +84,9 @@ struct UsageCountsState: Codable, Equatable {
     var optIn: Milestone?
     var firstMark: Milestone?
     var secondDay: Date?
+    var firstFinish: Milestone?
+    var firstCamera: Milestone?
+    var firstPhotos: Milestone?
     var sent: Set<UsageCountsEvent> = []
     /// Refused by the server (HTTP 400 or 405): never tried again. The next
     /// event in the order may still go.
@@ -104,6 +113,13 @@ struct UsageCountsState: Codable, Equatable {
         return .secondDay
     }
 
+    /// The first finished job, camera or Apple Photos. Returns whether it is new.
+    mutating func recordFirst(_ milestone: WritableKeyPath<Self, Milestone?>, at date: Date, channel: UsageCountsChannel) -> Bool {
+        guard self[keyPath: milestone] == nil else { return false }
+        self[keyPath: milestone] = Milestone(date: date, channel: channel)
+        return true
+    }
+
     /// A later local calendar day, at least 12 hours and at most 30 days
     /// after the first mark. A clock set back never qualifies.
     static func isSecondDay(_ date: Date, after first: Date, calendar: Calendar) -> Bool {
@@ -112,24 +128,29 @@ struct UsageCountsState: Codable, Equatable {
             && calendar.startOfDay(for: date) > calendar.startOfDay(for: first)
     }
 
-    /// The next event to send, in order: `opted_in`, then `first_mark` once
-    /// `opted_in` went through, then `second_day` once `first_mark` did.
+    /// The next event to send: `opted_in` before all others, then what has
+    /// happened, in the order of the cases. `second_day` always has a
+    /// `first_mark` before it.
     /// Milestones recorded while sharing was off go once it is on, however
     /// long ago they happened; `second_day` was already bounded when it was
     /// recorded.
     func nextEventToSend() -> UsageCountsEvent? {
         guard consent == .share, isExistingInstall != nil, optIn != nil else { return nil }
-        for event in UsageCountsEvent.allCases where !isFinished(event) {
-            return isRecorded(event) ? event : nil
-        }
-        return nil
+        return UsageCountsEvent.allCases.first { isRecorded($0) && !isFinished($0) }
     }
 
     private func isRecorded(_ event: UsageCountsEvent) -> Bool {
+        event == .secondDay ? secondDay != nil : milestone(for: event) != nil
+    }
+
+    /// The milestone whose week and channel the event carries.
+    private func milestone(for event: UsageCountsEvent) -> Milestone? {
         switch event {
-        case .optedIn: optIn != nil
-        case .firstMark: firstMark != nil
-        case .secondDay: secondDay != nil
+        case .optedIn: optIn
+        case .firstMark, .secondDay: firstMark
+        case .firstFinish: firstFinish
+        case .firstCamera: firstCamera
+        case .firstPhotos: firstPhotos
         }
     }
 
@@ -138,12 +159,10 @@ struct UsageCountsState: Codable, Equatable {
         sent.contains(event) || refused.contains(event)
     }
 
-    /// `opted_in` carries the opt-in's week; both marks carry the first
-    /// mark's week and channel. Existing installs use `existing`.
+    /// Every event carries the week it happened, except `second_day`, which
+    /// carries the first mark's. Existing installs use `existing`.
     func payload(for event: UsageCountsEvent) -> UsageCountsPayload? {
-        guard let isExistingInstall else { return nil }
-        let milestone: Milestone? = event == .optedIn ? optIn : firstMark
-        guard let milestone else { return nil }
+        guard let isExistingInstall, let milestone = milestone(for: event) else { return nil }
         return UsageCountsPayload(
             event: event, channel: milestone.channel,
             cohort: isExistingInstall ? UsageCountsCohort.existing : UsageCountsCohort.isoWeek(of: milestone.date))
@@ -169,6 +188,14 @@ enum UsageCountsInstallSignals {
         if stored.keys.contains(where: { $0.hasPrefix(appStoreReviewKeyPrefix) }) { return true }
         let backups = (try? fileManager.contentsOfDirectory(atPath: sessionBackupDirectory.path)) ?? []
         return !backups.isEmpty
+    }
+}
+
+/// A card keeps its photos in a DCIM folder, wherever on it the person opened.
+enum UsageCountsCard {
+    static func holds(_ file: URL) -> Bool {
+        let parts = file.pathComponents
+        return parts.count > 3 && parts[1] == "Volumes" && parts.contains { $0.uppercased() == "DCIM" }
     }
 }
 
@@ -334,6 +361,15 @@ final class UsageCounts: ObservableObject {
         // Publishes only when a milestone is recorded, not on every Yes or No.
         var updated = state
         guard isPrepared, updated.recordMark(at: now(), channel: channel, calendar: calendar) != nil else { return }
+        state = updated
+        save()
+        sendPending()
+    }
+
+    /// The first finished job, camera or card, or Apple Photos.
+    func recordFirst(_ milestone: WritableKeyPath<UsageCountsState, UsageCountsState.Milestone?>) {
+        var updated = state
+        guard isPrepared, updated.recordFirst(milestone, at: now(), channel: channel) else { return }
         state = updated
         save()
         sendPending()

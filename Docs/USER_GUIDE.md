@@ -271,8 +271,10 @@ so a bright yellow turns mustard on a light background. Greys, black and white
 take a slight purple, so selection still stands out. Yes and No stay green and red.
 
 Until you answer, a small panel at the bottom of the start screen asks whether
-to share three anonymous counts with Louppe: that you chose **Share**, your first
-Yes or No, and a Yes or No on a later day within 30 days. Each is sent once,
+to share six anonymous counts with Louppe: that you chose **Share**, your first
+Yes or No, a Yes or No on a later day within 30 days, your first finished job,
+such as Copy or Clean Up, and your first use of a camera or card and of Apple
+Photos. Each is sent once,
 with only the week and whether Louppe came from the App Store or as a download;
 never your photos, file names, folders or Mac. **What’s sent** opens the privacy page with the full list. **Don’t Share**
 sends nothing, and Louppe works the same either way.

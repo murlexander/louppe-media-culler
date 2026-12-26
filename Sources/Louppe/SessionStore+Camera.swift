@@ -18,6 +18,7 @@ extension SessionStore {
                 showCameraNotice(Self.disconnectedNotice(opened.name))
             }
             self.camera = opened
+            usageCounts.recordFirst(\.firstCamera)
             openFolder(folder)
             if let notice = opened.unusableNotice { showCameraNotice(notice) }
         }

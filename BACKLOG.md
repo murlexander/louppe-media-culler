@@ -94,7 +94,7 @@ None counts as passed until run in its stated environment. Owner: **Alex** unles
 
 ### 1.16 checks
 
-- [ ] **Usage counts end to end:** a release build (direct and signed Store) sends `opted_in`, `first_mark` and `second_day` once each to the deployed Worker, and Don’t Share sends nothing. Owner: agent with the Worker deployed.
+- [ ] **Usage counts end to end:** a release build (direct and signed Store) sends each of the six counts once to the deployed Worker, and Don’t Share sends nothing. Owner: agent with the Worker deployed.
 - [ ] **Store signing:** `package_app_store.sh` accepts the six entitlements, including outgoing network and USB, with the real identities.
 - [ ] **VoiceOver reading order:** the Welcome usage-counts section (heading, question with its What’s sent link, then Share and Don’t Share), the Settings switch, and Alex's support letter (heading, text, then its buttons; Return presses none).
 
