@@ -2299,6 +2299,7 @@
 "Open the photos and videos on {0}" = "Abrir as fotos e os vídeos de {0}";
 "“{0}” is protected on the camera, or the card is locked." = "“{0}” está protegido na câmera, ou o cartão está bloqueado.";
 "“{0}” can’t be deleted without “{1}”, because the camera keeps them together." = "“{0}” não pode ser excluído sem “{1}”, porque a câmera os mantém juntos.";
+"“{0}” may be gone from the camera too. A copy is in this Mac’s Trash." = "“{0}” também pode ter sido apagado da câmera. Há uma cópia na Lixeira deste Mac.";
 "Each photo is copied to this Mac’s Trash before it is deleted from the camera." = "Cada foto é copiada para a Lixeira deste Mac antes de ser excluída da câmera.";
 "Stop" = "Parar";
 "“{0}” on the camera is not the photo shown here. Use Rescan Folder, then try again." = "“{0}” na câmera não é a foto mostrada aqui. Use Verificar pasta novamente e tente novamente.";

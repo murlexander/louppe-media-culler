@@ -1434,8 +1434,10 @@ precedence over the remembered position; it keeps the opening's verified folder.
   (a camera takes no files), Open With, Share, drag, Show in Finder and pins (no file
   exists on the Mac), duplicate checks by content (they read every whole file). Clean Up
   follows `ICCameraDeviceCanDeleteOneFile`. It copies every file of a photo to the Mac's
-  Trash before it deletes the first one and ends at the first problem. A JPEG whose
-  RAW stays is refused: ImageCaptureCore ties the two (`pairedRawImage`) and may delete both.
+  Trash before it deletes the first one and ends at the first problem. ImageCaptureCore
+  ties a JPEG to its RAW (`pairedRawImage`, not in every connection). An X-T50 keeps the
+  RAW when only the JPEG goes. Until a camera is seen to do so, the file that stays is
+  copied to the Mac first and read back from the camera afterwards.
 - Brands differ in what PTP makes optional. A camera that refuses to read a part
   gets `requestDownload` for whole files (`Progress.cancel()` stops it; the
   device's `cancelDownload()` alone doesn't). A Sony in MTP can list for minutes

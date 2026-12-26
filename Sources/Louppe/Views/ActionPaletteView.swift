@@ -812,7 +812,7 @@ struct ActionPaletteView: View {
                 detail: L10n.text("Keep the RAW file from each matching RAW + JPEG pair"),
                 symbol: "photo.badge.minus",
                 keywords: [L10n.text("clean up"), "archive", "pair", "raw", "jpeg", "jpg", L10n.text("keep raw"), "delete", "remove"],
-                isEnabled: store.canCleanUp && store.camera == nil && store.hasCleanUpTargets(for: .pairedJPEGs),
+                isEnabled: store.canCleanUp && store.hasCleanUpTargets(for: .pairedJPEGs),
                 perform: { store.requestCleanUp(.pairedJPEGs) }
             ),
             ActionPaletteAction(

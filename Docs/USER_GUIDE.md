@@ -296,8 +296,9 @@ reconnect the same camera. Use **Rescan Folder** to see photos taken since.
 - **Export → Copy** puts your picks into a folder you choose.
 - **Clean Up** works if the camera lets a computer delete photos. Each photo is
   copied to this Mac's Trash first, then deleted from the camera. Undo can't put it
-  back on the camera. Louppe doesn't delete a JPEG and leave its RAW, because the
-  camera keeps the two together.
+  back on the camera. You can delete only the JPEG or only the RAW of a pair. The
+  first time, Louppe checks that the camera kept the other file. If it didn't, a copy
+  is in the Trash and Clean Up stops.
 - Move, Rename, Organize, Metadata (XMP), Open With and Show in Finder are grayed
   out: they need files on the Mac. Copy your picks first.
 - If the cable comes loose, photos that already loaded stay visible. Connect the

@@ -25,12 +25,21 @@ enum CameraCleanUp {
                 try folder.requireDeletable(files)
                 let copies = try files.map { TrashedFile(original: $0, trash: try copyToTrash($0, in: folder, staging: staging, trash: trash)) }
                 try requireSamePhoto()
-                try folder.delete(files)
+                let partners = try folder.partners(of: files).map { (url: $0, copy: try copy($0, in: folder, to: staging.appendingPathComponent("Partners"))) }
+                let outcome = Result { try folder.delete(files) }
+                for partner in partners {
+                    if !folder.stillHolds(partner.url, copiedTo: partner.copy) {
+                        _ = try trash(partner.copy)
+                        problem = CameraError.partnerGone(partner.url.lastPathComponent).localizedDescription
+                        leftPart = true
+                    } else { try? FileManager.default.removeItem(at: partner.copy) }
+                }
+                try outcome.get()
                 removed.append(TrashedPhotoSnapshot(index: photo.index, item: photo.item, files: copies))
                 reporter.advance(by: files.count)
             } catch {
-                leftPart = files.contains { folder.size(of: $0) == nil }
-                problem = error.localizedDescription
+                leftPart = leftPart || files.contains { folder.size(of: $0) == nil }
+                problem = problem ?? error.localizedDescription
             }
         }
         reporter.finish()
@@ -41,15 +50,24 @@ enum CameraCleanUp {
     }
 
     private static func copyToTrash(_ url: URL, in folder: CameraFolder, staging: URL, trash: (URL) throws -> URL) throws -> URL {
-        try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        let copy = staging.appendingPathComponent(url.lastPathComponent)
+        let landed = try trash(try copy(url, in: folder, to: staging))
+        try requireWhole(landed, of: url, in: folder)
+        return landed
+    }
+
+    private static func copy(_ url: URL, in folder: CameraFolder, to place: URL) throws -> URL {
+        try FileManager.default.createDirectory(at: place, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        let copy = place.appendingPathComponent(url.lastPathComponent)
         try? FileManager.default.removeItem(at: copy)
         try folder.save(url, to: copy)
-        let landed = try trash(copy)
-        guard let size = folder.size(of: url), try landed.resourceValues(forKeys: [.fileSizeKey]).fileSize.map(Int64.init) == size else {
+        try requireWhole(copy, of: url, in: folder)
+        return copy
+    }
+
+    private static func requireWhole(_ copy: URL, of url: URL, in folder: CameraFolder) throws {
+        guard let size = folder.size(of: url), try copy.resourceValues(forKeys: [.fileSizeKey]).fileSize.map(Int64.init) == size else {
             throw CameraError.incomplete
         }
-        return landed
     }
 
     @Sendable static func trash(_ url: URL) throws -> URL {

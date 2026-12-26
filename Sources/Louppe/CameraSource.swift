@@ -41,6 +41,7 @@ enum CameraError: LocalizedError, Equatable {
     case incomplete
     case protected(String)
     case tied(String, String)
+    case partnerGone(String)
     case changed(String)
 
     var errorDescription: String? {
@@ -53,6 +54,7 @@ enum CameraError: LocalizedError, Equatable {
         case .protected(let name): L10n.text("“\(name)” is protected on the camera, or the card is locked.")
         case .changed(let name): L10n.text("“\(name)” on the camera is not the photo shown here. Use Rescan Folder, then try again.")
         case .tied(let name, let partner): L10n.text("“\(name)” can’t be deleted without “\(partner)”, because the camera keeps them together.")
+        case .partnerGone(let name): L10n.text("“\(name)” may be gone from the camera too. A copy is in this Mac’s Trash.")
         }
     }
 }

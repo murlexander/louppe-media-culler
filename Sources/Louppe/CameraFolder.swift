@@ -40,6 +40,8 @@ final class CameraFolder: @unchecked Sendable {
     private var storedBytes: Int64 = 0
     /// Since the camera was last listed.
     private var deleted: Set<URL> = []
+    /// Seen on this camera: one file of a RAW + JPEG pair stays when the other is deleted.
+    private var keepsPartners = false
     /// Told when the camera stops answering or is gone.
     var failed: (@Sendable () -> Void)?
 
@@ -233,16 +235,46 @@ final class CameraFolder: @unchecked Sendable {
         guard condition.withLock({ isConnected }) else { throw CameraError.disconnected }
         for stored in files {
             if stored.file.isLocked { throw CameraError.protected(stored.file.name) }
-            // macOS may delete the RAW along with its JPEG.
+            // A voice memo that Louppe doesn't show, for example, can't be kept safe.
             let place = stored.url.deletingLastPathComponent()
             // A thumbnail the camera made for a clip is no loss.
             for name in stored.file.companions where !name.lowercased().hasSuffix(".thm") {
                 let companion = place.appendingPathComponent(name)
-                guard files.contains(where: { $0.url == companion }) || condition.withLock({ deleted.contains(companion) }) else {
+                guard condition.withLock({ self.files.values.contains { $0.url == companion } || deleted.contains(companion) }) else {
                     throw CameraError.tied(stored.file.name, name)
                 }
             }
         }
+    }
+
+    /// The files that share a name with these and are meant to stay, such as the RAW of a JPEG. An X-T50
+    /// keeps them. Until this camera is seen to do so too, each needs a copy before the others go.
+    func partners(of urls: [URL]) -> [URL] {
+        func stem(_ place: String) -> String { (place as NSString).deletingPathExtension.lowercased() }
+        let going = Set(urls.map { String($0.standardizedFileURL.path.dropFirst(prefix.count)) })
+        return condition.withLock {
+            let tied = going.flatMap { place in files[place]?.file.companions.map { ((place as NSString).deletingLastPathComponent as NSString).appendingPathComponent($0) } ?? [] }
+            let stems = Set((going + tied).map(stem))
+            return keepsPartners ? [] : files.keys.filter { !going.contains($0) && stems.contains(stem($0)) }.sorted().map { url.appendingPathComponent($0) }
+        }
+    }
+
+    /// Asks the camera itself, not what was read before.
+    func stillHolds(_ url: URL, copiedTo copy: URL) -> Bool {
+        guard let file = stored(url)?.file, let handle = try? FileHandle(forReadingFrom: copy) else { return false }
+        defer { try? handle.close() }
+        let count = Int(min(file.size, 64 << 10)), readsParts = condition.withLock { readsParts }
+        let isThere = queue.sync {
+            guard readsParts else {
+                let again = store.appendingPathComponent(UUID().uuidString)
+                defer { unlink(again.path) }
+                return (try? file.download(to: again)) != nil
+            }
+            guard let data = try? file.read(at: 0, count: count), !data.isEmpty else { return false }
+            return data == (try? handle.read(upToCount: data.count))
+        }
+        if isThere { condition.withLock { keepsPartners = true } }
+        return isThere
     }
 
     func hasCompanions(_ urls: [URL]) -> Bool { urls.contains { stored($0)?.file.companions.isEmpty == false } }

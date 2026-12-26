@@ -454,16 +454,32 @@ private func background<Result: Sendable>(_ work: @escaping @Sendable () throws 
         XCTAssertFalse(result.leftPartOfAPhoto)
     }
 
-    /// macOS may delete a RAW along with its JPEG.
-    func testAJPEGIsNotDeletedWithoutItsRAW() async throws {
-        let deleted = Order(), files = try pair("DSCF0001", deleted: deleted)
-        let (jpeg, _, trash) = try await cleanUp(files, [["DSCF0001.JPG"]])
-        XCTAssertEqual(jpeg.failedPhotos, 1)
-        XCTAssertEqual(deleted.values, [])
-        XCTAssertEqual(trash, [])
-        let (raw, _, _) = try await cleanUp(files, [["DSCF0001.RAF"]])
-        XCTAssertEqual(raw.succeeded.count, 1)
-        XCTAssertEqual(deleted.values, ["DSCF0001.RAF"])
+    /// An X-T50 keeps the RAW. The first time, a copy waits until the camera has shown that it does.
+    func testAJPEGGoesWithoutItsRAW() async throws {
+        let deleted = Order(), asked = Order()
+        var files = try pair("DSCF0001", deleted: deleted) + pair("DSCF0002", deleted: deleted)
+        for index in [0, 2] { let name = files[index].name; files[index].beforeRead = { _ in asked.add(name) } }
+        let (result, folder, trash) = try await cleanUp(files, [["DSCF0001.JPG"], ["DSCF0002.JPG"]])
+        XCTAssertNil(result.cameraProblem)
+        XCTAssertEqual(result.succeeded.count, 2)
+        XCTAssertEqual(deleted.values, ["DSCF0001.JPG", "DSCF0002.JPG"])
+        XCTAssertEqual(trash, ["DSCF0001.JPG", "DSCF0002.JPG"])
+        XCTAssertEqual(asked.values, ["DSCF0001.RAF", "DSCF0001.RAF"], "copied, then looked for on the camera")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: place(folder, "DSCF0001.RAF").path))
+    }
+
+    func testARAWThatACameraDeletesWithItsJPEGIsInTheTrash() async throws {
+        let deleted = Order()
+        var files = try pair("DSCF0001", deleted: deleted) + pair("DSCF0002", deleted: deleted)
+        files[1].companions = [] // Not every camera says so.
+        files[0].beforeRead = { _ in if deleted.values.contains("DSCF0001.JPG") { throw CameraError.refused("") } }
+        let (result, _, trash) = try await cleanUp(files, [["DSCF0001.JPG"], ["DSCF0002.JPG"]])
+        XCTAssertEqual(result.cameraProblem, CameraError.partnerGone("DSCF0001.RAF").localizedDescription)
+        XCTAssertTrue(result.leftPartOfAPhoto)
+        XCTAssertEqual(result.failedPhotos, 1)
+        XCTAssertEqual(deleted.values, ["DSCF0001.JPG"])
+        XCTAssertEqual(trash, ["DSCF0001.JPG", "DSCF0001.RAF"])
+        XCTAssertEqual(try Data(contentsOf: root.appendingPathComponent("Trash/DSCF0001.RAF")), Data("RAF".utf8))
     }
 
     func testAJPEGWhoseRAWIsChosenTooGoesAfterIt() async throws {

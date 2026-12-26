@@ -1798,7 +1798,7 @@ struct CleanUpMenuItems: View {
         Button(L10n.text("Trash Paired JPEGs…")) {
             store.requestCleanUp(.pairedJPEGs)
         }
-        .disabled(!store.canCleanUp || !store.hasCleanUpTargets(for: .pairedJPEGs) || store.camera != nil)
+        .disabled(!store.canCleanUp || !store.hasCleanUpTargets(for: .pairedJPEGs))
         Button(L10n.text("Trash Paired RAWs…")) {
             store.requestCleanUp(.pairedRAWs)
         }

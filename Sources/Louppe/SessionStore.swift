@@ -6575,6 +6575,7 @@ final class SessionStore: ObservableObject {
             }
             cleanUpError = message
         }
+        else if let problem = result.cameraProblem { cleanUpError = problem }
         // Clean Up reports no status panel: its progress has just closed.
         if result.leftPartOfAPhoto { rescan() }
         recordFinishedJobForReviewPrompt(.cleanUp(result, mode: mode, survivorsFailed: survivorMetadataError != nil))

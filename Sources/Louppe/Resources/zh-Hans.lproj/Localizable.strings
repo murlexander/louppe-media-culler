@@ -2316,6 +2316,7 @@
 "Open the photos and videos on {0}" = "打开 {0} 上的照片和视频";
 "“{0}” is protected on the camera, or the card is locked." = "“{0}”在相机上受保护，或存储卡已锁定。";
 "“{0}” can’t be deleted without “{1}”, because the camera keeps them together." = "无法只删除“{0}”而保留“{1}”，因为相机将它们视为一组。";
+"“{0}” may be gone from the camera too. A copy is in this Mac’s Trash." = "“{0}”可能也已不在相机上。这台 Mac 的废纸篓中有一份副本。";
 "Each photo is copied to this Mac’s Trash before it is deleted from the camera." = "每张照片都会先复制到这台 Mac 的废纸篓，再从相机中删除。";
 "Stop" = "停止";
 "“{0}” on the camera is not the photo shown here. Use Rescan Folder, then try again." = "相机上的“{0}”不是这里显示的照片。请使用“重新扫描文件夹”，然后重试。";
