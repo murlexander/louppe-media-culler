@@ -24,7 +24,7 @@ enum VideoMetadataExtractor {
         NativeMediaHeaderRead.run(
             unavailable: unread,
             isCancelled: isCancelled,
-            open: { AVURLAsset(url: url) },
+            open: { CameraFolder.asset(url) },
             cancel: { $0.cancelLoading() },
             load: { await loadScanInfo(from: $0) }
         )
@@ -101,7 +101,7 @@ enum VideoMetadataExtractor {
                    let coordinate = PhotoGPSCoordinate(iso6709: text) { return coordinate }
             }
         }
-        return MovieUserDataLocation.read(from: asset.url)
+        return MovieUserDataLocation.read(from: CameraFolder.file(of: asset))
     }
 
     static func sanitizedDuration(
@@ -172,14 +172,9 @@ enum MovieUserDataLocation {
 
     static func read(from url: URL) -> PhotoGPSCoordinate? {
         guard containers.contains(url.pathExtension.lowercased()),
-              let file = try? FileHandle(forReadingFrom: url) else { return nil }
-        defer { try? file.close() }
-        func bytes(_ range: Range<UInt64>) -> [UInt8] {
-            guard (try? file.seek(toOffset: range.lowerBound)) != nil,
-                  let data = try? file.read(upToCount: range.count) else { return [] }
-            return [UInt8](data)
-        }
-        guard let end = try? file.seekToEnd(),
+              let file = CameraFolder.Bytes(url) else { return nil }
+        func bytes(_ range: Range<UInt64>) -> [UInt8] { file.read(range).map { [UInt8]($0) } ?? [] }
+        guard let end = file.count,
               let movie = find("moov", in: 0..<end, bytes: bytes),
               let userData = find("udta", in: movie, bytes: bytes),
               // Some cameras keep previews here; a location comes to a few bytes.
@@ -259,7 +254,7 @@ enum AudioMetadataExtractor {
         NativeMediaHeaderRead.run(
             unavailable: unread,
             isCancelled: isCancelled,
-            open: { AVURLAsset(url: url) },
+            open: { CameraFolder.asset(url) },
             cancel: { $0.cancelLoading() },
             load: { await loadScanInfo(from: $0) }
         )

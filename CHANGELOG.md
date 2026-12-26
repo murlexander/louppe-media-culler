@@ -2,7 +2,7 @@
 
 ## 1.16.0 (21) — 2026-12-22
 
-- Copy photos and videos straight from a camera on a cable. A camera that doesn't appear as a drive, such as a Fujifilm X-T50, now shows on the start screen beside your drives. This works with any brand that offers its photos over USB; the user guide lists the camera setting for each. Click it and choose or make a folder; Louppe copies everything there, then opens it. Nothing on the camera changes. If you stop or the cable comes loose, copy to the same folder again to get the rest.
+- Cull straight from a camera on a cable. A camera that doesn't appear as a drive, such as a Fujifilm X-T50, now shows on the start screen beside your drives. Click it and its photos open like any folder; nothing is copied to your Mac first. Louppe reads only the part of a RAW file that it needs to show the photo. Your ratings stay on the Mac and are there the next time you connect the camera. Export copies your picks to a folder. Clean Up works on cameras that let a computer delete photos: each one goes to the Mac's Trash as a copy before it is deleted from the camera. What a camera can't do is grayed out. This works with any brand that offers its photos over USB; the user guide lists the camera setting for each.
 - See when a cable or port holds back a camera or drive: the start screen marks it “Slow connection”. Rest the pointer on it to read what helps, such as a USB 3 or USB-C 10 Gbps cable.
 - Show or hide the two side panels from one place: the Browser button (Folders in an archive) now sits beside Info at the right of the toolbar, in one shared control.
 - See Gallery, Grid and Map as three equal views: on macOS 27, the thin line beside Map in the toolbar is gone.

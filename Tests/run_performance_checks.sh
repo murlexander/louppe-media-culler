@@ -91,7 +91,13 @@ swiftc "${optimization[@]}" \
     Sources/Louppe/SessionOpeningWorker.swift \
     Sources/Louppe/OriginalFileHandoff.swift \
     Sources/Louppe/OpenWith.swift \
-    Sources/Louppe/CameraCopy.swift \
+    Sources/Louppe/CameraSource.swift \
+    Sources/Louppe/CameraFileLayout.swift \
+    Sources/Louppe/CameraFolder.swift \
+    Sources/Louppe/CameraStandIns.swift \
+    Sources/Louppe/CameraSession.swift \
+    Sources/Louppe/CameraMovies.swift \
+    Sources/Louppe/ConnectedCameras.swift \
     Sources/Louppe/ProgressFlow.swift \
     Sources/Louppe/ExportFlowOwner.swift \
     Sources/Louppe/ExportCompletionNotice.swift \

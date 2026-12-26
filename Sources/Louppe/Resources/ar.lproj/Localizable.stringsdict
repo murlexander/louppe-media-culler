@@ -506,6 +506,54 @@
 			<string>أزال %2$@ نسخة غير مكتملة</string>
 		</dict>
 	</dict>
+	<key>%lld items stayed on the camera.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>zero</key>
+			<string>بقي %2$@ عناصر على الكاميرا.</string>
+			<key>one</key>
+			<string>بقي عنصر واحد على الكاميرا.</string>
+			<key>two</key>
+			<string>بقي عنصران على الكاميرا.</string>
+			<key>few</key>
+			<string>بقيت %2$@ عناصر على الكاميرا.</string>
+			<key>many</key>
+			<string>بقي %2$@ عنصرًا على الكاميرا.</string>
+			<key>other</key>
+			<string>بقي %2$@ عنصر على الكاميرا.</string>
+		</dict>
+	</dict>
+	<key>%lld files (about %@) will be copied to this Mac’s Trash and then deleted from the camera. Undo can’t put them back on the camera.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>zero</key>
+			<string>سيُنسخ %2$@ ملفات (نحو %3$@) إلى سلة المهملات على هذا الـ Mac ثم يُحذف من الكاميرا. لا يمكن للتراجع إعادتها إلى الكاميرا.</string>
+			<key>one</key>
+			<string>سيُنسخ ملف واحد (نحو %3$@) إلى سلة المهملات على هذا الـ Mac ثم يُحذف من الكاميرا. لا يمكن للتراجع إعادته إلى الكاميرا.</string>
+			<key>two</key>
+			<string>سيُنسخ ملفان (نحو %3$@) إلى سلة المهملات على هذا الـ Mac ثم يُحذفان من الكاميرا. لا يمكن للتراجع إعادتهما إلى الكاميرا.</string>
+			<key>few</key>
+			<string>ستُنسخ %2$@ ملفات (نحو %3$@) إلى سلة المهملات على هذا الـ Mac ثم تُحذف من الكاميرا. لا يمكن للتراجع إعادتها إلى الكاميرا.</string>
+			<key>many</key>
+			<string>سيُنسخ %2$@ ملفًا (نحو %3$@) إلى سلة المهملات على هذا الـ Mac ثم تُحذف من الكاميرا. لا يمكن للتراجع إعادتها إلى الكاميرا.</string>
+			<key>other</key>
+			<string>سيُنسخ %2$@ ملف (نحو %3$@) إلى سلة المهملات على هذا الـ Mac ثم تُحذف من الكاميرا. لا يمكن للتراجع إعادتها إلى الكاميرا.</string>
+		</dict>
+	</dict>
 	<key>%lld items found</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>

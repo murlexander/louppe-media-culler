@@ -59,7 +59,10 @@ struct RootView: View {
         .allowsHitTesting(!store.isProgressFlowLocking)
         .accessibilityHidden(isProgressPanelShowing)
         .environment(\.isCoveredByProgressPanel, isProgressPanelShowing)
-        .onAppear { folderOpening.store = store }
+        .onAppear {
+            folderOpening.store = store
+            cameras.connected = { [weak store = self.store] in store?.cameraDidConnect($0) }
+        }
         .contentShape(Rectangle())
         .onDrop(
             of: [UTType.fileURL.identifier],
@@ -177,6 +180,9 @@ struct RootView: View {
                 }
                 if case .ready = store.phase, !store.leftOut.isEmpty {
                     LeftOutBanner(items: store.leftOut)
+                }
+                if case .ready = store.phase, let notice = store.cameraNotice {
+                    StatusBanner(systemImage: "camera", emphasis: .warning) { Text(notice) }
                 }
                 if let notice = store.nestedSessionMergeNotice {
                     StatusBanner(systemImage: "checkmark.circle",

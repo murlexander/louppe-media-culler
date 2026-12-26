@@ -285,6 +285,9 @@ enum DurableFileIO {
                   afterSourceOpened: () throws -> Void = {},
                   afterDestinationOpened: () -> Void = {},
                   progress: ((Int64) -> Bool)? = nil) throws {
+            if let camera = CameraFolder.containing(source) {
+                return try copy(from: source, on: camera, to: temporary, expectedSourceIdentity: expectedSourceIdentity, progress: progress)
+            }
             let sourceFD = try openDescriptor(source,
                 flags: O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC,
                 operation: "open source for copy")
@@ -320,6 +323,34 @@ enum DurableFileIO {
             // forks while never resolving the destination path again.
             try DurableFileIO.copyDescriptor(sourceFD, to: targetFD, progress: progress)
             try requireOpenedSource()
+            try syncDescriptor(targetFD, path: temporary.path, fullSync: true)
+            try requireCurrentPath()
+        }
+
+        /// The camera sends the file, and its stand-in the date.
+        private func copy(from source: URL, on camera: CameraFolder, to temporary: URL,
+                          expectedSourceIdentity: FileOperationJournal.FileIdentity, progress: ((Int64) -> Bool)?) throws {
+            func requireSource() throws -> FileOperationJournal.FileIdentity {
+                let identity = try FileOperationJournal.captureIdentity(at: source)
+                guard FileOperationJournal.identitiesMatch(expected: expectedSourceIdentity, actual: identity, includeStatusChange: true)
+                else { throw POSIXError(.ESTALE) }
+                return identity
+            }
+            _ = try requireSource()
+            let targetFD = try create(temporary)
+            defer { Darwin.close(targetFD) }
+            var copied: Int64 = 0
+            try camera.copy(source) { data in
+                try writeAll(data, descriptor: targetFD, path: temporary.path)
+                copied += Int64(data.count)
+                if progress?(copied) == false { throw CopyStopped() }
+            }
+            guard copied == expectedSourceIdentity.logicalSize else { throw CameraError.incomplete }
+            if let date = try requireSource().modificationTime {
+                let time = timespec(tv_sec: Int(date.seconds), tv_nsec: Int(date.nanoseconds))
+                guard futimens(targetFD, [time, time]) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+            }
+            guard fchmod(targetFD, 0o644) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
             try syncDescriptor(targetFD, path: temporary.path, fullSync: true)
             try requireCurrentPath()
         }

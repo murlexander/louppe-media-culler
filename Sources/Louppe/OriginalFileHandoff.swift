@@ -165,11 +165,12 @@ extension SessionStore {
     }
 
     /// In-memory availability for drag-out and Open With. Apple Photos
-    /// sources are excluded: their synthetic URLs are cache keys, not files.
+    /// sources are excluded: their synthetic URLs are cache keys, not files. So are
+    /// a camera's photos, which other apps can't open.
     /// This performs no I/O, so menus and tiles may evaluate it freely.
     var canHandOffOriginals: Bool {
         guard case .ready = phase else { return false }
-        return photosBatch == nil
+        return photosBatch == nil && camera == nil
             && !items.isEmpty
             && !isFileOperationRunning
             && !isLegacySessionMigrationConfirmationPresented

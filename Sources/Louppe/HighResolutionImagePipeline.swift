@@ -446,6 +446,10 @@ final class HighResolutionImagePipeline: @unchecked Sendable {
     /// as `CIImage(contentsOf:options: [.applyOrientationProperty: true])`
     /// and `CIRAWFilter` report them.
     static func orientedPixelSize(url: URL) -> CGSize? {
+        CameraFolder.read(url, .details) { orientedPixelSize(readable: $0.url) }
+    }
+
+    private static func orientedPixelSize(readable url: URL) -> CGSize? {
         let options = [kCGImageSourceShouldCache: false] as CFDictionary
         guard let source = CGImageSourceCreateWithURL(url as CFURL, options) else { return nil }
         let index = CGImageSourceGetPrimaryImageIndex(source)
@@ -651,10 +655,9 @@ final class HighResolutionImagePipeline: @unchecked Sendable {
         if FolderScanner.rawExtensions.contains(ext) {
             original = RawImageRendering.image(url: url, decoder: decoder)
         } else {
-            original = CIImage(
-                contentsOf: url,
-                options: [.applyOrientationProperty: true]
-            )
+            original = (try? CameraFolder.readable(url)).flatMap {
+                CIImage(contentsOf: $0.url, options: [.applyOrientationProperty: true])
+            }
         }
         guard let original else { return nil }
         let extent = original.extent.integral
@@ -700,7 +703,8 @@ final class HighResolutionImagePipeline: @unchecked Sendable {
     ) -> ZoomImageTile? {
         // A cached CIImage recipe can open the URL lazily on its first render.
         // Validate each new tile, not just the original recipe construction.
-        let render = {
+        let render = { () -> ZoomImageTile? in
+            if let url = source.sourceRevision?.url, (try? CameraFolder.readable(url)) == nil { return nil }
             if let testingTile = self.testingTile { return testingTile(source, coordinate) }
             return self.renderTile(source: source, coordinate: coordinate,
                                    showsClippingWarnings: showsClippingWarnings,

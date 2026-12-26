@@ -27,23 +27,24 @@ Optional iCloud downloads use PhotoKit after the person enables them. The app
 requests no broad Pictures, Movies, Music, Full Disk Access, camera (as in taking
 pictures), microphone, contacts, or accessibility permissions.
 
-Copying from a camera on a cable uses ImageCaptureCore, which inside the sandbox
+Opening a camera on a cable uses ImageCaptureCore, which inside the sandbox
 needs `com.apple.security.device.usb` ([Apple](https://developer.apple.com/documentation/imagecapturecore)).
 It is an ordinary sandbox entitlement: no provisioning profile, approval or
 written justification. When a camera is connected, macOS asks once for access to
-removable volumes, with `NSRemovableVolumesUsageDescription`. Louppe only reads
-the camera, and copies into the folder the person chooses. Nothing leaves the
+removable volumes, with `NSRemovableVolumesUsageDescription`. Louppe reads
+the camera, and deletes from it only after the person confirms Clean Up. Nothing leaves the
 Mac, so the App Privacy answers and the privacy manifest stay as they are. Name
 the feature in the description and paste this into the review notes:
 
-> New: copy photos and videos from a camera connected by USB. Connect a camera
-> set to PTP, MTP or card reader mode and switch it on. macOS asks for access to
-> removable volumes; choose Allow. The camera appears on the start screen under
-> “Cameras and drives”. Click it and choose a folder: Louppe copies the files there
-> and opens the folder. Louppe only reads the camera and never changes or deletes
-> anything on it. The com.apple.security.device.usb entitlement is used only for
-> this, through Apple's ImageCaptureCore. Without a camera, everything else can be
-> reviewed with the sample media.
+> New: review photos and videos on a camera connected by USB. Connect a camera
+> set to PTP or MTP and switch it on. macOS asks for access to removable volumes;
+> choose Allow. The camera appears on the start screen under “Cameras and drives”.
+> Click it and its photos open like a folder, without being copied. Export copies
+> chosen photos to a folder. Clean Up, after a confirmation, copies photos to the
+> Trash and then deletes them from the camera, if the camera allows that. The
+> com.apple.security.device.usb entitlement is used only for this, through Apple's
+> ImageCaptureCore. Without a camera, everything else can be reviewed with the
+> sample media.
 
 Listing text, keywords, localizations, and search measurement: [APP_STORE_LISTING.md](APP_STORE_LISTING.md).
 

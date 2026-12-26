@@ -397,11 +397,21 @@ final class AudioLevelPipeline: @unchecked Sendable {
         return code
     }
 
+    private static func fetched(_ url: URL) async -> URL? {
+        let stop = ExportWorker.CancelFlag()
+        return await withTaskCancellationHandler {
+            await Task.detached(priority: .utility) { try? CameraFolder.readable(url, isCancelled: { stop.isSet }).url }.value
+        } onCancel: { stop.set() }
+    }
+
     private static func decodeAsync(
         url: URL,
         duration: TimeInterval?
     ) async -> AudioLevelAnalysis? {
         guard !Task.isCancelled else { return nil }
+        // Sound is read from a file only, so a clip on a camera comes over first, unless that takes long.
+        guard CameraFolder.containing(url).map({ ($0.size(of: url) ?? 0) <= 300 << 20 }) ?? true,
+              let url = await fetched(url) else { return nil }
         let asset = AVURLAsset(url: url)
         // A scan whose header read never ran leaves no duration. Without one
         // every sample would land in the first column, and that waveform would

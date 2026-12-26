@@ -279,10 +279,10 @@ final class ConnectedDrivesTests: XCTestCase {
         defer { model.stop() }
         try await eventually { model.drives.count == 2 }
         var chosen: URL?
-        var copied: [String] = []
+        var opened: [String] = []
         let cameras = ConnectedCamerasStore(finder: FakeCameraFinder(["X-T50"]))
         cameras.start()
-        let content = ConnectedDrivesView(drives: model, cameras: cameras, chooseFolder: { chosen = $0 }, copyPhotos: { copied.append($0.name) })
+        let content = ConnectedDrivesView(drives: model, cameras: cameras, chooseFolder: { chosen = $0 }, openCamera: { opened.append($0.name) })
             .padding(24)
             .frame(width: 420, height: 220)
             .background(Color.appBackground)
@@ -334,10 +334,10 @@ final class ConnectedDrivesTests: XCTestCase {
         try await eventually { chosen != nil && model.openingDriveID == nil }
         XCTAssertEqual(chosen, ssd.url)
 
-        let camera = accessibilityElements(in: host, label: L10n.text("Copy photos and videos from \("X-T50")"))
+        let camera = accessibilityElements(in: host, label: L10n.text("Open \("X-T50")"))
         XCTAssertEqual(camera.count, 1)
         try press(XCTUnwrap(camera.first))
-        try await eventually { copied == ["X-T50"] }
+        try await eventually { opened == ["X-T50"] }
         XCTAssertEqual(chosen, ssd.url)
         XCTAssertFalse(window.isVisible)
         XCTAssertFalse(NSApp.isActive)
@@ -353,7 +353,7 @@ final class ConnectedDrivesTests: XCTestCase {
         try await eventually { model.drives.count == 2 }
         let cameras = ConnectedCamerasStore(finder: FakeCameraFinder(["X-T50", "GFX100"], slow: ["X-T50"]))
         cameras.start()
-        let host = NSHostingView(rootView: ConnectedDrivesView(drives: model, cameras: cameras, chooseFolder: { _ in }, copyPhotos: { _ in })
+        let host = NSHostingView(rootView: ConnectedDrivesView(drives: model, cameras: cameras, chooseFolder: { _ in }, openCamera: { _ in })
             .frame(width: 420, height: 320)
             .accessibilityElement(children: .contain)
             .environment(\.accessibilityEnabled, true))
@@ -365,8 +365,8 @@ final class ConnectedDrivesTests: XCTestCase {
         let expected = [
             (L10n.text("Choose a media folder on \(card.name)"), card.capacityDescription + "\n" + ConnectionSpeed.warning),
             (L10n.text("Choose a media folder on \(ssd.name)"), ssd.capacityDescription),
-            (L10n.text("Copy photos and videos from \("X-T50")"), ConnectionSpeed.warning),
-            (L10n.text("Copy photos and videos from \("GFX100")"), ""),
+            (L10n.text("Open \("X-T50")"), ConnectionSpeed.warning),
+            (L10n.text("Open \("GFX100")"), ""),
         ]
         for (label, value) in expected {
             var rows: [NSObject] = []

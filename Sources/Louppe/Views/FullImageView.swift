@@ -256,6 +256,7 @@ struct FullImageView: View {
                     Text(L10n.text("No preview for \(item.fileTypeLabel). You can still rate it — \(item.displayName)"))
                 } actions: {
                     Button(L10n.text("Show in Finder")) { showInFinder() }
+                        .disabled(CameraFolder.containing(item.primaryURL) != nil)
                     Button(L10n.text("Supported Formats")) {
                         openWindow(id: LouppeHelpWindow.id)
                     }
@@ -638,6 +639,7 @@ struct FullImageView: View {
         }
         if !isActualSize {
             Button(L10n.text("Show in Finder")) { showInFinder() }
+                .disabled(CameraFolder.containing(item.primaryURL) != nil)
         }
     }
 

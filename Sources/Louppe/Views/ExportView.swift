@@ -275,7 +275,7 @@ struct ExportView: View {
     /// Share sends originals as they are, so it stands beside a plain Copy
     /// only. Apple Photos items have no original file to hand over.
     private var canShare: Bool {
-        mode == .copy && !isRoutingCopies && store.photosBatch == nil
+        mode == .copy && !isRoutingCopies && store.photosBatch == nil && store.camera == nil
     }
 
     /// Sends the items Copy would include, without XMP sidecars or the RAW of
@@ -502,8 +502,8 @@ struct ExportView: View {
         Picker(L10n.text("Mode"), selection: $mode) {
             Text(L10n.text("Copy")).tag(ExportMode.copy)
             if store.photosBatch == nil {
-                Text(L10n.text("Move")).tag(ExportMode.move)
-                Text(L10n.text("Metadata (XMP)")).tag(ExportMode.metadataXMP)
+                Text(L10n.text("Move")).tag(ExportMode.move).selectionDisabled(store.camera != nil)
+                Text(L10n.text("Metadata (XMP)")).tag(ExportMode.metadataXMP).selectionDisabled(store.camera != nil)
             }
         }
     }

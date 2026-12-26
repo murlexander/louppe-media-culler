@@ -12,6 +12,7 @@ enum JPEGXLHeaderPreview {
     private static let pixelLimit = 1024
 
     static func image(url: URL) -> NSImage? {
+        guard let url = try? CameraFolder.readable(url).url else { return nil }
         let file = open(url.path, O_RDONLY | O_CLOEXEC)
         guard file >= 0 else { return nil }
         defer { close(file) }

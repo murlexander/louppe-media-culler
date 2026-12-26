@@ -23,7 +23,7 @@ enum CameraFileLayout {
         case "raf": return try raf(need, file)
         case "jpg", "jpeg": return try need == .details && jpegHeader(at: 0, file) != nil
         case "cr3": return try cr3(need, file)
-        case "heic", "heif", "hif": return try need == .details && boxesBeforeMedia(file) != nil
+        case "heic", "heif", "hif": return try need == .details && heif(file)
         case let format where tiffFormats.contains(format): return try tiff(need, file)
         default: return false
         }
@@ -82,6 +82,39 @@ enum CameraFileLayout {
               let offset = try file.integer(at: offsets.lowerBound + 8, 8, little: false),
               length > 0, offset <= file.size - length else { return nil }
         return offset..<offset + length
+    }
+
+    /// HEIF lists its pictures before their pixels, and usually keeps the Exif and XMP among the pixels.
+    private static func heif(_ file: Reader) throws -> Bool {
+        guard let meta = try boxesBeforeMedia(file)?.first(where: { $0.type == "meta" })?.body else { return false }
+        // This box starts with a version.
+        let boxes = try children(of: meta.lowerBound + 4..<meta.upperBound, file)
+        guard let items = boxes.first(where: { $0.type == "iinf" })?.body, let places = boxes.first(where: { $0.type == "iloc" })?.body,
+              let itemsVersion = try file.integer(at: items.lowerBound, 1, little: false) else { return false }
+        var facts: Set<Int64> = []
+        for entry in try children(of: items.lowerBound + (itemsVersion == 0 ? 6 : 8)..<items.upperBound, file) where entry.type == "infe" {
+            guard let version = try file.integer(at: entry.body.lowerBound, 1, little: false), version >= 2 else { return false }
+            let width: Int64 = version == 2 ? 2 : 4, start = entry.body.lowerBound + 4
+            guard let id = try file.integer(at: start, width, little: false), let kind = try file.bytes(start + width + 2..<start + width + 6) else { return false }
+            if ["Exif", "mime"].contains(String(decoding: kind, as: UTF8.self)) { facts.insert(id) }
+        }
+        var position = places.lowerBound
+        func next(_ width: Int64) throws -> Int64? {
+            defer { position += width }
+            return try width == 0 ? 0 : file.integer(at: position, width, little: false)
+        }
+        guard let version = try next(1), try next(3) != nil, let sizes = try next(2), let count = try next(version < 2 ? 2 : 4), count < 100_000 else { return false }
+        for _ in 0..<count {
+            guard let id = try next(version < 2 ? 2 : 4), let method = try version == 0 ? 0 : next(2), try next(2) != nil,
+                  let base = try next(sizes >> 4 & 15), let parts = try next(2) else { return false }
+            for _ in 0..<parts {
+                guard try version == 0 || next(sizes & 15) != nil, let offset = try next(sizes >> 12 & 15), let length = try next(sizes >> 8 & 15) else { return false }
+                guard facts.contains(id), method & 15 == 0 else { continue }
+                guard length > 0, length <= 4 << 20, base + offset <= file.size - length,
+                      try file.bytes(base + offset..<base + offset + length) != nil else { return false }
+            }
+        }
+        return true
     }
 
     private struct Box { let type: String, body: Range<Int64> }

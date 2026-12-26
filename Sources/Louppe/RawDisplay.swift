@@ -100,7 +100,7 @@ enum RawImageRendering {
     /// Called only on bounded background decoding lanes. Resource failure leaves
     /// RAW unavailable; it must not switch to the default decoder or previewImage.
     static func filter(url: URL, decoder: AppleRawDecoder = .appleDefault) -> CIRAWFilter? {
-        guard let filter = CIRAWFilter(imageURL: url),
+        guard let url = try? CameraFolder.readable(url).url, let filter = CIRAWFilter(imageURL: url),
               filter.supportedDecoderVersions.contains(where: { $0 != .none }) else { return nil }
         do {
             if let version = try decoder.version(

@@ -52,6 +52,10 @@ struct TrashBatchResult: Sendable {
     let inconsistentPhotos: Int
     let journalFailure: Bool
     let requiresRecovery: Bool
+    /// Why photos stayed on a camera.
+    var cameraProblem: String?
+    /// One file of a photo left the camera and the other didn't.
+    var leftPartOfAPhoto = false
 }
 
 /// A read-only preflight finding. This is deliberately separate from a
