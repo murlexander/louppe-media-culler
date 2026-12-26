@@ -35,7 +35,7 @@ struct FilterRow: View {
     private struct Room {
         var hasWords = false, hasCounts = true, saysHidden = true
         var width: CGFloat = 44, padding: CGFloat = 8
-        static let all = [Room(hasWords: true), Room(), Room(width: 36, padding: 6), Room(hasCounts: false), Room(hasCounts: false, width: 36, padding: 6),
+        static let all = [Room(hasWords: true), Room(), Room(padding: 6), Room(width: 36, padding: 6), Room(hasCounts: false), Room(hasCounts: false, padding: 5), Room(hasCounts: false, width: 36, padding: 6),
                           Room(hasCounts: false, saysHidden: false, width: 36, padding: 6)]
     }
 
