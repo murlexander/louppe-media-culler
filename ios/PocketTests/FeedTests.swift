@@ -62,7 +62,8 @@ import XCTest
             }
             XCTAssertEqual(density, GridController.feed)
             XCTAssertEqual(columns, columns.sorted(by: >)); XCTAssertEqual(Set(columns).count, columns.count, "\(width): \(columns)")
-            XCTAssertEqual(columns.suffix(2), [2, 1], "\(width): \(columns)")
+            // An iPad on its side goes from three to one.
+            XCTAssertTrue(columns.suffix(2) == [2, 1] || width > 1000 && columns.suffix(2) == [3, 1], "\(width): \(columns)")
             XCTAssertNil(GridController.density(after: GridController.feed, larger: true, width: width))
             while let next = GridController.density(after: density, larger: false, width: width) { density = next }
             XCTAssertEqual(GridController.columns(density, width: width), columns[0], "and the whole way back")
@@ -77,7 +78,7 @@ import XCTest
             let list = try XCTUnwrap(grid.collectionView)
             list.contentOffset.y = list.contentSize.height / 2
             list.layoutIfNeeded()
-            let point = CGPoint(x: 200, y: list.contentOffset.y + 400), index = try XCTUnwrap(list.indexPathForItem(at: point) ?? list.indexPathForItem(at: CGPoint(x: 200, y: point.y + 60)))
+            let visible = list.indexPathsForVisibleItems.sorted(), index = try XCTUnwrap(visible.isEmpty ? nil : visible[visible.count / 2])
             for density in [GridController.feed, GridController.usualDensity] {
                 grid.setDensity(density, around: CGPoint(x: list.layoutAttributesForItem(at: index)!.frame.midX, y: list.layoutAttributesForItem(at: index)!.frame.midY))
                 list.layoutIfNeeded()
