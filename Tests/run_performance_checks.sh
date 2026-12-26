@@ -112,6 +112,8 @@ swiftc "${optimization[@]}" \
     Sources/Louppe/ExportXMPInspectionState.swift \
     Sources/Louppe/PhotosCopyWorker.swift \
     Sources/Louppe/SessionStore.swift \
+    Sources/Louppe/SessionStore+Camera.swift \
+    Sources/Louppe/CameraCleanUp.swift \
     Sources/Louppe/SessionStore+ArchiveNavigation.swift \
     Sources/Louppe/SessionStore+ArchiveFolderCommands.swift \
     Sources/Louppe/ArchiveNavigationMemory.swift \
