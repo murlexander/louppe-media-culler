@@ -292,6 +292,7 @@ struct ViewerScreen: View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
                 undoButton
+                shareButton
                 Spacer(minLength: 4)
                 stackTools
             }
@@ -330,7 +331,7 @@ struct ViewerScreen: View {
     /// A phone on its side: Undo at the left of the photo, everything else at its right.
     private var low: some View {
         HStack(spacing: 0) {
-            VStack { undoButton; Spacer(minLength: 0) }.padding(.leading, 12).padding(.trailing, 4).padding(.vertical, 12)
+            VStack { undoButton; shareButton; Spacer(minLength: 0) }.padding(.leading, 12).padding(.trailing, 4).padding(.vertical, 12)
             VStack(spacing: 0) {
                 photoArea
                 rail.padding(.bottom, lift)
@@ -387,6 +388,11 @@ struct ViewerScreen: View {
             .buttonStyle(ViewerButton())
             .disabled(!model.decisions.canUndo(in: scan.ids))
     }
+
+    private var shareButton: some View { ShareButton(count: 1, action: share).buttonStyle(ViewerButton()) }
+
+    /// The photo in view, or of two at once the chosen one.
+    private func share() { model.share([viewer.photo.id], from: .viewer) }
 
     /// What compares, splits and joins is there only while a stack is open.
     private var isStack: Bool { viewer.stack.count > 1 }
@@ -732,6 +738,7 @@ struct ViewerScreen: View {
             Key("Next Scene", UIKeyCommand.inputDownArrow) { viewer.move(1) },
             Key("Undo", "z") { undo() },
             Key("Undo", "z", .command) { undo() },
+            Key("Share", "s", .command, repeats: false) { share() },
             Key("Back to Grid", UIKeyCommand.inputEscape) { leave() },
             Key("Back to Grid", " ") { leave() },
         ])

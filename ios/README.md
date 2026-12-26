@@ -1,6 +1,6 @@
 # Louppe for iPhone and iPad
 
-An iPhone and iPad prototype for one job: turning 500 trip photos into a post. It works on the real Photos library and has no dependencies. It uses the network only for tips, which go through Apple. It adds picks to albums and imports photos from cards and cameras. It never edits a photo, deletes only what you tell it to, and never changes anything on a card.
+An iPhone and iPad prototype for one job: turning 500 trip photos into a post. It works on the real Photos library and has no dependencies. It uses the network only for tips, which go through Apple, and to let Photos download the original of a photo you share. It adds picks to albums and imports photos from cards and cameras. It never edits a photo, deletes only what you tell it to, and never changes anything on a card.
 
 It has one window of any size. From 960 points of width the picks stand beside the grid, and below that they are in the bar at the bottom, on a phone and on most upright iPads alike. On a half-open iPhone Duo the photo in the viewer stands above the fold.
 
@@ -8,9 +8,9 @@ It has one window of any size. From 960 points of width the picks stand beside t
 2. **Scan the grid.** Every photo has its own tile. Screenshots, receipts and small web pictures are hidden. The row above the grid says how many, and one tap shows them. Pinch to change how many stand in a row. With one in a row, each photo is whole and as wide as the screen. “Group Similar” in the “…” menu puts near-identical shots and camera bursts into one tile with a count, and the app remembers that choice.
 3. **Mark and open.** A tap on the ring in a tile’s corner marks the photo it shows. A tap or a long press on the photo opens it full screen.
 4. **Look closer.** Tap a photo. The viewer goes through every photo the grid shows, in place, and keeps the zoom. “Sorting in the viewer” below says how to mark there. While a stack is open, the viewer also shows a row of its shots. Two of them can stand side by side at the same zoom. “Only This” keeps one shot and marks No only the others you have looked at. The stack menu splits a stack, takes a shot out or joins two.
-5. **Shape the post.** Picks line up in the tray. Drag to reorder them, then add them to a new or existing album in that order. The count turns red past the 20 photos a carousel holds.
+5. **Shape the post.** Picks line up in the tray. Drag to reorder them, then add them to a new or existing album in that order, or share them. The count turns red past the 20 photos a carousel holds.
 
-Undo works inside the open trip and shows what it took back, and says so when the filter hides that photo. “Clear All Marks” in the More menu takes every Yes and No in the open trip, album or card away, also those of photos that the filter hides, and says before how many there are. The stack menu in the viewer does the same for one stack. Each is one step for Undo, which lasts until the app is closed. A cloud marks photos whose original is in iCloud. The app reads their small local copies and downloads nothing.
+Undo works inside the open trip and shows what it took back, and says so when the filter hides that photo. “Clear All Marks” in the More menu takes every Yes and No in the open trip, album or card away, also those of photos that the filter hides, and says before how many there are. The stack menu in the viewer does the same for one stack. Each is one step for Undo, which lasts until the app is closed. A cloud marks photos whose original is in iCloud. The app reads their small local copies and downloads nothing, except when you share one.
 
 Keys on iPad: arrows move, F is Yes, D is No, Space opens and closes, Z undoes. A shows all, P photos, V videos, U unmarked, Y Yes and N No. G turns grouping on or off. In the viewer F and D go on to the next photo. Where a stack is open, S shows two shots and Return is “Only This”.
 
@@ -38,6 +38,16 @@ The More menu has two ways to delete photos from Photos, each shown with its cou
 Both take only photos that the grid shows and that match the filter now, and never one marked Yes. Hidden pictures count only while they are shown. With grouping on, the shots behind a cover count one by one. In an album, the photos go from Photos and not only from the album. Photos that iOS lets no app delete, such as synced and shared ones, are left out and counted. If the marks, the filter or the library change before iOS asks, nothing is deleted and the app says so.
 
 Deleted photos stay in Recently Deleted in Photos for 30 days, and only Photos can bring them back. Undo skips them: it takes back what a step did to the other photos, and leaves out steps that changed the order or a stack with a deleted photo in it. Their marks are kept, so a recovered photo has its mark again. On a card or camera there is nothing to delete with.
+
+## Sharing
+
+Share opens the system’s share sheet, for the photos marked Yes in the open trip or album, or for the one photo in the viewer. On a card it takes what the bar shows: the photos still to import, and once all are imported, those. It stands in the bar and in the list of picks, in the viewer beside Undo, and on ⌘S. Marks stay as they are.
+
+- **What goes out.** The photo as Photos shows it, with its edits, in full size and in its own format, and videos as videos. Of a RAW with a JPEG or HEIF beside it, the JPEG or HEIF goes out. A RAW alone, or a RAW whose file alone is marked Yes, goes out as RAW. A Live Photo goes out as a still, and slow motion as it was recorded, at full speed. The files keep what the camera wrote into them, also the place. The order is that of the picks.
+- **From a card or camera** the files are copied, without an import. Once the card is unplugged, imported photos are shared from Photos. The sheet has no Save Image, because Import does that and remembers it.
+- **From iCloud.** An original that is only in iCloud is downloaded by Photos, after the tap on Share and for those photos alone. This is the one place in the app where that is allowed: `SharedFiles.mayDownload`, used once, in `LibraryOriginals.copy`. A smaller copy never goes out in its place.
+- **Before the sheet.** All files are made first, one after another, because an app can’t stop a share that is already on its way when a card is pulled. The button shows the progress and cancels. If something is missing, the app says how many and why, and offers to share the rest.
+- **After it.** The files lie in the temporary folder `share`, which is emptied when the sheet is closed, and at the next start if the app was ended before. When the sheet is closed while AirDrop has the files, they stay for half an hour, because it may still be sending.
 
 ## Filters
 

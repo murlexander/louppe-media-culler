@@ -10,6 +10,9 @@ struct Tray: View {
     /// On a card: how many picks an import would bring now, and how many are in the library already.
     var importCount = 0
     var imported = 0
+    /// How many photos Share takes, which are those shown here.
+    var shared = 0
+    var share: () -> Void = {}
     let open: () -> Void
     /// On a card: straight to the import, and to an album for what is imported.
     var start: () -> Void = {}
@@ -21,6 +24,7 @@ struct Tray: View {
             HStack(spacing: 8) {
                 if picks.isEmpty, imported > 0 {
                     done
+                    shareButton
                 } else if picks.isEmpty {
                     // The place is kept, so that the bar never comes over the last photos. Until then they are seen and tapped through it.
                     Color.clear.frame(height: 56).allowsHitTesting(false)
@@ -29,6 +33,7 @@ struct Tray: View {
                         .buttonStyle(.plain)
                         .accessibilityLabel(isImport ? "To import, \(picks.count) picks" : "Post, \(picks.count) of \(Carousel.limit) picks")
                         .accessibilityIdentifier("post")
+                    shareButton
                     if isImport { importButton }
                 }
             }
@@ -66,6 +71,18 @@ struct Tray: View {
 }
 
 extension Tray {
+    /// The largest text leaves no room for it beside Import. It is in the list of picks too.
+    @ViewBuilder private var shareButton: some View {
+        if !isImport || !textSize.isAccessibilitySize {
+            ShareButton(count: shared, action: share).labelStyle(.iconOnly)
+                .font(.system(size: 19, weight: .medium))
+                .frame(width: 56, height: 56)
+                .contentShape(.circle)
+                .glassEffect(.regular.interactive(), in: .circle)
+                .buttonStyle(.plain)
+        }
+    }
+
     /// The way from the last mark into the library, under the thumb that made the mark.
     private var importButton: some View {
         Button(action: start) {

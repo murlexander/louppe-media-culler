@@ -69,6 +69,8 @@ struct GridScreen: View {
     /// It goes over every shot and pick, so each part of the screen asks for it once.
     private var post: CardPost? { session.map { CardPost($0, model: model) } }
     private var importedPicks: [String] { post?.assets ?? [] }
+    /// The photos that the bar and the list show.
+    private func shared(_ post: CardPost?) -> [String] { isOnCard ? post?.shared ?? [] : picks(post) }
     private var canUndo: Bool { !scan.isDeleting && model.decisions.canUndo(in: scan.ids) }
     /// Room for the picks beside the grid. Most upright iPads and a narrow window keep the whole width for
     /// the grid, with the bar of a phone. A large phone on its side has no height for that bar.
@@ -149,6 +151,7 @@ struct GridScreen: View {
         .onAppear { session?.isShown = true; scan.enter() }
         .onDisappear {
             guard viewing == nil else { return }
+            model.sharing.leave(.grid)
             scan.leave()
             if let session { model.cards.left(session) }
         }
@@ -158,7 +161,7 @@ struct GridScreen: View {
 
     private var panel: some View {
         let post = post
-        return PostPanel(picks: picks(post), source: source, isImport: isOnCard, importCount: post?.open.count ?? 0, imported: post?.assets.count ?? 0, album: { showsAlbums = true }) {
+        return PostPanel(picks: picks(post), source: source, isImport: isOnCard, importCount: post?.open.count ?? 0, imported: post?.assets.count ?? 0, shared: shared(post).count, share: share, album: { showsAlbums = true }) {
             if isOnCard { showsImport = true } else { showsAlbums = true }
         }
     }
@@ -241,7 +244,7 @@ struct GridScreen: View {
                 if let session { ImportButton(session: session) { showsImport = true } }
                 if !isWide, !source.photos.isEmpty {
                     let post = post
-                    Tray(picks: picks(post), isImport: isOnCard, importCount: post?.open.count ?? 0, imported: post?.assets.count ?? 0, open: { showsPost = true }, start: { showsImport = true }, album: { showsAlbums = true })
+                    Tray(picks: picks(post), isImport: isOnCard, importCount: post?.open.count ?? 0, imported: post?.assets.count ?? 0, shared: shared(post).count, share: share, open: { showsPost = true }, start: { showsImport = true }, album: { showsAlbums = true })
                         .frame(maxWidth: 560)
                 }
             }
@@ -341,7 +344,10 @@ struct GridScreen: View {
         }
     }
 
+    private func share() { model.share(shared(post), from: .grid) }
+
     private func close(at last: Stack) {
+        model.sharing.leave(.viewer)
         withoutSlide { viewing = nil }
         guard scan.filter.isOn else {
             scan.isTouched = false
@@ -409,6 +415,7 @@ struct GridScreen: View {
             Key("Open", " ") { focused.map { act($0, .open) } },
             Key("Undo", "z") { undo() },
             Key("Undo", "z", .command) { undo() },
+            Key("Share", "s", .command, repeats: false) { share() },
             Key("Left", UIKeyCommand.inputLeftArrow) { move(.keyboardLeftArrow) },
             Key("Right", UIKeyCommand.inputRightArrow) { move(.keyboardRightArrow) },
             Key("Up", UIKeyCommand.inputUpArrow) { move(.keyboardUpArrow) },

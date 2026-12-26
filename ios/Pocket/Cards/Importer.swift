@@ -99,12 +99,12 @@ import UIKit
     func progress(of session: CardSession) -> Progress? { isBusy(with: session) ? progress : nil }
     func outcome(of session: CardSession) -> Outcome? { endedSession == session.id ? outcome : nil }
 
-    static var freeSpace: Int64 {
+    nonisolated static var freeSpace: Int64 {
         (try? URL.homeDirectory.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage) ?? 0
     }
 
     /// Kept free for the phone itself.
-    static let reserve: Int64 = 200 << 20
+    nonisolated static let reserve: Int64 = 200 << 20
 
     // MARK: What to import
 
@@ -279,7 +279,7 @@ import UIKit
             } catch {
                 CardLog.shared.write("import of \(files.map { "." + $0.type }.joined(separator: "+")) ended: \(CardLog.describe(error))")
                 // A pulled cable can look like a broken file for a moment, until iOS says so.
-                if let error = error as? CardError, error != .disconnected, await isGone(card) { end = .disconnected; break }
+                if let error = error as? CardError, error != .disconnected, await Self.isGone(card) { end = .disconnected; break }
                 if let stop = Self.end(for: error) { end = stop; break }
                 failures.append(Failure(id: job.key, name: files[0].name, reason: Self.reason(error, files)))
             }
@@ -300,7 +300,7 @@ import UIKit
         (endedSession, session) = (session, nil)
     }
 
-    private func isGone(_ card: any Card) async -> Bool {
+    static func isGone(_ card: any Card) async -> Bool {
         for _ in 0..<10 {
             if !card.isPresent { return true }
             try? await Task.sleep(for: .milliseconds(100))
