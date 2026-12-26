@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Move, mark and filter faster, most of all in large folders. In a 17,000-photo folder a held arrow key redraws the window in about 21 ms per photo instead of 60, Yes or No in Gallery takes 31 ms instead of 120, a click in Browser 21 ms instead of 58, and turning a filter on or off about 28 ms instead of 190. Measured on an M2 Pro Mac.
+- Open folders sooner. A 17,000-photo folder you have opened before is ready in 0.9 seconds instead of 1.5 and uses about 200 MB less memory. Exported JPEGs with captions or keywords open in about half the time the first time.
+- See the sharp photo sooner after you click another one, and go back to 100% without waiting for the photo again. Search in Filter answers 50 ms after the last letter instead of 150.
+- See a small preview of a JPEG XL photo at once while the full photo loads. It is the one the camera stored in the file, so a photo you edited in another app can show its old look for a moment, blurred.
+- Launch without waiting for a recent folder on a slow or disconnected drive. The start screen appears and the recent folders follow when the drive answers.
+- With VoiceOver, an action always goes to the photo you heard. Before, if a new file arrived while VoiceOver was on a thumbnail, Mark Yes, stars and labels could go to the photo that had moved into its place.
+- Keep a press on Grid's Yes or No badge with its own photo. If you slid off the badge and the list changed before you let go, the photo that had moved there could be marked.
+- Show the right symbol on Grid's Play button when you start the video that is already current, pause it or reach its end.
 - Open a card even when macOS can't read the name of one of its folders, which can happen with folders made on another computer. Louppe opens the rest, and a notice names the folder it left out and says how to fix it. Before, the whole card failed to open.
 - See which photo, video and audio files were skipped because macOS can't read their names. The same notice names them. Before, Louppe skipped them without telling you.
 - Keep using sidecar (XMP) metadata, Organize and Rename in a folder that also holds a file or folder with such a name.
