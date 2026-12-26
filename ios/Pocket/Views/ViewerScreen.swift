@@ -133,10 +133,10 @@ final class Viewer {
     }
 
     /// The next shot, skipping the one in the other pane, and going on to the next scene at the end.
-    func step(_ by: Int, staysInScene: Bool = false) {
+    func step(_ by: Int) {
         var next = shot + by
         if isPair, next == shots[1 - active] { next += by }
-        if stack.photos.indices.contains(next) { shots[active] = next } else if !staysInScene, !isPair { move(by) }
+        if stack.photos.indices.contains(next) { shots[active] = next } else if !isPair { move(by) }
     }
 
     func move(_ by: Int) {
@@ -294,6 +294,8 @@ struct ViewerScreen: View {
                 flowSwitch; pairButton; stackMenu
             }
             .padding(.horizontal, 16).padding(.vertical, 8)
+            // Beside the buttons of an iPad window that does not fill the screen.
+            .containerCornerOffset(.leading, sizeToFit: true)
             .dynamicTypeSize(...DynamicTypeSize.accessibility1)
             photoArea.overlay(alignment: .bottom) { zoomRail }
             if viewer.stack.count > 1 { Filmstrip(viewer: viewer, decisions: model.decisions, axis: .horizontal) }

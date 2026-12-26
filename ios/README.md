@@ -2,7 +2,7 @@
 
 An iPhone and iPad prototype for one job: turning 500 trip photos into a post. It works on the real Photos library, has no dependencies and never uses the network. It adds picks to albums and imports photos from cards and cameras. It never edits or deletes a photo, and never changes anything on a card.
 
-It has one window of any size. From 960 points of width the picks stand beside the grid, and below that they are in the bar at the bottom, on a phone and on an upright iPad alike. On a half-open iPhone Duo the photo stands above the fold.
+It has one window of any size. From 960 points of width the picks stand beside the grid, and below that they are in the bar at the bottom, on a phone and on most upright iPads alike. On a half-open iPhone Duo the photo in the viewer stands above the fold.
 
 1. **Open a trip.** The app finds trips from dates and places on the device. A run of busy days without places is offered by its dates. Albums and any date range work too.
 2. **Scan the grid.** Every photo has its own tile. Screenshots, receipts and small web pictures are hidden. The row above the grid says how many, and one tap shows them. Pinch to change the tile size. The stack button at the top right groups near-identical shots and camera bursts into one tile with a count, and the app remembers that choice.

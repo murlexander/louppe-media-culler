@@ -373,9 +373,11 @@ import XCTest
         start(); openCard(); mark(2); openImport()
         app.buttons["JPEG"].tap()
         XCTAssertTrue(app.buttons["JPEG"].isSelected)
+        XCTAssertTrue(app.staticTexts["parts note"].label.contains("The RAW stays on"))
         sleep(1); shot("25-jpeg-only")
         app.buttons["import"].tap()
         XCTAssertEqual(ending, "2 Imported")
+        XCTAssertTrue(app.staticTexts["left on card"].label.contains("The RAW stays on"))
         app.buttons["Done"].tap(); sleep(1)
         // No Import button is left beside the picks, so the way back is the menu.
         XCTAssertFalse(app.buttons["import picks"].exists)

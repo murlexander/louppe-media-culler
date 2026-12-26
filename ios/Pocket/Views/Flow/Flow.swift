@@ -3,7 +3,7 @@ import UIKit
 
 /// A way to go through photos and mark them in the viewer.
 enum Flow: String, CaseIterable, Identifiable, Sendable {
-    /// A strip under the photo does everything, and the photo itself only zooms.
+    /// A strip under the photo flicks and marks. The photo flicks and zooms.
     case dial
     /// A drag across the photo flicks, and two buttons mark.
     case buttons

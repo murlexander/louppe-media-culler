@@ -156,7 +156,7 @@ struct ImportSheet: View {
             }
             if !others.isEmpty {
                 question("Import the Other File of \(CardWords.count(others.count))", $rest, "rest",
-                         "It becomes a second photo in your library.")
+                         others.count == 1 ? "It becomes a second photo in your library." : "They become second photos in your library.")
             }
             if block == nil { note(block, post) }
             if !post.assets.isEmpty, !jobs.isEmpty {
@@ -217,6 +217,21 @@ struct ImportSheet: View {
                 Text(name).font(.subheadline).foregroundStyle(Color.quiet)
                 choice.pickerStyle(.segmented).controlSize(.large)
             }
+            // The choice is kept for the next card, and a card is often formatted after an import.
+            if let words = Self.stays(parts, still: still, card: session.name) {
+                Text("\(words) It can only follow as a second photo.")
+                    .font(.footnote).foregroundStyle(Color.quiet).fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("parts note")
+            }
+        }
+    }
+
+    /// The file of each pair that this choice leaves on the card.
+    static func stays(_ parts: ImportParts, still: String, card: String) -> String? {
+        switch parts {
+        case .both: nil
+        case .jpeg: "The RAW stays on \(card)."
+        case .raw: "The \(still) stays on \(card)."
         }
     }
 
@@ -289,6 +304,9 @@ struct ImportSheet: View {
             Image(systemName: words.symbol).font(.system(size: 44)).foregroundStyle(words.canGoOn ? Color.quiet : .yes).accessibilityHidden(true)
             Text(words.title).font(.title2.bold()).multilineTextAlignment(.center).accessibilityIdentifier("ending")
             Text(words.details).foregroundStyle(Color.quiet).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("ending details")
+            if !words.canGoOn, post.hasPairs, let words = Self.stays(parts, still: Self.stillName(post), card: outcome.card) {
+                Text(words).foregroundStyle(Color.quiet).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("left on card")
+            }
             if !outcome.failures.isEmpty {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Not Imported").font(.subheadline.weight(.semibold)).accessibilityAddTraits(.isHeader)

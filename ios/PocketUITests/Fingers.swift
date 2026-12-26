@@ -43,7 +43,13 @@ extension XCUIApplication {
     /// The tiles in full view between the bars.
     func tilesInView() -> [Tile] {
         let end = frame.maxY - 130
-        return tiles().filter { $0.frame.minY > 170 && $0.frame.maxY < end }
+        // A picture of the screen that is taken while the grid changes can be without tiles.
+        for _ in 0..<5 {
+            let found = tiles().filter { $0.frame.minY > 170 && $0.frame.maxY < end }
+            if !found.isEmpty { return found }
+            print("NOTE no tiles in view"); sleep(1)
+        }
+        return []
     }
 
     /// The tiles on the screen in the order of the grid. It asks the app once, because

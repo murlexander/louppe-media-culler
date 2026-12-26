@@ -110,7 +110,7 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
         let next = makeLayout(density)
         collectionView.setCollectionViewLayout(next, animated: false)
         collectionView.layoutIfNeeded()
-        if let anchor { collectionView.contentOffset = next.offset(keeping: anchor) }
+        if let anchor { collectionView.contentOffset = next.offset(keeping: anchor) } else { collectionView.contentOffset.y = -collectionView.adjustedContentInset.top }
         refresh()
     }
 
@@ -209,7 +209,8 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
 
     private func middle() -> (index: IndexPath, center: CGPoint)? {
         let visible = collectionView.indexPathsForVisibleItems.sorted()
-        guard !visible.isEmpty, collectionView.contentOffset.y > -collectionView.adjustedContentInset.top + 1 else { return nil }
+        // While a window is resized the bar changes its height too, so the top is also where it was a moment ago.
+        guard !visible.isEmpty, collectionView.contentOffset.y > max(restingTop, -collectionView.adjustedContentInset.top) + 1 else { return nil }
         let index = visible[visible.count / 2]
         return (index, CGPoint(x: 0, y: layout.frame(at: index).midY - collectionView.contentOffset.y))
     }

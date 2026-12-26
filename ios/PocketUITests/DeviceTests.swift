@@ -17,7 +17,7 @@ import XCTest
     }
 
     override func tearDown() async throws {
-        if window.width < XCUIScreen.main.screenshot().image.size.width - 60, UIDevice.current.userInterfaceIdiom == .pad { fillTheScreen() }
+        fillTheScreen()
         app.terminate()
         XCUIDevice.shared.orientation = .portrait
         if card.path != "/" { try? FileManager.default.removeItem(at: card.deletingLastPathComponent()) }
@@ -26,6 +26,7 @@ import XCTest
     private func start(flow: String) {
         app.launchEnvironment = ["POCKET_STORE": UUID().uuidString, "POCKET_CARD": card.path, "POCKET_FLOW": flow]
         app.launch()
+        fillTheScreen()
     }
 
     private func shot(_ name: String) {
@@ -48,7 +49,18 @@ import XCTest
 
     /// An iPad keeps the size of a window for the next start.
     private func fillTheScreen() {
-        XCUIApplication(bundleIdentifier: "com.apple.springboard").coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: window.midX, dy: window.minY + 8)).doubleTap(); sleep(2)
+        let whole = XCUIScreen.main.screenshot().image.size
+        guard UIDevice.current.userInterfaceIdiom == .pad, window.width < whole.width - 60 else { return }
+        let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        func drag(_ from: CGPoint, _ to: CGPoint) {
+            func point(_ place: CGPoint) -> XCUICoordinate { system.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: place.x, dy: place.y)) }
+            point(from).press(forDuration: 0.3, thenDragTo: point(to), withVelocity: .slow, thenHoldForDuration: 0.3); sleep(2)
+        }
+        // By its top into the corner of the screen, and from there as large as the screen.
+        drag(CGPoint(x: window.midX, y: window.minY + 8), CGPoint(x: window.width / 2 + 4, y: 40))
+        drag(CGPoint(x: window.maxX - 10, y: window.maxY - 10), CGPoint(x: whole.width - 4, y: whole.height - 4))
+        print("NOTE the window was made larger:", window)
+        XCTAssertGreaterThan(window.width, whole.width - 60)
     }
 
     private func turn(_ way: UIDeviceOrientation) { XCUIDevice.shared.orientation = way; sleep(2) }
@@ -78,7 +90,7 @@ import XCTest
         sleep(1); shot("more-\(way)")
         // On the title, where a tap that comes too late does nothing.
         app.staticTexts["X-T50"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)).tap(); sleep(1)
-        // No circle under a bar.
+        // No circle under More, which stands in the vertical bar of a closed iPhone Duo.
         let bar = app.buttons["More"].firstMatch.frame.insetBy(dx: 4, dy: 4)
         for tile in app.tiles() { XCTAssertFalse(CGRect(x: tile.frame.minX + tile.frame.width * 0.72, y: tile.frame.minY + tile.frame.height * 0.72, width: tile.frame.width * 0.28, height: tile.frame.height * 0.28).intersects(bar) && tile.frame.minY > app.descendants(matching: .any)["filter all"].firstMatch.frame.maxY, "\(way): a circle under More") }
     }
@@ -186,6 +198,11 @@ import XCTest
         checkGrid("small")
         tiles.firstMatch.tap(); sleep(1)
         checkViewer("small", "dial")
+        // The header of Buttons stands at the top, where the window has its own buttons.
+        app.buttons["flow"].tap(); app.buttons["Buttons"].tap(); sleep(1)
+        checkViewer("small", "buttons")
+        XCTAssertGreaterThan(app.buttons["Back to grid"].frame.minX, 60, "beside the buttons of the window")
+        app.buttons["flow"].tap(); app.buttons["Dial"].tap(); sleep(1)
         let small = window
         point(small.maxX - 10, small.maxY - 10).press(forDuration: 0.3, thenDragTo: point(whole.maxX - 10, whole.maxY - 10), withVelocity: .slow, thenHoldForDuration: 0.3)
         sleep(2)
@@ -199,7 +216,7 @@ import XCTest
     /// must be the same one all the time, and nothing may be marked.
     func test5AFold() throws {
         guard let seconds = ProcessInfo.processInfo.environment["POCKET_FOLD"].flatMap(Double.init) else { throw XCTSkip("Nobody folds") }
-        start(flow: ProcessInfo.processInfo.environment["POCKET_FLOW_SHOWN"] ?? "dial")
+        start(flow: "dial")
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'X-T50'")).firstMatch.tap()
         XCTAssertTrue(tiles.firstMatch.waitForExistence(timeout: 20)); sleep(2)
         tiles.element(boundBy: 5).tap(); sleep(1)

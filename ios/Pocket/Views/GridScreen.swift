@@ -71,7 +71,7 @@ struct GridScreen: View {
     private var importedPicks: [String] { post?.assets ?? [] }
     private var importCount: Int { post?.open.count ?? 0 }
     private var canUndo: Bool { model.decisions.canUndo(in: scan.ids) }
-    /// Room for the picks beside the grid. An upright iPad and a narrow window keep the whole width for
+    /// Room for the picks beside the grid. Most upright iPads and a narrow window keep the whole width for
     /// the grid, with the bar of a phone. A large phone on its side has no height for that bar.
     private var isWide: Bool { widthClass == .regular && (width >= Self.wide || heightClass == .compact) }
     static let wide: CGFloat = 960
@@ -90,7 +90,7 @@ struct GridScreen: View {
         .navigationSubtitle(textSize.isAccessibilitySize ? "" : title.text(width: isWide ? .infinity : width - Self.barButtons))
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         // In a window that grew, the picks stand beside the grid already.
-        .onChange(of: isWide) { if isWide, !showsAlbums, !showsImport { showsPost = false } }
+        .onChange(of: isWide && !showsAlbums && !showsImport) { if isWide, !showsAlbums, !showsImport { showsPost = false } }
         // The choice itself is heard from its button. What came of it stands far above.
         .onChange(of: scan.filter) { AccessibilityNotification.Announcement(title.wordings[0]).post() }
         .navigationBarTitleDisplayMode(.inline)
