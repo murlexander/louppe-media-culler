@@ -1511,7 +1511,7 @@ final class CaptureScenariosTests: XCTestCase {
             let drives = ConnectedDrivesStore(loader: { mounted })
             self.drives = drives
             return Surface(view: AnyView(WelcomeView(store: store, availableScreenWidth: 900, connectedDrives: drives,
-                                                      connectedCameras: .init(finder: FakeCameraFinder(camera ? ["X-T50"] : [], slow: drives ? [] : ["X-T50"])))),
+                                                      connectedCameras: .init(finder: FakeCameraFinder(camera ? ["X-T50"] : [], slow: showsDrives ? [] : ["X-T50"])))),
                            size: CGSize(width: 760, height: 600))
         }
 
