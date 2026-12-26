@@ -118,7 +118,7 @@ enum CommandShortcutAction: String, CaseIterable, Codable, Sendable {
     }
     var contextLabel: String {
         switch self {
-        case .zoomIn, .zoomOut: L10n.text("Grid")
+        case .zoomIn, .zoomOut: L10n.text("Grid and Map")
         case .seekBackward, .seekForward: L10n.text("Gallery videos with seeking")
         case .slower, .faster: L10n.text("Playback speed; previous / next item for other media")
         default: L10n.text("All views and media")
@@ -263,7 +263,7 @@ struct CommandShortcutPreferences: Codable, Equatable, Sendable {
         for action in CommandShortcutAction.allCases where action.contexts.contains(context) {
             if bindings(for: action).contains(where: { candidate.hasSameChord(as: $0) }) { return action }
         }
-        // Both the unshifted = key and a shifted + activate native Grid zoom.
+        // Both the unshifted = key and a shifted + activate Grid and map zoom.
         if context.isGallery == false, candidate.modifiers == .commandShift, event.characters == "+" { return .zoomIn }
         return nil
     }

@@ -283,6 +283,50 @@ final class MapReviewTargetTests: XCTestCase {
         XCTAssertEqual(marked(.yes), [2])
     }
 
+    // MARK: - What the menus offer
+
+    func testMenusReachWhatIsOnTheMap() async throws {
+        show([(10, 20), (50, 60), nil])
+        store.viewMode = .map
+        XCTAssertFalse(store.canZoomView, "No map before Show Map")
+        XCTAssertFalse(store.canHandOffOriginals(.selection))
+        let menus = SessionMenus(store: store)
+        let canvas = try await mountCanvas()
+        try await until { menus.state.canZoomView && menus.state.canHandOffSelection }
+
+        store.setIndex(0)
+        let width = canvas.visibleRect.width
+        XCTAssertTrue(ActionPaletteView(store: store).actions.contains { $0.id == "grid-zoom-in" && $0.isEnabled })
+        store.zoomView(larger: true)
+        try await until { canvas.visibleRect.width < width * 0.75 }
+
+        // As a mark does, sharing first shows the photo it will reach.
+        store.zoomView(larger: true)
+        store.zoomView(larger: true)
+        try await until { !canvas.isInView(0) }
+        XCTAssertFalse(store.admitsHandOff(.selection))
+        try await until { canvas.isInView(0) }
+        XCTAssertTrue(store.admitsHandOff(.selection))
+
+        store.setIndex(2)
+        XCTAssertFalse(store.canHandOffOriginals(.selection), "Not on the map")
+        store.viewMode = .grid
+        XCTAssertTrue(store.canHandOffOriginals(.selection))
+    }
+
+    func testTheCurrentPhotosOwnPinOffersNoSelectionWithNothingSelected() async throws {
+        show([(10, 20), (50, 60)])
+        store.setIndex(0)
+        let canvas = try await mountCanvas()
+        let add = L10n.text("Add to Selection")
+        func offers(_ index: Int) throws -> Bool {
+            let pin = try XCTUnwrap(canvas.pinsForTesting.first { $0.itemIndices == [index] })
+            return try XCTUnwrap(canvas.menuForTesting(pin)).items.contains { $0.title == add }
+        }
+        XCTAssertFalse(try offers(0))
+        XCTAssertTrue(try offers(1))
+    }
+
     // MARK: - Apple's map
 
     func testReturnAloneNeverLoadsApplesMap() async throws {

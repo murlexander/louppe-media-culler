@@ -186,10 +186,16 @@
 "Faster Playback" = "提高播放速度";
 "Choose Folder…" = "选择文件夹…";
 "Choose Media Folder…" = "选择媒体文件夹…";
-"Only the files you selected in {0}. Open the folder to review everything in it." = "仅包含你在 {0} 中选择的文件。打开该文件夹可审阅其中的全部内容。";
+"Only the files you selected in {0}. To review everything in it, choose File → Open Whole Folder." = "仅包含你在 {0} 中选择的文件。要审阅其中的全部内容，请选择“文件 → 打开整个文件夹”。";
 "Release to open in Louppe" = "松开以在 Louppe 中打开";
 "Select files from one folder at a time." = "一次只能选择同一文件夹中的文件。";
 "Selected in {0}" = "“{0}”中的所选文件";
+"Open Whole Folder" = "打开整个文件夹";
+"Review everything in the folder of the selected files" = "审阅所选文件所在文件夹中的全部内容";
+"Needs the whole folder: choose File → Open Whole Folder" = "需要整个文件夹：请选择“文件 → 打开整个文件夹”";
+"The files you selected are no longer in “{0}”." = "你选择的文件已不在“{0}”中。";
+"Louppe couldn’t read the folder or files. Please try again." = "Louppe 无法读取该文件夹或文件。请重试。";
+"The drive with these originals isn’t responding. Reconnect it, then try again." = "这些原始文件所在的驱动器没有响应。请重新连接，然后再试一次。";
 "Share" = "共享";
 "Share anonymous stats" = "共享匿名统计数据";
 "Share anonymous stats with Louppe?" = "要与 Louppe 共享匿名统计数据吗？";
@@ -308,7 +314,7 @@
 "Decisions, stars, and colors are independent. Items must match every chosen criterion." = "决定、星级和颜色相互独立。项目必须符合所有选定条件。";
 "Decisions, stars, and colors save automatically. Reopen the folder to continue. No never trashes files. Export → Metadata (XMP) shares ratings with compatible editing apps." = "决定、星级和颜色会自动保存。重新打开文件夹即可继续。标记为否绝不会将文件移到废纸篓。通过导出 → 元数据（XMP），可与兼容的编辑应用共享评分。";
 "Decisions, stars, and colors save automatically. Reopen this folder to continue. Export → Metadata (XMP) shares ratings with editing apps." = "决定、星级和颜色会自动保存。重新打开此文件夹即可继续。通过导出 → 元数据（XMP），可与编辑应用共享评分。";
-"Decrease thumbnail size in Grid" = "在网格中减少缩略图大小";
+"Show smaller thumbnails in Grid or more of the map" = "在网格中显示更小的缩略图，或显示更大范围的地图";
 "Destination" = "目标位置";
 "Destination collision" = "目标位置冲突";
 "Dimensions" = "尺寸";
@@ -442,7 +448,7 @@
 "Include XMP sidecars (off by default)" = "包含 XMP 附属文件（默认关闭）";
 "Include XMP sidecars for editing apps" = "包含供编辑应用使用的 XMP 附属文件";
 "Included XMP sidecars follow media." = "包含的 XMP 附属文件会跟随媒体。";
-"Increase thumbnail size in Grid" = "在网格中增加缩略图大小";
+"Show larger thumbnails in Grid or a closer map" = "在网格中显示更大的缩略图，或放大地图";
 "Inspect the current Gallery video half a second earlier" = "将当前图库视频向后定位 0.5 秒";
 "Inspect the current Gallery video half a second later" = "将当前图库视频向前定位 0.5 秒";
 "Interrupted operation recovered" = "中断的操作已恢复";
@@ -1024,7 +1030,7 @@
 "Switch to Gallery" = "切换到图库";
 "Switch to Gallery first" = "先切换到图库";
 "Switch to Grid" = "切换到网格";
-"Switch to Grid first" = "先切换到网格";
+"Switch to Grid or Map first" = "先切换到网格或地图";
 "Symlink or unsafe file type" = "符号链接或不安全的文件类型";
 "Text" = "文本";
 "Text first" = "文本优先";
@@ -2274,6 +2280,11 @@
 "Show Map" = "显示地图";
 "Checking locations…" = "正在检查位置…";
 "No Locations" = "没有位置信息";
+"Locations Not Checked" = "位置未检查完";
+"Louppe couldn’t finish checking where these items were taken." = "Louppe 未能检查完这些项目的拍摄地点。";
+"“{0}” isn’t on the map. Louppe couldn’t finish checking locations." = "“{0}”不在地图上。Louppe 未能检查完位置。";
+"Grid and Map" = "网格和地图";
+"No photos are on the map" = "地图上没有照片";
 "None of these items saved where it was taken." = "这些项目都没有记录拍摄地点。";
 "None of the filtered items saved where it was taken." = "筛选出的项目都没有记录拍摄地点。";
 "Show All Places" = "显示所有地点";

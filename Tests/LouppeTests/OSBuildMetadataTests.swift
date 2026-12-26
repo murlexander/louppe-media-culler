@@ -624,6 +624,37 @@ final class OSBuildMetadataTests: XCTestCase {
         store.beginTerminationPreparation()
     }
 
+    /// A missing location may then still only mean "not read".
+    func testAnInterruptedLocationCheckSaysSoUntilARescan() async throws {
+        let fixture = try ArchiveMetadataFixture(names: ["sub/A.JPG"])
+        defer { fixture.remove() }
+        try seed(fixture)
+        let probe = OSBuildProbe()
+        defer { probe.release.signal() }
+        let store = makeStore(fixture)
+        store.openingWorkerHooksForTesting = .init(metadataReader: { probe.read($0) },
+            metadataIndex: try index(fixture, context: "3|Europe/Copenhagen|27.1.0|26A1"),
+            willCommitMetadataIndex: { probe.hold() })
+        store.openFolder(fixture.source)
+        try await until { probe.isHeld }
+        XCTAssertEqual(store.mapReview.locationCheck, .running)
+        let sub = fixture.source.appendingPathComponent("sub")
+        let replacement = fixture.root.appendingPathComponent("replacement")
+        try FileManager.default.copyItem(at: sub, to: replacement)
+        try FileManager.default.moveItem(at: sub, to: fixture.root.appendingPathComponent("old-sub"))
+        try FileManager.default.moveItem(at: replacement, to: sub)
+        probe.release.signal()
+        await store.waitForMetadataIndexCommitForTesting()
+        XCTAssertEqual(store.mapReview.locationCheck, .unfinished)
+
+        store.openingWorkerHooksForTesting = .init(metadataReader: { probe.read($0) })
+        let generation = store.itemsGeneration
+        store.rescan()
+        try await until { store.itemsGeneration != generation && !store.items.isEmpty && !store.isFileOperationRunning }
+        XCTAssertEqual(store.mapReview.locationCheck, .settled)
+        store.beginTerminationPreparation()
+    }
+
     private func seed(_ fixture: ArchiveMetadataFixture) throws {
         let writer = try index(fixture, context: contextA, reuse: false)
         _ = try FolderScanner.prepareMetadata(in: FolderScanner.discoverInventory(fixture.source),

@@ -33,9 +33,10 @@ Louppe**, or drop them on Louppe. They must be in one folder. The toolbar says
 files. Decisions are saved in that folder, so they are there when you open all of
 it later, and the other files' decisions stay as they were. If another app
 replaced a file you had marked, open the whole folder to check its old decision.
-Rescan keeps the selection. Rename, Organize and Pin need the whole folder. Text files open by
-dropping them in the Louppe window or through Open With → Other. The App Store version may ask once for
-access to the folder.
+Rescan keeps the selection. Opening more files replaces it instead of adding to it. Rename,
+Organize and Pin need the whole folder: choose **File → Open Whole Folder**. Text files open by
+dropping them in the Louppe window or through Open With → Other. The App Store version may ask for
+access to the folder, once each time you start Louppe. If you choose another folder there, it asks again.
 
 You can also drop one folder onto the Dock icon or anywhere in the main window,
 including while reviewing another folder. Louppe saves current decisions before
@@ -253,7 +254,7 @@ unavailable originals must be made accessible in Photos first.
   Command Palette) sends the selected originals with AirDrop, Messages, Mail or
   another app from the macOS share menu. In **Export**, **Share…** sends the items
   Copy would include, without XMP sidecars, and the sheet closes once they are
-  sent. RAW+JPEG pairs send only the JPEG; to send the RAW too, drag the photo
+  sent. It stays open if originals were missing and names how many. RAW+JPEG pairs send only the JPEG; to send the RAW too, drag the photo
   out or use Copy. Not available for Apple Photos items.
 - **File → Open With** (also in the Grid, Browser and Gallery context menus and
   the Command Palette) opens the same originals in place in Lightroom Classic,
@@ -281,9 +282,11 @@ with only the week and whether Louppe came from the App Store or as a download;
 never your photos, file names, folders or Mac. **What’s sent** opens the privacy page with the full list. **Don’t Share**
 sends nothing, and Louppe works the same either way.
 **Settings → General → Share anonymous stats** changes the choice at any time;
-turning it on later sends what already happened. Once, after several finished
-jobs, a result panel may also mention that Louppe is free, with a link to tip
-or star it. It shows once and goes when you close the panel.
+turning it on later sends what already happened.
+
+If you sort photos regularly, a short letter from Alex opens on the start screen, at most every six
+weeks, and once after you update to 1.16. From the second letter on, **Don’t Ask Again** ends them.
+
 **Settings → Keyboard shortcuts** holds key assignments. Review and
 New folders set defaults for advancement,
 Gallery/Grid, sort, and dividers in new folders. Rescan keeps the current
@@ -375,7 +378,8 @@ and undo are the same in all three views.
   its whole group was selected. The map keeps its position for when you return.
 - **Keys.** The arrows, J and L step through the photos on the map in their usual order, and
   ⌘A selects all of them. Items without a location are left out. The map moves
-  only when the next photo is out of view. ⌘+ and ⌘− zoom.
+  only when the next photo is out of view. ⌘+ and ⌘− zoom. **Share…** and **Open With** in the
+  File menu reach the same photos as a mark.
 - **One place.** **Show Only This Area** hides everything outside the map's edges.
   To choose a smaller area, hold **Shift** and drag a rectangle. Gallery and Grid
   show the same area. **Show All Places** or Filter's Reset clears it.
@@ -397,7 +401,8 @@ connection the map is empty, and the photos keep their places on it.
 
 Locations come from the files themselves. Louppe reads them with the date and
 camera, and never writes one. In a folder you opened with an earlier version,
-they appear shortly after opening.
+they appear shortly after opening. If Louppe can't finish reading them, for example because the
+drive was disconnected, the map says so and offers **Rescan Folder**.
 
 ## Media and inspection
 

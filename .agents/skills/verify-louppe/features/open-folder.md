@@ -8,7 +8,7 @@ A user opens a folder of photos and videos. Louppe lists every item, shows the f
 - `open-scan` lists every supported file, photos and video, in the Browser and the toolbar count.
 - `open-sidecar` creates `.louppe_session.json` with one Unmarked entry per file.
 - `open-relaunch` reopens the same folder with its saved decisions.
-- `open-selection` opens only the files selected in Finder and saves their decisions in their folder's sidecar.
+- `open-selection` opens only the files selected in Finder and saves their decisions in their folder's sidecar. File → Open Whole Folder opens the rest.
 - `open-remembered-folder` opens a large archive on the folder last selected in it, read-only, at the photo and scroll position you left. Until Ready, the Folders pane shows only the path to that folder (or a disabled "All Media › folder" row when Folders is hidden), and the toolbar says marking starts when checking finishes.
 - `open-left-out-folder` opens a card that holds a folder, photo or video whose name macOS can't read, and keeps a notice on screen that names it.
 

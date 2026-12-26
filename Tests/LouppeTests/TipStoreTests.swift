@@ -51,6 +51,21 @@ final class TipStoreTests: XCTestCase {
         guard case .failed = store.purchaseState else { return XCTFail("Payment failure must be visible") }
     }
 
+    func testATipAwaitingApprovalCanBeTriedAgainWhenTheWindowOpensAgain() async {
+        let client = FakeTipClient()
+        client.options = [tip]
+        client.result = .pending
+        let store = TipStore(client: client)
+        await store.load()
+        await store.purchase(tip)
+        XCTAssertEqual(store.purchaseState, .pending)
+        await store.load()
+        XCTAssertEqual(store.purchaseState, .idle)
+        client.result = .completed
+        await store.purchase(tip)
+        XCTAssertEqual(client.purchaseCount, 2)
+    }
+
     func testCompletedTipsAreRepeatableButUnknownProductsAreNotPurchased() async {
         let client = FakeTipClient()
         client.options = [tip]

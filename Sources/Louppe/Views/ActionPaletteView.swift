@@ -188,7 +188,7 @@ struct ActionPaletteView: View {
         if store.isFileOperationRunning { return L10n.text("Wait for the current file operation to finish") }
         if store.camera != nil {
             switch action.id {
-            case "share-originals", "rename-files-from-metadata", "organize", "organize-date-taken-only", "review-exact-duplicates", "open-with-default-app":
+            case "share-originals", "review-exact-duplicates", "open-with-default-app":
                 return CameraSession.unavailable
             case "trash-selection", "trash-no", "keep-only-yes", "trash-paired-jpegs", "trash-paired-raws":
                 if let reason = store.cameraCleanUpReason { return reason }
@@ -202,8 +202,12 @@ struct ActionPaletteView: View {
                 return L10n.text("Wait for XMP sidecar work to finish")
             }
             return L10n.text("No matching RAW + JPEG pairs in this folder")
-        case "gallery", "grid": return L10n.text("This view is already selected")
-        case "grid-zoom-in", "grid-zoom-out": return L10n.text("Switch to Grid first")
+        case "gallery", "grid", "map": return L10n.text("This view is already selected")
+        case "grid-zoom-in", "grid-zoom-out":
+            return store.viewMode == .map ? L10n.text("No photos are on the map") : L10n.text("Switch to Grid or Map first")
+        case "rename-files-from-metadata", "organize", "organize-date-taken-only":
+            return store.wholeFolderToolsUnavailableReason
+                ?? L10n.text("Not available for the current media or selection")
         case "actual-size", "phone-size": return L10n.text("Select a photo in Gallery first")
         case "seek-video-backward", "seek-video-forward",
              "seek-video-backward-large", "seek-video-forward-large":
@@ -323,6 +327,18 @@ struct ActionPaletteView: View {
                 isEnabled: !store.isFileOperationRunning,
                 perform: { store.promptForSourceFolder() }
             ),
+        ] + (store.canOpenWholeFolder ? [
+            ActionPaletteAction(
+                id: "open-whole-folder",
+                category: L10n.text("Files"),
+                title: L10n.text("Open Whole Folder"),
+                detail: L10n.text("Review everything in the folder of the selected files"),
+                symbol: "folder",
+                keywords: [L10n.text("open folder")],
+                isEnabled: true,
+                perform: { store.openWholeFolder() }
+            ),
+        ] : []) + [
             ActionPaletteAction(
                 id: "rescan",
                 category: L10n.text("Files"),
@@ -906,23 +922,23 @@ struct ActionPaletteView: View {
                 id: "grid-zoom-in",
                 category: L10n.text("View"),
                 title: L10n.text("Zoom In"),
-                detail: L10n.text("Increase thumbnail size in Grid"),
+                detail: L10n.text("Show larger thumbnails in Grid or a closer map"),
                 symbol: "plus.magnifyingglass",
                 shortcut: commandShortcut(.zoomIn),
                 keywords: [L10n.text("Larger Grid Thumbnails"), L10n.text("zoom grid in"), L10n.text("bigger thumbnails"), L10n.text("increase grid size")],
-                isEnabled: store.viewMode == .grid,
-                perform: { store.zoomGrid(larger: true) }
+                isEnabled: store.canZoomView,
+                perform: { store.zoomView(larger: true) }
             ),
             ActionPaletteAction(
                 id: "grid-zoom-out",
                 category: L10n.text("View"),
                 title: L10n.text("Zoom Out"),
-                detail: L10n.text("Decrease thumbnail size in Grid"),
+                detail: L10n.text("Show smaller thumbnails in Grid or more of the map"),
                 symbol: "minus.magnifyingglass",
                 shortcut: commandShortcut(.zoomOut),
                 keywords: [L10n.text("Smaller Grid Thumbnails"), L10n.text("zoom grid out"), L10n.text("smaller thumbnails"), L10n.text("decrease grid size")],
-                isEnabled: store.viewMode == .grid,
-                perform: { store.zoomGrid(larger: false) }
+                isEnabled: store.canZoomView,
+                perform: { store.zoomView(larger: false) }
             ),
             ActionPaletteAction(
                 id: "actual-size",

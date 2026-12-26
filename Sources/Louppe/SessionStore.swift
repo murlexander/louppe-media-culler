@@ -1143,6 +1143,11 @@ final class SessionStore: ObservableObject {
             && !isNewFileOperationBlocked
             && !isLegacySessionMigrationConfirmationPresented
     }
+    /// Why Rename and Organize are off for a reason the photographer can change.
+    var wholeFolderToolsUnavailableReason: String? {
+        if camera != nil { return CameraSession.unavailable }
+        return fileSelection == nil ? nil : L10n.text("Needs the whole folder: choose File → Open Whole Folder")
+    }
     var canAddToPhotosAlbum: Bool {
         guard case .ready = phase else { return false }
         return photosBatch?.mediaSession != nil && !items.isEmpty
@@ -4082,6 +4087,14 @@ final class SessionStore: ObservableObject {
         beginOpening(url, selection: selection, expectedPinnedIdentity: expectedPinnedIdentity)
     }
 
+    var canOpenWholeFolder: Bool { fileSelection != nil && sourceFolder != nil && !isFileOperationRunning }
+
+    /// Everything in the folder of the open files, with the access they have.
+    func openWholeFolder() {
+        guard canOpenWholeFolder, let folder = fileSelection?.folder else { return }
+        openFolder(authorizedURL(forFolder: folder) ?? folder)
+    }
+
     /// Other files of the same folder are a new review: the previous filter
     /// or position must not hide or skip any of them.
     private func beginOpening(_ url: URL, selection: FileSelection?, expectedPinnedIdentity: PinnedFolderIdentity?) {
@@ -4210,6 +4223,7 @@ final class SessionStore: ObservableObject {
         setSelectionIndices([])
         items = []
         emptySessionReason = nil
+        if mapReview.locationCheck == .unfinished { mapReview.locationCheck = .settled }
         resetDerivedData()
         if !preservesCurrentFilter {
             filter = PhotoFilter()
@@ -4474,9 +4488,11 @@ final class SessionStore: ObservableObject {
     private func runMetadataIndexCommit(_ commit: SessionOpeningMetadataCommit,
                                         access: SecurityScopedFolderAccess?, generation: UInt64) {
         metadataIndexRecheckIsRunning = commit.recheck != nil
-        mapReview.isCheckingLocations = commit.recheck != nil && commit.index.snapshotReason == .priorSchema
+        let checksLocations = commit.recheck != nil && commit.index.snapshotReason == .priorSchema
+        mapReview.locationCheck = checksLocations ? .running : .settled
         metadataIndexCommitTask = Task.detached(priority: .utility) { [weak self] in
             let cancelled = FolderScanner.CancelFlag()
+            var didPublish = false
             await withTaskCancellationHandler {
                 if let recheck = commit.recheck {
                     do {
@@ -4492,6 +4508,7 @@ final class SessionStore: ObservableObject {
                             }
                             switch publication {
                             case .accepted(let items):
+                                didPublish = true
                                 if !cancelled.isSet {
                                     commit.index.prepareCommit(items, isCancelled: { cancelled.isSet },
                                                                recheckedOSBuild: true)?.commit(isCancelled: { cancelled.isSet })
@@ -4507,17 +4524,19 @@ final class SessionStore: ObservableObject {
                     } catch {
                         // Optional cache work: keep the old context and retry on
                         // a later opening; no partial observations are published.
+                        // The map says that its locations weren't all read.
                     }
                 } else if !Task.isCancelled { commit.run(isCancelled: { cancelled.isSet }) }
             } onCancel: {
                 cancelled.set()
             }
+            let missedLocations = checksLocations && !didPublish
             await MainActor.run { [weak self] in
                 access?.stop()
                 guard let self else { return }
                 self.metadataIndexCommitTask = nil
                 self.metadataIndexRecheckIsRunning = false
-                self.mapReview.isCheckingLocations = false
+                self.mapReview.locationCheck = missedLocations && self.scanGeneration == generation ? .unfinished : .settled
                 guard let next = self.pendingMetadataIndexCommit else { return }
                 self.pendingMetadataIndexCommit = nil
                 if self.isPreparingForTermination {
@@ -5002,7 +5021,9 @@ final class SessionStore: ObservableObject {
             pushUndo(.organization(organizationUndo))
         }
         if loaded.isEmpty {
-            scanError = L10n.text("No recognised media was found in “\(url.lastPathComponent)”. Choose another folder or check Supported Formats.")
+            scanError = camera.map { CameraSession.emptyNotice($0.name) } ?? (fileSelection == nil
+                ? L10n.text("No recognised media was found in “\(url.lastPathComponent)”. Choose another folder or check Supported Formats.")
+                : L10n.text("The files you selected are no longer in “\(url.lastPathComponent)”."))
         } else if replaceSavedSession {
             // Replacing the old snapshot is an explicit user change, not
             // optional maintenance of the just-opened baseline.
@@ -8237,13 +8258,13 @@ final class SessionStore: ObservableObject {
         viewMode = (viewMode == .grid) ? .gallery : .grid
     }
 
-    /// The leading pane while a folder opens: Q and the toolbar in Gallery,
+    /// The leading pane while a folder opens: Q and the toolbar in Gallery and Map,
     /// or T and the toolbar in a remembered folder's opening, whose reserved
-    /// Folders pane shows in both views.
+    /// Folders pane shows in every view.
     func toggleOpeningBrowser() {
-        // A remembered folder's opening has Ready's Folders pane in both views.
+        // A remembered folder's opening has Ready's Folders pane in every view.
         guard case .scanning = phase,
-              openingSession?.viewMode == .gallery || openingSession?.scope != nil else { return }
+              openingSession?.viewMode.hasBrowser == true || openingSession?.scope != nil else { return }
         showBrowser.toggle()
     }
 

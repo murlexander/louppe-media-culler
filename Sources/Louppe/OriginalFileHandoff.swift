@@ -182,11 +182,15 @@ extension SessionStore {
     func canHandOffOriginals(_ origin: OriginalFilesOrigin) -> Bool {
         switch origin {
         case .selection:
-            return canHandOffOriginals && !effectiveSelection.isEmpty
+            return canHandOffOriginals && !effectiveSelection.isEmpty && (viewMode != .map || mapHasTarget)
         case .item(let index, let revision):
             return canDragOriginal(at: index) && items[index].contentRevision == revision
         }
     }
+
+    /// Checked when Share or Open With is chosen. On the map the first try only
+    /// brings an off-screen current photo into view, as a mark does.
+    func admitsHandOff(_ origin: OriginalFilesOrigin) -> Bool { origin != .selection || mapAdmitsAction() }
 
     /// True for a local (non-Photos) item, independent of selection.
     func canDragOriginal(at index: Int) -> Bool {

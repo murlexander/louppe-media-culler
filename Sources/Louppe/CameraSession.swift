@@ -24,6 +24,10 @@ import Foundation
     /// Why an action is grayed out.
     static var unavailable: String { L10n.text("Not possible with photos on a camera. Copy your picks to this Mac first.") }
 
+    static func emptyNotice(_ name: String) -> String {
+        L10n.text("“\(name)” shows no photos or videos. If it has some, open the USB setting in the camera’s menu and choose MTP, PTP or Card Reader, then connect it again.")
+    }
+
     /// Names files the camera lists but can't send.
     var unusableNotice: String? {
         guard !unusable.isEmpty else { return nil }
@@ -110,7 +114,7 @@ import Foundation
             do {
                 try await session.refresh { self.found = $0 }
                 if session.folder?.isEmpty == false { opened = session } else {
-                    notice = session.unusableNotice ?? L10n.text("“\(cameraName)” shows no photos or videos. If it has some, open the USB setting in the camera’s menu and choose MTP, PTP or Card Reader, then connect it again.")
+                    notice = session.unusableNotice ?? CameraSession.emptyNotice(cameraName)
                 }
             } catch is CancellationError {
             } catch { notice = L10n.text("“\(cameraName)” didn’t open. \(error.localizedDescription)") }

@@ -280,14 +280,17 @@ struct ExportView: View {
 
     /// Sends the items Copy would include, without XMP sidecars or the RAW of
     /// a RAW+JPEG pair. The
-    /// sheet closes once they are sent and stays open when nothing was.
+    /// sheet closes once all are sent and stays open when nothing was, or to
+    /// name missing originals. An app can finish after this sheet has closed.
     private func shareIncludedItems() {
         OriginalFilesSharer.share(
             store.originalFileTargets(forItems: selectionSnapshot.itemIndices),
             from: .view(shareAnchor), store: store,
             canPresent: { $0.isExportPresented },
             report: { shareAlert = $0 },
-            didShare: { store.isExportPresented = false }
+            didShare: { [shareAnchor] in
+                if shareAnchor.isInWindow { store.isExportPresented = false }
+            }
         )
     }
 

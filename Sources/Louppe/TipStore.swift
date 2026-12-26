@@ -54,7 +54,11 @@ final class TipStore: ObservableObject {
         }
     }
 
+    /// Each time the tip window opens.
     func load() async {
+        // Apple never says that a parent declined, so a tip that awaits
+        // approval must not keep the buttons off until Louppe quits.
+        if purchaseState == .pending { purchaseState = .idle }
         guard catalog != .loading else { return }
         catalog = .loading
         do {

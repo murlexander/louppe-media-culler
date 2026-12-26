@@ -186,10 +186,16 @@
 "Faster Playback" = "Faster Playback";
 "Choose Folder…" = "Choose Folder…";
 "Choose Media Folder…" = "Choose Media Folder…";
-"Only the files you selected in {0}. Open the folder to review everything in it." = "Only the files you selected in {0}. Open the folder to review everything in it.";
+"Only the files you selected in {0}. To review everything in it, choose File → Open Whole Folder." = "Only the files you selected in {0}. To review everything in it, choose File → Open Whole Folder.";
 "Release to open in Louppe" = "Release to open in Louppe";
 "Select files from one folder at a time." = "Select files from one folder at a time.";
 "Selected in {0}" = "Selected in {0}";
+"Open Whole Folder" = "Open Whole Folder";
+"Review everything in the folder of the selected files" = "Review everything in the folder of the selected files";
+"Needs the whole folder: choose File → Open Whole Folder" = "Needs the whole folder: choose File → Open Whole Folder";
+"The files you selected are no longer in “{0}”." = "The files you selected are no longer in “{0}”.";
+"Louppe couldn’t read the folder or files. Please try again." = "Louppe couldn’t read the folder or files. Please try again.";
+"The drive with these originals isn’t responding. Reconnect it, then try again." = "The drive with these originals isn’t responding. Reconnect it, then try again.";
 "Share" = "Share";
 "Share anonymous stats" = "Share anonymous stats";
 "Share anonymous stats with Louppe?" = "Share anonymous stats with Louppe?";
@@ -308,7 +314,7 @@
 "Decisions, stars, and colors are independent. Items must match every chosen criterion." = "Decisions, stars, and colors are independent. Items must match every chosen criterion.";
 "Decisions, stars, and colors save automatically. Reopen the folder to continue. No never trashes files. Export → Metadata (XMP) shares ratings with compatible editing apps." = "Decisions, stars, and colors save automatically. Reopen the folder to continue. No never trashes files. Export → Metadata (XMP) shares ratings with compatible editing apps.";
 "Decisions, stars, and colors save automatically. Reopen this folder to continue. Export → Metadata (XMP) shares ratings with editing apps." = "Decisions, stars, and colors save automatically. Reopen this folder to continue. Export → Metadata (XMP) shares ratings with editing apps.";
-"Decrease thumbnail size in Grid" = "Decrease thumbnail size in Grid";
+"Show smaller thumbnails in Grid or more of the map" = "Show smaller thumbnails in Grid or more of the map";
 "Destination" = "Destination";
 "Destination collision" = "Destination collision";
 "Dimensions" = "Dimensions";
@@ -442,7 +448,7 @@
 "Include XMP sidecars (off by default)" = "Include XMP sidecars (off by default)";
 "Include XMP sidecars for editing apps" = "Include XMP sidecars for editing apps";
 "Included XMP sidecars follow media." = "Included XMP sidecars follow media.";
-"Increase thumbnail size in Grid" = "Increase thumbnail size in Grid";
+"Show larger thumbnails in Grid or a closer map" = "Show larger thumbnails in Grid or a closer map";
 "Inspect the current Gallery video half a second earlier" = "Inspect the current Gallery video half a second earlier";
 "Inspect the current Gallery video half a second later" = "Inspect the current Gallery video half a second later";
 "Interrupted operation recovered" = "Interrupted operation recovered";
@@ -1024,7 +1030,7 @@
 "Switch to Gallery" = "Switch to Gallery";
 "Switch to Gallery first" = "Switch to Gallery first";
 "Switch to Grid" = "Switch to Grid";
-"Switch to Grid first" = "Switch to Grid first";
+"Switch to Grid or Map first" = "Switch to Grid or Map first";
 "Symlink or unsafe file type" = "Symlink or unsafe file type";
 "Text" = "Text";
 "Text first" = "Text first";
@@ -2257,6 +2263,11 @@
 "Show Map" = "Show Map";
 "Checking locations…" = "Checking locations…";
 "No Locations" = "No Locations";
+"Locations Not Checked" = "Locations Not Checked";
+"Louppe couldn’t finish checking where these items were taken." = "Louppe couldn’t finish checking where these items were taken.";
+"“{0}” isn’t on the map. Louppe couldn’t finish checking locations." = "“{0}” isn’t on the map. Louppe couldn’t finish checking locations.";
+"Grid and Map" = "Grid and Map";
+"No photos are on the map" = "No photos are on the map";
 "None of these items saved where it was taken." = "None of these items saved where it was taken.";
 "None of the filtered items saved where it was taken." = "None of the filtered items saved where it was taken.";
 "Show All Places" = "Show All Places";
