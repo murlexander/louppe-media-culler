@@ -86,7 +86,7 @@ A short letter from Alex leads there too. The rule is the one of the Mac app:
 - The letter is chosen when a visit starts: at the start of the app, or on coming back after an hour. It opens a second after a quiet Home screen, never beside a card, an import or a message. Opening anything first leaves it for the next visit.
 - If the app ever asks for a rating, keep that a week away from a letter and never in the same visit.
 
-Before release, the three products must exist in App Store Connect under the names in `Tip.ids`. `POCKET_LETTER` (`first`, `again`) and `POCKET_TIPS` (`all`, `none`) show the letter and scripted prices in a test build.
+The app shares the Mac app’s App Store record and its three tip products, so someone who tipped on the Mac isn’t asked again here. Real tips need the Mac app’s bundle ID, `com.alexandermarkin.louppe`, at release. A new bundle ID starts with empty app storage, so marks saved under the prototype’s ID don’t carry over. The two purchase tests find no products on the first run on a new simulator, and pass from the second run on. `POCKET_LETTER` (`first`, `again`) and `POCKET_TIPS` (`all`, `none`) show the letter and scripted prices in a test build.
 
 ## Run it in a simulator
 
