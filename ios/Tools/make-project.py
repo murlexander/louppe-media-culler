@@ -5,7 +5,7 @@ import pathlib, hashlib
 root = pathlib.Path(__file__).resolve().parent.parent
 def uid(name): return hashlib.md5(name.encode()).hexdigest()[:24].upper()
 
-BUNDLE = "com.alexandermarkin.louppe.pocket.prototype"
+BUNDLE = "com.alexandermarkin.louppe"  # the Mac app's, because both share one App Store record
 targets = [  # name, folder, product, product type, settings
     ("Pocket", "Pocket", "Pocket.app", "com.apple.product-type.application", {
         "PRODUCT_BUNDLE_IDENTIFIER": BUNDLE,

@@ -100,16 +100,16 @@ A short letter from Alex leads there too. The rule is the one of the Mac app:
 - The letter is chosen when a visit starts: at the start of the app, or on coming back after an hour. It opens a second after a quiet Home screen, never beside a card, an import or a message. Opening anything first leaves it for the next visit.
 - If the app ever asks for a rating, keep that a week away from a letter and never in the same visit.
 
-The app shares the Mac app’s App Store record and its three tip products, so someone who tipped on the Mac isn’t asked again here. Real tips need the Mac app’s bundle ID, `com.alexandermarkin.louppe`, at release. A new bundle ID starts with empty app storage, so marks saved under the prototype’s ID don’t carry over. The two purchase tests find no products on the first run on a new simulator, and pass from the second run on. `POCKET_LETTER` (`first`, `again`) and `POCKET_TIPS` (`all`, `none`) show the letter and scripted prices in a test build.
+The app shares the Mac app’s App Store record and its three tip products, so someone who tipped on the Mac isn’t asked again here. The two purchase tests find no products on the first run on a new simulator, and pass from the second run on. `POCKET_LETTER` (`first`, `again`) and `POCKET_TIPS` (`all`, `none`) show the letter and scripted prices in a test build.
 
 ## App Store release
 
-The app is version 1.0 for iOS in the Mac app’s App Store Connect record, as a draft (Alex approved 26 December 2026). A build for it needs the Mac app’s bundle ID, `com.alexandermarkin.louppe`, and only `Tools/archive.sh` sets it. All other builds keep the prototype’s ID, so they can stay on the phone beside the Store app.
+The app is version 1.0 for iOS in the Mac app’s App Store Connect record, as a draft (Alex approved 26 December 2026). Every build has the Mac app’s bundle ID, `com.alexandermarkin.louppe`, so TestFlight and the App Store update a build that was installed by cable or Wi-Fi. Until 26 December 2026 the ID was `com.alexandermarkin.louppe.pocket.prototype`, which iOS treats as another app with its own marks.
 
 - `Tools/archive.sh --check` builds the Release app unsigned under the Store ID and looks at what App Review looks at: name, version, permission texts, privacy manifest, icon, and that no test switch is left in it.
 - `Tools/archive.sh` signs it and writes an .ipa. The build number is the number of commits. It never uploads. The first run makes Xcode create an App Store profile in the shared developer team, so ask Alex before it. Until a build is uploaded, Apple lets us remove iOS from the record again.
 
-To bring the marks along on Alex’s own devices, copy the prototype’s data container to the new app with `devicectl device copy` once a development build with the Store ID is on the device.
+To bring the prototype’s marks along on Alex’s own devices, copy its data container to the new app with `devicectl device copy` before anyone opens the new app.
 
 The tips page also holds the privacy policy link that Apple asks for and the credit for the GeoNames place names.
 
