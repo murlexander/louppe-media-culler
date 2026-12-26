@@ -25,8 +25,8 @@ Add this to the review notes, after the usage-counts paragraph of
 > New in 1.16: cameras on a USB cable. Connect a camera that offers its photos over
 > USB (PTP or MTP) and choose it on the start screen. Louppe uses ImageCaptureCore
 > and the com.apple.security.device.usb entitlement. It shows the photos without
-> copying them. Export copies the chosen ones to a folder. Clean Up deletes photos
-> from the camera only after the person confirms, and first puts a copy in the Mac’s
+> copying them. Export copies the chosen ones to a folder. If the camera
+> lets a computer delete photos, Clean Up deletes them only after the person confirms, and first puts a copy in the Mac’s
 > Trash. No camera is needed to review the rest of the app.
 >
 > New in 1.16: the map. Open a folder of photos that contain GPS data and choose
