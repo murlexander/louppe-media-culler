@@ -51,6 +51,8 @@ struct ConnectedDrive: Identifiable, Equatable, Sendable {
     let availableBytes: Int64?
     let totalBytes: Int64?
     let isRemovable: Bool
+    /// A better cable or port would make it faster.
+    var isSlow = false
 
     var url: URL { id.mountURL }
 
@@ -133,12 +135,13 @@ actor ConnectedDriveReader {
                     description: description, wholeDescription: wholeDescription,
                     bsdName: String(cString: bsdName), enumeratedURL: url
                   ) else { continue }
-            // Only capacity is read before the picker, after physical eligibility
+            // Only capacity and the USB link's speed are read before the picker, after physical eligibility
             // and DA identity checks. A fresh URL avoids cached capacity values.
             let freshURL = URL(fileURLWithPath: identity.mountURL.path, isDirectory: true)
             let values = try? freshURL.resourceValues(forKeys: [
                 .volumeAvailableCapacityKey, .volumeTotalCapacityKey,
             ])
+            let isSlow = ConnectionSpeed.isSlow(volumeAt: freshURL)
             // Discard a replacement or unmount that occurred during capacity I/O.
             guard let currentDisk = DADiskCreateFromVolumePath(
                 kCFAllocatorDefault, session, freshURL as CFURL
@@ -157,7 +160,8 @@ actor ConnectedDriveReader {
                 name: name,
                 availableBytes: values?.volumeAvailableCapacity.map(Int64.init),
                 totalBytes: values?.volumeTotalCapacity.map(Int64.init),
-                isRemovable: eligibility.isRemovable == true
+                isRemovable: eligibility.isRemovable == true,
+                isSlow: isSlow
             ))
         }
         return result.sorted {

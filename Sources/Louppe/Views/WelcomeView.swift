@@ -464,13 +464,19 @@ struct ConnectedDrivesView: View {
         }
     }
 
+    private func withWarning(_ text: String, isSlow: Bool) -> String {
+        isSlow ? text + "\n" + ConnectionSpeed.warning : text
+    }
+
     private func cameraButton(_ camera: ConnectedCamera) -> some View {
         Button { copyPhotos(camera) } label: {
-            WelcomeSourceRow(name: camera.name, detail: L10n.text("Copy photos and videos to a folder…"), symbol: "camera")
+            WelcomeSourceRow(name: camera.name, detail: L10n.text("Copy photos and videos to a folder…"), symbol: "camera", isSlow: camera.isSlow)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(L10n.text("Copy photos and videos from \(camera.name)"))
-        .help(L10n.text("Copy photos and videos from \(camera.name) to a folder, then open it. Nothing on the camera changes."))
+        .accessibilityValue(camera.isSlow ? ConnectionSpeed.warning : "")
+        .help(withWarning(L10n.text("Copy photos and videos from \(camera.name) to a folder, then open it. Nothing on the camera changes."),
+                          isSlow: camera.isSlow))
     }
 
     private func driveButton(_ drive: ConnectedDrive) -> some View {
@@ -485,14 +491,15 @@ struct ConnectedDrivesView: View {
                 name: drive.name,
                 detail: drive.capacityDescription,
                 symbol: "externaldrive",
-                isOpening: drives.openingDriveID == drive.id
+                isOpening: drives.openingDriveID == drive.id,
+                isSlow: drive.isSlow
             )
         }
         .buttonStyle(.plain)
         .disabled(drives.openingDriveID != nil)
         .accessibilityLabel(L10n.text("Choose a media folder on \(drive.name)"))
-        .accessibilityValue(drive.capacityDescription)
-        .help(L10n.text("Choose a folder on \(drive.name)…\n\(drive.capacityDescription)"))
+        .accessibilityValue(withWarning(drive.capacityDescription, isSlow: drive.isSlow))
+        .help(withWarning(L10n.text("Choose a folder on \(drive.name)…\n\(drive.capacityDescription)"), isSlow: drive.isSlow))
     }
 }
 
@@ -502,6 +509,7 @@ private struct WelcomeSourceRow: View {
     let detail: String
     let symbol: String
     var isOpening = false
+    var isSlow = false
 
     var body: some View {
         HStack(spacing: 10) {
@@ -516,10 +524,21 @@ private struct WelcomeSourceRow: View {
             }
             .frame(width: 24)
             VStack(alignment: .leading, spacing: 3) {
-                Text(name)
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(name)
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    if isSlow {
+                        Spacer(minLength: 0)
+                        HStack(alignment: .firstTextBaseline, spacing: 4) {
+                            Image(systemName: "exclamationmark.triangle").foregroundStyle(Color.orange)
+                            Text(L10n.text("Slow connection")).foregroundStyle(.secondary)
+                        }
+                        .font(.caption)
+                        .fixedSize()
+                    }
+                }
                 Text(detail)
                     .font(.caption)
                     .foregroundStyle(.secondary)

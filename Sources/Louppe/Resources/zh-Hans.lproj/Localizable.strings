@@ -2326,3 +2326,5 @@
 "Choose or make a folder for the photos and videos on “{0}”. Louppe copies them there, then opens the folder." = "为“{0}”中的照片和视频选择或新建一个文件夹。Louppe 会将它们复制到那里，然后打开该文件夹。";
 "Copy Here" = "复制到此处";
 "Louppe can’t copy these from the camera: {0}. Copy them with a card reader." = "Louppe 无法从相机复制这些文件：{0}。请使用读卡器复制。";
+"Slow connection" = "连接较慢";
+"This connection is slow, but the device supports a faster one. With a USB 3 or USB-C 10 Gbps cable, or another port, photos load faster." = "当前连接较慢，但该设备支持更快的连接。使用 USB 3 或 USB-C 10 Gbps 线缆，或换一个端口，照片加载会更快。";

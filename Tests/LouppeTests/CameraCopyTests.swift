@@ -39,10 +39,10 @@ struct FakeCameraFile: CameraFile {
 }
 
 @MainActor final class FakeCameraFinder: CameraFinding {
-    private let names: [String]
-    init(_ names: [String]) { self.names = names }
+    private let names: [String], slow: Set<String>
+    init(_ names: [String], slow: Set<String> = []) { (self.names, self.slow) = (names, slow) }
     func start(changed: @escaping @MainActor ([ConnectedCamera]) -> Void) {
-        changed(names.map { ConnectedCamera(id: UUID(), name: $0) { FakeCamera([]) } })
+        changed(names.map { ConnectedCamera(id: UUID(), name: $0, isSlow: slow.contains($0)) { FakeCamera([]) } })
     }
     func stop() {}
 }

@@ -2309,3 +2309,5 @@
 "Choose or make a folder for the photos and videos on “{0}”. Louppe copies them there, then opens the folder." = "Choose or make a folder for the photos and videos on “{0}”. Louppe copies them there, then opens the folder.";
 "Copy Here" = "Copy Here";
 "Louppe can’t copy these from the camera: {0}. Copy them with a card reader." = "Louppe can’t copy these from the camera: {0}. Copy them with a card reader.";
+"Slow connection" = "Slow connection";
+"This connection is slow, but the device supports a faster one. With a USB 3 or USB-C 10 Gbps cable, or another port, photos load faster." = "This connection is slow, but the device supports a faster one. With a USB 3 or USB-C 10 Gbps cable, or another port, photos load faster.";

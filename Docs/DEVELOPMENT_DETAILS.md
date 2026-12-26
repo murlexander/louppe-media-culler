@@ -20,6 +20,7 @@ in `SessionStoreOwner`, which never publishes, and passes it to every view.
 | `Sources/Louppe/Views/MapCanvas.swift` | Every MapKit call: pins, clicks, Shift-drag, fitting and following |
 | `Sources/Louppe/ConnectedDrives.swift` | Read-only physical-drive discovery, capacity snapshots, mounted-device identity, and welcome-screen refresh lifecycle |
 | `Sources/Louppe/ConnectedCameras.swift` | The only ImageCaptureCore code: finds PTP cameras while Welcome shows; one session that lists and reads |
+| `Sources/Louppe/ConnectionSpeed.swift` | Whether a USB camera, drive or folder's drive runs below its own speed: a pure decision and read-only IORegistry lookups |
 | `Sources/Louppe/CameraCopy.swift` | Copying from a camera: plan (skip, clash), worker, leftover removal and the model behind the panel and Welcome's notice |
 | `Sources/Louppe/SessionStore+CameraCopy.swift` | The folder chooser and the copy's place in the session: file-operation lock, progress flow, opening the folder |
 | `Sources/Louppe/PreparedSessionIndex.swift` | Pure item-ID/sort/filter/group/header/location maps projected by `SessionStore`; owns stable Grid group identity and performance signposts |

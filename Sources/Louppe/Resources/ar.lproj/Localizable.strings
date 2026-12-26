@@ -2309,3 +2309,5 @@
 "Choose or make a folder for the photos and videos on “{0}”. Louppe copies them there, then opens the folder." = "اختر مجلدًا أو أنشئ مجلدًا للصور والفيديوهات الموجودة على “{0}”. ينسخها Louppe إليه ثم يفتح المجلد.";
 "Copy Here" = "النسخ هنا";
 "Louppe can’t copy these from the camera: {0}. Copy them with a card reader." = "يتعذّر على Louppe نسخ هذه الملفات من الكاميرا: {0}. انسخها باستخدام قارئ بطاقات.";
+"Slow connection" = "اتصال بطيء";
+"This connection is slow, but the device supports a faster one. With a USB 3 or USB-C 10 Gbps cable, or another port, photos load faster." = "هذا الاتصال بطيء، لكن الجهاز يدعم اتصالًا أسرع. مع كابل USB 3 أو USB-C بسرعة 10 Gbps، أو عبر منفذ آخر، يصبح تحميل الصور أسرع.";

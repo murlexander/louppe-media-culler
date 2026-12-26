@@ -294,6 +294,10 @@ after **Stop Copying** or a loose cable, copy again to get the rest. A different
 photo with the same name goes to a second folder, such as “102_FUJI 2”, and never
 replaces the first. Photos on an iPhone or iPad open from Apple Photos.
 
+**Slow connection** beside a camera or drive means that it supports USB 3 but
+runs at USB 2 speed. A USB 3 or USB-C 10 Gbps cable, or another port, makes its
+photos load faster. Louppe shows nothing when it can't tell.
+
 The first time, macOS asks whether Louppe may use files on a removable volume;
 that includes cameras. If you didn't allow it, turn it on in **System Settings →
 Privacy & Security → Files & Folders → Louppe → Removable Volumes**.

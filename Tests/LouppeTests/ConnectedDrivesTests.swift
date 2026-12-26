@@ -343,6 +343,43 @@ final class ConnectedDrivesTests: XCTestCase {
         XCTAssertFalse(NSApp.isActive)
     }
 
+    func testOnlySlowDevicesExplainTheirConnection() async throws {
+        _ = NSApplication.shared
+        let card = drive(isSlow: true)
+        let ssd = drive(uuid: "ssd", mediaUUID: "ssd-media", name: "Travel SSD", mount: "/Volumes/Travel SSD", bsd: "disk5s1")
+        let model = ConnectedDrivesStore { [card, ssd] }
+        model.start()
+        defer { model.stop() }
+        try await eventually { model.drives.count == 2 }
+        let cameras = ConnectedCamerasStore(finder: FakeCameraFinder(["X-T50", "GFX100"], slow: ["X-T50"]))
+        cameras.start()
+        let host = NSHostingView(rootView: ConnectedDrivesView(drives: model, cameras: cameras, chooseFolder: { _ in }, copyPhotos: { _ in })
+            .frame(width: 420, height: 320)
+            .accessibilityElement(children: .contain)
+            .environment(\.accessibilityEnabled, true))
+        let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 420, height: 320),
+                              styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        defer { window.contentView = nil; window.close() }
+        let expected = [
+            (L10n.text("Choose a media folder on \(card.name)"), card.capacityDescription + "\n" + ConnectionSpeed.warning),
+            (L10n.text("Choose a media folder on \(ssd.name)"), ssd.capacityDescription),
+            (L10n.text("Copy photos and videos from \("X-T50")"), ConnectionSpeed.warning),
+            (L10n.text("Copy photos and videos from \("GFX100")"), ""),
+        ]
+        for (label, value) in expected {
+            var rows: [NSObject] = []
+            try await eventually {
+                host.layoutSubtreeIfNeeded()
+                rows = self.accessibilityElements(in: host, label: label)
+                return rows.count == 1
+            }
+            XCTAssertEqual(accessibilityValue(try XCTUnwrap(rows.first), "accessibilityValue") as? String ?? "", value, label)
+        }
+        XCTAssertFalse(window.isVisible)
+    }
+
     /// Every distinct accessibility object under `root` whose label matches,
     /// walking SwiftUI's nodes by selector (they need not cast to
     /// `NSAccessibilityProtocol`) as well as AppKit's unignored children and subviews.
@@ -396,12 +433,14 @@ final class ConnectedDrivesTests: XCTestCase {
     private func drive(
         uuid: String = "camera-card", mediaUUID: String? = "camera-media",
         name: String = "Camera Card", available: Int64? = 32_000_000_000, total: Int64? = 128_000_000_000,
-        mount: String = "/Volumes/Camera Card", bsd: String = "disk4s1"
+        mount: String = "/Volumes/Camera Card", bsd: String = "disk4s1",
+        isSlow: Bool = false
     ) -> ConnectedDrive {
         ConnectedDrive(
             id: .init(volumeUUID: uuid, mediaUUID: mediaUUID,
                       bsdName: bsd, mountURL: URL(fileURLWithPath: mount)),
-            name: name, availableBytes: available, totalBytes: total, isRemovable: true
+            name: name, availableBytes: available, totalBytes: total, isRemovable: true,
+            isSlow: isSlow
         )
     }
 

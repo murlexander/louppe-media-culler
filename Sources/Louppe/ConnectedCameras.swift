@@ -5,6 +5,8 @@ import ObjectiveC
 struct ConnectedCamera: Identifiable {
     let id: UUID
     let name: String
+    /// A better cable or port would make it faster.
+    var isSlow = false
     let connect: @MainActor () -> any CameraSource
 }
 
@@ -59,6 +61,16 @@ struct ConnectedCamera: Identifiable {
         }
     }
 
+    private func checkSpeed(of device: ICCameraDevice) {
+        let vendor = Int(device.usbVendorID), product = Int(device.usbProductID), location = Int(device.usbLocationID)
+        Task {
+            let isSlow = await Task.detached { ConnectionSpeed.isSlow(vendor: vendor, product: product, location: location) }.value
+            guard isSlow, let index = found.firstIndex(where: { $0.device === device }) else { return }
+            found[index].camera.isSlow = true
+            changed?(found.map(\.camera))
+        }
+    }
+
     /// A card reader or a camera in its card-reader mode is a drive and already listed as one.
     /// Photos on an iPhone or iPad open from Apple Photos.
     private static func isCamera(_ device: ICCameraDevice) -> Bool {
@@ -74,6 +86,7 @@ extension CameraFinder: ICDeviceBrowserDelegate {
                   !found.contains(where: { $0.device === camera }) else { return }
             found.append((camera, listed(camera, id: UUID())))
             changed?(found.map(\.camera))
+            checkSpeed(of: camera)
         }
     }
 
@@ -82,7 +95,9 @@ extension CameraFinder: ICDeviceBrowserDelegate {
         nonisolated(unsafe) let device = device
         onMain { [self] in
             guard let index = found.firstIndex(where: { $0.device === device }) else { return }
+            let isSlow = found[index].camera.isSlow
             found[index].camera = listed(found[index].device, id: found[index].camera.id)
+            found[index].camera.isSlow = isSlow
             changed?(found.map(\.camera))
         }
     }
