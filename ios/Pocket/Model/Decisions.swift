@@ -3,6 +3,9 @@ import Foundation
 enum Decision: String, Codable, Sendable { case yes, no }
 
 /// Yes, No or neither for every photo, the order of the post, and the stacks he made by hand.
+///
+/// Marks belong to files. A mark under the name of a shot on a card is about each of its files, and stands
+/// for as long as they are marked alike. Once he marks one file by itself, each has its own.
 struct Decisions: Equatable, Sendable {
     private(set) var marks: [String: Decision] = [:]
     /// Everything marked Yes, in post order.
@@ -12,11 +15,15 @@ struct Decisions: Equatable, Sendable {
     /// Photos' own names for marked photos, which stay the same on another phone.
     private(set) var cloud: [String: String] = [:]
     private(set) var history: [Step] = []
+    /// The files of each shot that a card has shown so far. Not saved: a card tells it anew.
+    private(set) var files: [String: Set<CardFile.Kind>] = [:]
 
     enum Act: Equatable, Sendable { case yes, no, clear, onlyThis, order, split, join }
 
     struct Step: Equatable, Sendable {
         var act: Act
+        /// The photos he did it to, as he saw them: a shot, or one of its files.
+        var asked: [String] = []
         /// What the photos were marked before.
         var marks: [String: Decision?] = [:]
         var order: [String]
@@ -25,7 +32,8 @@ struct Decisions: Equatable, Sendable {
         var groups: [String: String?] = [:]
 
         func touches(_ ids: Set<String>) -> Bool {
-            marks.keys.contains(where: ids.contains) || moved.contains(where: ids.contains) || groups.keys.contains(where: ids.contains)
+            func isHere(_ id: String) -> Bool { Decisions.isAmong(id, ids) }
+            return marks.keys.contains(where: isHere) || moved.contains(where: isHere) || groups.keys.contains(where: isHere)
         }
     }
 
@@ -33,7 +41,76 @@ struct Decisions: Equatable, Sendable {
 
     static let deepestUndo = 200
 
-    subscript(id: String) -> Decision? { marks[id] }
+    /// Yes, No or neither. A shot whose files are marked differently is Yes if one of them is, and No only
+    /// if all are.
+    subscript(id: String) -> Decision? {
+        guard CardPhoto.isOnCard(id) else { return marks[id] }
+        if CardPhoto.kind(of: id) != nil { return marks[id] ?? marks[CardPhoto.shot(of: id)] }
+        guard let parts = parts(of: id) else { return marks[id] }
+        return parts.values.contains(.yes) ? .yes : parts.values.allSatisfy { $0 == .no } ? .no : nil
+    }
+
+    /// What each file of a shot is marked, where one has a mark of its own.
+    private func parts(of shot: String) -> [CardFile.Kind: Decision?]? {
+        let raw = marks[CardPhoto.file(.raw, of: shot)], still = marks[CardPhoto.file(.still, of: shot)]
+        guard raw != nil || still != nil else { return nil }
+        let whole = marks[shot]
+        return Dictionary(uniqueKeysWithValues: (files[shot] ?? [.raw, .still]).map { ($0, $0 == .raw ? raw ?? whole : still ?? whole) })
+    }
+
+    /// Whether every file of a photo is marked so.
+    func isWhole(_ id: String, _ decision: Decision) -> Bool {
+        guard CardPhoto.isOnCard(id), CardPhoto.kind(of: id) == nil, let parts = parts(of: id) else { return self[id] == decision }
+        return parts.values.allSatisfy { $0 == decision }
+    }
+
+    /// The one file marked Yes of a shot that has two.
+    func onlyYes(of shot: String) -> CardFile.Kind? {
+        guard CardPhoto.isOnCard(shot), files[shot]?.isSuperset(of: [.raw, .still]) == true, let parts = parts(of: shot) else { return nil }
+        let kept = parts.filter { $0.value == .yes }.keys
+        return kept.count == 1 ? kept.first : nil
+    }
+
+    /// The files of a shot that are marked Yes.
+    func yes(of shot: String) -> Set<CardFile.Kind> {
+        (files[shot] ?? []).filter { self[$0 == .video ? shot : CardPhoto.file($0, of: shot)] == .yes }
+    }
+
+    /// Marks of photos on a card, by the names they are shown under.
+    func marks(of ids: Set<String>) -> [String: Decision] {
+        var result: [String: Decision] = [:]
+        for id in ids { if let decision = self[id] { result[id] = decision } }
+        return result
+    }
+
+    /// A card shows these files.
+    mutating func list(_ shots: [CardPhoto]) {
+        for shot in shots where files[shot.id]?.isSuperset(of: shot.kinds) != true { files[shot.id, default: []].formUnion(shot.kinds) }
+    }
+
+    /// Whether something that is kept under one name is about one of these photos: the same photo, the shot
+    /// that a file belongs to, or a file of the shot.
+    private static func isAmong(_ id: String, _ ids: Set<String>) -> Bool {
+        if ids.contains(id) { return true }
+        guard CardPhoto.isOnCard(id) else { return false }
+        let shot = CardPhoto.shot(of: id)
+        return ids.contains(shot) || ids.contains(CardPhoto.file(.still, of: shot)) || ids.contains(CardPhoto.file(.raw, of: shot))
+    }
+
+    /// The names that these photos have among those shown.
+    private static func names(_ ids: [String], in shown: Set<String>) -> [String] {
+        var seen = Set<String>()
+        return ids.flatMap { id -> [String] in
+            if shown.contains(id) { return [id] }
+            guard CardPhoto.isOnCard(id) else { return [] }
+            let shot = CardPhoto.shot(of: id)
+            return shot != id ? [shot] : [CardPhoto.file(.still, of: shot), CardPhoto.file(.raw, of: shot)]
+        }.filter { shown.contains($0) && seen.insert($0).inserted }
+    }
+
+    /// Those of these photos that are marked Yes, in post order.
+    func picks(in ids: Set<String>) -> [String] { Self.names(order, in: ids) }
+
     func canUndo(in ids: Set<String>) -> Bool { history.contains { $0.touches(ids) } }
 
     // MARK: Marks
@@ -41,15 +118,52 @@ struct Decisions: Equatable, Sendable {
     /// Marks photos in one undoable step. Returns false when nothing changed.
     @discardableResult
     mutating func mark(_ changes: [(id: String, decision: Decision?)], as act: Act) -> Bool {
-        let real = changes.filter { marks[$0.id] != $0.decision }
-        guard !real.isEmpty else { return false }
-        remember(Step(act: act, marks: Dictionary(real.map { ($0.id, marks[$0.id]) }) { first, _ in first }, order: order))
-        for (id, decision) in real {
-            marks[id] = decision
-            if decision == .yes { order.append(id) }
-        }
-        order.removeAll { marks[$0] != .yes }
+        var step = Step(act: act, order: order)
+        for (id, decision) in changes where put(id, decision, &step) { step.asked.append(id) }
+        guard !step.asked.isEmpty else { return false }
+        remember(step)
         return true
+    }
+
+    /// Marks one photo and notes in the step what was there before.
+    private mutating func put(_ id: String, _ decision: Decision?, _ step: inout Step) -> Bool {
+        if CardPhoto.isOnCard(id) {
+            if CardPhoto.kind(of: id) != nil {
+                guard self[id] != decision else { return false }
+                split(CardPhoto.shot(of: id), &step)
+            } else {
+                let own = [CardPhoto.file(.still, of: id), CardPhoto.file(.raw, of: id)].filter { marks[$0] != nil }
+                if !own.isEmpty {
+                    if let decision, isWhole(id, decision) { return false }
+                    // The shot takes the place of the first of its files.
+                    let place = order.firstIndex(where: own.contains)
+                    for file in own { set(file, nil, &step) }
+                    set(id, decision, &step, at: place)
+                    return true
+                }
+            }
+        }
+        guard marks[id] != decision else { return false }
+        set(id, decision, &step)
+        return true
+    }
+
+    /// Gives each file of a shot the mark they share, at the same place in the post.
+    private mutating func split(_ shot: String, _ step: inout Step) {
+        guard let whole = marks[shot] else { return }
+        let place = order.firstIndex(of: shot)
+        set(shot, nil, &step)
+        for file in [CardPhoto.file(.raw, of: shot), CardPhoto.file(.still, of: shot)] where marks[file] == nil { set(file, whole, &step, at: place) }
+    }
+
+    /// Sets what is kept under one name, and its place among the picks.
+    private mutating func set(_ id: String, _ decision: Decision?, _ step: inout Step, at place: Int? = nil) {
+        let old = marks[id]
+        if step.marks[id] == nil { step.marks.updateValue(old, forKey: id) }
+        guard old != decision else { return }
+        marks[id] = decision
+        if old == .yes { order.removeAll { $0 == id } }
+        if decision == .yes { order.insert(id, at: place ?? order.count) }
     }
 
     @discardableResult
@@ -57,15 +171,16 @@ struct Decisions: Equatable, Sendable {
         mark(ids.map { ($0, decision) }, as: decision == .yes ? .yes : decision == .no ? .no : .clear)
     }
 
-    /// As F and D do in Louppe: the same key again makes the photo Unmarked.
+    /// As F and D do in Louppe: the same key again makes the photo Unmarked. A shot with one file marked so
+    /// gets the mark on both first.
     mutating func toggle(_ id: String, _ decision: Decision) {
-        mark([id], marks[id] == decision ? nil : decision)
+        mark([id], isWhole(id, decision) ? nil : decision)
     }
 
     /// One shot Yes, and No for the others he has looked at. A shot he never saw large stays as it is.
     @discardableResult
     mutating func keepOnly(_ id: String, of ids: [String], seen: Set<String>) -> Bool {
-        mark(ids.filter { $0 == id || seen.contains($0) || marks[$0] != nil }.map { ($0, $0 == id ? .yes : .no) }, as: .onlyThis)
+        mark(ids.filter { $0 == id || seen.contains($0) || self[$0] != nil }.map { ($0, $0 == id ? .yes : .no) }, as: .onlyThis)
     }
 
     // MARK: Order
@@ -73,9 +188,15 @@ struct Decisions: Equatable, Sendable {
     /// Puts some of the picks in a new order. The others, from another trip, keep their places.
     @discardableResult
     mutating func reorder(_ ids: [String]) -> Bool {
-        let before = order
-        guard arrange(ids) else { return false }
-        remember(Step(act: .order, order: before, moved: before.filter(Set(ids).contains)))
+        let before = self
+        var step = Step(act: .order, asked: ids, order: order)
+        // A file that goes its own way needs a place of its own.
+        for id in ids where CardPhoto.kind(of: id) != nil && marks[id] == nil { split(CardPhoto.shot(of: id), &step) }
+        let kept = Set(order), entries = ids.map { Self.names([$0], in: kept) }
+        guard entries.allSatisfy({ !$0.isEmpty }), arrange(entries.flatMap(\.self)) else { self = before; return false }
+        let moving = Set(ids)
+        step.moved = step.order.filter { Self.isAmong($0, moving) }
+        remember(step)
         return true
     }
 
@@ -92,9 +213,11 @@ struct Decisions: Equatable, Sendable {
     // MARK: Stacks by hand
 
     /// Makes each list a stack of its own, whatever the photos look like.
+    /// The files of a shot stay together, in the first list that has one of them.
     mutating func group(_ lists: [[String]], as act: Act) {
-        let ids = lists.flatMap(\.self)
-        remember(Step(act: act, order: order, groups: Dictionary(ids.map { ($0, groups[$0]) }) { first, _ in first }))
+        var seen = Set<String>()
+        let asked = lists.flatMap(\.self), lists = lists.map { $0.map(CardPhoto.shot(of:)).filter { seen.insert($0).inserted } }
+        remember(Step(act: act, asked: asked, order: order, groups: Dictionary(lists.flatMap(\.self).map { ($0, groups[$0]) }) { first, _ in first }))
         for list in lists {
             let name = UUID().uuidString
             for id in list { groups[id] = name }
@@ -108,20 +231,29 @@ struct Decisions: Equatable, Sendable {
     mutating func undo(in ids: Set<String>) -> Undone? {
         guard let index = history.lastIndex(where: { $0.touches(ids) }) else { return nil }
         let step = history[index]
-        let marked = step.marks.filter { ids.contains($0.key) }, moved = step.moved.filter(ids.contains), grouped = step.groups.filter { ids.contains($0.key) }
+        func isHere(_ id: String) -> Bool { Self.isAmong(id, ids) }
+        let marked = step.marks.filter { isHere($0.key) }, moved = step.moved.filter(isHere), grouped = step.groups.filter { isHere($0.key) }
         for (id, decision) in marked { marks[id] = decision }
         for (id, group) in grouped { groups[id] = group }
         order.removeAll { marks[$0] != .yes }
-        for (id, decision) in marked where decision == .yes && !order.contains(id) { restore(id, from: step.order) }
+        let kept = Set(order)
+        for id in step.order where marked[id] == .some(.some(.yes)) && !kept.contains(id) { restore(id, from: step.order) }
         if !moved.isEmpty { _ = arrange(moved.filter { marks[$0] == .yes }) }
 
         // A step may reach photos of another source that shares some with this one. That part waits.
-        history[index].marks = step.marks.filter { !ids.contains($0.key) }
-        history[index].groups = step.groups.filter { !ids.contains($0.key) }
-        history[index].moved = step.moved.filter { !ids.contains($0) }
+        history[index].asked = step.asked.filter { !isHere($0) }
+        history[index].marks = step.marks.filter { !isHere($0.key) }
+        history[index].groups = step.groups.filter { !isHere($0.key) }
+        history[index].moved = step.moved.filter { !isHere($0) }
         if history[index].marks.isEmpty, history[index].groups.isEmpty, history[index].moved.isEmpty { history.remove(at: index) }
-        let touched = Set(marked.keys).union(moved).union(grouped.keys)
-        return Undone(act: step.act, ids: step.order.filter(touched.contains) + touched.subtracting(step.order).sorted())
+
+        // Picks first, in post order.
+        let places = Dictionary(step.order.enumerated().map { (CardPhoto.shot(of: $1), $0) }) { first, _ in first }
+        func place(_ id: String) -> (Int, String, Int) {
+            let shot = CardPhoto.shot(of: id)
+            return (places[shot] ?? .max, shot, CardPhoto.kind(of: id) == .raw ? 1 : 0)
+        }
+        return Undone(act: step.act, ids: Self.names(step.asked, in: ids).sorted { place($0) < place($1) })
     }
 
     /// Puts a pick back beside the ones it lay between.
@@ -159,17 +291,23 @@ struct Decisions: Equatable, Sendable {
     /// A Yes on a card holds for the photo it became in the library too, at the same place in the
     /// post. What he has decided about that photo since then stays.
     mutating func carry(_ id: String, to new: String) {
-        guard marks[id] == .yes, marks[new] == nil else { return }
+        guard self[id] == .yes, marks[new] == nil, let place = order.firstIndex(where: { CardPhoto.shot(of: $0) == id }) else { return }
         marks[new] = .yes
-        order.insert(new, at: order.firstIndex(of: id)! + 1)
+        order.insert(new, at: place + 1)
     }
+
+    /// Nothing was marked, put in order or grouped, and nothing read.
+    var isUntouched: Bool { marks.isEmpty && groups.isEmpty && cloud.isEmpty && history.isEmpty }
 
     /// Takes in decisions that could only be read now. What he has marked meanwhile wins.
     mutating func adopt(_ saved: Decisions) {
-        marks = saved.marks.merging(marks) { $1 }
+        var all = saved, step = Step(act: .yes, order: [])
+        all.files = files
+        for id in order { _ = all.put(id, .yes, &step) }
+        for (id, decision) in marks where decision != .yes { _ = all.put(id, decision, &step) }
+        (marks, order) = (all.marks, all.order)
         groups = saved.groups.merging(groups) { $1 }
         cloud = saved.cloud.merging(cloud) { $1 }
-        order = (saved.order + order.filter { !saved.order.contains($0) }).filter { marks[$0] == .yes }
     }
 }
 

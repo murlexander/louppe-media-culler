@@ -12,6 +12,14 @@ import Observation
     private(set) var hasNoAnswer = false
     private(set) var sessions: [CardSession] = []
     let importer: Importer
+    /// Where the choice below is remembered.
+    static let separateKey = "raw and jpeg separately"
+    /// RAW and JPEG of the same shot are shown as two photos. One choice for all cards.
+    var isSeparate = false {
+        didSet { for session in sessions { session.isSeparate = isSeparate } }
+    }
+    /// Told which files the shots of every card have.
+    @ObservationIgnored var listed: ([CardPhoto]) -> Void = { _ in }
 
     @ObservationIgnored private let finder: (any CardFinder)?
     @ObservationIgnored private let pictures: CardPictures
@@ -50,6 +58,8 @@ import Observation
     @discardableResult
     func connect(_ card: any Card, needsAccess: Bool = false) -> CardSession {
         let session = CardSession(card, pictures: pictures)
+        session.isSeparate = isSeparate
+        session.listed = { [weak self] in self?.listed($0) }
         session.found = { [weak self, weak session] in
             guard let self, let session else { return }
             if session.state == .disconnected { forget() } else { match(session) }
