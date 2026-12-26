@@ -120,11 +120,11 @@ import XCTest
         stack.tap()
         let position = app.descendants(matching: .any)["position"].firstMatch
         XCTAssertTrue(position.waitForExistence(timeout: 5))
-        XCTAssertTrue(position.label.hasPrefix("1 of"), position.label)
-        // A drag across the photo flips through the shots in place.
+        let first = position.label
+        // A drag across the photo flips through the photos in place, here the shots of the stack.
         let pane = app.images.matching(identifier: "pane").firstMatch
-        pane.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).press(forDuration: 0.01, thenDragTo: pane.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5)))
-        XCTAssertFalse(position.label.hasPrefix("1 of"), position.label)
+        pane.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).press(forDuration: 0.01, thenDragTo: pane.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5)), withVelocity: .fast, thenHoldForDuration: 0)
+        XCTAssertNotEqual(position.label, first)
         app.buttons["Only This"].tap()
         XCTAssertTrue(grid.waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Only This"].waitForNonExistence(timeout: 5))
@@ -281,19 +281,24 @@ import XCTest
         sleep(1); shot("20-split-menu")
         XCTAssertFalse(app.keyboards.firstMatch.exists, "a menu needs no keyboard")
         app.buttons["Split Before This Shot"].tap()
-        let position = app.descendants(matching: .any)["position"].firstMatch
+        // The row of shots says which stack is open, and which shot of it is in view.
+        func isOpen(_ shot: Int, of count: Int, line: UInt = #line) {
+            XCTAssertTrue(app.buttons["Shot \(shot)"].waitForExistence(timeout: 3), line: line)
+            XCTAssertTrue(app.buttons["Shot \(shot)"].isSelected, "shot \(shot)", line: line)
+            XCTAssertTrue(app.buttons["Shot \(count)"].exists && !app.buttons["Shot \(count + 1)"].exists, "\(count) shots", line: line)
+        }
         XCTAssertTrue(app.staticTexts["Split into 2 and \(count - 2)"].waitForExistence(timeout: 3))
-        XCTAssertTrue(position.label.hasPrefix("1 of \(count - 2)"), position.label)
+        isOpen(1, of: count - 2)
         shot("21-after-split")
         app.buttons["Stack"].tap(); app.buttons["Join with Previous Scene"].tap()
         XCTAssertTrue(app.staticTexts["\(count) shots in one stack"].waitForExistence(timeout: 3))
-        XCTAssertTrue(position.label.hasPrefix("3 of \(count)"), position.label)
+        isOpen(3, of: count)
         app.buttons["Undo"].firstMatch.tap(); sleep(1)
-        XCTAssertTrue(position.label.hasPrefix("1 of \(count - 2)"), position.label)
+        isOpen(1, of: count - 2)
         app.buttons["Undo"].firstMatch.tap(); sleep(1)
-        XCTAssertTrue(position.label.hasPrefix("3 of \(count)"), position.label)
+        isOpen(3, of: count)
         app.buttons["Stack"].tap(); app.buttons["Take This Shot Out"].tap(); sleep(1)
-        XCTAssertTrue(position.label.hasPrefix("3 of \(count - 1)"), position.label)
+        isOpen(3, of: count - 1)
     }
 
     /// Ten marks, then an album. Adding again says what is there.
@@ -389,6 +394,44 @@ import XCTest
         shot("27-cloud-viewer")
     }
 
+    /// The viewer for Alex: a photo, a stack, close up and after a mark, upright and on its side. POCKET_LOOK names
+    /// the pictures. No control may lie over another one, or out of reach.
+    func testPicturesForAlex() throws {
+        guard let look = ProcessInfo.processInfo.environment["POCKET_LOOK"] else { throw XCTSkip("No look named") }
+        continueAfterFailure = true
+        defer { XCUIDevice.shared.orientation = .portrait }
+        start(); openBansko()
+        let pane = app.images.matching(identifier: "pane").firstMatch
+        func check(_ name: String, _ controls: [String]) {
+            sleep(1); shot("\(look)-\(name)")
+            let window = app.windows.firstMatch.frame, all = controls.map { ($0, app.descendants(matching: .any)[$0].firstMatch) }
+            for (index, one) in all.enumerated() {
+                XCTAssertTrue(one.1.exists && window.contains(one.1.frame), "\(name): \(one.0) at \(one.1.frame) in \(window)")
+                if one.0 != "position", one.0 != "rail" { XCTAssertTrue(one.1.isHittable, "\(name): \(one.0) is covered") }
+                for other in all.dropFirst(index + 1) { XCTAssertFalse(one.1.frame.insetBy(dx: 1, dy: 1).intersects(other.1.frame), "\(name): \(one.0) and \(other.0)") }
+            }
+        }
+        for way in ["upright", "side"] {
+            XCUIDevice.shared.orientation = way == "side" ? .landscapeLeft : .portrait; sleep(2)
+            let plain = ["pane", "rail", "position", "Undo", "Yes", "No"], stack = plain + ["Only This", "Two at once", "Stack"]
+            app.tiles().isEmpty ? XCTFail("no tiles") : ()
+            stacks.allElementsBoundByIndex.first { $0.isHittable && $0.frame.minY > 60 }!.tap()
+            check("\(way)-stack", stack)
+            app.buttons["Two at once"].tap(); sleep(1); shot("\(look)-\(way)-two")
+            app.buttons["One"].tap(); sleep(1)
+            // The first photo after the stack that stands alone.
+            for _ in 0..<60 where app.buttons["Only This"].exists { app.descendants(matching: .any)["rail"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap() }
+            check("\(way)-photo", plain)
+            app.buttons["Yes"].tap(); sleep(1)
+            app.descendants(matching: .any)["rail"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)).tap()
+            check("\(way)-marked", plain)
+            pane.doubleTap()
+            check("\(way)-zoomed", plain)
+            pane.doubleTap(); sleep(1)
+            app.leaveViewer(); sleep(1)
+        }
+    }
+
     // MARK: Access
 
     func testLargestText() {
@@ -447,7 +490,7 @@ import XCTest
         XCTAssertEqual(issues.count, 0)
     }
 
-    /// A phone on its side gives the photo the whole height.
+    /// On a phone on its side the strip is all that takes height from the photo.
     func testLandscapeViewer() throws {
         try XCTSkipIf(UIDevice.current.userInterfaceIdiom == .pad)
         start(); openBansko()
@@ -457,7 +500,7 @@ import XCTest
         tiles.matching(NSPredicate(format: "label BEGINSWITH 'Stack'")).allElementsBoundByIndex.first { $0.isHittable && $0.frame.minY > 60 }!.tap()
         sleep(1); shot("29-low-viewer")
         let pane = app.images.matching(identifier: "pane").firstMatch
-        XCTAssertGreaterThan(pane.frame.height, app.frame.height * 0.95)
+        XCTAssertGreaterThan(pane.frame.height, app.frame.height * 0.75)
         for name in ["No", "Yes", "Only This", "Two at once", "Stack"] { XCTAssertTrue(app.buttons[name].isHittable, name) }
         app.buttons["Two at once"].tap(); sleep(1); shot("30-low-two")
     }

@@ -43,11 +43,21 @@ extension XCUIApplication {
     /// The counter stands in the viewer and nowhere else.
     var place: XCUIElement { descendants(matching: .any)["position"].firstMatch }
 
-    /// The photo slides down, and the grid is there again.
+    /// The photo slides down, and the grid is there again, with every mark as it was. The grid stands behind
+    /// the viewer, so its tiles can be read before and after.
     func leaveViewer(line: UInt = #line) {
+        let before = marks()
         let pane = images.matching(identifier: "pane").firstMatch
         pane.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)).press(forDuration: 0.02, thenDragTo: pane.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8)), withVelocity: .default, thenHoldForDuration: 0)
         XCTAssertTrue(place.waitForNonExistence(timeout: 5), "the viewer is still there", line: line)
+        let after = marks(), both = before.keys.filter { after[$0] != nil }
+        if both.isEmpty { print("NOTE no tile in view before and after") }
+        for label in both { XCTAssertEqual(after[label], before[label], "leaving marked \(label)", line: line) }
+    }
+
+    /// The marks of the tiles whose label no other tile has.
+    private func marks() -> [String: String] {
+        Dictionary(grouping: tiles(), by: \.label).compactMapValues { $0.count == 1 ? $0[0].value : nil }
     }
 
     /// The tiles in full view between the bars.

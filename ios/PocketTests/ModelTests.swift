@@ -517,20 +517,20 @@ final class DecisionTests: XCTestCase {
 
     func testSteppingRunsIntoTheNextScene() {
         let viewer = Viewer(scenes: [stack("a", 2), stack("b", 1), stack("c", 3)], scene: 0, shot: 0)
-        viewer.step(1); XCTAssertEqual(viewer.photo.id, "a1")
-        viewer.step(1); XCTAssertEqual(viewer.photo.id, "b0")
-        viewer.step(1); viewer.step(1); XCTAssertEqual(viewer.photo.id, "c1")
-        viewer.step(-1); viewer.step(-1); XCTAssertEqual(viewer.photo.id, "b0")
-        viewer.step(-1); XCTAssertEqual(viewer.photo.id, "a1")
-        viewer.step(-1); viewer.step(-1); XCTAssertEqual(viewer.photo.id, "a0", "stops at the start")
+        viewer.walk(1); XCTAssertEqual(viewer.photo.id, "a1")
+        viewer.walk(1); XCTAssertEqual(viewer.photo.id, "b0")
+        viewer.walk(1); viewer.walk(1); XCTAssertEqual(viewer.photo.id, "c1")
+        viewer.walk(-1); viewer.walk(-1); XCTAssertEqual(viewer.photo.id, "b0")
+        viewer.walk(-1); XCTAssertEqual(viewer.photo.id, "a1")
+        viewer.walk(-1); viewer.walk(-1); XCTAssertEqual(viewer.photo.id, "a0", "stops at the start")
     }
 
     func testTwoPanesNeverShowTheSameShot() {
         let viewer = Viewer(scenes: [stack("a", 4)], scene: 0, shot: 1)
         viewer.togglePair(); XCTAssertEqual(viewer.shots, [1, 2]); XCTAssertEqual(viewer.active, 1)
-        viewer.step(-1); XCTAssertEqual(viewer.shots, [1, 0])
+        viewer.walk(-1); XCTAssertEqual(viewer.shots, [1, 0])
         viewer.select(1); XCTAssertEqual(viewer.active, 0); XCTAssertEqual(viewer.shots, [1, 0])
-        viewer.step(-1); XCTAssertEqual(viewer.shots, [1, 0], "nothing is left on that side")
+        viewer.walk(-1); XCTAssertEqual(viewer.shots, [1, 0], "nothing is left on that side")
         viewer.togglePair(); XCTAssertEqual(viewer.shots, [1])
     }
 

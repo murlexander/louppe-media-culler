@@ -1,63 +1,6 @@
 import SwiftUI
 import UIKit
 
-/// A way to go through photos and mark them in the viewer.
-enum Flow: String, CaseIterable, Identifiable, Sendable {
-    /// A strip under the photo flicks and marks. The photo flicks and zooms.
-    case dial
-    /// A drag across the photo flicks, and two buttons mark.
-    case buttons
-
-    var id: String { rawValue }
-
-    var name: String {
-        switch self {
-        case .dial: "Dial"
-        case .buttons: "Buttons"
-        }
-    }
-
-    var symbol: String {
-        switch self {
-        case .dial: "dial.low"
-        case .buttons: "checkmark.rectangle"
-        }
-    }
-
-    var hasRail: Bool { self == .dial }
-
-    /// Whether a sideways drag on the photo goes through all the photos. With Buttons on a grid
-    /// with stacks it goes through the shots of a stack instead.
-    func swipesPhoto(isGrouped: Bool) -> Bool { self == .dial || !isGrouped }
-
-    /// "Only This" needs a stack to choose from, and stands with the buttons.
-    func offersOnlyThis(shots: Int) -> Bool { self == .buttons && shots > 1 }
-
-    /// With Buttons a Yes or No goes on to the next photo. One that takes a mark away stays, and so
-    /// does one of two at once, which he is comparing. A push on the strip stays too.
-    func goesOn(clears: Bool, isPair: Bool) -> Bool { self == .buttons && !clears && !isPair }
-
-    // MARK: Remembered
-
-    private static let key = "viewerFlow"
-
-    #if DEBUG
-    /// Tests name the flow, or get the buttons that the older tests press. `kept` asks for the remembered one.
-    private static var named: Flow? {
-        let environment = ProcessInfo.processInfo.environment
-        guard environment["POCKET_STORE"] != nil, environment["POCKET_FLOW"] != "kept" else { return nil }
-        return environment["POCKET_FLOW"].flatMap(Flow.init) ?? .buttons
-    }
-    #else
-    private static var named: Flow? { nil }
-    #endif
-
-    static var remembered: Flow {
-        get { named ?? UserDefaults.standard.string(forKey: key).flatMap(Flow.init) ?? .dial }
-        set { UserDefaults.standard.set(newValue.rawValue, forKey: key) }
-    }
-}
-
 /// Which photo a press of Yes or No is about: the one on the screen when the finger came down. A
 /// press goes on to the next photo, so the second of two quick ones could mark a photo that he has not
 /// had before his eyes.

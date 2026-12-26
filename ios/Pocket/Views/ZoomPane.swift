@@ -6,7 +6,7 @@ import UIKit
     /// Zoom as a multiple of "fits the pane", and the middle of the view as a part of the photo.
     private(set) var scale: CGFloat = 1
     private(set) var center = CGPoint(x: 0.5, y: 0.5)
-    /// Zoomed in at all, so that a drag moves the photo about.
+    /// Zoomed in at all, so that one finger moves the photo about.
     private(set) var isIn = false
     /// Zoomed in far enough to judge sharpness. It ends only when he is all the way out again,
     /// so that a pinch around the border does not read the large pictures over and over.
@@ -44,9 +44,12 @@ struct ZoomPane: UIViewRepresentable {
     /// Counts up when the photo was edited, or its card came back: the picture is read again.
     var edits = 0
     let zoom: SharedZoom
-    /// Drags that are not panning a zoomed photo.
-    var drag: (UIPanGestureRecognizer) -> Void = { _ in }
+    /// Which of two photos at once this is.
+    var index = 0
     var tap: () -> Void = {}
+    /// Whether two fingers may zoom now, and word that they do.
+    var mayPinch: () -> Bool = { true }
+    var pinched: () -> Void = {}
     /// For VoiceOver: the mark of the photo, and what can be done with it.
     var mark: Decision?
     var actions: [(name: String, run: () -> Void)] = []
@@ -54,8 +57,10 @@ struct ZoomPane: UIViewRepresentable {
     func makeUIView(context: Context) -> PaneView { PaneView(zoom: zoom) }
 
     func updateUIView(_ view: PaneView, context: Context) {
-        view.drag = drag
+        view.pane = index
         view.tap = tap
+        view.scroll.mayPinch = mayPinch
+        view.pinched = pinched
         view.accessibilityValue = mark.name
         view.actions = actions
         view.show(photo, edits: edits)
@@ -64,15 +69,25 @@ struct ZoomPane: UIViewRepresentable {
     static func dismantleUIView(_ view: PaneView, coordinator: ()) { view.end() }
 }
 
-final class PaneView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate {
-    var drag: (UIPanGestureRecognizer) -> Void = { _ in }
+/// A hand that rests on the photo while a thumb goes through the photos is not half of a pinch.
+final class PhotoScroll: UIScrollView {
+    var mayPinch: () -> Bool = { true }
+
+    override func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
+        gesture === pinchGestureRecognizer && !mayPinch() ? false : super.gestureRecognizerShouldBegin(gesture)
+    }
+}
+
+final class PaneView: UIView, UIScrollViewDelegate, Ground {
+    let place = FlowTouch.Place.photo
+    var pane: Int?
     var tap: () -> Void = {}
+    var pinched: () -> Void = {}
     var actions: [(name: String, run: () -> Void)] = []
 
     private let zoom: SharedZoom
-    private let scroll = UIScrollView()
+    let scroll = PhotoScroll()
     private let picture = UIImageView()
-    private let pan = UIPanGestureRecognizer()
     private let double = UITapGestureRecognizer()
     private let single = UITapGestureRecognizer()
     private var photo: Photo?
@@ -82,12 +97,6 @@ final class PaneView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate 
     private var awaitsSharp = false
     /// What is being read for the photo in view. It stops when another photo takes its place.
     private var preview: ImageLoader.Request?
-    /// Where the finger of a drag came down. Unknown once another finger has joined it.
-    private(set) var touchDown: CGPoint?
-    private let pace = Pace()
-    /// How fast the finger of the present drag goes to the right, in points a second. Nothing
-    /// when it rested just before, as a finger does that comes down and then swipes.
-    var speed: CGFloat? { pace.speed }
     private var following = false
     private var laidOut = CGSize.zero
 
@@ -106,13 +115,6 @@ final class PaneView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate 
         scroll.addSubview(picture)
         addSubview(scroll)
 
-        pan.addTarget(self, action: #selector(panned))
-        pan.delegate = self
-        pan.maximumNumberOfTouches = 1
-        addGestureRecognizer(pan)
-        pace.cancelsTouchesInView = false
-        pace.delaysTouchesEnded = false
-        addGestureRecognizer(pace)
         double.addTarget(self, action: #selector(doubleTapped))
         double.numberOfTapsRequired = 2
         single.addTarget(self, action: #selector(singleTapped))
@@ -253,25 +255,9 @@ final class PaneView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate 
     func scrollViewDidZoom(_ scrollView: UIScrollView) { centerPicture(); share() }
     func scrollViewDidScroll(_ scrollView: UIScrollView) { share() }
 
-    /// A second finger makes it a pinch. The stroke of the first ends without a mark.
-    func scrollViewWillBeginZooming(_ scrollView: UIScrollView, with view: UIView?) {
-        pan.isEnabled = false
-        pan.isEnabled = true
-    }
+    /// Two fingers zoom. The stroke of the first ends without a mark.
+    func scrollViewWillBeginZooming(_ scrollView: UIScrollView, with view: UIView?) { pinched() }
 
-    override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-        gestureRecognizer !== pan || scroll.zoomScale < 1.05
-    }
-
-    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-        // A drag is known only some points after it began. A stroke counts from where the finger came down.
-        // The first finger only. One that joins it must not move where the stroke began, and
-        // which of the two goes on is not known: the drag then counts from where it began itself.
-        touchDown = pan.numberOfTouches == 0 ? touch.location(in: self) : nil
-        return true
-    }
-
-    @objc private func panned() { drag(pan) }
     @objc private func singleTapped() { tap() }
 
     /// Moves every pane in one animation. The scroll view's own animated zoom reports positions
@@ -286,39 +272,5 @@ final class PaneView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate 
         UIView.animate(withDuration: UIAccessibility.isReduceMotionEnabled ? 0 : 0.28, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) {
             self.zoom.set(scale: isZoomed ? 1 : 3, center: center)
         }
-    }
-}
-
-/// Hears every move of one finger with its time, and takes no touch for itself. The speed of a
-/// drag is only known between two moves that follow closely: a finger may rest before it swipes.
-private final class Pace: UIGestureRecognizer {
-    private weak var finger: UITouch?
-    private var meter: PaceMeter?
-    var speed: CGFloat? { meter?.speed }
-
-    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
-        guard finger == nil, let touch = touches.first else { return }
-        finger = touch
-        meter = PaceMeter(x: touch.location(in: view).x, time: touch.timestamp)
-    }
-
-    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
-        guard let finger, touches.contains(finger) else { return }
-        meter?.move(to: finger.location(in: view).x, at: finger.timestamp)
-    }
-
-    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) { lifted(event) }
-    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { lifted(event) }
-    override func canPrevent(_ other: UIGestureRecognizer) -> Bool { false }
-    override func canBePrevented(by other: UIGestureRecognizer) -> Bool { false }
-
-    override func reset() {
-        super.reset()
-        (finger, meter) = (nil, nil)
-    }
-
-    private func lifted(_ event: UIEvent) {
-        if let finger, finger.phase == .ended || finger.phase == .cancelled { self.finger = nil }
-        if event.allTouches?.allSatisfy({ $0.phase == .ended || $0.phase == .cancelled }) != false { state = .failed }
     }
 }
