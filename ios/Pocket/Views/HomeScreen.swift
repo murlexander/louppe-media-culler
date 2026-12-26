@@ -30,7 +30,7 @@ struct HomeScreen: View {
         .modifier(SupportHosting(sheet: $support, isElsewhere: !path.isEmpty || asksForDates || picksMore))
         .task { await model.load() }
         .onChange(of: phase) { _, new in if new == .active { Task { await model.cameBack() } } }
-        .alert("Picks", isPresented: Binding(get: { model.problem != nil }, set: { if !$0 { model.problem = nil } })) { } message: { Text(model.problem ?? "") }
+        .alert("Louppe", isPresented: Binding(get: { model.problem != nil }, set: { if !$0 { model.problem = nil } })) { } message: { Text(model.problem ?? "") }
     }
 
     @ViewBuilder private var content: some View {
@@ -115,7 +115,7 @@ struct HomeScreen: View {
 
     private var limited: some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(model.photos.count == 1 ? "1 photo shared" : "\(model.photos.count) photos shared")
+            Text(model.photos.count == 1 ? "Louppe can see 1 photo" : "Louppe can see \(model.photos.count) photos")
             Spacer()
             Button("Choose More") { picksMore = true }.buttonStyle(.glass)
         }
@@ -136,7 +136,7 @@ private struct DatesSheet: View {
             Form {
                 DatePicker("From", selection: $start, displayedComponents: .date)
                 DatePicker("To", selection: $end, displayedComponents: .date)
-                LabeledContent("Pictures", value: "\(source.photos.count)")
+                LabeledContent("Photos", value: "\(source.photos.count)")
             }
             .navigationTitle("Dates").navigationBarTitleDisplayMode(.inline)
             .toolbar {

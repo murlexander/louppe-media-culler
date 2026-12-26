@@ -73,7 +73,7 @@ private struct AlbumCard: View {
         }
         .contentShape(.rect)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(album.title), \(album.count == 1 ? "1 picture" : "\(album.count) pictures")" + (picks > 0 ? ", \(picks) marked Yes" : ""))
+        .accessibilityLabel("\(album.title), \(album.count == 1 ? "1 photo" : "\(album.count) photos")" + (picks > 0 ? ", \(picks) marked Yes" : ""))
         .accessibilityIdentifier("album")
         .task(id: Count(album: album, revision: model.revision, picks: model.decisions.order)) { await model.countPicks(in: album) }
     }

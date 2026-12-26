@@ -1,7 +1,7 @@
 import PhotosUI
 import SwiftUI
 
-/// Puts the picks into an album, in post order.
+/// Puts the photos marked Yes into an album, in his order.
 struct AlbumSheet: View {
     @Environment(PocketModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -80,7 +80,7 @@ struct AlbumSheet: View {
         ContentUnavailableView {
             Label("Albums Need Full Access", systemImage: "rectangle.stack.badge.plus")
         } description: {
-            Text("With access to selected photos only, iOS does not let Louppe make albums. Your picks are kept.").foregroundStyle(Color.quiet)
+            Text("With access to selected photos only, iOS does not let Louppe make albums. Your marks are kept.").foregroundStyle(Color.quiet)
         } actions: {
             SettingsButton()
         }
@@ -125,7 +125,7 @@ extension AlbumSheet.Result {
                 lines.append(what.present == 1 ? "Another was already in “\(name)”." : "\(what.present) others were already in “\(name)”.")
             }
         }
-        if what.missing > 0 { lines.append(what.missing == 1 ? "One pick is no longer in your library." : "\(what.missing) picks are no longer in your library.") }
+        if what.missing > 0 { lines.append(what.missing == 1 ? "One photo is no longer in your library." : "\(what.missing) photos are no longer in your library.") }
         if what.added > 0, what.present == 0 { lines.insert(what.added == 1 ? "It is in “\(name)”." : "They are in “\(name)”.", at: 0) }
         if what.added + what.present > 1, !what.isInOrder { lines.append("The album keeps its own order.") }
         return lines.joined(separator: " ")

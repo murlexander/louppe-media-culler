@@ -12,7 +12,8 @@ struct Notices: View {
                 line(text, nil)
                     .task(id: text) {
                         AccessibilityNotification.Announcement(text).post()
-                        try? await Task.sleep(for: .seconds(4))
+                        // Time to read it: 4 seconds for a few words, 8 for what became of deleted photos.
+                        try? await Task.sleep(for: .seconds(max(4, Double(text.count) / 9)))
                         if !Task.isCancelled { self.text = nil }
                     }
             }
@@ -51,7 +52,7 @@ extension Decisions.Undone {
         case .no: "Undid No on \(photos)"
         case .clear: "Put back the \(ids.count == 1 ? "mark" : "marks") on \(photos)"
         case .onlyThis: "Undid Only This on \(photos)"
-        case .order: "Put back the order of the post"
+        case .order: "Put back the order"
         case .split: "Undid the split"
         case .join: "Undid the join"
         }
