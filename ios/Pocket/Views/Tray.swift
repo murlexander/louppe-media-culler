@@ -5,13 +5,11 @@ enum Carousel { static let limit = 20 }
 /// The post so far, within reach of the thumb.
 struct Tray: View {
     let picks: [String]
-    let canUndo: Bool
     /// Photos on a card are imported, so no carousel limits them.
     var isImport = false
     /// On a card: how many picks an import would bring now, and how many are in the library already.
     var importCount = 0
     var imported = 0
-    let undo: () -> Void
     let open: () -> Void
     /// On a card: straight to the import, and to an album for what is imported.
     var start: () -> Void = {}
@@ -21,14 +19,6 @@ struct Tray: View {
     var body: some View {
         GlassEffectContainer(spacing: 8) {
             HStack(spacing: 8) {
-                if canUndo {
-                    Button("Undo", systemImage: "arrow.uturn.backward", action: undo)
-                        .labelStyle(.iconOnly)
-                        .font(.body.weight(.medium))
-                        .frame(width: 56, height: 56)
-                        .contentShape(.circle)
-                        .glassEffect(.regular.interactive(), in: .circle)
-                }
                 if picks.isEmpty, imported > 0 {
                     done
                 } else if picks.isEmpty {

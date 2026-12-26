@@ -11,9 +11,7 @@ struct GridView: UIViewControllerRepresentable {
     var bars = UIEdgeInsets.zero
     let proxy: GridProxy
     @Binding var density: Int
-    var hold: (GridController.Holding?) -> Void
     var act: (Stack, GridAction) -> Void
-    var decide: (Photo, Decision) -> Void
 
     func makeUIViewController(context: Context) -> GridController {
         let controller = GridController(density: density)
@@ -23,24 +21,20 @@ struct GridView: UIViewControllerRepresentable {
 
     func updateUIViewController(_ controller: GridController, context: Context) {
         controller.bars = bars
-        controller.hold = hold
         controller.act = act
-        controller.decide = decide
         controller.touched = { scan.isTouched = $0 }
         controller.densityChanged = { new in Task { @MainActor in density = new } }
-        controller.update(days: scan.days, decisions: decisions, focus: focus, isGrouped: scan.isGrouped, onCard: onCard)
+        controller.update(days: scan.days, decisions: decisions, focus: focus, onCard: onCard)
     }
 }
 
 /// One source: the grid, and the post growing under or beside it.
 struct GridScreen: View {
     @Environment(PocketModel.self) private var model
-    @Environment(HoldState.self) private var hold
     @Environment(\.horizontalSizeClass) private var widthClass
     @Environment(\.verticalSizeClass) private var heightClass
     @Environment(\.dynamicTypeSize) private var textSize
-    @Environment(\.colorScheme) private var colorScheme
-    @AppStorage("density") private var density = 2
+    @AppStorage("tiles") private var density = GridController.usualDensity
     @AppStorage(Scan.groupingKey) private var isGrouped = false
     @AppStorage(CardCenter.separateKey) private var isSeparate = false
     @State private var scan: Scan
@@ -95,8 +89,6 @@ struct GridScreen: View {
         .onChange(of: scan.filter) { AccessibilityNotification.Announcement(title.wordings[0]).post() }
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
-        // The hold is dark in either appearance, and the clock must stay readable on it.
-        .toolbarColorScheme(hold.isHolding ? .dark : colorScheme, for: .navigationBar)
         .background { keys }
     }
 
@@ -209,8 +201,7 @@ struct GridScreen: View {
     @ViewBuilder private var grid: some View {
         ZStack {
             GridView(scan: scan, decisions: model.decisions, focus: focus, onCard: onCard, bars: bars, proxy: proxy, density: $density,
-                     hold: { hold.current = $0 },
-                     act: act, decide: { photo, decision in model.change { $0.mark([photo.id], decision) } })
+                     act: act)
                 .modifier(BesideTheBar())
             if scan.days.isEmpty {
                 if let session, source.photos.isEmpty { CardEmpty(session: session) } else if scan.filter.isOn { FilterEmpty(filter: scan.filter, counts: scan.counts) { scan.filter = GridFilter() } } else { empty }
@@ -239,8 +230,7 @@ struct GridScreen: View {
                     Button { showsImport = true } label: { ImportLine(progress: progress).padding(.horizontal, 16).padding(.vertical, 10).background(.regularMaterial) }.buttonStyle(.plain)
                 }
                 if !isWide, !source.photos.isEmpty {
-                    Tray(picks: picks, canUndo: canUndo, isImport: isOnCard, importCount: importCount, imported: importedPicks.count, undo: undo, open: { showsPost = true },
-                         start: { showsImport = true }, album: { showsAlbums = true })
+                    Tray(picks: picks, isImport: isOnCard, importCount: importCount, imported: importedPicks.count, open: { showsPost = true }, start: { showsImport = true }, album: { showsAlbums = true })
                         .frame(maxWidth: 560)
                 }
             }
@@ -255,7 +245,7 @@ struct GridScreen: View {
             } description: {
                 Text(Self.describe(scan.counts.hidden)).foregroundStyle(Color.quiet)
             } actions: {
-                Button("Show Hidden Pictures") { scan.filter.what = .hidden }.buttonStyle(.glass)
+                Button("Show Hidden Pictures") { scan.filter.what = .everything }.buttonStyle(.glass)
             }
         } else {
             ContentUnavailableView("No Photos", systemImage: "photo.on.rectangle")
@@ -275,13 +265,11 @@ struct GridScreen: View {
     }
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
-        if isWide {
-            ToolbarItem(placement: .topBarTrailing) {
+        // Beside the way back. A narrow bar leaves the room to the title while there is nothing to undo.
+        if isWide || canUndo {
+            ToolbarItem(placement: .topBarLeading) {
                 Button("Undo", systemImage: "arrow.uturn.backward", action: undo).disabled(!canUndo)
             }
-        }
-        ToolbarItem(placement: .topBarTrailing) {
-            Toggle(isOn: grouping) { Label("Group Similar", systemImage: "square.stack") }.accessibilityIdentifier("group")
         }
         // The system's own menu takes in what a short or a vertical bar has no room for.
         if #available(iOS 27.0, *) {
@@ -295,19 +283,7 @@ struct GridScreen: View {
         // Import stands beside the picks while something is left to import. After that, this way
         // leads to the other file of a pair and to photos the library no longer shows.
         if let post, picks.isEmpty, !post.picks.isEmpty { Section { Button("Import", systemImage: "square.and.arrow.down") { showsImport = true } } }
-        if scan.counts.hiddenCount > 0 {
-            Toggle(isOn: Binding { scan.filter.what == .everything } set: { scan.filter = GridFilter(what: $0 ? .everything : .all) }) {
-                Text("Hidden Pictures Among the Photos")
-                Text(Self.describe(scan.counts.hidden))
-                Image(systemName: "eye")
-            }
-        }
-        Section {
-            Button("Larger Tiles", systemImage: "plus.magnifyingglass") { proxy.controller?.setDensity(density - 1) }
-                .disabled(density == 0)
-            Button("Smaller Tiles", systemImage: "minus.magnifyingglass") { proxy.controller?.setDensity(density + 1) }
-                .disabled(density == GridController.sides.count - 1)
-        }
+        Section { Toggle(isOn: grouping) { Label("Group Similar", systemImage: "square.stack") }.accessibilityIdentifier("group") }
         let marked = model.decisions.marked(in: scan.ids)
         if !marked.isEmpty {
             Section {
@@ -327,7 +303,7 @@ struct GridScreen: View {
 
     // MARK: Actions
 
-    /// Marks go to the shot the tile shows, as in the hold. Shots behind it stay as they are.
+    /// Marks go to the shot the tile shows. Shots behind it stay as they are.
     private func act(_ stack: Stack, _ action: GridAction) {
         let shown = stack.cover(model.decisions).id
         switch action {
@@ -417,8 +393,8 @@ struct GridScreen: View {
             Key("Marked Yes", "y") { scan.filter.toggle(.yes) },
             Key("Marked No", "n") { scan.filter.toggle(.no) },
             Key("Group Similar", "g") { grouping.wrappedValue.toggle() },
-            Key("Larger Tiles", "+", .command) { proxy.controller?.setDensity(density - 1) },
-            Key("Smaller Tiles", "-", .command) { proxy.controller?.setDensity(density + 1) },
+            Key("Larger Tiles", "+", .command) { proxy.controller?.step(larger: true) },
+            Key("Smaller Tiles", "-", .command) { proxy.controller?.step(larger: false) },
         ])
     }
 }

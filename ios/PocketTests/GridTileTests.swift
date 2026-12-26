@@ -7,7 +7,7 @@ import XCTest
     /// moment it is seen must still show on it: that its file can’t be read, and a mark.
     func testATileMadeReadyOutOfViewShowsWhatChangedMeanwhile() throws {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
-        let window = UIWindow(windowScene: scene), grid = GridController(density: 2)
+        let window = UIWindow(windowScene: scene), grid = GridController(density: 4)
         window.rootViewController = grid
         window.makeKeyAndVisible()
         defer { window.isHidden = true }

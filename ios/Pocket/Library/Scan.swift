@@ -234,7 +234,7 @@ final class Scan {
         if !isHeld { readings.merge(fresh) { $1 }; fresh = [:] }
         let photos = choose(keeping: isHeld ? shown : [])
         // Nothing is hidden any more, so there is no such choice.
-        if filter.what == .hidden && photos.isEmpty && filter.mark == nil || filter.what == .everything && counts.hiddenCount == 0 { filter.what = .all; return }
+        if filter.what == .everything && counts.hiddenCount == 0 { filter.what = .all; return }
         gather(photos)
     }
 

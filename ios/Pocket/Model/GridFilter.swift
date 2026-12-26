@@ -44,8 +44,8 @@ struct GridFilter: Equatable, Sendable {
     /// One of these at a time. A file type already says whether it is a photo or a video.
     enum What: Hashable, Sendable {
         case all, photos, videos, kind(FileKind)
-        /// Only the pictures that no camera took, and those together with all others.
-        case hidden, everything
+        /// All of them together with the pictures that no camera took.
+        case everything
     }
 
     enum Mark: CaseIterable, Sendable {
@@ -130,7 +130,6 @@ struct Filtered: Equatable, Sendable {
                 case .photos: isCamera && !photo.isVideo
                 case .videos: isCamera && photo.isVideo
                 case .kind(let wanted): isCamera && kind == wanted
-                case .hidden: !isCamera
                 case .everything: true
                 }
             }
@@ -174,7 +173,6 @@ extension GridFilter {
         case .photos: "photos"
         case .videos: "videos"
         case .kind(let kind): kind.name(besidePairs: besidePairs)
-        case .hidden: "hidden pictures"
         case .everything: "photos and hidden pictures"
         }
         guard let thing else { return mark.map(Self.name) ?? "" }

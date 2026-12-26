@@ -48,7 +48,7 @@ struct PocketApp: App {
     /// `POCKET_SEPARATE` is the same for RAW and JPEG as two photos.
     private static var file: DecisionFile {
         guard let name = ProcessInfo.processInfo.environment["POCKET_STORE"] else { return .standard }
-        UserDefaults.standard.removeObject(forKey: "density")
+        UserDefaults.standard.removeObject(forKey: "tiles")
         let group = ProcessInfo.processInfo.environment["POCKET_GROUP"]
         if group != "keep" { UserDefaults.standard.set(group == "1", forKey: Scan.groupingKey) }
         let separate = ProcessInfo.processInfo.environment["POCKET_SEPARATE"]

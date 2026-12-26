@@ -81,13 +81,14 @@ import XCTest
     private func tapCircle(_ tile: XCUIElement) { tile.coordinate(withNormalizedOffset: CGVector(dx: 0.86, dy: 0.86)).tap() }
 
     private func checkGrid(_ way: String) {
-        for name in ["filter all", "filter photos", "filter videos", "filter type", "filter unmarked", "filter yes", "group"] { reach(app.descendants(matching: .any)[name].firstMatch, "\(way): \(name)") }
+        for name in ["filter all", "filter photos", "filter videos", "filter type", "filter unmarked", "filter yes"] { reach(app.descendants(matching: .any)[name].firstMatch, "\(way): \(name)") }
         reach(app.buttons["More"].firstMatch, "\(way): More")
         reach(app.buttons["BackButton"].firstMatch, "\(way): back")
         reach(app.buttons["import picks"].firstMatch, "\(way): import")
         shot("grid-\(way)")
         app.buttons["More"].firstMatch.tap()
-        reach(app.buttons["Smaller Tiles"], "\(way): Smaller Tiles")
+        reach(app.buttons["Group Similar"], "\(way): Group Similar")
+        reach(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Clear All Marks'")).firstMatch, "\(way): Clear All Marks")
         sleep(1); shot("more-\(way)")
         // On the title, where a tap that comes too late does nothing.
         app.staticTexts["X-T50"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)).tap(); sleep(1)

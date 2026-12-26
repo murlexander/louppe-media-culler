@@ -2,7 +2,7 @@ import SwiftUI
 
 /// What the grid shows, in one line above it: one of all, photos, videos or a file type, and beside it one
 /// of the three marks. A second tap takes a choice back. “All” is lit while nothing is left out, and leads
-/// back from any choice.
+/// back from any choice. Where photos, videos and types do not fit side by side, one menu holds them all.
 struct FilterRow: View {
     let counts: FilterCounts
     var isOnCard = false
@@ -33,10 +33,10 @@ struct FilterRow: View {
 
     /// From the roomiest to the tightest.
     private struct Room {
-        var hasWords = false, hasCounts = true, saysHidden = true
+        var hasWords = false, hasCounts = true, isOneMenu = false
         var width: CGFloat = 44, padding: CGFloat = 8
         static let all = [Room(hasWords: true), Room(), Room(padding: 6), Room(width: 36, padding: 6), Room(hasCounts: false), Room(hasCounts: false, padding: 5), Room(hasCounts: false, width: 36, padding: 6),
-                          Room(hasCounts: false, saysHidden: false, width: 36, padding: 6)]
+                          Room(isOneMenu: true), Room(isOneMenu: true, width: 36, padding: 6), Room(hasCounts: false, isOneMenu: true, width: 36, padding: 6), Room(hasCounts: false, isOneMenu: true, width: 32, padding: 5)]
     }
 
     var body: some View {
@@ -64,8 +64,8 @@ struct FilterRow: View {
     private func row(_ room: Room, isFull: Bool = false) -> some View {
         GlassEffectContainer(spacing: 4) {
             HStack(spacing: 6) {
-                if textSize.isAccessibilitySize {
-                    capsule { oneMenu(room) }
+                if textSize.isAccessibilitySize || room.isOneMenu {
+                    capsule { oneMenu(room, isFull: isFull) }
                 } else {
                     capsule {
                         segment("All", room, isOn: !filter.isOn, isQuiet: true, identifier: "filter all") { filter = GridFilter() }
@@ -85,8 +85,7 @@ struct FilterRow: View {
                 }
                 if counts.hiddenCount > 0, !textSize.isAccessibilitySize {
                     capsule {
-                        segment("\(counts.hiddenCount)\(room.saysHidden ? " hidden" : "")", room, symbol: filter.what == .everything ? "eye" : "eye.slash", isOn: showsHidden,
-                                label: "\(counts.hiddenCount) hidden", identifier: "hidden", action: toggleHidden)
+                        segment("\(counts.hiddenCount) hidden", room, isOn: showsHidden, identifier: "hidden", action: toggleHidden)
                     }
                 }
             }
@@ -102,9 +101,9 @@ struct FilterRow: View {
         return count == 0 ? nil : "\(count)"
     }
 
-    private var showsHidden: Bool { filter.what == .hidden || filter.what == .everything }
-    /// All of them, whatever they are marked.
-    private func toggleHidden() { filter = GridFilter(what: showsHidden ? .all : .hidden) }
+    /// They come among all others, each at its time and whatever it is marked.
+    private var showsHidden: Bool { filter.what == .everything }
+    private func toggleHidden() { filter = GridFilter(what: showsHidden ? .all : .everything) }
 
     private func capsule(@ViewBuilder _ content: () -> some View) -> some View {
         HStack(spacing: 0, content: content).padding(.horizontal, 3).glassEffect(.regular.interactive(), in: .capsule)
@@ -144,9 +143,14 @@ struct FilterRow: View {
         .accessibilityIdentifier("filter type")
     }
 
-    private var kindChoices: some View {
-        ForEach(kinds, id: \.self) { kind in choice(kind.name(besidePairs: counts.hasPairs), howMany(kind), .kind(kind)) }
+    /// Types of photo, and under a line those of video.
+    @ViewBuilder private var kindChoices: some View {
+        ForEach(kinds.filter { $0.video == nil }, id: \.self, content: choice)
+        let videos = kinds.filter { $0.video != nil }
+        if !videos.isEmpty { Section { ForEach(videos, id: \.self, content: choice) } }
     }
+
+    private func choice(_ kind: FileKind) -> some View { choice(kind.name(besidePairs: counts.hasPairs), howMany(kind), .kind(kind)) }
 
     @ViewBuilder private var pairChoices: some View {
         if let pairs {
@@ -166,24 +170,24 @@ struct FilterRow: View {
 
     /// The largest text has no room for a row of names, nor for a line under the title. One menu holds them
     /// all and shows what is chosen, with its count.
-    private func oneMenu(_ room: Room) -> some View {
+    private func oneMenu(_ room: Room, isFull: Bool) -> some View {
         let name = switch filter.what {
-        case .all: "All"
-        case .hidden: "Hidden"
-        case .everything: "With hidden"
+        case .all, .everything: "All"
         default: GridFilter(what: filter.what).name(besidePairs: counts.hasPairs)
         }
+        // The title has the count too, so it goes first where room is short.
+        let count = !room.hasCounts ? "" : isFull ? " " + String(repeating: "0", count: String(counts.total).count) : " \(counts.matching)"
         return Menu {
             Toggle("All", isOn: Binding { !filter.isOn } set: { _ in filter = GridFilter() })
             if offersMedia {
                 choice("Photos", "\(counts.photos)", .photos).disabled(counts.photos == 0)
                 choice("Videos", "\(counts.videos)", .videos).disabled(counts.videos == 0)
             }
-            kindChoices
+            Section { kindChoices }
             if counts.hiddenCount > 0 { Toggle("\(counts.hiddenCount) hidden", isOn: Binding { showsHidden } set: { _ in toggleHidden() }) }
             pairChoices
         } label: {
-            FilterLabel(text: "\(name) \(counts.matching)", isOn: filter.what != .all, opensMenu: true, width: room.width, padding: room.padding)
+            FilterLabel(text: name + count, isOn: filter.what != .all && filter.what != .everything, opensMenu: true, width: room.width, padding: room.padding)
         }
         .menuOrder(.fixed)
         .buttonStyle(.plain)

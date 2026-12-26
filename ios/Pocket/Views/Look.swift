@@ -75,3 +75,15 @@ struct LibraryImage: View {
             .accessibilityHidden(true)
     }
 }
+
+/// Says that only a small copy is on the device. Nothing is downloaded.
+struct CloudLabel: View {
+    let id: String
+
+    var body: some View {
+        if CloudState.shared.away.contains(id) {
+            Label("Original in iCloud", systemImage: "icloud")
+                .accessibilityIdentifier("in iCloud")
+        }
+    }
+}

@@ -333,97 +333,11 @@ private actor Gate {
     func open() { isOpen = true; for one in waiting { one.resume() }; waiting = [] }
 }
 
-/// The hold among photos that stand alone.
-final class RowTests: XCTestCase {
-    private let width: CGFloat = 440
-
-    private func hold(at x: CGFloat, count: Int = 3000, first: Int = 1500) -> HoldGesture {
-        var hold = HoldGesture(count: count, first: first, start: CGPoint(x: x, y: 500), width: width, isRow: true)
-        hold.move(to: CGPoint(x: x, y: 500), at: 0.7)
-        return hold
-    }
-
-    /// The travel to the next photo in one direction, and then back to the first one.
-    private func travel(from x: CGFloat, _ direction: CGFloat) -> (out: CGFloat, back: CGFloat) {
-        var hold = hold(at: x), way: CGFloat = 0
-        while hold.index == 1500, way < 100 { way += 0.5; hold.move(to: CGPoint(x: x + way * direction, y: 500), at: 1) }
-        XCTAssertEqual(hold.index, 1500 + Int(direction))
-        let out = way
-        while hold.index != 1500, way > -50 { way -= 0.5; hold.move(to: CGPoint(x: x + way * direction, y: 500), at: 1.2) }
-        return (out, out - way)
-    }
-
-    func testBackIsAsNearAsForward() {
-        // The middle of every tile, from two columns to nine.
-        for columns in [2, 3, 4, 6, 9] {
-            for column in 0..<columns {
-                let x = width * (CGFloat(column) + 0.5) / CGFloat(columns)
-                let back = travel(from: x, -1), on = travel(from: x, 1)
-                XCTAssertEqual(back.out, on.out, accuracy: 0.6, "from \(x)")
-                XCTAssertEqual(back.back, on.back, accuracy: 0.6)
-                XCTAssertLessThan(on.out, 20)
-                XCTAssertGreaterThan(on.out, 5, "tremor flips nothing")
-                XCTAssertGreaterThan(x - back.out, 0, "within the screen")
-            }
-        }
-    }
-
-    func testTheRowEndsWhereThePhotosEnd() {
-        var hold = hold(at: 220, count: 5, first: 3)
-        hold.move(to: CGPoint(x: 400, y: 500), at: 1)
-        XCTAssertEqual(hold.index, 4)
-        for _ in 0..<40 { hold.move(to: CGPoint(x: 435, y: 500), at: 2); _ = hold.runOn() }
-        XCTAssertEqual(hold.index, 4, "it does not begin again at the first")
-        hold.move(to: CGPoint(x: 435 - 19, y: 500), at: 3)
-        XCTAssertEqual(hold.index, 3, "and turns around at once")
-    }
-
-    func testTheEdgeRunsOnSlowlyFirst() {
-        for (x, direction) in [(5.0, -1), (435, 1)] {
-            var hold = hold(at: 220)
-            hold.move(to: CGPoint(x: x, y: 500), at: 1)
-            let reached = hold.index
-            _ = hold.runOn(); _ = hold.runOn()
-            XCTAssertEqual(hold.index, reached, "a short touch of the edge brings none")
-            _ = hold.runOn()
-            XCTAssertEqual(hold.index, reached + direction)
-            for _ in 0..<40 { _ = hold.runOn() }
-            XCTAssertGreaterThan(abs(hold.index - reached), 25, "a long one goes far")
-        }
-    }
-
-    func testAStrokeMarksThePhotoInView() {
-        for lean in [-10.0, 0, 10] {
-            for (up, verdict) in [(-110.0, Decision.yes), (110, .no)] {
-                var thumb = Thumb(at: CGPoint(x: 220, y: 500), seed: 9)
-                thumb.rest(0.8); thumb.go(dx: 50, dy: 0, seconds: 0.3); thumb.rest(0.4)
-                let cut = thumb.samples.count
-                thumb.go(dx: lean, dy: up, seconds: 0.3)
-                var hold = HoldGesture(count: 200, first: 100, start: CGPoint(x: 220, y: 500), width: width, isRow: true), seen = 0
-                for (index, sample) in thumb.samples.enumerated() {
-                    if index == cut { seen = hold.index }
-                    hold.move(to: sample.point, at: sample.time)
-                }
-                XCTAssertGreaterThan(seen, 100)
-                XCTAssertEqual(hold.index, seen)
-                XCTAssertEqual(hold.verdict, verdict)
-            }
-        }
-    }
-
-    func testBothSidesAreMadeReadyAndNothingFar() {
-        XCTAssertEqual(HoldPictures.window(around: 1500, count: 3000, reach: 2), [1500, 1501, 1499, 1502, 1498])
-        XCTAssertEqual(HoldPictures.window(around: 0, count: 3000, reach: 2), [0, 1, 2])
-        XCTAssertEqual(HoldPictures.window(around: 2, count: 3, reach: 2), [2, 1, 0])
-        XCTAssertEqual(HoldPictures.window(around: 1500, count: 3000).count, 9)
-    }
-}
-
 @MainActor final class GridPlaceTests: XCTestCase {
     /// Through a filter with few photos and back, to the very same place.
     func testThePlaceSurvivesTheFilters() async throws {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
-        let window = UIWindow(windowScene: scene), grid = GridController(density: 2)
+        let window = UIWindow(windowScene: scene), grid = GridController(density: 4)
         window.rootViewController = grid
         window.makeKeyAndVisible()
         defer { window.isHidden = true }

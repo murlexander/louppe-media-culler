@@ -34,12 +34,11 @@ struct GridTitle {
         }
         let going = isListing ? ", still reading" : grouped != nil ? ", grouping" : ""
         switch (filter.what, filter.mark) {
-        case (.hidden, nil): return [(counts.matching == 1 ? "1 hidden picture" : "\(counts.matching) hidden pictures") + going]
         case (.everything, nil):
             let all = CardWords.count(counts.matching)
             return ["\(all), \(counts.hiddenCount) of them usually hidden\(going)", "\(all), \(counts.hiddenCount) usually hidden\(going)", all + going]
         default:
-            let whole = filter.what == .hidden ? counts.hiddenCount : filter.what == .everything ? counts.total + counts.hiddenCount : counts.total
+            let whole = filter.what == .everything ? counts.total + counts.hiddenCount : counts.total
             let name = filter.name(besidePairs: counts.hasPairs)
             return ["\(name), \(counts.matching) of \(whole)\(going)", "\(name), \(counts.matching)\(going)"]
         }
