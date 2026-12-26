@@ -258,6 +258,12 @@ final class PaneView: UIView, UIScrollViewDelegate, Ground {
     /// Two fingers zoom. The stroke of the first ends without a mark.
     func scrollViewWillBeginZooming(_ scrollView: UIScrollView, with view: UIView?) { pinched() }
 
+    /// A zoom too small to see would only keep a slide from closing the viewer or going on.
+    func scrollViewDidEndZooming(_ scrollView: UIScrollView, with view: UIView?, atScale scale: CGFloat) {
+        guard !following, zoom.scale > 1, zoom.scale < 1.15 else { return }
+        UIView.animate(withDuration: UIAccessibility.isReduceMotionEnabled ? 0 : 0.2, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) { self.zoom.reset() }
+    }
+
     @objc private func singleTapped() { tap() }
 
     /// Moves every pane in one animation. The scroll view's own animated zoom reports positions

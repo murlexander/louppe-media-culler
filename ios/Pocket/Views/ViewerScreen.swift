@@ -440,7 +440,7 @@ struct ViewerScreen: View {
 
     /// Mends a stack that holds too much or too little.
     private var stackMenu: some View {
-        Menu("Stack", systemImage: "square.stack") {
+        Menu("Group", systemImage: "square.stack") {
             if viewer.stack.shotCount > 1 {
                 Section {
                     Button("Take This Shot Out", systemImage: "rectangle.portrait.and.arrow.right") { takeOut() }
@@ -448,13 +448,13 @@ struct ViewerScreen: View {
                 }
             }
             Section {
-                if viewer.scene > 0 { Button("Join with Previous Scene", systemImage: "arrow.up") { join(-1) } }
-                if viewer.scene + 1 < viewer.scenes.count { Button("Join with Next Scene", systemImage: "arrow.down") { join(1) } }
+                if viewer.scene > 0 { Button("Join with Previous Group", systemImage: "arrow.up") { join(-1) } }
+                if viewer.scene + 1 < viewer.scenes.count { Button("Join with Next Group", systemImage: "arrow.down") { join(1) } }
             }
             if viewer.stack.count > 1 {
                 Section {
                     Button("Mark All \(viewer.stack.count) Shots No", systemImage: "xmark") { model.change { $0.mark(ids, .no) } }
-                    if !model.decisions.marked(in: Set(ids)).isEmpty { Button("Clear the Marks in This Stack", systemImage: "eraser") { clearStack() } }
+                    if !model.decisions.marked(in: Set(ids)).isEmpty { Button("Clear the Marks in This Group", systemImage: "eraser") { clearStack() } }
                 }
             }
         }
@@ -721,7 +721,7 @@ struct ViewerScreen: View {
 
     private func join(_ by: Int) {
         let photos = (viewer.stack.photos + viewer.scenes[viewer.scene + by].photos).sorted { $0.date < $1.date }
-        regroup([photos], as: .join, showing: viewer.photo.id, saying: "\(photos.count) shots in one stack")
+        regroup([photos], as: .join, showing: viewer.photo.id, saying: "\(photos.count) shots in one group")
     }
 
     private var keys: some View {
@@ -734,8 +734,8 @@ struct ViewerScreen: View {
             Key("Two at Once", "s") { viewer.togglePair() },
             Key("Previous Shot", UIKeyCommand.inputLeftArrow) { walk(-1) },
             Key("Next Shot", UIKeyCommand.inputRightArrow) { walk(1) },
-            Key("Previous Scene", UIKeyCommand.inputUpArrow) { viewer.move(-1) },
-            Key("Next Scene", UIKeyCommand.inputDownArrow) { viewer.move(1) },
+            Key("Previous Group", UIKeyCommand.inputUpArrow) { viewer.move(-1) },
+            Key("Next Group", UIKeyCommand.inputDownArrow) { viewer.move(1) },
             Key("Undo", "z") { undo() },
             Key("Undo", "z", .command) { undo() },
             Key("Share", "s", .command, repeats: false) { share() },

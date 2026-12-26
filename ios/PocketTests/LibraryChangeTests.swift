@@ -128,7 +128,7 @@ import XCTest
 
         let more = try await Self.make([Self.jpeg(0.9)])
         let some = try await PhotoLibrary.add([ids[0], more[0], "GONE/L0/001"], to: .existing(first.album))
-        XCTAssertEqual(say(some), "1 Photo Added. Another was already in “Post”. One pick is no longer in your library.")
+        XCTAssertEqual(say(some), "1 Photo Added. Another was already in “Post”. One photo is no longer in your library.")
 
         XCTAssertEqual(say(.init(album: first.album, added: 0, present: 0, missing: 2, isInOrder: true)), "Nothing New to Add. 2 picks are no longer in your library.")
         XCTAssertEqual(PhotoLibrary.album(named: name.uppercased())?.id, first.album, "a second album of this name is offered, not made")
@@ -207,6 +207,9 @@ import XCTest
         }
         let model = temporaryModel()
         await model.load()
+        // The new albums make Photos report a change, and a second look at the library may overtake this one.
+        let isThere = await waitUntil(30) { made.allSatisfy { id in model.recentAlbums.contains { $0.id == id } } }
+        XCTAssertTrue(isThere)
         let shelves = try XCTUnwrap(model.shelves), recent = model.recentAlbums
         XCTAssertEqual(recent.map(\.id).filter(made.contains), [made[1], made[2], made[0]], "also one in a folder")
         XCTAssertEqual(Set(recent), Set(shelves.flatMap(\.albums)))

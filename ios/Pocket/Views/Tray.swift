@@ -1,11 +1,8 @@
 import SwiftUI
 
-enum Carousel { static let limit = 20 }
-
-/// The post so far, within reach of the thumb.
+/// The photos marked Yes, within reach of the thumb.
 struct Tray: View {
     let picks: [String]
-    /// Photos on a card are imported, so no carousel limits them.
     var isImport = false
     /// On a card: how many picks an import would bring now, and how many are in the library already.
     var importCount = 0
@@ -31,7 +28,7 @@ struct Tray: View {
                 } else {
                     Button(action: open) { strip }
                         .buttonStyle(.plain)
-                        .accessibilityLabel(isImport ? "To import, \(picks.count) picks" : "Post, \(picks.count) of \(Carousel.limit) picks")
+                        .accessibilityLabel((isImport ? "To import, " : "Marked Yes, ") + (picks.count == 1 ? "1 photo" : "\(picks.count) photos"))
                         .accessibilityIdentifier("post")
                     shareButton
                     if isImport { importButton }
@@ -61,7 +58,13 @@ struct Tray: View {
             .clipShape(.rect(cornerRadius: 8))
             .allowsHitTesting(false)
             // On a card the button beside the row carries the count.
-            if !isImport { PickCount(count: picks.count).font(.headline) }
+            if !isImport {
+                HStack(spacing: 4) {
+                    Image(systemName: "checkmark").foregroundStyle(Color.yes)
+                    Text("\(picks.count)").monospacedDigit().contentTransition(.numericText())
+                }
+                .font(.headline).fixedSize()
+            }
         }
         .padding(.leading, 14).padding(.trailing, 18)
         .frame(minHeight: 56)
@@ -119,18 +122,5 @@ extension Tray {
         .buttonStyle(.plain)
         .accessibilityLabel("\(imported) imported. Add to album")
         .accessibilityIdentifier("imported picks")
-    }
-}
-
-/// "7 / 20", in red once a carousel is full.
-struct PickCount: View {
-    let count: Int
-    var isPost = true
-
-    var body: some View {
-        Text(isPost ? "\(Text("\(count)").foregroundStyle(count > Carousel.limit ? Color.no : .primary)) \(Text("/ \(Carousel.limit)").fontWeight(.regular))" : "\(count)")
-            .monospacedDigit()
-            .contentTransition(.numericText())
-            .fixedSize()
     }
 }

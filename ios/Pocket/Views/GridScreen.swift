@@ -121,7 +121,7 @@ struct GridScreen: View {
         .sheet(isPresented: $showsPost) {
             NavigationStack {
                 panel
-                    .navigationTitle(isOnCard ? "To Import" : "Post").navigationBarTitleDisplayMode(.inline)
+                    .navigationTitle(isOnCard ? "To Import" : "Marked Yes").navigationBarTitleDisplayMode(.inline)
                     .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { showsPost = false } } }
                     .sheet(isPresented: Binding(get: { showsAlbums && showsPost }, set: { showsAlbums = $0 })) { albumSheet }
                     .sheet(isPresented: Binding(get: { showsImport && showsPost }, set: { showsImport = $0 })) { importSheet }

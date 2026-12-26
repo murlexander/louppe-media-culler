@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// The post taking shape: the picks in order, at the crop a carousel uses.
+/// The photos marked Yes, in the order an album gets them.
 struct PostPanel: View {
     @Environment(PocketModel.self) private var model
     let picks: [String]
@@ -28,18 +28,15 @@ struct PostPanel: View {
                     ShareButton(count: shared, action: share).buttonStyle(.glass).controlSize(.large)
                 }
             } else if picks.isEmpty {
-                ContentUnavailableView("No Picks", systemImage: "checkmark.circle")
+                ContentUnavailableView("Nothing Marked Yes", systemImage: "checkmark.circle")
             } else {
-                HStack(alignment: .firstTextBaseline) {
-                    PickCount(count: picks.count, isPost: !isImport).font(.title3.weight(.semibold)).dynamicTypeSize(...DynamicTypeSize.accessibility2)
-                    Spacer()
-                    if picks.count > Carousel.limit, !isImport {
-                        Text("\(picks.count - Carousel.limit) too many for a carousel").font(.subheadline).foregroundStyle(Color.no)
-                    }
-                }
-                .padding(.horizontal, 16).padding(.vertical, 10)
-                .accessibilityElement(children: .combine)
-                PicksView(picks: picks, limit: isImport ? .max : Carousel.limit, reorder: { ids in model.change { $0.reorder(ids) } },
+                // A card holds videos too, so there it is only the number.
+                Text(isImport ? "\(picks.count)" : picks.count == 1 ? "1 photo" : "\(picks.count) photos")
+                    .font(.title3.weight(.semibold)).monospacedDigit().contentTransition(.numericText())
+                    .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 16).padding(.vertical, 10)
+                PicksView(picks: picks, reorder: { ids in model.change { $0.reorder(ids) } },
                           remove: { id in model.change { $0.mark([id], nil) } })
                     .ignoresSafeArea(edges: .bottom)
             }
@@ -66,8 +63,6 @@ struct PostPanel: View {
 /// The picks as a grid that can be put in order by dragging.
 struct PicksView: UIViewControllerRepresentable {
     let picks: [String]
-    /// How many fit into a carousel.
-    var limit = Carousel.limit
     var reorder: ([String]) -> Void
     var remove: (String) -> Void
 
@@ -76,7 +71,6 @@ struct PicksView: UIViewControllerRepresentable {
     func updateUIViewController(_ controller: PicksController, context: Context) {
         controller.reorder = reorder
         controller.remove = remove
-        controller.limit = limit
         controller.show(picks)
     }
 }
@@ -84,7 +78,6 @@ struct PicksView: UIViewControllerRepresentable {
 final class PicksController: UICollectionViewController {
     var reorder: ([String]) -> Void = { _ in }
     var remove: (String) -> Void = { _ in }
-    var limit = Carousel.limit
     private var picks: [String] = []
     private var edits: [Int] = []
     private let impact = UIImpactFeedbackGenerator(style: .light)
@@ -154,13 +147,13 @@ final class PicksController: UICollectionViewController {
 
     private func configure(_ cell: PickCell, at item: Int) {
         let id = picks[item]
-        cell.show(id, number: item + 1, isOver: item >= limit) { [weak self] in self?.remove(id) }
+        cell.show(id, number: item + 1) { [weak self] in self?.remove(id) }
         var actions: [UIAccessibilityCustomAction] = []
         if item > 0 { actions.append(.init(name: "Move earlier") { [weak self] _ in self?.move(item, to: item - 1); return true }) }
         if item < picks.count - 1 { actions.append(.init(name: "Move later") { [weak self] _ in self?.move(item, to: item + 1); return true }) }
         actions.append(.init(name: "Remove") { [weak self] _ in self?.remove(id); return true })
         cell.accessibilityCustomActions = actions
-        cell.accessibilityLabel = "Pick \(item + 1) of \(picks.count)"
+        cell.accessibilityLabel = "Photo \(item + 1) of \(picks.count)"
     }
 
     override func collectionView(_ collectionView: UICollectionView, numberOfItemsInSection section: Int) -> Int { picks.count }
@@ -221,11 +214,9 @@ final class PickCell: UICollectionViewCell {
         button.frame = CGRect(x: mirrored ? 0 : bounds.maxX - 40, y: 0, width: 40, height: 40)
     }
 
-    func show(_ id: String, number: Int, isOver: Bool, remove: @escaping () -> Void) {
+    func show(_ id: String, number: Int, remove: @escaping () -> Void) {
         self.remove = remove
         self.number.text = "\(number)"
-        self.number.backgroundColor = isOver ? .noFill : UIColor.black.withAlphaComponent(0.55)
-        picture.alpha = isOver ? 0.45 : 1
         setNeedsLayout()
         let version = "\(id) \(PhotoEdits.shared.count[id, default: 0])"
         guard version != self.version else { return }

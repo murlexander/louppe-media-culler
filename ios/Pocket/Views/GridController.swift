@@ -92,7 +92,7 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
         // Whole photos are as high as the window allows, so there the height counts too.
         guard collectionView.bounds.width != width || layout.columns == 1 && collectionView.bounds.height != height else { return }
         // A new window size keeps the reader's place.
-        let anchor = middle()
+        let anchor = middle(), wasFlying = collectionView.isDecelerating
         hasMoved = hasMoved || width > 0
         (width, height) = (collectionView.bounds.width, collectionView.bounds.height)
         guard width > 0 else { return }
@@ -101,7 +101,16 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
         collectionView.layoutIfNeeded()
         stopCaching()
         if let anchor { collectionView.contentOffset = next.offset(keeping: anchor) } else { collectionView.contentOffset.y = -collectionView.adjustedContentInset.top }
+        if wasFlying { landed() }
         refresh()
+    }
+
+    /// Putting the grid somewhere ends its flight, and the system may not say so.
+    private func landed() {
+        DispatchQueue.main.async { [weak self] in
+            guard let self, !collectionView.isTracking, !collectionView.isDecelerating else { return }
+            touched(false)
+        }
     }
 
     // MARK: Content
@@ -116,6 +125,8 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
         if days != self.days {
             // Regrouping or a filter changes what lies above. Hold on to the first photo in view.
             if hasMoved { place = placeInView(); hasMoved = false }
+            let wasFlying = collectionView.isDecelerating
+            defer { if wasFlying { landed() } }
             self.days = days
             stopCaching()
             collectionView.reloadData()

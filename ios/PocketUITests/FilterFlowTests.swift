@@ -64,7 +64,7 @@ import XCTest
     func test1AFreshCardIsPlainTiles() throws {
         try start()
         XCTAssertTrue(title("45 photos and 1 video"))
-        XCTAssertEqual(tiles.matching(NSPredicate(format: "label BEGINSWITH 'Stack'")).count, 0)
+        XCTAssertEqual(tiles.matching(NSPredicate(format: "label BEGINSWITH 'Group'")).count, 0)
         XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Grouping'")).firstMatch.exists)
         XCTAssertTrue(filter("all").isSelected)
         XCTAssertEqual(["photos", "videos", "unmarked", "yes", "no"].map(count), ["45", "1", "46", "0", "0"])
@@ -217,9 +217,9 @@ import XCTest
         app.buttons["More"].firstMatch.tap()
         XCTAssertTrue(app.buttons["Group Similar"].waitForExistence(timeout: 3))
         app.buttons["Group Similar"].tap()
-        let scenes = app.staticTexts.matching(NSPredicate(format: "label CONTAINS ' scenes'")).firstMatch
+        let scenes = app.staticTexts.matching(NSPredicate(format: "label CONTAINS ' groups'")).firstMatch
         XCTAssertTrue(scenes.waitForExistence(timeout: 60))
-        XCTAssertGreaterThan(tiles.matching(NSPredicate(format: "label BEGINSWITH 'Stack'")).count, 2)
+        XCTAssertGreaterThan(tiles.matching(NSPredicate(format: "label BEGINSWITH 'Group'")).count, 2)
         shot("11-grouped")
         tap("photos")
         XCTAssertTrue(title("Photos, 45 of 46"), "how many match, not how many tiles")
@@ -306,7 +306,7 @@ import XCTest
         shot("21-pad-unmarked")
         // With a filter the title counts photos, not scenes.
         app.typeKey("a", modifierFlags: []); app.typeKey("g", modifierFlags: [])
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS ' scenes'")).firstMatch.waitForExistence(timeout: 60))
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS ' groups'")).firstMatch.waitForExistence(timeout: 60))
         shot("22-pad-grouped")
     }
 
