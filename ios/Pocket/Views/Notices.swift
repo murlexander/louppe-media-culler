@@ -39,13 +39,17 @@ struct Notices: View {
     }
 }
 
+extension Decisions {
+    static func cleared(_ count: Int) -> String { "Cleared \(count == 1 ? "1 mark" : "\(count) marks")" }
+}
+
 extension Decisions.Undone {
     var text: String {
         let photos = ids.count == 1 ? "1 photo" : "\(ids.count) photos"
         return switch act {
         case .yes: "Undid Yes on \(photos)"
         case .no: "Undid No on \(photos)"
-        case .clear: "Put back the mark on \(photos)"
+        case .clear: "Put back the \(ids.count == 1 ? "mark" : "marks") on \(photos)"
         case .onlyThis: "Undid Only This on \(photos)"
         case .order: "Put back the order of the post"
         case .split: "Undid the split"

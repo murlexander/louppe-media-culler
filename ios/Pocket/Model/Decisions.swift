@@ -117,6 +117,9 @@ struct Decisions: Equatable, Sendable {
     /// Those of these photos that are marked Yes, in post order.
     func picks(in ids: Set<String>) -> [String] { Self.names(order, in: ids).filter { self[$0] == .yes } }
 
+    /// Those of these photos that have a mark, also a pair with only one file marked.
+    func marked(in ids: Set<String>) -> [String] { Self.names(Array(marks.keys), in: ids) }
+
     func canUndo(in ids: Set<String>) -> Bool { history.contains { $0.touches(ids) } }
 
     // MARK: Marks

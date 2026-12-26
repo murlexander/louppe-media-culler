@@ -325,6 +325,24 @@ final class DecisionTests: XCTestCase {
         XCTAssertEqual(decisions, Decisions())
     }
 
+    /// All marks of a trip go in one step and come back in one, with the order of the post. Another trip keeps its own.
+    func testClearingATripIsOneStep() {
+        var decisions = Decisions()
+        decisions.mark(["a", "b", "c", "other"], .yes)
+        decisions.reorder(["c", "a", "b"])
+        decisions.mark(["d"], .no)
+        let before = decisions, trip: Set<String> = ["a", "b", "c", "d", "e"]
+        XCTAssertEqual(decisions.marked(in: trip).sorted(), ["a", "b", "c", "d"])
+        XCTAssertTrue(decisions.mark(decisions.marked(in: trip), nil))
+        XCTAssertEqual(decisions.marks, ["other": .yes])
+        XCTAssertEqual(decisions.marked(in: trip), [])
+        let undone = decisions.undo(in: trip)
+        XCTAssertEqual(undone?.act, .clear)
+        XCTAssertEqual(undone?.ids.count, 4)
+        XCTAssertEqual(decisions.marks, before.marks)
+        XCTAssertEqual(decisions.picks(in: trip), ["c", "a", "b"])
+    }
+
     func testUndoOfAnOrderLeavesLaterPicksOfAnotherTrip() {
         var decisions = Decisions()
         decisions.mark(["a", "b", "c"], .yes)

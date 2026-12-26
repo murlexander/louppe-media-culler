@@ -113,6 +113,23 @@ final class FileMarkTests: XCTestCase {
         XCTAssertEqual(decisions.marks, [:], "a clear takes the mark that the shot does not show too")
     }
 
+    /// A pair with one file marked No shows no mark, and is cleared with the others all the same.
+    func testClearingReachesAPairMarkedInPart() {
+        var decisions = pairs()
+        decisions.mark([jpeg(1)], .no); decisions.mark([shot(2)], .yes)
+        let before = decisions
+        XCTAssertEqual(decisions.marked(in: together).sorted(), [shot(1), shot(2)])
+        XCTAssertEqual(decisions.marked(in: apart).sorted(), [jpeg(1), jpeg(2), raw(2)].sorted())
+        decisions.mark(decisions.marked(in: together), nil)
+        XCTAssertEqual(decisions.marks, [:])
+        decisions.undo(in: together)
+        XCTAssertEqual(decisions, before)
+        decisions.mark(decisions.marked(in: apart), nil)
+        XCTAssertEqual(decisions.marks, [:])
+        decisions.undo(in: apart)
+        XCTAssertEqual(decisions.marks, before.marks)
+    }
+
     func testNothingChangesTwice() {
         var decisions = pairs()
         decisions.mark([shot(1)], .yes)

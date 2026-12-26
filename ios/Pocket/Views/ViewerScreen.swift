@@ -479,7 +479,10 @@ struct ViewerScreen: View {
                 if viewer.scene + 1 < viewer.scenes.count { Button("Join with Next Scene", systemImage: "arrow.down") { join(1) } }
             }
             if viewer.stack.count > 1 {
-                Section { Button("Mark All \(viewer.stack.count) Shots No", systemImage: "xmark") { model.change { $0.mark(ids, .no) } } }
+                Section {
+                    Button("Mark All \(viewer.stack.count) Shots No", systemImage: "xmark") { model.change { $0.mark(ids, .no) } }
+                    if !model.decisions.marked(in: Set(ids)).isEmpty { Button("Clear the Marks in This Stack", systemImage: "eraser") { clearStack() } }
+                }
             }
         }
         .buttonStyle(ViewerButton())
@@ -695,6 +698,12 @@ struct ViewerScreen: View {
         scan.take(model.decisions)
         viewer.update(scan.days.flatMap(\.stacks), showing: id)
         notice = words
+    }
+
+    private func clearStack() {
+        let marked = model.decisions.marked(in: Set(ids))
+        model.change { $0.mark(marked, nil) }
+        notice = Decisions.cleared(marked.count)
     }
 
     private func takeOut() {

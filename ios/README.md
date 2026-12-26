@@ -10,7 +10,7 @@ It has one window of any size. From 960 points of width the picks stand beside t
 4. **Look closer.** Tap a photo. The viewer goes through every photo the grid shows, in place, and keeps the zoom. It has two ways to sort, described under “Sorting in the viewer”. With grouping on and Buttons chosen, two shots stand side by side at the same zoom, “Only This” keeps one shot and marks No only the others you have looked at, and the stack menu splits a stack, takes a shot out or joins two.
 5. **Shape the post.** Picks line up in the tray. Drag to reorder them, then add them to a new or existing album in that order. The count turns red past the 20 photos a carousel holds.
 
-Undo works inside the open trip and shows what it took back, and says so when the filter hides that photo. A cloud marks photos whose original is in iCloud. The app reads their small local copies and downloads nothing.
+Undo works inside the open trip and shows what it took back, and says so when the filter hides that photo. “Clear All Marks” in the More menu takes every Yes and No in the open trip, album or card away, also those of photos that the filter hides, and says before how many there are. The stack menu in the viewer does the same for one stack. Each is one step for Undo, which lasts until the app is closed. A cloud marks photos whose original is in iCloud. The app reads their small local copies and downloads nothing.
 
 Keys on iPad: arrows move, F is Yes, D is No, Space opens and closes, Z undoes. A shows all, P photos, V videos, U unmarked, Y Yes and N No. G turns grouping on or off. In the viewer with Buttons, S shows two shots, and Return is “Only This” where a stack is open.
 

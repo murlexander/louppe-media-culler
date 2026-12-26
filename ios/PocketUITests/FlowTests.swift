@@ -191,6 +191,30 @@ import XCTest
         XCTAssertEqual(value(inFrame: frame), "2 marked Yes")
     }
 
+    /// One stack loses its marks in one step. The stack beside it keeps its own.
+    func testClearingAStack() {
+        start(); openBansko()
+        let stack = visible(stacks).max { $0.label.count < $1.label.count }!, frame = stack.frame
+        let other = visible(tiles).first { $0.frame != frame }!.frame
+        mark([tiles.allElementsBoundByIndex.first { $0.frame == other }!]); usleep(500_000)
+        let kept = value(inFrame: other)
+        XCTAssertEqual(kept?.contains("Yes"), true)
+        stack.tap()
+        for shot in ["Shot 1", "Shot 2"] {
+            app.buttons[shot].tap(); usleep(400_000)
+            app.buttons["Yes"].tap()
+        }
+        app.buttons["Stack"].tap(); sleep(1); shot("22-clear-stack")
+        app.buttons["Clear the Marks in This Stack"].tap()
+        XCTAssertTrue(app.staticTexts["Cleared 2 marks"].waitForExistence(timeout: 3))
+        app.leaveViewer()
+        XCTAssertTrue(app.buttons["Only This"].waitForNonExistence(timeout: 5))
+        XCTAssertEqual(value(inFrame: frame), "Unmarked")
+        XCTAssertEqual(value(inFrame: other), kept)
+        app.buttons["Undo"].firstMatch.tap(); sleep(1)
+        XCTAssertEqual(value(inFrame: frame), "2 marked Yes")
+    }
+
     func testOnlyThisSparesShotsHeNeverSaw() {
         start(); openBansko()
         let stack = visible(stacks).max { $0.label.count < $1.label.count }!, frame = stack.frame

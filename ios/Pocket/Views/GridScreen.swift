@@ -308,6 +308,17 @@ struct GridScreen: View {
             Button("Smaller Tiles", systemImage: "minus.magnifyingglass") { proxy.controller?.setDensity(density + 1) }
                 .disabled(density == GridController.sides.count - 1)
         }
+        let marked = model.decisions.marked(in: scan.ids)
+        if !marked.isEmpty {
+            Section {
+                Button(role: .destructive, action: clear) {
+                    let yes = marked.count { model.decisions[$0] == .yes }
+                    Text("Clear All Marks")
+                    Text("\(yes) Yes, \(marked.count - yes) No")
+                    Image(systemName: "eraser")
+                }
+            }
+        }
     }
 
     private var grouping: Binding<Bool> {
@@ -355,6 +366,13 @@ struct GridScreen: View {
         var transaction = Transaction()
         transaction.disablesAnimations = true
         withTransaction(transaction, change)
+    }
+
+    /// Takes every mark in the open trip or card away, in one step that Undo brings back.
+    private func clear() {
+        let marked = model.decisions.marked(in: scan.ids)
+        model.change { $0.mark(marked, nil) }
+        notice = Decisions.cleared(marked.count)
     }
 
     private func undo() {
