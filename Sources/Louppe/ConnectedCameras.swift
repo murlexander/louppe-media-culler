@@ -30,15 +30,17 @@ struct ConnectedCamera: Identifiable {
     }
 }
 
-/// Finds cameras through ImageCaptureCore, as Image Capture does.
+/// Finds cameras through ImageCaptureCore, as Image Capture does. The system names a connected camera
+/// only once to each app, so after the first start the search goes on until Louppe quits.
 @MainActor final class CameraFinder: NSObject, CameraFinding {
     private var browser: ICDeviceBrowser?
     private var found: [(device: ICCameraDevice, camera: ConnectedCamera)] = []
     private var changed: (@MainActor ([ConnectedCamera]) -> Void)?
 
     func start(changed: @escaping @MainActor ([ConnectedCamera]) -> Void) {
-        guard browser == nil else { return }
         self.changed = changed
+        changed(found.map(\.camera))
+        guard browser == nil else { return }
         let browser = ICDeviceBrowser()
         browser.delegate = self
         browser.browsedDeviceTypeMask = ICDeviceTypeMask(
@@ -47,12 +49,14 @@ struct ConnectedCamera: Identifiable {
         self.browser = browser
     }
 
-    func stop() {
-        browser?.stop()
-        browser?.delegate = nil
-        browser = nil
-        changed = nil
-        found = []
+    func stop() { changed = nil }
+
+    private func listed(_ device: ICCameraDevice, id: UUID) -> ConnectedCamera {
+        let name = device.name.flatMap { $0.isEmpty ? nil : $0 } ?? L10n.text("Camera")
+        // The folder chooser may stay open long after the cable was pulled.
+        return ConnectedCamera(id: id, name: name) { [weak self] in
+            CameraConnection(device, isGone: self?.found.contains { $0.device === device } != true)
+        }
     }
 
     /// A card reader or a camera in its card-reader mode is a drive and already listed as one.
@@ -66,13 +70,19 @@ extension CameraFinder: ICDeviceBrowserDelegate {
     nonisolated func deviceBrowser(_ browser: ICDeviceBrowser, didAdd device: ICDevice, moreComing: Bool) {
         nonisolated(unsafe) let device = device
         onMain { [self] in
-            guard self.browser != nil, let camera = device as? ICCameraDevice, Self.isCamera(camera),
+            guard let camera = device as? ICCameraDevice, Self.isCamera(camera),
                   !found.contains(where: { $0.device === camera }) else { return }
-            let name = camera.name.flatMap { $0.isEmpty ? nil : $0 } ?? L10n.text("Camera")
-            // The folder chooser may stay open long after the cable was pulled.
-            found.append((camera, ConnectedCamera(id: UUID(), name: name) { [weak self] in
-                CameraConnection(camera, isGone: self?.found.contains { $0.device === camera } != true)
-            }))
+            found.append((camera, listed(camera, id: UUID())))
+            changed?(found.map(\.camera))
+        }
+    }
+
+    /// The model may be known only a moment after the camera appeared.
+    nonisolated func deviceBrowser(_ browser: ICDeviceBrowser, deviceDidChangeName device: ICDevice) {
+        nonisolated(unsafe) let device = device
+        onMain { [self] in
+            guard let index = found.firstIndex(where: { $0.device === device }) else { return }
+            found[index].camera = listed(found[index].device, id: found[index].camera.id)
             changed?(found.map(\.camera))
         }
     }
@@ -122,8 +132,10 @@ private func onMain(_ work: @escaping @MainActor () -> Void) {
         let ears = CameraEars(self)
         objc_setAssociatedObject(device, Self.key, ears, .OBJC_ASSOCIATION_RETAIN)
         device.delegate = ears
-        // Opening may wait for macOS to ask whether Louppe may read the camera.
-        _ = try await ask(silence: .seconds(120)) { [device] _ in device.requestOpenSession() }
+        // Some devices offer a converted copy instead of the photo they took.
+        if device.capabilities.contains(ICDeviceCapability.cameraDeviceSupportsHEIF.rawValue) { device.mediaPresentation = .originalAssets }
+        // Once open, some cameras say nothing for minutes while they list a full card. Stop works all the while.
+        _ = try await ask(silence: self.isOpen ? .seconds(900) : .seconds(120), sign: { [device] in Int(device.contentCatalogPercentCompleted) }) { [device] _ in device.requestOpenSession() }
         return Self.files(in: (device.mediaFiles ?? []) + (device.contents ?? [])).map { PTPFile($0, connection: self) }
     }
 
@@ -141,24 +153,65 @@ private func onMain(_ work: @escaping @MainActor () -> Void) {
                     answer(data.map(Answer.success) ?? .failure(Self.explained(error)))
                 }
             }
-        } catch let error where !(error is CancellationError) && !isGone {
-            // Pulling the cable fails the read a moment before the camera is reported gone.
-            try await Task.sleep(for: .seconds(1))
-            throw isGone ? CameraError.disconnected : error
+        } catch { throw try await settled(error) }
+    }
+
+    /// Pulling the cable fails a request a moment before the camera is reported gone.
+    private func settled(_ error: any Error) async throws -> any Error {
+        if error is CancellationError { return error }
+        if !isGone { try await Task.sleep(for: .seconds(1)) }
+        return isGone ? CameraError.disconnected : error
+    }
+
+    /// ImageCaptureCore writes the file itself.
+    fileprivate func download(_ file: ICCameraFile, to url: URL, progress: @escaping @Sendable (Int64) -> Void) async throws {
+        let writing = Writing()
+        var transfer: Progress?, hasStarted = false
+        let options: [ICDownloadOption: Any] = [
+            .downloadsDirectoryURL: url.deletingLastPathComponent(), .saveAsFilename: url.lastPathComponent,
+            .overwrite: false, .deleteAfterSuccessfulDownload: false, .sidecarFiles: false,
+        ]
+        do {
+            _ = try await ask(silence: Self.silence, sign: {
+                var status = stat()
+                guard stat(url.path, &status) == 0 else { return 0 }
+                progress(Int64(status.st_size))
+                return Int(status.st_size)
+            }) { answer in
+                hasStarted = true
+                transfer = file.requestDownload(options: options) { @Sendable name, error in
+                    writing.end()
+                    answer(name == nil || error != nil ? .failure(Self.explained(error)) : .success(Data()))
+                }
+            }
+        } catch {
+            // It may still be writing after a stop. The caller removes the file, so wait for the end.
+            if let transfer, !writing.hasEnded, !isGone {
+                transfer.cancel()
+                device.cancelDownload()
+            }
+            for _ in 0..<50 where hasStarted && !writing.hasEnded { await Task { try? await Task.sleep(for: .milliseconds(100)) }.value }
+            throw try await settled(error)
         }
     }
 
-    private func ask(silence: Duration, _ request: (@escaping @Sendable (Answer) -> Void) -> Void) async throws -> Data {
+    /// `sign` is looked at every second. A new value shows that the camera is still busy with the request.
+    private func ask(silence: @escaping @autoclosure @MainActor () -> Duration, sign: (@MainActor () -> Int)? = nil,
+                     _ request: (@escaping @Sendable (Answer) -> Void) -> Void) async throws -> Data {
         try Task.checkCancellation()
         guard !isGone else { throw CameraError.disconnected }
         requests += 1
         let id = requests
         lastSign = .now
         let watch = Task { [weak self] in
+            var last = sign?()
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(1))
                 guard let self, pending?.id == id else { return }
-                if lastSign.duration(to: .now) > silence { finish(id, .failure(CameraError.noAnswer)) }
+                let now = sign?()
+                if now != last { lastSign = .now }
+                last = now
+                if lastSign.duration(to: .now) > silence() { finish(id, .failure(CameraError.noAnswer)) }
             }
         }
         defer { watch.cancel() }
@@ -186,7 +239,7 @@ private func onMain(_ work: @escaping @MainActor () -> Void) {
 
     fileprivate func opened(_ error: (any Error)?) {
         lastSign = .now
-        if let error { finish(requests, .failure(Self.explained(error))) } else { isOpen = true }
+        if let error { finish(requests, .failure(CameraError.unopened(error.localizedDescription))) } else { isOpen = true }
     }
 
     /// macOS may take the session away, as when another app needs the camera.
@@ -251,6 +304,17 @@ struct PTPFile: CameraFile, @unchecked Sendable {
     func read(at offset: Int64, count: Int) async throws -> Data {
         try await connection.read(file, at: offset, count: count)
     }
+
+    func download(to url: URL, progress: @escaping @Sendable (Int64) -> Void) async throws {
+        try await connection.download(file, to: url, progress: progress)
+    }
+}
+
+private final class Writing: @unchecked Sendable {
+    private let lock = NSLock()
+    private var ended = false
+    var hasEnded: Bool { lock.withLock { ended } }
+    func end() { lock.withLock { ended = true } }
 }
 
 private final class CameraEars: NSObject, ICCameraDeviceDelegate, @unchecked Sendable {

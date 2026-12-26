@@ -1399,15 +1399,32 @@ precedence over the remembered position; it keeps the opening's verified folder.
   camera. Mass-storage devices (already drives) and Apple devices are left out.
   Nothing in the bridge can delete, rename or send a file. Always close the
   session: one left open hides some cameras until they are plugged in again.
+  ImageCaptureCore names a connected camera only once per process, to the first
+  browser. A second browser, or one started after a stop, stays empty, so
+  `CameraFinder` keeps its browser until Louppe quits.
+- macOS asks for Removable Volumes access per app when the browser starts with a
+  camera connected, in both builds, and reports the camera only after Allow.
+  There is no API to see a refusal. The sandbox also needs
+  `com.apple.security.device.usb`; without it `ptpcamerad` refuses the app and
+  nothing is asked (`/usr/bin/log show --info` names it). A driven test copy gets
+  no finder, or each run would ask again.
 - The camera copy keeps the camera's folder and skips a file only when name, size
   and date (within 2 s, for exFAT) match, because uncompressed RAWs are all equally
-  large. Every file the camera lists is copied; what can't be is named. A clash moves the whole RAW+JPEG group to “<folder> 2”. Each file is
+  large. When only the date differs, the first and last
+  128 KB decide: PTP dates carry no time zone, and some cameras give none. Clips
+  over 4 GB and cameras that refuse partial reads are copied aside then. Every file the camera lists is copied; what can't be is named. A clash moves the whole RAW+JPEG group to “<folder> 2”. Each file is
   written hidden, length-checked, synced and renamed without overwriting; unlike
   Export's Copy this works on exFAT. Camera dates need checking: an X-T50 gives
   a modification date of UInt64.max seconds and the capture time as creation date,
-  and lists no card slot. PTP dates carry no time zone, so continuing a copy after
-  changing the Mac's zone copies again to “<folder> 2”; nothing is lost. Reads of 4 MB reach the cable's limit (34 MB/s on USB 2);
-  larger or parallel reads were no faster.
+  and lists no card slot. Reads of 4 MB reach the cable's limit (34 MB/s on USB 2);
+  1 MB gave 19 MB/s, larger or parallel reads were no faster.
+- Brands differ in what PTP makes optional. A camera that refuses to read a part
+  gets `requestDownload` for whole files (`Progress.cancel()` stops it; the
+  device's `cancelDownload()` alone doesn't). A Sony in MTP can list for minutes
+  without a sign, hence the 15 minutes. Clips over 4 GB go last: a Nikon Z6III
+  never answers there, others repeat the start of the file, and a size of
+  UInt32.max means unknown. Only a Fujifilm X-T50 was tested; the rest comes from
+  manuals and other projects' reports.
   `LOUPPE_REAL_CAMERA=1 Scripts/test.sh --filter CameraCopyTests` reads a real one.
 - Welcome lists mounted physical external/removable drives read-only. Discovery
   and capacity reads run off-main. Before the picker, identity comes from Disk

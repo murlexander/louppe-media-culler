@@ -2281,7 +2281,9 @@
 "The camera stopped answering. Switch it off and on, then try again." = "The camera stopped answering. Switch it off and on, then try again.";
 "The camera didn’t let Louppe read it. {0}" = "The camera didn’t let Louppe read it. {0}";
 "The camera sent only part of a file." = "The camera sent only part of a file.";
-"“{0}” has no photos or videos to copy." = "“{0}” has no photos or videos to copy.";
+"“{0}” shows no photos or videos. If it has some, open the USB setting in the camera’s menu and choose MTP, PTP or Card Reader, then connect it again." = "“{0}” shows no photos or videos. If it has some, open the USB setting in the camera’s menu and choose MTP, PTP or Card Reader, then connect it again.";
+"Louppe couldn’t open the camera. Quit other apps that use it, or unplug it and try again. {0}" = "Louppe couldn’t open the camera. Quit other apps that use it, or unplug it and try again. {0}";
+"A full card can take a few minutes." = "A full card can take a few minutes.";
 "Copying from “{0}” was stopped. Nothing was copied." = "Copying from “{0}” was stopped. Nothing was copied.";
 "Nothing was copied from “{0}”. {1}" = "Nothing was copied from “{0}”. {1}";
 "In the folder: {0}." = "In the folder: {0}.";

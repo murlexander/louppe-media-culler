@@ -24,8 +24,26 @@ macOS: `com.apple.developer.maps` is for routing apps. Apple Photos' iCloud down
 through PhotoKit and need no entitlement of Louppe's own.
 Edit the prompt in `Packaging/InfoPlist/*.lproj`; English fills Info.plist.
 Optional iCloud downloads use PhotoKit after the person enables them. The app
-requests no broad Pictures, Movies, Music, Full Disk Access, camera, microphone,
-contacts, or accessibility permissions.
+requests no broad Pictures, Movies, Music, Full Disk Access, camera (as in taking
+pictures), microphone, contacts, or accessibility permissions.
+
+Copying from a camera on a cable uses ImageCaptureCore, which inside the sandbox
+needs `com.apple.security.device.usb` ([Apple](https://developer.apple.com/documentation/imagecapturecore)).
+It is an ordinary sandbox entitlement: no provisioning profile, approval or
+written justification. When a camera is connected, macOS asks once for access to
+removable volumes, with `NSRemovableVolumesUsageDescription`. Louppe only reads
+the camera, and copies into the folder the person chooses. Nothing leaves the
+Mac, so the App Privacy answers and the privacy manifest stay as they are. Name
+the feature in the description and paste this into the review notes:
+
+> New: copy photos and videos from a camera connected by USB. Connect a camera
+> set to PTP, MTP or card reader mode and switch it on. macOS asks for access to
+> removable volumes; choose Allow. The camera appears on the start screen under
+> “Cameras and drives”. Click it and choose a folder: Louppe copies the files there
+> and opens the folder. Louppe only reads the camera and never changes or deletes
+> anything on it. The com.apple.security.device.usb entitlement is used only for
+> this, through Apple's ImageCaptureCore. Without a camera, everything else can be
+> reviewed with the sample media.
 
 Listing text, keywords, localizations, and search measurement: [APP_STORE_LISTING.md](APP_STORE_LISTING.md).
 
@@ -138,11 +156,11 @@ Review-notes paragraph (paste into App Store Connect):
 ## Build checks
 
 `./Scripts/verify_release.sh --app-store` checks the loose app and archive
-independently: sandbox, selected-folder read/write, bookmark and outgoing-network
-entitlements; valid `Packaging/PrivacyInfo.xcprivacy`; no Sparkle framework,
+independently: sandbox, selected-folder read/write, bookmark, outgoing-network and
+USB entitlements; valid `Packaging/PrivacyInfo.xcprivacy`; no Sparkle framework,
 link, or feed key; matching version/build, Photography category, and both
-third-party notices. `package_app_store.sh` accepts exactly five entitlements:
-those four and Photos.
+third-party notices. `package_app_store.sh` accepts exactly six entitlements:
+those five and Photos.
 
 The manifest declares no tracking. Its one collected data type is Product
 Interaction, not linked to the person, for Analytics: the usage counts above.

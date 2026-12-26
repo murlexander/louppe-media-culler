@@ -2281,7 +2281,9 @@
 "The camera stopped answering. Switch it off and on, then try again." = "La cámara dejó de responder. Apágala y enciéndela, y vuelve a intentarlo.";
 "The camera didn’t let Louppe read it. {0}" = "La cámara no dejó que Louppe la leyera. {0}";
 "The camera sent only part of a file." = "La cámara envió solo una parte de un archivo.";
-"“{0}” has no photos or videos to copy." = "“{0}” no tiene fotos ni vídeos para copiar.";
+"“{0}” shows no photos or videos. If it has some, open the USB setting in the camera’s menu and choose MTP, PTP or Card Reader, then connect it again." = "“{0}” no muestra fotos ni vídeos. Si los tiene, abre el ajuste USB en el menú de la cámara, elige MTP, PTP o Card Reader y vuelve a conectarla.";
+"Louppe couldn’t open the camera. Quit other apps that use it, or unplug it and try again. {0}" = "Louppe no pudo abrir la cámara. Cierra otras apps que la usen, o desconéctala e inténtalo de nuevo. {0}";
+"A full card can take a few minutes." = "Una tarjeta llena puede tardar unos minutos.";
 "Copying from “{0}” was stopped. Nothing was copied." = "Se detuvo la copia desde “{0}”. No se copió nada.";
 "Nothing was copied from “{0}”. {1}" = "No se copió nada de “{0}”. {1}";
 "In the folder: {0}." = "En la carpeta: {0}.";

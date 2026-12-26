@@ -12,6 +12,8 @@ protocol CameraFile: Sendable {
     var modified: Date? { get }
     /// Reads part of the file. May answer with fewer bytes. An empty answer before the end is an error.
     func read(at offset: Int64, count: Int) async throws -> Data
+    /// Fetches the whole file into a new one at `url`, for cameras that can't read a part.
+    func download(to url: URL, progress: @escaping @Sendable (Int64) -> Void) async throws
 }
 
 /// A camera on a cable. It is only ever read: nothing here can delete, rename or send a file.
@@ -24,6 +26,7 @@ protocol CameraFile: Sendable {
 enum CameraError: LocalizedError, Equatable {
     case disconnected
     case noAnswer
+    case unopened(String)
     case refused(String)
     case incomplete
 
@@ -31,6 +34,7 @@ enum CameraError: LocalizedError, Equatable {
         switch self {
         case .disconnected: L10n.text("The camera was disconnected or switched off.")
         case .noAnswer: L10n.text("The camera stopped answering. Switch it off and on, then try again.")
+        case .unopened(let reason): L10n.text("Louppe couldn’t open the camera. Quit other apps that use it, or unplug it and try again. \(reason)")
         case .refused(let reason): L10n.text("The camera didn’t let Louppe read it. \(reason)")
         case .incomplete: L10n.text("The camera sent only part of a file.")
         }
@@ -40,7 +44,9 @@ enum CameraError: LocalizedError, Equatable {
 /// What to copy and where. Files keep the camera's folder ("102_FUJI/DSCF1234.RAF").
 ///
 /// A file is skipped only when one with its name, size and date is already there. Name and size
-/// aren't enough: cameras start again at 0001, and every uncompressed RAW is equally large. A file
+/// aren't enough: cameras start again at 0001, and every uncompressed RAW is equally large. When only
+/// the date differs, the start and end of both files decide: some cameras tell no dates, and theirs carry no
+/// time zone, so all of them shift when the Mac travels. A file
 /// whose name is taken by another goes to "102_FUJI 2", together with the rest of its RAW + JPEG
 /// pair.
 struct CameraCopyPlan {
@@ -51,20 +57,59 @@ struct CameraCopyPlan {
         var spares: [any CameraFile] = []
     }
 
+    /// Clips over 4 GB come last: some cameras stop answering there, and by then everything else is safe.
     private(set) var steps: [Step] = []
     private(set) var alreadyThere = 0
     /// Files that can't be copied: a name no folder on the Mac can hold, or no believable size.
     private(set) var unusable: [String] = []
     var bytes: Int64 { ExportDestinationValidator.combinedRequiredCapacity(steps.map(\.file.size)) }
 
+    /// A file on the camera or on the disk.
     private struct Facts {
         let size: Int64
         let modified: Date?
+        private let read: (_ offset: Int64, _ count: Int) async throws -> Data
 
-        /// exFAT keeps dates in steps of up to two seconds. A file without a date is never taken for another.
-        func isSame(as other: Facts) -> Bool {
-            guard size == other.size, let modified, let date = other.modified else { return false }
-            return abs(modified.timeIntervalSince(date)) <= 2
+        init(_ file: any CameraFile) {
+            size = file.size
+            modified = file.modified
+            read = file.read
+        }
+
+        /// Anything in the way counts, a folder or link too, but only a regular file can be the same.
+        init?(at url: URL) {
+            var status = stat()
+            guard lstat(url.path, &status) == 0 else { return nil }
+            let isFile = status.st_mode & S_IFMT == S_IFREG
+            size = isFile ? Int64(status.st_size) : -1
+            modified = Date(timeIntervalSince1970: Double(status.st_mtimespec.tv_sec) + Double(status.st_mtimespec.tv_nsec) / 1e9)
+            read = { offset, count in
+                let handle = try FileHandle(forReadingFrom: url)
+                defer { try? handle.close() }
+                try handle.seek(toOffset: UInt64(offset))
+                return try handle.read(upToCount: count) ?? Data()
+            }
+        }
+
+        /// exFAT keeps dates in steps of up to two seconds. `readsParts` turns false when the camera refuses.
+        func isSame(as other: Facts, readsParts: inout Bool) async throws -> Bool {
+            guard size == other.size else { return false }
+            if let modified, let date = other.modified, abs(modified.timeIntervalSince(date)) <= 2 { return true }
+            // A long clip may silence the camera before anything was copied.
+            guard readsParts, !CameraCopyWorker.isLong(size) else { return false }
+            // The start holds the capture time and settings. The end is missing when another app's copy broke off.
+            let count = Int(min(size, 128 << 10))
+            do {
+                for offset in Set([0, size - Int64(count)]) {
+                    let mine = try await read(offset, count), its = try await other.read(offset, count)
+                    guard mine.count == count, mine == its else { return false }
+                }
+                return true
+            } catch {
+                if CameraCopyWorker.endsCopying(error) { throw error }
+                if error is CameraError { readsParts = false }
+                return false
+            }
         }
     }
 
@@ -72,7 +117,7 @@ struct CameraCopyPlan {
     /// a camera with two cards may list both without telling them apart.
     private struct Group: Hashable { let storage: String, folder: String, stem: String, copy: Int }
 
-    init(files: [any CameraFile], destination: URL) {
+    init(files: [any CameraFile], destination: URL) async throws {
         var order: [Group] = [], members: [Group: [any CameraFile]] = [:], listed: [String: Int] = [:]
         for file in files where !Self.isHousekeeping(file) {
             guard Self.isUsable(file.name), file.folder.isEmpty || Self.isUsable(file.folder), Self.isUsable(file.size) else {
@@ -87,18 +132,19 @@ struct CameraCopyPlan {
             members[group, default: []].append(file)
         }
         var planned: [String: (facts: Facts, step: Int)] = [:], found: Set<String> = []
+        var readsParts = true
         for group in order {
             let files = members[group] ?? []
             for number in 1... {
                 let folder = Self.name(group.folder, number: number)
                 var missing: [any CameraFile] = [], spares: [(step: Int, file: any CameraFile)] = [], there: [String] = [], fits = true
                 for file in files {
-                    let place = folder + "/" + file.name, facts = Facts(size: file.size, modified: file.modified)
+                    let place = folder + "/" + file.name, facts = Facts(file)
                     if let other = planned[place.lowercased()] {
-                        guard facts.isSame(as: other.facts) else { fits = false; break }
+                        guard try await facts.isSame(as: other.facts, readsParts: &readsParts) else { fits = false; break }
                         spares.append((other.step, file))
-                    } else if let other = Self.facts(at: destination.appendingPathComponent(place)) {
-                        guard facts.isSame(as: other) else { fits = false; break }
+                    } else if let other = Facts(at: destination.appendingPathComponent(place)) {
+                        guard try await facts.isSame(as: other, readsParts: &readsParts) else { fits = false; break }
                         there.append(place.lowercased())
                     } else {
                         missing.append(file)
@@ -107,7 +153,7 @@ struct CameraCopyPlan {
                 guard fits else { continue }
                 for spare in spares { steps[spare.step].spares.append(spare.file) }
                 for file in missing {
-                    planned[(folder + "/" + file.name).lowercased()] = (Facts(size: file.size, modified: file.modified), steps.count)
+                    planned[(folder + "/" + file.name).lowercased()] = (Facts(file), steps.count)
                     steps.append(Step(file: file, folder: folder))
                 }
                 found.formUnion(there)
@@ -115,6 +161,7 @@ struct CameraCopyPlan {
             }
         }
         alreadyThere = found.count
+        steps = steps.filter { !CameraCopyWorker.isLong($0.file.size) } + steps.filter { CameraCopyWorker.isLong($0.file.size) }
     }
 
     /// What cameras and computers keep beside the photos: hidden files and folders, and empty index files.
@@ -136,20 +183,13 @@ struct CameraCopyPlan {
 
     /// PTP gives UInt32.max for “4 GB or more”, which says nothing about where the file ends.
     private static func isUsable(_ size: Int64) -> Bool { size > 0 && size != Int64(UInt32.max) && size < 1 << 50 }
-
-    /// Anything in the way counts, a folder or link too, but only a regular file can be the same.
-    private static func facts(at url: URL) -> Facts? {
-        var status = stat()
-        guard lstat(url.path, &status) == 0 else { return nil }
-        guard status.st_mode & S_IFMT == S_IFREG else { return Facts(size: -1, modified: nil) }
-        let seconds = Double(status.st_mtimespec.tv_sec) + Double(status.st_mtimespec.tv_nsec) / 1e9
-        return Facts(size: Int64(status.st_size), modified: Date(timeIntervalSince1970: seconds))
-    }
 }
 
 struct CameraCopyResult {
     var copied = 0
     var failed: [String] = []
+    /// Clips over 4 GB, which many cameras can't send over USB.
+    var tooLong: [String] = []
     /// Why the copying ended early, or why the first file failed.
     var error: (any Error)?
     var isStopped = false
@@ -159,7 +199,10 @@ struct CameraCopyResult {
 /// its full length and flushed to the drive, and only then takes its name, never over another file.
 /// So a visible file is always a whole one, on exFAT too, where Export's Copy can't go.
 enum CameraCopyWorker {
+    /// Parts of 1 MB take almost twice as long, and some Canon cameras don't give 5 MB at once.
     static let chunk = 4 << 20
+
+    static func isLong(_ size: Int64) -> Bool { size > 1 << 32 }
 
     static func copy(_ plan: CameraCopyPlan, to destination: URL, leftover: CameraCopyLeftover = .init(),
                      progress: @escaping @Sendable (Int64) -> Void) async -> CameraCopyResult {
@@ -170,8 +213,8 @@ enum CameraCopyWorker {
             leftover.remove(inside: destination)
             var strategy: DurableFileIO.NoOverwriteRenameStrategy =
                 (try? ExportDestinationValidator.requireCollisionSafePublication(at: binding)) == nil ? .foundation : .exclusivePOSIX
-            var finished: Int64 = 0
-            for step in plan.steps {
+            var finished: Int64 = 0, readsParts = true
+            for (index, step) in plan.steps.enumerated() {
                 try Task.checkCancellation()
                 do {
                     let folder = step.folder.isEmpty ? root
@@ -181,14 +224,21 @@ enum CameraCopyWorker {
                     while true {
                         let file = sources.removeFirst()
                         do {
-                            try await copy(file, into: folder, strategy: &strategy, leftover: leftover) { [finished] in progress(finished + $0) }
+                            try await copy(file, into: folder, readsParts: &readsParts, strategy: &strategy, leftover: leftover) { [finished] in progress(finished + $0) }
                             break
-                        } catch { if sources.isEmpty || error is CancellationError || endsCopying(error) { throw error } }
+                        } catch { if sources.isEmpty || endsCopying(error) { throw error } }
                     }
                     result.copied += 1
                     finished += step.file.size
+                } catch let error as CameraError where isLong(step.file.size) && error != .disconnected {
+                    result.tooLong.append(step.file.name)
+                    // It may not answer again before it is switched off and on, and only long clips are left.
+                    if error == .noAnswer {
+                        result.tooLong += plan.steps[(index + 1)...].map(\.file.name)
+                        break
+                    }
                 } catch {
-                    if error is CancellationError || endsCopying(error) { throw error }
+                    if endsCopying(error) { throw error }
                     // The destination went away or was replaced: nothing after this can work either.
                     try root.requireCurrentPath()
                     result.failed.append(step.file.name)
@@ -205,42 +255,44 @@ enum CameraCopyWorker {
         return result
     }
 
-    private static func endsCopying(_ error: any Error) -> Bool {
+    static func endsCopying(_ error: any Error) -> Bool {
+        if error is CancellationError { return true }
         if let camera = error as? CameraError { return camera == .disconnected || camera == .noAnswer }
         return ((error as? POSIXError)?.code).map { [.ENOSPC, .EDQUOT, .EROFS].contains($0) } ?? false
     }
 
     private static func copy(_ file: any CameraFile, into folder: DurableFileIO.BoundDirectory,
-                             strategy: inout DurableFileIO.NoOverwriteRenameStrategy, leftover: CameraCopyLeftover,
-                             progress: @Sendable (Int64) -> Void) async throws {
+                             readsParts: inout Bool, strategy: inout DurableFileIO.NoOverwriteRenameStrategy,
+                             leftover: CameraCopyLeftover, progress: @escaping @Sendable (Int64) -> Void) async throws {
         let place = folder.binding.url.appendingPathComponent(file.name)
         let partial = folder.binding.url.appendingPathComponent(".louppe-camera-\(UUID().uuidString.lowercased()).partial")
         try folder.requireCurrentPath()
-        let descriptor = open(partial.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o644)
-        guard descriptor >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
-        let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
         leftover.remember(partial)
         var isPublished = false
         defer {
-            try? handle.close()
             // On a drive that was pulled out it stays, for the next copy there to remove.
             if isPublished || (try? DurableFileIO.unlinkRegularFile(at: partial)) != nil { leftover.forget(partial) }
         }
-        if file.size > 1 << 32 {
-            // A camera that counts in 32 bits starts over at 4 GB and would fill the rest with the wrong part.
-            let count = Int(min(1 << 16, file.size - (1 << 32)))
-            let start = try await file.read(at: 0, count: count), beyond = try await file.read(at: 1 << 32, count: count)
-            let shared = min(start.count, beyond.count)
-            guard shared > 0, start.prefix(shared) != beyond.prefix(shared) else { throw CameraError.incomplete }
+        do {
+            guard readsParts else { throw CameraError.incomplete }
+            try await readParts(of: file, into: partial, progress: progress)
+        } catch let error as CameraError where !endsCopying(error) {
+            // Reading a part is optional for a camera, and some only do it for the first 4 GB.
+            try? DurableFileIO.unlinkRegularFile(at: partial)
+            do { try await file.download(to: partial, progress: progress) } catch let other where !endsCopying(other) {
+                try? DurableFileIO.unlinkRegularFile(at: partial)
+                if let room = ExportDestinationValidator.availableCapacity(at: folder.binding.url), room < file.size { throw POSIXError(.ENOSPC) }
+                throw readsParts ? error : other
+            }
+            if case .refused = error { readsParts = false }
         }
-        var offset: Int64 = 0
-        while offset < file.size {
-            try Task.checkCancellation()
-            let data = try await file.read(at: offset, count: Int(min(Int64(chunk), file.size - offset)))
-            guard !data.isEmpty, Int64(data.count) <= file.size - offset else { throw CameraError.incomplete }
-            try write(data, to: descriptor)
-            offset += Int64(data.count)
-            progress(offset)
+        let descriptor = open(partial.path, O_RDWR | O_NOFOLLOW | O_CLOEXEC)
+        guard descriptor >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        defer { close(descriptor) }
+        var status = stat()
+        guard fstat(descriptor, &status) == 0, status.st_mode & S_IFMT == S_IFREG, status.st_size == file.size,
+              try await !startsOver(file.size, read: { try part(of: descriptor, at: $0, count: $1) }) else {
+            throw CameraError.incomplete
         }
         if let modified = file.modified {
             // The camera's date tells this file from another of the same name, now and next time.
@@ -258,6 +310,37 @@ enum CameraCopyWorker {
         }
         isPublished = true
         try folder.syncRename(to: folder, policy: .allowUnsupported)
+    }
+
+    private static func readParts(of file: any CameraFile, into partial: URL, progress: @Sendable (Int64) -> Void) async throws {
+        let descriptor = open(partial.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o644)
+        guard descriptor >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        defer { close(descriptor) }
+        guard try await !startsOver(file.size, read: file.read) else { throw CameraError.incomplete }
+        var offset: Int64 = 0
+        while offset < file.size {
+            try Task.checkCancellation()
+            let data = try await file.read(at: offset, count: Int(min(Int64(chunk), file.size - offset)))
+            guard !data.isEmpty, Int64(data.count) <= file.size - offset else { throw CameraError.incomplete }
+            try write(data, to: descriptor)
+            offset += Int64(data.count)
+            progress(offset)
+        }
+    }
+
+    /// A camera that counts in 32 bits starts over at 4 GB and fills the rest with the wrong part.
+    private static func startsOver(_ size: Int64, read: (Int64, Int) async throws -> Data) async throws -> Bool {
+        guard isLong(size) else { return false }
+        let count = Int(min(1 << 16, size - (1 << 32)))
+        let start = try await read(0, count), beyond = try await read(1 << 32, count), shared = min(start.count, beyond.count)
+        return shared == 0 || start.prefix(shared) == beyond.prefix(shared)
+    }
+
+    private static func part(of descriptor: Int32, at offset: Int64, count: Int) throws -> Data {
+        var data = Data(count: count)
+        let read = data.withUnsafeMutableBytes { pread(descriptor, $0.baseAddress, count, offset) }
+        guard read >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        return data.prefix(read)
     }
 
     /// Unlike `FileHandle`, tells a full drive from other failures.
@@ -350,9 +433,9 @@ struct CameraCopyLeftover: @unchecked Sendable {
             let files = try await source.files { [weak self] count in
                 if case .reading = self?.phase { self?.phase = .reading(found: count) }
             }
-            let plan = await Task.detached { CameraCopyPlan(files: files, destination: destination) }.value
+            let plan = try await CameraCopyPlan(files: files, destination: destination)
             guard !plan.steps.isEmpty || plan.alreadyThere > 0 || !plan.unusable.isEmpty else {
-                return Notice(message: L10n.text("“\(cameraName)” has no photos or videos to copy."), folder: nil)
+                return Notice(message: L10n.text("“\(cameraName)” shows no photos or videos. If it has some, open the USB setting in the camera’s menu and choose MTP, PTP or Card Reader, then connect it again."), folder: nil)
             }
             let bytes = plan.bytes
             if let available = await Task.detached(operation: { ExportDestinationValidator.availableCapacity(at: destination) }).value,
@@ -380,7 +463,8 @@ struct CameraCopyLeftover: @unchecked Sendable {
     }
 
     private func notice(for result: CameraCopyResult, plan: CameraCopyPlan, destination: URL) -> Notice? {
-        if !result.isStopped, result.error == nil, plan.unusable.isEmpty { return nil }
+        let unusable = plan.unusable + result.tooLong
+        if !result.isStopped, result.error == nil, unusable.isEmpty { return nil }
         let count = L10n.plural("%@ of %lld files", plan.steps.count + plan.alreadyThere + plan.unusable.count,
                                 arguments: [L10n.number(result.copied + plan.alreadyThere)])
         let there = L10n.text("In the folder: \(count).")
@@ -395,8 +479,8 @@ struct CameraCopyLeftover: @unchecked Sendable {
         } else {
             parts = [there]
         }
-        if !plan.unusable.isEmpty {
-            parts.append(L10n.text("Louppe can’t copy these from the camera: \(Self.list(plan.unusable)). Copy them with a card reader."))
+        if !unusable.isEmpty {
+            parts.append(L10n.text("Louppe can’t copy these from the camera: \(Self.list(unusable)). Copy them with a card reader."))
         }
         return Notice(message: parts.map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: " "),
                       folder: result.copied + plan.alreadyThere > 0 ? destination : nil)

@@ -1,2 +1,4 @@
 /* Photos permission prompt. */
 "NSPhotoLibraryUsageDescription" = "راجع مكتبة الصور وأضف التحديدات المؤكدة إلى الألبومات. تبقى قرارات المراجعة في Louppe.";
+/* Cameras, cards and drives permission prompt. */
+"NSRemovableVolumesUsageDescription" = "اعرض الصور والفيديوهات وانسخها من الكاميرا والبطاقات والأقراص. لا يغيّر Louppe أي شيء على الكاميرا المتصلة.";

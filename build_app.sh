@@ -311,10 +311,11 @@ PLIST
 
 "$PWD/Scripts/localize_services.sh" "$APP_DIR/Contents/Info.plist"
 # The English InfoPlist.strings is the single source of the default prompt.
-plutil -insert NSPhotoLibraryUsageDescription -string \
-    "$(plutil -extract NSPhotoLibraryUsageDescription raw -o - \
-        "$INFOPLIST_STRINGS/en.lproj/InfoPlist.strings")" \
-    "$APP_DIR/Contents/Info.plist"
+for usage in NSPhotoLibraryUsageDescription NSRemovableVolumesUsageDescription; do
+    plutil -insert "$usage" -string \
+        "$(plutil -extract "$usage" raw -o - "$INFOPLIST_STRINGS/en.lproj/InfoPlist.strings")" \
+        "$APP_DIR/Contents/Info.plist"
+done
 
 xattr -cr "$APP_DIR"
 if $APP_STORE; then

@@ -10,9 +10,9 @@ struct LouppeApp: App {
     @NSApplicationDelegateAdaptor(LouppeApplicationDelegate.self) private var appDelegate
     @Environment(\.openWindow) private var openWindow
     @StateObject private var folderOpening = FolderOpening()
-    #if APP_STORE
-    // Until the signed Store build has read a camera from inside the sandbox (BACKLOG.md).
-    @StateObject private var cameras = ConnectedCamerasStore(finder: nil)
+    #if LOUPPE_TEST_SEAMS
+    // macOS asks about each app that looks for cameras, a driven test copy too.
+    @StateObject private var cameras = ConnectedCamerasStore(finder: AppSceneDriver.isRunning ? nil : CameraFinder())
     #else
     @StateObject private var cameras = ConnectedCamerasStore(finder: CameraFinder())
     #endif

@@ -2298,7 +2298,9 @@
 "The camera stopped answering. Switch it off and on, then try again." = "相机没有响应。请将相机关闭再打开，然后重试。";
 "The camera didn’t let Louppe read it. {0}" = "相机不允许 Louppe 读取。{0}";
 "The camera sent only part of a file." = "相机只发送了文件的一部分。";
-"“{0}” has no photos or videos to copy." = "“{0}”中没有可复制的照片或视频。";
+"“{0}” shows no photos or videos. If it has some, open the USB setting in the camera’s menu and choose MTP, PTP or Card Reader, then connect it again." = "“{0}”没有显示照片或视频。如果相机里有，请在相机菜单中打开 USB 设置，选择 MTP、PTP 或 Card Reader，然后重新连接。";
+"Louppe couldn’t open the camera. Quit other apps that use it, or unplug it and try again. {0}" = "Louppe 无法打开相机。请退出正在使用相机的其他 App，或拔下相机后重试。{0}";
+"A full card can take a few minutes." = "存储卡较满时可能需要几分钟。";
 "Copying from “{0}” was stopped. Nothing was copied." = "已停止从“{0}”复制。未复制任何内容。";
 "Nothing was copied from “{0}”. {1}" = "未从“{0}”复制任何内容。{1}";
 "In the folder: {0}." = "文件夹中：{0}。";

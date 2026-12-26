@@ -81,7 +81,7 @@ None counts as passed until run in its stated environment. Owner: **Alex** unles
 
 ### 1.16 map view checks
 
-- [ ] **Apple's map in the signed Store build:** after Show Map, tiles load inside the sandbox with the current five entitlements. Owner: agent with the signing identities.
+- [ ] **Apple's map in the signed Store build:** after Show Map, tiles load inside the sandbox with the current six entitlements. Owner: agent with the signing identities.
 - [ ] **Live map, light and dark:** pinch, scroll and double-click zoom, zoom buttons, quick clicks on neighbouring pins, Shift-drag, and how groups come apart. Press F in a steady rhythm for half a minute with “advance after decision” on: every photo glides in and every pin stays on its spot. Offscreen captures can't show MapKit's own drawing or motion.
 - [ ] **Muted light map:** the white sheet lies under the town names and has no seam at the date line. Captures only imitate it.
 - [ ] **Connection lost and restored:** the notice appears with Wi-Fi off and goes when tiles load again.
@@ -95,7 +95,7 @@ None counts as passed until run in its stated environment. Owner: **Alex** unles
 ### 1.16 checks
 
 - [ ] **Usage counts end to end:** a release build (direct and signed Store) sends `opted_in`, `first_mark` and `second_day` once each to the deployed Worker, and Don’t Share sends nothing. Owner: agent with the Worker deployed.
-- [ ] **Store signing:** `package_app_store.sh` accepts the five entitlements, including outgoing network, with the real identities.
+- [ ] **Store signing:** `package_app_store.sh` accepts the six entitlements, including outgoing network and USB, with the real identities.
 - [ ] **VoiceOver reading order:** the Welcome usage-counts section (heading, question with its What’s sent link, then Share and Don’t Share), the Settings switch, and the support note in a result panel (result, panel buttons, then the note and its buttons; Return presses no note button).
 - [ ] **Note on dark glass with accessibility settings:** with Increase Contrast and with Reduce Transparency, the support note's caption text and button labels stay readable on the dark result panel.
 
@@ -107,8 +107,9 @@ None counts as passed until run in its stated environment. Owner: **Alex** unles
 - [ ] **VoiceOver:** opening and Ready tile names, reading order and actions after scrolling; Undo after a partly failed Rename or Organize; Sort/Filter headings and focus while warning remedies stack.
 - [ ] **macOS 14:** toolbar popovers, the Range/Year/Date chooser, adaptive sheet actions, inactive thumbnail selection and accessibility fallbacks.
 - [ ] **Window activity and accessibility:** selection outlines while switching real windows with Increase Contrast and Differentiate Without Color, over bright and dark media.
-- [ ] **Camera copy in the Store build:** ImageCaptureCore inside the sandbox with the current five entitlements. The Store build hides cameras until this passes; then remove the `#if` in `LouppeApp`. Owner: agent with the signing identities.
-- [ ] **Camera copy on other cameras:** Canon, Nikon and Sony over PTP, a camera with two cards, a card with video folders, and one clip over 4 GB compared with the card. Checked only with a Fujifilm X-T50.
+- [ ] **Camera copy in the Store build:** one real copy with the build signed for the Store. A sandboxed test app with these six entitlements found and read an X-T50. Not tried in the sandbox: fetching a whole file (`download`), which only cameras without partial reads need. Owner: agent with the signing identities.
+- [ ] **Camera copy on other cameras:** Canon, Nikon and Sony over PTP, one that refuses partial reads, a camera with two cards, a card with video folders, and one clip over 4 GB compared with the card. Checked only with a Fujifilm X-T50.
+- [ ] **Nikon clips over 4 GB by cable:** Nikon has its own 64-bit size (0x9421) and read (0x9431) commands, through `requestSendPTPCommand`. Until then Louppe names the clips and points to a card reader. Needs a Nikon.
 - [ ] **Cards and folder switching:** Rename/Organize, Undo and interrupted recovery on an exFAT card; quick Finder, Dock and pinned-folder switching in the signed sandboxed build.
 - [ ] **Displays and playback:** Retina/non-Retina display changes, resizing and full screen while photos decode; video full screen and Picture in Picture.
 

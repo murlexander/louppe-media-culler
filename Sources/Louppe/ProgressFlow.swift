@@ -217,7 +217,7 @@ extension ProgressPanelState {
             let headline = L10n.text("Reading “\(camera)”…")
             return ProgressPanelState(headline: isStopping ? L10n.text("Stopping…") : headline, progress: .indeterminate,
                                       accessibilityLabel: headline, stop: button,
-                                      statuses: found > 0 ? [L10n.plural("%lld items found", found)] : [],
+                                      statuses: [found > 0 ? L10n.plural("%lld items found", found) : L10n.text("A full card can take a few minutes.")],
                                       notes: [unchanged])
         case .copying(let done, let total):
             func size(_ bytes: Int64) -> String { ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file) }

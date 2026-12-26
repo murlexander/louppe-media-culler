@@ -67,6 +67,8 @@ verify_app_bundle() {
         || fail "$label cannot request Photos library access."
     [[ -n "$(plist_value "$bundle" NSPhotoLibraryUsageDescription)" ]] \
         || fail "$label has no Photos permission explanation."
+    [[ -n "$(plist_value "$bundle" NSRemovableVolumesUsageDescription)" ]] \
+        || fail "$label has no camera and card permission explanation."
     [[ "$(plist_value "$bundle" CFBundleIdentifier)" == "com.alexandermarkin.louppe" ]] \
         || fail "$label bundle identifier changed."
     [[ "$(plist_value "$bundle" CFBundleShortVersionString)" == "$MARKETING_VERSION" ]] \
@@ -189,6 +191,8 @@ print(types == [{"NSPrivacyCollectedDataType": "NSPrivacyCollectedDataTypeProduc
             || fail "$label cannot retain selected-folder access safely."
         [[ "$(/usr/libexec/PlistBuddy -c 'Print :com.apple.security.network.client' "$entitlements")" == "true" ]] \
             || fail "$label cannot send its anonymous usage counts."
+        [[ "$(/usr/libexec/PlistBuddy -c 'Print :com.apple.security.device.usb' "$entitlements")" == "true" ]] \
+            || fail "$label cannot find cameras."
         if /usr/libexec/PlistBuddy -c 'Print :SUFeedURL' "$bundle/Contents/Info.plist" >/dev/null 2>&1; then
             fail "$label includes a prohibited standalone update feed."
         fi

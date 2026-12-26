@@ -2281,7 +2281,9 @@
 "The camera stopped answering. Switch it off and on, then try again." = "توقفت الكاميرا عن الاستجابة. أوقف تشغيلها ثم شغّلها وأعد المحاولة.";
 "The camera didn’t let Louppe read it. {0}" = "لم تسمح الكاميرا لـ Louppe بقراءتها. {0}";
 "The camera sent only part of a file." = "أرسلت الكاميرا جزءًا من ملف فقط.";
-"“{0}” has no photos or videos to copy." = "لا توجد صور أو فيديوهات للنسخ في “{0}”.";
+"“{0}” shows no photos or videos. If it has some, open the USB setting in the camera’s menu and choose MTP, PTP or Card Reader, then connect it again." = "لا تعرض “{0}” أي صور أو فيديوهات. إذا كانت تحتوي عليها، فافتح إعداد USB في قائمة الكاميرا واختر MTP أو PTP أو Card Reader، ثم وصّلها من جديد.";
+"Louppe couldn’t open the camera. Quit other apps that use it, or unplug it and try again. {0}" = "تعذّر على Louppe فتح الكاميرا. أغلق التطبيقات الأخرى التي تستخدمها، أو افصلها وحاول مجددًا. {0}";
+"A full card can take a few minutes." = "قد تستغرق البطاقة الممتلئة بضع دقائق.";
 "Copying from “{0}” was stopped. Nothing was copied." = "أُوقف النسخ من “{0}”. لم يُنسخ أي شيء.";
 "Nothing was copied from “{0}”. {1}" = "لم يُنسخ أي شيء من “{0}”. {1}";
 "In the folder: {0}." = "في المجلد: {0}.";

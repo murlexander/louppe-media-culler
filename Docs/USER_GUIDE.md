@@ -292,9 +292,38 @@ and videos there, in the camera's own folders, and opens the folder. Nothing on
 the camera changes. A copy to the same folder skips what is already there, so
 after **Stop Copying** or a loose cable, copy again to get the rest. A different
 photo with the same name goes to a second folder, such as “102_FUJI 2”, and never
-replaces the first. If the camera doesn't appear, switch it on and choose its USB
-card reader mode (on a Fujifilm, **Connection Mode → USB Card Reader**). Photos on
-an iPhone or iPad open from Apple Photos.
+replaces the first. Photos on an iPhone or iPad open from Apple Photos.
+
+The first time, macOS asks whether Louppe may use files on a removable volume;
+that includes cameras. If you didn't allow it, turn it on in **System Settings →
+Privacy & Security → Files & Folders → Louppe → Removable Volumes**.
+
+Louppe has no list of supported cameras: it reads every camera that offers its
+photos over USB, whatever the brand. If yours doesn't appear or shows no photos,
+switch it on, set USB in its menu as below, and connect it again. Names differ a
+little between models. Webcam, streaming, remote shooting and charging modes
+hide the photos.
+
+| Camera | USB setting in the camera's menu |
+| --- | --- |
+| Canon EOS R | **Photo Import/Remote Control** (older models need no setting) |
+| Fujifilm | **USB Card Reader** |
+| GoPro | **MTP**, not GoPro Connect |
+| Hasselblad | **Mass Storage** in the message on the camera |
+| Leica | **PTP** or **Mass Storage**, not Apple MFi |
+| Nikon Z | **MTP/PTP** |
+| OM System, Olympus | **Storage** or **MTP** |
+| Panasonic Lumix | **PC(Storage)** |
+| Pentax | **MTP** |
+| Ricoh GR | no setting |
+| Sigma | **Mass Storage** |
+| Sony Alpha | **Mass Storage (MSC)** or **MTP**, not Remote Shooting |
+
+A camera in a storage mode appears as a drive, and its photos open without
+copying. On a Sony, MTP gives only the card in slot 1, so prefer Mass Storage.
+Many cameras can't send a clip over 4 GB by cable. Louppe copies everything else
+first, then names such clips; copy those with a card reader. If the camera can't
+be opened, quit other apps that use it, such as EOS Utility or Image Capture.
 
 Ratings save to `.louppe_session.json` in the opened folder. An identity-bound
 local backup can protect the session when that folder or card is unavailable.

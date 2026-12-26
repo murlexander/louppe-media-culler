@@ -1,2 +1,4 @@
 /* Photos permission prompt. build_app.sh copies this English text into Info.plist. */
 "NSPhotoLibraryUsageDescription" = "Review your Photos library and add confirmed selections to albums. Your review decisions stay in Louppe.";
+/* Cameras, cards and drives permission prompt. macOS asks once, when a camera is connected. */
+"NSRemovableVolumesUsageDescription" = "Show and copy photos and videos from your camera, cards and drives. Louppe never changes anything on a connected camera.";

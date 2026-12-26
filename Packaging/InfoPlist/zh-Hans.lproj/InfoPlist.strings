@@ -1,2 +1,4 @@
 /* Photos permission prompt. */
 "NSPhotoLibraryUsageDescription" = "审阅你的照片图库，并将已确认的选择添加到相簿。你的审阅决定保留在 Louppe 中。";
+/* Cameras, cards and drives permission prompt. */
+"NSRemovableVolumesUsageDescription" = "显示并复制相机、存储卡和驱动器中的照片和视频。Louppe 绝不会更改所连接相机中的任何内容。";
