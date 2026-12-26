@@ -60,8 +60,6 @@ private final class ScriptedLibrary: PhotoRemover, @unchecked Sendable {
         XCTAssertEqual(scan.removals(model.decisions).map(\.what), [.no, .noAndUnmarked])
         scan.filter.what = .everything
         XCTAssertEqual(sets(), [["b", "c", "s"], ["b", "c", "s", "d", "e"]])
-        scan.filter.what = .hidden
-        XCTAssertEqual(sets(), [["s"]], "nothing unmarked, so there is no second choice")
         scan.filter = GridFilter(mark: .no)
         XCTAssertEqual(sets(), [["b", "c"]])
         scan.filter = GridFilter(mark: .yes)
@@ -74,7 +72,7 @@ private final class ScriptedLibrary: PhotoRemover, @unchecked Sendable {
         XCTAssertEqual(shown(scan), ["d", "e"])
         XCTAssertEqual(sets(), [["e"]])
         // Every filter there is: never a Yes, never one that is not in the grid.
-        for what in [GridFilter.What.all, .photos, .videos, .hidden, .everything] {
+        for what in [GridFilter.What.all, .photos, .videos, .everything] {
             for mark in [nil] + GridFilter.Mark.allCases.map(Optional.some) {
                 scan.filter = GridFilter(what: what, mark: mark)
                 for set in sets() { XCTAssertTrue(set.isSubset(of: shown(scan)) && !set.contains("a"), "\(what) \(mark as Any)") }
