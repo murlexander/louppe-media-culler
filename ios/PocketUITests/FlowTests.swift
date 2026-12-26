@@ -169,9 +169,10 @@ import XCTest
         app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: place.maxX - 25, dy: place.maxY - 25)).tap(); sleep(1)
         XCTAssertEqual(value(inFrame: place)?.contains("Yes"), true, "the ring marks")
         shot("25-feed-marked")
-        grid.pinch(withScale: 0.6, velocity: -2); sleep(1)
+        // On a photo, so that both fingers land on the grid and not on the bars.
+        middle().pinch(withScale: 0.4, velocity: -2); sleep(1)
         XCTAssertLessThan(tiles.firstMatch.frame.width, width * 0.6, "a pinch leads back to tiles")
-        grid.pinch(withScale: 6, velocity: 6); sleep(1)
+        visible(tiles)[4].pinch(withScale: 6, velocity: 6); sleep(1)
         XCTAssertEqual(Set(tiles.allElementsBoundByIndex.map { $0.frame.midX.rounded() }).count, 1, "and to one in a row again")
     }
 
