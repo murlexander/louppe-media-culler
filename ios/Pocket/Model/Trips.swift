@@ -83,8 +83,12 @@ struct TripFinder: Sendable {
     private func days(_ photos: [Photo]) -> [Day] {
         var days: [Day] = []
         let reference = calendar.startOfDay(for: Date(timeIntervalSinceReferenceDate: 0))
+        // The calendar is asked once a day and not once a photo.
+        var today: DateInterval?
         for photo in photos.sorted(by: { $0.date < $1.date }) {
-            let number = calendar.dateComponents([.day], from: reference, to: calendar.startOfDay(for: photo.date)).day ?? 0
+            if let today, photo.date >= today.start, photo.date < today.end { days[days.count - 1].photos.append(photo); continue }
+            let start = calendar.startOfDay(for: photo.date), number = calendar.dateComponents([.day], from: reference, to: start).day ?? 0
+            today = calendar.dateInterval(of: .day, for: photo.date)
             if days.last?.number != number { days.append(Day(number: number)) }
             days[days.count - 1].photos.append(photo)
         }

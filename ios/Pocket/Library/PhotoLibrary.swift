@@ -43,6 +43,7 @@ enum PhotoLibrary {
         return photos
     }
 
+    /// By date, the oldest first.
     static func allPhotos() -> [Photo] { photos(PHAsset.fetchAssets(with: imageOptions())) }
 
     /// What files photos consist of, as Photos tells it without opening or downloading one. It says the

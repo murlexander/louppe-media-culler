@@ -135,24 +135,31 @@ final class PocketModel {
         let mine = loads
         // Hundreds of albums take longer than the trips, so Home opens without them.
         let shelves = Task.detached(priority: .userInitiated) { PhotoLibrary.shelves() }
-        let (photos, trips, bursts) = await Task.detached(priority: .userInitiated) {
+        // The list of towns is read meanwhile. The trips need it for their names.
+        Task.detached(priority: .userInitiated) { _ = PlaceNames.bundled }
+        let (photos, trips, covers, bursts) = await Task.detached(priority: .userInitiated) {
             let photos = PhotoLibrary.allPhotos()
             let trips = TripFinder().trips(in: photos.filter { !$0.isScreenshot }).map { Self.source(for: $0, among: photos) }
-            return (photos, trips, Dictionary(photos.compactMap { photo in photo.burst.map { (photo.id, $0) } }) { first, _ in first })
+            return (photos, trips, trips.flatMap { Self.covers($0.photos).map(\.id) }, Dictionary(photos.compactMap { photo in photo.burst.map { (photo.id, $0) } }) { first, _ in first })
         }.value
         await ImageLoader.shared.refresh()
+        // The pictures that Home opens with, or each would be looked up while it draws.
+        await ImageLoader.shared.prepare(Array(covers.prefix(Self.firstCovers)))
         // A later look at the library knows better.
         guard mine == loads else { return }
         CloudState.shared.forget()
         (self.photos, self.trips, self.bursts) = (photos, trips, bursts)
         isLoaded = true
         revision += 1
-        await ImageLoader.shared.prepare(trips.flatMap { Self.covers($0.photos).map(\.id) })
+        await ImageLoader.shared.prepare(covers)
         await take(shelves.value, of: mine)
         await matchCloudNames()
         await cards.importer.refresh()
         readAhead()
     }
+
+    /// More than the trips that Home shows before Show All.
+    private static let firstCovers = 24
 
     private func take(_ shelves: (own: [PhotoLibrary.Shelf], others: [PhotoLibrary.Shelf]), of load: Int) async {
         let own = Self.filled(shelves.own), others = Self.filled(shelves.others), filled = own + others
@@ -203,12 +210,27 @@ final class PocketModel {
     /// The trip's days with everything in them, so that screenshots are counted as hidden rather than lost.
     nonisolated private static func source(for trip: Trip, among photos: [Photo]) -> Source {
         let interval = DateInterval(start: trip.start, end: trip.end)
-        let photos = PlaceNames.bundled.zoned(photos.filter { interval.contains($0.date) })
+        let photos = PlaceNames.bundled.zoned(Self.photos(photos, from: interval.start, through: interval.end))
         let days = photos[0].date..<photos[photos.count - 1].date, zone = photos[0].zone ?? .current
         // Without a place the days are the name, and the year is all that is left to say.
         let name = PlaceNames.bundled.title(for: trip.places)
         return Source(id: "trip-" + trip.id, kind: .trip(interval), title: name ?? days.formatted(style(zone).day().month(.wide)),
                       dates: name == nil ? trip.start.formatted(.dateTime.year()) : format(days, in: zone), photos: photos)
+    }
+
+    /// Those of all photos, which stand by date, that were taken in this time. Found by halving, as there may be
+    /// a hundred thousand of them and a hundred trips.
+    nonisolated static func photos(_ all: [Photo], from start: Date, through end: Date, isHalfOpen: Bool = false) -> [Photo] {
+        func first(_ isPast: (Date) -> Bool) -> Int {
+            var low = 0, high = all.count
+            while low < high {
+                let middle = (low + high) / 2
+                if isPast(all[middle].date) { high = middle } else { low = middle + 1 }
+            }
+            return low
+        }
+        let from = first { $0 >= start }
+        return Array(all[from..<max(from, first { isHalfOpen ? $0 >= end : $0 > end })])
     }
 
     private nonisolated static func style(_ zone: TimeZone) -> Date.IntervalFormatStyle {
@@ -254,7 +276,7 @@ final class PocketModel {
         let interval = Self.days(from: start, to: end), first = interval.start, last = interval.end
         let title = (first..<max(start, end)).formatted(.interval.day().month(.wide))
         return Source(id: "dates-\(first.timeIntervalSince1970)-\(last.timeIntervalSince1970)", kind: .dates(interval), title: title, dates: "",
-                      photos: PlaceNames.bundled.zoned(photos.filter { $0.date >= first && $0.date < last }))
+                      photos: PlaceNames.bundled.zoned(Self.photos(photos, from: first, through: last, isHalfOpen: true)))
     }
 
     /// The source as Photos has it now.
@@ -266,7 +288,7 @@ final class PocketModel {
             let photos = photos
             let isHalfOpen = if case .dates = source.kind { true } else { false }
             let now = await Task.detached {
-                PlaceNames.bundled.zoned(photos.filter { days.contains($0.date) && !(isHalfOpen && $0.date == days.end) })
+                PlaceNames.bundled.zoned(Self.photos(photos, from: days.start, through: days.end, isHalfOpen: isHalfOpen))
             }.value
             return Source(id: source.id, kind: source.kind, title: source.title, dates: source.dates, photos: now)
         }
@@ -379,8 +401,12 @@ final class PocketModel {
 
     /// After a move to a new phone, photos have new names there. The iCloud names lead to them.
     private func matchCloudNames() async {
-        let here = Set(photos.map(\.id))
-        let lost = decisions.cloud.filter { !here.contains($0.key) }
+        let photos = photos, cloud = decisions.cloud
+        guard !cloud.isEmpty else { return }
+        let lost = await Task.detached(priority: .utility) { () -> [String: String] in
+            let here = Set(photos.map(\.id))
+            return cloud.filter { !here.contains($0.key) }
+        }.value
         guard !lost.isEmpty else { return }
         let found = await Task.detached(priority: .utility) { PhotoLibrary.localNames(of: Array(lost.values)) }.value
         let names = lost.compactMapValues { found[$0] }.filter { $0.key != $0.value }
