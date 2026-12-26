@@ -323,17 +323,21 @@ final class SessionStore: ObservableObject {
     }
     /// Advances whenever `items` changes, so the map can tell without comparing.
     private(set) var itemsGeneration: UInt64 = 0
+    /// Only the map and its filter read locations, so new ones leave the order,
+    /// groups, prefetch and quality evidence alone.
+    private var isUpdatingOnlyLocations = false
     /// The map view's position, consent and located items.
     private(set) lazy var mapReview = MapReviewState(defaults: reviewDefaults)
     @Published var items: [PhotoItem] = [] {
         didSet {
+            itemsGeneration &+= 1
+            if isUpdatingOnlyLocations { return }
             cancelNeighbourPrefetch()
             cachedSelectionSummary = nil
             cachedSelectionMarks = nil
             resetCleanUpAvailability()
             preparedIndex.invalidateItemOrder()
             itemStructureNeedsRebuild = true
-            itemsGeneration &+= 1
             invalidateQualityCueAnalysis()
             qualityCueInterestReset &+= 1
         }
@@ -3282,6 +3286,29 @@ final class SessionStore: ObservableObject {
         }
     }
 
+    /// A header recheck changes dates, never bytes: exact and similar groups
+    /// hold, and bursts are grouped again while the finished ones stay shown.
+    private func refreshDuplicateBurstDates() {
+        guard let result = duplicateBurstAnalysisResult, duplicateBurstAnalysisMatchesCurrentItems(),
+              let dates = try? DuplicateBurstAnalysis.analyze(
+                DuplicateBurstAnalysis.inputs(from: items, mode: .captureBursts), mode: .captureBursts) else {
+            return invalidateDuplicateBurstAnalysis(rebuildLayout: true)
+        }
+        let refreshed = DuplicateBurstAnalysis.Result(
+            exactDuplicateItemSets: result.exactDuplicateItemSets, visualFingerprints: result.visualFingerprints,
+            burstCandidates: dates.burstCandidates, analyzedExactFileCount: result.analyzedExactFileCount,
+            analyzedVisualPhotoCount: result.analyzedVisualPhotoCount, analysisMode: result.analysisMode)
+        let mode = groupedReviewMode
+        let regroups = mode == .captureBursts || (mode != .off && isDuplicateBurstAnalysisRunning)
+        if !regroups { cancelDuplicateBurstAnalysis() }
+        duplicateBurstAnalysisResult = refreshed
+        if regroups {
+            beginDuplicateBurstGrouping(refreshed, mode: mode)
+        } else if duplicateBurstGroupCache?.mode == .captureBursts {
+            duplicateBurstGroupCache = nil
+        }
+    }
+
     /// Distinct displayed items whose new decision is already known, so the
     /// counters need no second ID mapping or re-read: a batch decision wrote
     /// one state to both physical files of each, and Undo read each item back
@@ -3460,7 +3487,8 @@ final class SessionStore: ObservableObject {
         physicalPairs: [(raw: PhotoFile, jpeg: PhotoFile)]? = nil,
         openingFacets: SessionOpeningFacets? = nil,
         openingIndex: PreparedSessionIndex? = nil,
-        openingSort: PhotoSort? = nil
+        openingSort: PhotoSort? = nil,
+        keepingArchiveViewport: Bool = false
     ) {
         let facets = openingFacets ?? SessionOpeningFacets(items: items)
         ratingTally = facets.ratingTally
@@ -3515,7 +3543,7 @@ final class SessionStore: ObservableObject {
             rebuildStructuralIndices(subfolderGroupIDs: facets.subfolderGroupIDs)
         }
         if openingIndex == nil, let index = archiveFolderIndex {
-            replaceArchiveFolderIndex(index.reproject(items: items))
+            replaceArchiveFolderIndex(index.reproject(items: items), keepingViewport: keepingArchiveViewport)
         }
         if sourceFolder != nil { startQualityCueAnalysis() }
         if let physicalPairs {
@@ -4495,8 +4523,9 @@ final class SessionStore: ObservableObject {
         }
     }
 
-    /// Uses the existing structural replacement/facet/filter path, preserving
-    /// live decisions and navigation. This observation refresh never saves a
+    /// New locations reach only the map and its filter. Anything else uses the
+    /// existing structural replacement/facet/filter path, preserving live
+    /// decisions, navigation, grouped review and the viewport. It never saves a
     /// sidecar, advances a decision generation or adds a Quit dependency.
     #if LOUPPE_TEST_SEAMS
     private(set) var metadataRecheckDeferralsForTesting = 0
@@ -4516,26 +4545,44 @@ final class SessionStore: ObservableObject {
             #endif
             return .deferred
         }
-        let liveFiles = Dictionary(items.flatMap(\.individualFiles).map { ($0.id, $0) },
-                                   uniquingKeysWith: { first, _ in first })
+        let items = items
+        func live(_ id: String) -> PhotoFile? {
+            itemIndexByFileID[id].flatMap { Self.physicalFile(id: id, at: $0, in: items) }
+        }
         // An operation may have removed/replaced files while publication waited.
         // Such observations must stay out of the new-context snapshot too.
         func retained(_ file: PhotoFile) -> PhotoFile? {
-            guard let live = liveFiles[file.id], live.scannedIdentity == file.scannedIdentity else { return nil }
+            guard let live = live(file.id), live.scannedIdentity == file.scannedIdentity else { return nil }
             return file
         }
         let snapshot = result.items.compactMap { item -> PhotoItem? in
             let primary = retained(item.primaryFile)
             let paired = item.pairedFile.flatMap(retained)
+            if primary != nil, paired != nil || item.pairedFile == nil { return item }
             if let primary { return PhotoItem(primaryFile: primary, pairedFile: paired) }
             return paired.map { PhotoItem(primaryFile: $0) }
         }
         // Hidden partners stay lightweight, as on a cold paired opening;
         // their refreshed observations belong only in the cache until split.
         let changes = result.changedFiles.filter { id, fresh in
-            liveFiles[id]?.metadataIsLoaded == true && liveFiles[id]?.scannedIdentity == fresh.scannedIdentity
+            live(id).map { $0.metadataIsLoaded && $0.scannedIdentity == fresh.scannedIdentity } ?? false
         }
         guard !changes.isEmpty else { return .accepted(snapshot) }
+        if result.otherwiseChangedIDs.isDisjoint(with: changes.keys) {
+            var located = items
+            for (id, fresh) in changes {
+                if let index = itemIndexByFileID[id] { located[index].setLocation(fresh.location, ofFile: id) }
+            }
+            isUpdatingOnlyLocations = true
+            self.items = located
+            isUpdatingOnlyLocations = false
+            for index in rawJPEGPairs.indices {
+                if let raw = changes[rawJPEGPairs[index].raw.id] { rawJPEGPairs[index].raw.location = raw.location }
+                if let jpeg = changes[rawJPEGPairs[index].jpeg.id] { rawJPEGPairs[index].jpeg.location = jpeg.location }
+            }
+            if filter.place != nil { applyFilter() }
+            return .accepted(snapshot)
+        }
         let currentID = currentItem?.id
         let selectedIDs = selectionState.itemIDs
         let fallbackIndex = currentIndex
@@ -4547,24 +4594,24 @@ final class SessionStore: ObservableObject {
             replacement.restoreMetadata(file.metadataSnapshot)
             return replacement
         }
-        invalidateDuplicateBurstAnalysis(rebuildLayout: false)
         cancelNeighbourPrefetch()
         setSelectionIndices([])
         let evidence = qualityCueEvidence
-        items = FolderScanner.sortItems(items.map {
+        self.items = FolderScanner.sortItems(items.map {
             PhotoItem(primaryFile: updated($0.primaryFile), pairedFile: $0.pairedFile.map(updated))
         })
         // The refresh changes scan observations, not photo content. Restore
         // revision-matching measurements before rebuilding the cue projection.
-        for item in items {
+        for item in self.items {
             guard let retained = evidence[item.id], retained.revision == item.contentRevision else { continue }
             qualityCueEvidence[item.id] = retained
             if retained.sampleCount > 0 { qualityCueMeasuredCount += 1 }
         }
-        rebuildDerivedData()
+        rebuildDerivedData(keepingArchiveViewport: true)
         restoreCurrentItem(itemID: currentID, fallbackIndex: fallbackIndex)
         if !synchronizeFilterRangesWithAvailableData() { applyFilter() }
         restoreSelection(itemIDs: selectedIDs, visibleOnly: true)
+        refreshDuplicateBurstDates()
         prefetchAroundCurrent()
         return .accepted(snapshot)
     }

@@ -286,7 +286,9 @@ extension SessionStore {
         scheduleArchiveNavigationSave()
     }
 
-    func replaceArchiveFolderIndex(_ index: ArchiveFolderIndex) {
+    /// `keepingViewport`: the same folders and files in a possibly new order,
+    /// so Browser and Grid stay where they are.
+    func replaceArchiveFolderIndex(_ index: ArchiveFolderIndex, keepingViewport: Bool = false) {
         let memory = currentArchiveMemory()?.reconciled(with: index)
         // Reprojection keeps the scanned directories, so live expansions
         // beyond the persisted bound remain valid for this open tree.
@@ -295,8 +297,10 @@ extension SessionStore {
         archiveNavigationMemory = memory
         archiveSelectedFolderID = memory?.selectedFolderID ?? ""
         archiveExpandedFolderIDs = (memory?.expandedFolderIDs ?? [""]).union(retained)
-        archiveViewportGeneration = UUID()
-        clearArchiveViewportReceipts()
+        if !keepingViewport {
+            archiveViewportGeneration = UUID()
+            clearArchiveViewportReceipts()
+        }
         refreshArchiveScope()
     }
 

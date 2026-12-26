@@ -667,9 +667,13 @@ string; a snapshot written under this process's old localized string migrates
 once. When only the OS version or build differs (schema, time zone and file
 identities still match), the opening reuses the snapshot and reaches Ready warm.
 After Ready a cancellable job, behind foreground admission, rereads each reused
-entry once, then stores the snapshot under the new context and refreshes the open
-session's dates, order and filters where values changed, keeping
-revision-matching cue evidence. A file changed during the recheck is left out
+entry once, then stores the snapshot under the new context. When only locations
+changed, as after the first opening since they are read, the open session gets
+those alone: one copy of the item array and a new map, no sort, index, facet or
+folder-tree rebuild, and Grouped Review, selection and scrolling go on. Other
+changes refresh dates, order and filters, keeping revision-matching cue evidence,
+the Browser and Grid position, and exact and similar groups; bursts are grouped
+again from the new dates. A file changed during the recheck is left out
 (a miss next time); a replaced folder or root rejects the job. Close, another
 opening and Quit stop it; it never writes originals or sidecars or changes
 decisions. Discovery builds each primary file it finds in the index with that

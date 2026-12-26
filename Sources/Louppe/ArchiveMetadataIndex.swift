@@ -157,6 +157,16 @@ final class ArchiveMetadataIndex: @unchecked Sendable {
             longitude = file.location?.longitude
         }
 
+        /// Everything that orders, groups or filters outside the map is equal.
+        func differsOnlyInLocation(from other: Metadata) -> Bool {
+            capture == other.capture && camera == other.camera && lens == other.lens && film == other.film
+                && aperture == other.aperture && shutter == other.shutter && iso == other.iso
+                && duration == other.duration && width == other.width && height == other.height
+                && videoCodec == other.videoCodec && frameRate == other.frameRate
+                && videoPlayable == other.videoPlayable && audioCodec == other.audioCodec
+                && audioPlayable == other.audioPlayable
+        }
+
         func applying(to file: PhotoFile) -> PhotoFile {
             photoFile(id: file.id, url: file.url, displayRelativePath: file.legacyPersistenceID,
                       captureDate: file.captureDate, captureDateEvidence: file.captureDateEvidence,
