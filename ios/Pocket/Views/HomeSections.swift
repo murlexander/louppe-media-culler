@@ -1,9 +1,19 @@
 import SwiftUI
 
-/// How much of a section Home shows before it is unrolled.
+/// How much of a section Home shows before it is unrolled: about five trips and ten albums, in full rows.
 enum HomeCount {
-    static let trips = test ?? 5
-    static let albums = test ?? 10
+    static func trips(of all: Int, columns: Int) -> Int { test ?? shown(about: 5, of: all, columns: columns) }
+    static func albums(of all: Int, columns: Int) -> Int { test ?? shown(about: 10, of: all, columns: columns) }
+
+    /// The full rows closest to the number, and everything when they have room for it.
+    static func shown(about number: Int, of all: Int, columns: Int) -> Int {
+        let rows = max(1, (Double(number) / Double(columns)).rounded())
+        return min(all, Int(rows) * columns)
+    }
+
+    static func columns(in width: CGFloat, atLeast least: CGFloat, spacing: CGFloat) -> Int {
+        max(1, Int((width + spacing) / (least + spacing)))
+    }
 
     private static var test: Int? {
         #if DEBUG

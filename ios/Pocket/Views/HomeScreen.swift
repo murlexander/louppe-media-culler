@@ -3,6 +3,7 @@ import SwiftUI
 
 struct HomeScreen: View {
     @Environment(PocketModel.self) private var model
+    @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.scenePhase) private var phase
     @State private var path: [Source] = []
     @State private var asksForDates = false
@@ -10,6 +11,8 @@ struct HomeScreen: View {
     @State private var support: SupportSheet?
     @State private var showsAllTrips = false
     @State private var showsAllAlbums = false
+    /// The width between the margins, which says how many trips and albums stand side by side.
+    @State private var width: CGFloat = 0
 
     var body: some View {
         @Bindable var model = model
@@ -64,6 +67,8 @@ struct HomeScreen: View {
                     if model.shelves?.isEmpty != true { section("Albums") { albums(page) } }
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
             Button("Support Louppe") { support = .tips }
@@ -82,18 +87,22 @@ struct HomeScreen: View {
     }
 
     @ViewBuilder private func trips(_ page: ScrollViewProxy) -> some View {
-        let shown = showsAllTrips ? model.trips[...] : model.trips.prefix(HomeCount.trips)
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 320), spacing: 20, alignment: .top)], alignment: .leading, spacing: 14) {
-            ForEach(shown) { trip in
+        let columns = HomeCount.columns(in: width, atLeast: 320, spacing: 20)
+        let few = HomeCount.trips(of: model.trips.count, columns: columns)
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 20, alignment: .top), count: columns), alignment: .leading, spacing: 14) {
+            ForEach(showsAllTrips ? model.trips[...] : model.trips.prefix(few)) { trip in
                 NavigationLink(value: trip) { TripCard(source: trip, picks: model.picks(in: Set(trip.photos.map(\.id))).count) }.buttonStyle(.plain)
             }
         }
-        if model.trips.count > HomeCount.trips { UnrollLine(name: "Trips", count: model.trips.count, isUnrolled: $showsAllTrips, page: page) }
+        if model.trips.count > few { UnrollLine(name: "Trips", count: model.trips.count, isUnrolled: $showsAllTrips, page: page) }
     }
 
     @ViewBuilder private func albums(_ page: ScrollViewProxy) -> some View {
-        AlbumsGrid(showsAll: showsAllAlbums) { path.append($0) }
-        if model.recentAlbums.count > HomeCount.albums { UnrollLine(name: "Albums", count: model.recentAlbums.count, isUnrolled: $showsAllAlbums, page: page) }
+        // Large text needs the width for the names.
+        let columns = HomeCount.columns(in: width, atLeast: textSize.isAccessibilitySize ? 280 : 104, spacing: 12)
+        let few = HomeCount.albums(of: model.recentAlbums.count, columns: columns)
+        AlbumsGrid(columns: columns, few: few, showsAll: showsAllAlbums) { path.append($0) }
+        if model.recentAlbums.count > few { UnrollLine(name: "Albums", count: model.recentAlbums.count, isUnrolled: $showsAllAlbums, page: page) }
     }
 
     private var limited: some View {

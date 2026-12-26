@@ -4,7 +4,8 @@ import SwiftUI
 /// in groups: his own, his folders by name, shared ones and media types.
 struct AlbumsGrid: View {
     @Environment(PocketModel.self) private var model
-    @Environment(\.dynamicTypeSize) private var textSize
+    let columns: Int
+    let few: Int
     let showsAll: Bool
     let open: (Source) -> Void
     /// The album whose photos are being listed. That takes a moment when it holds tens of thousands.
@@ -12,10 +13,8 @@ struct AlbumsGrid: View {
 
     var body: some View {
         if let shelves = model.shelves {
-            // Large text needs the width for the names.
-            let width: CGFloat = textSize.isAccessibilitySize ? 280 : 104
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: width), spacing: 12, alignment: .top)], alignment: .leading, spacing: 16) {
-                if showsAll, model.recentAlbums.count > HomeCount.albums {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: columns), alignment: .leading, spacing: 16) {
+                if showsAll, model.recentAlbums.count > few {
                     ForEach(shelves) { shelf in
                         Section {
                             cards(shelf.albums)
@@ -24,7 +23,7 @@ struct AlbumsGrid: View {
                         }
                     }
                 } else {
-                    cards(Array(model.recentAlbums.prefix(HomeCount.albums)))
+                    cards(Array(model.recentAlbums.prefix(few)))
                 }
             }
         } else {
