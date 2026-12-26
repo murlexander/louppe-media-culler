@@ -6,6 +6,7 @@ final class GridCell: UICollectionViewCell {
 
     private let picture = UIImageView()
     private let ring = UIImageView()
+    private var ringSide: CGFloat = 34
     private let count = UILabel()
     private let countShade = UIView()
     private let border = UIView()
@@ -62,7 +63,7 @@ final class GridCell: UICollectionViewCell {
         let bounds = contentView.bounds
         picture.frame = bounds
         border.frame = bounds
-        ring.frame = CGRect(x: effectiveUserInterfaceLayoutDirection == .rightToLeft ? 0 : bounds.maxX - 34, y: bounds.maxY - 34, width: 34, height: 34)
+        ring.frame = CGRect(x: effectiveUserInterfaceLayoutDirection == .rightToLeft ? 0 : bounds.maxX - ringSide, y: bounds.maxY - ringSide, width: ringSide, height: ringSide)
         let size = count.intrinsicContentSize
         let badge = CGSize(width: max(size.width + 10, size.height + 4), height: size.height + 4)
         countShade.frame = CGRect(x: effectiveUserInterfaceLayoutDirection == .rightToLeft ? 5 : bounds.maxX - badge.width - 5, y: 5, width: badge.width, height: badge.height)
@@ -75,8 +76,8 @@ final class GridCell: UICollectionViewCell {
         let fileSize = CGSize(width: file.intrinsicContentSize.width + 8, height: file.intrinsicContentSize.height + 3)
         // Beside the mark where there is room, above it where there is not.
         let isTight = bounds.width < Self.smallestMarkable || !out.isHidden
-        let end = isFileBesideMark ? (isTight ? bounds.maxX - 5 : bounds.maxX - 31) : 5 + fileSize.width
-        let top = isFileBesideMark && isTight ? bounds.maxY - 32 - fileSize.height : isFileBesideMark ? bounds.maxY - 17 - fileSize.height / 2 : bounds.maxY - fileSize.height - 5
+        let end = isFileBesideMark ? (isTight ? bounds.maxX - 5 : bounds.maxX - ringSide + 3) : 5 + fileSize.width
+        let top = isFileBesideMark && isTight ? bounds.maxY - ringSide + 2 - fileSize.height : isFileBesideMark ? bounds.maxY - ringSide / 2 - fileSize.height / 2 : bounds.maxY - fileSize.height - 5
         file.frame = CGRect(x: mirrored ? bounds.maxX - end : end - fileSize.width, y: top, width: fileSize.width, height: fileSize.height)
         file.layer.cornerRadius = fileSize.height / 2
         // The smallest tiles have a stack's count close by.
@@ -93,14 +94,16 @@ final class GridCell: UICollectionViewCell {
         picture.image = nil
     }
 
-    private static let symbols: [String: UIImage] = {
+    private static let symbols = symbols(20), largeSymbols = symbols(28)
+
+    private static func symbols(_ size: CGFloat) -> [String: UIImage] {
         func symbol(_ name: String, _ colors: [UIColor]) -> UIImage {
-            let configuration = UIImage.SymbolConfiguration(pointSize: 20, weight: .medium)
+            let configuration = UIImage.SymbolConfiguration(pointSize: size, weight: .medium)
                 .applying(UIImage.SymbolConfiguration(paletteColors: colors))
             return UIImage(systemName: name, withConfiguration: configuration)!
         }
         return ["yes": symbol("checkmark.circle.fill", [.white, .yesFill]), "no": symbol("xmark.circle.fill", [.white, .noFill]), "none": symbol("circle", [UIColor.white.withAlphaComponent(0.9)])]
-    }()
+    }
 
     private static func crossed(_ count: Int) -> NSAttributedString {
         let cross = NSTextAttachment(image: UIImage(systemName: "xmark", withConfiguration: UIImage.SymbolConfiguration(pointSize: 9, weight: .heavy))!.withTintColor(.white))
@@ -145,16 +148,17 @@ final class GridCell: UICollectionViewCell {
         cloud.isHidden = state == nil
     }
 
-    func show(_ stack: Stack, decisions: Decisions, pixels: Int, isFocused: Bool, card: CardState? = nil) {
+    /// `isWhole` is for a photo that has the row for itself.
+    func show(_ stack: Stack, decisions: Decisions, size: ImageLoader.Size, isWhole: Bool = false, isFocused: Bool, card: CardState? = nil) {
         let cover = stack.cover(decisions)
         let decision = stack.decision(decisions)
         // An edit in Photos keeps the name of a photo and changes its version. Larger tiles need a larger picture.
-        let version = "\(cover.id) \(PhotoEdits.shared.count[cover.id, default: 0]) \(pixels)"
+        let version = "\(cover.id) \(PhotoEdits.shared.count[cover.id, default: 0]) \(size)"
         if shown != version {
             ImageLoader.shared.cancel(request)
             shown = version
-            picture.image = ImageLoader.shared.readyTile(cover.id)
-            request = ImageLoader.shared.load(cover.id, .tile(pixels)) { [weak self] image in
+            picture.image = isWhole ? ImageLoader.shared.ready(cover.id) : ImageLoader.shared.readyTile(cover.id)
+            request = ImageLoader.shared.load(cover.id, size) { [weak self] image in
                 if self?.shown == version { self?.picture.image = image }
             }
         }
@@ -167,10 +171,12 @@ final class GridCell: UICollectionViewCell {
             self.accessibilityValue = [self.accessibilityValue, isAway ? "only in iCloud" : nil].compactMap { $0 }.joined(separator: ", ")
         } }
         let markable = bounds.width >= Self.smallestMarkable
+        let symbols = isWhole ? Self.largeSymbols : Self.symbols
+        ringSide = isWhole ? 50 : 34
         ring.image = switch decision {
-        case .yes: Self.symbols["yes"]
-        case .no: Self.symbols["no"]
-        case nil: markable ? Self.symbols["none"] : nil
+        case .yes: symbols["yes"]
+        case .no: symbols["no"]
+        case nil: markable ? symbols["none"] : nil
         }
         picture.alpha = decision == .no ? 0.3 : 1
         let kept = stack.photos.count { decisions[$0.id] == .yes }

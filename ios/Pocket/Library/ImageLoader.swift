@@ -108,13 +108,8 @@ final class ImageLoader {
         options.isNetworkAccessAllowed = false
         options.deliveryMode = .opportunistic
         options.resizeMode = .fast
-        var pixels = CGSize(width: 1400, height: 1400)
-        var mode = PHImageContentMode.aspectFit
-        switch size {
-        case .tile(let side): pixels = CGSize(width: side, height: side); mode = .aspectFill
-        case .preview:
-            if let ready = previews.object(forKey: id as NSString) { show(ready); finished?(); return nil }
-        }
+        if size == .preview, let ready = previews.object(forKey: id as NSString) { show(ready); finished?(); return nil }
+        let (pixels, mode) = Self.target(size)
         var best: UIImage?
         return .library(manager.requestImage(for: asset, targetSize: pixels, contentMode: mode, options: options) { image, info in
             let isRough = info?[PHImageResultIsDegradedKey] as? Bool ?? false
@@ -127,6 +122,13 @@ final class ImageLoader {
                 if !isRough || image == nil { finished?() }
             }
         })
+    }
+
+    private static func target(_ size: Size) -> (CGSize, PHImageContentMode) {
+        switch size {
+        case .tile(let side): (CGSize(width: side, height: side), .aspectFill)
+        case .preview: (CGSize(width: 1400, height: 1400), .aspectFit)
+        }
     }
 
     private func keep(_ image: UIImage, of id: String, _ size: Size) {
@@ -294,12 +296,14 @@ final class ImageLoader {
         return options
     }
 
-    func startCaching(_ ids: [String], side: Int) {
-        manager.startCachingImages(for: ids.compactMap { assets[$0] }, targetSize: CGSize(width: side, height: side), contentMode: .aspectFill, options: tileOptions())
+    func startCaching(_ ids: [String], _ size: Size) {
+        let (pixels, mode) = Self.target(size)
+        manager.startCachingImages(for: ids.compactMap { assets[$0] }, targetSize: pixels, contentMode: mode, options: tileOptions())
     }
 
-    func stopCaching(_ ids: [String], side: Int) {
-        manager.stopCachingImages(for: ids.compactMap { assets[$0] }, targetSize: CGSize(width: side, height: side), contentMode: .aspectFill, options: tileOptions())
+    func stopCaching(_ ids: [String], _ size: Size) {
+        let (pixels, mode) = Self.target(size)
+        manager.stopCachingImages(for: ids.compactMap { assets[$0] }, targetSize: pixels, contentMode: mode, options: tileOptions())
     }
 
     /// The best copy on the device, up to what Vision needs for the lines of a receipt. A photo that

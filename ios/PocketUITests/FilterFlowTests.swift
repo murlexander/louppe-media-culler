@@ -1,6 +1,6 @@
 import XCTest
 
-/// The plain grid, the row of filters above it, and the hold among neighbours, on the test card of 45
+/// The plain grid, the row of filters above it, on the test card of 45
 /// shots and one video. Tools/make-card.swift makes it; POCKET_CARD_FOLDER says where it is.
 @MainActor final class FilterFlowTests: XCTestCase {
     private let app = XCUIApplication()
@@ -153,7 +153,7 @@ import XCTest
     func test3ClearAllMarks() throws {
         try start()
         app.buttons["More"].tap()
-        XCTAssertTrue(app.buttons["Smaller Tiles"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.buttons["Group Similar"].waitForExistence(timeout: 3))
         let clear = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Clear All Marks'")).firstMatch
         XCTAssertFalse(clear.exists, "nothing to clear")
         // On the title, which closes the menu and does nothing else.
@@ -214,7 +214,9 @@ import XCTest
 
     func test6GroupingIsRemembered() throws {
         try start()
-        app.switches["group"].firstMatch.exists ? app.switches["group"].firstMatch.tap() : app.buttons["Group Similar"].firstMatch.tap()
+        app.buttons["More"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Group Similar"].waitForExistence(timeout: 3))
+        app.buttons["Group Similar"].tap()
         let scenes = app.staticTexts.matching(NSPredicate(format: "label CONTAINS ' scenes'")).firstMatch
         XCTAssertTrue(scenes.waitForExistence(timeout: 60))
         XCTAssertGreaterThan(tiles.matching(NSPredicate(format: "label BEGINSWITH 'Stack'")).count, 2)
@@ -224,28 +226,6 @@ import XCTest
         app.terminate()
         try start(["POCKET_GROUP": "keep"])
         XCTAssertTrue(scenes.waitForExistence(timeout: 60), "as he left it")
-    }
-
-    /// Hold, slide to the photo beside, stroke. Back works as forward does.
-    func test7AHoldReachesTheNeighbours() throws {
-        try start()
-        let places = shown().map(\.frame)
-        // The second row begins on the left edge, where there is the least room to go back.
-        let columns = places.filter { $0.minY == places[0].minY }.count
-        for (from, side, up) in [(columns + 1, 1, true), (columns + 1, -1, false), (columns * 2, -1, true), (columns * 2 - 1, 1, false)] {
-            let frame = places[from], at = CGPoint(x: frame.midX, y: frame.midY), beside = CGPoint(x: at.x + 21 * Double(side), y: at.y)
-            let end = CGPoint(x: beside.x, y: beside.y + (up ? -110 : 110))
-            Fingers.play([[(at, 0), (at, 0.85)] + Fingers.line(at, beside, from: 0.87, to: 1.05) + [(beside, 1.5)] + Fingers.line(beside, end, from: 1.52, to: 1.8)])
-            sleep(1)
-            XCTAssertEqual(value(at: places[from + side]), up ? "Yes" : "No", "from \(from) by \(side)")
-            XCTAssertEqual(value(at: frame), "Unmarked")
-            app.buttons["Undo"].firstMatch.tap(); sleep(1)
-        }
-        let frame = places[columns + 1], at = CGPoint(x: frame.midX, y: frame.midY), beside = CGPoint(x: at.x + 45, y: at.y)
-        Fingers.play([[(at, 0), (at, 0.85)] + Fingers.line(at, beside, from: 0.87, to: 1.1) + [(beside, 4)]], background: true)
-        Thread.sleep(forTimeInterval: 1.6)
-        shot("12-hold")
-        Thread.sleep(forTimeInterval: 2)
     }
 
     /// While the list of a card or its grouping goes on, the title still names the filter.

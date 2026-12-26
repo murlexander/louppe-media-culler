@@ -1,7 +1,7 @@
 import XCTest
 
 /// Touches with exact timing, one path for each finger. XCUITest's own drags cannot rest, slow
-/// down or add a finger, and those are what the hold must tell apart. Test code only: the classes
+/// down or add a finger, and those are what a push on the strip must tell apart. Test code only: the classes
 /// are private to XCTest.
 @MainActor enum Fingers {
     typealias Path = [(point: CGPoint, time: Double)]

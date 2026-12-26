@@ -8,7 +8,6 @@ struct HomeScreen: View {
     @State private var path: [Source] = []
     @State private var asksForDates = false
     @State private var picksMore = false
-    @State private var hold = HoldState()
     @State private var support: SupportSheet?
 
     var body: some View {
@@ -20,14 +19,9 @@ struct HomeScreen: View {
                 .toolbarTitleDisplayMode(textSize.isAccessibilitySize ? .inline : .inlineLarge)
                 .navigationDestination(for: Source.self) { GridScreen(source: $0, decisions: model.decisions) }
         }
-        .environment(hold)
-        .overlay {
-            if let holding = hold.current { HoldOverlay(holding: holding).transition(.opacity) }
-        }
-        .animation(.easeOut(duration: 0.14), value: hold.current == nil)
         .sheet(isPresented: $asksForDates) { DatesSheet { path.append($0) } }
         .sheet(isPresented: $picksMore) { LimitedPicker().ignoresSafeArea() }
-        .modifier(SupportHosting(sheet: $support, isElsewhere: !path.isEmpty || asksForDates || picksMore || hold.current != nil))
+        .modifier(SupportHosting(sheet: $support, isElsewhere: !path.isEmpty || asksForDates || picksMore))
         .task { await model.load() }
         .onChange(of: phase) { _, new in if new == .active { Task { await model.cameBack() } } }
         .alert("Picks", isPresented: Binding(get: { model.problem != nil }, set: { if !$0 { model.problem = nil } })) { } message: { Text(model.problem ?? "") }
