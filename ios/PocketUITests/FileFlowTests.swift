@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 
 /// RAW and JPEG as one photo or as two, and the filter by file type, on the test card: 42 pairs, 2 shots
@@ -162,5 +163,71 @@ import XCTest
         choose("RAW + JPEG,"); apart()
         XCTAssertTrue(app.buttons["filter unmarked"].isSelected)
         XCTAssertEqual(app.buttons["filter type"].value as? String, "All")
+    }
+
+    /// The sign over a stroke says what lifting does: Yes for the other file of a mixed pair, Unmark once both are Yes.
+    func test7TheSignSaysWhatLiftingDoes() throws {
+        try start(["POCKET_FLOW": "dial"]); apart()
+        tapCircle(0); together()
+        let position = app.descendants(matching: .any)["position"].firstMatch, rail = app.descendants(matching: .any).matching(identifier: "rail").firstMatch
+        for isWhole in [false, true] {
+            tiles.element(boundBy: 0).tap()
+            XCTAssertTrue(rail.waitForExistence(timeout: 5)); sleep(1)
+            XCTAssertEqual(position.label.contains("Only the JPEG is marked Yes"), !isWhole, position.label)
+            let from = CGPoint(x: rail.frame.midX, y: rail.frame.midY), to = CGPoint(x: from.x + 6, y: from.y - 90), column = app.frame.midX + 30
+            Fingers.play([Fingers.line(from, to, from: 0, to: 0.18) + [(to, 3)]], background: true)
+            Thread.sleep(forTimeInterval: 1.5)
+            let picture = XCUIScreen.main.screenshot().image
+            shot(isWhole ? "sign-both" : "sign-mixed")
+            Thread.sleep(forTimeInterval: 2)
+            // The disc of the sign is 84 points tall.
+            XCTAssertEqual(longest(0x1F7F3A, in: picture, at: column) > 40, !isWhole, "green")
+            XCTAssertEqual(longest(0x737373, in: picture, at: column) > 40, isWhole, "grey")
+            app.buttons["Back to grid"].tap(); sleep(1)
+            XCTAssertEqual(value(0).hasPrefix("Yes"), !isWhole, value(0))
+            XCTAssertFalse(value(0).contains("only"))
+        }
+    }
+
+    /// The longest run of this colour, in points, from the top down in one column of a picture of the screen.
+    private func longest(_ color: Int, in picture: UIImage, at x: CGFloat) -> CGFloat {
+        let height = Int(picture.size.height)
+        var pixels = [UInt8](repeating: 0, count: height * 4)
+        let context = CGContext(data: &pixels, width: 1, height: height, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        context.draw(picture.cgImage!, in: CGRect(x: -x, y: 0, width: picture.size.width, height: picture.size.height))
+        var run = 0, best = 0
+        for row in 0..<height {
+            let isIt = (0..<3).allSatisfy { abs(Int(pixels[row * 4 + $0]) - (color >> (16 - 8 * $0)) & 0xFF) < 14 }
+            run = isIt ? run + 1 : 0
+            best = max(best, run)
+        }
+        return CGFloat(best)
+    }
+
+    /// Chosen while the grid still runs on from a flick, the switch comes when it stops. Nor does a filter chosen then keep it held.
+    func test8ASwitchWhileTheGridRunsOn() throws {
+        try start(); apart()
+        app.buttons["filter type"].tap(); sleep(1)
+        let menu = CGPoint(x: app.buttons["filter type"].frame.midX, y: app.buttons["filter type"].frame.midY)
+        func center(_ start: String) -> CGPoint { let frame = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", start)).firstMatch.frame; return CGPoint(x: frame.midX, y: frame.midY) }
+        let together = center("RAW + JPEG as One Photo")
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "RAW and JPEG Sep")).firstMatch.tap(); sleep(1)
+        let from = CGPoint(x: app.frame.midX, y: app.frame.height * 0.82), to = CGPoint(x: from.x, y: from.y - 300)
+        let flick = Fingers.line(from, to, from: 0, to: 0.1)
+        Fingers.play([flick, [(menu, 0.3), (menu, 0.34)]])
+        // The menu opens, and the grid runs on for two seconds under it.
+        Thread.sleep(forTimeInterval: 0.8)
+        Fingers.play([[(together, 0), (together, 0.04)]])
+        sleep(2)
+        XCTAssertTrue(title("45 photos"), "it came as soon as the grid stood still")
+        apart()
+        app.collectionViews["grid"].swipeDown(velocity: .fast); sleep(1)
+        let photos = CGPoint(x: app.buttons["filter photos"].frame.midX, y: app.buttons["filter photos"].frame.midY)
+        Fingers.play([flick, [(photos, 0.3), (photos, 0.34)]])
+        sleep(1)
+        XCTAssertTrue(title("Photos, 87 of 88"))
+        sleep(3)
+        self.together()
+        XCTAssertTrue(title("Photos, 45 of 46"), "nothing holds the grid any more")
     }
 }

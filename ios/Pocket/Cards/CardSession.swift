@@ -103,7 +103,17 @@ import Observation
 
         var fresh: [CardPhoto] = [], shown = ContinuousClock.now, isListed = false, failure: (any Error)?, unread = 0, isTicking = false
         let queue = queue
-        func show() {
+        func show(isEnd: Bool = false) {
+            // A shot is back and lacks a file that it had. Its partner is probably still to come, and until
+            // then the tile of that file, and the viewer that may be open on it, stay. Only a list that came
+            // to its end without an error says that the file is gone.
+            var held: [CardPhoto] = []
+            for (index, shot) in fresh.enumerated() where missing.contains(shot.id) {
+                guard let old = shots[shot.id], !old.kinds.isSubset(of: shot.kinds) else { continue }
+                if !isEnd { held.append(shot) } else if failure != nil { (fresh[index].raw, fresh[index].still) = (shot.raw ?? old.raw, shot.still ?? old.still) }
+            }
+            defer { fresh = held }
+            if !held.isEmpty { let ids = Set(held.map(\.id)); fresh.removeAll { ids.contains($0.id) } }
             guard !fresh.isEmpty else { return }
             pictures.add(fresh, on: card, queue: queue)
             for shot in fresh {
@@ -113,7 +123,6 @@ import Observation
             }
             listed(fresh)
             arrange()
-            fresh = []
             shown = .now
             found()
         }
@@ -126,7 +135,7 @@ import Observation
                     case .twice: break
                     case .partner(let id):
                         // Without a name yet, the shot takes its partner along when it gets one.
-                        guard let id, let both = assembler.files(of: file), var shot = shots[id] ?? fresh.first(where: { $0.id == id }) else { break }
+                        guard let id, let both = assembler.files(of: file), var shot = fresh.first(where: { $0.id == id }) ?? shots[id] else { break }
                         (shot.raw, shot.still) = both
                         fresh.removeAll { $0.id == id }
                         fresh.append(shot)
@@ -168,7 +177,7 @@ import Observation
             }
             let isDone = isListed && heads == 0
             // The first ones at once, then a few times a second.
-            if photos.isEmpty && fresh.count >= 12 || shown.duration(to: .now) > .milliseconds(400) || isDone { show() }
+            if photos.isEmpty && fresh.count >= 12 || shown.duration(to: .now) > .milliseconds(400) || isDone { show(isEnd: isDone) }
             // The rest must not wait for a card that has gone quiet.
             if !fresh.isEmpty, !isTicking {
                 isTicking = true

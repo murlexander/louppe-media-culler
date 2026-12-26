@@ -185,10 +185,12 @@ struct GridScreen: View {
     private var pairs: FilterRow.Pairs? {
         guard let still = session?.pairedWith else { return nil }
         return FilterRow.Pairs(still: still, isSeparate: Binding { model.cards.isSeparate } set: { new in
-            guard new != model.cards.isSeparate, !scan.isTouched, !isCovered else { return }
-            isSeparate = new
-            model.cards.isSeparate = new
-            notice = new ? "RAW and \(still) have a tile each" : "RAW and \(still) share a tile"
+            scan.whenAtRest {
+                guard new != model.cards.isSeparate else { return }
+                isSeparate = new
+                model.cards.isSeparate = new
+                notice = new ? "RAW and \(still) have a tile each" : "RAW and \(still) share a tile"
+            }
         })
     }
 
@@ -279,7 +281,7 @@ struct GridScreen: View {
             Menu("More", systemImage: "ellipsis") {
                 // Import stands beside the picks while something is left to import. After that, this way
                 // leads to the other file of a pair and to photos the library no longer shows.
-                if isOnCard, picks.isEmpty, !model.picks(in: scan.ids).isEmpty { Section { Button("Import", systemImage: "square.and.arrow.down") { showsImport = true } } }
+                if let post, picks.isEmpty, !post.picks.isEmpty { Section { Button("Import", systemImage: "square.and.arrow.down") { showsImport = true } } }
                 if scan.counts.hiddenCount > 0 {
                     Toggle(isOn: Binding { scan.filter.what == .everything } set: { scan.filter = GridFilter(what: $0 ? .everything : .all) }) {
                         Text("Hidden Pictures Among the Photos")

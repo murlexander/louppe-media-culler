@@ -27,7 +27,7 @@ import UIKit
         var key: String
         /// He was asked, because some of this shot was imported before.
         var isAsked = false
-        /// Nothing of the shot stays behind.
+        /// The card shows both files of the shot, and none that is marked Yes stays behind.
         var isWhole = false
 
         var size: Int64 { files.reduce(0) { $0 + $1.size } }
@@ -149,6 +149,7 @@ import UIKit
     /// Photos cannot add a file to a photo it has, so the rest becomes a photo of its own.
     func job(_ shot: CardPhoto, _ parts: ImportParts, again: Bool = false, rest: Bool = false) -> Job? {
         let wanted = shot.files(parts), there = there(shot), lost = lost(shot)
+        guard !wanted.isEmpty else { return nil }
         if there.isEmpty, lost.isEmpty { return Job(shot: shot, files: wanted, key: shot.id, isWhole: wanted.count == shot.files(.both).count) }
         let files = wanted.filter { !there.contains($0.kind) && (lost.contains($0.kind) ? again : rest) }
         guard let first = files.first else { return nil }

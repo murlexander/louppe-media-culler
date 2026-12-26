@@ -15,7 +15,7 @@ struct Decisions: Equatable, Sendable {
     /// Photos' own names for marked photos, which stay the same on another phone.
     private(set) var cloud: [String: String] = [:]
     private(set) var history: [Step] = []
-    /// The files of each shot that a card has shown so far. Not saved: a card tells it anew.
+    /// The files of each shot, as its card showed them last. Not saved: a card tells it anew.
     private(set) var files: [String: Set<CardFile.Kind>] = [:]
 
     enum Act: Equatable, Sendable { case yes, no, clear, onlyThis, order, split, join }
@@ -71,10 +71,16 @@ struct Decisions: Equatable, Sendable {
         return kept.count == 1 ? kept.first : nil
     }
 
-    /// The files of a shot that are marked Yes.
-    func yes(of shot: String) -> Set<CardFile.Kind> {
-        (files[shot] ?? []).filter { self[$0 == .video ? shot : CardPhoto.file($0, of: shot)] == .yes }
+    /// Whether files of a shot have marks of their own, instead of one that they share.
+    func isByFile(_ shot: String) -> Bool { marks[CardPhoto.file(.raw, of: shot)] != nil || marks[CardPhoto.file(.still, of: shot)] != nil }
+
+    /// Those of these files of a shot that are marked Yes.
+    func yes(_ kinds: Set<CardFile.Kind>, of shot: String) -> Set<CardFile.Kind> {
+        kinds.filter { self[$0 == .video ? shot : CardPhoto.file($0, of: shot)] == .yes }
     }
+
+    /// The files of a shot that are marked Yes.
+    func yes(of shot: String) -> Set<CardFile.Kind> { yes(files[shot] ?? [], of: shot) }
 
     /// Marks of photos on a card, by the names they are shown under.
     func marks(of ids: Set<String>) -> [String: Decision] {
@@ -83,9 +89,9 @@ struct Decisions: Equatable, Sendable {
         return result
     }
 
-    /// A card shows these files.
+    /// A card shows these files. One that it showed before and has no more counts no longer.
     mutating func list(_ shots: [CardPhoto]) {
-        for shot in shots where files[shot.id]?.isSuperset(of: shot.kinds) != true { files[shot.id, default: []].formUnion(shot.kinds) }
+        for (id, kinds) in Dictionary(shots.map { ($0.id, $0.kinds) }, uniquingKeysWith: { $0.union($1) }) where files[id] != kinds { files[id] = kinds }
     }
 
     /// Whether something that is kept under one name is about one of these photos: the same photo, the shot
@@ -109,7 +115,7 @@ struct Decisions: Equatable, Sendable {
     }
 
     /// Those of these photos that are marked Yes, in post order.
-    func picks(in ids: Set<String>) -> [String] { Self.names(order, in: ids) }
+    func picks(in ids: Set<String>) -> [String] { Self.names(order, in: ids).filter { self[$0] == .yes } }
 
     func canUndo(in ids: Set<String>) -> Bool { history.contains { $0.touches(ids) } }
 
@@ -328,6 +334,11 @@ extension Decisions: Codable {
         var result = Decisions(), skipped = 0
         for (id, saved) in try container.decode([String: Loose].self, forKey: .marks) {
             if let decision = saved.text.flatMap(Decision.init) { result.marks[id] = decision } else { skipped += 1 }
+        }
+        // This version never keeps a mark for a shot beside marks for its files. An older one, which knows
+        // only shots, was used since then, and what he marked there is newer.
+        for id in result.marks.keys where CardPhoto.isOnCard(id) && CardPhoto.kind(of: id) == nil {
+            for kind in [CardFile.Kind.raw, .still] { result.marks[CardPhoto.file(kind, of: id)] = nil }
         }
         // The marks are the truth: the order may neither invent nor lose a pick.
         let saved = (try? container.decode([Loose].self, forKey: .order))?.compactMap(\.text) ?? []

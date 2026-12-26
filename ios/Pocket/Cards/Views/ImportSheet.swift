@@ -148,12 +148,13 @@ struct ImportSheet: View {
                         Text(words).foregroundStyle(Color.quiet)
                     }
                     if let words = Self.oneFile(jobs.map(\.shot).filter(post.isOneFile), of: jobs.count, still: still) { Text(words).foregroundStyle(Color.quiet) }
+                    if let words = Self.bothFiles(post.bothFiles(jobs), of: jobs.count) { Text(words).foregroundStyle(Color.quiet) }
                     if let words = Self.second(post.seconds(jobs), of: jobs.count) { Text(words).foregroundStyle(Color.quiet) }
                 }
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("import summary")
             }
-            if post.hasPairs { pairs(still) }
+            if post.hasPairs { pairs(still, isForOthers: post.hasExceptions(jobs)) }
             if !post.missing.isEmpty {
                 question("Import \(CardWords.count(post.missing.count)) Again", $again, "again",
                          "Imported before, and Louppe Pocket can’t find them in Photos now. If they are hidden there, or outside the photos it may see, you will have them twice.")
@@ -191,6 +192,12 @@ struct ImportSheet: View {
         return "\(shots.count) of them with only \(name), because the other file is not marked Yes."
     }
 
+    /// Of a pair with a mark on each file, both come, whatever is chosen for the others.
+    static func bothFiles(_ count: Int, of total: Int) -> String? {
+        if count == 0 { return nil }
+        return total == 1 ? "With both files, because each has its own Yes." : "\(count) of them with both files, because each file has its own Yes."
+    }
+
     /// The file that he marked Yes after the other one was imported.
     static func second(_ count: Int, of total: Int) -> String? {
         if count == 0 { return nil }
@@ -199,19 +206,20 @@ struct ImportSheet: View {
     }
 
     /// One row for a choice he makes once. The size above follows it.
-    private func pairs(_ still: String) -> some View {
-        let both = "RAW + \(still)"
+    /// It is about pairs marked as one photo. The lines above speak of the others.
+    private func pairs(_ still: String, isForOthers: Bool) -> some View {
+        let both = "RAW + \(still)", name = isForOthers ? "Other photos with a RAW and a \(still)" : "Photos with a RAW and a \(still)"
         return VStack(alignment: .leading, spacing: 8) {
-            let choice = Picker("Photos with a RAW and a \(still)", selection: $parts) {
+            let choice = Picker(name, selection: $parts) {
                 Text(both).tag(ImportParts.both)
                 Text(still).tag(ImportParts.jpeg)
                 Text("RAW").tag(ImportParts.raw)
             }
             if textSize.isAccessibilitySize {
-                Text("Photos with a RAW and a \(still)").font(.subheadline).foregroundStyle(Color.quiet)
+                Text(name).font(.subheadline).foregroundStyle(Color.quiet)
                 choice.pickerStyle(.menu).labelsHidden().frame(minHeight: 44)
             } else {
-                Text("Photos with a RAW and a \(still)").font(.subheadline).foregroundStyle(Color.quiet)
+                Text(name).font(.subheadline).foregroundStyle(Color.quiet)
                 choice.pickerStyle(.segmented).controlSize(.large)
             }
             Text(Self.explain(parts, still: still, card: session.name))

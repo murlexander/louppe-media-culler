@@ -392,7 +392,7 @@ struct ViewerScreen: View {
             .overlay {
                 if let leaning = viewer.leaning {
                     // High up for either verdict, where a thumb that works low never covers it.
-                    VerdictSign(verdict: leaning, isArmed: viewer.verdict != nil, clears: decision == leaning)
+                    VerdictSign(verdict: leaning, isArmed: viewer.verdict != nil, clears: clears(leaning))
                         .frame(maxHeight: .infinity, alignment: .top)
                         .padding(.top, 48)
                         .allowsHitTesting(false)
@@ -400,7 +400,7 @@ struct ViewerScreen: View {
             }
             .overlay {
                 if let verdict = viewer.verdict {
-                    Rectangle().strokeBorder(decision == verdict ? Color(white: 0.6) : verdict == .yes ? Color.yes : .no, lineWidth: 5).allowsHitTesting(false)
+                    Rectangle().strokeBorder(clears(verdict) ? Color(white: 0.6) : verdict == .yes ? Color.yes : .no, lineWidth: 5).allowsHitTesting(false)
                 }
             }
             .overlay(alignment: .bottom) {
@@ -599,9 +599,12 @@ struct ViewerScreen: View {
         AccessibilityNotification.Announcement("\(viewer.place + 1) of \(viewer.count), \(decision.name)").post()
     }
 
+    /// Whether this mark takes the photo's own away. Of a pair with one file marked so, it marks the other.
+    private func clears(_ decision: Decision) -> Bool { model.decisions.isWhole(viewer.photo.id, decision) }
+
     /// Yes or No for the photo in view. The same mark again takes it away, as F and D do.
     private func mark(_ decision: Decision) {
-        let id = viewer.photo.id, clears = model.decisions.isWhole(id, decision)
+        let id = viewer.photo.id, clears = clears(decision)
         hint = nil
         flow.learned()
         model.change { $0.toggle(id, decision) }

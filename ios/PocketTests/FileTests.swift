@@ -255,6 +255,29 @@ final class FileMarkTests: XCTestCase {
         XCTAssertEqual(again.cloud, decisions.cloud)
     }
 
+    /// He went back to an older version, which marks shots and keeps what it does not know. Its marks are the newer ones.
+    func testAMarkOnAShotFromAnOlderVersionWins() throws {
+        let saved = #"{"version":1,"marks":{"\#(raw(1))":"yes","\#(jpeg(1))":"no","\#(shot(1))":"no","\#(raw(2))":"no","\#(shot(2))":"yes","\#(raw(3))":"yes"},"order":["\#(raw(1))","\#(raw(3))","\#(shot(2))"]}"#
+        var decisions = try JSONDecoder().decode(Decisions.self, from: Data(saved.utf8))
+        decisions.list([pair(1), pair(2), pair(3)])
+        XCTAssertEqual([jpeg(1), raw(1), jpeg(2), raw(2), jpeg(3), raw(3)].map { decisions[$0] }, [.no, .no, .yes, .yes, nil, .yes])
+        XCTAssertEqual(decisions.order, [raw(3), shot(2)])
+        XCTAssertEqual(decisions.picks(in: together), [shot(3), shot(2)])
+    }
+
+    /// The camera deleted the RAW: what counts is what the card has now.
+    func testAFileThatIsGoneCountsNoLonger() {
+        var decisions = pairs()
+        decisions.mark([raw(1)], .yes)
+        XCTAssertEqual(decisions.onlyYes(of: shot(1)), .raw)
+        decisions.list([pair(1, raw: false)])
+        XCTAssertNil(decisions[shot(1)])
+        XCTAssertNil(decisions.onlyYes(of: shot(1)))
+        XCTAssertEqual(decisions.picks(in: together), [])
+        decisions.list([pair(1)])
+        XCTAssertEqual(decisions.onlyYes(of: shot(1)), .raw)
+    }
+
     func testMarksOfFilesAreSaved() throws {
         var decisions = pairs()
         decisions.mark([shot(1)], .yes); decisions.mark([raw(1)], .no); decisions.mark([raw(2)], .yes)
@@ -291,6 +314,14 @@ private struct Seeded: RandomNumberGenerator {
     mutating func next() -> UInt64 { state ^= state << 13; state ^= state >> 7; state ^= state << 17; return state }
 }
 
+/// Holds a card back until the test lets it go on.
+private final class Gate: @unchecked Sendable {
+    private let lock = NSLock()
+    private var isOpen = false
+    func open() { lock.withLock { isOpen = true } }
+    func wait() async { while !lock.withLock({ isOpen }), !Task.isCancelled { try? await Task.sleep(for: .milliseconds(10)) } }
+}
+
 @MainActor final class SeparateFilesTests: XCTestCase {
     private func session(_ files: [(path: String, data: Data)]) async -> CardSession {
         let session = CardSession(ScriptedCard(files), pictures: CardPictures(folder: URL.temporaryDirectory.appending(path: UUID().uuidString)))
@@ -316,6 +347,50 @@ private struct Seeded: RandomNumberGenerator {
         XCTAssertNotEqual(session.source, together)
         session.isSeparate = false
         XCTAssertEqual(session.photos, before)
+    }
+
+    /// The cable was out for a moment, and the card names its JPEGs first. No tile goes, and none takes the place of another.
+    func testATileStaysWhileItsCardComesBack() async {
+        let files = Shots.pairs(3), jpegs = files.filter { $0.path.hasSuffix("JPG") }, raws = files.filter { $0.path.hasSuffix("RAF") }
+        enum After: CaseIterable { case whole, pulled, broken, deleted }
+        for after in After.allCases {
+            let session = await session(files)
+            session.isSeparate = true
+            let before = session.photos
+            XCTAssertEqual(before.count, 6)
+            session.disconnect()
+            let card = ScriptedCard("X-T50", jpegs + (after == .deleted ? [] : raws), portion: 3), gate = Gate()
+            card.before = { moment, card in
+                guard moment == .list(1) else { return }
+                await gate.wait()
+                if after == .pulled { card.pull() }
+                if after == .broken { throw CardError.partly("A folder can’t be read.") }
+            }
+            session.reconnect(card)
+            let isRead = await waitUntil { Set(card.reads.map(\.name)).count >= 3 }
+            XCTAssertTrue(isRead)
+            try? await Task.sleep(for: .milliseconds(1200))
+            XCTAssertEqual(session.photos, before, "\(after), while the RAWs are still to come")
+            gate.open()
+            let isOver = await waitUntil { session.state == (after == .pulled ? .disconnected : .open) }
+            XCTAssertTrue(isOver)
+            XCTAssertEqual(session.photos, after == .deleted ? before.filter { $0.files == jpegOnly } : before, "\(after)")
+        }
+    }
+
+    /// The switch waits for the grid to stop and for the viewer to close, and is not forgotten.
+    func testASwitchWaitsUntilTheGridRests() async {
+        let session = await session(Shots.pairs(2)), scan = Scan(source: session.source, decisions: Decisions())
+        var done: [Int] = []
+        scan.whenAtRest { done.append(1) }
+        XCTAssertEqual(done, [1])
+        scan.isTouched = true
+        scan.whenAtRest { done.append(2) }; scan.whenAtRest { done.append(3) }
+        XCTAssertEqual(done, [1])
+        scan.isTouched = false
+        XCTAssertEqual(done, [1, 3], "the last one counts, once")
+        scan.isTouched = true; scan.isTouched = false
+        XCTAssertEqual(done, [1, 3])
     }
 
     func testEachFileShowsItself() async throws {
