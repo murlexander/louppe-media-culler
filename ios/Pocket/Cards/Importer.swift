@@ -15,6 +15,8 @@ import UIKit
         var totalBytes: Int64
         /// Waiting for the app to come back to the front.
         var isPaused = false
+        /// He tapped Stop, and what is on its way still arrives.
+        var isStopping = false
     }
 
     struct Failure: Equatable, Identifiable { var id: String; var name: String; var reason: String }
@@ -259,7 +261,10 @@ import UIKit
     }
 
     /// What is on its way into the library still arrives; nothing else starts.
-    func stop() { work?.cancel() }
+    func stop() {
+        progress?.isStopping = true
+        work?.cancel()
+    }
 
     private func run(_ jobs: [Job], card: any Card, queue: CardQueue) async {
         Awake.keep("import", true)
