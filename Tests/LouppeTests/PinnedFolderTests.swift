@@ -810,6 +810,34 @@ final class PinnedFolderSlowServerTests: XCTestCase {
         _ = await store.saveSessionForTermination()
     }
 
+    /// A server that doesn't answer holds its own row only: another pin opens,
+    /// and the stuck one can be unpinned without a late error or opening.
+    func testOnePinThatDoesNotAnswerHoldsOnlyItself() async throws {
+        let setup = try await Setup(); defer { setup.remove() }
+        let pins = setup.store()
+        let stuck = Task { await pins.prepareOpen(id: setup.serverID) }
+        try await setup.waitUntilHeld()
+        XCTAssertEqual(pins.openingPinID, setup.serverID)
+        let other = await pins.prepareOpen(id: setup.localID)
+        XCTAssertEqual(other?.pinID, setup.localID)
+        XCTAssertNil(pins.openingPinID)
+
+        let again = Task { await pins.prepareOpen(id: setup.serverID) }
+        try await setup.wait { pins.openingPinID == setup.serverID && setup.gate.entries == 2 }
+        let unpinned = await pins.unpin(id: setup.serverID)
+        XCTAssertTrue(unpinned)
+        XCTAssertNil(pins.openingPinID)
+        XCTAssertEqual(pins.folders.map(\.id), [setup.localID])
+
+        setup.gate.release()
+        let late = await stuck.value, lateAgain = await again.value
+        XCTAssertNil(late, "the newer opening won")
+        XCTAssertNil(lateAgain)
+        XCTAssertNil(pins.statusMessage)
+        XCTAssertFalse(pins.isWorking)
+        XCTAssertEqual(pins.folders.map(\.id), [setup.localID])
+    }
+
     /// A pin made before the first check publishes a list too; the other rows
     /// must still appear while the check waits.
     func testRowsAppearWhenAnotherRequestPublishesBeforeTheFirstCheck() async throws {
