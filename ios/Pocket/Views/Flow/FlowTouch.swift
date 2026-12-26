@@ -2,8 +2,8 @@ import CoreGraphics
 import Foundation
 
 /// One touch in the viewer. On the strip sideways goes through the photos, up or down decides, and
-/// lifting gives the verdict. It speaks the language of the hold in the grid. On the photo it does
-/// the same with Dial. With Buttons it only goes through the photos there and never decides.
+/// lifting gives the verdict. It speaks the language of the hold in the grid. On the photo it only
+/// goes through the photos and never decides.
 ///
 /// It is fed every position of the finger and keeps a stroke that browses apart from one that decides.
 struct FlowTouch: Equatable, Sendable {
@@ -24,15 +24,10 @@ struct FlowTouch: Equatable, Sendable {
     /// A photo that came this short a time before a push began has not been seen: the thumb only swung
     /// aside as it set off, and the push is about the photo before.
     static let glance: TimeInterval = 0.18
-    /// A swipe on the photo is longer than a push on the strip, and takes longer to show its way.
-    static let glanceOnPhoto: TimeInterval = 0.3
     /// How far a touch at a slant goes before the longer way counts as the one he means.
     static let doubt: CGFloat = 26
     /// A thumb held this near an end of the strip lets the photos run on by themselves.
     static let edge: CGFloat = 30
-    /// A swipe on the photo that went further aside than this only goes through the photos. Its end
-    /// may bend up or down, and that marks nothing.
-    static let aside: CGFloat = 40
     /// Across the photo, a finger faster than `quick` points a second swipes: one photo, however
     /// far it goes. Slower than `slow` it goes through the photos, one every `step`.
     static let quick: CGFloat = 400
@@ -47,14 +42,8 @@ struct FlowTouch: Equatable, Sendable {
     /// 1 where a finger moving right goes on. -1 where the photos follow the finger, as on the
     /// strip and on the photo: moving left goes on.
     let direction: Int
-    /// On the photo a quick stroke counts as one photo.
+    /// On the photo a quick stroke counts as one photo, and up or down decides nothing.
     let isOnPhoto: Bool
-    /// Whether up or down decides.
-    let marks: Bool
-    /// The travel up that gives a Yes, and where coming back takes it away. On the photo it is as near
-    /// as down: there a stroke is a swipe, and the thumb has the whole photo for it.
-    let reachUp: CGFloat
-    let releaseUp: CGFloat
     /// The travel down that gives a No, and where coming back takes it away, for the room under this touch.
     let reachDown: CGFloat
     let releaseDown: CGFloat
@@ -93,7 +82,6 @@ struct FlowTouch: Equatable, Sendable {
     private var settled = 0
     /// The swipe went further than its one photo, and the photos stopped following the finger.
     private var isCapped = false
-    private var speed: CGFloat?
     /// The end of the strip the thumb stays at, as the way the photos go there.
     private var runs = 0
     /// How long the thumb has stayed at an end of the strip, in ticks.
@@ -102,9 +90,8 @@ struct FlowTouch: Equatable, Sendable {
     private var ended = 0
 
     /// `room` is what lies under the finger down to the edge of the screen.
-    init(start: CGPoint, direction: Int, isOnPhoto: Bool = false, marks: Bool = true, room: CGFloat = .infinity) {
-        (self.start, self.direction, self.isOnPhoto, self.marks) = (start, direction, isOnPhoto, marks)
-        (reachUp, releaseUp) = isOnPhoto ? (Self.reachDown, Self.releaseDown) : (Self.reachUp, Self.releaseUp)
+    init(start: CGPoint, direction: Int, isOnPhoto: Bool = false, room: CGFloat = .infinity) {
+        (self.start, self.direction, self.isOnPhoto) = (start, direction, isOnPhoto)
         (point, origin, anchor) = (start, start.x, start)
         // A finger cannot leave the screen, so the push is no longer than the room, less a finger's edge.
         reachDown = min(Self.reachDown, max(Self.leastDown, room - 10))
@@ -116,8 +103,8 @@ struct FlowTouch: Equatable, Sendable {
         FlowTouch(start: start, direction: -1, room: room)
     }
 
-    /// The photos follow the finger. Up or down decides only where it `marks`.
-    static func onPhoto(at start: CGPoint, marks: Bool = false) -> FlowTouch { FlowTouch(start: start, direction: -1, isOnPhoto: true, marks: marks) }
+    /// The photos follow the finger, and none is marked.
+    static func onPhoto(at start: CGPoint) -> FlowTouch { FlowTouch(start: start, direction: -1, isOnPhoto: true) }
 
     /// A touch that never left its place is a tap.
     var isResting: Bool { phase == .resting }
@@ -126,8 +113,8 @@ struct FlowTouch: Equatable, Sendable {
     /// Returns how many photos to go on now, or back when negative. `speed` is how fast the finger
     /// moves to the right, in points a second, and `time` when it did, or nothing when that is not known.
     mutating func move(to point: CGPoint, speed: CGFloat? = 0, at time: TimeInterval? = nil) -> Int {
-        (self.time, self.speed) = (time, speed)
-        if let time { recent.removeAll { time - $0.time > (isOnPhoto ? Self.glanceOnPhoto : Self.glance) } }
+        self.time = time
+        if let time { recent.removeAll { time - $0.time > Self.glance } }
         gone = point.x - self.point.x
         self.point = point
         fresh = 0
@@ -179,8 +166,8 @@ struct FlowTouch: Equatable, Sendable {
         let dx = abs(point.x - start.x), dy = abs(point.y - start.y)
         guard max(dx, dy) > Self.slop else { return }
         // At a slant it may still become either.
-        guard !marks || dx >= 1.2 * dy || dy >= 1.2 * dx || max(dx, dy) > Self.doubt else { return }
-        if dx >= dy || !marks {
+        guard isOnPhoto || dx >= 1.2 * dy || dy >= 1.2 * dx || max(dx, dy) > Self.doubt else { return }
+        if dx >= dy || isOnPhoto {
             phase = .stepping
             browse(speed)
         } else {
@@ -203,7 +190,7 @@ struct FlowTouch: Equatable, Sendable {
             // Still along the row, which a thumb draws as an arc.
             anchor = point
             (slanted, fresh) = (0, 0)
-        } else if marks, !isOnPhoto || abs(anchor.x - start.x) <= Self.aside || isUpright, dy >= Self.turn, dy > 1.2 * dx {
+        } else if !isOnPhoto, dy >= Self.turn, dy > 1.2 * dx {
             // The photo he was looking at before the stroke, not the one a leaning stroke slid on to.
             // Without the times, that is the photo at the last place along the row.
             if time == nil { offset -= slanted } else if let first = recent.first { offset = first.from }
@@ -246,28 +233,21 @@ struct FlowTouch: Equatable, Sendable {
 
     // MARK: Up or down
 
-    /// The whole stroke went more up or down than aside.
-    private var isUpright: Bool { abs(point.y - start.y) > 1.2 * abs(point.x - start.x) }
-
     private mutating func lock(from point: CGPoint) {
         phase = .deciding
         strokeStart = point
         lockPoint = self.point
         (slanted, fresh) = (0, 0)
         recent = []
-        (settled, heading, isCapped) = (offset, 0, false)
         decide()
     }
 
     private mutating func decide() {
         let up = strokeStart.y - point.y
-        // A swipe across the photo at a slant is not a mark, however far up or down it ends.
-        let counts = !isOnPhoto || isUpright
-        if !counts { verdict = nil }
         switch verdict {
-        case nil where counts && up >= reachUp: (verdict, wasArmed) = (.yes, true)
-        case nil where counts && -up >= reachDown: (verdict, wasArmed) = (.no, true)
-        case .yes where up < releaseUp, .no where -up < releaseDown:
+        case nil where up >= Self.reachUp: (verdict, wasArmed) = (.yes, true)
+        case nil where -up >= reachDown: (verdict, wasArmed) = (.no, true)
+        case .yes where up < Self.releaseUp, .no where -up < releaseDown:
             verdict = nil
             lockPoint = point
         default: break
@@ -285,10 +265,7 @@ struct FlowTouch: Equatable, Sendable {
         anchor = point
         leaning = nil
         phase = .stepping
-        guard isSlide else { return }
-        let before = offset
-        follow()
-        if isOnPhoto { pace(speed, from: before) }
+        if isSlide { follow() }
     }
 }
 

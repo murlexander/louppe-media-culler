@@ -22,6 +22,10 @@ enum Stroke {
 struct Rail: View {
     let viewer: Viewer
     let decisions: Decisions
+    let fingers: FingerCount
+    /// Room under the ticks that hears the thumb too, which lands there when it works without looking.
+    /// Above the ticks the photo hears it.
+    var below: CGFloat = 0
     let stroke: (Stroke) -> Void
     /// For VoiceOver, which reads the strip as one element.
     let step: (Int) -> Void
@@ -32,7 +36,7 @@ struct Rail: View {
 
     var body: some View {
         Canvas { context, size in
-            let place = viewer.place, count = viewer.count, middle = size.width / 2, y = size.height / 2
+            let place = viewer.place, count = viewer.count, middle = size.width / 2, y = (size.height - below) / 2
             let reach = Int(min(middle, Self.widest / 2) / Self.spacing)
             for offset in -reach...reach {
                 let index = place + offset, x = middle + CGFloat(offset) * Self.spacing
@@ -51,7 +55,7 @@ struct Rail: View {
                 }
             }
         }
-        .overlay { RailPad(stroke: stroke) }
+        .overlay { RailPad(fingers: fingers, stroke: stroke) }
         .contentShape(.rect)
         .accessibilityElement()
         .accessibilityLabel("Photos")
@@ -75,9 +79,10 @@ struct Rail: View {
 
 /// Hears one finger on the strip, with every position it takes.
 private struct RailPad: UIViewRepresentable {
+    let fingers: FingerCount
     let stroke: (Stroke) -> Void
 
-    func makeUIView(context: Context) -> PadView { PadView() }
+    func makeUIView(context: Context) -> PadView { PadView(fingers: fingers) }
     func updateUIView(_ view: PadView, context: Context) { view.stroke = stroke }
     /// A turned phone builds the strip anew. The finger that was on the old one marks nothing.
     static func dismantleUIView(_ view: PadView, coordinator: ()) { view.end() }
@@ -91,9 +96,11 @@ final class PadView: UIView {
     private var strayed = false
     /// The finger came down while another one was there. It can tap, and nothing else.
     private var onlyTaps = false
+    private let fingers: FingerCount
 
-    override init(frame: CGRect) {
-        super.init(frame: frame)
+    init(fingers: FingerCount) {
+        self.fingers = fingers
+        super.init(frame: .zero)
         isMultipleTouchEnabled = true
         backgroundColor = .clear
     }
@@ -110,7 +117,7 @@ final class PadView: UIView {
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard let touch = touches.first else { return }
-        let others = event?.allTouches?.filter { $0 !== touch && $0.phase != .ended && $0.phase != .cancelled } ?? []
+        let others = event?.allTouches?.filter { $0 !== touch && $0.phase != .ended && $0.phase != .cancelled && !fingers.isResting($0, at: touch.timestamp) } ?? []
         if finger != nil {
             // A second finger ends the stroke without a mark, as it does for the hold in the grid.
             // Two thumbs that tap in turn overlap, though: a finger that has only rested, and not
@@ -150,14 +157,27 @@ final class PadView: UIView {
 }
 
 /// How many fingers are on the screen, wherever they are, and word of each one that joins another.
+/// A hand that holds an iPad often rests on the screen. A finger that has lain still for a while
+/// belongs to it, and does not make a pinch of the push of another one.
 @MainActor final class FingerCount {
+    static let rest: TimeInterval = 0.3
     private(set) var down = 0
+    private var began: [ObjectIdentifier: (place: CGPoint, time: TimeInterval)] = [:]
     /// One more finger came down while another was there.
     var joined: () -> Void = {}
 
     fileprivate func count(_ event: UIEvent, isNew: Bool) {
-        down = event.allTouches?.count { $0.phase != .ended && $0.phase != .cancelled } ?? 0
-        if isNew, down > 1 { joined() }
+        let all = (event.allTouches ?? []).filter { $0.phase != .ended && $0.phase != .cancelled }
+        began = began.filter { id, _ in all.contains { ObjectIdentifier($0) == id } }
+        for touch in all where began[ObjectIdentifier(touch)] == nil { began[ObjectIdentifier(touch)] = (touch.location(in: nil), touch.timestamp) }
+        down = all.count { !isResting($0, at: event.timestamp) }
+        if isNew, all.count > 1 { joined() }
+    }
+
+    func isResting(_ touch: UITouch, at time: TimeInterval) -> Bool {
+        guard let first = began[ObjectIdentifier(touch)] else { return false }
+        let now = touch.location(in: nil)
+        return time - first.time > Self.rest && hypot(now.x - first.place.x, now.y - first.place.y) < FlowTouch.slop
     }
 }
 
@@ -221,6 +241,7 @@ private final class FingerWatch: UIGestureRecognizer {
     }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) { fingers.count(event, isNew: true) }
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) { fingers.count(event, isNew: false) }
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) { lifted(event) }
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { lifted(event) }
     override func canPrevent(_ other: UIGestureRecognizer) -> Bool { false }
@@ -228,6 +249,6 @@ private final class FingerWatch: UIGestureRecognizer {
 
     private func lifted(_ event: UIEvent) {
         fingers.count(event, isNew: false)
-        if fingers.down == 0 { state = .failed }
+        if event.allTouches?.allSatisfy({ $0.phase == .ended || $0.phase == .cancelled }) != false { state = .failed }
     }
 }

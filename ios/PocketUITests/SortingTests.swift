@@ -382,33 +382,14 @@ import XCTest
         Fingers.play([[(from, 0)] + Fingers.line(from, CGPoint(x: from.x + 100, y: from.y), from: 0.3, to: 1.3)])
         XCTAssertEqual(place, first, "and back through three")
         nothingIsMarked("swiping the photo")
-        // A swipe that bends upwards at its end marks nothing.
-        let aside = CGPoint(x: from.x - 140, y: from.y)
-        Fingers.play([Fingers.line(from, aside, from: 0, to: 0.2) + Fingers.line(aside, CGPoint(x: aside.x - 10, y: aside.y - 80), from: 0.2, to: 0.35)])
-        nothingIsMarked("a swipe on the photo that bends upwards")
-        Fingers.play([stroke(from: from, by: CGVector(dx: 180, dy: 0), taking: 0.15)])
-        XCTAssertEqual(place, first)
-        // Up is Yes and down is No, from anywhere on the photo, also where the thumb leans aside.
-        let frame = pane.frame, corner = CGPoint(x: frame.maxX - 60, y: frame.midY)
-        Fingers.play([stroke(from: corner, by: CGVector(dx: -30, dy: -120), taking: 0.15)])
-        XCTAssertEqual(pane.value as? String, "Yes")
-        Fingers.play([stroke(from: corner, by: CGVector(dx: 30, dy: 120), taking: 0.15)])
-        XCTAssertEqual(pane.value as? String, "No")
-        XCTAssertEqual(place, first, "and the photo stays")
-        Fingers.play([stroke(from: corner, by: CGVector(dx: 2, dy: 30), taking: 0.15)])
-        XCTAssertEqual(pane.value as? String, "No", "a short one does nothing")
-        XCTAssertTrue(rail.exists)
-        app.place.tap()
-        XCTAssertTrue(rail.waitForNonExistence(timeout: 5), "a tap on the counter closes the viewer")
-        let tile = app.cells.matching(identifier: "tile").firstMatch
-        XCTAssertTrue(tile.isHittable, "and the grid is back")
-        tile.tap()
-        XCTAssertTrue(rail.waitForExistence(timeout: 5))
-        // Zoomed in, a pinch only brings the photo out.
-        pane.pinch(withScale: 3, velocity: 3); sleep(1)
-        pane.pinch(withScale: 0.2, velocity: -3); sleep(1)
-        XCTAssertTrue(rail.exists, "a zoomed photo comes out first")
-        app.leaveViewer()
+        // A swipe that turns upwards marks nothing there.
+        let aside = CGPoint(x: from.x - 40, y: from.y)
+        Fingers.play([Fingers.line(from, aside, from: 0, to: 0.3) + Fingers.line(aside, CGPoint(x: aside.x, y: aside.y - 150), from: 0.3, to: 0.7)])
+        nothingIsMarked("a swipe on the photo that turns upwards")
+        Fingers.play([stroke(from: from, by: CGVector(dx: 4, dy: 260), taking: 0.25)])
+        let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: rail)
+        XCTAssertEqual(XCTWaiter().wait(for: [gone], timeout: 5), .completed, "a pull down on the photo closes the viewer")
+        XCTAssertTrue(app.cells.matching(identifier: "tile").firstMatch.isHittable, "and the grid is back")
     }
 
     /// M4. A second finger ends the stroke, wherever it comes down. Nothing is marked.
@@ -529,6 +510,48 @@ import XCTest
         strip.press(forDuration: 0.05, thenDragTo: strip.withOffset(CGVector(dx: 0, dy: 40)), withVelocity: .slow, thenHoldForDuration: 0.2)
         XCTAssertEqual(mark, "No")
         shot("buttons-landscape-zoomed")
+    }
+
+    /// An iPad held sideways in both hands. The thumb lands on the strip, a little above or below it, and
+    /// leans or flicks, while the other hand rests on the screen. Higher up on the photo a slide down closes.
+    func testThumbsOnASidewaysPad() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad)
+        continueAfterFailure = true
+        open("dial", at: 5)
+        defer { XCUIDevice.shared.orientation = .portrait }
+        let upright = app.frame.size
+        XCUIDevice.shared.orientation = .landscapeLeft
+        sleep(2)
+        // The strip hears the thumb below its ticks too, and is that much taller.
+        let photo = pane.frame, strip = CGRect(x: rail.frame.minX, y: rail.frame.minY, width: rail.frame.width, height: 60), first = place
+        func turned(_ path: Fingers.Path) -> Fingers.Path { path.map { (CGPoint(x: upright.width - $0.point.y, y: $0.point.x), $0.time) } }
+        func thumb(_ from: CGPoint, _ dx: CGFloat, _ dy: CGFloat, _ time: Double = 0.18, at start: Double = 0) -> Fingers.Path {
+            turned(Fingers.line(from, CGPoint(x: from.x + dx, y: from.y + dy), from: start, to: start + time))
+        }
+        func check(_ wanted: String, _ words: String) {
+            usleep(250_000)
+            XCTAssertEqual(mark, wanted, words)
+            XCTAssertEqual(place, first, "\(words): the photo stays")
+            if undo.isEnabled { undo.tap() }
+        }
+        for (spot, x, y) in [("on the strip", 0.5, strip.midY), ("at its right end", 0.95, strip.midY), ("above it", 0.8, strip.minY - 14), ("well above it", 0.8, strip.minY - 90), ("below it", 0.8, strip.maxY + 14)] {
+            let from = CGPoint(x: strip.minX + strip.width * x, y: y)
+            for (way, dx, dy, time) in [("up", 4.0, -100.0, 0.18), ("up, leaning", -60, -100, 0.18), ("up, quick", 4, -80, 0.07)] {
+                Fingers.play([thumb(from, dx, dy, time)]); check("Yes", "\(spot), \(way)")
+            }
+            for (way, dx, dy, time) in [("down", 4.0, 55.0, 0.18), ("down, leaning", 30, 55, 0.18), ("down, quick", 4, 55, 0.07)] {
+                Fingers.play([thumb(from, dx, dy, time)]); check("No", "\(spot), \(way)")
+            }
+        }
+        let hand = CGPoint(x: 14, y: 400), from = CGPoint(x: strip.maxX - 200, y: strip.midY)
+        Fingers.play([turned([(hand, 0), (hand, 1.2)]), thumb(from, 0, -100, at: 0.5)]); check("Yes", "with a hand resting on the photo")
+        // Two fingers that come down together are a pinch, and mark nothing.
+        Fingers.play([turned([(hand, 0), (hand, 0.6)]), thumb(from, 0, -100, at: 0.05)]); check("Unmarked", "two fingers together")
+        // Sideways just above the strip is a swipe on the photo.
+        Fingers.play([thumb(CGPoint(x: from.x, y: strip.minY - 60), -180, 0, 0.15)])
+        XCTAssertEqual(place, first + 1)
+        Fingers.play([thumb(CGPoint(x: from.x, y: photo.minY + photo.height * 0.4), 0, 200, 0.2)])
+        XCTAssertTrue(rail.waitForNonExistence(timeout: 5), "a slide down from higher up closes the viewer")
     }
 
     /// Pictures of one flow for Alex: upright with the largest text, and on its side. A few

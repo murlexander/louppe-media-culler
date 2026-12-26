@@ -217,29 +217,6 @@ final class FlowTouchTests: XCTestCase {
         XCTAssertFalse(Flow.buttons.swipesPhoto(isGrouped: true), "with stacks the drag goes through the stack")
     }
 
-    /// With Dial up is Yes and down is No on the photo too, from 48 points. A stroke across it marks
-    /// nothing, however far up or down it ends, and neither does one that bends at its end.
-    func testUpAndDownOnThePhotoMark() {
-        for (dy, wanted) in [(-60.0, Decision.yes), (60, .no)] {
-            var push = FlowTouch.onPhoto(at: start, marks: true)
-            let end = slide(&push, from: start, by: CGVector(dx: 6, dy: dy))
-            XCTAssertEqual(push.verdict, wanted)
-            XCTAssertEqual(end.photos, 0)
-            _ = slide(&push, from: end.end, by: CGVector(dx: 0, dy: -dy * 0.7))
-            XCTAssertNil(push.verdict, "coming back takes it away")
-            var short = FlowTouch.onPhoto(at: start, marks: true)
-            _ = slide(&short, from: start, by: CGVector(dx: 0, dy: dy * 0.7))
-            XCTAssertNil(short.verdict)
-            var slant = FlowTouch.onPhoto(at: start, marks: true)
-            _ = slide(&slant, from: start, by: CGVector(dx: -150, dy: dy * 2))
-            XCTAssertNil(slant.verdict, "a stroke across the photo at a slant")
-            var bent = FlowTouch.onPhoto(at: start, marks: true)
-            let across = slide(&bent, from: start, by: CGVector(dx: -140, dy: 0))
-            _ = slide(&bent, from: across.end, by: CGVector(dx: 0, dy: dy * 1.5))
-            XCTAssertNil(bent.verdict, "a swipe that bends at its end")
-        }
-    }
-
     /// Moves at a steady speed, as a swipe does, with the speed told as the pan tells it.
     private func swipe(_ touch: inout FlowTouch, from: CGPoint, by dx: CGFloat, speed: CGFloat) -> (photos: Int, end: CGPoint) {
         var photos = 0, x: CGFloat = 0
@@ -414,10 +391,11 @@ final class FlowTouchTests: XCTestCase {
         override var allTouches: Set<UITouch>? { fingers }
     }
 
-    private let pad = PadView(frame: CGRect(x: 0, y: 0, width: 440, height: 60)), hand = Hand()
+    private let pad = PadView(fingers: FingerCount()), hand = Hand()
     private var heard: [String] = []
 
     override func setUp() async throws {
+        pad.frame = CGRect(x: 0, y: 0, width: 440, height: 60)
         pad.stroke = { [unowned self] event in
             switch event {
             case .began: heard.append("began")
