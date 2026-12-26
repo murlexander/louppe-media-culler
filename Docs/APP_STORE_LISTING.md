@@ -1,5 +1,37 @@
 # App Store listing and search (ASO) — 4 November 2026
 
+## 1.16.0: text ready, not submitted (27 December 2026)
+
+[metadata.json](app-store-1.16/metadata.json) holds the name, subtitle, keywords,
+promotional text, description and What’s New for 15 locales: the 11 live ones and
+Polish, Korean, Italian and Dutch, which go out with 1.16. It replaces the text of
+24 December. Names, subtitles and keywords of the 11 live locales are unchanged.
+
+- What’s New leads with cameras on a cable, speed and the map. The description
+  names cameras and the map, and says that six anonymous counts are sent only
+  after Share. The old “no app analytics” sentence is gone, because it would be false.
+- “Three to seven times faster” comes from the 17,000-photo figures in the
+  changelog: next photo 74 → 17 ms, Yes or No 128 → 27, Grid click 58 → 20, filter
+  about 180 → 25. The comparison build was 1.16 before the speed work, not 1.15.
+- Paste it only with a build that has the six counts, and check it against the
+  final changelog first. If Share fails in the signed Store build, remove its What’s
+  New line and the last part of the description’s third paragraph.
+- No native speaker has read any text outside English.
+
+Add this to the review notes, after the usage-counts paragraph of
+[APP_STORE.md](APP_STORE.md#usage-counts), and attach sample photos with GPS data:
+
+> New in 1.16: cameras on a USB cable. Connect a camera that offers its photos over
+> USB (PTP or MTP) and choose it on the start screen. Louppe uses ImageCaptureCore
+> and the com.apple.security.device.usb entitlement. It shows the photos without
+> copying them. Export copies the chosen ones to a folder. Clean Up deletes photos
+> from the camera only after the person confirms, and first puts a copy in the Mac’s
+> Trash. No camera is needed to review the rest of the app.
+>
+> New in 1.16: the map. Open a folder of photos that contain GPS data and choose
+> Map in the toolbar, or press M. Nothing loads until the person chooses Show Map.
+> Louppe does not use Location Services and never asks for the Mac’s location.
+
 Current Store state: **1.15.0 (20) is live**, released automatically on 8 December after review; its What's New covers all 11 locales, and the metadata and screenshots are inherited. See the [1.15.0 release record](Archive/2026-12-08/RELEASE_1.15.0_PREPARATION_2026-12-08.md).
 
 Earlier (18 November): 1.14.1 (19) was released automatically on 18 November after review (submitted 17 November); its What's New covers 1.14.0 and 1.14.1 in all 11 locales, other metadata and screenshots are inherited, and export compliance is unchanged (`usesNonExemptEncryption=false`). See [1.14.1 release record](Archive/2026-11-17/RELEASE_1.14.1_PREPARATION_2026-11-17.md).
