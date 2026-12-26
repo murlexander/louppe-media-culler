@@ -9,7 +9,7 @@ final class Viewer {
     private(set) var shots: [Int] = [0]
     /// The pane that decisions and the filmstrip act on.
     var active = 0
-    /// The stroke of a flow that is under way, on the strip or on the photo. It changes with every
+    /// The stroke that is under way, on the strip or on the photo. It changes with every
     /// move of the finger, so only what shows of it is watched: `leaning` and `verdict`.
     @ObservationIgnored private(set) var stroke: FlowTouch?
     /// Where the stroke points, and what lifting now would mark.
@@ -86,9 +86,14 @@ final class Viewer {
         shots = [place - starts[low]]
     }
 
-    /// Goes on or back by so many photos and stops at either end. Returns how far it went.
+    /// Goes on or back by so many photos and stops at either end. Of two at once the chosen one changes,
+    /// within the stack. Returns how far it went.
     @discardableResult
     func walk(_ by: Int) -> Int {
+        guard !isPair else {
+            let way = by.signum()
+            return (0..<abs(by)).prefix { _ in step(way) }.count * way
+        }
         let from = place, to = max(0, min(count - 1, from + by))
         if to != from { go(to: to) }
         return to - from
@@ -132,11 +137,13 @@ final class Viewer {
         if let pane = shots.firstIndex(of: shot) { active = pane } else { shots[active] = shot }
     }
 
-    /// The next shot, skipping the one in the other pane, and going on to the next scene at the end.
-    func step(_ by: Int) {
+    /// The next shot of the stack, skipping the one in the other pane. False at the end of the stack.
+    private func step(_ by: Int) -> Bool {
         var next = shot + by
-        if isPair, next == shots[1 - active] { next += by }
-        if stack.photos.indices.contains(next) { shots[active] = next } else if !isPair { move(by) }
+        if next == shots[1 - active] { next += by }
+        guard stack.photos.indices.contains(next) else { return false }
+        shots[active] = next
+        return true
     }
 
     func move(_ by: Int) {
@@ -168,26 +175,22 @@ struct ViewerScreen: View {
     @State private var isShown = false
     @State private var pull: CGFloat = 0
     @State private var notice: String?
-    @State private var flow = Flow.remembered
     @State private var preloader = Preloader()
     /// 1 while he goes forwards, -1 backwards: more is read ahead on that side.
     @State private var heading = 1
-    /// What the drag on the photo is: a stroke of the flow, a push that marks, a drag through the shots of a stack,
-    /// a pull down that closes, or nothing.
-    private enum Drag { case none, unclear, stroke, push, scrub(Int), pull }
-    @State private var dragging = Drag.none
     /// Lets the photos run on while the thumb rests at an end of the strip.
     @State private var running: Task<Void, Never>?
     /// The end of the list was felt and said in this touch.
     @State private var saidEnd = false
-    @State private var fingers = FingerCount()
+    @State private var thumb = ThumbTouch(fingers: FingerCount())
+    /// Which of two photos at once the finger is on.
+    @State private var touched: Int?
     @State private var presses = Presses()
     /// Where Yes and No stand in the window.
     @State private var places: [Decision: CGRect] = [:]
     /// What the system keeps free at the lower edge.
     @State private var edge: CGFloat = 0
-    /// Zoomed in at all, and far enough to judge sharpness.
-    @State private var isZoomed = false
+    /// Zoomed in far enough to judge sharpness.
     @State private var isClose = false
     private let scan: Scan
     private let close: (Stack, String?) -> Void
@@ -226,11 +229,10 @@ struct ViewerScreen: View {
                 guard !Task.isCancelled else { return }
                 for shot in viewer.shots { model.saw(viewer.stack.photos[shot].id) }
             }
-            .sensoryFeedback(.selection, trigger: flow == .buttons ? viewer.photo.id : "")
             .accessibilityAction(.escape) { leave() }
     }
 
-    /// The screen, with what it reads and lets go of as the photo, the zoom and the flow change.
+    /// The screen, with what it reads and lets go of as the photo and the zoom change.
     private var watched: some View {
         screen
             .onChange(of: scan.days) {
@@ -258,31 +260,20 @@ struct ViewerScreen: View {
             .onAppear {
                 Touch.prepare()
                 // A second finger ends a stroke without a mark, wherever it comes down.
-                fingers.joined = { endStroke() }
-                fingers.landed = { [presses] in presses.land($0, at: $1) }
-                zoom.changed = { (isZoomed, isClose) = (zoom.isIn, zoom.isClose) }
-            }
-            .onChange(of: flow) {
-                Flow.remembered = flow
-                // Two at once belong to the buttons. The photo he acts on stays.
-                if viewer.isPair { viewer.togglePair() }
-                endStroke()
-                pull = 0
+                thumb.fingers.joined = { endStroke() }
+                thumb.fingers.landed = { [presses] in presses.land($0, at: $1) }
+                thumb.stroke = { stroke($0) }
+                zoom.changed = { isClose = zoom.isClose }
             }
     }
 
     private var screen: some View {
-        Group {
-            switch (flow.hasRail, isLow) {
-            case (true, true): lowFlow
-            case (true, false): uprightFlow
-            case (false, true): low
-            case (false, false): upright
-            }
-        }
+        Group { if isLow { low } else { upright } }
+        // The black around the photo hears the thumb as the photo does. Buttons and the strip lie over it.
+        .background { ThumbArea(place: .photo).ignoresSafeArea() }
         .background { Color.surround.opacity(1 - Double(min(pull, 300)) / 500).ignoresSafeArea() }
         .background { keys }
-        .background { FingerWatching(fingers: fingers) }
+        .background { FingerWatching(fingers: thumb.fingers, thumb: thumb) }
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { edge = $0 }
         #if DEBUG
         .background { if FlickClock.isOn { TouchWatching() } }
@@ -295,27 +286,29 @@ struct ViewerScreen: View {
         .onAppear { withAnimation(.easeOut(duration: 0.18)) { isShown = true } }
     }
 
+    /// The photo, the strip under it, and one row for the thumbs. Undo stands over the black at the top left, as in
+    /// the grid, and what a stack needs at the top right.
     private var upright: some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
                 undoButton
                 Spacer(minLength: 4)
-                position
-                Spacer(minLength: 4)
-                flowSwitch; pairButton; stackMenu
+                if isSideways { position; Spacer(minLength: 4) }
+                stackTools
             }
-            .padding(.horizontal, 16).padding(.vertical, 8)
+            .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 8)
             // Beside the buttons of an iPad window that does not fill the screen.
             .containerCornerOffset(.leading, sizeToFit: true)
             .dynamicTypeSize(...DynamicTypeSize.accessibility1)
             // One tree for both places of the buttons, so that a turned iPad keeps the zoom.
             HStack(spacing: 0) {
                 VStack(spacing: 0) {
-                    photoArea.overlay(alignment: .bottom) { zoomRail }
-                    if viewer.stack.count > 1 { Filmstrip(viewer: viewer, decisions: model.decisions, axis: .horizontal) }
+                    photoArea
+                    if isStack { stackRow }
+                    rail.padding(.bottom, isSideways ? lift : 0)
                 }
                 if isSideways {
-                    controls
+                    VStack(spacing: 12) { yes; no }
                         .frame(width: 76).frame(maxHeight: 460)
                         .padding(.leading, 14).padding(.trailing, 16).padding(.vertical, 12)
                         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
@@ -323,102 +316,49 @@ struct ViewerScreen: View {
             }
             if !isSideways {
                 controls
-                    .frame(maxWidth: 520)
-                    .padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 6)
+                    .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 6)
                     .dynamicTypeSize(...DynamicTypeSize.accessibility2)
             }
         }
         .onGeometryChange(for: Bool.self) { $0.size.width > $0.size.height && $0.size.width >= 700 && $0.foldAcross == nil } action: { isSideways = $0 }
     }
 
+    /// A phone on its side: Undo at the left of the photo, everything else at its right.
     private var low: some View {
         HStack(spacing: 0) {
-            photoArea.ignoresSafeArea(edges: .vertical).overlay(alignment: .bottom) { zoomRail }
-            if viewer.stack.count > 1 { Filmstrip(viewer: viewer, decisions: model.decisions, axis: .vertical).ignoresSafeArea(edges: .vertical) }
-            VStack(spacing: 8) {
-                HStack { Spacer(); undoButton }
-                position
-                flowSwitch
-                Spacer(minLength: 0)
-                controls
-                Spacer(minLength: 0)
-                HStack { pairButton; Spacer(); stackMenu }
-            }
-            .frame(width: 128)
-            // The side of a closed iPhone Duo has no safe area to keep them off the edge.
-            .padding(.leading, 10).padding(.trailing, 12).padding(.vertical, 12)
-            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-        }
-    }
-
-    /// Dial: the photo, the strip under the thumb, and one quiet row below it.
-    /// Undo stands under the right thumb, and the counter under the middle of the strip.
-    private var uprightFlow: some View {
-        VStack(spacing: 0) {
-            photoArea
-            rail(under: Rail.under)
-            HStack(spacing: 8) {
-                flowSwitch
-                Spacer(minLength: 4)
-                if viewer.stack.count > 1 { stackMenu }
-                undoButton
-            }
-            // The strip hears a thumb that comes down on the counter.
-            .overlay { position.padding(.horizontal, 104).allowsHitTesting(false) }
-            .padding(.horizontal, 16).padding(.bottom, 6)
-            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-        }
-    }
-
-    private var lowFlow: some View {
-        HStack(spacing: 0) {
+            VStack { undoButton; Spacer(minLength: 0) }.padding(.leading, 12).padding(.trailing, 4).padding(.vertical, 12)
             VStack(spacing: 0) {
                 photoArea
-                rail().padding(.bottom, lift)
+                rail.padding(.bottom, lift)
             }
             .ignoresSafeArea(edges: .top)
+            if isStack { Filmstrip(viewer: viewer, decisions: model.decisions, axis: .vertical).ignoresSafeArea(edges: .vertical) }
             VStack(spacing: 8) {
-                HStack { Spacer(); flowSwitch }
+                if isStack { HStack { stackTools } }
                 position
                 Spacer(minLength: 0)
-                HStack { if viewer.stack.count > 1 { stackMenu }; Spacer(); undoButton }
+                yes; no
+                if isStack { onlyThis }
+                Spacer(minLength: 0)
             }
-            .frame(width: 128)
+            .frame(width: 104)
             // The side of a closed iPhone Duo has no safe area to keep them off the edge.
-            .padding(.leading, 10).padding(.trailing, 12).padding(.vertical, 12)
+            .padding(.leading, 8).padding(.trailing, 12).padding(.vertical, 12)
             .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         }
     }
 
-    private func rail(under: CGFloat = 0) -> some View {
-        Rail(viewer: viewer, decisions: model.decisions, fingers: fingers, stroke: { stroke($0, onStrip: true) }, step: { walk($0) })
-            .frame(height: Rail.height + under).padding(.bottom, -under)
-    }
+    private var rail: some View { Rail(viewer: viewer, decisions: model.decisions) { walk($0) } }
 
     /// A strip with nothing under it stands just high enough for the shortest push down from its
     /// lowest part. The bar of the system at the edge takes most of that.
     private var lift: CGFloat { max(0, FlowTouch.leastRoom - edge) }
-
-    /// With Buttons a zoomed photo takes the drags for itself, and without stacks there is no
-    /// filmstrip to tap either. The strip comes over the photo for as long as he is zoomed in.
-    private var showsZoomRail: Bool { flow == .buttons && isZoomed && !scan.isGrouped }
-
-    /// The buttons stand under it, or at its side.
-    private var zoomLift: CGFloat { isLow || isSideways ? lift : 0 }
-
-    @ViewBuilder private var zoomRail: some View {
-        if showsZoomRail { rail().padding(.bottom, zoomLift).background(Color.surround.opacity(0.85)) }
-    }
 
     private var photoArea: some View {
         panes
             .modifier(AboveFold())
             .offset(y: pull)
             .scaleEffect(1 - min(pull, 300) / 1500)
-            .overlay(alignment: .bottomTrailing) {
-                // What is marked is always in sight, beside the thumb.
-                if flow.hasRail, let decision { Mark(decision: decision, font: .system(size: 40)).padding(12).allowsHitTesting(false).accessibilityHidden(true) }
-            }
             .overlay {
                 if let leaning = viewer.leaning {
                     // High up for either verdict, where a thumb that works low never covers it.
@@ -433,9 +373,7 @@ struct ViewerScreen: View {
                     Rectangle().strokeBorder(clears(verdict) ? Color(white: 0.6) : verdict == .yes ? Color.yes : .no, lineWidth: 5).allowsHitTesting(false)
                 }
             }
-            .overlay(alignment: .bottom) {
-                Notices(text: $notice).padding(.bottom, showsZoomRail ? Rail.height + zoomLift + 8 : 8)
-            }
+            .overlay(alignment: .bottom) { Notices(text: $notice).padding(.bottom, 8) }
     }
 
     // MARK: Parts
@@ -446,60 +384,52 @@ struct ViewerScreen: View {
             .disabled(!model.decisions.canUndo(in: scan.ids))
     }
 
-    /// Only with grouping on: a photo that stands alone has no second shot to show.
-    @ViewBuilder private var pairButton: some View {
-        if scan.isGrouped {
+    /// What compares, splits and joins is there only while a stack is open.
+    private var isStack: Bool { viewer.stack.count > 1 }
+
+    @ViewBuilder private var stackTools: some View {
+        if isStack {
             Button(viewer.isPair ? "One" : "Two at once", systemImage: viewer.isPair ? "rectangle" : "rectangle.split.2x1") {
                 withAnimation(reduceMotion ? nil : .snappy(duration: 0.2)) { viewer.togglePair() }
             }
             .buttonStyle(ViewerButton())
-            .disabled(viewer.stack.count < 2)
+            stackMenu
         }
     }
 
-    /// Changes the way to sort at any moment. The photo in view stays.
-    private var flowSwitch: some View {
-        Menu {
-            Picker("Way to Sort", selection: $flow) {
-                ForEach(Flow.allCases) { Label($0.name, systemImage: $0.symbol).tag($0) }
-            }
-        } label: {
-            Label("Way to sort, \(flow.name)", systemImage: flow.symbol)
+    /// The shots of the stack, and the button that keeps the one in view.
+    @ViewBuilder private var stackRow: some View {
+        let shots = Filmstrip(viewer: viewer, decisions: model.decisions, axis: .horizontal)
+        if textSize.isAccessibilitySize {
+            shots
+            onlyThis.padding(.horizontal, 16).padding(.top, 8).dynamicTypeSize(...DynamicTypeSize.accessibility2)
+        } else {
+            HStack(spacing: 0) { shots; onlyThis.fixedSize(horizontal: true, vertical: false).padding(.top, 8).padding(.trailing, 16) }
         }
-        .buttonStyle(ViewerButton())
-        .accessibilityIdentifier("flow")
     }
 
     private var position: some View {
         VStack(spacing: 1) {
-            if flow.hasRail || !scan.isGrouped {
-                Text("\(viewer.place + 1) of \(viewer.count)").font(.headline).monospacedDigit()
-            } else if viewer.stack.count > 1 {
-                Text("\(viewer.shot + 1) of \(viewer.stack.count)").font(.headline).monospacedDigit()
-            }
-            // A narrow phone with all five buttons, and the largest text, leave room for the time only.
+            Text("\(viewer.place + 1) of \(viewer.count)").font(.headline).monospacedDigit()
+            // A narrow phone and the largest text leave room for the time only.
             // The day stands above the grid.
             ViewThatFits(in: .horizontal) {
                 if !textSize.isAccessibilitySize { Text(viewer.photo.when(.dateTime.day().month().hour().minute())) }
                 Text(viewer.photo.when(.dateTime.hour().minute()))
             }
-            .font(viewer.stack.count > 1 || flow.hasRail || !scan.isGrouped ? .caption : .headline)
-            .foregroundStyle(viewer.stack.count > 1 || flow.hasRail || !scan.isGrouped ? Color.quiet : .white)
+            .font(.caption).foregroundStyle(Color.quiet)
             PhotoStatus(id: viewer.photo.id).font(.caption).foregroundStyle(Color.quiet)
         }
         .foregroundStyle(.white)
         .lineLimit(1).minimumScaleFactor(0.6)
+        // The black hears a thumb that comes down on it.
+        .allowsHitTesting(false)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("position")
     }
 
     /// Mends a stack that holds too much or too little.
-    /// Only with grouping on: without it there is nothing to split or join.
-    @ViewBuilder private var stackMenu: some View {
-        if scan.isGrouped { stackChoices }
-    }
-
-    private var stackChoices: some View {
+    private var stackMenu: some View {
         Menu("Stack", systemImage: "square.stack") {
             if viewer.stack.shotCount > 1 {
                 Section {
@@ -541,7 +471,7 @@ struct ViewerScreen: View {
 
     private func pane(_ index: Int) -> some View {
         let photo = viewer.stack.photos[min(viewer.shots[index], viewer.stack.count - 1)]
-        return ZoomPane(photo: photo, edits: PhotoEdits.shared.count[photo.id, default: 0], zoom: zoom, drag: { drag($0, in: index) }, tap: { viewer.active = index }, mark: model.decisions[photo.id], actions: [
+        return ZoomPane(photo: photo, edits: PhotoEdits.shared.count[photo.id, default: 0], zoom: zoom, index: index, tap: { viewer.active = index }, mayPinch: { viewer.stroke == nil || thumb.fingers.stirring > 1 }, pinched: { endStroke() }, mark: model.decisions[photo.id], actions: [
             // Of two at once, VoiceOver acts on the one it stands on.
             ("Yes", { viewer.active = index; answer(.yes) }), ("No", { viewer.active = index; answer(.no) }),
             ("Next photo", { viewer.active = index; say(1) }), ("Previous photo", { viewer.active = index; say(-1) }), ("Undo", { undo() }), ("Back to Grid", { leave() }),
@@ -556,29 +486,28 @@ struct ViewerScreen: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    /// Play stands in the middle with Buttons. With Dial it stands in a lower corner of the
-    /// picture, so that a swipe can begin in the middle.
+    /// Play stands in a lower corner of the picture, so that a slide can begin in the middle.
     private func play(_ photo: Photo) -> some View {
         GeometryReader { space in
             let size = space.size, ratio = photo.aspectRatio
             let picture = size.width > size.height * ratio ? CGSize(width: size.height * ratio, height: size.height) : CGSize(width: size.width, height: size.width / ratio)
             VideoButton(photo: photo).id(photo.id)
-                .padding(flow.hasRail ? 12 : 0)
-                .frame(width: picture.width, height: picture.height, alignment: flow.hasRail ? .bottomLeading : .center)
+                .padding(12)
+                .frame(width: picture.width, height: picture.height, alignment: .bottomLeading)
                 .frame(width: size.width, height: size.height)
         }
     }
 
+    /// No at the left, Yes at the right, and where he is between them.
     @ViewBuilder private var controls: some View {
-        let isStack = flow.offersOnlyThis(shots: viewer.stack.count)
-        if isLow {
-            VStack(spacing: 8) { yes; no; if isStack { onlyThis } }
-        } else if isSideways {
-            VStack(spacing: 12) { yes; no; if isStack { onlyThis } }
-        } else if textSize.isAccessibilitySize {
-            VStack(spacing: 8) { HStack(spacing: 8) { no; yes }; if isStack { onlyThis } }
+        if textSize.isAccessibilitySize {
+            VStack(spacing: 6) { position; HStack(spacing: 12) { no; yes } }
         } else {
-            HStack(spacing: 12) { no; yes; if isStack { onlyThis } }
+            HStack(spacing: 8) {
+                no.frame(maxWidth: 190)
+                position.frame(maxWidth: .infinity)
+                yes.frame(maxWidth: 190)
+            }
         }
     }
 
@@ -605,7 +534,7 @@ struct ViewerScreen: View {
             .accessibilityHint("Marks this shot Yes and the others you have looked at No, and returns to the grid")
     }
 
-    // MARK: Flows
+    // MARK: Going on and marking
 
     /// Goes on or back through all the photos, in place. An end is felt and said, once in a touch.
     @discardableResult
@@ -616,19 +545,20 @@ struct ViewerScreen: View {
             heading = by > 0 ? 1 : -1
             // What was said belonged to the photo before.
             notice = nil
-            if flow.hasRail { Touch.next() }
+            Touch.next()
         }
         if moved != by, viewer.stroke == nil || !saidEnd {
             saidEnd = true
             Touch.end()
-            notice = by > 0 ? "Last photo" : "First photo"
+            let what = viewer.isPair ? "shot" : "photo"
+            notice = by > 0 ? "Last \(what)" : "First \(what)"
         }
         return moved
     }
 
-    /// VoiceOver went on or back by an action of the photo, and hears which photo came.
+    /// VoiceOver went on or back, and hears which photo came.
     private func say(_ by: Int, after words: String = "") {
-        guard walk(by) != 0 else { return }
+        guard walk(by) != 0 || !words.isEmpty else { return }
         AccessibilityNotification.Announcement("\(words)\(viewer.place + 1) of \(viewer.count), \(decision.name)").post()
     }
 
@@ -636,34 +566,33 @@ struct ViewerScreen: View {
     /// so its button is not lit.
     private func clears(_ decision: Decision) -> Bool { model.decisions.isWhole(viewer.photo.id, decision) }
 
-    /// Yes or No from a button, a key or VoiceOver. With Buttons the next photo comes, in its stack first
-    /// and then in the next one. The last photo stays and says so.
+    /// Yes or No from a button, a key or VoiceOver. The next photo comes, in its stack first and then in the
+    /// next one, and the last one stays and says so. One that takes a mark away stays, and so does one of two
+    /// at once, which he is comparing.
     private func answer(_ decision: Decision) {
-        let goesOn = flow.goesOn(clears: clears(decision), isPair: viewer.isPair)
-        mark(decision)
-        if goesOn { say(1, after: decision == .yes ? "Marked Yes. " : "Marked No. ") }
+        let stays = clears(decision) || viewer.isPair, words = mark(decision)
+        if stays { AccessibilityNotification.Announcement(words).post() } else { say(1, after: "\(words). ") }
     }
 
-    /// Yes or No for the photo in view. The same mark again takes it away.
-    private func mark(_ decision: Decision) {
+    /// Yes or No for the photo in view. The same mark again takes it away. Answers what was done.
+    private func mark(_ decision: Decision) -> String {
         let id = viewer.photo.id, clears = clears(decision)
         model.change { $0.toggle(id, decision) }
-        guard flow.hasRail else { return }
         if clears { Touch.cleared() } else if decision == .yes { Touch.yes() } else { Touch.no() }
-        AccessibilityNotification.Announcement(clears ? "Unmarked" : decision == .yes ? "Marked Yes" : "Marked No").post()
+        return clears ? "Unmarked" : decision == .yes ? "Marked Yes" : "Marked No"
     }
 
-    /// One finger on the strip or on the photo: sideways flicks. On the strip up or down decides, and lifting marks.
-    private func stroke(_ event: Stroke, onStrip: Bool) {
+    /// One finger, on the strip, on the photo or on the black around it. FlowTouch knows what it means.
+    private func stroke(_ event: Stroke) {
         switch event {
-        case .began(let point, let width, let room):
+        case .began(let point, let ground, let width, let above, let below, let pane):
             endStroke()
             // A stroke belongs to one finger. With another one down it is something else, such as a pinch.
-            guard fingers.down <= 1 else { return }
-            (notice, saidEnd) = (nil, false)
+            // Zoomed in, a finger moves the photo about, and only the strip goes through the photos.
+            guard isShown, thumb.fingers.down <= 1, ground == .strip || !zoom.isIn else { return }
+            (notice, saidEnd, touched) = (nil, false, pane)
             Touch.prepare()
-            viewer.aim(onStrip ? .onStrip(at: point, room: room) : .onPhoto(at: point))
-            guard width > 0 else { return }
+            viewer.aim(FlowTouch(at: point, on: ground, above: above, below: below))
             running = Task {
                 while !Task.isCancelled {
                     try? await Task.sleep(for: FlowTouch.tick)
@@ -681,16 +610,27 @@ struct ViewerScreen: View {
             guard var touch = viewer.stroke else { return }
             let armed = touch.verdict
             let by = touch.move(to: point, speed: speed, at: time)
+            // Of two at once it is about the one it began on.
+            if !touch.isResting, let pane = touched, viewer.isPair { (viewer.active, touched) = (pane, nil) }
             if by != 0 {
                 let moved = walk(by)
                 if moved != by { touch.blocked(by - moved) }
             }
             if touch.verdict != nil, touch.verdict != armed { Touch.armed() }
             viewer.aim(touch)
-        case .ended(let tap):
+            if touch.isClosing { pull = touch.fall }
+        case .ended(let tap, let falling):
             running?.cancel()
             let wasResting = viewer.stroke?.isResting == true
-            if let verdict = viewer.lift() { mark(verdict) } else if let tap, wasResting { walk(tap) }
+            if viewer.stroke?.closes(speed: falling) == true {
+                viewer.aim(nil)
+                leave()
+            } else if let verdict = viewer.lift() {
+                AccessibilityNotification.Announcement(mark(verdict)).post()
+            } else if let tap, wasResting {
+                walk(tap)
+            }
+            settle()
         case .cancelled:
             endStroke()
         case .tapped(let side):
@@ -705,7 +645,11 @@ struct ViewerScreen: View {
         running?.cancel()
         running = nil
         viewer.aim(nil)
+        settle()
     }
+
+    /// The photo goes back to its place when a pull did not close the viewer.
+    private func settle() { if pull != 0, isShown { withAnimation(.snappy) { pull = 0 } } }
 
     /// Reads the pictures around the photo in view, and keeps the large ones while he looks closely.
     private func aim() {
@@ -770,82 +714,16 @@ struct ViewerScreen: View {
         regroup([photos], as: .join, showing: viewer.photo.id, saying: "\(photos.count) shots in one stack")
     }
 
-    /// Up or down on the photo. Just above the strip of Dial the thumb means the strip and marks.
-    /// Higher up it pulls the photo down, which closes the viewer.
-    private func push(from down: CGPoint, in pan: UIPanGestureRecognizer) {
-        guard let view = pan.view, flow.hasRail, down.y > view.bounds.height - min(160, view.bounds.height / 4) else { return dragging = .pull }
-        dragging = .push
-        let room = view.window.map { $0.bounds.maxY - view.convert(down, to: $0).y } ?? .infinity
-        stroke(.began(down, width: 0, room: room), onStrip: true)
-    }
-
-    /// A drag on a photo that is not zoomed in. Sideways goes through the photos and never marks.
-    /// With stacks, Buttons goes sideways through the shots of the stack, as the hold in the grid
-    /// does. Down closes the viewer.
-    private func drag(_ pan: UIPanGestureRecognizer, in index: Int) {
-        let moved = pan.translation(in: pan.view), point = pan.location(in: pan.view), speed = pan.velocity(in: pan.view)
-        if pan.state == .began {
-            viewer.active = index
-            // The other finger is on the strip, or this is a pinch.
-            dragging = fingers.down > 1 ? .none : .unclear
-        }
-        // By the way the finger has gone since it came down. The speed a drag reports as it begins is not to be trusted.
-        let down = (pan.view as? PaneView)?.touchDown ?? CGPoint(x: point.x - moved.x, y: point.y - moved.y)
-        let across = abs(point.x - down.x), along = abs(point.y - down.y)
-        if case .unclear = dragging, pan.state == .ended || across > 1.4 * along || along >= across || across > FlowTouch.doubt {
-            if along >= across {
-                push(from: down, in: pan)
-            } else if flow.swipesPhoto(isGrouped: scan.isGrouped) {
-                dragging = .stroke
-                stroke(.began(down, width: 0, room: .infinity), onStrip: false)
-            } else {
-                dragging = .scrub(viewer.shot)
-            }
-        }
-        // A thumb that swung aside as it set off, and then went down: he is leaving.
-        if case .stroke = dragging, viewer.stroke?.offset == 0, point.y - down.y > FlowTouch.doubt, along > 1.5 * across {
-            endStroke()
-            push(from: down, in: pan)
-        }
-        switch dragging {
-        case .stroke, .push:
-            switch pan.state {
-            case .began, .changed: stroke(.moved(point, speed: (pan.view as? PaneView)?.speed, time: nil), onStrip: false)
-            case .ended: stroke(.ended(tap: nil), onStrip: false)
-            default: stroke(.cancelled, onStrip: false)
-            }
-        case .scrub(let start):
-            if pan.state == .changed, viewer.stack.count > 1 {
-                let step = min(48, max(12, (pan.view?.bounds.width ?? 400) * 0.8 / CGFloat(viewer.stack.count)))
-                let wanted = max(0, min(viewer.stack.count - 1, start - Int((moved.x / step).rounded(.towardZero))))
-                if wanted != viewer.shot, !viewer.isPair || wanted != viewer.shots[1 - viewer.active] { viewer.select(wanted) }
-            } else if pan.state == .ended {
-                // A lone photo, or the end of a stack: the swipe goes on to the next scene.
-                let isAtEnd = moved.x < 0 ? start == viewer.stack.count - 1 : start == 0
-                if abs(moved.x) > 60, isAtEnd, !viewer.isPair { viewer.move(moved.x < 0 ? 1 : -1) }
-            }
-        case .pull:
-            switch pan.state {
-            case .began, .changed: pull = max(0, moved.y)
-            case .ended where pull > 90 || (pull > 24 && speed.y > 600): leave()
-            default: withAnimation(.snappy) { pull = 0 }
-            }
-        case .none, .unclear:
-            break
-        }
-        if pan.state != .began, pan.state != .changed { dragging = .none }
-    }
-
     private var keys: some View {
         // Return is "Only This" only where that button stands: on a photo alone it would mark it and leave.
-        let onlyThis = flow.offersOnlyThis(shots: viewer.stack.count) ? [Key("Only This", "\r") { keepOnly() }] : []
+        let onlyThis = isStack ? [Key("Only This", "\r") { keepOnly() }] : []
         return KeyCommands(isEnabled: true, keys: onlyThis + [
             // Held down, they would mark photos that he has not looked at.
             Key("Yes", "f", repeats: false) { answer(.yes) },
             Key("No", "d", repeats: false) { answer(.no) },
-            Key("Two at Once", "s") { if flow == .buttons { viewer.togglePair() } },
-            Key("Previous Shot", UIKeyCommand.inputLeftArrow) { if viewer.isPair { viewer.step(-1) } else { walk(-1) } },
-            Key("Next Shot", UIKeyCommand.inputRightArrow) { if viewer.isPair { viewer.step(1) } else { walk(1) } },
+            Key("Two at Once", "s") { viewer.togglePair() },
+            Key("Previous Shot", UIKeyCommand.inputLeftArrow) { walk(-1) },
+            Key("Next Shot", UIKeyCommand.inputRightArrow) { walk(1) },
             Key("Previous Scene", UIKeyCommand.inputUpArrow) { viewer.move(-1) },
             Key("Next Scene", UIKeyCommand.inputDownArrow) { viewer.move(1) },
             Key("Undo", "z") { undo() },
@@ -904,7 +782,7 @@ private struct Filmstrip: View {
             ScrollView(isAcross ? .horizontal : .vertical) {
                 layout {
                     ForEach(Array(viewer.stack.photos.enumerated()), id: \.element.id) { index, photo in
-                        Button { viewer.select(index) } label: { frame(index, photo) }
+                        Button { Touch.next(); viewer.select(index) } label: { frame(index, photo) }
                             .buttonStyle(.plain)
                             .accessibilityLabel("Shot \(index + 1)")
                             .accessibilityValue(decisions[photo.id].name)
