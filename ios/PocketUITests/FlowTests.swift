@@ -417,13 +417,19 @@ import XCTest
             app.tiles().isEmpty ? XCTFail("no tiles") : ()
             stacks.allElementsBoundByIndex.first { $0.isHittable && $0.frame.minY > 60 }!.tap()
             check("\(way)-stack", stack)
+            // Whatever a stack adds, most of the window is still the photo’s.
+            let least = way == "side" ? 0.6 : 0.5
+            XCTAssertGreaterThan(pane.frame.height, app.windows.firstMatch.frame.height * least, "\(way): the photo of a stack")
             app.buttons["Two at once"].tap(); sleep(1); shot("\(look)-\(way)-two")
             app.buttons["One"].tap(); sleep(1)
             // The first photo after the stack that stands alone.
             for _ in 0..<60 where app.buttons["Only This"].exists { app.descendants(matching: .any)["rail"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap() }
             check("\(way)-photo", plain)
-            app.buttons["Yes"].tap(); sleep(1)
-            app.descendants(matching: .any)["rail"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)).tap()
+            // On its side the photo is a Yes already, and a second Yes would take that away.
+            let mark = way == "side" ? "No" : "Yes"
+            app.buttons[mark].tap(); sleep(1)
+            app.descendants(matching: .any)["rail"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)).tap(); sleep(1)
+            XCTAssertTrue(app.buttons[mark].isSelected, "\(way): \(mark) is lit")
             check("\(way)-marked", plain)
             pane.doubleTap()
             check("\(way)-zoomed", plain)
