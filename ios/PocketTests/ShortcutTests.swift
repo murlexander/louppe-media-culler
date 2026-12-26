@@ -7,7 +7,11 @@ import XCTest
     func testPhotosOfAFewDaysAreCutOutOfAllOfThem() {
         let start = Date(timeIntervalSince1970: 1_767_225_600)
         // Several at one moment, and gaps.
-        let all = (0..<300).map { Photo(id: "\($0)", date: start + Double($0 / 3 * ($0 / 3 % 7)) * 600) }.sorted { $0.date < $1.date }
+        let unsorted = (0..<300).map { (number: Int) -> Photo in
+            let group = number / 3, minutes = group * (group % 7) * 10
+            return Photo(id: "\(number)", date: start + TimeInterval(minutes * 60))
+        }
+        let all: [Photo] = unsorted.sorted { $0.date < $1.date }
         var moments = Set(all.map(\.date)).sorted()
         moments += [start - 5, moments.last! + 5, start + 301]
         for from in moments {
