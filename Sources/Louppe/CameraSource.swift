@@ -44,6 +44,14 @@ enum CameraError: LocalizedError, Equatable {
     case partnerGone(String)
     case changed(String)
 
+    /// The camera is fine, and so are its other photos.
+    var isAboutOnePhoto: Bool {
+        switch self {
+        case .protected, .tied: true
+        default: false
+        }
+    }
+
     var errorDescription: String? {
         switch self {
         case .disconnected: L10n.text("The camera was disconnected or switched off.")
@@ -51,9 +59,9 @@ enum CameraError: LocalizedError, Equatable {
         case .unopened(let reason): L10n.text("Louppe couldn’t open the camera. Quit other apps that use it, or unplug it and try again. \(reason)")
         case .refused(let reason): L10n.text("The camera didn’t let Louppe read it. \(reason)")
         case .incomplete: L10n.text("The camera sent only part of a file.")
-        case .protected(let name): L10n.text("“\(name)” is protected on the camera, or the card is locked.")
+        case .protected(let name): L10n.text("“\(name)” is protected on the camera, or the card is locked. Remove the protection, use Rescan Folder, then try again.")
         case .changed(let name): L10n.text("“\(name)” on the camera is not the photo shown here. Use Rescan Folder, then try again.")
-        case .tied(let name, let partner): L10n.text("“\(name)” can’t be deleted without “\(partner)”, because the camera keeps them together.")
+        case .tied(let name, let partner): L10n.text("“\(name)” shares its name with “\(partner)”, which Louppe can’t show or copy. Delete them in the camera.")
         case .partnerGone(let name): L10n.text("“\(name)” may be gone from the camera too. A copy is in this Mac’s Trash.")
         }
     }

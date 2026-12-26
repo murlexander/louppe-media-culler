@@ -2329,7 +2329,7 @@ enum ExportWorker {
 
     private static func isUnavailableSourceError(_ error: Error) -> Bool {
         if case SourceReconnectError.unavailable = error { return true }
-        return false
+        return [CameraError.disconnected, .noAnswer].contains(error as? CameraError)
     }
 
     private static func isTransientSourceError(_ error: Error) -> Bool {
@@ -2412,6 +2412,7 @@ enum ExportWorker {
         for error: Error,
         phase: CopyFailurePhase
     ) -> String {
+        if let error = error as? CameraError { return error.localizedDescription }
         if isUnavailableSourceError(error) {
             return L10n.text("The source drive disconnected and did not remount in time")
         }

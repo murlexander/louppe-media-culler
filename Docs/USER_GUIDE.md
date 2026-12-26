@@ -299,8 +299,9 @@ reconnect the same camera. Use **Rescan Folder** to see photos taken since.
   back on the camera. You can delete only the JPEG or only the RAW of a pair. The
   first time, Louppe checks that the camera kept the other file. If it didn't, a copy
   is in the Trash and Clean Up stops.
-- Move, Rename, Organize, Metadata (XMP), Open With and Show in Finder are grayed
-  out: they need files on the Mac. Copy your picks first.
+  Photos that are protected in the camera stay, and Louppe goes on with the rest.
+- Move, Rename, Organize, Metadata (XMP), Share, Open With, Show in Finder and Exact
+  Duplicates are grayed out: they need files on the Mac. Copy your picks first.
 - If the cable comes loose, photos that already loaded stay visible. Connect the
   camera again and Louppe goes on.
 

@@ -78,6 +78,14 @@ struct LouppeHelpView: View {
 
                 Divider()
 
+                readingSection(L10n.text("Cameras")) {
+                    Text(L10n.text("Connect a camera with a cable and click it on the start screen. Its photos open like a folder and stay on the camera. Ratings save on this Mac and return with the same camera."))
+                    Text(L10n.text("If it doesn’t appear or shows no photos, choose MTP, PTP or Card Reader in the camera’s USB menu and connect it again. Louppe also needs System Settings → Privacy & Security → Files & Folders → Louppe → Removable Volumes."))
+                    Text(L10n.text("Copy works as usual. Move, Rename, Organize, XMP, Share and Open With need photos on this Mac. Clean Up copies each photo to this Mac’s Trash, then deletes it from the camera. Undo can’t put it back."))
+                }
+
+                Divider()
+
                 readingSection(L10n.text("Apple Photos")) {
                     Text(L10n.text("File → Open Apple Photos… opens your System Photo Library or an album, with an optional date range. Review images load as you browse and exclude Photos edits."))
                     Text(L10n.text("Settings → General → iCloud Access has separate choices for review images and originals. Photos may download source data for a review image. Open Original Detail, video playback, and Copy request originals separately."))

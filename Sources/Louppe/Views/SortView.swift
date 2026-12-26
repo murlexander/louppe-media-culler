@@ -147,8 +147,9 @@ struct SortView: View {
         }
         .buttonStyle(.borderless)
         .tint(Color.primary)
-        .disabled(store.items.isEmpty || store.isFileOperationRunning || store.photosBatch?.mediaSession != nil)
-        .help(mode.shortDescription)
+        .disabled(store.items.isEmpty || store.isFileOperationRunning || store.photosBatch?.mediaSession != nil
+            || (mode == .exactDuplicates && !store.canFindExactDuplicates))
+        .help(mode == .exactDuplicates && !store.canFindExactDuplicates ? CameraSession.unavailable : mode.shortDescription)
         .accessibilityAddTraits(store.groupedReviewMode == mode ? .isSelected : [])
     }
 

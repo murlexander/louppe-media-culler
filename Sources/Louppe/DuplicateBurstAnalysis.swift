@@ -424,7 +424,8 @@ enum DuplicateBurstAnalysis {
                 id: item.id, mediaKind: item.mediaKind,
                 captureDate: item.captureDate,
                 captureDateEvidence: item.captureDateEvidence,
-                exactFiles: files.map {
+                // A camera would have to send every photo in full.
+                exactFiles: files.contains { CameraFolder.containing($0.url) != nil } ? [] : files.map {
                     ExactFile(reviewItemID: item.id, url: $0.url,
                               fileSize: $0.fileSize, expectedIdentity: $0.scannedIdentity)
                 },

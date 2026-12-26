@@ -33,9 +33,10 @@ struct ConnectedCamera: Identifiable {
     func start() {
         finder?.start { [weak self] found in
             guard let self else { return }
-            let known = Set(cameras.map(\.id))
+            // A camera without a serial number has its final key only once its name is known.
+            let known = Dictionary(uniqueKeysWithValues: cameras.map { ($0.id, $0.key) })
             cameras = found
-            for camera in found where !known.contains(camera.id) { connected?(camera) }
+            for camera in found where known[camera.id] != camera.key { connected?(camera) }
         }
     }
 }

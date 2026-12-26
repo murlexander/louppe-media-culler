@@ -221,7 +221,7 @@ struct SessionMenuState: Equatable {
     let isSessionCommandPresentationActive, isFileOperationRunning, isProgressFlowLocking: Bool
     let hasSourceFolder, isPhotosReview, isEmpty: Bool
     let canUndo, hasDecisions, canClearArchiveStarsAndLabels, hasSessionRecoveryEntries: Bool
-    let canAddToPhotosAlbum, canOrganizeSource, canRenameSource, canExport, canHandOffSelection, canCleanUp: Bool
+    let canAddToPhotosAlbum, canOrganizeSource, canRenameSource, canExport, canHandOffSelection, canCleanUp, canFindExactDuplicates: Bool
     let viewMode: ViewMode
     let archiveLeadingPane: ArchiveLeadingPane
     let hasArchiveFolders, isLeadingPaneVisible, canExpandAllArchiveFolders, canCollapseAllArchiveFolders: Bool
@@ -249,6 +249,7 @@ struct SessionMenuState: Equatable {
         canExport = store.canExport
         canHandOffSelection = store.canHandOffOriginals(.selection)
         canCleanUp = store.canCleanUp
+        canFindExactDuplicates = store.canFindExactDuplicates
         viewMode = store.viewMode
         archiveLeadingPane = store.archiveLeadingPane
         hasArchiveFolders = store.hasArchiveFolders
@@ -634,6 +635,7 @@ private struct FocusedLouppeSessionCommands: Commands {
                     Button(L10n.text("Exact Duplicates")) {
                         actionableStore?.enterGroupedReview(.exactDuplicates)
                     }
+                    .disabled(actionable?.canFindExactDuplicates == false)
                     Button(L10n.text("Likely Similar Photos")) {
                         actionableStore?.enterGroupedReview(.likelySimilarPhotos)
                     }
@@ -837,6 +839,7 @@ final class LouppeApplicationDelegate: NSObject, NSApplicationDelegate {
             }
             if result?.canDiscardInMemoryState != false {
                 self.isPreparingToTerminate = false
+                await store.camera?.closeAndClear()
                 application.reply(toApplicationShouldTerminate: true)
                 return
             }
@@ -864,7 +867,10 @@ final class LouppeApplicationDelegate: NSObject, NSApplicationDelegate {
 
         if alert.runModal() == .alertSecondButtonReturn {
             isPreparingToTerminate = false
-            application.reply(toApplicationShouldTerminate: true)
+            Task {
+                await store.camera?.closeAndClear()
+                application.reply(toApplicationShouldTerminate: true)
+            }
         } else {
             isPreparingToTerminate = false
             store.cancelTerminationPreparation()
@@ -890,7 +896,10 @@ final class LouppeApplicationDelegate: NSObject, NSApplicationDelegate {
             attemptFinalSave(store: store, application: application)
         case .alertThirdButtonReturn:
             isPreparingToTerminate = false
-            application.reply(toApplicationShouldTerminate: true)
+            Task {
+                await store.camera?.closeAndClear()
+                application.reply(toApplicationShouldTerminate: true)
+            }
         default:
             isPreparingToTerminate = false
             store.cancelTerminationPreparation()

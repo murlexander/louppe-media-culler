@@ -186,6 +186,16 @@ struct ActionPaletteView: View {
             return L10n.text("Updating RAW + JPEG review")
         }
         if store.isFileOperationRunning { return L10n.text("Wait for the current file operation to finish") }
+        if store.camera != nil {
+            switch action.id {
+            case "share-originals", "rename-files-from-metadata", "organize", "organize-date-taken-only", "review-exact-duplicates", "open-with-default-app":
+                return CameraSession.unavailable
+            case "trash-selection", "trash-no", "keep-only-yes", "trash-paired-jpegs", "trash-paired-raws":
+                if let reason = store.cameraCleanUpReason { return reason }
+            case _ where action.id.hasPrefix("open-with-"): return CameraSession.unavailable
+            default: break
+            }
+        }
         switch action.id {
         case "toggle-raw-jpeg-pairing":
             if store.isXMPPublicationRunning {
@@ -441,6 +451,7 @@ struct ActionPaletteView: View {
                 symbol: "doc.on.doc",
                 keywords: [L10n.text("review duplicates"), L10n.text("identical files"), L10n.text("same bytes")],
                 isEnabled: !store.items.isEmpty
+                    && store.canFindExactDuplicates
                     && !store.isFileOperationRunning
                     && !store.isXMPPublicationRunning,
                 perform: { store.enterGroupedReview(.exactDuplicates) }
@@ -778,7 +789,8 @@ struct ActionPaletteView: View {
                 id: "trash-selection",
                 category: L10n.text("Selection and clean up"),
                 title: store.selectionCleanUpTitle,
-                detail: L10n.text("Palette confirms; ⌘⌫ skips confirmation"),
+                detail: store.camera == nil ? L10n.text("Palette confirms; ⌘⌫ skips confirmation")
+                    : L10n.text("Each photo is copied to this Mac’s Trash before it is deleted from the camera."),
                 symbol: "trash",
                 shortcut: commandShortcut(.trash),
                 keywords: [L10n.text("trash selection"), L10n.text("delete selected"), L10n.text("remove selected"), L10n.text("clean up selection")],

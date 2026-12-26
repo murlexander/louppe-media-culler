@@ -3,11 +3,12 @@ import Foundation
 /// Clean Up on a camera. A camera has no Trash, so all files of a photo go to the Mac's Trash as
 /// copies before the first of them is deleted on the camera.
 enum CameraCleanUp {
-    /// Ends at the first problem: a camera that fails once rarely gets better, and a photo left on it is safe.
+    /// Leaves out what the camera won't delete. Ends at any other problem: a camera that fails once rarely
+    /// gets better, and a photo left on it is safe.
     static func run(_ photos: [CleanUpPhotoSnapshot], in folder: CameraFolder, staging: URL, trash: @Sendable (URL) throws -> URL,
                     isStopped: () -> Bool, progress: @escaping CleanUpWorker.Progress) -> TrashBatchResult {
         var reporter = ThrottledProgress(total: photos.reduce(0) { $0 + $1.item.individualFiles.count }, callback: progress)
-        var removed: [TrashedPhotoSnapshot] = [], problem: String?, leftPart = false, keepsStaging = false
+        var removed: [TrashedPhotoSnapshot] = [], problem: String?, refusal: String?, refused = 0, leftPart = false, keepsStaging = false
         // Its own place: what an earlier run had to leave there stays.
         let all = staging, staging = all.appendingPathComponent(UUID().uuidString, isDirectory: true)
         // A JPEG goes after the RAW it belongs to, also when they are listed as two photos.
@@ -24,7 +25,13 @@ enum CameraCleanUp {
             }
             do {
                 try requireSamePhoto()
-                try folder.requireDeletable(files)
+                do { try folder.requireDeletable(files) } catch let error as CameraError {
+                    guard error.isAboutOnePhoto else { throw error }
+                    refusal = refusal ?? error.localizedDescription
+                    refused += 1
+                    reporter.advance(by: files.count)
+                    continue
+                }
                 let copies = try files.map { try copyToTrash($0, in: folder, staging: staging, trash: trash) }
                 let partners = folder.partners(of: files)
                 let kept = try partners.map { try copy($0.url, in: folder, to: staging) }
@@ -60,9 +67,9 @@ enum CameraCleanUp {
         reporter.finish()
         if !keepsStaging { try? FileManager.default.removeItem(at: staging) }
         rmdir(all.path)
-        return TrashBatchResult(succeeded: removed, stalePhotos: [], failedPhotos: problem == nil ? 0 : photos.count - removed.count,
+        return TrashBatchResult(succeeded: removed, stalePhotos: [], failedPhotos: problem == nil ? refused : photos.count - removed.count,
                                 inconsistentPhotos: 0, journalFailure: false, requiresRecovery: false,
-                                cameraProblem: problem, leftPartOfAPhoto: leftPart)
+                                cameraProblem: problem ?? refusal, leftPartOfAPhoto: leftPart)
     }
 
     private typealias Copy = (url: URL, head: Data)

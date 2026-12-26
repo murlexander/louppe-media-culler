@@ -506,6 +506,30 @@
 			<string>أزال %2$@ نسخة غير مكتملة</string>
 		</dict>
 	</dict>
+	<key>“%@” can’t send %lld files by cable, so they aren’t shown: %@. Use a card reader for them.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>zero</key>
+			<string>يتعذّر على “%3$@” إرسال %2$@ ملفات عبر الكابل، لذلك لا تظهر: %4$@. استخدم قارئ بطاقات لها.</string>
+			<key>one</key>
+			<string>يتعذّر على “%3$@” إرسال ملف واحد عبر الكابل، لذلك لا يظهر: %4$@. استخدم قارئ بطاقات له.</string>
+			<key>two</key>
+			<string>يتعذّر على “%3$@” إرسال ملفين عبر الكابل، لذلك لا يظهران: %4$@. استخدم قارئ بطاقات لهما.</string>
+			<key>few</key>
+			<string>يتعذّر على “%3$@” إرسال %2$@ ملفات عبر الكابل، لذلك لا تظهر: %4$@. استخدم قارئ بطاقات لها.</string>
+			<key>many</key>
+			<string>يتعذّر على “%3$@” إرسال %2$@ ملفًا عبر الكابل، لذلك لا تظهر: %4$@. استخدم قارئ بطاقات لها.</string>
+			<key>other</key>
+			<string>يتعذّر على “%3$@” إرسال %2$@ ملف عبر الكابل، لذلك لا تظهر: %4$@. استخدم قارئ بطاقات لها.</string>
+		</dict>
+	</dict>
 	<key>%lld items stayed on the camera.</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>

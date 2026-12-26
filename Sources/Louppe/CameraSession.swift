@@ -21,6 +21,16 @@ import Foundation
         self.root = root
     }
 
+    /// Why an action is grayed out.
+    static var unavailable: String { L10n.text("Not possible with photos on a camera. Copy your picks to this Mac first.") }
+
+    /// Names files the camera lists but can't send.
+    var unusableNotice: String? {
+        guard !unusable.isEmpty else { return nil }
+        let names = unusable.prefix(3).joined(separator: ", ") + (unusable.count > 3 ? "…" : "")
+        return L10n.plural("“%@” can’t send %lld files by cable, so they aren’t shown: %@. Use a card reader for them.", unusable.count, arguments: [name, names])
+    }
+
     /// Lists the camera and brings the folder up to date. Also for new photos, and after a reconnection.
     func refresh(found: @escaping @MainActor (Int) -> Void = { _ in }) async throws {
         let source = source
@@ -63,6 +73,14 @@ import Foundation
     /// Where a photo waits for a moment on its way to the Trash.
     var staging: URL { CameraStandIns.staging(for: key, root: root) }
 
+    /// Before Louppe quits. The camera may be busy, so this gives up after two seconds, and the next launch removes the rest.
+    func closeAndClear() async {
+        close()
+        for _ in 0..<40 where FileManager.default.fileExists(atPath: CameraStandIns.store(for: key, root: root).path) {
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+    }
+
     func close() {
         lost = nil
         folder?.close()
@@ -92,7 +110,7 @@ import Foundation
             do {
                 try await session.refresh { self.found = $0 }
                 if session.folder?.isEmpty == false { opened = session } else {
-                    notice = L10n.text("“\(cameraName)” shows no photos or videos. If it has some, open the USB setting in the camera’s menu and choose MTP, PTP or Card Reader, then connect it again.")
+                    notice = session.unusableNotice ?? L10n.text("“\(cameraName)” shows no photos or videos. If it has some, open the USB setting in the camera’s menu and choose MTP, PTP or Card Reader, then connect it again.")
                 }
             } catch is CancellationError {
             } catch { notice = L10n.text("“\(cameraName)” didn’t open. \(error.localizedDescription)") }

@@ -765,7 +765,8 @@ struct SessionView: View {
     // MARK: - What the toolbar buttons show
 
     func folderLook(nameWidth: CGFloat) -> ToolbarButtonLook {
-        let path = store.sourceFolder?.path
+        // A camera's folder on the Mac is Louppe's own.
+        let path = store.camera?.name ?? store.sourceFolder?.path
         var look = ToolbarButtonLook(
             isEnabled: toolbarAvailability.folder,
             symbol: store.photosBatch != nil ? "photo.on.rectangle"
@@ -859,7 +860,7 @@ struct SessionView: View {
             .menuIndicator(.hidden)
             .tint(Color.primary)
             .accessibilityLabel(L10n.text("Clean Up"))
-            .help(L10n.text("Choose items to trash"))
+            .help(store.cameraCleanUpReason ?? L10n.text("Choose items to trash"))
         }
 
         if #available(macOS 26.0, *) {

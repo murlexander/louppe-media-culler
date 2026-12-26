@@ -823,7 +823,9 @@ final class SessionStore: ObservableObject {
     #if LOUPPE_TEST_SEAMS
     var cameraTrashForTesting: (@Sendable (URL) throws -> URL)?
     #endif
-    var isRefreshingCamera = false
+    @Published var isRefreshingCamera = false
+    /// The plugged-in camera with this key, as the start screen lists it.
+    var listedCamera: ((String) -> ConnectedCamera?)?
     let photosBrowser: PhotosLibraryBrowser
     private let photosLibrary: any PhotosLibraryClient
     private let photosOrganization: any PhotosLibraryOrganizationClient
@@ -1141,6 +1143,8 @@ final class SessionStore: ObservableObject {
             && !isNewFileOperationBlocked && !isLegacySessionMigrationConfirmationPresented
     }
     var canRenameSource: Bool { canOrganizeSource }
+    /// It reads every byte of every file, which a cable is too slow for.
+    var canFindExactDuplicates: Bool { camera == nil }
     var isExporting: Bool { isCopyingExport || isMovingExport }
 
     /// Retained for the complete filesystem transaction. This prevents idle
@@ -3063,7 +3067,8 @@ final class SessionStore: ObservableObject {
         }
         guard case .ready = phase,
               !isFileOperationRunning,
-              !isXMPPublicationRunning else { return }
+              !isXMPPublicationRunning,
+              mode != .exactDuplicates || canFindExactDuplicates else { return }
         if let result = duplicateBurstAnalysisResult, result.supports(mode),
            duplicateBurstAnalysisMatchesCurrentItems() {
             if !hasCompletedGroupedReview(mode) {

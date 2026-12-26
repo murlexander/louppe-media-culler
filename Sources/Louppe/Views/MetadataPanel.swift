@@ -475,7 +475,7 @@ struct MetadataPanel: View {
                 .buttonStyle(.plain)
                 .disabled(!store.canRenameSource)
                 // Lead with the full name: the heading truncates in the middle.
-                .help("\(item.displayName)\n\(L10n.text("Click to edit filename"))")
+                .help("\(item.displayName)\n\(store.camera == nil ? L10n.text("Click to edit filename") : CameraSession.unavailable)")
                 .accessibilityLabel(item.displayName)
                 .accessibilityHint(L10n.text("Click to edit the filename in place."))
             }

@@ -300,6 +300,11 @@ struct ExportView: View {
                 Group {
                 Section {
                     exportModePicker
+                    if store.camera != nil {
+                        Text(L10n.text("Photos on a camera can only be copied."))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
 
                     if mode == .copy && store.photosBatch?.mediaSession == nil {
                         Toggle(L10n.text("Route copies to multiple folders"), isOn: $isRoutingCopies)

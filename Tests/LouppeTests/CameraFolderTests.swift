@@ -400,6 +400,21 @@ private func background<Result: Sendable>(_ work: @escaping @Sendable () throws 
         XCTAssertEqual(try copy.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate, taken)
     }
 
+    /// Its stand-ins can't be read, and the sidecar needs only their names.
+    func testExportFromTheCameraWritesSidecars() async throws {
+        let folder = try folder([file("DSCF0001.JPG", data: try jpeg(width: 300, height: 200))])
+        let destination = root.appendingPathComponent("Export"), journals = root.appendingPathComponent("Journals")
+        try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
+        var items = try await background { try FolderScanner.scan(folder.url) { _ in } }
+        items[0].rating = .yes
+        let plan = try await XMPExportPlanner.prepare(selected: items, familyContextItems: items, profile: .universal, visibleDecisionKeywords: false, allowExternalLabelReplacement: false)
+        let copied = items
+        let result = try await background { ExportWorker.copy(copied, to: destination, xmpPlan: plan, journalDirectory: journals, progress: { _, _ in }) }
+        XCTAssertEqual(result.copiedFiles, 1, result.failureMessage ?? "")
+        let names = try FileManager.default.subpathsOfDirectory(atPath: destination.path).map { ($0 as NSString).lastPathComponent }
+        XCTAssertTrue(names.contains { $0.lowercased().hasSuffix(".xmp") }, "\(names)")
+    }
+
     func testAnExportThatBreaksOffLeavesNoPartOfAPhoto() async throws {
         var photo = file("DSCF0001.JPG", data: Data(repeating: 3, count: 9_000_000))
         photo.beforeRead = { if $0.lowerBound > 0 { throw CameraError.disconnected } }
@@ -594,7 +609,7 @@ private func background<Result: Sendable>(_ work: @escaping @Sendable () throws 
         XCTAssertEqual(deleted.values, [])
     }
 
-    func testCleanUpEndsAtAProtectedPhotoAProblemOrAStop() async throws {
+    func testCleanUpLeavesOutAProtectedPhotoAndEndsAtAProblemOrAStop() async throws {
         let deleted = Order()
         var files = try pair("DSCF0001", deleted: deleted) + pair("DSCF0002", deleted: deleted, failing: "DSCF0002.JPG") + pair("DSCF0003", deleted: deleted)
         let photos = (1...3).map { ["DSCF000\($0).RAF", "DSCF000\($0).JPG"] }
@@ -607,10 +622,13 @@ private func background<Result: Sendable>(_ work: @escaping @Sendable () throws 
         XCTAssertEqual(failed.failedPhotos, 2)
         XCTAssertTrue(failed.leftPartOfAPhoto)
         try FileManager.default.removeItem(at: root.appendingPathComponent("Trash"))
+        // A protected photo stays, and the others go.
+        files = try pair("DSCF0001", deleted: deleted) + pair("DSCF0002", deleted: deleted) + pair("DSCF0003", deleted: deleted)
         files[0].isLocked = true
         let (locked, _, trash) = try await cleanUp(files, photos)
-        XCTAssertEqual(locked.failedPhotos, 3)
-        XCTAssertEqual(trash, [])
+        XCTAssertEqual(locked.failedPhotos, 1)
+        XCTAssertEqual(locked.cameraProblem, CameraError.protected("DSCF0001.RAF").localizedDescription)
+        XCTAssertEqual(Set(trash), ["DSCF0002.RAF", "DSCF0002.JPG", "DSCF0003.RAF", "DSCF0003.JPG"])
     }
 
     func testCleanUpInASession() async throws {
@@ -716,6 +734,80 @@ private func background<Result: Sendable>(_ work: @escaping @Sendable () throws 
         try await eventually { store.cameraNotice == nil }
         XCTAssertEqual(store.camera?.isConnected, true)
         try await ready(store)
+        store.closeSession()
+        try await eventually { store.sourceFolder == nil }
+    }
+
+    /// macOS may still list a camera that fell silent. It gets a new connection.
+    func testRescanConnectsAgain() async throws {
+        let photo = file("DSCF0001.JPG", data: try jpeg(width: 300, height: 200)), dead = FakeCamera([photo]), store = makeStore()
+        var listed: [ConnectedCamera] = []
+        store.listedCamera = { key in listed.first { $0.key == key } }
+        store.openCamera(connected(dead), root: root)
+        try await ready(store)
+        dead.error = .disconnected
+        dead.lost?()
+        let notice = store.cameraNotice
+        store.rescan()
+        XCTAssertTrue(store.isRefreshingCamera)
+        try await eventually { !store.isRefreshingCamera }
+        try await ready(store)
+        XCTAssertEqual(store.cameraNotice, notice, "still asks for the camera")
+        listed = [connected(FakeCamera([photo, file("DSCF0002.JPG", data: try jpeg(width: 200, height: 300))]))]
+        store.rescan()
+        try await eventually { store.items.count == 2 }
+        XCTAssertNil(store.cameraNotice)
+        XCTAssertTrue(dead.isClosed)
+        try await ready(store)
+        store.closeSession()
+        try await eventually { store.sourceFolder == nil }
+    }
+
+    func testFilesTheCameraCannotSendAreCountedAndStayNamed() async throws {
+        let clips = (1...5).map { number in
+            var clip = file("DSCF000\(number).MOV", "clip")
+            clip.claimedSize = Int64(UInt32.max)
+            return clip
+        }
+        let camera = FakeCamera([file("DSCF0009.JPG", data: try jpeg(width: 300, height: 200))] + clips), store = makeStore()
+        store.openCamera(connected(camera), root: root)
+        try await ready(store)
+        let notice = try XCTUnwrap(store.cameraNotice)
+        XCTAssertTrue(notice.contains("5 files") && notice.contains("DSCF0003.MOV…"), notice)
+        store.rescan()
+        try await eventually { !store.isRefreshingCamera }
+        try await ready(store)
+        XCTAssertEqual(store.cameraNotice, notice)
+        store.closeSession()
+        try await eventually { store.sourceFolder == nil }
+        store.openCamera(connected(FakeCamera(clips)), root: root)
+        try await eventually { store.cameraOpening.notice != nil && store.progressFlow == nil }
+        XCTAssertEqual(store.cameraOpening.notice, notice)
+    }
+
+    func testACameraIsOneMoreTimeToldOfWhenItsKeyChanges() {
+        let id = UUID(), finder = FakeCameraFinder([]), cameras = ConnectedCamerasStore(finder: finder)
+        var told: [String] = []
+        cameras.connected = { told.append($0.key) }
+        cameras.start()
+        for key in ["early", "early", "final", "final"] { finder.changed?([ConnectedCamera(id: id, name: "X-T50", key: key) { FakeCamera([]) }]) }
+        XCTAssertEqual(told, ["early", "final"])
+    }
+
+    func testWhatNeedsFilesOnTheMacIsOffAndSaysWhy() async throws {
+        let bytes = try jpeg(width: 300, height: 200), camera = FakeCamera([file("DSCF0001.JPG", data: bytes), file("DSCF0002.JPG", data: bytes)]), store = makeStore()
+        store.openCamera(connected(camera), root: root)
+        try await ready(store)
+        XCTAssertFalse(store.canFindExactDuplicates)
+        store.enterGroupedReview(.exactDuplicates)
+        XCTAssertFalse(store.isGroupedReviewActive || store.isDuplicateBurstAnalysisRunning)
+        XCTAssertTrue(DuplicateBurstAnalysis.inputs(from: store.items, mode: .all).allSatisfy { $0.exactFiles.isEmpty && !$0.visualFiles.isEmpty })
+        let silent = store.cameraCleanUpReason
+        XCTAssertNotNil(silent)
+        camera.lost?()
+        XCTAssertNotEqual(store.cameraCleanUpReason, silent)
+        await store.camera?.closeAndClear()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: CameraStandIns.store(for: "key", root: root).path))
         store.closeSession()
         try await eventually { store.sourceFolder == nil }
     }

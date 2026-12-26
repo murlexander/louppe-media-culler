@@ -374,6 +374,17 @@ final class CaptureScenariosTests: XCTestCase {
             fixture.store.presentOperationRecoveryReportForTesting(report)
             return Surface(view: AnyView(RootView(store: fixture.store)), size: CGSize(width: 1280, height: 800), requiresToolbar: true)
         },
+        Scenario(name: "session-camera", description: "Photos on a camera that also holds clips it can't send.") { fixture in
+            fixture.camera()
+            fixture.store.cameraNotice = L10n.plural("“%@” can’t send %lld files by cable, so they aren’t shown: %@. Use a card reader for them.",
+                                                     5, arguments: ["X-T50", "DSCF0001.MOV, DSCF0002.MOV, DSCF0003.MOV…"])
+            return Surface(view: AnyView(RootView(store: fixture.store)), size: CGSize(width: 1280, height: 800), requiresToolbar: true)
+        },
+        Scenario(name: "session-camera-reading", description: "A camera listed again after Rescan Folder.") { fixture in
+            fixture.camera()
+            fixture.store.isRefreshingCamera = true
+            return Surface(view: AnyView(RootView(store: fixture.store)), size: CGSize(width: 1280, height: 800), requiresToolbar: true)
+        },
         Scenario(name: "session-nested-merge-notice", description: "Decisions included from earlier folder sessions, over a disposable Gallery session.") { fixture in
             fixture.ready(mode: .gallery)
             fixture.store.nestedSessionMergeSummary = .init(changedFiles: 12, contributingSessions: 3)
@@ -410,6 +421,10 @@ final class CaptureScenariosTests: XCTestCase {
         },
         Scenario(name: "sheet-export", description: "Export setup beside its inline checks and result states.") { fixture in
             fixture.ready(mode: .gallery)
+            return fixture.sheet(ExportView(store: fixture.store))
+        },
+        Scenario(name: "sheet-export-camera", description: "Export with photos on a camera, which can only be copied.") { fixture in
+            fixture.camera()
             return fixture.sheet(ExportView(store: fixture.store))
         },
         Scenario(name: "sheet-export-xmp-failure", description: "Export with a failed source-sidecar inspection.") { fixture in
@@ -1491,6 +1506,11 @@ final class CaptureScenariosTests: XCTestCase {
             store.setSelection([1, 2])
             return Surface(view: AnyView(SessionView(store: store).environment(\.layoutDirection, direction)),
                            size: CGSize(width: 1280, height: 800), requiresToolbar: true)
+        }
+
+        func camera() {
+            ready(mode: .gallery)
+            store.camera = CameraSession(ConnectedCamera(id: UUID(), name: "X-T50", key: "capture") { FakeCamera([]) }, root: root)
         }
 
         func welcome(recent: Bool, drives showsDrives: Bool, camera: Bool = false) throws -> Surface {

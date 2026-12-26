@@ -588,7 +588,8 @@ struct XMPFamilyMembership: Equatable, Sendable {
         var info = Darwin.stat()
         guard path.withFileSystemRepresentation({ Darwin.lstat($0, &info) }) == 0,
               info.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG),
-              path.withFileSystemRepresentation({ Darwin.access($0, R_OK) }) == 0 else { throw Changed() }
+              // Nothing can read a camera's stand-in, and only its name counts here.
+              path.withFileSystemRepresentation({ Darwin.access($0, R_OK) }) == 0 || CameraFolder.containing(path.url) != nil else { throw Changed() }
     }
     static func name(_ path: XMPExactFileSystemPath) throws -> String {
         guard let result = String(data: path.lastComponentBytes, encoding: .utf8) else { throw Changed() }

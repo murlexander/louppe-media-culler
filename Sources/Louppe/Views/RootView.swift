@@ -62,6 +62,7 @@ struct RootView: View {
         .onAppear {
             folderOpening.store = store
             cameras.connected = { [weak store = self.store] in store?.cameraDidConnect($0) }
+            store.listedCamera = { [weak cameras = self.cameras] key in cameras?.cameras.first { $0.key == key } }
         }
         .contentShape(Rectangle())
         .onDrop(
@@ -181,7 +182,9 @@ struct RootView: View {
                 if case .ready = store.phase, !store.leftOut.isEmpty {
                     LeftOutBanner(items: store.leftOut)
                 }
-                if case .ready = store.phase, let notice = store.cameraNotice {
+                if case .ready = store.phase, store.isRefreshingCamera, let camera = store.camera {
+                    StatusBanner(systemImage: "camera") { Text(L10n.text("Reading what is on “\(camera.name)”…")) }
+                } else if case .ready = store.phase, let notice = store.cameraNotice {
                     StatusBanner(systemImage: "camera", emphasis: .warning) { Text(notice) }
                 }
                 if let notice = store.nestedSessionMergeNotice {
