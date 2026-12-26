@@ -1,6 +1,6 @@
 # Louppe Pocket
 
-An iPhone and iPad prototype for one job: turning 500 trip photos into a post. It works on the real Photos library, has no dependencies and never uses the network. It adds picks to albums and imports photos from cards and cameras. It never edits or deletes a photo, and never changes anything on a card.
+An iPhone and iPad prototype for one job: turning 500 trip photos into a post. It works on the real Photos library and has no dependencies. It uses the network only for tips, which go through Apple. It adds picks to albums and imports photos from cards and cameras. It never edits or deletes a photo, and never changes anything on a card.
 
 It has one window of any size. From 960 points of width the picks stand beside the grid, and below that they are in the bar at the bottom, on a phone and on most upright iPads alike. On a half-open iPhone Duo the photo in the viewer stands above the fold.
 
@@ -74,9 +74,23 @@ xcrun devicectl device copy from --device <name> --domain-type appDataContainer 
   --domain-identifier <bundle identifier> --source Documents/card-log.txt --destination .
 ```
 
+## Alex’s letter and tips
+
+“Support Louppe” at the end of the Home screen opens the tips: three one-time App Store purchases that unlock nothing. They are the only way to pay, because the app comes only from the App Store.
+
+A short letter from Alex leads there too. The rule is the one of the Mac app:
+
+- The first letter comes after five days with a Yes or No, and at least two weeks after the first of them.
+- The next ones need five more such days and six weeks. They have Don’t Ask Again.
+- A tip or Don’t Ask Again ends the letters. Finished tips stay in the purchase history (`SKIncludeConsumableInAppPurchaseHistory`), so a new install knows of them.
+- The letter is chosen when a visit starts: at the start of the app, or on coming back after an hour. It opens a second after a quiet Home screen, never beside a card, an import or a message. Opening anything first leaves it for the next visit.
+- If the app ever asks for a rating, keep that a week away from a letter and never in the same visit.
+
+Before release, the three products must exist in App Store Connect under the names in `Tip.ids`. `POCKET_LETTER` (`first`, `again`) and `POCKET_TIPS` (`all`, `none`) show the letter and scripted prices in a test build.
+
 ## Run it in a simulator
 
-You need Xcode 27 and an iOS 26 or later simulator. There is no signing.
+You need Xcode 27 and an iOS 26 or later simulator. It needs no team or account.
 
 ```sh
 open Pocket.xcodeproj                  # choose a simulator, press Run

@@ -1,0 +1,163 @@
+import Observation
+import StoreKit
+
+struct Tip: Identifiable, Equatable, Sendable {
+    let id: String
+    let name: String
+    let price: String
+
+    /// They must exist in App Store Connect under these names. An app that shares the Mac app's record would
+    /// use its tips instead: `com.alexandermarkin.louppe.tip.`
+    static let prefix = "com.alexandermarkin.louppe.pocket.tip."
+    static let ids = ["small", "medium", "large"].map { prefix + $0 }
+}
+
+enum TipResult: Sendable { case completed, pending, cancelled }
+
+@MainActor
+protocol TipShop: AnyObject {
+    func tips() async throws -> [Tip]
+    func buy(_ id: String) async throws -> TipResult
+    /// Tips that arrive by themselves, such as one a parent approved later.
+    func listen(_ receive: @escaping @MainActor () -> Void)
+    /// Whether this Apple Account has tipped before.
+    func hasTipped() async -> Bool
+}
+
+@MainActor @Observable
+final class Tips {
+    enum Offer: Equatable { case loading, ready([Tip]), failed(String) }
+    enum Purchase: Equatable { case none, running, pending, completed, failed(String) }
+
+    private(set) var offer = Offer.loading
+    private(set) var purchase = Purchase.none
+    @ObservationIgnored private let shop: any TipShop
+    @ObservationIgnored private let tipped: () -> Void
+    @ObservationIgnored private var isLoading = false
+
+    /// `tipped` is called for a new tip and for one from before.
+    init(shop: any TipShop = AppleShop(), tipped: @escaping () -> Void) {
+        self.shop = shop
+        self.tipped = tipped
+        shop.listen { [weak self] in self?.take(.completed) }
+        Task { if await shop.hasTipped() { tipped() } }
+    }
+
+    /// The only time the app asks Apple for anything: when the tips are on the screen.
+    func load() async {
+        guard !isLoading else { return }
+        isLoading = true
+        defer { isLoading = false }
+        if case .ready = offer {} else { offer = .loading }
+        do {
+            let found = try await shop.tips()
+            let tips = Tip.ids.compactMap { id in found.first { $0.id == id } }
+            offer = tips.isEmpty ? .failed(TipProblem.unavailable.localizedDescription) : .ready(tips)
+        } catch { offer = .failed(error.localizedDescription) }
+    }
+
+    func buy(_ tip: Tip) async {
+        guard purchase != .running, purchase != .pending else { return }
+        purchase = .running
+        do { take(try await shop.buy(tip.id)) } catch { purchase = .failed(error.localizedDescription) }
+    }
+
+    /// The thanks and an old failure are read once.
+    func closed() {
+        switch purchase {
+        case .completed, .failed: purchase = .none
+        case .none, .running, .pending: break
+        }
+    }
+
+    private func take(_ result: TipResult) {
+        switch result {
+        case .completed: purchase = .completed; tipped()
+        case .pending: purchase = .pending
+        case .cancelled: purchase = .none
+        }
+    }
+}
+
+enum TipProblem: LocalizedError {
+    case unavailable, unverified
+
+    var errorDescription: String? {
+        switch self {
+        case .unavailable: "Tips are unavailable right now. Try again later."
+        case .unverified: "Apple could not verify the tip. Contact Alex if you were charged."
+        }
+    }
+}
+
+/// Tips through StoreKit. They unlock nothing, so to verify and finish one is all there is to deliver.
+@MainActor
+final class AppleShop: TipShop {
+    private var products: [Product] = []
+    private var listening: [Task<Void, Never>] = []
+
+    deinit { for task in listening { task.cancel() } }
+
+    func tips() async throws -> [Tip] {
+        guard AppStore.canMakePayments else { throw TipProblem.unavailable }
+        products = try await Product.products(for: Tip.ids).filter { $0.type == .consumable }
+        return products.map { Tip(id: $0.id, name: $0.displayName, price: $0.displayPrice) }
+    }
+
+    func buy(_ id: String) async throws -> TipResult {
+        guard AppStore.canMakePayments, let product = products.first(where: { $0.id == id }) else { throw TipProblem.unavailable }
+        switch try await product.purchase() {
+        case .success(let answer):
+            guard await Self.finish(answer) else { throw TipProblem.unverified }
+            return .completed
+        case .pending: return .pending
+        case .userCancelled: return .cancelled
+        @unknown default: throw TipProblem.unavailable
+        }
+    }
+
+    func listen(_ receive: @escaping @MainActor () -> Void) {
+        guard listening.isEmpty else { return }
+        listening = [
+            Task { for await answer in Transaction.updates where await Self.finish(answer) { receive() } },
+            Task { for await answer in Transaction.unfinished where await Self.finish(answer) { receive() } }
+        ]
+    }
+
+    /// Finished tips are in here because Windows.plist sets SKIncludeConsumableInAppPurchaseHistory.
+    func hasTipped() async -> Bool {
+        for await answer in Transaction.all where Self.tip(answer) != nil { return true }
+        return false
+    }
+
+    private static func finish(_ answer: VerificationResult<Transaction>) async -> Bool {
+        guard let tip = tip(answer) else { return false }
+        await tip.finish()
+        return true
+    }
+
+    private static func tip(_ answer: VerificationResult<Transaction>) -> Transaction? {
+        guard case .verified(let transaction) = answer, Tip.ids.contains(transaction.productID), transaction.revocationDate == nil else { return nil }
+        return transaction
+    }
+}
+
+#if DEBUG
+/// Tips for tests of the screens, without Apple. `POCKET_TIPS` is `none` where nothing is for sale.
+@MainActor
+final class ScriptedShop: TipShop {
+    private let isEmpty: Bool
+
+    init?() {
+        guard let script = ProcessInfo.processInfo.environment["POCKET_TIPS"] else { return nil }
+        isEmpty = script == "none"
+    }
+
+    func tips() async throws -> [Tip] {
+        isEmpty ? [] : zip(Tip.ids, [("Small Tip", "$2.99"), ("Medium Tip", "$4.99"), ("Large Tip", "$9.99")]).map { Tip(id: $0, name: $1.0, price: $1.1) }
+    }
+    func buy(_ id: String) async throws -> TipResult { .completed }
+    func listen(_ receive: @escaping @MainActor () -> Void) {}
+    func hasTipped() async -> Bool { false }
+}
+#endif

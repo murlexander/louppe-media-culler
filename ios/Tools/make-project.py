@@ -32,8 +32,9 @@ targets = [  # name, folder, product, product type, settings
 common = {
     "SDKROOT": "iphoneos", "SUPPORTED_PLATFORMS": "iphoneos iphonesimulator", "TARGETED_DEVICE_FAMILY": "1,2",
     "IPHONEOS_DEPLOYMENT_TARGET": "26.0", "SWIFT_VERSION": "6.0", "GENERATE_INFOPLIST_FILE": "YES",
-    # Simulators need no signing. For a phone, Xcode signs once a team is chosen; none is set here.
-    "CODE_SIGN_STYLE": "Automatic", "DEVELOPMENT_TEAM": "", "CODE_SIGNING_ALLOWED[sdk=iphonesimulator*]": "NO",
+    # Simulators get a local signature without a team, which Apple's test shop asks for. For a phone, Xcode signs
+    # once a team is chosen; none is set here.
+    "CODE_SIGN_STYLE": "Automatic", "DEVELOPMENT_TEAM": "", "CODE_SIGN_IDENTITY[sdk=iphonesimulator*]": "-",
     "PRODUCT_NAME": "$(TARGET_NAME)", "MARKETING_VERSION": "0.1", "CURRENT_PROJECT_VERSION": "1",
     "ENABLE_USER_SCRIPT_SANDBOXING": "YES", "SWIFT_EMIT_LOC_STRINGS": "NO", "ENABLE_TESTABILITY": "YES",
     "SWIFT_TREAT_WARNINGS_AS_ERRORS": "NO", "ALWAYS_SEARCH_USER_PATHS": "NO", "ONLY_ACTIVE_ARCH": "YES", "ARCHS": "arm64",
