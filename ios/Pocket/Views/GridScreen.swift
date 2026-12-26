@@ -37,7 +37,7 @@ struct GridScreen: View {
     @AppStorage("tiles") private var density = GridController.usualDensity
     @AppStorage(Scan.groupingKey) private var isGrouped = false
     @AppStorage(CardCenter.separateKey) private var isSeparate = false
-    @State private var scan: Scan
+    @State private var opening: Opening
     @State private var proxy = GridProxy()
     @State private var viewing: Viewing?
     @State private var focus: String?
@@ -53,9 +53,10 @@ struct GridScreen: View {
     private static let barButtons: CGFloat = 200
 
     init(source: Source, decisions: Decisions) {
-        _scan = State(initialValue: Scan(source: source, decisions: decisions, isGrouped: UserDefaults.standard.bool(forKey: Scan.groupingKey)))
+        _opening = State(initialValue: Opening(source: source, decisions: decisions))
     }
 
+    private var scan: Scan { opening.scan }
     private var source: Source { scan.source }
     /// The card these photos are on.
     private var session: CardSession? { source.card.flatMap(model.cards.session) }
@@ -107,10 +108,11 @@ struct GridScreen: View {
         .onChange(of: isGrouped) { scan.isGrouped = isGrouped }
         .onChange(of: model.revision) { Task { await follow() } }
         .fullScreenCover(item: $viewing) { start in
-            ViewerScreen(scan: scan, photo: start.photo) { last, words in
+            OpenViewer(scan: scan, start: start) { last, words in
                 close(at: last)
                 if let words { notice = words }
             }
+            .equatable()
             .presentationBackground(.clear)
         }
         .sheet(isPresented: $showsPost) {
@@ -229,7 +231,7 @@ struct GridScreen: View {
             VStack(spacing: 0) {
                 if !source.photos.isEmpty {
                     if let session { CardBanner(session: session) }
-                    FilterRow(counts: scan.counts, isOnCard: isOnCard, isListing: isListing, pairs: pairs, filter: $scan.filter)
+                    FilterRow(counts: scan.counts, isOnCard: isOnCard, isListing: isListing, pairs: pairs, filter: Bindable(scan).filter)
                 }
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bars.top = $0 }
@@ -436,6 +438,26 @@ private struct BesideTheBar: ViewModifier {
 
         var body: some View { content.ignoresSafeArea(edges: edge == nil ? .all : .vertical) }
     }
+}
+
+/// SwiftUI makes the screen anew after every mark and keeps only the state of the first one. So the photos
+/// are put in order when the screen is first drawn, and not again for each of the others.
+@MainActor private final class Opening {
+    private let source: Source, decisions: Decisions
+    init(source: Source, decisions: Decisions) { (self.source, self.decisions) = (source, decisions) }
+
+    private(set) lazy var scan = Scan(source: source, decisions: decisions, isGrouped: UserDefaults.standard.bool(forKey: Scan.groupingKey))
+}
+
+/// Keeps a mark, which changes the grid below, from making the viewer’s list of all photos anew.
+private struct OpenViewer: View, @MainActor Equatable {
+    let scan: Scan
+    let start: Viewing
+    let close: (Stack, String?) -> Void
+
+    static func == (a: Self, b: Self) -> Bool { a.start.id == b.start.id }
+
+    var body: some View { ViewerScreen(scan: scan, photo: start.photo, close: close) }
 }
 
 struct Viewing: Identifiable {
