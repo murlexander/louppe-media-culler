@@ -6,9 +6,8 @@ struct Tip: Identifiable, Equatable, Sendable {
     let name: String
     let price: String
 
-    /// They must exist in App Store Connect under these names. An app that shares the Mac app's record would
-    /// use its tips instead: `com.alexandermarkin.louppe.tip.`
-    static let prefix = "com.alexandermarkin.louppe.pocket.tip."
+    /// The Mac app's own products. Both apps share one App Store record, so a tip on the Mac counts here too.
+    static let prefix = "com.alexandermarkin.louppe.tip."
     static let ids = ["small", "medium", "large"].map { prefix + $0 }
 }
 
