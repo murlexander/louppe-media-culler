@@ -438,7 +438,9 @@ import XCTest
         XCTAssertTrue(app.textFields["album name"].waitForExistence(timeout: 5))
         XCUIDevice.shared.press(.home); sleep(5)
         app.activate(); sleep(1)
-        button("Create and Add").tap()
+        // An earlier run may have left an album of this name.
+        let second = button("Make a Second One")
+        (second.exists ? second : button("Create and Add")).tap()
         XCTAssertTrue(app.staticTexts["4 Photos Added"].waitForExistence(timeout: 20))
         app.buttons["Done"].firstMatch.tap()
     }
