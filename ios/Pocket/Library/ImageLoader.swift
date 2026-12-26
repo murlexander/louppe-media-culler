@@ -350,9 +350,12 @@ final class ImageLoader {
 
     private func next() {
         // The tile asked for last is the one in view.
-        while running < 4, let id = line.popLast() {
+        // Few at a time: each holds up everyone else who asks Photos something.
+        while running < 2, !line.isEmpty {
             running += 1
             Task {
+                await Foreground.shared.waitForUse()
+                guard let id = line.popLast() else { running -= 1; return }
                 let isAway = await Self.isAway(ImageLoader.shared.asset(id))
                 running -= 1
                 known.insert(id)

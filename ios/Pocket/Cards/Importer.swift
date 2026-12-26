@@ -420,8 +420,24 @@ import UIKit
     private(set) var pauses = 0
     private(set) var isActive = UIApplication.shared.applicationState != .background
     private var waiting: [CheckedContinuation<Void, Never>] = []
+    /// Nothing lies over the app and it is not on its way out. On the way out iOS waits for the main
+    /// thread, which may need a lock that a question to Photos holds. After ten seconds it ends the app.
+    /// So nothing that can wait asks Photos from the moment he begins to leave.
+    private(set) var isInUse = UIApplication.shared.applicationState == .active
+    private var untilUse: [CheckedContinuation<Void, Never>] = []
 
     private init() {
+        NotificationCenter.default.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { self.isInUse = false }
+        }
+        NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated {
+                self.isInUse = true
+                let waiting = self.untilUse
+                self.untilUse = []
+                for one in waiting { one.resume() }
+            }
+        }
         NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { self.isActive = false; self.pauses += 1 }
         }
@@ -437,6 +453,11 @@ import UIKit
 
     func wait() async {
         if !isActive { await withCheckedContinuation { waiting.append($0) } }
+    }
+
+    /// Returns when the app is in use.
+    func waitForUse() async {
+        while !isInUse { await withCheckedContinuation { untilUse.append($0) } }
     }
 
     /// Repeats what failed only because the app had left the front, where cards give no answers.

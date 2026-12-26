@@ -46,6 +46,7 @@ enum PhotoLibrary {
             PHAsset.fetchAssets(in: album, options: options).enumerateObjects { asset, _, _ in raws.insert(asset.localIdentifier) }
         }
         for start in stride(from: 0, to: ids.count, by: 500) {
+            await Foreground.shared.waitForUse()
             guard !Task.isCancelled else { return kinds }
             for (id, asset) in PhotoAssets.fetch(Array(ids[start..<min(start + 500, ids.count)])) {
                 var types = [asset.contentType]
