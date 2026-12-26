@@ -334,7 +334,7 @@ final class ConnectedDrivesTests: XCTestCase {
         try await eventually { chosen != nil && model.openingDriveID == nil }
         XCTAssertEqual(chosen, ssd.url)
 
-        let camera = accessibilityElements(in: host, label: L10n.text("Copy photos and videos from \("X-T50")"))
+        let camera = accessibilityElements(in: host, label: L10n.text("Open \("X-T50")"))
         XCTAssertEqual(camera.count, 1)
         try press(XCTUnwrap(camera.first))
         try await eventually { opened == ["X-T50"] }
