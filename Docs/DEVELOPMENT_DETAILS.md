@@ -610,6 +610,8 @@ are independent; XCTest defaults use disposable storage.
   `openingProgress` only while metadata loads; the second says marking starts
   when this finishes. Toolbar items never compress, so below 1,040 points the
   status is capped: the count gives way first, then the second line truncates.
+  A cached preview carries no saved decisions, so its tiles show no decision badge
+  and VoiceOver reads none; Unmarked would look like lost work.
   Rescan during opening retires the running generation at once.
   Final publication transfers
   user navigation only for exact matching physical revisions; automatic cached

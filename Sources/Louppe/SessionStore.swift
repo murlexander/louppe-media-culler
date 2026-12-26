@@ -4879,6 +4879,7 @@ final class SessionStore: ObservableObject {
                 currentPhysicalFileID: handoff.currentPhysicalFileID.flatMap { isVisible($0) ? $0 : nil },
                 selectedPhysicalFileIDs: handoff.selectedPhysicalFileIDs, viewMode: handoff.viewMode,
                 viewportReceipts: handoff.viewportReceipts.filter { isVisible($0.value.physicalFileID) },
+                viewBeforeMap: handoff.viewBeforeMap,
                 scope: handoff.scope)
         }
         // A selection made during opening that Ready still shows outranks a
@@ -4895,6 +4896,7 @@ final class SessionStore: ObservableObject {
             restoreSelection(itemIDs: Set(readyHandoff.selectedPhysicalFileIDs.compactMap(itemID)),
                              visibleOnly: true)
             viewMode = readyHandoff.viewMode
+            if viewMode == .map { mapReview.previousView = readyHandoff.viewBeforeMap }
             openingViewportReceipts = readyHandoff.viewportReceipts
             handedOffSelection = !selectedIndices.isEmpty
         } else if let resumeIdentity {

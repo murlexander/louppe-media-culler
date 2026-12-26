@@ -176,8 +176,9 @@ enum SessionOpeningWorker {
                 var index = PreparedSessionIndex()
                 index.rebuildItems(reviewItems, sort: sort, subfolderGroupIDs: facets.subfolderGroupIDs)
                 try Task.checkCancellation()
-                guard !cancelFlag.isSet, identity.matches(folder: folder) else {
-                    throw CancellationError()
+                guard !cancelFlag.isSet else { throw CancellationError() }
+                guard identity.matches(folder: folder) else {
+                    throw FolderScanner.ScanError.filesChangedDuringScan
                 }
                 return SessionOpeningPreparation(restoration: restoration, physicalPairs: [],
                     facets: facets, persistenceResult: saved, preparedIndex: index, preparedSort: sort, folderIndex: nil)

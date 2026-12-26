@@ -104,16 +104,19 @@ enum MediaTileAccessibility {
     static func value(
         for item: PhotoItem,
         marks: PhotoItemMetadataState? = nil,
+        areMarksKnown: Bool = true,
         isCurrent: Bool,
         isSelected: Bool
     ) -> String {
-        let marks = marks ?? item.metadataState
-        var parts = [
-            mediaDescription(for: item),
-            decisionDescription(for: marks.decision),
-            starDescription(for: marks.stars),
-            colorDescription(for: marks.color),
-        ]
+        var parts = [mediaDescription(for: item)]
+        if areMarksKnown {
+            let marks = marks ?? item.metadataState
+            parts += [
+                decisionDescription(for: marks.decision),
+                starDescription(for: marks.stars),
+                colorDescription(for: marks.color),
+            ]
+        }
         if isCurrent { parts.append(L10n.text("Current item")) }
         if isSelected { parts.append(L10n.text("Selected")) }
         return parts.joined(separator: ", ")
@@ -178,6 +181,7 @@ enum MediaTileAccessibility {
 private struct MediaTileAccessibilityModifier: ViewModifier {
     let item: PhotoItem
     let marks: PhotoItemMetadataState?
+    let areMarksKnown: Bool
     let isCurrent: Bool
     let isSelected: Bool
     let showActionTitle: String
@@ -203,6 +207,7 @@ private struct MediaTileAccessibilityModifier: ViewModifier {
                 MediaTileAccessibility.value(
                     for: item,
                     marks: marks,
+                    areMarksKnown: areMarksKnown,
                     isCurrent: isCurrent,
                     isSelected: isSelected
                 )
@@ -310,6 +315,7 @@ extension View {
     func mediaTileAccessibility(
         item: PhotoItem,
         marks: PhotoItemMetadataState? = nil,
+        areMarksKnown: Bool = true,
         isCurrent: Bool,
         isSelected: Bool,
         showActionTitle: String = L10n.text("Show Item"),
@@ -326,6 +332,7 @@ extension View {
             MediaTileAccessibilityModifier(
                 item: item,
                 marks: marks,
+                areMarksKnown: areMarksKnown,
                 isCurrent: isCurrent,
                 isSelected: isSelected,
                 showActionTitle: showActionTitle,
