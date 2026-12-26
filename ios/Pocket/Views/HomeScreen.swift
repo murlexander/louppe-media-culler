@@ -64,8 +64,8 @@ struct HomeScreen: View {
                     ContentUnavailableView("No Photos", systemImage: "photo.on.rectangle")
                 } else {
                     section("Dates") { DatesRow(open: { path.append($0) }, choose: { asksForDates = true }) }
-                    if !model.trips.isEmpty { section("Trips") { trips(page) }.id("Trips") }
-                    if model.shelves?.isEmpty != true { section("Albums") { albums(page) }.id("Albums") }
+                    if !model.trips.isEmpty { section("Trips") { trips(page) } }
+                    if model.shelves?.isEmpty != true { section("Albums") { albums(page) } }
                 }
             }
             .padding(.horizontal, 16)
@@ -78,6 +78,8 @@ struct HomeScreen: View {
             Text(title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
             content()
         }
+        // Where the page goes when the section is rolled up: a little above it, clear of the fade at the top.
+        .padding(.top, 16).id(title).padding(.top, -16)
     }
 
     @ViewBuilder private func trips(_ page: ScrollViewProxy) -> some View {
