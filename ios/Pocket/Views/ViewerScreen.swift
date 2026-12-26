@@ -555,14 +555,14 @@ struct ViewerScreen: View {
 
     private var no: some View {
         Button("No", systemImage: "xmark") { mark(.no) }
-            .buttonStyle(VerdictButton(color: .no, fill: .noFill, isOn: decision == .no, height: isLow ? 46 : 54))
-            .accessibilityAddTraits(decision == .no ? .isSelected : [])
+            .buttonStyle(VerdictButton(color: .no, fill: .noFill, isOn: clears(.no), height: isLow ? 46 : 54))
+            .accessibilityAddTraits(clears(.no) ? .isSelected : [])
     }
 
     private var yes: some View {
         Button("Yes", systemImage: "checkmark") { mark(.yes) }
-            .buttonStyle(VerdictButton(color: .yes, fill: .yesFill, isOn: decision == .yes, height: isLow ? 46 : 54))
-            .accessibilityAddTraits(decision == .yes ? .isSelected : [])
+            .buttonStyle(VerdictButton(color: .yes, fill: .yesFill, isOn: clears(.yes), height: isLow ? 46 : 54))
+            .accessibilityAddTraits(clears(.yes) ? .isSelected : [])
     }
 
     private var onlyThis: some View {
@@ -599,7 +599,8 @@ struct ViewerScreen: View {
         AccessibilityNotification.Announcement("\(viewer.place + 1) of \(viewer.count), \(decision.name)").post()
     }
 
-    /// Whether this mark takes the photo's own away. Of a pair with one file marked so, it marks the other.
+    /// Whether this mark takes the photo's own away. Of a pair with one file marked so, it marks the other,
+    /// so its button is not lit.
     private func clears(_ decision: Decision) -> Bool { model.decisions.isWhole(viewer.photo.id, decision) }
 
     /// Yes or No for the photo in view. The same mark again takes it away, as F and D do.

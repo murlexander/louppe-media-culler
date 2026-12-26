@@ -85,7 +85,7 @@ Tools/seed.sh <pictures folder> <udid> # optional: 648 test pictures, 512 of the
 
 ## Run it on your iPhone
 
-The project is ready for a phone, but nothing is signed and no team is set. It has never run on a real device.
+The project sets no team, so choose one to run it on a phone. An earlier version (1ac0e86, 24 December 2026) runs on an iPhone 17 Pro Max and opens a card with 215 RAF + JPEG pairs in a USB reader through Choose Folder.
 
 1. Connect the iPhone by cable and tap Trust. In Settings, Privacy & Security, turn on Developer Mode and restart when asked.
 2. Open `Pocket.xcodeproj`. In Xcode’s Settings, Accounts, sign in with your Apple Account if it is not there.
