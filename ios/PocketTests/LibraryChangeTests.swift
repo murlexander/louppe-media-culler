@@ -143,6 +143,126 @@ import XCTest
         XCTAssertNil(PhotoLibrary.album(named: name))
     }
 
+    // MARK: Albums on the Home screen
+
+    /// Makes albums and folders side by side: `[name: photos]` in this order, in a folder or at the top.
+    private nonisolated static func makeAlbums(_ albums: [(name: String, photos: [String])], inFolder name: String? = nil, of parent: String? = nil) async throws -> (folder: String?, albums: [String]) {
+        let assets = PhotoAssets.fetch(albums.flatMap(\.photos)), made = Box<(String?, [String])>((nil, []))
+        try await PHPhotoLibrary.shared().performChanges { @Sendable in
+            var holders: [PHObjectPlaceholder] = []
+            for (name, photos) in albums {
+                let request = PHAssetCollectionChangeRequest.creationRequestForAssetCollection(withTitle: name)
+                request.addAssets(photos.compactMap { assets[$0] } as NSArray)
+                holders.append(request.placeholderForCreatedAssetCollection)
+            }
+            if let name {
+                let folder = PHCollectionListChangeRequest.creationRequestForCollectionList(withTitle: name)
+                folder.addChildCollections(holders as NSArray)
+                if let parent, let list = PHCollectionList.fetchCollectionLists(withLocalIdentifiers: [parent], options: nil).firstObject {
+                    PHCollectionListChangeRequest(for: list)?.addChildCollections([folder.placeholderForCreatedCollectionList] as NSArray)
+                }
+                made.value.0 = folder.placeholderForCreatedCollectionList.localIdentifier
+            }
+            made.value.1 = holders.map(\.localIdentifier)
+        }
+        return made.value
+    }
+
+    private func until(_ words: String, line: UInt = #line, _ isTrue: () -> Bool) async throws {
+        for _ in 0..<150 where !isTrue() { try await Task.sleep(for: .milliseconds(100)) }
+        XCTAssertTrue(isTrue(), words, line: line)
+    }
+
+    func testAlbumsStandInFoldersInTheOrderOfPhotos() async throws {
+        let ids = try await Self.make([0.1, 0.3, 0.5].map { Self.jpeg($0) }), tag = String(UUID().uuidString.prefix(4))
+        let top = try await Self.makeAlbums([("Zebra \(tag)", [ids[0]]), ("Empty \(tag)", []), ("Apple \(tag)", ids)]).albums
+        let folder = try await Self.makeAlbums([("B \(tag)", [ids[1]]), ("None \(tag)", []), ("A \(tag)", [ids[2]])], inFolder: "Travel \(tag)")
+        let inner = try await Self.makeAlbums([("2026", [ids[0], ids[1]])], inFolder: "Winter", of: folder.folder)
+        _ = try await Self.makeAlbums([("Nothing", [])], inFolder: "Bare \(tag)")
+
+        let model = temporaryModel()
+        await model.load()
+        let shelves = try XCTUnwrap(model.shelves), all = shelves.flatMap(\.albums)
+        XCTAssertEqual(shelves.first?.title, "My Albums")
+        XCTAssertEqual(shelves[0].albums.map(\.id).filter(top.contains), [top[0], top[2]], "in the order of Photos, without the empty one")
+        XCTAssertEqual(all.first { $0.id == top[2] }?.count, 3)
+        XCTAssertEqual(shelves.first { $0.title == "Travel \(tag)" }?.albums.map(\.title), ["B \(tag)", "A \(tag)"])
+        XCTAssertEqual(shelves.first { $0.title == "Travel \(tag) › Winter" }?.albums.map(\.id), inner.albums)
+        XCTAssertFalse(shelves.contains { $0.title == "Bare \(tag)" }, "no name over nothing")
+        XCTAssertFalse(all.contains { $0.count == 0 })
+        XCTAssertEqual(Set(all.map(\.id)).count, all.count, "each once")
+        for album in all { XCTAssertNotNil(album.cover, album.title) }
+        XCTAssertTrue(model.albums.contains { $0.id == top[1] }, "picks can still be added to an empty one")
+        let types = shelves.firstIndex { $0.id == "types" } ?? shelves.count - 1
+        XCTAssertEqual(types, shelves.count - 1, "media types come last")
+    }
+
+    /// Home shows the first ten of these.
+    func testHisOwnNewestAlbumsComeFirst() async throws {
+        let tag = String(UUID().uuidString.prefix(4)), now = Date()
+        var made: [String] = []
+        for days in [3, 1, 2] {
+            let id = try await Self.make([Self.jpeg(0.4)], date: now - Double(days) * 86_400)
+            made += try await Self.makeAlbums([("\(days) \(tag)", id)], inFolder: days == 1 ? "Folder \(tag)" : nil).albums
+        }
+        let model = temporaryModel()
+        await model.load()
+        let shelves = try XCTUnwrap(model.shelves), recent = model.recentAlbums
+        XCTAssertEqual(recent.map(\.id).filter(made.contains), [made[1], made[2], made[0]], "also one in a folder")
+        XCTAssertEqual(Set(recent), Set(shelves.flatMap(\.albums)))
+        let others = Set(shelves.filter { ["shared", "synced", "types"].contains($0.id) }.flatMap(\.albums).map(\.id))
+        XCTAssertEqual(recent.map { others.contains($0.id) }, recent.map { _ in false }.dropLast(others.count) + others.map { _ in true }, "his own before all others")
+        let own = recent.dropLast(others.count).map { $0.end ?? .distantPast }
+        XCTAssertEqual(own, own.sorted(by: >))
+    }
+
+    /// Whole days by the calendar, today among them.
+    func testTheLastDaysTurnAtMidnight() async throws {
+        let calendar = Calendar.current, day = calendar.startOfDay(for: Date(timeIntervalSinceReferenceDate: -86_400 * Double.random(in: 2_000..<9_000).rounded()))
+        func at(_ days: Int, _ seconds: Double = 0) -> Date { calendar.date(byAdding: .day, value: days, to: day)! + seconds }
+        var ids: [String] = []
+        for date in [at(-2, -1), at(-2), at(0)] { ids += try await Self.make([Self.jpeg(0.7)], date: date) }
+        let model = temporaryModel()
+        await model.load()
+        func check(_ now: Date, _ expected: [Int: [String]], line: UInt = #line) {
+            for (days, photos) in expected {
+                XCTAssertEqual(model.source(ofLast: days, now: now).photos.map(\.id), photos, "\(days)", line: line)
+                XCTAssertEqual(model.hasPhotos(inLast: days, now: now), !photos.isEmpty, "\(days)", line: line)
+            }
+        }
+        check(at(0), [1: [ids[2]], 3: [ids[1], ids[2]], 5: ids])
+        check(at(1, -1), [1: [ids[2]], 3: [ids[1], ids[2]], 5: ids])
+        check(at(1), [1: [], 3: [ids[2]], 5: ids])
+        check(at(3), [1: [], 3: [], 5: [ids[2]]])
+        check(at(-1), [1: [], 3: [ids[0], ids[1]]])
+        check(at(-20), [1: [], 3: [], 5: []])
+    }
+
+    func testAlbumsFollowTheLibraryAndTheMarks() async throws {
+        let burst = UUID().uuidString, tag = String(UUID().uuidString.prefix(4))
+        let ids = try await Self.make([0.2, 0.6].map { Self.jpeg($0) }), shots = try await Self.make((0..<4).map { Self.jpeg(0.2 * Double($0), burst: burst) }, date: Date() - 900)
+        let id = try await Self.makeAlbums([("Follow \(tag)", [ids[0]])]).albums[0], model = temporaryModel()
+        await model.load()
+        func album() -> PhotoLibrary.Album? { model.shelves?.flatMap(\.albums).first { $0.id == id } }
+        let before = try XCTUnwrap(album())
+        XCTAssertEqual(before.count, 1)
+        await model.countPicks(in: before)
+        XCTAssertEqual(model.albumPicks[id], 0)
+
+        _ = try await PhotoLibrary.add([ids[1], shots[0]], to: .existing(id))
+        try await until("the app notices by itself") { album()?.count ?? 0 >= 3 }
+        // One photo of the album, one that is elsewhere, and a shot behind the front of the burst.
+        model.change { $0.mark([(ids[1], .yes), (ids[0], .no), (shots[3], .yes)], as: .yes) }
+        await model.countPicks(in: before)
+        let source = await model.source(for: before)
+        XCTAssertEqual(source.photos.count, 6)
+        XCTAssertEqual(model.albumPicks[id], 2)
+        XCTAssertEqual(model.albumPicks[id], model.picks(in: Set(source.photos.map(\.id))).count, "as many as the open album shows")
+        _ = model.undo(in: Set(source.photos.map(\.id)))
+        await model.countPicks(in: before)
+        XCTAssertEqual(model.albumPicks[id], 0)
+    }
+
     // MARK: iCloud
 
     /// Needs pictures whose originals a script took away and marked as in iCloud, in this

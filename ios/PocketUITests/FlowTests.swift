@@ -432,6 +432,147 @@ import XCTest
         }
     }
 
+    // MARK: Albums
+
+    private func album(_ words: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "identifier == 'album' AND label BEGINSWITH %@", words)).firstMatch }
+
+    private func reach(_ album: XCUIElement) {
+        for _ in 0..<12 where !album.exists || !album.isHittable || album.frame.maxY > app.frame.maxY - 40 { app.swipeUp(velocity: .slow); usleep(600_000) }
+        XCTAssertTrue(album.isHittable, "the album is in reach")
+    }
+
+    /// Picks go into a new album. Home shows it among the albums, with the marks that change inside it.
+    func testAnAlbumIsSortedLikeATrip() {
+        let store = UUID().uuidString, title = "Flow \(UUID().uuidString.prefix(4))"
+        start(store); openBansko()
+        mark(visible(tiles).filter { !$0.label.hasPrefix("Stack") }.prefix(3))
+        if !hasPanel { app.buttons["post"].tap() }
+        app.buttons["Add to Album"].tap()
+        let name = app.textFields["album name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        name.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+        name.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 20) + title)
+        sleep(2) // On an iPad the keyboard slides in only now, and a tap meanwhile is lost.
+        app.buttons["Create and Add"].tap()
+        XCTAssertTrue(app.staticTexts["3 Photos Added"].waitForExistence(timeout: 10))
+        app.buttons["Done"].tap(); sleep(1)
+        if !hasPanel { app.buttons["Close"].firstMatch.tap(); sleep(1) }
+        app.navigationBars.buttons.firstMatch.tap()
+
+        XCTAssertTrue(app.buttons["trip"].firstMatch.waitForExistence(timeout: 5))
+        unroll("Albums")
+        reach(album(title))
+        XCTAssertTrue(album("\(title), 3 pictures, 3 marked Yes").waitForExistence(timeout: 5), album(title).label)
+        shot("31-albums")
+        album(title).tap()
+        XCTAssertTrue(tiles.firstMatch.waitForExistence(timeout: 10)); sleep(1)
+        XCTAssertEqual(tiles.count, 3)
+        mark([tiles.firstMatch]); usleep(500_000)
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(album(title).waitForExistence(timeout: 5) && album(title).isHittable, "the page is where it was")
+        XCTAssertTrue(album("\(title), 3 pictures, 2 marked Yes").waitForExistence(timeout: 5), album(title).label)
+        album(title).tap()
+        XCTAssertTrue(tiles.firstMatch.waitForExistence(timeout: 10)); sleep(1)
+        app.buttons["Undo"].firstMatch.tap(); usleep(500_000)
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(album("\(title), 3 pictures, 3 marked Yes").waitForExistence(timeout: 5), album(title).label)
+    }
+
+    /// Shows the whole section, where it has a line for that. It may be a few screens down.
+    private func unroll(_ name: String) {
+        let line = app.buttons["unroll \(name)"]
+        guard line.waitForExistence(timeout: 20) else { return }
+        for _ in 0..<12 where !line.isHittable { app.swipeUp(velocity: .slow); usleep(500_000) }
+        if line.label.hasPrefix("Show All") { line.tap(); sleep(1) }
+    }
+
+    /// With one trip and one album on the page, everything else is behind the two lines.
+    func testHomeUnrollsAndKeepsItsPlace() {
+        app.launchEnvironment["POCKET_FEW"] = "1"
+        start()
+        let trips = app.buttons.matching(identifier: "trip"), albums = app.buttons.matching(identifier: "album")
+        let allTrips = app.buttons["unroll Trips"], allAlbums = app.buttons["unroll Albums"]
+        XCTAssertTrue(allAlbums.waitForExistence(timeout: 20) && allTrips.exists)
+        XCTAssertEqual(trips.count, 1)
+        XCTAssertTrue(allTrips.label.hasPrefix("Show All ") && allTrips.label.hasSuffix(" Trips"), allTrips.label)
+        XCTAssertFalse(app.navigationBars.firstMatch.exists || app.staticTexts["Louppe"].exists, "no bar and no title")
+        XCTAssertTrue(app.descendants(matching: .any)["Louppe"].exists, "VoiceOver has a name for the page")
+        for name in ["Today", "Last 3 Days", "Last 5 Days", "Custom"] {
+            XCTAssertTrue(app.frame.contains(app.buttons[name].frame) && app.buttons[name].frame.height >= 44, name)
+        }
+        shot("31-home")
+
+        allTrips.tap(); sleep(1)
+        XCTAssertGreaterThan(trips.count, 1)
+        let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+        from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -120)), withVelocity: .slow, thenHoldForDuration: 0.3); sleep(1)
+        let second = trips.element(boundBy: 1), place = second.frame
+        second.tap()
+        XCTAssertTrue(tiles.firstMatch.waitForExistence(timeout: 10)); sleep(1)
+        app.navigationBars.buttons.firstMatch.tap(); sleep(1)
+        XCTAssertGreaterThan(trips.count, 1, "still unrolled")
+        XCTAssertEqual(second.frame.minY, place.minY, accuracy: 2, "the page is where it was")
+
+        for _ in 0..<12 where !allTrips.isHittable { app.swipeUp(velocity: .slow); usleep(500_000) }
+        XCTAssertEqual(allTrips.label, "Show Fewer Trips")
+        allTrips.tap(); sleep(1)
+        XCTAssertEqual(trips.count, 1)
+        XCTAssertTrue(trips.firstMatch.isHittable, "back where the section begins")
+
+        for _ in 0..<4 where !allAlbums.isHittable { app.swipeUp(velocity: .slow); usleep(500_000) }
+        XCTAssertEqual(albums.count, 1)
+        XCTAssertFalse(app.staticTexts["My Albums"].exists)
+        allAlbums.tap(); sleep(1)
+        XCTAssertTrue(app.staticTexts["My Albums"].exists, "in groups")
+        XCTAssertGreaterThan(albums.count, 1)
+        shot("31-home-unrolled")
+        for _ in 0..<30 where !allAlbums.isHittable { app.swipeUp(); usleep(500_000) }
+        XCTAssertEqual(allAlbums.label, "Show Fewer Albums")
+        allAlbums.tap(); sleep(1)
+        XCTAssertEqual(albums.count, 1)
+        XCTAssertFalse(app.staticTexts["My Albums"].exists)
+        XCTAssertTrue(albums.firstMatch.isHittable)
+    }
+
+    func testHomeWithTheLargestText() {
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        start()
+        let last = app.buttons["Custom"]
+        XCTAssertTrue(last.waitForExistence(timeout: 20))
+        for _ in 0..<4 where !last.isHittable { app.swipeUp(velocity: .slow); sleep(1) }
+        for name in ["Today", "Last 3 Days", "Last 5 Days", "Custom"] {
+            XCTAssertTrue(app.buttons[name].frame.minX >= app.frame.minX && app.buttons[name].frame.maxX <= app.frame.maxX, name)
+        }
+        shot("32-large-dates")
+        reach(app.buttons["trip"].firstMatch); shot("33-large-trips")
+        reach(app.buttons["album"].firstMatch); shot("34-large-albums")
+        app.buttons["album"].firstMatch.tap()
+        XCTAssertTrue(tiles.firstMatch.waitForExistence(timeout: 10))
+    }
+
+    func testHomeIsAccessible() throws {
+        app.launchEnvironment["POCKET_FEW"] = "2"
+        start()
+        XCTAssertTrue(app.buttons["unroll Albums"].waitForExistence(timeout: 20)); sleep(1)
+        for title in ["Card or Camera", "Dates", "Trips", "Albums"] { XCTAssertTrue(app.staticTexts[title].exists, title) }
+        try audit()
+        unroll("Albums")
+        try audit()
+    }
+
+    private func audit(line: UInt = #line) throws {
+        var issues: [String] = []
+        try app.performAccessibilityAudit(for: [.elementDetection, .hitRegion, .sufficientElementDescription, .trait, .contrast, .textClipped]) { issue in
+            // The audit misjudges words on glass and on the filled button, and black on white in an iPad’s window.
+            let glass = ["Allow Access", "Choose Folder", "Today", "Last 3 Days", "Last 5 Days", "Custom"]
+            if issue.auditType == .contrast, UIDevice.current.userInterfaceIdiom == .pad || glass.contains(issue.element?.label ?? "") { return true }
+            issues.append("\(issue.compactDescription) \(issue.element?.debugDescription.prefix(160) ?? "")")
+            return true
+        }
+        for issue in issues { print("NOTE audit", issue.replacingOccurrences(of: "\n", with: " ")) }
+        XCTAssertEqual(issues.count, 0, line: line)
+    }
+
     // MARK: Access
 
     func testLargestText() {

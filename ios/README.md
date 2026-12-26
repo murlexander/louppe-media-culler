@@ -4,7 +4,7 @@ An iPhone and iPad prototype for one job: turning 500 trip photos into a post. I
 
 It has one window of any size. From 960 points of width the picks stand beside the grid, and below that they are in the bar at the bottom, on a phone and on most upright iPads alike. On a half-open iPhone Duo the photo in the viewer stands above the fold.
 
-1. **Open a trip.** The app finds trips from dates and places on the device. A run of busy days without places is offered by its dates. Albums and any date range work too.
+1. **Open a trip or an album.** The app finds trips from dates and places on the device. A run of busy days without places is offered by its dates, and Dates opens today, the last 3 or 5 days, or any other days.
 2. **Scan the grid.** Every photo has its own tile. Screenshots, receipts and small web pictures are hidden. The row above the grid says how many, and one tap shows them. Pinch to change how many stand in a row. With one in a row, each photo is whole and as wide as the screen. “Group Similar” in the “…” menu puts near-identical shots and camera bursts into one tile with a count, and the app remembers that choice.
 3. **Mark and open.** A tap on the ring in a tile’s corner marks the photo it shows. A tap or a long press on the photo opens it full screen.
 4. **Look closer.** Tap a photo. The viewer goes through every photo the grid shows, in place, and keeps the zoom. “Sorting in the viewer” below says how to mark there. While a stack is open, the viewer also shows a row of its shots. Two of them can stand side by side at the same zoom. “Only This” keeps one shot and marks No only the others you have looked at. The stack menu splits a stack, takes a shot out or joins two.
@@ -13,6 +13,20 @@ It has one window of any size. From 960 points of width the picks stand beside t
 Undo works inside the open trip and shows what it took back, and says so when the filter hides that photo. “Clear All Marks” in the More menu takes every Yes and No in the open trip, album or card away, also those of photos that the filter hides, and says before how many there are. The stack menu in the viewer does the same for one stack. Each is one step for Undo, which lasts until the app is closed. A cloud marks photos whose original is in iCloud. The app reads their small local copies and downloads nothing.
 
 Keys on iPad: arrows move, F is Yes, D is No, Space opens and closes, Z undoes. A shows all, P photos, V videos, U unmarked, Y Yes and N No. G turns grouping on or off. In the viewer F and D go on to the next photo. Where a stack is open, S shows two shots and Return is “Only This”.
+
+## Home
+
+Home is one page: cards and cameras, then Dates, Trips and Albums. It has no title and no bar. The page fades out under the clock by the scroll edge effect of iOS, which iOS 26 draws only over a bar that holds something, so there the bar holds one blank point.
+
+- **Dates.** Today counts as a day, so Last 3 Days is today and the two days before. A button is dimmed when its days hold no photo but screenshots, which the grid hides. The days change at midnight while the app is open. Custom asks for a first and a last day.
+- **Trips.** The five newest, and Show All unrolls the rest.
+- **Albums.** Ten covers with the number of photos and how many are marked Yes. Your own albums come first, those with the newest photos before the others, and shared albums and media types follow only when there are fewer than ten. Show All unrolls every album in groups: Favorites and your own in the order of Photos, then each folder under its name (a folder inside another is “Travel › Winter”), shared albums, albums that a computer put there by cable, and the media types Selfies, Live Photos, Portrait, Long Exposure, Spatial, Panoramas, Bursts, Animated and RAW.
+
+What is unrolled stays so until the app quits. An album opens in the same grid as a trip. Only photos count, so an album of videos is left out like an empty one, and a burst counts once until you open the album. The Screenshots album is left out because the grid hides screenshots. With access to selected photos only, Photos names just the albums those photos are in.
+
+The albums are read away from the main thread and follow changes in Photos. In a simulator with 20,000 photos and 410 albums, Home was there after 0.8 seconds and the albums after 2.6.
+
+**People & Pets is missing because Photos does not give it to apps.** PhotoKit has a folder called “People”, but it is for faces synced by a computer and comes back empty. Shortcuts cannot find photos by person. Photos’ own picker does show People & Pets, but photos are chosen there one by one, and an app cannot open it at a person. To sort the photos of one person, put them into an album in Photos. The album then appears here.
 
 ## Filters
 
@@ -130,7 +144,7 @@ open Pocket.xcodeproj                  # choose a simulator, press Run
 Tools/seed.sh <pictures folder> <udid> # optional: 648 test pictures, 512 of them one trip
 ```
 
-`Tools/make-project.py` rewrites the project file. `Tools/make-card.swift` makes the folder of a test card. `POCKET_GROUP=1` starts a debug or test build with grouping on, `keep` leaves it as the last run did, and without it grouping is off. Simulators have no USB port, so tests set `POCKET_CARD` to a folder, and the app treats it as a card that is plugged in while the folder exists. That code is only in the Debug and Testing configurations. Tests use Testing, which is optimised like Release. `Tools/calibrate` measures stacking against known scenes, in the test library or in real shoots that you describe in a manifest. `Tools/cloud-only.sh` marks simulator photos as iCloud-only. Tests: `xcodebuild test -scheme Pocket -destination id=<udid>`, with AccessTests first because they grant access. `DeviceTests` walks through every screen and is meant for each kind of device: an iPhone, an iPad, and an iPhone Duo open and closed. `POCKET_FOLD=125` keeps its last test in the viewer for that many seconds while you fold and turn a Duo in Device Hub.
+`Tools/make-project.py` rewrites the project file. `Tools/make-card.swift` makes the folder of a test card. `POCKET_FEW=1` makes Home show one trip and one album before Show All in a debug or test build. `POCKET_GROUP=1` starts a debug or test build with grouping on, `keep` leaves it as the last run did, and without it grouping is off. Simulators have no USB port, so tests set `POCKET_CARD` to a folder, and the app treats it as a card that is plugged in while the folder exists. That code is only in the Debug and Testing configurations. Tests use Testing, which is optimised like Release. `Tools/calibrate` measures stacking against known scenes, in the test library or in real shoots that you describe in a manifest. `Tools/cloud-only.sh` marks simulator photos as iCloud-only. Tests: `xcodebuild test -scheme Pocket -destination id=<udid>`, with AccessTests first because they grant access. `DeviceTests` walks through every screen and is meant for each kind of device: an iPhone, an iPad, and an iPhone Duo open and closed. `POCKET_FOLD=125` keeps its last test in the viewer for that many seconds while you fold and turn a Duo in Device Hub.
 
 ## Run it on your iPhone
 
