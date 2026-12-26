@@ -1499,7 +1499,7 @@ precedence over the remembered position; it keeps the opening's verified folder.
   anchor below the toolbar's trailing end, context menus at the pointer. Export's
   button passes its snapshot's indices to `originalFileTargets(forItems:)`, which
   ignores the current view. `SharePresentation` holds read access until the
-  service ends. Tests replace `OriginalFilesSharer.present`.
+  service ends. A newer share replaces a check that still waits for its drive. Tests replace `OriginalFilesSharer.present`.
 - Drag-out and Open With share `SessionStore.originalFileTargets(for:)`
   (`OriginalFileHandoff.swift`): the effective selection for File/palette; for a
   tile or the Gallery photo, the selection when it contains that item, else the
@@ -1560,7 +1560,8 @@ precedence over the remembered position; it keeps the opening's verified folder.
   opening already does: `MetadataExtractor` for images, asset metadata (ISO 6709) for video,
   `PHAsset.location` for Apple Photos. There is no second pass. `ArchiveMetadataIndex` schema 3
   keeps it. A schema 2 record still opens warm, and the check after Ready re-reads its header;
-  until then the map says “Checking locations…”. Coordinates exist only in memory
+  until then the map says “Checking locations…”, and after a check that failed “Locations Not Checked”
+  with Rescan Folder (`MapLocationCheck`). Coordinates exist only in memory
   and in that disposable local cache, never in a sidecar, backup, log or XMP packet.
   - `MapReviewState` (`SessionStore.mapReview`) holds the consent flag
     (`map.showsAppleMaps.v1`), the located points and the one `MapCanvas`, which lives until the folder closes so
@@ -1581,7 +1582,7 @@ precedence over the remembered position; it keeps the opening's verified folder.
     VoiceOver values are made when asked for, so a mark costs the same with ten pins or a thousand.
   - On the map a mark or a move to the Trash reaches a selection made on purpose, or else the current
     photo while its whole pin is in view. `SessionStore.mapAdmitsAction()` is the one gate, inside `rate(_:)`,
-    `setStarRating(_:)`, `setColorLabel(_:)`, `requestCleanUp` and `performCleanUp`. With the current photo off
+    `setStarRating(_:)`, `setColorLabel(_:)`, `requestCleanUp` and `performCleanUp`, and ahead of Share and Open With for the selection. With the current photo off
     screen it only brings that into view. `mapHasTarget` answers menus and buttons. Actions with photos of
     their own (a pin's menu, a Browser tile) need no gate. Clear All Decisions (R) and Trash No keep their own scope.
   - `MapCanvas` judges “in view” where a running move will stop (`destination`), so a steady F, F, F
