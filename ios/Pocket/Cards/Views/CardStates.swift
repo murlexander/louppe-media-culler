@@ -60,13 +60,22 @@ struct PhotoStatus: View {
 
     var body: some View {
         if CardPhoto.isOnCard(id) {
+            if let file { Text(file).accessibilityIdentifier("file") }
             if CardPictures.shared.unreadable.contains(id) {
                 Label("Can’t be read", systemImage: "exclamationmark.triangle").accessibilityIdentifier("unreadable")
-            } else if model.cards.importer.imported[id] != nil {
+            } else if model.isImported(id) {
                 Label("In Photos", systemImage: GridCell.importedSymbol).accessibilityIdentifier("in Photos")
             }
         } else {
             CloudLabel(id: id)
         }
+    }
+
+    /// Which file of a pair this is, or which one a mixed pair is marked Yes for.
+    private var file: String? {
+        let shot = CardPhoto.shot(of: id)
+        guard let pair = model.cards.sessions.lazy.compactMap({ $0.shots[shot] }).first else { return nil }
+        if let kind = CardPhoto.kind(of: id) { return pair.fileName(kind) }
+        return model.decisions.onlyYes(of: id).map { "Only the \(pair.fileName($0)) is marked Yes" }
     }
 }

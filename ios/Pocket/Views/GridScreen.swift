@@ -41,6 +41,7 @@ struct GridScreen: View {
     @Environment(\.colorScheme) private var colorScheme
     @AppStorage("density") private var density = 2
     @AppStorage(Scan.groupingKey) private var isGrouped = false
+    @AppStorage(CardCenter.separateKey) private var isSeparate = false
     @State private var scan: Scan
     @State private var proxy = GridProxy()
     @State private var viewing: Viewing?
@@ -63,12 +64,7 @@ struct GridScreen: View {
     private var session: CardSession? { source.card.flatMap(model.cards.session) }
     private var isOnCard: Bool { source.card != nil }
     /// Of a card, only those that still have to be imported.
-    private var picks: [String] {
-        let picks = model.picks(in: scan.ids)
-        guard isOnCard else { return picks }
-        let imported = model.cards.importer.imported
-        return picks.filter { imported[$0] == nil }
-    }
+    private var picks: [String] { isOnCard ? post?.left ?? [] : model.picks(in: scan.ids) }
     /// Of a card, the picks that an import would bring now, and those in the library by their names there.
     private var post: CardPost? { session.map { CardPost($0, model: model) } }
     private var importedPicks: [String] { post?.assets ?? [] }
@@ -163,9 +159,8 @@ struct GridScreen: View {
     /// Badges on tiles.
     private var onCard: [String: GridCell.CardState] {
         guard isOnCard else { return [:] }
-        let imported = model.cards.importer.imported
         var states: [String: GridCell.CardState] = [:]
-        for id in scan.ids where imported[id] != nil { states[id] = .imported }
+        if !model.cards.importer.imported.isEmpty { for id in scan.ids where model.isImported(id) { states[id] = .imported } }
         for id in CardPictures.shared.unreadable where scan.ids.contains(id) { states[id] = .unreadable }
         return states
     }
@@ -174,8 +169,11 @@ struct GridScreen: View {
     private func follow() async {
         let now = await model.current(source)
         guard now.photos != source.photos else { return }
+        let focused = focused, isOther = now.isSeparate != source.isSeparate
         await ImageLoader.shared.prepare(now.photos.map(\.id))
         scan.update(now)
+        // The tile under the keyboard has another name now.
+        if isOther, let focused { DispatchQueue.main.async { focus = proxy.controller?.tile(of: focused.id, near: focused.date) } }
         // A card is read when its list is complete.
         if !isOnCard { await scan.readKinds(); await scan.read() }
     }
@@ -183,10 +181,22 @@ struct GridScreen: View {
     /// A card's photos can go into an album once they are in the library.
     private var albumSheet: some View { AlbumSheet(picks: isOnCard ? importedPicks : picks, suggestedName: source.title) }
 
+    /// Photos keeps a pair as one item, so only a card has the choice. Tiles do not change under a finger.
+    private var pairs: FilterRow.Pairs? {
+        guard let still = session?.pairedWith else { return nil }
+        return FilterRow.Pairs(still: still, isSeparate: Binding { model.cards.isSeparate } set: { new in
+            guard new != model.cards.isSeparate, !scan.isTouched, !isCovered else { return }
+            isSeparate = new
+            model.cards.isSeparate = new
+            notice = new ? "RAW and \(still) have a tile each" : "RAW and \(still) share a tile"
+        })
+    }
+
     private var isListing: Bool { session?.state == .listing }
 
     private var title: GridTitle {
-        GridTitle(filter: scan.filter, counts: scan.counts, scenes: scan.stackCount == scan.photoCount ? nil : scan.stackCount, grouped: scan.progress, isListing: isListing)
+        GridTitle(filter: scan.filter, counts: scan.counts, scenes: scan.stackCount == scan.photoCount ? nil : scan.stackCount, grouped: scan.progress, isListing: isListing,
+                  isSeparate: source.isSeparate, toGroup: source.isSeparate ? scan.scenes.count : nil)
     }
 
     @ViewBuilder private var grid: some View {
@@ -211,7 +221,7 @@ struct GridScreen: View {
             VStack(spacing: 0) {
                 if !source.photos.isEmpty {
                     if let session { CardBanner(session: session) }
-                    FilterRow(counts: scan.counts, isOnCard: isOnCard, isListing: isListing, filter: $scan.filter)
+                    FilterRow(counts: scan.counts, isOnCard: isOnCard, isListing: isListing, pairs: pairs, filter: $scan.filter)
                 }
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bars.top = $0 }
@@ -358,7 +368,7 @@ struct GridScreen: View {
 
     private func toggle(_ decision: Decision) {
         guard let stack = focused else { return }
-        act(stack, model.decisions[stack.cover(model.decisions).id] == decision ? .clear : decision == .yes ? .yes : .no)
+        act(stack, model.decisions.isWhole(stack.cover(model.decisions).id, decision) ? .clear : decision == .yes ? .yes : .no)
     }
 
     private var keys: some View {
