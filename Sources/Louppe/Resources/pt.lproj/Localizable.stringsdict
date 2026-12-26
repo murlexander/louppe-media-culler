@@ -380,6 +380,42 @@
 			<string>removeu %2$@ cópias incompletas</string>
 		</dict>
 	</dict>
+	<key>%lld items stayed on the camera.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%2$@ item ficou na câmera.</string>
+			<key>many</key>
+			<string>%2$@ itens ficaram na câmera.</string>
+			<key>other</key>
+			<string>%2$@ itens ficaram na câmera.</string>
+		</dict>
+	</dict>
+	<key>%lld files (about %@) will be copied to this Mac’s Trash and then deleted from the camera. Undo can’t put them back on the camera.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%2$@ arquivo (cerca de %3$@) será copiado para a Lixeira deste Mac e depois excluído da câmera. Desfazer não pode colocá-lo de volta na câmera.</string>
+			<key>many</key>
+			<string>%2$@ arquivos (cerca de %3$@) serão copiados para a Lixeira deste Mac e depois excluídos da câmera. Desfazer não pode colocá-los de volta na câmera.</string>
+			<key>other</key>
+			<string>%2$@ arquivos (cerca de %3$@) serão copiados para a Lixeira deste Mac e depois excluídos da câmera. Desfazer não pode colocá-los de volta na câmera.</string>
+		</dict>
+	</dict>
 	<key>%lld items found</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>

@@ -197,6 +197,21 @@ private func onMain(_ work: @escaping @MainActor () -> Void) {
         }
     }
 
+    var canDelete: Bool { isListed && !isGone && device.capabilities.contains(ICDeviceCapability.cameraDeviceCanDeleteOneFile.rawValue) }
+
+    /// Certain only when the camera says so for this very file.
+    fileprivate nonisolated func delete(_ file: ICCameraFile) throws {
+        nonisolated(unsafe) let file = file
+        _ = try line.ask(silence: Self.silence) { answer in
+            onMain { [self] in
+                _ = device.requestDeleteFiles([file], deleteFailed: { _ in }) { @Sendable result, error in
+                    let isDeleted = error == nil && result[.successful]?.contains { $0 === file } == true
+                    answer(isDeleted ? .success(Data()) : .failure(Self.explained(error)))
+                }
+            }
+        }
+    }
+
     /// `sign` is looked at every second. A new value shows that the camera is still busy with the request.
     private func ask(silence: @escaping @autoclosure @MainActor () -> Duration, sign: (@MainActor () -> Int)? = nil,
                      _ request: (@escaping @Sendable (Answer) -> Void) -> Void) async throws -> Data {
@@ -280,6 +295,7 @@ private func onMain(_ work: @escaping @MainActor () -> Void) {
 
 struct PTPFile: CameraFile, @unchecked Sendable {
     let storage: String, folder: String, name: String, size: Int64, modified: Date?
+    let isLocked: Bool, companions: [String]
     private let file: ICCameraFile
     private let connection: CameraConnection
 
@@ -295,6 +311,8 @@ struct PTPFile: CameraFile, @unchecked Sendable {
         name = file.name ?? file.originalFilename ?? ""
         size = Int64(file.fileSize)
         modified = Self.date(of: [file.fileModificationDate, file.modificationDate, file.fileCreationDate, file.creationDate])
+        isLocked = file.isLocked
+        companions = ((file.sidecarFiles ?? []) + [file.pairedRawImage].compactMap(\.self)).compactMap(\.name)
         self.file = file
         self.connection = connection
     }
@@ -307,6 +325,7 @@ struct PTPFile: CameraFile, @unchecked Sendable {
 
     func read(at offset: Int64, count: Int) throws -> Data { try connection.read(file, at: offset, count: count) }
     func download(to url: URL) throws { try connection.download(file, to: url) }
+    func delete() throws { try connection.delete(file) }
 }
 
 /// Waits for the camera's answer to one request, away from the main thread.

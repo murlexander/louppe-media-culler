@@ -7,6 +7,8 @@ import Foundation
     private(set) var folder: CameraFolder?
     private(set) var unusable: [String] = []
     private(set) var isConnected = false
+    /// Whether this camera lets the Mac delete a photo.
+    var canDelete: Bool { isConnected && source.canDelete }
     private var source: any CameraSource
     private let root: URL
     /// Called when the camera is unplugged or switched off.
@@ -50,6 +52,9 @@ import Foundation
         source = camera.connect()
         try await refresh()
     }
+
+    /// Where a photo waits for a moment on its way to the Trash.
+    var staging: URL { CameraStandIns.store(for: key, root: root).appendingPathComponent(".leaving", isDirectory: true) }
 
     func close() {
         lost = nil

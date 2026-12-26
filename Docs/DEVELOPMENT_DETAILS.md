@@ -19,9 +19,13 @@ in `SessionStoreOwner`, which never publishes, and passes it to every view.
 | `Sources/Louppe/SessionStore+Map.swift` | What clicks, ⌘A, arrows and Return reach on the map: visible items with a location |
 | `Sources/Louppe/Views/MapCanvas.swift` | Every MapKit call: pins, clicks, Shift-drag, fitting and following |
 | `Sources/Louppe/ConnectedDrives.swift` | Read-only physical-drive discovery, capacity snapshots, mounted-device identity, and welcome-screen refresh lifecycle |
-| `Sources/Louppe/ConnectedCameras.swift` | The only ImageCaptureCore code: finds PTP cameras while Welcome shows; one session that lists and reads |
-| `Sources/Louppe/CameraCopy.swift` | Copying from a camera: plan (skip, clash), worker, leftover removal and the model behind the panel and Welcome's notice |
-| `Sources/Louppe/SessionStore+CameraCopy.swift` | The folder chooser and the copy's place in the session: file-operation lock, progress flow, opening the folder |
+| `Sources/Louppe/ConnectedCameras.swift` | The only ImageCaptureCore code: finds PTP cameras; one session that lists, reads and deletes |
+| `Sources/Louppe/CameraFolder.swift` | An open camera: `readable(url, need)` gives readers a local file with the parts they need; one queue to the camera, urgent photos first |
+| `Sources/Louppe/CameraStandIns.swift` | The folder of empty files that stands for the camera's list, so scanning, ratings and filters work unchanged |
+| `Sources/Louppe/CameraFileLayout.swift` | Where a RAW format keeps its details and preview |
+| `Sources/Louppe/CameraMovies.swift` | Clips played from the camera through an asset resource loader |
+| `Sources/Louppe/CameraSession.swift` | The open camera's connection: refresh, reconnection, and the opening shown in the panel |
+| `Sources/Louppe/SessionStore+Camera.swift`, `CameraCleanUp.swift` | A camera's place in the session; Clean Up through the Mac's Trash |
 | `Sources/Louppe/PreparedSessionIndex.swift` | Pure item-ID/sort/filter/group/header/location maps projected by `SessionStore`; owns stable Grid group identity and performance signposts |
 | `Sources/Louppe/SelectionState.swift` | Pure stable-ID/index selection authority: range, edge, toggle, rubber-band, filter intersection, and generation remapping; projected by `SessionStore` |
 | `Sources/Louppe/SessionRatingRecovery.swift` | Bounded full-content fingerprints, fresh descriptor/identity validation, and saved-decision recovery policy |
@@ -1397,10 +1401,9 @@ precedence over the remembered position; it keeps the opening's verified folder.
 - Welcome lists USB cameras above the drives. Only `LouppeApp` passes a real
   `CameraFinder`; tests and captures bring a fake or none, so they never touch a
   camera. Mass-storage devices (already drives) and Apple devices are left out.
-  Nothing in the bridge can delete, rename or send a file. Always close the
-  session: one left open hides some cameras until they are plugged in again.
-  ImageCaptureCore names a connected camera only once per process, to the first
-  browser. A second browser, or one started after a stop, stays empty, so
+  Always close the session: one left open hides some cameras until they are plugged
+  in again. ImageCaptureCore names a connected camera only once per process, to the
+  first browser. A second browser, or one started after a stop, stays empty, so
   `CameraFinder` keeps its browser until Louppe quits.
 - macOS asks for Removable Volumes access per app when the browser starts with a
   camera connected, in both builds, and reports the camera only after Allow.
@@ -1408,24 +1411,37 @@ precedence over the remembered position; it keeps the opening's verified folder.
   `com.apple.security.device.usb`; without it `ptpcamerad` refuses the app and
   nothing is asked (`/usr/bin/log show --info` names it). A driven test copy gets
   no finder, or each run would ask again.
-- The camera copy keeps the camera's folder and skips a file only when name, size
-  and date (within 2 s, for exFAT) match, because uncompressed RAWs are all equally
-  large. When only the date differs, the first and last
-  128 KB decide: PTP dates carry no time zone, and some cameras give none. Clips
-  over 4 GB and cameras that refuse partial reads are copied aside then. Every file the camera lists is copied; what can't be is named. A clash moves the whole RAW+JPEG group to “<folder> 2”. Each file is
-  written hidden, length-checked, synced and renamed without overwriting; unlike
-  Export's Copy this works on exFAT. Camera dates need checking: an X-T50 gives
-  a modification date of UInt64.max seconds and the capture time as creation date,
-  and lists no card slot. Reads of 4 MB reach the cable's limit (34 MB/s on USB 2);
-  1 MB gave 19 MB/s, larger or parallel reads were no faster.
+- An open camera is a folder in Application Support, `Louppe/Cameras/<key>/<name>`,
+  with one stand-in per file: its size and date, no content, mode 000. The key is a
+  hash of vendor, product and serial number, so ratings are found again. A stand-in
+  is rewritten only for a different photo (dates may shift by whole time zones,
+  because PTP dates carry none). **Every reader of file content must go through
+  `CameraFolder.readable` or `CameraFolder.asset`**, and off the main thread; one
+  that forgets fails to open the file and never sees an empty photo.
+- `readable` loads parts: `.details` 0.3 to 1.6 MB and `.preview` 1 to 8 MB of a
+  17 to 87 MB RAW. A decode from parts must equal the decode of the whole file, so
+  a preview too small for the request asks again for the whole file. Checked on 18
+  RAWs from Canon, Nikon, Sony, Fujifilm, Panasonic, Olympus, Pentax, Ricoh, DJI and
+  Sigma. Parts are kept in `.reading` until the folder closes, at most half of the
+  free space and 40 GB; the next launch clears what a crash left. An X-T50 on USB 2
+  opened 158 files in 0.03 s, read all details in 2.4 s and a preview in 0.17 s.
+- Reads of 4 MB reach the cable's limit (34 MB/s on USB 2); 1 MB gave 19 MB/s, larger
+  or parallel reads were no faster. Camera dates need checking: an X-T50 gives a
+  modification date of UInt64.max seconds and the capture time as creation date, and
+  lists no card slot.
+- What stays off for a camera and why: Rename, Organize, Export's Move and Metadata
+  (a camera takes no files), Open With, Share, drag, Show in Finder and pins (no file
+  exists on the Mac), duplicate checks by content (they read every whole file). Clean Up
+  follows `ICCameraDeviceCanDeleteOneFile`. It copies every file of a photo to the Mac's
+  Trash before it deletes the first one and ends at the first problem. A JPEG whose
+  RAW stays is refused: ImageCaptureCore ties the two (`pairedRawImage`) and may delete both.
 - Brands differ in what PTP makes optional. A camera that refuses to read a part
   gets `requestDownload` for whole files (`Progress.cancel()` stops it; the
   device's `cancelDownload()` alone doesn't). A Sony in MTP can list for minutes
-  without a sign, hence the 15 minutes. Clips over 4 GB go last: a Nikon Z6III
-  never answers there, others repeat the start of the file, and a size of
-  UInt32.max means unknown. Only a Fujifilm X-T50 was tested; the rest comes from
-  manuals and other projects' reports.
-  `LOUPPE_REAL_CAMERA=1 Scripts/test.sh --filter CameraCopyTests` reads a real one.
+  without a sign, hence the 15 minutes. Beyond 4 GB a Nikon Z6III never answers,
+  others repeat the start of the file, and a size of UInt32.max means unknown. Only a
+  Fujifilm X-T50 was tested; the rest comes from manuals and other projects' reports.
+  `LOUPPE_REAL_CAMERA=1 Scripts/test.sh --filter CameraFolderTests` reads a real one.
 - Welcome lists mounted physical external/removable drives read-only. Discovery
   and capacity reads run off-main. Before the picker, identity comes from Disk
   Arbitration volume/media UUIDs and BSD/mount paths; missing identity is omitted.

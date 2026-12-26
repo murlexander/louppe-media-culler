@@ -77,13 +77,18 @@ struct ProgressPanelState {
 
     var announcedStep: String { step ?? headline }
 
-    static func cleanUp(_ progress: CleanUpProgress) -> ProgressPanelState {
+    /// `stop` is there on a camera, where every photo is copied first.
+    static func cleanUp(_ progress: CleanUpProgress, stop: ExportWorker.CancelFlag? = nil, stopping: @escaping () -> Void = {}) -> ProgressPanelState {
         let count = L10n.plural("%@ of %lld files", progress.total, arguments: [L10n.number(progress.done)])
         return ProgressPanelState(
             headline: progress.title,
             progress: .determinate(value: Double(progress.done), total: Double(max(progress.total, 1)),
                                    summary: count),
-            accessibilityLabel: progress.title
+            accessibilityLabel: progress.title,
+            stop: stop.map { stop in
+                OperationProgressStop(title: stop.isSet ? L10n.text("Stopping…") : L10n.text("Stop"), isEnabled: !stop.isSet, action: stopping)
+            },
+            notes: stop == nil ? [] : [L10n.text("Each photo is copied to this Mac’s Trash before it is deleted from the camera.")]
         )
     }
 
@@ -239,7 +244,13 @@ extension SessionStore {
     var progressPanelState: ProgressPanelState? {
         guard let flow = progressFlow, flow.showsPanel else { return nil }
         switch flow.kind {
-        case .cleanUp: return cleanUpProgress.map(ProgressPanelState.cleanUp)
+        case .cleanUp:
+            return cleanUpProgress.map {
+                .cleanUp($0, stop: cameraCleanUpStop) { [weak self] in
+                    self?.cameraCleanUpStop?.set()
+                    self?.objectWillChange.send()
+                }
+            }
         case .rename: return organizationProgress.map { .sourceOperation(.rename, $0) }
         case .organize: return organizationProgress.map { .sourceOperation(.organization, $0) }
         case .addToAlbum:

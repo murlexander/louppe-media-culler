@@ -296,6 +296,34 @@
 			<string>移除了 %2$@ 个未完成的副本</string>
 		</dict>
 	</dict>
+	<key>%lld items stayed on the camera.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>other</key>
+			<string>%2$@ 个项目仍留在相机中。</string>
+		</dict>
+	</dict>
+	<key>%lld files (about %@) will be copied to this Mac’s Trash and then deleted from the camera. Undo can’t put them back on the camera.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>other</key>
+			<string>%2$@ 个文件（约 %3$@）将先复制到这台 Mac 的废纸篓，然后从相机中删除。撤销无法将它们放回相机。</string>
+		</dict>
+	</dict>
 	<key>%lld items found</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>

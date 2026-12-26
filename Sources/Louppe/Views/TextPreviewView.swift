@@ -43,6 +43,7 @@ struct TextPreviewView: View {
                     Button(L10n.text("Show in Finder")) {
                         NSWorkspace.shared.activateFileViewerSelecting([item.primaryURL])
                     }
+                    .disabled(CameraFolder.containing(item.primaryURL) != nil)
                 }
             }
         }

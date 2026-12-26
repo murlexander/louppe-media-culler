@@ -311,11 +311,12 @@ struct ArchiveFoldersView: NSViewRepresentable {
                 menu.addItem(include)
                 menu.addItem(.separator())
             }
-            // Read-only: Finder shows the folder; nothing in it changes.
+            // Read-only: Finder shows the folder; nothing in it changes. A camera's folders aren't in Finder.
             let reveal = NSMenuItem(title: L10n.text("Show in Finder"),
                                     action: #selector(showInFinder(_:)), keyEquivalent: "")
             reveal.target = self
             reveal.representedObject = folder
+            reveal.isEnabled = owner.index.url(for: folder.node.id).flatMap(CameraFolder.containing) == nil
             menu.addItem(reveal)
             return menu
         }

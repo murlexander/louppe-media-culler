@@ -199,6 +199,62 @@ final class CameraFolder: @unchecked Sendable {
         }
     }
 
+    /// A copy with the photo's own date, safely on disk.
+    func save(_ url: URL, to copy: URL) throws {
+        let descriptor = open(copy.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o644)
+        guard descriptor >= 0 else { throw Self.posixError }
+        defer { Darwin.close(descriptor) }
+        var offset: Int64 = 0
+        try self.copy(url) {
+            try Self.write($0, to: descriptor, at: offset)
+            offset += Int64($0.count)
+        }
+        if let date = stored(url)?.file.modified {
+            let time = timespec(tv_sec: Int(date.timeIntervalSince1970.rounded(.down)), tv_nsec: 0)
+            futimens(descriptor, [time, time])
+        }
+        guard fcntl(descriptor, F_FULLFSYNC) == 0 || fsync(descriptor) == 0 else { throw Self.posixError }
+    }
+
+    // MARK: Deleting
+
+    /// Told before anything is copied.
+    func requireDeletable(_ urls: [URL]) throws {
+        let files = try urls.map { url in
+            guard let stored = stored(url) else { throw CameraError.incomplete }
+            return stored
+        }
+        guard condition.withLock({ isConnected }) else { throw CameraError.disconnected }
+        for stored in files {
+            if stored.file.isLocked { throw CameraError.protected(stored.file.name) }
+            // macOS may delete the RAW along with its JPEG.
+            let place = stored.url.deletingLastPathComponent()
+            for name in stored.file.companions where !files.contains(where: { $0.url == place.appendingPathComponent(name) }) {
+                if condition.withLock({ self.files.values.contains { $0.url == place.appendingPathComponent(name) } }) {
+                    throw CameraError.tied(stored.file.name, name)
+                }
+            }
+        }
+    }
+
+    /// Deletes files on the camera for good, each RAW before the JPEG it belongs to. What is deleted
+    /// before an error leaves the folder.
+    func delete(_ urls: [URL]) throws {
+        try requireDeletable(urls)
+        let files = urls.compactMap { url in stored(url).map { (url: url, stored: $0) } }
+        try queue.sync {
+            for (url, stored) in files.sorted(by: { $0.stored.file.companions.count < $1.stored.file.companions.count }) {
+                try stored.file.delete()
+                condition.withLock {
+                    self.files = self.files.filter { $0.value !== stored }
+                    storedBytes -= Int64(stored.blocks.count - stored.missing) * Self.block
+                }
+                unlink(stored.url.path)
+                unlink(url.path)
+            }
+        }
+    }
+
     private func stored(_ url: URL) -> Stored? {
         let path = url.standardizedFileURL.path
         guard path.hasPrefix(prefix) else { return nil }
@@ -371,4 +427,10 @@ final class CameraFolder: @unchecked Sendable {
     }
 
     private static var posixError: POSIXError { POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+
+    #if LOUPPE_TEST_SEAMS
+    var waitingForTesting: Int { condition.withLock { requests.count } }
+    var filesForTesting: [String: any CameraFile] { condition.withLock { files.mapValues(\.file) } }
+    func ageForTesting() { condition.withLock { for stored in files.values { stored.lastUse = .now - .seconds(120) } } }
+    #endif
 }

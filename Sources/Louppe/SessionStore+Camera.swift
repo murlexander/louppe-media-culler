@@ -2,10 +2,10 @@ import Foundation
 
 extension SessionStore {
     /// Opens the camera's photos like a folder. They stay on the camera.
-    func openCamera(_ camera: ConnectedCamera) {
+    func openCamera(_ camera: ConnectedCamera, root: URL = CameraStandIns.root) {
         guard case .welcome = phase, !isNewFileOperationBlocked, !isSessionCommandPresentationActive else { return }
         beginProgressFlow(.cameraOpening, origin: .command)
-        cameraOpening.start(camera) { [weak self] opened in
+        cameraOpening.start(camera, root: root) { [weak self] opened in
             guard let self else { opened?.close(); return }
             endProgressFlow()
             guard let opened, let folder = opened.folder?.url else {
@@ -32,7 +32,7 @@ extension SessionStore {
 
     /// Lists the camera again before the folder is scanned again.
     func refreshCamera(_ camera: CameraSession, reconnecting found: ConnectedCamera? = nil, then scan: @escaping @MainActor () -> Void) {
-        guard !isRefreshingCamera else { return }
+        guard !isRefreshingCamera, !isCleaningUp else { return }
         isRefreshingCamera = true
         Task {
             do {
@@ -53,5 +53,23 @@ extension SessionStore {
     private func showCameraNotice(_ message: String) {
         cameraNotice = message
         announce(message)
+    }
+}
+
+// MARK: - Clean Up
+
+extension SessionStore {
+    /// What Clean Up runs instead of its worker while a camera is open. It can be stopped but not undone:
+    /// a camera takes no photos back.
+    func cameraCleanUp(_ photos: [CleanUpPhotoSnapshot], progress: @escaping CleanUpWorker.Progress) -> (@Sendable () -> TrashBatchResult)? {
+        guard let camera, let folder = camera.folder else { return nil }
+        let stop = ExportWorker.CancelFlag(), staging = camera.staging
+        cameraCleanUpStop = stop
+        #if LOUPPE_TEST_SEAMS
+        let trash = cameraTrashForTesting ?? CameraCleanUp.trash
+        #else
+        let trash = CameraCleanUp.trash
+        #endif
+        return { CameraCleanUp.run(photos, in: folder, staging: staging, trash: trash, isStopped: { stop.isSet }, progress: progress) }
     }
 }

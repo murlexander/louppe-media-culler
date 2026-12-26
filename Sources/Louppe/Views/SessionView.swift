@@ -354,13 +354,17 @@ struct SessionView: View {
         }
     }
 
+    private func cameraCleanUpMessage(files: Int, space: String) -> String {
+        L10n.plural("%lld files (about %@) will be copied to this Mac’s Trash and then deleted from the camera. Undo can’t put them back on the camera.", files, arguments: [space])
+    }
+
     private func cleanUpMessage(for mode: CleanUpMode) -> String {
         let counts = store.cleanUpCounts(for: mode)
         let space = ByteCountFormatter.string(fromByteCount: counts.bytes, countStyle: .file)
         if mode == .pairedJPEGs || mode == .pairedRAWs {
             let removed = mode == .pairedJPEGs ? "JPEG" : "RAW"
             let retained = mode == .pairedJPEGs ? "RAW" : "JPEG"
-            var parts = [
+            var parts = store.camera != nil ? [cameraCleanUpMessage(files: counts.files, space: space)] : [
                 L10n.plural("%lld files (about %@) will be moved to the Trash. The matching %@ files will stay in the folder.", counts.files, arguments: [space, retained]),
                 L10n.text("Undo with ⌘Z before closing this session, while files remain in Trash. Emptying Trash permanently deletes them and may free that space.")
             ]
@@ -376,6 +380,7 @@ struct SessionView: View {
             return parts.joined(separator: "\n")
         }
         var parts = [
+            store.camera != nil ? cameraCleanUpMessage(files: counts.files, space: space) :
             L10n.plural("%lld files will be moved to the Trash (a RAW+JPEG pair counts as two), totaling about %@. Undo with ⌘Z before closing this session, while files remain in Trash. Emptying Trash permanently deletes them and may free that space.", counts.files, arguments: [space])
         ]
         switch mode {
@@ -1051,7 +1056,8 @@ struct SessionView: View {
             guard store.canCleanUp, store.hasCleanUpTargets(for: .selection) else {
                 return false
             }
-            store.performCleanUp(.selection)
+            // Undo can't bring a photo back to a camera, so ask first there.
+            if store.camera == nil { store.performCleanUp(.selection) } else { store.requestCleanUp(.selection) }
             return true
         }
 
@@ -1767,7 +1773,7 @@ struct CleanUpMenuItems: View {
         Button(store.selectionCleanUpTitle) {
             store.requestCleanUp(.selection)
         }
-        .disabled(store.isNewFileOperationBlocked || !store.hasCleanUpTargets(for: .selection))
+        .disabled(!store.canCleanUp || !store.hasCleanUpTargets(for: .selection))
         Divider()
         Picker(L10n.text("Scope for Actions Below"), selection: $store.cleanUpScope) {
             cleanUpScopeLabel(store.archiveAllScopeLabel, scope: .all)
@@ -1783,20 +1789,20 @@ struct CleanUpMenuItems: View {
         Button(L10n.text("Trash No…")) {
             store.requestCleanUp(.trashNo)
         }
-        .disabled(store.isNewFileOperationBlocked || !store.hasCleanUpTargets(for: .trashNo))
+        .disabled(!store.canCleanUp || !store.hasCleanUpTargets(for: .trashNo))
         Button(L10n.text("Trash No + Unmarked…")) {
             store.requestCleanUp(.keepOnlyYes)
         }
-        .disabled(store.isNewFileOperationBlocked || !store.hasCleanUpTargets(for: .keepOnlyYes))
+        .disabled(!store.canCleanUp || !store.hasCleanUpTargets(for: .keepOnlyYes))
         Divider()
         Button(L10n.text("Trash Paired JPEGs…")) {
             store.requestCleanUp(.pairedJPEGs)
         }
-        .disabled(store.isNewFileOperationBlocked || !store.hasCleanUpTargets(for: .pairedJPEGs))
+        .disabled(!store.canCleanUp || !store.hasCleanUpTargets(for: .pairedJPEGs) || store.camera != nil)
         Button(L10n.text("Trash Paired RAWs…")) {
             store.requestCleanUp(.pairedRAWs)
         }
-        .disabled(store.isNewFileOperationBlocked || !store.hasCleanUpTargets(for: .pairedRAWs))
+        .disabled(!store.canCleanUp || !store.hasCleanUpTargets(for: .pairedRAWs))
     }
 
     private func cleanUpScopeLabel(_ title: String, scope: CleanUpScope) -> Text {

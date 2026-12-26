@@ -42,6 +42,13 @@ struct LouppeApp: App {
         // Initialize the bundled XMPCore runtime once before any explicit
         // Metadata (XMP), Copy-with-XMP, or Move-with-XMP request reaches it.
         _ = XMPFieldMapping.runtimeIsAvailable
+        #if LOUPPE_TEST_SEAMS
+        let isDriven = AppSceneDriver.isRunning
+        #else
+        let isDriven = false
+        #endif
+        // What an interrupted Louppe read from a camera can take gigabytes.
+        if !isDriven { DispatchQueue.global(qos: .utility).async { CameraStandIns.clearStores() } }
         #if !APP_STORE
         updaterController = SPUStandardUpdaterController(
             startingUpdater: !AppBuildInfo.isReviewBuild,

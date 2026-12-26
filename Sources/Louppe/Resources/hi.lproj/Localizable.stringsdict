@@ -338,6 +338,38 @@
 			<string>%2$@ अधूरी कॉपियाँ हटाईं</string>
 		</dict>
 	</dict>
+	<key>%lld items stayed on the camera.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%2$@ आइटम कैमरे में ही रहा।</string>
+			<key>other</key>
+			<string>%2$@ आइटम कैमरे में ही रहे।</string>
+		</dict>
+	</dict>
+	<key>%lld files (about %@) will be copied to this Mac’s Trash and then deleted from the camera. Undo can’t put them back on the camera.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%2$@ फ़ाइल (लगभग %3$@) इस Mac के कूड़ेदान में कॉपी होगी और फिर कैमरे से मिटाई जाएगी। पूर्ववत करने से वह कैमरे में वापस नहीं आएगी।</string>
+			<key>other</key>
+			<string>%2$@ फ़ाइलें (लगभग %3$@) इस Mac के कूड़ेदान में कॉपी होंगी और फिर कैमरे से मिटाई जाएँगी। पूर्ववत करने से वे कैमरे में वापस नहीं आएँगी।</string>
+		</dict>
+	</dict>
 	<key>%lld items found</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>

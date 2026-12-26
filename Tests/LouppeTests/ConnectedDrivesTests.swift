@@ -279,10 +279,10 @@ final class ConnectedDrivesTests: XCTestCase {
         defer { model.stop() }
         try await eventually { model.drives.count == 2 }
         var chosen: URL?
-        var copied: [String] = []
+        var opened: [String] = []
         let cameras = ConnectedCamerasStore(finder: FakeCameraFinder(["X-T50"]))
         cameras.start()
-        let content = ConnectedDrivesView(drives: model, cameras: cameras, chooseFolder: { chosen = $0 }, copyPhotos: { copied.append($0.name) })
+        let content = ConnectedDrivesView(drives: model, cameras: cameras, chooseFolder: { chosen = $0 }, openCamera: { opened.append($0.name) })
             .padding(24)
             .frame(width: 420, height: 220)
             .background(Color.appBackground)

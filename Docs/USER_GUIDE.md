@@ -287,12 +287,23 @@ layout. Connected drives and cards appear on the start screen with capacity
 and a folder chooser.
 
 A camera on a USB cable appears there too, even one that never shows up as a
-drive. Click it, then choose or make a folder: Louppe copies the camera's photos
-and videos there, in the camera's own folders, and opens the folder. Nothing on
-the camera changes. A copy to the same folder skips what is already there, so
-after **Stop Copying** or a loose cable, copy again to get the rest. A different
-photo with the same name goes to a second folder, such as “102_FUJI 2”, and never
-replaces the first. Photos on an iPhone or iPad open from Apple Photos.
+drive. Click it and its photos and videos open like a folder. They stay on the
+camera: Louppe reads what it shows and forgets it when you close the folder. Rate,
+filter, sort, compare and use the map as usual. Your ratings are saved on the
+Mac, because most cameras accept no files by cable, and are there again when you
+reconnect the same camera. Use **Rescan Folder** to see photos taken since.
+
+- **Export → Copy** puts your picks into a folder you choose.
+- **Clean Up** works if the camera lets a computer delete photos. Each photo is
+  copied to this Mac's Trash first, then deleted from the camera. Undo can't put it
+  back on the camera. Louppe doesn't delete a JPEG and leave its RAW, because the
+  camera keeps the two together.
+- Move, Rename, Organize, Metadata (XMP), Open With and Show in Finder are grayed
+  out: they need files on the Mac. Copy your picks first.
+- If the cable comes loose, photos that already loaded stay visible. Connect the
+  camera again and Louppe goes on.
+
+Photos on an iPhone or iPad open from Apple Photos.
 
 The first time, macOS asks whether Louppe may use files on a removable volume;
 that includes cameras. If you didn't allow it, turn it on in **System Settings →
@@ -319,11 +330,10 @@ hide the photos.
 | Sigma | **Mass Storage** |
 | Sony Alpha | **Mass Storage (MSC)** or **MTP**, not Remote Shooting |
 
-A camera in a storage mode appears as a drive, and its photos open without
-copying. On a Sony, MTP gives only the card in slot 1, so prefer Mass Storage.
-Many cameras can't send a clip over 4 GB by cable. Louppe copies everything else
-first, then names such clips; copy those with a card reader. If the camera can't
-be opened, quit other apps that use it, such as EOS Utility or Image Capture.
+A camera in a storage mode appears as a drive, with everything a drive can do. On a Sony, MTP gives only the card in slot 1, so prefer Mass Storage.
+Many cameras can't send a clip over 4 GB by cable. Louppe names the ones it can't
+show; use a card reader for them. If the camera can't be opened, quit other apps
+that use it, such as EOS Utility or Image Capture.
 
 Ratings save to `.louppe_session.json` in the opened folder. An identity-bound
 local backup can protect the session when that folder or card is unavailable.

@@ -818,6 +818,11 @@ final class SessionStore: ObservableObject {
     @Published var camera: CameraSession?
     /// Why the open camera can't send photos right now.
     @Published var cameraNotice: String?
+    /// Stops the Clean Up that runs on a camera, after the current photo.
+    @Published var cameraCleanUpStop: ExportWorker.CancelFlag?
+    #if LOUPPE_TEST_SEAMS
+    var cameraTrashForTesting: (@Sendable (URL) throws -> URL)?
+    #endif
     var isRefreshingCamera = false
     let photosBrowser: PhotosLibraryBrowser
     private let photosLibrary: any PhotosLibraryClient
@@ -1120,7 +1125,7 @@ final class SessionStore: ObservableObject {
             && !isLegacySessionMigrationConfirmationPresented
     }
     var canCleanUp: Bool {
-        photosBatch == nil && camera == nil && !items.isEmpty
+        photosBatch == nil && camera?.canDelete != false && !items.isEmpty
             && !isNewFileOperationBlocked
             && !isLegacySessionMigrationConfirmationPresented
     }
@@ -6407,7 +6412,7 @@ final class SessionStore: ObservableObject {
     /// partial failure its already-trashed files are put back. If that
     /// rollback also fails, the app reports the inconsistent pair explicitly.
     func performCleanUp(_ mode: CleanUpMode) {
-        guard photosBatch == nil, camera == nil, !isNewFileOperationBlocked else { return }
+        guard photosBatch == nil, !isNewFileOperationBlocked else { return }
         flushPendingFilter()
         guard !takesSelection(mode) || mapAdmitsAction() else { return }
         // Resolve targets first — .selection reads the live selection —
@@ -6428,6 +6433,7 @@ final class SessionStore: ObservableObject {
         let jpegSurvivorByRawID = Dictionary(
             uniqueKeysWithValues: rawJPEGPairs.map { ($0.raw.id, $0.jpeg) }
         )
+        let runOnCamera = cameraCleanUp(snapshots, progress: progressReporter)
 
 #if LOUPPE_TEST_SEAMS
         let makeFileManagerForTesting = makeCleanUpFileManagerForTesting
@@ -6435,12 +6441,12 @@ final class SessionStore: ObservableObject {
 #endif
         Task.detached(priority: .userInitiated) { [weak self] in
 #if LOUPPE_TEST_SEAMS
-            let result = CleanUpWorker.moveToTrash(
+            let result = runOnCamera?() ?? CleanUpWorker.moveToTrash(
                 snapshots, journalDirectory: journalDirectoryForTesting,
                 fileManager: makeFileManagerForTesting?() ?? FileManager(), progress: progressReporter
             )
 #else
-            let result = CleanUpWorker.moveToTrash(snapshots, progress: progressReporter)
+            let result = runOnCamera?() ?? CleanUpWorker.moveToTrash(snapshots, progress: progressReporter)
 #endif
             var preparedSurvivors: [PhotoItem] = []
             var survivorMetadataError: String?
@@ -6486,6 +6492,7 @@ final class SessionStore: ObservableObject {
         generation: UInt64
     ) {
         guard generation == cleanUpGeneration, isCleaningUp else { return }
+        cameraCleanUpStop = nil
         if result.requiresRecovery {
             activeFileOperation = nil
             cleanUpProgress = nil
@@ -6534,12 +6541,14 @@ final class SessionStore: ObservableObject {
                 itemID: previousItemID,
                 fallbackIndex: previousIndex - removedBefore
             )
-            pushUndo(.cleanUp(
-                removed,
-                previousItemID: previousItemID,
-                previousIndex: previousIndex,
-                pairComponents: isPairComponentCleanUp
-            ))
+            if camera == nil {
+                pushUndo(.cleanUp(
+                    removed,
+                    previousItemID: previousItemID,
+                    previousIndex: previousIndex,
+                    pairComponents: isPairComponentCleanUp
+                ))
+            } else { undoStack.removeAll() } // As after Move: nothing goes back to a camera.
             if !synchronizeFilterRangesWithAvailableData() { applyFilter() }
             markSessionChanged()
             saveSession()
@@ -6553,7 +6562,9 @@ final class SessionStore: ObservableObject {
         }
         if result.failedPhotos > 0 {
             var message: String
-            if result.inconsistentPhotos > 0 {
+            if let problem = result.cameraProblem {
+                message = L10n.plural("%lld items stayed on the camera.", result.failedPhotos) + " " + problem
+            } else if result.inconsistentPhotos > 0 {
                 message = L10n.plural("%lld items couldn't be moved completely. ", result.failedPhotos)
                     + L10n.text("For \(L10n.number(result.inconsistentPhotos)), rollback also failed; check both the source folder and Trash.")
             } else {
@@ -6565,6 +6576,7 @@ final class SessionStore: ObservableObject {
             cleanUpError = message
         }
         // Clean Up reports no status panel: its progress has just closed.
+        if result.leftPartOfAPhoto { rescan() }
         recordFinishedJobForReviewPrompt(.cleanUp(result, mode: mode, survivorsFailed: survivorMetadataError != nil))
         #if APP_STORE
         appStoreReviewPrompt.jobDidSettle(store: self)
