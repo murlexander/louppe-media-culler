@@ -279,7 +279,10 @@ final class ConnectedDrivesTests: XCTestCase {
         defer { model.stop() }
         try await eventually { model.drives.count == 2 }
         var chosen: URL?
-        let content = ConnectedDrivesView(drives: model) { chosen = $0 }
+        var copied: [String] = []
+        let cameras = ConnectedCamerasStore(finder: FakeCameraFinder(["X-T50"]))
+        cameras.start()
+        let content = ConnectedDrivesView(drives: model, cameras: cameras, chooseFolder: { chosen = $0 }, copyPhotos: { copied.append($0.name) })
             .padding(24)
             .frame(width: 420, height: 220)
             .background(Color.appBackground)
@@ -329,6 +332,12 @@ final class ConnectedDrivesTests: XCTestCase {
         }
         try press(XCTUnwrap(accessibilityElements(in: host, label: L10n.text("Choose a media folder on \(ssd.name)")).first))
         try await eventually { chosen != nil && model.openingDriveID == nil }
+        XCTAssertEqual(chosen, ssd.url)
+
+        let camera = accessibilityElements(in: host, label: L10n.text("Copy photos and videos from \("X-T50")"))
+        XCTAssertEqual(camera.count, 1)
+        try press(XCTUnwrap(camera.first))
+        try await eventually { copied == ["X-T50"] }
         XCTAssertEqual(chosen, ssd.url)
         XCTAssertFalse(window.isVisible)
         XCTAssertFalse(NSApp.isActive)

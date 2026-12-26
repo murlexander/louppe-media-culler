@@ -239,6 +239,26 @@ final class CaptureScenariosTests: XCTestCase {
         Scenario(name: "welcome-recent", description: "Welcome with recent disposable folders and no connected drives.") { try $0.welcome(recent: true, drives: false) },
         Scenario(name: "welcome-drives", description: "Welcome with synthetic connected drives and no recent folders.") { try $0.welcome(recent: false, drives: true) },
         Scenario(name: "welcome-both", description: "Welcome with recent folders and synthetic connected drives.") { try $0.welcome(recent: true, drives: true) },
+        Scenario(name: "welcome-camera", description: "Welcome with a connected camera above the drives, beside recent folders.") {
+            try $0.welcome(recent: true, drives: true, camera: true)
+        },
+        Scenario(name: "welcome-camera-only", description: "Welcome with a connected camera and nothing else.") {
+            try $0.welcome(recent: false, drives: false, camera: true)
+        },
+        Scenario(name: "welcome-camera-unplugged", description: "Welcome after the camera was unplugged during a copy: what is there, and Open Folder.") { fixture in
+            fixture.store.cameraCopy.notice = .init(message: [L10n.text("Copying from “\("X-T50")” ended early. \(CameraError.disconnected.localizedDescription)"),
+                L10n.text("In the folder: \(L10n.plural("%@ of %lld files", 438, arguments: ["212"]))."),
+                L10n.text("Copy to the same folder again to get the rest.")].joined(separator: " "), folder: fixture.media)
+            return try fixture.welcome(recent: true, drives: true)
+        },
+        Scenario(name: "panel-camera-copy", description: "Copying from a camera in the progress panel over Welcome.") { fixture in
+            fixture.store.announce = { _ in }
+            fixture.store.progressPanelMountDelay = .zero
+            _ = try fixture.welcome(recent: true, drives: true)
+            fixture.store.cameraCopy.showForTesting(name: "X-T50", phase: .copying(done: 6_300_000_000, total: 20_100_000_000))
+            XCTAssertTrue(fixture.store.cameraCopyWillStart())
+            return Surface(view: AnyView(RootView(store: fixture.store)), size: CGSize(width: 760, height: 600), requiresToolbar: true)
+        },
         Scenario(name: "welcome-empty", description: "Welcome with no recent folders, pins or connected drives.") { try $0.welcome(recent: false, drives: false) },
         Scenario(name: "welcome-warning", description: "Welcome with a folder-opening warning above recent folders and drives.") { fixture in
             fixture.store.scanError = "Louppe couldn't open this folder. Check that the drive is connected and try again."
@@ -1468,7 +1488,7 @@ final class CaptureScenariosTests: XCTestCase {
                            size: CGSize(width: 1280, height: 800), requiresToolbar: true)
         }
 
-        func welcome(recent: Bool, drives showsDrives: Bool) throws -> Surface {
+        func welcome(recent: Bool, drives showsDrives: Bool, camera: Bool = false) throws -> Surface {
             if recent {
                 store.recentFolders = try ["Disposable photos", "Weekend review", "Studio selects"].map { name in
                     let url = root.appendingPathComponent(name, isDirectory: true)
@@ -1485,7 +1505,8 @@ final class CaptureScenariosTests: XCTestCase {
             }
             let drives = ConnectedDrivesStore(loader: { mounted })
             self.drives = drives
-            return Surface(view: AnyView(WelcomeView(store: store, availableScreenWidth: 900, connectedDrives: drives)),
+            return Surface(view: AnyView(WelcomeView(store: store, availableScreenWidth: 900, connectedDrives: drives,
+                                                      connectedCameras: .init(finder: FakeCameraFinder(camera ? ["X-T50"] : [])))),
                            size: CGSize(width: 760, height: 600))
         }
 

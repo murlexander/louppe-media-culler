@@ -9,6 +9,7 @@ struct WelcomeView: View {
     // Preserve the minimum height and keep scrolling rows clear of Help.
     private let helpFooterHeight: CGFloat = 16 + 28 + 24
     @StateObject private var connectedDrives: ConnectedDrivesStore
+    @ObservedObject private var connectedCameras: ConnectedCamerasStore
     @Environment(\.openWindow) private var openWindow
     var isFolderDropTarget = false
     /// Receives the padded intrinsic content size, measured before the outer
@@ -20,6 +21,7 @@ struct WelcomeView: View {
         store: SessionStore,
         availableScreenWidth: CGFloat = NSScreen.main?.visibleFrame.width ?? 1280,
         connectedDrives: ConnectedDrivesStore = ConnectedDrivesStore(),
+        connectedCameras: ConnectedCamerasStore = .none,
         scrollsVertically: Bool = false,
         isFolderDropTarget: Bool = false,
         onContentSizeChange: @escaping (CGSize) -> Void = { _ in }
@@ -29,6 +31,7 @@ struct WelcomeView: View {
         self.scrollsVertically = scrollsVertically
         self.isFolderDropTarget = isFolderDropTarget
         self.onContentSizeChange = onContentSizeChange
+        self.connectedCameras = connectedCameras
         _connectedDrives = StateObject(wrappedValue: connectedDrives)
     }
 
@@ -38,7 +41,7 @@ struct WelcomeView: View {
         let recentWidth: CGFloat = showsRecents ? 300 : 0
         let available = availableScreenWidth - 64 - recentWidth
         let fittingColumns = max(1, Int((available + 16) / 296))
-        return min(fittingColumns, max(1, (connectedDrives.drives.count + 5) / 6))
+        return min(fittingColumns, max(1, (connectedCameras.cameras.count + connectedDrives.drives.count + 5) / 6))
     }
 
     private var sourcesWidth: CGFloat {
@@ -60,7 +63,7 @@ struct WelcomeView: View {
     }
 
     private var hasConnectedDrives: Bool {
-        !connectedDrives.drives.isEmpty || connectedDrives.statusMessage != nil
+        !connectedCameras.cameras.isEmpty || !connectedDrives.drives.isEmpty || connectedDrives.statusMessage != nil
     }
 
     private var measuredContent: some View {
@@ -120,9 +123,16 @@ struct WelcomeView: View {
                     .padding(.bottom, 24)
             }
         }
-        .onAppear { connectedDrives.start() }
+        .onAppear {
+            connectedDrives.start()
+            connectedCameras.start()
+        }
         .task { await store.pinnedFolders.refresh() }
-        .onDisappear { connectedDrives.stop() }
+        .onDisappear {
+            connectedDrives.stop()
+            connectedCameras.stop()
+            store.cameraCopy.notice = nil
+        }
         .contentShape(Rectangle())
         .alert(
             L10n.text("Open as a New Session?"),
@@ -201,8 +211,9 @@ struct WelcomeView: View {
                     }
                 }
             }
+            CameraCopyNotice(copy: store.cameraCopy, openFolder: { store.openFolder($0) })
             // A banner above already ends the source section with a line.
-            if store.scanError == nil { Divider() }
+            if store.scanError == nil { SourceDivider(copy: store.cameraCopy) }
 
             PinnedFoldersSection(
                 pins: store.pinnedFolders,
@@ -220,11 +231,12 @@ struct WelcomeView: View {
                     if hasConnectedDrives {
                         ConnectedDrivesView(
                             drives: connectedDrives,
+                            cameras: connectedCameras,
                             columnCount: driveColumnCount,
-                            columnWidth: driveColumnWidth
-                        ) { directory in
-                            store.promptForSourceFolder(initialDirectory: directory)
-                        }
+                            columnWidth: driveColumnWidth,
+                            chooseFolder: { store.promptForSourceFolder(initialDirectory: $0) },
+                            copyPhotos: { store.promptForCameraCopy(from: $0) }
+                        )
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -373,29 +385,70 @@ private struct PinnedFoldersSection: View {
     }
 }
 
-/// A compact source shortcut, shown only while physical drives are connected.
-/// The native chooser gives the photographer control of the folder to review.
+/// Why a copy from a camera ended without opening its folder. It observes the copy itself, since
+/// SessionStore doesn't forward it.
+private struct CameraCopyNotice: View {
+    @ObservedObject var copy: CameraCopyModel
+    let openFolder: (URL) -> Void
+
+    var body: some View {
+        if let notice = copy.notice {
+            StatusBanner(systemImage: "exclamationmark.triangle", emphasis: .warning, placement: .column) {
+                Text(notice.message)
+            } actions: {
+                if let folder = notice.folder {
+                    Button(L10n.text("Open Folder")) { openFolder(folder) }
+                }
+            }
+        }
+    }
+}
+
+/// The line under the source section, unless a camera notice already ends it with one.
+private struct SourceDivider: View {
+    @ObservedObject var copy: CameraCopyModel
+    var body: some View { if copy.notice == nil { Divider() } }
+}
+
+/// Compact source shortcuts, shown only while cameras or physical drives are connected. The native
+/// chooser gives the photographer control of the folder to review, or to copy a camera's photos to.
 struct ConnectedDrivesView: View {
+    private enum Source: Identifiable {
+        case camera(ConnectedCamera)
+        case drive(ConnectedDrive)
+
+        var id: AnyHashable {
+            switch self {
+            case .camera(let camera): AnyHashable(camera.id)
+            case .drive(let drive): AnyHashable(drive.id)
+            }
+        }
+    }
+
     @ObservedObject var drives: ConnectedDrivesStore
+    @ObservedObject var cameras: ConnectedCamerasStore
     var columnCount: Int = 1
     var columnWidth: CGFloat = 280
     let chooseFolder: (URL) -> Void
+    let copyPhotos: (ConnectedCamera) -> Void
 
-    private var rowsPerColumn: Int {
-        max(1, (drives.drives.count + columnCount - 1) / columnCount)
-    }
+    private var sources: [Source] { cameras.cameras.map(Source.camera) + drives.drives.map(Source.drive) }
 
     var body: some View {
-        if !drives.drives.isEmpty || drives.statusMessage != nil {
+        let sources = sources, rowsPerColumn = max(1, (sources.count + columnCount - 1) / columnCount)
+        if !sources.isEmpty || drives.statusMessage != nil {
             VStack(alignment: .leading, spacing: 8) {
-                Text(L10n.text("Connected drives"))
+                Text(cameras.cameras.isEmpty ? L10n.text("Connected drives") : L10n.text("Cameras and drives"))
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.secondary)
                 HStack(alignment: .top, spacing: 16) {
                     ForEach(0..<columnCount, id: \.self) { column in
                         VStack(spacing: 4) {
-                            ForEach(Array(drives.drives.dropFirst(column * rowsPerColumn).prefix(rowsPerColumn))) { drive in
-                                driveButton(drive)
+                            ForEach(Array(sources.dropFirst(column * rowsPerColumn).prefix(rowsPerColumn))) { source in
+                                switch source {
+                                case .camera(let camera): cameraButton(camera)
+                                case .drive(let drive): driveButton(drive)
+                                }
                             }
                         }
                         .frame(width: columnWidth)
@@ -409,6 +462,15 @@ struct ConnectedDrivesView: View {
                 }
             }
         }
+    }
+
+    private func cameraButton(_ camera: ConnectedCamera) -> some View {
+        Button { copyPhotos(camera) } label: {
+            WelcomeSourceRow(name: camera.name, detail: L10n.text("Copy photos and videos to a folder…"), symbol: "camera")
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(L10n.text("Copy photos and videos from \(camera.name)"))
+        .help(L10n.text("Copy photos and videos from \(camera.name) to a folder, then open it. Nothing on the camera changes."))
     }
 
     private func driveButton(_ drive: ConnectedDrive) -> some View {

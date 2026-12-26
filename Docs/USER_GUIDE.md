@@ -286,6 +286,16 @@ Gallery/Grid, sort, and dividers in new folders. Rescan keeps the current
 layout. Connected drives and cards appear on the start screen with capacity
 and a folder chooser.
 
+A camera on a USB cable appears there too, even one that never shows up as a
+drive. Click it, then choose or make a folder: Louppe copies the camera's photos
+and videos there, in the camera's own folders, and opens the folder. Nothing on
+the camera changes. A copy to the same folder skips what is already there, so
+after **Stop Copying** or a loose cable, copy again to get the rest. A different
+photo with the same name goes to a second folder, such as “102_FUJI 2”, and never
+replaces the first. If the camera doesn't appear, switch it on and choose its USB
+card reader mode (on a Fujifilm, **Connection Mode → USB Card Reader**). Photos on
+an iPhone or iPad open from Apple Photos.
+
 Ratings save to `.louppe_session.json` in the opened folder. An identity-bound
 local backup can protect the session when that folder or card is unavailable.
 Changed-file decisions remain in recovery history while you keep reviewing.

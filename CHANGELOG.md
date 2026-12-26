@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Copy photos and videos straight from a camera on a cable. A camera that doesn't appear as a drive, such as a Fujifilm X-T50, now shows on the start screen beside your drives. Click it and choose or make a folder; Louppe copies everything there, then opens it. Nothing on the camera changes. If you stop or the cable comes loose, copy to the same folder again to get the rest.
 - Show or hide the two side panels from one place: the Browser button (Folders in an archive) now sits beside Info at the right of the toolbar, in one shared control.
 - See Gallery, Grid and Map as three equal views: on macOS 27, the thin line beside Map in the toolbar is gone.
 - Move, mark and filter faster, most of all in large folders. In a 17,000-photo folder, with an arrow key held down, the next photo follows about 17 ms after each press instead of 74. Yes or No in Gallery takes 27 ms instead of 128, a click in Grid 20 ms instead of 58, and turning a filter on or off 25 ms instead of about 180. Measured on an M2 Pro Mac.

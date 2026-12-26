@@ -44,6 +44,7 @@ enum FileOperationKind: Equatable, Sendable {
     case organizeSource
     case renameSource
     case photosOrganization
+    case cameraCopy
 }
 
 enum SessionEmptyReason: Equatable, Sendable {
@@ -812,6 +813,7 @@ final class SessionStore: ObservableObject {
     private let photosOrganization: any PhotosLibraryOrganizationClient
     @Published var isPhotosOrganizationPresented = false
     let photosOrganizationModel = PhotosOrganizationReviewModel()
+    let cameraCopy = CameraCopyModel()
     private var photosOrganizationContext: PhotosOrganizationContext?
     private var photosOrganizationLoadTask: Task<Void, Never>?
     private var photosOrganizationTask: Task<Void, Never>?
@@ -911,7 +913,8 @@ final class SessionStore: ObservableObject {
             updateFileOperationPowerActivity()
             if activeFileOperation != nil {
                 dismissStatusNotice()
-                if activeFileOperation == .exportCopy || activeFileOperation == .photosOrganization {
+                if activeFileOperation == .exportCopy || activeFileOperation == .photosOrganization
+                    || activeFileOperation == .cameraCopy {
                     pauseQualityCueAnalysis()
                 } else {
                     // Rollback may refresh shared file identity without an
@@ -7891,6 +7894,20 @@ final class SessionStore: ObservableObject {
         activeFileOperation = mode == .copy ? .exportCopy : .exportMove
         activeExportFolder = sourceFolder
         return true
+    }
+
+    /// Copying from a camera starts on Welcome only, with nothing else running.
+    func cameraCopyWillStart() -> Bool {
+        guard case .welcome = phase, !isNewFileOperationBlocked, !isSessionCommandPresentationActive else { return false }
+        activeFileOperation = .cameraCopy
+        beginProgressFlow(.cameraCopy, origin: .command)
+        return true
+    }
+
+    func cameraCopyDidEnd() {
+        guard activeFileOperation == .cameraCopy else { return }
+        endProgressFlow()
+        activeFileOperation = nil
     }
 
     /// Clears the export state and, for Move, drops photos whose files fully

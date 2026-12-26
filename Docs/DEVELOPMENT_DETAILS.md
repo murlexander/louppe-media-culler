@@ -19,6 +19,9 @@ in `SessionStoreOwner`, which never publishes, and passes it to every view.
 | `Sources/Louppe/SessionStore+Map.swift` | What clicks, ⌘A, arrows and Return reach on the map: visible items with a location |
 | `Sources/Louppe/Views/MapCanvas.swift` | Every MapKit call: pins, clicks, Shift-drag, fitting and following |
 | `Sources/Louppe/ConnectedDrives.swift` | Read-only physical-drive discovery, capacity snapshots, mounted-device identity, and welcome-screen refresh lifecycle |
+| `Sources/Louppe/ConnectedCameras.swift` | The only ImageCaptureCore code: finds PTP cameras while Welcome shows; one session that lists and reads |
+| `Sources/Louppe/CameraCopy.swift` | Copying from a camera: plan (skip, clash), worker, leftover removal and the model behind the panel and Welcome's notice |
+| `Sources/Louppe/SessionStore+CameraCopy.swift` | The folder chooser and the copy's place in the session: file-operation lock, progress flow, opening the folder |
 | `Sources/Louppe/PreparedSessionIndex.swift` | Pure item-ID/sort/filter/group/header/location maps projected by `SessionStore`; owns stable Grid group identity and performance signposts |
 | `Sources/Louppe/SelectionState.swift` | Pure stable-ID/index selection authority: range, edge, toggle, rubber-band, filter intersection, and generation remapping; projected by `SessionStore` |
 | `Sources/Louppe/SessionRatingRecovery.swift` | Bounded full-content fingerprints, fresh descriptor/identity validation, and saved-decision recovery policy |
@@ -1391,6 +1394,20 @@ precedence over the remembered position; it keeps the opening's verified folder.
   thresholds. Legacy combined clipping values seed both missing new fields once.
   Fixed-width numeric fields commit valid edits; disabling preserves cutoffs.
   App-local changes reclassify retained counts live without ratings or file writes.
+- Welcome lists USB cameras above the drives. Only `LouppeApp` passes a real
+  `CameraFinder`; tests and captures bring a fake or none, so they never touch a
+  camera. Mass-storage devices (already drives) and Apple devices are left out.
+  Nothing in the bridge can delete, rename or send a file. Always close the
+  session: one left open hides some cameras until they are plugged in again.
+- The camera copy keeps the camera's folder and skips a file only when name, size
+  and date (within 2 s, for exFAT) match, because uncompressed RAWs are all equally
+  large. A clash moves the whole RAW+JPEG group to “<folder> 2”. Each file is
+  written hidden, length-checked, synced and renamed without overwriting; unlike
+  Export's Copy this works on exFAT. Camera dates need checking: an X-T50 gives
+  a modification date of UInt64.max seconds and the capture time as creation date,
+  and lists no card slot. Reads of 4 MB reach the cable's limit (34 MB/s on USB 2);
+  larger or parallel reads were no faster.
+  `LOUPPE_REAL_CAMERA=1 Scripts/test.sh --filter CameraCopyTests` reads a real one.
 - Welcome lists mounted physical external/removable drives read-only. Discovery
   and capacity reads run off-main. Before the picker, identity comes from Disk
   Arbitration volume/media UUIDs and BSD/mount paths; missing identity is omitted.

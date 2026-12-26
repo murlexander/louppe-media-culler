@@ -53,9 +53,10 @@ struct ProgressPanelLayer: View {
     /// True while the panel shows; RootView hides the window's content from
     /// VoiceOver meanwhile, so the panel is all it reaches.
     @Binding var isShowing: Bool
-    /// The album, Photos Open and Export workers publish their progress here.
+    /// The album, Photos Open, camera and Export workers publish their progress here.
     @ObservedObject private var albums: PhotosOrganizationReviewModel
     @ObservedObject private var photos: PhotosLibraryBrowser
+    @ObservedObject private var camera: CameraCopyModel
     /// The handed-off Export flow's worker changes.
     @ObservedObject private var exports: ObservableRelay
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -75,6 +76,7 @@ struct ProgressPanelLayer: View {
         _isShowing = isShowing
         albums = store.photosOrganizationModel
         photos = store.photosBrowser
+        camera = store.cameraCopy
         exports = store.exportPanelRelay
     }
 

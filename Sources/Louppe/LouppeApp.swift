@@ -10,6 +10,7 @@ struct LouppeApp: App {
     @NSApplicationDelegateAdaptor(LouppeApplicationDelegate.self) private var appDelegate
     @Environment(\.openWindow) private var openWindow
     @StateObject private var folderOpening = FolderOpening()
+    @StateObject private var cameras = ConnectedCamerasStore(finder: CameraFinder())
     #if APP_STORE
     @StateObject private var owner = SessionStoreOwner(
         store: SessionStore(automaticallyRecoversInterruptedOperations: false)
@@ -57,7 +58,7 @@ struct LouppeApp: App {
             showMainWindow: { openWindow(id: "main") }
         )
         Window(AppBuildInfo.displayName, id: "main") {
-            RootView(store: store, folderOpening: folderOpening)
+            RootView(store: store, folderOpening: folderOpening, cameras: cameras)
                 .localizedInterface()
                 .onAppear {
                     #if LOUPPE_TEST_SEAMS
@@ -775,6 +776,9 @@ final class LouppeApplicationDelegate: NSObject, NSApplicationDelegate {
             case .photosOrganization:
                 alert.messageText = L10n.text("Photos albums are still being updated")
                 alert.informativeText = L10n.text("Cancel the album update or wait for verification to finish, then quit.")
+            case .cameraCopy:
+                alert.messageText = L10n.text("Louppe is still copying from the camera")
+                alert.informativeText = L10n.text("Stop copying or wait for it to finish, then quit.")
             case .cleanUp:
                 alert.messageText = L10n.text("Clean Up is still running")
                 alert.informativeText = L10n.text("Wait for Trash or restore to finish, then quit.")

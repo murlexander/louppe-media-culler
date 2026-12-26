@@ -269,20 +269,22 @@ enum ExportDestinationValidator {
             guard required > 0,
                   let destination = sampleDestinationByVolume[volume]
             else { continue }
-            let values = try? destination.resourceValues(forKeys: [
-                .volumeAvailableCapacityForImportantUsageKey,
-            ])
-            let available = effectiveAvailableCapacity(
-                importantUsage: values?.volumeAvailableCapacityForImportantUsage,
-                fileSystem: fileSystemAvailableCapacity(at: destination)
-            )
-            if let available, available < required {
+            if let available = availableCapacity(at: destination), available < required {
                 throw ValidationError.insufficientSpace(
                     required: required,
                     available: available
                 )
             }
         }
+    }
+
+    /// Nil when the drive gives no usable answer.
+    static func availableCapacity(at destination: URL) -> Int64? {
+        let values = try? destination.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+        return effectiveAvailableCapacity(
+            importantUsage: values?.volumeAvailableCapacityForImportantUsage,
+            fileSystem: fileSystemAvailableCapacity(at: destination)
+        )
     }
 
     private static func requiredCapacity(for items: [PhotoItem]) -> Int64 {

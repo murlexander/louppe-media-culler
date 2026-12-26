@@ -7,6 +7,8 @@ import UniformTypeIdentifiers
 struct RootView: View {
     @ObservedObject var store: SessionStore
     @StateObject private var folderOpening: FolderOpening
+    /// Only the app itself looks for cameras; tests and captures bring their own or none.
+    private let cameras: ConnectedCamerasStore
     @State private var isFolderDropTarget = false
     @AppStorage(EarlyUserFeedback.shownKey) private var hasShownEarlyUserFeedback = false
     @State private var welcomeContentSize: CGSize = .zero
@@ -18,8 +20,9 @@ struct RootView: View {
     /// races a closing Rename or Organize sheet or the recovery alert.
     @State private var requestedSourceProblemID: UUID?
 
-    init(store: SessionStore, folderOpening: FolderOpening? = nil) {
+    init(store: SessionStore, folderOpening: FolderOpening? = nil, cameras: ConnectedCamerasStore = .none) {
         self.store = store
+        self.cameras = cameras
         _folderOpening = StateObject(wrappedValue: folderOpening ?? FolderOpening())
     }
 
@@ -40,6 +43,7 @@ struct RootView: View {
                 WelcomeView(
                     store: store,
                     availableScreenWidth: welcomeLayoutWidth,
+                    connectedCameras: cameras,
                     scrollsVertically: MainWindowLayout.welcome.needsVerticalScrolling(
                         measuredWelcome: welcomeContentSize,
                         warningHeight: warningHeight,
