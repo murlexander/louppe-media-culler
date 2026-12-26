@@ -7,9 +7,14 @@ import XCTest
     func testPhotosOfAFewDaysAreCutOutOfAllOfThem() {
         let start = Date(timeIntervalSince1970: 1_767_225_600)
         // Several at one moment, and gaps.
-        let all = (0..<300).map { Photo(id: "\($0)", date: start + Double($0 / 3 * ($0 / 3 % 7)) * 600) }.sorted { $0.date < $1.date }
-        var moments = Set(all.map(\.date)).sorted()
-        moments += [start - 5, moments.last! + 5, start + 301]
+        let all = (0..<300).map { index -> Photo in
+            let group = index / 3, minutes = group * (group % 7) * 10
+            return Photo(id: "\(index)", date: start + TimeInterval(minutes * 60))
+        }.sorted { $0.date < $1.date }
+        var moments: [Date] = Array(Set(all.map { $0.date }))
+        moments.append(start - 5)
+        moments.append(start + 301)
+        moments.append(all[299].date + 5)
         for from in moments {
             for to in moments where from <= to {
                 XCTAssertEqual(PocketModel.photos(all, from: from, through: to), all.filter { $0.date >= from && $0.date <= to })
@@ -31,7 +36,8 @@ import XCTest
                 for id in ids { XCTAssertEqual(marks[id], decisions[id], "\(id), files marked \(marksFiles)") }
             }
         }
-        for (id, kind) in [("a#raw", CardFile.Kind.raw), ("a#still", .still)] { XCTAssertEqual(CardPhoto.kind(of: id), kind) }
+        XCTAssertEqual(CardPhoto.kind(of: "a#raw"), .raw)
+        XCTAssertEqual(CardPhoto.kind(of: "a#still"), .still)
         for id in ["", "w", "raw", "a#Raw", "still", "A/L0/001", "card:a:video"] { XCTAssertNil(CardPhoto.kind(of: id), id) }
     }
 
@@ -43,7 +49,8 @@ import XCTest
         // Twenty photos a day for three days, up to the last minute of each.
         let photos = (0..<3).flatMap { day -> [Photo] in
             let first = calendar.date(byAdding: .day, value: day, to: start)!, next = calendar.date(byAdding: .day, value: 1, to: first)!
-            return (0..<20).map { Photo(id: "\(day)-\($0)", date: first + (next.timeIntervalSince(first) - 60) * Double($0) / 19) }
+            let step = (next.timeIntervalSince(first) - 60) / 19
+            return (0..<20).map { Photo(id: "\(day)-\($0)", date: first + step * Double($0)) }
         }
         let trips = TripFinder(calendar: calendar).trips(in: photos)
         XCTAssertEqual(trips.map(\.photos.count), [60])
