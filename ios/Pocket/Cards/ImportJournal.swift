@@ -10,6 +10,8 @@ final class ImportJournal: @unchecked Sendable {
         var isDone: Bool
         /// Which files of the shot went into this photo.
         var files: Set<CardFile.Kind> = []
+        /// No file marked Yes was left out by the choice for pairs. False where nothing was noted about it.
+        var isWhole = false
     }
 
     /// The latest import, for saying after a restart how it ended.
@@ -30,6 +32,7 @@ final class ImportJournal: @unchecked Sendable {
         var shot: String?
         var asset: String?
         var files: [CardFile.Kind]?
+        var whole: Bool?
         /// The name Photos gives `asset` from now on.
         var new: String?
     }
@@ -69,7 +72,7 @@ final class ImportJournal: @unchecked Sendable {
         case .begin: last = Run(id: line.run ?? "", card: line.card ?? "", total: line.total ?? 0)
         case .adding:
             guard let shot = line.shot, let asset = line.asset else { return }
-            let entry = Entry(asset: asset, isDone: false, files: Set(line.files ?? []))
+            let entry = Entry(asset: asset, isDone: false, files: Set(line.files ?? []), isWhole: line.whole ?? false)
             if saved[shot]?.isDone != true { saved[shot] = entry } else if saved[shot]!.asset != asset { again[shot] = entry }
             last?.shots.insert(shot)
         case .done:
@@ -99,7 +102,9 @@ final class ImportJournal: @unchecked Sendable {
     }
 
     func begin(card: String, total: Int) throws { try write(Line(kind: .begin, run: UUID().uuidString, card: card, total: total)) }
-    func adding(_ shot: String, as asset: String, files: Set<CardFile.Kind> = []) throws { try write(Line(kind: .adding, shot: shot, asset: asset, files: Array(files))) }
+    func adding(_ shot: String, as asset: String, files: Set<CardFile.Kind> = [], isWhole: Bool = false) throws {
+        try write(Line(kind: .adding, shot: shot, asset: asset, files: Array(files), whole: isWhole ? true : nil))
+    }
     func done(_ shot: String) throws { try write(Line(kind: .done, shot: shot)) }
     func end() throws { try write(Line(kind: .end)) }
 

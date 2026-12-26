@@ -272,6 +272,15 @@ final class PocketModel {
     /// The picks of one source, in post order.
     func picks(in ids: Set<String>) -> [String] { decisions.picks(in: ids) }
 
+    /// Whether a photo on a card is in the library. A shot is not done while a file is missing there that he
+    /// marked Yes after the other one was imported.
+    func isImported(_ id: String) -> Bool {
+        let importer = cards.importer
+        guard importer.asset(of: id) != nil else { return false }
+        guard CardPhoto.kind(of: id) == nil, importer.cameWhole(id) else { return true }
+        return decisions.yes(of: id).allSatisfy { $0 == .video || importer.asset(of: CardPhoto.file($0, of: id)) != nil }
+    }
+
     /// Takes back the last step made in one source and says which it was.
     func undo(in ids: Set<String>) -> Decisions.Undone? {
         var undone: Decisions.Undone?

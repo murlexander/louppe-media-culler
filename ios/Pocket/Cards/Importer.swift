@@ -27,15 +27,14 @@ import UIKit
         var key: String
         /// He was asked, because some of this shot was imported before.
         var isAsked = false
+        /// Nothing of the shot stays behind.
+        var isWhole = false
 
         var size: Int64 { files.reduce(0) { $0 + $1.size } }
 
         /// The name of the second photo, made of the file that was left out at first.
-        static func key(_ shot: String, _ kind: CardFile.Kind) -> String { shot + "#" + kind.rawValue }
-        static func shot(_ key: String) -> String {
-            for kind in [CardFile.Kind.raw, .still] where key.hasSuffix("#" + kind.rawValue) { return String(key.dropLast(kind.rawValue.count + 1)) }
-            return key
-        }
+        static func key(_ shot: String, _ kind: CardFile.Kind) -> String { CardPhoto.file(kind, of: shot) }
+        static func shot(_ key: String) -> String { CardPhoto.shot(of: key) }
     }
 
     enum End: Equatable {
@@ -121,6 +120,26 @@ import UIKit
         }
     }
 
+    /// The photo in the library that a shot became, or the one that holds a file of it.
+    func asset(of id: String) -> String? {
+        guard let kind = CardPhoto.kind(of: id) else { return imported[id] }
+        return asset(CardPhoto.shot(of: id), kind)
+    }
+
+    private func asset(_ shot: String, _ kind: CardFile.Kind) -> String? {
+        guard imported[shot] != nil else { return nil }
+        return [shot, Job.key(shot, .raw), Job.key(shot, .still)].lazy.compactMap { key in
+            self.seen[key].flatMap { asset in Self.files(of: self.journal.notes(key).first { $0.asset == asset }).contains(kind) ? asset : nil }
+        }.first
+    }
+
+    /// The photos in the library that hold files of this shot. There are two if its files came one after the other.
+    func assets(of shot: CardPhoto) -> [String] {
+        shot.files(.both).reduce(into: []) { found, file in
+            if let asset = asset(shot.id, file.kind), !found.contains(asset) { found.append(asset) }
+        }
+    }
+
     private func lost(_ shot: CardPhoto) -> Set<CardFile.Kind> {
         Self.keys(shot).filter(missing.contains).reduce(into: []) { $0.formUnion(Self.files(of: journal.entries[$1])) }
     }
@@ -130,13 +149,22 @@ import UIKit
     /// Photos cannot add a file to a photo it has, so the rest becomes a photo of its own.
     func job(_ shot: CardPhoto, _ parts: ImportParts, again: Bool = false, rest: Bool = false) -> Job? {
         let wanted = shot.files(parts), there = there(shot), lost = lost(shot)
-        if there.isEmpty, lost.isEmpty { return Job(shot: shot, files: wanted, key: shot.id) }
+        if there.isEmpty, lost.isEmpty { return Job(shot: shot, files: wanted, key: shot.id, isWhole: wanted.count == shot.files(.both).count) }
         let files = wanted.filter { !there.contains($0.kind) && (lost.contains($0.kind) ? again : rest) }
         guard let first = files.first else { return nil }
         // An entry that tells of other files too must stay, or they would count as never imported.
-        let kinds = Set(files.map(\.kind)), entries = journal.entries
+        let kinds = Set(files.map(\.kind)), isWhole = kinds.union(there).isSuperset(of: shot.files(.both).map(\.kind)), entries = journal.entries
         let isFree = Self.files(of: entries[shot.id]).isSubset(of: kinds)
-        return Job(shot: shot, files: files, key: isFree ? shot.id : Job.key(shot.id, first.kind), isAsked: true)
+        return Job(shot: shot, files: files, key: isFree ? shot.id : Job.key(shot.id, first.kind), isAsked: true, isWhole: isWhole)
+    }
+
+    /// Whether everything that was marked Yes of this shot when it was imported came along. A file that is
+    /// marked Yes and not imported got its mark after that, so the mark is all it takes to bring it.
+    func cameWhole(_ shot: String) -> Bool {
+        let known = [shot, Job.key(shot, .raw), Job.key(shot, .still)].compactMap { key in
+            seen[key].map { asset in journal.notes(key).first { $0.asset == asset } } ?? (missing.contains(key) ? journal.entries[key] : nil)
+        }
+        return !known.isEmpty && known.allSatisfy(\.isWhole)
     }
 
     /// Whether a file of this shot was imported and can no longer be found.
@@ -283,7 +311,7 @@ import UIKit
     private func arrivedBefore(_ job: Job) async throws -> Bool {
         let notes = journal.notes(job.key), present = await store.present(notes.map(\.asset))
         guard let entry = notes.first(where: { present.contains($0.asset) }) else { return false }
-        try journal.adding(job.key, as: entry.asset, files: entry.files)
+        try journal.adding(job.key, as: entry.asset, files: entry.files, isWhole: entry.isWhole)
         await settle(job.key, entry.asset)
         guard Self.files(of: entry).isSuperset(of: job.files.map(\.kind)) else { throw Unasked() }
         return true
@@ -336,9 +364,9 @@ import UIKit
         if try await arrivedBefore(job) { return }
 
         // From here on nothing stops half way: the photo is in the library or it is not.
-        let journal = journal, shot = job.shot, id = job.key, kinds = Set(job.files.map(\.kind))
+        let journal = journal, shot = job.shot, id = job.key, kinds = Set(job.files.map(\.kind)), isWhole = job.isWhole
         let asset: String
-        do { asset = try await store.add(copies, date: shot.dateToSet, place: shot.photo.coordinate) { try journal.adding(id, as: $0, files: kinds) } } catch {
+        do { asset = try await store.add(copies, date: shot.dateToSet, place: shot.photo.coordinate) { try journal.adding(id, as: $0, files: kinds, isWhole: isWhole) } } catch {
             // An error does not prove that the photo is missing. The library does.
             guard let entry = journal.notes(id).first, await store.present([entry.asset]).contains(entry.asset) else { throw error }
             return await settle(id, entry.asset)

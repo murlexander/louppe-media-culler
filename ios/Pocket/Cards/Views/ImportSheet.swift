@@ -134,7 +134,7 @@ struct ImportSheet: View {
             if !jobs.isEmpty {
                 ScrollView(.horizontal) {
                     HStack(spacing: 3) {
-                        ForEach(jobs, id: \.key) { LibraryImage(id: $0.shot.id, size: .tile(200)).frame(width: 52, height: 52).clipShape(.rect(cornerRadius: 8)) }
+                        ForEach(jobs, id: \.key) { LibraryImage(id: post.picture($0.shot), size: .tile(200)).frame(width: 52, height: 52).clipShape(.rect(cornerRadius: 8)) }
                     }
                 }
                 .scrollIndicators(.hidden)
@@ -144,7 +144,11 @@ struct ImportSheet: View {
                     Text(CardWords.count(jobs.count - videos, videos)).font(.title3.weight(.semibold))
                     Text("\(CardWords.size(jobs.reduce(0) { $0 + $1.size })), and \(CardWords.size(free)) is free on this \(UIDevice.current.model)")
                         .foregroundStyle(Color.quiet).monospacedDigit()
-                    if let shown, let words = Self.hidden(jobs.count { !shown.contains($0.shot.id) }, of: jobs.count) { Text(words).foregroundStyle(Color.quiet) }
+                    if let shown, let words = Self.hidden(jobs.count { job in !shown.contains(job.shot.id) && !job.files.contains { shown.contains(CardPhoto.file($0.kind, of: job.shot.id)) } }, of: jobs.count) {
+                        Text(words).foregroundStyle(Color.quiet)
+                    }
+                    if let words = Self.oneFile(jobs.map(\.shot).filter(post.isOneFile), of: jobs.count, still: still) { Text(words).foregroundStyle(Color.quiet) }
+                    if let words = Self.second(post.seconds(jobs), of: jobs.count) { Text(words).foregroundStyle(Color.quiet) }
                 }
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("import summary")
@@ -176,6 +180,22 @@ struct ImportSheet: View {
     static func hidden(_ count: Int, of total: Int) -> String? {
         if count == 0 { return nil }
         return count < total ? "The filter hides \(count) of them in the grid." : total == 1 ? "The filter hides it in the grid." : "The filter hides all of them in the grid."
+    }
+
+    /// Of a pair with one file marked Yes, only that file comes, whatever is chosen for the others.
+    static func oneFile(_ shots: [CardPhoto], of total: Int, still: String) -> String? {
+        guard !shots.isEmpty else { return nil }
+        let raws = shots.count { $0.raw != nil }
+        let name = raws == shots.count ? "the RAW" : raws == 0 ? "the \(still)" : "one file"
+        if total == 1 { return "Only \(name), because the other file is not marked Yes." }
+        return "\(shots.count) of them with only \(name), because the other file is not marked Yes."
+    }
+
+    /// The file that he marked Yes after the other one was imported.
+    static func second(_ count: Int, of total: Int) -> String? {
+        if count == 0 { return nil }
+        if total == 1 { return "Its other file was imported before, so this one becomes a second photo." }
+        return count == 1 ? "The other file of 1 of them was imported before, so it becomes a second photo." : "The other files of \(count) of them were imported before, so they become second photos."
     }
 
     /// One row for a choice he makes once. The size above follows it.
