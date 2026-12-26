@@ -6,6 +6,8 @@ import XCTest
     private let app = XCUIApplication()
     private var card = URL(fileURLWithPath: "/")
     private var away: URL { card.appendingPathExtension("away") }
+    /// Every file of the card with its size and date, as it was before the app saw it.
+    private var untouched: [String: String]?
 
     override func setUp() async throws {
         continueAfterFailure = false
@@ -19,10 +21,29 @@ import XCTest
 
     override func tearDown() async throws {
         app.terminate()
-        if card.path != "/" { try? FileManager.default.removeItem(at: card.deletingLastPathComponent()) }
+        guard card.path != "/" else { return }
+        // A failed check that ends the test here leaves the whole run hanging.
+        continueAfterFailure = true
+        if let untouched {
+            let now = try contents(FileManager.default.fileExists(atPath: card.path) ? card : away)
+            XCTAssertEqual(now.filter { untouched[$0.key] != $0.value }, [:], "new or changed on the card")
+            XCTAssertEqual(untouched.keys.filter { now[$0] == nil }, [], "gone from the card")
+        }
+        try? FileManager.default.removeItem(at: card.deletingLastPathComponent())
+    }
+
+    private func contents(_ folder: URL) throws -> [String: String] {
+        var found: [String: String] = [:]
+        for path in try FileManager.default.subpathsOfDirectory(atPath: folder.path) {
+            let facts = try FileManager.default.attributesOfItem(atPath: folder.appendingPathComponent(path).path)
+            guard facts[.type] as? FileAttributeType == .typeRegular else { continue }
+            found[path] = "\(facts[.size] ?? "") bytes, \((facts[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0)"
+        }
+        return found
     }
 
     private func start(_ store: String = UUID().uuidString, _ more: [String: String] = [:]) {
+        if untouched == nil { untouched = try? contents(card); XCTAssertNotNil(untouched, "the card can’t be compared") }
         app.launchEnvironment = more.merging(["POCKET_STORE": store, "POCKET_CARD": card.path]) { $1 }
         app.launch()
     }
@@ -148,7 +169,8 @@ import XCTest
         let more = button("Continue with")
         XCTAssertTrue(more.wait(for: \.isEnabled, toEqual: true, timeout: 30))
         more.tap()
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label ENDSWITH 'Imported' AND identifier == 'ending'")).firstMatch.waitForExistence(timeout: 60))
+        let arrived = try XCTUnwrap(details.split(separator: " ").first.flatMap { Int($0) }, details)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label == %@ AND identifier == 'ending'", "\(5 - arrived) Imported")).firstMatch.waitForExistence(timeout: 60), "all that were left arrived")
     }
 
     func test4StopAndRestart() throws {
@@ -171,8 +193,10 @@ import XCTest
         XCTAssertTrue(text("was cut short").waitForExistence(timeout: 20))
         sleep(2); shot("15-cut-short")
         openCard(); openImport()
+        let left = app.buttons["import"].label
+        XCTAssertTrue(["Import 1", "Import 2", "Import 3", "Import 4"].contains(left), left)
         app.buttons["import"].tap()
-        XCTAssertTrue(ending.hasSuffix("Imported"))
+        XCTAssertEqual(ending, left.dropFirst("Import ".count) + " Imported", "all that were left arrived")
     }
 
     func test5AFileThatCannotBeRead() throws {
@@ -318,6 +342,7 @@ import XCTest
         shot("04-listing")
         app.terminate()
         try FileManager.default.removeItem(at: card.appendingPathComponent("DCIM"))
+        untouched = nil
         start()
         XCTAssertTrue(row.waitForExistence(timeout: 20))
         row.tap()
@@ -418,6 +443,6 @@ import XCTest
         XCTAssertTrue(app.buttons["import"].isEnabled)
         sleep(1); shot("27-other-file")
         app.buttons["import"].tap()
-        XCTAssertTrue(ending.hasSuffix("Imported"))
+        XCTAssertEqual(ending, "2 Imported")
     }
 }

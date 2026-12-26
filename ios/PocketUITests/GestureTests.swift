@@ -103,14 +103,29 @@ import XCTest
         XCTAssertEqual(right, total)
     }
 
+    /// Holds, pushes up far enough for Yes, and rests there with a point of tremor, as a real finger does.
+    private func pushForYes(_ center: CGPoint, until end: Double) -> Fingers.Path {
+        let top = CGPoint(x: center.x, y: center.y - 110)
+        return [(center, 0), (center, 0.9)] + Fingers.line(center, top, from: 0.92, to: 1.3)
+            + stride(from: 1.4, through: end, by: 0.1).enumerated().map { (CGPoint(x: top.x + Double($0.offset % 2), y: top.y), $0.element) }
+    }
+
+    /// The same push marks when nothing gets in its way. Without this the two tests below could pass for nothing.
+    private func checkThatThePushMarks(_ label: String, _ center: CGPoint) {
+        Fingers.play([pushForYes(center, until: 2)])
+        sleep(1)
+        XCTAssertEqual(value(label), "Yes")
+        app.buttons["Undo"].firstMatch.tap(); sleep(1)
+        XCTAssertEqual(value(label), "Unmarked")
+    }
+
     func testTurningThePhoneCancelsTheHold() {
         let (label, center, _) = tile("Photo")
-        // A point of tremor keeps the touch reporting, as a real finger does.
-        let still: Fingers.Path = (0...26).map { (CGPoint(x: center.x + Double($0 % 2), y: center.y), Double($0) * 0.15) }
-        Fingers.play([still], background: true)
-        Thread.sleep(forTimeInterval: 1.4)
+        checkThatThePushMarks(label, center)
+        Fingers.play([pushForYes(center, until: 4.5)], background: true)
+        Thread.sleep(forTimeInterval: 2)
         XCUIDevice.shared.orientation = .landscapeLeft
-        Thread.sleep(forTimeInterval: 3.6)
+        Thread.sleep(forTimeInterval: 4)
         XCUIDevice.shared.orientation = .portrait
         sleep(2)
         print("NOTE turned during a hold:", value(label), post.exists ? post.label : "no picks")
@@ -121,9 +136,9 @@ import XCTest
 
     func testASecondFingerCancelsTheHold() {
         let (label, center, _) = tile("Photo")
-        let above = CGPoint(x: center.x, y: center.y - 220)
-        Fingers.play([[(center, 0), (center, 0.9), (CGPoint(x: center.x + 2, y: center.y), 1), (CGPoint(x: center.x + 2, y: center.y), 1.6)],
-                      [(above, 0.8), (CGPoint(x: above.x, y: above.y - 2), 1.5)]])
+        checkThatThePushMarks(label, center)
+        let other = CGPoint(x: center.x, y: center.y - 220)
+        Fingers.play([pushForYes(center, until: 2.4), [(other, 1.7), (CGPoint(x: other.x, y: other.y - 2), 2.2)]])
         sleep(1)
         XCTAssertEqual(value(label), "Unmarked")
     }

@@ -33,7 +33,7 @@ import XCTest
         }
         nonisolated(unsafe) let ready = record
         let selector = NSSelectorFromString("synthesizeWithError:"), go = method(record, "synthesizeWithError:", Go.self)
-        if background { DispatchQueue.global().async { _ = go(ready, selector, nil) } } else { XCTAssertTrue(go(ready, selector, nil)) }
+        if background { DispatchQueue.global().async { if !go(ready, selector, nil) { XCTFail("the touch was not played") } } } else { XCTAssertTrue(go(ready, selector, nil)) }
     }
 }
 

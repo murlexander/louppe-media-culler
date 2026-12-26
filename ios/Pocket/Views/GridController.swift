@@ -31,6 +31,7 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
     /// Counts every change to what the tiles show. A tile carries the number it was last filled in with.
     private var revision = 0
     private let press = HoldPress()
+    private let fingers = FingerCount()
     private var holding: Holding?
     /// Where he last scrolled to. Going through the filters and back leads there again, though a filter
     /// with few photos had no such place.
@@ -74,6 +75,9 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
         press.minimumPressDuration = HoldGesture.press
         press.delegate = self
         collectionView.addGestureRecognizer(press)
+        // While he holds, the photo covers the grid, so another finger comes down on that and not here.
+        fingers.joined = { [weak self] in self?.cancelHold() }
+        view.addSubview(FingerWatching.WatchView(fingers: fingers))
         collectionView.addGestureRecognizer(UIPinchGestureRecognizer(target: self, action: #selector(pinched)))
         NotificationCenter.default.addObserver(self, selector: #selector(cancelHold), name: UIApplication.willResignActiveNotification, object: nil)
         registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (self: Self, _) in

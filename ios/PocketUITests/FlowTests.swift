@@ -413,8 +413,13 @@ import XCTest
         try audit("grid")
         visible(stacks)[0].tap(); sleep(1)
         try audit("viewer")
-        app.buttons["Yes"].tap(); sleep(1); try audit("viewer, Yes")
-        app.buttons["No"].tap(); sleep(1); try audit("viewer, No")
+        // A mark goes on to the next photo. The lit button is on the one before.
+        for name in ["Yes", "No"] {
+            app.buttons[name].tap(); sleep(1)
+            app.images.matching(identifier: "pane").firstMatch.swipeRight(); sleep(1)
+            XCTAssertTrue(app.buttons[name].isSelected, name)
+            try audit("viewer, \(name)")
+        }
         app.buttons["Only This"].tap(); sleep(1)
         try audit("grid with a pick")
         if !hasPanel { app.buttons["post"].tap(); sleep(1); try audit("post") }

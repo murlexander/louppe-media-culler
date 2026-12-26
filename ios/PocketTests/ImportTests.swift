@@ -222,6 +222,23 @@ private func forever() async throws { while true { try await Task.sleep(for: .se
         XCTAssertEqual(CardWords.ending(outcome!, device: "iPhone").title, "Partly Imported")
     }
 
+    /// Photos says yes, and the photo is not there. Only the library decides what arrived.
+    func testAPhotoThatPhotosDidNotKeepIsNotReported() async {
+        let files = Shots.pairs(3), session = await session(ScriptedCard(files)), importer = launch(), library = library
+        library.at = { step, number in if step == .kept, number == 1 { library.delete(library.assets.last!.id) } }
+        importer.start(shots(session), parts: .both, from: session)
+        let outcome = await ended(importer)
+        XCTAssertEqual(outcome?.arrived, 2)
+        XCTAssertEqual(outcome?.failures.map(\.id), [shots(session)[1].id])
+        XCTAssertNil(importer.imported[shots(session)[1].id], "no “in Photos” on its tile")
+        XCTAssertEqual(CardWords.ending(outcome!, device: "iPhone").title, "Partly Imported")
+        // It is still marked, and the next import brings it.
+        importer.start([shots(session)[1]], parts: .both, from: session)
+        let rest = await ended(importer)
+        XCTAssertEqual(rest?.arrived, 1)
+        check(files)
+    }
+
     /// The cable is out before iOS says so: the file ends early, and only then the card is gone.
     func testAPulledCableIsNotTakenForABrokenFile() async {
         let card = ScriptedCard(Shots.pairs(3)), session = await session(card), importer = launch()
@@ -1024,14 +1041,6 @@ private func storedBytes(_ id: String, _ type: PHAssetResourceType) async throws
         }
         let present = await PhotosStore().present([id, "nothing/L0/001"])
         XCTAssertEqual(present, [id])
-    }
-
-    /// The camera's picture has to come first, and Photos says so.
-    func testTheOrderOfAPair() async throws {
-        do {
-            let id = try await PhotosStore().add([try file("DSCF0003.RAF", try raf()), try file("DSCF0003.JPG", Shots.jpeg(0.4, date: day))], date: photo.date, place: nil) { _ in }
-            print("NOTE RAF first, then JPEG: accepted", PHAssetResource.assetResources(for: PHAsset.fetchAssets(withLocalIdentifiers: [id], options: nil).firstObject!).map(\.type.rawValue))
-        } catch { print("NOTE RAF first, then JPEG: refused, \((error as NSError).domain) \((error as NSError).code)") }
     }
 
     /// The test card has a real one. Photos reads the date in it, with its time zone.
