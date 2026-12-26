@@ -234,15 +234,15 @@ import XCTest
         XCTAssertEqual(place, before - 1, "sliding right goes back")
         thumb.press(forDuration: 0.05, thenDragTo: thumb.withOffset(CGVector(dx: 0, dy: -90)), withVelocity: .slow, thenHoldForDuration: 0.2)
         XCTAssertEqual(mark, "Yes")
-        // Under the strip the screen ends soon. No is still within reach, from its lowest part too.
-        XCTAssertLessThan(app.frame.maxY - rail.frame.midY, 64, "less room than a push down takes upright")
-        XCTAssertGreaterThanOrEqual(app.frame.maxY - rail.frame.maxY, 36, "room for the shortest push down and a finger's edge")
+        // The strip stands right above the bar of the system. No is still within reach, from its lowest part too.
+        XCTAssertGreaterThanOrEqual(app.frame.maxY - rail.frame.maxY, 28, "room for the shortest push down")
+        XCTAssertLessThanOrEqual(app.frame.maxY - rail.frame.maxY, 29, "and no more than that")
         thumb.press(forDuration: 0.05, thenDragTo: thumb.withOffset(CGVector(dx: 0, dy: 50)), withVelocity: .slow, thenHoldForDuration: 0.2)
         XCTAssertEqual(mark, "No", "a push down on a phone on its side")
         app.buttons.matching(identifier: "Undo").allElementsBoundByIndex.first { $0.isHittable }?.tap()
         XCTAssertEqual(mark, "Yes")
-        let low = rail.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.92))
-        low.press(forDuration: 0.05, thenDragTo: low.withOffset(CGVector(dx: 0, dy: 33)), withVelocity: .slow, thenHoldForDuration: 0.2)
+        let low = rail.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.96))
+        low.press(forDuration: 0.05, thenDragTo: low.withOffset(CGVector(dx: 0, dy: 27)), withVelocity: .slow, thenHoldForDuration: 0.2)
         XCTAssertEqual(mark, "No", "from the lowest part of the strip")
         XCTAssertGreaterThan(pane.frame.height, app.frame.height * 0.75, "the photo keeps most of the height")
         shot("dial-landscape")
@@ -275,6 +275,30 @@ import XCTest
         shot("dial-pad")
     }
 
+    /// F and D go on as the buttons do. Zoomed in on an iPad held sideways, the strip has nothing under it.
+    func testKeysAndTheStripWithButtonsOnAPad() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad)
+        open("buttons")
+        func counter(_ number: Int, _ words: String) { XCTAssertTrue(app.staticTexts["\(number) of 46"].waitForExistence(timeout: 3), words) }
+        app.typeKey("f", modifierFlags: []); counter(2, "F goes on")
+        app.typeKey("d", modifierFlags: []); counter(3, "and so does D")
+        app.typeKey(.leftArrow, modifierFlags: []); counter(2, "back")
+        XCTAssertEqual(pane.value as? String, "No")
+        app.typeKey("d", modifierFlags: []); usleep(400_000)
+        counter(2, "taking a mark away stays")
+        XCTAssertEqual(pane.value as? String, "Unmarked")
+        app.typeKey("z", modifierFlags: []); app.typeKey("z", modifierFlags: []); app.typeKey("z", modifierFlags: [])
+        counter(1, "Undo goes back to the first photo")
+        XCTAssertEqual(pane.value as? String, "Unmarked")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
+        sleep(2)
+        pane.doubleTap()
+        XCTAssertTrue(rail.waitForExistence(timeout: 3))
+        XCTAssertGreaterThanOrEqual(app.frame.maxY - rail.frame.maxY, 27, "room for the shortest push down")
+        shot("buttons-side-zoomed")
+    }
+
     /// Buttons on a grid without stacks: a drag goes through all the photos, and only the buttons mark.
     func testButtons() {
         open("buttons")
@@ -305,11 +329,13 @@ import XCTest
         XCTAssertTrue(app.staticTexts["First photo"].waitForExistence(timeout: 3))
         XCTAssertTrue(app.staticTexts["1 of 46"].exists)
         app.buttons["Yes"].tap()
-        XCTAssertEqual(pane.value as? String, "Yes")
-        buttonsFlick(1)
+        XCTAssertTrue(app.staticTexts["2 of 46"].waitForExistence(timeout: 3), "Yes goes on")
+        XCTAssertEqual(pane.label, seen[1])
+        XCTAssertEqual(pane.value as? String, "Unmarked")
         app.buttons["No"].tap()
-        XCTAssertEqual(pane.value as? String, "No")
+        XCTAssertTrue(app.staticTexts["3 of 46"].waitForExistence(timeout: 3), "and so does No")
         undo.tap()
+        XCTAssertTrue(app.staticTexts["2 of 46"].waitForExistence(timeout: 3), "Undo comes back to the photo")
         XCTAssertEqual(pane.value as? String, "Unmarked")
         buttonsFlick(-1)
         XCTAssertEqual(pane.value as? String, "Yes", "the mark before stays")
@@ -325,6 +351,72 @@ import XCTest
         doubleTap(middle(pane))
         sleep(1)
         XCTAssertFalse(rail.exists, "and none when he is out again")
+    }
+
+    /// Yes and No go on. The lit one stays, the last photo stays and says so, two quick presses mark only
+    /// what was on the screen, and Undo goes back one photo at a time.
+    func testYesAndNoGoOn() {
+        open("buttons")
+        func counter(_ number: Int, _ words: String) { XCTAssertTrue(app.staticTexts["\(number) of 46"].waitForExistence(timeout: 3), words) }
+        let yes = middle(app.buttons["Yes"]), no = middle(app.buttons["No"])
+        app.buttons["Yes"].tap(); counter(2, "Yes")
+        app.buttons["No"].tap(); counter(3, "No")
+        buttonsFlick(-1); counter(2, "back")
+        XCTAssertEqual(pane.value as? String, "No")
+        app.buttons["No"].tap(); usleep(400_000)
+        counter(2, "the lit button stays")
+        XCTAssertEqual(pane.value as? String, "Unmarked")
+        app.buttons["No"].tap(); counter(3, "and marks again")
+        // Both thumbs are down before the first one lifts: the second means the photo that has gone.
+        Fingers.play([[(yes, 0), (yes, 0.2)], [(no, 0.1), (no, 0.5)]]); usleep(400_000)
+        counter(4, "one of two thumbs")
+        XCTAssertEqual(pane.value as? String, "Unmarked", "the photo that came has no mark")
+        buttonsFlick(-1)
+        // Which of the two it is depends on the simulator, which lifts and lands both when one goes.
+        XCTAssertNotEqual(pane.value as? String, "Unmarked", "the photo that was on the screen has the mark")
+        for number in [3, 2, 2, 2, 1] { undo.tap(); counter(number, "undo to \(number)") }
+        XCTAssertFalse(undo.isEnabled)
+        // Played as one, these come 70 ms apart, before the next photo is drawn: only the first one marks.
+        Fingers.play([[(yes, 0), (yes, 0.06)], [(yes, 0.3), (yes, 0.36)], [(yes, 0.6), (yes, 0.66)]]); usleep(600_000)
+        counter(2, "a double press marks one photo")
+        XCTAssertEqual(pane.value as? String, "Unmarked")
+        // One after the other they come as fast as a thumb goes that looks at each photo, and all count.
+        for _ in 0..<3 { Fingers.play([[(yes, 0), (yes, 0.06)]]) }
+        counter(5, "three quick presses")
+        // The video is the last file on the card.
+        doubleTap(middle(pane))
+        XCTAssertTrue(rail.waitForExistence(timeout: 3))
+        let end = CGPoint(x: rail.frame.minX + 8, y: rail.frame.midY)
+        Fingers.play([Fingers.line(middle(rail), end, from: 0, to: 0.4) + [(end, 16)]])
+        XCTAssertEqual(place, 46)
+        doubleTap(CGPoint(x: pane.frame.midX, y: pane.frame.minY + pane.frame.height * 0.3)); sleep(5)
+        app.buttons["Yes"].tap()
+        XCTAssertTrue(app.staticTexts["Last photo"].waitForExistence(timeout: 3))
+        counter(46, "the last one stays")
+        XCTAssertEqual(pane.value as? String, "Yes", "with its mark")
+    }
+
+    /// Yes and No count from the place where the thumb landed, wherever on the strip that was, also after
+    /// it slid through photos and drifted.
+    func testAPushCountsFromWhereTheThumbLanded() {
+        continueAfterFailure = true
+        open("dial", at: 8)
+        let strip = rail.frame, from = CGPoint(x: strip.midX + 60, y: strip.midY)
+        func slideThenPush(_ drift: CGFloat, _ height: CGFloat, at y: CGFloat) -> Fingers.Path {
+            let landed = CGPoint(x: from.x, y: y), slid = CGPoint(x: landed.x - 120, y: y + drift), end = CGPoint(x: slid.x + 4, y: y + height)
+            return Fingers.line(landed, slid, from: 0, to: 0.5) + Fingers.line(slid, end, from: 0.9, to: 1.15) + [(end, 1.3)]
+        }
+        for y in [strip.minY + 3, strip.midY, strip.maxY - 3] {
+            for (name, drift, height, wanted) in [("rose 30, up", -30.0, -74.0, "Yes"), ("sank 25, up", 25, -74, "Yes"), ("rose 30, down", -30, 56, "No"), ("sank 20, down", 20, 56, "No"), ("rose 30, back", -30, 0, "Unmarked"), ("sank 25, 50 up", 25, -50, "Unmarked")] {
+                let before = place
+                Fingers.play([slideThenPush(drift, height, at: y)]); usleep(250_000)
+                XCTAssertEqual(mark, wanted, "\(name), landed at \(y - strip.minY)")
+                XCTAssertEqual(place, before + 4, "\(name): four photos on, and none by the push")
+                if undo.isEnabled { undo.tap() }
+                Fingers.play([stroke(from: CGPoint(x: strip.midX - 60, y: strip.midY), by: CGVector(dx: 120, dy: 0), taking: 0.5)])
+                XCTAssertEqual(place, before)
+            }
+        }
     }
 
     // MARK: The review of 440700a
@@ -503,11 +595,11 @@ import XCTest
         sleep(2)
         pane.doubleTap()
         XCTAssertTrue(rail.waitForExistence(timeout: 3))
-        XCTAssertGreaterThanOrEqual(app.frame.maxY - rail.frame.maxY, 15, "above the bar at the edge")
+        XCTAssertGreaterThanOrEqual(app.frame.maxY - rail.frame.maxY, 27, "above the bar at the edge")
         let strip = rail.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         strip.press(forDuration: 0.05, thenDragTo: strip.withOffset(CGVector(dx: -40, dy: 0)), withVelocity: .slow, thenHoldForDuration: 0.1)
         XCTAssertEqual(place, 2)
-        strip.press(forDuration: 0.05, thenDragTo: strip.withOffset(CGVector(dx: 0, dy: 40)), withVelocity: .slow, thenHoldForDuration: 0.2)
+        strip.press(forDuration: 0.05, thenDragTo: strip.withOffset(CGVector(dx: 0, dy: 44)), withVelocity: .slow, thenHoldForDuration: 0.2)
         XCTAssertEqual(mark, "No")
         shot("buttons-landscape-zoomed")
     }
@@ -522,8 +614,8 @@ import XCTest
         let upright = app.frame.size
         XCUIDevice.shared.orientation = .landscapeLeft
         sleep(2)
-        // The strip hears the thumb below its ticks too, and is that much taller.
-        let photo = pane.frame, strip = CGRect(x: rail.frame.minX, y: rail.frame.minY, width: rail.frame.width, height: 60), first = place
+        let photo = pane.frame, strip = rail.frame, first = place
+        XCTAssertLessThanOrEqual(app.frame.maxY - strip.maxY, 76, "only the row of controls is under the strip")
         func turned(_ path: Fingers.Path) -> Fingers.Path { path.map { (CGPoint(x: upright.width - $0.point.y, y: $0.point.x), $0.time) } }
         func thumb(_ from: CGPoint, _ dx: CGFloat, _ dy: CGFloat, _ time: Double = 0.18, at start: Double = 0) -> Fingers.Path {
             turned(Fingers.line(from, CGPoint(x: from.x + dx, y: from.y + dy), from: start, to: start + time))
@@ -542,6 +634,17 @@ import XCTest
             for (way, dx, dy, time) in [("down", 4.0, 55.0, 0.18), ("down, leaning", 30, 55, 0.18), ("down, quick", 4, 55, 0.07)] {
                 Fingers.play([thumb(from, dx, dy, time)]); check("No", "\(spot), \(way)")
             }
+        }
+        // It slides through three photos and drifts, and then pushes from there: the height of the landing counts.
+        for (height, wanted) in [(-76.0, "Yes"), (56.0, "No")] {
+            let landed = CGPoint(x: strip.maxX - 60, y: strip.maxY - 4), slid = CGPoint(x: landed.x - 90, y: landed.y - 20)
+            Fingers.play([turned(Fingers.line(landed, slid, from: 0, to: 0.4) + Fingers.line(slid, CGPoint(x: slid.x, y: landed.y + height), from: 0.8, to: 1.05))])
+            usleep(250_000)
+            XCTAssertEqual(mark, wanted, "after a slide")
+            XCTAssertEqual(place, first + 3)
+            if undo.isEnabled { undo.tap() }
+            Fingers.play([thumb(CGPoint(x: strip.midX, y: strip.midY), 90, 0, 0.4)])
+            XCTAssertEqual(place, first)
         }
         let hand = CGPoint(x: 14, y: 400), from = CGPoint(x: strip.maxX - 200, y: strip.midY)
         Fingers.play([turned([(hand, 0), (hand, 1.2)]), thumb(from, 0, -100, at: 0.5)]); check("Yes", "with a hand resting on the photo")

@@ -6,10 +6,12 @@ struct Key {
     let title: String
     let input: String
     var modifiers: UIKeyModifierFlags = []
+    /// Whether a key that is held down does it again and again.
+    var repeats = true
     let action: () -> Void
 
-    init(_ title: String, _ input: String, _ modifiers: UIKeyModifierFlags = [], action: @escaping () -> Void) {
-        (self.title, self.input, self.modifiers, self.action) = (title, input, modifiers, action)
+    init(_ title: String, _ input: String, _ modifiers: UIKeyModifierFlags = [], repeats: Bool = true, action: @escaping () -> Void) {
+        (self.title, self.input, self.modifiers, self.repeats, self.action) = (title, input, modifiers, repeats, action)
     }
 }
 
@@ -52,6 +54,7 @@ final class KeyView: UIView {
         keys.enumerated().map { index, key in
             let command = UIKeyCommand(title: key.title, action: #selector(run), input: key.input, modifierFlags: key.modifiers, propertyList: index)
             command.wantsPriorityOverSystemBehavior = true
+            if !key.repeats { command.repeatBehavior = .nonRepeatable }
             return command
         }
     }

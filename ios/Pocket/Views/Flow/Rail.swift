@@ -18,25 +18,31 @@ enum Stroke {
 
 /// The strip under the photo: a tick for every photo, and the one in view in the middle. A Yes
 /// stands higher and a No hangs lower, each in its colour. The thumb slides along the
-/// strip to flick, and the ticks follow it. A push up or down marks.
+/// strip to flick, and the ticks follow it. A push up or down from where it landed marks.
 struct Rail: View {
     let viewer: Viewer
     let decisions: Decisions
     let fingers: FingerCount
-    /// Room under the ticks that hears the thumb too, which lands there when it works without looking.
-    /// Above the ticks the photo hears it.
-    var below: CGFloat = 0
     let stroke: (Stroke) -> Void
     /// For VoiceOver, which reads the strip as one element.
     let step: (Int) -> Void
 
     private static let spacing: CGFloat = 12
+    /// How far it may reach down under the ticks, to hear a thumb that lands there when it works without
+    /// looking. Above the ticks the photo hears it.
+    static let under: CGFloat = 32
+    /// Room for the tick of the photo in view with the line around it.
+    static let height: CGFloat = 48
     /// The ticks spread no wider than this, on an iPad too. The touch takes the whole width.
     static let widest: CGFloat = 560
 
     var body: some View {
+        RailPad(fingers: fingers, stroke: stroke).overlay(alignment: .top) { ticks.frame(height: Self.height) }
+    }
+
+    private var ticks: some View {
         Canvas { context, size in
-            let place = viewer.place, count = viewer.count, middle = size.width / 2, y = (size.height - below) / 2
+            let place = viewer.place, count = viewer.count, middle = size.width / 2, y = size.height / 2
             let reach = Int(min(middle, Self.widest / 2) / Self.spacing)
             for offset in -reach...reach {
                 let index = place + offset, x = middle + CGFloat(offset) * Self.spacing
@@ -55,8 +61,7 @@ struct Rail: View {
                 }
             }
         }
-        .overlay { RailPad(fingers: fingers, stroke: stroke) }
-        .contentShape(.rect)
+        .allowsHitTesting(false)
         .accessibilityElement()
         .accessibilityLabel("Photos")
         .accessibilityValue("\(viewer.place + 1) of \(viewer.count), \(decisions[viewer.photo.id].name)")
@@ -165,6 +170,8 @@ final class PadView: UIView {
     private var began: [ObjectIdentifier: (place: CGPoint, time: TimeInterval)] = [:]
     /// One more finger came down while another was there.
     var joined: () -> Void = {}
+    /// A finger came down here in the window, at this time.
+    var landed: (CGPoint, TimeInterval) -> Void = { _, _ in }
 
     fileprivate func count(_ event: UIEvent, isNew: Bool) {
         let all = (event.allTouches ?? []).filter { $0.phase != .ended && $0.phase != .cancelled }
@@ -240,7 +247,10 @@ private final class FingerWatch: UIGestureRecognizer {
         delaysTouchesEnded = false
     }
 
-    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) { fingers.count(event, isNew: true) }
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        for touch in touches { fingers.landed(touch.location(in: nil), touch.timestamp) }
+        fingers.count(event, isNew: true)
+    }
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) { fingers.count(event, isNew: false) }
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) { lifted(event) }
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { lifted(event) }

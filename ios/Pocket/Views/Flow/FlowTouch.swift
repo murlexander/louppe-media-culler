@@ -5,21 +5,28 @@ import Foundation
 /// lifting gives the verdict. It speaks the language of the hold in the grid. On the photo it only
 /// goes through the photos and never decides.
 ///
+/// Up and down count from the place where the finger landed, at any moment of the touch and however
+/// far it has slid since. Where the strip is makes no difference. A decision only begins while the
+/// finger goes mainly up or down, because a thumb that slides draws an arc and drifts.
+///
 /// It is fed every position of the finger and keeps a stroke that browses apart from one that decides.
 struct FlowTouch: Equatable, Sendable {
     /// A finger that has moved less than this has not said anything yet.
     static let slop: CGFloat = 10
     /// Finger travel per photo.
     static let step: CGFloat = 30
-    /// Travel up that gives a Yes, and the travel at which coming back takes it away.
+    /// How far above its landing the finger gives a Yes, and where coming back takes it away.
     static let reachUp: CGFloat = 64
     static let releaseUp: CGFloat = 40
-    /// Down is nearer, because a thumb that works low has little room under it.
+    /// The same below it. Down is nearer, because a thumb that works low has little room under it.
     static let reachDown: CGFloat = 48
     static let releaseDown: CGFloat = 28
-    /// The least a push down may ever be, however little room there is.
-    static let leastDown: CGFloat = 26
-    /// Vertical travel at which a stroke counts as one that decides.
+    /// The least a push down may ever be, however little room there is, and the room that it needs,
+    /// because a finger at the very edge of the screen is not felt well.
+    static let leastDown: CGFloat = 22
+    static let leastRoom: CGFloat = 28
+    /// Vertical travel at which a stroke counts as one that decides. No push is shorter, also where a
+    /// thumb that drifted while it slid is past the reach already.
     static let turn: CGFloat = 24
     /// A photo that came this short a time before a push began has not been seen: the thumb only swung
     /// aside as it set off, and the push is about the photo before.
@@ -47,6 +54,7 @@ struct FlowTouch: Equatable, Sendable {
     /// The travel down that gives a No, and where coming back takes it away, for the room under this touch.
     let reachDown: CGFloat
     let releaseDown: CGFloat
+    private var turnDown: CGFloat { min(Self.turn, reachDown) }
 
     private(set) var phase = Phase.resting
     /// What lifting now would mark.
@@ -75,6 +83,9 @@ struct FlowTouch: Equatable, Sendable {
     private var wasArmed = false
     private var strokeStart = CGPoint.zero
     private var lockPoint = CGPoint.zero
+    /// The highest and the lowest place of the stroke that decides.
+    private var highest: CGFloat = 0
+    private var lowest: CGFloat = 0
     /// A swipe: fast until it has been seen to go slowly.
     private var isQuick = true
     /// The way a swipe goes, in photos, and where it set out from.
@@ -93,8 +104,8 @@ struct FlowTouch: Equatable, Sendable {
     init(start: CGPoint, direction: Int, isOnPhoto: Bool = false, room: CGFloat = .infinity) {
         (self.start, self.direction, self.isOnPhoto) = (start, direction, isOnPhoto)
         (point, origin, anchor) = (start, start.x, start)
-        // A finger cannot leave the screen, so the push is no longer than the room, less a finger's edge.
-        reachDown = min(Self.reachDown, max(Self.leastDown, room - 10))
+        // A finger cannot leave the screen, so where it ends soon three quarters of the room are enough.
+        reachDown = min(Self.reachDown, max(Self.leastDown, (room * 0.75).rounded()))
         releaseDown = (reachDown * Self.releaseDown / Self.reachDown).rounded()
     }
 
@@ -190,7 +201,7 @@ struct FlowTouch: Equatable, Sendable {
             // Still along the row, which a thumb draws as an arc.
             anchor = point
             (slanted, fresh) = (0, 0)
-        } else if !isOnPhoto, dy >= Self.turn, dy > 1.2 * dx {
+        } else if !isOnPhoto, dy >= (point.y > anchor.y ? turnDown : Self.turn), dy > 1.2 * dx {
             // The photo he was looking at before the stroke, not the one a leaning stroke slid on to.
             // Without the times, that is the photo at the last place along the row.
             if time == nil { offset -= slanted } else if let first = recent.first { offset = first.from }
@@ -236,6 +247,7 @@ struct FlowTouch: Equatable, Sendable {
     private mutating func lock(from point: CGPoint) {
         phase = .deciding
         strokeStart = point
+        (highest, lowest) = (point.y, point.y)
         lockPoint = self.point
         (slanted, fresh) = (0, 0)
         recent = []
@@ -243,29 +255,35 @@ struct FlowTouch: Equatable, Sendable {
     }
 
     private mutating func decide() {
-        let up = strokeStart.y - point.y
+        // The height over the landing decides. The way of this stroke only has to be long enough, and
+        // to lead there: a thumb that drifted down and comes back up is not on its way to a No.
+        let height = start.y - point.y
+        (highest, lowest) = (min(highest, point.y), max(lowest, point.y))
+        let risen = lowest - point.y, fallen = point.y - highest
         switch verdict {
-        case nil where up >= Self.reachUp: (verdict, wasArmed) = (.yes, true)
-        case nil where -up >= reachDown: (verdict, wasArmed) = (.no, true)
-        case .yes where up < Self.releaseUp, .no where -up < releaseDown:
+        case nil where height >= Self.reachUp && risen >= Self.turn: (verdict, wasArmed) = (.yes, true)
+        case nil where -height >= reachDown && fallen >= turnDown: (verdict, wasArmed) = (.no, true)
+        case .yes where height < Self.releaseUp, .no where -height < releaseDown:
             verdict = nil
             lockPoint = point
         default: break
         }
-        leaning = verdict ?? (abs(up) >= 8 ? (up > 0 ? .yes : .no) : nil)
+        leaning = verdict ?? (height >= 8 && risen >= 8 ? .yes : height <= -8 && fallen >= 8 ? .no : nil)
         guard verdict == nil else { return }
+        // At the height of the landing nothing is decided, and a slide may begin there.
+        if abs(height) < 8, abs(point.y - lockPoint.y) > 8 { lockPoint = point }
         let aside = abs(point.x - lockPoint.x), across = abs(point.x - strokeStart.x)
-        let isBack = abs(up) < 8 || (aside > Self.turn && aside > 1.5 * abs(point.y - lockPoint.y))
+        let isBack = aside > Self.turn && aside > 1.5 * abs(point.y - lockPoint.y)
         // All in all it went along the row, though it began at a slant: then it goes through the photos
         // as if it had not. A push that has shown its sign in full never turns into that.
-        let isSlide = !wasArmed && across > Self.turn && across > 2 * abs(up)
+        let isSlide = !wasArmed && across > Self.turn && across > abs(point.y - strokeStart.y)
         guard isBack || isSlide else { return }
-        // Back in the row, or a slide that only began at a slant: he is browsing again.
-        if !isSlide { origin = point.x - CGFloat(direction * offset) * Self.step }
+        // Along the row again, from the place where it turned aside: he is browsing.
+        if !isSlide { origin = lockPoint.x - CGFloat(direction * offset) * Self.step }
         anchor = point
         leaning = nil
         phase = .stepping
-        if isSlide { follow() }
+        follow()
     }
 }
 
