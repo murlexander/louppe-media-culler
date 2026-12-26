@@ -293,12 +293,13 @@ struct ViewerScreen: View {
             HStack(spacing: 8) {
                 undoButton
                 Spacer(minLength: 4)
-                if isSideways { position; Spacer(minLength: 4) }
                 stackTools
             }
             .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 8)
             // Beside the buttons of an iPad window that does not fill the screen.
             .containerCornerOffset(.leading, sizeToFit: true)
+            // In the middle of the photo, not of the window.
+            .overlay { if isSideways { position.padding(.horizontal, 120).padding(.trailing, Self.column) } }
             .dynamicTypeSize(...DynamicTypeSize.accessibility1)
             // One tree for both places of the buttons, so that a turned iPad keeps the zoom.
             HStack(spacing: 0) {
@@ -309,7 +310,7 @@ struct ViewerScreen: View {
                 }
                 if isSideways {
                     VStack(spacing: 12) { yes; no }
-                        .frame(width: 76).frame(maxHeight: 460)
+                        .frame(width: Self.column - 30).frame(maxHeight: 460)
                         .padding(.leading, 14).padding(.trailing, 16).padding(.vertical, 12)
                         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
                 }
@@ -322,6 +323,9 @@ struct ViewerScreen: View {
         }
         .onGeometryChange(for: Bool.self) { $0.size.width > $0.size.height && $0.size.width >= 700 && $0.foldAcross == nil } action: { isSideways = $0 }
     }
+
+    /// How much of an iPad on its side Yes and No take, with the black around them.
+    private static let column: CGFloat = 106
 
     /// A phone on its side: Undo at the left of the photo, everything else at its right.
     private var low: some View {
@@ -530,7 +534,7 @@ struct ViewerScreen: View {
 
     private var onlyThis: some View {
         Button("Only This") { keepOnly() }
-            .buttonStyle(VerdictButton(color: .yes, fill: .yesFill, isOn: false, height: isLow ? 46 : 54, isTall: isSideways && !isLow))
+            .buttonStyle(VerdictButton(color: .yes, fill: .yesFill, isOn: false, height: isLow ? 46 : 54))
             .accessibilityHint("Marks this shot Yes and the others you have looked at No, and returns to the grid")
     }
 
