@@ -37,8 +37,8 @@ final class BackgroundLaunchRecentsTests: XCTestCase {
         let original = try JSONEncoder().encode([Entry(path: "/user/photos", bookmark: Data("original".utf8))])
         defaults.set(original, forKey: "recentFolderBookmarks")
         defaults.set(["/user/photos"], forKey: "recentFolders")
-        SecurityScopedFolderBookmarks.save(
-            [URL(fileURLWithPath: "/private/tmp/smoke")], to: defaults,
+        SecurityScopedFolderBookmarks.open(
+            URL(fileURLWithPath: "/private/tmp/smoke"), in: defaults,
             operations: operations, environment: ["LOUPPE_BACKGROUND_LAUNCH": "1"]
         )
         XCTAssertEqual(defaults.data(forKey: "recentFolderBookmarks"), original)
@@ -47,8 +47,8 @@ final class BackgroundLaunchRecentsTests: XCTestCase {
 
     func testBackgroundSaveDoesNotCreateRecents() {
         let defaults = isolatedDefaults()
-        SecurityScopedFolderBookmarks.save(
-            [URL(fileURLWithPath: "/private/tmp/smoke")], to: defaults,
+        SecurityScopedFolderBookmarks.open(
+            URL(fileURLWithPath: "/private/tmp/smoke"), in: defaults,
             operations: operations, environment: ["LOUPPE_BACKGROUND_LAUNCH": "1"]
         )
         XCTAssertNil(defaults.object(forKey: "recentFolderBookmarks"))
@@ -71,8 +71,8 @@ final class BackgroundLaunchRecentsTests: XCTestCase {
 
     func testNormalLaunchStillPersistsRecents() throws {
         let defaults = isolatedDefaults()
-        SecurityScopedFolderBookmarks.save(
-            [URL(fileURLWithPath: "/user/photos")], to: defaults,
+        SecurityScopedFolderBookmarks.open(
+            URL(fileURLWithPath: "/user/photos"), in: defaults,
             operations: operations, environment: [:]
         )
         let entries = try JSONDecoder().decode([Entry].self, from: XCTUnwrap(defaults.data(forKey: "recentFolderBookmarks")))
@@ -89,7 +89,15 @@ final class BackgroundLaunchRecentsTests: XCTestCase {
         init(isOpen: Bool) { self.isOpen = isOpen }
         /// No bookmark can be made for an ejected drive.
         var isEjected = false
+        /// Holds only this folder, or all of them.
+        var slowPath: String?
+        /// Folders on a drive that isn't connected.
+        var missing: Set<String> = []
         func open() { condition.withLock { isOpen = true; condition.broadcast() } }
+        func wait(for path: String) {
+            if let slowPath, slowPath != path { return }
+            wait()
+        }
         func wait() { condition.withLock { while !isOpen { condition.wait() } } }
     }
 
@@ -114,18 +122,24 @@ final class BackgroundLaunchRecentsTests: XCTestCase {
 
     /// `/user/old` has moved to `/user/new` and its bookmark is stale; `/user/gone` doesn't resolve.
     @MainActor
-    private func launch(_ paths: [String] = ["/user/a", "/user/b"], slow: Bool, defaults given: UserDefaults? = nil) throws -> Launch {
+    private func launch(_ paths: [String] = ["/user/a", "/user/b"], slow: Bool, slowPath: String? = nil, missing: Set<String> = [],
+                        defaults given: UserDefaults? = nil) throws -> Launch {
         let defaults = given ?? isolatedDefaults(), gate = Gate(isOpen: !slow)
+        gate.slowPath = slowPath
+        gate.missing = missing
         addTeardownBlock { gate.open() }
         if given == nil {
             defaults.set(try JSONEncoder().encode(paths.map { Entry(path: $0, bookmark: Data($0.utf8)) }), forKey: "recentFolderBookmarks")
             defaults.set(paths, forKey: "recentFolders")
         }
-        let store = SessionStore(reviewDefaults: defaults, usageCountsSender: nil, recentFolderOperations: .init(
+        let pins = FileManager.default.temporaryDirectory.appendingPathComponent("RecentsPins-\(UUID())")
+        addTeardownBlock { try? FileManager.default.removeItem(at: pins) }
+        let store = SessionStore(reviewDefaults: defaults, usageCountsSender: nil,
+                                 recentFolderOperations: .init(
             resolve: { data in
-                gate.wait()
                 let path = String(decoding: data, as: UTF8.self).replacingOccurrences(of: "made:", with: "")
-                if path == "/user/gone" { throw CocoaError(.fileNoSuchFile) }
+                gate.wait(for: path)
+                if path == "/user/gone" || gate.missing.contains(path) { throw CocoaError(.fileNoSuchFile) }
                 return .init(url: URL(fileURLWithPath: path == "/user/old" ? "/user/new" : path), isStale: path == "/user/old")
             },
             create: {
@@ -134,7 +148,7 @@ final class BackgroundLaunchRecentsTests: XCTestCase {
             },
             exists: { _ in true },
             access: .init(start: { _ in false }, stop: { _ in })
-        ))
+        ), pinnedFolders: PinnedFoldersStore(storageDirectory: pins, observesSystemChanges: false))
         addTeardownBlock { @MainActor in store.closeSession() }
         return Launch(store: store, defaults: defaults, gate: gate)
     }
@@ -176,6 +190,47 @@ final class BackgroundLaunchRecentsTests: XCTestCase {
         XCTAssertEqual(launch.store.pendingRecentCount, 2)
         try await launch.answer(expecting: 3)
         XCTAssertEqual(launch.store.pendingRecentCount, 0)
+    }
+
+    @MainActor
+    func testOneSlowRecentFolderDoesNotHideTheOthers() async throws {
+        let launch = try launch(["/user/a", "/user/slow", "/user/b"], slow: true, slowPath: "/user/slow")
+        XCTAssertEqual(launch.store.recentFolders.map(\.path), ["/user/a", "/user/b"])
+        XCTAssertEqual(launch.store.pendingRecentCount, 1)
+        try await launch.answer(expecting: 3)
+        XCTAssertEqual(launch.store.recentFolders.map(\.path), ["/user/a", "/user/slow", "/user/b"])
+    }
+
+    /// Two of these are on a drive that isn't connected; one was deleted for good.
+    @MainActor
+    func testRecentsOnADisconnectedDriveSurviveAnOpeningAndComeBackWithTheDrive() async throws {
+        let paths = ["/user/card", "/user/a", "/user/gone", "/user/card/two"]
+        let launch = try launch(paths, slow: false, missing: ["/user/card", "/user/card/two"])
+        XCTAssertEqual(launch.store.recentFolders.map(\.path), ["/user/a"])
+        let opened = try folders(1)[0], path = opened.standardizedFileURL.path
+        launch.store.openFolder(opened)
+        XCTAssertEqual(launch.store.recentFolders.map(\.path), [path, "/user/a"])
+        let saved = try launch.saved()
+        XCTAssertEqual(saved.map(\.path), [path] + paths)
+        XCTAssertEqual(saved[1].bookmark, Data("/user/card".utf8), "the grant is what makes it open again")
+
+        launch.store.pinnedFolders.noteVolumeEventForTesting(.unmounted(volumeURL: nil))
+        await launch.store.waitForRecents()
+        XCTAssertEqual(launch.store.recentFolders.count, 2)
+        launch.gate.missing = []
+        launch.store.pinnedFolders.noteVolumeEventForTesting(.mounted(volumeURL: nil))
+        try await launch.answer(expecting: 4)
+        XCTAssertEqual(launch.store.recentFolders.map(\.path), [path, "/user/card", "/user/a", "/user/card/two"])
+    }
+
+    /// A deleted folder keeps a place in the stored list only until newer ones fill it.
+    @MainActor
+    func testFoldersThatNeverComeBackLeaveTheStoredList() throws {
+        let launch = try launch(["/user/a", "/user/gone"], slow: false)
+        let opened = try folders(7)
+        for url in opened { launch.store.openFolder(url) }
+        XCTAssertEqual(try launch.saved().map(\.path), opened.reversed().map(\.standardizedFileURL.path) + ["/user/a"])
+        XCTAssertEqual(launch.store.recentFolders.count, 8)
     }
 
     /// Files picked in Finder may need the grant a recent folder still slow to resolve holds.

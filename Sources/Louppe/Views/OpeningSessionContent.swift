@@ -368,7 +368,7 @@ private struct OpeningCell: View {
             OpeningPhotoView(item: item, sourceAccess: state.sourceAccess, fitted: false,
                              isCurrent: state.currentItem?.id == item.id, isSelected: isSelected,
                              mediaAlignment: surface == .grid ? .bottom : .center,
-                             showsRatingBadge: true)
+                             showsRatingBadge: state.showsSavedMarks)
                 .openingTileFrame(surface)
             if surface == .grid { ReviewGridCaption(title: item.displayName) }
         }
@@ -383,6 +383,7 @@ private struct OpeningCell: View {
         }
         .mediaTileAccessibility(
             item: item,
+            areMarksKnown: state.showsSavedMarks,
             isCurrent: state.currentItem?.id == item.id,
             isSelected: isSelected,
             showActionTitle: surface == .grid ? L10n.text("Make Current") : L10n.text("Show in Gallery"),
@@ -428,7 +429,8 @@ private struct OpeningPhotoView: View {
     let showsRatingBadge: Bool
     @State private var thumbnail: ThumbnailImageState
     @State private var full: ThumbnailImageState
-    @State private var didFinish = false
+    /// The photo whose decode ended; Gallery reuses this view for the next one.
+    @State private var finishedRevision: PhotoContentRevision?
 
     init(item: PhotoItem, sourceAccess: MediaReadAccess?, fitted: Bool,
          isCurrent: Bool = false, isSelected: Bool = false,
@@ -467,7 +469,7 @@ private struct OpeningPhotoView: View {
                     Image(systemName: item.mediaKind == .photo ? "photo" : "doc")
                         .font(.title2).foregroundStyle(.secondary)
                     if fitted {
-                        Text(L10n.text(canDecode && didFinish ? "Preview unavailable" : "Loading photo details…"))
+                        Text(L10n.text(canDecode && finishedRevision == item.contentRevision ? "Preview unavailable" : "Loading photo details…"))
                             .font(.callout).foregroundStyle(.secondary)
                     }
                 }
@@ -512,7 +514,7 @@ private struct OpeningPhotoView: View {
             guard !Task.isCancelled else { return }
             _ = thumbnail.prepare(revision: revision, cached: nil, hasVisualPreview: true)
             thumbnail.accept(image, revision: revision)
-            if !fitted { didFinish = true }
+            if !fitted { finishedRevision = revision }
         }
         .task(id: item.contentRevision) {
             let revision = item.contentRevision
@@ -521,7 +523,7 @@ private struct OpeningPhotoView: View {
             guard !Task.isCancelled else { return }
             _ = full.prepare(revision: revision, cached: nil, hasVisualPreview: true)
             full.accept(image, revision: revision)
-            didFinish = true
+            finishedRevision = revision
         }
     }
 }

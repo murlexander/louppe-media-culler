@@ -407,7 +407,7 @@ struct PhotoFile: Identifiable, Equatable, Sendable {
     let iso: Double?
     /// Where the camera or phone recorded this file, read with the rest of its
     /// header. Only the map view and its place filter use it.
-    let location: PhotoGPSCoordinate?
+    var location: PhotoGPSCoordinate?
     let modificationDate: Date?
     let fileSize: Int64
     /// Physical identity captured during folder scanning. File operations and
@@ -879,6 +879,11 @@ struct PhotoItem: Identifiable, Equatable, Sendable {
     var iso: Double? { primaryFile.iso }
     /// A pair is one moment: a RAW without a position uses its loaded JPEG's.
     var location: PhotoGPSCoordinate? { primaryFile.location ?? pairedFile?.location }
+    /// For a location read after opening; everything else about the file stays.
+    mutating func setLocation(_ location: PhotoGPSCoordinate?, ofFile id: String) {
+        if primaryFile.id == id { primaryFile.location = location }
+        if pairedFile?.id == id { pairedFile?.location = location }
+    }
     var primaryModificationDate: Date? { primaryFile.modificationDate }
     var fileSize: Int64 { primaryFile.fileSize }
     var pairedFileSize: Int64 { pairedFile?.fileSize ?? 0 }

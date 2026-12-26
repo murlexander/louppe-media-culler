@@ -703,6 +703,10 @@ final class PinnedFoldersStore: ObservableObject {
     @Published private(set) var folders: [PinnedFolder] = []
     @Published private(set) var statusMessage: String?
     @Published private(set) var isWorking = false
+    /// The pin whose folder hasn't answered yet. Only its row waits: opening
+    /// another folder, locating or unpinning takes over from it.
+    @Published private(set) var openingPinID: UUID?
+    private var openingRequest: UUID?
     /// True while the first check may still be quick. Welcome keeps room for
     /// unchecked pins but doesn't show them yet, so a pin on a drive that isn't
     /// connected doesn't look ready for an instant at launch.
@@ -837,6 +841,7 @@ final class PinnedFoldersStore: ObservableObject {
 
     @discardableResult
     func unpin(id: UUID) async -> Bool {
+        if openingPinID == id { endOpening() }
         beginRequest()
         defer { endRequest() }
         do { apply(try await persistence.unpin(id: id)); return true }
@@ -844,13 +849,20 @@ final class PinnedFoldersStore: ObservableObject {
     }
 
     func prepareOpen(id: UUID, reconnectingWith url: URL? = nil) async -> PinnedFolderOpenRequest? {
+        let opening = UUID()
+        openingRequest = opening
+        openingPinID = id
         beginRequest()
-        defer { endRequest() }
+        defer {
+            endRequest()
+            if openingRequest == opening { endOpening() }
+        }
         do {
             let (request, snapshot) = try await persistence.prepareOpen(id: id, reconnectingWith: url)
             apply(snapshot)
-            return request
+            return openingRequest == opening ? request : nil
         } catch {
+            guard openingRequest == opening else { return nil }
             // Shown before the check of the other pins, which can take long.
             report(error.localizedDescription)
             keepsFailureThroughNextRefresh = true
@@ -889,6 +901,10 @@ final class PinnedFoldersStore: ObservableObject {
         isWorking = true
         statusMessage = nil
         requestFailure = nil
+    }
+    private func endOpening() {
+        openingRequest = nil
+        openingPinID = nil
     }
     private func endRequest() { activeRequests -= 1; isWorking = activeRequests > 0 }
 }

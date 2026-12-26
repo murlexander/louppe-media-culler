@@ -92,6 +92,8 @@ struct OpeningSessionHandoff {
     let selectedPhysicalFileIDs: Set<String>
     let viewMode: ViewMode
     let viewportReceipts: [OpeningViewportSurface: OpeningViewportReceipt]
+    /// Where the map key returns to, when `viewMode` is the map.
+    var viewBeforeMap: ViewMode = .gallery
     /// The folder the opening showed; nil for All Media.
     var scope: OpeningArchiveScope? = nil
 }
@@ -102,6 +104,9 @@ struct OpeningSessionHandoff {
 final class OpeningSessionState: ObservableObject {
     let items: [PhotoItem]
     let isCached: Bool
+    /// Cached files carry no saved decisions. Showing them as Unmarked would
+    /// look like lost work.
+    var showsSavedMarks: Bool { !isCached }
     let sourceAccess: MediaReadAccess?
     /// Nil shows All Media. Otherwise `items` holds only this folder's members.
     let scope: OpeningArchiveScope?
@@ -112,7 +117,10 @@ final class OpeningSessionState: ObservableObject {
     private var readyItems: [String: PhotoItem] = [:]
     @Published private(set) var currentIndex: Int
     @Published private(set) var selectedIDs: Set<String> = []
-    @Published var viewMode: ViewMode
+    @Published var viewMode: ViewMode {
+        didSet { if viewMode == .map, oldValue != .map { viewBeforeMap = oldValue } }
+    }
+    private var viewBeforeMap: ViewMode = .gallery
     @Published private(set) var keyboardNavigationGeneration: UInt64 = 0
     private(set) var gridColumnCount = 1
     private var hasCurrentInteraction = false
@@ -223,7 +231,7 @@ final class OpeningSessionState: ObservableObject {
     }
 
     func toggleViewMode() { viewMode = viewMode == .grid ? .gallery : .grid }
-    func toggleMap() { viewMode = viewMode == .map ? .gallery : .map }
+    func toggleMap() { viewMode = viewMode == .map ? viewBeforeMap : .map }
 
     /// Esc first clears explicit selection or acknowledges browsing. Keep this
     /// separate from implicit selection so a single Esc cannot discard a scan
@@ -289,6 +297,7 @@ final class OpeningSessionState: ObservableObject {
             selectedPhysicalFileIDs: Set(selectedFiles.map(\.id).filter(accepts)),
             viewMode: viewMode,
             viewportReceipts: receipts.filter { accepts($0.value.physicalFileID) },
+            viewBeforeMap: viewBeforeMap,
             scope: scope
         )
     }

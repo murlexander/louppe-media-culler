@@ -17,6 +17,54 @@ final class StagedBrowseTests: XCTestCase {
         XCTAssertNil(opening.handoff().currentPhysicalFileID)
     }
 
+    func testTheMapKeyReturnsToTheViewItWasPressedIn() {
+        let item = PhotoItem(id: "A.JPG", primaryURL: URL(fileURLWithPath: "/tmp/A.JPG"),
+                             pairedURL: nil, captureDate: nil, cameraModel: nil, lensModel: nil, fileSize: 1)
+        for mode in [ViewMode.grid, .gallery] {
+            let opening = OpeningSessionState(snapshot: .init(items: [item]), viewMode: mode, sourceAccess: nil)
+            opening.toggleMap()
+            XCTAssertEqual(opening.viewMode, .map)
+            XCTAssertEqual(opening.handoff().viewBeforeMap, mode, "Ready's map key goes back there too")
+            opening.toggleMap()
+            XCTAssertEqual(opening.viewMode, mode)
+        }
+    }
+
+    /// Cached files carry no decisions; calling them Unmarked looks like lost work.
+    func testCachedFilesClaimNoDecision() {
+        let item = PhotoItem(id: "A.JPG", primaryURL: URL(fileURLWithPath: "/tmp/A.JPG"),
+                             pairedURL: nil, captureDate: nil, cameraModel: nil, lensModel: nil, fileSize: 1)
+        for isCached in [true, false] {
+            let opening = OpeningSessionState(snapshot: .init(items: [item], isCached: isCached), viewMode: .grid,
+                                              sourceAccess: nil)
+            let value = MediaTileAccessibility.value(for: item, areMarksKnown: opening.showsSavedMarks,
+                                                     isCurrent: true, isSelected: false)
+            XCTAssertEqual(value.contains(MediaTileAccessibility.decisionDescription(for: .undecided)), !isCached)
+        }
+    }
+
+    /// Only a cancelled opening may end without a message.
+    func testAPhotosReviewWhoseFolderWasReplacedFailsVisibly() async throws {
+        let root = try fixture()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let folder = root.appendingPathComponent("Review")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let item = PhotoItem(id: "1/A.JPG", primaryURL: folder.appendingPathComponent("1/A.JPG"),
+                             pairedURL: nil, captureDate: nil, cameraModel: nil, lensModel: nil, fileSize: 1)
+        let batch = PhotosReviewBatch(folder: folder,
+            snapshot: .init(id: UUID(), count: 1, title: "Disposable Photos", query: .init()),
+            range: .init(entireSelection: 1), assetIDsByPath: [:], decisions: [:], captureDatesByPath: [:],
+            reviewItems: [item])
+        do {
+            _ = try await SessionOpeningWorker.prepare(folder: folder, pairingMode: .separate,
+                persistence: StagedBrowsePersistence(willRead: {
+                    try? FileManager.default.moveItem(at: folder, to: root.appendingPathComponent("Old"))
+                    try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                }), recorder: SessionOpeningRecorder(), photosBatch: batch)
+            XCTFail("a replaced folder was accepted")
+        } catch { XCTAssertTrue(error is FolderScanner.ScanError, "\(error)") }
+    }
+
     func testUninteractedPreviewUsesFinalDefaultSortForInitialCurrent() async throws {
         let root = try fixture()
         defer { try? FileManager.default.removeItem(at: root) }
@@ -235,9 +283,12 @@ private final class StagedBrowseGate: @unchecked Sendable {
 
 private actor StagedBrowsePersistence: SessionPersistenceClient {
     private(set) var saveCount = 0
+    private let willRead: @Sendable () -> Void
+    init(willRead: @escaping @Sendable () -> Void = {}) { self.willRead = willRead }
     func read(for folder: URL, folderIdentity: SessionPersistence.SourceFolderIdentity,
               legacySidecarRelocationAuthorization: SessionPersistence.LegacySidecarRelocationAuthorization?) async -> SessionPersistence.ReadResult {
-        .init(session: nil, origin: nil, problems: [], access: .init(id: UUID(), folderIdentity: folderIdentity, sidecarRevision: .absent))
+        willRead()
+        return .init(session: nil, origin: nil, problems: [], access: .init(id: UUID(), folderIdentity: folderIdentity, sidecarRevision: .absent))
     }
     func save(_ session: SessionFile, for folder: URL, sequence: UInt64,
               access: SessionPersistence.AccessContext) async -> SessionPersistence.SaveResult {

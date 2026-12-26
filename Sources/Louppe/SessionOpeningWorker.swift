@@ -54,12 +54,15 @@ struct SessionOpeningMetadataRecheck: Sendable {
     struct Result: Sendable {
         let items: [PhotoItem]
         let changedFiles: [String: PhotoFile]
+        /// The changed files where something besides the location differs.
+        let otherwiseChangedIDs: Set<String>
     }
 
     func run(index: ArchiveMetadataIndex, items: [PhotoItem],
              isCancelled: @Sendable () -> Bool) throws -> Result {
         var refreshed: [String: PhotoFile] = [:]
         var changed: [String: PhotoFile] = [:]
+        var otherwiseChanged: Set<String> = []
         var skipped: Set<String> = []
         for item in inventory.items {
             for file in item.individualFiles {
@@ -69,7 +72,11 @@ struct SessionOpeningMetadataRecheck: Sendable {
                     let fresh = try FolderScanner.recheckMetadata(for: file, index: index,
                         metadataReader: metadataReader, foregroundWork: foregroundWork, isCancelled: isCancelled)
                     refreshed[file.id] = fresh
-                    if ArchiveMetadataIndex.Metadata(fresh) != reused { changed[file.id] = fresh }
+                    let metadata = ArchiveMetadataIndex.Metadata(fresh)
+                    if metadata != reused {
+                        changed[file.id] = fresh
+                        if !metadata.differsOnlyInLocation(from: reused) { otherwiseChanged.insert(file.id) }
+                    }
                 } catch FolderScanner.ScanError.fileChangedDuringMetadataLoad {
                     skipped.insert(file.id)
                 }
@@ -101,7 +108,7 @@ struct SessionOpeningMetadataRecheck: Sendable {
         guard folderIdentity.matches(folder: inventory.root) else {
             throw FolderScanner.ScanError.filesChangedDuringScan
         }
-        return Result(items: ready, changedFiles: changed)
+        return Result(items: ready, changedFiles: changed, otherwiseChangedIDs: otherwiseChanged)
     }
 }
 
@@ -176,8 +183,9 @@ enum SessionOpeningWorker {
                 var index = PreparedSessionIndex()
                 index.rebuildItems(reviewItems, sort: sort, subfolderGroupIDs: facets.subfolderGroupIDs)
                 try Task.checkCancellation()
-                guard !cancelFlag.isSet, identity.matches(folder: folder) else {
-                    throw CancellationError()
+                guard !cancelFlag.isSet else { throw CancellationError() }
+                guard identity.matches(folder: folder) else {
+                    throw FolderScanner.ScanError.filesChangedDuringScan
                 }
                 return SessionOpeningPreparation(restoration: restoration, physicalPairs: [],
                     facets: facets, persistenceResult: saved, preparedIndex: index, preparedSort: sort, folderIndex: nil)

@@ -325,6 +325,7 @@ private struct PinnedFoldersSection: View {
                         )
                     }
                     .buttonStyle(.plain)
+                    .disabled(pins.openingPinID == pin.id)
                     .accessibilityLabel(pin.availability.opensDirectly
                         ? L10n.text("Open \(pin.name)") : L10n.text("Locate \(pin.name)…"))
                     .accessibilityValue(pin.availability.status)
@@ -333,6 +334,7 @@ private struct PinnedFoldersSection: View {
                     Menu {
                         if pin.availability.opensDirectly {
                             Button(L10n.text("Open Folder")) { open(pin) }
+                                .disabled(pins.openingPinID == pin.id)
                         }
                         Button(L10n.text("Locate Folder…")) { reconnect(pin) }
                         Divider()
@@ -361,7 +363,6 @@ private struct PinnedFoldersSection: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .disabled(pins.isWorking)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(L10n.text("Pinned folders"))
     }

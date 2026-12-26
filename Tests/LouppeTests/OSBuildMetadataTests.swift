@@ -158,6 +158,76 @@ final class OSBuildMetadataTests: XCTestCase {
         store.beginTerminationPreparation()
     }
 
+    /// The first opening after the update that reads locations: whatever the
+    /// photographer started before they arrive goes on undisturbed.
+    func testNewLocationsLeaveGroupsOrderAndViewportAlone() async throws {
+        let fixture = try ArchiveMetadataFixture(names: [])
+        defer { fixture.remove() }
+        for (second, name) in ["A.JPG", "B.JPG", "C.JPG"].enumerated() {
+            try MapMedia.photo(fixture.source, name, at: name == "B.JPG" ? (12.25, -34.5) : nil, second: second)
+        }
+        let writer = try index(fixture, context: contextA, reuse: false)
+        _ = try FolderScanner.prepareMetadata(in: FolderScanner.discoverInventory(fixture.source),
+            metadataReaderForTesting: { url in
+                var info = MetadataExtractor.scanInfo(for: url)
+                info.location = nil
+                return info
+            }, metadataIndex: writer)
+        let probe = OSBuildProbe()
+        defer { probe.release.signal() }
+        let store = makeStore(fixture)
+        store.openingWorkerHooksForTesting = .init(metadataReader: { probe.read($0) },
+            metadataIndex: try index(fixture, context: "3|Europe/Copenhagen|27.1.0|26A1"),
+            willCommitMetadataIndex: { probe.hold() })
+        store.openFolder(fixture.source)
+        try await until { probe.isHeld }
+        store.enterGroupedReview(.captureBursts)
+        try await until { store.groupedReviewMode == .captureBursts }
+        store.setSelection([0, 1])
+        store.items[1].setRating(.yes, ratedAt: Date())
+        let viewport = store.archiveViewportGeneration, structure = store.structuralIndexGenerationForTesting
+        let visible = store.visibleIndices, selected = store.selectedIndices, located = store.itemsGeneration
+        XCTAssertEqual(visible.count, 3)
+        probe.release.signal()
+        await store.waitForMetadataIndexCommitForTesting()
+        XCTAssertEqual(store.items.map { $0.location != nil }, [false, true, false])
+        XCTAssertNotEqual(store.itemsGeneration, located, "the map follows")
+        XCTAssertEqual(store.items[1].rating, .yes)
+        XCTAssertEqual(store.groupedReviewMode, .captureBursts)
+        XCTAssertEqual(store.visibleIndices, visible)
+        XCTAssertEqual(store.selectedIndices, selected)
+        XCTAssertEqual(store.archiveViewportGeneration, viewport)
+        XCTAssertEqual(store.structuralIndexGenerationForTesting, structure)
+        store.beginTerminationPreparation()
+    }
+
+    /// Dates can't change which files are identical, only the bursts.
+    func testNewDatesKeepExactGroupsAndViewportAndRegroupBursts() async throws {
+        let fixture = try ArchiveMetadataFixture(names: ["A.JPG", "B.JPG", "C.JPG"])
+        defer { fixture.remove() }
+        try seed(fixture)
+        let probe = OSBuildProbe(changedName: "A.JPG", changedDate: Date(timeIntervalSince1970: 2_000_000_000))
+        defer { probe.release.signal() }
+        let store = makeStore(fixture)
+        store.openingWorkerHooksForTesting = .init(metadataReader: { probe.read($0) }, metadataIndex: try index(fixture),
+                                                   willCommitMetadataIndex: { probe.hold() })
+        store.openFolder(fixture.source)
+        try await until { probe.isHeld }
+        store.enterGroupedReview(.exactDuplicates)
+        try await until { store.groupedReviewMode == .exactDuplicates }
+        let viewport = store.archiveViewportGeneration
+        probe.release.signal()
+        await store.waitForMetadataIndexCommitForTesting()
+        XCTAssertEqual(store.items.map(\.id), ["B.JPG", "C.JPG", "A.JPG"])
+        XCTAssertEqual(store.groupedReviewMode, .exactDuplicates)
+        XCTAssertEqual(store.visibleIndices.count, 3)
+        XCTAssertEqual(store.archiveViewportGeneration, viewport)
+        store.enterGroupedReview(.captureBursts)
+        try await until { store.groupedReviewMode == .captureBursts }
+        XCTAssertEqual(store.visibleIndices.map { store.items[$0].id }, ["B.JPG", "C.JPG"], "grouped by the new dates")
+        store.beginTerminationPreparation()
+    }
+
     func testCloseMidRecheckStopsReadsAndLeavesOldSnapshot() async throws {
         try await cancelRecheck(opensAnother: false, quits: false)
     }
