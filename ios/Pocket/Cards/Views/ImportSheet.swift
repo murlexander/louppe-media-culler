@@ -329,7 +329,7 @@ struct ImportSheet: View {
     }
 }
 
-private extension View {
+extension View {
     /// Tells the height this view takes when nothing holds it back.
     func measured(_ height: @escaping (CGFloat) -> Void) -> some View {
         onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height($0) }

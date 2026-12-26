@@ -42,6 +42,8 @@ final class PocketModel {
     /// Shown once as an alert.
     var problem: String?
     let cards: CardCenter
+    /// He gave a photo a Yes or No, as opposed to taking one back or importing.
+    @ObservationIgnored var gaveMark: () -> Void = {}
 
     @ObservationIgnored private let file: DecisionFile
     @ObservationIgnored private let pauses: [Duration]
@@ -227,6 +229,8 @@ final class PocketModel {
         body(&decisions)
         guard decisions != before else { return }
         isDirty = true
+        if decisions.history.count >= before.history.count, decisions.history.last != before.history.last,
+           let act = decisions.history.last?.act, [.yes, .no, .onlyThis].contains(act) { gaveMark() }
         // The next try may be half a minute away, but it is true now.
         if isWaitingForFile { isUnsaved = true }
         save()

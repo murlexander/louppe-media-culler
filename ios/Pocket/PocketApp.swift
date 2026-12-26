@@ -2,7 +2,40 @@ import SwiftUI
 
 @main
 struct PocketApp: App {
-    @State private var model = Self.start()
+    @State private var model: PocketModel
+    @State private var support: Support
+    @State private var tips: Tips
+
+    init() {
+        let support = Self.support, model = Self.start()
+        model.gaveMark = support.sorted
+        _model = State(initialValue: model)
+        _support = State(initialValue: support)
+        _tips = State(initialValue: Tips(shop: Self.shop, tipped: support.end))
+    }
+
+    /// Tests get no letter unless `POCKET_LETTER` asks for one: `first` or `again`.
+    private static var support: Support {
+        #if DEBUG
+        let environment = ProcessInfo.processInfo.environment
+        if environment["POCKET_STORE"] != nil {
+            guard let letter = environment["POCKET_LETTER"], let defaults = UserDefaults(suiteName: "letter-test") else { return Support(defaults: nil) }
+            var history = LetterHistory()
+            for day in 60..<65 { _ = history.sorted(at: Date(timeIntervalSinceNow: -86_400 * Double(day)), calendar: .current) }
+            if letter == "again" { history.lastLetter = Date(timeIntervalSinceNow: -86_400 * 66) }
+            defaults.set(try? JSONEncoder().encode(history), forKey: Support.key)
+            return Support(defaults: defaults)
+        }
+        #endif
+        return Support(defaults: .standard)
+    }
+
+    private static var shop: any TipShop {
+        #if DEBUG
+        if let shop = ScriptedShop() { return shop }
+        #endif
+        return AppleShop()
+    }
 
     private static func start() -> PocketModel {
         let model = PocketModel(file: file, cards: cards)
@@ -39,6 +72,8 @@ struct PocketApp: App {
         WindowGroup {
             HomeScreen()
                 .environment(model)
+                .environment(support)
+                .environment(tips)
                 .tint(.louppeAccent)
         }
     }

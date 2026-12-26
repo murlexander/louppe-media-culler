@@ -9,6 +9,7 @@ struct HomeScreen: View {
     @State private var asksForDates = false
     @State private var picksMore = false
     @State private var hold = HoldState()
+    @State private var support: SupportSheet?
 
     var body: some View {
         @Bindable var model = model
@@ -26,6 +27,7 @@ struct HomeScreen: View {
         .animation(.easeOut(duration: 0.14), value: hold.current == nil)
         .sheet(isPresented: $asksForDates) { DatesSheet { path.append($0) } }
         .sheet(isPresented: $picksMore) { LimitedPicker().ignoresSafeArea() }
+        .modifier(SupportHosting(sheet: $support, isElsewhere: !path.isEmpty || asksForDates || picksMore || hold.current != nil))
         .task { await model.load() }
         .onChange(of: phase) { _, new in if new == .active { Task { await model.cameBack() } } }
         .alert("Picks", isPresented: Binding(get: { model.problem != nil }, set: { if !$0 { model.problem = nil } })) { } message: { Text(model.problem ?? "") }
@@ -87,6 +89,9 @@ struct HomeScreen: View {
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
+            Button("Support Louppe") { support = .tips }
+                .font(.subheadline).foregroundStyle(Color.quiet).buttonStyle(.plain)
+                .frame(minHeight: 44).contentShape(.rect).padding(.bottom, 12)
         }
     }
 
