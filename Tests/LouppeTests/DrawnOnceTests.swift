@@ -40,6 +40,7 @@ final class DrawnOnceTests: XCTestCase {
         defer { window.close() }
         for _ in 0..<6 { try await SelectionInteractionFixture.settle(host) }
         XCTAssertEqual(drawn, Self.all, "The count follows each of them")
+        try await stepAndBack(store, in: host)
 
         drawn = []
         sessions = 0
@@ -58,6 +59,7 @@ final class DrawnOnceTests: XCTestCase {
         let window = Window(inputs)
         defer { window.close() }
         try await window.settle()
+        try await stepAndBack(store, in: window.host)
         var before = window.look()
         XCTAssertGreaterThan(before.elements.count, 10, "\(before)")
 
@@ -117,10 +119,17 @@ final class DrawnOnceTests: XCTestCase {
         try await assert("more contrast", draws: []) { inputs.contrast = .increased }
         let accent = LouppeAccentStore.shared.palette
         defer { LouppeAccentStore.shared.show(accent) }
-        // The stars read the accent by themselves.
+        // Three stars in the accent; two photos with different stars show none.
+        store.setSelection([0])
+        try await window.settle()
+        before = window.look()
+        let filled = L10n.plural("Set %lld Stars", 3), empty = L10n.plural("Set %lld Stars", 4)
+        let stars = try (window.picture(of: filled), window.picture(of: empty))
         try await assert("accent", draws: [Self.paneSwitch, Self.header]) {
             LouppeAccentStore.shared.show(AccentPalette(choice: AccentRGB(0x1F8A8A)))
         }
+        XCTAssertNotEqual(try window.picture(of: filled), stars.0, "A filled star has the accent")
+        XCTAssertEqual(try window.picture(of: empty), stars.1, "An empty star doesn't")
     }
 
     /// The same look, but another session's: a click must change that one.
@@ -149,6 +158,27 @@ final class DrawnOnceTests: XCTestCase {
         XCTAssertFalse(first.showFocusPeaking || first.showClippingWarnings)
     }
 
+    /// Steps between photos with the same look draw nothing, so the controls still
+    /// come from the first photo. A click must change the current one.
+    func testTheControlsChangeThePhotoSteppedTo() async throws {
+        let store = try gallery(), window = Window(Inputs(store: store, defaults: fixture.defaults))
+        defer { window.close() }
+        try await window.settle()
+        try await stepAndBack(store, in: window.host)
+        drawn = []
+        for _ in 0..<3 {
+            store.goNext()
+            try await window.settle()
+        }
+        XCTAssertEqual(store.currentIndex, 3)
+        XCTAssertEqual(drawn, [])
+
+        try window.press(L10n.plural("Set %lld Stars", 4))
+        XCTAssertEqual(store.items.map(\.starRatingState), store.items.indices.map { $0 == 3 ? .stars(.four) : .unrated })
+        try window.press(L10n.text("Change decision"))
+        XCTAssertEqual(store.items.map(\.rating), store.items.indices.map { $0 == 3 ? .yes : .undecided })
+    }
+
     /// A click that is undone before the next redraw leaves every look as it was.
     func testAClickUndoneAtOnceLeavesTheControlsAsTheyWere() async throws {
         let store = try gallery(), window = Window(Inputs(store: store, defaults: fixture.defaults))
@@ -158,6 +188,7 @@ final class DrawnOnceTests: XCTestCase {
         let clicks: [(String, () throws -> Void, () -> Void)] = [
             ("Folders", { try window.click(1) }, { store.archiveLeadingPane = .browser }),
             ("stars", { try window.press(L10n.plural("Set %lld Stars", 4)) }, { store.setStarRating(nil) }),
+            ("color", { try window.chooseColor(.green) }, { store.setColorLabel(nil) }),
             ("decision", { try window.press(L10n.text("Change decision")) }, { store.undo() }),
             ("peaking", { try window.press(L10n.text("Focus Peaking")) }, { store.showFocusPeaking = false }),
             ("clipping", { try window.press(L10n.text("Clipping Overlay")) }, { store.showClippingWarnings = false }),
@@ -237,6 +268,16 @@ final class DrawnOnceTests: XCTestCase {
         store.viewMode = .gallery
         store.setIndex(0)
         return store
+    }
+
+    /// SwiftUI prepares its comparison of each kind of view in the background, so
+    /// the first change in a process draws them all once more. Do this before counting.
+    private func stepAndBack(_ store: SessionStore, in host: NSView) async throws {
+        store.goNext()
+        for _ in 0..<2 { try await SelectionInteractionFixture.settle(host) }
+        store.goPrevious()
+        for _ in 0..<2 { try await SelectionInteractionFixture.settle(host) }
+        XCTAssertEqual(store.currentIndex, 0)
     }
 
     private func removeKeys(of action: ReviewShortcutAction) throws {
@@ -324,6 +365,26 @@ final class DrawnOnceTests: XCTestCase {
             let button = try XCTUnwrap(SelectionInteractionFixture.elements(host).first { SelectionInteractionFixture.label($0) == title }, title)
             XCTAssertEqual((button as? NSAccessibilityProtocol)?.accessibilityPerformPress()
                 ?? (button.perform(NSSelectorFromString("accessibilityPerformPress")) != nil), true, title)
+        }
+
+        /// Picks from the color menu without opening it.
+        func chooseColor(_ label: PhotoColorLabel) throws {
+            let button = try XCTUnwrap(SelectionInteractionFixture.descendants(host).lazy.compactMap { $0 as? NSPopUpButton }.first)
+            let menu = try XCTUnwrap(button.menu)
+            (menu.delegate as? NSObject)?.perform(NSSelectorFromString("popUpButtonCell:willShowMenu:"), with: button.cell, with: menu)
+            let index = menu.indexOfItem(withTitle: label.localizedDisplayName)
+            XCTAssertGreaterThanOrEqual(index, 0)
+            menu.performActionForItem(at: index)
+        }
+
+        func picture(of title: String) throws -> Data? {
+            let element = try XCTUnwrap(SelectionInteractionFixture.elements(host).first { SelectionInteractionFixture.label($0) == title }, title)
+            let screen = try XCTUnwrap(element.value(forKey: "accessibilityFrame") as? NSValue).rectValue
+            let frame = host.convert(window.convertFromScreen(screen), from: nil)
+            XCTAssertTrue(host.bounds.contains(frame) && !frame.isEmpty, title)
+            let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: frame))
+            host.cacheDisplay(in: frame, to: bitmap)
+            return bitmap.tiffRepresentation
         }
 
         func look() -> Look {
