@@ -2,7 +2,7 @@
 
 An iPhone and iPad prototype for one job: turning 500 trip photos into a post. It works on the real Photos library, has no dependencies and never uses the network. It adds picks to albums and imports photos from cards and cameras. It never edits or deletes a photo, and never changes anything on a card.
 
-It has one window of any size. From 960 points of width the picks stand beside the grid, and below that they are in the bar at the bottom, on a phone and on an upright iPad alike.
+It has one window of any size. From 960 points of width the picks stand beside the grid, and below that they are in the bar at the bottom, on a phone and on an upright iPad alike. On a half-open iPhone Duo the photo stands above the fold.
 
 1. **Open a trip.** The app finds trips from dates and places on the device. A run of busy days without places is offered by its dates. Albums and any date range work too.
 2. **Scan the grid.** Every photo has its own tile. Screenshots, receipts and small web pictures are hidden. The row above the grid says how many, and one tap shows them. Pinch to change the tile size. The stack button at the top right groups near-identical shots and camera bursts into one tile with a count, and the app remembers that choice.
@@ -81,7 +81,7 @@ open Pocket.xcodeproj                  # choose a simulator, press Run
 Tools/seed.sh <pictures folder> <udid> # optional: 648 test pictures, 512 of them one trip
 ```
 
-`Tools/make-project.py` rewrites the project file. `Tools/make-card.swift` makes the folder of a test card. `POCKET_GROUP=1` starts a debug or test build with grouping on, `keep` leaves it as the last run did, and without it grouping is off. Simulators have no USB port, so tests set `POCKET_CARD` to a folder, and the app treats it as a card that is plugged in while the folder exists. That code is only in the Debug and Testing configurations. Tests use Testing, which is optimised like Release. `Tools/calibrate` measures stacking against known scenes, in the test library or in real shoots that you describe in a manifest. `Tools/cloud-only.sh` marks simulator photos as iCloud-only. Tests: `xcodebuild test -scheme Pocket -destination id=<udid>`, with AccessTests first because they grant access.
+`Tools/make-project.py` rewrites the project file. `Tools/make-card.swift` makes the folder of a test card. `POCKET_GROUP=1` starts a debug or test build with grouping on, `keep` leaves it as the last run did, and without it grouping is off. Simulators have no USB port, so tests set `POCKET_CARD` to a folder, and the app treats it as a card that is plugged in while the folder exists. That code is only in the Debug and Testing configurations. Tests use Testing, which is optimised like Release. `Tools/calibrate` measures stacking against known scenes, in the test library or in real shoots that you describe in a manifest. `Tools/cloud-only.sh` marks simulator photos as iCloud-only. Tests: `xcodebuild test -scheme Pocket -destination id=<udid>`, with AccessTests first because they grant access. `DeviceTests` walks through every screen and is meant for each kind of device: an iPhone, an iPad, and an iPhone Duo open and closed. `POCKET_FOLD=125` keeps its last test in the viewer for that many seconds while you fold and turn a Duo in Device Hub.
 
 ## Run it on your iPhone
 

@@ -53,9 +53,19 @@ import XCTest
 
     private func turn(_ way: UIDeviceOrientation) { XCUIDevice.shared.orientation = way; sleep(2) }
 
-    private func tapCircle(_ frame: CGRect) {
-        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.minX + frame.width * 0.86, dy: frame.minY + frame.height * 0.86)).tap()
+    /// A tile that is not marked yet, wholly between the bars. By element, because places on the screen
+    /// are turned on an open iPhone Duo.
+    private func openTile() -> XCUIElement {
+        let top = app.descendants(matching: .any)["filter all"].firstMatch.frame.maxY, bar = app.buttons["import picks"].firstMatch
+        let bottom = bar.exists && !app.collectionViews["picks"].exists ? bar.frame.minY : window.maxY - 90
+        for index in 0..<tiles.count {
+            let tile = tiles.element(boundBy: index), frame = tile.frame
+            if frame.minY > top, frame.maxY < bottom, tile.value as? String == "Unmarked" { return tile }
+        }
+        XCTFail("no open tile in view"); return tiles.firstMatch
     }
+
+    private func tapCircle(_ tile: XCUIElement) { tile.coordinate(withNormalizedOffset: CGVector(dx: 0.86, dy: 0.86)).tap() }
 
     private func checkGrid(_ way: String) {
         for name in ["filter all", "filter photos", "filter videos", "filter type", "filter unmarked", "filter yes", "group"] { reach(app.descendants(matching: .any)[name].firstMatch, "\(way): \(name)") }
@@ -94,14 +104,12 @@ import XCTest
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label MATCHES '[0-9]+ photos( and 1 video)?'")).firstMatch.waitForExistence(timeout: 60), "the list is complete")
         turn(.portrait)
         shot("grid-empty")
-        tapCircle(app.tilesInView()[0].frame)
+        tapCircle(openTile())
         XCTAssertTrue(app.buttons["import picks"].firstMatch.waitForExistence(timeout: 5))
         for way in ["upright", "side"] { turn(way == "side" ? .landscapeLeft : .portrait); checkGrid(way) }
         // Into the viewer on its side, and turned there: the photo and its place stay.
         // A turn keeps the photos in view, so any tile between the bars will do.
-        let top = app.descendants(matching: .any)["filter all"].firstMatch.frame.maxY, bottom = app.buttons["import picks"].firstMatch.frame.minY
-        let open = app.tiles().first { $0.frame.minY > top && ($0.frame.maxY < bottom || app.collectionViews["picks"].exists) && $0.value == "Unmarked" }!.frame
-        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: open.minX + 20, dy: open.minY + 20)).tap(); sleep(1)
+        openTile().coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.3)).tap(); sleep(1)
         checkViewer("side", flow)
         let place = app.descendants(matching: .any)["position"].firstMatch, first = Int(place.label.prefix { $0.isNumber }) ?? -9
         if flow == "dial" {
@@ -109,14 +117,14 @@ import XCTest
         }
         turn(.portrait)
         if flow == "buttons" {
-            let pane = app.images.matching(identifier: "pane").firstMatch.frame
-            Fingers.play([Fingers.line(CGPoint(x: pane.midX + 60, y: pane.midY), CGPoint(x: pane.midX - 60, y: pane.midY), from: 0, to: 0.15)]); sleep(1)
+            let pane = app.images.matching(identifier: "pane").firstMatch
+            pane.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5)).press(forDuration: 0.02, thenDragTo: pane.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)), withVelocity: .fast, thenHoldForDuration: 0); sleep(1)
         }
         XCTAssertTrue(place.label.hasPrefix("\(first + 1) of"), place.label)
         checkViewer("upright", flow)
         if flow == "dial" {
-            let strip = app.descendants(matching: .any)["rail"].firstMatch.frame, from = CGPoint(x: strip.midX, y: strip.midY)
-            Fingers.play([Fingers.line(from, CGPoint(x: from.x, y: from.y - 90), from: 0, to: 0.3)])
+            let strip = app.descendants(matching: .any)["rail"].firstMatch
+            strip.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.02, thenDragTo: strip.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: -1)), withVelocity: .default, thenHoldForDuration: 0.1)
         } else { app.buttons["Yes"].tap() }
         sleep(1)
         app.buttons["Back to grid"].tap(); sleep(1)
@@ -149,7 +157,7 @@ import XCTest
         start(flow: "dial")
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'X-T50'")).firstMatch.tap()
         XCTAssertTrue(tiles.firstMatch.waitForExistence(timeout: 20)); sleep(2)
-        tapCircle(app.tilesInView()[0].frame)
+        tapCircle(openTile())
         let bar = app.buttons["post"]
         XCTAssertTrue(bar.waitForExistence(timeout: 5)); bar.tap(); sleep(1)
         shot("list-upright")
@@ -168,7 +176,7 @@ import XCTest
         start(flow: "dial")
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'X-T50'")).firstMatch.tap()
         XCTAssertTrue(tiles.firstMatch.waitForExistence(timeout: 20)); sleep(2)
-        tapCircle(app.tilesInView()[0].frame)
+        tapCircle(openTile())
         XCTAssertTrue(app.buttons["import picks"].firstMatch.waitForExistence(timeout: 5))
         let system = XCUIApplication(bundleIdentifier: "com.apple.springboard"), whole = window
         func point(_ x: CGFloat, _ y: CGFloat) -> XCUICoordinate { system.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y)) }
@@ -185,5 +193,43 @@ import XCTest
         XCTAssertTrue(app.descendants(matching: .any)["position"].firstMatch.label.hasPrefix("1 of"))
         app.buttons["Back to grid"].tap(); sleep(1)
         checkGrid("again")
+    }
+
+    /// Stays in the viewer while something outside folds and opens an iPhone Duo. The photo in view
+    /// must be the same one all the time, and nothing may be marked.
+    func test5AFold() throws {
+        guard let seconds = ProcessInfo.processInfo.environment["POCKET_FOLD"].flatMap(Double.init) else { throw XCTSkip("Nobody folds") }
+        start(flow: ProcessInfo.processInfo.environment["POCKET_FLOW_SHOWN"] ?? "dial")
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'X-T50'")).firstMatch.tap()
+        XCTAssertTrue(tiles.firstMatch.waitForExistence(timeout: 20)); sleep(2)
+        tiles.element(boundBy: 5).tap(); sleep(1)
+        let place = app.descendants(matching: .any)["position"].firstMatch, first = place.label
+        XCTAssertTrue(first.hasPrefix("6 of"), first)
+        print("FOLD ready")
+        let end = Date.now.addingTimeInterval(seconds)
+        var windows: [CGSize] = []
+        while Date.now < end {
+            sleep(2)
+            XCTAssertEqual(place.label, first)
+            XCTAssertFalse(app.buttons["Undo"].firstMatch.isEnabled, "a mark by itself")
+            if windows.last != window.size { windows.append(window.size); print("FOLD window", window.size) }
+            // While the system moves the app to the other display, nothing can be tapped for a moment.
+            for name in ["Back to grid", "flow", "Undo"] {
+                let settled = Date.now.addingTimeInterval(10)
+                var ready = false
+                while !ready, Date.now < settled {
+                    let button = app.buttons[name].firstMatch
+                    ready = button.isHittable && window.contains(button.frame)
+                    if !ready { usleep(300_000) }
+                }
+                XCTAssertTrue(ready, "\(name) cannot be tapped in \(window)")
+            }
+        }
+        // And the app still takes orders.
+        checkViewer("folded", "dial")
+        app.descendants(matching: .any)["rail"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap(); sleep(1)
+        XCTAssertNotEqual(place.label, first)
+        app.buttons["Back to grid"].firstMatch.tap()
+        XCTAssertTrue(tiles.firstMatch.waitForExistence(timeout: 5)); shot("grid-folded")
     }
 }
