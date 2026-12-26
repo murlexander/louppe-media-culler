@@ -44,8 +44,8 @@ struct GridFilter: Equatable, Sendable {
     /// One of these at a time. A file type already says whether it is a photo or a video.
     enum What: Hashable, Sendable {
         case all, photos, videos, kind(FileKind)
-        /// Only the pictures that no camera took, and those together with all others.
-        case hidden, everything
+        /// All of them together with the pictures that no camera took.
+        case everything
     }
 
     enum Mark: CaseIterable, Sendable {
@@ -118,11 +118,20 @@ struct Filtered: Equatable, Sendable {
          kinds: [String: FileKind] = [:], readings: [String: PhotoReading] = [:]) {
         shown.reserveCapacity(photos.count)
         if case .kind(let kind) = filter.what { counts.chosen = kind }
+        // This runs over every photo at every mark, so nothing is looked up twice, and photos of the same
+        // type, which mostly follow each other, are counted together.
+        var unmarked = 0, yes = 0, no = 0, run: (kind: FileKind, passing: Int)?
+        func close() {
+            guard let run else { return }
+            counts.allKinds.insert(run.kind)
+            if run.passing > 0 { counts.kinds[run.kind, default: 0] += run.passing }
+        }
         for photo in photos {
-            let picture = CameraFilter.kind(of: photo, reading: readings[photo.id] ?? readings[CardPhoto.shot(of: photo.id)])
+            let picture = CameraFilter.kind(of: photo, reading: readings.isEmpty ? nil : readings[photo.id] ?? readings[CardPhoto.shot(of: photo.id)])
+            let decision = marks[photo.id], before = settled[photo.id]
             // A picture marked Yes counts as a photo: a wrong guess must never make a pick disappear.
-            let isCamera = picture == .camera || marks[photo.id] == .yes, wasCamera = picture == .camera || settled[photo.id] == .yes
-            let kind = photo.files ?? kinds[photo.id], mark = GridFilter.Mark(marks[photo.id])
+            let isCamera = picture == .camera || decision == .yes, wasCamera = picture == .camera || before == .yes
+            let kind = photo.files ?? (kinds.isEmpty ? nil : kinds[photo.id]), mark = GridFilter.Mark(decision)
             let passes = filter.mark == nil || filter.mark == mark
             func belongs(_ isCamera: Bool) -> Bool {
                 switch filter.what {
@@ -130,31 +139,36 @@ struct Filtered: Equatable, Sendable {
                 case .photos: isCamera && !photo.isVideo
                 case .videos: isCamera && photo.isVideo
                 case .kind(let wanted): isCamera && kind == wanted
-                case .hidden: !isCamera
                 case .everything: true
                 }
             }
             if isCamera {
                 counts.total += 1
                 if photo.isVideo { counts.hasVideos = true } else { counts.hasPhotos = true }
-                if let kind { counts.allKinds.insert(kind) } else { counts.untyped += 1 }
-                if passes {
-                    if photo.isVideo { counts.videos += 1 } else { counts.photos += 1 }
-                    if let kind { counts.kinds[kind, default: 0] += 1 }
-                }
+                if let kind {
+                    if run?.kind != kind { close(); run = (kind, 0) }
+                    if passes { run!.passing += 1 }
+                } else { counts.untyped += 1 }
+                if passes { if photo.isVideo { counts.videos += 1 } else { counts.photos += 1 } }
             } else {
                 counts.hidden[picture, default: 0] += 1
             }
             if belongs(isCamera) {
-                counts.marks[mark, default: 0] += 1
+                switch mark {
+                case .unmarked: unmarked += 1
+                case .yes: yes += 1
+                case .no: no += 1
+                }
                 if passes { counts.matching += 1 }
             }
-            let stayed = belongs(wasCamera) && (filter.mark == nil || filter.mark == GridFilter.Mark(settled[photo.id]))
+            let stayed = belongs(wasCamera) && (filter.mark == nil || filter.mark == GridFilter.Mark(before))
             let arrives = !stayed && belongs(isCamera) && passes
             guard stayed || arrives || kept.contains(photo.id) else { continue }
             shown.append(photo)
             if arrives { arrived.append(photo.id) }
         }
+        close()
+        for (mark, count) in [(GridFilter.Mark.unmarked, unmarked), (.yes, yes), (.no, no)] where count > 0 { counts.marks[mark] = count }
     }
 }
 
@@ -174,7 +188,6 @@ extension GridFilter {
         case .photos: "photos"
         case .videos: "videos"
         case .kind(let kind): kind.name(besidePairs: besidePairs)
-        case .hidden: "hidden pictures"
         case .everything: "photos and hidden pictures"
         }
         guard let thing else { return mark.map(Self.name) ?? "" }

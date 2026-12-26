@@ -7,7 +7,7 @@ import XCTest
     /// moment it is seen must still show on it: that its file can’t be read, and a mark.
     func testATileMadeReadyOutOfViewShowsWhatChangedMeanwhile() throws {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
-        let window = UIWindow(windowScene: scene), grid = GridController(density: 2)
+        let window = UIWindow(windowScene: scene), grid = GridController(density: 4)
         window.rootViewController = grid
         window.makeKeyAndVisible()
         defer { window.isHidden = true }
@@ -26,13 +26,13 @@ import XCTest
         let cell = try XCTUnwrap(grid.collectionView(grid.collectionView, cellForItemAt: last) as? GridCell)
         XCTAssertEqual(cell.accessibilityValue, "Unmarked")
 
-        grid.update(days: scan.days, decisions: decisions, focus: nil, onCard: [id: .unreadable])
+        grid.update(days: scan.days, decisions: decisions, focus: nil, onCard: { $0 == id ? .unreadable : nil })
         XCTAssertEqual(cell.accessibilityValue, "Unmarked", "out of view, it is not reached")
         grid.collectionView.delegate?.collectionView?(grid.collectionView, willDisplay: cell, forItemAt: last)
         XCTAssertEqual(cell.accessibilityValue, "Unmarked, can’t be read", "as it comes into view")
 
         XCTAssertTrue(decisions.mark([id], .yes))
-        grid.update(days: scan.days, decisions: decisions, focus: nil, onCard: [id: .unreadable])
+        grid.update(days: scan.days, decisions: decisions, focus: nil, onCard: { $0 == id ? .unreadable : nil })
         grid.collectionView.delegate?.collectionView?(grid.collectionView, willDisplay: cell, forItemAt: last)
         XCTAssertEqual(cell.accessibilityValue, "Yes, can’t be read")
     }

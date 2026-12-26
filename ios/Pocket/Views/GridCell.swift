@@ -6,6 +6,7 @@ final class GridCell: UICollectionViewCell {
 
     private let picture = UIImageView()
     private let ring = UIImageView()
+    private var ringSide: CGFloat = 34
     private let count = UILabel()
     private let countShade = UIView()
     private let border = UIView()
@@ -17,6 +18,15 @@ final class GridCell: UICollectionViewCell {
     private let cloud = UIImageView(image: UIImage(systemName: "icloud", withConfiguration: UIImage.SymbolConfiguration(pointSize: 11, weight: .semibold)))
     private var request: ImageLoader.Request?
     private var shown: String?
+
+    /// All that the tile was drawn from. The same again draws nothing.
+    private struct Face: Equatable {
+        var stack: Stack, cover: Photo, size: ImageLoader.Size, edits: Int
+        var decision: Decision?, kept: Int, outs: Int, onlyYes: CardFile.Kind?
+        var isWhole: Bool, isFocused: Bool, card: CardState?, width: CGFloat
+        var style: UIUserInterfaceStyle, contrast: UIAccessibilityContrast
+    }
+    private var face: Face?
 
     var perform: ((GridAction) -> Void)?
 
@@ -53,6 +63,7 @@ final class GridCell: UICollectionViewCell {
         for view in [picture, countShade, count, out, cloud, ring, file, border] { contentView.addSubview(view) }
         isAccessibilityElement = true
         accessibilityTraits = [.image, .button]
+        accessibilityIdentifier = "tile"
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -62,23 +73,30 @@ final class GridCell: UICollectionViewCell {
         let bounds = contentView.bounds
         picture.frame = bounds
         border.frame = bounds
-        ring.frame = CGRect(x: effectiveUserInterfaceLayoutDirection == .rightToLeft ? 0 : bounds.maxX - 34, y: bounds.maxY - 34, width: 34, height: 34)
-        let size = count.intrinsicContentSize
-        let badge = CGSize(width: max(size.width + 10, size.height + 4), height: size.height + 4)
-        countShade.frame = CGRect(x: effectiveUserInterfaceLayoutDirection == .rightToLeft ? 5 : bounds.maxX - badge.width - 5, y: 5, width: badge.width, height: badge.height)
-        countShade.layer.cornerRadius = badge.height / 2
-        count.frame = countShade.frame
+        ring.frame = CGRect(x: effectiveUserInterfaceLayoutDirection == .rightToLeft ? 0 : bounds.maxX - ringSide, y: bounds.maxY - ringSide, width: ringSide, height: ringSide)
         let mirrored = effectiveUserInterfaceLayoutDirection == .rightToLeft
-        let outSize = CGSize(width: out.intrinsicContentSize.width + 12, height: out.intrinsicContentSize.height + 4)
-        out.frame = CGRect(x: mirrored ? bounds.maxX - outSize.width - 5 : 5, y: bounds.maxY - outSize.height - 5, width: outSize.width, height: outSize.height)
-        out.layer.cornerRadius = outSize.height / 2
-        let fileSize = CGSize(width: file.intrinsicContentSize.width + 8, height: file.intrinsicContentSize.height + 3)
-        // Beside the mark where there is room, above it where there is not.
-        let isTight = bounds.width < Self.smallestMarkable || !out.isHidden
-        let end = isFileBesideMark ? (isTight ? bounds.maxX - 5 : bounds.maxX - 31) : 5 + fileSize.width
-        let top = isFileBesideMark && isTight ? bounds.maxY - 32 - fileSize.height : isFileBesideMark ? bounds.maxY - 17 - fileSize.height / 2 : bounds.maxY - fileSize.height - 5
-        file.frame = CGRect(x: mirrored ? bounds.maxX - end : end - fileSize.width, y: top, width: fileSize.width, height: fileSize.height)
-        file.layer.cornerRadius = fileSize.height / 2
+        // Text has to be measured, and most tiles show none.
+        if !count.isHidden {
+            let size = count.intrinsicContentSize
+            let badge = CGSize(width: max(size.width + 10, size.height + 4), height: size.height + 4)
+            countShade.frame = CGRect(x: mirrored ? 5 : bounds.maxX - badge.width - 5, y: 5, width: badge.width, height: badge.height)
+            countShade.layer.cornerRadius = badge.height / 2
+            count.frame = countShade.frame
+        }
+        if !out.isHidden {
+            let outSize = CGSize(width: out.intrinsicContentSize.width + 12, height: out.intrinsicContentSize.height + 4)
+            out.frame = CGRect(x: mirrored ? bounds.maxX - outSize.width - 5 : 5, y: bounds.maxY - outSize.height - 5, width: outSize.width, height: outSize.height)
+            out.layer.cornerRadius = outSize.height / 2
+        }
+        if !file.isHidden {
+            let fileSize = CGSize(width: file.intrinsicContentSize.width + 8, height: file.intrinsicContentSize.height + 3)
+            // Beside the mark where there is room, above it where there is not.
+            let isTight = bounds.width < Self.smallestMarkable || !out.isHidden
+            let end = isFileBesideMark ? (isTight ? bounds.maxX - 5 : bounds.maxX - ringSide + 3) : 5 + fileSize.width
+            let top = isFileBesideMark && isTight ? bounds.maxY - ringSide + 2 - fileSize.height : isFileBesideMark ? bounds.maxY - ringSide / 2 - fileSize.height / 2 : bounds.maxY - fileSize.height - 5
+            file.frame = CGRect(x: mirrored ? bounds.maxX - end : end - fileSize.width, y: top, width: fileSize.width, height: fileSize.height)
+            file.layer.cornerRadius = fileSize.height / 2
+        }
         // The smallest tiles have a stack's count close by.
         let label = bounds.width < 60 ? CGSize(width: 20, height: 16) : CGSize(width: 28, height: 20)
         cloud.frame = CGRect(x: mirrored ? bounds.maxX - label.width - 5 : 5, y: 5, width: label.width, height: label.height)
@@ -90,17 +108,20 @@ final class GridCell: UICollectionViewCell {
         ImageLoader.shared.cancel(request)
         request = nil
         shown = nil
+        face = nil
         picture.image = nil
     }
 
-    private static let symbols: [String: UIImage] = {
+    private static let symbols = symbols(20), largeSymbols = symbols(28)
+
+    private static func symbols(_ size: CGFloat) -> [String: UIImage] {
         func symbol(_ name: String, _ colors: [UIColor]) -> UIImage {
-            let configuration = UIImage.SymbolConfiguration(pointSize: 20, weight: .medium)
+            let configuration = UIImage.SymbolConfiguration(pointSize: size, weight: .medium)
                 .applying(UIImage.SymbolConfiguration(paletteColors: colors))
             return UIImage(systemName: name, withConfiguration: configuration)!
         }
         return ["yes": symbol("checkmark.circle.fill", [.white, .yesFill]), "no": symbol("xmark.circle.fill", [.white, .noFill]), "none": symbol("circle", [UIColor.white.withAlphaComponent(0.9)])]
-    }()
+    }
 
     private static func crossed(_ count: Int) -> NSAttributedString {
         let cross = NSTextAttachment(image: UIImage(systemName: "xmark", withConfiguration: UIImage.SymbolConfiguration(pointSize: 9, weight: .heavy))!.withTintColor(.white))
@@ -133,82 +154,119 @@ final class GridCell: UICollectionViewCell {
     /// An arrow into a tray, as iOS draws saving. A check would read as Yes.
     static let importedSymbol = "square.and.arrow.down.fill"
 
+    private static func sign(_ name: String) -> UIImage? { UIImage(systemName: name, withConfiguration: UIImage.SymbolConfiguration(pointSize: 11, weight: .semibold)) }
+    private static let importedSign = sign(importedSymbol), unreadableSign = sign("exclamationmark.triangle.fill"), cloudSign = sign("icloud")
+
     /// Imported stands on the app's colour, so that a look over the grid finds what is done.
     private func show(_ state: CardState?) {
-        let symbol = switch state {
-        case .imported: Self.importedSymbol
-        case .unreadable: "exclamationmark.triangle.fill"
-        case nil: "icloud"
+        cloud.image = switch state {
+        case .imported: Self.importedSign
+        case .unreadable: Self.unreadableSign
+        case nil: Self.cloudSign
         }
-        cloud.image = UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 11, weight: .semibold))
         cloud.backgroundColor = state == .imported ? .louppeFilledAccent : countShade.backgroundColor
         cloud.isHidden = state == nil
     }
 
-    func show(_ stack: Stack, decisions: Decisions, pixels: Int, isFocused: Bool, card: CardState? = nil) {
+    /// `isWhole` is for a photo that has the row for itself.
+    func show(_ stack: Stack, decisions: Decisions, size: ImageLoader.Size, isWhole: Bool = false, isFocused: Bool, card: CardState? = nil) {
         let cover = stack.cover(decisions)
         let decision = stack.decision(decisions)
+        let kept = stack.photos.count { decisions[$0.id] == .yes }, outs = stack.photos.count { decisions[$0.id] == .no }
+        let onlyYes = decisions.onlyYes(of: cover.id), edits = PhotoEdits.shared.count[cover.id, default: 0]
+        let new = Face(stack: stack, cover: cover, size: size, edits: edits, decision: decision, kept: kept, outs: outs, onlyYes: onlyYes, isWhole: isWhole, isFocused: isFocused,
+                       card: card, width: bounds.width, style: traitCollection.userInterfaceStyle, contrast: traitCollection.accessibilityContrast)
+        // A mark asks every tile in view, and mostly one of them has changed.
+        guard new != face else { return checkCloud(cover.id) }
+        face = new
         // An edit in Photos keeps the name of a photo and changes its version. Larger tiles need a larger picture.
-        let version = "\(cover.id) \(PhotoEdits.shared.count[cover.id, default: 0]) \(pixels)"
+        let version = "\(cover.id) \(edits) \(size)"
         if shown != version {
             ImageLoader.shared.cancel(request)
             shown = version
-            picture.image = ImageLoader.shared.readyTile(cover.id)
-            request = ImageLoader.shared.load(cover.id, .tile(pixels)) { [weak self] image in
+            picture.image = isWhole ? ImageLoader.shared.ready(cover.id) : ImageLoader.shared.readyTile(cover.id)
+            request = ImageLoader.shared.load(cover.id, size) { [weak self] image in
                 if self?.shown == version { self?.picture.image = image }
             }
         }
-        let isOnCard = CardPhoto.isOnCard(cover.id)
         show(card)
-        if !isOnCard { cloud.isHidden = !CloudState.shared.away.contains(cover.id) }
-        if !isOnCard { CloudState.shared.check(cover.id) { [weak self] isAway in
-            guard let self, self.shown == version, self.cloud.isHidden == isAway else { return }
-            self.cloud.isHidden = !isAway
-            self.accessibilityValue = [self.accessibilityValue, isAway ? "only in iCloud" : nil].compactMap { $0 }.joined(separator: ", ")
-        } }
+        checkCloud(cover.id)
         let markable = bounds.width >= Self.smallestMarkable
+        let symbols = isWhole ? Self.largeSymbols : Self.symbols
+        ringSide = isWhole ? 50 : 34
         ring.image = switch decision {
-        case .yes: Self.symbols["yes"]
-        case .no: Self.symbols["no"]
-        case nil: markable ? Self.symbols["none"] : nil
+        case .yes: symbols["yes"]
+        case .no: symbols["no"]
+        case nil: markable ? symbols["none"] : nil
         }
         picture.alpha = decision == .no ? 0.3 : 1
-        let kept = stack.photos.count { decisions[$0.id] == .yes }
         count.isHidden = stack.count == 1
         countShade.isHidden = stack.count == 1
         count.font = .systemFont(ofSize: bounds.width < 60 ? 10 : 12, weight: .semibold)
         count.text = kept > 1 ? "\(kept)/\(stack.count)" : "\(stack.count)"
         border.layer.borderWidth = isFocused ? 4 : decision == .yes ? 3 : 0
-        let outs = stack.photos.count { decisions[$0.id] == .no }
         out.isHidden = outs == 0 || outs == stack.count || bounds.width < 60
         if !out.isHidden { out.attributedText = Self.crossed(outs) }
         // Beside a mark, a narrow tile has room for the sign of a video and not for its length.
         if stack.count == 1, cover.isVideo, bounds.width >= 60 { out.isHidden = false; out.attributedText = Self.length(cover, isShort: decision != nil && bounds.width < Self.smallestMarkable) }
-        let kind = CardPhoto.kind(of: cover.id), onlyYes = decisions.onlyYes(of: cover.id)
-        let name = (kind ?? onlyYes).map { $0 == .raw ? "RAW" : cover.files?.still ?? "JPEG" }
+        let kind = CardPhoto.kind(of: cover.id), name = Self.fileName(new)
         file.isHidden = name == nil || kind != nil && !out.isHidden
         file.text = name
         file.font = .systemFont(ofSize: bounds.width < 60 ? 8 : 10, weight: .semibold)
         file.backgroundColor = onlyYes != nil ? .yesFill : UIColor.black.withAlphaComponent(0.45)
         isFileBesideMark = onlyYes != nil || bounds.width < 60 && decision != nil
         border.layer.borderColor = (isFocused ? UIColor.louppeAccent : .yesFill).resolvedColor(with: traitCollection).cgColor
-
-        let when = cover.when(.dateTime.day().month(.wide).hour().minute())
-        accessibilityLabel = stack.count == 1 ? cover.isVideo ? "Video, \(when)" : kind == nil ? "Photo, \(when)" : "\(name!) photo, \(when)" : "Stack of \(stack.count) photos, \(when)"
-        accessibilityValue = [onlyYes != nil && kept == 1 ? "\(decision.name), only the \(name!)" as String? : kept > 1 ? "\(kept) marked Yes" : decision.name, outs > 0 && outs < stack.count ? "\(outs) marked No" : nil,
-                              card == .imported ? "in Photos" : card == .unreadable ? "can’t be read" : cloud.isHidden ? nil : "only in iCloud",
-                              cover.isVideo ? cover.duration.map(CardWords.length) : nil].compactMap { $0 }.joined(separator: ", ")
-        accessibilityIdentifier = "tile"
-        accessibilityCustomActions = [GridAction.yes, .no, .clear].filter {
-            switch $0 {
-            case .yes: decision != .yes || onlyYes != nil
-            case .no: decision != .no
-            default: decision != nil
-            }
-        }.map { action in
-            UIAccessibilityCustomAction(name: stack.count > 1 ? action.nameInStack : action.name) { [weak self] _ in self?.perform?(action); return true }
-        }
         setNeedsLayout()
+    }
+
+    /// The name of the one file this is about, if it is about one.
+    private static func fileName(_ face: Face) -> String? { (CardPhoto.kind(of: face.cover.id) ?? face.onlyYes).map { $0 == .raw ? "RAW" : face.cover.files?.still ?? "JPEG" } }
+
+    private func checkCloud(_ id: String) {
+        guard !CardPhoto.isOnCard(id) else { return }
+        cloud.isHidden = !CloudState.shared.away.contains(id)
+        CloudState.shared.check(id) { [weak self] isAway in if let self, face?.cover.id == id { cloud.isHidden = !isAway } }
+    }
+
+    // MARK: VoiceOver
+
+    // Worked out when somebody asks, and not for every tile that scrolls by.
+
+    override var accessibilityLabel: String? {
+        get {
+            guard let face else { return nil }
+            let when = face.cover.when(.dateTime.day().month(.wide).hour().minute())
+            guard face.stack.count == 1 else { return "Stack of \(face.stack.count) photos, \(when)" }
+            return face.cover.isVideo ? "Video, \(when)" : CardPhoto.kind(of: face.cover.id) == nil ? "Photo, \(when)" : "\(Self.fileName(face)!) photo, \(when)"
+        }
+        set {}
+    }
+
+    override var accessibilityValue: String? {
+        get {
+            guard let face else { return nil }
+            return [face.onlyYes != nil && face.kept == 1 ? "\(face.decision.name), only the \(Self.fileName(face)!)" as String? : face.kept > 1 ? "\(face.kept) marked Yes" : face.decision.name,
+                    face.outs > 0 && face.outs < face.stack.count ? "\(face.outs) marked No" : nil,
+                    face.card == .imported ? "in Photos" : face.card == .unreadable ? "can’t be read" : cloud.isHidden ? nil : "only in iCloud",
+                    face.cover.isVideo ? face.cover.duration.map(CardWords.length) : nil].compactMap { $0 }.joined(separator: ", ")
+        }
+        set {}
+    }
+
+    override var accessibilityCustomActions: [UIAccessibilityCustomAction]? {
+        get {
+            guard let face else { return nil }
+            return [GridAction.yes, .no, .clear].filter {
+                switch $0 {
+                case .yes: face.decision != .yes || face.onlyYes != nil
+                case .no: face.decision != .no
+                default: face.decision != nil
+                }
+            }.map { action in
+                UIAccessibilityCustomAction(name: face.stack.count > 1 ? action.nameInStack : action.name) { [weak self] _ in self?.perform?(action); return true }
+            }
+        }
+        set {}
     }
 }
 

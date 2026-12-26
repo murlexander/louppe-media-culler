@@ -249,12 +249,6 @@ final class CameraFilterTests: XCTestCase {
         XCTAssertEqual(result.counts.total, 2)
     }
 
-    func testOnlyTheHiddenOnes() {
-        let result = apply(.hidden, yes: "saved")
-        XCTAssertEqual(result.shown.map(\.id), ["shot", "receipt"])
-        XCTAssertEqual(result.counts.hiddenCount, 2)
-    }
-
     func testEverything() {
         let result = apply(.everything)
         XCTAssertEqual(result.shown, photos)
@@ -265,9 +259,7 @@ final class CameraFilterTests: XCTestCase {
         XCTAssertEqual(apply(.all, yes: "receipt").shown.map(\.id), ["camera", "receipt", "unread"])
     }
 
-    func testAPickAmongTheHiddenOnesStaysUnderTheFinger() {
-        let marked = Filtered(photos, GridFilter(what: .hidden), marks: ["receipt": .yes], settled: [:], readings: readings)
-        XCTAssertEqual(marked.shown.map(\.id), ["shot", "receipt", "saved"])
+    func testAPickThatIsClearedStaysUnderTheFinger() {
         let cleared = Filtered(photos, GridFilter(), marks: [:], settled: ["receipt": .yes], readings: readings)
         XCTAssertEqual(cleared.shown.map(\.id), ["camera", "receipt", "unread"])
     }
@@ -520,166 +512,25 @@ final class DecisionTests: XCTestCase {
     }
 }
 
-final class HoldTests: XCTestCase {
-    private let width = 402.0
-
-    /// Plays a thumb and returns the hold, and the shot in view when the last movement began.
-    private func play(_ thumb: Thumb, count: Int, meantAt cut: Int? = nil) -> (hold: HoldGesture, meant: Int) {
-        var hold = HoldGesture(count: count, first: 0, start: thumb.samples[0].point, width: width), meant = 0
-        for (index, sample) in thumb.samples.enumerated() {
-            if index == cut { meant = hold.index }
-            hold.move(to: sample.point, at: sample.time)
-        }
-        return (hold, meant)
-    }
-
-    func testAPushSoonAfterTheFingerCameDownScrolls() {
-        var tried = 0
-        for rest in stride(from: 0.0, through: 0.6, by: 0.05) {
-            for speed in [120.0, 300, 800, 2000] {
-                for lean in [-60.0, 0, 60] {
-                    for up in [-200.0, 200] {
-                        var thumb = Thumb(at: CGPoint(x: 200, y: 500), seed: UInt64(rest * 100 + speed))
-                        thumb.rest(rest)
-                        thumb.go(dx: lean, dy: up, seconds: 200 / speed)
-                        // A finger that has not moved yet cannot be told from one that rests.
-                        let early = thumb.samples.last { $0.time < HoldGesture.settled }!
-                        guard abs(early.point.y - 500) > 3.5 else { continue }
-                        tried += 1
-                        let hold = play(thumb, count: 9).hold
-                        XCTAssertEqual(hold.phase, .scrolling, "rest \(rest), \(speed) pt/s, lean \(lean)")
-                        XCTAssertNil(hold.verdict)
-                    }
-                }
-            }
-        }
-        print("NOTE \(tried) of \(13 * 24) pushes had begun to show by \(HoldGesture.settled) s")
-        XCTAssertGreaterThan(tried, 240)
-    }
-
-    func testALookAndThenAStrokeDecides() {
-        for look in [0.75, 0.9, 2] {
-            for seconds in [0.1, 0.4, 1.2] {
-                for (up, verdict) in [(-100.0, Decision.yes), (100, .no)] {
-                    var thumb = Thumb(at: CGPoint(x: 200, y: 500), seed: UInt64(look * 100))
-                    thumb.rest(look)
-                    thumb.go(dx: 8, dy: up, seconds: seconds)
-                    XCTAssertEqual(play(thumb, count: 5).hold.verdict, verdict, "look \(look), stroke \(seconds) s")
-                }
-            }
-        }
-    }
-
-    func testABlindSlideSidewaysBrowsesAtOnce() {
-        var thumb = Thumb(at: CGPoint(x: 100, y: 500), seed: 3)
-        thumb.rest(0.35)
-        thumb.go(dx: 120, dy: 4, seconds: 0.2)
-        thumb.rest(0.2)
-        XCTAssertEqual(play(thumb, count: 4).hold.index, 3)
-    }
-
-    /// He slides to a shot, looks, and strokes up or down at an angle.
-    func testALeaningStrokeMarksTheShotInView() {
-        for (degrees, allowed) in [(0.0, 2.0), (10, 2), (20, 2.5), (30, 3)] {
-            for count in [3, 6, 12, 22] {
-                var wrong = 0, trials = 0
-                for start in [50.0, 201, 350] {
-                    for seed in 0..<300 {
-                        var random = SplitMix(state: UInt64(seed * 77 + count))
-                        let room = max(start, width - start) - 28, step = min(40, max(8, room / Double(count - 1)))
-                        var thumb = Thumb(at: CGPoint(x: start, y: 500), seed: UInt64(seed + 1))
-                        thumb.rest(0.7)
-                        thumb.go(dx: (start > 201 ? -1 : 1) * Double.random(in: 0...min(room, step * Double(count - 1)), using: &random),
-                                 dy: Double.random(in: -14...14, using: &random), seconds: Double.random(in: 0.25...0.6, using: &random), arc: Double.random(in: -12...12, using: &random))
-                        thumb.rest(Double.random(in: 0.15...0.5, using: &random))
-                        let cut = thumb.samples.count, up = Bool.random(using: &random) ? -110.0 : 110
-                        thumb.go(dx: (Bool.random(using: &random) ? 1 : -1) * 110 * tan(degrees * .pi / 180), dy: up, seconds: Double.random(in: 0.12...0.8, using: &random))
-                        let (hold, meant) = play(thumb, count: count, meantAt: cut)
-                        XCTAssertEqual(hold.verdict, up < 0 ? .yes : .no)
-                        trials += 1
-                        if hold.index != meant { wrong += 1 }
-                    }
-                }
-                let share = Double(wrong) * 100 / Double(trials)
-                print(String(format: "NOTE lean %.0f°, %d shots: %.1f%% another shot", degrees, count, share))
-                XCTAssertLessThan(share, allowed, "lean \(degrees)°, \(count) shots")
-            }
-        }
-    }
-
-    func testEveryShotOfALargeStackIsInReach() {
-        for count in [12, 40, 60, 100, 300] {
-            for start in [30.0, 201, 372] {
-                var seen: Set<Int> = [0]
-                var hold = HoldGesture(count: count, first: 0, start: CGPoint(x: start, y: 400), width: width), time = 0.7
-                hold.move(to: CGPoint(x: start, y: 400), at: time)
-                let far = start > 201 ? 5.0 : width - 5
-                for x in stride(from: start, through: far, by: far > start ? 2 : -2) {
-                    time += 0.02
-                    hold.move(to: CGPoint(x: x, y: 400), at: time)
-                    seen.insert(hold.index)
-                }
-                // Resting at the edge, for as long as it takes.
-                var ticks = 0
-                while seen.count < count, ticks < count { if hold.runOn() { seen.insert(hold.index) }; ticks += 1 }
-                XCTAssertEqual(seen.count, count, "from \(start)")
-            }
-        }
-    }
-
-    func testComingBackIsNeitherAndBrowsesOn() {
-        var hold = HoldGesture(count: 3, first: 1, start: CGPoint(x: 200, y: 400), width: 400), time = 0.7
-        func go(_ x: Double, _ y: Double) { time += 0.05; hold.move(to: CGPoint(x: x, y: y), at: time) }
-        go(200, 400); go(200, 380); go(200, 330)
-        XCTAssertEqual(hold.verdict, .yes)
-        go(320, 330); XCTAssertEqual(hold.index, 1, "deciding does not flip")
-        go(320, 370); XCTAssertNil(hold.verdict, "lifting here marks nothing")
-        go(320, 398); XCTAssertEqual(hold.phase, .browsing)
-        XCTAssertEqual(hold.index, 1, "the shot stays the same under the finger")
-        go(364, 398); XCTAssertEqual(hold.index, 2)
-    }
-
-    /// The photo keeps away from the finger where it can and is never small.
-    func testTheFingerIsOffThePhoto() {
-        var overlaps = 0, total = 0
-        for size in [CGSize(width: 402, height: 778), CGSize(width: 375, height: 647), CGSize(width: 750, height: 382), CGSize(width: 834, height: 1150)] {
-            for ratio in [4.0 / 3, 3.0 / 4, 1] {
-                for x in stride(from: 0.1, through: 0.9, by: 0.2) {
-                    for y in stride(from: 0.25, through: 0.85, by: 0.1) {
-                        let finger = CGPoint(x: size.width * x, y: size.height * y)
-                        let layout = HoldLayout(size: size, ratio: ratio, finger: finger), screen = CGRect(origin: .zero, size: size)
-                        XCTAssertTrue(screen.contains(layout.photo) && screen.contains(layout.caption), "\(size) \(ratio) \(finger)")
-                        XCTAssertEqual(layout.photo.width / layout.photo.height, ratio, accuracy: 0.01)
-                        total += 1
-                        if layout.photo.contains(finger) { overlaps += 1 }
-                    }
-                }
-            }
-        }
-        print("NOTE the finger is on the photo in \(overlaps) of \(total) places")
-        XCTAssertLessThan(Double(overlaps) / Double(total), 0.35)
-    }
-}
-
 @MainActor final class ViewerTests: XCTestCase {
     private func stack(_ name: String, _ count: Int) -> Stack { Stack(photos: (0..<count).map { photo("\(name)\($0)", seconds: Double($0)) }) }
 
     func testSteppingRunsIntoTheNextScene() {
         let viewer = Viewer(scenes: [stack("a", 2), stack("b", 1), stack("c", 3)], scene: 0, shot: 0)
-        viewer.step(1); XCTAssertEqual(viewer.photo.id, "a1")
-        viewer.step(1); XCTAssertEqual(viewer.photo.id, "b0")
-        viewer.step(1); viewer.step(1); XCTAssertEqual(viewer.photo.id, "c1")
-        viewer.step(-1); viewer.step(-1); XCTAssertEqual(viewer.photo.id, "b0")
-        viewer.step(-1); XCTAssertEqual(viewer.photo.id, "a1")
-        viewer.step(-1); viewer.step(-1); XCTAssertEqual(viewer.photo.id, "a0", "stops at the start")
+        viewer.walk(1); XCTAssertEqual(viewer.photo.id, "a1")
+        viewer.walk(1); XCTAssertEqual(viewer.photo.id, "b0")
+        viewer.walk(1); viewer.walk(1); XCTAssertEqual(viewer.photo.id, "c1")
+        viewer.walk(-1); viewer.walk(-1); XCTAssertEqual(viewer.photo.id, "b0")
+        viewer.walk(-1); XCTAssertEqual(viewer.photo.id, "a1")
+        viewer.walk(-1); viewer.walk(-1); XCTAssertEqual(viewer.photo.id, "a0", "stops at the start")
     }
 
     func testTwoPanesNeverShowTheSameShot() {
         let viewer = Viewer(scenes: [stack("a", 4)], scene: 0, shot: 1)
         viewer.togglePair(); XCTAssertEqual(viewer.shots, [1, 2]); XCTAssertEqual(viewer.active, 1)
-        viewer.step(-1); XCTAssertEqual(viewer.shots, [1, 0])
+        viewer.walk(-1); XCTAssertEqual(viewer.shots, [1, 0])
         viewer.select(1); XCTAssertEqual(viewer.active, 0); XCTAssertEqual(viewer.shots, [1, 0])
-        viewer.step(-1); XCTAssertEqual(viewer.shots, [1, 0], "nothing is left on that side")
+        viewer.walk(-1); XCTAssertEqual(viewer.shots, [1, 0], "nothing is left on that side")
         viewer.togglePair(); XCTAssertEqual(viewer.shots, [1])
     }
 

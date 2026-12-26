@@ -20,7 +20,7 @@ struct CardsSection: View {
             }
             .sheet(isPresented: $isHelping) { CameraHelp() }
             if let cut = cards.importer.interrupted { interrupted(cut) }
-            if let progress = cards.importer.progress { ImportLine(progress: progress) }
+            ImportUnderway()
             ForEach(cards.sessions) { session in
                 let post = CardPost(session, model: model)
                 Button { open(session) } label: { CardRow(session: session, picks: post.open.count, imported: post.assets.count) }
@@ -64,6 +64,12 @@ struct CardsSection: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("interrupted")
     }
+}
+
+/// Stands apart, so that the picks of every card are not counted again with every bit of an import.
+private struct ImportUnderway: View {
+    @Environment(PocketModel.self) private var model
+    var body: some View { if let progress = model.cards.importer.progress { ImportLine(progress: progress) } }
 }
 
 /// What is plugged in. It is the one thing on the Home screen that was not there a moment ago, so

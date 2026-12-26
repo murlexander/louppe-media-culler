@@ -83,8 +83,12 @@ struct TripFinder: Sendable {
     private func days(_ photos: [Photo]) -> [Day] {
         var days: [Day] = []
         let reference = calendar.startOfDay(for: Date(timeIntervalSinceReferenceDate: 0))
+        // The calendar is asked once a day and not once a photo.
+        var today: DateInterval?
         for photo in photos.sorted(by: { $0.date < $1.date }) {
-            let number = calendar.dateComponents([.day], from: reference, to: calendar.startOfDay(for: photo.date)).day ?? 0
+            if let today, photo.date >= today.start, photo.date < today.end { days[days.count - 1].photos.append(photo); continue }
+            let start = calendar.startOfDay(for: photo.date), number = calendar.dateComponents([.day], from: reference, to: start).day ?? 0
+            today = calendar.dateInterval(of: .day, for: photo.date)
             if days.last?.number != number { days.append(Day(number: number)) }
             days[days.count - 1].photos.append(photo)
         }
@@ -105,7 +109,7 @@ struct TripFinder: Sendable {
             }
             guard let home = homes[index] else { return [Part(number: day.number, kind: .away, photos: day.photos)] }
             // A photo without a place was taken where the nearest one in time was.
-            let placed = day.photos.compactMap { photo in photo.coordinate.map { (photo.date, $0.distance(to: home) >= awayDistance) } }
+            let placed = day.photos.compactMap { photo in photo.coordinate.map { (photo.date, !$0.isWithin(awayDistance, of: home)) } }
             var next = 0
             var parts: [Part] = []
             for photo in day.photos {
@@ -149,7 +153,7 @@ struct TripFinder: Sendable {
             var clusters: [(center: Coordinate, days: Int, first: Int, last: Int)] = []
             for day in days[lower..<upper] {
                 guard let center = day.center else { continue }
-                if let match = clusters.firstIndex(where: { $0.center.distance(to: center) < awayDistance }) {
+                if let match = clusters.firstIndex(where: { $0.center.isWithin(awayDistance, of: center) }) {
                     clusters[match].days += 1
                     clusters[match].last = day.number
                 } else {
@@ -167,7 +171,7 @@ struct TripFinder: Sendable {
         for coordinate in photos.compactMap(\.coordinate) {
             if let match = clusters.firstIndex(where: { cluster in
                 Coordinate(latitude: cluster.sum.latitude / Double(cluster.count), longitude: cluster.sum.longitude / Double(cluster.count))
-                    .distance(to: coordinate) < 25
+                    .isWithin(25, of: coordinate)
             }) {
                 clusters[match].sum.latitude += coordinate.latitude
                 clusters[match].sum.longitude += coordinate.longitude

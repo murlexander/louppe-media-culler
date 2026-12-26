@@ -91,7 +91,7 @@ import XCTest
         await ImageLoader.shared.prepare(trip.photos.map(\.id))
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
         let window = UIWindow(windowScene: scene)
-        let grid = GridController(density: 3)
+        let grid = GridController(density: 5)
         window.rootViewController = grid
         window.makeKeyAndVisible()
         defer { window.isHidden = true }

@@ -28,7 +28,16 @@ final class PocketModel {
     private(set) var isLoaded = false
     private(set) var photos: [Photo] = []
     private(set) var trips: [Source] = []
+    /// The albums that hold photos, as Home shows them. Nil until they have been read once.
+    private(set) var shelves: [PhotoLibrary.Shelf]?
+    /// The same albums in one row: his own with the newest photos first, then all others.
+    private(set) var recentAlbums: [PhotoLibrary.Album] = []
+    /// The albums that picks can be added to, also empty ones.
     private(set) var albums: [PhotoLibrary.Album] = []
+    /// How many photos are marked Yes in each album that has been on screen.
+    private(set) var albumPicks: [String: Int] = [:]
+    /// The burst of each photo that belongs to one.
+    @ObservationIgnored private var bursts: [String: String] = [:]
     /// Goes up when something in the library changed.
     private(set) var revision = 0
     @ObservationIgnored private var loads = 0
@@ -60,7 +69,7 @@ final class PocketModel {
         self.cards = cards
         do { take(try file.load()) } catch {
             isWaitingForFile = true
-            problem = "Your earlier picks can’t be read right now. Louppe Pocket keeps trying, and what you mark meanwhile is added to them."
+            problem = "Your earlier picks can’t be read right now. Louppe keeps trying, and what you mark meanwhile is added to them."
             save()
         }
         readAccess()
@@ -123,23 +132,60 @@ final class PocketModel {
             observer = LibraryObserver { [weak self] in Task { @MainActor in self?.libraryChanged() } }
         }
         loads += 1
-        let limited = access == .limited, mine = loads
-        let (photos, trips, albums) = await Task.detached(priority: .userInitiated) {
+        let mine = loads
+        // Hundreds of albums take longer than the trips, so Home opens without them.
+        let shelves = Task.detached(priority: .userInitiated) { PhotoLibrary.shelves() }
+        // The list of towns is read meanwhile. The trips need it for their names.
+        Task.detached(priority: .userInitiated) { _ = PlaceNames.bundled }
+        let (photos, trips, covers, bursts) = await Task.detached(priority: .userInitiated) {
             let photos = PhotoLibrary.allPhotos()
             let trips = TripFinder().trips(in: photos.filter { !$0.isScreenshot }).map { Self.source(for: $0, among: photos) }
-            return (photos, trips, limited ? [] : PhotoLibrary.albums())
+            return (photos, trips, trips.flatMap { Self.covers($0.photos).map(\.id) }, Dictionary(photos.compactMap { photo in photo.burst.map { (photo.id, $0) } }) { first, _ in first })
         }.value
         await ImageLoader.shared.refresh()
+        // The pictures that Home opens with, or each would be looked up while it draws.
+        await ImageLoader.shared.prepare(Array(covers.prefix(Self.firstCovers)))
         // A later look at the library knows better.
         guard mine == loads else { return }
         CloudState.shared.forget()
-        (self.photos, self.trips, self.albums) = (photos, trips, albums)
+        (self.photos, self.trips, self.bursts) = (photos, trips, bursts)
         isLoaded = true
         revision += 1
+        await ImageLoader.shared.prepare(covers)
+        await take(shelves.value, of: mine)
         await matchCloudNames()
         await cards.importer.refresh()
-        await ImageLoader.shared.prepare(trips.flatMap { Self.covers($0.photos).map(\.id) } + albums.compactMap(\.cover))
         readAhead()
+    }
+
+    /// More than the trips that Home shows before Show All.
+    private static let firstCovers = 24
+
+    private func take(_ shelves: (own: [PhotoLibrary.Shelf], others: [PhotoLibrary.Shelf]), of load: Int) async {
+        let own = Self.filled(shelves.own), others = Self.filled(shelves.others), filled = own + others
+        await ImageLoader.shared.prepare(filled.flatMap(\.albums).compactMap(\.cover))
+        guard load == loads else { return }
+        albums = PhotoLibrary.addable(shelves.own)
+        if self.shelves != filled { self.shelves = filled }
+        let recent = PhotoLibrary.newestFirst(own.flatMap(\.albums)) + others.flatMap(\.albums)
+        if recentAlbums != recent { recentAlbums = recent }
+    }
+
+    /// Without the albums that hold no photos, and without folders where that leaves nothing.
+    nonisolated static func filled(_ shelves: [PhotoLibrary.Shelf]) -> [PhotoLibrary.Shelf] {
+        shelves.compactMap { shelf in
+            var shelf = shelf
+            shelf.albums.removeAll { $0.count == 0 }
+            return shelf.albums.isEmpty ? nil : shelf
+        }
+    }
+
+    /// Counts the photos marked Yes in an album that is on screen.
+    func countPicks(in album: PhotoLibrary.Album) async {
+        let picks = decisions.order.filter { !CardPhoto.isOnCard($0) }, bursts = bursts
+        let count = picks.isEmpty ? 0 : await Task.detached(priority: .userInitiated) { PhotoLibrary.count(of: picks, bursts: bursts, inAlbum: album.id) }.value
+        guard !Task.isCancelled, albumPicks[album.id] != count else { return }
+        albumPicks[album.id] = count
     }
 
     private func libraryChanged() {
@@ -164,12 +210,27 @@ final class PocketModel {
     /// The trip's days with everything in them, so that screenshots are counted as hidden rather than lost.
     nonisolated private static func source(for trip: Trip, among photos: [Photo]) -> Source {
         let interval = DateInterval(start: trip.start, end: trip.end)
-        let photos = PlaceNames.bundled.zoned(photos.filter { interval.contains($0.date) })
+        let photos = PlaceNames.bundled.zoned(Self.photos(photos, from: interval.start, through: interval.end))
         let days = photos[0].date..<photos[photos.count - 1].date, zone = photos[0].zone ?? .current
         // Without a place the days are the name, and the year is all that is left to say.
         let name = PlaceNames.bundled.title(for: trip.places)
         return Source(id: "trip-" + trip.id, kind: .trip(interval), title: name ?? days.formatted(style(zone).day().month(.wide)),
                       dates: name == nil ? trip.start.formatted(.dateTime.year()) : format(days, in: zone), photos: photos)
+    }
+
+    /// Those of all photos, which stand by date, that were taken in this time. Found by halving, as there may be
+    /// a hundred thousand of them and a hundred trips.
+    nonisolated static func photos(_ all: [Photo], from start: Date, through end: Date, isHalfOpen: Bool = false) -> [Photo] {
+        func first(_ isPast: (Date) -> Bool) -> Int {
+            var low = 0, high = all.count
+            while low < high {
+                let middle = (low + high) / 2
+                if isPast(all[middle].date) { high = middle } else { low = middle + 1 }
+            }
+            return low
+        }
+        let from = first { $0 >= start }
+        return Array(all[from..<max(from, first { isHalfOpen ? $0 >= end : $0 > end })])
     }
 
     private nonisolated static func style(_ zone: TimeZone) -> Date.IntervalFormatStyle {
@@ -190,14 +251,32 @@ final class PocketModel {
         return Source(id: "album-" + id, kind: .album(id), title: title, dates: dates, photos: photos)
     }
 
+    /// Whole days, from the first moment of one to the end of the other.
+    private static func days(from start: Date, to end: Date) -> DateInterval {
+        let calendar = Calendar.current, last = calendar.startOfDay(for: max(start, end))
+        return DateInterval(start: calendar.startOfDay(for: min(start, end)), end: calendar.date(byAdding: .day, value: 1, to: last) ?? end)
+    }
+
+    /// Today is the last of the days.
+    private static func first(ofLast days: Int, now: Date) -> Date { Calendar.current.date(byAdding: .day, value: 1 - days, to: now) ?? now }
+
+    func source(ofLast days: Int, now: Date = .now) -> Source { source(from: Self.first(ofLast: days, now: now), to: now) }
+
+    /// Screenshots do not count, because the grid hides them.
+    func hasPhotos(inLast days: Int, now: Date = .now) -> Bool {
+        let days = Self.days(from: Self.first(ofLast: days, now: now), to: now)
+        for photo in photos.reversed() where photo.date < days.end {
+            if photo.date < days.start { return false }
+            if !photo.isScreenshot { return true }
+        }
+        return false
+    }
+
     func source(from start: Date, to end: Date) -> Source {
-        let calendar = Calendar.current
-        let first = calendar.startOfDay(for: min(start, end))
-        let last = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: max(start, end))) ?? end
-        let interval = DateInterval(start: first, end: last)
+        let interval = Self.days(from: start, to: end), first = interval.start, last = interval.end
         let title = (first..<max(start, end)).formatted(.interval.day().month(.wide))
         return Source(id: "dates-\(first.timeIntervalSince1970)-\(last.timeIntervalSince1970)", kind: .dates(interval), title: title, dates: "",
-                      photos: PlaceNames.bundled.zoned(photos.filter { $0.date >= first && $0.date < last }))
+                      photos: PlaceNames.bundled.zoned(Self.photos(photos, from: first, through: last, isHalfOpen: true)))
     }
 
     /// The source as Photos has it now.
@@ -209,17 +288,17 @@ final class PocketModel {
             let photos = photos
             let isHalfOpen = if case .dates = source.kind { true } else { false }
             let now = await Task.detached {
-                PlaceNames.bundled.zoned(photos.filter { days.contains($0.date) && !(isHalfOpen && $0.date == days.end) })
+                PlaceNames.bundled.zoned(Self.photos(photos, from: days.start, through: days.end, isHalfOpen: isHalfOpen))
             }.value
             return Source(id: source.id, kind: source.kind, title: source.title, dates: source.dates, photos: now)
         }
     }
 
-    /// Four photos spread over the trip, starting well inside it: first frames are often of a departure hall.
+    /// Three photos spread over the trip, starting well inside it: first frames are often of a departure hall.
     nonisolated static func covers(_ photos: [Photo]) -> [Photo] {
         let real = photos.filter { !$0.isScreenshot }
-        guard real.count > 4 else { return real }
-        return (0..<4).map { real[(real.count * (2 * $0 + 1)) / 8] }
+        guard real.count > 3 else { return real }
+        return (0..<3).map { real[(real.count * (2 * $0 + 1)) / 6] }
     }
 
     // MARK: Decisions
@@ -322,8 +401,12 @@ final class PocketModel {
 
     /// After a move to a new phone, photos have new names there. The iCloud names lead to them.
     private func matchCloudNames() async {
-        let here = Set(photos.map(\.id))
-        let lost = decisions.cloud.filter { !here.contains($0.key) }
+        let photos = photos, cloud = decisions.cloud
+        guard !cloud.isEmpty else { return }
+        let lost = await Task.detached(priority: .utility) { () -> [String: String] in
+            let here = Set(photos.map(\.id))
+            return cloud.filter { !here.contains($0.key) }
+        }.value
         guard !lost.isEmpty else { return }
         let found = await Task.detached(priority: .utility) { PhotoLibrary.localNames(of: Array(lost.values)) }.value
         let names = lost.compactMapValues { found[$0] }.filter { $0.key != $0.value }

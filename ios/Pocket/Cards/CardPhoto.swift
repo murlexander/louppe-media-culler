@@ -51,7 +51,14 @@ extension CardPhoto {
     static func file(_ kind: CardFile.Kind, of shot: String) -> String { shot + "#" + kind.rawValue }
 
     /// The kind of the one file that this is the name of. Nil for a whole shot, a video, or a photo in the library.
-    static func kind(of id: String) -> CardFile.Kind? { id.hasSuffix("#raw") ? .raw : id.hasSuffix("#still") ? .still : nil }
+    /// Asked several times for every photo at every mark, so the last letter rules most of them out first.
+    static func kind(of id: String) -> CardFile.Kind? {
+        switch id.utf8.last {
+        case UInt8(ascii: "w"): id.hasSuffix("#raw") ? .raw : nil
+        case UInt8(ascii: "l"): id.hasSuffix("#still") ? .still : nil
+        default: nil
+        }
+    }
 
     /// The shot that a file belongs to, or the photo itself.
     static func shot(of id: String) -> String { kind(of: id).map { String(id.dropLast($0.rawValue.count + 1)) } ?? id }

@@ -25,7 +25,7 @@ import Foundation
         let known = model.cards.importer, decisions = model.decisions
         importer = known
         // Only what this card holds now, and of that each file whose own mark is Yes.
-        let shots = decisions.picks(in: Set(session.shots.keys)).compactMap { id -> CardPhoto? in
+        let shots = decisions.picks(in: session.ids).compactMap { id -> CardPhoto? in
             guard let shot = session.shots[id] else { return nil }
             let kept = decisions.yes(shot.kinds, of: id)
             return kept == shot.kinds ? shot : kept.first.map(shot.only)

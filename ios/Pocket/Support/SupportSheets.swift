@@ -92,7 +92,12 @@ struct TipSheet: View {
             case .failed(let words): Text("The tip did not go through. \(words)")
             }
             if case .failed(let words) = tips.offer { Text(words) }
-            Link("Contact Alex", destination: URL(string: "mailto:a@alex-markin.com")!).frame(minHeight: 44)
+            // Apple asks for the second link in the app, and GeoNames for the credit.
+            VStack(alignment: .leading, spacing: 0) {
+                Link("Contact Alex", destination: URL(string: "mailto:a@alex-markin.com")!).frame(minHeight: 44)
+                Link("Privacy Policy", destination: URL(string: "https://louppe.eu/privacy/")!).frame(minHeight: 44)
+            }
+            Text("Place names: GeoNames, CC BY 4.0").font(.footnote).foregroundStyle(Color.quiet)
         } actions: {
             switch tips.offer {
             case .loading: ProgressView().frame(maxWidth: .infinity, minHeight: 50)

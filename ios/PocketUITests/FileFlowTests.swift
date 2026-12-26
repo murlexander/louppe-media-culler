@@ -167,7 +167,7 @@ import XCTest
 
     /// The sign over a stroke says what lifting does: Yes for the other file of a mixed pair, Unmark once both are Yes.
     func test7TheSignSaysWhatLiftingDoes() throws {
-        try start(["POCKET_FLOW": "dial"]); apart()
+        try start(); apart()
         tapCircle(0); together()
         let position = app.descendants(matching: .any)["position"].firstMatch, rail = app.descendants(matching: .any).matching(identifier: "rail").firstMatch
         for isWhole in [false, true] {

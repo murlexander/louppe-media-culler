@@ -7,13 +7,11 @@ struct GridView: UIViewControllerRepresentable {
     let scan: Scan
     let decisions: Decisions
     let focus: String?
-    var onCard: [String: GridCell.CardState] = [:]
+    var onCard: (String) -> GridCell.CardState? = { _ in nil }
     var bars = UIEdgeInsets.zero
     let proxy: GridProxy
     @Binding var density: Int
-    var hold: (GridController.Holding?) -> Void
     var act: (Stack, GridAction) -> Void
-    var decide: (Photo, Decision) -> Void
 
     func makeUIViewController(context: Context) -> GridController {
         let controller = GridController(density: density)
@@ -23,27 +21,23 @@ struct GridView: UIViewControllerRepresentable {
 
     func updateUIViewController(_ controller: GridController, context: Context) {
         controller.bars = bars
-        controller.hold = hold
         controller.act = act
-        controller.decide = decide
         controller.touched = { scan.isTouched = $0 }
         controller.densityChanged = { new in Task { @MainActor in density = new } }
-        controller.update(days: scan.days, decisions: decisions, focus: focus, isGrouped: scan.isGrouped, onCard: onCard)
+        controller.update(days: scan.days, decisions: decisions, focus: focus, onCard: onCard)
     }
 }
 
 /// One source: the grid, and the post growing under or beside it.
 struct GridScreen: View {
     @Environment(PocketModel.self) private var model
-    @Environment(HoldState.self) private var hold
     @Environment(\.horizontalSizeClass) private var widthClass
     @Environment(\.verticalSizeClass) private var heightClass
     @Environment(\.dynamicTypeSize) private var textSize
-    @Environment(\.colorScheme) private var colorScheme
-    @AppStorage("density") private var density = 2
+    @AppStorage("tiles") private var density = GridController.usualDensity
     @AppStorage(Scan.groupingKey) private var isGrouped = false
     @AppStorage(CardCenter.separateKey) private var isSeparate = false
-    @State private var scan: Scan
+    @State private var opening: Opening
     @State private var proxy = GridProxy()
     @State private var viewing: Viewing?
     @State private var focus: String?
@@ -59,20 +53,22 @@ struct GridScreen: View {
     private static let barButtons: CGFloat = 200
 
     init(source: Source, decisions: Decisions) {
-        _scan = State(initialValue: Scan(source: source, decisions: decisions, isGrouped: UserDefaults.standard.bool(forKey: Scan.groupingKey)))
+        _opening = State(initialValue: Opening(source: source, decisions: decisions))
     }
 
+    private var scan: Scan { opening.scan }
     private var source: Source { scan.source }
     /// The card these photos are on.
     private var session: CardSession? { source.card.flatMap(model.cards.session) }
     private var isOnCard: Bool { source.card != nil }
     private var isAlbum: Bool { if case .album = source.kind { true } else { false } }
     /// Of a card, only those that still have to be imported.
-    private var picks: [String] { isOnCard ? post?.left ?? [] : model.picks(in: scan.ids) }
+    private var picks: [String] { picks(post) }
+    private func picks(_ post: CardPost?) -> [String] { isOnCard ? post?.left ?? [] : model.picks(in: scan.ids) }
     /// Of a card, the picks that an import would bring now, and those in the library by their names there.
+    /// It goes over every shot and pick, so each part of the screen asks for it once.
     private var post: CardPost? { session.map { CardPost($0, model: model) } }
     private var importedPicks: [String] { post?.assets ?? [] }
-    private var importCount: Int { post?.open.count ?? 0 }
     private var canUndo: Bool { !scan.isDeleting && model.decisions.canUndo(in: scan.ids) }
     /// Room for the picks beside the grid. Most upright iPads and a narrow window keep the whole width for
     /// the grid, with the bar of a phone. A large phone on its side has no height for that bar.
@@ -98,8 +94,6 @@ struct GridScreen: View {
         .onChange(of: scan.filter) { AccessibilityNotification.Announcement(title.wordings[0]).post() }
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
-        // The hold is dark in either appearance, and the clock must stay readable on it.
-        .toolbarColorScheme(hold.isHolding ? .dark : colorScheme, for: .navigationBar)
         .background { keys }
     }
 
@@ -115,10 +109,11 @@ struct GridScreen: View {
         .onChange(of: isGrouped) { scan.isGrouped = isGrouped }
         .onChange(of: model.revision) { Task { await follow() } }
         .fullScreenCover(item: $viewing) { start in
-            ViewerScreen(scan: scan, photo: start.photo) { last, words in
+            OpenViewer(scan: scan, start: start) { last, words in
                 close(at: last)
                 if let words { notice = words }
             }
+            .equatable()
             .presentationBackground(.clear)
         }
         .sheet(isPresented: $showsPost) {
@@ -162,7 +157,8 @@ struct GridScreen: View {
     private struct CardReading: Equatable { var state: CardSession.State?, isGrouped: Bool }
 
     private var panel: some View {
-        PostPanel(picks: picks, source: source, isImport: isOnCard, importCount: importCount, imported: importedPicks.count, album: { showsAlbums = true }) {
+        let post = post
+        return PostPanel(picks: picks(post), source: source, isImport: isOnCard, importCount: post?.open.count ?? 0, imported: post?.assets.count ?? 0, album: { showsAlbums = true }) {
             if isOnCard { showsImport = true } else { showsAlbums = true }
         }
     }
@@ -172,13 +168,11 @@ struct GridScreen: View {
         if let session { ImportSheet(session: session, shown: scan.filter.isOn ? Set(scan.days.flatMap(\.stacks).flatMap(\.photos).map(\.id)) : nil) }
     }
 
-    /// Badges on tiles.
-    private var onCard: [String: GridCell.CardState] {
-        guard isOnCard else { return [:] }
-        var states: [String: GridCell.CardState] = [:]
-        if !model.cards.importer.imported.isEmpty { for id in scan.ids where model.isImported(id) { states[id] = .imported } }
-        for id in CardPictures.shared.unreadable where scan.ids.contains(id) { states[id] = .unreadable }
-        return states
+    /// The badge of a tile. Asked for the tiles in view alone: a card may hold thousands.
+    private var onCard: (String) -> GridCell.CardState? {
+        guard isOnCard else { return { _ in nil } }
+        let unreadable = CardPictures.shared.unreadable, hasImports = !model.cards.importer.imported.isEmpty
+        return { id in unreadable.contains(id) ? .unreadable : hasImports && model.isImported(id) ? .imported : nil }
     }
 
     /// Photos has changed underneath: photos edited, deleted or new.
@@ -219,8 +213,7 @@ struct GridScreen: View {
     @ViewBuilder private var grid: some View {
         ZStack {
             GridView(scan: scan, decisions: model.decisions, focus: focus, onCard: onCard, bars: bars, proxy: proxy, density: $density,
-                     hold: { hold.current = $0 },
-                     act: act, decide: { photo, decision in model.change { $0.mark([photo.id], decision) } })
+                     act: act)
                 .modifier(BesideTheBar())
             if scan.days.isEmpty {
                 if let session, source.photos.isEmpty { CardEmpty(session: session) } else if scan.filter.isOn { FilterEmpty(filter: scan.filter, counts: scan.counts) { scan.filter = GridFilter() } } else { empty }
@@ -238,19 +231,17 @@ struct GridScreen: View {
             VStack(spacing: 0) {
                 if !source.photos.isEmpty {
                     if let session { CardBanner(session: session) }
-                    FilterRow(counts: scan.counts, isOnCard: isOnCard, isListing: isListing, pairs: pairs, filter: $scan.filter)
+                    FilterRow(counts: scan.counts, isOnCard: isOnCard, isListing: isListing, pairs: pairs, filter: Bindable(scan).filter)
                 }
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bars.top = $0 }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 0) {
-                if let session, let progress = model.cards.importer.progress, model.cards.importer.isBusy(with: session) {
-                    Button { showsImport = true } label: { ImportLine(progress: progress).padding(.horizontal, 16).padding(.vertical, 10).background(.regularMaterial) }.buttonStyle(.plain)
-                }
+                if let session { ImportButton(session: session) { showsImport = true } }
                 if !isWide, !source.photos.isEmpty {
-                    Tray(picks: picks, canUndo: canUndo, isImport: isOnCard, importCount: importCount, imported: importedPicks.count, undo: undo, open: { showsPost = true },
-                         start: { showsImport = true }, album: { showsAlbums = true })
+                    let post = post
+                    Tray(picks: picks(post), isImport: isOnCard, importCount: post?.open.count ?? 0, imported: post?.assets.count ?? 0, open: { showsPost = true }, start: { showsImport = true }, album: { showsAlbums = true })
                         .frame(maxWidth: 560)
                 }
             }
@@ -265,7 +256,7 @@ struct GridScreen: View {
             } description: {
                 Text(Self.describe(scan.counts.hidden)).foregroundStyle(Color.quiet)
             } actions: {
-                Button("Show Hidden Pictures") { scan.filter.what = .hidden }.buttonStyle(.glass)
+                Button("Show Hidden Pictures") { scan.filter.what = .everything }.buttonStyle(.glass)
             }
         } else {
             ContentUnavailableView("No Photos", systemImage: "photo.on.rectangle")
@@ -285,39 +276,25 @@ struct GridScreen: View {
     }
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
-        if isWide {
-            ToolbarItem(placement: .topBarTrailing) {
+        // Beside the way back. A narrow bar leaves the room to the title while there is nothing to undo.
+        if isWide || canUndo {
+            ToolbarItem(placement: .topBarLeading) {
                 Button("Undo", systemImage: "arrow.uturn.backward", action: undo).disabled(!canUndo)
             }
         }
-        ToolbarItem(placement: .topBarTrailing) {
-            Toggle(isOn: grouping) { Label("Group Similar", systemImage: "square.stack") }.accessibilityIdentifier("group")
-        }
         // The system's own menu takes in what a short or a vertical bar has no room for.
         if #available(iOS 27.0, *) {
-            ToolbarOverflowMenu { more }
+            ToolbarOverflowMenu { WhenOpened { more } }
         } else {
-            ToolbarItem(placement: .topBarTrailing) { Menu("More", systemImage: "ellipsis") { more } }
+            ToolbarItem(placement: .topBarTrailing) { Menu("More", systemImage: "ellipsis") { WhenOpened { more } } }
         }
     }
 
     @ViewBuilder private var more: some View {
         // Import stands beside the picks while something is left to import. After that, this way
         // leads to the other file of a pair and to photos the library no longer shows.
-        if let post, picks.isEmpty, !post.picks.isEmpty { Section { Button("Import", systemImage: "square.and.arrow.down") { showsImport = true } } }
-        if scan.counts.hiddenCount > 0 {
-            Toggle(isOn: Binding { scan.filter.what == .everything } set: { scan.filter = GridFilter(what: $0 ? .everything : .all) }) {
-                Text("Hidden Pictures Among the Photos")
-                Text(Self.describe(scan.counts.hidden))
-                Image(systemName: "eye")
-            }
-        }
-        Section {
-            Button("Larger Tiles", systemImage: "plus.magnifyingglass") { proxy.controller?.setDensity(density - 1) }
-                .disabled(density == 0)
-            Button("Smaller Tiles", systemImage: "minus.magnifyingglass") { proxy.controller?.setDensity(density + 1) }
-                .disabled(density == GridController.sides.count - 1)
-        }
+        if let post, !post.picks.isEmpty, post.left.isEmpty { Section { Button("Import", systemImage: "square.and.arrow.down") { showsImport = true } } }
+        Section { Toggle(isOn: grouping) { Label("Group Similar", systemImage: "square.stack") }.accessibilityIdentifier("group") }
         let marked = model.decisions.marked(in: scan.ids)
         let removals = scan.removals(model.decisions)
         if !marked.isEmpty || !removals.isEmpty {
@@ -338,6 +315,7 @@ struct GridScreen: View {
                     }
                     // iOS 26 reads only the name.
                     .accessibilityLabel("\(removal.name), \(removal.detail(inAlbum: isAlbum))")
+                    .disabled(removal.isWaiting)
                 }
             }
         }
@@ -349,14 +327,14 @@ struct GridScreen: View {
 
     // MARK: Actions
 
-    /// Marks go to the shot the tile shows, as in the hold. Shots behind it stay as they are.
+    /// Marks go to the shot the tile shows. Shots behind it stay as they are.
     private func act(_ stack: Stack, _ action: GridAction) {
         let shown = stack.cover(model.decisions).id
         switch action {
         case .open:
             focus = focus == nil ? nil : stack.id
             scan.isTouched = true
-            withoutSlide { viewing = Viewing(photo: shown) }
+            withoutSlide { viewing = Viewing(viewer: Viewer(scenes: scan.days.flatMap(\.stacks), photo: shown)) }
         case .yes: model.change { $0.mark([shown], .yes) }
         case .no: model.change { $0.mark([shown], .no) }
         case .clear: model.change { $0.mark([shown], nil) }
@@ -442,8 +420,8 @@ struct GridScreen: View {
             Key("Marked Yes", "y") { scan.filter.toggle(.yes) },
             Key("Marked No", "n") { scan.filter.toggle(.no) },
             Key("Group Similar", "g") { grouping.wrappedValue.toggle() },
-            Key("Larger Tiles", "+", .command) { proxy.controller?.setDensity(density - 1) },
-            Key("Smaller Tiles", "-", .command) { proxy.controller?.setDensity(density + 1) },
+            Key("Larger Tiles", "+", .command) { proxy.controller?.step(larger: true) },
+            Key("Smaller Tiles", "-", .command) { proxy.controller?.step(larger: false) },
         ])
     }
 }
@@ -464,7 +442,49 @@ private struct BesideTheBar: ViewModifier {
     }
 }
 
+/// A menu makes what it is given at once, though nobody may open it. This is made when the menu needs it: its
+/// counts go over every photo.
+private struct WhenOpened<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+    var body: some View { content() }
+}
+
+/// Stands apart so that the grid is not worked out again with every bit of an import.
+private struct ImportButton: View {
+    @Environment(PocketModel.self) private var model
+    let session: CardSession
+    let open: () -> Void
+
+    var body: some View {
+        if let progress = model.cards.importer.progress(of: session) {
+            Button(action: open) { ImportLine(progress: progress).padding(.horizontal, 16).padding(.vertical, 10).background(.regularMaterial) }.buttonStyle(.plain)
+        }
+    }
+}
+
+/// SwiftUI makes the screen anew after every mark and keeps only the state of the first one. So the photos
+/// are put in order when the screen is first drawn, and not again for each of the others.
+@MainActor private final class Opening {
+    private let source: Source, decisions: Decisions
+    init(source: Source, decisions: Decisions) { (self.source, self.decisions) = (source, decisions) }
+
+    private(set) lazy var scan = Scan(source: source, decisions: decisions, isGrouped: UserDefaults.standard.bool(forKey: Scan.groupingKey))
+}
+
+/// Keeps a mark, which changes the grid below, from drawing the viewer once more.
+private struct OpenViewer: View, @MainActor Equatable {
+    let scan: Scan
+    let start: Viewing
+    let close: (Stack, String?) -> Void
+
+    static func == (a: Self, b: Self) -> Bool { a.start.id == b.start.id }
+
+    var body: some View { ViewerScreen(scan: scan, viewer: start.viewer, close: close) }
+}
+
+/// The open viewer. It is made once, from what the grid showed at the tap: the grid may be empty by the time
+/// the screen is drawn again, when the last photo was deleted in Photos.
 struct Viewing: Identifiable {
     let id = UUID()
-    let photo: String
+    let viewer: Viewer
 }

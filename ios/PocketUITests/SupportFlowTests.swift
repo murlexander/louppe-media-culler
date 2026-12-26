@@ -55,6 +55,8 @@ import XCTest
         support.tap()
         XCTAssertTrue(app.staticTexts["Tips are unavailable right now. Try again later."].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Try Again"].isHittable)
+        XCTAssertTrue(app.descendants(matching: .any)["Privacy Policy"].firstMatch.exists)
+        shot("tips-none")
     }
 
     func testACardThatIsPluggedInComesFirst() throws {

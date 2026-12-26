@@ -7,7 +7,7 @@ struct CardEmpty: View {
     /// A camera in a mode for remote control or for its maker's app opens like any other, and lists nothing.
     private var nothing: String {
         if let words = CardWords.foreign(session.foreign) { return words }
-        guard session.isCamera, let guide = CameraGuide.find(session.maker, session.name), let mode = guide.mode else { return "\(session.name) holds none that Louppe Pocket can read." }
+        guard session.isCamera, let guide = CameraGuide.find(session.maker, session.name), let mode = guide.mode else { return "\(session.name) holds none that Louppe can read." }
         return "\(session.name) shares none. If it holds some, set \(mode.setting) to \(mode.value) on the camera and plug it in again."
     }
 

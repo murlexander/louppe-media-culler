@@ -152,7 +152,7 @@ struct ImportSheet: View {
             if post.hasPairs { pairs(still, isForOthers: post.hasExceptions(jobs)) }
             if !post.missing.isEmpty {
                 question("Import \(CardWords.count(post.missing.count)) Again", $again, "again",
-                         "Not found in Photos now. If they are hidden there, or not shared with Louppe Pocket, you will have them twice.")
+                         "Not found in Photos now. If they are hidden there, or not shared with Louppe, you will have them twice.")
             }
             if !others.isEmpty {
                 question("Import the Other File of \(CardWords.count(others.count))", $rest, "rest",

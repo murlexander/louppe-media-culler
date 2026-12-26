@@ -114,11 +114,14 @@ import XCTest
 
     private func item(_ name: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", name, name + ",")).firstMatch }
 
-    /// Opens the menu and checks what an item says, or that it is not there.
+    /// Opens the menu and checks what an item says, or that it is not there. The second choice waits until
+    /// the app has read every picture.
     private func menu(_ name: String, says detail: String?, line: UInt = #line) {
         app.buttons["More"].tap(); sleep(2)
         guard let detail else { return XCTAssertFalse(item(name).exists, name, line: line) }
         XCTAssertTrue(item(name).waitForExistence(timeout: 5), name, line: line)
+        for _ in 0..<30 where !item(name).isEnabled { closeMenu(); sleep(1); app.buttons["More"].tap(); sleep(2) }
+        XCTAssertTrue(item(name).isEnabled, "\(name) never became ready", line: line)
         print("NOTE menu: \(item(name).label)")
         // A system that leaves the second line out of the label shows it all the same.
         if item(name).label != name { XCTAssertEqual(item(name).label, "\(name), \(detail)", line: line) }

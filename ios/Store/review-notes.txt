@@ -1,0 +1,13 @@
+Louppe helps people choose which of their photos and videos to keep. It shares its App Store record with Louppe for Mac. No account or sign-in is needed.
+
+1. Tap Continue and allow access to all photos. With access to selected photos only, iOS does not let the app make albums; everything else works.
+2. The Home screen offers dates, trips and albums. The app finds trips from the dates and places of the photos, on the device. If the test library has no trip, choose dates or an album.
+3. In the grid, touch and hold a photo to see it large, or tap it to open it. Mark photos Yes or No. Undo takes a mark back.
+4. Photos marked Yes can be added to a new or existing album.
+5. The menu in the grid can delete the photos marked No. iOS always asks first, and the photos stay in Recently Deleted for 30 days.
+
+Cameras and card readers (optional): connect one with a cable or adapter. iOS asks for access to cameras once. The app uses this permission only to read photos from the connected device through Apple's ImageCaptureCore. It does not take pictures and never changes anything on the camera or card. Without this hardware, everything else can be reviewed.
+
+Optional tips: scroll to the end of Home and tap Support Louppe. The three tips are the same consumable in-app purchases as in the Mac app. They unlock nothing, and all features work without them. The same page links to the privacy policy.
+
+The app collects no data. It uses the network only for Apple's in-app purchases.
