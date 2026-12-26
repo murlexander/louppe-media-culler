@@ -60,7 +60,7 @@ final class PocketModel {
         self.cards = cards
         do { take(try file.load()) } catch {
             isWaitingForFile = true
-            problem = "Your earlier picks can’t be read right now. Louppe Pocket keeps trying, and what you mark meanwhile is added to them."
+            problem = "Your earlier picks can’t be read right now. Louppe keeps trying, and what you mark meanwhile is added to them."
             save()
         }
         readAccess()

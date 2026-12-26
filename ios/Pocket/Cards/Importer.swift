@@ -395,7 +395,7 @@ import UIKit
         }
         if (error as? CocoaError)?.code == .fileWriteOutOfSpace || (error as? POSIXError)?.code == .ENOSPC || (error as? PHPhotosError)?.code == .notEnoughSpace { return .full }
         switch (error as? PHPhotosError)?.code {
-        case .accessUserDenied, .accessRestricted: return .refused("Louppe Pocket may not add to Photos. Allow it in Settings.")
+        case .accessUserDenied, .accessRestricted: return .refused("Louppe may not add to Photos. Allow it in Settings.")
         case .libraryVolumeOffline: return .refused("The Photos library is not available.")
         default: return nil
         }
