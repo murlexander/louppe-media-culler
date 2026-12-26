@@ -1,7 +1,7 @@
 import Photos
 import UniformTypeIdentifiers
 
-/// Everything Pocket asks of the Photos library. The only thing it ever writes is an album.
+/// Everything Pocket asks of the Photos library. It writes albums, and deletes the photos he tells it to.
 enum PhotoLibrary {
     struct Album: Identifiable, Hashable, Sendable {
         let id: String
@@ -248,6 +248,17 @@ enum PhotoLibrary {
         let after = order(ofAlbum: id), picks = Set(found)
         return Added(album: id, added: Set(after).subtracting(before).intersection(picks).count, present: before.intersection(picks).count,
                      missing: ids.count - found.count, isInOrder: after.filter(picks.contains) == found)
+    }
+
+    // MARK: Deleting
+
+    /// The photos the library has, each with whether it can be deleted. Synced and shared ones cannot.
+    @concurrent static func canDelete(_ ids: [String]) async -> [String: Bool] { PhotoAssets.fetch(ids).mapValues { $0.canPerform(.delete) } }
+
+    /// The one place where photos are deleted. iOS asks him first, with their number.
+    static func delete(_ ids: [String]) async throws {
+        let assets = Array(PhotoAssets.fetch(ids).values)
+        try await PHPhotoLibrary.shared().performChanges { PHAssetChangeRequest.deleteAssets(assets as NSArray) }
     }
 
     // MARK: Names that hold on every device

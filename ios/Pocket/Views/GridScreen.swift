@@ -45,6 +45,8 @@ struct GridScreen: View {
     @State private var showsAlbums = false
     @State private var showsImport = false
     @State private var notice: String?
+    /// Asked about before iOS asks, because he may never have looked at an unmarked photo.
+    @State private var asked: Removal?
     @State private var bars = UIEdgeInsets.zero
     @State private var width: CGFloat = 0
     /// What the buttons beside the title take of a narrow bar.
@@ -58,18 +60,19 @@ struct GridScreen: View {
     /// The card these photos are on.
     private var session: CardSession? { source.card.flatMap(model.cards.session) }
     private var isOnCard: Bool { source.card != nil }
+    private var isAlbum: Bool { if case .album = source.kind { true } else { false } }
     /// Of a card, only those that still have to be imported.
     private var picks: [String] { isOnCard ? post?.left ?? [] : model.picks(in: scan.ids) }
     /// Of a card, the picks that an import would bring now, and those in the library by their names there.
     private var post: CardPost? { session.map { CardPost($0, model: model) } }
     private var importedPicks: [String] { post?.assets ?? [] }
     private var importCount: Int { post?.open.count ?? 0 }
-    private var canUndo: Bool { model.decisions.canUndo(in: scan.ids) }
+    private var canUndo: Bool { !scan.isDeleting && model.decisions.canUndo(in: scan.ids) }
     /// Room for the picks beside the grid. Most upright iPads and a narrow window keep the whole width for
     /// the grid, with the bar of a phone. A large phone on its side has no height for that bar.
     private var isWide: Bool { widthClass == .regular && (width >= Self.wide || heightClass == .compact) }
     static let wide: CGFloat = 960
-    private var isCovered: Bool { viewing != nil || showsPost || showsAlbums || showsImport }
+    private var isCovered: Bool { viewing != nil || showsPost || showsAlbums || showsImport || asked != nil || scan.isDeleting }
 
     private var page: some View {
         HStack(spacing: 0) {
@@ -94,6 +97,12 @@ struct GridScreen: View {
 
     var body: some View {
         page
+        // What is deleted is settled, so no mark may change it now.
+        .allowsHitTesting(!scan.isDeleting)
+        .alert(asked?.question ?? "", isPresented: Binding { asked != nil } set: { if !$0 { asked = nil } }, presenting: asked) { removal in
+            Button("Delete", role: .destructive) { delete(removal) }
+            Button("Cancel", role: .cancel) {}
+        } message: { Text($0.explanation(inAlbum: isAlbum)) }
         .onChange(of: model.decisions) { scan.take(model.decisions) }
         .onChange(of: isGrouped) { scan.isGrouped = isGrouped }
         .onChange(of: model.revision) { Task { await follow() } }
@@ -125,6 +134,7 @@ struct GridScreen: View {
             await scan.read()
         }
         .task { await scan.readKinds() }
+        .task { await scan.readCanDelete() }
         // A card is read for grouping once its list is complete, and again when it has come back.
         .task(id: CardReading(state: session?.state, isGrouped: isGrouped)) {
             guard let session, session.state == .open else { return }
@@ -173,7 +183,7 @@ struct GridScreen: View {
         // The tile under the keyboard has another name now.
         if isOther, let focused { DispatchQueue.main.async { focus = proxy.controller?.tile(of: focused.id, near: focused.date) } }
         // A card is read when its list is complete.
-        if !isOnCard { await scan.readKinds(); await scan.read() }
+        if !isOnCard { await scan.readCanDelete(); await scan.readKinds(); await scan.read() }
     }
 
     /// A card's photos can go into an album once they are in the library.
@@ -285,13 +295,23 @@ struct GridScreen: View {
         if let post, picks.isEmpty, !post.picks.isEmpty { Section { Button("Import", systemImage: "square.and.arrow.down") { showsImport = true } } }
         Section { Toggle(isOn: grouping) { Label("Group Similar", systemImage: "square.stack") }.accessibilityIdentifier("group") }
         let marked = model.decisions.marked(in: scan.ids)
-        if !marked.isEmpty {
+        let removals = scan.removals(model.decisions)
+        if !marked.isEmpty || !removals.isEmpty {
             Section {
-                Button(role: .destructive, action: clear) {
-                    let yes = marked.count { model.decisions[$0] == .yes }
-                    Text("Clear All Marks")
-                    Text("\(yes) Yes, \(marked.count - yes) No")
-                    Image(systemName: "eraser")
+                if !marked.isEmpty {
+                    Button(role: .destructive, action: clear) {
+                        let yes = marked.count { model.decisions[$0] == .yes }
+                        Text("Clear All Marks")
+                        Text("\(yes) Yes, \(marked.count - yes) No")
+                        Image(systemName: "eraser")
+                    }
+                }
+                ForEach(removals, id: \.what) { removal in
+                    Button(role: .destructive) { if removal.what == .no { delete(removal) } else { asked = removal } } label: {
+                        Text(removal.name)
+                        Text(removal.detail(inAlbum: isAlbum))
+                        Image(systemName: "trash")
+                    }
                 }
             }
         }
@@ -350,6 +370,9 @@ struct GridScreen: View {
         model.change { $0.mark(marked, nil) }
         notice = Decisions.cleared(marked.count)
     }
+
+    /// The words under his finger were about these photos.
+    private func delete(_ removal: Removal) { Task { if let words = await Deletion().run(removal, in: scan, model) { notice = words } } }
 
     private func undo() {
         guard let undone = model.undo(in: scan.ids) else { return }

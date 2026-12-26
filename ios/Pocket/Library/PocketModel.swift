@@ -353,6 +353,9 @@ final class PocketModel {
         return undone
     }
 
+    /// Deleted photos keep their marks, for the day he recovers one. Undo steps are not saved.
+    func forgetSteps(of deleted: Set<String>) { decisions.forgetSteps(of: deleted) }
+
     // MARK: The same photos on another phone
 
     @ObservationIgnored private var naming: Task<Void, Never>?
