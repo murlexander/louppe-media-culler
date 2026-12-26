@@ -17,7 +17,7 @@ import XCTest
     }
 
     override func tearDown() async throws {
-        fillTheScreen()
+        if app.state == .runningForeground { fillTheScreen() }
         app.terminate()
         XCUIDevice.shared.orientation = .portrait
         if card.path != "/" { try? FileManager.default.removeItem(at: card.deletingLastPathComponent()) }
@@ -65,14 +65,15 @@ import XCTest
 
     private func turn(_ way: UIDeviceOrientation) { XCUIDevice.shared.orientation = way; sleep(2) }
 
-    /// A tile that is not marked yet, wholly between the bars. By element, because places on the screen
+    /// A tile that is not marked yet, with its circle and most of its photo between the bars: a phone on
+    /// its side has no room for a whole one. By element, because places on the screen
     /// are turned on an open iPhone Duo.
     private func openTile() -> XCUIElement {
         let top = app.descendants(matching: .any)["filter all"].firstMatch.frame.maxY, bar = app.buttons["import picks"].firstMatch
         let bottom = bar.exists && !app.collectionViews["picks"].exists ? bar.frame.minY : window.maxY - 90
         for index in 0..<tiles.count {
             let tile = tiles.element(boundBy: index), frame = tile.frame
-            if frame.minY > top, frame.maxY < bottom, tile.value as? String == "Unmarked" { return tile }
+            if frame.minY + frame.height * 0.25 > top, frame.minY + frame.height * 0.95 < bottom, tile.value as? String == "Unmarked" { return tile }
         }
         XCTFail("no open tile in view"); return tiles.firstMatch
     }
@@ -170,6 +171,8 @@ import XCTest
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'X-T50'")).firstMatch.tap()
         XCTAssertTrue(tiles.firstMatch.waitForExistence(timeout: 20)); sleep(2)
         tapCircle(openTile())
+        // An upright 13-inch iPad has room for the panel already.
+        try XCTSkipIf(window.width >= 960)
         let bar = app.buttons["post"]
         XCTAssertTrue(bar.waitForExistence(timeout: 5)); bar.tap(); sleep(1)
         shot("list-upright")

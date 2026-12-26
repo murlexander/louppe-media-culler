@@ -51,6 +51,8 @@ import XCTest
     }
 
     private func mark(_ count: Int, after skipped: Int = 0) {
+        // A tap while the grid still slides in is lost.
+        sleep(1)
         let frames = app.tilesInView().dropFirst(skipped).prefix(count).map(\.frame)
         XCTAssertEqual(frames.count, count)
         for frame in frames { tapCircle(frame) }
@@ -199,6 +201,8 @@ import XCTest
         for _ in 0..<6 where !tiles.matching(NSPredicate(format: "label BEGINSWITH 'Video'")).firstMatch.exists { grid.swipeUp() }
         let video = tiles.matching(NSPredicate(format: "label BEGINSWITH 'Video'")).firstMatch
         XCTAssertTrue(video.exists)
+        // On a small phone it comes into view under the edge that belongs to the system.
+        if video.frame.maxY > app.windows.firstMatch.frame.maxY - 60 { grid.swipeUp() }
         sleep(1); shot("18-video-tile")
         video.tap(); sleep(1)
         shot("19-video")

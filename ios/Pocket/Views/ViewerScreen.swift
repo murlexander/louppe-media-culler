@@ -448,10 +448,14 @@ struct ViewerScreen: View {
             } else if viewer.stack.count > 1 {
                 Text("\(viewer.shot + 1) of \(viewer.stack.count)").font(.headline).monospacedDigit()
             }
-            // The largest text leaves room for the time only. The day stands above the grid.
-            Text(viewer.photo.when(textSize.isAccessibilitySize ? .dateTime.hour().minute() : .dateTime.day().month().hour().minute()))
-                .font(viewer.stack.count > 1 || flow.hasRail || !scan.isGrouped ? .caption : .headline)
-                .foregroundStyle(viewer.stack.count > 1 || flow.hasRail || !scan.isGrouped ? Color.quiet : .white)
+            // A narrow phone with all five buttons, and the largest text, leave room for the time only.
+            // The day stands above the grid.
+            ViewThatFits(in: .horizontal) {
+                if !textSize.isAccessibilitySize { Text(viewer.photo.when(.dateTime.day().month().hour().minute())) }
+                Text(viewer.photo.when(.dateTime.hour().minute()))
+            }
+            .font(viewer.stack.count > 1 || flow.hasRail || !scan.isGrouped ? .caption : .headline)
+            .foregroundStyle(viewer.stack.count > 1 || flow.hasRail || !scan.isGrouped ? Color.quiet : .white)
             PhotoStatus(id: viewer.photo.id).font(.caption).foregroundStyle(Color.quiet)
         }
         .foregroundStyle(.white)
