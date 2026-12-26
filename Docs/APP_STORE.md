@@ -73,6 +73,11 @@ the existing App Store Connect record (prices are configured there):
 | `com.alexandermarkin.louppe.tip.medium` | Medium Tip | €7 |
 | `com.alexandermarkin.louppe.tip.large` | Large Tip | €18 |
 
+The iPhone and iPad app will share this record as a universal purchase and sell
+the same three products (Alex approved 26 December 2026). It must therefore ship
+with the Mac app's bundle ID, `com.alexandermarkin.louppe`. Adding the iOS
+platform to the record still needs Alex's yes, because Apple makes it hard to undo.
+
 Add localized names/descriptions, pricing, availability, and review screenshots.
 Describe each as an optional one-time tip with no feature unlock. Complete the
 Paid Apps agreement, tax, and banking requirements. Submit the first in-app
