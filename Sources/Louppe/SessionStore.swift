@@ -6192,9 +6192,8 @@ final class SessionStore: ObservableObject {
         publishStatusNotice(notice)
     }
 
-    /// Counts a finished job toward the Store build's rating request and
-    /// either build's support letter; call before the job publishes its
-    /// result.
+    /// Counts a finished job toward the Store build's rating request;
+    /// call before the job publishes its result.
     private func recordFinishedJobForReviewPrompt(_ job: ReviewPromptJob) {
         #if APP_STORE
         if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String {
@@ -6229,7 +6228,7 @@ final class SessionStore: ObservableObject {
             && !isSessionCommandPresentationActive
     }
 
-    /// A Yes or No the photographer applied.
+    /// A Yes or No the photographer applied: today counts as a sorting day.
     private func userDidMark() {
         usageCounts.recordUserMark()
         supportAsks.recordSorting()

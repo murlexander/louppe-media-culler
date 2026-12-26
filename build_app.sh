@@ -304,6 +304,14 @@ if ! $APP_STORE; then
 PLIST
 fi
 
+if $APP_STORE; then
+    # Finished tips stay readable, so Alex's letter never asks someone who tipped.
+    cat >> "$APP_DIR/Contents/Info.plist" <<'PLIST'
+    <key>SKIncludeConsumableInAppPurchaseHistory</key>
+    <true/>
+PLIST
+fi
+
 cat >> "$APP_DIR/Contents/Info.plist" <<'PLIST'
 </dict>
 </plist>

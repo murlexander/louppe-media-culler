@@ -1,6 +1,6 @@
 # Version History
 
-## Unreleased
+## 1.16.0 (21) — 2026-12-22
 
 - Copy photos and videos straight from a camera on a cable. A camera that doesn't appear as a drive, such as a Fujifilm X-T50, now shows on the start screen beside your drives. This works with any brand that offers its photos over USB; the user guide lists the camera setting for each. Click it and choose or make a folder; Louppe copies everything there, then opens it. Nothing on the camera changes. If you stop or the cable comes loose, copy to the same folder again to get the rest.
 - Show or hide the two side panels from one place: the Browser button (Folders in an archive) now sits beside Info at the right of the toolbar, in one shared control.
@@ -18,9 +18,6 @@
 - Keep using sidecar (XMP) metadata, Organize and Rename in a folder that also holds a file or folder with such a name.
 - Open a folder without waiting for a pinned folder on a server that doesn't answer. If a pinned folder can't be opened, the reason appears at once and stays while Louppe checks the other pins. Your pins also appear at launch without waiting for that server.
 - Stay in the folder you were last in when a pinned archive finishes opening, even if that folder was renamed only in letter case (day1 to Day1). Before, Louppe switched to All Media.
-
-## 1.16.0 (21) — 2026-12-22
-
 - See a folder's photos and videos where they were taken: choose Map beside Gallery and Grid, or press M. Photos close together form a group with a count that comes apart as you zoom in. Click a group to select it, then mark it with F or D like any selection. If you have moved the map away from the current photo, the first press brings it back and the next one marks it. A small bar on the group shows which part is Yes, which is No, and what is left. Show Only This Area, or Shift-dragging a rectangle, filters every view to that place until you clear it. A count shows how many items have no location and opens them in Grid. The map comes from Apple and loads only after you choose Show Map. It opens where the photos were taken, so Apple can see roughly where that is. You can turn it off again in Settings. Without a connection the photos keep their places on an empty map.
 - Choose your own accent color in Settings → General → Appearance. Selection, switches, main buttons and stars change at once. Pick one of five swatches or any color from the color well; the first swatch returns to Louppe purple. Louppe adjusts the color's brightness so it stays readable in light and dark and with Increase Contrast; Yes and No stay green and red.
 - App Store version: every clean finished job now counts toward the rating request (Copy, Move, Rename, Organize, Clean Up, Metadata (XMP) and Add to Album), and progress carries over to the next version. Louppe still asks at most once per version, after three jobs on two different days.
@@ -38,7 +35,7 @@
 - Open only some files of a folder: select them in Finder or on the Desktop and choose **Open With → Louppe**, or drop them on Louppe. Louppe shows just those files, and their decisions are saved in the folder they are in.
 - Picture in Picture and Full Screen on a Gallery video share one glass control on macOS 26 and later.
 - Ask in a small panel at the bottom of the start screen, until you answer, whether to share three anonymous counts with Louppe: that you chose Share, your first Yes or No, and a Yes or No on a later day within 30 days. Each is sent once with only the week and whether Louppe came from the App Store or as a download. Nothing is sent unless you choose Share, Louppe works the same either way, and Settings → General → Share anonymous stats changes the choice.
-- Once per install, a short letter from Alex on the start screen says who makes Louppe and how to help: Leave a Tip… in the App Store version, Star on GitHub and Support Louppe in the download. People who update to 1.16 get it at the first launch, with what is new and that Louppe for iPhone and iPad is coming; everyone else after several finished jobs. It never appears beside a job's result, and Louppe shows at most one such request per launch.
+- See a short letter from Alex on the start screen now and then: who makes Louppe and how to help, with Leave a Tip… in the App Store version, Star on GitHub and Support Louppe in the download. People who update to 1.16 get one at the first launch, with what is new and that Louppe for iPhone and iPad is coming. After that it opens only for people who sort photos regularly, at most every six weeks, and never beside a job's result. A tip or Don’t Ask Again ends it. Louppe shows at most one such request per launch.
 - Keep letters in order while you type in a search field. Right after launch, the first letter typed into the Command Palette could jump to the end, so “airdrop” became “irdropa” and found nothing.
 - In Arabic, lay out the Filter, Sort and Review tips panels right to left like the rest of the window, also when the Mac itself uses another language.
 - App Store version: rating requests are at least 14 days apart.

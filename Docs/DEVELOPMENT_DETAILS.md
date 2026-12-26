@@ -1212,10 +1212,10 @@ precedence over the remembered position; it keeps the opening's verified folder.
   accepted manual release review on 15 October; no separate native-speaker
   certification is recorded. See the current release-preparation record.
 
-- `RootView` shows Alex's support letter once per preference domain
-  (`SupportLetterHosting`), only on a quiet Welcome and never beside a result;
-  [the rules](APP_STORE.md#support-letter-and-one-ask-per-launch). It is used up
-  on appearance, however it closes. It joins the shared command gate, but opening
+- `RootView` shows Alex's support letter (`SupportLetterHosting`) only
+  on a quiet Welcome and never beside a result;
+  [the rules](APP_STORE.md#support-letter-and-one-ask-per-launch). It counts as
+  shown on appearance, however it closes. It joins the shared command gate, but opening
   anything (Finder, a drop, a recent or pinned folder) closes it first, or leaves
   an unopened one for a later launch.
 - After its flexible frame, the Gallery pane clips rendering and hit testing

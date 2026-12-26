@@ -64,6 +64,33 @@ final class TipStoreTests: XCTestCase {
         XCTAssertEqual(client.purchaseCount, 2)
     }
 
+    /// Alex's letter stops after a tip, also one from an earlier launch, and
+    /// not after a cancelled or pending one.
+    func testATipIsReportedOnceKnownWhicheverComesFirst() async {
+        let client = FakeTipClient()
+        client.options = [tip]
+        var tips = 0
+        let store = TipStore(client: client)
+        store.onTip = { tips += 1 }
+        await store.load()
+        for result in [TipPurchaseResult.cancelled, .pending] {
+            client.result = result
+            await store.purchase(tip)
+        }
+        XCTAssertEqual(tips, 0)
+        client.receive?(.completed)
+        XCTAssertEqual(tips, 1)
+
+        let earlier = FakeTipClient()
+        earlier.tippedBefore = true
+        let relaunched = TipStore(client: earlier)
+        for _ in 0..<50 { await Task.yield() }
+        var known = false
+        relaunched.onTip = { known = true }
+        XCTAssertTrue(known, "found before the app asked")
+        XCTAssertEqual(relaunched.purchaseState, .idle, "no thank-you for an old tip")
+    }
+
     func testSecondClickCannotStartAnotherPaymentWhileAppleIsPresenting() async {
         let client = FakeTipClient()
         client.options = [tip]
@@ -84,6 +111,9 @@ private final class FakeTipClient: TipPaymentClient {
     var purchaseCount = 0
     var beforePurchaseReturns: (() async -> Void)?
     var receive: (@MainActor (TipPurchaseResult) -> Void)?
+    var tippedBefore = false
+
+    func hasTipped() async -> Bool { tippedBefore }
 
     func products() async throws -> [TipOption] {
         if shouldFail { throw NSError(domain: "TipTest", code: 1) }

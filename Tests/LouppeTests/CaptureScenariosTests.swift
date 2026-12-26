@@ -457,6 +457,12 @@ final class CaptureScenariosTests: XCTestCase {
         Scenario(name: "sheet-support-letter", description: "Alex's short letter for everyone else, after several finished jobs (direct download).") { fixture in
             fixture.sheet(SupportLetterView(letter: .support))
         },
+        Scenario(name: "sheet-support-letter-again", description: "Alex's later letters, with Don’t Ask Again (direct download).") { fixture in
+            fixture.sheet(SupportLetterView(letter: .again))
+        },
+        Scenario(name: "sheet-support-letter-again-store", description: "Alex's later letters in the App Store build.") { fixture in
+            fixture.sheet(SupportLetterView(letter: .again, route: .tip))
+        },
         Scenario(name: "sheet-support-letter-116-store", description: "The 1.16 letter in the App Store build, with Leave a Tip….") { fixture in
             fixture.sheet(SupportLetterView(letter: .release116, route: .tip))
         },

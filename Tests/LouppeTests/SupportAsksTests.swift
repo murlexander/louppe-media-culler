@@ -34,109 +34,110 @@ final class SupportAsksTests: XCTestCase {
         }
     }
 
-    // MARK: - Store letter
+    // MARK: - When a letter is due
 
-    func testStoreLetterNeedsFinishedJobsOnThreeDifferentDays() {
-        var progress = SupportLetterProgress()
-        for _ in 0..<5 { record(&progress, day: 0) }
-        record(&progress, day: 1)
-        XCTAssertNil(letter(progress, .tip, at: day(1)))
-        record(&progress, day: 2)
-        XCTAssertEqual(letter(progress, .tip, at: day(2)), .support)
-        XCTAssertEqual(progress.finishedJobs, 3)
-        XCTAssertEqual(progress.finishedJobDays.count, 3)
-        record(&progress, day: 3)
-        XCTAssertEqual(progress.finishedJobDays.count, 3, "bounded")
+    func testFirstLetterNeedsFiveSortingDaysAndTwoWeeks() {
+        var history = SupportLetterHistory()
+        for day in [0.0, 0, 6, 13, 20] { sort(&history, day) }
+        XCTAssertNil(letter(history, day: 26), "four different days")
+        sort(&history, 27)
+        XCTAssertEqual(letter(history, day: 27), .support)
+
+        var eager = SupportLetterHistory()
+        for day in 0..<5 { sort(&eager, Double(day)) }
+        XCTAssertNil(letter(eager, day: 13.9), "a busy first week")
+        XCTAssertEqual(letter(eager, day: 14), .support)
+
+        var tried = SupportLetterHistory()
+        for day in [0.0, 1] { sort(&tried, day) }
+        XCTAssertNil(letter(tried, day: 400), "tried it for two days")
+    }
+
+    /// Alex, 26 December 2026: a bit more often than every 60 days for people
+    /// who sort every week.
+    func testAWeeklySorterSeesALetterAboutEverySixWeeks() {
+        XCTAssertEqual(letterDays(sortingOn: stride(from: 0, through: 200, by: 7).map { $0 }), [35, 77, 119, 161])
+        let trips = [0, 1, 2, 55, 56, 57, 120, 121, 122, 175, 176, 177]
+        XCTAssertEqual(letterDays(sortingOn: trips), [57, 176], "fewer for someone who sorts after trips")
     }
 
     func testStoreLetterWaitsAWeekAfterARatingRequest() {
-        let progress = threeDayProgress()
-        let request = day(2)
-        XCTAssertNil(letter(progress, .tip, lastRatingRequest: request, at: request.addingTimeInterval(6 * 86_400)))
-        XCTAssertEqual(letter(progress, .tip, lastRatingRequest: request, at: request.addingTimeInterval(7 * 86_400)), .support)
-        XCTAssertNil(letter(progress, .tip, lastRatingRequest: request, at: request.addingTimeInterval(-86_400)),
-                     "a clock set back before the request")
+        let history = dueHistory()
+        XCTAssertNil(letter(history, lastRatingRequest: day(30), day: 36))
+        XCTAssertEqual(letter(history, lastRatingRequest: day(30), day: 37), .support)
+        XCTAssertNil(letter(history, lastRatingRequest: day(30), day: 29), "a clock set back before the request")
     }
 
-    // MARK: - 1.16 letter
-
-    func testUpdatersTo116GetItsLetterAtOnceAndNewInstallsDont() {
-        let fresh = SupportLetterProgress()
+    func testUpdatersTo116GetItsLetterFirstAndLaterOnesAfterThat() {
         for version in ["1.16", "1.16.0", "1.16.3"] {
-            XCTAssertEqual(letter(fresh, .current, version: version, existing: true, lastRatingRequest: day(0), at: day(0)),
+            XCTAssertEqual(letter(SupportLetterHistory(), version: version, existing: true, lastRatingRequest: day(0), day: 0),
                            .release116, version)
-            XCTAssertNil(letter(fresh, .current, version: version, at: day(0)), "a new install: \(version)")
+            XCTAssertNil(letter(SupportLetterHistory(), version: version, day: 0), "a new install: \(version)")
         }
         for version in ["", "1", "1.1", "1.160.0", "1.17.0", "2.16.0"] {
-            XCTAssertNil(letter(fresh, .current, version: version, existing: true, at: day(0)), version)
+            XCTAssertNil(letter(SupportLetterHistory(), version: version, existing: true, day: 0), version)
         }
+        var history = SupportLetterHistory()
+        history.recordLetter(at: day(0))
+        for day in 1...5 { sort(&history, Double(day)) }
+        XCTAssertNil(letter(history, version: "1.16.1", existing: true, day: 41))
+        XCTAssertEqual(letter(history, version: "1.16.1", existing: true, day: 42), .again)
     }
 
-    func testOneLetterPerInstall() {
-        var progress = threeDayProgress()
-        progress.wasShown = true
-        XCTAssertNil(letter(progress, .current, at: day(10)))
-        XCTAssertNil(letter(progress, .current, version: "1.16.0", existing: true, at: day(10)))
-    }
-
-    // MARK: - Direct letter
-
-    #if !APP_STORE
-    func testDirectLetterUsesTheRatingThresholds() {
-        var progress = SupportLetterProgress()
-        record(&progress, day: 0)
-        record(&progress, day: 0)
-        XCTAssertNil(letter(progress, .direct, at: day(0)))
-        record(&progress, day: 0)
-        XCTAssertNil(letter(progress, .direct, at: day(0)), "one day only")
-        record(&progress, day: 1)
-        XCTAssertEqual(letter(progress, .direct, at: day(1)), .support)
-    }
-    #endif
-
-    func testJobsThatDontCountLeaveProgressAlone() {
-        var progress = SupportLetterProgress()
-        let destination = URL(fileURLWithPath: "/private/tmp/support-note-destination")
-        let stopped = ExportManager.Outcome(mode: .copy, files: 1, failedPhotos: 0, inconsistentPhotos: 0,
-            cancelled: true, cancellationReason: .userConfirmed, journalFailure: false, recoveryRequired: false,
-            failureMessage: nil, destination: destination, destinations: [destination], xmpSummary: nil)
-        progress.record(.export(stopped), date: firstDay, calendar: calendar)
-        XCTAssertEqual(progress, SupportLetterProgress())
+    func testATipOrDontAskAgainEndsItAndTheSupportPagePausesItForAYear() {
+        var over = dueHistory()
+        over.isOver = true
+        XCTAssertNil(letter(over, day: 4_000))
+        XCTAssertNil(letter(over, version: "1.16.0", existing: true, day: 4_000))
+        var opened = dueHistory()
+        opened.lastSupportPage = day(28)
+        XCTAssertNil(letter(opened, day: 28 + 364))
+        XCTAssertEqual(letter(opened, day: 28 + 365), .support)
     }
 
     // MARK: - Coordinator
 
     func testInactiveCoordinatorLeavesDefaultsAlone() throws {
-        let asks = SupportAsks(defaults: try makeDefaults(), calendar: calendar)
-        asks.recordFinishedJob(copy(), date: firstDay)
-        XCTAssertEqual(asks.progress, SupportLetterProgress())
-        XCTAssertNil(asks.dueLetter)
-    }
-
-    func testAJobFinishedNowWaitsForTheNextLaunch() throws {
         let defaults = try makeDefaults()
         let asks = SupportAsks(defaults: defaults, calendar: calendar)
-        activate(asks, at: day(0))
-        for day in [0.0, 0, 1, 2] { asks.recordFinishedJob(copy(), date: self.day(day)) }
-        XCTAssertNil(asks.dueLetter, "never in the launch that finished the job")
-        let next = SupportAsks(defaults: defaults, calendar: calendar)
-        activate(next, at: day(2))
-        XCTAssertEqual(next.dueLetter, .support)
+        asks.recordSorting()
+        XCTAssertEqual(asks.history, SupportLetterHistory())
+        XCTAssertNil(defaults.data(forKey: SupportAsks.Keys.history))
     }
 
-    func testLetterShowsOnceAndClaimsTheLaunch() throws {
+    func testSortingCountsEachDayOnceAndALetterWaitsForTheNextLaunch() throws {
         let defaults = try makeDefaults()
-        let asks = try dueAsks(defaults: defaults)
-        XCTAssertFalse(asks.allows(.usageCountsConsent), "the panel waits while a letter is due")
-        XCTAssertTrue(asks.allows(.ratingRequest))
-        asks.letterDidAppear()
-        XCTAssertNil(asks.dueLetter)
-        XCTAssertFalse(asks.allows(.ratingRequest))
-        XCTAssertFalse(asks.allows(.usageCountsConsent))
-        let relaunched = SupportAsks(defaults: defaults, calendar: calendar)
-        activate(relaunched, version: "1.16.0", existing: true, at: day(5))
-        XCTAssertNil(relaunched.dueLetter)
-        XCTAssertTrue(relaunched.allows(.usageCountsConsent))
+        @MainActor final class Clock { var day = 0.0 }
+        let clock = Clock()
+        let asks = SupportAsks(defaults: defaults, calendar: calendar, now: { self.day(clock.day) })
+        activate(asks)
+        for day in [0.0, 0, 0.1, 7, 14, 21, 28] { clock.day = day; asks.recordSorting() }
+        XCTAssertEqual(asks.history.sortingDays.count, 5)
+        XCTAssertNil(asks.dueLetter, "never in the launch that made it due")
+        let next = SupportAsks(defaults: defaults, calendar: calendar, now: { self.day(29) })
+        activate(next)
+        XCTAssertEqual(next.dueLetter, .support)
+        next.letterDidAppear()
+        XCTAssertEqual(next.history.sortingDays, [])
+        XCTAssertFalse(next.allows(.ratingRequest), "one ask per launch")
+        XCTAssertFalse(next.allows(.usageCountsConsent))
+        let after = SupportAsks(defaults: defaults, calendar: calendar, now: { self.day(29) })
+        activate(after)
+        XCTAssertNil(after.dueLetter)
+        XCTAssertTrue(after.allows(.usageCountsConsent))
+    }
+
+    func testAnswersSurviveRelaunch() throws {
+        for answer in [{ (asks: SupportAsks) in asks.endLetters() }, { $0.didOpenSupportPage() }] {
+            let defaults = try makeDefaults()
+            let asks = try dueAsks(defaults: defaults)
+            XCTAssertFalse(asks.allows(.usageCountsConsent), "the panel waits while a letter is due")
+            answer(asks)
+            XCTAssertNil(asks.dueLetter)
+            let next = SupportAsks(defaults: defaults, calendar: calendar, now: { self.day(200) })
+            activate(next)
+            XCTAssertNil(next.dueLetter)
+        }
     }
 
     func testRatingRequestBlocksTheLetterForThatLaunch() throws {
@@ -148,13 +149,13 @@ final class SupportAsksTests: XCTestCase {
     func testUnansweredConsentRowTakesOnlyTheFirstLaunchThatShowsIt() throws {
         let defaults = try makeDefaults()
         let first = SupportAsks(defaults: defaults, calendar: calendar)
-        activate(first, at: day(0))
+        activate(first)
         first.consentRowDidAppear()
         first.consentRowDidAppear()
         XCTAssertFalse(first.allows(.ratingRequest))
         XCTAssertFalse(first.allows(.supportLetter))
         let next = SupportAsks(defaults: defaults, calendar: calendar)
-        activate(next, at: day(1))
+        activate(next)
         next.consentRowDidAppear()
         XCTAssertTrue(next.allows(.ratingRequest))
         XCTAssertTrue(next.allows(.supportLetter))
@@ -184,7 +185,7 @@ final class SupportAsksTests: XCTestCase {
         _ = store.beginExternalFolderRequest()
         XCTAssertNil(store.supportAsks.dueLetter)
         XCTAssertTrue(store.supportAsks.allows(.usageCountsConsent), "the panel no longer waits")
-        XCTAssertFalse(store.supportAsks.progress.wasShown)
+        XCTAssertNil(store.supportAsks.history.lastLetter)
         let next = SessionStore(reviewDefaults: defaults, usageCountsSender: nil)
         next.supportAsks.activate(version: "1.16.0", isExistingInstall: true, lastRatingRequest: nil)
         XCTAssertEqual(next.supportAsks.dueLetter, .release116)
@@ -221,57 +222,60 @@ final class SupportAsksTests: XCTestCase {
         window.orderBack(nil)
         defer { window.close() }
         let deadline = ContinuousClock.now + .seconds(10)
-        while !store.supportAsks.progress.wasShown, ContinuousClock.now < deadline {
+        while store.supportAsks.history.lastLetter == nil, ContinuousClock.now < deadline {
             try await Task.sleep(for: .milliseconds(50))
         }
         XCTAssertEqual(store.supportLetter, .release116)
         XCTAssertNotNil(window.attachedSheet)
-        XCTAssertTrue(store.supportAsks.progress.wasShown)
+        XCTAssertNotNil(store.supportAsks.history.lastLetter)
         store.supportLetter = nil
     }
 
     // MARK: - Helpers
 
-    private func letter(_ progress: SupportLetterProgress, _ route: SupportRoute, version: String = "1.17.0",
-                        existing: Bool = false, lastRatingRequest: Date? = nil, at date: Date) -> SupportLetter? {
-        progress.letter(route: route, version: version, isExistingInstall: existing,
-                        lastRatingRequest: lastRatingRequest, at: date)
+    private func letter(_ history: SupportLetterHistory, version: String = "1.17.0", existing: Bool = false,
+                        lastRatingRequest: Date? = nil, day offset: Double) -> SupportLetter? {
+        history.letter(version: version, isExistingInstall: existing, lastRatingRequest: lastRatingRequest, at: day(offset))
     }
 
-    private func activate(_ asks: SupportAsks, version: String = "1.17.0", existing: Bool = false, at date: Date) {
-        asks.activate(version: version, isExistingInstall: existing, lastRatingRequest: nil, at: date)
+    private func sort(_ history: inout SupportLetterHistory, _ offset: Double) {
+        _ = history.recordSorting(at: day(offset), calendar: calendar)
     }
 
-    /// A launch with the short letter due.
+    /// The days a letter opens for someone who launches Louppe only to sort.
+    private func letterDays(sortingOn days: [Int]) -> [Int] {
+        var history = SupportLetterHistory()
+        var shown: [Int] = []
+        for day in days {
+            if letter(history, day: Double(day)) != nil {
+                shown.append(day)
+                history.recordLetter(at: self.day(Double(day)))
+            }
+            sort(&history, Double(day))
+        }
+        return shown
+    }
+
+    private func dueHistory() -> SupportLetterHistory {
+        var history = SupportLetterHistory()
+        for day in [0.0, 7, 14, 21, 28] { sort(&history, day) }
+        return history
+    }
+
+    private func activate(_ asks: SupportAsks) {
+        asks.activate(version: "1.17.0", isExistingInstall: false, lastRatingRequest: nil)
+    }
+
+    /// A launch with the first letter due.
     private func dueAsks(defaults: UserDefaults) throws -> SupportAsks {
-        defaults.set(3, forKey: SupportAsks.Keys.finishedJobs)
-        defaults.set([day(0), day(1), day(2)], forKey: SupportAsks.Keys.finishedJobDays)
-        let asks = SupportAsks(defaults: defaults, calendar: calendar)
-        activate(asks, at: day(2))
+        defaults.set(try JSONEncoder().encode(dueHistory()), forKey: SupportAsks.Keys.history)
+        let asks = SupportAsks(defaults: defaults, calendar: calendar, now: { self.day(30) })
+        activate(asks)
         XCTAssertEqual(asks.dueLetter, .support)
         return asks
     }
 
-    private func threeDayProgress() -> SupportLetterProgress {
-        var progress = SupportLetterProgress()
-        for day in [0.0, 1, 2] { record(&progress, day: day) }
-        return progress
-    }
-
     private func day(_ offset: Double) -> Date { firstDay.addingTimeInterval(offset * 86_400) }
-
-    private func record(_ progress: inout SupportLetterProgress, day offset: Double) {
-        progress.record(copy(), date: day(offset), calendar: calendar)
-    }
-
-    private func copy() -> ReviewPromptJob { .export(exportOutcome()) }
-
-    private func exportOutcome() -> ExportManager.Outcome {
-        let destination = URL(fileURLWithPath: "/private/tmp/support-note-destination")
-        return ExportManager.Outcome(mode: .copy, files: 2, failedPhotos: 0, inconsistentPhotos: 0,
-            cancelled: false, cancellationReason: nil, journalFailure: false, recoveryRequired: false,
-            failureMessage: nil, destination: destination, destinations: [destination], xmpSummary: nil)
-    }
 
     private func xmpResult() -> XMPPublicationResult {
         XMPPublicationResult(created: 1, updated: 0, alreadyCurrent: 0, skipped: 0,

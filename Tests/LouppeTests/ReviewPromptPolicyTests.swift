@@ -167,14 +167,13 @@ final class ReviewPromptPolicyTests: XCTestCase {
         XCTAssertFalse(policy.isEligible(version: "1.16.0", at: firstDay.addingTimeInterval(13 * 86_400)))
         XCTAssertTrue(policy.isEligible(version: "1.16.0", at: firstDay.addingTimeInterval(14 * 86_400)))
 
-        var letter = SupportLetterProgress()
-        for day in 0..<3 {
-            letter.record(copy(), date: firstDay.addingTimeInterval(Double(day) * 86_400), calendar: calendar)
-        }
-        XCTAssertNil(letter.letter(route: .tip, version: "1.17.0", isExistingInstall: true,
-                                   lastRatingRequest: dated, at: firstDay.addingTimeInterval(6 * 86_400)))
-        XCTAssertEqual(letter.letter(route: .tip, version: "1.17.0", isExistingInstall: true,
-                                   lastRatingRequest: dated, at: firstDay.addingTimeInterval(7 * 86_400)), .support)
+        // Otherwise due, so only the rating gap can hold it.
+        var history = SupportLetterHistory()
+        for day in 0..<5 { _ = history.recordSorting(at: firstDay.addingTimeInterval(Double(day - 60) * 86_400), calendar: calendar) }
+        XCTAssertNil(history.letter(version: "1.17.0", isExistingInstall: true, lastRatingRequest: dated,
+                                    at: firstDay.addingTimeInterval(6 * 86_400)))
+        XCTAssertEqual(history.letter(version: "1.17.0", isExistingInstall: true, lastRatingRequest: dated,
+                                      at: firstDay.addingTimeInterval(7 * 86_400)), .support)
         #if APP_STORE
         XCTAssertEqual(AppStoreReviewPrompt(defaults: defaults).policy.lastRequestDate, firstDay)
         #endif

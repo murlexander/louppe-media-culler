@@ -109,24 +109,30 @@ pre-prompt. The small UserDefaults counters stay on the Mac.
 
 ## Support letter and one ask per launch
 
-Once per install, a sheet on Welcome carries a short letter from Alex
-(`SupportLetterView`). It is chosen at launch and opens only on a quiet Welcome:
-no result, error, job, sheet or open panel for a full second. It never shares the
-window with a job's result. Opening a folder first leaves it for a later launch,
-and a Finder open closes it.
+A sheet on Welcome carries a short letter from Alex (`SupportLetterView`, rules
+in `SupportLetterHistory`). It is chosen at launch and opens only on a quiet
+Welcome: no result, error, job, sheet or open panel for a full second. It never
+shares the window with a job's result. Opening a folder first leaves it for a
+later launch, and a Finder open closes it.
 
-- **1.16 letter:** anyone who updated to 1.16.x, at the first launch that
-  reaches Welcome. It says what is new and that the
-  iPhone and iPad app is coming, then asks for support. Update that line in the
-  first Mac release after the mobile app is out.
-- **Short letter:** everyone else. The Store build needs finished jobs on three
-  different days and at least seven days since any rating request; the direct
-  download needs three finished jobs on two days. It opens at a later launch.
+A sorting day is a day with at least one Yes or No.
+
+- **1.16 letter:** anyone who updated to 1.16.x, at the first quiet launch. It
+  says what is new and that the iPhone and iPad app is coming, then asks for
+  support. Update that line in the first Mac release after the mobile app is out.
+- **First letter:** everyone else, after five sorting days and two weeks since
+  the first of them.
+- **Later letters:** five more sorting days and at least six weeks since the
+  last one, with **Don’t Ask Again**.
+- **End:** a Store tip (also one found in the purchase history on macOS 15 and
+  later) or Don’t Ask Again ends it for good. The direct build can't see a
+  Revolut payment, so opening that page from anywhere pauses it for a year.
+- **Rating requests:** the letter keeps seven days away from the last one.
 
 The Store button is **Leave a Tip…** (the StoreKit tip window). The direct
-download has **Star on GitHub** and **Support Louppe** (Revolut). Return presses
-no button, so it never opens a payment page; Escape closes. Its counters are
-separate `louppe.supportLetter.*` keys.
+download has **Support Louppe** (Revolut) and, on the first letter, **Star on
+GitHub**. Return presses no button, so it never opens a payment page; Escape
+closes. The history is `louppe.supportLetter.history` and stays on the Mac.
 
 At most one ask shows per app launch: the usage-counts choice on the start
 screen, a rating request, or the letter. The usage-counts choice waits for a
