@@ -38,11 +38,10 @@
 - Open only some files of a folder: select them in Finder or on the Desktop and choose **Open With → Louppe**, or drop them on Louppe. Louppe shows just those files, and their decisions are saved in the folder they are in.
 - Picture in Picture and Full Screen on a Gallery video share one glass control on macOS 26 and later.
 - Ask in a small panel at the bottom of the start screen, until you answer, whether to share three anonymous counts with Louppe: that you chose Share, your first Yes or No, and a Yes or No on a later day within 30 days. Each is sent once with only the week and whether Louppe came from the App Store or as a download. Nothing is sent unless you choose Share, Louppe works the same either way, and Settings → General → Share anonymous stats changes the choice.
-- Once per install, after several finished jobs, a clean result panel may say that Louppe is free, with Leave a Tip… in the App Store version or Star on GitHub and Support Louppe in the download. It shows once and goes when you close the panel, and Louppe shows at most one such request per launch.
+- Once per install, a short letter from Alex on the start screen says who makes Louppe and how to help: Leave a Tip… in the App Store version, Star on GitHub and Support Louppe in the download. People who update to 1.16 get it at the first launch, with what is new; everyone else after several finished jobs. It never appears beside a job's result, and Louppe shows at most one such request per launch.
 - Keep letters in order while you type in a search field. Right after launch, the first letter typed into the Command Palette could jump to the end, so “airdrop” became “irdropa” and found nothing.
 - In Arabic, lay out the Filter, Sort and Review tips panels right to left like the rest of the window, also when the Mac itself uses another language.
 - App Store version: rating requests are at least 14 days apart.
-- Drop the outdated “I don’t collect usage data” line from the early-user feedback note.
 
 ## 1.15.0 (20) — 2026-12-08
 

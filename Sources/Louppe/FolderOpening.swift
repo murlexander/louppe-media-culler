@@ -58,13 +58,31 @@ final class FolderOpening: ObservableObject {
 
     @discardableResult
     func open(_ urls: [URL]) -> String? {
+        let closesLetter = store?.supportLetter != nil
         let id = beginRequest()
-        if let message = Self.requestError(for: urls) ?? openingGateError() {
+        if let message = Self.requestError(for: urls) ?? (closesLetter ? nil : openingGateError()) {
             error = message
             return message
         }
+        if closesLetter {
+            Task {
+                await letterSheetDidClose()
+                guard requestID == id else { return }
+                error = openingGateError()
+                if error == nil { validateAndOpen(urls, requestID: id) }
+            }
+            return nil
+        }
         validateAndOpen(urls, requestID: id)
         return nil
+    }
+
+    /// Beginning a request closes Alex's letter; its sheet takes a moment to go.
+    private func letterSheetDidClose() async {
+        let deadline = ContinuousClock.now + .seconds(2)
+        while NSApplication.shared.mainWindow?.attachedSheet != nil, ContinuousClock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(50))
+        }
     }
 
     private func beginRequest() -> UUID {
@@ -219,12 +237,14 @@ final class FolderOpening: ObservableObject {
         }
         // Refuse before loading: a drop made while Louppe is busy must not
         // open its folder later, once the provider resolves.
-        if let message = openingGateError() {
+        let closesLetter = store?.supportLetter != nil
+        if !closesLetter, let message = openingGateError() {
             error = message
             return true
         }
         let id = beginRequest()
         Task { @MainActor in
+            if closesLetter { await letterSheetDidClose() }
             var urls: [URL] = []
             for provider in providers {
                 guard let url = await Self.fileURL(from: provider) else { continue }

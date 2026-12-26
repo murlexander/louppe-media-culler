@@ -34,7 +34,6 @@ final class CullingShowcaseVisualTests: XCTestCase {
             defaults.removePersistentDomain(forName: suite)
             try? fm.removeItem(at: root)
         }
-        defaults.set(true, forKey: EarlyUserFeedback.shownKey)
         defaults.set(false, forKey: "louppe.showQuickStart")
         ReviewPreferences(advancesAfterDecision: false).save(to: defaults)
         let store = SessionStore(

@@ -90,7 +90,6 @@ struct StatusNoticeHosting: ViewModifier {
 struct StatusNoticeLayer: View {
     @ObservedObject var store: SessionStore
     @ObservedObject var sheetState: WindowSheetState
-    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         ZStack {
@@ -105,25 +104,6 @@ struct StatusNoticeLayer: View {
         .animation(.easeOut(duration: 0.2), value: sheetState.isSheetFree)
     }
 
-    /// The support note, if this panel carries it. The panel doesn't close
-    /// itself while the note shows.
-    private func supportNote(for notice: SessionStatusNotice) -> SupportNoteRow? {
-        store.supportNote(for: notice).map { kind in
-            SupportNoteRow(kind: kind, openTip: openTip,
-                           didAppear: { store.supportNoteDidAppear() })
-        }
-    }
-
-    private func openTip() {
-        #if APP_STORE
-        openWindow(id: TipView.windowID)
-        #endif
-    }
-
-    private func closesAfter(_ notice: SessionStatusNotice) -> Duration? {
-        store.supportNote(for: notice) == nil ? store.exportCompletionVisibleDuration : nil
-    }
-
     @ViewBuilder
     private func panel(_ notice: SessionStatusNotice) -> some View {
         switch notice {
@@ -132,16 +112,14 @@ struct StatusNoticeLayer: View {
                 title: export.title,
                 detail: export.detail,
                 action: .init(title: export.revealTitle) { store.revealExportCompletion() },
-                closesAfter: closesAfter(notice),
-                supportNote: supportNote(for: notice),
+                closesAfter: store.exportCompletionVisibleDuration,
                 dismiss: { store.dismissStatusNotice() }
             )
         case .countReport(let report):
             SessionStatusPanel(
                 title: report.title,
                 detail: report.detail,
-                closesAfter: closesAfter(notice),
-                supportNote: supportNote(for: notice),
+                closesAfter: store.exportCompletionVisibleDuration,
                 dismiss: { store.dismissStatusNotice() }
             )
         case .sourceOperation(let source):
@@ -155,7 +133,6 @@ struct StatusNoticeLayer: View {
                 action: SessionStatusPanel.undoAction(for: source, isNextUndo: store.isNextUndo(of: source),
                                                       canUndo: store.canUndo) { store.undoSourceChange(recordID: source.undoRecordID) },
                 closesAfter: nil,
-                supportNote: supportNote(for: notice),
                 dismiss: { store.dismissStatusNotice() }
             )
         }

@@ -148,7 +148,7 @@ final class ReviewPromptPolicyTests: XCTestCase {
 
     /// A request from before 1.16 stored only its version (the literal key
     /// 1.13–1.15 shipped). The first launch of 1.16 dates it once, so the
-    /// 14-day gap and the tip note's 7-day wait count from that launch.
+    /// 14-day gap and the support letter's 7-day wait count from that launch.
     func testRequestWithoutADateIsDatedOnceAtLaunchAndBothGapsCountFromIt() throws {
         let domain = "ReviewPromptPolicyTests.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: domain))
@@ -167,12 +167,14 @@ final class ReviewPromptPolicyTests: XCTestCase {
         XCTAssertFalse(policy.isEligible(version: "1.16.0", at: firstDay.addingTimeInterval(13 * 86_400)))
         XCTAssertTrue(policy.isEligible(version: "1.16.0", at: firstDay.addingTimeInterval(14 * 86_400)))
 
-        var tip = SupportNoteProgress()
+        var letter = SupportLetterProgress()
         for day in 0..<3 {
-            tip.record(copy(), date: firstDay.addingTimeInterval(Double(day) * 86_400), calendar: calendar)
+            letter.record(copy(), date: firstDay.addingTimeInterval(Double(day) * 86_400), calendar: calendar)
         }
-        XCTAssertFalse(tip.isEligible(.tip, lastRatingRequest: dated, at: firstDay.addingTimeInterval(6 * 86_400)))
-        XCTAssertTrue(tip.isEligible(.tip, lastRatingRequest: dated, at: firstDay.addingTimeInterval(7 * 86_400)))
+        XCTAssertNil(letter.letter(route: .tip, version: "1.17.0", isExistingInstall: true,
+                                   lastRatingRequest: dated, at: firstDay.addingTimeInterval(6 * 86_400)))
+        XCTAssertEqual(letter.letter(route: .tip, version: "1.17.0", isExistingInstall: true,
+                                   lastRatingRequest: dated, at: firstDay.addingTimeInterval(7 * 86_400)), .support)
         #if APP_STORE
         XCTAssertEqual(AppStoreReviewPrompt(defaults: defaults).policy.lastRequestDate, firstDay)
         #endif

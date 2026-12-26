@@ -42,7 +42,7 @@ enum ReviewPromptHistory {
 
     /// Before 1.16 a request stored only its version. The first launch that
     /// finds such a request stores this launch as its date, once, so the
-    /// 14-day gap and the tip note's 7-day wait count from it.
+    /// 14-day gap and the support letter's 7-day wait count from it.
     static func dateRequestWithoutDate(in defaults: UserDefaults, now: Date) {
         guard defaults.string(forKey: lastRequestedVersionKey) != nil,
               defaults.object(forKey: lastRequestDateKey) == nil else { return }

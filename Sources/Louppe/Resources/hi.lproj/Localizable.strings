@@ -109,8 +109,6 @@
 "Don’t Share" = "साझा न करें";
 "Leave a Tip…" = "टिप दें…";
 "Louppe can’t open these files. Select a folder, or photos, videos, audio or text files." = "Louppe ये फ़ाइलें नहीं खोल सकता। कोई फ़ोल्डर, या फ़ोटो, वीडियो, ऑडियो या टेक्स्ट फ़ाइलें चुनें।";
-"Louppe is free and open source. Tips are optional." = "Louppe मुफ़्त और ओपन सोर्स है। टिप देना वैकल्पिक है।";
-"Louppe is free. Tips are optional and unlock nothing." = "Louppe मुफ़्त है। टिप देना वैकल्पिक है और इससे कुछ भी अनलॉक नहीं होता।";
 "Louppe needs to check the decisions already saved in “{0}”. Open the whole folder once, then open your selection again. Nothing was changed." = "Louppe को “{0}” में पहले से सहेजे गए निर्णय जाँचने हैं। पूरा फ़ोल्डर एक बार खोलें, फिर अपना चयन दोबारा खोलें। कुछ भी नहीं बदला गया।";
 "Louppe saves your decisions in “{0}”. Allow access to that folder to review the selected files." = "Louppe आपके निर्णय “{0}” में सहेजता है। चुनी गई फ़ाइलें देखने के लिए उस फ़ोल्डर का ऐक्सेस दें।";
 "Mark No; advance if enabled in Review settings. Press again to make it Unmarked." = "“नहीं” चिह्नित करें; समीक्षा सेटिंग में सक्षम होने पर आगे बढ़ें। दोबारा दबाने पर यह अचिह्नित हो जाता है।";
@@ -326,7 +324,6 @@
 "Each route needs a separate destination folder." = "हर मार्ग का अलग गंतव्य फ़ोल्डर होना चाहिए।";
 "Edit the name without its extension. Matching RAW, JPEG, and XMP files are renamed together." = "एक्सटेंशन छोड़कर नाम बदलें। मेल खाने वाली RAW, JPEG और XMP फ़ाइलों के नाम साथ बदलेंगे।";
 "Editing app options" = "संपादन ऐप विकल्प";
-"Email me" = "मुझे ईमेल करें";
 "Empty text file" = "खाली पाठ फ़ाइल";
 "Enable this level before reordering it" = "इसे फिर से व्यवस्थित करने से पहले इस स्तर को सक्षम करें";
 "Enabled parts form names in this order, separated by underscores. Extensions stay unchanged." = "सक्रिय हिस्से इस क्रम में, अंडरस्कोर से अलग होकर नाम बनाएँगे। एक्सटेंशन नहीं बदलेंगे।";
@@ -439,7 +436,6 @@
 "Highlight clipping" = "हाइलाइट क्लिपिंग";
 "Highlights" = "हाइलाइट्स";
 "Histogram unavailable" = "हिस्टोग्राम उपलब्ध नहीं है";
-"Tell me how you found Louppe, how you use it, and what to improve." = "बताएँ कि आपको Louppe कैसे मिला, आप इसे कैसे इस्तेमाल करते हैं और क्या बेहतर हो सकता है।";
 "ISO 100–1,000,000. Press Return to apply." = "ISO 100–1,000,000। लागू करने के लिए Return दबाएँ।";
 "ISO or above" = "ISO या उससे अधिक";
 "ISO {0} (warning at ISO {1} or above)" = "ISO {0} (ISO {1} या अधिक पर चेतावनी)";
@@ -1245,7 +1241,6 @@
 "Your latest ratings are not saved: the session is too large to reopen. Both saved copies remain untouched. Keep this session open and contact Alex." = "आपकी नवीनतम रेटिंग नहीं सहेजी गईं: सत्र फिर खोलने के लिए बहुत बड़ा है। दोनों सहेजी कॉपियाँ नहीं बदली हैं। सत्र खुला रखें और Alex से संपर्क करें।";
 "Your latest ratings aren't saved" = "आपकी नवीनतम रेटिंग नहीं सहेजी गईं";
 "Your ratings are safe in Louppe's backup, but the folder session file couldn't be updated. Retry when the folder is available." = "आपकी रेटिंग Louppe के बैकअप में सुरक्षित हैं, पर फ़ोल्डर की सत्र फ़ाइल अपडेट नहीं हो सकी। फ़ोल्डर उपलब्ध होने पर फिर आज़माएँ।";
-"You’re one of Louppe’s first users <3" = "आप Louppe के पहले उपयोगकर्ताओं में से एक हैं <3";
 "Zoom from 30% to 400%. At 100%, one source pixel fills one display pixel." = "ज़ूम 30% से 400% तक। 100% पर मूल का एक पिक्सेल स्क्रीन का एक पिक्सेल भरता है।";
 "Zoom with the slider or pinch; pan with two-finger scrolling or dragging. S returns custom zoom to centered 100%, then toggles Fit. A toggles Phone size. Double-click a point to inspect it at 100%." = "स्लाइडर या पिंच से ज़ूम करें; दो उँगलियों से स्क्रॉल करके या खींचकर पैन करें। S कस्टम ज़ूम को केंद्रित 100% पर लौटाता है, फिर फ़िट मोड बदलता है। A फ़ोन का आकार बदलता है। किसी बिंदु को 100% पर जाँचने के लिए वहाँ डबल-क्लिक करें।";
 "accept photo" = "फोटो स्वीकार करना";
@@ -1634,14 +1629,21 @@
 /* Optional StoreKit tips. */
 "Support Louppe" = "Louppe का समर्थन करें";
 "Support Louppe…" = "Louppe का समर्थन करें…";
-"Help Alex keep developing Louppe. Tips are optional, one-time purchases and do not unlock features." = "Louppe का विकास जारी रखने में Alex की मदद करें। टिप देना वैकल्पिक है, यह एक बार की खरीदारी है और इससे कोई सुविधा अनलॉक नहीं होती।";
+"Hey, Alex here" = "नमस्ते, मैं Alex हूँ";
+"Louppe 1.16 is much faster, especially in big folders." = "Louppe 1.16 काफ़ी तेज़ है, ख़ासकर बड़े फ़ोल्डरों में।";
+"There’s also a map of where you took your photos, and you can pick your own accent color in Settings." = "अब एक मानचित्र भी है जो दिखाता है कि आपने फ़ोटो कहाँ लीं, और आप सेटिंग्स में अपना पसंदीदा ऐक्सेंट रंग चुन सकते हैं।";
+"I make Louppe, and it’s free for everyone. If you like it, you can help me keep building it." = "Louppe मैं बनाता हूँ, और यह सबके लिए मुफ़्त है। अगर यह आपको पसंद है, तो आप इसे आगे बनाते रहने में मेरी मदद कर सकते हैं।";
+"I’m a photographer, and I make Louppe. It’s free for everyone, and it will stay that way." = "मैं फ़ोटोग्राफ़र हूँ और Louppe बनाता हूँ। यह सबके लिए मुफ़्त है और आगे भी रहेगा।";
+"If you like it, you can help me keep building it." = "अगर यह आपको पसंद है, तो आप इसे आगे बनाते रहने में मेरी मदद कर सकते हैं।";
+"I make Louppe, and it’s free for everyone. Tips help me keep building it." = "Louppe मैं बनाता हूँ, और यह सबके लिए मुफ़्त है। टिप से मुझे इसे आगे बनाते रहने में मदद मिलती है।";
+"A tip is a one-time purchase and doesn’t unlock anything." = "टिप एक बार की खरीदारी है और इससे कुछ भी अनलॉक नहीं होता।";
+"Thank you! This helps me keep building Louppe." = "धन्यवाद! इससे मुझे Louppe को आगे बनाते रहने में मदद मिलती है।";
 "Loading tips…" = "टिप के विकल्प लोड हो रहे हैं…";
 "Couldn’t load tips." = "टिप के विकल्प लोड नहीं हो सके।";
 "Tips are unavailable right now. Try again later." = "अभी टिप देना उपलब्ध नहीं है। बाद में फिर कोशिश करें।";
 "Apple could not verify the tip. Contact Alex if you were charged." = "Apple टिप की पुष्टि नहीं कर सका। यदि पैसे कटे हैं, तो Alex से संपर्क करें।";
 "Waiting for Apple…" = "Apple की प्रतीक्षा हो रही है…";
 "Your tip is awaiting approval. Apple will complete it after approval." = "आपकी टिप मंज़ूरी की प्रतीक्षा में है। मंज़ूरी के बाद Apple इसे पूरा करेगा।";
-"Thank you for supporting Louppe!" = "Louppe का समर्थन करने के लिए धन्यवाद!";
 "Couldn’t complete the tip. {0}" = "टिप पूरी नहीं हो सकी। {0}";
 
 "Version" = "संस्करण";
@@ -1652,7 +1654,6 @@
 
 "Updates are disabled in this review build." = "इस समीक्षा बिल्ड में अपडेट बंद हैं।";
 
-"Louppe is always free and open source. Tips are optional." = "Louppe हमेशा मुफ़्त और ओपन सोर्स है। टिप देना वैकल्पिक है।";
 
 "Source code" = "स्रोत कोड";
 

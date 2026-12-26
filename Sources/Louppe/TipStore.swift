@@ -21,6 +21,8 @@ protocol TipPaymentClient: AnyObject {
     func products() async throws -> [TipOption]
     func purchase(productID: String) async throws -> TipPurchaseResult
     func observeTransactions(_ receive: @escaping @MainActor (TipPurchaseResult) -> Void)
+    /// A tip from this Apple account, in this install or an earlier one.
+    func hasTipped() async -> Bool
 }
 
 @MainActor
@@ -35,6 +37,9 @@ final class TipStore: ObservableObject {
 
     @Published private(set) var catalog: CatalogState = .idle
     @Published private(set) var purchaseState: PurchaseState = .idle
+    /// Called once a tip is known, so Alex's letter stops.
+    var onTip: (() -> Void)? { didSet { if hasTipped { onTip?() } } }
+    private var hasTipped = false { didSet { if hasTipped { onTip?() } } }
     private let client: any TipPaymentClient
 
     init(client: any TipPaymentClient = StoreKitTipClient()) {
@@ -43,6 +48,9 @@ final class TipStore: ObservableObject {
         // tip window. The client also drains unfinished verified transactions.
         client.observeTransactions { [weak self] result in
             self?.receive(result)
+        }
+        Task { [weak self, client] in
+            if await client.hasTipped() { self?.hasTipped = true }
         }
     }
 
@@ -76,7 +84,9 @@ final class TipStore: ObservableObject {
 
     private func receive(_ result: TipPurchaseResult) {
         switch result {
-        case .completed: purchaseState = .completed
+        case .completed:
+            purchaseState = .completed
+            hasTipped = true
         case .pending: purchaseState = .pending
         case .cancelled: purchaseState = .idle
         }
@@ -141,6 +151,17 @@ private final class StoreKitTipClient: TipPaymentClient {
                 if await self.complete(verification) { receive(.completed) }
             }
         }
+    }
+
+    /// Finished consumables appear here on macOS 15 and later, because the
+    /// Store Info.plist sets SKIncludeConsumableInAppPurchaseHistory.
+    func hasTipped() async -> Bool {
+        for await verification in StoreKit.Transaction.all {
+            if case .verified(let transaction) = verification,
+               TipOption.productIDs.contains(transaction.productID),
+               transaction.revocationDate == nil { return true }
+        }
+        return false
     }
 
     private func complete(_ verification: VerificationResult<StoreKit.Transaction>) async -> Bool {

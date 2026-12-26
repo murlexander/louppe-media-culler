@@ -96,8 +96,7 @@ None counts as passed until run in its stated environment. Owner: **Alex** unles
 
 - [ ] **Usage counts end to end:** a release build (direct and signed Store) sends `opted_in`, `first_mark` and `second_day` once each to the deployed Worker, and Don’t Share sends nothing. Owner: agent with the Worker deployed.
 - [ ] **Store signing:** `package_app_store.sh` accepts the six entitlements, including outgoing network and USB, with the real identities.
-- [ ] **VoiceOver reading order:** the Welcome usage-counts section (heading, question with its What’s sent link, then Share and Don’t Share), the Settings switch, and the support note in a result panel (result, panel buttons, then the note and its buttons; Return presses no note button).
-- [ ] **Note on dark glass with accessibility settings:** with Increase Contrast and with Reduce Transparency, the support note's caption text and button labels stay readable on the dark result panel.
+- [ ] **VoiceOver reading order:** the Welcome usage-counts section (heading, question with its What’s sent link, then Share and Don’t Share), the Settings switch, and Alex's support letter (heading, text, then its buttons; Return presses none).
 
 - [ ] **Share, live:** an AirDrop that arrives, Export's sheet closing after it, and the share menu in the signed App Store build.
 - [ ] **Arabic leftovers:** the Filter and Sort popovers were fixed and checked in the installed app (22 December). Segmented controls such as Filter's Decision row still keep left-to-right order, and the Review tips popover got the same fix but wasn't opened live.

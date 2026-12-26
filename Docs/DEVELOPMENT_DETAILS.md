@@ -1108,8 +1108,8 @@ precedence over the remembered position; it keeps the opening's verified folder.
   Updates shows the running bundle's version/build; direct builds use Sparkle's
   existing file-operation gate and automatic-update preferences, Store builds
   open the App Store, and review builds keep updates disabled. Support reuses
-  the Store tip window or direct tip URL and states that Louppe stays free and
-  open source. Settings does not start purchases.
+  the Store tip window or direct tip URL and says in Alex's voice that
+  Louppe is free and tips help him keep building it. Settings does not start purchases.
   Shortcut subsections start collapsed. Searching or selecting a keyboard key
   reveals matching actions. The shortcut search field does not take focus when
   Settings opens or scrolls; click it to edit. VoiceOver can explicitly focus it.
@@ -1212,12 +1212,12 @@ precedence over the remembered position; it keeps the opening's verified folder.
   accepted manual release review on 15 October; no separate native-speaker
   certification is recorded. See the current release-preparation record.
 
-- `RootView` shows early-user feedback once per preference domain during 1.10.
-  Mark it shown on appearance, including Close/Escape/email, so relaunch or patch
-  updates do not repeat it. Wait for scanning, recovery, file work, and session
-  presentations. Join the shared command gate to block shortcuts/menus behind
-  the sheet. Email opens the system handler for `a@alex-markin.com` and sends
-  nothing.
+- `RootView` shows Alex's support letter once per preference domain
+  (`SupportLetterHosting`), only on a quiet Welcome and never beside a result;
+  [the rules](APP_STORE.md#support-letter-and-one-ask-per-launch). It is used up
+  on appearance, however it closes. It joins the shared command gate, but opening
+  anything (Finder, a drop, a recent or pinned folder) closes it first, or leaves
+  an unopened one for a later launch.
 - After its flexible frame, the Gallery pane clips rendering and hit testing
   to its allocated area; fitted pinch cannot overlap Browser or Info.
   Photo zoom floats inside that pane, 16 points above its bottom edge, without

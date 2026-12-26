@@ -9,9 +9,9 @@ struct TipView: View {
         VStack(alignment: .leading, spacing: 16) {
             Text(L10n.text("Support Louppe"))
                 .font(.title2.bold())
-            Text(L10n.text("Louppe is always free and open source. Tips are optional."))
+            Text(L10n.paragraph(L10n.text("I make Louppe, and it’s free for everyone. Tips help me keep building it.")))
                 .fixedSize(horizontal: false, vertical: true)
-            Text(L10n.text("Help Alex keep developing Louppe. Tips are optional, one-time purchases and do not unlock features."))
+            Text(L10n.text("A tip is a one-time purchase and doesn’t unlock anything."))
                 .fixedSize(horizontal: false, vertical: true)
 
             switch store.catalog {
@@ -48,7 +48,7 @@ struct TipView: View {
                 Text(L10n.text("Your tip is awaiting approval. Apple will complete it after approval."))
                     .foregroundStyle(.secondary)
             case .completed:
-                Text(L10n.text("Thank you for supporting Louppe!"))
+                Text(L10n.text("Thank you! This helps me keep building Louppe."))
             case .failed(let message):
                 Text(L10n.text("Couldn’t complete the tip. \(message)"))
             }

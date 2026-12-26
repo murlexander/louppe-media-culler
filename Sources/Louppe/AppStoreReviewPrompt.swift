@@ -32,9 +32,6 @@ final class AppStoreReviewPrompt {
         )
     }
 
-    /// A request waits for the current job's panel to close.
-    var isPending: Bool { pending }
-
     /// Called once for each worker-confirmed finished job. Jobs that don't
     /// count (`ReviewPromptJob.counts`) leave progress alone and drop a
     /// request still waiting.

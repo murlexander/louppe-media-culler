@@ -71,7 +71,7 @@ struct LouppeApp: App {
                     #endif
                     #if APP_STORE
                     // Initialize the listener even when the tip window stays closed.
-                    _ = tipStore
+                    tipStore.onTip = { store.supportAsks.endLetters() }
                     #endif
                     // Background smoke launches must leave the user's focus alone.
                     if !LouppeLaunchEnvironment.isBackgroundLaunch() {
@@ -108,7 +108,10 @@ struct LouppeApp: App {
                     openWindow(id: TipView.windowID)
                 }
                 #else
-                Link(L10n.text("Support Louppe…"), destination: AppBuildInfo.directTipURL)
+                Button(L10n.text("Support Louppe…")) {
+                    store.supportAsks.didOpenSupportPage()
+                    NSWorkspace.shared.open(AppBuildInfo.directTipURL)
+                }
                 #endif
             }
             #if APP_STORE

@@ -10,7 +10,6 @@ struct RootView: View {
     /// Only the app itself looks for cameras; tests and captures bring their own or none.
     private let cameras: ConnectedCamerasStore
     @State private var isFolderDropTarget = false
-    @AppStorage(EarlyUserFeedback.shownKey) private var hasShownEarlyUserFeedback = false
     @State private var welcomeContentSize: CGSize = .zero
     @State private var warningHeight: CGFloat = 0
     @State private var availableContentSize: CGSize?
@@ -147,15 +146,8 @@ struct RootView: View {
         }
         // Copy's ✕ on the panel asks here; the dialog owns Escape meanwhile.
         .background { CopyStopConfirmation(store: store, relay: store.exportPanelRelay) }
-        .sheet(isPresented: $store.isEarlyUserFeedbackPresented) {
-            EarlyUserFeedbackView()
-                .onAppear { hasShownEarlyUserFeedback = true }
-        }
-        .task(id: canPresentEarlyUserFeedback) {
-            if canPresentEarlyUserFeedback {
-                store.isEarlyUserFeedbackPresented = true
-            }
-        }
+        .modifier(SupportLetterHosting(store: store, asks: store.supportAsks,
+                                       isWindowQuiet: windowSheet.isSheetFree && folderOpening.error == nil))
         .accessibilityHidden(store.isRecoveringInterruptedOperations)
         // Give native selection and active controls the app accent.
         .tint(Color.louppeAccent)
@@ -278,19 +270,6 @@ struct RootView: View {
         // Use the display for source-column layout on both launch and Back.
         // The previous review frame must not set Welcome's opening size.
         return availableContentSize?.width ?? NSScreen.main?.visibleFrame.width ?? 1280
-    }
-
-    private var canPresentEarlyUserFeedback: Bool {
-        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString")
-            as? String ?? ""
-        guard EarlyUserFeedback.shouldPresent(
-            version: version,
-            hasBeenShown: hasShownEarlyUserFeedback
-        ), !store.isFileOperationRunning,
-           !store.isXMPPublicationRunning,
-           !store.isSessionCommandPresentationActive else { return false }
-        if case .scanning = store.phase { return false }
-        return true
     }
 
     private var windowLayout: MainWindowLayout {

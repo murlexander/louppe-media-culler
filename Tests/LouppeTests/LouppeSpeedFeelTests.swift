@@ -307,7 +307,6 @@ private final class FeelRun {
         scratch = FileManager.default.temporaryDirectory.appendingPathComponent("feel-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
         defaults = UserDefaults(suiteName: suite)!
-        defaults.set(true, forKey: EarlyUserFeedback.shownKey)
         defaults.set(true, forKey: CameraQualityWarningPreferences.Keys.isEnabled)
         defaults.set(true, forKey: CameraQualityWarningPreferences.Keys.isHighlightClippingEnabled)
         defaults.set(true, forKey: CameraQualityWarningPreferences.Keys.isShadowClippingEnabled)

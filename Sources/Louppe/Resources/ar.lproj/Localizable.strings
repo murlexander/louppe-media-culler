@@ -109,8 +109,6 @@
 "Don’t Share" = "عدم المشاركة";
 "Leave a Tip…" = "قدّم إكرامية…";
 "Louppe can’t open these files. Select a folder, or photos, videos, audio or text files." = "لا يستطيع Louppe فتح هذه الملفات. حدّد مجلدًا، أو صورًا أو فيديوهات أو ملفات صوتية أو نصية.";
-"Louppe is free and open source. Tips are optional." = "Louppe مجاني ومفتوح المصدر. الإكراميات اختيارية.";
-"Louppe is free. Tips are optional and unlock nothing." = "Louppe مجاني. الإكراميات اختيارية ولا تفتح أي شيء.";
 "Louppe needs to check the decisions already saved in “{0}”. Open the whole folder once, then open your selection again. Nothing was changed." = "يحتاج Louppe إلى التحقق من القرارات المحفوظة سابقًا في “{0}”. افتح المجلد كاملًا مرة واحدة، ثم افتح تحديدك مجددًا. لم يتغيّر شيء.";
 "Louppe saves your decisions in “{0}”. Allow access to that folder to review the selected files." = "يحفظ Louppe قراراتك في “{0}”. اسمح بالوصول إلى ذلك المجلد لمراجعة الملفات المحددة.";
 "Mark No; advance if enabled in Review settings. Press again to make it Unmarked." = "تحديد لا؛ والانتقال إلى التالي إذا فُعّل ذلك في إعدادات المراجعة. اضغط مرة أخرى لجعله بلا تحديد.";
@@ -326,7 +324,6 @@
 "Each route needs a separate destination folder." = "يحتاج كل مسار إلى مجلد وجهة مستقل.";
 "Edit the name without its extension. Matching RAW, JPEG, and XMP files are renamed together." = "عدّل الاسم دون الامتداد. تُعاد تسمية ملفات RAW وJPEG وXMP المطابقة معًا.";
 "Editing app options" = "خيارات تطبيق التحرير";
-"Email me" = "راسلني بالبريد الإلكتروني";
 "Empty text file" = "ملف نص فارغ";
 "Enable this level before reordering it" = "تمكين هذا المستوى قبل إعادة ترتيبه";
 "Enabled parts form names in this order, separated by underscores. Extensions stay unchanged." = "تكوّن الأجزاء المفعّلة الأسماء بهذا الترتيب، مفصولة بشرطات سفلية. لا تتغير الامتدادات.";
@@ -439,7 +436,6 @@
 "Highlight clipping" = "فقدان تفاصيل الإضاءات";
 "Highlights" = "الإضاءات";
 "Histogram unavailable" = "المدرج التكراري غير متاح";
-"Tell me how you found Louppe, how you use it, and what to improve." = "أخبرني كيف وجدت Louppe وكيف تستخدمه وما الذي يمكن تحسينه.";
 "ISO 100–1,000,000. Press Return to apply." = "ISO ⁦100–1,000,000⁩. اضغط Return للتطبيق.";
 "ISO or above" = "ISO أو أكثر";
 "ISO {0} (warning at ISO {1} or above)" = "ISO {0} (تحذير عند ISO {1} أو أعلى)";
@@ -1245,7 +1241,6 @@
 "Your latest ratings are not saved: the session is too large to reopen. Both saved copies remain untouched. Keep this session open and contact Alex." = "لم تُحفظ أحدث تقييماتك لأن الجلسة أكبر من أن تُفتح مجددًا. لم تتغير النسختان المحفوظتان. أبقِ الجلسة مفتوحة وتواصل مع Alex.";
 "Your latest ratings aren't saved" = "لم تُحفظ أحدث تقييماتك";
 "Your ratings are safe in Louppe's backup, but the folder session file couldn't be updated. Retry when the folder is available." = "تقييماتك آمنة في نسخة Louppe الاحتياطية، لكن تعذّر تحديث ملف جلسة المجلد. أعد المحاولة عندما يصبح المجلد متاحًا.";
-"You’re one of Louppe’s first users <3" = "أنت من أوائل مستخدمي Louppe <3";
 "Zoom from 30% to 400%. At 100%, one source pixel fills one display pixel." = "تكبير من 30% إلى 400%. عند 100%، يشغل بكسل أصلي واحد بكسلًا واحدًا على الشاشة.";
 "Zoom with the slider or pinch; pan with two-finger scrolling or dragging. S returns custom zoom to centered 100%, then toggles Fit. A toggles Phone size. Double-click a point to inspect it at 100%." = "كبّر باستخدام شريط التمرير أو المباعدة بين إصبعين؛ حرّك الصورة بالتمرير بإصبعين أو السحب. يعيد S التكبير المخصص إلى 100% في المنتصف، ثم يبدّل الملاءمة. يبدّل A حجم الهاتف. انقر مرتين على نقطة لفحصها بنسبة 100%.";
 "accept photo" = "قبول الصورة";
@@ -1634,14 +1629,21 @@
 /* Optional StoreKit tips. */
 "Support Louppe" = "ادعم Louppe";
 "Support Louppe…" = "ادعم Louppe…";
-"Help Alex keep developing Louppe. Tips are optional, one-time purchases and do not unlock features." = "ساعد Alex على مواصلة تطوير Louppe. الإكراميات مشتريات اختيارية تُدفع مرة واحدة ولا تفتح ميزات.";
+"Hey, Alex here" = "أهلًا، أنا Alex";
+"Louppe 1.16 is much faster, especially in big folders." = "Louppe 1.16 أسرع بكثير، خصوصًا في المجلدات الكبيرة.";
+"There’s also a map of where you took your photos, and you can pick your own accent color in Settings." = "وهناك أيضًا خريطة للأماكن التي التقطت فيها صورك، ويمكنك اختيار لون التمييز الذي تريده من الإعدادات.";
+"I make Louppe, and it’s free for everyone. If you like it, you can help me keep building it." = "أنا من يطوّر Louppe، وهو مجاني للجميع. إذا أعجبك، يمكنك مساعدتي على مواصلة تطويره.";
+"I’m a photographer, and I make Louppe. It’s free for everyone, and it will stay that way." = "أنا مصوّر، وأطوّر Louppe. إنه مجاني للجميع، وسيبقى كذلك.";
+"If you like it, you can help me keep building it." = "إذا أعجبك، يمكنك مساعدتي على مواصلة تطويره.";
+"I make Louppe, and it’s free for everyone. Tips help me keep building it." = "أنا من يطوّر Louppe، وهو مجاني للجميع. تساعدني الإكراميات على مواصلة تطويره.";
+"A tip is a one-time purchase and doesn’t unlock anything." = "الإكرامية عملية شراء لمرة واحدة ولا تفتح أي شيء.";
+"Thank you! This helps me keep building Louppe." = "شكرًا لك! هذا يساعدني على مواصلة تطوير Louppe.";
 "Loading tips…" = "جارٍ تحميل الإكراميات…";
 "Couldn’t load tips." = "تعذّر تحميل الإكراميات.";
 "Tips are unavailable right now. Try again later." = "الإكراميات غير متاحة الآن. حاول مرة أخرى لاحقًا.";
 "Apple could not verify the tip. Contact Alex if you were charged." = "تعذّر على Apple التحقق من الإكرامية. تواصل مع Alex إذا تم خصم المبلغ.";
 "Waiting for Apple…" = "في انتظار Apple…";
 "Your tip is awaiting approval. Apple will complete it after approval." = "إكراميتك في انتظار الموافقة. ستُكمل Apple العملية بعد الموافقة.";
-"Thank you for supporting Louppe!" = "شكرًا لدعمك Louppe!";
 "Couldn’t complete the tip. {0}" = "تعذّر إكمال الإكرامية. {0}";
 
 "Version" = "الإصدار";
@@ -1652,7 +1654,6 @@
 
 "Updates are disabled in this review build." = "التحديثات معطّلة في نسخة المراجعة هذه.";
 
-"Louppe is always free and open source. Tips are optional." = "Louppe مجاني ومفتوح المصدر دائمًا. الإكراميات اختيارية.";
 
 "Source code" = "الشيفرة المصدرية";
 

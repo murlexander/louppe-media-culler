@@ -107,20 +107,28 @@ apart; a request from before 1.16 counts from the first 1.16 launch. Requests wa
 modal UI; Apple also controls whether the prompt appears. There is no
 pre-prompt. The small UserDefaults counters stay on the Mac.
 
-## Support note and one ask per launch
+## Support letter and one ask per launch
 
-Once per install, a clean finished job's result panel can carry one line about
-tips, and that panel then stays until closed. The Store build shows “Louppe is
-free. Tips are optional and unlock nothing.” with **Leave a Tip…** (the StoreKit
-tip window) once finished jobs have happened on three different days and at
-least seven days after any rating request. The direct download shows **Star on
-GitHub** and **Support Louppe** (Revolut) after three finished jobs on two days.
-The note has no ✕ of its own and goes with the panel; neither button is the
-default, so Return never opens a payment page. Its counters are separate `louppe.supportNote.*` keys.
+Once per install, a sheet on Welcome carries a short letter from Alex
+(`SupportLetterView`). It is chosen at launch and opens only on a quiet Welcome:
+no result, error, job, sheet or open panel for a full second. It never shares the
+window with a job's result. Opening a folder first leaves it for a later launch,
+and a Finder open closes it.
+
+- **1.16 letter:** anyone who updated to 1.16.x, at the first launch that
+  reaches Welcome. It says what is new, then asks for support.
+- **Short letter:** everyone else. The Store build needs finished jobs on three
+  different days and at least seven days since any rating request; the direct
+  download needs three finished jobs on two days. It opens at a later launch.
+
+The Store button is **Leave a Tip…** (the StoreKit tip window). The direct
+download has **Star on GitHub** and **Support Louppe** (Revolut). Return presses
+no button, so it never opens a payment page; Escape closes. Its counters are
+separate `louppe.supportLetter.*` keys.
 
 At most one ask shows per app launch: the usage-counts choice on the start
-screen, a rating request, or the support note. A request waiting for the
-current panel to close goes before the support note.
+screen, a rating request, or the letter. The usage-counts choice waits for a
+launch with no letter due.
 
 ## Usage counts
 

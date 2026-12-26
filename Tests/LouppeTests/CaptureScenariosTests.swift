@@ -451,15 +451,17 @@ final class CaptureScenariosTests: XCTestCase {
                 destination: fixture.media, destinations: [fixture.media], xmpSummary: nil))
             return Surface(view: AnyView(RootView(store: fixture.store)), size: CGSize(width: 1280, height: 800), requiresToolbar: true)
         },
-        Scenario(name: "panel-export-complete-tip", description: "Clean Copy result with the Store build's one-time tip note; the panel stays until closed.") { fixture in
-            fixture.cleanCopyPanel(note: .tip)
+        Scenario(name: "sheet-support-letter-116", description: "Alex's letter for people who updated to 1.16: what is new, then how to help (direct download).") { fixture in
+            fixture.sheet(SupportLetterView(letter: .release116))
         },
-        Scenario(name: "panel-export-complete-support", description: "Clean Copy result with the direct download's one-time Star on GitHub and Support Louppe note.") { fixture in
-            #if APP_STORE
-            throw XCTSkip("The App Store build has no Star on GitHub note.")
-            #else
-            return fixture.cleanCopyPanel(note: .starOrTip)
-            #endif
+        Scenario(name: "sheet-support-letter", description: "Alex's short letter for everyone else, after several finished jobs (direct download).") { fixture in
+            fixture.sheet(SupportLetterView(letter: .support))
+        },
+        Scenario(name: "sheet-support-letter-116-store", description: "The 1.16 letter in the App Store build, with Leave a Tip….") { fixture in
+            fixture.sheet(SupportLetterView(letter: .release116, route: .tip))
+        },
+        Scenario(name: "sheet-support-letter-store", description: "The short letter in the App Store build, with Leave a Tip….") { fixture in
+            fixture.sheet(SupportLetterView(letter: .support, route: .tip))
         },
         Scenario(name: "panel-xmp-complete", description: "Clean Metadata (XMP) result in the status panel: its title and one count line, zero counts left out.") { fixture in
             fixture.ready(mode: .gallery)
@@ -1095,8 +1097,7 @@ final class CaptureScenariosTests: XCTestCase {
             try FileManager.default.createDirectory(at: media, withIntermediateDirectories: true)
             // Registration is volatile. Captures do not edit preference bindings.
             defaults = try XCTUnwrap(UserDefaults(suiteName: "Louppe.Capture.\(UUID())"))
-            defaults.register(defaults: [EarlyUserFeedback.shownKey: true,
-                "louppe.showQuickStart": false, CameraQualityWarningPreferences.Keys.isEnabled: false,
+            defaults.register(defaults: ["louppe.showQuickStart": false, CameraQualityWarningPreferences.Keys.isEnabled: false,
                 ReviewPreferences.Keys.advancesAfterDecision: false])
             store = SessionStore(
                 persistence: SessionPersistence(backupDirectory: root.appendingPathComponent("Backups")),
@@ -1508,20 +1509,6 @@ final class CaptureScenariosTests: XCTestCase {
             return Surface(view: AnyView(WelcomeView(store: store, availableScreenWidth: 900, connectedDrives: drives,
                                                       connectedCameras: .init(finder: FakeCameraFinder(camera ? ["X-T50"] : [])))),
                            size: CGSize(width: 760, height: 600))
-        }
-
-        /// A clean Copy's status panel over the Gallery, with a support note.
-        func cleanCopyPanel(note: SupportNoteKind) -> Surface {
-            ready(mode: .gallery)
-            store.announce = { _ in }
-            store.isExportPresented = true
-            store.simulateCopyLifecycleForTesting()
-            store.presentExportCompletion(.init(mode: .copy, files: 2, failedPhotos: 0,
-                inconsistentPhotos: 0, cancelled: false, cancellationReason: nil,
-                journalFailure: false, recoveryRequired: false, failureMessage: nil,
-                destination: media, destinations: [media], xmpSummary: nil))
-            store.showSupportNoteForTesting(note)
-            return Surface(view: AnyView(RootView(store: store)), size: CGSize(width: 1280, height: 800), requiresToolbar: true)
         }
 
         func settings() -> AnyView {

@@ -172,15 +172,15 @@ final class HotkeyTests: XCTestCase {
         XCTAssertTrue(preferences.set(.init(character: "d", keyCode: 4), for: .yes))
         XCTAssertTrue(view.handleKey(keyEvent(code: 4, characters: "d"), context: .focusedSession, shortcutPreferences: preferences))
         XCTAssertEqual(store.items[1].rating, .yes)
-        store.isEarlyUserFeedbackPresented = true
+        store.supportLetter = .support
         XCTAssertFalse(view.handleKey(keyEvent(code: 4, characters: "d"), context: .focusedSession, shortcutPreferences: preferences))
         XCTAssertEqual(store.items[2].rating, .undecided)
     }
 
-    func testFeedbackPromptOwnsKeysUntilDismissed() {
+    func testSupportLetterOwnsKeysUntilDismissed() {
         let store = readyStore(itemCount: 3, firstItemIsVideo: false)
         let view = SessionView(store: store)
-        store.isEarlyUserFeedbackPresented = true
+        store.supportLetter = .support
         XCTAssertTrue(store.isSessionCommandPresentationActive)
         XCTAssertFalse(view.handleKey(keyEvent(code: 3, characters: "f")))
         XCTAssertFalse(view.handleKey(keyEvent(code: 37, characters: "l")))
@@ -188,7 +188,7 @@ final class HotkeyTests: XCTestCase {
         XCTAssertEqual(store.items[0].rating, .undecided)
         XCTAssertEqual(store.currentIndex, 0)
         XCTAssertFalse(store.isExportPresented)
-        store.isEarlyUserFeedbackPresented = false
+        store.supportLetter = nil
         XCTAssertTrue(view.handleKey(keyEvent(code: 3, characters: "f")))
         XCTAssertEqual(store.items[0].rating, .yes)
     }

@@ -109,8 +109,6 @@
 "Don’t Share" = "No compartir";
 "Leave a Tip…" = "Dejar una propina…";
 "Louppe can’t open these files. Select a folder, or photos, videos, audio or text files." = "Louppe no puede abrir estos archivos. Selecciona una carpeta, o fotos, vídeos, audio o archivos de texto.";
-"Louppe is free and open source. Tips are optional." = "Louppe es gratis y de código abierto. Las propinas son opcionales.";
-"Louppe is free. Tips are optional and unlock nothing." = "Louppe es gratis. Las propinas son opcionales y no desbloquean nada.";
 "Louppe needs to check the decisions already saved in “{0}”. Open the whole folder once, then open your selection again. Nothing was changed." = "Louppe debe comprobar las decisiones ya guardadas en “{0}”. Abre la carpeta completa una vez y vuelve a abrir tu selección. No se ha cambiado nada.";
 "Louppe saves your decisions in “{0}”. Allow access to that folder to review the selected files." = "Louppe guarda tus decisiones en “{0}”. Permite el acceso a esa carpeta para revisar los archivos seleccionados.";
 "Mark No; advance if enabled in Review settings. Press again to make it Unmarked." = "Marcar No; avanzar si está activado en Ajustes → Revisión. Vuelve a pulsar para dejarlo sin marcar.";
@@ -326,7 +324,6 @@
 "Each route needs a separate destination folder." = "Cada ruta necesita una carpeta de destino diferente.";
 "Edit the name without its extension. Matching RAW, JPEG, and XMP files are renamed together." = "Edita el nombre sin la extensión. Los archivos RAW, JPEG y XMP correspondientes se renombran juntos.";
 "Editing app options" = "Opciones para apps de edición";
-"Email me" = "Escríbeme";
 "Empty text file" = "Archivo de texto vacío";
 "Enable this level before reordering it" = "Activa este nivel antes de reordenarlo";
 "Enabled parts form names in this order, separated by underscores. Extensions stay unchanged." = "Las partes activadas forman el nombre en este orden, separadas por guiones bajos. Las extensiones no cambian.";
@@ -439,7 +436,6 @@
 "Highlight clipping" = "Recorte de luces";
 "Highlights" = "Luces";
 "Histogram unavailable" = "Histograma no disponible";
-"Tell me how you found Louppe, how you use it, and what to improve." = "Dime cómo encontraste Louppe, cómo lo usas y qué mejorar.";
 "ISO 100–1,000,000. Press Return to apply." = "ISO 100–1,000,000. Pulsa Retorno para aplicar.";
 "ISO or above" = "ISO o superior";
 "ISO {0} (warning at ISO {1} or above)" = "ISO {0} (aviso a partir de ISO {1})";
@@ -1245,7 +1241,6 @@
 "Your latest ratings are not saved: the session is too large to reopen. Both saved copies remain untouched. Keep this session open and contact Alex." = "Tus valoraciones recientes no están guardadas: la sesión es demasiado grande para volver a abrirla. Las dos copias guardadas no cambian. Mantén la sesión abierta y contacta con Alex.";
 "Your latest ratings aren't saved" = "Tus valoraciones recientes no están guardadas";
 "Your ratings are safe in Louppe's backup, but the folder session file couldn't be updated. Retry when the folder is available." = "Tus valoraciones están a salvo en la copia de seguridad de Louppe, pero el archivo de sesión no pudo actualizarse. Reintenta cuando la carpeta esté disponible.";
-"You’re one of Louppe’s first users <3" = "Eres uno de los primeros usuarios de Louppe <3";
 "Zoom from 30% to 400%. At 100%, one source pixel fills one display pixel." = "Zoom del 30% al 400%. Al 100%, un píxel original ocupa un píxel de pantalla.";
 "Zoom with the slider or pinch; pan with two-finger scrolling or dragging. S returns custom zoom to centered 100%, then toggles Fit. A toggles Phone size. Double-click a point to inspect it at 100%." = "Amplía con el deslizador o pellizcando; desplázate con dos dedos o arrastrando. S centra el zoom personalizado al 100% y después alterna Ajustar. A alterna el tamaño de teléfono. Haz doble clic en un punto para inspeccionarlo al 100%.";
 "accept photo" = "aceptar foto";
@@ -1634,14 +1629,21 @@
 /* Optional StoreKit tips. */
 "Support Louppe" = "Apoya a Louppe";
 "Support Louppe…" = "Apoya a Louppe…";
-"Help Alex keep developing Louppe. Tips are optional, one-time purchases and do not unlock features." = "Ayuda a Alex a seguir desarrollando Louppe. Las propinas son compras únicas opcionales y no desbloquean funciones.";
+"Hey, Alex here" = "Hola, soy Alex";
+"Louppe 1.16 is much faster, especially in big folders." = "Louppe 1.16 es mucho más rápido, sobre todo en carpetas grandes.";
+"There’s also a map of where you took your photos, and you can pick your own accent color in Settings." = "También hay un mapa de los lugares donde hiciste tus fotos, y puedes elegir tu propio color de énfasis en Ajustes.";
+"I make Louppe, and it’s free for everyone. If you like it, you can help me keep building it." = "Yo desarrollo Louppe, y es gratis para todos. Si te gusta, puedes ayudarme a seguir con él.";
+"I’m a photographer, and I make Louppe. It’s free for everyone, and it will stay that way." = "Soy fotógrafo y desarrollo Louppe. Es gratis para todos, y lo seguirá siendo.";
+"If you like it, you can help me keep building it." = "Si te gusta, puedes ayudarme a seguir con él.";
+"I make Louppe, and it’s free for everyone. Tips help me keep building it." = "Yo desarrollo Louppe, y es gratis para todos. Las propinas me ayudan a seguir desarrollándolo.";
+"A tip is a one-time purchase and doesn’t unlock anything." = "Una propina es una compra única y no desbloquea nada.";
+"Thank you! This helps me keep building Louppe." = "¡Gracias! Esto me ayuda a seguir desarrollando Louppe.";
 "Loading tips…" = "Cargando propinas…";
 "Couldn’t load tips." = "No se pudieron cargar las propinas.";
 "Tips are unavailable right now. Try again later." = "Las propinas no están disponibles ahora. Inténtalo más tarde.";
 "Apple could not verify the tip. Contact Alex if you were charged." = "Apple no pudo verificar la propina. Contacta con Alex si se te cobró.";
 "Waiting for Apple…" = "Esperando a Apple…";
 "Your tip is awaiting approval. Apple will complete it after approval." = "Tu propina está pendiente de aprobación. Apple la completará cuando se apruebe.";
-"Thank you for supporting Louppe!" = "¡Gracias por apoyar a Louppe!";
 "Couldn’t complete the tip. {0}" = "No se pudo completar la propina. {0}";
 
 "Version" = "Versión";
@@ -1652,7 +1654,6 @@
 
 "Updates are disabled in this review build." = "Las actualizaciones están desactivadas en esta versión de revisión.";
 
-"Louppe is always free and open source. Tips are optional." = "Louppe siempre es gratis y de código abierto. Las propinas son opcionales.";
 
 "Source code" = "Código fuente";
 

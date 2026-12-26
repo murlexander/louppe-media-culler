@@ -109,8 +109,6 @@
 "Don’t Share" = "Don’t Share";
 "Leave a Tip…" = "Leave a Tip…";
 "Louppe can’t open these files. Select a folder, or photos, videos, audio or text files." = "Louppe can’t open these files. Select a folder, or photos, videos, audio or text files.";
-"Louppe is free and open source. Tips are optional." = "Louppe is free and open source. Tips are optional.";
-"Louppe is free. Tips are optional and unlock nothing." = "Louppe is free. Tips are optional and unlock nothing.";
 "Louppe needs to check the decisions already saved in “{0}”. Open the whole folder once, then open your selection again. Nothing was changed." = "Louppe needs to check the decisions already saved in “{0}”. Open the whole folder once, then open your selection again. Nothing was changed.";
 "Louppe saves your decisions in “{0}”. Allow access to that folder to review the selected files." = "Louppe saves your decisions in “{0}”. Allow access to that folder to review the selected files.";
 "Mark No; advance if enabled in Review settings. Press again to make it Unmarked." = "Mark No; advance if enabled in Review settings. Press again to make it Unmarked.";
@@ -326,7 +324,6 @@
 "Each route needs a separate destination folder." = "Each route needs a separate destination folder.";
 "Edit the name without its extension. Matching RAW, JPEG, and XMP files are renamed together." = "Edit the name without its extension. Matching RAW, JPEG, and XMP files are renamed together.";
 "Editing app options" = "Editing app options";
-"Email me" = "Email me";
 "Empty text file" = "Empty text file";
 "Enable this level before reordering it" = "Enable this level before reordering it";
 "Enabled parts form names in this order, separated by underscores. Extensions stay unchanged." = "Enabled parts form names in this order, separated by underscores. Extensions stay unchanged.";
@@ -439,7 +436,6 @@
 "Highlight clipping" = "Highlight clipping";
 "Highlights" = "Highlights";
 "Histogram unavailable" = "Histogram unavailable";
-"Tell me how you found Louppe, how you use it, and what to improve." = "Tell me how you found Louppe, how you use it, and what to improve.";
 "ISO 100–1,000,000. Press Return to apply." = "ISO 100–1,000,000. Press Return to apply.";
 "ISO or above" = "ISO or above";
 "ISO {0} (warning at ISO {1} or above)" = "ISO {0} (warning at ISO {1} or above)";
@@ -1245,7 +1241,6 @@
 "Your latest ratings are not saved: the session is too large to reopen. Both saved copies remain untouched. Keep this session open and contact Alex." = "Your latest ratings are not saved: the session is too large to reopen. Both saved copies remain untouched. Keep this session open and contact Alex.";
 "Your latest ratings aren't saved" = "Your latest ratings aren't saved";
 "Your ratings are safe in Louppe's backup, but the folder session file couldn't be updated. Retry when the folder is available." = "Your ratings are safe in Louppe's backup, but the folder session file couldn't be updated. Retry when the folder is available.";
-"You’re one of Louppe’s first users <3" = "You’re one of Louppe’s first users <3";
 "Zoom from 30% to 400%. At 100%, one source pixel fills one display pixel." = "Zoom from 30% to 400%. At 100%, one source pixel fills one display pixel.";
 "Zoom with the slider or pinch; pan with two-finger scrolling or dragging. S returns custom zoom to centered 100%, then toggles Fit. A toggles Phone size. Double-click a point to inspect it at 100%." = "Zoom with the slider or pinch; pan with two-finger scrolling or dragging. S returns custom zoom to centered 100%, then toggles Fit. A toggles Phone size. Double-click a point to inspect it at 100%.";
 "accept photo" = "accept photo";
@@ -1634,14 +1629,21 @@
 /* Optional StoreKit tips. */
 "Support Louppe" = "Support Louppe";
 "Support Louppe…" = "Support Louppe…";
-"Help Alex keep developing Louppe. Tips are optional, one-time purchases and do not unlock features." = "Help Alex keep developing Louppe. Tips are optional, one-time purchases and do not unlock features.";
+"Hey, Alex here" = "Hey, Alex here";
+"Louppe 1.16 is much faster, especially in big folders." = "Louppe 1.16 is much faster, especially in big folders.";
+"There’s also a map of where you took your photos, and you can pick your own accent color in Settings." = "There’s also a map of where you took your photos, and you can pick your own accent color in Settings.";
+"I make Louppe, and it’s free for everyone. If you like it, you can help me keep building it." = "I make Louppe, and it’s free for everyone. If you like it, you can help me keep building it.";
+"I’m a photographer, and I make Louppe. It’s free for everyone, and it will stay that way." = "I’m a photographer, and I make Louppe. It’s free for everyone, and it will stay that way.";
+"If you like it, you can help me keep building it." = "If you like it, you can help me keep building it.";
+"I make Louppe, and it’s free for everyone. Tips help me keep building it." = "I make Louppe, and it’s free for everyone. Tips help me keep building it.";
+"A tip is a one-time purchase and doesn’t unlock anything." = "A tip is a one-time purchase and doesn’t unlock anything.";
+"Thank you! This helps me keep building Louppe." = "Thank you! This helps me keep building Louppe.";
 "Loading tips…" = "Loading tips…";
 "Couldn’t load tips." = "Couldn’t load tips.";
 "Tips are unavailable right now. Try again later." = "Tips are unavailable right now. Try again later.";
 "Apple could not verify the tip. Contact Alex if you were charged." = "Apple could not verify the tip. Contact Alex if you were charged.";
 "Waiting for Apple…" = "Waiting for Apple…";
 "Your tip is awaiting approval. Apple will complete it after approval." = "Your tip is awaiting approval. Apple will complete it after approval.";
-"Thank you for supporting Louppe!" = "Thank you for supporting Louppe!";
 "Couldn’t complete the tip. {0}" = "Couldn’t complete the tip. {0}";
 
 "Version" = "Version";
@@ -1652,7 +1654,6 @@
 
 "Updates are disabled in this review build." = "Updates are disabled in this review build.";
 
-"Louppe is always free and open source. Tips are optional." = "Louppe is always free and open source. Tips are optional.";
 
 "Source code" = "Source code";
 

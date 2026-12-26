@@ -109,8 +109,6 @@
 "Don’t Share" = "不共享";
 "Leave a Tip…" = "打赏…";
 "Louppe can’t open these files. Select a folder, or photos, videos, audio or text files." = "Louppe 无法打开这些文件。请选择文件夹，或照片、视频、音频或文本文件。";
-"Louppe is free and open source. Tips are optional." = "Louppe 免费且开源。打赏完全自愿。";
-"Louppe is free. Tips are optional and unlock nothing." = "Louppe 免费。打赏完全自愿，不会解锁任何内容。";
 "Louppe needs to check the decisions already saved in “{0}”. Open the whole folder once, then open your selection again. Nothing was changed." = "Louppe 需要检查“{0}”中已保存的决定。请先打开整个文件夹一次，然后重新打开所选文件。未做任何更改。";
 "Louppe saves your decisions in “{0}”. Allow access to that folder to review the selected files." = "Louppe 会将你的决定保存在“{0}”中。请允许访问该文件夹以审阅所选文件。";
 "Mark No; advance if enabled in Review settings. Press again to make it Unmarked." = "标记为否；若审阅设置已启用自动前进，则前进到下一项。再按一次即可设为未标记。";
@@ -326,7 +324,6 @@
 "Each route needs a separate destination folder." = "每条路径都需要不同的目标文件夹。";
 "Edit the name without its extension. Matching RAW, JPEG, and XMP files are renamed together." = "编辑不含扩展名的名称。匹配的 RAW、JPEG 和 XMP 文件会一起重命名。";
 "Editing app options" = "编辑应用程序选项";
-"Email me" = "发邮件给我";
 "Empty text file" = "空文本文件";
 "Enable this level before reordering it" = "先启用此层级，再调整顺序";
 "Enabled parts form names in this order, separated by underscores. Extensions stay unchanged." = "已启用的部分按此顺序组成名称，以下划线分隔。扩展名保持不变。";
@@ -439,7 +436,6 @@
 "Highlight clipping" = "高光剪切";
 "Highlights" = "高光";
 "Histogram unavailable" = "直方图不可用";
-"Tell me how you found Louppe, how you use it, and what to improve." = "欢迎告诉我你如何发现和使用 Louppe，以及希望改进的地方。";
 "ISO 100–1,000,000. Press Return to apply." = "ISO 100–1,000,000。按 Return 键应用。";
 "ISO or above" = "ISO 或以上";
 "ISO {0} (warning at ISO {1} or above)" = "ISO {0}（ISO {1} 或以上时警告）";
@@ -1245,7 +1241,6 @@
 "Your latest ratings are not saved: the session is too large to reopen. Both saved copies remain untouched. Keep this session open and contact Alex." = "最新评分未保存：会话过大，无法重新打开。两个保存副本均未被修改。请保持会话打开并联系 Alex。";
 "Your latest ratings aren't saved" = "最新评分未保存";
 "Your ratings are safe in Louppe's backup, but the folder session file couldn't be updated. Retry when the folder is available." = "评分已安全保存在 Louppe 的备份中，但文件夹会话文件无法更新。文件夹可用后请重试。";
-"You’re one of Louppe’s first users <3" = "你是 Louppe 最早的用户之一 <3";
 "Zoom from 30% to 400%. At 100%, one source pixel fills one display pixel." = "缩放范围为 30% 至 400%。100% 时，一个原始像素占一个屏幕像素。";
 "Zoom with the slider or pinch; pan with two-finger scrolling or dragging. S returns custom zoom to centered 100%, then toggles Fit. A toggles Phone size. Double-click a point to inspect it at 100%." = "用滑块或捏合缩放；用双指滚动或拖动平移。按 S 将自定义缩放重置为居中 100%，再按可切换适合窗口。按 A 切换手机尺寸。双击某处以 100% 查看细节。";
 "accept photo" = "接受照片";
@@ -1634,14 +1629,21 @@
 /* Optional StoreKit tips. */
 "Support Louppe" = "支持 Louppe";
 "Support Louppe…" = "支持 Louppe…";
-"Help Alex keep developing Louppe. Tips are optional, one-time purchases and do not unlock features." = "帮助 Alex 继续开发 Louppe。打赏是自愿的一次性购买，不会解锁任何功能。";
+"Hey, Alex here" = "嗨，我是 Alex";
+"Louppe 1.16 is much faster, especially in big folders." = "Louppe 1.16 快了很多，在大文件夹中尤其明显。";
+"There’s also a map of where you took your photos, and you can pick your own accent color in Settings." = "现在还有一张地图，显示照片的拍摄地点；你也可以在设置中选择自己喜欢的强调色。";
+"I make Louppe, and it’s free for everyone. If you like it, you can help me keep building it." = "Louppe 是我做的，对所有人免费。如果你喜欢它，可以帮助我继续开发。";
+"I’m a photographer, and I make Louppe. It’s free for everyone, and it will stay that way." = "我是一名摄影师，也是 Louppe 的开发者。它对所有人免费，以后也一样。";
+"If you like it, you can help me keep building it." = "如果你喜欢它，可以帮助我继续开发。";
+"I make Louppe, and it’s free for everyone. Tips help me keep building it." = "Louppe 是我开发的，对所有人免费。打赏能帮助我继续开发。";
+"A tip is a one-time purchase and doesn’t unlock anything." = "打赏是一次性购买，不会解锁任何内容。";
+"Thank you! This helps me keep building Louppe." = "谢谢！这能帮助我继续开发 Louppe。";
 "Loading tips…" = "正在加载打赏选项…";
 "Couldn’t load tips." = "无法加载打赏选项。";
 "Tips are unavailable right now. Try again later." = "暂时无法打赏。请稍后重试。";
 "Apple could not verify the tip. Contact Alex if you were charged." = "Apple 无法验证打赏。如果已扣款，请联系 Alex。";
 "Waiting for Apple…" = "正在等待 Apple…";
 "Your tip is awaiting approval. Apple will complete it after approval." = "你的打赏正在等待批准。批准后 Apple 将完成交易。";
-"Thank you for supporting Louppe!" = "感谢你支持 Louppe！";
 "Couldn’t complete the tip. {0}" = "无法完成打赏。{0}";
 
 "Version" = "版本";
@@ -1652,7 +1654,6 @@
 
 "Updates are disabled in this review build." = "此评审版本已停用更新。";
 
-"Louppe is always free and open source. Tips are optional." = "Louppe 永远免费且开源。打赏完全自愿。";
 
 "Source code" = "源代码";
 

@@ -22,7 +22,6 @@ final class StagedViewportHandoffTests: XCTestCase {
         defer { defaults.removePersistentDomain(forName: defaultsName) }
         defaults.set(ViewMode.grid.rawValue, forKey: ReviewPreferences.Keys.defaultView)
         defaults.set(false, forKey: CameraQualityWarningPreferences.Keys.isEnabled)
-        defaults.set(true, forKey: EarlyUserFeedback.shownKey)
         let store = SessionStore(persistence: SessionPersistence(backupDirectory: root.appendingPathComponent("backups")),
                                  reviewDefaults: defaults)
         let gate = AnchorMetadataGate()

@@ -205,8 +205,12 @@ struct LouppeSettingsView: View {
                     #else
                     Link(L10n.text("Support Louppe…"), destination: AppBuildInfo.directTipURL)
                         .tint(Color.primary)
+                        .environment(\.openURL, OpenURLAction { _ in
+                            store.supportAsks.didOpenSupportPage()
+                            return .systemAction
+                        })
                     #endif
-                    Text(L10n.paragraph(L10n.text("Louppe is always free and open source. Tips are optional.")))
+                    Text(L10n.paragraph(L10n.text("I make Louppe, and it’s free for everyone. Tips help me keep building it.")))
                         .font(.callout)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)

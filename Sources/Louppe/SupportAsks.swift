@@ -7,8 +7,8 @@ enum UserAsk: Equatable, Sendable {
     case usageCountsConsent
     /// Store build: Apple's rating request.
     case ratingRequest
-    /// A support note in a finished job's result panel.
-    case supportNote
+    /// Alex's letter on Welcome.
+    case supportLetter
 }
 
 /// The launch's ask, once one has shown. Pure.
@@ -23,132 +23,186 @@ struct UserAskSession: Equatable {
     }
 }
 
-/// The one-line support note in a clean finished job's result panel.
-enum SupportNoteKind: Equatable, Sendable {
-    /// Store build: "Leave a Tip…" opens the StoreKit tip window.
+/// Alex's personal note asking for support, in its own sheet on Welcome and
+/// never beside a job's result.
+enum SupportLetter: String, Identifiable, Sendable {
+    /// For people who updated to 1.16: what is new, then the ask.
+    case release116
+    /// The first one for everyone else who sorts regularly.
+    case support
+    /// Every later one, with Don’t Ask Again.
+    case again
+
+    var id: String { rawValue }
+
+    static func isRelease116(_ version: String) -> Bool {
+        version == "1.16" || version.hasPrefix("1.16.")
+    }
+}
+
+/// Where the letter's button leads.
+enum SupportRoute: Equatable, Sendable {
+    /// Store build: the StoreKit tip window.
     case tip
     #if !APP_STORE
-    /// Direct build only: "Star on GitHub" and "Support Louppe" (Revolut).
-    case starOrTip
+    /// Direct build only: Revolut, with GitHub beside it.
+    case direct
     #endif
 
     static var current: Self {
         #if APP_STORE
         .tip
         #else
-        .starOrTip
+        .direct
         #endif
     }
 }
 
-/// Local progress toward the support note, separate from the rating
-/// request's. Pure; the note shows at most once per install.
-struct SupportNoteProgress: Equatable {
-    var finishedJobs = 0
-    var finishedJobDays: [Date] = []
-    var wasShown = false
+/// Local history behind the letter: the days someone sorted photos, and what
+/// they answered. Pure.
+struct SupportLetterHistory: Equatable, Codable {
+    /// Days with a Yes or No since the last letter; bounded at `sortingDaysNeeded`.
+    var sortingDays: [Date] = []
+    var firstSortingDay: Date?
+    var lastLetter: Date?
+    /// Direct build: Revolut's page was opened. Louppe can't see a payment.
+    var lastSupportPage: Date?
+    /// Tipped through the App Store, or chose Don’t Ask Again.
+    var isOver = false
 
-    /// No tip note within a week after a rating request.
-    static let tipDelayAfterRatingRequest: TimeInterval = 7 * 86_400
+    static let sortingDaysNeeded = 5
+    /// The first letter waits until two weeks after the first sorting day.
+    static let firstDelay: TimeInterval = 14 * 86_400
+    /// Later ones are six weeks apart, so weekly sorters see one about every
+    /// six weeks and occasional ones less often.
+    static let interval: TimeInterval = 42 * 86_400
+    static let supportPagePause: TimeInterval = 365 * 86_400
+    /// Store build: no letter within a week after a rating request.
+    static let delayAfterRatingRequest: TimeInterval = 7 * 86_400
 
-    /// Counts a clean finished job (`ReviewPromptJob.counts`); bounded at
-    /// three jobs and three days.
-    mutating func record(_ job: ReviewPromptJob, date: Date, calendar: Calendar = .current) {
-        guard job.counts else { return }
-        finishedJobs = min(finishedJobs + 1, 3)
-        if finishedJobDays.count < 3,
-           !finishedJobDays.contains(where: { calendar.isDate($0, inSameDayAs: date) }) {
-            finishedJobDays.append(calendar.startOfDay(for: date))
-        }
+    /// True when the day is new and still counts.
+    mutating func recordSorting(at date: Date, calendar: Calendar = .current) -> Bool {
+        guard sortingDays.count < Self.sortingDaysNeeded,
+              !sortingDays.contains(where: { calendar.isDate($0, inSameDayAs: date) }) else { return false }
+        sortingDays.append(calendar.startOfDay(for: date))
+        if firstSortingDay == nil { firstSortingDay = date }
+        return true
     }
 
-    /// Store tip: finished jobs on three different days and a week after any
-    /// rating request. Direct note: three jobs on two days, like the rating
-    /// request. A clock set back before the request counts as too soon.
-    func isEligible(_ kind: SupportNoteKind, lastRatingRequest: Date?, at date: Date) -> Bool {
-        guard !wasShown else { return false }
-        switch kind {
-        case .tip:
-            return finishedJobDays.count >= 3
-                && lastRatingRequest.map { date.timeIntervalSince($0) >= Self.tipDelayAfterRatingRequest } ?? true
-        #if !APP_STORE
-        case .starOrTip:
-            return finishedJobs >= 3 && finishedJobDays.count >= 2
-        #endif
-        }
+    mutating func recordLetter(at date: Date) {
+        lastLetter = date
+        sortingDays = []
+    }
+
+    /// The letter due at a launch. A clock set back counts as too soon.
+    func letter(version: String, isExistingInstall: Bool, lastRatingRequest: Date?, at date: Date) -> SupportLetter? {
+        guard !isOver else { return nil }
+        if lastLetter == nil, isExistingInstall, SupportLetter.isRelease116(version) { return .release116 }
+        guard sortingDays.count >= Self.sortingDaysNeeded,
+              Self.passed(Self.supportPagePause, since: lastSupportPage, at: date),
+              Self.passed(Self.delayAfterRatingRequest, since: lastRatingRequest, at: date) else { return nil }
+        if let lastLetter { return Self.passed(Self.interval, since: lastLetter, at: date) ? .again : nil }
+        return Self.passed(Self.firstDelay, since: firstSortingDay, at: date) ? .support : nil
+    }
+
+    private static func passed(_ interval: TimeInterval, since earlier: Date?, at date: Date) -> Bool {
+        earlier.map { date.timeIntervalSince($0) >= interval } ?? true
     }
 }
 
-/// The note offered with one result panel.
-struct SupportNotePresentation: Equatable {
-    let kind: SupportNoteKind
-    let noticeID: UUID
-}
-
-/// Owns the launch's ask and the support note's stored progress. Inactive
+/// Owns the launch's ask, the letter due and its stored history. Inactive
 /// until the app launches it, so test and capture stores leave their
 /// defaults alone.
 @MainActor
 final class SupportAsks: ObservableObject {
     enum Keys {
-        static let finishedJobs = "louppe.supportNote.finishedJobs"
-        static let finishedJobDays = "louppe.supportNote.finishedJobDays"
-        static let wasShown = "louppe.supportNote.shown"
+        static let history = "louppe.supportLetter.history"
         static let consentWasShown = "louppe.usageCounts.asked"
     }
 
     @Published private(set) var session = UserAskSession()
+    /// Decided once at launch, so nothing done now brings it up.
+    @Published private(set) var dueLetter: SupportLetter?
     private(set) var isActive = false
+    private(set) var history: SupportLetterHistory
     private let defaults: UserDefaults
     private let calendar: Calendar
+    private let now: @MainActor () -> Date
+    /// The day already counted, so each further Yes or No costs two comparisons.
+    private var countedDay: DateInterval?
 
-    init(defaults: UserDefaults, calendar: Calendar = .current) {
+    init(defaults: UserDefaults, calendar: Calendar = .current, now: @escaping @MainActor () -> Date = { Date() }) {
         self.defaults = defaults
         self.calendar = calendar
+        self.now = now
+        history = defaults.data(forKey: Keys.history)
+            .flatMap { try? JSONDecoder().decode(SupportLetterHistory.self, from: $0) } ?? SupportLetterHistory()
     }
 
-    func activate() { isActive = true }
-
-    var progress: SupportNoteProgress {
-        SupportNoteProgress(
-            finishedJobs: min(max(defaults.integer(forKey: Keys.finishedJobs), 0), 3),
-            finishedJobDays: Array((defaults.array(forKey: Keys.finishedJobDays) as? [Date] ?? []).prefix(3)),
-            wasShown: defaults.bool(forKey: Keys.wasShown))
+    /// Once per launch: starts counting sorting days and picks the letter, if one is due.
+    func activate(version: String, isExistingInstall: Bool, lastRatingRequest: Date?) {
+        guard !isActive else { return }
+        isActive = true
+        dueLetter = history.letter(version: version, isExistingInstall: isExistingInstall,
+                                   lastRatingRequest: lastRatingRequest, at: now())
     }
 
-    func allows(_ ask: UserAsk) -> Bool { session.allows(ask) }
+    /// The usage-counts panel shares Welcome with the letter, so it waits for
+    /// a launch without one.
+    func allows(_ ask: UserAsk) -> Bool {
+        session.allows(ask) && (ask != .usageCountsConsent || dueLetter == nil)
+    }
 
     func didShow(_ ask: UserAsk) { session.show(ask) }
 
     /// Welcome's panel stays until it is answered but takes only the first
     /// launch that shows it, so leaving it unanswered never holds back a
-    /// rating request or the support note.
+    /// rating request or the letter.
     func consentRowDidAppear() {
         guard !defaults.bool(forKey: Keys.consentWasShown) else { return }
         defaults.set(true, forKey: Keys.consentWasShown)
         session.show(.usageCountsConsent)
     }
 
-    func recordFinishedJob(_ job: ReviewPromptJob, date: Date = .now) {
-        guard isActive, job.counts else { return }
-        var progress = progress
-        progress.record(job, date: date, calendar: calendar)
-        defaults.set(progress.finishedJobs, forKey: Keys.finishedJobs)
-        defaults.set(progress.finishedJobDays, forKey: Keys.finishedJobDays)
+    /// A Yes or No the photographer applied (`SessionStore.userDidMark`).
+    func recordSorting() {
+        guard isActive else { return }
+        let date = now()
+        if let countedDay, date >= countedDay.start, date < countedDay.end { return }
+        countedDay = calendar.dateInterval(of: .day, for: date)
+        if history.recordSorting(at: date, calendar: calendar) { save() }
     }
 
-    /// The note for a clean finished job's panel, if one is due. A rating
-    /// request waiting for this panel to close goes first.
-    func note(_ kind: SupportNoteKind, ratingRequestPending: Bool, lastRatingRequest: Date?,
-              at date: Date = .now) -> SupportNoteKind? {
-        guard isActive, !ratingRequestPending, session.allows(.supportNote),
-              progress.isEligible(kind, lastRatingRequest: lastRatingRequest, at: date) else { return nil }
-        return kind
+    /// Not in this launch: someone is opening a folder, or Welcome is busy.
+    func postponeLetter() {
+        if dueLetter != nil { dueLetter = nil }
     }
 
-    /// Showing the note once uses it up.
-    func noteDidAppear() {
-        session.show(.supportNote)
-        defaults.set(true, forKey: Keys.wasShown)
+    func letterDidAppear() {
+        session.show(.supportLetter)
+        dueLetter = nil
+        history.recordLetter(at: now())
+        countedDay = nil
+        save()
+    }
+
+    /// Direct build: opening Revolut's page pauses the letter for a year.
+    func didOpenSupportPage() {
+        history.lastSupportPage = now()
+        dueLetter = nil
+        save()
+    }
+
+    /// A tip through the App Store, or Don’t Ask Again.
+    func endLetters() {
+        dueLetter = nil
+        guard !history.isOver else { return }
+        history.isOver = true
+        save()
+    }
+
+    private func save() {
+        guard let data = try? JSONEncoder().encode(history) else { return }
+        defaults.set(data, forKey: Keys.history)
     }
 }
