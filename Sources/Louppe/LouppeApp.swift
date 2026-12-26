@@ -10,7 +10,12 @@ struct LouppeApp: App {
     @NSApplicationDelegateAdaptor(LouppeApplicationDelegate.self) private var appDelegate
     @Environment(\.openWindow) private var openWindow
     @StateObject private var folderOpening = FolderOpening()
+    #if APP_STORE
+    // Until the signed Store build has read a camera from inside the sandbox (BACKLOG.md).
+    @StateObject private var cameras = ConnectedCamerasStore(finder: nil)
+    #else
     @StateObject private var cameras = ConnectedCamerasStore(finder: CameraFinder())
+    #endif
     #if APP_STORE
     @StateObject private var owner = SessionStoreOwner(
         store: SessionStore(automaticallyRecoversInterruptedOperations: false)

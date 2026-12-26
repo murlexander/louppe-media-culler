@@ -47,13 +47,15 @@ struct CameraCopyPlan {
     struct Step {
         let file: any CameraFile
         let folder: String
+        /// The same file on a second card, for when the first can't be read.
+        var spares: [any CameraFile] = []
     }
 
     private(set) var steps: [Step] = []
     private(set) var alreadyThere = 0
-    /// Names no folder on the Mac can hold.
+    /// Files that can't be copied: a name no folder on the Mac can hold, or no believable size.
     private(set) var unusable: [String] = []
-    var bytes: Int64 { steps.reduce(0) { $0 + $1.file.size } }
+    var bytes: Int64 { ExportDestinationValidator.combinedRequiredCapacity(steps.map(\.file.size)) }
 
     private struct Facts {
         let size: Int64
@@ -72,9 +74,11 @@ struct CameraCopyPlan {
 
     init(files: [any CameraFile], destination: URL) {
         var order: [Group] = [], members: [Group: [any CameraFile]] = [:], listed: [String: Int] = [:]
-        for file in Self.reviewable(files) {
-            guard Self.isUsable(file.name), file.folder.isEmpty || Self.isUsable(file.folder), file.size > 0 else {
-                unusable.append(file.name)
+        for file in files where !file.name.hasPrefix(".") {
+            // Cameras keep empty files of their own beside the photos.
+            if file.size == 0, !FolderScanner.isRecognizedExtension((file.name as NSString).pathExtension), !file.name.isEmpty { continue }
+            guard Self.isUsable(file.name), file.folder.isEmpty || Self.isUsable(file.folder), Self.isUsable(file.size) else {
+                unusable.append(file.name.isEmpty ? "?" : file.name)
                 continue
             }
             let stem = (file.name as NSString).deletingPathExtension.lowercased()
@@ -84,44 +88,34 @@ struct CameraCopyPlan {
             if members[group] == nil { order.append(group) }
             members[group, default: []].append(file)
         }
-        var planned: [String: Facts] = [:]
+        var planned: [String: (facts: Facts, step: Int)] = [:]
         for group in order {
             let files = members[group] ?? []
             for number in 1... {
                 let folder = Self.name(group.folder, number: number)
-                var missing: [any CameraFile] = [], taken: [String: Facts] = [:], fits = true
+                var missing: [any CameraFile] = [], spares: [(step: Int, file: any CameraFile)] = [], there = 0, fits = true
                 for file in files {
-                    let place = folder + "/" + file.name, key = place.lowercased()
-                    let facts = Facts(size: file.size, modified: file.modified)
-                    if let there = taken[key] ?? planned[key] ?? Self.facts(at: destination.appendingPathComponent(place)) {
-                        guard facts.isSame(as: there) else { fits = false; break }
+                    let place = folder + "/" + file.name, facts = Facts(size: file.size, modified: file.modified)
+                    if let other = planned[place.lowercased()] {
+                        guard facts.isSame(as: other.facts) else { fits = false; break }
+                        spares.append((other.step, file))
+                    } else if let other = Self.facts(at: destination.appendingPathComponent(place)) {
+                        guard facts.isSame(as: other) else { fits = false; break }
+                        there += 1
                     } else {
                         missing.append(file)
-                        taken[key] = facts
                     }
                 }
                 guard fits else { continue }
-                planned.merge(taken) { $1 }
-                steps += missing.map { Step(file: $0, folder: folder) }
-                alreadyThere += files.count - missing.count
+                for spare in spares { steps[spare.step].spares.append(spare.file) }
+                for file in missing {
+                    planned[(folder + "/" + file.name).lowercased()] = (Facts(size: file.size, modified: file.modified), steps.count)
+                    steps.append(Step(file: file, folder: folder))
+                }
+                alreadyThere += there
                 break
             }
         }
-    }
-
-    /// Photos and videos Louppe opens, and what belongs to one by name, such as a voice memo.
-    private static func reviewable(_ files: [any CameraFile]) -> [any CameraFile] {
-        func stem(_ file: any CameraFile) -> String {
-            [file.storage, file.folder, (file.name as NSString).deletingPathExtension.lowercased()].joined(separator: "/")
-        }
-        func isMedia(_ name: String) -> Bool {
-            let type = (name as NSString).pathExtension.lowercased()
-            return FolderScanner.supportedExtensions.contains(type) || FolderScanner.unsupportedVisualExtensions.contains(type)
-                || FolderScanner.isVideoExtension(type)
-        }
-        let visible = files.filter { !$0.name.hasPrefix(".") }
-        let stems = Set(visible.filter { isMedia($0.name) }.map(stem))
-        return visible.filter { stems.contains(stem($0)) }
     }
 
     private static func name(_ folder: String, number: Int) -> String {
@@ -133,6 +127,9 @@ struct CameraCopyPlan {
     private static func isUsable(_ name: String) -> Bool {
         !name.isEmpty && !name.hasPrefix(".") && !name.contains("/") && !name.contains("\0") && name.utf8.count <= 240
     }
+
+    /// PTP gives UInt32.max for “4 GB or more”, which says nothing about where the file ends.
+    private static func isUsable(_ size: Int64) -> Bool { size > 0 && size != Int64(UInt32.max) && size < 1 << 50 }
 
     /// Anything in the way counts, a folder or link too, but only a regular file can be the same.
     private static func facts(at url: URL) -> Facts? {
@@ -165,7 +162,7 @@ enum CameraCopyWorker {
             let binding = try DurableFileIO.DirectoryBinding(url: destination)
             let root = try DurableFileIO.BoundDirectory(binding)
             leftover.remove(inside: destination)
-            let strategy: DurableFileIO.NoOverwriteRenameStrategy =
+            var strategy: DurableFileIO.NoOverwriteRenameStrategy =
                 (try? ExportDestinationValidator.requireCollisionSafePublication(at: binding)) == nil ? .foundation : .exclusivePOSIX
             var finished: Int64 = 0
             for step in plan.steps {
@@ -174,8 +171,16 @@ enum CameraCopyWorker {
                     let folder = step.folder.isEmpty ? root
                         : try root.openChildDirectory(component: Data(step.folder.utf8), createIfMissing: true,
                                                       syncPolicy: .allowUnsupported)
-                    try await copy(step.file, into: folder, strategy: strategy, leftover: leftover) { [finished] in progress(finished + $0) }
+                    var sources = [step.file] + step.spares
+                    while true {
+                        let file = sources.removeFirst()
+                        do {
+                            try await copy(file, into: folder, strategy: &strategy, leftover: leftover) { [finished] in progress(finished + $0) }
+                            break
+                        } catch { if sources.isEmpty || error is CancellationError || endsCopying(error) { throw error } }
+                    }
                     result.copied += 1
+                    finished += step.file.size
                 } catch {
                     if error is CancellationError || endsCopying(error) { throw error }
                     // The destination went away or was replaced: nothing after this can work either.
@@ -183,7 +188,6 @@ enum CameraCopyWorker {
                     result.failed.append(step.file.name)
                     result.error = result.error ?? error
                 }
-                finished += step.file.size
                 progress(finished)
             }
         } catch is CancellationError {
@@ -201,7 +205,7 @@ enum CameraCopyWorker {
     }
 
     private static func copy(_ file: any CameraFile, into folder: DurableFileIO.BoundDirectory,
-                             strategy: DurableFileIO.NoOverwriteRenameStrategy, leftover: CameraCopyLeftover,
+                             strategy: inout DurableFileIO.NoOverwriteRenameStrategy, leftover: CameraCopyLeftover,
                              progress: @Sendable (Int64) -> Void) async throws {
         let place = folder.binding.url.appendingPathComponent(file.name)
         let partial = folder.binding.url.appendingPathComponent(".louppe-camera-\(UUID().uuidString.lowercased()).partial")
@@ -213,8 +217,14 @@ enum CameraCopyWorker {
         var isPublished = false
         defer {
             try? handle.close()
-            if !isPublished { try? DurableFileIO.unlinkRegularFile(at: partial) }
-            leftover.forget()
+            // On a drive that was pulled out it stays, for the next copy there to remove.
+            if isPublished || (try? DurableFileIO.unlinkRegularFile(at: partial)) != nil { leftover.forget(partial) }
+        }
+        if file.size > Int64(UInt32.max) {
+            // A camera that counts in 32 bits starts over at 4 GB and would fill the rest with the wrong part.
+            let start = try await file.read(at: 0, count: 1 << 16), beyond = try await file.read(at: 1 << 32, count: 1 << 16)
+            let shared = min(start.count, beyond.count)
+            guard shared > 0, start.prefix(shared) != beyond.prefix(shared) else { throw CameraError.incomplete }
         }
         var offset: Int64 = 0
         while offset < file.size {
@@ -232,7 +242,13 @@ enum CameraCopyWorker {
             guard futimens(descriptor, [time, time]) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
         }
         try DurableFileIO.syncFile(at: partial, fullSync: true)
-        try folder.move(partial, to: place, in: folder, strategy: strategy)
+        do {
+            try folder.move(partial, to: place, in: folder, strategy: strategy)
+        } catch let error as POSIXError where strategy == .exclusivePOSIX && [.ENOTSUP, .EINVAL].contains(error.code) {
+            // Some network drives only then say that they lack this kind of rename.
+            strategy = .foundation
+            try folder.move(partial, to: place, in: folder, strategy: strategy)
+        }
         isPublished = true
         try folder.syncRename(to: folder, policy: .allowUnsupported)
     }
@@ -249,19 +265,26 @@ enum CameraCopyWorker {
     }
 }
 
-/// The hidden file being written. If Louppe or the Mac stops in the middle, the next copy into the
-/// same folder removes it. Its random name is proof enough that it is that very file.
+/// The hidden files being written. If Louppe or the Mac stops in the middle, or the drive is pulled
+/// out, the next copy into the same folder removes them. The random name is proof enough.
 struct CameraCopyLeftover: @unchecked Sendable {
-    static let key = "cameraCopyPartialFile"
+    static let key = "cameraCopyPartialFiles"
     var defaults = UserDefaults.standard
+    private var paths: [String] { defaults.stringArray(forKey: Self.key) ?? [] }
 
-    func remember(_ partial: URL) { defaults.set(partial.path, forKey: Self.key) }
-    func forget() { defaults.removeObject(forKey: Self.key) }
+    func remember(_ partial: URL) { defaults.set(paths + [partial.path], forKey: Self.key) }
+
+    func forget(_ partial: URL) {
+        let rest = paths.filter { $0 != partial.path }
+        if rest.isEmpty { defaults.removeObject(forKey: Self.key) } else { defaults.set(rest, forKey: Self.key) }
+    }
 
     func remove(inside folder: URL) {
-        guard let path = defaults.string(forKey: Self.key), path.hasPrefix(folder.path + "/") else { return }
-        try? DurableFileIO.unlinkRegularFile(at: URL(fileURLWithPath: path))
-        forget()
+        for path in paths where path.hasPrefix(folder.path + "/") {
+            let partial = URL(fileURLWithPath: path)
+            try? DurableFileIO.unlinkRegularFile(at: partial)
+            if !FileManager.default.fileExists(atPath: path) { forget(partial) }
+        }
     }
 }
 
@@ -321,7 +344,7 @@ struct CameraCopyLeftover: @unchecked Sendable {
                 if case .reading = self?.phase { self?.phase = .reading(found: count) }
             }
             let plan = await Task.detached { CameraCopyPlan(files: files, destination: destination) }.value
-            guard !plan.steps.isEmpty || plan.alreadyThere > 0 else {
+            guard !plan.steps.isEmpty || plan.alreadyThere > 0 || !plan.unusable.isEmpty else {
                 return Notice(message: L10n.text("“\(cameraName)” has no photos or videos to copy."), folder: nil)
             }
             let bytes = plan.bytes

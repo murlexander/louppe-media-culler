@@ -1401,11 +1401,12 @@ precedence over the remembered position; it keeps the opening's verified folder.
   session: one left open hides some cameras until they are plugged in again.
 - The camera copy keeps the camera's folder and skips a file only when name, size
   and date (within 2 s, for exFAT) match, because uncompressed RAWs are all equally
-  large. A clash moves the whole RAW+JPEG group to “<folder> 2”. Each file is
+  large. Every file the camera lists is copied; what can't be is named. A clash moves the whole RAW+JPEG group to “<folder> 2”. Each file is
   written hidden, length-checked, synced and renamed without overwriting; unlike
   Export's Copy this works on exFAT. Camera dates need checking: an X-T50 gives
   a modification date of UInt64.max seconds and the capture time as creation date,
-  and lists no card slot. Reads of 4 MB reach the cable's limit (34 MB/s on USB 2);
+  and lists no card slot. PTP dates carry no time zone, so continuing a copy after
+  changing the Mac's zone copies again to “<folder> 2”; nothing is lost. Reads of 4 MB reach the cable's limit (34 MB/s on USB 2);
   larger or parallel reads were no faster.
   `LOUPPE_REAL_CAMERA=1 Scripts/test.sh --filter CameraCopyTests` reads a real one.
 - Welcome lists mounted physical external/removable drives read-only. Discovery

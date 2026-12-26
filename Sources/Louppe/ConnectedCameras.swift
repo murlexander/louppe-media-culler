@@ -69,7 +69,10 @@ extension CameraFinder: ICDeviceBrowserDelegate {
             guard self.browser != nil, let camera = device as? ICCameraDevice, Self.isCamera(camera),
                   !found.contains(where: { $0.device === camera }) else { return }
             let name = camera.name.flatMap { $0.isEmpty ? nil : $0 } ?? L10n.text("Camera")
-            found.append((camera, ConnectedCamera(id: UUID(), name: name) { CameraConnection(camera) }))
+            // The folder chooser may stay open long after the cable was pulled.
+            found.append((camera, ConnectedCamera(id: UUID(), name: name) { [weak self] in
+                CameraConnection(camera, isGone: self?.found.contains { $0.device === camera } != true)
+            }))
             changed?(found.map(\.camera))
         }
     }
@@ -97,14 +100,19 @@ private func onMain(_ work: @escaping @MainActor () -> Void) {
     private var pending: (id: Int, continuation: CheckedContinuation<Data, any Error>)?
     private var requests = 0
     private var lastSign = ContinuousClock.now
-    private var isGone = false
+    private var isGone: Bool
+    private var isOpen = false
+    fileprivate private(set) var isClosed = false
     private var found: (@MainActor (Int) -> Void)?
     private var count = 0
     private nonisolated(unsafe) static let key = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
     /// Longer than any answer of a working camera.
     private static let silence: Duration = .seconds(30)
 
-    init(_ device: ICCameraDevice) { self.device = device }
+    init(_ device: ICCameraDevice, isGone: Bool) {
+        self.device = device
+        self.isGone = isGone
+    }
 
     func files(found: @escaping @MainActor (Int) -> Void) async throws -> [any CameraFile] {
         self.found = found
@@ -121,6 +129,7 @@ private func onMain(_ work: @escaping @MainActor () -> Void) {
 
     /// A session left open hides some cameras until they are plugged in again.
     func close() {
+        isClosed = true
         finish(requests, .failure(CancellationError()))
         if !isGone { device.requestCloseSession() }
     }
@@ -177,8 +186,11 @@ private func onMain(_ work: @escaping @MainActor () -> Void) {
 
     fileprivate func opened(_ error: (any Error)?) {
         lastSign = .now
-        if let error { finish(requests, .failure(Self.explained(error))) }
+        if let error { finish(requests, .failure(Self.explained(error))) } else { isOpen = true }
     }
+
+    /// macOS may take the session away, as when another app needs the camera.
+    fileprivate func closed() { if isOpen { gone() } }
 
     fileprivate func added(_ items: Int) {
         lastSign = .now
@@ -245,8 +257,15 @@ private final class CameraEars: NSObject, ICCameraDeviceDelegate, @unchecked Sen
     private weak var connection: CameraConnection?
     init(_ connection: CameraConnection) { self.connection = connection }
 
-    func device(_ device: ICDevice, didOpenSessionWithError error: (any Error)?) { onMain { [connection] in connection?.opened(error) } }
-    func device(_ device: ICDevice, didCloseSessionWithError error: (any Error)?) {}
+    func device(_ device: ICDevice, didOpenSessionWithError error: (any Error)?) {
+        nonisolated(unsafe) let device = device
+        onMain { [connection] in
+            // Allowed only after the copying was stopped.
+            guard let connection, !connection.isClosed else { return device.requestCloseSession() }
+            connection.opened(error)
+        }
+    }
+    func device(_ device: ICDevice, didCloseSessionWithError error: (any Error)?) { onMain { [connection] in connection?.closed() } }
     func didRemove(_ device: ICDevice) { onMain { [connection] in connection?.gone() } }
     func deviceDidBecomeReady(withCompleteContentCatalog device: ICCameraDevice) { onMain { [connection] in connection?.ready() } }
 

@@ -106,17 +106,18 @@ struct FakeCameraFile: CameraFile {
         let plan = CameraCopyPlan(files: [first, file("DSCF0002.JPG", "two"), backup, other], destination: root)
         XCTAssertEqual(plan.steps.map { $0.folder + "/" + $0.file.name },
                        ["102_FUJI/DSCF0001.JPG", "102_FUJI/DSCF0002.JPG", "102_FUJI 2/DSCF0002.JPG"])
-        XCTAssertEqual(plan.alreadyThere, 1)
+        XCTAssertEqual(plan.alreadyThere, 0, "nothing is on the disk yet")
+        XCTAssertEqual(plan.steps.map(\.spares.count), [1, 0, 0])
     }
 
-    func testOnlyMediaAndItsCompanionsAreCopiedAndHostileNamesAreRefused() {
+    func testEverythingIsCopiedAndWhatCannotBeIsNamed() {
         var outside = file("DSCF0009.JPG", "x")
         outside.folder = "../elsewhere"
-        let files = [file("DSCF0001.JPG", "a"), file("DSCF0001.WAV", "memo"), file("INDEX.DAT", "b"), file(".hidden.JPG", "c"),
+        let files = [file("DSCF0001.JPG", "a"), file("DSCF0001.WAV", "memo"), file("INDEX.DAT", "b"), file("EMPTY.CTG", ""), file("EMPTY.JPG", ""), file("", "g"), file(".hidden.JPG", "c"),
                      file("CLIP.MOV", "d"), file("NOTES.TXT", "e"), outside, file("a/../../up.JPG", "f")]
         let plan = CameraCopyPlan(files: files, destination: root)
-        XCTAssertEqual(plan.steps.map(\.file.name), ["DSCF0001.JPG", "DSCF0001.WAV", "CLIP.MOV"])
-        XCTAssertEqual(plan.unusable, ["DSCF0009.JPG", "a/../../up.JPG"])
+        XCTAssertEqual(plan.steps.map(\.file.name), ["DSCF0001.JPG", "DSCF0001.WAV", "INDEX.DAT", "CLIP.MOV", "NOTES.TXT"])
+        XCTAssertEqual(plan.unusable, ["EMPTY.JPG", "?", "DSCF0009.JPG", "a/../../up.JPG"])
     }
 
     // MARK: Copying
@@ -203,9 +204,35 @@ struct FakeCameraFile: CameraFile {
 
     func testAHiddenFileFromACrashIsRemovedByTheNextCopy() async throws {
         try put("half", at: "102_FUJI/.louppe-camera-x.partial", date: nil)
+        leftover.remember(URL(fileURLWithPath: "/Volumes/Elsewhere/.louppe-camera-y.partial"))
         leftover.remember(root.appendingPathComponent("102_FUJI/.louppe-camera-x.partial"))
         _ = await copy([file("DSCF0001.JPG", "a")])
         XCTAssertEqual(visible(in: root), ["102_FUJI/DSCF0001.JPG"])
+        XCTAssertEqual(leftover.defaults.stringArray(forKey: CameraCopyLeftover.key), ["/Volumes/Elsewhere/.louppe-camera-y.partial"])
+    }
+
+    func testTheSecondCardStepsInForAnUnreadableFile() async throws {
+        var first = file("DSCF0001.JPG", "photo"), second = first
+        first.beforeRead = { _ in throw CameraError.refused("bad sector") }
+        second.storage = "SLOT 2/DCIM"
+        let result = await copy([first, second])
+        XCTAssertEqual(result.copied, 1)
+        XCTAssertNil(result.error)
+        XCTAssertEqual(visible(in: root), ["102_FUJI/DSCF0001.JPG"])
+    }
+
+    /// A camera that counts in 32 bits would repeat the start of a long clip after 4 GB.
+    func testALongClipThatStartsOverIsRefusedBeforeCopying() async throws {
+        struct LongClip: CameraFile {
+            let storage = "", folder = "100", name = "LONG.MOV", modified: Date? = Date(timeIntervalSince1970: 1_790_000_000)
+            var size: Int64 = 5 << 30
+            func read(at offset: Int64, count: Int) async throws -> Data { Data(repeating: UInt8(truncatingIfNeeded: UInt32(truncatingIfNeeded: offset) >> 22), count: count) }
+        }
+        let result = await CameraCopyWorker.copy(CameraCopyPlan(files: [LongClip()], destination: root), to: root, leftover: leftover) { _ in }
+        XCTAssertEqual(result.failed, ["LONG.MOV"])
+        XCTAssertEqual(visible(in: root), [])
+        let unknown = CameraCopyPlan(files: [LongClip(size: Int64(UInt32.max)), LongClip(size: .max)], destination: root)
+        XCTAssertEqual(unknown.unusable, ["LONG.MOV", "LONG.MOV"])
     }
 
     // MARK: In the app

@@ -107,8 +107,8 @@ None counts as passed until run in its stated environment. Owner: **Alex** unles
 - [ ] **VoiceOver:** opening and Ready tile names, reading order and actions after scrolling; Undo after a partly failed Rename or Organize; Sort/Filter headings and focus while warning remedies stack.
 - [ ] **macOS 14:** toolbar popovers, the Range/Year/Date chooser, adaptive sheet actions, inactive thumbnail selection and accessibility fallbacks.
 - [ ] **Window activity and accessibility:** selection outlines while switching real windows with Increase Contrast and Differentiate Without Color, over bright and dark media.
-- [ ] **Camera copy in the Store build:** ImageCaptureCore inside the sandbox with the current five entitlements. If macOS refuses, the Store build needs a USB or camera entitlement or must hide cameras. Owner: agent with the signing identities.
-- [ ] **Camera copy on other cameras:** Canon, Nikon and Sony over PTP, a camera with two cards, a card with video folders. Checked only with a Fujifilm X-T50.
+- [ ] **Camera copy in the Store build:** ImageCaptureCore inside the sandbox with the current five entitlements. The Store build hides cameras until this passes; then remove the `#if` in `LouppeApp`. Owner: agent with the signing identities.
+- [ ] **Camera copy on other cameras:** Canon, Nikon and Sony over PTP, a camera with two cards, a card with video folders, and one clip over 4 GB compared with the card. Checked only with a Fujifilm X-T50.
 - [ ] **Cards and folder switching:** Rename/Organize, Undo and interrupted recovery on an exFAT card; quick Finder, Dock and pinned-folder switching in the signed sandboxed build.
 - [ ] **Displays and playback:** Retina/non-Retina display changes, resizing and full screen while photos decode; video full screen and Picture in Picture.
 
