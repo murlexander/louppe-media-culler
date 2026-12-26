@@ -211,7 +211,7 @@ struct GridScreen: View {
             GridView(scan: scan, decisions: model.decisions, focus: focus, onCard: onCard, bars: bars, proxy: proxy, density: $density,
                      hold: { hold.current = $0 },
                      act: act, decide: { photo, decision in model.change { $0.mark([photo.id], decision) } })
-                .ignoresSafeArea()
+                .modifier(BesideTheBar())
             if scan.days.isEmpty {
                 if let session, source.photos.isEmpty { CardEmpty(session: session) } else if scan.filter.isOn { FilterEmpty(filter: scan.filter, counts: scan.counts) { scan.filter = GridFilter() } } else { empty }
             }
@@ -402,6 +402,22 @@ struct GridScreen: View {
             Key("Larger Tiles", "+", .command) { proxy.controller?.setDensity(density - 1) },
             Key("Smaller Tiles", "-", .command) { proxy.controller?.setDensity(density + 1) },
         ])
+    }
+}
+
+/// The grid goes from edge to edge. Where the bar stands at a side of the screen, as on a closed iPhone
+/// Duo, it ends beside it: under the bar the circles that mark could not be tapped.
+private struct BesideTheBar: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 27.1, *) { Known(content: content) } else { content.ignoresSafeArea() }
+    }
+
+    @available(iOS 27.1, *)
+    private struct Known: View {
+        @Environment(\.toolbarVerticalEdge) private var edge
+        let content: Content
+
+        var body: some View { content.ignoresSafeArea(edges: edge == nil ? .all : .vertical) }
     }
 }
 

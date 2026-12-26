@@ -17,6 +17,7 @@ import XCTest
     }
 
     override func tearDown() async throws {
+        if window.width < XCUIScreen.main.screenshot().image.size.width - 60, UIDevice.current.userInterfaceIdiom == .pad { fillTheScreen() }
         app.terminate()
         XCUIDevice.shared.orientation = .portrait
         if card.path != "/" { try? FileManager.default.removeItem(at: card.deletingLastPathComponent()) }
@@ -45,6 +46,11 @@ import XCTest
         XCTAssertTrue(element.isHittable, "\(name) is covered", line: line)
     }
 
+    /// An iPad keeps the size of a window for the next start.
+    private func fillTheScreen() {
+        XCUIApplication(bundleIdentifier: "com.apple.springboard").coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: window.midX, dy: window.minY + 8)).doubleTap(); sleep(2)
+    }
+
     private func turn(_ way: UIDeviceOrientation) { XCUIDevice.shared.orientation = way; sleep(2) }
 
     private func tapCircle(_ frame: CGRect) {
@@ -53,14 +59,18 @@ import XCTest
 
     private func checkGrid(_ way: String) {
         for name in ["filter all", "filter photos", "filter videos", "filter type", "filter unmarked", "filter yes", "group"] { reach(app.descendants(matching: .any)[name].firstMatch, "\(way): \(name)") }
-        reach(app.navigationBars.buttons["More"].firstMatch, "\(way): More")
-        reach(app.navigationBars.buttons.element(boundBy: 0), "\(way): back")
+        reach(app.buttons["More"].firstMatch, "\(way): More")
+        reach(app.buttons["BackButton"].firstMatch, "\(way): back")
         reach(app.buttons["import picks"].firstMatch, "\(way): import")
         shot("grid-\(way)")
-        app.navigationBars.buttons["More"].firstMatch.tap()
+        app.buttons["More"].firstMatch.tap()
         reach(app.buttons["Smaller Tiles"], "\(way): Smaller Tiles")
         sleep(1); shot("more-\(way)")
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.97)).tap(); sleep(1)
+        // On the title, where a tap that comes too late does nothing.
+        app.staticTexts["X-T50"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)).tap(); sleep(1)
+        // No circle under a bar.
+        let bar = app.buttons["More"].firstMatch.frame.insetBy(dx: 4, dy: 4)
+        for tile in app.tiles() { XCTAssertFalse(CGRect(x: tile.frame.minX + tile.frame.width * 0.72, y: tile.frame.minY + tile.frame.height * 0.72, width: tile.frame.width * 0.28, height: tile.frame.height * 0.28).intersects(bar) && tile.frame.minY > app.descendants(matching: .any)["filter all"].firstMatch.frame.maxY, "\(way): a circle under More") }
     }
 
     private func checkViewer(_ way: String, _ flow: String) {
@@ -84,20 +94,25 @@ import XCTest
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label MATCHES '[0-9]+ photos( and 1 video)?'")).firstMatch.waitForExistence(timeout: 60), "the list is complete")
         turn(.portrait)
         shot("grid-empty")
-        let first = app.tilesInView()[0].frame
-        tapCircle(first)
+        tapCircle(app.tilesInView()[0].frame)
         XCTAssertTrue(app.buttons["import picks"].firstMatch.waitForExistence(timeout: 5))
         for way in ["upright", "side"] { turn(way == "side" ? .landscapeLeft : .portrait); checkGrid(way) }
         // Into the viewer on its side, and turned there: the photo and its place stay.
-        tiles.firstMatch.tap(); sleep(1)
+        // A turn keeps the photos in view, so any tile between the bars will do.
+        let top = app.descendants(matching: .any)["filter all"].firstMatch.frame.maxY, bottom = app.buttons["import picks"].firstMatch.frame.minY
+        let open = app.tiles().first { $0.frame.minY > top && ($0.frame.maxY < bottom || app.collectionViews["picks"].exists) && $0.value == "Unmarked" }!.frame
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: open.minX + 20, dy: open.minY + 20)).tap(); sleep(1)
         checkViewer("side", flow)
-        let place = app.descendants(matching: .any)["position"].firstMatch
+        let place = app.descendants(matching: .any)["position"].firstMatch, first = Int(place.label.prefix { $0.isNumber }) ?? -9
         if flow == "dial" {
             app.descendants(matching: .any)["rail"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap(); sleep(1)
-        } else { app.typeKey(.rightArrow, modifierFlags: []); sleep(1) }
-        XCTAssertTrue(place.label.hasPrefix("2 of"), place.label)
+        }
         turn(.portrait)
-        XCTAssertTrue(place.label.hasPrefix("2 of"), place.label)
+        if flow == "buttons" {
+            let pane = app.images.matching(identifier: "pane").firstMatch.frame
+            Fingers.play([Fingers.line(CGPoint(x: pane.midX + 60, y: pane.midY), CGPoint(x: pane.midX - 60, y: pane.midY), from: 0, to: 0.15)]); sleep(1)
+        }
+        XCTAssertTrue(place.label.hasPrefix("\(first + 1) of"), place.label)
         checkViewer("upright", flow)
         if flow == "dial" {
             let strip = app.descendants(matching: .any)["rail"].firstMatch.frame, from = CGPoint(x: strip.midX, y: strip.midY)

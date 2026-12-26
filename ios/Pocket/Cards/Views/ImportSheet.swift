@@ -29,24 +29,11 @@ struct ImportSheet: View {
     private var height: CGFloat { max(220, heights.values.reduce(0, +)) }
 
     var body: some View {
-        VStack(spacing: 0) {
-            // The header and the buttons keep their height while the sheet grows towards a new one.
-            header.fixedSize(horizontal: false, vertical: true).measured { heights[.header] = $0 }
-            ScrollView {
-                Group {
-                    if let progress { running(progress) } else if let outcome { ended(outcome) } else { form }
-                }
-                .padding(.horizontal, 20).padding(.bottom, 12)
-                .frame(maxWidth: .infinity)
-                .measured { heights[.middle] = $0 }
-            }
-            .scrollBounceBehavior(.basedOnSize)
-            .frame(maxHeight: heights[.middle])
-            Spacer(minLength: 0)
-            actions
-                .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 12)
-                .fixedSize(horizontal: false, vertical: true)
-                .measured { heights[.actions] = $0 }
+        NavigationStack {
+            page
+                .navigationTitle("Import").navigationBarTitleDisplayMode(.inline)
+                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() } } }
+                .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { heights[.header] = $0 }
         }
         .frame(idealHeight: height)
         .presentationDetents([.height(height)])
@@ -65,17 +52,25 @@ struct ImportSheet: View {
         .sheet(isPresented: $showsAlbums) { AlbumSheet(picks: post.assets, suggestedName: session.name) }
     }
 
-    private var header: some View {
-        ZStack {
-            Text("Import").font(.headline).accessibilityAddTraits(.isHeader)
-            HStack {
-                Button("Close", systemImage: "xmark") { dismiss() }
-                    .labelStyle(.iconOnly).buttonStyle(.glass).buttonBorderShape(.circle).controlSize(.large)
-                Spacer()
+    private var page: some View {
+        VStack(spacing: 0) {
+            ScrollView {
+                Group {
+                    if let progress { running(progress) } else if let outcome { ended(outcome) } else { form }
+                }
+                .padding(.horizontal, 20).padding(.bottom, 12)
+                .frame(maxWidth: .infinity)
+                .measured { heights[.middle] = $0 }
             }
+            .scrollBounceBehavior(.basedOnSize)
+            .frame(maxHeight: heights[.middle])
+            Spacer(minLength: 0)
+            actions
+                .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 12)
+                // They keep their height while the sheet grows towards a new one.
+                .fixedSize(horizontal: false, vertical: true)
+                .measured { heights[.actions] = $0 }
         }
-        .padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 10)
-        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
 
     @ViewBuilder private var actions: some View {

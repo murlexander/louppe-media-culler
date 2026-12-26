@@ -318,7 +318,8 @@ struct ViewerScreen: View {
                 HStack { pairButton; Spacer(); stackMenu }
             }
             .frame(width: 128)
-            .padding(.leading, 10).padding(.vertical, 12)
+            // The side of a closed iPhone Duo has no safe area to keep them off the edge.
+            .padding(.leading, 10).padding(.trailing, 12).padding(.vertical, 12)
             .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         }
     }
@@ -356,7 +357,8 @@ struct ViewerScreen: View {
                 HStack { if viewer.stack.count > 1 { stackMenu }; Spacer(); undoButton }
             }
             .frame(width: 128)
-            .padding(.leading, 10).padding(.vertical, 12)
+            // The side of a closed iPhone Duo has no safe area to keep them off the edge.
+            .padding(.leading, 10).padding(.trailing, 12).padding(.vertical, 12)
             .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         }
     }
