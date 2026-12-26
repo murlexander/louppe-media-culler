@@ -116,7 +116,9 @@ window with a job's result. Opening a folder first leaves it for a later launch,
 and a Finder open closes it.
 
 - **1.16 letter:** anyone who updated to 1.16.x, at the first launch that
-  reaches Welcome. It says what is new, then asks for support.
+  reaches Welcome. It says what is new and that the
+  iPhone and iPad app is coming, then asks for support. Update that line in the
+  first Mac release after the mobile app is out.
 - **Short letter:** everyone else. The Store build needs finished jobs on three
   different days and at least seven days since any rating request; the direct
   download needs three finished jobs on two days. It opens at a later launch.

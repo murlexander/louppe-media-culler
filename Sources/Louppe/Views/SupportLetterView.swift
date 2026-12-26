@@ -35,6 +35,7 @@ struct SupportLetterView: View {
         case .release116:
             [L10n.text("Louppe 1.16 is much faster, especially in big folders."),
              L10n.text("There’s also a map of where you took your photos, and you can pick your own accent color in Settings."),
+             L10n.text("Louppe for iPhone and iPad is coming in the next few weeks."),
              L10n.text("I make Louppe, and it’s free for everyone. If you like it, you can help me keep building it.")]
         case .support:
             [L10n.text("I’m a photographer, and I make Louppe. It’s free for everyone, and it will stay that way."),
