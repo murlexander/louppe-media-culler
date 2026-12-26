@@ -284,9 +284,9 @@ struct GridScreen: View {
         }
         // The system's own menu takes in what a short or a vertical bar has no room for.
         if #available(iOS 27.0, *) {
-            ToolbarOverflowMenu { more }
+            ToolbarOverflowMenu { WhenOpened { more } }
         } else {
-            ToolbarItem(placement: .topBarTrailing) { Menu("More", systemImage: "ellipsis") { more } }
+            ToolbarItem(placement: .topBarTrailing) { Menu("More", systemImage: "ellipsis") { WhenOpened { more } } }
         }
     }
 
@@ -437,6 +437,13 @@ private struct BesideTheBar: ViewModifier {
 
         var body: some View { content.ignoresSafeArea(edges: edge == nil ? .all : .vertical) }
     }
+}
+
+/// A menu makes what it is given at once, though nobody may open it. This is made when the menu needs it: its
+/// counts go over every photo.
+private struct WhenOpened<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+    var body: some View { content() }
 }
 
 /// Stands apart so that the grid is not worked out again with every bit of an import.
