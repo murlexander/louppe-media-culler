@@ -438,7 +438,7 @@
 			"isa" = "PBXProject";
 			"attributes" = {
 				"BuildIndependentTargetsInParallel" = "1";
-				"LastUpgradeCheck" = "2720";
+				"LastUpgradeCheck" = "2730";
 			};
 			"buildConfigurationList" = "DA005C88CE6BD7CF5F607F0E";
 			"developmentRegion" = "en";

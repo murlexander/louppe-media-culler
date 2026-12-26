@@ -70,7 +70,7 @@ for name, folder, product, kind, settings in targets:
                           buildConfigurationList=configs(name, settings)))
 product_group = add("products", "PBXGroup", name="Products", children=products, sourceTree="<group>")
 main = add("main", "PBXGroup", children=groups + [product_group], sourceTree="<group>")
-add("project", "PBXProject", attributes={"BuildIndependentTargetsInParallel": "1", "LastUpgradeCheck": "2720"}, buildConfigurationList=configs("project", common),
+add("project", "PBXProject", attributes={"BuildIndependentTargetsInParallel": "1", "LastUpgradeCheck": "2730"}, buildConfigurationList=configs("project", common),
     developmentRegion="en", hasScannedForEncodings="0", knownRegions=["en", "Base"], mainGroup=main, preferredProjectObjectVersion="77",
     productRefGroup=product_group, projectDirPath="", projectRoot="", targets=target_ids)
 
@@ -92,7 +92,7 @@ def ref(name, product):
     return (f'<BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="{uid(name + "-target")}" '
             f'BuildableName="{product}" BlueprintName="{name}" ReferencedContainer="container:Pocket.xcodeproj"/>')
 (project / "xcshareddata/xcschemes/Pocket.xcscheme").write_text(f'''<?xml version="1.0" encoding="UTF-8"?>
-<Scheme LastUpgradeVersion="2720" version="1.7">
+<Scheme LastUpgradeVersion="2730" version="1.7">
   <BuildAction parallelizeBuildables="YES" buildImplicitDependencies="YES"><BuildActionEntries>
     <BuildActionEntry buildForTesting="YES" buildForRunning="YES" buildForProfiling="YES" buildForArchiving="YES" buildForAnalyzing="YES">{ref("Pocket", "Pocket.app")}</BuildActionEntry>
   </BuildActionEntries></BuildAction>
