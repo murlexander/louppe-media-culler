@@ -1407,7 +1407,8 @@ precedence over the remembered position; it keeps the opening's verified folder.
   Review performs no device discovery, polling, or whole-volume scanning.
 - `SessionView.toolbarContent` uses the owner's arrangement and native fixed
   `ToolbarSpacer`. The owner prefers macOS 26's small `.navigation` separation
-  and wider trailing gaps. Do not add custom equal-width spacers.
+  and wider trailing gaps. Do not add custom equal-width spacers. The Browser or
+  Folders button and Info share one trailing capsule, each on its panel's side.
 - Browser/Grid share `ReviewCollection`, a native vertical document with indexed
   section geometry and a bounded set of reusable SwiftUI hosts. Stable entry and
   physical-file identities drive direct follow and viewport restoration.

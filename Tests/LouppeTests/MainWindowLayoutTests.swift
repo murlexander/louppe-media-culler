@@ -51,13 +51,13 @@ final class MainWindowLayoutTests: XCTestCase {
         }
     }
 
-    func testLeadingPaneToolbarStaysAboveThePaneAndHasAnOverflowAction() async throws {
+    func testLeadingPaneButtonSitsBesideInfoAndHasAnOverflowAction() async throws {
         for direction in [LayoutDirection.leftToRight, .rightToLeft] {
             let store = SessionStore()
             store.viewMode = .gallery
             store.showBrowser = true
             let controller = NSHostingController(rootView: SessionView(store: store)
-                .environment(\.layoutDirection, direction))
+                .environment(\.layoutDirection, direction).environment(\.accessibilityEnabled, true))
             controller.sceneBridgingOptions = [.toolbars, .title]
             let window = NSWindow(
                 contentRect: CGRect(x: -20_000, y: -20_000, width: 1280, height: 640),
@@ -79,9 +79,15 @@ final class MainWindowLayoutTests: XCTestCase {
                 let visible = try XCTUnwrap(toolbar.visibleItems)
                 if width >= 900 {
                     XCTAssertTrue(visible.contains(item))
+                    // Side by side with no space item between them, so they share a capsule.
+                    let info = try XCTUnwrap(toolbar.items.firstIndex { item in
+                        item.view.map(SelectionInteractionFixture.elements)?
+                            .contains { SelectionInteractionFixture.label($0) == L10n.text("Hide Info") } == true
+                    }, "\(toolbar.items.map { ($0.itemIdentifier.rawValue, $0.label, $0.toolTip ?? "") })")
+                    let pane = try XCTUnwrap(toolbar.items.firstIndex(of: item))
+                    XCTAssertEqual(pane, direction == .leftToRight ? info - 1 : info + 1)
                     let view = try XCTUnwrap(item.view)
-                    let midpoint = view.convert(view.bounds, to: nil).midX
-                    XCTAssertEqual(midpoint < window.frame.width / 2, direction == .leftToRight)
+                    XCTAssertGreaterThan(view.convert(view.bounds, to: nil).midX, window.frame.width / 2)
                 } else {
                     XCTAssertLessThan(visible.count, toolbar.items.count)
                     let command = try XCTUnwrap(item.menuFormRepresentation)

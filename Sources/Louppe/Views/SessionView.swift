@@ -615,8 +615,8 @@ struct SessionView: View {
     // MARK: - Toolbar
 
     /// Toolbar order and Liquid Glass groups (2026-07-15):
-    /// {sidebar · folder} {filter · sort · view picker} = status =
-    /// {undo · clear all} {info} {clean up} {export}.
+    /// {folder} {filter · sort · view picker} = status =
+    /// {undo · clear all} {browser or folders · info} {clean up} {export}.
     private var folderButtonTitle: String {
         if let batch = store.photosBatch { return batch.snapshot.title }
         guard let folder = store.sourceFolder?.lastPathComponent else { return L10n.text("Folder") }
@@ -627,12 +627,6 @@ struct SessionView: View {
     /// neighbouring glass groups. Earlier systems keep the same control order.
     @ToolbarContentBuilder
     private var toolbarContent: some ToolbarContent {
-        if toolbarAvailability.leadingPaneToggle && paneUsesNativeLeadingEdge {
-            ToolbarItem(placement: .navigation) {
-                leadingPaneButton
-            }
-        }
-
         FolderToolbarItem(status: statusWidth, room: toolbarWidth - toolbarButtonsWidth) { nameWidth in
             // Current folder: click it to return to the start screen and pick
             // another folder (the session is saved first).
@@ -716,18 +710,31 @@ struct SessionView: View {
             ToolbarSpacer(.fixed)
         }
 
-        ToolbarItem {
-            ToolbarButton(look: infoLook) { look in
-                Button { store.showMetadataPanel.toggle() } label: { Image(systemName: look.symbol) }
-            }
-            .equatable()
-        }
+        panelToolbarContent
 
         if #available(macOS 26.0, *) {
             ToolbarSpacer(.fixed)
         }
 
         trailingActionToolbarContent
+    }
+
+    /// The buttons for the two side panels share one capsule, each on its
+    /// panel's side. Separate items, so each keeps its own overflow command.
+    @ToolbarContentBuilder
+    private var panelToolbarContent: some ToolbarContent {
+        if toolbarAvailability.leadingPaneToggle && paneUsesNativeLeadingEdge {
+            ToolbarItem { leadingPaneButton }
+        }
+        ToolbarItem {
+            ToolbarButton(look: infoLook) { look in
+                Button { store.showMetadataPanel.toggle() } label: { Image(systemName: look.symbol) }
+            }
+            .equatable()
+        }
+        if toolbarAvailability.leadingPaneToggle && !paneUsesNativeLeadingEdge {
+            ToolbarItem { leadingPaneButton }
+        }
     }
 
     // The AppKit toolbar follows the system direction even when Louppe's
@@ -869,12 +876,6 @@ struct SessionView: View {
                 .buttonBorderShape(.circle)
             }
             .equatable()
-        }
-
-        if toolbarAvailability.leadingPaneToggle && !paneUsesNativeLeadingEdge {
-            ToolbarItem {
-                leadingPaneButton
-            }
         }
     }
 
