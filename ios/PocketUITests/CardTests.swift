@@ -39,7 +39,7 @@ import XCTest
     private var row: XCUIElement { app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'X-T50'")).firstMatch }
     private var tiles: XCUIElementQuery { app.cells.matching(identifier: "tile") }
     private var grid: XCUIElement { app.collectionViews["grid"] }
-    private var isPad: Bool { app.windows.firstMatch.frame.width > 700 }
+    private var hasPanel: Bool { app.windows.firstMatch.frame.width >= 960 }
     private func text(_ part: String) -> XCUIElement { app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", part)).firstMatch }
     private func button(_ start: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", start)).firstMatch }
 
@@ -62,7 +62,7 @@ import XCTest
 
     /// Straight from the grid, or by way of the list of picks.
     private func openImport(byList: Bool = false) {
-        if byList, !isPad { app.buttons["post"].tap() }
+        if byList, !hasPanel { app.buttons["post"].tap() }
         app.buttons["import picks"].firstMatch.tap()
         XCTAssertTrue(app.buttons["import"].waitForExistence(timeout: 5))
     }
@@ -387,7 +387,10 @@ import XCTest
         app.buttons["RAW + JPEG"].tap()
         let rest = app.switches["rest"]
         XCTAssertTrue(rest.waitForExistence(timeout: 5))
+        // The sheet grows for the switch, and a tap at its old place is lost.
+        sleep(1)
         rest.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+        XCTAssertEqual(rest.value as? String, "1")
         XCTAssertTrue(app.buttons["import"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["import"].isEnabled)
         sleep(1); shot("27-other-file")

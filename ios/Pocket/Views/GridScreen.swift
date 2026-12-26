@@ -37,6 +37,7 @@ struct GridScreen: View {
     @Environment(PocketModel.self) private var model
     @Environment(HoldState.self) private var hold
     @Environment(\.horizontalSizeClass) private var widthClass
+    @Environment(\.verticalSizeClass) private var heightClass
     @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.colorScheme) private var colorScheme
     @AppStorage("density") private var density = 2
@@ -70,7 +71,10 @@ struct GridScreen: View {
     private var importedPicks: [String] { post?.assets ?? [] }
     private var importCount: Int { post?.open.count ?? 0 }
     private var canUndo: Bool { model.decisions.canUndo(in: scan.ids) }
-    private var isWide: Bool { widthClass == .regular }
+    /// Room for the picks beside the grid. An upright iPad and a narrow window keep the whole width for
+    /// the grid, with the bar of a phone. A large phone on its side has no height for that bar.
+    private var isWide: Bool { widthClass == .regular && (width >= Self.wide || heightClass == .compact) }
+    static let wide: CGFloat = 960
     private var isCovered: Bool { viewing != nil || showsPost || showsAlbums || showsImport }
 
     private var page: some View {
@@ -85,6 +89,8 @@ struct GridScreen: View {
         .navigationTitle(source.title)
         .navigationSubtitle(textSize.isAccessibilitySize ? "" : title.text(width: isWide ? .infinity : width - Self.barButtons))
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        // In a window that grew, the picks stand beside the grid already.
+        .onChange(of: isWide) { if isWide, !showsAlbums, !showsImport { showsPost = false } }
         // The choice itself is heard from its button. What came of it stands far above.
         .onChange(of: scan.filter) { AccessibilityNotification.Announcement(title.wordings[0]).post() }
         .navigationBarTitleDisplayMode(.inline)
@@ -235,6 +241,7 @@ struct GridScreen: View {
                 if !isWide, !source.photos.isEmpty {
                     Tray(picks: picks, canUndo: canUndo, isImport: isOnCard, importCount: importCount, imported: importedPicks.count, undo: undo, open: { showsPost = true },
                          start: { showsImport = true }, album: { showsAlbums = true })
+                        .frame(maxWidth: 560)
                 }
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bars.bottom = $0 }
@@ -276,25 +283,30 @@ struct GridScreen: View {
         ToolbarItem(placement: .topBarTrailing) {
             Toggle(isOn: grouping) { Label("Group Similar", systemImage: "square.stack") }.accessibilityIdentifier("group")
         }
-        ToolbarItem(placement: .topBarTrailing) {
-            Menu("More", systemImage: "ellipsis") {
-                // Import stands beside the picks while something is left to import. After that, this way
-                // leads to the other file of a pair and to photos the library no longer shows.
-                if let post, picks.isEmpty, !post.picks.isEmpty { Section { Button("Import", systemImage: "square.and.arrow.down") { showsImport = true } } }
-                if scan.counts.hiddenCount > 0 {
-                    Toggle(isOn: Binding { scan.filter.what == .everything } set: { scan.filter = GridFilter(what: $0 ? .everything : .all) }) {
-                        Text("Hidden Pictures Among the Photos")
-                        Text(Self.describe(scan.counts.hidden))
-                        Image(systemName: "eye")
-                    }
-                }
-                Section {
-                    Button("Larger Tiles", systemImage: "plus.magnifyingglass") { proxy.controller?.setDensity(density - 1) }
-                        .disabled(density == 0)
-                    Button("Smaller Tiles", systemImage: "minus.magnifyingglass") { proxy.controller?.setDensity(density + 1) }
-                        .disabled(density == GridController.sides.count - 1)
-                }
+        // The system's own menu takes in what a short or a vertical bar has no room for.
+        if #available(iOS 27.0, *) {
+            ToolbarOverflowMenu { more }
+        } else {
+            ToolbarItem(placement: .topBarTrailing) { Menu("More", systemImage: "ellipsis") { more } }
+        }
+    }
+
+    @ViewBuilder private var more: some View {
+        // Import stands beside the picks while something is left to import. After that, this way
+        // leads to the other file of a pair and to photos the library no longer shows.
+        if let post, picks.isEmpty, !post.picks.isEmpty { Section { Button("Import", systemImage: "square.and.arrow.down") { showsImport = true } } }
+        if scan.counts.hiddenCount > 0 {
+            Toggle(isOn: Binding { scan.filter.what == .everything } set: { scan.filter = GridFilter(what: $0 ? .everything : .all) }) {
+                Text("Hidden Pictures Among the Photos")
+                Text(Self.describe(scan.counts.hidden))
+                Image(systemName: "eye")
             }
+        }
+        Section {
+            Button("Larger Tiles", systemImage: "plus.magnifyingglass") { proxy.controller?.setDensity(density - 1) }
+                .disabled(density == 0)
+            Button("Smaller Tiles", systemImage: "minus.magnifyingglass") { proxy.controller?.setDensity(density + 1) }
+                .disabled(density == GridController.sides.count - 1)
         }
     }
 

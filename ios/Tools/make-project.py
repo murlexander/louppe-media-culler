@@ -14,7 +14,7 @@ targets = [  # name, folder, product, product type, settings
         "INFOPLIST_KEY_NSPhotoLibraryUsageDescription": "Louppe Pocket shows your photos so you can choose which to post, and adds your picks to an album. It can import photos from a card or camera. It never edits or deletes a photo.",
         "INFOPLIST_KEY_NSCameraUsageDescription": "Louppe Pocket shows the photos on a connected camera or card reader so you can choose which to import. It never changes them, and it does not take pictures.",
         "INFOPLIST_KEY_PHPhotoLibraryPreventAutomaticLimitedAccessAlert": "YES",
-        "INFOPLIST_KEY_UIApplicationSceneManifest_Generation": "YES",
+        "INFOPLIST_FILE": "Windows.plist",
         "INFOPLIST_KEY_UILaunchScreen_Generation": "YES",
         "INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone": "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight",
         "INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad": "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight",

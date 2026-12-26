@@ -35,7 +35,7 @@ import XCTest
 
     private var tiles: XCUIElementQuery { app.cells.matching(identifier: "tile") }
     private var grid: XCUIElement { app.collectionViews["grid"] }
-    private var isPad: Bool { app.windows.firstMatch.frame.width > 700 }
+    private var hasPanel: Bool { app.windows.firstMatch.frame.width >= 960 }
     private func title(_ text: String) -> Bool { app.staticTexts[text].waitForExistence(timeout: 5) }
     private func filter(_ name: String) -> XCUIElement { app.buttons["filter \(name)"] }
     private func count(_ name: String) -> String? { filter(name).value as? String }
@@ -100,7 +100,7 @@ import XCTest
     /// The grid has the whole height until something is marked. The bar that comes then moves no tile.
     func test2TheBarComesWithTheFirstMark() throws {
         try start()
-        try XCTSkipIf(isPad)
+        try XCTSkipIf(hasPanel)
         XCTAssertFalse(app.buttons["post"].exists)
         XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Hold a photo'")).firstMatch.exists)
         grid.swipeUp(velocity: .slow); sleep(1)

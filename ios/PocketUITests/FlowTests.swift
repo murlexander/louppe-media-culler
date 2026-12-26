@@ -23,7 +23,7 @@ import XCTest
         try? XCUIScreen.main.screenshot().pngRepresentation.write(to: folder.appendingPathComponent(name + ".png"))
     }
 
-    var isPad: Bool { app.windows.firstMatch.frame.width > 700 }
+    var hasPanel: Bool { app.windows.firstMatch.frame.width >= 960 }
     var tiles: XCUIElementQuery { app.cells.matching(identifier: "tile") }
     var stacks: XCUIElementQuery { tiles.matching(NSPredicate(format: "label BEGINSWITH 'Stack'")) }
 
@@ -88,7 +88,7 @@ import XCTest
         app.buttons["Back to grid"].tap()
         mark(visible(tiles).suffix(4))
         sleep(1); shot("05-grid-picks")
-        if !isPad { app.buttons["post"].tap(); sleep(1); shot("06-post") }
+        if !hasPanel { app.buttons["post"].tap(); sleep(1); shot("06-post") }
         app.buttons["Add to Album"].tap()
         sleep(1); shot("07-album")
     }
@@ -256,11 +256,11 @@ import XCTest
             for tile in visible(tiles).filter({ ($0.value as? String) == "Unmarked" }).prefix(4) where picked < 10 {
                 pull(tile, by: CGVector(dx: 0, dy: -110))
                 picked += 1
-                if !isPad { XCTAssertTrue(post.label.hasPrefix("Post, \(picked) of"), post.label) }
+                if !hasPanel { XCTAssertTrue(post.label.hasPrefix("Post, \(picked) of"), post.label) }
             }
             if picked < 10 { grid.swipeUp() }
         }
-        if !isPad { post.tap() }
+        if !hasPanel { post.tap() }
         XCTAssertTrue(pick.firstMatch.waitForExistence(timeout: 5))
         app.buttons["Add to Album"].tap()
         let name = app.textFields["album name"], title = "Trip \(UUID().uuidString.prefix(4))"
@@ -301,7 +301,7 @@ import XCTest
     func testReorder() {
         start(); openBansko()
         mark(visible(tiles).prefix(4))
-        if !isPad { app.buttons["post"].tap() }
+        if !hasPanel { app.buttons["post"].tap() }
         let picks = app.descendants(matching: .any).matching(identifier: "pick")
         XCTAssertTrue(picks.element(boundBy: 3).waitForExistence(timeout: 5))
         let first = picks.element(boundBy: 0).screenshot().pngRepresentation.count
@@ -361,7 +361,7 @@ import XCTest
         XCTAssertTrue(app.buttons["Only This"].isHittable)
         XCTAssertGreaterThan(app.buttons["Only This"].frame.width, min(app.frame.width, 520) * 0.8, "room for the words")
         app.buttons["Only This"].tap()
-        if !isPad { XCTAssertTrue(app.buttons["post"].waitForExistence(timeout: 5)); app.buttons["post"].tap() }
+        if !hasPanel { XCTAssertTrue(app.buttons["post"].waitForExistence(timeout: 5)); app.buttons["post"].tap() }
         sleep(1); shot("14-large-post")
         XCTAssertTrue(app.buttons["Add to Album"].isHittable)
     }
@@ -389,7 +389,7 @@ import XCTest
         app.buttons["No"].tap(); sleep(1); try audit("viewer, No")
         app.buttons["Only This"].tap(); sleep(1)
         try audit("grid with a pick")
-        if !isPad { app.buttons["post"].tap(); sleep(1); try audit("post") }
+        if !hasPanel { app.buttons["post"].tap(); sleep(1); try audit("post") }
         for issue in issues { print("NOTE audit", issue.replacingOccurrences(of: "\n", with: " ")) }
         XCTAssertEqual(issues.count, 0)
     }
@@ -426,6 +426,8 @@ import XCTest
 
     func testKeyboard() throws {
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad)
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
         start(); openBansko()
         app.typeKey(.rightArrow, modifierFlags: [])
         app.typeKey(.rightArrow, modifierFlags: [])

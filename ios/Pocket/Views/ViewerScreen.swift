@@ -843,6 +843,8 @@ private struct ViewerButton: ButtonStyle {
             .frame(width: 44, height: 44)
             .contentShape(.circle)
             .glassEffect(.regular.interactive(isEnabled), in: .circle)
+            .contentShape(.hoverEffect, .circle)
+            .hoverEffect(isEnabled: isEnabled)
     }
 }
 
@@ -862,6 +864,8 @@ private struct VerdictButton: ButtonStyle {
             .frame(maxWidth: .infinity, minHeight: height)
             .background(isOn ? fill : Color(white: 0.18), in: .capsule)
             .contentShape(.capsule)
+            .contentShape(.hoverEffect, .capsule)
+            .hoverEffect()
             .opacity(configuration.isPressed ? 0.6 : 1)
     }
 }
