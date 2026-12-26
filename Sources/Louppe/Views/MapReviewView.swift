@@ -39,7 +39,7 @@ struct MapReviewView: View {
                     .overlay(alignment: .top) {
                         VStack(spacing: 8) {
                             if state.isOffline { MapOfflineNotice() }
-                            MapUnlocatedNotice(store: store, isChecking: state.isCheckingLocations)
+                            MapUnlocatedNotice(store: store, check: state.locationCheck)
                         }
                         .padding(.top, 12)
                         .padding(.horizontal, 16)
@@ -66,12 +66,21 @@ struct MapReviewView: View {
 
     @ViewBuilder
     private var noLocations: some View {
-        if state.isCheckingLocations {
+        switch state.locationCheck {
+        case .running:
             VStack(spacing: 8) {
                 ProgressView()
                 Text(L10n.text("Checking locations…")).foregroundStyle(.secondary)
             }
-        } else {
+        case .unfinished:
+            ContentUnavailableView {
+                Label(L10n.text("Locations Not Checked"), systemImage: "mappin.slash")
+            } description: {
+                Text(L10n.text("Louppe couldn’t finish checking where these items were taken."))
+            } actions: {
+                Button(L10n.text("Rescan Folder")) { store.rescan() }.disabled(store.isFileOperationRunning)
+            }
+        case .settled:
             ContentUnavailableView {
                 Label(L10n.text("No Locations"), systemImage: "mappin.slash")
             } description: {
@@ -127,10 +136,16 @@ private struct MapControls: View {
             }
             if points.withoutLocation > 0 {
                 Divider().frame(height: 16)
-                if state.isCheckingLocations {
+                switch state.locationCheck {
+                case .running:
                     ProgressView().controlSize(.mini).padding(.leading, 6)
                     label(L10n.text("Checking locations…")).foregroundStyle(.secondary)
-                } else {
+                case .unfinished:
+                    label(L10n.text("Locations Not Checked")).foregroundStyle(.secondary)
+                    Button { store.rescan() } label: { label(L10n.text("Rescan Folder")) }
+                        .tint(Color.primary)
+                        .help(L10n.text("Louppe couldn’t finish checking where these items were taken."))
+                case .settled:
                     Button { store.showItemsWithoutLocation() } label: {
                         label(L10n.plural("%lld without location", points.withoutLocation))
                     }
@@ -169,7 +184,7 @@ private extension MapPointSet {
 /// its pin is in view. Whatever of that has no pin is named here.
 private struct MapUnlocatedNotice: View {
     @ObservedObject var store: SessionStore
-    let isChecking: Bool
+    let check: MapLocationCheck
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
 
@@ -210,7 +225,11 @@ private struct MapUnlocatedNotice: View {
         guard let first = targets.first, store.items.indices.contains(first) else { return nil }
         if targets.count > 1 { return L10n.plural("%lld selected items have no location, so they aren’t on the map.", targets.count) }
         let item = store.items[first], name = item.displayName
-        if isChecking { return L10n.text("“\(name)” isn’t on the map yet. Louppe is still checking locations.") }
+        switch check {
+        case .running: return L10n.text("“\(name)” isn’t on the map yet. Louppe is still checking locations.")
+        case .unfinished: return L10n.text("“\(name)” isn’t on the map. Louppe couldn’t finish checking locations.")
+        case .settled: break
+        }
         return item.pairedFile?.metadataIsLoaded == false
             ? L10n.text("The RAW file of “\(name)” has no location, so it isn’t on the map. Its JPEG was not checked.")
             : L10n.text("“\(name)” has no location, so it isn’t on the map.")

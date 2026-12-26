@@ -186,10 +186,16 @@
 "Faster Playback" = "तेज़ प्लेबैक";
 "Choose Folder…" = "फ़ोल्डर चुनें…";
 "Choose Media Folder…" = "मीडिया फ़ोल्डर चुनें…";
-"Only the files you selected in {0}. Open the folder to review everything in it." = "केवल वे फ़ाइलें जो आपने {0} में चुनीं। सब कुछ देखने के लिए फ़ोल्डर खोलें।";
+"Only the files you selected in {0}. To review everything in it, choose File → Open Whole Folder." = "केवल वे फ़ाइलें जो आपने {0} में चुनीं। उसमें सब कुछ देखने के लिए फ़ाइल → पूरा फ़ोल्डर खोलें चुनें।";
 "Release to open in Louppe" = "Louppe में खोलने के लिए छोड़ें";
 "Select files from one folder at a time." = "एक बार में एक ही फ़ोल्डर की फ़ाइलें चुनें।";
 "Selected in {0}" = "{0} में चुनी गई";
+"Open Whole Folder" = "पूरा फ़ोल्डर खोलें";
+"Review everything in the folder of the selected files" = "चुनी गई फ़ाइलों के फ़ोल्डर में सब कुछ देखें";
+"Needs the whole folder: choose File → Open Whole Folder" = "पूरा फ़ोल्डर चाहिए: फ़ाइल → पूरा फ़ोल्डर खोलें चुनें";
+"The files you selected are no longer in “{0}”." = "आपकी चुनी गई फ़ाइलें अब “{0}” में नहीं हैं।";
+"Louppe couldn’t read the folder or files. Please try again." = "Louppe फ़ोल्डर या फ़ाइलें नहीं पढ़ सका। फिर कोशिश करें।";
+"The drive with these originals isn’t responding. Reconnect it, then try again." = "इन मूल फ़ाइलों वाली ड्राइव जवाब नहीं दे रही है। उसे फिर से कनेक्ट करें, फिर कोशिश करें।";
 "Share" = "साझा करें";
 "Share anonymous stats" = "गुमनाम आँकड़े साझा करें";
 "Share anonymous stats with Louppe?" = "Louppe के साथ गुमनाम आँकड़े साझा करें?";
@@ -308,7 +314,7 @@
 "Decisions, stars, and colors are independent. Items must match every chosen criterion." = "निर्णय, स्टार और रंग अलग-अलग हैं। आइटम को हर चुने हुए मानदंड से मेल खाना चाहिए।";
 "Decisions, stars, and colors save automatically. Reopen the folder to continue. No never trashes files. Export → Metadata (XMP) shares ratings with compatible editing apps." = "निर्णय, स्टार और रंग अपने आप सहेजते हैं। आगे जारी रखने के लिए फ़ोल्डर फिर खोलें। नहीं चिह्नित करने से फ़ाइलें कभी कूड़ेदान में नहीं जातीं। निर्यात → मेटाडेटा (XMP) से रेटिंग संगत संपादन ऐप में साझा करें।";
 "Decisions, stars, and colors save automatically. Reopen this folder to continue. Export → Metadata (XMP) shares ratings with editing apps." = "निर्णय, स्टार और रंग अपने आप सहेजते हैं। आगे जारी रखने के लिए यह फ़ोल्डर फिर खोलें। निर्यात → मेटाडेटा (XMP) से रेटिंग संपादन ऐप में साझा करें।";
-"Decrease thumbnail size in Grid" = "ग्रिड में थंबनेल का आकार घटाएँ";
+"Show smaller thumbnails in Grid or more of the map" = "ग्रिड में छोटे थंबनेल दिखाएँ या मानचित्र का ज़्यादा हिस्सा दिखाएँ";
 "Destination" = "गंतव्य";
 "Destination collision" = "गंतव्य में टकराव";
 "Dimensions" = "आयाम";
@@ -442,7 +448,7 @@
 "Include XMP sidecars (off by default)" = "XMP साइडकार शामिल करें (डिफ़ॉल्ट रूप से बंद)";
 "Include XMP sidecars for editing apps" = "संपादन ऐप के लिए XMP साइडकार शामिल करें";
 "Included XMP sidecars follow media." = "शामिल XMP साइडकार मीडिया के साथ जाएँगे।";
-"Increase thumbnail size in Grid" = "ग्रिड में थंबनेल आकार बढ़ाएं";
+"Show larger thumbnails in Grid or a closer map" = "ग्रिड में बड़े थंबनेल दिखाएँ या मानचित्र को पास लाएँ";
 "Inspect the current Gallery video half a second earlier" = "गैलरी के वर्तमान वीडियो में आधा सेकंड पीछे जाँचें";
 "Inspect the current Gallery video half a second later" = "गैलरी के वर्तमान वीडियो में आधा सेकंड आगे जाँचें";
 "Interrupted operation recovered" = "अधूरी कार्रवाई की पुनर्प्राप्ति पूरी हुई";
@@ -1024,7 +1030,7 @@
 "Switch to Gallery" = "गैलरी पर स्विच करें";
 "Switch to Gallery first" = "पहले गैलरी पर स्विच करें";
 "Switch to Grid" = "ग्रिड पर स्विच करें";
-"Switch to Grid first" = "पहले ग्रिड पर स्विच करें";
+"Switch to Grid or Map first" = "पहले ग्रिड या मानचित्र पर स्विच करें";
 "Symlink or unsafe file type" = "प्रतीकात्मक लिंक या असुरक्षित फ़ाइल प्रकार";
 "Text" = "पाठ";
 "Text first" = "टेक्स्ट पहले";
@@ -2257,6 +2263,11 @@
 "Show Map" = "मानचित्र दिखाएँ";
 "Checking locations…" = "स्थान जाँचे जा रहे हैं…";
 "No Locations" = "कोई स्थान नहीं";
+"Locations Not Checked" = "स्थानों की जाँच नहीं हुई";
+"Louppe couldn’t finish checking where these items were taken." = "Louppe यह जाँच पूरी नहीं कर सका कि ये आइटम कहाँ लिए गए।";
+"“{0}” isn’t on the map. Louppe couldn’t finish checking locations." = "“{0}” नक्शे पर नहीं है। Louppe स्थानों की जाँच पूरी नहीं कर सका।";
+"Grid and Map" = "ग्रिड और मानचित्र";
+"No photos are on the map" = "मानचित्र पर कोई फ़ोटो नहीं है";
 "None of these items saved where it was taken." = "इनमें से किसी भी आइटम में यह दर्ज नहीं है कि उसे कहाँ लिया गया।";
 "None of the filtered items saved where it was taken." = "फ़िल्टर किए गए किसी भी आइटम में यह दर्ज नहीं है कि उसे कहाँ लिया गया।";
 "Show All Places" = "सभी जगहें दिखाएँ";

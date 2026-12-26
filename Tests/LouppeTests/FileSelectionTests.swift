@@ -89,6 +89,24 @@ final class FileSelectionTests: XCTestCase {
         XCTAssertNil(store.fileSelection)
     }
 
+    func testRescanWithoutTheSelectedFilesOffersTheWholeFolder() async throws {
+        let store = makeStore()
+        XCTAssertFalse(store.canOpenWholeFolder)
+        store.openFolder(root, selection: FileSelection(folder: root, names: ["a.txt"]))
+        try await waitUntilReady(store)
+        let rename = try XCTUnwrap(ActionPaletteView(store: store).actions.first { $0.id == "rename-files-from-metadata" })
+        XCTAssertEqual(ActionPaletteView(store: store).unavailableReason(for: rename), store.wholeFolderToolsUnavailableReason)
+        try FileManager.default.removeItem(at: file("a.txt"))
+        store.rescan()
+        for _ in 0..<500 where store.scanError == nil { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(store.scanError, L10n.text("The files you selected are no longer in “\(root.lastPathComponent)”."))
+        store.openWholeFolder()
+        try await waitUntilReady(store) { store.items.count == 3 }
+        XCTAssertFalse(store.canOpenWholeFolder)
+        XCTAssertNil(store.wholeFolderToolsUnavailableReason)
+        try await close(store)
+    }
+
     func testUnicodeSpellingOfANameDoesNotMatter() async throws {
         let composed = "caf\u{E9}.txt"
         try Data("x".utf8).write(to: file(composed))
@@ -123,9 +141,13 @@ final class FileSelectionTests: XCTestCase {
 
     func testAFolderMacOSDidNotShareIsAskedForAndMustMatch() async throws {
         let store = makeStore()
-        var asked: [URL] = []
-        var answer: URL?
-        let opening = FolderOpening(canListFolder: { _ in false }, chooseFolder: { asked.append($0); return answer })
+        var asked: [URL] = [], corrections: [String?] = []
+        var answers: [URL] = []
+        let opening = FolderOpening(canListFolder: { _ in false }, chooseFolder: {
+            asked.append($0)
+            corrections.append($1)
+            return answers.isEmpty ? nil : answers.removeFirst()
+        })
         opening.store = store
         opening.open([file("a.txt")])
         await opening.validationTask?.value
@@ -133,16 +155,15 @@ final class FileSelectionTests: XCTestCase {
         XCTAssertNil(store.sourceFolder, "Cancel opens nothing")
         XCTAssertNil(opening.error)
 
-        answer = root.appendingPathComponent("sub")
-        opening.open([file("a.txt")])
-        await opening.validationTask?.value
-        XCTAssertNil(store.sourceFolder)
-        XCTAssertNotNil(opening.error)
-
-        answer = root
+        // A wrong folder asks again, and says which one is needed.
+        answers = [root.appendingPathComponent("sub"), root]
+        corrections = []
         opening.open([file("a.txt")])
         await opening.validationTask?.value
         XCTAssertNil(opening.error)
+        XCTAssertEqual(corrections.count, 2)
+        XCTAssertNil(corrections[0])
+        XCTAssertNotNil(corrections[1])
         try await waitUntilReady(store)
         XCTAssertEqual(names(store), ["a.txt"])
         try await close(store)
@@ -168,7 +189,8 @@ final class FileSelectionTests: XCTestCase {
         XCTAssertFalse(store.canOpenIdentityConflictAsNewSession, "Nothing here may replace the other files' decisions")
         XCTAssertEqual(try Data(contentsOf: sidecar), saved)
 
-        store.openFolder(moved)
+        XCTAssertTrue(store.canOpenWholeFolder)
+        store.openWholeFolder()
         try await waitUntilReady(store)
         XCTAssertEqual(rating("a.txt", in: store), .yes)
         try rate("c.txt", .yes, in: store)
@@ -293,7 +315,7 @@ final class FileSelectionTests: XCTestCase {
         try rate("a.txt", .no, in: store)
         store.filter.searchText = "c.txt"
         // Listing would only prove access that ends with the open session.
-        let opening = FolderOpening(canListFolder: { _ in false }, chooseFolder: { _ in XCTFail("Already granted"); return nil })
+        let opening = FolderOpening(canListFolder: { _ in false }, chooseFolder: { _, _ in XCTFail("Already granted"); return nil })
         opening.store = store
         opening.open([file("a.txt"), file("b.txt")])
         await opening.validationTask?.value

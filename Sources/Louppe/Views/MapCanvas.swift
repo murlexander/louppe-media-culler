@@ -588,9 +588,11 @@ final class MapCanvas: NSObject, MKMapViewDelegate, PhotoPinActions {
         } else {
             actions.append(PinAction(title: L10n.text("Show in Gallery")) { [weak self] in self?.openInGallery($0) })
         }
-        actions.append(PinAction(title: isSelected ? L10n.text("Remove from Selection") : L10n.text("Add to Selection")) {
-            store.selectOnMap($0, modifiers: .command)
-        })
+        if !store.isOnlyTheCurrentPhoto(indices) {
+            actions.append(PinAction(title: isSelected ? L10n.text("Remove from Selection") : L10n.text("Add to Selection")) {
+                store.selectOnMap($0, modifiers: .command)
+            })
+        }
         if indices.count > 1 {
             actions.append(PinAction(title: L10n.text("Show Only This Area")) { [weak self] in
                 guard let self, let bounds = self.bounds(of: $0) else { return }

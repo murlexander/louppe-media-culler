@@ -7,13 +7,14 @@ import Foundation
 @MainActor
 final class MapReviewState {
     var previousView: ViewMode = .gallery
-    var isCheckingLocations = false
+    var locationCheck = MapLocationCheck.settled
 
     init(defaults: UserDefaults) {}
 
     func reset() {}
     func noteMarked(_ items: @autoclosure () -> some Sequence<Int>) {}
     func showsPhotos(of store: SessionStore) -> Bool { true }
+    func zoom(larger: Bool) {}
     func isInView(_ index: Int) -> Bool { true }
     func bringIntoView(_ index: Int) -> Bool { true }
 }

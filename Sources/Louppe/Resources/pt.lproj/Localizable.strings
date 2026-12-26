@@ -186,10 +186,16 @@
 "Faster Playback" = "Reprodução mais rápida";
 "Choose Folder…" = "Escolher pasta…";
 "Choose Media Folder…" = "Escolher pasta de mídia…";
-"Only the files you selected in {0}. Open the folder to review everything in it." = "Só os arquivos que você selecionou em {0}. Abra a pasta para revisar tudo o que há nela.";
+"Only the files you selected in {0}. To review everything in it, choose File → Open Whole Folder." = "Só os arquivos que você selecionou em {0}. Para revisar tudo o que há nela, escolha Arquivo → Abrir Pasta Inteira.";
 "Release to open in Louppe" = "Solte para abrir no Louppe";
 "Select files from one folder at a time." = "Selecione arquivos de uma pasta de cada vez.";
 "Selected in {0}" = "Seleção em {0}";
+"Open Whole Folder" = "Abrir Pasta Inteira";
+"Review everything in the folder of the selected files" = "Revisar tudo o que há na pasta dos arquivos selecionados";
+"Needs the whole folder: choose File → Open Whole Folder" = "Requer a pasta inteira: escolha Arquivo → Abrir Pasta Inteira";
+"The files you selected are no longer in “{0}”." = "Os arquivos que você selecionou não estão mais em “{0}”.";
+"Louppe couldn’t read the folder or files. Please try again." = "O Louppe não conseguiu ler a pasta ou os arquivos. Tente novamente.";
+"The drive with these originals isn’t responding. Reconnect it, then try again." = "O disco com estes originais não está respondendo. Reconecte-o e tente novamente.";
 "Share" = "Compartilhar";
 "Share anonymous stats" = "Compartilhar dados anônimos";
 "Share anonymous stats with Louppe?" = "Compartilhar dados anônimos com o Louppe?";
@@ -308,7 +314,7 @@
 "Decisions, stars, and colors are independent. Items must match every chosen criterion." = "Decisões, estrelas e cores são independentes. Cada item deve atender a todos os critérios escolhidos.";
 "Decisions, stars, and colors save automatically. Reopen the folder to continue. No never trashes files. Export → Metadata (XMP) shares ratings with compatible editing apps." = "Decisões, estrelas e cores são salvas automaticamente. Reabra a pasta para continuar. Marcar Não nunca envia arquivos para a Lixeira. Exportar → Metadados (XMP) compartilha avaliações com apps de edição compatíveis.";
 "Decisions, stars, and colors save automatically. Reopen this folder to continue. Export → Metadata (XMP) shares ratings with editing apps." = "Decisões, estrelas e cores são salvas automaticamente. Reabra esta pasta para continuar. Exportar → Metadados (XMP) compartilha avaliações com apps de edição.";
-"Decrease thumbnail size in Grid" = "Diminuir o tamanho das miniaturas na grade";
+"Show smaller thumbnails in Grid or more of the map" = "Mostrar miniaturas menores na grade ou mais do mapa";
 "Destination" = "Destino";
 "Destination collision" = "Conflito no destino";
 "Dimensions" = "Dimensões";
@@ -442,7 +448,7 @@
 "Include XMP sidecars (off by default)" = "Incluir arquivos XMP auxiliares (desativado por padrão)";
 "Include XMP sidecars for editing apps" = "Incluir arquivos XMP auxiliares para apps de edição";
 "Included XMP sidecars follow media." = "Os arquivos XMP auxiliares incluídos acompanham a mídia.";
-"Increase thumbnail size in Grid" = "Aumentar o tamanho das miniaturas na grade";
+"Show larger thumbnails in Grid or a closer map" = "Mostrar miniaturas maiores na grade ou aproximar o mapa";
 "Inspect the current Gallery video half a second earlier" = "Inspecionar o vídeo atual da Galeria meio segundo antes";
 "Inspect the current Gallery video half a second later" = "Inspecionar o vídeo atual da Galeria meio segundo depois";
 "Interrupted operation recovered" = "Operação interrompida recuperada";
@@ -1024,7 +1030,7 @@
 "Switch to Gallery" = "Mudar para a Galeria";
 "Switch to Gallery first" = "Mudar para a Galeria primeiro";
 "Switch to Grid" = "Mudar para a grade";
-"Switch to Grid first" = "Mude primeiro para a Grade";
+"Switch to Grid or Map first" = "Mude primeiro para a Grade ou o Mapa";
 "Symlink or unsafe file type" = "Link simbólico ou tipo de arquivo inseguro";
 "Text" = "Texto";
 "Text first" = "Texto primeiro";
@@ -2257,6 +2263,11 @@
 "Show Map" = "Mostrar mapa";
 "Checking locations…" = "Verificando locais…";
 "No Locations" = "Sem locais";
+"Locations Not Checked" = "Locais não verificados";
+"Louppe couldn’t finish checking where these items were taken." = "O Louppe não conseguiu terminar de verificar onde estes itens foram feitos.";
+"“{0}” isn’t on the map. Louppe couldn’t finish checking locations." = "“{0}” não está no mapa. O Louppe não conseguiu terminar de verificar as localizações.";
+"Grid and Map" = "Grade e Mapa";
+"No photos are on the map" = "Não há fotos no mapa";
 "None of these items saved where it was taken." = "Nenhum destes itens guardou onde foi feito.";
 "None of the filtered items saved where it was taken." = "Nenhum dos itens filtrados guardou onde foi feito.";
 "Show All Places" = "Mostrar todos os lugares";

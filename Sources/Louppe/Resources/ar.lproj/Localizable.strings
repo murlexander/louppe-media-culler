@@ -186,10 +186,16 @@
 "Faster Playback" = "تسريع التشغيل";
 "Choose Folder…" = "اختيار المجلد…";
 "Choose Media Folder…" = "اختيار مجلد وسائط…";
-"Only the files you selected in {0}. Open the folder to review everything in it." = "الملفات التي حددتها في {0} فقط. افتح المجلد لمراجعة كل ما فيه.";
+"Only the files you selected in {0}. To review everything in it, choose File → Open Whole Folder." = "الملفات التي حددتها في {0} فقط. لمراجعة كل ما فيه، اختر «ملف ← فتح المجلد كاملًا».";
 "Release to open in Louppe" = "أفلت للفتح في Louppe";
 "Select files from one folder at a time." = "حدّد ملفات من مجلد واحد في كل مرة.";
 "Selected in {0}" = "المحدد في {0}";
+"Open Whole Folder" = "فتح المجلد كاملًا";
+"Review everything in the folder of the selected files" = "مراجعة كل ما في مجلد الملفات المحددة";
+"Needs the whole folder: choose File → Open Whole Folder" = "يتطلب المجلد كاملًا: اختر «ملف ← فتح المجلد كاملًا»";
+"The files you selected are no longer in “{0}”." = "لم تعد الملفات التي حددتها موجودة في “{0}”.";
+"Louppe couldn’t read the folder or files. Please try again." = "تعذّر على Louppe قراءة المجلد أو الملفات. حاول مرة أخرى.";
+"The drive with these originals isn’t responding. Reconnect it, then try again." = "لا يستجيب محرك الأقراص الذي يحتوي على هذه الملفات الأصلية. أعد توصيله، ثم حاول مرة أخرى.";
 "Share" = "المشاركة";
 "Share anonymous stats" = "مشاركة إحصاءات مجهولة الهوية";
 "Share anonymous stats with Louppe?" = "هل تشارك إحصاءات مجهولة الهوية مع Louppe؟";
@@ -308,7 +314,7 @@
 "Decisions, stars, and colors are independent. Items must match every chosen criterion." = "القرارات والنجوم والألوان مستقلة. يجب أن تطابق العناصر كل معيار محدد.";
 "Decisions, stars, and colors save automatically. Reopen the folder to continue. No never trashes files. Export → Metadata (XMP) shares ratings with compatible editing apps." = "تُحفظ القرارات والنجوم والألوان تلقائيًا. أعد فتح المجلد للمتابعة. تحديد لا لا ينقل الملفات إلى سلة المهملات أبدًا. يتيح التصدير → البيانات الوصفية (XMP) مشاركة التقييمات مع تطبيقات التحرير المتوافقة.";
 "Decisions, stars, and colors save automatically. Reopen this folder to continue. Export → Metadata (XMP) shares ratings with editing apps." = "تُحفظ القرارات والنجوم والألوان تلقائيًا. أعد فتح هذا المجلد للمتابعة. يتيح التصدير → البيانات الوصفية (XMP) مشاركة التقييمات مع تطبيقات التحرير.";
-"Decrease thumbnail size in Grid" = "تصغير الصور المصغرة في الشبكة";
+"Show smaller thumbnails in Grid or more of the map" = "إظهار صور مصغرة أصغر في الشبكة أو جزء أكبر من الخريطة";
 "Destination" = "الوجهة";
 "Destination collision" = "تعارض في الوجهة";
 "Dimensions" = "الأبعاد";
@@ -442,7 +448,7 @@
 "Include XMP sidecars (off by default)" = "تضمين ملفات XMP المصاحبة (معطّل افتراضيًا)";
 "Include XMP sidecars for editing apps" = "تضمين ملفات XMP المصاحبة لتطبيقات التحرير";
 "Included XMP sidecars follow media." = "تتبع ملفات XMP المصاحبة المضمّنة وسائطها.";
-"Increase thumbnail size in Grid" = "تكبير الصور المصغرة في الشبكة";
+"Show larger thumbnails in Grid or a closer map" = "إظهار صور مصغرة أكبر في الشبكة أو تقريب الخريطة";
 "Inspect the current Gallery video half a second earlier" = "فحص فيديو المعرض الحالي قبل نصف ثانية";
 "Inspect the current Gallery video half a second later" = "فحص فيديو المعرض الحالي بعد نصف ثانية";
 "Interrupted operation recovered" = "استُردّت العملية المنقطعة";
@@ -1024,7 +1030,7 @@
 "Switch to Gallery" = "الانتقال إلى المعرض";
 "Switch to Gallery first" = "انتقل إلى المعرض أولًا";
 "Switch to Grid" = "الانتقال إلى الشبكة";
-"Switch to Grid first" = "انتقل إلى الشبكة أولًا";
+"Switch to Grid or Map first" = "انتقل إلى الشبكة أو الخريطة أولًا";
 "Symlink or unsafe file type" = "رابط رمزي أو نوع ملف غير آمن";
 "Text" = "نص";
 "Text first" = "النص أولًا";
@@ -2257,6 +2263,11 @@
 "Show Map" = "إظهار الخريطة";
 "Checking locations…" = "جارٍ التحقق من المواقع…";
 "No Locations" = "لا توجد مواقع";
+"Locations Not Checked" = "لم يكتمل التحقق من المواقع";
+"Louppe couldn’t finish checking where these items were taken." = "تعذّر على Louppe إكمال التحقق من أماكن التقاط هذه العناصر.";
+"“{0}” isn’t on the map. Louppe couldn’t finish checking locations." = "لا يظهر “{0}” على الخريطة. تعذّر على Louppe إكمال التحقق من المواقع.";
+"Grid and Map" = "الشبكة والخريطة";
+"No photos are on the map" = "لا توجد صور على الخريطة";
 "None of these items saved where it was taken." = "لم يحفظ أي من هذه العناصر مكان التقاطه.";
 "None of the filtered items saved where it was taken." = "لم يحفظ أي من العناصر المصفّاة مكان التقاطه.";
 "Show All Places" = "إظهار كل الأماكن";

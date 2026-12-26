@@ -227,7 +227,7 @@ struct SessionMenuState: Equatable {
     let hasArchiveFolders, isLeadingPaneVisible, canExpandAllArchiveFolders, canCollapseAllArchiveFolders: Bool
     let canSelectEnclosingArchiveFolder, canSelectPreviousArchiveFolder, canSelectNextArchiveFolder: Bool
     let canSelectNextUnfinishedArchiveFolder, canRevealCurrentItemArchiveFolder, canSelectAllArchiveMedia: Bool
-    let canChangeGalleryImageSize: Bool
+    let canChangeGalleryImageSize, canZoomView, canOpenWholeFolder: Bool
     let showClippingWarnings, canToggleClippingWarnings, showFocusPeaking, canToggleFocusPeaking: Bool
     let isXMPPublicationRunning, isGroupedReviewActive: Bool
 
@@ -263,6 +263,8 @@ struct SessionMenuState: Equatable {
         canSelectAllArchiveMedia = store.canSelectAllArchiveMedia
         canChangeGalleryImageSize = store.viewMode == .gallery
             && store.currentItem.map { $0.mediaKind == .photo && $0.isSupported } == true
+        canZoomView = store.canZoomView
+        canOpenWholeFolder = store.canOpenWholeFolder
         showClippingWarnings = store.showClippingWarnings
         canToggleClippingWarnings = store.canToggleClippingWarnings
         showFocusPeaking = store.showFocusPeaking
@@ -287,7 +289,8 @@ final class SessionMenus: ObservableObject {
     init(store: SessionStore) {
         self.store = store
         state = SessionMenuState(store)
-        store.objectWillChange.sink { [weak self] in
+        // The map reports on its own when its photos appear.
+        store.objectWillChange.merge(with: store.mapReview.objectWillChange).sink { [weak self] in
             self?.hasStoreChanged = true
             self?.scheduleUpdate()
         }.store(in: &subscriptions)
@@ -354,6 +357,8 @@ private struct AppStateCommands: Commands {
             )
         }
         CommandGroup(after: .newItem) {
+            Button(L10n.text("Open Whole Folder")) { store.openWholeFolder() }
+                .disabled(!menus.state.canOpenWholeFolder || menus.state.isSessionCommandPresentationActive)
             Button(L10n.text("Open Apple Photos…")) { store.presentPhotosLibrary() }
                 .disabled(menus.state.isFileOperationRunning || menus.state.isSessionCommandPresentationActive)
         }
@@ -558,18 +563,18 @@ private struct FocusedLouppeSessionCommands: Commands {
             Divider()
 
             Button {
-                actionableStore?.zoomGrid(larger: true)
+                actionableStore?.zoomView(larger: true)
             } label: {
                 Text(L10n.text("Zoom In"))
             }
-            .disabled(actionable?.viewMode != .grid)
+            .disabled(actionable?.canZoomView != true)
 
             Button {
-                actionableStore?.zoomGrid(larger: false)
+                actionableStore?.zoomView(larger: false)
             } label: {
                 Text(L10n.text("Zoom Out"))
             }
-            .disabled(actionable?.viewMode != .grid)
+            .disabled(actionable?.canZoomView != true)
 
             Divider()
 

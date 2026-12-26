@@ -26,7 +26,7 @@ final class FolderOpeningTests: XCTestCase {
         store.cancelScan()
         XCTAssertNil(opening.open([folder.appendingPathComponent("missing")]))
         await opening.validationTask?.value
-        XCTAssertEqual(opening.error, L10n.text("Louppe couldn't read the dropped folder. Please try again."))
+        XCTAssertEqual(opening.error, L10n.text("Louppe couldn’t read the folder or files. Please try again."))
     }
 
     func testModalPresentationRefusesFolderReplacement() async throws {

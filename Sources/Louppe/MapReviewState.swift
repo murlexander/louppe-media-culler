@@ -20,7 +20,8 @@ final class MapReviewState: ObservableObject {
     private(set) var pointsVersion: UInt64 = 0
     /// A folder remembered from before locations were read gains them after
     /// opening. Until then "no location" may only mean "not read yet".
-    @Published var isCheckingLocations = false
+    @Published var locationCheck = MapLocationCheck.settled
+    var isCheckingLocations: Bool { locationCheck == .running }
     /// The visible part of the map holds at least one item.
     @Published var hasItemsInView = false
     /// Apple's map cannot load. Pins keep their places without it.
@@ -89,6 +90,8 @@ final class MapReviewState: ObservableObject {
         canvas?.follow(index)
         return false
     }
+
+    func zoom(larger: Bool) { canvas?.zoom(larger: larger) }
 
     /// Follows the visible items. Cheap when neither the items nor the filter,
     /// sort or folder changed, as after a decision.

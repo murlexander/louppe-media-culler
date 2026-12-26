@@ -16,7 +16,8 @@ final class FolderOpening: ObservableObject {
     private let readDirectory: @Sendable (URL) throws -> Bool
     private let resourceAccess: SecurityScopedResourceAccess
     private let canListFolder: @Sendable (URL) -> Bool
-    private let chooseFolder: @MainActor (URL) -> URL?
+    /// Gets the folder to ask for and, after a wrong choice, what to say about it.
+    private let chooseFolder: @MainActor (URL, String?) -> URL?
 
     init(
         readDirectory: @escaping @Sendable (URL) throws -> Bool = {
@@ -24,7 +25,7 @@ final class FolderOpening: ObservableObject {
         },
         resourceAccess: SecurityScopedResourceAccess = .live,
         canListFolder: @escaping @Sendable (URL) -> Bool = FolderOpening.canListFolder,
-        chooseFolder: @escaping @MainActor (URL) -> URL? = FolderOpening.askForFolder
+        chooseFolder: @escaping @MainActor (URL, String?) -> URL? = FolderOpening.askForFolder
     ) {
         self.readDirectory = readDirectory
         self.resourceAccess = resourceAccess
@@ -144,7 +145,7 @@ final class FolderOpening: ObservableObject {
                     return urls.count == 1 ? .folder(url) : .refused(L10n.text("Open one folder at a time."))
                 }
             } catch {
-                return .refused(L10n.text("Louppe couldn't read the dropped folder. Please try again."))
+                return .refused(L10n.text("Louppe couldn’t read the folder or files. Please try again."))
             }
             if FolderScanner.isRecognizedExtension(url.pathExtension.lowercased()) { names.insert(url.lastPathComponent) }
         }
@@ -164,14 +165,16 @@ final class FolderOpening: ObservableObject {
         if !Self.needsGrant(for: folder, canOpenFolder: canOpenFolder, in: store) {
             return store.openFolder(folder, selection: selection)
         }
-        let chosenFolder = chooseFolder(folder)
-        // A newer Finder request can arrive while the panel is open.
-        guard self.requestID == requestID, let chosen = chosenFolder else { return }
-        guard chosen.standardizedFileURL.path == folder.path else {
-            error = L10n.text("Choose “\(folder.lastPathComponent)”, the folder that holds the selected files.")
-            return
+        var correction: String?
+        while true {
+            let chosenFolder = chooseFolder(folder, correction)
+            // A newer Finder request can arrive while the panel is open.
+            guard self.requestID == requestID, let chosen = chosenFolder else { return }
+            if chosen.standardizedFileURL.path == folder.path {
+                return store.openFolder(chosen, selection: selection)
+            }
+            correction = L10n.text("Choose “\(folder.lastPathComponent)”, the folder that holds the selected files.")
         }
-        store.openFolder(chosen, selection: selection)
     }
 
     private static func needsGrant(for folder: URL, canOpenFolder: Bool, in store: SessionStore) -> Bool {
@@ -198,13 +201,13 @@ final class FolderOpening: ObservableObject {
         }
     }
 
-    static func askForFolder(_ folder: URL) -> URL? {
+    static func askForFolder(_ folder: URL, correction: String?) -> URL? {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = false
         panel.directoryURL = folder
-        panel.message = L10n.text("Louppe saves your decisions in “\(folder.lastPathComponent)”. Allow access to that folder to review the selected files.")
+        panel.message = correction ?? L10n.text("Louppe saves your decisions in “\(folder.lastPathComponent)”. Allow access to that folder to review the selected files.")
         panel.prompt = L10n.text("Allow Access")
         return panel.runModal() == .OK ? panel.url : nil
     }

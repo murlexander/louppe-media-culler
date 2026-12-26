@@ -71,7 +71,7 @@ struct SessionView: View {
 
     private var isLeadingPaneVisible: Bool {
         guard let opening else { return store.isLeadingPaneVisible }
-        return store.showBrowser && (opening.viewMode == .gallery || openingHasFolders)
+        return store.showBrowser && (opening.viewMode.hasBrowser || openingHasFolders)
     }
 
     /// Enablement for toolbar controls. During opening only Folder (cancel),
@@ -775,7 +775,7 @@ struct SessionView: View {
             help: isOpening
                 ? L10n.text("Cancel scanning and return to the start screen (Esc)")
                 : store.fileSelection != nil
-                ? L10n.text("Only the files you selected in \(path ?? ""). Open the folder to review everything in it.")
+                ? L10n.text("Only the files you selected in \(path ?? ""). To review everything in it, choose File → Open Whole Folder.")
                 : store.photosBatch == nil ? (path ?? L10n.text("Choose another media folder (⌘O)")) : L10n.text("Close Photos review")
         )
         look.name = folderButtonTitle

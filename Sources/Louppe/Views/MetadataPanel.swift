@@ -475,9 +475,9 @@ struct MetadataPanel: View {
                 .buttonStyle(.plain)
                 .disabled(!store.canRenameSource)
                 // Lead with the full name: the heading truncates in the middle.
-                .help("\(item.displayName)\n\(L10n.text("Click to edit filename"))")
+                .help("\(item.displayName)\n\(store.wholeFolderToolsUnavailableReason ?? L10n.text("Click to edit filename"))")
                 .accessibilityLabel(item.displayName)
-                .accessibilityHint(L10n.text("Click to edit the filename in place."))
+                .accessibilityHint(store.wholeFolderToolsUnavailableReason ?? L10n.text("Click to edit the filename in place."))
             }
 
             if let operationError = store.organizationError,
@@ -609,6 +609,7 @@ struct MetadataPanel: View {
             store.presentMetadataFileRenaming()
         }
         .disabled(!store.canRenameSource)
+        .help(store.wholeFolderToolsUnavailableReason ?? "")
 
         Divider()
 

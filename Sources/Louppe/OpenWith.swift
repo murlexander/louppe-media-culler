@@ -352,6 +352,7 @@ enum OriginalFilesOpener {
 
     static func open(_ origin: OriginalFilesOrigin, with choice: OpenWithChoice, store: SessionStore,
                      workspace: (any OpenWithWorkspace)? = nil) {
+        guard store.admitsHandOff(origin) else { return }
         guard let targets = store.originalFileTargets(for: origin) else {
             // The item behind a menu was replaced or left the view: say so.
             store.originalHandoffAlert = OriginalHandoffAlert(

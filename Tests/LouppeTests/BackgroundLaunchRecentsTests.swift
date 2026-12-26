@@ -185,7 +185,7 @@ final class BackgroundLaunchRecentsTests: XCTestCase {
         try Data("a".utf8).write(to: file)
         let launch = try launch([folder.path], slow: true)
         var asked = 0
-        let opening = FolderOpening(canListFolder: { _ in false }, chooseFolder: { _ in asked += 1; return nil })
+        let opening = FolderOpening(canListFolder: { _ in false }, chooseFolder: { _, _ in asked += 1; return nil })
         opening.store = launch.store
         opening.open([file])
         try await Task.sleep(for: .milliseconds(200))

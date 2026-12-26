@@ -1,10 +1,25 @@
 import AppKit
 
+/// The look for locations after a folder remembered without them has opened.
+enum MapLocationCheck {
+    case settled, running
+    /// The drive went away or a folder was replaced: a missing location may
+    /// still only mean "not read".
+    case unfinished
+}
+
 /// The map as a third view of the session: what its clicks and keys reach.
 extension SessionStore {
     /// The map key: to the map, or back to the view it was opened from.
     func toggleMap() {
         viewMode = viewMode == .map ? mapReview.previousView : .map
+    }
+
+    /// Zoom In and Zoom Out change Grid's thumbnails or the map.
+    var canZoomView: Bool { viewMode == .grid || viewMode == .map && mapReview.showsPhotos(of: self) }
+
+    func zoomView(larger: Bool) {
+        if viewMode == .map { mapReview.zoom(larger: larger) } else { zoomGrid(larger: larger) }
     }
 
     // MARK: - What a key may touch
@@ -19,6 +34,9 @@ extension SessionStore {
     /// The one photo an action would reach without a selection of several. A
     /// selection of one shows no count, so its pin must be in view as well.
     private var loneMapTarget: Int { selectedIndices.first ?? currentIndex }
+
+    /// Nothing is selected, so the current photo's own pin has nothing to add.
+    func isOnlyTheCurrentPhoto(_ indices: [Int]) -> Bool { selectedIndices.isEmpty && indices == [currentIndex] }
 
     /// The gate for every such action without photos of its own. With the
     /// current photo off screen it only brings that into view: the person sees

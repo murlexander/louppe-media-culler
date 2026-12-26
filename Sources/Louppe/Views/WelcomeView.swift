@@ -207,6 +207,8 @@ struct WelcomeView: View {
                         .accessibilityHint(
                             L10n.text("Forgets saved decisions for this folder and opens the current files as Unmarked")
                         )
+                    } else if store.canOpenWholeFolder {
+                        Button(L10n.text("Open Whole Folder")) { store.openWholeFolder() }
                     }
                 }
             }
