@@ -205,6 +205,34 @@ import XCTest
         waitForTiles(["Yes", "Yes"])
     }
 
+    /// The app is put away while iOS asks. Afterwards the question is still there or the grid can be used.
+    func testPutAwayWithTheQuestionOpen() async throws {
+        let title = "Away \(UUID().uuidString.prefix(6))", ids = try await add(3, burst: 0, album: title)
+        open(title)
+        mark(1, "No")
+        menu("Delete No", says: "1 from Photos, not only the album"); item("Delete No").tap()
+        let button = system.buttons["Don’t Allow"].firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 10)); sleep(1)
+        XCUIDevice.shared.press(.home); sleep(6)
+        app.activate(); sleep(3); shot("6-back")
+        print("NOTE the question is \(button.exists ? "still there" : "gone")")
+        for _ in 0..<4 where button.exists { button.tap(); sleep(1) }
+        XCTAssertEqual(left(ids), [0, 1, 2])
+        mark(2, "Yes")
+        waitForTiles(["Unmarked", "No", "Yes"])
+        menu("Delete No", says: "1 from Photos, not only the album"); closeMenu()
+        // The app's own question stays.
+        menu("Delete No and Unmarked", says: "1 No, 1 Unmarked"); item("Delete No and Unmarked").tap()
+        let alert = app.alerts["Delete 2 Photos?"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 5))
+        XCUIDevice.shared.press(.home); sleep(4)
+        app.activate(); sleep(1)
+        XCTAssertTrue(alert.exists)
+        alert.buttons["Cancel"].tap()
+        XCTAssertTrue(alert.waitForNonExistence(timeout: 5))
+        XCTAssertEqual(left(ids), [0, 1, 2])
+    }
+
     /// With similar photos grouped, two tiles stand for five photos.
     func testDeletingWholeStacks() async throws {
         let title = "Stack \(UUID().uuidString.prefix(6))", ids = try await add(1, burst: 4, album: title), before = fetch(nil)
