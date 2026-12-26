@@ -223,7 +223,9 @@ session state and is passed to every view. Slow I/O stays off the main actor.
   Folder…** and **Rename Files…**/the Info pencil, each confirmed (⌘⌫ trashes
   the selection without a dialog; ⌘Z restores) and journaled
   ([details](Docs/DEVELOPMENT_DETAILS.md#file-operations-and-recovery)). No
-  other code path may move originals; nothing ever hard-deletes.
+  other code path may move originals. Nothing hard-deletes, with one exception: a camera
+  on a cable has no Trash, so Clean Up there asks first, puts a copy of each photo
+  in the Mac's Trash, and then deletes it on the camera (`CameraCleanUp`).
 - Activate `FileOperationJournal` before the first filesystem change in
   Copy/Move/Rename/Organize/Trash and supported undo. Verify exact paths and
   stable identity; never overwrite or infer ownership from a filename.
