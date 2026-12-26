@@ -97,6 +97,7 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
         let next = makeLayout(density)
         collectionView.setCollectionViewLayout(next, animated: false)
         collectionView.layoutIfNeeded()
+        stopCaching()
         if let anchor { collectionView.contentOffset = next.offset(keeping: anchor) } else { collectionView.contentOffset.y = -collectionView.adjustedContentInset.top }
         refresh()
     }
@@ -115,6 +116,7 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
             // Regrouping or a filter changes what lies above. Hold on to the first photo in view.
             if hasMoved { place = placeInView(); hasMoved = false }
             self.days = days
+            stopCaching()
             collectionView.reloadData()
             collectionView.layoutIfNeeded()
             switch place {
@@ -313,6 +315,7 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
         }
         let layout = makeLayout(next)
         layout.anchor = anchor
+        stopCaching()
         collectionView.setCollectionViewLayout(layout, animated: !UIAccessibility.isReduceMotionEnabled) { [weak self] _ in
             layout.anchor = nil
             self?.refresh()
@@ -365,6 +368,23 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
 
     func collectionView(_ collectionView: UICollectionView, cancelPrefetchingForItemsAt indexPaths: [IndexPath]) {
         ImageLoader.shared.stopCaching(covers(indexPaths), size)
+    }
+
+    /// Photos that have been in view and are not any more. The list only says which ones it will not show
+    /// after all, so what was read ahead and shown would be kept for the whole length of a trip.
+    private var passed: [String] = []
+
+    override func collectionView(_ collectionView: UICollectionView, didEndDisplaying cell: UICollectionViewCell, forItemAt indexPath: IndexPath) {
+        passed += covers([indexPath])
+        // Of whole photos each counts, and of tiles a few rows do.
+        guard passed.count >= (layout.columns == 1 ? 1 : 24) else { return }
+        ImageLoader.shared.stopCaching(passed, size)
+        passed = []
+    }
+
+    private func stopCaching() {
+        passed = []
+        ImageLoader.shared.stopCaching()
     }
 }
 
