@@ -85,6 +85,8 @@ import XCTest
         pane.doubleTap()
         sleep(2); shot("04-two-zoomed")
         app.buttons["Yes"].tap()
+        // A zoomed photo comes all the way out first.
+        pane.doubleTap(); sleep(1)
         app.leaveViewer()
         mark(visible(tiles).suffix(4))
         sleep(1); shot("05-grid-picks")

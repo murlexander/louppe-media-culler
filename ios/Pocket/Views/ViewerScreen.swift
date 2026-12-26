@@ -197,6 +197,9 @@ struct ViewerScreen: View {
     private var ids: [String] { viewer.stack.photos.map(\.id) }
     /// A phone on its side: the photo takes the whole height, and everything else stands beside it.
     private var isLow: Bool { heightClass == .compact }
+    /// An iPad or an open iPhone Duo held sideways: the buttons stand at the right edge, where the
+    /// thumb is, and the photo takes their row. A Duo that stands half open keeps them below the fold.
+    @State private var isSideways = false
 
     var body: some View {
         watched
@@ -297,13 +300,27 @@ struct ViewerScreen: View {
             // Beside the buttons of an iPad window that does not fill the screen.
             .containerCornerOffset(.leading, sizeToFit: true)
             .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-            photoArea.overlay(alignment: .bottom) { zoomRail }
-            if viewer.stack.count > 1 { Filmstrip(viewer: viewer, decisions: model.decisions, axis: .horizontal) }
-            controls
-                .frame(maxWidth: 520)
-                .padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 6)
-                .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+            // One tree for both places of the buttons, so that a turned iPad keeps the zoom.
+            HStack(spacing: 0) {
+                VStack(spacing: 0) {
+                    photoArea.overlay(alignment: .bottom) { zoomRail }
+                    if viewer.stack.count > 1 { Filmstrip(viewer: viewer, decisions: model.decisions, axis: .horizontal) }
+                }
+                if isSideways {
+                    controls
+                        .frame(width: 76).frame(maxHeight: 460)
+                        .padding(.leading, 14).padding(.trailing, 16).padding(.vertical, 12)
+                        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+                }
+            }
+            if !isSideways {
+                controls
+                    .frame(maxWidth: 520)
+                    .padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 6)
+                    .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+            }
         }
+        .onGeometryChange(for: Bool.self) { $0.size.width > $0.size.height && $0.size.width >= 700 && $0.foldAcross == nil } action: { isSideways = $0 }
     }
 
     private var low: some View {
@@ -456,7 +473,11 @@ struct ViewerScreen: View {
         }
         .foregroundStyle(.white)
         .lineLimit(1).minimumScaleFactor(0.6)
+        // One of the two ways back to the grid that Dial has, within reach of one thumb. The other is a pinch.
+        .contentShape(.rect)
+        .onTapGesture { leave() }
         .accessibilityElement(children: .combine)
+        .accessibilityAction { leave() }
         .accessibilityIdentifier("position")
     }
 
@@ -508,7 +529,7 @@ struct ViewerScreen: View {
 
     private func pane(_ index: Int) -> some View {
         let photo = viewer.stack.photos[min(viewer.shots[index], viewer.stack.count - 1)]
-        return ZoomPane(photo: photo, edits: PhotoEdits.shared.count[photo.id, default: 0], zoom: zoom, drag: { drag($0, in: index) }, tap: { viewer.active = index }, mark: model.decisions[photo.id], actions: [
+        return ZoomPane(photo: photo, edits: PhotoEdits.shared.count[photo.id, default: 0], zoom: zoom, drag: { drag($0, in: index) }, tap: { viewer.active = index }, shrink: { leave() }, mark: model.decisions[photo.id], actions: [
             // Of two at once, VoiceOver acts on the one it stands on.
             ("Yes", { viewer.active = index; mark(.yes) }), ("No", { viewer.active = index; mark(.no) }),
             ("Next photo", { viewer.active = index; say(1) }), ("Previous photo", { viewer.active = index; say(-1) }), ("Undo", { undo() }), ("Back to Grid", { leave() }),
@@ -540,6 +561,8 @@ struct ViewerScreen: View {
         let isStack = flow.offersOnlyThis(shots: viewer.stack.count)
         if isLow {
             VStack(spacing: 8) { yes; no; if isStack { onlyThis } }
+        } else if isSideways {
+            VStack(spacing: 12) { yes; no; if isStack { onlyThis } }
         } else if textSize.isAccessibilitySize {
             VStack(spacing: 8) { HStack(spacing: 8) { no; yes }; if isStack { onlyThis } }
         } else {
@@ -549,19 +572,19 @@ struct ViewerScreen: View {
 
     private var no: some View {
         Button("No", systemImage: "xmark") { mark(.no) }
-            .buttonStyle(VerdictButton(color: .no, fill: .noFill, isOn: clears(.no), height: isLow ? 46 : 54))
+            .buttonStyle(VerdictButton(color: .no, fill: .noFill, isOn: clears(.no), height: isLow ? 46 : 54, isTall: isSideways && !isLow))
             .accessibilityAddTraits(clears(.no) ? .isSelected : [])
     }
 
     private var yes: some View {
         Button("Yes", systemImage: "checkmark") { mark(.yes) }
-            .buttonStyle(VerdictButton(color: .yes, fill: .yesFill, isOn: clears(.yes), height: isLow ? 46 : 54))
+            .buttonStyle(VerdictButton(color: .yes, fill: .yesFill, isOn: clears(.yes), height: isLow ? 46 : 54, isTall: isSideways && !isLow))
             .accessibilityAddTraits(clears(.yes) ? .isSelected : [])
     }
 
     private var onlyThis: some View {
         Button("Only This") { keepOnly() }
-            .buttonStyle(VerdictButton(color: .yes, fill: .yesFill, isOn: false, height: isLow ? 46 : 54))
+            .buttonStyle(VerdictButton(color: .yes, fill: .yesFill, isOn: false, height: isLow ? 46 : 54, isTall: isSideways && !isLow))
             .accessibilityHint("Marks this shot Yes and the others you have looked at No, and returns to the grid")
     }
 
@@ -614,7 +637,7 @@ struct ViewerScreen: View {
             guard fingers.down <= 1 else { return }
             (notice, saidEnd) = (nil, false)
             Touch.prepare()
-            viewer.aim(onStrip ? .onStrip(at: point, room: room) : .onPhoto(at: point))
+            viewer.aim(onStrip ? .onStrip(at: point, room: room) : .onPhoto(at: point, marks: flow.hasRail))
             guard width > 0 else { return }
             running = Task {
                 while !Task.isCancelled {
@@ -722,18 +745,24 @@ struct ViewerScreen: View {
         regroup([photos], as: .join, showing: viewer.photo.id, saying: "\(photos.count) shots in one stack")
     }
 
-    /// A drag on a photo that is not zoomed in. Sideways goes through the photos and never marks.
-    /// With stacks, Buttons goes sideways through the shots of the stack, as the hold in the grid
-    /// does. Down closes the viewer.
+    /// A drag on a photo that is not zoomed in. Sideways goes through the photos. With Dial up is Yes and
+    /// down is No, as on the strip. With Buttons down closes the viewer, and with stacks sideways goes
+    /// through the shots of the stack, as the hold in the grid does.
     private func drag(_ pan: UIPanGestureRecognizer, in index: Int) {
         let moved = pan.translation(in: pan.view), point = pan.location(in: pan.view), speed = pan.velocity(in: pan.view)
         if pan.state == .began {
             viewer.active = index
             dragging = .unclear
         }
+        let time = (pan.view as? PaneView)?.time
         // By the way the finger has gone since it came down. The speed a drag reports as it begins is not to be trusted.
         let down = (pan.view as? PaneView)?.touchDown ?? CGPoint(x: point.x - moved.x, y: point.y - moved.y)
         let across = abs(point.x - down.x), along = abs(point.y - down.y)
+        if case .unclear = dragging, flow.hasRail {
+            // As on the strip: sideways goes through the photos, up or down marks, and the stroke itself tells them apart.
+            dragging = .stroke
+            stroke(.began(down, width: 0, room: .infinity), onStrip: false)
+        }
         if case .unclear = dragging, pan.state == .ended || across > 1.4 * along || along >= across || across > FlowTouch.doubt {
             if along >= across {
                 dragging = .pull
@@ -745,14 +774,14 @@ struct ViewerScreen: View {
             }
         }
         // A thumb that swung aside as it set off, and then went down: he is leaving.
-        if case .stroke = dragging, viewer.stroke?.offset == 0, point.y - down.y > FlowTouch.doubt, along > 1.5 * across {
+        if case .stroke = dragging, !flow.hasRail, viewer.stroke?.offset == 0, point.y - down.y > FlowTouch.doubt, along > 1.5 * across {
             endStroke()
             dragging = .pull
         }
         switch dragging {
         case .stroke:
             switch pan.state {
-            case .began, .changed: stroke(.moved(point, speed: (pan.view as? PaneView)?.speed, time: nil), onStrip: false)
+            case .began, .changed: stroke(.moved(point, speed: (pan.view as? PaneView)?.speed, time: time), onStrip: false)
             case .ended: stroke(.ended(tap: nil), onStrip: false)
             default: stroke(.cancelled, onStrip: false)
             }
@@ -807,10 +836,16 @@ private struct AboveFold: ViewModifier {
         content
             .padding(.bottom, below)
             .onGeometryChange(for: CGFloat.self) { space in
-                guard #available(iOS 27.1, *) else { return 0 }
-                let fold = space.reservedRegions(kind: .division).first { $0.frame.width > $0.frame.height }
-                return fold.map { max(0, space.size.height - $0.frame.minY) } ?? 0
+                space.foldAcross.map { max(0, space.size.height - $0.minY) } ?? 0
             } action: { below = $0 }
+    }
+}
+
+private extension GeometryProxy {
+    /// The fold of an iPhone Duo that stands half open like a laptop, from one side to the other.
+    var foldAcross: CGRect? {
+        guard #available(iOS 27.1, *) else { return nil }
+        return reservedRegions(kind: .division).first { $0.frame.width > $0.frame.height }?.frame
     }
 }
 
@@ -893,18 +928,27 @@ private struct VerdictButton: ButtonStyle {
     let fill: Color
     let isOn: Bool
     var height: CGFloat = 54
+    /// In the column at the side: as tall as there is room, with the sign above the word.
+    var isTall = false
 
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
+        Group { if isTall { configuration.label.labelStyle(SignAbove()) } else { configuration.label } }
             .font(.headline)
             .foregroundStyle(isOn ? .white : color)
-            .lineLimit(1).minimumScaleFactor(0.5)
+            .multilineTextAlignment(.center)
+            .lineLimit(isTall ? 2 : 1).minimumScaleFactor(0.5)
             .padding(.horizontal, 8)
-            .frame(maxWidth: .infinity, minHeight: height)
+            .frame(maxWidth: .infinity, minHeight: height, maxHeight: isTall ? .infinity : nil)
             .background(isOn ? fill : Color(white: 0.18), in: .capsule)
             .contentShape(.capsule)
             .contentShape(.hoverEffect, .capsule)
             .hoverEffect()
             .opacity(configuration.isPressed ? 0.6 : 1)
+    }
+}
+
+private struct SignAbove: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        VStack(spacing: 8) { configuration.icon; configuration.title }
     }
 }

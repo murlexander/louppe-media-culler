@@ -382,14 +382,33 @@ import XCTest
         Fingers.play([[(from, 0)] + Fingers.line(from, CGPoint(x: from.x + 100, y: from.y), from: 0.3, to: 1.3)])
         XCTAssertEqual(place, first, "and back through three")
         nothingIsMarked("swiping the photo")
-        // A swipe that turns upwards marks nothing there.
-        let aside = CGPoint(x: from.x - 40, y: from.y)
-        Fingers.play([Fingers.line(from, aside, from: 0, to: 0.3) + Fingers.line(aside, CGPoint(x: aside.x, y: aside.y - 150), from: 0.3, to: 0.7)])
-        nothingIsMarked("a swipe on the photo that turns upwards")
-        Fingers.play([stroke(from: from, by: CGVector(dx: 4, dy: 260), taking: 0.25)])
-        let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: rail)
-        XCTAssertEqual(XCTWaiter().wait(for: [gone], timeout: 5), .completed, "a pull down on the photo closes the viewer")
-        XCTAssertTrue(app.cells.matching(identifier: "tile").firstMatch.isHittable, "and the grid is back")
+        // A swipe that bends upwards at its end marks nothing.
+        let aside = CGPoint(x: from.x - 140, y: from.y)
+        Fingers.play([Fingers.line(from, aside, from: 0, to: 0.2) + Fingers.line(aside, CGPoint(x: aside.x - 10, y: aside.y - 80), from: 0.2, to: 0.35)])
+        nothingIsMarked("a swipe on the photo that bends upwards")
+        Fingers.play([stroke(from: from, by: CGVector(dx: 180, dy: 0), taking: 0.15)])
+        XCTAssertEqual(place, first)
+        // Up is Yes and down is No, from anywhere on the photo, also where the thumb leans aside.
+        let frame = pane.frame, corner = CGPoint(x: frame.maxX - 60, y: frame.midY)
+        Fingers.play([stroke(from: corner, by: CGVector(dx: -30, dy: -120), taking: 0.15)])
+        XCTAssertEqual(pane.value as? String, "Yes")
+        Fingers.play([stroke(from: corner, by: CGVector(dx: 30, dy: 120), taking: 0.15)])
+        XCTAssertEqual(pane.value as? String, "No")
+        XCTAssertEqual(place, first, "and the photo stays")
+        Fingers.play([stroke(from: corner, by: CGVector(dx: 2, dy: 30), taking: 0.15)])
+        XCTAssertEqual(pane.value as? String, "No", "a short one does nothing")
+        XCTAssertTrue(rail.exists)
+        app.place.tap()
+        XCTAssertTrue(rail.waitForNonExistence(timeout: 5), "a tap on the counter closes the viewer")
+        let tile = app.cells.matching(identifier: "tile").firstMatch
+        XCTAssertTrue(tile.isHittable, "and the grid is back")
+        tile.tap()
+        XCTAssertTrue(rail.waitForExistence(timeout: 5))
+        // Zoomed in, a pinch only brings the photo out.
+        pane.pinch(withScale: 3, velocity: 3); sleep(1)
+        pane.pinch(withScale: 0.2, velocity: -3); sleep(1)
+        XCTAssertTrue(rail.exists, "a zoomed photo comes out first")
+        app.leaveViewer()
     }
 
     /// M4. A second finger ends the stroke, wherever it comes down. Nothing is marked.

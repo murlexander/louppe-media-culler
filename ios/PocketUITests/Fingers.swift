@@ -43,9 +43,14 @@ extension XCUIApplication {
     /// The counter stands in the viewer and nowhere else.
     var place: XCUIElement { descendants(matching: .any)["position"].firstMatch }
 
-    /// The photo slides down, and the grid is there again.
+    /// The photo slides down with Buttons and is pinched smaller with Dial, and the grid is there again.
     func leaveViewer(line: UInt = #line) {
         let pane = images.matching(identifier: "pane").firstMatch
+        if buttons["flow"].label.contains("Dial") {
+            pane.pinch(withScale: 0.4, velocity: -2)
+            XCTAssertTrue(place.waitForNonExistence(timeout: 5), "the viewer is still there", line: line)
+            return
+        }
         pane.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)).press(forDuration: 0.02, thenDragTo: pane.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8)), withVelocity: .default, thenHoldForDuration: 0)
         XCTAssertTrue(place.waitForNonExistence(timeout: 5), "the viewer is still there", line: line)
     }

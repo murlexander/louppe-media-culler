@@ -47,6 +47,8 @@ struct ZoomPane: UIViewRepresentable {
     /// Drags that are not panning a zoomed photo.
     var drag: (UIPanGestureRecognizer) -> Void = { _ in }
     var tap: () -> Void = {}
+    /// He pinched a photo that was not zoomed in smaller, as he does in Photos to leave it.
+    var shrink: () -> Void = {}
     /// For VoiceOver: the mark of the photo, and what can be done with it.
     var mark: Decision?
     var actions: [(name: String, run: () -> Void)] = []
@@ -56,6 +58,7 @@ struct ZoomPane: UIViewRepresentable {
     func updateUIView(_ view: PaneView, context: Context) {
         view.drag = drag
         view.tap = tap
+        view.shrink = shrink
         view.accessibilityValue = mark.name
         view.actions = actions
         view.show(photo, edits: edits)
@@ -67,6 +70,7 @@ struct ZoomPane: UIViewRepresentable {
 final class PaneView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate {
     var drag: (UIPanGestureRecognizer) -> Void = { _ in }
     var tap: () -> Void = {}
+    var shrink: () -> Void = {}
     var actions: [(name: String, run: () -> Void)] = []
 
     private let zoom: SharedZoom
@@ -88,6 +92,10 @@ final class PaneView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate 
     /// How fast the finger of the present drag goes to the right, in points a second. Nothing
     /// when it rested just before, as a finger does that comes down and then swipes.
     var speed: CGFloat? { pace.speed }
+    /// When it moved last.
+    var time: TimeInterval? { pace.time }
+    /// The pinch under way began on a photo that was not zoomed in.
+    private var beganWhole = false
     private var following = false
     private var laidOut = CGSize.zero
 
@@ -109,6 +117,7 @@ final class PaneView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate 
         pan.addTarget(self, action: #selector(panned))
         pan.delegate = self
         pan.maximumNumberOfTouches = 1
+        scroll.pinchGestureRecognizer?.addTarget(self, action: #selector(pinched))
         addGestureRecognizer(pan)
         pace.cancelsTouchesInView = false
         pace.delaysTouchesEnded = false
@@ -272,6 +281,13 @@ final class PaneView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate 
     }
 
     @objc private func panned() { drag(pan) }
+
+    /// A zoomed photo comes all the way out first, and leaves with the next pinch.
+    @objc private func pinched(_ pinch: UIPinchGestureRecognizer) {
+        if pinch.state == .began { beganWhole = zoom.scale < 1.05 }
+        if pinch.state == .ended, beganWhole, pinch.scale < 0.75 { shrink() }
+    }
+
     @objc private func singleTapped() { tap() }
 
     /// Moves every pane in one animation. The scroll view's own animated zoom reports positions
@@ -295,15 +311,18 @@ private final class Pace: UIGestureRecognizer {
     private weak var finger: UITouch?
     private var meter: PaceMeter?
     var speed: CGFloat? { meter?.speed }
+    private(set) var time: TimeInterval?
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
         guard finger == nil, let touch = touches.first else { return }
         finger = touch
+        time = touch.timestamp
         meter = PaceMeter(x: touch.location(in: view).x, time: touch.timestamp)
     }
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
         guard let finger, touches.contains(finger) else { return }
+        time = finger.timestamp
         meter?.move(to: finger.location(in: view).x, at: finger.timestamp)
     }
 

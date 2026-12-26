@@ -99,7 +99,16 @@ import XCTest
     private func checkViewer(_ way: String, _ flow: String) {
         reach(app.buttons["Undo"].firstMatch, "\(way) \(flow): undo")
         reach(app.buttons["flow"], "\(way) \(flow): way to sort")
-        if flow == "dial" { reach(app.descendants(matching: .any)["rail"].firstMatch, "\(way): strip") } else { reach(app.buttons["Yes"], "\(way): Yes"); reach(app.buttons["No"], "\(way): No") }
+        if flow == "dial" { reach(app.descendants(matching: .any)["rail"].firstMatch, "\(way): strip") } else { reach(app.buttons["Yes"], "\(way): Yes"); reach(app.buttons["No"], "\(way): No")
+            // Held sideways they stand at the right edge, beside the photo.
+            let yes = app.buttons["Yes"].frame, no = app.buttons["No"].frame, photo = app.images.matching(identifier: "pane").firstMatch.frame
+            if window.width > window.height, window.width >= 700 {
+                XCTAssertGreaterThanOrEqual(yes.minX, photo.maxX, "\(way): beside the photo")
+                XCTAssertLessThanOrEqual(yes.maxY, no.minY, "\(way): Yes above No")
+            } else if window.width >= 600 {
+                XCTAssertGreaterThanOrEqual(yes.minY, photo.maxY, "\(way): below the photo")
+            }
+        }
         shot("viewer-\(flow)-\(way)")
     }
 
