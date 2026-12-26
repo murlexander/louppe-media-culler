@@ -119,7 +119,7 @@ struct Filtered: Equatable, Sendable {
         shown.reserveCapacity(photos.count)
         if case .kind(let kind) = filter.what { counts.chosen = kind }
         for photo in photos {
-            let picture = CameraFilter.kind(of: photo, reading: readings[photo.id])
+            let picture = CameraFilter.kind(of: photo, reading: readings[photo.id] ?? readings[CardPhoto.shot(of: photo.id)])
             // A picture marked Yes counts as a photo: a wrong guess must never make a pick disappear.
             let isCamera = picture == .camera || marks[photo.id] == .yes, wasCamera = picture == .camera || settled[photo.id] == .yes
             let kind = photo.files ?? kinds[photo.id], mark = GridFilter.Mark(marks[photo.id])

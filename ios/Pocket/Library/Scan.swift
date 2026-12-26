@@ -58,6 +58,8 @@ final class Scan {
     @ObservationIgnored private var isLeft = false
     /// The file types of photos in the library. Photos on a card bring theirs along.
     @ObservationIgnored private var kinds: [String: FileKind] = [:]
+    @ObservationIgnored private var decisions: Decisions
+    /// The marks of the photos here, by the names they have here.
     @ObservationIgnored private var marks: [String: Decision]
     /// The marks as they were when the filter was chosen or the viewer was left.
     @ObservationIgnored private var settled: [String: Decision]
@@ -69,18 +71,38 @@ final class Scan {
     init(source: Source, decisions: Decisions, isGrouped: Bool = false) {
         self.source = source
         self.isGrouped = isGrouped
-        ids = Set(source.photos.map(\.id))
-        marks = decisions.marks
-        settled = decisions.marks
+        let ids = Set(source.photos.map(\.id)), marks = Self.marks(of: ids, in: source, decisions)
+        (self.ids, self.decisions, self.marks, settled) = (ids, decisions, marks, marks)
         groups = decisions.groups
         rebuild()
     }
 
-    /// The same source after something changed in Photos.
+    /// The same source after something changed in Photos or on the card, or with the files of each shot
+    /// together or apart from now on.
     func update(_ source: Source) {
+        let isOther = source.isSeparate != self.source.isSeparate, old = ids
         self.source = source
         ids = Set(source.photos.map(\.id))
-        rebuild()
+        marks = Self.marks(of: ids, in: source, decisions)
+        guard isOther else {
+            for id in ids where !old.contains(id) { settled[id] = marks[id] }
+            return rebuild()
+        }
+        // The type he chose may have no photos now, as RAW + JPEG has none once they are apart.
+        if case .kind(let kind) = filter.what, !source.photos.contains(where: { $0.files == kind }) { filter.what = .all }
+        settle()
+    }
+
+    private static func marks(of ids: Set<String>, in source: Source, _ decisions: Decisions) -> [String: Decision] {
+        source.card == nil ? decisions.marks : decisions.marks(of: ids)
+    }
+
+    /// What is read and compared for grouping: whole shots, whether or not their files are shown apart.
+    var scenes: [Photo] { source.isSeparate ? Self.shots(source.photos) : source.photos }
+
+    private static func shots(_ photos: [Photo]) -> [Photo] {
+        var seen = Set<String>()
+        return photos.lazy.map(\.shot).filter { seen.insert($0.id).inserted }
     }
 
     // MARK: Marks
@@ -88,8 +110,10 @@ final class Scan {
     /// Takes in new marks. No photo leaves the grid by them, and one that passes the filter again comes back.
     func take(_ decisions: Decisions) {
         groups = decisions.groups
-        guard marks != decisions.marks else { return }
-        marks = decisions.marks
+        self.decisions = decisions
+        let new = Self.marks(of: ids, in: source, decisions)
+        guard marks != new else { return }
+        marks = new
         marking?.cancel()
         isMarking = true
         marking = Task { [weak self] in
@@ -127,13 +151,13 @@ final class Scan {
         defer { if mine == reads { progress = nil } }
         guard isGrouped || source.card == nil else { return }
         let purpose = isGrouped ? Analyzer.Purpose.grouping : .kinds
-        let known = await analyzer.known(source.photos)
+        let photos = scenes, known = await analyzer.known(photos)
         guard mine == reads, !Task.isCancelled else { return }
         if !known.isEmpty { fresh.merge(known) { $1 }; regroup() }
-        let open = await analyzer.open(source.photos, for: purpose)
+        let open = await analyzer.open(photos, for: purpose)
         guard open > 0, mine == reads, !Task.isCancelled else { return }
-        progress = isGrouped ? source.photos.count - open : nil
-        await analyzer.read(source.photos, for: purpose) { [weak self] new in await self?.received(new, by: mine) }
+        progress = isGrouped ? photos.count - open : nil
+        await analyzer.read(photos, for: purpose) { [weak self] new in await self?.received(new, by: mine) }
         // A card pulled out meanwhile leaves nothing to group.
         guard mine == reads, !Task.isCancelled else { return }
         regroup()
@@ -170,7 +194,7 @@ final class Scan {
         // What was read is true, whoever asked for it.
         fresh.merge(new) { $1 }
         guard reader == reads else { if !isLeft { regroup() }; return }
-        if let done = progress { progress = min(source.photos.count, done + new.count) }
+        if let done = progress { progress = min(scenes.count, done + new.count) }
         sinceRebuild += new.count
         // A very long source would otherwise stay ungrouped for minutes.
         if sinceRebuild >= 800 { sinceRebuild = 0; regroup() }
@@ -209,10 +233,15 @@ final class Scan {
         photoCount = photos.count
         let stacks: [Stack]
         if isGrouped {
+            let files = source.isSeparate ? Dictionary(grouping: photos) { CardPhoto.shot(of: $0.id) } : [:]
             // A video is no shot of a scene, and stands alone unless he joins it to one.
             var groups = groups
+            let shots = source.isSeparate ? Self.shots(photos) : photos
             for video in photos where video.isVideo && groups[video.id] == nil { groups[video.id] = "video " + video.id }
-            stacks = Stacker(similarity: PictureReader.similarity, framing: PictureReader.framing).stacks(photos, readings: readings, groups: groups)
+            stacks = Stacker(similarity: PictureReader.similarity, framing: PictureReader.framing).stacks(shots, readings: readings, groups: groups).map { stack in
+                // Both files of a shot lie in the stack of the shot.
+                source.isSeparate ? Stack(photos: stack.photos.flatMap { files[$0.id]! }) : stack
+            }
         } else {
             stacks = photos.map { Stack(photos: [$0]) }
         }
@@ -227,6 +256,15 @@ final class Scan {
 }
 
 extension Stack {
+    /// How many shots lie here. The files of one shot may be two photos.
+    var shotCount: Int { Set(photos.lazy.map { CardPhoto.shot(of: $0.id) }).count }
+
+    /// Where the shot that this photo belongs to begins.
+    func start(of index: Int) -> Int {
+        let shot = CardPhoto.shot(of: photos[index].id)
+        return photos.firstIndex { CardPhoto.shot(of: $0.id) == shot }!
+    }
+
     /// The shot that stands for the stack in the grid: the first one kept, or the first one not yet out.
     func cover(_ decisions: Decisions) -> Photo {
         photos.first { decisions[$0.id] == .yes } ?? photos.first { decisions[$0.id] == nil } ?? photos[0]

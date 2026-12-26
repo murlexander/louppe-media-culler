@@ -20,8 +20,14 @@ import Observation
     let isFolder: Bool
     private(set) var state = State.waiting
     private(set) var shots: [String: CardPhoto] = [:]
-    /// In the order they were taken.
+    /// In the order they were taken: every shot, or each of its files.
     private(set) var photos: [Photo] = []
+    /// RAW and JPEG are photos of their own, side by side.
+    var isSeparate = false {
+        didSet { if isSeparate != oldValue, !shots.isEmpty { arrange() } }
+    }
+    /// What stands beside the RAW of a pair, such as JPEG. Nil while there is no pair.
+    private(set) var pairedWith: String?
     /// What the last list lacks, if it lacks something.
     private var gap: String?
     /// The list ended with an error.
@@ -35,6 +41,8 @@ import Observation
 
     /// Called when shots were found, and when the card is gone.
     @ObservationIgnored var found: () -> Void = {}
+    /// Told which files the shots have, before anything is shown of them.
+    @ObservationIgnored var listed: ([CardPhoto]) -> Void = { _ in }
     /// A grid shows this card.
     @ObservationIgnored var isShown = false
 
@@ -56,7 +64,15 @@ import Observation
     /// Every pair has both its files. Before that nothing is imported.
     var isComplete: Bool { state == .open && !isTorn && lost == nil }
     var videoCount: Int { photos.count(where: \.isVideo) }
-    var source: Source { Source(id: "card-" + id, kind: .card(id), title: name, dates: "", photos: photos) }
+    var source: Source { Source(id: "card-" + id, kind: .card(id), title: name, dates: "", photos: photos, isSeparate: isSeparate) }
+
+    private func arrange() {
+        let all = shots.values.sorted { $0.photo.date == $1.photo.date ? $0.id < $1.id : $0.photo.date < $1.photo.date }
+        photos = (isSeparate ? all.flatMap(\.separate) : all).map(\.listed)
+        let stills = Set(all.lazy.filter(\.isPair).compactMap(\.listed.files?.still))
+        pairedWith = stills.count == 1 ? stills.first : stills.isEmpty ? nil : "JPEG"
+        revision += 1
+    }
 
     // MARK: Listing
 
@@ -93,10 +109,10 @@ import Observation
             for shot in fresh {
                 shots[shot.id] = shot
                 // Tiles that were never read before the cable was pulled are asked for again.
-                if missing.remove(shot.id) != nil { PhotoEdits.shared.changed(shot.id) }
+                if missing.remove(shot.id) != nil { for id in [shot.id] + shot.separate.map(\.id) { PhotoEdits.shared.changed(id) } }
             }
-            photos = shots.values.map(\.listed).sorted { $0.date == $1.date ? $0.id < $1.id : $0.date < $1.date }
-            revision += 1
+            listed(fresh)
+            arrange()
             fresh = []
             shown = .now
             found()
@@ -129,7 +145,10 @@ import Observation
                 switch result {
                 case .success(let head):
                     let shot = assembler.finish(new, head)
-                    if let thumbnail = head.thumbnail { ImageLoader.shared.roughTile(thumbnail, of: shot.id) }
+                    if let thumbnail = head.thumbnail {
+                        ImageLoader.shared.roughTile(thumbnail, of: shot.id)
+                        ImageLoader.shared.roughTile(thumbnail, of: CardPhoto.file(new.file.kind, of: shot.id))
+                    }
                     fresh.append(shot)
                 case .failure(CardError.disconnected): failure = failure ?? CardError.disconnected
                 case .failure(is CancellationError): return
@@ -164,8 +183,7 @@ import Observation
         if !missing.isEmpty, failure == nil {
             for id in missing { shots[id] = nil }
             pictures.remove(missing, of: card)
-            photos.removeAll { missing.contains($0.id) }
-            revision += 1
+            arrange()
         }
         gap = failure.map(\.localizedDescription) ?? (unread == 0 ? nil : unread == 1 ? "1 file can’t be read." : "\(unread) files can’t be read.")
         hasFailed = failure != nil

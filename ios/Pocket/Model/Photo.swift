@@ -16,7 +16,7 @@ struct Coordinate: Hashable, Codable, Sendable {
 
 /// What Pocket knows about one picture without opening it.
 struct Photo: Identifiable, Hashable, Sendable {
-    let id: String
+    var id: String
     let date: Date
     var coordinate: Coordinate?
     var width = 4032

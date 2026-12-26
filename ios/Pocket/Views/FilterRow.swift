@@ -7,6 +7,8 @@ struct FilterRow: View {
     let counts: FilterCounts
     var isOnCard = false
     var isListing = false
+    /// Set for a card with pairs: whether their files are one photo or two.
+    var pairs: Pairs?
     @Binding var filter: GridFilter
     @Environment(\.dynamicTypeSize) private var textSize
 
@@ -14,13 +16,26 @@ struct FilterRow: View {
     /// A card has both from the start, dimmed while there are none, so that nothing moves under a thumb.
     private var offersMedia: Bool { isOnCard || counts.offersMedia }
     /// Files of a pair are found one after the other, so types come and go until a card’s list is complete.
-    private var kinds: [FileKind] { isListing && kind == nil ? [] : counts.offeredKinds }
+    /// Seen apart they stay what they are. A card with pairs names its type even where there is no other.
+    private var kinds: [FileKind] {
+        if isListing, kind == nil, pairs?.isSeparate != true { return [] }
+        let offered = counts.offeredKinds
+        return pairs == nil || offered.contains { $0.video == nil } ? offered : counts.allKinds.filter { $0.video == nil } + offered
+    }
+    /// The menu keeps its place while a card is being read, dimmed until it has something to say.
+    private var offersTypes: Bool { !kinds.isEmpty || pairs != nil || isOnCard && isListing }
+
+    struct Pairs {
+        /// What lies beside the RAWs: JPEG or HEIF.
+        var still: String
+        @Binding var isSeparate: Bool
+    }
 
     /// From the roomiest to the tightest.
     private struct Room {
         var hasWords = false, hasCounts = true, saysHidden = true
         var width: CGFloat = 44, padding: CGFloat = 8
-        static let all = [Room(hasWords: true), Room(), Room(width: 36, padding: 6), Room(hasCounts: false), Room(hasCounts: false, width: 36, padding: 6),
+        static let all = [Room(hasWords: true), Room(), Room(padding: 6), Room(width: 36, padding: 6), Room(hasCounts: false), Room(hasCounts: false, padding: 5), Room(hasCounts: false, width: 36, padding: 6),
                           Room(hasCounts: false, saysHidden: false, width: 36, padding: 6)]
     }
 
@@ -58,7 +73,7 @@ struct FilterRow: View {
                             segment("Photos", room, counts.photos, isOn: filter.what == .photos, identifier: "filter photos") { filter.toggle(.photos) }
                             segment("Videos", room, counts.videos, isOn: filter.what == .videos, identifier: "filter videos") { filter.toggle(.videos) }
                         }
-                        if !kinds.isEmpty { types(room) }
+                        if offersTypes { types(room) }
                     }
                 }
                 capsule {
@@ -110,12 +125,20 @@ struct FilterRow: View {
     }
 
     private func types(_ room: Room) -> some View {
-        Menu { kindChoices } label: {
+        Menu {
+            Section {
+                kindChoices
+                // A card lists its videos here too, so that every type has its count in one place.
+                if isOnCard, counts.hasVideos, !kinds.isEmpty, !kinds.contains(where: { $0.video != nil }) { choice("Videos", CardWords.count(0, counts.videos), .videos) }
+            }
+            pairChoices
+        } label: {
             // The title has the count, and a lit choice is known to open again.
             FilterLabel(text: kind?.name(besidePairs: counts.hasPairs) ?? "Type", isOn: kind != nil, opensMenu: kind == nil, width: room.width, padding: room.padding)
         }
         .menuOrder(.fixed)
         .buttonStyle(.plain)
+        .disabled(kinds.isEmpty && pairs == nil)
         .accessibilityLabel("File type")
         .accessibilityValue(kind.map { "\($0.name(besidePairs: counts.hasPairs)), \(counts.kinds[$0, default: 0])" } ?? "All")
         .accessibilityIdentifier("filter type")
@@ -123,6 +146,18 @@ struct FilterRow: View {
 
     private var kindChoices: some View {
         ForEach(kinds, id: \.self) { kind in choice(kind.name(besidePairs: counts.hasPairs), meaning(of: kind), .kind(kind)) }
+    }
+
+    @ViewBuilder private var pairChoices: some View {
+        if let pairs {
+            Section {
+                Toggle("RAW + \(pairs.still) as One Photo", isOn: Binding { !pairs.isSeparate } set: { _ in pairs.isSeparate = false })
+                Toggle(isOn: Binding { pairs.isSeparate } set: { _ in pairs.isSeparate = true }) {
+                    Text("RAW and \(pairs.still) Separately")
+                    Text("Each file has its own mark and can be filtered")
+                }
+            }
+        }
     }
 
     private func choice(_ name: String, _ detail: String, _ what: GridFilter.What) -> some View {
@@ -149,6 +184,7 @@ struct FilterRow: View {
             }
             kindChoices
             if counts.hiddenCount > 0 { Toggle("\(counts.hiddenCount) hidden", isOn: Binding { showsHidden } set: { _ in toggleHidden() }) }
+            pairChoices
         } label: {
             FilterLabel(text: "\(name) \(counts.matching)", isOn: filter.what != .all, opensMenu: true, width: room.width, padding: room.padding)
         }

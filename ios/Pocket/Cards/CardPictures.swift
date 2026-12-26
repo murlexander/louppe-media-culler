@@ -39,11 +39,16 @@ import UniformTypeIdentifiers
         for id in ids {
             origins[id]?.removeAll { $0.card === card }
             if origins[id]?.isEmpty != false { origins[id] = nil }
-            unreadable.remove(id)
+            for name in [id, CardPhoto.file(.raw, of: id), CardPhoto.file(.still, of: id)] { unreadable.remove(name) }
         }
     }
 
-    func origin(_ id: String) -> Origin? { origins[id]?.last }
+    /// The files of a shot are photos of their own too, each with nothing but that file.
+    func origin(_ id: String) -> Origin? {
+        guard let origin = origins[CardPhoto.shot(of: id)]?.last, let kind = CardPhoto.kind(of: id) else { return origins[id]?.last }
+        guard origin.shot.kinds.contains(kind) else { return nil }
+        return Origin(shot: origin.shot.alone(kind), card: origin.card, queue: origin.queue)
+    }
 
     // MARK: Pictures
 
@@ -90,7 +95,7 @@ import UniformTypeIdentifiers
         } catch {
             // A card that was pulled or gives nothing out says nothing about the file.
             let isCard = switch error as? CardError { case .disconnected, .closed: true; default: false }
-            if !(error is CancellationError), !isCard, origins[id] != nil { unreadable.insert(id) }
+            if !(error is CancellationError), !isCard, origin(id) != nil { unreadable.insert(id) }
             throw error
         }
     }

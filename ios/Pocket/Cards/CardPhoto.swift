@@ -45,6 +45,51 @@ struct CardPhoto: Hashable, Sendable {
     static func isOnCard(_ id: String) -> Bool { id.hasPrefix(prefix) }
 }
 
+/// The names of the files of a shot. RAW and JPEG can be seen as one photo, which has the name of the
+/// shot, or each as a photo of its own, which adds the kind of the file to it.
+extension CardPhoto {
+    static func file(_ kind: CardFile.Kind, of shot: String) -> String { shot + "#" + kind.rawValue }
+
+    /// The kind of the one file that this is the name of. Nil for a whole shot, a video, or a photo in the library.
+    static func kind(of id: String) -> CardFile.Kind? { id.hasSuffix("#raw") ? .raw : id.hasSuffix("#still") ? .still : nil }
+
+    /// The shot that a file belongs to, or the photo itself.
+    static func shot(of id: String) -> String { kind(of: id).map { String(id.dropLast($0.rawValue.count + 1)) } ?? id }
+
+    /// The kinds that a shot has files of.
+    var kinds: Set<CardFile.Kind> { Set([raw, still, video].compactMap { $0?.kind }) }
+
+    /// This shot as if it had only that file, under its own name.
+    func only(_ kind: CardFile.Kind) -> CardPhoto {
+        var one = self
+        if kind == .raw { one.still = nil } else { one.raw = nil }
+        return one
+    }
+
+    /// The same with the name of the file, which is what the grid and the viewer show.
+    func alone(_ kind: CardFile.Kind) -> CardPhoto {
+        var one = only(kind)
+        one.photo.id = Self.file(kind, of: id)
+        return one
+    }
+
+    /// What a file of this shot is called: RAW, JPEG, HEIF.
+    func fileName(_ kind: CardFile.Kind) -> String { kind == .raw ? "RAW" : listed.files?.still ?? "JPEG" }
+
+    /// Each file as a photo of its own, the JPEG first. A video stays what it is.
+    var separate: [CardPhoto] { video != nil ? [self] : [still, raw].compactMap { $0.map { alone($0.kind) } } }
+}
+
+extension Photo {
+    /// The whole shot that a file belongs to, with the same facts, or the photo itself.
+    var shot: Photo {
+        guard CardPhoto.kind(of: id) != nil else { return self }
+        var shot = self
+        shot.id = CardPhoto.shot(of: id)
+        return shot
+    }
+}
+
 /// What to import of a shot that is there twice.
 enum ImportParts: String, CaseIterable, Codable, Sendable { case both, jpeg, raw }
 

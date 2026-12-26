@@ -661,6 +661,190 @@ private func forever() async throws { while true { try await Task.sleep(for: .se
         XCTAssertEqual(CardPost(back, model: later).picks, [ids[2], ids[0]])
         XCTAssertEqual(CardPost(back, model: later).assets, assets)
     }
+
+    // MARK: The marks of the files
+
+    /// The app with a card in it, as it starts.
+    private func start(_ files: [(path: String, data: Data)]) async -> (model: PocketModel, session: CardSession) {
+        let center = CardCenter(importer: launch(), pictures: CardPictures(folder: place.appending(path: "pictures")))
+        let model = PocketModel(file: DecisionFile(url: place.appending(path: "decisions.json")), cards: center), session = center.connect(ScriptedCard(files))
+        let isOpen = await waitUntil { session.state == .open }
+        XCTAssertTrue(isOpen)
+        await center.importer.refresh()
+        return (model, session)
+    }
+
+    private func names() -> [[String]] { library.assets.map(\.names) }
+
+    /// For every way to mark two files and every choice for pairs: what arrives is marked Yes, and nothing else.
+    func testOnlyFilesMarkedYesAreImported() async {
+        let marks: [Decision?] = [.yes, .no, nil]
+        for isSeparate in [false, true] {
+            for parts in ImportParts.allCases {
+                for still in marks {
+                    for raw in marks {
+                        place = URL.temporaryDirectory.appending(path: UUID().uuidString)
+                        for asset in library.assets { library.delete(asset.id) }
+                        let (model, session) = await start(Shots.pairs(1)), shot = session.photos[0].id
+                        model.cards.isSeparate = isSeparate
+                        model.change { $0.mark([CardPhoto.file(.still, of: shot)], still); $0.mark([CardPhoto.file(.raw, of: shot)], raw) }
+                        let post = CardPost(session, model: model), jobs = post.jobs(parts)
+                        let expected: [String] = switch (still == .yes, raw == .yes) {
+                        case (true, true): parts == .both ? ["DSCF0001.JPG", "DSCF0001.RAF"] : parts == .jpeg ? ["DSCF0001.JPG"] : ["DSCF0001.RAF"]
+                        case (true, false): ["DSCF0001.JPG"]
+                        case (false, true): ["DSCF0001.RAF"]
+                        case (false, false): []
+                        }
+                        let what = "\(String(describing: still)), \(String(describing: raw)), \(parts), \(isSeparate)"
+                        XCTAssertEqual(jobs.count, expected.isEmpty ? 0 : 1, what)
+                        XCTAssertEqual(post.open.count, jobs.count, what)
+                        XCTAssertEqual(post.hasPairs, still == .yes && raw == .yes, what)
+                        guard !jobs.isEmpty else { continue }
+                        model.cards.importer.start(jobs, from: session)
+                        _ = await ended(model.cards.importer)
+                        XCTAssertEqual(names(), [expected], what)
+                    }
+                }
+            }
+        }
+    }
+
+    /// Only the JPEG is marked and imported. The mark on the RAW, made later, brings it without a question.
+    func testTheFileMarkedLaterFollows() async {
+        for (first, second) in [(CardFile.Kind.still, CardFile.Kind.raw), (.raw, .still)] {
+            for isSeparate in [false, true] {
+                place = URL.temporaryDirectory.appending(path: UUID().uuidString)
+                for asset in library.assets { library.delete(asset.id) }
+                let files = Shots.pairs(2)
+                var (model, session) = await start(files)
+                let shot = session.photos[0].id, one = CardPhoto.file(first, of: shot), other = CardPhoto.file(second, of: shot)
+                model.cards.isSeparate = isSeparate
+                model.change { $0.mark([one], .yes) }
+                XCTAssertEqual(CardPost(session, model: model).left, [one])
+                model.cards.importer.start(CardPost(session, model: model).jobs(.both), from: session)
+                _ = await ended(model.cards.importer)
+                XCTAssertEqual([one, other, shot].map(model.isImported), [true, false, true])
+                XCTAssertEqual(CardPost(session, model: model).left, [])
+                let isSaved = await model.saved()
+                XCTAssertTrue(isSaved)
+
+                // The app starts anew and knows it from the journal.
+                (model, session) = await start(files)
+                model.cards.isSeparate = isSeparate
+                XCTAssertEqual([one, other, shot].map(model.isImported), [true, false, true])
+                XCTAssertEqual(CardPost(session, model: model).jobs(.both).count, 0)
+                model.change { $0.mark([other], .yes) }
+                var post = CardPost(session, model: model)
+                XCTAssertEqual(post.open.map(\.id), [shot])
+                XCTAssertEqual(post.rest(.both), [], "he said so with the mark")
+                XCTAssertFalse(model.isImported(shot), "one of its files is still to come")
+                XCTAssertTrue(ImportParts.allCases.allSatisfy { post.jobs($0).map(\.files.count) == [1] }, "whatever was chosen for pairs")
+                XCTAssertFalse(post.hasPairs)
+                XCTAssertEqual(post.seconds(post.jobs(.both)), 1)
+                model.cards.importer.start(post.jobs(.both), from: session)
+                let outcome = await ended(model.cards.importer)
+                XCTAssertEqual(outcome?.arrived, 1)
+                XCTAssertEqual(names().map(\.count), [1, 1])
+                XCTAssertEqual(Set(names().flatMap(\.self)), ["DSCF0001.JPG", "DSCF0001.RAF"])
+                XCTAssertEqual([one, other, shot].map(model.isImported), [true, true, true])
+                post = CardPost(session, model: model)
+                XCTAssertEqual(post.left, [])
+                XCTAssertEqual(Set(post.assets), Set(library.assets.map(\.id)), "both can go into an album")
+                XCTAssertTrue(ImportParts.allCases.allSatisfy { post.jobs($0, again: true, rest: true).isEmpty })
+                _ = await model.saved()
+
+                (model, session) = await start(files)
+                XCTAssertTrue(CardPost(session, model: model).jobs(.both, again: true, rest: true).isEmpty)
+            }
+        }
+    }
+
+    /// The same in the view where both are one photo: marking the pair brings the file that is not there.
+    func testMarkingTheWholePairLaterBringsTheOtherFile() async {
+        let (model, session) = await start(Shots.pairs(1)), shot = session.photos[0].id
+        model.change { $0.mark([CardPhoto.file(.still, of: shot)], .yes) }
+        model.cards.importer.start(CardPost(session, model: model).jobs(.both), from: session)
+        _ = await ended(model.cards.importer)
+        model.change { $0.toggle(shot, .yes) }
+        XCTAssertEqual(CardPost(session, model: model).left, [shot])
+        model.cards.importer.start(CardPost(session, model: model).jobs(.jpeg), from: session)
+        _ = await ended(model.cards.importer)
+        XCTAssertEqual(names(), [["DSCF0001.JPG"], ["DSCF0001.RAF"]])
+        XCTAssertTrue(model.isImported(shot))
+    }
+
+    /// A choice for all pairs left the RAW out, though it was marked Yes. So its import still needs an answer.
+    func testAFileLeftOutByTheChoiceStillAsks() async {
+        for isMarkedTogether in [true, false] { await leftOut(isMarkedTogether) }
+    }
+
+    private func leftOut(_ isMarkedTogether: Bool) async {
+        place = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        for asset in library.assets { library.delete(asset.id) }
+        let (model, session) = await start(Shots.pairs(1)), shot = session.photos[0].id
+        model.change { $0.mark(isMarkedTogether ? [shot] : [CardPhoto.file(.raw, of: shot), CardPhoto.file(.still, of: shot)], .yes) }
+        model.cards.importer.start(CardPost(session, model: model).jobs(.jpeg), from: session)
+        _ = await ended(model.cards.importer)
+        for isSeparate in [false, true] {
+            model.cards.isSeparate = isSeparate
+            let post = CardPost(session, model: model)
+            XCTAssertEqual(post.jobs(.both), [])
+            XCTAssertEqual(post.rest(.both).map(\.id), [shot])
+            XCTAssertEqual(post.jobs(.both, rest: true).map(\.key), [CardPhoto.file(.raw, of: shot)])
+            XCTAssertEqual(post.left, [])
+            XCTAssertEqual(session.photos.map(\.id).map(model.isImported), isSeparate ? [true, false] : [true])
+        }
+        // Unmarked, the RAW is not offered any more.
+        model.change { $0.mark([CardPhoto.file(.raw, of: shot)], nil) }
+        XCTAssertEqual(CardPost(session, model: model).jobs(.both, again: true, rest: true), [])
+    }
+
+    /// Only the file marked Yes comes again after its photo was deleted.
+    func testAgainIsAboutTheFileMarkedYes() async {
+        let files = Shots.pairs(1)
+        var (model, session) = await start(files)
+        let shot = session.photos[0].id
+        model.change { $0.mark([shot], .yes) }
+        model.cards.importer.start(CardPost(session, model: model).jobs(.both), from: session)
+        _ = await ended(model.cards.importer)
+        library.delete(library.assets[0].id)
+        model.change { $0.mark([CardPhoto.file(.still, of: shot)], .no) }
+        _ = await model.saved()
+        (model, session) = await start(files)
+        let post = CardPost(session, model: model)
+        XCTAssertEqual(post.missing.map(\.id), [shot])
+        XCTAssertEqual(post.jobs(.both), [])
+        model.cards.importer.start(post.jobs(.jpeg, again: true), from: session)
+        _ = await ended(model.cards.importer)
+        XCTAssertEqual(names(), [["DSCF0001.RAF"]])
+        XCTAssertEqual([CardPhoto.file(.raw, of: shot), CardPhoto.file(.still, of: shot)].map(model.isImported), [true, false])
+    }
+
+    /// Journals from before this version name no files: everything of the shot is there.
+    func testAnOlderJournalCoversBothFiles() async throws {
+        let (model, session) = await start(Shots.pairs(1)), shot = session.photos[0].id
+        model.change { $0.mark([shot], .yes) }
+        model.cards.importer.start(CardPost(session, model: model).jobs(.both), from: session)
+        _ = await ended(model.cards.importer)
+        let url = place.appending(path: "imports.jsonl")
+        let old = try String(contentsOf: url, encoding: .utf8).replacing(/,?"files":\[[^\]]*\]/, with: "").replacing(/,?"whole":true/, with: "").replacing("{,", with: "{")
+        XCTAssertFalse(old.contains("files") || old.contains("whole"))
+        try old.write(to: url, atomically: true, encoding: .utf8)
+        let (later, back) = await start(Shots.pairs(1))
+        later.change { $0.mark([CardPhoto.file(.raw, of: shot)], .no) }
+        XCTAssertEqual([CardPhoto.file(.raw, of: shot), CardPhoto.file(.still, of: shot), shot].map(later.isImported), [true, true, true])
+        XCTAssertEqual(CardPost(back, model: later).jobs(.both, again: true, rest: true), [])
+    }
+
+    func testTheSheetSaysThatOneFileComes() async {
+        let (_, session) = await start(Shots.pairs(2)), shots = shots(session)
+        func words(_ shots: [CardPhoto], _ total: Int) -> String? { ImportSheet.oneFile(shots, of: total, still: "JPEG") }
+        XCTAssertNil(words([], 4))
+        XCTAssertEqual((0...2).map { ImportSheet.second($0, of: 4) }, [nil, "The other file of 1 of them was imported before, so it becomes a second photo.", "The other files of 2 of them were imported before, so they become second photos."])
+        XCTAssertEqual(words([shots[0].only(.still)], 1), "Only the JPEG, because the other file is not marked Yes.")
+        XCTAssertEqual(words([shots[0].only(.raw), shots[1].only(.raw)], 4), "2 of them with only the RAW, because the other file is not marked Yes.")
+        XCTAssertEqual(words([shots[0].only(.raw), shots[1].only(.still)], 4), "2 of them with only one file, because the other file is not marked Yes.")
+    }
 }
 
 /// A file of a photo as Photos keeps it. Photos hands it over on a thread of its own.

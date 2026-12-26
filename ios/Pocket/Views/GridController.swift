@@ -179,12 +179,21 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
 
     /// The tile now holding a photo, or the nearest one in time if the photo is hidden.
     private func index(ofPhoto id: String, near date: Date) -> IndexPath? {
+        func find(_ isIt: (String) -> Bool) -> IndexPath? {
+            for (section, day) in days.enumerated() {
+                if let item = day.stacks.firstIndex(where: { $0.photos.contains { isIt($0.id) } }) { return IndexPath(item: item, section: section) }
+            }
+            return nil
+        }
+        if let exact = find({ $0 == id }) { return exact }
+        // Where RAW and JPEG were put together or apart, the same photo has another name.
+        if CardPhoto.isOnCard(id) {
+            let shot = CardPhoto.shot(of: id)
+            if let same = find({ CardPhoto.shot(of: $0) == shot }) { return same }
+        }
         var before: IndexPath?
         for (section, day) in days.enumerated() {
-            for (item, stack) in day.stacks.enumerated() {
-                if stack.photos.contains(where: { $0.id == id }) { return IndexPath(item: item, section: section) }
-                if stack.date <= date { before = IndexPath(item: item, section: section) }
-            }
+            for (item, stack) in day.stacks.enumerated() where stack.date <= date { before = IndexPath(item: item, section: section) }
         }
         return before ?? (days.isEmpty ? nil : IndexPath(item: 0, section: 0))
     }
@@ -276,7 +285,9 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
         let fromEdge = collectionView.effectiveUserInterfaceLayoutDirection == .rightToLeft ? point.x - frame.minX : frame.maxX - point.x
         if frame.width >= GridCell.smallestMarkable, fromEdge < corner, frame.maxY - point.y < corner {
             impact.impactOccurred(intensity: 0.7)
-            act(stack, decisions[stack.cover(decisions).id] == nil ? .yes : .clear)
+            // As in Louppe, a shot with one file marked Yes gets the mark on both before a tap clears it.
+            let shown = stack.cover(decisions).id
+            act(stack, decisions[shown] == nil || decisions.onlyYes(of: shown) != nil ? .yes : .clear)
         } else {
             act(stack, .open)
         }

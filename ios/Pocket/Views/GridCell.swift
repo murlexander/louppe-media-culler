@@ -11,6 +11,9 @@ final class GridCell: UICollectionViewCell {
     private let border = UIView()
     /// How many shots of a stack are out, while others are not.
     private let out = UILabel()
+    /// Which file of a shot this is, or which one is marked Yes where the shot is one photo.
+    private let file = UILabel()
+    private var isFileBesideMark = false
     private let cloud = UIImageView(image: UIImage(systemName: "icloud", withConfiguration: UIImage.SymbolConfiguration(pointSize: 11, weight: .semibold)))
     private var request: ImageLoader.Request?
     private var shown: String?
@@ -40,11 +43,14 @@ final class GridCell: UICollectionViewCell {
         out.font = .systemFont(ofSize: 12, weight: .semibold)
         out.backgroundColor = UIColor.black.withAlphaComponent(0.55)
         out.clipsToBounds = true
+        file.textColor = .white
+        file.textAlignment = .center
+        file.clipsToBounds = true
         cloud.tintColor = .white
         cloud.contentMode = .center
         cloud.backgroundColor = countShade.backgroundColor
         cloud.clipsToBounds = true
-        for view in [picture, countShade, count, out, cloud, ring, border] { contentView.addSubview(view) }
+        for view in [picture, countShade, count, out, cloud, ring, file, border] { contentView.addSubview(view) }
         isAccessibilityElement = true
         accessibilityTraits = [.image, .button]
     }
@@ -66,6 +72,13 @@ final class GridCell: UICollectionViewCell {
         let outSize = CGSize(width: out.intrinsicContentSize.width + 12, height: out.intrinsicContentSize.height + 4)
         out.frame = CGRect(x: mirrored ? bounds.maxX - outSize.width - 5 : 5, y: bounds.maxY - outSize.height - 5, width: outSize.width, height: outSize.height)
         out.layer.cornerRadius = outSize.height / 2
+        let fileSize = CGSize(width: file.intrinsicContentSize.width + 8, height: file.intrinsicContentSize.height + 3)
+        // Beside the mark where there is room, above it where there is not.
+        let isTight = bounds.width < Self.smallestMarkable || !out.isHidden
+        let end = isFileBesideMark ? (isTight ? bounds.maxX - 5 : bounds.maxX - 31) : 5 + fileSize.width
+        let top = isFileBesideMark && isTight ? bounds.maxY - 32 - fileSize.height : isFileBesideMark ? bounds.maxY - 17 - fileSize.height / 2 : bounds.maxY - fileSize.height - 5
+        file.frame = CGRect(x: mirrored ? bounds.maxX - end : end - fileSize.width, y: top, width: fileSize.width, height: fileSize.height)
+        file.layer.cornerRadius = fileSize.height / 2
         // The smallest tiles have a stack's count close by.
         let label = bounds.width < 60 ? CGSize(width: 20, height: 16) : CGSize(width: 28, height: 20)
         cloud.frame = CGRect(x: mirrored ? bounds.maxX - label.width - 5 : 5, y: 5, width: label.width, height: label.height)
@@ -171,17 +184,24 @@ final class GridCell: UICollectionViewCell {
         if !out.isHidden { out.attributedText = Self.crossed(outs) }
         // Beside a mark, a narrow tile has room for the sign of a video and not for its length.
         if stack.count == 1, cover.isVideo, bounds.width >= 60 { out.isHidden = false; out.attributedText = Self.length(cover, isShort: decision != nil && bounds.width < Self.smallestMarkable) }
+        let kind = CardPhoto.kind(of: cover.id), onlyYes = decisions.onlyYes(of: cover.id)
+        let name = (kind ?? onlyYes).map { $0 == .raw ? "RAW" : cover.files?.still ?? "JPEG" }
+        file.isHidden = name == nil || kind != nil && !out.isHidden
+        file.text = name
+        file.font = .systemFont(ofSize: bounds.width < 60 ? 8 : 10, weight: .semibold)
+        file.backgroundColor = onlyYes != nil ? .yesFill : UIColor.black.withAlphaComponent(0.45)
+        isFileBesideMark = onlyYes != nil || bounds.width < 60 && decision != nil
         border.layer.borderColor = (isFocused ? UIColor.louppeAccent : .yesFill).resolvedColor(with: traitCollection).cgColor
 
         let when = cover.when(.dateTime.day().month(.wide).hour().minute())
-        accessibilityLabel = stack.count == 1 ? cover.isVideo ? "Video, \(when)" : "Photo, \(when)" : "Stack of \(stack.count) photos, \(when)"
-        accessibilityValue = [kept > 1 ? "\(kept) marked Yes" as String? : decision.name, outs > 0 && outs < stack.count ? "\(outs) marked No" : nil,
+        accessibilityLabel = stack.count == 1 ? cover.isVideo ? "Video, \(when)" : kind == nil ? "Photo, \(when)" : "\(name!) photo, \(when)" : "Stack of \(stack.count) photos, \(when)"
+        accessibilityValue = [onlyYes != nil && kept == 1 ? "\(decision.name), only the \(name!)" as String? : kept > 1 ? "\(kept) marked Yes" : decision.name, outs > 0 && outs < stack.count ? "\(outs) marked No" : nil,
                               card == .imported ? "in Photos" : card == .unreadable ? "can’t be read" : cloud.isHidden ? nil : "only in iCloud",
                               cover.isVideo ? cover.duration.map(CardWords.length) : nil].compactMap { $0 }.joined(separator: ", ")
         accessibilityIdentifier = "tile"
         accessibilityCustomActions = [GridAction.yes, .no, .clear].filter {
             switch $0 {
-            case .yes: decision != .yes
+            case .yes: decision != .yes || onlyYes != nil
             case .no: decision != .no
             default: decision != nil
             }

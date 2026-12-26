@@ -467,10 +467,10 @@ struct ViewerScreen: View {
 
     private var stackChoices: some View {
         Menu("Stack", systemImage: "square.stack") {
-            if viewer.stack.count > 1 {
+            if viewer.stack.shotCount > 1 {
                 Section {
                     Button("Take This Shot Out", systemImage: "rectangle.portrait.and.arrow.right") { takeOut() }
-                    if viewer.shot > 0 { Button("Split Before This Shot", systemImage: "square.split.1x2") { split() } }
+                    if viewer.stack.start(of: viewer.shot) > 0 { Button("Split Before This Shot", systemImage: "square.split.1x2") { split() } }
                 }
             }
             Section {
@@ -591,7 +591,7 @@ struct ViewerScreen: View {
 
     /// Yes or No for the photo in view. The same mark again takes it away, as F and D do.
     private func mark(_ decision: Decision) {
-        let id = viewer.photo.id, clears = model.decisions[id] == decision
+        let id = viewer.photo.id, clears = model.decisions.isWhole(id, decision)
         hint = nil
         flow.learned()
         model.change { $0.toggle(id, decision) }
@@ -705,13 +705,12 @@ struct ViewerScreen: View {
 
     private func takeOut() {
         let photos = viewer.stack.photos, shot = viewer.shot
-        var rest = photos
-        let taken = rest.remove(at: shot)
-        regroup([rest, [taken]], as: .split, showing: rest[min(shot, rest.count - 1)].id, saying: "Shot \(shot + 1) now stands alone")
+        let taken = photos.filter { $0.shot.id == photos[shot].shot.id }, rest = photos.filter { !taken.contains($0) }
+        regroup([rest, taken], as: .split, showing: rest[min(shot, rest.count - 1)].id, saying: "Shot \(shot + 1) now stands alone")
     }
 
     private func split() {
-        let photos = viewer.stack.photos, shot = viewer.shot
+        let photos = viewer.stack.photos, shot = viewer.stack.start(of: viewer.shot)
         regroup([Array(photos[..<shot]), Array(photos[shot...])], as: .split, showing: photos[shot].id, saying: "Split into \(shot) and \(photos.count - shot)")
     }
 

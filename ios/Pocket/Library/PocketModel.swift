@@ -10,11 +10,13 @@ struct Source: Identifiable, Hashable, Sendable {
     let title: String
     let dates: String
     let photos: [Photo]
+    /// Each file of a shot on a card is a photo of its own.
+    var isSeparate = false
 
     /// The session of the card these are on.
     var card: String? { if case .card(let id) = kind { id } else { nil } }
 
-    static func == (a: Source, b: Source) -> Bool { a.id == b.id && a.photos.count == b.photos.count }
+    static func == (a: Source, b: Source) -> Bool { a.id == b.id && a.photos.count == b.photos.count && a.isSeparate == b.isSeparate }
     func hash(into hasher: inout Hasher) { hasher.combine(id) }
 }
 
@@ -65,10 +67,11 @@ final class PocketModel {
             change { $0.carry(shot, to: asset) }
             return await saved()
         }
+        cards.listed = { [weak self] in self?.decisions.list($0) }
     }
 
     private func take(_ loaded: DecisionFile.Loaded) {
-        if decisions == Decisions() { decisions = loaded.decisions } else { decisions.adopt(loaded.decisions); isDirty = true }
+        if decisions.isUntouched { decisions.adopt(loaded.decisions) } else { decisions.adopt(loaded.decisions); isDirty = true }
         switch loaded.state {
         case .good: return
         case .partial(let count): problem = count == 1 ? "One mark could not be read. All the others are here." : "\(count) marks could not be read. All the others are here."
@@ -226,7 +229,11 @@ final class PocketModel {
         nameNewPicks()
     }
 
-    func saw(_ id: String) { seen.insert(id) }
+    /// Whoever saw a shot saw both its files. Whoever saw one of them saw the shot, and not the other file.
+    func saw(_ id: String) {
+        seen.formUnion([id, CardPhoto.shot(of: id)])
+        if CardPhoto.isOnCard(id), CardPhoto.kind(of: id) == nil { seen.formUnion([CardPhoto.file(.raw, of: id), CardPhoto.file(.still, of: id)]) }
+    }
 
     /// One writer at a time, always with the latest decisions. A failed try is repeated until it works.
     private func save() {
@@ -263,7 +270,16 @@ final class PocketModel {
     }
 
     /// The picks of one source, in post order.
-    func picks(in ids: Set<String>) -> [String] { decisions.order.filter(ids.contains) }
+    func picks(in ids: Set<String>) -> [String] { decisions.picks(in: ids) }
+
+    /// Whether a photo on a card is in the library. A shot is not done while a file is missing there that he
+    /// marked Yes after the other one was imported.
+    func isImported(_ id: String) -> Bool {
+        let importer = cards.importer
+        guard importer.asset(of: id) != nil else { return false }
+        guard CardPhoto.kind(of: id) == nil, importer.cameWhole(id) else { return true }
+        return decisions.yes(of: id).allSatisfy { $0 == .video || importer.asset(of: CardPhoto.file($0, of: id)) != nil }
+    }
 
     /// Takes back the last step made in one source and says which it was.
     func undo(in ids: Set<String>) -> Decisions.Undone? {
