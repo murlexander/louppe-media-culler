@@ -33,6 +33,10 @@ enum Flow: String, CaseIterable, Identifiable, Sendable {
     /// "Only This" needs a stack to choose from, and stands with the buttons.
     func offersOnlyThis(shots: Int) -> Bool { self == .buttons && shots > 1 }
 
+    /// With Buttons a Yes or No goes on to the next photo. One that takes a mark away stays, and so
+    /// does one of two at once, which he is comparing. A push on the strip stays too.
+    func goesOn(clears: Bool, isPair: Bool) -> Bool { self == .buttons && !clears && !isPair }
+
     // MARK: Remembered
 
     private static let key = "viewerFlow"
@@ -51,6 +55,30 @@ enum Flow: String, CaseIterable, Identifiable, Sendable {
     static var remembered: Flow {
         get { named ?? UserDefaults.standard.string(forKey: key).flatMap(Flow.init) ?? .dial }
         set { UserDefaults.standard.set(newValue.rawValue, forKey: key) }
+    }
+}
+
+/// Which photo a press of Yes or No is about: the one on the screen when the finger came down. A
+/// press goes on to the next photo, so the second of two quick ones could mark a photo that he has not
+/// had before his eyes.
+@MainActor final class Presses {
+    /// From the change of the photo to the frame that shows it.
+    static let frame: TimeInterval = 0.05
+    private var inView: (id: String, since: TimeInterval)?
+    /// The last fingers that came down, where, and the photo that each one saw.
+    private var landed: [(place: CGPoint, id: String?)] = []
+
+    /// The screen shows another photo. Times are those of touches, which count from the start of the device.
+    func show(_ id: String, at time: TimeInterval) { inView = (id, time) }
+
+    /// A finger came down somewhere in the window.
+    func land(_ place: CGPoint, at time: TimeInterval) {
+        landed = landed.suffix(9) + [(place, inView.flatMap { time - $0.since >= Self.frame ? $0.id : nil })]
+    }
+
+    /// Whether the last press of the button that stands here is about this photo.
+    func isAbout(_ id: String, at button: CGRect) -> Bool {
+        landed.last { button.insetBy(dx: -4, dy: -4).contains($0.place) }.map { $0.id == id } ?? true
     }
 }
 

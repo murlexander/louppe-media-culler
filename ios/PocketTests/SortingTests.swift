@@ -156,6 +156,92 @@ final class FlowTouchTests: XCTestCase {
         XCTAssertEqual(slide(&touch, from: end, by: CGVector(dx: 60, dy: 0)).photos, 2)
     }
 
+    // MARK: From the place where the finger landed
+
+    /// One piece of a stroke, from where the last one ended: so far, in so many milliseconds, with the
+    /// middle `arc` points aside, or a rest.
+    private struct Piece: Equatable {
+        var dx = 0.0, dy = 0.0, ms: Double, arc = 0.0
+    }
+
+    /// Plays the pieces with the tremor of a hand. Answers the touch, and the photo in view before the last piece.
+    private func play(_ pieces: [Piece], room: CGFloat = 200, seed: UInt64 = 5) -> (touch: FlowTouch, seen: Int, armed: Bool) {
+        var touch = FlowTouch.onStrip(at: start, room: room), random = SplitMix(state: seed), from = start, time = 0.0, seen = 0, armed = false
+        for piece in pieces {
+            seen = touch.offset
+            let count = max(3, Int(piece.ms * 0.12)), long = max(1, hypot(piece.dx, piece.dy))
+            for index in 1...count {
+                let t = Double(index) / Double(count), s = t * t * (3 - 2 * t), aside = piece.arc * sin(.pi * s)
+                time += 1 / 120
+                _ = touch.move(to: CGPoint(x: from.x + piece.dx * s - piece.dy / long * aside + .random(in: -0.4...0.4, using: &random),
+                                           y: from.y + piece.dy * s + piece.dx / long * aside + .random(in: -0.4...0.4, using: &random)), speed: nil, at: time)
+                armed = armed || touch.verdict != nil
+            }
+            from = CGPoint(x: from.x + piece.dx, y: from.y + piece.dy)
+        }
+        return (touch, seen, armed)
+    }
+
+    /// Yes and No count from the height at which the finger landed, also after it has slid through many photos.
+    func testYesAndNoCountFromWhereTheFingerLanded() {
+        let look = Piece(ms: 300)
+        let strokes: [(name: String, pieces: [Piece], verdict: Decision?)] = [
+            ("straight up", [Piece(dy: -72, ms: 180)], .yes),
+            ("straight down", [Piece(dy: 56, ms: 180)], .no),
+            ("a long slide, then up", [Piece(dx: -300, ms: 700), look, Piece(dy: -72, ms: 180)], .yes),
+            ("a long slide, then down", [Piece(dx: 300, ms: 700), look, Piece(dy: 56, ms: 180)], .no),
+            ("a slide that rose by 40, then 30 more", [Piece(dx: -240, dy: -40, ms: 600), look, Piece(dy: -32, ms: 180)], .yes),
+            ("a slide that sank by 25, then 30 more", [Piece(dx: -240, dy: 25, ms: 600), look, Piece(dy: 32, ms: 180)], .no),
+            ("a slide that rose by 40, then back to the landing", [Piece(dx: -240, dy: -40, ms: 600), look, Piece(dy: 40, ms: 180)], nil),
+            ("a slide that rose by 40, then 40 below the landing", [Piece(dx: -240, dy: -40, ms: 600), look, Piece(dy: 80, ms: 250)], nil),
+            ("a slide that rose by 40, then 56 below the landing", [Piece(dx: -240, dy: -40, ms: 600), look, Piece(dy: 96, ms: 250)], .no),
+            ("a slide that sank by 40, then 50 above the landing", [Piece(dx: -240, dy: 40, ms: 600), look, Piece(dy: -90, ms: 250)], nil),
+            ("a slide that sank by 40, then 74 above the landing", [Piece(dx: -240, dy: 40, ms: 600), look, Piece(dy: -114, ms: 250)], .yes),
+            ("a slide that rose past the reach", [Piece(dx: -300, dy: -80, ms: 700), look], nil),
+            ("a slide that sank past the reach, and then up a little", [Piece(dx: -300, dy: 80, ms: 700), look, Piece(dy: -28, ms: 150)], nil),
+            ("up and back", [Piece(dy: -90, ms: 180), Piece(dy: 90, ms: 180)], nil),
+            ("up, back and down", [Piece(dy: -90, ms: 180), Piece(dy: 146, ms: 300)], .no),
+            ("up, with a hook aside at the end", [Piece(dy: -80, ms: 180), Piece(dx: 60, dy: -4, ms: 120)], .yes),
+            ("down at a slant", [Piece(dx: 36, dy: 60, ms: 180)], .no),
+        ]
+        for (name, pieces, verdict) in strokes {
+            for seed in 1...8 {
+                let played = play(pieces, seed: UInt64(seed))
+                XCTAssertEqual(played.touch.verdict, verdict, name)
+                if pieces.contains(look), verdict != nil { XCTAssertEqual(played.touch.offset, played.seen, "\(name): the photo he looked at") }
+            }
+        }
+    }
+
+    /// A thumb that slides draws an arc and drifts. No arc marks or shows a mark on the way, and none stops the photos.
+    func testASlideInAnArcNeitherMarksNorStops() {
+        for way in [-1.0, 1] { for arc in [-32.0, -20, -10, 0, 10, 20, 32] { for drift in [-55.0, -30, 0, 30, 55] { for ms in [150.0, 400, 1200] {
+            let played = play([Piece(dx: way * 240, dy: drift, ms: ms, arc: arc)]), name = "way \(way), arc \(arc), drift \(drift), \(ms) ms"
+            XCTAssertFalse(played.armed, name)
+            XCTAssertEqual(Double(abs(played.touch.offset)), 8, accuracy: 1, name)
+        } } } }
+        // Around its joint, a thumb of 180 to 400 points, 40 degrees to either side.
+        for radius in [180.0, 280, 400] { for (from, to) in [(-40.0, 40.0), (40, -40), (-40, 0), (0, 40), (40, 10), (-10, -40)] { for count in [18, 60, 140] {
+            var touch = FlowTouch.onStrip(at: start), x = 0.0
+            for index in 1...count {
+                let t = Double(index) / Double(count), angle = (from + (to - from) * t * t * (3 - 2 * t)) * .pi / 180
+                x = radius * (sin(angle) - sin(from * .pi / 180))
+                _ = touch.move(to: CGPoint(x: start.x + x, y: start.y - radius * (cos(angle) - cos(from * .pi / 180))), speed: nil, at: Double(index) / 120)
+                XCTAssertNil(touch.verdict, "\(radius) from \(from) to \(to)")
+            }
+            XCTAssertEqual(Double(abs(touch.offset)), abs(x) / 30, accuracy: 1.5, "\(radius) from \(from) to \(to)")
+        } } }
+    }
+
+    /// Back at the height of the landing he slides on, and no way that he goes is lost.
+    func testFromTheHeightOfTheLandingHeSlidesOn() {
+        for up in [-90.0, 75] {
+            let played = play([Piece(dx: -150, dy: 20, ms: 400), Piece(ms: 300), Piece(dy: up - 20, ms: 200), Piece(dy: -up, ms: 200), Piece(dx: -90, ms: 300)])
+            XCTAssertEqual(played.touch.offset - played.seen, 3, "up \(up)")
+            XCTAssertNil(played.touch.verdict)
+        }
+    }
+
     // MARK: The review of 440700a
 
     /// M1. The ticks follow the thumb: sliding left goes on, and a right thumb has the whole strip for it.
@@ -183,17 +269,21 @@ final class FlowTouchTests: XCTestCase {
 
         // A phone on its side: the middle of the strip is 45 points above the edge of the screen.
         var low = FlowTouch.onStrip(at: start, room: 45)
-        XCTAssertEqual(low.reachDown, 35)
+        XCTAssertEqual(low.reachDown, 34)
         XCTAssertLessThan(low.releaseDown, low.reachDown)
-        _ = slide(&low, from: start, by: CGVector(dx: 0, dy: 38))
+        _ = slide(&low, from: start, by: CGVector(dx: 0, dy: 36))
         XCTAssertEqual(low.verdict, .no, "No can be reached before the screen ends")
         for room in stride(from: 0.0, through: 200, by: 5) {
             let touch = FlowTouch.onStrip(at: start, room: room)
             XCTAssertGreaterThanOrEqual(touch.reachDown, FlowTouch.leastDown, "never so short that it marks by accident")
             XCTAssertLessThanOrEqual(touch.reachDown, FlowTouch.reachDown)
             XCTAssertGreaterThan(touch.releaseDown, 8)
-            if room >= 40 { XCTAssertLessThanOrEqual(touch.reachDown, room - 10 + 0.001, "room \(room)") }
+            if room >= FlowTouch.leastRoom { XCTAssertLessThanOrEqual(touch.reachDown, room - 6, "room \(room)") }
         }
+        // The lowest place of a strip that stands at the edge of the screen.
+        var lowest = FlowTouch.onStrip(at: start, room: FlowTouch.leastRoom)
+        _ = slide(&lowest, from: start, by: CGVector(dx: 2, dy: FlowTouch.leastRoom - 4))
+        XCTAssertEqual(lowest.verdict, .no)
     }
 
     /// M3. On the photo a finger flicks sideways and never marks, whatever it does.
@@ -972,6 +1062,58 @@ final class PreloaderTests: XCTestCase {
         XCTAssertEqual(card.started.count { $0 == "p4" }, 1)
         card.loader.stop()
         XCTAssertTrue(card.loader.reading.isEmpty)
+    }
+}
+
+/// Yes and No with Buttons go on to the next photo, and never mark one that he has not seen.
+@MainActor final class PressTests: XCTestCase {
+    private let yes = CGRect(x: 200, y: 700, width: 160, height: 54), no = CGRect(x: 28, y: 700, width: 160, height: 54)
+    private var onYes: CGPoint { CGPoint(x: yes.midX, y: yes.midY) }
+    private var onNo: CGPoint { CGPoint(x: no.midX, y: no.midY) }
+
+    func testOnlyAMarkGivenWithButtonsGoesOn() {
+        XCTAssertTrue(Flow.buttons.goesOn(clears: false, isPair: false))
+        XCTAssertFalse(Flow.buttons.goesOn(clears: true, isPair: false), "the lit button takes the mark away and stays")
+        XCTAssertFalse(Flow.buttons.goesOn(clears: false, isPair: true), "he compares two")
+        XCTAssertFalse(Flow.dial.goesOn(clears: false, isPair: false))
+    }
+
+    func testAPressIsAboutThePhotoOnTheScreenWhenTheFingerCameDown() {
+        let presses = Presses()
+        presses.show("a", at: 10)
+        XCTAssertTrue(presses.isAbout("a", at: yes), "pressed without a finger")
+        presses.land(onYes, at: 11)
+        XCTAssertTrue(presses.isAbout("a", at: yes))
+        // It went on. The next press comes before the frame that shows the photo, and is not about it.
+        presses.show("b", at: 11.1)
+        presses.land(onYes, at: 11.12)
+        XCTAssertFalse(presses.isAbout("b", at: yes))
+        presses.land(onYes, at: 11.3)
+        XCTAssertTrue(presses.isAbout("b", at: yes), "he has it before his eyes")
+        // The app was busy: a finger that came down before the photo changed is heard after it.
+        presses.show("c", at: 12)
+        presses.land(onYes, at: 11.9)
+        XCTAssertFalse(presses.isAbout("c", at: yes))
+    }
+
+    func testTheSecondOfTwoThumbsMarksNothingOnThePhotoThatCame() {
+        let presses = Presses()
+        presses.show("a", at: 10)
+        presses.land(onYes, at: 11)
+        presses.land(onNo, at: 11.05)
+        XCTAssertTrue(presses.isAbout("a", at: yes))
+        presses.show("b", at: 11.2)
+        XCTAssertFalse(presses.isAbout("b", at: no), "the other thumb came down on the photo before")
+    }
+
+    /// The next shot of the stack, then the next stack, and at the last photo no further.
+    func testTheNextPhotoIsTheNextShotAndThenTheNextStack() {
+        let photos = (0..<4).map { Photo(id: "p\($0)", date: Date(timeIntervalSince1970: Double($0))) }
+        let viewer = Viewer(scenes: [Stack(photos: Array(photos[0...1])), Stack(photos: Array(photos[2...3]))], photo: "p0")
+        var seen: [String] = []
+        for _ in 0..<4 { seen.append("\(viewer.scene) \(viewer.photo.id)"); viewer.walk(1) }
+        XCTAssertEqual(seen, ["0 p0", "0 p1", "1 p2", "1 p3"])
+        XCTAssertEqual(viewer.photo.id, "p3")
     }
 }
 
