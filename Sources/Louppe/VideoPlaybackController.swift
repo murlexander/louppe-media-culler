@@ -186,7 +186,7 @@ final class VideoPlaybackController: ObservableObject {
             audibleSelection = .unreadable
             return
         }
-        let asset = AVURLAsset(url: item.primaryURL)
+        let asset = CameraFolder.asset(item.primaryURL)
         // The asset retains its exact grant even if queued native I/O outlives
         // the session/player's reference during a folder transition.
         if let lease = (sourceAccess ?? self.sourceAccess)?.begin() {

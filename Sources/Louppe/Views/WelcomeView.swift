@@ -130,8 +130,7 @@ struct WelcomeView: View {
         .task { await store.pinnedFolders.refresh() }
         .onDisappear {
             connectedDrives.stop()
-            connectedCameras.stop()
-            store.cameraCopy.notice = nil
+            store.cameraOpening.notice = nil
         }
         .contentShape(Rectangle())
         .alert(
@@ -211,9 +210,9 @@ struct WelcomeView: View {
                     }
                 }
             }
-            CameraCopyNotice(copy: store.cameraCopy, openFolder: { store.openFolder($0) })
+            CameraNotice(opening: store.cameraOpening)
             // A banner above already ends the source section with a line.
-            if store.scanError == nil { SourceDivider(copy: store.cameraCopy) }
+            if store.scanError == nil { SourceDivider(opening: store.cameraOpening) }
 
             PinnedFoldersSection(
                 pins: store.pinnedFolders,
@@ -235,7 +234,7 @@ struct WelcomeView: View {
                             columnCount: driveColumnCount,
                             columnWidth: driveColumnWidth,
                             chooseFolder: { store.promptForSourceFolder(initialDirectory: $0) },
-                            copyPhotos: { store.promptForCameraCopy(from: $0) }
+                            openCamera: { store.openCamera($0) }
                         )
                     }
                 }
@@ -385,33 +384,25 @@ private struct PinnedFoldersSection: View {
     }
 }
 
-/// Why a copy from a camera ended without opening its folder. It observes the copy itself, since
-/// SessionStore doesn't forward it.
-private struct CameraCopyNotice: View {
-    @ObservedObject var copy: CameraCopyModel
-    let openFolder: (URL) -> Void
+/// Why a camera didn't open. It observes the opening itself, since SessionStore doesn't forward it.
+private struct CameraNotice: View {
+    @ObservedObject var opening: CameraOpening
 
     var body: some View {
-        if let notice = copy.notice {
-            StatusBanner(systemImage: "exclamationmark.triangle", emphasis: .warning, placement: .column) {
-                Text(notice.message)
-            } actions: {
-                if let folder = notice.folder {
-                    Button(L10n.text("Open Folder")) { openFolder(folder) }
-                }
-            }
+        if let notice = opening.notice {
+            StatusBanner(systemImage: "exclamationmark.triangle", emphasis: .warning, placement: .column) { Text(notice) }
         }
     }
 }
 
 /// The line under the source section, unless a camera notice already ends it with one.
 private struct SourceDivider: View {
-    @ObservedObject var copy: CameraCopyModel
-    var body: some View { if copy.notice == nil { Divider() } }
+    @ObservedObject var opening: CameraOpening
+    var body: some View { if opening.notice == nil { Divider() } }
 }
 
 /// Compact source shortcuts, shown only while cameras or physical drives are connected. The native
-/// chooser gives the photographer control of the folder to review, or to copy a camera's photos to.
+/// chooser gives the photographer control of the folder to review; a camera opens at once.
 struct ConnectedDrivesView: View {
     private enum Source: Identifiable {
         case camera(ConnectedCamera)
@@ -430,7 +421,7 @@ struct ConnectedDrivesView: View {
     var columnCount: Int = 1
     var columnWidth: CGFloat = 280
     let chooseFolder: (URL) -> Void
-    let copyPhotos: (ConnectedCamera) -> Void
+    let openCamera: (ConnectedCamera) -> Void
 
     private var sources: [Source] { cameras.cameras.map(Source.camera) + drives.drives.map(Source.drive) }
 
@@ -465,12 +456,12 @@ struct ConnectedDrivesView: View {
     }
 
     private func cameraButton(_ camera: ConnectedCamera) -> some View {
-        Button { copyPhotos(camera) } label: {
-            WelcomeSourceRow(name: camera.name, detail: L10n.text("Copy photos and videos to a folder…"), symbol: "camera")
+        Button { openCamera(camera) } label: {
+            WelcomeSourceRow(name: camera.name, detail: L10n.text("Connected camera"), symbol: "camera")
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(L10n.text("Copy photos and videos from \(camera.name)"))
-        .help(L10n.text("Copy photos and videos from \(camera.name) to a folder, then open it. Nothing on the camera changes."))
+        .accessibilityLabel(L10n.text("Open \(camera.name)"))
+        .help(L10n.text("Open the photos and videos on \(camera.name)"))
     }
 
     private func driveButton(_ drive: ConnectedDrive) -> some View {

@@ -44,7 +44,6 @@ enum FileOperationKind: Equatable, Sendable {
     case organizeSource
     case renameSource
     case photosOrganization
-    case cameraCopy
 }
 
 enum SessionEmptyReason: Equatable, Sendable {
@@ -811,13 +810,20 @@ final class SessionStore: ObservableObject {
     /// render-facing projection into the current `items` generation.
     private var selectionState = SelectionState()
 
-    private(set) var sourceFolder: URL?
+    private(set) var sourceFolder: URL? {
+        didSet { if let camera, camera.folder?.url.standardizedFileURL.path != sourceFolder?.standardizedFileURL.path { closeCamera() } }
+    }
+    let cameraOpening = CameraOpening()
+    /// Set while a camera's photos are open.
+    @Published var camera: CameraSession?
+    /// Why the open camera can't send photos right now.
+    @Published var cameraNotice: String?
+    var isRefreshingCamera = false
     let photosBrowser: PhotosLibraryBrowser
     private let photosLibrary: any PhotosLibraryClient
     private let photosOrganization: any PhotosLibraryOrganizationClient
     @Published var isPhotosOrganizationPresented = false
     let photosOrganizationModel = PhotosOrganizationReviewModel()
-    let cameraCopy = CameraCopyModel()
     private var photosOrganizationContext: PhotosOrganizationContext?
     private var photosOrganizationLoadTask: Task<Void, Never>?
     private var photosOrganizationTask: Task<Void, Never>?
@@ -915,8 +921,7 @@ final class SessionStore: ObservableObject {
             updateFileOperationPowerActivity()
             if activeFileOperation != nil {
                 dismissStatusNotice()
-                if activeFileOperation == .exportCopy || activeFileOperation == .photosOrganization
-                    || activeFileOperation == .cameraCopy {
+                if activeFileOperation == .exportCopy || activeFileOperation == .photosOrganization {
                     pauseQualityCueAnalysis()
                 } else {
                     // Rollback may refresh shared file identity without an
@@ -1115,13 +1120,13 @@ final class SessionStore: ObservableObject {
             && !isLegacySessionMigrationConfirmationPresented
     }
     var canCleanUp: Bool {
-        photosBatch == nil && !items.isEmpty
+        photosBatch == nil && camera == nil && !items.isEmpty
             && !isNewFileOperationBlocked
             && !isLegacySessionMigrationConfirmationPresented
     }
     var canOrganizeSource: Bool {
         // Rename and Organize plan against the whole folder.
-        photosBatch == nil && fileSelection == nil && !items.isEmpty
+        photosBatch == nil && camera == nil && fileSelection == nil && !items.isEmpty
             && !isNewFileOperationBlocked
             && !isLegacySessionMigrationConfirmationPresented
     }
@@ -4178,7 +4183,7 @@ final class SessionStore: ObservableObject {
             ? nestedSessionEnvironment(recents: SecurityScopedFolderBookmarks.nestedSessionGrants(from: reviewDefaults))
             : nil
         // A recent folder would open everything in it, not these files.
-        if photosBatch == nil, fileSelection == nil { addToRecents(url) }
+        if photosBatch == nil, camera == nil, fileSelection == nil { addToRecents(url) }
         let pairingMode = rawJPEGPairingMode
         let openingSort = sort
         let groupsOpening = isGroupingEnabled
@@ -5005,6 +5010,10 @@ final class SessionStore: ObservableObject {
         sourceOpenRequestGeneration &+= 1
         if let batch = photosBatch {
             openPhotosBatch(page: batch.range.page, continuing: true)
+            return
+        }
+        if let camera, camera.isConnected, !isRefreshingCamera {
+            refreshCamera(camera) { [weak self] in self?.rescan() }
             return
         }
         if hasXMPPublicationSessionState {
@@ -6221,7 +6230,7 @@ final class SessionStore: ObservableObject {
     var isWelcomeQuiet: Bool {
         guard case .welcome = phase else { return false }
         return statusNotice == nil && scanError == nil && persistenceWarning == nil
-            && cameraCopy.notice == nil && pinnedFolders.statusMessage == nil
+            && cameraOpening.notice == nil && pinnedFolders.statusMessage == nil
             && nestedSessionMergeNotice == nil && operationRecoveryReport == nil
             && !recoveryNeedsAttention && !isRecoveringInterruptedOperations
             && !isFileOperationRunning && !isXMPPublicationRunning && !isProgressFlowLocking
@@ -6398,7 +6407,7 @@ final class SessionStore: ObservableObject {
     /// partial failure its already-trashed files are put back. If that
     /// rollback also fails, the app reports the inconsistent pair explicitly.
     func performCleanUp(_ mode: CleanUpMode) {
-        guard photosBatch == nil, !isNewFileOperationBlocked else { return }
+        guard photosBatch == nil, camera == nil, !isNewFileOperationBlocked else { return }
         flushPendingFilter()
         guard !takesSelection(mode) || mapAdmitsAction() else { return }
         // Resolve targets first — .selection reads the live selection —
@@ -7693,7 +7702,7 @@ final class SessionStore: ObservableObject {
         visibleDecisionKeywords: Bool,
         allowExternalLabelReplacement: Bool = false
     ) {
-        guard photosBatch == nil, !selected.isEmpty,
+        guard photosBatch == nil, camera == nil, !selected.isEmpty,
               !isNewFileOperationBlocked,
               case .idle = xmpPublicationState,
               case .ready = phase else { return }
@@ -7876,7 +7885,7 @@ final class SessionStore: ObservableObject {
     /// destination. Copy now receives the same Quit/update/folder-switch
     /// protection as operations that move originals.
     func exportWillStart(mode: ExportMode) -> Bool {
-        guard photosBatch == nil || mode == .copy else { return false }
+        guard photosBatch == nil && camera == nil || mode == .copy else { return false }
         guard !isNewFileOperationBlocked else { return false }
         guard mode != .metadataXMP else { return false }
         videoPlayback.stop()
@@ -7884,20 +7893,6 @@ final class SessionStore: ObservableObject {
         activeFileOperation = mode == .copy ? .exportCopy : .exportMove
         activeExportFolder = sourceFolder
         return true
-    }
-
-    /// Copying from a camera starts on Welcome only, with nothing else running.
-    func cameraCopyWillStart() -> Bool {
-        guard case .welcome = phase, !isNewFileOperationBlocked, !isSessionCommandPresentationActive else { return false }
-        activeFileOperation = .cameraCopy
-        beginProgressFlow(.cameraCopy, origin: .command)
-        return true
-    }
-
-    func cameraCopyDidEnd() {
-        guard activeFileOperation == .cameraCopy else { return }
-        endProgressFlow()
-        activeFileOperation = nil
     }
 
     /// Clears the export state and, for Move, drops photos whose files fully
@@ -8569,8 +8564,9 @@ final class SessionStore: ObservableObject {
 #endif
 
     func startSessionContentChecks() {
-        // Photos decisions follow asset IDs, not disposable review-file hashes.
-        guard photosBatch == nil, case .ready = phase, !isFileOperationRunning,
+        // Photos decisions follow asset IDs, not disposable review-file hashes. On a camera every whole
+        // file would have to come over the cable.
+        guard photosBatch == nil, camera == nil, case .ready = phase, !isFileOperationRunning,
               !isPreparingForTermination, !sessionContentChecksPaused,
               !isLegacySessionMigrationConfirmationPresented,
               sessionContentTask == nil else { return }
@@ -9351,7 +9347,7 @@ final class SessionStore: ObservableObject {
 
     var canPinCurrentFolder: Bool {
         guard case .ready = phase else { return false }
-        return photosBatch == nil && fileSelection == nil && sourceFolder != nil && persistenceAccess != nil
+        return photosBatch == nil && camera == nil && fileSelection == nil && sourceFolder != nil && persistenceAccess != nil
             && !isFileOperationRunning && !isSessionTransitioning && !isPreparingForTermination
     }
 

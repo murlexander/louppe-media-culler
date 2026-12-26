@@ -528,7 +528,7 @@ enum DuplicateBurstAnalysis {
     }
 
     private static func streamDigest(at url: URL) throws -> String? {
-        guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
+        guard let url = try? CameraFolder.readable(url).url, let handle = try? FileHandle(forReadingFrom: url) else { return nil }
         defer { try? handle.close() }
         var hasher = SHA256()
         while true {
@@ -559,7 +559,7 @@ enum DuplicateBurstAnalysis {
     }
 
     private static func perceptualHash(at url: URL) -> UInt64? {
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else {
+        guard let url = try? CameraFolder.readable(url).url, let source = CGImageSourceCreateWithURL(url as CFURL, nil) else {
             return nil
         }
         let options: CFDictionary = [

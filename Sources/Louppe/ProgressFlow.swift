@@ -18,8 +18,8 @@ struct ProgressFlow: Equatable {
         case export
         /// Metadata (XMP) writing sidecars, after its review.
         case xmp
-        /// Copying a camera's photos to a folder, from Welcome.
-        case cameraCopy
+        /// Listing a camera's photos, from Welcome.
+        case cameraOpening
 
         init(_ change: SourceFileChangeKind) {
             self = change == .rename ? .rename : .organize
@@ -205,29 +205,13 @@ extension ProgressPanelState {
 }
 
 extension ProgressPanelState {
-    /// A camera's list can take a while, so it counts files; then bytes. The ✕ stops at once: every
-    /// finished file stays, and the unfinished one goes.
-    static func cameraCopy(_ phase: CameraCopyModel.Phase, camera: String, isStopping: Bool,
-                           stop: @escaping () -> Void) -> ProgressPanelState {
-        let button = OperationProgressStop(title: isStopping ? L10n.text("Stopping…") : L10n.text("Stop Copying"),
-                                           isEnabled: !isStopping, focusesOnAppear: !isStopping, action: stop)
-        let unchanged = L10n.text("Nothing on the camera changes.")
-        switch phase {
-        case .reading(let found):
-            let headline = L10n.text("Reading “\(camera)”…")
-            return ProgressPanelState(headline: isStopping ? L10n.text("Stopping…") : headline, progress: .indeterminate,
-                                      accessibilityLabel: headline, stop: button,
-                                      statuses: [found > 0 ? L10n.plural("%lld items found", found) : L10n.text("A full card can take a few minutes.")],
-                                      notes: [unchanged])
-        case .copying(let done, let total):
-            func size(_ bytes: Int64) -> String { ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file) }
-            let headline = L10n.text("Copying from “\(camera)”…")
-            return ProgressPanelState(headline: isStopping ? L10n.text("Stopping…") : headline,
-                                      progress: .determinate(value: Double(done), total: Double(max(total, 1)),
-                                                             summary: L10n.text("\(size(done)) of \(size(total)) copied")),
-                                      accessibilityLabel: headline, stop: button,
-                                      notes: [unchanged, KeepOpenNote.export(.copy)])
-        }
+    /// A full card's list can take a while, so it counts files.
+    static func cameraOpening(_ found: Int, camera: String, isStopping: Bool, stop: @escaping () -> Void) -> ProgressPanelState {
+        let headline = L10n.text("Opening “\(camera)”…")
+        return ProgressPanelState(headline: headline, progress: .indeterminate, accessibilityLabel: headline,
+                                  stop: OperationProgressStop(title: L10n.text("Cancel"), isEnabled: !isStopping,
+                                                              focusesOnAppear: !isStopping, action: stop),
+                                  statuses: [found > 0 ? L10n.plural("%lld items found", found) : L10n.text("A full card can take a few minutes.")])
     }
 }
 
@@ -276,9 +260,9 @@ extension SessionStore {
             }
         case .xmp:
             return .xmp(xmpPublicationState) { [weak self] in self?.cancelXMPPublication() }
-        case .cameraCopy:
-            return cameraCopy.phase.map {
-                .cameraCopy($0, camera: cameraCopy.cameraName, isStopping: cameraCopy.isStopping) { [weak cameraCopy] in cameraCopy?.stop() }
+        case .cameraOpening:
+            return cameraOpening.found.map {
+                .cameraOpening($0, camera: cameraOpening.cameraName, isStopping: cameraOpening.isStopping) { [weak cameraOpening] in cameraOpening?.stop() }
             }
         }
     }

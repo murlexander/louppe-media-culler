@@ -121,10 +121,9 @@ enum MetadataExtractor {
     /// Reads the metadata used by filtering and sorting in a single pass during
     /// the scan, so interactive changes never have to re-open every file.
     static func scanInfo(for url: URL) -> ScanInfo {
-        guard let props = ShortJPEGHeader.properties(of: url) ?? fullProperties(of: url) else {
-            return ScanInfo(extractionSucceeded: false)
-        }
-        return scanInfo(for: url, properties: props)
+        CameraFolder.read(url, .details) { file in
+            (ShortJPEGHeader.properties(of: file.url) ?? fullProperties(of: file.url)).map { scanInfo(for: file.url, properties: $0) }
+        } ?? ScanInfo(extractionSucceeded: false)
     }
 
     static func fullProperties(of url: URL) -> [CFString: Any]? {
@@ -195,11 +194,7 @@ enum MetadataExtractor {
 
         let revision = MediaSourceRevision(item)
         guard revision.matchesCurrentFile() else { return changedFileFields(for: item) }
-        var props: [CFString: Any] = [:]
-        if let source = CGImageSourceCreateWithURL(item.primaryURL as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary),
-           let p = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any] {
-            props = p
-        }
+        let props = CameraFolder.read(item.primaryURL, .details) { fullProperties(of: $0.url) } ?? [:]
         let exif = props[kCGImagePropertyExifDictionary] as? [CFString: Any] ?? [:]
         let tiff = props[kCGImagePropertyTIFFDictionary] as? [CFString: Any] ?? [:]
         let gps = props[kCGImagePropertyGPSDictionary] as? [CFString: Any] ?? [:]

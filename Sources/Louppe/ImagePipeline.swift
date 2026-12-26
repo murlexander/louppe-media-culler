@@ -1332,7 +1332,7 @@ final class ImagePipeline: @unchecked Sendable {
     /// thumbnail queue, never the main actor, and shares image thumbnails'
     /// memory/disk caching and request coalescing.
     private func decodeFirstVideoFrame(url: URL, maxPixel: CGFloat) -> CGImage? {
-        let asset = AVURLAsset(url: url)
+        let asset = CameraFolder.asset(url)
         let generator = AVAssetImageGenerator(asset: asset)
         generator.appliesPreferredTrackTransform = true
         generator.maximumSize = CGSize(width: maxPixel, height: maxPixel)
@@ -1359,10 +1359,12 @@ final class ImagePipeline: @unchecked Sendable {
     /// try the fast embedded path first, and if the result is much smaller than
     /// what we asked for, fall back to a real decode of the full image.
     static func decodeImage(url: URL, maxPixel: CGFloat) -> CGImage? {
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, sourceOptions as CFDictionary) else {
-            return nil
+        CameraFolder.read(url, .preview) { file in
+            guard let source = CGImageSourceCreateWithURL(file.url as CFURL, sourceOptions as CFDictionary) else {
+                return nil
+            }
+            return decodeImage(source: source, isWhole: file.isWhole, pixelSize: storedPixelSize(of: source), maxPixel: maxPixel)
         }
-        return decodeImage(source: source, pixelSize: storedPixelSize(of: source), maxPixel: maxPixel)
     }
 
     private static var sourceOptions: [CFString: Any] { [kCGImageSourceShouldCache: false] }
@@ -1380,21 +1382,25 @@ final class ImagePipeline: @unchecked Sendable {
     /// Fit preview decode. `.bounded` is the original 4,096-pixel request;
     /// the other cases request a size ImageIO produces without resampling.
     static func decodeFitImage(url: URL, sizing: FitDecodeSizing) -> CGImage? {
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, sourceOptions as CFDictionary) else {
+        CameraFolder.read(url, .preview) { decodeFitImage($0, sizing: sizing) }
+    }
+
+    private static func decodeFitImage(_ file: CameraFolder.Readable, sizing: FitDecodeSizing) -> CGImage? {
+        guard let source = CGImageSourceCreateWithURL(file.url as CFURL, sourceOptions as CFDictionary) else {
             return nil
         }
         let pixelSize = storedPixelSize(of: source)
         switch sizing {
         case .bounded:
-            return decodeImage(source: source, pixelSize: pixelSize, maxPixel: fullPixelSize)
+            return decodeImage(source: source, isWhole: file.isWhole, pixelSize: pixelSize, maxPixel: fullPixelSize)
         case .embeddedPreview:
             // A camera preview up to the hard bound returns as stored; the
             // undersized check and full fallback still use the usual bound.
-            return decodeImage(source: source, pixelSize: pixelSize, maxPixel: fullPixelSize,
+            return decodeImage(source: source, isWhole: file.isWhole, pixelSize: pixelSize, maxPixel: fullPixelSize,
                                embeddedMaxPixel: fitOutputPixelBound)
         case .exactScale(let coverage):
             let request = pixelSize.map { exactScalePixelSize(orientedSize: $0, coverage: coverage) } ?? fullPixelSize
-            return decodeImage(source: source, pixelSize: pixelSize, maxPixel: request,
+            return decodeImage(source: source, isWhole: file.isWhole, pixelSize: pixelSize, maxPixel: request,
                                embeddedAcceptancePixelSize: fullPixelSize)
         }
     }
@@ -1419,8 +1425,10 @@ final class ImagePipeline: @unchecked Sendable {
         return long <= fitOutputPixelBound ? long : fullPixelSize
     }
 
+    /// Nil for part of a camera's file whose preview is too small: the real image isn't there yet.
     private static func decodeImage(
         source: CGImageSource,
+        isWhole: Bool,
         pixelSize: CGSize?,
         maxPixel: CGFloat,
         embeddedMaxPixel: CGFloat? = nil,
@@ -1443,6 +1451,7 @@ final class ImagePipeline: @unchecked Sendable {
         if let fast, CGFloat(max(fast.width, fast.height)) >= target * 0.9 {
             return fast
         }
+        guard isWhole else { return nil }
 
         // Embedded preview was too small — decode the real image at full quality.
         let fullOptions: [CFString: Any] = [

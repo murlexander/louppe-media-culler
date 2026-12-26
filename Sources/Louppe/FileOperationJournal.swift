@@ -2685,7 +2685,7 @@ enum FileOperationJournal {
     /// Byte comparison that opens the exact URL representations instead of
     /// routing through `String` paths, which can normalize to a sibling.
     static func contentsEqual(_ lhs: URL, _ rhs: URL) -> Bool {
-        guard let left = openExactRegularFileForReading(lhs) else {
+        guard let lhs = try? CameraFolder.readable(lhs).url, let left = openExactRegularFileForReading(lhs) else {
             return false
         }
         defer { Darwin.close(left.descriptor) }
