@@ -136,7 +136,7 @@ struct TripCard: View {
                 Text(source.title).font(.headline).lineLimit(isLarge ? nil : 2)
                 Text(source.dates).font(.subheadline).foregroundStyle(Color.quiet)
                 HStack(spacing: 8) {
-                    Text("\(source.photos.count)").foregroundStyle(Color.quiet)
+                    Text(source.photos.count == 1 ? "1 photo" : "\(source.photos.count) photos").foregroundStyle(Color.quiet)
                     if picks > 0 { Text("\(picks) Yes").foregroundStyle(Color.yes) }
                 }
                 .font(.subheadline).monospacedDigit()
@@ -146,7 +146,7 @@ struct TripCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(.rect)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(source.title), \(source.dates), \(source.photos.count) pictures" + (picks > 0 ? ", \(picks) marked Yes" : ""))
+        .accessibilityLabel("\(source.title), \(source.dates), \(source.photos.count) photos" + (picks > 0 ? ", \(picks) marked Yes" : ""))
         .accessibilityIdentifier("trip")
     }
 }

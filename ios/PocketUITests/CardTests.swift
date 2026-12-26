@@ -250,9 +250,9 @@ import XCTest
 
     func test7Permission() throws {
         start(UUID().uuidString, ["POCKET_CARD_ACCESS": "silent"])
-        XCTAssertTrue(app.buttons["Allow Access"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["Allow Cameras and Cards"].waitForExistence(timeout: 20))
         sleep(1); shot("01-home-permission")
-        app.buttons["Allow Access"].tap()
+        app.buttons["Allow Cameras and Cards"].tap()
         XCTAssertTrue(text("did not answer").waitForExistence(timeout: 10))
         shot("21-no-answer")
         for (answer, words) in [("denied", "Camera access is off in Settings"), ("restricted", "does not allow apps")] {
@@ -261,7 +261,7 @@ import XCTest
             sleep(1); shot("22-\(answer)")
         }
         start(UUID().uuidString, ["POCKET_CARD_ACCESS": "unknown"])
-        app.buttons["Allow Access"].tap()
+        app.buttons["Allow Cameras and Cards"].tap()
         XCTAssertTrue(row.waitForExistence(timeout: 20), "the card appears at once after Allow")
         try pull()
         XCTAssertTrue(row.waitForNonExistence(timeout: 10))

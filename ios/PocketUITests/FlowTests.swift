@@ -25,7 +25,7 @@ import XCTest
 
     var hasPanel: Bool { app.windows.firstMatch.frame.width >= 960 }
     var tiles: XCUIElementQuery { app.cells.matching(identifier: "tile") }
-    var stacks: XCUIElementQuery { tiles.matching(NSPredicate(format: "label BEGINSWITH 'Stack'")) }
+    var stacks: XCUIElementQuery { tiles.matching(NSPredicate(format: "label BEGINSWITH 'Group'")) }
 
     func openBansko() {
         let trip = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Bansko'")).firstMatch
@@ -99,7 +99,7 @@ import XCTest
         tile.coordinate(withNormalizedOffset: CGVector(dx: 0.86, dy: 0.86)).tap()
         XCTAssertEqual(value(label), "Unmarked")
         tile.tap(); app.buttons["No"].firstMatch.tap(); app.leaveViewer()
-        XCTAssertEqual(value(label), tile.label.hasPrefix("Stack") ? "Unmarked, 1 marked No" : "No")
+        XCTAssertEqual(value(label), tile.label.hasPrefix("Group") ? "Unmarked, 1 marked No" : "No")
         XCTAssertLessThan(app.buttons["Undo"].firstMatch.frame.maxY, app.buttons["filter all"].frame.minY + 1, "at the top, beside the way back")
         app.buttons["Undo"].firstMatch.tap()
         XCTAssertEqual(notice, "Undid No on 1 photo")
@@ -230,8 +230,8 @@ import XCTest
             app.buttons[shot].tap(); usleep(400_000)
             app.buttons["Yes"].tap()
         }
-        app.buttons["Stack"].tap(); sleep(1); shot("22-clear-stack")
-        app.buttons["Clear the Marks in This Stack"].tap()
+        app.buttons["Group"].tap(); sleep(1); shot("22-clear-stack")
+        app.buttons["Clear the Marks in This Group"].tap()
         XCTAssertTrue(app.staticTexts["Cleared 2 marks"].waitForExistence(timeout: 3))
         app.leaveViewer()
         XCTAssertTrue(app.buttons["Only This"].waitForNonExistence(timeout: 5))
@@ -278,7 +278,7 @@ import XCTest
         let count = Int(stack.label.split(separator: " ")[2])!
         stack.tap(); sleep(1)
         app.buttons["Shot 3"].tap(); sleep(1)
-        app.buttons["Stack"].tap()
+        app.buttons["Group"].tap()
         sleep(1); shot("20-split-menu")
         XCTAssertFalse(app.keyboards.firstMatch.exists, "a menu needs no keyboard")
         app.buttons["Split Before This Shot"].tap()
@@ -291,14 +291,14 @@ import XCTest
         XCTAssertTrue(app.staticTexts["Split into 2 and \(count - 2)"].waitForExistence(timeout: 3))
         isOpen(1, of: count - 2)
         shot("21-after-split")
-        app.buttons["Stack"].tap(); app.buttons["Join with Previous Scene"].tap()
-        XCTAssertTrue(app.staticTexts["\(count) shots in one stack"].waitForExistence(timeout: 3))
+        app.buttons["Group"].tap(); app.buttons["Join with Previous Group"].tap()
+        XCTAssertTrue(app.staticTexts["\(count) shots in one group"].waitForExistence(timeout: 3))
         isOpen(3, of: count)
         app.buttons["Undo"].firstMatch.tap(); sleep(1)
         isOpen(1, of: count - 2)
         app.buttons["Undo"].firstMatch.tap(); sleep(1)
         isOpen(3, of: count)
-        app.buttons["Stack"].tap(); app.buttons["Take This Shot Out"].tap(); sleep(1)
+        app.buttons["Group"].tap(); app.buttons["Take This Shot Out"].tap(); sleep(1)
         isOpen(3, of: count - 1)
     }
 
@@ -311,7 +311,7 @@ import XCTest
             for tile in visible(tiles).filter({ ($0.value as? String) == "Unmarked" }).prefix(4) where picked < 10 {
                 mark([tile])
                 picked += 1
-                if !hasPanel { XCTAssertTrue(post.label.hasPrefix("Post, \(picked) of"), post.label) }
+                if !hasPanel { XCTAssertTrue(post.label.hasPrefix("Marked Yes, \(picked) photo"), post.label) }
             }
             if picked < 10 { grid.swipeUp() }
         }
@@ -414,7 +414,7 @@ import XCTest
         }
         for way in ["upright", "side"] {
             XCUIDevice.shared.orientation = way == "side" ? .landscapeLeft : .portrait; sleep(2)
-            let plain = ["pane", "rail", "position", "Undo", "Yes", "No"], stack = plain + ["Only This", "Two at once", "Stack"]
+            let plain = ["pane", "rail", "position", "Undo", "Yes", "No"], stack = plain + ["Only This", "Two at once", "Group"]
             app.tiles().isEmpty ? XCTFail("no tiles") : ()
             stacks.allElementsBoundByIndex.first { $0.isHittable && $0.frame.minY > 60 }!.tap()
             check("\(way)-stack", stack)
@@ -452,7 +452,7 @@ import XCTest
     func testAnAlbumIsSortedLikeATrip() {
         let store = UUID().uuidString, title = "Flow \(UUID().uuidString.prefix(4))"
         start(store); openBansko()
-        mark(visible(tiles).filter { !$0.label.hasPrefix("Stack") }.prefix(3))
+        mark(visible(tiles).filter { !$0.label.hasPrefix("Group") }.prefix(3))
         if !hasPanel { app.buttons["post"].tap() }
         app.buttons["Add to Album"].tap()
         let name = app.textFields["album name"]
@@ -469,7 +469,7 @@ import XCTest
         XCTAssertTrue(app.buttons["trip"].firstMatch.waitForExistence(timeout: 5))
         unroll("Albums")
         reach(album(title))
-        XCTAssertTrue(album("\(title), 3 pictures, 3 marked Yes").waitForExistence(timeout: 5), album(title).label)
+        XCTAssertTrue(album("\(title), 3 photos, 3 marked Yes").waitForExistence(timeout: 5), album(title).label)
         shot("31-albums")
         album(title).tap()
         XCTAssertTrue(tiles.firstMatch.waitForExistence(timeout: 10)); sleep(1)
@@ -477,12 +477,12 @@ import XCTest
         mark([tiles.firstMatch]); usleep(500_000)
         app.navigationBars.buttons.firstMatch.tap()
         XCTAssertTrue(album(title).waitForExistence(timeout: 5) && album(title).isHittable, "the page is where it was")
-        XCTAssertTrue(album("\(title), 3 pictures, 2 marked Yes").waitForExistence(timeout: 5), album(title).label)
+        XCTAssertTrue(album("\(title), 3 photos, 2 marked Yes").waitForExistence(timeout: 5), album(title).label)
         album(title).tap()
         XCTAssertTrue(tiles.firstMatch.waitForExistence(timeout: 10)); sleep(1)
         app.buttons["Undo"].firstMatch.tap(); usleep(500_000)
         app.navigationBars.buttons.firstMatch.tap()
-        XCTAssertTrue(album("\(title), 3 pictures, 3 marked Yes").waitForExistence(timeout: 5), album(title).label)
+        XCTAssertTrue(album("\(title), 3 photos, 3 marked Yes").waitForExistence(timeout: 5), album(title).label)
     }
 
     /// Shows the whole section, where it has a line for that. It may be a few screens down.
@@ -571,7 +571,7 @@ import XCTest
         var issues: [String] = []
         try app.performAccessibilityAudit(for: [.elementDetection, .hitRegion, .sufficientElementDescription, .trait, .contrast, .textClipped]) { issue in
             // The audit misjudges words on glass and on the filled button, and black on white in an iPad’s window.
-            let glass = ["Allow Access", "Choose Folder", "Today", "Last 3 Days", "Last 5 Days", "Custom"]
+            let glass = ["Allow Cameras and Cards", "Choose Folder", "Today", "Last 3 Days", "Last 5 Days", "Custom"]
             if issue.auditType == .contrast, UIDevice.current.userInterfaceIdiom == .pad || glass.contains(issue.element?.label ?? "") { return true }
             issues.append("\(issue.compactDescription) \(issue.element?.debugDescription.prefix(160) ?? "")")
             return true
@@ -645,11 +645,11 @@ import XCTest
         XCUIDevice.shared.orientation = .landscapeLeft
         defer { XCUIDevice.shared.orientation = .portrait }
         sleep(2); shot("28-low-grid")
-        tiles.matching(NSPredicate(format: "label BEGINSWITH 'Stack'")).allElementsBoundByIndex.first { $0.isHittable && $0.frame.minY > 60 }!.tap()
+        tiles.matching(NSPredicate(format: "label BEGINSWITH 'Group'")).allElementsBoundByIndex.first { $0.isHittable && $0.frame.minY > 60 }!.tap()
         sleep(1); shot("29-low-viewer")
         let pane = app.images.matching(identifier: "pane").firstMatch
         XCTAssertGreaterThan(pane.frame.height, app.frame.height * 0.75)
-        for name in ["No", "Yes", "Only This", "Two at once", "Stack"] { XCTAssertTrue(app.buttons[name].isHittable, name) }
+        for name in ["No", "Yes", "Only This", "Two at once", "Group"] { XCTAssertTrue(app.buttons[name].isHittable, name) }
         app.buttons["Two at once"].tap(); sleep(1); shot("30-low-two")
     }
 

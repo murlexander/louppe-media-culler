@@ -39,8 +39,8 @@ struct CardsSection: View {
         case .unknown:
             VStack(alignment: .leading, spacing: 10) {
                 if cards.hasNoAnswer { Text("iOS did not answer the request for access.").foregroundStyle(Color.quiet) }
-                Button(cards.hasNoAnswer ? "Try Again" : "Allow Access") { Task { await cards.askForAccess() } }
-                    .buttonStyle(.glassProminent).tint(.louppeFilledAccent).controlSize(.large).disabled(cards.isAsking)
+                Button(cards.hasNoAnswer ? "Try Again" : "Allow Cameras and Cards") { Task { await cards.askForAccess() } }
+                    .buttonStyle(.glass).controlSize(.large).disabled(cards.isAsking)
             }
         case .denied:
             VStack(alignment: .leading, spacing: 10) {

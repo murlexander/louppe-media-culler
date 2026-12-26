@@ -20,7 +20,7 @@ import XCTest
         XCTAssertEqual(title().wordings, ["215 photos, RAW + JPEG, and 8 videos", "215 RAW + JPEG and 8 videos", "215 RAW + JPEG and 8 videos", "215 photos and 8 videos"])
         XCTAssertEqual(title(videos: 0).wordings[0], "215 photos, RAW + JPEG")
         XCTAssertEqual(title(photos: [pair, jpeg]).wordings[0], "2 photos and 8 videos", "two types have a menu")
-        XCTAssertEqual(title(scenes: 90).wordings[0], "215 photos, RAW + JPEG, and 8 videos in 90 scenes")
+        XCTAssertEqual(title(scenes: 90).wordings[0], "215 photos, RAW + JPEG, and 8 videos in 90 groups")
     }
 
     func testAFilterIsNamedWhateverGoesOn() {
