@@ -30,7 +30,7 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
     private var decisions = Decisions()
     private(set) var focus: String?
     private(set) var density: Int
-    private var marksOnCard: [String: GridCell.CardState] = [:]
+    private var onCard: (String) -> GridCell.CardState? = { _ in nil }
     /// Counts every change to what the tiles show. A tile carries the number it was last filled in with.
     private var revision = 0
     /// Where he last scrolled to. Going through the filters and back leads there again, though a filter
@@ -106,10 +106,9 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
 
     private enum Place { case top, photo(String, Date, center: CGPoint) }
 
-    func update(days: [Scan.Day], decisions: Decisions, focus: String?, onCard: [String: GridCell.CardState] = [:]) {
-        let marksChanged = decisions != self.decisions, focusChanged = focus != self.focus
-        let cardChanged = onCard != marksOnCard
-        marksOnCard = onCard
+    func update(days: [Scan.Day], decisions: Decisions, focus: String?, onCard: @escaping (String) -> GridCell.CardState? = { _ in nil }) {
+        let focusChanged = focus != self.focus
+        self.onCard = onCard
         self.decisions = decisions
         self.focus = focus
         if days != self.days {
@@ -124,7 +123,8 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
                 if let index = index(ofPhoto: id, near: date) { collectionView.contentOffset = layout.offset(keeping: (index, center)) }
             case .top: if !collectionView.isTracking { collectionView.contentOffset.y = -collectionView.adjustedContentInset.top }
             }
-        } else if marksChanged || focusChanged || cardChanged {
+        } else {
+            // A tile that has not changed is not drawn again.
             refresh()
         }
         if focusChanged, let focus { reveal(focus, animated: true) }
@@ -148,7 +148,7 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
     private func configure(_ cell: GridCell, at index: IndexPath) {
         cell.tag = revision
         let stack = days[index.section].stacks[index.item]
-        cell.show(stack, decisions: decisions, size: size, isWhole: layout.columns == 1, isFocused: stack.id == focus, card: marksOnCard[stack.cover(decisions).id])
+        cell.show(stack, decisions: decisions, size: size, isWhole: layout.columns == 1, isFocused: stack.id == focus, card: onCard(stack.cover(decisions).id))
         cell.perform = { [weak self] in self?.act(stack, $0) }
     }
 

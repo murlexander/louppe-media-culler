@@ -7,7 +7,7 @@ struct GridView: UIViewControllerRepresentable {
     let scan: Scan
     let decisions: Decisions
     let focus: String?
-    var onCard: [String: GridCell.CardState] = [:]
+    var onCard: (String) -> GridCell.CardState? = { _ in nil }
     var bars = UIEdgeInsets.zero
     let proxy: GridProxy
     @Binding var density: Int
@@ -63,11 +63,12 @@ struct GridScreen: View {
     private var isOnCard: Bool { source.card != nil }
     private var isAlbum: Bool { if case .album = source.kind { true } else { false } }
     /// Of a card, only those that still have to be imported.
-    private var picks: [String] { isOnCard ? post?.left ?? [] : model.picks(in: scan.ids) }
+    private var picks: [String] { picks(post) }
+    private func picks(_ post: CardPost?) -> [String] { isOnCard ? post?.left ?? [] : model.picks(in: scan.ids) }
     /// Of a card, the picks that an import would bring now, and those in the library by their names there.
+    /// It goes over every shot and pick, so each part of the screen asks for it once.
     private var post: CardPost? { session.map { CardPost($0, model: model) } }
     private var importedPicks: [String] { post?.assets ?? [] }
-    private var importCount: Int { post?.open.count ?? 0 }
     private var canUndo: Bool { !scan.isDeleting && model.decisions.canUndo(in: scan.ids) }
     /// Room for the picks beside the grid. Most upright iPads and a narrow window keep the whole width for
     /// the grid, with the bar of a phone. A large phone on its side has no height for that bar.
@@ -156,7 +157,8 @@ struct GridScreen: View {
     private struct CardReading: Equatable { var state: CardSession.State?, isGrouped: Bool }
 
     private var panel: some View {
-        PostPanel(picks: picks, source: source, isImport: isOnCard, importCount: importCount, imported: importedPicks.count, album: { showsAlbums = true }) {
+        let post = post
+        return PostPanel(picks: picks(post), source: source, isImport: isOnCard, importCount: post?.open.count ?? 0, imported: post?.assets.count ?? 0, album: { showsAlbums = true }) {
             if isOnCard { showsImport = true } else { showsAlbums = true }
         }
     }
@@ -166,13 +168,11 @@ struct GridScreen: View {
         if let session { ImportSheet(session: session, shown: scan.filter.isOn ? Set(scan.days.flatMap(\.stacks).flatMap(\.photos).map(\.id)) : nil) }
     }
 
-    /// Badges on tiles.
-    private var onCard: [String: GridCell.CardState] {
-        guard isOnCard else { return [:] }
-        var states: [String: GridCell.CardState] = [:]
-        if !model.cards.importer.imported.isEmpty { for id in scan.ids where model.isImported(id) { states[id] = .imported } }
-        for id in CardPictures.shared.unreadable where scan.ids.contains(id) { states[id] = .unreadable }
-        return states
+    /// The badge of a tile. Asked for the tiles in view alone: a card may hold thousands.
+    private var onCard: (String) -> GridCell.CardState? {
+        guard isOnCard else { return { _ in nil } }
+        let unreadable = CardPictures.shared.unreadable, hasImports = !model.cards.importer.imported.isEmpty
+        return { id in unreadable.contains(id) ? .unreadable : hasImports && model.isImported(id) ? .imported : nil }
     }
 
     /// Photos has changed underneath: photos edited, deleted or new.
@@ -238,11 +238,10 @@ struct GridScreen: View {
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 0) {
-                if let session, let progress = model.cards.importer.progress, model.cards.importer.isBusy(with: session) {
-                    Button { showsImport = true } label: { ImportLine(progress: progress).padding(.horizontal, 16).padding(.vertical, 10).background(.regularMaterial) }.buttonStyle(.plain)
-                }
+                if let session { ImportButton(session: session) { showsImport = true } }
                 if !isWide, !source.photos.isEmpty {
-                    Tray(picks: picks, isImport: isOnCard, importCount: importCount, imported: importedPicks.count, open: { showsPost = true }, start: { showsImport = true }, album: { showsAlbums = true })
+                    let post = post
+                    Tray(picks: picks(post), isImport: isOnCard, importCount: post?.open.count ?? 0, imported: post?.assets.count ?? 0, open: { showsPost = true }, start: { showsImport = true }, album: { showsAlbums = true })
                         .frame(maxWidth: 560)
                 }
             }
@@ -294,7 +293,7 @@ struct GridScreen: View {
     @ViewBuilder private var more: some View {
         // Import stands beside the picks while something is left to import. After that, this way
         // leads to the other file of a pair and to photos the library no longer shows.
-        if let post, picks.isEmpty, !post.picks.isEmpty { Section { Button("Import", systemImage: "square.and.arrow.down") { showsImport = true } } }
+        if let post, !post.picks.isEmpty, post.left.isEmpty { Section { Button("Import", systemImage: "square.and.arrow.down") { showsImport = true } } }
         Section { Toggle(isOn: grouping) { Label("Group Similar", systemImage: "square.stack") }.accessibilityIdentifier("group") }
         let marked = model.decisions.marked(in: scan.ids)
         let removals = scan.removals(model.decisions)
@@ -437,6 +436,19 @@ private struct BesideTheBar: ViewModifier {
         let content: Content
 
         var body: some View { content.ignoresSafeArea(edges: edge == nil ? .all : .vertical) }
+    }
+}
+
+/// Stands apart so that the grid is not worked out again with every bit of an import.
+private struct ImportButton: View {
+    @Environment(PocketModel.self) private var model
+    let session: CardSession
+    let open: () -> Void
+
+    var body: some View {
+        if let progress = model.cards.importer.progress(of: session) {
+            Button(action: open) { ImportLine(progress: progress).padding(.horizontal, 16).padding(.vertical, 10).background(.regularMaterial) }.buttonStyle(.plain)
+        }
     }
 }
 

@@ -42,11 +42,13 @@ struct Tray: View {
     private var strip: some View {
         HStack(spacing: 10) {
             ScrollView(.horizontal) {
-                HStack(spacing: 3) {
+                // Of a card there may be a thousand.
+                LazyHStack(spacing: 3) {
                     ForEach(picks, id: \.self) { id in
                         LibraryImage(id: id, size: .tile(200)).frame(width: 40, height: 44).clipShape(.rect(cornerRadius: 6))
                     }
                 }
+                .frame(height: 44)
             }
             .scrollIndicators(.hidden)
             .defaultScrollAnchor(.trailing)

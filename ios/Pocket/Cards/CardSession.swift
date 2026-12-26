@@ -24,6 +24,8 @@ import Observation
         didSet { Awake.keep(id, state == .listing) }
     }
     private(set) var shots: [String: CardPhoto] = [:]
+    /// The names of all shots.
+    private(set) var ids: Set<String> = []
     /// In the order they were taken: every shot, or each of its files.
     private(set) var photos: [Photo] = []
     /// RAW and JPEG are photos of their own, side by side.
@@ -78,6 +80,7 @@ import Observation
 
     private func arrange() {
         let all = shots.values.sorted { $0.photo.date == $1.photo.date ? $0.id < $1.id : $0.photo.date < $1.photo.date }
+        ids = Set(shots.keys)
         photos = (isSeparate ? all.flatMap(\.separate) : all).map(\.listed)
         let stills = Set(all.lazy.filter(\.isPair).compactMap(\.listed.files?.still))
         pairedWith = stills.count == 1 ? stills.first : stills.isEmpty ? nil : "JPEG"
