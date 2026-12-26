@@ -67,7 +67,11 @@ final class PocketModel {
             change { $0.carry(shot, to: asset) }
             return await saved()
         }
-        cards.listed = { [weak self] in self?.decisions.list($0) }
+        // The same shot may lie on two cards, with another file on each.
+        cards.listed = { [weak self] shots in
+            guard let self else { return }
+            decisions.list(shots + shots.flatMap { shot in self.cards.sessions.compactMap { $0.shots[shot.id] } })
+        }
     }
 
     private func take(_ loaded: DecisionFile.Loaded) {
@@ -273,11 +277,11 @@ final class PocketModel {
     func picks(in ids: Set<String>) -> [String] { decisions.picks(in: ids) }
 
     /// Whether a photo on a card is in the library. A shot is not done while a file is missing there that he
-    /// marked Yes after the other one was imported.
+    /// marked Yes by itself, or after the other one was imported.
     func isImported(_ id: String) -> Bool {
         let importer = cards.importer
         guard importer.asset(of: id) != nil else { return false }
-        guard CardPhoto.kind(of: id) == nil, importer.cameWhole(id) else { return true }
+        guard CardPhoto.kind(of: id) == nil, decisions.isByFile(id) || importer.cameWhole(id) else { return true }
         return decisions.yes(of: id).allSatisfy { $0 == .video || importer.asset(of: CardPhoto.file($0, of: id)) != nil }
     }
 

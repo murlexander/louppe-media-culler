@@ -37,8 +37,17 @@ final class Scan {
     }
     /// A finger on the grid, or the open viewer, holds back regrouping: tiles must not move under it.
     @ObservationIgnored var isTouched = false {
-        didSet { catchUp() }
+        didSet {
+            catchUp()
+            if !isTouched, let action = atRest { atRest = nil; action() }
+        }
     }
+    @ObservationIgnored private var atRest: (() -> Void)?
+
+    /// Does this now, or as soon as no finger is on the grid, it has stopped, and the viewer is closed.
+    /// The last one asked for counts.
+    func whenAtRest(_ action: @escaping () -> Void) { if isTouched { atRest = action } else { atRest = nil; action() } }
+
     /// For a moment after a mark too, or the next tap could land on a tile that has just moved there.
     @ObservationIgnored private var isMarking = false {
         didSet { catchUp() }
