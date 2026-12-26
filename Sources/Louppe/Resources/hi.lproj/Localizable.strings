@@ -2300,3 +2300,4 @@
 "Copy photos and videos from {0} to a folder, then open it. Nothing on the camera changes." = "{0} से फ़ोटो और वीडियो फ़ोल्डर में कॉपी करें, फिर उसे खोलें। कैमरे में कुछ नहीं बदलता।";
 "Choose or make a folder for the photos and videos on “{0}”. Louppe copies them there, then opens the folder." = "“{0}” के फ़ोटो और वीडियो के लिए फ़ोल्डर चुनें या बनाएँ। Louppe उन्हें वहाँ कॉपी करता है, फिर फ़ोल्डर खोलता है।";
 "Copy Here" = "यहाँ कॉपी करें";
+"Louppe can’t copy these from the camera: {0}. Copy them with a card reader." = "Louppe इन्हें कैमरे से कॉपी नहीं कर सकता: {0}। इन्हें कार्ड रीडर से कॉपी करें।";

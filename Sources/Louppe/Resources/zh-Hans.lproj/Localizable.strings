@@ -2317,3 +2317,4 @@
 "Copy photos and videos from {0} to a folder, then open it. Nothing on the camera changes." = "将 {0} 中的照片和视频复制到文件夹，然后打开该文件夹。相机中的内容不会改变。";
 "Choose or make a folder for the photos and videos on “{0}”. Louppe copies them there, then opens the folder." = "为“{0}”中的照片和视频选择或新建一个文件夹。Louppe 会将它们复制到那里，然后打开该文件夹。";
 "Copy Here" = "复制到此处";
+"Louppe can’t copy these from the camera: {0}. Copy them with a card reader." = "Louppe 无法从相机复制这些文件：{0}。请使用读卡器复制。";

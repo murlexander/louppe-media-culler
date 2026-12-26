@@ -2300,3 +2300,4 @@
 "Copy photos and videos from {0} to a folder, then open it. Nothing on the camera changes." = "Copia las fotos y los vídeos de {0} a una carpeta y después la abre. Nada cambia en la cámara.";
 "Choose or make a folder for the photos and videos on “{0}”. Louppe copies them there, then opens the folder." = "Elige o crea una carpeta para las fotos y los vídeos de “{0}”. Louppe los copia ahí y después abre la carpeta.";
 "Copy Here" = "Copiar aquí";
+"Louppe can’t copy these from the camera: {0}. Copy them with a card reader." = "Louppe no puede copiar estos archivos de la cámara: {0}. Cópialos con un lector de tarjetas.";

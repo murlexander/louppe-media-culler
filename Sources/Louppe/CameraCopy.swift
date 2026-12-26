@@ -74,9 +74,7 @@ struct CameraCopyPlan {
 
     init(files: [any CameraFile], destination: URL) {
         var order: [Group] = [], members: [Group: [any CameraFile]] = [:], listed: [String: Int] = [:]
-        for file in files where !file.name.hasPrefix(".") {
-            // Cameras keep empty files of their own beside the photos.
-            if file.size == 0, !FolderScanner.isRecognizedExtension((file.name as NSString).pathExtension), !file.name.isEmpty { continue }
+        for file in files where !Self.isHousekeeping(file) {
             guard Self.isUsable(file.name), file.folder.isEmpty || Self.isUsable(file.folder), Self.isUsable(file.size) else {
                 unusable.append(file.name.isEmpty ? "?" : file.name)
                 continue
@@ -88,12 +86,12 @@ struct CameraCopyPlan {
             if members[group] == nil { order.append(group) }
             members[group, default: []].append(file)
         }
-        var planned: [String: (facts: Facts, step: Int)] = [:]
+        var planned: [String: (facts: Facts, step: Int)] = [:], found: Set<String> = []
         for group in order {
             let files = members[group] ?? []
             for number in 1... {
                 let folder = Self.name(group.folder, number: number)
-                var missing: [any CameraFile] = [], spares: [(step: Int, file: any CameraFile)] = [], there = 0, fits = true
+                var missing: [any CameraFile] = [], spares: [(step: Int, file: any CameraFile)] = [], there: [String] = [], fits = true
                 for file in files {
                     let place = folder + "/" + file.name, facts = Facts(size: file.size, modified: file.modified)
                     if let other = planned[place.lowercased()] {
@@ -101,7 +99,7 @@ struct CameraCopyPlan {
                         spares.append((other.step, file))
                     } else if let other = Self.facts(at: destination.appendingPathComponent(place)) {
                         guard facts.isSame(as: other) else { fits = false; break }
-                        there += 1
+                        there.append(place.lowercased())
                     } else {
                         missing.append(file)
                     }
@@ -112,10 +110,18 @@ struct CameraCopyPlan {
                     planned[(folder + "/" + file.name).lowercased()] = (Facts(size: file.size, modified: file.modified), steps.count)
                     steps.append(Step(file: file, folder: folder))
                 }
-                alreadyThere += there
+                found.formUnion(there)
                 break
             }
         }
+        alreadyThere = found.count
+    }
+
+    /// What cameras and computers keep beside the photos: hidden files and folders, and empty index files.
+    private static func isHousekeeping(_ file: any CameraFile) -> Bool {
+        if file.name.hasPrefix(".") || file.folder.hasPrefix(".") && !file.folder.contains("/") { return true }
+        if file.storage.split(separator: "/").contains(where: { $0.hasPrefix(".") }) { return true }
+        return file.size == 0 && ["ctg", "dat", "ind", "bdm", "mpl", "cpi"].contains((file.name as NSString).pathExtension.lowercased())
     }
 
     private static func name(_ folder: String, number: Int) -> String {
@@ -220,9 +226,10 @@ enum CameraCopyWorker {
             // On a drive that was pulled out it stays, for the next copy there to remove.
             if isPublished || (try? DurableFileIO.unlinkRegularFile(at: partial)) != nil { leftover.forget(partial) }
         }
-        if file.size > Int64(UInt32.max) {
+        if file.size > 1 << 32 {
             // A camera that counts in 32 bits starts over at 4 GB and would fill the rest with the wrong part.
-            let start = try await file.read(at: 0, count: 1 << 16), beyond = try await file.read(at: 1 << 32, count: 1 << 16)
+            let count = Int(min(1 << 16, file.size - (1 << 32)))
+            let start = try await file.read(at: 0, count: count), beyond = try await file.read(at: 1 << 32, count: count)
             let shared = min(start.count, beyond.count)
             guard shared > 0, start.prefix(shared) != beyond.prefix(shared) else { throw CameraError.incomplete }
         }
@@ -373,16 +380,25 @@ struct CameraCopyLeftover: @unchecked Sendable {
     }
 
     private func notice(for result: CameraCopyResult, plan: CameraCopyPlan, destination: URL) -> Notice? {
-        let failed = result.failed + plan.unusable
-        if !result.isStopped, result.error == nil, failed.isEmpty { return nil }
+        if !result.isStopped, result.error == nil, plan.unusable.isEmpty { return nil }
         let count = L10n.plural("%@ of %lld files", plan.steps.count + plan.alreadyThere + plan.unusable.count,
                                 arguments: [L10n.number(result.copied + plan.alreadyThere)])
         let there = L10n.text("In the folder: \(count).")
         let again = L10n.text("Copy to the same folder again to get the rest.")
-        let reason = result.isStopped ? L10n.text("Copying from “\(cameraName)” was stopped.")
-            : failed.isEmpty ? L10n.text("Copying from “\(cameraName)” ended early. \(result.error?.localizedDescription ?? "")")
-            : L10n.text("Some files could not be copied from “\(cameraName)”: \(Self.list(failed)). \(result.error?.localizedDescription ?? "")")
-        return Notice(message: [reason, there, again].map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: " "),
+        var parts: [String] = []
+        if result.isStopped {
+            parts = [L10n.text("Copying from “\(cameraName)” was stopped."), there, again]
+        } else if let error = result.error {
+            let reason = result.failed.isEmpty ? L10n.text("Copying from “\(cameraName)” ended early. \(error.localizedDescription)")
+                : L10n.text("Some files could not be copied from “\(cameraName)”: \(Self.list(result.failed)). \(error.localizedDescription)")
+            parts = [reason, there, again]
+        } else {
+            parts = [there]
+        }
+        if !plan.unusable.isEmpty {
+            parts.append(L10n.text("Louppe can’t copy these from the camera: \(Self.list(plan.unusable)). Copy them with a card reader."))
+        }
+        return Notice(message: parts.map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: " "),
                       folder: result.copied + plan.alreadyThere > 0 ? destination : nil)
     }
 

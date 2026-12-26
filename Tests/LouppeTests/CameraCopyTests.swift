@@ -111,13 +111,24 @@ struct FakeCameraFile: CameraFile {
     }
 
     func testEverythingIsCopiedAndWhatCannotBeIsNamed() {
+        var system = file("0000000", "log"), nested = file("store.db", "index")
+        system.folder = ".fseventsd"
+        nested.storage = "Card/.Spotlight-V100"
         var outside = file("DSCF0009.JPG", "x")
         outside.folder = "../elsewhere"
-        let files = [file("DSCF0001.JPG", "a"), file("DSCF0001.WAV", "memo"), file("INDEX.DAT", "b"), file("EMPTY.CTG", ""), file("EMPTY.JPG", ""), file("", "g"), file(".hidden.JPG", "c"),
+        let files = [file("DSCF0001.JPG", "a"), file("DSCF0001.WAV", "memo"), file("INDEX.DAT", "b"), file("EMPTY.CTG", ""), system, nested, file("CLIP.CRM", ""), file("EMPTY.JPG", ""), file("", "g"), file(".hidden.JPG", "c"),
                      file("CLIP.MOV", "d"), file("NOTES.TXT", "e"), outside, file("a/../../up.JPG", "f")]
         let plan = CameraCopyPlan(files: files, destination: root)
         XCTAssertEqual(plan.steps.map(\.file.name), ["DSCF0001.JPG", "DSCF0001.WAV", "INDEX.DAT", "CLIP.MOV", "NOTES.TXT"])
-        XCTAssertEqual(plan.unusable, ["EMPTY.JPG", "?", "DSCF0009.JPG", "a/../../up.JPG"])
+        XCTAssertEqual(plan.unusable, ["CLIP.CRM", "EMPTY.JPG", "?", "DSCF0009.JPG", "a/../../up.JPG"])
+    }
+
+    func testMirroredCardsCountEachFileOnTheDiskOnce() throws {
+        let first = file("DSCF0001.JPG", "one")
+        var backup = first
+        backup.storage = "SLOT 2/DCIM"
+        try put("one", at: "102_FUJI/DSCF0001.JPG", date: first.modified)
+        XCTAssertEqual(CameraCopyPlan(files: [first, backup], destination: root).alreadyThere, 1)
     }
 
     // MARK: Copying
@@ -342,6 +353,21 @@ struct FakeCameraFile: CameraFile {
         XCTAssertTrue(stopped.isStopped)
         XCTAssertEqual(visible(in: other).count, stopped.copied)
         again.close()
+    }
+
+    /// Copying again would never bring these, so the notice points to a card reader instead.
+    func testAFileTheCameraCannotGiveIsNamedWithItsRemedy() async throws {
+        let fixture = try SelectionInteractionFixture()
+        defer { fixture.remove() }
+        let store = fixture.store()
+        store.cameraCopy.leftover = leftover
+        store.announce = { _ in }
+        store.copyPhotos(from: ConnectedCamera(id: UUID(), name: "X-T50") { FakeCamera([self.file("A.JPG", "a"), self.file("B.JPG", "")]) }, to: root)
+        try await eventually { store.activeFileOperation == nil }
+        let message = try XCTUnwrap(store.cameraCopy.notice?.message)
+        XCTAssertTrue(message.contains(L10n.text("Louppe can’t copy these from the camera: \("B.JPG"). Copy them with a card reader.")), message)
+        XCTAssertFalse(message.contains(L10n.text("Copy to the same folder again to get the rest.")), message)
+        XCTAssertEqual(visible(in: root), ["102_FUJI/A.JPG"])
     }
 
     // MARK: Helpers
