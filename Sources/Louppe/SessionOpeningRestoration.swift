@@ -70,7 +70,7 @@ struct SessionOpeningRestoration: Sendable {
         var legacySessionNeedsConfirmation = false
         if !replaceSavedSession, let session = persistenceResult.session {
             let ratingIndex = SessionRatingIndex(session: session)
-            let isOnCamera = CameraFolder.containing(url) != nil
+            let isOnCamera = loaded.first.map { CameraFolder.containing($0.primaryFile.url) != nil } ?? false
             let savedEntries = Dictionary(uniqueKeysWithValues: session.entries.map {
                 (Data($0.filename.utf8), $0)
             })

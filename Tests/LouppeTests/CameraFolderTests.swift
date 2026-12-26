@@ -484,7 +484,7 @@ private func background<Result: Sendable>(_ work: @escaping @Sendable () throws 
         XCTAssertEqual(result.succeeded.count, 2)
         XCTAssertEqual(deleted.values, ["DSCF0001.JPG", "DSCF0002.JPG"])
         XCTAssertEqual(trash, ["DSCF0001.JPG", "DSCF0002.JPG"])
-        XCTAssertEqual(asked.values, ["DSCF0001.RAF", "DSCF0001.RAF"], "copied, then looked for on the camera")
+        XCTAssertEqual(asked.values.sorted(), ["DSCF0001.RAF", "DSCF0001.RAF", "DSCF0002.RAF"], "one look at the camera after the first deletion")
         XCTAssertTrue(FileManager.default.fileExists(atPath: place(folder, "DSCF0001.RAF").path))
     }
 
