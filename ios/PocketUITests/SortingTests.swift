@@ -394,10 +394,12 @@ import XCTest
                 Fingers.play([stroke(from: from, by: CGVector(dx: length, dy: 0), taking: 0.15)])
                 XCTAssertEqual(place, first + 2 - index, "\(flow): and one back")
             }
-            Fingers.play([stroke(from: from, by: CGVector(dx: -100, dy: 0), taking: 1)])
+            // The finger comes down and then drags, as a thumb does. Played without the rest, the
+            // first moves of a drag arrive in a bunch, which is a quick start and not a slow drag.
+            Fingers.play([[(from, 0)] + Fingers.line(from, CGPoint(x: from.x - 100, y: from.y), from: 0.3, to: 1.3)])
             XCTAssertEqual(place, first + 3, "\(flow): a slow drag of 100 points goes through three")
-            Fingers.play([stroke(from: from, by: CGVector(dx: 100, dy: 0), taking: 1)])
-            XCTAssertEqual(place, first)
+            Fingers.play([[(from, 0)] + Fingers.line(from, CGPoint(x: from.x + 100, y: from.y), from: 0.3, to: 1.3)])
+            XCTAssertEqual(place, first, "\(flow): and back through three")
             nothingIsMarked("\(flow): swiping the photo")
         }
         // Dial is still open. A swipe that turns upwards marks nothing there.
@@ -472,6 +474,7 @@ import XCTest
         sleep(2)
         XCTAssertEqual(lines("kept").last, "kept=0", "zooming out lets go of them")
         nothingIsMarked("looking closely")
+        print("NOTE \(lines("motion").first ?? "motion unknown")")
     }
 
     /// S2. At the end of the strip the thumb waits before the photos run on, and they begin slowly.

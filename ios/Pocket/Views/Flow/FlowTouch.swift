@@ -229,3 +229,32 @@ struct FlowTouch: Equatable, Sendable {
         }
     }
 }
+
+/// The speed of one finger, in points a second to the right, from its moves and their times.
+/// Moves that follow each other closely give the speed. A move after a pause says nothing, because
+/// the finger may have rested and then set off. Two such moves in a row are a finger that goes on
+/// with few reports, and their speed counts. Two reports almost at once say nothing either, and
+/// the next one counts from the first of them.
+struct PaceMeter {
+    static let close: TimeInterval = 0.05
+    static let least: TimeInterval = 0.004
+    private var last: (x: CGFloat, time: TimeInterval)
+    private var wasApart = false
+    private(set) var speed: CGFloat?
+
+    init(x: CGFloat, time: TimeInterval) { last = (x, time) }
+
+    mutating func move(to x: CGFloat, at time: TimeInterval) {
+        let since = time - last.time
+        guard since >= Self.least else { return }
+        let now = (x - last.x) / since
+        if since < Self.close {
+            speed = speed.map { ($0 + now) / 2 } ?? now
+            wasApart = false
+        } else {
+            speed = wasApart ? now : nil
+            wasApart = true
+        }
+        last = (x, time)
+    }
+}

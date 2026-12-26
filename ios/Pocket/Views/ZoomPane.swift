@@ -305,26 +305,18 @@ final class PaneView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate 
 /// drag is only known between two moves that follow closely: a finger may rest before it swipes.
 private final class Pace: UIGestureRecognizer {
     private weak var finger: UITouch?
-    private var last: (x: CGFloat, time: TimeInterval) = (0, 0)
-    private(set) var speed: CGFloat?
+    private var meter: PaceMeter?
+    var speed: CGFloat? { meter?.speed }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
         guard finger == nil, let touch = touches.first else { return }
         finger = touch
-        last = (touch.location(in: view).x, touch.timestamp)
-        speed = nil
+        meter = PaceMeter(x: touch.location(in: view).x, time: touch.timestamp)
     }
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
         guard let finger, touches.contains(finger) else { return }
-        let x = finger.location(in: view).x, time = finger.timestamp, since = time - last.time
-        if since > 0, since < 0.05 {
-            let now = (x - last.x) / since
-            speed = speed.map { ($0 + now) / 2 } ?? now
-        } else if since >= 0.05 {
-            speed = nil
-        }
-        last = (x, time)
+        meter?.move(to: finger.location(in: view).x, at: finger.timestamp)
     }
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) { lifted(event) }
@@ -334,7 +326,7 @@ private final class Pace: UIGestureRecognizer {
 
     override func reset() {
         super.reset()
-        (finger, speed) = (nil, nil)
+        (finger, meter) = (nil, nil)
     }
 
     private func lifted(_ event: UIEvent) {

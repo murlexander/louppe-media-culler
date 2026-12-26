@@ -222,6 +222,39 @@ final class FlowTouchTests: XCTestCase {
         XCTAssertEqual(swipe(&strip, from: start, by: -150, speed: 2000).photos, 5)
     }
 
+    /// S1. The speed comes from moves that follow closely. One move after a pause says nothing,
+    /// two in a row are a slow finger whose moves arrive far apart, and its drag is not a swipe.
+    func testTheSpeedOfAFingerWhoseMovesArriveFarApart() {
+        var meter = PaceMeter(x: 200, time: 10)
+        meter.move(to: 190, at: 10.01)
+        XCTAssertEqual(meter.speed ?? 0, -1000, accuracy: 1)
+        meter.move(to: 180, at: 10.02)
+        XCTAssertEqual(meter.speed ?? 0, -1000, accuracy: 1)
+        meter.move(to: 179, at: 10.2)
+        XCTAssertNil(meter.speed, "it rested, and may set off again at any speed")
+        meter.move(to: 160, at: 10.21)
+        XCTAssertEqual(meter.speed ?? 0, -1900, accuracy: 1, "a swipe after a rest")
+        // Two reports a tenth of a millisecond apart are not a finger at 15000 points a second.
+        var even = PaceMeter(x: 200, time: 30)
+        even.move(to: 198, at: 30.016)
+        even.move(to: 196, at: 30.032)
+        even.move(to: 194, at: 30.0321)
+        XCTAssertEqual(even.speed ?? 0, -125, accuracy: 1)
+        even.move(to: 192, at: 30.048)
+        XCTAssertEqual(even.speed ?? 0, -188, accuracy: 1, "four points in 16 ms, counted from the first of the two")
+        // A drag at 100 points a second that reports only every 80 ms.
+        for flow in [Flow.dial, .swipe] {
+            var slow = PaceMeter(x: start.x, time: 20), touch = flow.touch(onPhotoAt: start), photos = 0
+            for index in 1...13 {
+                let x = start.x - CGFloat(index) * 8
+                slow.move(to: x, at: 20 + Double(index) * 0.08)
+                photos += touch.move(to: CGPoint(x: x, y: start.y), speed: slow.speed)
+            }
+            XCTAssertEqual(slow.speed ?? 0, -100, accuracy: 1)
+            XCTAssertEqual(photos, 3, "\(flow): 104 points slowly is three photos")
+        }
+    }
+
     /// S2 and S3. At an end of the strip the thumb waits, then the photos come slowly, then faster.
     /// At the end of the list they rest, and go again when the thumb turns to the other end.
     func testAThumbAtTheEndOfTheStripLetsThePhotosRunOn() {

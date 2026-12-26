@@ -17,6 +17,7 @@ import UIKit
     private static var askedClose: [String: TimeInterval] = [:]
     private static var waiting: [(what: String, id: String, touched: TimeInterval, set: TimeInterval)] = []
     private static var lines: [String] = []
+    private static var saidMotion = false
     private static let frames = Frames()
     private static let writing = DispatchQueue(label: "flick log")
     private static let pulse = Pulse()
@@ -25,6 +26,9 @@ import UIKit
     static func showed(_ id: String, _ what: String) {
         guard path != nil, touched > 0 else { return }
         pulse.start()
+        // Once, so that a run with Reduce Motion can show that the app saw the setting.
+        if !saidMotion { lines.append("motion=\(UIAccessibility.isReduceMotionEnabled ? "reduced" : "full")") }
+        saidMotion = true
         asked[id] = touched
         askedClose[id] = what == "zoomed" ? nil : touched
         waiting.append((what, id, touched, ProcessInfo.processInfo.systemUptime))
