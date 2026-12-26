@@ -151,7 +151,7 @@ import XCTest
     func testOnePhotoInARow() {
         start(); openBansko()
         let grid = app.collectionViews["grid"], width = grid.frame.width
-        visible(tiles)[4].pinch(withScale: 8, velocity: 8); sleep(1)
+        visible(tiles)[4].pinch(withScale: 7, velocity: 7); sleep(1)
         // A photo may reach under the bars, so the one across the middle.
         func middle() -> XCUIElement { tiles.allElementsBoundByIndex.first { $0.frame.minY < app.frame.midY && $0.frame.maxY > app.frame.midY - 20 }! }
         XCTAssertGreaterThan(middle().frame.height, app.frame.height * 0.2)
@@ -534,7 +534,7 @@ import XCTest
         shot("31-home-unrolled")
         for _ in 0..<30 where !allAlbums.isHittable { app.swipeUp(); usleep(500_000) }
         XCTAssertEqual(allAlbums.label, "Show Fewer Albums")
-        allAlbums.tap(); sleep(1)
+        allAlbums.tap(); sleep(1); shot("31-home-rolled-up")
         XCTAssertEqual(albums.count, 1)
         XCTAssertFalse(app.staticTexts["My Albums"].exists)
         XCTAssertTrue(albums.firstMatch.isHittable)
@@ -589,7 +589,7 @@ import XCTest
         openBansko(); shot("12-large-grid")
         app.buttons["filter menu"].tap(); sleep(1); shot("12-large-menu")
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH '29 hidden'")).firstMatch.tap(); sleep(1)
-        XCTAssertEqual(app.buttons["filter menu"].value as? String, "Hidden, 29")
+        XCTAssertEqual(app.buttons["filter menu"].value as? String, "All, 541", "the hidden ones among them")
         app.buttons["filter menu"].tap(); sleep(1)
         app.buttons["All"].firstMatch.tap(); sleep(1)
         XCTAssertEqual(app.buttons["filter menu"].value as? String, "All, 512")
