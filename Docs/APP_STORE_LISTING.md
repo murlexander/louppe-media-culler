@@ -10,13 +10,14 @@ Polish, Korean, Italian and Dutch, which go out with 1.16. It replaces the text 
 - What’s New leads with cameras on a cable, speed and the map. The description
   names cameras and the map, and says that six anonymous counts are sent only
   after Share. The old “no app analytics” sentence is gone, because it would be false.
-- “Three to seven times faster” comes from the 17,000-photo figures in the
-  changelog: next photo 74 → 17 ms, Yes or No 128 → 27, Grid click 58 → 20, filter
-  about 180 → 25. The comparison build was 1.16 before the speed work, not 1.15.
+- The speed line gives one absolute figure from the changelog (Yes or No in Gallery,
+  17,000 photos, M2 Pro: 27 ms) and no multiple, because the comparison build was
+  1.16 before the speed work and not 1.15.
 - Paste it only with a build that has the six counts, and check it against the
   final changelog first. If Share fails in the signed Store build, remove its What’s
   New line and the last part of the description’s third paragraph.
-- No native speaker has read any text outside English.
+- A second agent checked every language on 27 December against the app’s own names.
+  No native speaker has. Hindi, Arabic and Korean need one most.
 
 Add this to the review notes, after the usage-counts paragraph of
 [APP_STORE.md](APP_STORE.md#usage-counts), and attach sample photos with GPS data:
