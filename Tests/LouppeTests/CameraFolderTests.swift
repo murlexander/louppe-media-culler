@@ -63,6 +63,13 @@ private final class Asked: @unchecked Sendable {
     func add(_ range: Range<Int64>) { lock.withLock { ranges.append(range) } }
 }
 
+/// The camera is asked away from the main thread only.
+private func background<Result: Sendable>(_ work: @escaping @Sendable () throws -> Result) async throws -> Result {
+    try await withCheckedThrowingContinuation { continuation in
+        DispatchQueue.global(qos: .userInitiated).async { continuation.resume(with: Swift.Result(catching: work)) }
+    }
+}
+
 @MainActor final class CameraFolderTests: XCTestCase {
     private var root: URL!
     private var defaults: UserDefaults!
@@ -301,11 +308,11 @@ private final class Asked: @unchecked Sendable {
             return file
         }
         let folder = try folder(files), urls = (0..<4).map { place(folder, "DSCF000\($0).JPG") }
-        let first = Task { try await self.background { _ = try CameraFolder.readable(urls[0]) } }
+        let first = Task { try await background { _ = try CameraFolder.readable(urls[0]) } }
         try await eventually { order.values == ["0"] }
         var waiting: [Task<Void, any Error>] = []
         for (index, priority) in [(1, 9), (2, 33), (3, 17)] {
-            waiting.append(Task { try await self.background { _ = try folder.bytes(0..<7, of: urls[index], priority: priority) } })
+            waiting.append(Task { try await background { _ = try folder.bytes(0..<7, of: urls[index], priority: priority) } })
             try await eventually { folder.waitingForTesting == waiting.count + 1 }
         }
         gate.signal()
@@ -700,12 +707,6 @@ private final class Asked: @unchecked Sendable {
             result[place] = status.st_ino
         }
         return result
-    }
-
-    private nonisolated func background<Result: Sendable>(_ work: @escaping @Sendable () throws -> Result) async throws -> Result {
-        try await withCheckedThrowingContinuation { continuation in
-            DispatchQueue.global(qos: .userInitiated).async { continuation.resume(with: Swift.Result(catching: work)) }
-        }
     }
 
     private func jpeg(width: Int, height: Int, camera: String = "X-T50") throws -> Data {
