@@ -32,7 +32,8 @@ struct Tray: View {
                 if picks.isEmpty, imported > 0 {
                     done
                 } else if picks.isEmpty {
-                    Spacer(minLength: 0)
+                    // The place is kept, so that the bar never comes over the last photos. Until then they are seen and tapped through it.
+                    Color.clear.frame(height: 56).allowsHitTesting(false)
                 } else {
                     Button(action: open) { strip }
                         .buttonStyle(.plain)

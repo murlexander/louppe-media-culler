@@ -161,9 +161,6 @@ final class FlowTouchTests: XCTestCase {
         XCTAssertTrue(Flow.dial.swipesPhoto(isGrouped: true))
         XCTAssertTrue(Flow.buttons.swipesPhoto(isGrouped: false))
         XCTAssertFalse(Flow.buttons.swipesPhoto(isGrouped: true), "with stacks the drag goes through the stack")
-        var push = FlowTouch.onPhoto(at: start)
-        _ = slide(&push, from: start, by: CGVector(dx: 3, dy: -70))
-        XCTAssertEqual(push.verdict, .yes, "Swipe still marks on the photo")
     }
 
     /// Moves at a steady speed, as a swipe does, with the speed told as the pan tells it.

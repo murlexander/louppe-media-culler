@@ -232,8 +232,7 @@ struct GridScreen: View {
                 if let session, let progress = model.cards.importer.progress, model.cards.importer.isBusy(with: session) {
                     Button { showsImport = true } label: { ImportLine(progress: progress).padding(.horizontal, 16).padding(.vertical, 10).background(.regularMaterial) }.buttonStyle(.plain)
                 }
-                // With nothing marked and nothing to undo, the grid has the whole height.
-                if !isWide, !source.photos.isEmpty, canUndo || !picks.isEmpty || !importedPicks.isEmpty {
+                if !isWide, !source.photos.isEmpty {
                     Tray(picks: picks, canUndo: canUndo, isImport: isOnCard, importCount: importCount, imported: importedPicks.count, undo: undo, open: { showsPost = true },
                          start: { showsImport = true }, album: { showsAlbums = true })
                 }
