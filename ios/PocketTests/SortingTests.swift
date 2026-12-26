@@ -300,6 +300,137 @@ final class FlowTouchTests: XCTestCase {
         XCTAssertEqual(touch.offset, 1)
         XCTAssertEqual(slide(&touch, from: end, by: CGVector(dx: -23, dy: 0)).photos, -1, "the way back begins where the finger is")
     }
+
+    /// A short quick swipe that ends slowly is one photo, as a long one is.
+    func testAShortQuickSwipeThatEndsSlowlyIsOnePhoto() {
+        for way in [-1.0, 1.0] {
+            // The last three points come in one slow move, or in two.
+            var once = Flow.swipe.touch(onPhotoAt: start), twice = Flow.swipe.touch(onPhotoAt: start)
+            let fast = swipe(&once, from: start, by: way * 50, speed: 600)
+            XCTAssertEqual(fast.photos, Int(-way))
+            XCTAssertEqual(once.move(to: CGPoint(x: fast.end.x + way * 3, y: start.y), speed: way * 180), 0, "way \(way)")
+            _ = swipe(&twice, from: start, by: way * 50, speed: 600)
+            let slow = swipe(&twice, from: fast.end, by: way * 3, speed: 180)
+            XCTAssertEqual(slow.photos, 0, "way \(way)")
+            // From there the photos follow the finger, one every thirty points.
+            XCTAssertEqual(swipe(&twice, from: slow.end, by: way * 60, speed: 120).photos, 2 * Int(-way))
+        }
+        // A drag that was slow from the start loses nothing.
+        var drag = Flow.swipe.touch(onPhotoAt: start)
+        XCTAssertEqual(swipe(&drag, from: start, by: -53, speed: 180).photos, 2)
+    }
+
+    /// The photos ran on under a thumb that came to the end of the strip at a slant. He watched
+    /// them come, so a push from there is about the one in view.
+    func testAPushAfterThePhotosRanOnIsAboutThePhotoInView() {
+        let from = CGPoint(x: 60, y: 700)
+        var touch = FlowTouch.onStrip(at: from)
+        XCTAssertEqual(slide(&touch, from: from, by: CGVector(dx: -38, dy: 0)).photos, 1)
+        XCTAssertEqual(touch.move(to: CGPoint(x: 7, y: 682)), 1, "a step at a slant, which a push would take back")
+        XCTAssertEqual((1...5).map { _ in touch.runOn(width: 440) }, [0, 0, 0, 0, 1])
+        XCTAssertEqual(touch.move(to: CGPoint(x: 7, y: 640)), 0)
+        XCTAssertTrue(touch.isDeciding)
+        XCTAssertEqual(touch.offset, 3)
+    }
+}
+
+/// Two thumbs that tap the strip in turn, each coming down before the other is up. The touches
+/// are made up here: the simulator lifts and lands its fingers again whenever another one comes or goes.
+@MainActor final class StripTapTests: XCTestCase {
+    private final class Finger: UITouch {
+        var at = CGPoint.zero, time: TimeInterval = 0, state = UITouch.Phase.began
+        weak var on: UIView?
+        override func location(in view: UIView?) -> CGPoint { at }
+        override var timestamp: TimeInterval { time }
+        override var phase: UITouch.Phase { state }
+        override var view: UIView? { on }
+    }
+
+    private final class Hand: UIEvent {
+        var fingers: Set<UITouch> = []
+        override var allTouches: Set<UITouch>? { fingers }
+    }
+
+    private let pad = PadView(frame: CGRect(x: 0, y: 0, width: 440, height: 60)), hand = Hand()
+    private var heard: [String] = []
+
+    override func setUp() async throws {
+        pad.stroke = { [unowned self] event in
+            switch event {
+            case .began: heard.append("began")
+            case .moved: heard.append("moved")
+            case .ended(let tap): heard.append("ended \(tap.map(String.init) ?? "no tap")")
+            case .cancelled: heard.append("cancelled")
+            case .tapped(let side): heard.append("tapped \(side)")
+            }
+        }
+    }
+
+    private func down(_ x: CGFloat, at time: TimeInterval, on view: UIView? = nil) -> Finger {
+        let finger = Finger()
+        (finger.at, finger.time, finger.on) = (CGPoint(x: x, y: 30), time, view ?? pad)
+        for other in hand.fingers { (other as! Finger).state = .stationary }
+        hand.fingers.insert(finger)
+        if finger.on === pad { pad.touchesBegan([finger], with: hand) }
+        return finger
+    }
+
+    private func up(_ finger: Finger, at time: TimeInterval) {
+        (finger.time, finger.state) = (time, .ended)
+        if finger.on === pad { pad.touchesEnded([finger], with: hand) }
+        hand.fingers.remove(finger)
+    }
+
+    func testEveryTapOfTwoThumbsInTurnCountsAndNoneCanMark() {
+        let first = down(390, at: 0)
+        let second = down(320, at: 0.1)
+        up(first, at: 0.16)
+        let third = down(390, at: 0.2)
+        up(second, at: 0.26)
+        let fourth = down(60, at: 0.3)
+        up(third, at: 0.36)
+        up(fourth, at: 0.46)
+        // The first thumb began a stroke, which the second ended. After that nothing is heard
+        // but taps, and a tap only goes on or back.
+        XCTAssertEqual(heard, ["began", "cancelled", "tapped 1", "tapped 1", "tapped 1", "tapped -1"])
+        // One thumb alone is a stroke as before.
+        heard = []
+        up(down(390, at: 1), at: 1.1)
+        XCTAssertEqual(heard, ["began", "ended 1"])
+    }
+
+    func testAThumbThatSlidOrStayedIsNoTapWhenTheOtherComesDown() {
+        // It pushed up, far enough for a Yes.
+        let pushing = down(390, at: 0)
+        (pushing.at, pushing.time, pushing.state) = (CGPoint(x: 392, y: -50), 0.2, .moved)
+        pad.touchesMoved([pushing], with: hand)
+        let other = down(320, at: 0.3)
+        up(other, at: 0.4)
+        up(pushing, at: 0.5)
+        XCTAssertEqual(heard, ["began", "moved", "cancelled"], "the stroke ends without a mark, and the other thumb does nothing")
+        // It rested for longer than a tap takes.
+        heard = []
+        let resting = down(390, at: 1)
+        let late = down(320, at: 1.7)
+        up(late, at: 1.8)
+        up(resting, at: 1.9)
+        XCTAssertEqual(heard, ["began", "cancelled"])
+    }
+
+    func testTwoFingersAtOnceOrOneOnThePhotoAreNoTaps() {
+        let one = Finger(), two = Finger()
+        (one.at, one.on, two.at, two.on) = (CGPoint(x: 390, y: 30), pad, CGPoint(x: 320, y: 30), pad)
+        hand.fingers = [one, two]
+        pad.touchesBegan([one, two], with: hand)
+        up(one, at: 0.1)
+        up(two, at: 0.1)
+        XCTAssertEqual(heard, [])
+        // A finger on the photo, as for a pinch, and then one on the strip.
+        let photo = UIView(), pinching = down(200, at: 1, on: photo)
+        up(down(390, at: 1.1), at: 1.2)
+        up(pinching, at: 1.3)
+        XCTAssertEqual(heard, [])
+    }
 }
 
 /// M4. A mark goes only to the photo the stroke decided about.
@@ -361,6 +492,63 @@ final class StrokeTargetTests: XCTestCase {
         }
         XCTAssertEqual(viewer.aimed, "p4")
         XCTAssertEqual(viewer.lift(), .yes)
+    }
+
+    /// Plays a stroke as the viewer does: it walks, and tells the stroke what the end of the list refused.
+    @MainActor private func play(_ touch: inout FlowTouch, _ offsets: [(x: CGFloat, y: CGFloat)], from: CGPoint, in viewer: Viewer) {
+        for offset in offsets {
+            let by = touch.move(to: CGPoint(x: from.x + offset.x, y: from.y + offset.y)), moved = viewer.walk(by)
+            if moved != by { touch.blocked(by - moved) }
+            viewer.aim(touch)
+        }
+    }
+
+    /// A push that leans, at the first or the last photo, is about that photo. The step the end
+    /// of the list refused is not one to go back.
+    @MainActor func testASlantedPushAtEitherEndIsAboutThePhotoInView() {
+        let from = CGPoint(x: 200, y: 700)
+        let lean: [(x: CGFloat, y: CGFloat)] = [(-11, -8), (-18, -16), (-23, -27), (-25, -42), (-26, -82)]
+        for (photo, side) in [("p4", 1.0), ("p0", -1.0)] {
+            for (up, decision) in [(1.0, Decision.yes), (-1.0, .no)] {
+                for onStrip in [true, false] {
+                    let viewer = Viewer(scenes: stacks(5), photo: photo)
+                    var touch = onStrip ? FlowTouch.onStrip(at: from) : Flow.swipe.touch(onPhotoAt: from)
+                    play(&touch, lean.map { ($0.x * side, $0.y * up) }, from: from, in: viewer)
+                    let what = "\(photo) \(decision) strip \(onStrip)"
+                    XCTAssertEqual(viewer.photo.id, photo, what)
+                    XCTAssertEqual(viewer.aimed, photo, what)
+                    XCTAssertEqual(viewer.lift(), decision, what)
+                }
+            }
+        }
+        // Away from the ends the same stroke goes back to the photo he saw, as before.
+        let middle = Viewer(scenes: stacks(5), photo: "p2")
+        var touch = FlowTouch.onStrip(at: from)
+        play(&touch, lean, from: from, in: middle)
+        XCTAssertEqual(middle.photo.id, "p2")
+        XCTAssertEqual(middle.lift(), .yes)
+    }
+
+    /// A push at exactly 45 degrees is along the row. At an end of the list it moves nothing and
+    /// marks nothing. A steeper one marks the photo in view.
+    @MainActor func testAPushAtFortyFiveDegreesAtEitherEndMarksNothing() {
+        let from = CGPoint(x: 200, y: 700)
+        for (photo, side) in [("p4", 1.0), ("p0", -1.0)] {
+            for up in [1.0, -1.0] {
+                let viewer = Viewer(scenes: stacks(5), photo: photo)
+                var touch = FlowTouch.onStrip(at: from)
+                play(&touch, (1...20).map { (-6 * side * CGFloat($0), -6 * up * CGFloat($0)) }, from: from, in: viewer)
+                XCTAssertEqual(viewer.photo.id, photo)
+                XCTAssertNil(viewer.aimed)
+                XCTAssertNil(viewer.lift())
+                let steep = Viewer(scenes: stacks(5), photo: photo)
+                touch = FlowTouch.onStrip(at: from)
+                play(&touch, (1...20).map { (-4.8 * side * CGFloat($0), -6 * up * CGFloat($0)) }, from: from, in: steep)
+                XCTAssertEqual(steep.photo.id, photo)
+                XCTAssertEqual(steep.aimed, photo)
+                XCTAssertEqual(steep.lift(), up > 0 ? .yes : .no)
+            }
+        }
     }
 
     /// M5. Close up, three large pictures are kept: the photo in view, the one he heads for, the one behind.
@@ -430,6 +618,141 @@ final class CloseUpTests: XCTestCase {
         XCTAssertNotNil(shown())
     }
 
+    private final class Flag: @unchecked Sendable {
+        private let lock = NSLock()
+        private var value = false
+        var isOn: Bool { lock.withLock { value } }
+        func set(_ isOn: Bool) { lock.withLock { value = isOn } }
+    }
+
+    /// One shot on a card that the test scripts, known to the app as a card that is plugged in.
+    @MainActor private func scripted() -> (card: ScriptedCard, id: String) {
+        let card = ScriptedCard([(path: "DCIM/100_FUJI/C\(UUID().uuidString.prefix(7)).JPG", data: Shots.jpeg(0.3, width: 3000, height: 2000, date: nil))])
+        let file = card.portions[0][0], id = "card:" + file.path
+        CardPictures.shared.add([CardPhoto(photo: Photo(id: id, date: .now), still: file)], on: card, queue: CardQueue(width: 1))
+        return (card, id)
+    }
+
+    @MainActor private func remove(_ id: String, of card: ScriptedCard) {
+        ImageLoader.shared.keepSharp([])
+        CardPictures.shared.remove([id], of: card)
+        let name = Data(id.utf8).base64EncodedString().replacing("/", with: "_").suffix(200) + ".jpg"
+        try? FileManager.default.removeItem(at: URL.cachesDirectory.appending(path: "card-pictures-1").appending(path: name))
+    }
+
+    @MainActor private func wait(until isDone: () -> Bool) async throws {
+        let end = ContinuousClock.now + .seconds(5)
+        while !isDone(), ContinuousClock.now < end { try await Task.sleep(for: .milliseconds(10)) }
+    }
+
+    /// A photo that was edited in Photos while he is zoomed in: its large picture is the old
+    /// one. It goes, whether it is at hand, being read or had failed, and is read again.
+    @MainActor func testAPhotoThatWasEditedLosesItsLargePictureAndIsReadAgain() async throws {
+        let (card, id) = scripted(), loader = ImageLoader.shared, held = Flag(), broken = Flag()
+        defer { remove(id, of: card) }
+        card.before = { moment, _ in
+            guard case .read = moment else { return }
+            while held.isOn { try await Task.sleep(for: .milliseconds(5)) }
+            if broken.isOn { throw CardError.unreadable("broken") }
+        }
+        loader.keepSharp([id])
+        try await wait { loader.sharpPicture(id) != nil }
+        let old = try XCTUnwrap(loader.sharpPicture(id)), edits = PhotoEdits.shared.count[id, default: 0]
+        XCTAssertEqual(old.size.width, 3000)
+        loader.forget(id)
+        XCTAssertNil(loader.sharpPicture(id), "the old large picture is gone")
+        XCTAssertEqual(PhotoEdits.shared.count[id], edits + 1, "and the views are told")
+        // The viewer asks again when an edit is counted. An edit that comes during that reading stops it.
+        held.set(true)
+        loader.keepSharp([id])
+        XCTAssertTrue(loader.sharpKept.contains(id))
+        try await Task.sleep(for: .milliseconds(100))
+        loader.forget(id)
+        XCTAssertFalse(loader.sharpKept.contains(id), "the reading of the old picture is given up")
+        held.set(false)
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertNil(loader.sharpPicture(id), "and what it read is not taken")
+        // A large picture that failed is not asked for again, until the photo changes.
+        broken.set(true)
+        loader.keepSharp([id])
+        try await wait { !loader.sharpKept.contains(id) }
+        loader.keepSharp([id])
+        XCTAssertFalse(loader.sharpKept.contains(id), "a file that cannot be read is left alone")
+        broken.set(false)
+        loader.forget(id)
+        loader.keepSharp([id])
+        try await wait { loader.sharpPicture(id) != nil }
+        XCTAssertNotNil(loader.sharpPicture(id), "the edited photo is read")
+    }
+
+    /// A card that is pulled while the large picture is read says nothing about the file. When
+    /// the card is back the picture is read, and he need not zoom out and in again.
+    @MainActor func testALargePictureThatFailedBecauseTheCardWasPulledIsReadWhenItIsBack() async throws {
+        let (card, id) = scripted(), loader = ImageLoader.shared, pulled = Flag()
+        defer { remove(id, of: card) }
+        card.before = { moment, _ in if case .read = moment, pulled.isOn { throw CardError.disconnected } }
+        _ = try await CardPictures.shared.preview(id, .inView)
+        pulled.set(true)
+        loader.keepSharp([id])
+        try await wait { !loader.sharpKept.contains(id) }
+        XCTAssertFalse(loader.sharpKept.contains(id), "the reading ended")
+        XCTAssertNil(loader.sharpPicture(id))
+        // The card is back, and the viewer asks for what it shows, as it does then.
+        pulled.set(false)
+        loader.keepSharp([id])
+        try await wait { loader.sharpPicture(id) != nil }
+        XCTAssertNotNil(loader.sharpPicture(id))
+    }
+
+    /// The app left the front while the large picture was read, and the card gave no answer.
+    /// It is read again on return, as the smaller picture is.
+    @MainActor func testALargePictureThatFailedBecauseTheAppLeftTheFrontIsReadAgain() async throws {
+        let (card, id) = scripted(), loader = ImageLoader.shared, away = Flag(), asked = Flag()
+        defer {
+            NotificationCenter.default.post(name: UIApplication.willEnterForegroundNotification, object: nil)
+            remove(id, of: card)
+        }
+        _ = try await CardPictures.shared.preview(id, .inView)
+        card.before = { moment, _ in
+            guard case .read = moment, away.isOn else { return }
+            await MainActor.run { NotificationCenter.default.post(name: UIApplication.didEnterBackgroundNotification, object: nil) }
+            asked.set(true)
+            throw CardError.unreadable("away")
+        }
+        away.set(true)
+        loader.keepSharp([id])
+        try await wait { asked.isOn }
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertNil(loader.sharpPicture(id))
+        away.set(false)
+        NotificationCenter.default.post(name: UIApplication.willEnterForegroundNotification, object: nil)
+        try await wait { loader.sharpPicture(id) != nil }
+        XCTAssertNotNil(loader.sharpPicture(id))
+    }
+
+    /// Out of sight the large pictures only take memory. The pane lets go of its own with the
+    /// others, shows the smaller one, and takes the large one again on return.
+    @MainActor func testOutOfSightThePaneLetsGoOfTheLargePictureAndTakesItAgainOnReturn() async throws {
+        let (card, id) = scripted(), loader = ImageLoader.shared, zoom = SharedZoom(), pane = PaneView(zoom: zoom)
+        defer { pane.end(); remove(id, of: card) }
+        pane.frame = CGRect(x: 0, y: 0, width: 300, height: 400)
+        func shown() -> UIImage? { pane.subviews.compactMap { $0 as? UIScrollView }.first?.subviews.compactMap { $0 as? UIImageView }.first?.image }
+        zoom.set(scale: 3, center: middle)
+        loader.keepSharp([id])
+        pane.show(Photo(id: id, date: .now), edits: 0)
+        try await wait { shown()?.size.width == 3000 }
+        XCTAssertEqual(shown()?.size.width, 3000, "close up he sees the large picture")
+        // As the viewer does when the app goes out of sight.
+        zoom.isAway = true
+        loader.keepSharp([])
+        XCTAssertTrue(loader.sharpKept.isEmpty)
+        XCTAssertLessThanOrEqual(shown()?.size.width ?? 0, 1400, "the pane holds no large picture either")
+        zoom.isAway = false
+        loader.keepSharp([id])
+        try await wait { shown()?.size.width == 3000 }
+        XCTAssertEqual(shown()?.size.width, 3000, "and has it again when he is back")
+    }
+
     /// A camera gives out one file at a time. The pictures that fill the phone, the one in view
     /// first, go before any large one: the large ones wait in the same line, behind them.
     func testOnACameraThePreviewsGoBeforeTheLargePictures() async throws {
@@ -449,6 +772,50 @@ final class CloseUpTests: XCTestCase {
         for task in waiting { try await task.value }
         let names = await order.names
         XCTAssertEqual(names, ["preview 10", "preview 11", "preview 9", "preview 12", "sharp 10", "sharp 11"])
+    }
+}
+
+/// Photos he flicked past while they were unread stop waiting for the card, and the one he
+/// came back to is read first.
+final class CardReadingTests: XCTestCase {
+    private actor Gate { var isOpen = false; func open() { isOpen = true } }
+    private actor Count { var value = 0; func add() { value += 1 } }
+
+    func testPhotosFlickedPastStopWaitingAndTheOneHeCameBackToIsReadFirst() async throws {
+        let card = ScriptedCard(Shots.pairs(6, raw: false)), files = card.portions.flatMap(\.self), ids = files.map { "card:" + $0.path }
+        let place = URL.temporaryDirectory.appending(path: UUID().uuidString), store = await CardPictures(folder: place)
+        defer { try? FileManager.default.removeItem(at: place) }
+        let queue = CardQueue(width: 1), gate = Gate(), given = Count()
+        await store.add(files.map { CardPhoto(photo: Photo(id: "card:" + $0.path, date: .now), still: $0) }, on: card, queue: queue)
+        // The camera is busy with something else, so every photo waits in line.
+        let busy = Task { try await queue.run("busy", .inView) { while await !gate.isOpen { try await Task.sleep(for: .milliseconds(5)) } } }
+        try await Task.sleep(for: .milliseconds(50))
+        // He flicks through all six. For each one the reading ahead waits, and then the photo in view.
+        var ahead: [Task<CGImage, any Error>] = [], panes: [Task<CGImage, any Error>] = []
+        for id in ids {
+            ahead.append(Task { try await store.preview(id, .near) })
+            try await Task.sleep(for: .milliseconds(10))
+            panes.append(Task { try await store.preview(id, .inView) })
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        // None is in view any more, and the first four are out of reach of the reading ahead.
+        let left = panes.prefix(4) + ahead.prefix(4)
+        for task in panes + ahead.prefix(4) { task.cancel() }
+        for task in left { Task { if case .failure(let error) = await task.result, error is CancellationError { await given.add() } } }
+        try await Task.sleep(for: .milliseconds(300))
+        let givenUp = await given.value
+        XCTAssertEqual(givenUp, 8, "they give up at once, while the camera is still busy")
+        // He comes back to the fifth, which still waits.
+        let back = Task { try await store.preview(ids[4], .inView) }
+        try await Task.sleep(for: .milliseconds(50))
+        await gate.open()
+        try await busy.value
+        _ = try await back.value
+        _ = try await ahead[5].value
+        try await Task.sleep(for: .milliseconds(100))
+        var read: [String] = []
+        for name in card.reads.map(\.name) where !read.contains(name) { read.append(name) }
+        XCTAssertEqual(read, [files[4].name, files[5].name], "the one in view first, and nothing that nobody waits for")
     }
 }
 

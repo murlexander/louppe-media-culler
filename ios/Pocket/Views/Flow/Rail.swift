@@ -12,6 +12,8 @@ enum Stroke {
     case ended(tap: Int?)
     /// A second finger, a turned phone or an interruption. Nothing is marked.
     case cancelled
+    /// A tap by one of two thumbs that tap in turn, on the side it was on. It only goes on or back.
+    case tapped(Int)
 }
 
 /// The strip under the photo: a tick for every photo, and the one in view in the middle. A Yes
@@ -89,6 +91,8 @@ final class PadView: UIView {
     private var start = CGPoint.zero
     private var began: TimeInterval = 0
     private var strayed = false
+    /// The finger came down while another one was there. It can tap, and nothing else.
+    private var onlyTaps = false
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -101,33 +105,47 @@ final class PadView: UIView {
     func end() {
         guard finger != nil else { return }
         finger = nil
-        stroke(.cancelled)
+        if !onlyTaps { stroke(.cancelled) }
     }
 
+    private var side: Int { start.x < bounds.midX ? -1 : 1 }
+
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
-        // A second finger ends it without a mark, as it does for the hold in the grid.
-        if finger != nil { return end() }
-        guard let touch = touches.first, event?.allTouches?.count == 1 else { return }
+        guard let touch = touches.first else { return }
+        let others = event?.allTouches?.filter { $0 !== touch && $0.phase != .ended && $0.phase != .cancelled } ?? []
+        if finger != nil {
+            // A second finger ends the stroke without a mark, as it does for the hold in the grid.
+            // Two thumbs that tap in turn overlap, though: a finger that has only rested, and not
+            // for long, has tapped, and the one that joins it is heard as a tap of its own.
+            guard !strayed, touch.timestamp - began < 0.5 else { return end() }
+            let tapped = side
+            end()
+            stroke(.tapped(tapped))
+        } else if touches.count > 1 || others.contains(where: { $0.view !== self }) {
+            // Two fingers at once, or one on the photo, are something else, such as a pinch.
+            return
+        }
+        onlyTaps = !others.isEmpty
         finger = touch
         start = touch.location(in: self)
         began = touch.timestamp
         strayed = false
         let room = window.map { $0.bounds.maxY - touch.location(in: $0).y } ?? .infinity
-        stroke(.began(start, width: bounds.width, room: room))
+        if !onlyTaps { stroke(.began(start, width: bounds.width, room: room)) }
     }
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard let finger, touches.contains(finger) else { return }
         let point = finger.location(in: self)
         if hypot(point.x - start.x, point.y - start.y) > FlowTouch.slop { strayed = true }
-        stroke(.moved(point, speed: nil))
+        if !onlyTaps { stroke(.moved(point, speed: nil)) }
     }
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard let finger, touches.contains(finger) else { return }
         self.finger = nil
         let isTap = !strayed && finger.timestamp - began < 0.5
-        stroke(.ended(tap: isTap ? (start.x < bounds.midX ? -1 : 1) : nil))
+        if onlyTaps { if isTap { stroke(.tapped(side)) } } else { stroke(.ended(tap: isTap ? side : nil)) }
     }
 
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) { end() }
@@ -167,6 +185,29 @@ struct FingerWatching: UIViewRepresentable {
             super.willMove(toWindow: window)
             self.window?.removeGestureRecognizer(watch)
             window?.addGestureRecognizer(watch)
+        }
+    }
+}
+
+/// Hears when the screen turns, also when its shape stays the same, as from one side to the other.
+struct TurnWatching: UIViewControllerRepresentable {
+    let turned: () -> Void
+
+    func makeUIViewController(context: Context) -> Watcher { Watcher() }
+    func updateUIViewController(_ controller: Watcher, context: Context) { controller.turned = turned }
+
+    final class Watcher: UIViewController {
+        var turned: () -> Void = {}
+
+        override func loadView() {
+            view = UIView()
+            view.isUserInteractionEnabled = false
+        }
+
+        override func viewWillTransition(to size: CGSize, with coordinator: any UIViewControllerTransitionCoordinator) {
+            // The finger is now over another part of the screen, and means nothing by it.
+            turned()
+            super.viewWillTransition(to: size, with: coordinator)
         }
     }
 }

@@ -11,6 +11,10 @@ import UIKit
     /// Zoomed in far enough to judge sharpness. It ends only when he is all the way out again,
     /// so that a pinch around the border does not read the large pictures over and over.
     private(set) var isClose = false
+    /// The app is out of sight, where the large pictures only take memory.
+    var isAway = false { didSet { if isAway != oldValue { for pane in panes.values { pane.sharpen() } } } }
+    /// Whether the panes show the large pictures now.
+    var showsSharp: Bool { isClose && !isAway }
     /// Tells the viewer that one of the two changed.
     var changed: () -> Void = {}
     private var panes: [ObjectIdentifier: (follow: () -> Void, sharpen: () -> Void)] = [:]
@@ -86,7 +90,8 @@ final class PaneView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate 
     /// What is being read for the photo in view. It stops when another photo takes its place.
     private var preview: ImageLoader.Request?
     /// Where the finger of the present drag came down, and the room under it down to the edge of the screen.
-    private(set) var touchDown = CGPoint.zero
+    /// Where the finger of a drag came down. Unknown once another finger has joined it.
+    private(set) var touchDown: CGPoint?
     private(set) var room = CGFloat.infinity
     private let pace = Pace()
     /// How fast the finger of the present drag goes to the right, in points a second. Nothing
@@ -158,7 +163,7 @@ final class PaneView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate 
         (isSharp, awaitsSharp) = (false, false)
         accessibilityLabel = "Photo, \(photo.when(.dateTime.day().month(.wide).hour().minute().second()))"
         // The best copy at hand shows at once: never the photo before, and no blank where a tile is known.
-        let sharp = zoom.isClose ? ImageLoader.shared.sharpPicture(photo.id) : nil
+        let sharp = zoom.showsSharp ? ImageLoader.shared.sharpPicture(photo.id) : nil
         let ready = sharp ?? ImageLoader.shared.ready(photo.id), hasPreview = ImageLoader.shared.hasPreview(photo.id)
         picture.image = ready
         isSharp = sharp != nil
@@ -231,7 +236,7 @@ final class PaneView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate 
     /// neighbour he was just looking at. It gives way again when he is all the way out.
     private func sharpen() {
         guard let photo else { return }
-        guard zoom.isClose else {
+        guard zoom.showsSharp else {
             awaitsSharp = false
             guard isSharp else { return }
             isSharp = false
@@ -247,7 +252,7 @@ final class PaneView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate 
     }
 
     private func take(_ image: UIImage, of photo: Photo) {
-        guard self.photo == photo, zoom.isClose, !isSharp else { return }
+        guard self.photo == photo, zoom.showsSharp, !isSharp else { return }
         // From here on the smaller picture, if it comes later, must not take its place.
         isSharp = true
         picture.image = image
@@ -273,6 +278,9 @@ final class PaneView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate 
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
         // A drag is known only some points after it began. A stroke counts from where the finger came down.
         guard gestureRecognizer !== pan else {
+            // The first finger only. One that joins it must not move where the stroke began, and
+            // which of the two goes on is not known: the drag then counts from where it began itself.
+            guard pan.numberOfTouches == 0 else { touchDown = nil; return true }
             touchDown = touch.location(in: self)
             room = window.map { $0.bounds.maxY - touch.location(in: $0).y } ?? .infinity
             return true

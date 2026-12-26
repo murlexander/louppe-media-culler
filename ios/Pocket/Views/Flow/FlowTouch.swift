@@ -62,6 +62,8 @@ struct FlowTouch: Equatable, Sendable {
     private var anchor: CGPoint
     /// Steps taken since then, by a stroke that may turn out to decide.
     private var slanted = 0
+    /// Those of them that the last move took. The end of the list may take them back.
+    private var fresh = 0
     private var strokeStart = CGPoint.zero
     private var lockPoint = CGPoint.zero
     /// A swipe: fast until it has been seen to go slowly.
@@ -101,6 +103,7 @@ struct FlowTouch: Equatable, Sendable {
     mutating func move(to point: CGPoint, speed: CGFloat? = 0) -> Int {
         gone = point.x - self.point.x
         self.point = point
+        fresh = 0
         let before = offset
         switch phase {
         case .resting: rest(speed)
@@ -113,6 +116,8 @@ struct FlowTouch: Equatable, Sendable {
     /// The list ended before all the steps were taken. The finger now stands at the last photo.
     mutating func blocked(_ lost: Int) {
         offset -= lost
+        // A step that was never taken is not one to go back when the stroke turns out to decide.
+        if fresh != 0 { (slanted, fresh) = (slanted - lost, fresh - lost) }
         origin = point.x - CGFloat(direction * offset) * Self.step
         settled = offset
         ended = lost > 0 ? 1 : -1
@@ -135,6 +140,8 @@ struct FlowTouch: Equatable, Sendable {
         guard ticks >= 5, ticks > 21 ? (ticks - 21) % 2 == 0 : (ticks - 5) % 4 == 0 else { return 0 }
         offset += way
         origin -= CGFloat(side) * Self.step
+        // He watched this photo come, so a push from here is about the one in view.
+        (slanted, fresh) = (0, 0)
         return way
     }
 
@@ -155,12 +162,13 @@ struct FlowTouch: Equatable, Sendable {
         let before = offset
         follow()
         if swipes { pace(speed, from: before) }
-        slanted += offset - before
+        fresh = offset - before
+        slanted += fresh
         let dx = abs(point.x - anchor.x), dy = abs(point.y - anchor.y)
         if dx > 12, dx >= dy {
             // Still along the row, which a thumb draws as an arc.
             anchor = point
-            slanted = 0
+            (slanted, fresh) = (0, 0)
         } else if marks, dy >= Self.turn, dy > dx {
             // The photo he was looking at before the stroke, not the one a leaning stroke slid on to.
             offset -= slanted
@@ -180,8 +188,13 @@ struct FlowTouch: Equatable, Sendable {
         // A speed that is not known changes nothing: a swipe stays one until it is seen to go slowly.
         if let speed { if abs(speed) > Self.quick { isQuick = true } else if abs(speed) < Self.slow { isQuick = false } }
         guard isQuick else {
-            // He slowed down. From here the photos follow the finger again, one every step.
-            if isCapped { origin = point.x - CGFloat(direction * offset) * Self.step }
+            // He slowed down. From here the photos follow the finger again, one every step, and
+            // what the swipe had gone before counts for no more than its one photo.
+            if heading != 0 {
+                let limit = settled + heading
+                if heading > 0 ? offset > limit : offset < limit { (offset, isCapped) = (limit, true) }
+                if isCapped || offset != settled { origin = point.x - CGFloat(direction * offset) * Self.step }
+            }
             (settled, heading, isCapped) = (offset, 0, false)
             return
         }
@@ -202,7 +215,7 @@ struct FlowTouch: Equatable, Sendable {
         phase = .deciding
         strokeStart = point
         lockPoint = self.point
-        slanted = 0
+        (slanted, fresh) = (0, 0)
         decide()
     }
 

@@ -256,10 +256,16 @@ import XCTest
         XCTAssertEqual(place, before - 1, "sliding right goes back")
         thumb.press(forDuration: 0.05, thenDragTo: thumb.withOffset(CGVector(dx: 0, dy: -90)), withVelocity: .slow, thenHoldForDuration: 0.2)
         XCTAssertEqual(mark, "Yes")
-        // Under the strip the screen ends after 45 points. No is still within reach.
+        // Under the strip the screen ends soon. No is still within reach, from its lowest part too.
         XCTAssertLessThan(app.frame.maxY - rail.frame.midY, 64, "less room than a push down takes upright")
-        thumb.press(forDuration: 0.05, thenDragTo: thumb.withOffset(CGVector(dx: 0, dy: 40)), withVelocity: .slow, thenHoldForDuration: 0.2)
+        XCTAssertGreaterThanOrEqual(app.frame.maxY - rail.frame.maxY, 36, "room for the shortest push down and a finger's edge")
+        thumb.press(forDuration: 0.05, thenDragTo: thumb.withOffset(CGVector(dx: 0, dy: 50)), withVelocity: .slow, thenHoldForDuration: 0.2)
         XCTAssertEqual(mark, "No", "a push down on a phone on its side")
+        app.buttons.matching(identifier: "Undo").allElementsBoundByIndex.first { $0.isHittable }?.tap()
+        XCTAssertEqual(mark, "Yes")
+        let low = rail.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.92))
+        low.press(forDuration: 0.05, thenDragTo: low.withOffset(CGVector(dx: 0, dy: 33)), withVelocity: .slow, thenHoldForDuration: 0.2)
+        XCTAssertEqual(mark, "No", "from the lowest part of the strip")
         XCTAssertGreaterThan(pane.frame.height, app.frame.height * 0.75, "the photo keeps most of the height")
         shot("dial-landscape")
         // The grid behind has an Undo of its own.
@@ -507,6 +513,28 @@ import XCTest
         nothingIsMarked("and back upright")
         Fingers.play([push("dial", up: true)])
         XCTAssertEqual(mark, "Yes", "the strip works again")
+    }
+
+    /// From one side to the other the strip stays where it is, and the stroke ends all the same.
+    func testTurningThePhoneOverEndsTheStroke() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
+        open("dial")
+        defer { XCUIDevice.shared.orientation = .portrait }
+        let upright = app.frame.size
+        XCUIDevice.shared.orientation = .landscapeLeft
+        sleep(2)
+        // The fingers do not turn with the phone: they are told where the strip is on the upright screen.
+        let thumb = middle(rail), high = CGPoint(x: thumb.x + 6, y: thumb.y - 90)
+        func turned(_ point: CGPoint) -> CGPoint { CGPoint(x: upright.width - point.y, y: point.x) }
+        Fingers.play([Fingers.line(turned(thumb), turned(high), from: 0, to: 0.2) + [(turned(high), 0.4)]])
+        try XCTSkipUnless(mark == "Yes", "the fingers did not find the strip of the turned phone")
+        app.buttons.matching(identifier: "Undo").allElementsBoundByIndex.first { $0.isHittable }?.tap()
+        nothingIsMarked("taken back")
+        Fingers.play([Fingers.line(turned(thumb), turned(high), from: 0, to: 0.2) + [(turned(high), 5)]], background: true)
+        Thread.sleep(forTimeInterval: 1.5)
+        XCUIDevice.shared.orientation = .landscapeRight
+        Thread.sleep(forTimeInterval: 5)
+        nothingIsMarked("a push that the turn interrupted")
     }
 
     /// Tap and Swipe on a phone on its side. Dial is in testVideoAndLandscape.

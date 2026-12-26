@@ -28,9 +28,15 @@ actor CardQueue {
         return try await work()
     }
 
-    /// Something else now needs what is waiting under this name.
+    /// Something else now needs what is waiting under this name. Of the photos in view and of
+    /// the tiles the one asked for last goes first, so one that is asked for again counts as new.
     func raise(_ key: String, to priority: Priority) {
-        for index in waiting.indices where waiting[index].key == key && waiting[index].priority < priority { waiting[index].priority = priority }
+        // One that was given up may still stand here for a moment, before the one that replaced it.
+        guard let index = waiting.lastIndex(where: { $0.key == key }), waiting[index].priority <= priority else { return }
+        guard priority == .tile || priority == .inView else { return waiting[index].priority = priority }
+        var entry = waiting.remove(at: index)
+        entry.priority = priority
+        waiting.append(entry)
     }
 
     private func enter(_ key: String, _ priority: Priority) async throws {

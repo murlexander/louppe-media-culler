@@ -208,7 +208,14 @@ struct ViewerScreen: View {
         watched
             // A turned phone builds the strip anew, and an app that leaves the front hears no more of the finger.
             .onChange(of: isLow) { endStroke() }
-            .onChange(of: phase) { if phase != .active { endStroke() } }
+            .onChange(of: phase) {
+                if phase != .active { endStroke() }
+                // Out of sight the large pictures only take memory. They are read again when he is back.
+                zoom.isAway = phase == .background
+                aim()
+            }
+            // A turn that leaves the strip where it is, such as from one side to the other, ends the stroke too.
+            .background { TurnWatching { endStroke() } }
             // The thumb works at the lower edge: a push down there is not a swipe for the system.
             .defersSystemGestures(on: .bottom)
             .task(id: viewer.shots.map { viewer.stack.photos[$0].id }) {
@@ -346,7 +353,8 @@ struct ViewerScreen: View {
         HStack(spacing: 0) {
             VStack(spacing: 0) {
                 photoArea
-                rail.frame(height: 48)
+                // Raised, so that a push down for No has room from the lowest part of the strip too.
+                rail.frame(height: 48).padding(.bottom, 16)
             }
             .ignoresSafeArea(edges: .top)
             VStack(spacing: 8) {
@@ -507,7 +515,9 @@ struct ViewerScreen: View {
         return ZoomPane(photo: photo, edits: PhotoEdits.shared.count[photo.id, default: 0], zoom: zoom, drag: { drag($0, in: index) }, tap: { side in
             if flow == .tap { if side != 0 { walk(side) } } else { viewer.active = index }
         }, hasSides: flow == .tap, mark: model.decisions[photo.id], actions: [
-            ("Yes", { mark(.yes) }), ("No", { mark(.no) }), ("Next photo", { say(1) }), ("Previous photo", { say(-1) }), ("Undo", { undo() }),
+            // Of two at once, VoiceOver acts on the one it stands on.
+            ("Yes", { viewer.active = index; mark(.yes) }), ("No", { viewer.active = index; mark(.no) }),
+            ("Next photo", { viewer.active = index; say(1) }), ("Previous photo", { viewer.active = index; say(-1) }), ("Undo", { undo() }),
         ])
             .overlay(alignment: .bottomTrailing) {
                 if viewer.isPair, let decision = model.decisions[photo.id] { Mark(decision: decision).padding(10) }
@@ -652,6 +662,10 @@ struct ViewerScreen: View {
             if let verdict = viewer.lift() { mark(verdict) } else if let tap, wasResting { walk(tap) }
         case .cancelled:
             endStroke()
+        case .tapped(let side):
+            // One of two thumbs that tap the strip in turn. No stroke is under way, so nothing is marked.
+            endStroke()
+            walk(side)
         }
     }
 
@@ -665,7 +679,7 @@ struct ViewerScreen: View {
     /// Reads the pictures around the photo in view, and keeps the large ones while he looks closely.
     private func aim() {
         preloader.aim(at: viewer.place, in: viewer.ids, heading: heading)
-        ImageLoader.shared.keepSharp(isClose ? viewer.closeUp(heading: heading) : [])
+        ImageLoader.shared.keepSharp(isClose && !zoom.isAway ? viewer.closeUp(heading: heading) : [])
     }
 
     // MARK: Actions

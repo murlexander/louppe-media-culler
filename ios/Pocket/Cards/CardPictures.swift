@@ -22,7 +22,9 @@ import UniformTypeIdentifiers
     @ObservationIgnored private var written = 0
     /// The same shot may be open twice, such as a card in its reader and as a folder. The last one is read.
     @ObservationIgnored private var origins: [String: [Origin]] = [:]
-    @ObservationIgnored private var underway: [String: (task: Task<CGImage, any Error>, wanted: Int)] = [:]
+    /// A reading, and everyone who waits for it, each with how much it matters to them.
+    @ObservationIgnored private var underway: [String: (task: Task<CGImage, any Error>, waiters: [Int: CardQueue.Priority])] = [:]
+    @ObservationIgnored private var waiters = 0
 
     init(folder: URL, limit: Int = 600 << 20) { (self.folder, self.limit) = (folder, limit) }
 
@@ -63,33 +65,31 @@ import UniformTypeIdentifiers
     }
 
     private func share(_ id: String, _ priority: CardQueue.Priority) async throws -> CGImage {
+        waiters += 1
+        let waiter = waiters
         if let running = underway[id] {
-            underway[id]!.wanted += 1
+            underway[id]!.waiters[waiter] = priority
             if let queue = origin(id)?.queue { Task { await queue.raise(id, to: priority) } }
-            return try await waited(id, running.task)
+            return try await waited(id, running.task, waiter)
         }
         let origin = origin(id), place = place(of: id)
         let task = Task {
             if let kept = await Self.kept(place) { return kept }
             guard let origin else { throw CardError.disconnected }
+            // Whoever joined meanwhile may want it more.
+            let priority = underway[id]?.waiters.values.max() ?? priority
             let image = try await Foreground.shared.unpaused { try await origin.queue.run(id, priority) { try await Self.read(origin, side: Self.side) } }
             wrote(await Self.keep(image, at: place))
             return image
         }
-        underway[id] = (task, 1)
-        return try await waited(id, task)
+        underway[id] = (task, [waiter: priority])
+        return try await waited(id, task, waiter)
     }
 
-    private func waited(_ id: String, _ task: Task<CGImage, any Error>) async throws -> CGImage {
-        defer {
-            // The last one to lose interest stops the reading.
-            if underway[id]?.task == task {
-                underway[id]!.wanted -= 1
-                if underway[id]!.wanted == 0 { task.cancel(); underway[id] = nil }
-            }
-        }
+    private func waited(_ id: String, _ task: Task<CGImage, any Error>, _ waiter: Int) async throws -> CGImage {
+        defer { leave(id, task, waiter) }
         do {
-            let image = try await withTaskCancellationHandler { try await task.value } onCancel: { Task { @MainActor in self.leave(id, task) } }
+            let image = try await withTaskCancellationHandler { try await task.value } onCancel: { Task { @MainActor in self.leave(id, task, waiter) } }
             if unreadable.contains(id) { unreadable.remove(id) }
             return image
         } catch {
@@ -100,9 +100,10 @@ import UniformTypeIdentifiers
         }
     }
 
-    /// A tile that scrolled away stops waiting at once, unless someone else wants the same picture.
-    private func leave(_ id: String, _ task: Task<CGImage, any Error>) {
-        guard let running = underway[id], running.task == task, running.wanted == 1 else { return }
+    /// A tile that scrolled away, or a photo he flicked past, stops waiting at once. The last one
+    /// to lose interest stops the reading, so that it stands in nobody’s way.
+    private func leave(_ id: String, _ task: Task<CGImage, any Error>, _ waiter: Int) {
+        guard underway[id]?.task == task, underway[id]!.waiters.removeValue(forKey: waiter) != nil, underway[id]!.waiters.isEmpty else { return }
         task.cancel()
         // Nobody may join it any more. Whoever did would ask again and again, get the same answer
         // at once each time, and never let go of the main thread.

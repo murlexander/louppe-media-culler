@@ -65,10 +65,19 @@ final class ImageLoader {
         let now = await Task.detached(priority: .userInitiated) { PhotoAssets.fetch(Array(old.keys)) }.value
         for (id, asset) in old where now[id]?.modificationDate != asset.modificationDate {
             assets[id] = now[id]
-            tiles.removeObject(forKey: id as NSString)
-            previews.removeObject(forKey: id as NSString)
-            PhotoEdits.shared.changed(id)
+            forget(id)
         }
+    }
+
+    /// Lets go of every picture of a photo that no longer looks like them, the large one he may
+    /// be looking at too, and tells the views that show it to read it again.
+    func forget(_ id: String) {
+        tiles.removeObject(forKey: id as NSString)
+        previews.removeObject(forKey: id as NSString)
+        sharp[id] = nil
+        sharpFailed.remove(id)
+        if let entry = sharpening.removeValue(forKey: id) { cancel(entry.request) }
+        PhotoEdits.shared.changed(id)
     }
 
     func asset(_ id: String) -> PHAsset? {
@@ -197,8 +206,9 @@ final class ImageLoader {
     func keepSharp(_ ids: [String]) {
         for id in sharp.keys where !ids.contains(id) { sharp[id] = nil }
         for (id, entry) in sharpening where !ids.contains(id) {
-            cancel(entry.request)
+            // Forgotten first: a request that answers while it is cancelled has not failed.
             sharpening[id] = nil
+            cancel(entry.request)
         }
         for id in sharpWaiting.keys where !ids.contains(id) { sharpWaiting[id] = nil }
         if ids.isEmpty { sharpFailed = [] }
@@ -225,8 +235,14 @@ final class ImageLoader {
         let number = sharpCount
         if CardPhoto.isOnCard(id) {
             sharpening[id] = (number, .card(Task {
-                let image = try? await sharpFromCard(id, isNear: isNear)
-                if !Task.isCancelled { took(image, of: id, number) }
+                var image: UIImage?, isFile = true
+                do { image = try await sharpFromCard(id, isNear: isNear) } catch {
+                    // A card that was pulled or gives nothing out says nothing about the file.
+                    // The picture is asked for again when the card is back.
+                    if case .disconnected? = error as? CardError { isFile = false }
+                    if case .closed? = error as? CardError { isFile = false }
+                }
+                if !Task.isCancelled { took(image, of: id, number, isFile: isFile) }
             }))
             return
         }
@@ -243,11 +259,13 @@ final class ImageLoader {
         if sharpening[id]?.number == number { sharpening[id]?.request = .library(request) }
     }
 
-    private func took(_ image: UIImage?, of id: String, _ number: Int) {
+    /// `isFile` says that a picture that did not come is missing because of the file itself.
+    private func took(_ image: UIImage?, of id: String, _ number: Int, isFile: Bool = true) {
         // Let go of meanwhile, or asked for again.
         guard sharpening[id]?.number == number else { return }
         sharpening[id] = nil
         guard let image else {
+            guard isFile else { return }
             sharpFailed.insert(id)
             sharpWaiting[id] = nil
             return
@@ -263,8 +281,9 @@ final class ImageLoader {
         guard let origin = CardPictures.shared.origin(id) else { throw CardError.disconnected }
         // A video has its first frame, and nothing larger.
         guard origin.shot.still != nil || origin.shot.raw != nil else { throw CardError.unreadable(origin.shot.shown.name) }
-        return UIImage(cgImage: try await origin.queue.run(id + " sharp", .near) {
-            try await PictureFile(file: origin.shot.sharpest, card: origin.card).picture(side: Self.sharpSide)
+        // Like the smaller one, it is read again when it failed only because the app had left the front.
+        return UIImage(cgImage: try await Foreground.shared.unpaused {
+            try await origin.queue.run(id + " sharp", .near) { try await PictureFile(file: origin.shot.sharpest, card: origin.card).picture(side: Self.sharpSide) }
         })
     }
 
