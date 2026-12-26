@@ -260,6 +260,10 @@ always render inactive, so they are for layout review only. Active captures need
 the desktop: schedule them with the owner. Check every image's window chrome
 before uploading.
 
+New Store pictures and videos show no people's faces, in thumbnails and on the map
+too. Look at every photo in the demo folder before filming, because Grid and the
+Browser show all of them.
+
 ## App Store Connect facts
 
 - A browser sign-in lasts about a day. Batch every App Store Connect task right
