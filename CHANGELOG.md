@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Move, mark and filter faster, most of all in large folders. In a 17,000-photo folder a held arrow key redraws the window in about 21 ms per photo instead of 60, Yes or No in Gallery takes 31 ms instead of 120, a click in Browser 21 ms instead of 58, and turning a filter on or off about 28 ms instead of 190. Measured on an M2 Pro Mac.
+- Move, mark and filter faster, most of all in large folders. In a 17,000-photo folder, with an arrow key held down, the next photo follows about 17 ms after each press instead of 74. Yes or No in Gallery takes 27 ms instead of 128, a click in Grid 20 ms instead of 58, and turning a filter on or off 25 ms instead of about 180. Measured on an M2 Pro Mac.
 - Open folders sooner. A 17,000-photo folder you have opened before is ready in 0.9 seconds instead of 1.5 and uses about 200 MB less memory. Exported JPEGs with captions or keywords open in about half the time the first time.
 - See the sharp photo sooner after you click another one, and go back to 100% without waiting for the photo again. Search in Filter answers 50 ms after the last letter instead of 150.
 - See a small preview of a JPEG XL photo at once while the full photo loads. It is the one the camera stored in the file, so a photo you edited in another app can show its old look for a moment, blurred.
