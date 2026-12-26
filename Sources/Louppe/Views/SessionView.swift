@@ -1708,10 +1708,23 @@ struct ViewModePicker: View, Equatable {
                 .accessibilityLabel(L10n.text("Map"))
                 .tag(ViewMode.map)
         }
-        .pickerStyle(.segmented)
+        .modifier(ViewTabsStyle())
         .tint(Color.louppeFilledAccent)
         .help(help)
         .disabled(!isEnabled)
+    }
+}
+
+/// The three views are equal choices. The segmented style draws a line between
+/// two that aren't selected, which sets Map apart from Gallery and Grid; the
+/// tabs style looks the same without it. Older systems have no way to hide it.
+private struct ViewTabsStyle: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(macOS 27, *) {
+            content.pickerStyle(.tabs)
+        } else {
+            content.pickerStyle(.segmented)
+        }
     }
 }
 

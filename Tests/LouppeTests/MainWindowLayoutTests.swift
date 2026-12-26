@@ -257,6 +257,7 @@ final class MainWindowLayoutTests: XCTestCase {
         let shown = try window.picker()
         XCTAssertEqual(shown.control.segmentCount, 3)
         XCTAssertTrue(shown.control.isEnabled)
+        if #available(macOS 27, *) { XCTAssertEqual(shown.control.role, .tabs, "No line between two views") }
         XCTAssertEqual(shown.item.label, L10n.text("View"))
         XCTAssertEqual(try window.checkedOverflowViews(), [0])
         XCTAssertFalse((shown.item.toolTip ?? "").isEmpty)

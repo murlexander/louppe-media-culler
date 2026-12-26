@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Show or hide the two side panels from one place: the Browser button (Folders in an archive) now sits beside Info at the right of the toolbar, in one shared control.
+- See Gallery, Grid and Map as three equal views: on macOS 27, the thin line beside Map in the toolbar is gone.
 - Move, mark and filter faster, most of all in large folders. In a 17,000-photo folder, with an arrow key held down, the next photo follows about 17 ms after each press instead of 74. Yes or No in Gallery takes 27 ms instead of 128, a click in Grid 20 ms instead of 58, and turning a filter on or off 25 ms instead of about 180. Measured on an M2 Pro Mac.
 - Open folders sooner. A 17,000-photo folder you have opened before is ready in 0.9 seconds instead of 1.5 and uses about 200 MB less memory. Exported JPEGs with captions or keywords open in about half the time the first time.
 - See the sharp photo sooner after you click another one, and go back to 100% without waiting for the photo again. Search in Filter answers 50 ms after the last letter instead of 150.
