@@ -265,6 +265,21 @@ struct Decisions: Equatable, Sendable {
         return Undone(act: step.act, ids: Self.names(step.asked, in: ids).sorted { place($0) < place($1) })
     }
 
+    /// Nothing can bring deleted photos back, so no step is about them any more. A step that also marked others
+    /// goes on for those. An order or a stack that had one of them in it cannot be told as it was, so it is
+    /// not undone, and neither are the ones it was built on. The marks stay.
+    mutating func forgetSteps(of deleted: Set<String>) {
+        var ordered = deleted, stacked = deleted
+        history = history.reversed().compactMap { step in
+            var step = step
+            step.asked.removeAll(where: deleted.contains)
+            step.marks = step.marks.filter { !deleted.contains($0.key) }
+            if !ordered.isDisjoint(with: step.moved) { ordered.formUnion(step.moved); step.moved = [] }
+            if !stacked.isDisjoint(with: step.groups.keys) { stacked.formUnion(step.groups.keys); step.groups = [:] }
+            return step.marks.isEmpty && step.moved.isEmpty && step.groups.isEmpty ? nil : step
+        }.reversed()
+    }
+
     /// Puts a pick back beside the ones it lay between.
     private mutating func restore(_ id: String, from old: [String]) {
         guard let place = old.firstIndex(of: id) else { order.append(id); return }

@@ -1,6 +1,6 @@
 # Louppe Pocket
 
-An iPhone and iPad prototype for one job: turning 500 trip photos into a post. It works on the real Photos library and has no dependencies. It uses the network only for tips, which go through Apple. It adds picks to albums and imports photos from cards and cameras. It never edits or deletes a photo, and never changes anything on a card.
+An iPhone and iPad prototype for one job: turning 500 trip photos into a post. It works on the real Photos library and has no dependencies. It uses the network only for tips, which go through Apple. It adds picks to albums and imports photos from cards and cameras. It never edits a photo, deletes only what you tell it to, and never changes anything on a card.
 
 It has one window of any size. From 960 points of width the picks stand beside the grid, and below that they are in the bar at the bottom, on a phone and on most upright iPads alike. On a half-open iPhone Duo the photo in the viewer stands above the fold.
 
@@ -13,6 +13,17 @@ It has one window of any size. From 960 points of width the picks stand beside t
 Undo works inside the open trip and shows what it took back, and says so when the filter hides that photo. “Clear All Marks” in the More menu takes every Yes and No in the open trip, album or card away, also those of photos that the filter hides, and says before how many there are. The stack menu in the viewer does the same for one stack. Each is one step for Undo, which lasts until the app is closed. A cloud marks photos whose original is in iCloud. The app reads their small local copies and downloads nothing.
 
 Keys on iPad: arrows move, F is Yes, D is No, Space opens and closes, Z undoes. A shows all, P photos, V videos, U unmarked, Y Yes and N No. G turns grouping on or off. In the viewer with Buttons, S shows two shots, and Return is “Only This” where a stack is open.
+
+## Deleting
+
+The More menu has two ways to delete photos from Photos, each shown with its count while there is something to delete:
+
+- **Delete No** takes the photos marked No. iOS asks before it deletes.
+- **Delete No and Unmarked** leaves only the photos marked Yes. The app asks first, with both counts, and then iOS asks.
+
+Both take only photos that the grid shows and that match the filter now, and never one marked Yes. Hidden pictures count only while they are shown. With grouping on, the shots behind a cover count one by one. In an album, the photos go from Photos and not only from the album. Photos that iOS lets no app delete, such as synced and shared ones, are left out and counted. If the marks, the filter or the library change before iOS asks, nothing is deleted and the app says so.
+
+Deleted photos stay in Recently Deleted in Photos for 30 days, and only Photos can bring them back. Undo skips them: it takes back what a step did to the other photos, and leaves out steps that changed the order or a stack with a deleted photo in it. Their marks are kept, so a recovered photo has its mark again. On a card or camera there is nothing to delete with.
 
 ## Filters
 
@@ -111,7 +122,7 @@ open Pocket.xcodeproj                  # choose a simulator, press Run
 Tools/seed.sh <pictures folder> <udid> # optional: 648 test pictures, 512 of them one trip
 ```
 
-`Tools/make-project.py` rewrites the project file. `Tools/make-card.swift` makes the folder of a test card. `POCKET_GROUP=1` starts a debug or test build with grouping on, `keep` leaves it as the last run did, and without it grouping is off. Simulators have no USB port, so tests set `POCKET_CARD` to a folder, and the app treats it as a card that is plugged in while the folder exists. That code is only in the Debug and Testing configurations. Tests use Testing, which is optimised like Release. `Tools/calibrate` measures stacking against known scenes, in the test library or in real shoots that you describe in a manifest. `Tools/cloud-only.sh` marks simulator photos as iCloud-only. Tests: `xcodebuild test -scheme Pocket -destination id=<udid>`, with AccessTests first because they grant access. `DeviceTests` walks through every screen and is meant for each kind of device: an iPhone, an iPad, and an iPhone Duo open and closed. `POCKET_FOLD=125` keeps its last test in the viewer for that many seconds while you fold and turn a Duo in Device Hub.
+`Tools/make-project.py` rewrites the project file. `Tools/make-card.swift` makes the folder of a test card. `POCKET_GROUP=1` starts a debug or test build with grouping on, `keep` leaves it as the last run did, and without it grouping is off. Simulators have no USB port, so tests set `POCKET_CARD` to a folder, and the app treats it as a card that is plugged in while the folder exists. That code is only in the Debug and Testing configurations. Tests use Testing, which is optimised like Release. `Tools/calibrate` measures stacking against known scenes, in the test library or in real shoots that you describe in a manifest. `Tools/cloud-only.sh` marks simulator photos as iCloud-only. Tests: `xcodebuild test -scheme Pocket -destination id=<udid>`, with AccessTests first because they grant access. `DeleteFlowTests` adds photos and deletes them, so give it a simulator of its own. It never runs on a device. `DeviceTests` walks through every screen and is meant for each kind of device: an iPhone, an iPad, and an iPhone Duo open and closed. `POCKET_FOLD=125` keeps its last test in the viewer for that many seconds while you fold and turn a Duo in Device Hub.
 
 ## Run it on your iPhone
 

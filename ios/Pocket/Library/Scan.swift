@@ -114,6 +114,33 @@ final class Scan {
         return photos.lazy.map(\.shot).filter { seen.insert($0.id).inserted }
     }
 
+    // MARK: Deleting
+
+    /// Whether each photo can be deleted, once Photos has said so.
+    private(set) var canDelete: [String: Bool] = [:]
+    /// From his tap until Photos has answered.
+    var isDeleting = false
+
+    func readCanDelete(from library: any PhotoRemover = LibraryRemover()) async {
+        guard source.card == nil else { return }
+        let new = await library.canDelete(source.photos.map(\.id))
+        canDelete.merge(new) { $1 }
+    }
+
+    /// What can be deleted now: only photos in the grid that pass the filter with their marks of this moment.
+    /// Nothing on a card.
+    func removals(_ decisions: Decisions) -> [Removal] {
+        guard source.card == nil else { return [] }
+        let marks = decisions.marks
+        let here = Filtered(days.flatMap(\.stacks).flatMap(\.photos), filter, marks: marks, settled: marks, kinds: kinds, readings: readings).shown
+        return Removal.choices(among: here, marks: marks, canDelete: canDelete)
+    }
+
+    /// These are gone from the library. The app hears of it from Photos too, but only a moment later.
+    func remove(_ gone: Set<String>) {
+        update(Source(id: source.id, kind: source.kind, title: source.title, dates: source.dates, photos: source.photos.filter { !gone.contains($0.id) }))
+    }
+
     // MARK: Marks
 
     /// Takes in new marks. No photo leaves the grid by them, and one that passes the filter again comes back.
