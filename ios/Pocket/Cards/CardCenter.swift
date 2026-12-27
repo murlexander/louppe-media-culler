@@ -90,6 +90,8 @@ import Observation
     /// A folder chosen by hand. iOS says nothing when its drive is pulled out, so it is looked at.
     @discardableResult
     func open(folder: URL) -> CardSession {
+        // The same folder chosen twice is one card.
+        if let open = sessions.first(where: { $0.isConnected && (($0.card as? LoggedCard)?.inner as? FolderCard)?.isAt(folder) == true }) { return open }
         let session = connect(LoggedCard(FolderCard(folder)))
         if watch == nil {
             watch = Task { [weak self] in
