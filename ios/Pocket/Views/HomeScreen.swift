@@ -13,6 +13,8 @@ struct HomeScreen: View {
     @State private var showsAllAlbums = false
     /// The width between the margins, which says how many trips and albums stand side by side.
     @State private var width: CGFloat = 0
+    /// How far the buttons of an iPad window reach into the page. There is no bar to hold them.
+    @State private var windowButtons: CGFloat = 0
 
     var body: some View {
         @Bindable var model = model
@@ -78,6 +80,8 @@ struct HomeScreen: View {
                 .font(.subheadline).foregroundStyle(Color.quiet).buttonStyle(.plain)
                 .frame(minHeight: 44).contentShape(.rect).padding(.bottom, 12)
         }
+        .contentMargins(.top, windowButtons, for: .scrollContent)
+        .onGeometryChange(for: CGFloat.self) { max(0, $0.containerCornerInsets.topLeading.height) } action: { windowButtons = $0 }
     }
 
     /// Two quick taps open one grid, not two.

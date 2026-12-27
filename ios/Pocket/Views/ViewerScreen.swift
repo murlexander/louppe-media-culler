@@ -705,15 +705,19 @@ struct ViewerScreen: View {
     private func takeOut() {
         let photos = viewer.stack.photos, shot = viewer.shot
         let taken = photos.filter { $0.shot.id == photos[shot].shot.id }, rest = photos.filter { !taken.contains($0) }
+        // The menu may have been open while the other shots were deleted elsewhere.
+        guard !rest.isEmpty else { return }
         regroup([rest, taken], as: .split, showing: rest[min(shot, rest.count - 1)].id, saying: "Shot \(shot + 1) now stands alone")
     }
 
     private func split() {
         let photos = viewer.stack.photos, shot = viewer.stack.start(of: viewer.shot)
+        guard shot > 0 else { return }
         regroup([Array(photos[..<shot]), Array(photos[shot...])], as: .split, showing: photos[shot].id, saying: "Split into \(shot) and \(photos.count - shot)")
     }
 
     private func join(_ by: Int) {
+        guard viewer.scenes.indices.contains(viewer.scene + by) else { return }
         let photos = (viewer.stack.photos + viewer.scenes[viewer.scene + by].photos).sorted { $0.date < $1.date }
         regroup([photos], as: .join, showing: viewer.photo.id, saying: "\(photos.count) shots in one group")
     }
