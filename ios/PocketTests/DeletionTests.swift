@@ -280,12 +280,18 @@ private final class ScriptedLibrary: PhotoRemover, @unchecked Sendable {
 
     func testOnlyPhotosThatAreGoneCountAsDeleted() async {
         let library = library(), model = model(), scan = await scan(model, library)
+        var reached: [Count] = []
+        model.reached = { reached.append($0) }
         library.stubborn = ["b"]
         let words = await Deletion(library: library).run(scan.removals(model.decisions)[0], in: scan, model)
         XCTAssertEqual(words, "Deleted 1 of 2 photos. It stays in Recently Deleted in Photos for 30 days.")
         XCTAssertEqual(shown(scan), ["a", "b", "d", "e"])
         let again = await Deletion(library: library).run(scan.removals(model.decisions)[0], in: scan, model)
         XCTAssertEqual(again, "Nothing was deleted. Photos still has the photos.")
+        XCTAssertEqual(reached, [], "not finished while one is left")
+        library.stubborn = []
+        _ = await Deletion(library: library).run(scan.removals(model.decisions)[0], in: scan, model)
+        XCTAssertEqual(reached, [.firstFinish])
     }
 
     func testNothingIsDeletedWhenTheSetHasChanged() async {

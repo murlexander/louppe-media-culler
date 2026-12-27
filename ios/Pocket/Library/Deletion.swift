@@ -95,6 +95,7 @@ struct LibraryRemover: PhotoRemover {
             model.forgetSteps(of: gone)
             scan.remove(gone)
         }
+        if gone == said.ids { model.reached(.firstFinish) }
         return said.result(deleted: gone.count, failure: failure)
     }
 }

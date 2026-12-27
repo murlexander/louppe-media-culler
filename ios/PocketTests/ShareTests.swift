@@ -227,6 +227,8 @@ private final class Asked: @unchecked Sendable {
         let sharing = Sharing(folder: folder)
         sharing.maker = maker(MemoryOriginals(photos: ["a": photo("A.JPG"), "b": photo("B.JPG")]))
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first), root = try XCTUnwrap(scene.keyWindow?.rootViewController)
+        var finished = 0
+        sharing.finished = { finished += 1 }
         for round in 0..<2 {
             sharing.start([.library("a"), .library("b")], from: .grid)
             // As fast as a finger, and again when the files are made but the sheet is not up.
@@ -241,6 +243,10 @@ private final class Asked: @unchecked Sendable {
             try await Task.sleep(for: .seconds(1))
             XCTAssertNil(root.presentedViewController?.presentedViewController)
             if round == 0 { XCTAssertEqual(inside(folder).count, 3) }
+            // What the system says after he gave up, and after the files went out.
+            (root.presentedViewController as? UIActivityViewController)?.completionWithItemsHandler?(round == 0 ? nil : .mail, round == 1, nil, nil)
+            _ = await waitUntil(2) { finished == round }
+            XCTAssertEqual(finished, round)
             root.dismiss(animated: true)
             // Closed by the app and not by him, so its files may wait for the next start.
             let isGone = await waitUntil(20) { root.presentedViewController == nil }

@@ -18,6 +18,8 @@ import UIKit
     @ObservationIgnored var maker = ShareMaker()
     /// Tests look at what would be shown instead of showing it.
     @ObservationIgnored var show: ((SharedFiles, URL) -> Void)?
+    /// The sheet says that they went where he sent them.
+    @ObservationIgnored var finished: () -> Void = {}
     /// How long files stay that AirDrop may still be sending.
     @ObservationIgnored var grace = Duration.seconds(30 * 60)
     @ObservationIgnored private let folder: URL
@@ -79,8 +81,9 @@ import UIKit
         let sheet = UIActivityViewController(activityItems: files.map { SharedFile($0, use) }, applicationActivities: nil)
         // They are in Photos already, or on a card, from where Import brings them and remembers it.
         sheet.excludedActivityTypes = [.saveToCameraRoll]
-        sheet.completionWithItemsHandler = { [weak sheet] activity, isDone, _, _ in
+        sheet.completionWithItemsHandler = { [weak self, weak sheet] activity, isDone, _, _ in
             Task { @MainActor in
+                if isDone { self?.finished() }
                 // One way of sharing was given up, and the sheet may stand there for another.
                 if activity != nil, !isDone {
                     try? await Task.sleep(for: .seconds(1))

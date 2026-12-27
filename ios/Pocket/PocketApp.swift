@@ -5,12 +5,15 @@ struct PocketApp: App {
     @State private var model: PocketModel
     @State private var support: Support
     @State private var tips: Tips
+    @State private var counts: Counts
 
     init() {
-        let support = Self.support, model = Self.start()
-        model.gaveMark = support.sorted
+        let support = Self.support, counts = Self.counts, model = Self.start()
+        model.gaveMark = { support.sorted(); counts.happened(.firstMark) }
+        model.reached = counts.happened
         _model = State(initialValue: model)
         _support = State(initialValue: support)
+        _counts = State(initialValue: counts)
         _tips = State(initialValue: Tips(shop: Self.shop, tipped: support.end))
     }
 
@@ -28,6 +31,21 @@ struct PocketApp: App {
         }
         #endif
         return Support(defaults: .standard)
+    }
+
+    /// Tests keep no counts unless `POCKET_COUNTS` asks for the question. Only the App Store version sends any.
+    private static var counts: Counts {
+        #if DEBUG
+        let environment = ProcessInfo.processInfo.environment
+        guard environment["POCKET_STORE"] != nil else { return Counts(defaults: .standard) }
+        guard environment["POCKET_COUNTS"] != nil, let defaults = UserDefaults(suiteName: "counts-test") else { return Counts(defaults: nil) }
+        var history = CountHistory()
+        history.dates[.firstMark] = Date(timeIntervalSinceNow: -86_400)
+        defaults.set(try? JSONEncoder().encode(history), forKey: Counts.key)
+        return Counts(defaults: defaults)
+        #else
+        return Counts(defaults: .standard, send: CountServer.send)
+        #endif
     }
 
     private static var shop: any TipShop {
@@ -74,6 +92,7 @@ struct PocketApp: App {
                 .environment(model)
                 .environment(support)
                 .environment(tips)
+                .environment(counts)
                 .tint(.louppeAccent)
         }
     }

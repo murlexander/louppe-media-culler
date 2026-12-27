@@ -82,11 +82,14 @@ private func forever() async throws { while true { try await Task.sleep(for: .se
     func testPhotosArriveWholeAndInOrder() async throws {
         let files = Shots.pairs(5), session = await session(ScriptedCard(files)), importer = launch()
         let order = [3, 0, 4, 1, 2].map { shots(session)[$0] }
+        var finished = 0
+        importer.finishedWhole = { finished += 1 }
         importer.start(order, parts: .both, from: session)
         XCTAssertEqual(importer.progress?.total, 5)
         XCTAssertEqual(importer.progress?.totalBytes, files.reduce(0) { $0 + Int64($1.data.count) })
         let outcome = await ended(importer)
         XCTAssertEqual(outcome, Importer.Outcome(end: .done, card: "X-T50", total: 5, arrived: 5, failures: []))
+        XCTAssertEqual(finished, 1)
         XCTAssertEqual(library.assets.map { $0.names[0] }, ["DSCF0004.JPG", "DSCF0001.JPG", "DSCF0005.JPG", "DSCF0002.JPG", "DSCF0003.JPG"])
         XCTAssertEqual(carried, order.map(\.id))
         check(files)
@@ -195,6 +198,7 @@ private func forever() async throws { while true { try await Task.sleep(for: .se
             for asset in library.assets { library.delete(asset.id) }
             let card = ScriptedCard(files), session = await session(card), importer = launch()
             card.before = { moment, card in if moment == .copy("DSCF0004.RAF", half: half) { card.pull() } }
+            importer.finishedWhole = { XCTFail("half of it is still on the card") }
             importer.start(shots(session), parts: .both, from: session)
             let outcome = await ended(importer)
             XCTAssertEqual(outcome, Importer.Outcome(end: .disconnected, card: "X-T50", total: 6, arrived: 3, failures: []))
@@ -202,10 +206,13 @@ private func forever() async throws { while true { try await Task.sleep(for: .se
             let words = CardWords.ending(outcome!, device: "iPhone")
             XCTAssertEqual(words.title, "X-T50 Was Disconnected")
             XCTAssertEqual(words.details, "3 of 6 are in your library. The other 3 are still marked Yes. Plug it in again to go on.")
+            var whole = 0
+            importer.finishedWhole = { whole += 1 }
             let back = await self.session(ScriptedCard(files))
             importer.start(shots(back), parts: .both, from: back)
             let rest = await ended(importer)
             XCTAssertEqual(rest?.total, 3)
+            XCTAssertEqual(whole, 1, "the rest has arrived")
             check(files)
         }
     }

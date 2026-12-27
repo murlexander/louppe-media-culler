@@ -6,10 +6,11 @@ import XCTest
 
     override func setUp() async throws { continueAfterFailure = false }
 
-    private func start(_ letter: String?, tips: String = "all", card: URL? = nil) {
+    private func start(_ letter: String?, tips: String = "all", card: URL? = nil, question: Bool = false) {
         app.launchEnvironment = ["POCKET_STORE": UUID().uuidString, "POCKET_TIPS": tips]
         app.launchEnvironment["POCKET_LETTER"] = letter
         app.launchEnvironment["POCKET_CARD"] = card?.path
+        app.launchEnvironment["POCKET_COUNTS"] = question ? "1" : nil
         app.launch()
         XCTAssertTrue(app.buttons["trip"].firstMatch.waitForExistence(timeout: 30))
     }
@@ -43,6 +44,25 @@ import XCTest
         shot("letter-again")
         app.buttons["Don’t Ask Again"].tap()
         XCTAssertTrue(app.staticTexts["Hey, it’s Alex again"].waitForNonExistence(timeout: 5))
+    }
+
+    /// The question comes without the letter, and its answer can be changed at the end of Home.
+    func testTheQuestionComesAloneAndCanBeChangedLater() {
+        start("first", question: true)
+        XCTAssertTrue(app.staticTexts["Share anonymous stats with Louppe?"].waitForExistence(timeout: 10))
+        shot("question")
+        app.buttons["Don’t Share"].tap()
+        XCTAssertTrue(app.staticTexts["Share anonymous stats with Louppe?"].waitForNonExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["Hey, Alex here"].waitForExistence(timeout: 4), "the letter waits for the next visit")
+        let support = app.buttons["Support Louppe"]
+        for _ in 0..<12 where !support.exists || !support.isHittable { app.swipeUp() }
+        support.tap()
+        let choice = app.switches["Share Anonymous Stats"].firstMatch
+        XCTAssertTrue(choice.waitForExistence(timeout: 5))
+        XCTAssertEqual(choice.value as? String, "0")
+        choice.switches.firstMatch.tap()
+        XCTAssertEqual(choice.value as? String, "1")
+        shot("tips-stats")
     }
 
     /// Home without a letter, the way to the tips at its end, and what they say where nothing is for sale.

@@ -8,7 +8,7 @@ The app is called Louppe. It shares the Mac app’s App Store record (6820131477
 | Description, promotional text, keywords | In the draft in 11 languages. Edit `listing.py`, run it, then run `fill_draft.py`. No native speaker has read the text outside English. |
 | Review notes | In the draft, from `review-notes.txt`. |
 | Tips | The Mac app’s three products, approved by Apple. Nothing to add. |
-| App Privacy answers | Shared. The mobile app collects nothing. The Mac app’s answer changes to Product Interaction with 1.16, and then the page says so for both. |
+| App Privacy answers | Shared: Product Interaction for Analytics, not linked, no tracking, from the release of Mac 1.16 or of the first mobile version with counts, whichever comes first. |
 | Export question | Answered in the app: it uses no encryption of its own. |
 | Privacy policy | Branch `site-mobile` in the website repository, on top of `site-1.16`. It must be live before the app is submitted. |
 | Build | `Tools/archive.sh --check` passes or names what is wrong. Signing is untested. |

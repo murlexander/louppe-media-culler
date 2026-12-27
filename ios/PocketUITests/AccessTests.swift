@@ -41,7 +41,8 @@ import XCTest
         // By place: elements of the other process never count as hittable. A second run finds the
         // first run's choice still selected.
         let screen = app.windows.firstMatch.frame
-        let shown = photos.allElementsBoundByIndex.filter { !$0.isSelected }.map(\.frame).filter { screen.insetBy(dx: 0, dy: screen.height * 0.3).contains($0) }
+        // The picker of a large iPad has small symbols with the same label beside its photos.
+        let shown = photos.allElementsBoundByIndex.filter { !$0.isSelected }.map(\.frame).filter { $0.width > 60 && screen.insetBy(dx: 0, dy: screen.height * 0.3).contains($0) }
         for frame in shown.prefix(6) { app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.midX, dy: frame.midY)).tap() }
         picture("24-limited-picker")
         app.buttons["Done"].firstMatch.tap()

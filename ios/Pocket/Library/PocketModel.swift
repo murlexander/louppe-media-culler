@@ -54,6 +54,8 @@ final class PocketModel {
     let sharing = Sharing()
     /// He gave a photo a Yes or No, as opposed to taking one back or importing.
     @ObservationIgnored var gaveMark: () -> Void = {}
+    /// Something he asked for is finished, or he opened a camera or card.
+    @ObservationIgnored var reached: (Count) -> Void = { _ in }
 
     @ObservationIgnored private let file: DecisionFile
     @ObservationIgnored private let pauses: [Duration]
@@ -79,6 +81,8 @@ final class PocketModel {
             change { $0.carry(shot, to: asset) }
             return await saved()
         }
+        cards.importer.finishedWhole = { [weak self] in self?.reached(.firstFinish) }
+        sharing.finished = { [weak self] in self?.reached(.firstFinish) }
         // The same shot may lie on two cards, with another file on each.
         cards.listed = { [weak self] shots in
             guard let self else { return }

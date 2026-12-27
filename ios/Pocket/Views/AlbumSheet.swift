@@ -102,7 +102,11 @@ struct AlbumSheet: View {
     private func add(to target: PhotoLibrary.AlbumTarget, title: String) {
         isWorking = true
         Task {
-            do { result = Result(name: title, what: try await PhotoLibrary.add(picks, to: target)) } catch { failure = error.localizedDescription }
+            do {
+                let what = try await PhotoLibrary.add(picks, to: target)
+                result = Result(name: title, what: what)
+                if what.added > 0, what.missing == 0 { model.reached(.firstFinish) }
+            } catch { failure = error.localizedDescription }
             isWorking = false
         }
     }

@@ -1,15 +1,17 @@
 import SwiftUI
 
 enum SupportSheet: Identifiable, Hashable {
-    case letter(Letter), tips
+    case letter(Letter), tips, question
     var id: Self { self }
 }
 
 /// Shows Alex's letter on a quiet Home screen, a second after everything has settled, and the tips when he asks
-/// for them. The letter never comes with news, an import or a card, and never while he opens something.
+/// for them. The letter never comes with news, an import or a card, and never while he opens something. The
+/// question about the counts follows the same rules, comes once, and moves a letter to the next visit.
 struct SupportHosting: ViewModifier {
     @Environment(PocketModel.self) private var model
     @Environment(Support.self) private var support
+    @Environment(Counts.self) private var counts
     @Environment(\.scenePhase) private var phase
     @Binding var sheet: SupportSheet?
     /// He has gone somewhere from Home, or a sheet of Home is open.
@@ -19,7 +21,7 @@ struct SupportHosting: ViewModifier {
         isElsewhere || sheet != nil || model.problem != nil || model.isUnsaved || !model.cards.sessions.isEmpty
             || model.cards.importer.progress != nil || model.cards.importer.interrupted != nil
     }
-    private var isReady: Bool { phase == .active && model.isLoaded && !model.photos.isEmpty && !isBusy && support.due != nil }
+    private var isReady: Bool { phase == .active && model.isLoaded && !model.photos.isEmpty && !isBusy && (support.due != nil || counts.isDue) }
 
     func body(content: Content) -> some View {
         content
@@ -27,13 +29,14 @@ struct SupportHosting: ViewModifier {
                 switch shown {
                 case .letter(let letter): LetterSheet(letter: letter, end: support.end) { sheet = .tips }
                 case .tips: TipSheet()
+                case .question: QuestionSheet()
                 }
             }
-            .onChange(of: isBusy, initial: true) { _, busy in if busy { support.postpone() } }
+            .onChange(of: isBusy, initial: true) { _, busy in if busy { postpone() } }
             .onChange(of: phase) { _, new in
                 switch new {
                 case .background: support.wentAway()
-                case .active: support.cameBack()
+                case .active: if support.cameBack() { counts.newVisit() }
                 default: break
                 }
             }
@@ -41,10 +44,21 @@ struct SupportHosting: ViewModifier {
                 guard isReady else { return }
                 do { try await Task.sleep(for: .seconds(1)) } catch { return }
                 // The folder picker and iOS's own questions belong to other views.
-                guard isReady, let letter = support.due, !Self.isCovered else { return support.postpone() }
-                support.showed()
-                sheet = .letter(letter)
+                guard isReady, !Self.isCovered else { return postpone() }
+                if counts.isDue {
+                    support.postpone()
+                    counts.showed()
+                    sheet = .question
+                } else if let letter = support.due {
+                    support.showed()
+                    sheet = .letter(letter)
+                }
             }
+    }
+
+    private func postpone() {
+        support.postpone()
+        counts.postpone()
     }
 
     private static var isCovered: Bool {
@@ -78,10 +92,37 @@ private struct LetterSheet: View {
     }
 }
 
-struct TipSheet: View {
-    @Environment(Tips.self) private var tips
+/// Asks once. Closing it is no answer, and nothing is sent without one. Neither answer stands out.
+private struct QuestionSheet: View {
+    @Environment(Counts.self) private var counts
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
+        SupportPage {
+            Text("Share anonymous stats with Louppe?").font(.title2.bold()).accessibilityAddTraits(.isHeader)
+            Text("Five counts, each sent once, with no photos or IDs. They tell me whether people find Louppe useful.")
+            Text("You can change this under Support Louppe at the end of Home.").foregroundStyle(Color.quiet)
+            Link("What’s Sent", destination: Self.explanation).frame(minHeight: 44)
+        } actions: {
+            Button { answer(true) } label: { wide("Share") }.buttonStyle(.glass)
+            Button { answer(false) } label: { wide("Don’t Share") }.buttonStyle(.glass)
+        }
+    }
+
+    static let explanation = URL(string: "https://louppe.eu/privacy/#iphone-ipad")!
+
+    private func answer(_ share: Bool) {
+        counts.isSharing = share
+        dismiss()
+    }
+}
+
+struct TipSheet: View {
+    @Environment(Tips.self) private var tips
+    @Environment(Counts.self) private var counts
+
+    var body: some View {
+        @Bindable var counts = counts
         SupportPage(title: "Support Louppe") {
             Text("I make Louppe, and it’s free for everyone. Tips help me keep building it.")
             Text("A tip is a one-time purchase and doesn’t unlock anything.").foregroundStyle(Color.quiet)
@@ -92,6 +133,11 @@ struct TipSheet: View {
             case .failed(let words): Text("The tip did not go through. \(words)")
             }
             if case .failed(let words) = tips.offer { Text(words) }
+            VStack(alignment: .leading, spacing: 4) {
+                Toggle("Share Anonymous Stats", isOn: $counts.isSharing).tint(.louppeFilledAccent)
+                Text("Five counts, once each: that you chose this, your first Yes or No, one on a later day, your first finished import, album, share or deletion, and your first camera or card. Each has only the week. No photos or IDs.")
+                    .font(.footnote).foregroundStyle(Color.quiet)
+            }
             // Apple asks for the second link in the app, and GeoNames for the credit.
             VStack(alignment: .leading, spacing: 0) {
                 Link("Contact Alex", destination: URL(string: "mailto:a@alex-markin.com")!).frame(minHeight: 44)

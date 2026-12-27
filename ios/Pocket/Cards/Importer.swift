@@ -74,6 +74,8 @@ import UIKit
 
     /// Told of every shot that arrived. Answers whether its mark is safely on disk.
     @ObservationIgnored var arrived: (_ shot: String, _ asset: String) async -> Bool = { _, _ in true }
+    /// Everything he asked for has arrived.
+    @ObservationIgnored var finishedWhole: () -> Void = {}
     /// Returns when the app is at the front.
     @ObservationIgnored var untilActive: () async -> Void = { await Foreground.shared.wait() }
     @ObservationIgnored var freeSpace: () -> Int64 = { Importer.freeSpace }
@@ -303,6 +305,7 @@ import UIKit
         self.progress = nil
         work = nil
         (endedSession, session) = (session, nil)
+        if outcome?.left == 0 { finishedWhole() }
     }
 
     static func isGone(_ card: any Card) async -> Bool {

@@ -67,10 +67,14 @@ final class Support {
 
     func wentAway() { left = now() }
 
-    func cameBack() {
-        guard let left else { return }
+    /// Says whether this is a new visit.
+    @discardableResult
+    func cameBack() -> Bool {
+        guard let left else { return false }
         self.left = nil
-        if now().timeIntervalSince(left) >= Self.newVisit { due = history.letter(at: now()) }
+        guard now().timeIntervalSince(left) >= Self.newVisit else { return false }
+        due = history.letter(at: now())
+        return true
     }
 
     /// He gave a photo a Yes or No.
