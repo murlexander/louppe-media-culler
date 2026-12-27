@@ -130,7 +130,7 @@ import XCTest
         let some = try await PhotoLibrary.add([ids[0], more[0], "GONE/L0/001"], to: .existing(first.album))
         XCTAssertEqual(say(some), "1 Photo Added. Another was already in “Post”. One photo is no longer in your library.")
 
-        XCTAssertEqual(say(.init(album: first.album, added: 0, present: 0, missing: 2, isInOrder: true)), "Nothing New to Add. 2 picks are no longer in your library.")
+        XCTAssertEqual(say(.init(album: first.album, added: 0, present: 0, missing: 2, isInOrder: true)), "Nothing New to Add. 2 photos are no longer in your library.")
         XCTAssertEqual(PhotoLibrary.album(named: name.uppercased())?.id, first.album, "a second album of this name is offered, not made")
     }
 

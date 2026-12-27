@@ -104,6 +104,9 @@ import XCTest
 
     /// Yes with the ring on the tile, No with the button in the viewer.
     private func mark(_ tile: Int, _ decision: String) {
+        // After the viewer the tiles take a moment to be back.
+        for _ in 0..<20 where app.tiles().count <= tile { usleep(300_000) }
+        XCTAssertGreaterThan(app.tiles().count, tile)
         let frame = app.tiles()[tile].frame, corner = app.coordinate(withNormalizedOffset: .zero)
         guard decision == "No" else { return corner.withOffset(CGVector(dx: frame.minX + frame.width * 0.86, dy: frame.minY + frame.height * 0.86)).tap() }
         corner.withOffset(CGVector(dx: frame.midX, dy: frame.midY)).tap()
@@ -217,6 +220,29 @@ import XCTest
         answer("Delete", count: 5)
         XCTAssertTrue(app.staticTexts["No Photos"].waitForExistence(timeout: 10)); shot("5-empty")
         XCTAssertEqual(left(ids), [])
-        XCTAssertEqual(fetch(nil), before.subtracting(ids))
+        XCTAssertEqual(fetch(nil), before.subtracting(ids), "and iOS asked about the burst by its cover alone")
+    }
+
+    /// iOS deletes the whole burst with its cover. So the cover stays while another shot of it is to stay.
+    func testACoverNeverTakesTheShotHeKeeps() async throws {
+        let title = "Burst \(UUID().uuidString.prefix(6))", ids = try await add(0, burst: 4, album: title), before = fetch(nil)
+        let options = PHFetchOptions(); options.includeAllBurstAssets = true
+        var covers: [String] = []
+        PHAsset.fetchAssets(withLocalIdentifiers: ids, options: options).enumerateObjects { asset, _, _ in if asset.representsBurst { covers.append(asset.localIdentifier) } }
+        XCTAssertEqual(covers.count, 1)
+        let cover = try XCTUnwrap(ids.firstIndex(of: covers[0])), kept = cover == 2 ? 1 : 2
+        open(title)
+        waitForTiles(Array(repeating: "Unmarked", count: 4))
+        mark(kept, "Yes"); mark(cover, "No")
+        app.buttons["More"].tap(); sleep(2)
+        XCTAssertTrue(item("Delete No").exists); shot("6-cover")
+        XCTAssertFalse(item("Delete No").isEnabled, "it would take the photo marked Yes with it")
+        closeMenu()
+        menu("Delete No and Unmarked", says: "2 Unmarked. 1 burst cover stays"); item("Delete No and Unmarked").tap()
+        app.alerts["Delete 2 Photos?"].buttons["Delete"].tap()
+        answer("Delete", count: 2)
+        XCTAssertTrue(notice.waitForExistence(timeout: 5)); shot("7-cover-stays")
+        XCTAssertEqual(left(ids), [cover, kept])
+        XCTAssertEqual(fetch(nil), before.subtracting(ids.indices.filter { $0 != cover && $0 != kept }.map { ids[$0] }))
     }
 }

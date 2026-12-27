@@ -1,5 +1,14 @@
 import Photos
 
+/// What Photos says about deleting one photo.
+struct Deletable: Equatable, Sendable {
+    /// Photos lets no app delete synced and shared photos.
+    var isFree: Bool
+    /// The other shots of the burst that this photo is the cover of. Asked to delete a cover, iOS deletes the
+    /// whole burst. Asked for another shot of it, only that one.
+    var brings: Set<String> = []
+}
+
 /// What one of the two Delete choices would take from Photos, and what the app says about it.
 struct Removal: Equatable, Sendable {
     enum What: Sendable { case no, noAndUnmarked }
@@ -9,36 +18,60 @@ struct Removal: Equatable, Sendable {
     var unmarked: Set<String> = []
     /// Photos with these marks that Photos lets no app delete, as synced or shared ones. They are left out.
     var locked = 0
+    /// Covers of bursts of which another shot is to stay. They are left out, or iOS would delete that shot too.
+    var covers = 0
     /// Some of these pictures have not been looked at, and may be receipts that the grid hides once they are.
     var isWaiting = false
 
     var ids: Set<String> { no.union(unmarked) }
 
     /// The choices that would delete something. A photo counts once Photos has said whether it can be deleted.
-    static func choices(among photos: [Photo], marks: [String: Decision], canDelete: [String: Bool], isWaiting: Bool = false) -> [Removal] {
+    static func choices(among photos: [Photo], marks: [String: Decision], canDelete: [String: Deletable], isWaiting: Bool = false) -> [Removal] {
         var no = Removal(what: .no, no: []), both = Removal(what: .noAndUnmarked, no: [], isWaiting: isWaiting)
         for photo in photos where marks[photo.id] != .yes {
-            guard let isFree = canDelete[photo.id] else { continue }
+            guard let isFree = canDelete[photo.id]?.isFree else { continue }
             if marks[photo.id] == .no {
                 if isFree { no.no.insert(photo.id); both.no.insert(photo.id) } else { no.locked += 1; both.locked += 1 }
             } else {
                 if isFree { both.unmarked.insert(photo.id) } else { both.locked += 1 }
             }
         }
-        // Without an unmarked photo the second choice would be the first one again.
-        return (no.no.isEmpty ? [] : [no]) + (both.unmarked.isEmpty ? [] : [both])
+        no.spareBursts(canDelete)
+        both.spareBursts(canDelete)
+        // Without an unmarked photo the second choice would be the first one again. A choice of which only
+        // covers are left stands there without effect and says why.
+        return (no.no.isEmpty && no.covers == 0 ? [] : [no]) + (both.unmarked.isEmpty && !(both.no.isEmpty && both.covers > no.covers) ? [] : [both])
+    }
+
+    /// Leaves out each cover whose burst would not go as a whole.
+    private mutating func spareBursts(_ canDelete: [String: Deletable]) {
+        while true {
+            let ids = ids, kept = ids.filter { !(canDelete[$0]?.brings ?? []).isSubset(of: ids) }
+            guard !kept.isEmpty else { return }
+            no.subtract(kept)
+            unmarked.subtract(kept)
+            covers += kept.count
+        }
+    }
+
+    /// What Photos is asked for: of a burst that goes as a whole only the cover, so that its question names
+    /// the same number as the app.
+    static func request(for ids: Set<String>, _ canDelete: [String: Deletable]) -> [String] {
+        var brought: Set<String> = []
+        for id in ids.sorted() where !brought.contains(id) { brought.formUnion(canDelete[id]?.brings ?? []) }
+        return ids.subtracting(brought).sorted()
     }
 }
 
 /// What deleting asks of Photos. Tests put something else in its place.
 protocol PhotoRemover: Sendable {
-    /// The photos the library has, each with whether it can be deleted.
-    func canDelete(_ ids: [String]) async -> [String: Bool]
+    /// The photos the library has, each with whether it can be deleted and what goes with it.
+    func canDelete(_ ids: [String]) async -> [String: Deletable]
     func delete(_ ids: [String]) async throws
 }
 
 struct LibraryRemover: PhotoRemover {
-    func canDelete(_ ids: [String]) async -> [String: Bool] { await PhotoLibrary.canDelete(ids) }
+    func canDelete(_ ids: [String]) async -> [String: Deletable] { await PhotoLibrary.canDelete(ids) }
     func delete(_ ids: [String]) async throws { try await PhotoLibrary.delete(ids) }
 }
 
@@ -52,9 +85,11 @@ struct LibraryRemover: PhotoRemover {
         scan.isDeleting = true
         defer { scan.isDeleting = false }
         let ids = Array(said.ids), can = await library.canDelete(ids)
-        guard !said.isWaiting, scan.removals(model.decisions).contains(said), ids.allSatisfy({ can[$0] == true }) else { return Removal.changed }
+        scan.learn(can)
+        // While his earlier marks cannot be read, a photo marked Yes would pass for an unmarked one.
+        guard !model.isWaitingForFile, !said.isWaiting, scan.removals(model.decisions).contains(said), ids.allSatisfy({ can[$0]?.isFree == true && can[$0]!.brings.isSubset(of: said.ids) }) else { return Removal.changed }
         var failure: Int?
-        do { try await library.delete(ids) } catch PHPhotosError.userCancelled { return nil } catch { failure = (error as NSError).code }
+        do { try await library.delete(Removal.request(for: said.ids, can)) } catch PHPhotosError.userCancelled { return nil } catch { failure = (error as NSError).code }
         let gone = said.ids.subtracting(await library.canDelete(ids).keys)
         if !gone.isEmpty {
             model.forgetSteps(of: gone)
@@ -76,24 +111,29 @@ extension Removal {
     /// Under the name in the menu. An album could be taken for the only place the photos go from.
     func detail(inAlbum: Bool) -> String {
         if isWaiting { return "Still reading pictures" }
+        if ids.isEmpty { return "iOS would delete the whole burst" }
         let count = switch what {
         case .no: inAlbum ? "\(no.count) from Photos, not only the album" : Self.photos(no.count)
         case .noAndUnmarked: (no.isEmpty ? "" : "\(no.count) No, ") + "\(unmarked.count) Unmarked"
         }
-        return locked == 0 ? count : count + ". \(locked) can’t be deleted"
+        return count + (locked == 0 ? "" : ". \(locked) can’t be deleted") + (covers == 0 ? "" : covers == 1 ? ". 1 burst cover stays" : ". \(covers) burst covers stay")
     }
 
     var question: String { ids.count == 1 ? "Delete 1 Photo?" : "Delete \(ids.count) Photos?" }
 
     func explanation(inAlbum: Bool) -> String {
         "\(no.count) marked No, \(unmarked.count) unmarked. " + (ids.count == 1 ? "It is" : "They are") + " deleted from Photos" + (inAlbum ? ", not only from this album." : ".")
-            + (locked == 0 ? "" : " \(locked) more can’t be deleted.")
+            + (locked == 0 ? "" : " \(locked) more can’t be deleted.") + stay
+    }
+
+    private var stay: String {
+        covers == 0 ? "" : covers == 1 ? " 1 burst cover stays, because iOS would delete the rest of its burst with it." : " \(covers) burst covers stay, because iOS would delete the rest of their bursts with them."
     }
 
     func result(deleted: Int, failure: Int?) -> String {
         guard deleted > 0 else { return "Nothing was deleted. " + (failure.map { "Photos reported error \($0)." } ?? "Photos still has the photos.") }
         return "Deleted " + (deleted < ids.count ? "\(deleted) of \(Self.photos(ids.count))" : Self.photos(deleted)) + ". "
             + (deleted == 1 ? "It stays" : "They stay") + " in Recently Deleted in Photos for 30 days."
-            + (locked == 0 ? "" : " \(locked) can’t be deleted.")
+            + (locked == 0 ? "" : " \(locked) can’t be deleted.") + stay
     }
 }

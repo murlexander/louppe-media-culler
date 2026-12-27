@@ -119,16 +119,17 @@ final class Scan {
 
     // MARK: Deleting
 
-    /// Whether each photo can be deleted, once Photos has said so.
-    private(set) var canDelete: [String: Bool] = [:]
+    /// Whether each photo can be deleted and what goes with it, once Photos has said so.
+    private(set) var canDelete: [String: Deletable] = [:]
     /// From his tap until Photos has answered.
     var isDeleting = false
 
     func readCanDelete(from library: any PhotoRemover = LibraryRemover()) async {
         guard source.card == nil else { return }
-        let new = await library.canDelete(source.photos.map(\.id))
-        canDelete.merge(new) { $1 }
+        learn(await library.canDelete(source.photos.map(\.id)))
     }
+
+    func learn(_ new: [String: Deletable]) { canDelete.merge(new) { $1 } }
 
     /// What can be deleted now: only photos in the grid that pass the filter with their marks of this moment.
     /// Nothing on a card. A picture not read yet may be a receipt that the grid is about to hide, so the
@@ -143,6 +144,8 @@ final class Scan {
 
     /// These are gone from the library. The app hears of it from Photos too, but only a moment later.
     func remove(_ gone: Set<String>) {
+        // The cover of a burst can go once no other shot of it is left.
+        for id in canDelete.keys { canDelete[id]!.brings.subtract(gone) }
         update(Source(id: source.id, kind: source.kind, title: source.title, dates: source.dates, photos: source.photos.filter { !gone.contains($0.id) }))
     }
 
