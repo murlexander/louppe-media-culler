@@ -223,8 +223,8 @@ import XCTest
         let from = CGPoint(x: app.frame.midX, y: app.frame.height * 0.82), to = CGPoint(x: from.x, y: from.y - 300)
         let flick = Fingers.line(from, to, from: 0, to: 0.1)
         Fingers.play([flick, [(menu, 0.3), (menu, 0.34)]])
-        // The menu opens, and the grid runs on for two seconds under it.
-        Thread.sleep(forTimeInterval: 0.8)
+        // The menu opens, and the grid runs on for two seconds under it. A tap while it still opens is lost.
+        Thread.sleep(forTimeInterval: 1.2)
         Fingers.play([[(together, 0), (together, 0.04)]])
         sleep(2)
         XCTAssertTrue(title("45 photos"), "it came as soon as the grid stood still")
