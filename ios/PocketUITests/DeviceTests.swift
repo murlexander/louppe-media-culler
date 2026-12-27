@@ -210,6 +210,23 @@ import XCTest
         checkGrid("again")
     }
 
+    /// Home has no bar, so its first line must keep clear of the buttons of a small window by itself.
+    func test4BHomeInASmallWindow() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad)
+        start()
+        let heading = app.staticTexts["Card or Camera"]
+        XCTAssertTrue(heading.waitForExistence(timeout: 20))
+        let system = XCUIApplication(bundleIdentifier: "com.apple.springboard"), whole = window
+        func point(_ x: CGFloat, _ y: CGFloat) -> XCUICoordinate { system.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y)) }
+        point(whole.maxX - 10, whole.maxY - 10).press(forDuration: 0.3, thenDragTo: point(390, 760), withVelocity: .slow, thenHoldForDuration: 0.3)
+        sleep(2); shot("home-small")
+        XCTAssertLessThan(window.width, whole.width - 100, "the window did not shrink: \(window)")
+        print("NOTE heading \(heading.frame.minY - window.minY) under the top of the window")
+        XCTAssertGreaterThan(heading.frame.minY - window.minY, 44, "under the buttons of the window")
+        XCTAssertLessThan(heading.frame.minY - window.minY, 100)
+        app.swipeUp(); sleep(1); shot("home-small-scrolled")
+    }
+
     /// Stays in the viewer while something outside folds and opens an iPhone Duo. The photo in view
     /// must be the same one all the time, and nothing may be marked.
     func test5AFold() throws {
