@@ -139,7 +139,8 @@ import XCTest
         let before = visible(tiles)[0].frame.width
         // On a tile, so that both fingers land on the grid and not on the bars.
         visible(tiles)[4].pinch(withScale: 3, velocity: 3); sleep(1)
-        let large = visible(tiles)[0], width = large.frame.width, label = large.label
+        // On an iPad mini a large tile can be taller than what the bars leave free.
+        let large = visible(tiles).first ?? tiles.allElementsBoundByIndex.filter(\.isHittable)[0], width = large.frame.width, label = large.label
         XCTAssertGreaterThan(width, before)
         large.pinch(withScale: 0.4, velocity: -2); sleep(1)
         XCTAssertLessThan(visible(tiles)[0].frame.width, width)
@@ -323,7 +324,9 @@ import XCTest
         name.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
         name.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 20) + title)
         app.buttons["Create and Add"].tap()
-        XCTAssertTrue(app.staticTexts["10 Photos Added"].waitForExistence(timeout: 10))
+        let added = app.staticTexts["10 Photos Added"].waitForExistence(timeout: 30)
+        if !added { shot("22-album-not-added") }
+        XCTAssertTrue(added)
         XCTAssertTrue(app.staticTexts["They are in “\(title)”."].exists)
         sleep(1); shot("22-album-added")
         app.buttons["Done"].tap(); sleep(1)

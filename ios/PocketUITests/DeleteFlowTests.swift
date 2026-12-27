@@ -106,6 +106,7 @@ import XCTest
     private func mark(_ tile: Int, _ decision: String) {
         // After the viewer the tiles take a moment to be back.
         for _ in 0..<20 where app.tiles().count <= tile { usleep(300_000) }
+        if app.tiles().count <= tile { shot("0-tiles-missing"); print("NOTE tiles: \(app.tiles().map { "\($0.frame) \($0.value)" })") }
         XCTAssertGreaterThan(app.tiles().count, tile)
         let frame = app.tiles()[tile].frame, corner = app.coordinate(withNormalizedOffset: .zero)
         guard decision == "No" else { return corner.withOffset(CGVector(dx: frame.minX + frame.width * 0.86, dy: frame.minY + frame.height * 0.86)).tap() }
