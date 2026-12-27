@@ -179,6 +179,40 @@ private final class ScriptedLibrary: PhotoRemover, @unchecked Sendable {
         XCTAssertEqual(library.asked, [])
     }
 
+    /// Bit by bit a burst can go to its last shot, the cover.
+    func testTheCoverGoesOnceTheOthersAreGone() async {
+        let burst = ["a", "b", "c", "d"].enumerated().map { Photo(id: $1, date: start + Double($0) * 0.1, burst: "x") }
+        let library = library(), model = model()
+        library.bursts = [["b", "a", "c", "d"]]
+        let scan = await scan(model, library, photos: burst)
+        let first = await Deletion(library: library).run(scan.removals(model.decisions)[0], in: scan, model)
+        XCTAssertEqual(first?.hasPrefix("Deleted 1 photo."), true)
+        XCTAssertEqual(library.asked, [["c"]])
+        // Photos may not have told of the change yet.
+        model.change { $0.mark(["a", "d"], .no) }
+        XCTAssertEqual(scan.removals(model.decisions).map(\.ids), [["a", "b", "d"]])
+        let second = await Deletion(library: library).run(scan.removals(model.decisions)[0], in: scan, model)
+        XCTAssertEqual(second, "Deleted 3 photos. They stay in Recently Deleted in Photos for 30 days.")
+        XCTAssertEqual(library.asked, [["c"], ["b"]])
+    }
+
+    /// While the file with his marks cannot be read, a photo marked Yes looks like an unmarked one.
+    func testNothingIsDeletedWhileTheEarlierMarksAreUnread() async throws {
+        let place = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString), url = place.appending(path: "d.json")
+        try FileManager.default.createDirectory(at: place, withIntermediateDirectories: true)
+        try Data(#"{"version":1,"marks":{"d":"yes"},"order":["d"]}"#.utf8).write(to: url)
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: url.path)
+        let library = library(), model = PocketModel(file: DecisionFile(url: url), pauses: [.seconds(60)])
+        XCTAssertTrue(model.isWaitingForFile)
+        model.change { $0.mark(["b"], .no) }
+        let scan = await scan(model, library)
+        for choice in scan.removals(model.decisions) {
+            let words = await Deletion(library: library).run(choice, in: scan, model)
+            XCTAssertEqual(words, Removal.changed)
+        }
+        XCTAssertEqual(library.asked, [])
+    }
+
     func testNothingOnACard() async {
         let model = model(), scan = await scan(model, library(), kind: .card("card"))
         XCTAssertEqual(scan.canDelete, [:], "Photos is not even asked")
