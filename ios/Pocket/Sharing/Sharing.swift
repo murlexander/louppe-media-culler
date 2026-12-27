@@ -48,13 +48,16 @@ import UIKit
             }
             slow.cancel()
             Awake.keep("share", false)
-            (progress, work) = (nil, nil)
+            progress = nil
+            // Until the sheet is up, another tap on Share must not bring a second one.
+            defer { work = nil }
             guard let made, !Task.isCancelled else { return Self.remove(own) }
             if let show { show(made, own) } else if made.isWhole { await open(made.files, own) } else { await ask(made, own) }
         }
     }
 
-    func cancel() { work?.cancel() }
+    /// Once the files are made there is nothing left to cancel.
+    func cancel() { if progress != nil { work?.cancel() } }
 
     /// He went away from where he asked for it.
     func leave(_ place: Place) { if self.place == place { cancel() } }
@@ -111,6 +114,7 @@ import UIKit
             let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
             var top = (anchor?.window ?? scenes.compactMap(\.keyWindow).first)?.rootViewController
             while let next = top?.presentedViewController { top = next }
+            if top is UIActivityViewController { return false }
             if let top, !top.isBeingDismissed, !top.isBeingPresented, top.transitionCoordinator == nil {
                 if !(controller is UIAlertController), let popover = controller.popoverPresentationController {
                     popover.sourceView = anchor ?? top.view

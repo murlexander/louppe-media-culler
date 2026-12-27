@@ -113,7 +113,7 @@ struct SharedFiles: Equatable, Sendable {
         return (2...).lazy.map { "\(base) \($0)" + (type.isEmpty ? "" : "." + type) }.first { !taken.contains($0.lowercased()) }!
     }
 
-    static func isInCloud(_ error: any Error) -> Bool {
+    nonisolated static func isInCloud(_ error: any Error) -> Bool {
         switch (error as? PHPhotosError)?.code {
         case .networkAccessRequired, .networkError: true
         default: (error as NSError).domain == "CloudPhotoLibraryErrorDomain"
@@ -175,11 +175,26 @@ struct LibraryOriginals: PhotoOriginals {
         })
     }
 
-    /// In portions as Photos gives them out, so that no file is ever whole in memory and Cancel works at once.
+    /// What is on the device is taken from there. Only what is not may be downloaded.
     @concurrent func copy(_ file: PhotoOriginal.File, to place: URL, freeSpace: @escaping @Sendable () -> Int64, progress: @escaping @Sendable (Double) -> Void) async throws {
+        do { return try await copy(file, to: place, isDownload: false, freeSpace: freeSpace, progress: progress) } catch {
+            if error is CancellationError || Importer.end(for: error) != nil || !SharedFiles.mayDownload { throw error }
+            try? FileManager.default.removeItem(at: place)
+            do { try await copy(file, to: place, isDownload: true, freeSpace: freeSpace, progress: progress) } catch let second {
+                // The first answer says where the original is, and the second may only say that something failed.
+                throw ShareMaker.isInCloud(error) && Importer.end(for: second) == nil ? error : second
+            }
+        }
+    }
+
+    /// In portions as Photos gives them out, so that no file is ever whole in memory and Cancel works at once.
+    @concurrent private func copy(_ file: PhotoOriginal.File, to place: URL, isDownload: Bool, freeSpace: @escaping @Sendable () -> Int64, progress: @escaping @Sendable (Double) -> Void) async throws {
         guard let resource = file.resource else { throw CardError.unreadable(file.name) }
         let options = PHAssetResourceRequestOptions()
-        options.isNetworkAccessAllowed = SharedFiles.mayDownload
+        options.isNetworkAccessAllowed = false
+        if isDownload {
+            options.isNetworkAccessAllowed = SharedFiles.mayDownload
+        }
         // Of a download, which takes longer than the copy after it.
         options.progressHandler = { progress($0) }
         let sink = try Sink(place, freeSpace: freeSpace) { bytes in if let size = file.size, size > 0 { progress(Double(bytes) / Double(size)) } }

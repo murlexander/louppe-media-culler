@@ -229,9 +229,18 @@ private final class Asked: @unchecked Sendable {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first), root = try XCTUnwrap(scene.keyWindow?.rootViewController)
         for round in 0..<2 {
             sharing.start([.library("a"), .library("b")], from: .grid)
+            // As fast as a finger, and again when the files are made but the sheet is not up.
+            sharing.start([.library("a")], from: .grid)
+            _ = await waitUntil { sharing.progress == nil }
+            sharing.start([.library("a")], from: .grid)
             let isUp = await waitUntil(20) { root.presentedViewController is UIActivityViewController && root.presentedViewController?.isBeingPresented == false }
             XCTAssertTrue(isUp)
             if round == 0 { XCTAssertEqual(inside(folder).count, 3, "a folder with both") }
+            // Another tap meanwhile brings no second sheet and leaves no files.
+            sharing.start([.library("a")], from: .grid)
+            try await Task.sleep(for: .seconds(1))
+            XCTAssertNil(root.presentedViewController?.presentedViewController)
+            if round == 0 { XCTAssertEqual(inside(folder).count, 3) }
             root.dismiss(animated: true)
             // Closed by the app and not by him, so its files may wait for the next start.
             let isGone = await waitUntil(20) { root.presentedViewController == nil }

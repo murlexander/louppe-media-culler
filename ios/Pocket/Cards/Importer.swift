@@ -390,7 +390,7 @@ import UIKit
     private struct Unasked: LocalizedError { var errorDescription: String? { "Some of it was imported before. Open Import again to choose what to do." } }
 
     /// Troubles that would meet every shot after this one too.
-    static func end(for error: any Error) -> End? {
+    nonisolated static func end(for error: any Error) -> End? {
         if error is CancellationError { return .stopped }
         switch error as? CardError {
         case .disconnected: return .disconnected

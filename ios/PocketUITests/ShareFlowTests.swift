@@ -177,9 +177,9 @@ import XCTest
         button.tap()
         XCTAssertTrue(sheet.waitForExistence(timeout: 20)); sleep(1)
         let save = app.cells["Save to Files"].firstMatch
-        for _ in 0..<4 where !save.exists || !save.isHittable { sheet.swipeUp(); sleep(1) }
-        if save.exists {
-            save.tap(); sleep(3); shot("11-save-to-files")
+        if !save.exists || !save.isHittable, app.cells["View More"].firstMatch.exists { app.cells["View More"].firstMatch.tap(); sleep(2); shot("11-view-more") }
+        if save.exists, save.isHittable {
+            save.tap(); sleep(3); shot("12-save-to-files")
             app.navigationBars.buttons["Cancel"].firstMatch.tap(); sleep(3)
             print("NOTE after giving up Save to Files: sheet \(sheet.exists), files \(try files())")
             XCTAssertEqual(try files(), sheet.exists ? ["IMG_7002.JPG"] : [])
