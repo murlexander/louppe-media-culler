@@ -156,64 +156,11 @@ struct RootView: View {
         // Give native selection and active controls the app accent.
         .tint(Color.louppeAccent)
         .toggleStyle(LouppeToggleStyle())
-        .safeAreaInset(edge: .top, spacing: 0) {
-            VStack(spacing: 0) {
-                if let error = folderOpening.error {
-                    StatusBanner(
-                        systemImage: "folder.badge.questionmark",
-                        emphasis: .warning,
-                        dismissal: .init(label: L10n.text("Dismiss"), action: { folderOpening.error = nil })
-                    ) {
-                        Text(error)
-                    }
-                }
-                if store.recoveryNeedsAttention {
-                    RecoveryWarningBanner(
-                        message: store.recoveryAttentionMessage
-                            ?? L10n.text("Some interrupted files are still untouched."),
-                        canRetry: store.canRetryInterruptedOperationRecovery,
-                        retry: store.retryInterruptedOperationRecovery,
-                        keepFilesAsTheyAre: store.keepInterruptedFilesAsTheyAre
-                    )
-                }
-                if case .ready = store.phase, store.showsSessionRecoveryNotice {
-                    SessionRecoveryBanner(store: store)
-                }
-                if case .ready = store.phase, !store.leftOut.isEmpty {
-                    LeftOutBanner(items: store.leftOut)
-                }
-                if case .ready = store.phase, store.isRefreshingCamera, let camera = store.camera {
-                    StatusBanner(systemImage: "camera") { Text(L10n.text("Reading what is on “\(camera.name)”…")) }
-                } else if case .ready = store.phase, let notice = store.cameraNotice {
-                    StatusBanner(systemImage: "camera", emphasis: .warning) { Text(notice) }
-                }
-                if let notice = store.nestedSessionMergeNotice {
-                    StatusBanner(systemImage: "checkmark.circle",
-                                 dismissal: .init(label: L10n.text("Dismiss notification"),
-                                                  action: store.dismissNestedSessionMergeNotice)) {
-                        Text(notice)
-                    }
-                }
-                if let warning = store.persistenceWarning {
-                    PersistenceWarningBanner(
-                        message: warning,
-                        showsRetry: store.canRetryPersistence,
-                        retry: store.retryPersistence
-                    )
-                }
-            }
-            .accessibilityHidden(store.isRecoveringInterruptedOperations || isProgressPanelShowing)
-            // The banners' Retry and Restore are part of the locked window.
-            .disabled(store.isProgressFlowLocking)
-            .background {
-                GeometryReader { geometry in
-                    Color.clear.preference(
-                        key: WindowWarningSizeKey.self,
-                        value: geometry.size
-                    )
-                }
-            }
-        }
+        // Info's container takes the whole window whatever is reserved above
+        // it, so a session moves down and Welcome keeps its safe area.
+        .padding(.top, windowLayout == .session ? warningHeight : 0)
+        .overlay(alignment: .top) { if windowLayout == .session { banners } }
+        .safeAreaInset(edge: .top, spacing: 0) { if windowLayout != .session { banners } }
         .frame(
             minWidth: minimumContentSize.width,
             minHeight: minimumContentSize.height
@@ -267,6 +214,67 @@ struct RootView: View {
             locksClose: store.isProgressFlowLocking,
             onAvailableContentSizeChange: { availableContentSize = $0 }
         ))
+    }
+
+    // MARK: - Banners
+
+    private var banners: some View {
+        VStack(spacing: 0) {
+            if let error = folderOpening.error {
+                StatusBanner(
+                    systemImage: "folder.badge.questionmark",
+                    emphasis: .warning,
+                    dismissal: .init(label: L10n.text("Dismiss"), action: { folderOpening.error = nil })
+                ) {
+                    Text(error)
+                }
+            }
+            if store.recoveryNeedsAttention {
+                RecoveryWarningBanner(
+                    message: store.recoveryAttentionMessage
+                        ?? L10n.text("Some interrupted files are still untouched."),
+                    canRetry: store.canRetryInterruptedOperationRecovery,
+                    retry: store.retryInterruptedOperationRecovery,
+                    keepFilesAsTheyAre: store.keepInterruptedFilesAsTheyAre
+                )
+            }
+            if case .ready = store.phase, store.showsSessionRecoveryNotice {
+                SessionRecoveryBanner(store: store)
+            }
+            if case .ready = store.phase, !store.leftOut.isEmpty {
+                LeftOutBanner(items: store.leftOut)
+            }
+            if case .ready = store.phase, store.isRefreshingCamera, let camera = store.camera {
+                StatusBanner(systemImage: "camera") { Text(L10n.text("Reading what is on “\(camera.name)”…")) }
+            } else if case .ready = store.phase, let notice = store.cameraNotice {
+                StatusBanner(systemImage: "camera", emphasis: .warning) { Text(notice) }
+            }
+            if let notice = store.nestedSessionMergeNotice {
+                StatusBanner(systemImage: "checkmark.circle",
+                             dismissal: .init(label: L10n.text("Dismiss notification"),
+                                              action: store.dismissNestedSessionMergeNotice)) {
+                    Text(notice)
+                }
+            }
+            if let warning = store.persistenceWarning {
+                PersistenceWarningBanner(
+                    message: warning,
+                    showsRetry: store.canRetryPersistence,
+                    retry: store.retryPersistence
+                )
+            }
+        }
+        .accessibilityHidden(store.isRecoveringInterruptedOperations || isProgressPanelShowing)
+        // The banners' Retry and Restore are part of the locked window.
+        .disabled(store.isProgressFlowLocking)
+        .background {
+            GeometryReader { geometry in
+                Color.clear.preference(
+                    key: WindowWarningSizeKey.self,
+                    value: geometry.size
+                )
+            }
+        }
     }
 
     // MARK: - Status notice

@@ -506,7 +506,7 @@
 			<string>أزال %2$@ نسخة غير مكتملة</string>
 		</dict>
 	</dict>
-	<key>“%@” can’t send %lld files by cable, so they aren’t shown: %@. Use a card reader for them.</key>
+	<key>“%@” can’t send %lld files by cable, so they aren’t shown. Use a card reader for them: %@</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
 		<string>%1$#@count1@</string>
@@ -517,17 +517,17 @@
 			<key>NSStringFormatValueTypeKey</key>
 			<string>lld</string>
 			<key>zero</key>
-			<string>يتعذّر على “%3$@” إرسال %2$@ ملفات عبر الكابل، لذلك لا تظهر: %4$@. استخدم قارئ بطاقات لها.</string>
+			<string>يتعذّر على “%3$@” إرسال %2$@ ملفات عبر الكابل، لذلك لا تظهر. استخدم قارئ بطاقات لها: %4$@</string>
 			<key>one</key>
-			<string>يتعذّر على “%3$@” إرسال ملف واحد عبر الكابل، لذلك لا يظهر: %4$@. استخدم قارئ بطاقات له.</string>
+			<string>يتعذّر على “%3$@” إرسال ملف واحد عبر الكابل، لذلك لا يظهر. استخدم قارئ بطاقات له: %4$@</string>
 			<key>two</key>
-			<string>يتعذّر على “%3$@” إرسال ملفين عبر الكابل، لذلك لا يظهران: %4$@. استخدم قارئ بطاقات لهما.</string>
+			<string>يتعذّر على “%3$@” إرسال ملفين عبر الكابل، لذلك لا يظهران. استخدم قارئ بطاقات لهما: %4$@</string>
 			<key>few</key>
-			<string>يتعذّر على “%3$@” إرسال %2$@ ملفات عبر الكابل، لذلك لا تظهر: %4$@. استخدم قارئ بطاقات لها.</string>
+			<string>يتعذّر على “%3$@” إرسال %2$@ ملفات عبر الكابل، لذلك لا تظهر. استخدم قارئ بطاقات لها: %4$@</string>
 			<key>many</key>
-			<string>يتعذّر على “%3$@” إرسال %2$@ ملفًا عبر الكابل، لذلك لا تظهر: %4$@. استخدم قارئ بطاقات لها.</string>
+			<string>يتعذّر على “%3$@” إرسال %2$@ ملفًا عبر الكابل، لذلك لا تظهر. استخدم قارئ بطاقات لها: %4$@</string>
 			<key>other</key>
-			<string>يتعذّر على “%3$@” إرسال %2$@ ملف عبر الكابل، لذلك لا تظهر: %4$@. استخدم قارئ بطاقات لها.</string>
+			<string>يتعذّر على “%3$@” إرسال %2$@ ملف عبر الكابل، لذلك لا تظهر. استخدم قارئ بطاقات لها: %4$@</string>
 		</dict>
 	</dict>
 	<key>%lld items stayed on the camera.</key>

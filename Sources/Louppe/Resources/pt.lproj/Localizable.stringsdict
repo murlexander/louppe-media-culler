@@ -380,7 +380,7 @@
 			<string>removeu %2$@ cópias incompletas</string>
 		</dict>
 	</dict>
-	<key>“%@” can’t send %lld files by cable, so they aren’t shown: %@. Use a card reader for them.</key>
+	<key>“%@” can’t send %lld files by cable, so they aren’t shown. Use a card reader for them: %@</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
 		<string>%1$#@count1@</string>
@@ -391,11 +391,11 @@
 			<key>NSStringFormatValueTypeKey</key>
 			<string>lld</string>
 			<key>one</key>
-			<string>“%3$@” não consegue enviar %2$@ arquivo pelo cabo, por isso ele não aparece: %4$@. Use um leitor de cartões para ele.</string>
+			<string>“%3$@” não consegue enviar %2$@ arquivo pelo cabo, por isso ele não aparece. Use um leitor de cartões para ele: %4$@</string>
 			<key>many</key>
-			<string>“%3$@” não consegue enviar %2$@ de arquivos pelo cabo, por isso eles não aparecem: %4$@. Use um leitor de cartões para eles.</string>
+			<string>“%3$@” não consegue enviar %2$@ de arquivos pelo cabo, por isso eles não aparecem. Use um leitor de cartões para eles: %4$@</string>
 			<key>other</key>
-			<string>“%3$@” não consegue enviar %2$@ arquivos pelo cabo, por isso eles não aparecem: %4$@. Use um leitor de cartões para eles.</string>
+			<string>“%3$@” não consegue enviar %2$@ arquivos pelo cabo, por isso eles não aparecem. Use um leitor de cartões para eles: %4$@</string>
 		</dict>
 	</dict>
 	<key>%lld items stayed on the camera.</key>

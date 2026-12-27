@@ -327,6 +327,39 @@ final class ReviewControlsConsistencyTests: XCTestCase {
         XCTAssertLessThan(max(retry.width, settings.width), width - 28 - 20, "Not the full pane")
     }
 
+    /// Info's container takes the whole window, so a notice once lay over the
+    /// Browser's header and the filename in Info.
+    func testANoticeAboveTheSessionCoversNothing() async throws {
+        let fixture = try SelectionInteractionFixture()
+        defer { fixture.remove() }
+        let store = try fixture.readyStore(count: 6)
+        store.announce = { _ in }
+        store.viewMode = .gallery
+        store.showMetadataPanel = true
+        let window = PinnedOffscreenWindow(contentRect: CGRect(x: -20_000, y: -20_000, width: 1200, height: 760),
+                                           styleMask: [.titled, .resizable], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentViewController = NSHostingController(rootView: RootView(store: store))
+        window.orderBack(nil)
+        defer { window.contentViewController = nil; window.close() }
+        let host = try XCTUnwrap(window.contentViewController?.view)
+        func tops() async throws -> [CGFloat] {
+            try await SelectionInteractionFixture.settle(host)
+            return SelectionInteractionFixture.descendants(host).compactMap { $0 as? NSScrollView }
+                .filter { $0.bounds.width > 100 && $0.bounds.height > 200 }
+                .map { $0.convert($0.bounds, to: nil).maxY }
+        }
+        let before = try await tops()
+        XCTAssertGreaterThanOrEqual(before.count, 2, "Browser and Info")
+        store.cameraNotice = "The camera is disconnected."
+        let after = try await tops()
+        XCTAssertEqual(after.count, before.count)
+        for (before, after) in zip(before, after) { XCTAssertGreaterThan(before - after, 20) }
+        store.cameraNotice = nil
+        let again = try await tops()
+        XCTAssertEqual(again, before)
+    }
+
     /// Clean Up's panel locks the window: a click on a tile under the panel
     /// or beside it reaches nothing until the job ends.
     func testCleanUpProgressLocksTheReviewSurface() async throws {

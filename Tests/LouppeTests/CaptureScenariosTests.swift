@@ -376,7 +376,7 @@ final class CaptureScenariosTests: XCTestCase {
         },
         Scenario(name: "session-camera", description: "Photos on a camera that also holds clips it can't send.") { fixture in
             fixture.camera()
-            fixture.store.cameraNotice = L10n.plural("“%@” can’t send %lld files by cable, so they aren’t shown: %@. Use a card reader for them.",
+            fixture.store.cameraNotice = L10n.plural("“%@” can’t send %lld files by cable, so they aren’t shown. Use a card reader for them: %@",
                                                      5, arguments: ["X-T50", "DSCF0001.MOV, DSCF0002.MOV, DSCF0003.MOV…"])
             return Surface(view: AnyView(RootView(store: fixture.store)), size: CGSize(width: 1280, height: 800), requiresToolbar: true)
         },

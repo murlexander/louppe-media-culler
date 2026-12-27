@@ -34,7 +34,7 @@ import Foundation
     var unusableNotice: String? {
         guard !unusable.isEmpty else { return nil }
         let names = unusable.prefix(3).joined(separator: ", ") + (unusable.count > 3 ? "…" : "")
-        return L10n.plural("“%@” can’t send %lld files by cable, so they aren’t shown: %@. Use a card reader for them.", unusable.count, arguments: [name, names])
+        return L10n.plural("“%@” can’t send %lld files by cable, so they aren’t shown. Use a card reader for them: %@", unusable.count, arguments: [name, names])
     }
 
     /// Lists the camera and brings the folder up to date. Also for new photos, and after a reconnection.

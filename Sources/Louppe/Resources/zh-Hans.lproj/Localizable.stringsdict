@@ -296,7 +296,7 @@
 			<string>移除了 %2$@ 个未完成的副本</string>
 		</dict>
 	</dict>
-	<key>“%@” can’t send %lld files by cable, so they aren’t shown: %@. Use a card reader for them.</key>
+	<key>“%@” can’t send %lld files by cable, so they aren’t shown. Use a card reader for them: %@</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
 		<string>%1$#@count1@</string>
@@ -307,7 +307,7 @@
 			<key>NSStringFormatValueTypeKey</key>
 			<string>lld</string>
 			<key>other</key>
-			<string>“%3$@”无法通过数据线发送 %2$@ 个文件，因此未显示：%4$@。请使用读卡器查看。</string>
+			<string>“%3$@”无法通过数据线发送 %2$@ 个文件，因此未显示。请使用读卡器查看：%4$@</string>
 		</dict>
 	</dict>
 	<key>%lld items stayed on the camera.</key>

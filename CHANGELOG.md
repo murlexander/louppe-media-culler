@@ -40,6 +40,7 @@
 - Keep letters in order while you type in a search field. Right after launch, the first letter typed into the Command Palette could jump to the end, so “airdrop” became “irdropa” and found nothing.
 - In Arabic, lay out the Filter, Sort and Review tips panels right to left like the rest of the window, also when the Mac itself uses another language.
 - App Store version: rating requests are at least 14 days apart.
+- See the whole window while a notice is showing. A notice at the top, such as the one for a folder Louppe can't save in, covered the Browser's All/Folders switch and the filename in Info; both now sit below it.
 
 ## 1.15.0 (20) — 2026-12-08
 
