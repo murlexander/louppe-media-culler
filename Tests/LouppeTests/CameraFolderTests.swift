@@ -413,7 +413,7 @@ private func background<Result: Sendable>(_ work: @escaping @Sendable () throws 
         let plan = try await XMPExportPlanner.prepare(selected: items, familyContextItems: items, profile: .universal, visibleDecisionKeywords: false, allowExternalLabelReplacement: false)
         let copied = items
         let result = try await background { ExportWorker.copy(copied, to: destination, xmpPlan: plan, journalDirectory: journals, progress: { _, _ in }) }
-        XCTAssertEqual(result.copiedFiles, 1, result.failureMessage ?? "")
+        XCTAssertEqual(result.xmpSummary?.mediaFiles, 1, result.failureMessage ?? "")
         let names = try FileManager.default.subpathsOfDirectory(atPath: destination.path).map { ($0 as NSString).lastPathComponent }
         XCTAssertTrue(names.contains { $0.lowercased().hasSuffix(".xmp") }, "\(names)")
     }
