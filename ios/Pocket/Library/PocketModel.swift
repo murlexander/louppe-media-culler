@@ -28,6 +28,8 @@ final class PocketModel {
     private(set) var isLoaded = false
     private(set) var photos: [Photo] = []
     private(set) var trips: [Source] = []
+    /// The trip of each photo that is in one.
+    @ObservationIgnored private var tripOf: [String: String] = [:]
     /// The albums that hold photos, as Home shows them. Nil until they have been read once.
     private(set) var shelves: [PhotoLibrary.Shelf]?
     /// The same albums in one row: his own with the newest photos first, then all others.
@@ -149,10 +151,11 @@ final class PocketModel {
         let shelves = Task.detached(priority: .userInitiated) { PhotoLibrary.shelves() }
         // The list of towns is read meanwhile. The trips need it for their names.
         Task.detached(priority: .userInitiated) { _ = PlaceNames.bundled }
-        let (photos, trips, covers, bursts) = await Task.detached(priority: .userInitiated) {
+        let (photos, trips, tripOf, covers, bursts) = await Task.detached(priority: .userInitiated) {
             let photos = PhotoLibrary.allPhotos()
             let trips = TripFinder().trips(in: photos.filter { !$0.isScreenshot }).map { Self.source(for: $0, among: photos) }
-            return (photos, trips, trips.flatMap { Self.covers($0.photos).map(\.id) }, Dictionary(photos.compactMap { photo in photo.burst.map { (photo.id, $0) } }) { first, _ in first })
+            let tripOf = Dictionary(trips.flatMap { trip in trip.photos.map { ($0.id, trip.id) } }) { first, _ in first }
+            return (photos, trips, tripOf, trips.flatMap { Self.covers($0.photos).map(\.id) }, Dictionary(photos.compactMap { photo in photo.burst.map { (photo.id, $0) } }) { first, _ in first })
         }.value
         await ImageLoader.shared.refresh()
         // The pictures that Home opens with, or each would be looked up while it draws.
@@ -160,7 +163,7 @@ final class PocketModel {
         // The change that Photos reports for the deletion brings the next look.
         guard before == deletions else { return }
         CloudState.shared.forget()
-        (self.photos, self.trips, self.bursts) = (photos, trips, bursts)
+        (self.photos, self.trips, self.tripOf, self.bursts) = (photos, trips, tripOf, bursts)
         isLoaded = true
         revision += 1
         // The albums do not wait for the pictures of trips further down.
@@ -371,6 +374,13 @@ final class PocketModel {
 
     /// The picks of one source, in post order.
     func picks(in ids: Set<String>) -> [String] { decisions.picks(in: ids) }
+
+    /// How many photos of each trip are marked Yes.
+    var tripPicks: [String: Int] {
+        decisions.order.reduce(into: [:]) { counts, id in
+            if decisions[id] == .yes, let trip = tripOf[id] { counts[trip, default: 0] += 1 }
+        }
+    }
 
     /// Whether a photo on a card is in the library. A shot is not done while a file is missing there that he
     /// marked Yes by itself, or after the other one was imported.

@@ -101,9 +101,17 @@ struct HomeScreen: View {
     @ViewBuilder private func trips(_ page: ScrollViewProxy) -> some View {
         let columns = HomeCount.columns(in: width, atLeast: 320, spacing: 20)
         let few = HomeCount.trips(of: model.trips.count, columns: columns)
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 20, alignment: .top), count: columns), alignment: .leading, spacing: 14) {
-            ForEach(showsAllTrips ? model.trips[...] : model.trips.prefix(few)) { trip in
-                NavigationLink(value: trip) { TripCard(source: trip, picks: model.picks(in: Set(trip.photos.map(\.id))).count) }.buttonStyle(.plain)
+        let shown = Array(model.trips.prefix(showsAllTrips ? model.trips.count : few)), picks = model.tripPicks
+        // Not a lazy grid. With one above the albums, the way back from an album moves the page by a few rows.
+        Grid(alignment: .topLeading, horizontalSpacing: 20, verticalSpacing: 14) {
+            ForEach(Array(stride(from: 0, to: shown.count, by: columns)), id: \.self) { first in
+                GridRow {
+                    ForEach(shown[first..<min(first + columns, shown.count)]) { trip in
+                        NavigationLink(value: trip) { TripCard(source: trip, picks: picks[trip.id] ?? 0) }.buttonStyle(.plain)
+                    }
+                    // A last row that is not full keeps the width of the columns.
+                    ForEach(min(columns, shown.count - first)..<columns, id: \.self) { _ in Color.clear.frame(maxWidth: .infinity, maxHeight: 0) }
+                }
             }
         }
         if model.trips.count > few { UnrollLine(name: "Trips", count: model.trips.count, isUnrolled: $showsAllTrips, page: page) }
