@@ -409,7 +409,8 @@ import XCTest
         XCTAssertTrue(again.waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["import"].exists, "nothing is imported twice unasked")
         sleep(1); shot("32-again-off")
-        again.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+        // On iOS 26 the note under the switch belongs to it.
+        again.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.3)).tap()
         XCTAssertTrue(app.buttons["import"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["import"].isEnabled)
         sleep(1); shot("33-again-on")
