@@ -160,10 +160,12 @@ import XCTest
         try start()
         app.collectionViews["grid"].swipeUp(velocity: .slow); sleep(1)
         let middle = app.tilesInView().map(\.label)[6]
+        // The tiles take a moment to change places.
+        func isInView(_ end: String) -> Bool { (0..<10).contains { _ in app.tilesInView().contains { $0.label.hasSuffix(end) } || { usleep(500_000); return false }() } }
         apart()
-        XCTAssertTrue(app.tilesInView().contains { $0.label.hasSuffix(middle.replacingOccurrences(of: "Photo, ", with: "photo, ")) }, "\(middle) is still in view")
+        XCTAssertTrue(isInView(middle.replacingOccurrences(of: "Photo, ", with: "photo, ")), "\(middle) is still in view: \(app.tilesInView().map(\.label))")
         together()
-        XCTAssertTrue(app.tilesInView().contains { $0.label == middle })
+        XCTAssertTrue(isInView(middle))
         app.buttons["filter unmarked"].tap()
         choose("RAW + JPEG,"); apart()
         XCTAssertTrue(app.buttons["filter unmarked"].isSelected)

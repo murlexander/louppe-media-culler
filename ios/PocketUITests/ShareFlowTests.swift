@@ -68,7 +68,12 @@ import XCTest
         let album = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
         // A simulator without trips has only its albums.
         XCTAssertTrue(album.waitForExistence(timeout: 90) || app.buttons["trip"].firstMatch.exists)
-        for _ in 0..<12 where !album.exists || !album.isHittable { app.swipeUp(); usleep(700_000) }
+        // Home shows about ten albums, and other tests may have left newer ones.
+        let all = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Show All' AND label CONTAINS[c] 'albums'")).firstMatch
+        for _ in 0..<12 where !album.exists || !album.isHittable {
+            if all.exists, all.isHittable { all.tap() } else { app.swipeUp() }
+            usleep(700_000)
+        }
         album.tap()
         XCTAssertTrue(app.cells["tile"].firstMatch.waitForExistence(timeout: 10))
         sleep(1)
