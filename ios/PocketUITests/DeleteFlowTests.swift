@@ -104,6 +104,9 @@ import XCTest
 
     /// Yes with the ring on the tile, No with the button in the viewer.
     private func mark(_ tile: Int, _ decision: String) {
+        // After the viewer the tiles take a moment to be back.
+        for _ in 0..<20 where app.tiles().count <= tile { usleep(300_000) }
+        XCTAssertGreaterThan(app.tiles().count, tile)
         let frame = app.tiles()[tile].frame, corner = app.coordinate(withNormalizedOffset: .zero)
         guard decision == "No" else { return corner.withOffset(CGVector(dx: frame.minX + frame.width * 0.86, dy: frame.minY + frame.height * 0.86)).tap() }
         corner.withOffset(CGVector(dx: frame.midX, dy: frame.midY)).tap()
