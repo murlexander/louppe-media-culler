@@ -139,8 +139,8 @@ import XCTest
         let before = visible(tiles)[0].frame.width
         // On a tile, so that both fingers land on the grid and not on the bars.
         visible(tiles)[4].pinch(withScale: 3, velocity: 3); sleep(1)
-        // On an iPad mini a large tile can be taller than what the bars leave free.
-        let large = visible(tiles).first ?? tiles.allElementsBoundByIndex.filter(\.isHittable)[0], width = large.frame.width, label = large.label
+        // A large tile can reach under the bars, and a finger that lands on a bar makes no pinch. So the one across the middle.
+        let large = visible(tiles).first ?? tiles.allElementsBoundByIndex.first { $0.frame.minY < app.frame.midY && $0.frame.maxY > app.frame.midY - 20 }!, width = large.frame.width, label = large.label
         XCTAssertGreaterThan(width, before)
         large.pinch(withScale: 0.4, velocity: -2); sleep(1)
         XCTAssertLessThan(visible(tiles)[0].frame.width, width)
