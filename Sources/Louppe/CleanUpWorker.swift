@@ -56,6 +56,8 @@ struct TrashBatchResult: Sendable {
     var cameraProblem: String?
     /// One file of a photo left the camera and the other didn't.
     var leftPartOfAPhoto = false
+    /// Stopped before the last photo.
+    var wasStopped = false
 }
 
 /// A read-only preflight finding. This is deliberately separate from a

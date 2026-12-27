@@ -45,7 +45,7 @@ final class CameraFolder: @unchecked Sendable {
     /// Files on the camera that the folder can't show.
     private var hidden: [String] = []
     /// Told when the camera stops answering or is gone.
-    var failed: (@Sendable () -> Void)?
+    var failed: (@Sendable (CameraError) -> Void)?
 
     private final class Stored {
         var file: any CameraFile
@@ -276,7 +276,8 @@ final class CameraFolder: @unchecked Sendable {
                     } == true
                 }
                 guard !others.allSatisfy({ staying.contains(format($0) + ">" + format(place)) }) else { return nil }
-                let sameCard = others.filter { files[$0]?.file.storage == stored.file.storage }
+                // A protected file stays anyway, and shows nothing about the next one.
+                let sameCard = others.filter { !stored.file.isLocked && files[$0]?.file.storage == stored.file.storage }
                 return Partner(url: url.appendingPathComponent(place), shows: Set(sameCard.map { format($0) + ">" + format(place) }))
             }
         }
@@ -289,7 +290,7 @@ final class CameraFolder: @unchecked Sendable {
     func begins(_ url: URL, with head: Data, downloading: Bool = false) throws -> Bool {
         guard let file = stored(url)?.file else { throw CameraError.incomplete }
         let readsParts = condition.withLock { readsParts }
-        return try queue.sync {
+        return try asking { try queue.sync {
             if readsParts {
                 let data = try file.read(at: 0, count: head.count)
                 return !data.isEmpty && head.starts(with: data)
@@ -299,7 +300,7 @@ final class CameraFolder: @unchecked Sendable {
             defer { unlink(again.path) }
             try file.download(to: again)
             return try Self.head(of: again) == head
-        }
+        } }
     }
 
     /// `begins` can't check a camera that reads no parts, so its copy comes from the camera and not from here.
@@ -328,7 +329,7 @@ final class CameraFolder: @unchecked Sendable {
     func delete(_ urls: [URL]) throws {
         try requireDeletable(urls)
         let files = urls.compactMap { url in stored(url).map { (url: url, stored: $0) } }
-        try queue.sync {
+        try asking { try queue.sync {
             for (url, stored) in files.sorted(by: { $0.stored.file.companions.count < $1.stored.file.companions.count }) {
                 try stored.file.delete()
                 condition.withLock {
@@ -339,7 +340,7 @@ final class CameraFolder: @unchecked Sendable {
                 unlink(stored.url.path)
                 unlink(url.path)
             }
-        }
+        } }
     }
 
     private func stored(_ url: URL) -> Stored? {
@@ -425,14 +426,30 @@ final class CameraFolder: @unchecked Sendable {
                     }
                 }
             } catch {
-                let isLost = condition.withLock {
+                let lost = Self.lost(error)
+                condition.withLock {
                     // Everything waits for the same camera.
-                    if let error = error as? CameraError, error == .disconnected || error == .noAnswer { isConnected = false }
+                    if lost != nil { isConnected = false }
                     fail(isConnected ? requests.filter { $0.stored === stored } : requests, error)
-                    return !isConnected
                 }
-                if isLost { failed?() }
+                if let lost { failed?(lost) }
             }
+        }
+    }
+
+    private static func lost(_ error: any Error) -> CameraError? {
+        guard let error = error as? CameraError, error == .disconnected || error == .noAnswer else { return nil }
+        return error
+    }
+
+    /// For requests of Clean Up, which don't wait in line with the readers.
+    private func asking<Answer>(_ request: () throws -> Answer) throws -> Answer {
+        do { return try request() } catch {
+            if let lost = Self.lost(error) {
+                condition.withLock { isConnected = false }
+                failed?(lost)
+            }
+            throw error
         }
     }
 

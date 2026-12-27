@@ -38,6 +38,7 @@ enum CameraError: LocalizedError, Equatable {
     case noAnswer
     case unopened(String)
     case refused(String)
+    case undeleted(String, String)
     case incomplete
     case protected(String)
     case tied(String, String)
@@ -58,8 +59,9 @@ enum CameraError: LocalizedError, Equatable {
         case .noAnswer: L10n.text("The camera stopped answering. Switch it off and on, then try again.")
         case .unopened(let reason): L10n.text("Louppe couldn’t open the camera. Quit other apps that use it, or unplug it and try again. \(reason)")
         case .refused(let reason): L10n.text("The camera didn’t let Louppe read it. \(reason)")
+        case .undeleted(let name, let reason): L10n.text("The camera didn’t let Louppe delete “\(name)”. A copy is in this Mac’s Trash. \(reason)")
         case .incomplete: L10n.text("The camera sent only part of a file.")
-        case .protected(let name): L10n.text("“\(name)” is protected on the camera, or the card is locked. Remove the protection, use Rescan Folder, then try again.")
+        case .protected(let name): L10n.text("“\(name)” is protected on the camera, or the card is locked. Remove the protection, connect the camera again, then try again.")
         case .changed(let name): L10n.text("“\(name)” on the camera is not the photo shown here. Use Rescan Folder, then try again.")
         case .tied(let name, let partner): L10n.text("“\(name)” shares its name with “\(partner)”, which Louppe can’t show or copy. Delete them in the camera.")
         case .partnerGone(let name): L10n.text("“\(name)” may be gone from the camera too. A copy is in this Mac’s Trash.")

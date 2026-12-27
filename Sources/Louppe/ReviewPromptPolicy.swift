@@ -25,7 +25,7 @@ enum ReviewPromptJob {
         case .cleanUp(let result, let mode, let survivorsFailed):
             mode != .selection && !survivorsFailed && !result.succeeded.isEmpty && result.stalePhotos.isEmpty
                 && result.failedPhotos == 0 && result.inconsistentPhotos == 0
-                && !result.journalFailure && !result.requiresRecovery
+                && !result.journalFailure && !result.requiresRecovery && !result.wasStopped
         case .metadataXMP(let result):
             CountReportNotice(xmp: result) != nil
         case .addToAlbum(let report):

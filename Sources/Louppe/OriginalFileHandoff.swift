@@ -48,7 +48,10 @@ struct OriginalFileTarget: Equatable, Sendable {
 final class OriginalFileSweepCancellation: @unchecked Sendable {
     private let lock = NSLock()
     private var cancelled = false
-    var isCancelled: Bool { lock.withLock { cancelled } }
+    private var sign = ContinuousClock.now
+    var isCancelled: Bool { lock.withLock { sign = .now; return cancelled } }
+    /// Asked before each file, so a drive that answers keeps moving this on.
+    var lastSign: ContinuousClock.Instant { lock.withLock { sign } }
     func cancel() { lock.withLock { cancelled = true } }
 }
 

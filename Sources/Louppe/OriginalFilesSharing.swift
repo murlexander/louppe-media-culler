@@ -86,7 +86,10 @@ enum OriginalFilesSharer {
     /// The running file check. A newer share replaces it, so a drive that
     /// doesn't answer holds back only its own files.
     private static var checking: OriginalFileSweepCancellation?
-    /// How long the originals' drive may take before Louppe says so.
+    /// Checks that haven't ended, also replaced ones. Each waits in a thread of
+    /// its own until its drive answers, so there are never more than two.
+    private static var unanswered = 0
+    /// How long the originals' drive may be silent before Louppe says so.
     static var patience: Duration = .seconds(20)
     /// Tests replace it to stand in for a drive that doesn't answer.
     static var existing: @Sendable (OriginalFileTargets, OriginalFileSweepCancellation) -> OriginalFileTargets? = { targets, check in
@@ -111,26 +114,38 @@ enum OriginalFilesSharer {
         let title = L10n.text("Share")
         let unavailable = OriginalHandoffAlert(title: title, message: L10n.text(
             "The originals are missing or changed since Louppe scanned them. Rescan the folder or reconnect its drive, then try again."))
+        let silent = OriginalHandoffAlert(title: title, message: L10n.text(
+            "The drive with these originals isn’t responding. Reconnect it, then try again."))
         guard let targets = targets?.forSharing else { return report(unavailable) }
         checking?.cancel()
+        guard unanswered < 2 else {
+            checking = nil
+            return report(silent)
+        }
         let check = OriginalFileSweepCancellation()
         checking = check
         let existing = existing
         let token = store.mediaReadAccess?.begin()
         let session = store.originalHandoffSession
         let deadline = Task { @MainActor [weak store] in
-            try await Task.sleep(for: patience)
+            while check.lastSign.duration(to: .now) < patience {
+                try await Task.sleep(until: check.lastSign + patience, clock: .continuous)
+            }
             guard checking === check else { return }
             check.cancel()
             checking = nil
             guard let store, store.isCurrentOriginalHandoffSession(session), canPresent(store) else { return }
-            report(OriginalHandoffAlert(title: title, message: L10n.text(
-                "The drive with these originals isn’t responding. Reconnect it, then try again.")))
+            report(silent)
         }
+        unanswered += 1
         Task { @MainActor [weak store] in
-            let present = await Task.detached(priority: .userInitiated) {
-                withExtendedLifetime(token) { existing(targets, check) }
-            }.value
+            let present = await withCheckedContinuation { continuation in
+                // Not one of Swift's few threads: a silent drive would keep it.
+                DispatchQueue.global(qos: .userInitiated).async {
+                    continuation.resume(returning: withExtendedLifetime(token) { existing(targets, check) })
+                }
+            }
+            unanswered -= 1
             deadline.cancel()
             // A newer share or the deadline took over.
             guard checking === check else { return }

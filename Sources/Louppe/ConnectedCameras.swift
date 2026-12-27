@@ -218,11 +218,12 @@ private func onMain(_ work: @escaping @MainActor () -> Void) {
     /// Certain only when the camera says so for this very file.
     fileprivate nonisolated func delete(_ file: ICCameraFile) throws {
         nonisolated(unsafe) let file = file
+        let name = file.name ?? ""
         _ = try line.ask(silence: Self.silence) { answer in
             onMain { [self] in
                 _ = device.requestDeleteFiles([file], deleteFailed: { _ in }) { @Sendable result, error in
                     let isDeleted = error == nil && result[.successful]?.contains { $0 === file } == true
-                    answer(isDeleted ? .success(Data()) : .failure(Self.explained(error)))
+                    answer(isDeleted ? .success(Data()) : .failure(CameraError.undeleted(name, error?.localizedDescription ?? "")))
                 }
             }
         }

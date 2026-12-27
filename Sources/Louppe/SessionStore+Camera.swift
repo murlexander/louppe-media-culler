@@ -13,9 +13,9 @@ extension SessionStore {
                 if let notice = cameraOpening.notice { announce(notice) }
                 return
             }
-            opened.lost = { [weak self, weak opened] in
+            opened.lost = { [weak self, weak opened] error in
                 guard let self, let opened, self.camera === opened else { return }
-                showCameraNotice(Self.disconnectedNotice(opened.name))
+                showCameraNotice(Self.notice(error, from: opened.name))
             }
             self.camera = opened
             usageCounts.recordFirst(\.firstCamera)
@@ -27,11 +27,15 @@ extension SessionStore {
     /// A camera that comes back goes on where it was.
     func cameraDidConnect(_ found: ConnectedCamera) {
         guard let camera, !camera.isConnected, camera.key == found.key else { return }
-        refreshCamera(camera, reconnecting: found) { [weak self] in self?.rescan() }
+        refreshCamera(camera, reconnecting: found) { [weak self] in self?.rescanSource() }
     }
 
-    private static func disconnectedNotice(_ name: String) -> String {
-        L10n.text("“\(name)” is disconnected. Photos that already loaded stay visible, and your ratings are safe. Connect it again to go on.")
+    private static func notice(_ error: any Error, from name: String) -> String {
+        switch error as? CameraError {
+        case .disconnected: L10n.text("“\(name)” is disconnected. Photos that already loaded stay visible, and your ratings are safe. Connect it again to go on.")
+        case .noAnswer: L10n.text("“\(name)” stopped answering. Photos that already loaded stay visible, and your ratings are safe. Switch it off and on. If Louppe doesn’t go on by itself, use Rescan Folder.")
+        default: error.localizedDescription
+        }
     }
 
     /// Lists the camera again before the folder is scanned again.
@@ -39,8 +43,7 @@ extension SessionStore {
         guard !isRefreshingCamera else { return }
         isRefreshingCamera = true
         // One that fell silent may still be plugged in. It needs a new connection.
-        let listed = listedCamera, found = found ?? (camera.isConnected ? nil : listed?(camera.key))
-        let isGone = !camera.isConnected && found == nil && listed != nil
+        let found = found ?? (camera.isConnected ? nil : listedCamera?(camera.key))
         Task {
             // Photos must not change under a copy or Clean Up, and a rescan is refused while one runs.
             @MainActor func waitForFileOperation() async {
@@ -53,7 +56,7 @@ extension SessionStore {
                     // Said once: a rescan repeats it on screen but not aloud.
                     cameraNotice = camera.unusableNotice
                 }
-            } catch { if self.camera === camera { showCameraNotice(isGone ? Self.disconnectedNotice(camera.name) : error.localizedDescription) } }
+            } catch { if self.camera === camera { showCameraNotice(Self.notice(error, from: camera.name)) } }
             await waitForFileOperation()
             if self.camera === camera { scan() }
             isRefreshingCamera = false
@@ -63,7 +66,7 @@ extension SessionStore {
     /// Why Clean Up is grayed out on this camera.
     var cameraCleanUpReason: String? {
         guard let camera, !camera.canDelete else { return nil }
-        return camera.isConnected ? L10n.text("This camera doesn’t let a computer delete photos.") : L10n.text("Connect the camera again first.")
+        return camera.isConnected ? L10n.text("This camera doesn’t let a computer delete photos.") : L10n.text("Connect the camera again or use Rescan Folder first.")
     }
 
     func closeCamera() {

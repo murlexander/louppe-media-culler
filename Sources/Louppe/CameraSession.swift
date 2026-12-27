@@ -11,8 +11,10 @@ import Foundation
     var canDelete: Bool { isConnected && source.canDelete }
     private var source: any CameraSource
     private let root: URL
-    /// Called when the camera is unplugged or switched off.
-    var lost: (@MainActor () -> Void)?
+    /// Called when the camera is unplugged, switched off or stops answering.
+    var lost: (@MainActor (CameraError) -> Void)?
+    /// While it was listed.
+    private var isLost = false
 
     init(_ camera: ConnectedCamera, root: URL = CameraStandIns.root) {
         name = camera.name
@@ -41,8 +43,10 @@ import Foundation
         source.lost = { [weak self] in
             guard let self, self.source === source else { return }
             isConnected = false
-            lost?()
+            isLost = true
+            lost?(.disconnected)
         }
+        isLost = false
         let files = try await source.files(found: found)
         try Task.checkCancellation()
         let (name, key, root) = (name, key, root)
@@ -50,17 +54,18 @@ import Foundation
             try CameraStandIns.sync(files, name: name, key: key, root: root)
         }.value
         try Task.checkCancellation()
+        guard !isLost else { throw CameraError.disconnected }
         unusable = result.unusable
         isConnected = true
         if let folder {
             folder.update(result.files, hidden: result.unusable)
         } else {
             let folder = try CameraFolder(url: result.folder, store: CameraStandIns.store(for: key, root: root), files: result.files, hidden: result.unusable)
-            folder.failed = { [weak self] in
+            folder.failed = { [weak self] error in
                 Task { @MainActor in
                     guard let self, self.isConnected else { return }
                     self.isConnected = false
-                    self.lost?()
+                    self.lost?(error)
                 }
             }
             folder.register()

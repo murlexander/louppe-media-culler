@@ -3,12 +3,12 @@ import Foundation
 /// Clean Up on a camera. A camera has no Trash, so all files of a photo go to the Mac's Trash as
 /// copies before the first of them is deleted on the camera.
 enum CameraCleanUp {
-    /// Leaves out what the camera won't delete. Ends at any other problem: a camera that fails once rarely
-    /// gets better, and a photo left on it is safe.
+    /// Leaves out what the camera won't delete, unless that happens three times after the copy was made. Ends
+    /// at any other problem: a camera that fails once rarely gets better, and a photo left on it is safe.
     static func run(_ photos: [CleanUpPhotoSnapshot], in folder: CameraFolder, staging: URL, trash: @Sendable (URL) throws -> URL,
                     isStopped: () -> Bool, progress: @escaping CleanUpWorker.Progress) -> TrashBatchResult {
         var reporter = ThrottledProgress(total: photos.reduce(0) { $0 + $1.item.individualFiles.count }, callback: progress)
-        var removed: [TrashedPhotoSnapshot] = [], problem: String?, refusal: String?, refused = 0, leftPart = false, keepsStaging = false
+        var removed: [TrashedPhotoSnapshot] = [], problem: String?, refusal: String?, refused = 0, refusedDeletes = 0, leftPart = false, keepsStaging = false
         // Its own place: what an earlier run had to leave there stays.
         let all = staging, staging = all.appendingPathComponent(UUID().uuidString, isDirectory: true)
         // A JPEG goes after the RAW it belongs to, also when they are listed as two photos.
@@ -60,7 +60,15 @@ enum CameraCleanUp {
                 removed.append(TrashedPhotoSnapshot(index: photo.index, item: photo.item, files: zip(files, copies).map { TrashedFile(original: $0, trash: $1.url) }))
                 reporter.advance(by: files.count)
             } catch {
-                leftPart = leftPart || files.contains { folder.size(of: $0) == nil }
+                let isWhole = files.allSatisfy { folder.size(of: $0) != nil }
+                if case CameraError.undeleted = error, isWhole, problem == nil, refusedDeletes < 2 {
+                    refusedDeletes += 1
+                    refusal = refusal ?? error.localizedDescription
+                    refused += 1
+                    reporter.advance(by: files.count)
+                    continue
+                }
+                leftPart = leftPart || !isWhole
                 problem = problem ?? error.localizedDescription
             }
         }
@@ -69,7 +77,8 @@ enum CameraCleanUp {
         rmdir(all.path)
         return TrashBatchResult(succeeded: removed, stalePhotos: [], failedPhotos: problem == nil ? refused : photos.count - removed.count,
                                 inconsistentPhotos: 0, journalFailure: false, requiresRecovery: false,
-                                cameraProblem: problem ?? refusal, leftPartOfAPhoto: leftPart)
+                                cameraProblem: problem ?? refusal, leftPartOfAPhoto: leftPart,
+                                wasStopped: problem == nil && removed.count + refused < photos.count)
     }
 
     private typealias Copy = (url: URL, head: Data)

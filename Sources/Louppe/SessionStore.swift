@@ -5021,7 +5021,7 @@ final class SessionStore: ObservableObject {
             pushUndo(.organization(organizationUndo))
         }
         if loaded.isEmpty {
-            scanError = camera.map { CameraSession.emptyNotice($0.name) } ?? (fileSelection == nil
+            scanError = camera.map { $0.unusableNotice ?? CameraSession.emptyNotice($0.name) } ?? (fileSelection == nil
                 ? L10n.text("No recognised media was found in “\(url.lastPathComponent)”. Choose another folder or check Supported Formats.")
                 : L10n.text("The files you selected are no longer in “\(url.lastPathComponent)”."))
         } else if replaceSavedSession {
@@ -5097,10 +5097,15 @@ final class SessionStore: ObservableObject {
             openPhotosBatch(page: batch.range.page, continuing: true)
             return
         }
-        if let camera, !isRefreshingCamera {
-            refreshCamera(camera) { [weak self] in self?.rescan() }
+        if let camera {
+            refreshCamera(camera) { [weak self] in self?.rescanSource() }
             return
         }
+        rescanSource()
+    }
+
+    /// Scans the opened folder again. A camera is listed before.
+    func rescanSource() {
         if hasXMPPublicationSessionState {
             guard !isSessionTransitioning,
                   activeFileOperation == nil,
@@ -5111,7 +5116,7 @@ final class SessionStore: ObservableObject {
                 await self.cancelAndAwaitXMPPublication()
                 self.isExportPresented = false
                 self.isSessionTransitioning = false
-                self.rescan()
+                self.rescanSource()
             }
             return
         }

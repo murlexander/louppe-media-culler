@@ -1,4 +1,5 @@
 import AppKit
+import os
 import XCTest
 @testable import Louppe
 
@@ -148,6 +149,47 @@ final class OriginalFilesSharingTests: XCTestCase {
         answer.signal()
         try await Task.sleep(for: .milliseconds(200))
         XCTAssertEqual(requests.count, 1, "A late answer opens no menu")
+        OriginalFilesSharer.patience = patience
+
+        // Two checks may wait for a drive. A third says so at once and starts nothing.
+        let asked = OSAllocatedUnfairLock(initialState: 0)
+        OriginalFilesSharer.existing = { _, _ in
+            asked.withLock { $0 += 1 }
+            answer.wait()
+            return nil
+        }
+        store.originalHandoffAlert = nil
+        share(0)
+        share(0)
+        XCTAssertNil(store.originalHandoffAlert)
+        share(0)
+        XCTAssertNotNil(store.originalHandoffAlert)
+        try await waitUntil { asked.withLock { $0 } == 2 }
+        answer.signal()
+        answer.signal()
+        OriginalFilesSharer.existing = live
+        try await Task.sleep(for: .milliseconds(200))
+        share(1)
+        try await waitUntil { self.requests.count == 2 }
+        XCTAssertEqual(asked.withLock { $0 }, 2)
+    }
+
+    /// Many files on a slow drive take long, but each answer counts.
+    func testASlowDriveThatAnswersIsNotCalledSilent() async throws {
+        let fixture = try SelectionInteractionFixture()
+        defer { fixture.remove() }
+        let store = try fixture.readyStore(count: 1), live = existing
+        OriginalFilesSharer.patience = .milliseconds(400)
+        OriginalFilesSharer.existing = { targets, check in
+            for _ in 0..<12 {
+                Thread.sleep(forTimeInterval: 0.1)
+                if check.isCancelled { return nil }
+            }
+            return live(targets, check)
+        }
+        OriginalFilesSharer.share(.item(index: 0, revision: store.items[0].contentRevision), from: .window, store: store)
+        try await waitUntil { self.requests.count == 1 }
+        XCTAssertNil(store.originalHandoffAlert)
     }
 
     func testTheMenuOpensAtThePointerOrBelowTheToolbarsTrailingEnd() throws {

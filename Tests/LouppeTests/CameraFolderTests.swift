@@ -33,11 +33,14 @@ struct FakeCameraFile: CameraFile {
     var error: CameraError?
     var canDelete = false
     var lost: (@MainActor () -> Void)?
-    private(set) var isClosed = false
+    var whileListing: () -> Void = {}
+    private(set) var listings = 0, isClosed = false
     init(_ files: [FakeCameraFile]) { self.files = files }
 
     func files(found: @escaping @MainActor (Int) -> Void) async throws -> [any CameraFile] {
         if let error { throw error }
+        listings += 1
+        whileListing()
         found(files.count)
         return files
     }
@@ -432,13 +435,13 @@ private func background<Result: Sendable>(_ work: @escaping @Sendable () throws 
     // MARK: Clean Up
 
     /// A RAW and its JPEG, and what the camera deleted.
-    private func pair(_ name: String, deleted: Order, failing: String? = nil) throws -> [FakeCameraFile] {
+    private func pair(_ name: String, deleted: Order, failing: String? = nil, with error: CameraError = .disconnected) throws -> [FakeCameraFile] {
         try ["RAF", "JPG"].map { kind in
             var file = file("\(name).\(kind)", data: kind == "JPG" ? try jpeg(width: 300, height: 200) : Data(kind.utf8))
             if kind == "JPG" { file.companions = ["\(name).RAF"] }
             let full = file.name
             file.onDelete = {
-                if full == failing { throw CameraError.disconnected }
+                if full == failing { throw error }
                 deleted.add(full)
             }
             return file
@@ -616,11 +619,13 @@ private func background<Result: Sendable>(_ work: @escaping @Sendable () throws 
         let (stopped, _, _) = try await cleanUp(files, photos, stopAfter: 1)
         XCTAssertEqual(stopped.succeeded.count, 1)
         XCTAssertNil(stopped.cameraProblem)
+        XCTAssertTrue(stopped.wasStopped)
         try FileManager.default.removeItem(at: root.appendingPathComponent("Trash"))
         let (failed, _, _) = try await cleanUp(files, photos)
         XCTAssertEqual(failed.succeeded.count, 1)
         XCTAssertEqual(failed.failedPhotos, 2)
         XCTAssertTrue(failed.leftPartOfAPhoto)
+        XCTAssertFalse(failed.wasStopped)
         try FileManager.default.removeItem(at: root.appendingPathComponent("Trash"))
         // A protected photo stays, and the others go.
         files = try pair("DSCF0001", deleted: deleted) + pair("DSCF0002", deleted: deleted) + pair("DSCF0003", deleted: deleted)
@@ -629,6 +634,53 @@ private func background<Result: Sendable>(_ work: @escaping @Sendable () throws 
         XCTAssertEqual(locked.failedPhotos, 1)
         XCTAssertEqual(locked.cameraProblem, CameraError.protected("DSCF0001.RAF").localizedDescription)
         XCTAssertEqual(Set(trash), ["DSCF0002.RAF", "DSCF0002.JPG", "DSCF0003.RAF", "DSCF0003.JPG"])
+        XCTAssertFalse(locked.wasStopped)
+    }
+
+    /// A camera leaves a protected RAW alone and may take the next one with its JPEG.
+    func testAProtectedRAWThatStaysShowsNothingAboutTheNextOne() async throws {
+        let deleted = Order()
+        var files = try pair("DSCF0001", deleted: deleted) + pair("DSCF0002", deleted: deleted)
+        files[0].isLocked = true
+        files[2].beforeRead = { _ in if deleted.values.contains("DSCF0002.JPG") { throw CameraError.refused("") } }
+        let (result, _, trash) = try await cleanUp(files, [["DSCF0001.JPG"], ["DSCF0002.JPG"]])
+        XCTAssertEqual(result.cameraProblem, CameraError.partnerGone("DSCF0002.RAF").localizedDescription)
+        XCTAssertEqual(trash, ["DSCF0001.JPG", "DSCF0002.JPG", "DSCF0002.RAF"])
+    }
+
+    func testAPhotoTheCameraRefusesToDeleteStaysAndTheThirdEndsIt() async throws {
+        let deleted = Order()
+        func files(refused: ClosedRange<Int>) throws -> [FakeCameraFile] {
+            try (1...5).flatMap { index in
+                let name = "DSCF000\(index).RAF"
+                return try pair("DSCF000\(index)", deleted: deleted, failing: refused.contains(index) ? name : nil, with: .undeleted(name, ""))
+            }
+        }
+        let photos = (1...5).map { ["DSCF000\($0).RAF"] }
+        let (two, _, _) = try await cleanUp(files(refused: 1...2), photos)
+        XCTAssertEqual(two.succeeded.map(\.index), [2, 3, 4])
+        XCTAssertEqual(two.failedPhotos, 2)
+        XCTAssertEqual(two.cameraProblem, CameraError.undeleted("DSCF0001.RAF", "").localizedDescription)
+        XCTAssertFalse(two.leftPartOfAPhoto)
+        XCTAssertFalse(two.wasStopped)
+        try FileManager.default.removeItem(at: root.appendingPathComponent("Trash"))
+        let (three, _, _) = try await cleanUp(files(refused: 1...3), photos)
+        XCTAssertEqual(three.succeeded.count, 0)
+        XCTAssertEqual(three.failedPhotos, 5)
+        XCTAssertFalse(three.wasStopped)
+    }
+
+    func testACameraThatFallsSilentInCleanUpIsReported() async throws {
+        let told = Order()
+        var photo = file("DSCF0001.JPG", "photo")
+        photo.onDelete = { throw CameraError.noAnswer }
+        let folder = try folder([photo]), url = place(folder, photo.name)
+        folder.failed = { told.add($0 == .noAnswer ? "no answer" : "other") }
+        let deleted = try await background { (try? folder.delete([url])) != nil }
+        XCTAssertFalse(deleted)
+        XCTAssertEqual(told.values, ["no answer"])
+        let read = try await background { (try? CameraFolder.readable(url)) != nil }
+        XCTAssertFalse(read, "no reader waits for a silent camera")
     }
 
     func testCleanUpInASession() async throws {
@@ -734,6 +786,24 @@ private func background<Result: Sendable>(_ work: @escaping @Sendable () throws 
         try await eventually { store.cameraNotice == nil }
         XCTAssertEqual(store.camera?.isConnected, true)
         try await ready(store)
+        store.closeSession()
+        try await eventually { store.sourceFolder == nil }
+    }
+
+    func testACameraUnpluggedWhileItIsListedStaysDisconnected() async throws {
+        let photo = file("DSCF0001.JPG", data: try jpeg(width: 300, height: 200)), camera = FakeCamera([photo]), store = makeStore()
+        store.openCamera(connected(camera), root: root)
+        try await ready(store)
+        camera.whileListing = { camera.lost?() }
+        store.rescan()
+        // A second one while the first runs changes nothing.
+        store.rescan()
+        try await eventually { !store.isRefreshingCamera }
+        XCTAssertEqual(camera.listings, 2)
+        XCTAssertEqual(store.camera?.isConnected, false)
+        XCTAssertNotNil(store.cameraNotice)
+        try await ready(store)
+        XCTAssertEqual(store.items.count, 1)
         store.closeSession()
         try await eventually { store.sourceFolder == nil }
     }

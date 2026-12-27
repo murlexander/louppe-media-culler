@@ -2333,10 +2333,12 @@
 "Reading what is on “{0}”…" = "正在读取“{0}”上的内容…";
 "Not possible with photos on a camera. Copy your picks to this Mac first." = "相机上的照片无法执行此操作。请先将选中的照片复制到这台 Mac。";
 "This camera doesn’t let a computer delete photos." = "此相机不允许电脑删除照片。";
-"Connect the camera again first." = "请先重新连接相机。";
 "Photos on a camera can only be copied." = "相机上的照片只能复制。";
-"“{0}” is protected on the camera, or the card is locked. Remove the protection, use Rescan Folder, then try again." = "“{0}”在相机上受保护，或存储卡已锁定。请解除保护，使用“重新扫描文件夹”，然后重试。";
 "“{0}” shares its name with “{1}”, which Louppe can’t show or copy. Delete them in the camera." = "“{0}”与“{1}”同名，而 Louppe 无法显示或复制后者。请在相机中删除它们。";
 "Connect a camera with a cable and click it on the start screen. Its photos open like a folder and stay on the camera. Ratings save on this Mac and return with the same camera." = "用数据线连接相机，然后在起始屏幕上点按它。其中的照片会像文件夹一样打开，并保留在相机上。评分保存在这台 Mac 上，再次连接同一台相机时会恢复。";
 "If it doesn’t appear or shows no photos, choose MTP, PTP or Card Reader in the camera’s USB menu and connect it again. Louppe also needs System Settings → Privacy & Security → Files & Folders → Louppe → Removable Volumes." = "如果相机未出现或没有显示照片，请在相机的 USB 菜单中选择 MTP、PTP 或 Card Reader，然后重新连接。Louppe 还需要在“系统设置 → 隐私与安全性 → 文件与文件夹 → Louppe”中开启“可移除的宗卷”。";
 "Copy works as usual. Move, Rename, Organize, XMP, Share and Open With need photos on this Mac. Clean Up copies each photo to this Mac’s Trash, then deletes it from the camera. Undo can’t put it back." = "“复制”照常可用。移动、重命名、整理、XMP、共享和打开方式需要照片位于这台 Mac 上。“清理”会先将每张照片复制到这台 Mac 的废纸篓，再从相机中删除。撤销无法将其放回相机。";
+"“{0}” stopped answering. Photos that already loaded stay visible, and your ratings are safe. Switch it off and on. If Louppe doesn’t go on by itself, use Rescan Folder." = "“{0}”已停止响应。已载入的照片仍可查看，你的评分也已保存。请关闭相机再重新打开。如果 Louppe 没有自动继续，请使用“重新扫描文件夹”。";
+"Connect the camera again or use Rescan Folder first." = "请先重新连接相机，或使用“重新扫描文件夹”。";
+"The camera didn’t let Louppe delete “{0}”. A copy is in this Mac’s Trash. {1}" = "相机不允许 Louppe 删除“{0}”。这台 Mac 的废纸篓中有一份副本。{1}";
+"“{0}” is protected on the camera, or the card is locked. Remove the protection, connect the camera again, then try again." = "“{0}”在相机上受保护，或存储卡已锁定。请解除保护，重新连接相机，然后重试。";

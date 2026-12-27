@@ -843,8 +843,8 @@ final class LouppeApplicationDelegate: NSObject, NSApplicationDelegate {
                 return
             }
             if result?.canDiscardInMemoryState != false {
-                self.isPreparingToTerminate = false
                 await store.camera?.closeAndClear()
+                self.isPreparingToTerminate = false
                 application.reply(toApplicationShouldTerminate: true)
                 return
             }
@@ -871,9 +871,9 @@ final class LouppeApplicationDelegate: NSObject, NSApplicationDelegate {
         alert.addButton(withTitle: L10n.text("Quit Without Saving"))
 
         if alert.runModal() == .alertSecondButtonReturn {
-            isPreparingToTerminate = false
             Task {
                 await store.camera?.closeAndClear()
+                isPreparingToTerminate = false
                 application.reply(toApplicationShouldTerminate: true)
             }
         } else {
@@ -900,9 +900,9 @@ final class LouppeApplicationDelegate: NSObject, NSApplicationDelegate {
         case .alertFirstButtonReturn:
             attemptFinalSave(store: store, application: application)
         case .alertThirdButtonReturn:
-            isPreparingToTerminate = false
             Task {
                 await store.camera?.closeAndClear()
+                isPreparingToTerminate = false
                 application.reply(toApplicationShouldTerminate: true)
             }
         default:
