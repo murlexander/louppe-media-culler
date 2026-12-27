@@ -44,6 +44,7 @@ struct FlowTouch: Equatable, Sendable {
     static let tick = Duration.milliseconds(75)
 
     private struct Step: Equatable, Sendable { var time: TimeInterval, from: Int }
+    private struct Seen: Equatable, Sendable { var recent: [Step], hasScrolled: Bool }
 
     enum Place: Equatable, Sendable { case strip, photo }
     enum Phase: Equatable, Sendable { case resting, stepping, deciding, closing }
@@ -67,8 +68,6 @@ struct FlowTouch: Equatable, Sendable {
     private(set) var offset = 0
     /// Another photo came in this touch and stayed long enough to be seen, also if he then went back.
     private(set) var hasScrolled = false
-    /// The same before `runOn` took a step, in case the list has no photo for it.
-    private var hadScrolled: Bool?
 
     private let start: CGPoint
     private var point: CGPoint
@@ -80,6 +79,8 @@ struct FlowTouch: Equatable, Sendable {
     private var anchor: CGPoint
     /// The steps of the last moments, with the photo each one left.
     private var recent: [Step] = []
+    /// What had been seen before `runOn` took a step, in case the list has no photo for it.
+    private var beforeRun: Seen?
     /// The push went far enough to mark, at some moment of this touch.
     private var wasArmed = false
     private var strokeStart = CGPoint.zero
@@ -128,7 +129,7 @@ struct FlowTouch: Equatable, Sendable {
     mutating func move(to point: CGPoint, speed: CGFloat?, at time: TimeInterval) -> Int {
         let fresh = recent.filter { time - $0.time <= Self.glance }
         if fresh.count < recent.count { hasScrolled = true }
-        (recent, hadScrolled) = (fresh, nil)
+        (recent, beforeRun) = (fresh, nil)
         gone = point.x - self.point.x
         self.point = point
         let before = offset
@@ -147,9 +148,13 @@ struct FlowTouch: Equatable, Sendable {
         offset -= lost
         origin = point.x + CGFloat(offset) * Self.step
         settle()
-        // A step that was never taken is not one to go back when the stroke turns out to decide.
-        recent.removeAll { $0.from == offset }
-        if let hadScrolled { hasScrolled = hadScrolled }
+        // A step that was never taken has shown nothing, and is not one to go back when the stroke turns
+        // out to decide. The ones before it stay.
+        if let seen = beforeRun {
+            (recent, hasScrolled, beforeRun) = (seen.recent, seen.hasScrolled, nil)
+        } else if recent.last?.from == offset {
+            recent.removeLast()
+        }
         ended = lost > 0 ? 1 : -1
     }
 
@@ -172,7 +177,7 @@ struct FlowTouch: Equatable, Sendable {
         origin += CGFloat(way) * Self.step
         settle()
         // He watched this photo come, so a push from here is about the one in view.
-        hadScrolled = hasScrolled || !recent.isEmpty
+        beforeRun = Seen(recent: recent, hasScrolled: hasScrolled)
         (recent, hasScrolled) = ([], true)
         return way
     }

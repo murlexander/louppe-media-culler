@@ -6,6 +6,8 @@ import XCTest
 private final class ScriptedLibrary: PhotoRemover, @unchecked Sendable {
     var photos: Set<String>
     var locked: Set<String> = []
+    /// Bursts, the cover first.
+    var bursts: [[String]] = []
     var error: (any Error)?
     /// Photos that stay although Photos reports success.
     var stubborn: Set<String> = []
@@ -15,15 +17,16 @@ private final class ScriptedLibrary: PhotoRemover, @unchecked Sendable {
 
     init(_ photos: Set<String>) { self.photos = photos }
 
-    func canDelete(_ ids: [String]) async -> [String: Bool] {
+    func canDelete(_ ids: [String]) async -> [String: Deletable] {
         if let meanwhile { self.meanwhile = nil; await meanwhile() }
-        return Dictionary(uniqueKeysWithValues: ids.filter(photos.contains).map { ($0, !locked.contains($0)) })
+        return Dictionary(uniqueKeysWithValues: ids.filter(photos.contains).map { id in (id, Deletable(isFree: !locked.contains(id), brings: photos.intersection(bursts.first { $0[0] == id }?.dropFirst() ?? []))) })
     }
 
     func delete(_ ids: [String]) async throws {
         asked.append(Set(ids))
         if let error { throw error }
-        photos.subtract(Set(ids).subtracting(stubborn))
+        // As iOS does it: the cover takes the whole burst with it.
+        photos.subtract(Set(ids).union(bursts.filter { ids.contains($0[0]) }.joined()).subtracting(stubborn))
     }
 }
 
@@ -120,6 +123,60 @@ private final class ScriptedLibrary: PhotoRemover, @unchecked Sendable {
         XCTAssertEqual(scan.stackCount, 1)
         XCTAssertEqual(scan.removals(model.decisions).map(\.ids), [["b", "c"], ["b", "c", "d"]])
         XCTAssertEqual(scan.removals(model.decisions).map { $0.detail(inAlbum: false) }, ["2 photos", "2 No, 1 Unmarked"])
+    }
+
+    /// iOS deletes a whole burst with its cover, so the cover stays while one of the others does.
+    func testACoverNeverTakesAShotThatStays() async throws {
+        let shots = ["a", "b", "c", "d"], burst = shots.enumerated().map { Photo(id: $1, date: start + Double($0) * 0.1, burst: "x") }
+        for cover in shots {
+            for yes in shots {
+                for no in 0..<8 {
+                    let others = shots.filter { $0 != yes }, noes = others.indices.filter { no & 1 << $0 != 0 }.map { others[$0] }
+                    let library = library(), model = PocketModel(file: DecisionFile(url: FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString)/d.json")))
+                    library.bursts = [[cover] + shots.filter { $0 != cover }]
+                    model.change { $0.mark([yes], .yes); $0.mark(noes, .no) }
+                    let scan = await scan(model, library, photos: burst)
+                    for choice in scan.removals(model.decisions) {
+                        let library = ScriptedLibrary(library.photos); library.bursts = [[cover] + shots.filter { $0 != cover }]
+                        XCTAssertFalse(choice.ids.contains(cover))
+                        guard !choice.ids.isEmpty else { XCTAssertEqual(choice.covers, 1); continue }
+                        let scan = await self.scan(model, library, photos: burst), before = library.photos
+                        let said = await Deletion(library: library).run(choice, in: scan, model), words = try XCTUnwrap(said)
+                        XCTAssertEqual(library.photos, before.subtracting(choice.ids), "exactly these, cover \(cover), Yes \(yes), No \(noes)")
+                        XCTAssertEqual(words.contains("1 burst cover stays"), choice.covers == 1)
+                    }
+                }
+            }
+        }
+    }
+
+    func testAWholeBurstGoesByItsCover() async {
+        let burst = ["b", "c", "d"].enumerated().map { Photo(id: $1, date: start + Double($0) * 0.1, burst: "x") } + [Photo(id: "e", date: start + 900)]
+        let library = library(), model = model()
+        library.bursts = [["c", "b", "d"]]
+        let scan = await scan(model, library, photos: burst), choices = scan.removals(model.decisions)
+        XCTAssertEqual(choices.map(\.ids), [["b"], ["b", "c", "d", "e"]], "c is marked No, and d is not")
+        XCTAssertEqual(choices.map { $0.detail(inAlbum: false) }, ["1 photo. 1 burst cover stays", "2 No, 2 Unmarked"])
+        let words = await Deletion(library: library).run(choices[1], in: scan, model)
+        XCTAssertEqual(words, "Deleted 4 photos. They stay in Recently Deleted in Photos for 30 days.")
+        XCTAssertEqual(library.asked, [["c", "e"]], "iOS counts the burst by itself")
+        XCTAssertEqual(library.photos, ["a", "s"])
+    }
+
+    func testACoverAloneSaysWhyItStays() async {
+        let burst = ["a", "b"].enumerated().map { Photo(id: $1, date: start + Double($0) * 0.1, burst: "x") }
+        let library = library(), model = model()
+        library.bursts = [["b", "a"]]
+        let scan = await scan(model, library, photos: burst), choices = scan.removals(model.decisions)
+        XCTAssertEqual(choices.map(\.what), [.no])
+        XCTAssertEqual(choices.map { $0.detail(inAlbum: false) }, ["iOS would delete the whole burst"])
+        // A shot that joined the burst meanwhile is spared too.
+        library.bursts = [["b"]]
+        let other = await self.scan(model, library, photos: burst), said = other.removals(model.decisions)[0]
+        library.bursts = [["b", "a"]]
+        let words = await Deletion(library: library).run(said, in: other, model)
+        XCTAssertEqual(words, Removal.changed)
+        XCTAssertEqual(library.asked, [])
     }
 
     func testNothingOnACard() async {

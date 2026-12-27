@@ -154,11 +154,11 @@ struct ImportSheet: View {
             }
             if post.hasPairs { pairs(still, isForOthers: post.hasExceptions(jobs)) }
             if !post.missing.isEmpty {
-                question("Import \(CardWords.count(post.missing.count)) Again", $again, "again",
+                question("Import \(CardWords.count(post.missing.count)) again", $again, "again",
                          "Not found in Photos now. If they are hidden there, or not shared with Louppe, you will have them twice.")
             }
             if !others.isEmpty {
-                question("Import the Other File of \(CardWords.count(others.count))", $rest, "rest",
+                question("Import the other file of \(CardWords.count(others.count))", $rest, "rest",
                          others.count == 1 ? "It becomes a second photo in your library." : "They become second photos in your library.")
             }
             if let words = CardWords.foreign(session.foreign) { Text(words).foregroundStyle(Color.quiet).accessibilityIdentifier("foreign") }

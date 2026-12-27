@@ -152,8 +152,10 @@ final class PocketModel {
         (self.photos, self.trips, self.bursts) = (photos, trips, bursts)
         isLoaded = true
         revision += 1
-        await ImageLoader.shared.prepare(covers)
+        // The albums do not wait for the pictures of trips further down.
+        async let further: Void = ImageLoader.shared.prepare(covers)
         await take(shelves.value, of: mine)
+        await further
         await matchCloudNames()
         await cards.importer.refresh()
         readAhead()

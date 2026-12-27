@@ -90,8 +90,8 @@ import XCTest
         reach(app.buttons["Group Similar"], "\(way): Group Similar")
         reach(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Clear All Marks'")).firstMatch, "\(way): Clear All Marks")
         sleep(1); shot("more-\(way)")
-        // On the title, where a tap that comes too late does nothing.
-        app.staticTexts["X-T50"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)).tap(); sleep(1)
+        // On the name of a day, where a tap that comes too late does nothing. In a small window the menu lies over the title.
+        app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'day, '")).firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)).tap(); sleep(1)
         // No circle under More, which stands in the vertical bar of a closed iPhone Duo.
         let bar = app.buttons["More"].firstMatch.frame.insetBy(dx: 4, dy: 4)
         for tile in app.tiles() { XCTAssertFalse(CGRect(x: tile.frame.minX + tile.frame.width * 0.72, y: tile.frame.minY + tile.frame.height * 0.72, width: tile.frame.width * 0.28, height: tile.frame.height * 0.28).intersects(bar) && tile.frame.minY > app.descendants(matching: .any)["filter all"].firstMatch.frame.maxY, "\(way): a circle under More") }
@@ -208,6 +208,23 @@ import XCTest
         XCTAssertTrue(app.descendants(matching: .any)["position"].firstMatch.label.hasPrefix("1 of"))
         app.leaveViewer(); sleep(1)
         checkGrid("again")
+    }
+
+    /// Home has no bar, so its first line must keep clear of the buttons of a small window by itself.
+    func test4BHomeInASmallWindow() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad)
+        start()
+        let heading = app.staticTexts["Card or Camera"]
+        XCTAssertTrue(heading.waitForExistence(timeout: 20))
+        let system = XCUIApplication(bundleIdentifier: "com.apple.springboard"), whole = window
+        func point(_ x: CGFloat, _ y: CGFloat) -> XCUICoordinate { system.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y)) }
+        point(whole.maxX - 10, whole.maxY - 10).press(forDuration: 0.3, thenDragTo: point(390, 760), withVelocity: .slow, thenHoldForDuration: 0.3)
+        sleep(2); shot("home-small")
+        XCTAssertLessThan(window.width, whole.width - 100, "the window did not shrink: \(window)")
+        print("NOTE heading \(heading.frame.minY - window.minY) under the top of the window")
+        XCTAssertGreaterThan(heading.frame.minY - window.minY, 44, "under the buttons of the window")
+        XCTAssertLessThan(heading.frame.minY - window.minY, 100)
+        app.swipeUp(); sleep(1); shot("home-small-scrolled")
     }
 
     /// Stays in the viewer while something outside folds and opens an iPhone Duo. The photo in view

@@ -487,6 +487,74 @@ final class FlowTouchTests: XCTestCase {
         }
     }
 
+    /// A photo that came a moment before the end of the list has not been seen, however long the thumb is at the edge.
+    func testTheEndOfTheListLeavesTheGlanceAlone() {
+        let start = CGPoint(x: 60, y: 700)
+        var touch = Stroking(at: start, on: .photo), x = start.x
+        while x > 24 { x -= 4; _ = touch.move(to: CGPoint(x: x, y: start.y)) }
+        XCTAssertEqual(touch.offset, 1)
+        for _ in 0..<5 { let by = touch.runOn(width: 440); if by != 0 { touch.blocked(by) } }
+        XCTAssertEqual(touch.offset, 1)
+        for step in 1...8 { _ = touch.move(to: CGPoint(x: x, y: start.y + CGFloat(step) * 16)) }
+        XCTAssertTrue(touch.touch.isClosing)
+        XCTAssertEqual(touch.offset, 0)
+    }
+
+    /// Back, on again and against the end, all in a moment: the push is about the photo he was looking at.
+    func testTheEndOfTheListForgetsOnlyItsOwnStep() {
+        var touch = Stroking(at: start), offsets: [Int] = []
+        for x in [20.0, 40, 20, 0, -20, -40] {
+            let by = touch.move(to: CGPoint(x: start.x + x, y: start.y))
+            if touch.offset > 0 { touch.blocked(by) }
+            offsets.append(touch.offset)
+        }
+        XCTAssertTrue(offsets.contains(-1) && offsets.last == 0, "\(offsets)")
+        for step in 1...5 { _ = touch.move(to: CGPoint(x: start.x - 40, y: start.y - CGFloat(step) * 16)) }
+        XCTAssertEqual(touch.verdict, .yes)
+        XCTAssertEqual(touch.offset, 0)
+    }
+
+    /// Any way at all of moving one finger over the photo, in lists that end near by.
+    func testATouchThatBroughtNoOtherPhotoNeverMarks() {
+        var random = SplitMix(state: 26), marked = 0, closed = 0
+        for round in 0..<20_000 {
+            let before = Int.random(in: 0...2, using: &random) / 2 * 3, after = Int.random(in: 0...2, using: &random) / 2 * 3
+            var at = CGPoint(x: .random(in: 5...435, using: &random), y: .random(in: 60...900, using: &random))
+            var touch = Stroking(at: at, on: .photo), photo = 0, moves = 0, wentOn = false
+            // The viewer goes as far as the list does, and says what was left over.
+            func walk(_ by: Int) {
+                let to = max(-before, min(after, photo + by)), left = photo + by - to
+                photo = to
+                if left != 0 { touch.blocked(left) }
+                if photo != 0 { wentOn = true }
+            }
+            for _ in 0..<Int.random(in: 1...5, using: &random) {
+                // Along one of the ways, more or less, slowly or quickly, and at times after a rest.
+                let angle = Double(Int.random(in: 0...3, using: &random)) * .pi / 2 + .random(in: -0.6...0.6, using: &random)
+                let speed = Double.random(in: 40...1500, using: &random)
+                if Bool.random(using: &random) {
+                    let rest = Int.random(in: 1...12, using: &random)
+                    for _ in 0..<rest { walk(touch.runOn(width: 440)) }
+                    walk(touch.move(to: at, speed: nil, after: Double(rest) * 0.075))
+                }
+                for _ in 0..<Int.random(in: 3...20, using: &random) {
+                    at.x = max(0, min(440, at.x + cos(angle) * speed / 60))
+                    at.y = max(0, min(956, at.y + sin(angle) * speed / 60))
+                    walk(touch.move(to: at, speed: cos(angle) * speed))
+                    moves += 1
+                    if moves % 5 == 0 { walk(touch.runOn(width: 440)) }
+                    guard touch.offset == photo, wentOn || touch.verdict == nil, !touch.touch.isClosing || (photo == 0 && touch.verdict == nil) else {
+                        return XCTFail("touch \(round): \(touch.touch), photo \(photo), went on \(wentOn)")
+                    }
+                }
+            }
+            if touch.verdict != nil { marked += 1 }
+            if touch.touch.isClosing { closed += 1 }
+        }
+        XCTAssertGreaterThan(marked, 500)
+        XCTAssertGreaterThan(closed, 500)
+    }
+
     func testTheEndOfTheListHoldsTheFinger() {
         var touch = Stroking(at: start)
         let end = slide(&touch, from: start, by: CGVector(dx: -90, dy: 0)).end

@@ -318,7 +318,7 @@ struct GridScreen: View {
                     }
                     // iOS 26 reads only the name.
                     .accessibilityLabel("\(removal.name), \(removal.detail(inAlbum: isAlbum))")
-                    .disabled(removal.isWaiting)
+                    .disabled(removal.isWaiting || removal.ids.isEmpty)
                 }
             }
         }

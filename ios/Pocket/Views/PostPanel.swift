@@ -30,8 +30,7 @@ struct PostPanel: View {
             } else if picks.isEmpty {
                 ContentUnavailableView("Nothing Marked Yes", systemImage: "checkmark.circle")
             } else {
-                // A card holds videos too, so there it is only the number.
-                Text(isImport ? "\(picks.count)" : picks.count == 1 ? "1 photo" : "\(picks.count) photos")
+                Text(isImport ? "\(picks.count) to import" : picks.count == 1 ? "1 photo" : "\(picks.count) photos")
                     .font(.title3.weight(.semibold)).monospacedDigit().contentTransition(.numericText())
                     .dynamicTypeSize(...DynamicTypeSize.accessibility2)
                     .frame(maxWidth: .infinity, alignment: .leading)

@@ -36,8 +36,10 @@ import XCTest
     private func title(_ start: String) -> Bool { app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", start)).firstMatch.waitForExistence(timeout: 5) }
     private func count(_ name: String) -> String? { app.buttons["filter \(name)"].value as? String }
     private func choose(_ start: String) {
-        app.buttons["filter type"].tap(); sleep(1)
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", start)).firstMatch.tap()
+        app.buttons["filter type"].tap()
+        let item = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", start)).firstMatch
+        XCTAssertTrue(item.waitForExistence(timeout: 10), "\(start) in the menu")
+        sleep(1); item.tap()
         sleep(1)
     }
     private func apart() { choose("RAW and JPEG Separately") }
