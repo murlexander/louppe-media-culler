@@ -715,7 +715,7 @@ final class PinnedFolderSlowServerTests: XCTestCase {
         XCTAssertEqual(try setup.bookmark(of: setup.serverID), newer)
     }
 
-    /// The drive came back after its pin was checked but before the slow one was.
+    /// The drive came back while the pins were being checked.
     func testAnOpenVerifiedDuringTheCheckStaysAvailable() async throws {
         let setup = try await Setup(); defer { setup.remove() }
         let away = setup.fixture.root.appendingPathComponent("Away")
@@ -727,7 +727,31 @@ final class PinnedFolderSlowServerTests: XCTestCase {
         setup.gate.release()
         let refreshed = await refresh.value
         XCTAssertEqual(refreshed.folders.map(\.availability), [.available, .available])
-        XCTAssertEqual(refreshed.folders.map(\.id), [setup.localID, setup.serverID], "the local pin is checked first")
+        XCTAssertEqual(refreshed.folders.map(\.id), [setup.localID, setup.serverID])
+    }
+
+    /// A server that doesn't answer must not leave a drive that connects later
+    /// as "Unavailable", where a click opens Locate.
+    func testADriveThatConnectsWhileAServerHangsBecomesAvailable() async throws {
+        let setup = try await Setup(); defer { setup.remove() }
+        let away = setup.fixture.root.appendingPathComponent("Away")
+        try FileManager.default.moveItem(at: setup.fixture.folder, to: away)
+        let store = PinnedFoldersStore(storageDirectory: setup.fixture.storage, persistence: setup.relaunchedWorker(),
+                                       observesSystemChanges: false)
+        let first = Task { await store.refresh() }
+        try await setup.waitUntilHeld()
+        try await setup.wait { store.folders.map(\.availability) == [.unavailable, .unchecked] }
+
+        try FileManager.default.moveItem(at: away, to: setup.fixture.folder)
+        let second = Task { await store.refresh() }
+        try await setup.wait { store.folders.map(\.availability) == [.available, .unchecked] }
+        XCTAssertEqual(setup.gate.entries, 1, "the server holds one thread")
+
+        setup.gate.release()
+        await first.value
+        await second.value
+        XCTAssertEqual(setup.gate.entries, 2, "asked again once, for what changed meanwhile")
+        XCTAssertEqual(store.folders.map(\.availability), [.available, .available])
     }
 
     func testRepeatedTriggersRunOneCheckAndShareOneMore() async throws {
@@ -760,7 +784,7 @@ final class PinnedFolderSlowServerTests: XCTestCase {
         let message = PinnedFolderError.changedIdentity.localizedDescription
         XCTAssertEqual(store.statusMessage, message)
         XCTAssertFalse(store.isWorking)
-        try await Task.sleep(for: .milliseconds(50))
+        try await Task.sleep(for: .milliseconds(200))
         setup.gate.release()
         await running.value
         XCTAssertEqual(setup.gate.entries, 2)
@@ -780,7 +804,7 @@ final class PinnedFolderSlowServerTests: XCTestCase {
         let refresh = Task { await pins.refresh() }
         try await setup.waitUntilHeld()
         XCTAssertEqual(pins.folders.map(\.id), [setup.localID, setup.serverID])
-        XCTAssertEqual(pins.folders.map(\.availability), [.unchecked, .unchecked])
+        XCTAssertEqual(pins.folders.last?.availability, .unchecked)
         XCTAssertTrue(PinnedFolderAvailability.unchecked.opensDirectly)
         XCTAssertEqual(PinnedFolderAvailability.unchecked.status, PinnedFolderAvailability.available.status,
                        "nothing for VoiceOver to announce when the check confirms it")
@@ -860,7 +884,7 @@ final class PinnedFolderSlowServerTests: XCTestCase {
         let fixture: PinnedFolderFixture
         let gate: Gate
         let worker: PinnedFoldersPersistence
-        /// `Photos`, listed and checked first.
+        /// `Photos`, listed first.
         let localID: UUID
         let serverID: UUID
 
