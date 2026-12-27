@@ -143,7 +143,8 @@ enum SecurityScopedFolderBookmarks {
         /// Nil while the folder can't be reached.
         let folder: URL?
         let stored: Entry
-        fileprivate let refreshed: Entry
+        /// What is stored from now on: a stale bookmark was made again.
+        let refreshed: Entry
     }
 
     /// The stored recent folders, newest first, and where the reachable ones
@@ -177,6 +178,14 @@ enum SecurityScopedFolderBookmarks {
                 guard $0.folder?.standardizedFileURL.path == path else { return false }
                 defer { isListed = true }
                 return isListed
+            }
+        }
+
+        /// Hides the folders on an ejected drive until they are found again.
+        mutating func hide(onVolumeAt volume: URL) {
+            for index in items.indices {
+                guard let folder = items[index].folder, (folder.path + "/").hasPrefix(volume.path + "/") else { continue }
+                items[index].folder = nil
             }
         }
 

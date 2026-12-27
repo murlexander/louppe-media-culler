@@ -29,6 +29,8 @@ struct SessionOpeningMetadataCommit: Sendable {
     let items: [PhotoItem]
     var recheck: SessionOpeningMetadataRecheck? = nil
     var willCommitForTesting: (@Sendable () -> Void)? = nil
+    /// The folder was remembered before locations were read.
+    var checksLocations: Bool { recheck != nil && index.snapshotReason == .priorSchema }
 
     /// Returns true when cache I/O was attempted.
     @discardableResult
@@ -56,6 +58,8 @@ struct SessionOpeningMetadataRecheck: Sendable {
         let changedFiles: [String: PhotoFile]
         /// The changed files where something besides the location differs.
         let otherwiseChangedIDs: Set<String>
+        /// Files that were gone or changing, so what they hold now wasn't learned.
+        let missedIDs: Set<String>
     }
 
     func run(index: ArchiveMetadataIndex, items: [PhotoItem],
@@ -64,6 +68,7 @@ struct SessionOpeningMetadataRecheck: Sendable {
         var changed: [String: PhotoFile] = [:]
         var otherwiseChanged: Set<String> = []
         var skipped: Set<String> = []
+        var missed: Set<String> = []
         for item in inventory.items {
             for file in item.individualFiles {
                 if isCancelled() { throw CancellationError() }
@@ -93,7 +98,7 @@ struct SessionOpeningMetadataRecheck: Sendable {
                     isCancelled: isCancelled, volumes: volumes)
                 return fresh
             } catch FolderScanner.ScanError.filesChangedDuringScan {
-                changed.removeValue(forKey: file.id)
+                if changed.removeValue(forKey: file.id) != nil { missed.insert(file.id) }
                 return nil
             }
         }
@@ -108,7 +113,8 @@ struct SessionOpeningMetadataRecheck: Sendable {
         guard folderIdentity.matches(folder: inventory.root) else {
             throw FolderScanner.ScanError.filesChangedDuringScan
         }
-        return Result(items: ready, changedFiles: changed, otherwiseChangedIDs: otherwiseChanged)
+        return Result(items: ready, changedFiles: changed, otherwiseChangedIDs: otherwiseChanged,
+                      missedIDs: missed.union(skipped))
     }
 }
 

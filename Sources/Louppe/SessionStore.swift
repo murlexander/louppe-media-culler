@@ -326,6 +326,9 @@ final class SessionStore: ObservableObject {
     /// Only the map and its filter read locations, so new ones leave the order,
     /// groups, prefetch and quality evidence alone.
     private var isUpdatingOnlyLocations = false
+    /// Files the location check missed, such as one in the Trash meanwhile.
+    /// Undo brings it back without its location.
+    private var missedLocationIDs: Set<String> = []
     /// The map view's position, consent and located items.
     private(set) lazy var mapReview = MapReviewState(defaults: reviewDefaults)
     @Published var items: [PhotoItem] = [] {
@@ -716,6 +719,8 @@ final class SessionStore: ObservableObject {
     private let recentFolderOperations: SecurityScopedFolderBookmarks.Operations
     private var recents: SecurityScopedFolderBookmarks.Recents
     private var recentsBeingResolved: [SecurityScopedFolderBookmarks.Entry] = []
+    /// Those a drive came or went during.
+    private var recentsToResolveAgain: [SecurityScopedFolderBookmarks.Entry] = []
     private var recentsVolumeObserver: AnyCancellable?
     /// Stored folders that haven't resolved yet. Welcome keeps their place.
     @Published private(set) var pendingRecentCount = 0
@@ -1348,6 +1353,7 @@ final class SessionStore: ObservableObject {
     private var duplicateBurstAnalysisTask: Task<Void, Never>?
     private let duplicateBurstGrouping: @Sendable (DuplicateBurstAnalysis.Result, DuplicateBurstAnalysis.ReviewMode, Int, TimeInterval) async throws -> [DuplicateBurstAnalysis.Group]
     private var duplicateBurstAnalysisGeneration: UInt64 = 0
+    private var duplicateBurstRequestedMode: DuplicateBurstAnalysis.ReviewMode?
     private var duplicateBurstRequestedCurrentID: String?
     private var duplicateBurstRequestedSelectionIDs: Set<String> = []
     private var duplicateBurstAnalysisResult: DuplicateBurstAnalysis.Result?
@@ -2985,6 +2991,7 @@ final class SessionStore: ObservableObject {
             if let paired = items[index].pairedFile { indexByFileID[paired.id] = index }
         }
         itemIndexByFileID = indexByFileID
+        updateMissedLocations()
         rebuildSessionRecoveryIndex()
     }
 
@@ -3152,6 +3159,7 @@ final class SessionStore: ObservableObject {
         let distance = visualSimilarityDistance
         let revisions = duplicateBurstAnalysisRevisions
         let group = duplicateBurstGrouping
+        duplicateBurstRequestedMode = mode
         duplicateBurstRequestedCurrentID = currentItemID
         duplicateBurstRequestedSelectionIDs = selectionState.itemIDs
         duplicateBurstAnalysisState = .analyzing
@@ -3188,6 +3196,7 @@ final class SessionStore: ObservableObject {
             uniqueKeysWithValues: items.map { ($0.id, $0.contentRevision) }
         )
         duplicateBurstAnalysisRevisions = revisions
+        duplicateBurstRequestedMode = requestedMode
         duplicateBurstRequestedCurrentID = currentItemID
         duplicateBurstRequestedSelectionIDs = selectionState.itemIDs
         duplicateBurstAnalysisState = .analyzing
@@ -3298,25 +3307,40 @@ final class SessionStore: ObservableObject {
 
     /// A header recheck changes dates, never bytes: exact and similar groups
     /// hold, and bursts are grouped again while the finished ones stay shown.
+    /// A request that was running starts again.
     private func refreshDuplicateBurstDates() {
-        guard let result = duplicateBurstAnalysisResult, duplicateBurstAnalysisMatchesCurrentItems(),
+        let mode = groupedReviewMode
+        let wasRunning = isDuplicateBurstAnalysisRunning
+        let requested = wasRunning ? duplicateBurstRequestedMode : nil
+        let requestedCurrentID = duplicateBurstRequestedCurrentID
+        let requestedSelectionIDs = duplicateBurstRequestedSelectionIDs
+        defer {
+            // Someone who has moved on since the request isn't pulled into it.
+            if wasRunning {
+                duplicateBurstRequestedCurrentID = requestedCurrentID
+                duplicateBurstRequestedSelectionIDs = requestedSelectionIDs
+            }
+        }
+        // Shown bursts can't wait behind a request for another mode.
+        let needsNewAnalysis = requested.map { $0 != mode && mode == .captureBursts
+            || duplicateBurstAnalysisResult?.supports($0) != true } ?? false
+        guard !needsNewAnalysis,
+              let result = duplicateBurstAnalysisResult, duplicateBurstAnalysisMatchesCurrentItems(),
               let dates = try? DuplicateBurstAnalysis.analyze(
                 DuplicateBurstAnalysis.inputs(from: items, mode: .captureBursts), mode: .captureBursts) else {
-            return invalidateDuplicateBurstAnalysis(rebuildLayout: true)
+            invalidateDuplicateBurstAnalysis(rebuildLayout: true)
+            if wasRunning { beginDuplicateBurstAnalysis(entering: requested) }
+            return
         }
         let refreshed = DuplicateBurstAnalysis.Result(
             exactDuplicateItemSets: result.exactDuplicateItemSets, visualFingerprints: result.visualFingerprints,
             burstCandidates: dates.burstCandidates, analyzedExactFileCount: result.analyzedExactFileCount,
             analyzedVisualPhotoCount: result.analyzedVisualPhotoCount, analysisMode: result.analysisMode)
-        let mode = groupedReviewMode
-        let regroups = mode == .captureBursts || (mode != .off && isDuplicateBurstAnalysisRunning)
-        if !regroups { cancelDuplicateBurstAnalysis() }
+        let regrouped = requested ?? (mode == .captureBursts ? mode : nil)
+        if regrouped == nil { cancelDuplicateBurstAnalysis() }
         duplicateBurstAnalysisResult = refreshed
-        if regroups {
-            beginDuplicateBurstGrouping(refreshed, mode: mode)
-        } else if duplicateBurstGroupCache?.mode == .captureBursts {
-            duplicateBurstGroupCache = nil
-        }
+        if mode != .captureBursts, duplicateBurstGroupCache?.mode == .captureBursts { duplicateBurstGroupCache = nil }
+        if let regrouped { beginDuplicateBurstGrouping(refreshed, mode: regrouped) }
     }
 
     /// Distinct displayed items whose new decision is already known, so the
@@ -4223,7 +4247,8 @@ final class SessionStore: ObservableObject {
         setSelectionIndices([])
         items = []
         emptySessionReason = nil
-        if mapReview.locationCheck == .unfinished { mapReview.locationCheck = .settled }
+        mapReview.locationCheck = .settled
+        missedLocationIDs = []
         resetDerivedData()
         if !preservesCurrentFilter {
             filter = PhotoFilter()
@@ -4474,6 +4499,8 @@ final class SessionStore: ObservableObject {
     private func startMetadataIndexCommit(_ commit: SessionOpeningMetadataCommit) {
         guard !isPreparingForTermination else { return }
         let access = sourceFolderAccess?.makeIndependentAccess()
+        // Also while it waits for the previous folder's check to end.
+        if commit.checksLocations { mapReview.locationCheck = .running }
         guard metadataIndexCommitTask == nil else {
             // Keep at most one waiting commit; the superseded one releases
             // its lease and inventory now. A skipped write only costs a later
@@ -4488,8 +4515,6 @@ final class SessionStore: ObservableObject {
     private func runMetadataIndexCommit(_ commit: SessionOpeningMetadataCommit,
                                         access: SecurityScopedFolderAccess?, generation: UInt64) {
         metadataIndexRecheckIsRunning = commit.recheck != nil
-        let checksLocations = commit.recheck != nil && commit.index.snapshotReason == .priorSchema
-        mapReview.locationCheck = checksLocations ? .running : .settled
         metadataIndexCommitTask = Task.detached(priority: .utility) { [weak self] in
             let cancelled = FolderScanner.CancelFlag()
             var didPublish = false
@@ -4530,13 +4555,17 @@ final class SessionStore: ObservableObject {
             } onCancel: {
                 cancelled.set()
             }
-            let missedLocations = checksLocations && !didPublish
+            let locationCheck = didPublish ? MapLocationCheck.settled : .unfinished
             await MainActor.run { [weak self] in
                 access?.stop()
                 guard let self else { return }
                 self.metadataIndexCommitTask = nil
                 self.metadataIndexRecheckIsRunning = false
-                self.mapReview.locationCheck = missedLocations && self.scanGeneration == generation ? .unfinished : .settled
+                // A folder opened since then has its own check.
+                if commit.checksLocations, self.scanGeneration == generation {
+                    self.mapReview.locationCheck = locationCheck
+                    self.updateMissedLocations()
+                }
                 guard let next = self.pendingMetadataIndexCommit else { return }
                 self.pendingMetadataIndexCommit = nil
                 if self.isPreparingForTermination {
@@ -4592,6 +4621,11 @@ final class SessionStore: ObservableObject {
         let changes = result.changedFiles.filter { id, fresh in
             live(id).map { $0.metadataIsLoaded && $0.scannedIdentity == fresh.scannedIdentity } ?? false
         }
+        if mapReview.isCheckingLocations {
+            missedLocationIDs = result.missedIDs.union(result.changedFiles.compactMap { id, fresh in
+                live(id)?.scannedIdentity == fresh.scannedIdentity ? nil : id
+            })
+        }
         guard !changes.isEmpty else { return .accepted(snapshot) }
         if result.otherwiseChangedIDs.isDisjoint(with: changes.keys) {
             var located = items
@@ -4639,6 +4673,14 @@ final class SessionStore: ObservableObject {
         refreshDuplicateBurstDates()
         prefetchAroundCurrent()
         return .accepted(snapshot)
+    }
+
+    /// While a file whose location wasn't read is in the folder, "no location"
+    /// may only mean "not read".
+    private func updateMissedLocations() {
+        guard !missedLocationIDs.isEmpty, !mapReview.isCheckingLocations else { return }
+        let check: MapLocationCheck = missedLocationIDs.contains { itemIndexByFileID[$0] != nil } ? .unfinished : .settled
+        if mapReview.locationCheck != check { mapReview.locationCheck = check }
     }
 
     private func cancelMetadataRechecks() {
@@ -9651,7 +9693,13 @@ final class SessionStore: ObservableObject {
         recentsVolumeObserver = pinnedFolders.volumeEvents.sink { [weak self] event in
             MainActor.assumeIsolated {
                 guard let self else { return }
-                if case .unmounted = event { return }
+                // One being looked for now may have missed the change.
+                self.recentsToResolveAgain = self.recentsBeingResolved
+                if case .unmounted(let volumeURL) = event {
+                    if let volumeURL { self.recents.hide(onVolumeAt: volumeURL) }
+                    self.recentFolders = self.recents.folders
+                    return
+                }
                 self.resolveRecents(self.recents.unlisted.filter { !self.recentsBeingResolved.contains($0) })
             }
         }
@@ -9694,14 +9742,20 @@ final class SessionStore: ObservableObject {
     }
 
     private func finishResolvingRecents(_ results: [SecurityScopedFolderBookmarks.ResolvedRecent]) {
+        var again: [SecurityScopedFolderBookmarks.Entry] = []
         for resolved in results {
             recents.apply(resolved)
             if let index = recentsBeingResolved.firstIndex(of: resolved.stored) { recentsBeingResolved.remove(at: index) }
+            if let index = recentsToResolveAgain.firstIndex(of: resolved.stored) {
+                recentsToResolveAgain.remove(at: index)
+                again.append(resolved.refreshed)
+            }
         }
         recents.store(to: reviewDefaults)
+        resolveRecents(again)
         let pending = min(pendingRecentCount, recentsBeingResolved.count)
         if pendingRecentCount != pending { pendingRecentCount = pending }
-        if results.contains(where: { $0.folder != nil }) { recentFolders = recents.folders }
+        if recentFolders != recents.folders { recentFolders = recents.folders }
     }
 
     private func addToRecents(_ url: URL) {

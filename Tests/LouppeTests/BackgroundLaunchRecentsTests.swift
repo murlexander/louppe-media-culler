@@ -93,12 +93,21 @@ final class BackgroundLaunchRecentsTests: XCTestCase {
         var slowPath: String?
         /// Folders on a drive that isn't connected.
         var missing: Set<String> = []
+        private var held = 0
+        /// Bookmark reads that wait here.
+        var heldCount: Int { condition.withLock { held } }
         func open() { condition.withLock { isOpen = true; condition.broadcast() } }
         func wait(for path: String) {
             if let slowPath, slowPath != path { return }
             wait()
         }
-        func wait() { condition.withLock { while !isOpen { condition.wait() } } }
+        func wait() {
+            condition.withLock {
+                held += 1
+                while !isOpen { condition.wait() }
+                held -= 1
+            }
+        }
     }
 
     @MainActor
@@ -138,8 +147,9 @@ final class BackgroundLaunchRecentsTests: XCTestCase {
                                  recentFolderOperations: .init(
             resolve: { data in
                 let path = String(decoding: data, as: UTF8.self).replacingOccurrences(of: "made:", with: "")
+                let isMissing = gate.missing.contains(path)
                 gate.wait(for: path)
-                if path == "/user/gone" || gate.missing.contains(path) { throw CocoaError(.fileNoSuchFile) }
+                if path == "/user/gone" || isMissing { throw CocoaError(.fileNoSuchFile) }
                 return .init(url: URL(fileURLWithPath: path == "/user/old" ? "/user/new" : path), isStale: path == "/user/old")
             },
             create: {
@@ -221,6 +231,33 @@ final class BackgroundLaunchRecentsTests: XCTestCase {
         launch.store.pinnedFolders.noteVolumeEventForTesting(.mounted(volumeURL: nil))
         try await launch.answer(expecting: 4)
         XCTAssertEqual(launch.store.recentFolders.map(\.path), [path, "/user/card", "/user/a", "/user/card/two"])
+    }
+
+    /// The drive arrives after the lookup missed it but before the lookup ends.
+    @MainActor
+    func testADriveThatArrivesDuringAFailingLookupIsLookedForAgain() async throws {
+        let launch = try launch(["/user/a", "/user/card"], slow: true, slowPath: "/user/card", missing: ["/user/card"])
+        XCTAssertEqual(launch.store.recentFolders.map(\.path), ["/user/a"])
+        let deadline = ContinuousClock.now + .seconds(10)
+        while launch.gate.heldCount == 0, .now < deadline { try await Task.sleep(for: .milliseconds(5)) }
+        launch.gate.missing = []
+        launch.store.pinnedFolders.noteVolumeEventForTesting(.mounted(volumeURL: nil))
+        try await launch.answer(expecting: 2)
+        XCTAssertEqual(launch.store.recentFolders.map(\.path), ["/user/a", "/user/card"])
+    }
+
+    @MainActor
+    func testRecentsOnAnEjectedDriveHideAndComeBackWithIt() async throws {
+        let paths = ["/user/card/one", "/user/cardigan", "/user/card", "/user/a"]
+        let launch = try launch(paths, slow: false)
+        XCTAssertEqual(launch.store.recentFolders.map(\.path), paths)
+        let drive = URL(fileURLWithPath: "/user/card", isDirectory: true)
+        launch.store.pinnedFolders.noteVolumeEventForTesting(.unmounted(volumeURL: drive))
+        XCTAssertEqual(launch.store.recentFolders.map(\.path), ["/user/cardigan", "/user/a"])
+        XCTAssertEqual(try launch.saved().map(\.path), paths)
+        launch.store.pinnedFolders.noteVolumeEventForTesting(.mounted(volumeURL: drive))
+        try await launch.answer(expecting: 4)
+        XCTAssertEqual(launch.store.recentFolders.map(\.path), paths)
     }
 
     /// A deleted folder keeps a place in the stored list only until newer ones fill it.

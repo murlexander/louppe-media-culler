@@ -1,4 +1,5 @@
 import Foundation
+import os
 import XCTest
 @testable import Louppe
 
@@ -226,6 +227,42 @@ final class OSBuildMetadataTests: XCTestCase {
         try await until { store.groupedReviewMode == .captureBursts }
         XCTAssertEqual(store.visibleIndices.map { store.items[$0].id }, ["B.JPG", "C.JPG"], "grouped by the new dates")
         store.beginTerminationPreparation()
+    }
+
+    /// The dates change while groups are being made: the mode asked for still
+    /// opens, with a first analysis and with one that was there already.
+    func testAGroupedReviewRequestedDuringTheRecheckStillOpens() async throws {
+        for isAnalyzed in [false, true] {
+            let fixture = try ArchiveMetadataFixture(names: ["A.JPG", "B.JPG", "C.JPG"])
+            defer { fixture.remove() }
+            try seed(fixture)
+            let probe = OSBuildProbe(changedName: "A.JPG", changedDate: Date(timeIntervalSince1970: 2_000_000_000))
+            defer { probe.release.signal() }
+            let grouping = OSBuildProbe()
+            let isReleased = OSAllocatedUnfairLock(initialState: false)
+            let store = makeStore(fixture, duplicateBurstGrouping: { result, mode, distance, interval in
+                grouping.noteStarted()
+                while !isReleased.withLock({ $0 }) { try await Task.sleep(for: .milliseconds(5)) }
+                return try result.groupsCancellable(for: mode, visualDistance: distance, burstInterval: interval)
+            })
+            store.openingWorkerHooksForTesting = .init(metadataReader: { probe.read($0) }, metadataIndex: try index(fixture),
+                                                       willCommitMetadataIndex: { probe.hold() })
+            store.openFolder(fixture.source)
+            try await until { probe.isHeld }
+            if isAnalyzed {
+                store.analyzeDuplicateAndBurstGroups()
+                try await until { !store.isDuplicateBurstAnalysisRunning }
+            }
+            store.enterGroupedReview(.exactDuplicates)
+            try await until { grouping.isHeld }
+            probe.release.signal()
+            await store.waitForMetadataIndexCommitForTesting()
+            XCTAssertEqual(store.items.map(\.id), ["B.JPG", "C.JPG", "A.JPG"])
+            XCTAssertEqual(store.groupedReviewMode, .off)
+            isReleased.withLock { $0 = true }
+            try await until { store.groupedReviewMode == .exactDuplicates }
+            store.beginTerminationPreparation()
+        }
     }
 
     func testCloseMidRecheckStopsReadsAndLeavesOldSnapshot() async throws {
@@ -655,6 +692,67 @@ final class OSBuildMetadataTests: XCTestCase {
         store.beginTerminationPreparation()
     }
 
+    /// Undo brings a photo back without the location that wasn't read.
+    func testAPhotoInTheTrashDuringTheLocationCheckIsNotCalledUnlocated() async throws {
+        let fixture = try ArchiveMetadataFixture(names: ["A.JPG", "B.JPG"])
+        defer { fixture.remove() }
+        try seed(fixture)
+        let probe = OSBuildProbe()
+        defer { probe.release.signal() }
+        let store = makeStore(fixture)
+        store.openingWorkerHooksForTesting = .init(metadataReader: { probe.read($0) },
+            metadataIndex: try index(fixture, context: "3|Europe/Copenhagen|27.1.0|26A1"),
+            willCommitMetadataIndex: { probe.hold() })
+        store.openFolder(fixture.source)
+        try await until { probe.isHeld }
+        let photo = fixture.source.appendingPathComponent("A.JPG"), trashed = fixture.root.appendingPathComponent("A.JPG")
+        let item = try XCTUnwrap(store.items.first { $0.id == "A.JPG" })
+        try FileManager.default.moveItem(at: photo, to: trashed)
+        store.items.removeAll { $0.id == "A.JPG" }
+        store.rebuildDerivedDataForTesting()
+        probe.release.signal()
+        await store.waitForMetadataIndexCommitForTesting()
+        XCTAssertEqual(store.mapReview.locationCheck, .settled, "every photo here was read")
+
+        try FileManager.default.moveItem(at: trashed, to: photo)
+        store.items.append(item)
+        store.rebuildDerivedDataForTesting()
+        XCTAssertEqual(store.mapReview.locationCheck, .unfinished)
+        store.items.removeAll { $0.id == "A.JPG" }
+        store.rebuildDerivedDataForTesting()
+        XCTAssertEqual(store.mapReview.locationCheck, .settled)
+        store.beginTerminationPreparation()
+    }
+
+    /// The first folder's check hangs on its drive.
+    func testALocationCheckDoesNotCarryOverToTheNextFolder() async throws {
+        let fixture = try ArchiveMetadataFixture(names: ["A.JPG"])
+        defer { fixture.remove() }
+        try seed(fixture)
+        let probe = OSBuildProbe()
+        defer { probe.release.signal() }
+        let store = makeStore(fixture)
+        store.openingWorkerHooksForTesting = .init(metadataReader: { probe.read($0) },
+            metadataIndex: try index(fixture, context: "3|Europe/Copenhagen|27.1.0|26A1"),
+            willCommitMetadataIndex: { probe.hold() })
+        store.openFolder(fixture.source)
+        try await until { probe.isHeld }
+        XCTAssertEqual(store.mapReview.locationCheck, .running)
+        let other = fixture.root.appendingPathComponent("other")
+        try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
+        try Data("disposable text".utf8).write(to: other.appendingPathComponent("other.txt"))
+        store.openingWorkerHooksForTesting = .init(metadataReader: { _ in .init() })
+        store.openFolder(other)
+        try await until { store.items.first?.id == "other.txt" }
+        XCTAssertEqual(store.mapReview.locationCheck, .settled)
+        // As if this folder's own check were running when the first one ends.
+        store.mapReview.locationCheck = .running
+        probe.release.signal()
+        await store.waitForMetadataIndexCommitForTesting()
+        XCTAssertEqual(store.mapReview.locationCheck, .running)
+        store.beginTerminationPreparation()
+    }
+
     private func seed(_ fixture: ArchiveMetadataFixture) throws {
         let writer = try index(fixture, context: contextA, reuse: false)
         _ = try FolderScanner.prepareMetadata(in: FolderScanner.discoverInventory(fixture.source),
@@ -667,7 +765,10 @@ final class OSBuildMetadataTests: XCTestCase {
     }
 
     private func makeStore(_ fixture: ArchiveMetadataFixture,
-                           qualityCueMeasurement: (@Sendable (PhotoItem) async -> QualityCueEvidence)? = nil) -> SessionStore {
+                           qualityCueMeasurement: (@Sendable (PhotoItem) async -> QualityCueEvidence)? = nil,
+                           duplicateBurstGrouping: @escaping @Sendable (DuplicateBurstAnalysis.Result, DuplicateBurstAnalysis.ReviewMode, Int, TimeInterval) async throws -> [DuplicateBurstAnalysis.Group] = {
+                               try $0.groupsCancellable(for: $1, visualDistance: $2, burstInterval: $3)
+                           }) -> SessionStore {
         let name = "Louppe-OSBuild-\(UUID())"
         let defaults = UserDefaults(suiteName: name)!
         addTeardownBlock { defaults.removePersistentDomain(forName: name) }
@@ -675,7 +776,7 @@ final class OSBuildMetadataTests: XCTestCase {
             reviewDefaults: defaults,
             pinnedFolders: PinnedFoldersStore(storageDirectory: fixture.root.appendingPathComponent("pins"),
                                                observesSystemChanges: false),
-            qualityCueMeasurement: qualityCueMeasurement)
+            qualityCueMeasurement: qualityCueMeasurement, duplicateBurstGrouping: duplicateBurstGrouping)
     }
 
     private func until(_ predicate: () throws -> Bool) async throws {
