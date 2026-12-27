@@ -119,8 +119,8 @@ final class Scan {
 
     // MARK: Deleting
 
-    /// Whether each photo can be deleted, once Photos has said so.
-    private(set) var canDelete: [String: Bool] = [:]
+    /// Whether each photo can be deleted and what goes with it, once Photos has said so.
+    private(set) var canDelete: [String: Deletable] = [:]
     /// From his tap until Photos has answered.
     var isDeleting = false
 

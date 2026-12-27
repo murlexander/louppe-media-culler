@@ -254,7 +254,21 @@ enum PhotoLibrary {
     // MARK: Deleting
 
     /// The photos the library has, each with whether it can be deleted. Synced and shared ones cannot.
-    @concurrent static func canDelete(_ ids: [String]) async -> [String: Bool] { PhotoAssets.fetch(ids).mapValues { $0.canPerform(.delete) } }
+    @concurrent static func canDelete(_ ids: [String]) async -> [String: Deletable] {
+        let options = PHFetchOptions()
+        options.includeAllBurstAssets = true
+        options.includeHiddenAssets = true
+        let isLimited = PHPhotoLibrary.authorizationStatus(for: .readWrite) == .limited
+        return PhotoAssets.fetch(ids).mapValues { asset in
+            var said = Deletable(isFree: asset.canPerform(.delete))
+            guard asset.representsBurst, let burst = asset.burstIdentifier else { return said }
+            PHAsset.fetchAssets(withBurstIdentifier: burst, options: options).enumerateObjects { other, _, _ in said.brings.insert(other.localIdentifier) }
+            said.brings.remove(asset.localIdentifier)
+            // With access to selected photos only, a burst may hold shots that the app does not see.
+            if isLimited { said.brings.insert("unseen") }
+            return said
+        }
+    }
 
     /// The one place where photos are deleted. iOS asks him first, with their number.
     static func delete(_ ids: [String]) async throws {
