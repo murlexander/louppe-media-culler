@@ -141,7 +141,7 @@ private final class ScriptedLibrary: PhotoRemover, @unchecked Sendable {
                         XCTAssertFalse(choice.ids.contains(cover))
                         guard !choice.ids.isEmpty else { XCTAssertEqual(choice.covers, 1); continue }
                         let scan = await self.scan(model, library, photos: burst), before = library.photos
-                        let words = try XCTUnwrap(await Deletion(library: library).run(choice, in: scan, model))
+                        let said = await Deletion(library: library).run(choice, in: scan, model), words = try XCTUnwrap(said)
                         XCTAssertEqual(library.photos, before.subtracting(choice.ids), "exactly these, cover \(cover), Yes \(yes), No \(noes)")
                         XCTAssertEqual(words.contains("1 burst cover stays"), choice.covers == 1)
                     }
