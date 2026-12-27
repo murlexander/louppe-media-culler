@@ -26,7 +26,8 @@ struct CardsSection: View {
                 Button { open(session) } label: { CardRow(session: session, picks: post.open.count, imported: post.assets.count) }
                     .buttonStyle(.plain)
             }
-            if cards.sessions.isEmpty { nothing }
+            // A folder needs no permission, and must not hide that a camera does.
+            if cards.sessions.allSatisfy(\.isFolder) { nothing }
             ChooseFolderButton(open: open)
         }
         // At the largest sizes this section alone filled the first screen, with the trips out of sight.
@@ -130,7 +131,7 @@ struct ChooseFolderButton: View {
 
     var body: some View {
         // Large text makes the button tall enough by itself.
-        Button("Choose Folder", systemImage: "folder") { isChoosing = true }
+        Button("Choose Folder", systemImage: "folder") { if let folder = Self.scripted { open(model.cards.open(folder: folder)) } else { isChoosing = true } }
             .buttonStyle(.glass).controlSize(textSize.isAccessibilitySize ? .regular : .large)
             .fileImporter(isPresented: $isChoosing, allowedContentTypes: [.folder]) { result in
                 switch result {
@@ -139,6 +140,17 @@ struct ChooseFolderButton: View {
                 }
             }
             .alert("Folder Not Opened", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) { } message: { Text(problem ?? "") }
+    }
+}
+
+extension ChooseFolderButton {
+    /// For tests, which cannot use iOS's own picker: `POCKET_CHOOSE` is the folder that a tap chooses.
+    private static var scripted: URL? {
+        #if DEBUG
+        ProcessInfo.processInfo.environment["POCKET_CHOOSE"].map { URL(fileURLWithPath: $0) }
+        #else
+        nil
+        #endif
     }
 }
 

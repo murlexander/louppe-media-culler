@@ -33,10 +33,13 @@ final class Tips {
     @ObservationIgnored private let shop: any TipShop
     @ObservationIgnored private let tipped: () -> Void
     @ObservationIgnored private var isLoading = false
+    @ObservationIgnored private var loads = 0
+    @ObservationIgnored private let patience: Duration
 
     /// `tipped` is called for a new tip and for one from before.
-    init(shop: any TipShop = AppleShop(), tipped: @escaping () -> Void) {
+    init(shop: any TipShop = AppleShop(), patience: Duration = .seconds(20), tipped: @escaping () -> Void) {
         self.shop = shop
+        self.patience = patience
         self.tipped = tipped
         shop.listen { [weak self] in self?.take(.completed) }
         Task { if await shop.hasTipped() { tipped() } }
@@ -46,13 +49,22 @@ final class Tips {
     func load() async {
         guard !isLoading else { return }
         isLoading = true
-        defer { isLoading = false }
+        // Without an answer he gets a way to ask again. One that comes later still counts.
+        loads += 1
+        let mine = loads
+        let end = Task { [patience] in
+            try await Task.sleep(for: patience)
+            guard mine == loads else { return }
+            isLoading = false
+            if offer == .loading { offer = .failed(TipProblem.unavailable.localizedDescription) }
+        }
+        defer { end.cancel(); if mine == loads { isLoading = false } }
         if case .ready = offer {} else { offer = .loading }
         do {
             let found = try await shop.tips()
             let tips = Tip.ids.compactMap { id in found.first { $0.id == id } }
             offer = tips.isEmpty ? .failed(TipProblem.unavailable.localizedDescription) : .ready(tips)
-        } catch { offer = .failed(error.localizedDescription) }
+        } catch { if mine == loads { offer = .failed(error.localizedDescription) } }
     }
 
     func buy(_ tip: Tip) async {

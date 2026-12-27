@@ -48,7 +48,16 @@ import UIKit
         take(answer ?? browser.contentsAuthorizationStatus)
     }
 
-    func cameBack() { take(browser.contentsAuthorizationStatus) }
+    func cameBack() {
+        take(browser.contentsAuthorizationStatus)
+        // Something unplugged while the app was away, of which iOS says nothing. It gets a moment to say so.
+        let pauses = Foreground.shared.pauses
+        Task {
+            try? await Task.sleep(for: .seconds(5))
+            guard Foreground.shared.pauses == pauses else { return }
+            for card in cards.values { (card.inner as? CameraCard)?.dropIfGone() }
+        }
+    }
 
     func knows(_ device: ICDevice) -> Bool { browser.devices?.contains { $0 === device } ?? false }
 
