@@ -90,8 +90,8 @@ import XCTest
         reach(app.buttons["Group Similar"], "\(way): Group Similar")
         reach(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Clear All Marks'")).firstMatch, "\(way): Clear All Marks")
         sleep(1); shot("more-\(way)")
-        // On the title, where a tap that comes too late does nothing.
-        app.staticTexts["X-T50"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)).tap(); sleep(1)
+        // On the name of a day, where a tap that comes too late does nothing. In a small window the menu lies over the title.
+        app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'day, '")).firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)).tap(); sleep(1)
         // No circle under More, which stands in the vertical bar of a closed iPhone Duo.
         let bar = app.buttons["More"].firstMatch.frame.insetBy(dx: 4, dy: 4)
         for tile in app.tiles() { XCTAssertFalse(CGRect(x: tile.frame.minX + tile.frame.width * 0.72, y: tile.frame.minY + tile.frame.height * 0.72, width: tile.frame.width * 0.28, height: tile.frame.height * 0.28).intersects(bar) && tile.frame.minY > app.descendants(matching: .any)["filter all"].firstMatch.frame.maxY, "\(way): a circle under More") }

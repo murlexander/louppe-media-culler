@@ -13,6 +13,8 @@ struct HomeScreen: View {
     @State private var showsAllAlbums = false
     /// The width between the margins, which says how many trips and albums stand side by side.
     @State private var width: CGFloat = 0
+    /// How far the buttons of an iPad window reach into the page. There is no bar to hold them.
+    @State private var windowButtons: CGFloat = 0
 
     var body: some View {
         @Bindable var model = model
@@ -30,7 +32,7 @@ struct HomeScreen: View {
         .modifier(SupportHosting(sheet: $support, isElsewhere: !path.isEmpty || asksForDates || picksMore))
         .task { await model.load() }
         .onChange(of: phase) { _, new in if new == .active { Task { await model.cameBack() } } }
-        .alert("Picks", isPresented: Binding(get: { model.problem != nil }, set: { if !$0 { model.problem = nil } })) { } message: { Text(model.problem ?? "") }
+        .alert("Louppe", isPresented: Binding(get: { model.problem != nil }, set: { if !$0 { model.problem = nil } })) { } message: { Text(model.problem ?? "") }
     }
 
     @ViewBuilder private var content: some View {
@@ -57,12 +59,12 @@ struct HomeScreen: View {
     private func library(_ page: ScrollViewProxy) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
-                CardsSection { path.append($0.source) }
+                CardsSection { open($0.source) }
                 if model.access == .limited { limited }
                 if model.photos.isEmpty {
                     ContentUnavailableView("No Photos", systemImage: "photo.on.rectangle")
                 } else {
-                    section("Dates") { DatesRow(open: { path.append($0) }, choose: { asksForDates = true }) }
+                    section("Dates") { DatesRow(open: open, choose: { asksForDates = true }) }
                     if !model.trips.isEmpty { section("Trips") { trips(page) } }
                     if model.shelves?.isEmpty != true { section("Albums") { albums(page) } }
                 }
@@ -75,6 +77,13 @@ struct HomeScreen: View {
                 .font(.subheadline).foregroundStyle(Color.quiet).buttonStyle(.plain)
                 .frame(minHeight: 44).contentShape(.rect).padding(.bottom, 12)
         }
+        .contentMargins(.top, windowButtons, for: .scrollContent)
+        .onGeometryChange(for: CGFloat.self) { max(0, $0.containerCornerInsets.topLeading.height) } action: { windowButtons = $0 }
+    }
+
+    /// Two quick taps open one grid, not two.
+    private func open(_ source: Source) {
+        if path.isEmpty, !asksForDates, !picksMore, support == nil { path.append(source) }
     }
 
     private func section(_ title: String, @ViewBuilder content: () -> some View) -> some View {
@@ -103,14 +112,14 @@ struct HomeScreen: View {
         let few = HomeCount.albums(of: model.recentAlbums.count, columns: columns)
         AlbumsGrid(columns: columns, few: few, showsAll: showsAllAlbums) { source in
             // A large album takes a moment to open. By then he may be somewhere else, and stays there.
-            if path.isEmpty, !asksForDates, !picksMore, support == nil { path.append(source) }
+            open(source)
         }
         if model.recentAlbums.count > few { UnrollLine(name: "Albums", count: model.recentAlbums.count, isUnrolled: $showsAllAlbums, page: page) }
     }
 
     private var limited: some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(model.photos.count == 1 ? "1 photo shared" : "\(model.photos.count) photos shared")
+            Text(model.photos.count == 1 ? "Louppe can see 1 photo" : "Louppe can see \(model.photos.count) photos")
             Spacer()
             Button("Choose More") { picksMore = true }.buttonStyle(.glass)
         }
@@ -131,7 +140,7 @@ private struct DatesSheet: View {
             Form {
                 DatePicker("From", selection: $start, displayedComponents: .date)
                 DatePicker("To", selection: $end, displayedComponents: .date)
-                LabeledContent("Pictures", value: "\(source.photos.count)")
+                LabeledContent("Photos", value: "\(source.photos.count)")
             }
             .navigationTitle("Dates").navigationBarTitleDisplayMode(.inline)
             .toolbar {

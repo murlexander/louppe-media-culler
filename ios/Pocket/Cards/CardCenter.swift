@@ -98,8 +98,9 @@ import Observation
         forget()
     }
 
+    /// One whose import ended out of his sight stays until he has read how many photos arrived.
     private func forget() {
-        sessions.removeAll { $0.state == .disconnected && !$0.isShown && !importer.isBusy(with: $0) }
+        sessions.removeAll { $0.state == .disconnected && !$0.isShown && !importer.isBusy(with: $0) && importer.outcome(of: $0) == nil }
     }
 
     /// The shots tell whether a card has been here before: names and addresses change with the reader.

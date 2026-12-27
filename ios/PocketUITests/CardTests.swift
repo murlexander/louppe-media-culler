@@ -244,9 +244,9 @@ import XCTest
 
     func test7Permission() throws {
         start(UUID().uuidString, ["POCKET_CARD_ACCESS": "silent"])
-        XCTAssertTrue(app.buttons["Allow Access"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["Allow Cameras and Cards"].waitForExistence(timeout: 20))
         sleep(1); shot("01-home-permission")
-        app.buttons["Allow Access"].tap()
+        app.buttons["Allow Cameras and Cards"].tap()
         XCTAssertTrue(text("did not answer").waitForExistence(timeout: 10))
         shot("21-no-answer")
         for (answer, words) in [("denied", "Camera access is off in Settings"), ("restricted", "does not allow apps")] {
@@ -255,7 +255,7 @@ import XCTest
             sleep(1); shot("22-\(answer)")
         }
         start(UUID().uuidString, ["POCKET_CARD_ACCESS": "unknown"])
-        app.buttons["Allow Access"].tap()
+        app.buttons["Allow Cameras and Cards"].tap()
         XCTAssertTrue(row.waitForExistence(timeout: 20), "the card appears at once after Allow")
         try pull()
         XCTAssertTrue(row.waitForNonExistence(timeout: 10))
@@ -409,7 +409,8 @@ import XCTest
         XCTAssertTrue(again.waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["import"].exists, "nothing is imported twice unasked")
         sleep(1); shot("32-again-off")
-        again.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+        // On iOS 26 the note under the switch belongs to it.
+        again.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.3)).tap()
         XCTAssertTrue(app.buttons["import"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["import"].isEnabled)
         sleep(1); shot("33-again-on")
