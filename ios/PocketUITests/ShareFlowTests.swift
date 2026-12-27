@@ -66,7 +66,8 @@ import XCTest
             system.buttons["Allow Full Access"].firstMatch.tap()
         }
         let album = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
-        XCTAssertTrue(app.buttons["trip"].firstMatch.waitForExistence(timeout: 90))
+        // A simulator without trips has only its albums.
+        XCTAssertTrue(album.waitForExistence(timeout: 90) || app.buttons["trip"].firstMatch.exists)
         for _ in 0..<12 where !album.exists || !album.isHittable { app.swipeUp(); usleep(700_000) }
         album.tap()
         XCTAssertTrue(app.cells["tile"].firstMatch.waitForExistence(timeout: 10))

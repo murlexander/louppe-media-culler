@@ -117,8 +117,14 @@ import UIKit
                     popover.sourceRect = anchor?.bounds ?? CGRect(x: top.view.bounds.midX, y: top.view.bounds.midY, width: 0, height: 0)
                     popover.permittedArrowDirections = anchor == nil ? [] : .any
                 }
-                top.present(controller, animated: true)
-                if controller.presentingViewController != nil { return true }
+                // Asked once: UIKit may take a moment before it says that it presents, and a second time ends the app.
+                var isUp = false
+                top.present(controller, animated: true) { isUp = true }
+                for _ in 0..<300 {
+                    if isUp || controller.presentingViewController != nil { return true }
+                    try? await Task.sleep(for: .milliseconds(100))
+                }
+                return false
             }
             try? await Task.sleep(for: .milliseconds(100))
         }

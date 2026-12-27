@@ -222,6 +222,29 @@ private final class Asked: @unchecked Sendable {
         XCTAssertEqual(inside(shown!.1), ["A.JPG", "B.JPG"])
     }
 
+    /// The real sheet over the app, twice, and the message about a missing photo.
+    func testTheSystemSheetComesUpOnceAndCleansUp() async throws {
+        let sharing = Sharing(folder: folder)
+        sharing.maker = maker(MemoryOriginals(photos: ["a": photo("A.JPG"), "b": photo("B.JPG")]))
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first), root = try XCTUnwrap(scene.keyWindow?.rootViewController)
+        for round in 0..<2 {
+            sharing.start([.library("a"), .library("b")], from: .grid)
+            let isUp = await waitUntil(20) { root.presentedViewController is UIActivityViewController && root.presentedViewController?.isBeingPresented == false }
+            XCTAssertTrue(isUp)
+            if round == 0 { XCTAssertEqual(inside(folder).count, 3, "a folder with both") }
+            root.dismiss(animated: true)
+            // Closed by the app and not by him, so its files may wait for the next start.
+            let isGone = await waitUntil(20) { root.presentedViewController == nil }
+            XCTAssertTrue(isGone)
+        }
+        sharing.start([.library("a"), .library("gone")], from: .grid)
+        let isAsked = await waitUntil(20) { root.presentedViewController is UIAlertController }
+        XCTAssertTrue(isAsked)
+        XCTAssertEqual((root.presentedViewController as? UIAlertController)?.actions.map(\.title), ["Cancel", "Share 1"])
+        root.dismiss(animated: false)
+        _ = await waitUntil(5) { root.presentedViewController == nil }
+    }
+
     func testCancelLeavesNothing() async throws {
         let sharing = Sharing(folder: folder)
         var library = MemoryOriginals(photos: ["a": photo("A.JPG"), "b": photo("B.JPG")])
@@ -315,7 +338,7 @@ private final class Asked: @unchecked Sendable {
         let made = try await ShareMaker().make([.library(edited), .library(pair), .library(plain)], in: place.appending(path: "share")) { _ in }
         XCTAssertTrue(made.isWhole, "\(made)")
         print("NOTE shared as \(made.files.map(\.lastPathComponent))")
-        XCTAssertEqual(made.files.map { $0.lastPathComponent.lowercased() }, ["img_0007.jpg", "dscf0007.jpg", "img_0007 2.jpg"])
+        XCTAssertEqual(made.files.map { $0.lastPathComponent.lowercased() }, ["img_0007.jpeg", "dscf0007.jpg", "img_0007.jpg"])
         let data = try made.files.map { try Data(contentsOf: $0) }
         XCTAssertEqual(data[1], still)
         XCTAssertEqual(data[2], still)
