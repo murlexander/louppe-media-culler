@@ -104,9 +104,11 @@ struct UnrollLine: View {
     var body: some View {
         let words = isUnrolled ? "Show Fewer" : "Show All \(count)"
         Button {
-            isUnrolled.toggle()
-            // What stood above the line is gone, so the page goes back to where the section begins.
-            if !isUnrolled { page.scrollTo(name, anchor: .top) }
+            guard isUnrolled else { isUnrolled = true; return }
+            // First back to where the section begins, and then what stood above the line goes. In one
+            // step iOS forgets the scroll, and the page is left blank, far below its end.
+            page.scrollTo(name, anchor: .top)
+            Task { isUnrolled = false }
         } label: {
             Text(words).font(.subheadline).foregroundStyle(Color.quiet)
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(.rect)
