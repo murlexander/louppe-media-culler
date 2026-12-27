@@ -142,8 +142,10 @@ import XCTest
         // A large tile can reach under the bars, and a finger that lands on a bar makes no pinch. So the one across the middle.
         let large = visible(tiles).first ?? tiles.allElementsBoundByIndex.first { $0.frame.minY < app.frame.midY && $0.frame.maxY > app.frame.midY - 20 }!, width = large.frame.width, label = large.label
         XCTAssertGreaterThan(width, before)
-        large.pinch(withScale: 0.4, velocity: -2); sleep(1)
-        XCTAssertLessThan(visible(tiles)[0].frame.width, width)
+        // Across the middle, wherever that tile ends: a whole photo on an iPad reaches under the bars.
+        let y = app.frame.midY, x = app.frame.midX
+        Fingers.play([Fingers.line(CGPoint(x: x - 160, y: y), CGPoint(x: x - 60, y: y), from: 0, to: 0.5), Fingers.line(CGPoint(x: x + 160, y: y), CGPoint(x: x + 60, y: y), from: 0, to: 0.5)]); sleep(1)
+        XCTAssertLessThan(app.tiles()[0].frame.width, width)
         XCTAssertTrue(tiles.matching(NSPredicate(format: "label == %@", label)).firstMatch.isHittable, "the photo stays on screen")
         shot("08-dense")
     }
@@ -363,7 +365,7 @@ import XCTest
         app.buttons["Add to Album"].tap(); sleep(2)
         // Earlier tests leave albums too, and the list makes only the rows it shows.
         let album = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
-        for _ in 0..<8 where !album.exists { app.swipeUp(); sleep(1) }
+        for _ in 0..<40 where !album.exists { app.swipeUp(velocity: .fast); usleep(700_000) }
         album.tap()
         XCTAssertTrue(app.staticTexts["Nothing New to Add"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["All 10 are already in “\(title)”. The album keeps its own order."].exists)
