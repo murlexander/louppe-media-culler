@@ -228,6 +228,27 @@ private func background<Result: Sendable>(_ work: @escaping @Sendable () throws 
     }
 
     /// HEIF keeps the Exif among the pixels.
+    /// The header holds a small picture, which is there long before a JPEG of 20 MB.
+    func testASmallPictureOfAJPEGComesWithoutThePhoto() async throws {
+        let asked = Asked(), data = try jpeg(width: 1500, height: 1000, smallPicture: true) + Data(count: 6_000_000)
+        let folder = try folder([file("DSCF0001.JPG", data: data, asked: asked), file("DSCF0002.JPG", data: try jpeg(width: 1500, height: 1000))])
+        let items = try await background { try FolderScanner.scan(folder.url) { _ in } }
+        let pipeline = ImagePipeline(testingDiskCacheRoot: root.appendingPathComponent("Thumbnails"))
+        let small = await pipeline.headerPreview(for: items[0])
+        let size = try XCTUnwrap(small?.size)
+        XCTAssertEqual(size.width / size.height, 1.5, accuracy: 0.02)
+        XCTAssertLessThan(asked.bytes, 1_000_000)
+        let none = await pipeline.headerPreview(for: items[1])
+        XCTAssertNil(none, "no small picture")
+        let photo = await pipeline.thumbnail(for: items[0])
+        XCTAssertNotNil(photo)
+        // On the Mac the photo itself is as fast.
+        let local = root.appendingPathComponent("local.JPG")
+        try data.write(to: local)
+        let item = PhotoItem(id: "local.JPG", primaryURL: local, pairedURL: nil, captureDate: nil, cameraModel: nil, lensModel: nil, fileSize: Int64(data.count))
+        XCTAssertFalse(ImagePipeline.hasHeaderPreview(item))
+    }
+
     func testHEIFDetailsComeWithoutThePixels() async throws {
         let photo = NSMutableData(), noise = try XCTUnwrap(CGImageSourceCreateWithData(try jpeg(width: 6000, height: 4000) as CFData, nil))
         let destination = try XCTUnwrap(CGImageDestinationCreateWithData(photo, "public.heic" as CFString, 1, nil))
@@ -953,6 +974,10 @@ private func background<Result: Sendable>(_ work: @escaping @Sendable () throws 
         XCTAssertFalse(store.items.isEmpty)
         XCTAssertTrue(store.items.allSatisfy { $0.captureDate != nil && $0.cameraModel != nil })
         let pipeline = ImagePipeline(testingDiskCacheRoot: root.appendingPathComponent("Thumbnails"))
+        for item in store.items.filter(ImagePipeline.hasHeaderPreview).prefix(40) {
+            let start = Date(), image = await pipeline.headerPreview(for: item)
+            print("REAL SMALL PICTURE", item.displayName, image?.size ?? .zero, Date().timeIntervalSince(start))
+        }
         for item in store.items.filter({ !$0.isVideo }).prefix(6) {
             let start = Date(), image = await pipeline.fullImage(for: item)
             print("REAL PREVIEW", item.displayName, image?.size ?? .zero, Date().timeIntervalSince(start))
@@ -1000,9 +1025,9 @@ private func background<Result: Sendable>(_ work: @escaping @Sendable () throws 
         return result
     }
 
-    private func jpeg(width: Int, height: Int, camera: String = "X-T50") throws -> Data {
+    private func jpeg(width: Int, height: Int, camera: String = "X-T50", smallPicture: Bool = false) throws -> Data {
         let context = try XCTUnwrap(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
-                                              space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+                                              space: XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB)), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
         for stripe in 0..<20 {
             context.setFillColor(red: CGFloat(stripe) / 20, green: 0.4, blue: 0.7, alpha: 1)
             context.fill(CGRect(x: stripe * width / 20, y: 0, width: width / 20, height: height * (stripe + 1) / 20))
@@ -1011,7 +1036,8 @@ private func background<Result: Sendable>(_ work: @escaping @Sendable () throws 
         let destination = try XCTUnwrap(CGImageDestinationCreateWithData(data, "public.jpeg" as CFString, 1, nil))
         CGImageDestinationAddImage(destination, try XCTUnwrap(context.makeImage()), [
             kCGImagePropertyTIFFDictionary: [kCGImagePropertyTIFFModel: camera],
-            kCGImagePropertyExifDictionary: [kCGImagePropertyExifDateTimeOriginal: "2026:09:21 10:00:00"],
+            kCGImagePropertyExifDictionary: [kCGImagePropertyExifDateTimeOriginal: "2026:09:21 10:00:00", kCGImagePropertyExifColorSpace: 1],
+            kCGImageDestinationEmbedThumbnail: smallPicture,
         ] as CFDictionary)
         XCTAssertTrue(CGImageDestinationFinalize(destination))
         return data as Data

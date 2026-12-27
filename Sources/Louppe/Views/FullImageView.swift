@@ -498,7 +498,7 @@ struct FullImageView: View {
             preview: loadID,
             fullIsLoaded: currentLoad && image != nil
         )) {
-            // A JPEG XL photo without a thumbnail shows its header's preview
+            // A JPEG XL photo, or a JPEG on a camera, without a thumbnail shows its header's preview
             // meanwhile, during key repeat too: the read is small, and leaving the
             // photo retires it. Its own task: the photo's drive may be asleep, and
             // a thumbnail on this Mac must not wait for it.
@@ -506,7 +506,7 @@ struct FullImageView: View {
             let requestedRevision = requestedItem.contentRevision
             let decoder = rawDecoder
             guard requestedItem.isSupported, !rendersRAW, zoomMode != .actual,
-                  ImagePipeline.decodesWholeImage(requestedItem),
+                  ImagePipeline.hasHeaderPreview(requestedItem),
                   imagePipeline.cachedFullImage(for: requestedItem, mode: mode, decoder: decoder) == nil,
                   imagePipeline.cachedThumbnail(for: requestedItem) == nil
             else { return }

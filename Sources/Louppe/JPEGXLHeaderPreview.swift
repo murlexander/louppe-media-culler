@@ -5,23 +5,27 @@ import ImageIO
 /// The small JPEG preview a camera leaves in Exif, read from a JPEG XL file's
 /// header without touching its image data. Cameras pad it to 4:3 with black
 /// bars, so it is cropped to the photo's own shape and turned like the photo.
-/// Nil whenever the header doesn't settle that shape or orientation.
+/// Nil whenever the header doesn't settle that shape or orientation. Also for
+/// a JPEG on a camera, whose header has it in the same place.
 enum JPEGXLHeaderPreview {
     /// Exif from a camera stays below 64 KB; anything past this is not read.
     private static let exifByteLimit = 256 * 1024
     private static let pixelLimit = 1024
 
     static func image(url: URL) -> NSImage? {
-        guard let url = try? CameraFolder.readable(url).url else { return nil }
+        let isJPEG = Self.isJPEG(url)
+        guard let url = try? CameraFolder.readable(url, isJPEG ? .details : .whole).url else { return nil }
         let file = open(url.path, O_RDONLY | O_CLOEXEC)
         guard file >= 0 else { return nil }
         defer { close(file) }
-        guard let header = header(file: file), let exif = Exif(box: header.exif),
-              // Decoders ignore Exif's orientation and size, so a difference
-              // means an edit left the old Exif and preview behind. An edit that
-              // keeps both, such as a flip, goes unnoticed: its old preview
-              // shows until the photo is decoded.
-              exif.orientation == header.photo.orientation,
+        guard var header = isJPEG ? jpegHeader(file: file) : Self.header(file: file), let exif = Exif(box: header.exif) else { return nil }
+        // A JPEG has no other orientation.
+        if isJPEG { header.photo.orientation = exif.orientation }
+        // Decoders ignore Exif's orientation and size, so a difference
+        // means an edit left the old Exif and preview behind. An edit that
+        // keeps both, such as a flip, goes unnoticed: its old preview
+        // shows until the photo is decoded.
+        guard exif.orientation == header.photo.orientation,
               exif.width == header.photo.width, exif.height == header.photo.height
         else { return nil }
         return image(jpeg: exif.thumbnail, photo: header.photo)
@@ -32,6 +36,31 @@ enum JPEGXLHeaderPreview {
         var width: Int
         var height: Int
         var orientation: Int
+    }
+
+    static func isJPEG(_ url: URL) -> Bool { ["jpg", "jpeg"].contains(url.pathExtension.lowercased()) }
+
+    /// The size and the Exif of a JPEG, which come before its pixels.
+    private static func jpegHeader(file: Int32) -> (photo: Photo, exif: Data)? {
+        guard read(file, at: 0, count: 2) == Data([0xff, 0xd8]) else { return nil }
+        var offset = 2, photo: Photo?, exif: Data?
+        for _ in 0..<64 {
+            guard let start = read(file, at: offset, count: 10), start.count == 10, start[0] == 0xff else { return nil }
+            let length = integer(start[2..<4])
+            guard length >= 2 else { return nil }
+            switch start[1] {
+            case 0xe1 where exif == nil && start[4..<10] == Data("Exif\0\0".utf8):
+                // As in a JPEG XL box, with no distance to the TIFF header.
+                exif = read(file, at: offset + 10, count: length - 8).map { Data(count: 4) + $0 }
+            case 0xc0...0xc3, 0xc5...0xc7, 0xc9...0xcb, 0xcd...0xcf:
+                photo = Photo(width: integer(start[7..<9]), height: integer(start[5..<7]), orientation: 1)
+            case 0xda: return nil
+            default: break
+            }
+            if let photo, let exif { return (photo, exif) }
+            offset += 2 + length
+        }
+        return nil
     }
 
     // MARK: Boxes

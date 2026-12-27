@@ -928,6 +928,11 @@ orientation differs from the codestream's, when the bars hold a picture, or when
 the colors aren't sRGB. It enters no other cache and is used in Fit and phone
 size only.
 
+A JPEG on a camera gets the same stand-in, also in Browser and Grid tiles: a
+40-megapixel JPEG takes about 0.6 seconds over the cable, while its header came
+when the folder opened. Its size comes from the JPEG's frame header and its
+orientation from Exif. A tile keeps the small picture if the photo can't be read.
+
 JPEG XL thumbnails decode the whole image on many threads. After Gallery
 navigation to a photo with no cached preview, JPEG XL thumbnails requested
 before that photo's full preview and the nearest neighbour's finish (at most one

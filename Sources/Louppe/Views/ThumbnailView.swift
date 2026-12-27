@@ -867,11 +867,19 @@ struct ThumbnailView: View {
             // Usually the first render already took the cached pixels.
             guard requestedItem.hasVisualPreview,
                   retained.image(for: requestedItem, revision: requestedRevision) == nil else { return }
+            // The camera's own small picture is here long before the photo.
+            let small = ImagePipeline.isJPEGOnCamera(requestedItem)
+                ? await ImagePipeline.shared.headerPreview(for: requestedItem, sourceAccess: mediaReadAccess) : nil
+            guard !Task.isCancelled else { return }
+            if let small {
+                retained.state?.accept(small, revision: requestedRevision)
+                loadCount += 1
+            }
             let loaded = await ImagePipeline.shared.thumbnail(
                 for: requestedItem, sourceAccess: mediaReadAccess
             )
             guard !Task.isCancelled else { return }
-            retained.state?.accept(loaded, revision: requestedRevision)
+            retained.state?.accept(loaded ?? small, revision: requestedRevision)
             loadCount += 1
         }
     }

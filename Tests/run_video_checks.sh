@@ -43,6 +43,11 @@ swiftc \
     Sources/Louppe/FitPreviewCache.swift \
     Sources/Louppe/ImagePipeline.swift \
     Sources/Louppe/JPEGXLHeaderPreview.swift \
+    Sources/Louppe/ExportDestinationValidator.swift \
+    Sources/Louppe/CameraSource.swift \
+    Sources/Louppe/CameraMovies.swift \
+    Sources/Louppe/CameraFileLayout.swift \
+    Sources/Louppe/CameraFolder.swift \
     Sources/Louppe/VideoPlaybackController.swift \
     Tests/VideoChecks/main.swift \
     -o .build/video-checks/LouppeVideoChecks

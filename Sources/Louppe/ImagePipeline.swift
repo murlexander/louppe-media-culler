@@ -203,6 +203,13 @@ final class ImagePipeline: @unchecked Sendable {
     static func decodesWholeImage(_ item: PhotoItem) -> Bool {
         item.mediaKind == .photo && wholeImageThumbnailExtensions.contains(item.primaryURL.pathExtension.lowercased())
     }
+    /// A JPEG that a camera sends over its cable: whole, for want of a larger
+    /// preview, while its header usually came when the folder opened.
+    static func isJPEGOnCamera(_ item: PhotoItem) -> Bool {
+        item.mediaKind == .photo && JPEGXLHeaderPreview.isJPEG(item.primaryURL) && CameraFolder.containing(item.primaryURL) != nil
+    }
+    /// Shows the small preview in its header until the photo is there.
+    static func hasHeaderPreview(_ item: PhotoItem) -> Bool { decodesWholeImage(item) || isJPEGOnCamera(item) }
     static let thumbnailLaneWidth = min(4, max(2, ProcessInfo.processInfo.activeProcessorCount / 2))
     // Guarded by inFlightLock.
     private var visibleFullDecodeCount = 0
@@ -513,11 +520,12 @@ final class ImagePipeline: @unchecked Sendable {
         }
     }
 
-    /// The camera's own small preview from a JPEG XL header, shown in Fit until
-    /// the thumbnail or the full preview arrives. It never decodes the photo.
+    /// The camera's own small preview from the header of a JPEG XL photo or a
+    /// JPEG on a camera, shown until the thumbnail or the full preview arrives.
+    /// It never decodes the photo.
     /// Nil when the disk has a thumbnail, which is sharper.
     func headerPreview(for item: PhotoItem, sourceAccess: MediaReadAccess? = nil) async -> NSImage? {
-        guard Self.decodesWholeImage(item), !Task.isCancelled else { return nil }
+        guard Self.hasHeaderPreview(item), !Task.isCancelled else { return nil }
         let key = Self.cacheKey(for: item)
         if let known = inFlightLock.withLock({ headerPreviews[key] }) { return known }
         // Before the queue, which a sleeping drive can hold.
@@ -553,7 +561,7 @@ final class ImagePipeline: @unchecked Sendable {
     func prefetchHeaderPreviews(for items: [PhotoItem], mode: RawDisplayMode = .fast, decoder: AppleRawDecoder = .appleDefault,
                                 sourceAccess: MediaReadAccess? = nil) -> Task<Void, Never>? {
         let photos = items.filter {
-            Self.decodesWholeImage($0) && cachedThumbnail(for: $0) == nil && cachedFullImage(for: $0, mode: mode, decoder: decoder) == nil
+            Self.hasHeaderPreview($0) && cachedThumbnail(for: $0) == nil && cachedFullImage(for: $0, mode: mode, decoder: decoder) == nil
         }
         let keys = Set(photos.map(Self.cacheKey))
         inFlightLock.withLock {
@@ -568,7 +576,7 @@ final class ImagePipeline: @unchecked Sendable {
 
     /// Synchronous lookup for the frame of a step.
     func cachedHeaderPreview(for item: PhotoItem) -> NSImage? {
-        guard Self.decodesWholeImage(item) else { return nil }
+        guard Self.hasHeaderPreview(item) else { return nil }
         return inFlightLock.withLock { headerPreviews[Self.cacheKey(for: item)] ?? nil }
     }
 
