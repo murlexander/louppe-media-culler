@@ -28,6 +28,10 @@ Take them when the new Home screen, the single sorting view and Delete No are fi
 5. Your trips are already here: the Home screen.
 6. Straight into an album: the picks in order.
 
+## Sharing
+
+The Store text and the website’s privacy section describe sharing, and that Photos may fetch an original from iCloud for a shared photo (Alex approved 26 December 2026). The draft in App Store Connect still has the text without it. Run `fill_draft.py` when the first build with sharing is ready, and not before.
+
 ## Before submitting
 
 1. Merge the finished app, and read `listing.py` and `review-notes.txt` against it. They already mention deleting photos marked No, which was still being built on 26 December.

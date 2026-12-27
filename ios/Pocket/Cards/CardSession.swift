@@ -271,6 +271,24 @@ import Observation
         open()
     }
 
+    /// What a folder chosen in place of this card, which is gone, turned out to be.
+    enum Successor {
+        /// Not known yet, as none of its shots is.
+        case unknown
+        /// It holds the same shots, and this session goes on with it.
+        case same
+        case other
+        /// It is gone too.
+        case gone
+    }
+
+    func successor(_ new: CardSession) -> Successor {
+        if isConnected { return .same }
+        if !new.isConnected { return .gone }
+        // The first shots tell at once whether this session takes it over: see `CardCenter.match`.
+        return new.photos.isEmpty && (new.state == .waiting || new.state == .listing) ? .unknown : .other
+    }
+
     /// Whether this other card holds shots of this one.
     func isSameCard(as other: CardSession) -> Bool { other.shots.keys.contains { shots[$0] != nil } }
 

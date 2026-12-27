@@ -37,7 +37,8 @@ import XCTest
     private func count(_ name: String) -> String? { app.buttons["filter \(name)"].value as? String }
     private func choose(_ start: String) {
         app.buttons["filter type"].tap()
-        let item = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", start)).firstMatch
+        // iOS 26 leaves the second line, the count, out of the label.
+        let item = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label == %@", start, start.replacingOccurrences(of: ",", with: ""))).firstMatch
         XCTAssertTrue(item.waitForExistence(timeout: 10), "\(start) in the menu")
         sleep(1); item.tap()
         sleep(1)

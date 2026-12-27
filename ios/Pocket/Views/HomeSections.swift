@@ -148,7 +148,7 @@ struct TripCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(.rect)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(source.title), \(source.dates), \(source.photos.count) photos" + (picks > 0 ? ", \(picks) marked Yes" : ""))
+        .accessibilityLabel("\(source.title), \(source.dates), \(source.photos.count) \(source.photos.count == 1 ? "photo" : "photos")" + (picks > 0 ? ", \(picks) marked Yes" : ""))
         .accessibilityIdentifier("trip")
     }
 }

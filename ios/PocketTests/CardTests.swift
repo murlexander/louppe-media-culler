@@ -403,6 +403,61 @@ final class CardQueueTests: XCTestCase {
         XCTAssertTrue(Set(session.shots.keys).isDisjoint(with: other.shots.keys), "the same names on two cards")
     }
 
+    /// A card in the open grid, and gone.
+    private func pulled(_ files: [(path: String, data: Data)], from center: CardCenter) async -> CardSession {
+        let card = ScriptedCard(files), session = center.connect(card)
+        session.isShown = true
+        let isOpen = await waitUntil { session.state == .open }
+        XCTAssertTrue(isOpen)
+        center.disconnect(card)
+        XCTAssertEqual(session.state, .disconnected)
+        return session
+    }
+
+    func testAFolderChosenInPlaceOfOneThatIsGone() async {
+        for (files, expected) in [(Shots.pairs(5), CardSession.Successor.same), (Shots.pairs(5, day: "2026:12:05"), .other), ([], .other)] {
+            let center = center(), old = await pulled(Shots.pairs(5), from: center), new = center.connect(ScriptedCard(files))
+            XCTAssertEqual(old.successor(new), .unknown)
+            let isKnown = await waitUntil { old.successor(new) != .unknown }
+            XCTAssertTrue(isKnown)
+            XCTAssertEqual(old.successor(new), expected)
+            XCTAssertEqual(center.sessions.count, expected == .same ? 1 : 2)
+        }
+        let center = center(), old = await pulled(Shots.pairs(5), from: center), card = ScriptedCard(Shots.pairs(5))
+        card.pull()
+        let new = center.connect(card), isKnown = await waitUntil { old.successor(new) != .unknown }
+        XCTAssertTrue(isKnown)
+        XCTAssertEqual(old.successor(new), .gone)
+        XCTAssertEqual(center.sessions.map(\.id), [old.id])
+    }
+
+    func testAGridWithoutPhotosGoesOnWithTheNextCardOfItsName() async {
+        let center = center(), session = await pulled([], from: center)
+        XCTAssertFalse(center.connect(ScriptedCard("Reader", Shots.pairs(2))) === session)
+        XCTAssertTrue(center.connect(ScriptedCard(Shots.pairs(3))) === session)
+        let isBack = await waitUntil { session.state == .open && session.photos.count == 3 }
+        XCTAssertTrue(isBack)
+    }
+
+    /// In the background iOS may tell of a card that is back before it tells that it was gone, or never.
+    func testACardThatWasBackBeforeItWasGone() async {
+        let center = center(), files = Shots.pairs(4), first = ScriptedCard(files), session = center.connect(first)
+        session.isShown = true
+        _ = await waitUntil { session.state == .open }
+        let second = center.connect(ScriptedCard("Reader", files))
+        _ = await waitUntil { second.state == .open }
+        XCTAssertEqual(center.sessions.count, 2)
+        center.disconnect(first)
+        XCTAssertEqual(center.sessions.map(\.id), [session.id])
+        XCTAssertFalse(center.isGone(session.photos[0].id))
+        let isBack = await waitUntil { session.state == .open }
+        XCTAssertTrue(isBack)
+        XCTAssertEqual(session.photos.count, 4)
+        center.disconnect(session.card!)
+        XCTAssertTrue(center.isGone(session.photos[0].id))
+        XCTAssertFalse(center.isGone("elsewhere"))
+    }
+
     func testPhotosDeletedOnTheCameraLeaveTheList() async {
         let center = center(), files = Shots.pairs(5), first = ScriptedCard(files), session = center.connect(first)
         session.isShown = true

@@ -17,7 +17,9 @@ final class SourceTests: XCTestCase {
             // A camera or a card is only read.
             "requestDeleteFiles", "requestEject", "requestUploadFile", "requestSendPTPCommand", "requestTakePicture", "requestSyncClock", "trashItem",
             // Nothing leaves the phone but the counts.
-            "NWConnection", "import Network", "import WebKit", "import SafariServices", "isNetworkAccessAllowed = true",
+            "NWConnection", "import Network", "import WebKit", "import SafariServices", "isNetworkAccessAllowed = true", "startDownloadingUbiquitousItem",
+            // What goes out goes through the system's share sheet, where he sees to whom.
+            "MFMailComposeViewController", "MFMessageComposeViewController", "UIPasteboard", "ShareLink",
         ]
         for file in try files() {
             for name in never where file.text.contains(name) { XCTFail("\(file.name) has \(name)") }
@@ -31,5 +33,21 @@ final class SourceTests: XCTestCase {
         XCTAssertEqual(try places("deleteAssets"), ["PhotoLibrary.swift"])
         XCTAssertEqual(try places("PhotoLibrary.delete("), ["Deletion.swift"])
         XCTAssertEqual(try places("library.delete("), ["Deletion.swift"])
+    }
+
+    /// Photos may download the original of a photo he shares, and nothing for any other purpose.
+    func testOnlySharingMayDownload() throws {
+        let files = try files()
+        for file in files {
+            for line in file.text.split(separator: "\n") where line.contains("isNetworkAccessAllowed") {
+                let words = line.trimmingCharacters(in: .whitespaces)
+                if words != "options.isNetworkAccessAllowed = false" { XCTAssertEqual("\(file.name): \(words)", "SharedFiles.swift: options.isNetworkAccessAllowed = SharedFiles.mayDownload") }
+            }
+        }
+        XCTAssertEqual(files.filter { $0.text.contains("static let mayDownload = true") }.map(\.name), ["SharedFiles.swift"])
+        // The files are made in one place, and that is called when he taps Share.
+        XCTAssertEqual(files.filter { $0.text.contains("mayDownload") || $0.text.contains("LibraryOriginals") }.map(\.name), ["SharedFiles.swift"])
+        XCTAssertEqual(files.filter { $0.text.contains("ShareMaker()") || $0.text.contains("maker.make(") }.map(\.name), ["Sharing.swift"])
+        XCTAssertEqual(files.filter { $0.text.contains("UIActivityViewController(") }.map(\.name), ["Sharing.swift"])
     }
 }

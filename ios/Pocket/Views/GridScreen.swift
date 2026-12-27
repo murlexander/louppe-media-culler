@@ -54,7 +54,12 @@ struct GridScreen: View {
     /// What the buttons beside the title take of a narrow bar.
     private static let barButtons: CGFloat = 200
 
-    init(source: Source, decisions: Decisions) {
+    /// Back to Home, and to the grid of another card in place of this one.
+    private let home: () -> Void
+    private let show: (CardSession) -> Void
+
+    init(source: Source, decisions: Decisions, home: @escaping () -> Void, show: @escaping (CardSession) -> Void) {
+        (self.home, self.show) = (home, show)
         _opening = State(initialValue: Opening(source: source, decisions: decisions))
     }
 
@@ -71,6 +76,8 @@ struct GridScreen: View {
     /// It goes over every shot and pick, so each part of the screen asks for it once.
     private var post: CardPost? { session.map { CardPost($0, model: model) } }
     private var importedPicks: [String] { post?.assets ?? [] }
+    /// The photos that the bar and the list show.
+    private func shared(_ post: CardPost?) -> [String] { isOnCard ? post?.shared ?? [] : picks(post) }
     private var canUndo: Bool { !scan.isDeleting && model.decisions.canUndo(in: scan.ids) }
     /// Room for the picks beside the grid. Most upright iPads and a narrow window keep the whole width for
     /// the grid, with the bar of a phone. A large phone on its side has no height for that bar.
@@ -152,6 +159,7 @@ struct GridScreen: View {
         .onChange(of: session.map { !$0.isFolder && !$0.photos.isEmpty } == true, initial: true) { _, isOnCard in if isOnCard { model.reached(.firstCamera) } }
         .onDisappear {
             guard viewing == nil else { return }
+            model.sharing.leave(.grid)
             scan.leave()
             if let session { model.cards.left(session) }
         }
@@ -161,14 +169,19 @@ struct GridScreen: View {
 
     private var panel: some View {
         let post = post
-        return PostPanel(picks: picks(post), source: source, isImport: isOnCard, importCount: post?.open.count ?? 0, imported: post?.assets.count ?? 0, album: { showsAlbums = true }) {
+        return PostPanel(picks: picks(post), source: source, isImport: isOnCard, importCount: post?.open.count ?? 0, imported: post?.assets.count ?? 0, shared: shared(post).count, share: share, album: { showsAlbums = true }) {
             if isOnCard { showsImport = true } else { showsAlbums = true }
         }
     }
 
     /// An import brings every photo marked Yes, so the sheet says which of them the filter hides.
     @ViewBuilder private var importSheet: some View {
-        if let session { ImportSheet(session: session, shown: scan.filter.isOn ? Set(scan.days.flatMap(\.stacks).flatMap(\.photos).map(\.id)) : nil) }
+        if let session {
+            ImportSheet(session: session, shown: scan.filter.isOn ? Set(scan.days.flatMap(\.stacks).flatMap(\.photos).map(\.id)) : nil) { other in
+                (showsImport, showsPost) = (false, false)
+                show(other)
+            }
+        }
     }
 
     /// The badge of a tile. Asked for the tiles in view alone: a card may hold thousands.
@@ -223,7 +236,7 @@ struct GridScreen: View {
                      act: act)
                 .modifier(BesideTheBar())
             if scan.days.isEmpty {
-                if let session, source.photos.isEmpty { CardEmpty(session: session) } else if scan.filter.isOn { FilterEmpty(filter: scan.filter, counts: scan.counts) { scan.filter = GridFilter() } } else { empty }
+                if let session, source.photos.isEmpty { CardEmpty(session: session, show: show) } else if scan.filter.isOn, !source.photos.isEmpty { FilterEmpty(filter: scan.filter, counts: scan.counts) { scan.filter = GridFilter() } } else { empty }
             }
         }
         .overlay(alignment: .bottom) {
@@ -237,7 +250,7 @@ struct GridScreen: View {
         .safeAreaBar(edge: .top, spacing: 0) {
             VStack(spacing: 0) {
                 if !source.photos.isEmpty {
-                    if let session { CardBanner(session: session) }
+                    if let session { CardBanner(session: session, show: show) }
                     FilterRow(counts: scan.counts, isOnCard: isOnCard, isListing: isListing, pairs: pairs, filter: Bindable(scan).filter)
                 }
             }
@@ -248,7 +261,7 @@ struct GridScreen: View {
                 if let session { ImportButton(session: session) { showsImport = true } }
                 if !isWide, !source.photos.isEmpty {
                     let post = post
-                    Tray(picks: picks(post), isImport: isOnCard, importCount: post?.open.count ?? 0, imported: post?.assets.count ?? 0, open: { showsPost = true }, start: { showsImport = true }, album: { showsAlbums = true })
+                    Tray(picks: picks(post), isImport: isOnCard, importCount: post?.open.count ?? 0, imported: post?.assets.count ?? 0, shared: shared(post).count, share: share, open: { showsPost = true }, start: { showsImport = true }, album: { showsAlbums = true })
                         .frame(maxWidth: 560)
                 }
             }
@@ -348,7 +361,10 @@ struct GridScreen: View {
         }
     }
 
+    private func share() { model.share(shared(post), from: .grid) }
+
     private func close(at last: Stack) {
+        model.sharing.leave(.viewer)
         withoutSlide { viewing = nil }
         guard scan.filter.isOn else {
             scan.isTouched = false
@@ -417,6 +433,7 @@ struct GridScreen: View {
             Key("Open", " ") { focused.map { act($0, .open) } },
             Key("Undo", "z") { undo() },
             Key("Undo", "z", .command) { undo() },
+            Key("Share", "s", .command, repeats: false) { share() },
             Key("Left", UIKeyCommand.inputLeftArrow) { move(.keyboardLeftArrow) },
             Key("Right", UIKeyCommand.inputRightArrow) { move(.keyboardRightArrow) },
             Key("Up", UIKeyCommand.inputUpArrow) { move(.keyboardUpArrow) },
@@ -430,6 +447,8 @@ struct GridScreen: View {
             Key("Group Similar", "g", repeats: false) { grouping.wrappedValue.toggle() },
             Key("Larger Tiles", "+", .command) { proxy.controller?.step(larger: true) },
             Key("Smaller Tiles", "-", .command) { proxy.controller?.step(larger: false) },
+            // Held down, the one that closed the viewer would go on to Home.
+            Key("Back to Home", UIKeyCommand.inputEscape, repeats: false, action: home),
         ])
     }
 }

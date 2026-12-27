@@ -1,8 +1,8 @@
-Louppe helps people choose which of their photos and videos to keep. It shares its App Store record with Louppe for Mac. No account or sign-in is needed.
+Louppe helps people choose which of their photos to keep, and which photos and videos to import from a camera or card. It shares its App Store record with Louppe for Mac. No account or sign-in is needed.
 
 1. Tap Continue and allow access to all photos. With access to selected photos only, iOS does not let the app make albums; everything else works.
 2. The Home screen offers dates, trips and albums. The app finds trips from the dates and places of the photos, on the device. If the test library has no trip, choose dates or an album.
-3. In the grid, touch and hold a photo to see it large, or tap it to open it. Mark photos Yes or No. Undo takes a mark back.
+3. In the grid, tap a photo to open it. Slide sideways to go through the photos, then up for Yes or down for No in the same touch, or press the Yes and No buttons. Undo takes a mark back. The library shows photos only. Videos appear when a camera or card is connected.
 4. Photos marked Yes can be added to a new or existing album.
 5. The menu in the grid can delete the photos marked No. iOS always asks first, and the photos stay in Recently Deleted for 30 days.
 
@@ -10,4 +10,4 @@ Cameras and card readers (optional): connect one with a cable or adapter. iOS as
 
 Optional tips: scroll to the end of Home and tap Support Louppe. The three tips are the same consumable in-app purchases as in the Mac app. They unlock nothing, and all features work without them. The same page links to the privacy policy.
 
-The app uses the network only for Apple's in-app purchases and for five anonymous usage counts. After a first session of marking photos, the next visit to Home asks once whether to share them. Nothing is sent before Share is tapped, and the switch under Support Louppe changes the choice. Each count is sent once and has only a week, with no photos, IDs or device details.
+The app uses the network only for Apple's in-app purchases, to let Photos download the original of a photo that is shared, and for five anonymous usage counts. After a first session of marking photos, the next visit to Home asks once whether to share them. Nothing is sent before Share is tapped, and the switch under Support Louppe changes the choice. Each count is sent once and has only a week, with no photos, IDs or device details.

@@ -17,6 +17,8 @@ final class FolderCard: Card, Sendable {
         name = (try? root.resourceValues(forKeys: [.localizedNameKey]).localizedName) ?? root.lastPathComponent
     }
 
+    func isAt(_ url: URL) -> Bool { root.standardizedFileURL.path == url.standardizedFileURL.path }
+
     func close() { if hasScope { root.stopAccessingSecurityScopedResource() } }
 
     /// Names first, then one look at each picture. Asking the system for whole entries at once takes

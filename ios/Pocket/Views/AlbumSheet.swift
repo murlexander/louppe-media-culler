@@ -29,6 +29,8 @@ struct AlbumSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if result == nil { ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark") { dismiss() } } }
+                // A long post takes Photos a while, and the rows are off until then.
+                if isWorking { ToolbarItem(placement: .confirmationAction) { ProgressView() } }
             }
         }
         .presentationDetents(result == nil ? [.large] : [.medium])
@@ -151,7 +153,7 @@ struct AlbumRow: View {
         }
         .contentShape(.rect)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(album.title), \(album.count) photos")
+        .accessibilityLabel("\(album.title), \(album.count) \(album.count == 1 ? "photo" : "photos")")
     }
 }
 

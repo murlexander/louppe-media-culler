@@ -156,8 +156,8 @@ import XCTest
         XCTAssertTrue(app.buttons["Group Similar"].waitForExistence(timeout: 3))
         let clear = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Clear All Marks'")).firstMatch
         XCTAssertFalse(clear.exists, "nothing to clear")
-        // On the title, which closes the menu and does nothing else.
-        app.navigationBars.firstMatch.staticTexts.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)).tap(); sleep(1)
+        // Well away from the menu, which on a phone reaches over the title.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.7)).tap(); sleep(1)
         for frame in shown().prefix(3).map(\.frame) { tapCircle(frame) }
         shown()[4].frame.tapped(in: app)
         XCTAssertTrue(app.place.waitForExistence(timeout: 5))

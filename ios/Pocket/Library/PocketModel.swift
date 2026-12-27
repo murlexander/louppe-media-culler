@@ -51,6 +51,7 @@ final class PocketModel {
     /// Shown once as an alert.
     var problem: String?
     let cards: CardCenter
+    let sharing = Sharing()
     /// He gave a photo a Yes or No, as opposed to taking one back or importing.
     @ObservationIgnored var gaveMark: () -> Void = {}
     /// Something he asked for is finished, or he opened a camera or card.
@@ -81,6 +82,7 @@ final class PocketModel {
             return await saved()
         }
         cards.importer.finishedWhole = { [weak self] in self?.reached(.firstFinish) }
+        sharing.finished = { [weak self] in self?.reached(.firstFinish) }
         // The same shot may lie on two cards, with another file on each.
         cards.listed = { [weak self] shots in
             guard let self else { return }

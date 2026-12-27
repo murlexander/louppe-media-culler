@@ -500,6 +500,22 @@ private final class Highest: @unchecked Sendable {
         XCTAssertTrue(camera.isDropped)
     }
 
+    /// The same after its list was complete, when nothing waits for it any more.
+    func testAListedCameraThatIsNoLongerThereIsDropped() async {
+        let camera = FakeCamera()
+        camera.add(Shots.pairs(2))
+        camera.behave()
+        let card = camera.plugIn(), session = session(card)
+        session.open()
+        let isOpen = await waitUntil { session.state == .open }
+        XCTAssertTrue(isOpen)
+        XCTAssertFalse(card.dropIfGone())
+        camera.isPluggedIn = false
+        XCTAssertTrue(card.dropIfGone())
+        XCTAssertTrue(camera.isDropped)
+        XCTAssertFalse(card.isPresent)
+    }
+
     /// A few cameras cannot read from the middle of a file.
     func testACameraThatGivesOutWholeFilesOnly() async throws {
         let camera = FakeCamera()
