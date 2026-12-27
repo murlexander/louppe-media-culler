@@ -40,7 +40,9 @@ final class PocketModel {
     @ObservationIgnored private var bursts: [String: String] = [:]
     /// Goes up when something in the library changed.
     private(set) var revision = 0
-    @ObservationIgnored private var loads = 0
+    @ObservationIgnored private let loading = OneAtATime()
+    /// How often photos were deleted here. A look at the library that began before may still have them.
+    @ObservationIgnored private var deletions = 0
     private(set) var decisions = Decisions()
     /// The last changes are not on disk. The app keeps trying.
     private(set) var isUnsaved = false
@@ -136,8 +138,13 @@ final class PocketModel {
         if observer == nil {
             observer = LibraryObserver { [weak self] in Task { @MainActor in self?.libraryChanged() } }
         }
-        loads += 1
-        let mine = loads
+        // While Photos syncs, changes come faster than thousands of photos are read. Each look counts, and
+        // one more follows, or Home would wait for a quiet moment.
+        await loading.run { [weak self] in await self?.look() }
+    }
+
+    private func look() async {
+        let before = deletions
         // Hundreds of albums take longer than the trips, so Home opens without them.
         let shelves = Task.detached(priority: .userInitiated) { PhotoLibrary.shelves() }
         // The list of towns is read meanwhile. The trips need it for their names.
@@ -150,15 +157,15 @@ final class PocketModel {
         await ImageLoader.shared.refresh()
         // The pictures that Home opens with, or each would be looked up while it draws.
         await ImageLoader.shared.prepare(Array(covers.prefix(Self.firstCovers)))
-        // A later look at the library knows better.
-        guard mine == loads else { return }
+        // The change that Photos reports for the deletion brings the next look.
+        guard before == deletions else { return }
         CloudState.shared.forget()
         (self.photos, self.trips, self.bursts) = (photos, trips, bursts)
         isLoaded = true
         revision += 1
         // The albums do not wait for the pictures of trips further down.
         async let further: Void = ImageLoader.shared.prepare(covers)
-        await take(shelves.value, of: mine)
+        await take(shelves.value)
         await further
         await matchCloudNames()
         await cards.importer.refresh()
@@ -168,10 +175,9 @@ final class PocketModel {
     /// More than the trips that Home shows before Show All.
     private static let firstCovers = 24
 
-    private func take(_ shelves: (own: [PhotoLibrary.Shelf], others: [PhotoLibrary.Shelf]), of load: Int) async {
+    private func take(_ shelves: (own: [PhotoLibrary.Shelf], others: [PhotoLibrary.Shelf])) async {
         let own = Self.filled(shelves.own), others = Self.filled(shelves.others), filled = own + others
         await ImageLoader.shared.prepare(filled.flatMap(\.albums).compactMap(\.cover))
-        guard load == loads else { return }
         albums = PhotoLibrary.addable(shelves.own)
         if self.shelves != filled { self.shelves = filled }
         let recent = PhotoLibrary.newestFirst(own.flatMap(\.albums)) + others.flatMap(\.albums)
@@ -383,7 +389,10 @@ final class PocketModel {
     }
 
     /// Deleted photos keep their marks, for the day he recovers one. Undo steps are not saved.
-    func forgetSteps(of deleted: Set<String>) { decisions.forgetSteps(of: deleted) }
+    func forgetSteps(of deleted: Set<String>) {
+        deletions += 1
+        decisions.forgetSteps(of: deleted)
+    }
 
     // MARK: The same photos on another phone
 
@@ -422,5 +431,22 @@ final class PocketModel {
         cards.importer.rename(names)
         isDirty = true
         save()
+    }
+}
+
+/// Runs one at a time. Asked again meanwhile, however often, it runs once more. Everyone waits for the last.
+@MainActor final class OneAtATime {
+    private var running: Task<Void, Never>?
+    private var isAsked = false
+
+    func run(_ work: @escaping @MainActor () async -> Void) async {
+        isAsked = true
+        if running == nil {
+            running = Task {
+                while isAsked { isAsked = false; await work() }
+                running = nil
+            }
+        }
+        await running?.value
     }
 }

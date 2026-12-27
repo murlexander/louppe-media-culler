@@ -66,8 +66,8 @@ struct CountHistory: Equatable, Codable {
 @MainActor @Observable
 final class Counts {
     static let key = "counts"
-    /// Answers whether the count needs no other try.
-    typealias Send = @Sendable ([String: String]) async -> Bool
+    /// Asks once more, right before it sends, whether he still shares. Answers whether the count needs no other try.
+    typealias Send = @Sendable ([String: String], _ isWanted: @MainActor @Sendable () -> Bool) async -> Bool
 
     /// The question belongs to this visit: he sorted photos in an earlier one and has not been asked.
     private(set) var isDue = false
@@ -107,7 +107,7 @@ final class Counts {
         set {
             isDue = false
             history.answer = newValue ? .share : .dontShare
-            if newValue { _ = history.happened(.optedIn, at: now(), calendar: calendar) } else { sending?.cancel(); sending = nil }
+            if newValue { _ = history.happened(.optedIn, at: now(), calendar: calendar) }
             save()
             sendNext()
         }
@@ -122,15 +122,13 @@ final class Counts {
         sendNext()
     }
 
-    /// One after the other. What fails waits for the next count or visit.
+    /// One after the other. What fails waits for the next count or visit. If he turns it off, the one on its
+    /// way is still noted as sent, or it would go out again once he turns it on, and no other follows.
     private func sendNext() {
         guard sending == nil, let send, history.next != nil else { return }
         sending = Task {
             while let count = history.next, let body = history.body(of: count) {
-                let isFinished = await send(body)
-                // He turned it off meanwhile.
-                guard !Task.isCancelled else { return }
-                guard isFinished else { break }
+                guard await send(body, { self.isSharing }) else { break }
                 history.finished.insert(count)
                 save()
             }
@@ -160,8 +158,8 @@ enum CountServer {
     }
 
     /// Only from the App Store: TestFlight and App Review have a test environment.
-    static func send(_ body: [String: String]) async -> Bool {
-        guard case .verified(let app) = try? await AppTransaction.shared, app.environment == .production else { return false }
+    static func send(_ body: [String: String], isWanted: @MainActor @Sendable () -> Bool) async -> Bool {
+        guard case .verified(let app) = try? await AppTransaction.shared, app.environment == .production, await isWanted() else { return false }
         let session = URLSession(configuration: .ephemeral)
         defer { session.finishTasksAndInvalidate() }
         guard let (_, response) = try? await session.data(for: request(body)), let status = (response as? HTTPURLResponse)?.statusCode else { return false }

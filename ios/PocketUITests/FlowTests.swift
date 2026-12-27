@@ -148,6 +148,34 @@ import XCTest
         shot("08-dense")
     }
 
+    /// The tap that stops the grid is about the grid. It opens nothing and marks nothing, and nor does a finger that rests.
+    func testATapThatStopsTheGridDoesNothingElse() {
+        start(); openBansko()
+        let middle = CGPoint(x: app.frame.midX - 30, y: app.frame.midY)
+        func flick(up: Bool) { Fingers.play([Fingers.line(CGPoint(x: middle.x, y: middle.y + (up ? 200 : -200)), CGPoint(x: middle.x, y: middle.y + (up ? -200 : 200)), from: 0, to: 0.09)]) }
+        func labels() -> Set<String> { Set(app.tiles().map(\.label)) }
+        flick(up: true); sleep(5)
+        let far = labels()
+        flick(up: false); sleep(5)
+        for rest in [0.05, 0.9] {
+            let before = labels()
+            flick(up: true)
+            usleep(200_000)
+            Fingers.play([[(middle, 0), (middle, rest)]])
+            sleep(1)
+            XCTAssertFalse(app.place.exists, "the photo under the finger opened after \(rest) s")
+            let now = labels()
+            XCTAssertNotEqual(now, before, "the flick moved the grid")
+            XCTAssertNotEqual(now, far, "the finger stopped it")
+            XCTAssertFalse(app.tiles().contains { $0.value.contains("Yes") }, "a mark after \(rest) s")
+            flick(up: false); sleep(5)
+        }
+        // The same touch on a grid at rest, where it is about the photo.
+        let tile = app.tilesInView()[4].frame
+        Fingers.play([[(CGPoint(x: tile.midX, y: tile.midY), 0), (CGPoint(x: tile.midX, y: tile.midY), 0.05)]])
+        XCTAssertTrue(app.place.waitForExistence(timeout: 5), "at rest a tap opens as ever")
+    }
+
     /// A pinch leads down to one whole photo in a row. It takes marks and opens as a tile does.
     func testOnePhotoInARow() {
         start(); openBansko()

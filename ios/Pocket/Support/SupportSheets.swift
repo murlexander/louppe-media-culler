@@ -36,7 +36,10 @@ struct SupportHosting: ViewModifier {
             .onChange(of: phase) { _, new in
                 switch new {
                 case .background: support.wentAway()
-                case .active: if support.cameBack() { counts.newVisit() }
+                case .active:
+                    if support.cameBack() { counts.newVisit() }
+                    // He came back to an open trip or card, which is no change of `isBusy`.
+                    if isBusy { postpone() }
                 default: break
                 }
             }

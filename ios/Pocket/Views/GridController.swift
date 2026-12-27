@@ -25,6 +25,7 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
     var act: (Stack, GridAction) -> Void = { _, _ in }
     var touched: (Bool) -> Void = { _ in }
     var densityChanged: (Int) -> Void = { _ in }
+    var focusLeft: () -> Void = {}
 
     private(set) var days: [Scan.Day] = []
     private var decisions = Decisions()
@@ -341,15 +342,20 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
 
     override func scrollViewWillBeginDragging(_ scrollView: UIScrollView) { touched(true) }
     override func scrollViewDidScroll(_ scrollView: UIScrollView) { if scrollView.isTracking || scrollView.isDecelerating { hasMoved = true } }
+    /// The keyboard's frame does not stay behind when he scrolls away from it. A key would mark a photo out of sight.
+    private func cameToRest() {
+        guard let focus, let index = index(of: focus), !collectionView.bounds.inset(by: collectionView.adjustedContentInset).intersects(layout.frame(at: index)) else { return }
+        focusLeft()
+    }
     /// The bars come a moment after the grid, and one may come later. A grid at its top stays there.
     override func scrollViewDidChangeAdjustedContentInset(_ scrollView: UIScrollView) {
         let top = -collectionView.adjustedContentInset.top, wasAtTop = collectionView.contentOffset.y <= restingTop + 1
         restingTop = top
         if wasAtTop, !collectionView.isTracking { collectionView.contentOffset.y = top }
     }
-    override func scrollViewDidScrollToTop(_ scrollView: UIScrollView) { hasMoved = true }
-    override func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) { if !decelerate { touched(false) } }
-    override func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) { touched(false) }
+    override func scrollViewDidScrollToTop(_ scrollView: UIScrollView) { hasMoved = true; cameToRest() }
+    override func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) { if !decelerate { touched(false); cameToRest() } }
+    override func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) { touched(false); cameToRest() }
 
     // MARK: Data source
 

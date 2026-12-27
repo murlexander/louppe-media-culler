@@ -27,6 +27,23 @@ import XCTest
 
     private func all(_ days: [Scan.Day]) -> [IndexPath] { days.indices.flatMap { section in days[section].stacks.indices.map { IndexPath(item: $0, section: section) } } }
 
+    /// A key marks the photo in the frame, so the frame must not stay on one that he has scrolled away from.
+    func testTheKeyboardFrameEndsWhenItsPhotoIsOutOfSight() throws {
+        try open(CGSize(width: 744, height: 1133), density: 3) { grid, _, days in
+            var left = 0
+            grid.focusLeft = { left += 1 }
+            grid.update(days: days, decisions: Decisions(), focus: days[0].stacks[0].id)
+            grid.collectionView.contentOffset.y = 20
+            grid.scrollViewDidEndDecelerating(grid.collectionView)
+            XCTAssertEqual(left, 0, "a part of it is still there")
+            grid.collectionView.contentOffset.y = 3000
+            grid.scrollViewDidEndDecelerating(grid.collectionView)
+            XCTAssertEqual(left, 1)
+            grid.scrollViewDidEndDragging(grid.collectionView, willDecelerate: false)
+            XCTAssertEqual(left, 2)
+        }
+    }
+
     func testEachPhotoHasItsOwnShapeAndIsWhole() throws {
         for size in [CGSize(width: 402, height: 874), CGSize(width: 874, height: 402), CGSize(width: 744, height: 1133), CGSize(width: 1133, height: 744)] {
             try open(size, density: GridController.feed) { grid, _, days in

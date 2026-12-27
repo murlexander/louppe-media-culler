@@ -26,7 +26,7 @@ import XCTest
         clock.day = day
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = .gmt
-        return Counts(defaults: defaults, calendar: calendar, now: { [clock] in clock.date }, send: { [server] in await server.take($0) })
+        return Counts(defaults: defaults, calendar: calendar, now: { [clock] in clock.date }, send: { [server] body, _ in await server.take(body) })
     }
 
     func testTheQuestionComesOnceAndNotBeforeTheVisitAfterTheFirstMark() {
@@ -86,6 +86,30 @@ import XCTest
             ["event": "first_finish", "channel": "ios", "cohort": "2027-W03"],
             ["event": "first_camera", "channel": "ios", "cohort": "2027-W03"],
         ])
+    }
+
+    /// The request is on its way when he turns it off, and nobody can call it back.
+    func testTurnedOffAndOnWhileOneIsSentItGoesOutOnce() async {
+        let (gate, open) = AsyncStream.makeStream(of: Void.self), (arrivals, arrive) = AsyncStream.makeStream(of: Void.self)
+        let counts = Counts(defaults: defaults, now: { [clock] in clock.date }, send: { [server] body, _ in
+            arrive.yield()
+            for await _ in gate { break }
+            return await server.take(body)
+        })
+        counts.happened(.firstMark)
+        counts.isSharing = true
+        for await _ in arrivals { break }
+        counts.isSharing = false
+        open.yield()
+        await counts.sending?.value
+        var sent = await server.counts
+        XCTAssertEqual(sent, ["opted_in"], "nothing follows after he turned it off")
+        XCTAssertEqual(counts.history.finished, [.optedIn])
+        open.yield()
+        counts.isSharing = true
+        await counts.sending?.value
+        sent = await server.counts
+        XCTAssertEqual(sent, ["opted_in", "first_mark"])
     }
 
     func testAFailedCountWaitsForTheNextVisit() async {

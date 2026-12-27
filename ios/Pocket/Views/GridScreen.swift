@@ -11,6 +11,7 @@ struct GridView: UIViewControllerRepresentable {
     var bars = UIEdgeInsets.zero
     let proxy: GridProxy
     @Binding var density: Int
+    var focusLeft: () -> Void
     var act: (Stack, GridAction) -> Void
 
     func makeUIViewController(context: Context) -> GridController {
@@ -23,6 +24,7 @@ struct GridView: UIViewControllerRepresentable {
         controller.bars = bars
         controller.act = act
         controller.touched = { scan.isTouched = $0 }
+        controller.focusLeft = focusLeft
         controller.densityChanged = { new in Task { @MainActor in density = new } }
         controller.update(days: scan.days, decisions: decisions, focus: focus, onCard: onCard)
     }
@@ -233,7 +235,7 @@ struct GridScreen: View {
     @ViewBuilder private var grid: some View {
         ZStack {
             GridView(scan: scan, decisions: model.decisions, focus: focus, onCard: onCard, bars: bars, proxy: proxy, density: $density,
-                     act: act)
+                     focusLeft: { focus = nil }, act: act)
                 .modifier(BesideTheBar())
             if scan.days.isEmpty {
                 if let session, source.photos.isEmpty { CardEmpty(session: session, show: show) } else if scan.filter.isOn, !source.photos.isEmpty { FilterEmpty(filter: scan.filter, counts: scan.counts) { scan.filter = GridFilter() } } else { empty }

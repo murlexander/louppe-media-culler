@@ -74,11 +74,14 @@ actor Analyzer {
         return reading.modified != photo.modified || reading.side < min(PhotoReading.fullSide, max(photo.width, photo.height))
     }
 
+    /// How many pictures are read between two saves.
+    static let savedAfter = 240
+
     /// Reads what is not known yet, a few pictures at a time, and reports in batches. Every photo
     /// gets a reading, an empty one if there is no picture of it on the device at all.
     func read(_ photos: [Photo], for purpose: Purpose = .grouping, batch: Int = 24, report: @escaping @Sendable ([String: PhotoReading]) async -> Void) async {
         let unknown = photos.filter { isOpen($0, for: purpose) }
-        var start = 0
+        var start = 0, unsaved = 0
         while start < unknown.count, !Task.isCancelled {
             let slice = Array(unknown[start..<min(start + batch, unknown.count)])
             start += batch
@@ -107,6 +110,9 @@ actor Analyzer {
                 return done
             }
             store(readings)
+            // iOS may end the app while it waits, and thousands of pictures would be read again.
+            unsaved += readings.count
+            if unsaved >= Self.savedAfter { save(); unsaved = 0 }
             await report(Dictionary(uniqueKeysWithValues: readings.map { ($0.0.id, $0.1) }))
         }
         save()
