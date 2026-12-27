@@ -131,7 +131,8 @@ import XCTest
         if item(name).label != name { XCTAssertEqual(item(name).label, "\(name), \(detail)", line: line) }
     }
 
-    private func closeMenu() { app.navigationBars.firstMatch.staticTexts.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)).tap(); sleep(1) }
+    /// Well away from the menu, which on a phone reaches over the title: a tap there turned grouping on.
+    private func closeMenu() { app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.7)).tap(); sleep(1) }
 
     /// iOS’s own question about so many photos.
     private func answer(_ name: String, count: Int, picture: String? = nil, line: UInt = #line) {

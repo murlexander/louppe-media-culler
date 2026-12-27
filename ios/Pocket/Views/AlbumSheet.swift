@@ -149,7 +149,7 @@ struct AlbumRow: View {
         }
         .contentShape(.rect)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(album.title), \(album.count) photos")
+        .accessibilityLabel("\(album.title), \(album.count) \(album.count == 1 ? "photo" : "photos")")
     }
 }
 

@@ -77,12 +77,7 @@ extension Tray {
     /// The largest text leaves no room for it beside Import. It is in the list of picks too.
     @ViewBuilder private var shareButton: some View {
         if !isImport || !textSize.isAccessibilitySize {
-            ShareButton(count: shared, action: share).labelStyle(.iconOnly)
-                .font(.system(size: 19, weight: .medium))
-                .frame(width: 56, height: 56)
-                .contentShape(.circle)
-                .glassEffect(.regular.interactive(), in: .circle)
-                .buttonStyle(.plain)
+            ShareButton(count: shared, action: share).buttonStyle(TrayCircle())
         }
     }
 
@@ -122,5 +117,16 @@ extension Tray {
         .buttonStyle(.plain)
         .accessibilityLabel("\(imported) imported. Add to album")
         .accessibilityIdentifier("imported picks")
+    }
+}
+
+/// The whole circle takes the tap, not only the picture in it.
+private struct TrayCircle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.labelStyle(.iconOnly)
+            .font(.system(size: 19, weight: .medium))
+            .frame(width: 56, height: 56)
+            .contentShape(.circle)
+            .glassEffect(.regular.interactive(), in: .circle)
     }
 }

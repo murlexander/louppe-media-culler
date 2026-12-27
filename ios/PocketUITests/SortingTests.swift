@@ -457,6 +457,8 @@ import XCTest
         let slid = place
         XCTAssertGreaterThan(slid, 5, "the slide itself goes through the photos")
         Fingers.play([stroke(from: end, by: CGVector(dx: from.x - end.x, dy: 0), taking: 0.4)])
+        // On a busy Mac the counter is still on its way when the finger is up.
+        for _ in 0..<20 where place != 1 { usleep(100_000) }
         XCTAssertEqual(place, 1, "and back")
         // A quarter of a second at the end is not yet a wish for more. A full second is two or three photos.
         Fingers.play([Fingers.line(from, end, from: 0, to: 0.4) + [(end, 1.4)]])
