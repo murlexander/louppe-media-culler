@@ -115,6 +115,29 @@ import XCTest
         shop.waiting[1].resume(returning: [tip])
     }
 
+    /// A parent who declines is never reported, so the buttons come back once the page is closed.
+    func testATipThatWaitsDoesNotBlockTheNextOne() async {
+        final class Asking: TipShop {
+            var receive: (@MainActor () -> Void)?, asked = 0
+            func tips() async throws -> [Tip] { [] }
+            func buy(_ id: String) async throws -> TipResult { asked += 1; return .pending }
+            func listen(_ receive: @escaping @MainActor () -> Void) { self.receive = receive }
+            func hasTipped() async -> Bool { false }
+        }
+        var tipped = 0
+        let shop = Asking(), tips = Tips(shop: shop) { tipped += 1 }, tip = Tip(id: Tip.ids[0], name: "Small", price: "$1")
+        await tips.buy(tip)
+        await tips.buy(tip)
+        XCTAssertEqual(tips.purchase, .pending)
+        XCTAssertEqual(shop.asked, 1, "not twice while he reads that it waits")
+        tips.closed()
+        XCTAssertEqual(tips.purchase, .none)
+        XCTAssertEqual(tipped, 0)
+        shop.receive?()
+        XCTAssertEqual(tips.purchase, .completed)
+        XCTAssertEqual(tipped, 1, "approved after the page was closed")
+    }
+
     // MARK: Tips, with Apple's test shop
 
     private func session() throws -> SKTestSession {

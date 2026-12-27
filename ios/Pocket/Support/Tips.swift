@@ -73,13 +73,9 @@ final class Tips {
         do { take(try await shop.buy(tip.id)) } catch { purchase = .failed(error.localizedDescription) }
     }
 
-    /// The thanks and an old failure are read once.
-    func closed() {
-        switch purchase {
-        case .completed, .failed: purchase = .none
-        case .none, .running, .pending: break
-        }
-    }
+    /// What came of a tip is read once. Apple never says that a parent declined, so a tip that waits must not
+    /// block the next one. Approved later, it still arrives through `listen`.
+    func closed() { if purchase != .running { purchase = .none } }
 
     private func take(_ result: TipResult) {
         switch result {
