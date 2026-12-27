@@ -49,10 +49,17 @@ struct GridScreen: View {
     @State private var asked: Removal?
     @State private var bars = UIEdgeInsets.zero
     @State private var width: CGFloat = 0
+    /// How many times it has looked for changes in the library, so that an older look does not undo a newer one.
+    @State private var follows = 0
     /// What the buttons beside the title take of a narrow bar.
     private static let barButtons: CGFloat = 200
 
-    init(source: Source, decisions: Decisions) {
+    /// Back to Home, and to the grid of another card in place of this one.
+    private let home: () -> Void
+    private let show: (CardSession) -> Void
+
+    init(source: Source, decisions: Decisions, home: @escaping () -> Void, show: @escaping (CardSession) -> Void) {
+        (self.home, self.show) = (home, show)
         _opening = State(initialValue: Opening(source: source, decisions: decisions))
     }
 
@@ -168,7 +175,12 @@ struct GridScreen: View {
 
     /// An import brings every photo marked Yes, so the sheet says which of them the filter hides.
     @ViewBuilder private var importSheet: some View {
-        if let session { ImportSheet(session: session, shown: scan.filter.isOn ? Set(scan.days.flatMap(\.stacks).flatMap(\.photos).map(\.id)) : nil) }
+        if let session {
+            ImportSheet(session: session, shown: scan.filter.isOn ? Set(scan.days.flatMap(\.stacks).flatMap(\.photos).map(\.id)) : nil) { other in
+                (showsImport, showsPost) = (false, false)
+                show(other)
+            }
+        }
     }
 
     /// The badge of a tile. Asked for the tiles in view alone: a card may hold thousands.
@@ -180,10 +192,14 @@ struct GridScreen: View {
 
     /// Photos has changed underneath: photos edited, deleted or new.
     private func follow() async {
-        let now = await model.current(source)
-        guard now.photos != source.photos else { return }
+        follows += 1
+        let mine = follows, now = await model.current(source)
+        // The same photos, but what goes with the cover of a burst may be another matter now.
+        guard now.photos != source.photos else { return isOnCard ? () : await scan.readCanDelete() }
         let focused = focused, isOther = now.isSeparate != source.isSeparate
         await ImageLoader.shared.prepare(now.photos.map(\.id))
+        // A later change was faster.
+        guard mine == follows else { return }
         scan.update(now)
         // The tile under the keyboard has another name now.
         if isOther, let focused { DispatchQueue.main.async { focus = proxy.controller?.tile(of: focused.id, near: focused.date) } }
@@ -219,7 +235,7 @@ struct GridScreen: View {
                      act: act)
                 .modifier(BesideTheBar())
             if scan.days.isEmpty {
-                if let session, source.photos.isEmpty { CardEmpty(session: session) } else if scan.filter.isOn { FilterEmpty(filter: scan.filter, counts: scan.counts) { scan.filter = GridFilter() } } else { empty }
+                if let session, source.photos.isEmpty { CardEmpty(session: session, show: show) } else if scan.filter.isOn, !source.photos.isEmpty { FilterEmpty(filter: scan.filter, counts: scan.counts) { scan.filter = GridFilter() } } else { empty }
             }
         }
         .overlay(alignment: .bottom) {
@@ -233,7 +249,7 @@ struct GridScreen: View {
         .safeAreaBar(edge: .top, spacing: 0) {
             VStack(spacing: 0) {
                 if !source.photos.isEmpty {
-                    if let session { CardBanner(session: session) }
+                    if let session { CardBanner(session: session, show: show) }
                     FilterRow(counts: scan.counts, isOnCard: isOnCard, isListing: isListing, pairs: pairs, filter: Bindable(scan).filter)
                 }
             }
@@ -299,7 +315,7 @@ struct GridScreen: View {
         if let post, !post.picks.isEmpty, post.left.isEmpty { Section { Button("Import", systemImage: "square.and.arrow.down") { showsImport = true } } }
         Section { Toggle(isOn: grouping) { Label("Group Similar", systemImage: "square.stack") }.accessibilityIdentifier("group") }
         let marked = model.decisions.marked(in: scan.ids)
-        let removals = scan.removals(model.decisions)
+        let removals = model.isWaitingForFile ? [] : scan.removals(model.decisions)
         if !marked.isEmpty || !removals.isEmpty {
             Section {
                 if !marked.isEmpty {
@@ -410,8 +426,9 @@ struct GridScreen: View {
 
     private var keys: some View {
         KeyCommands(isEnabled: !isCovered, keys: [
-            Key("Yes", "f") { toggle(.yes) },
-            Key("No", "d") { toggle(.no) },
+            // Held down, they would mark and clear the same photo in turn.
+            Key("Yes", "f", repeats: false) { toggle(.yes) },
+            Key("No", "d", repeats: false) { toggle(.no) },
             Key("Open", " ") { focused.map { act($0, .open) } },
             Key("Undo", "z") { undo() },
             Key("Undo", "z", .command) { undo() },
@@ -426,9 +443,11 @@ struct GridScreen: View {
             Key("Unmarked", "u") { scan.filter.toggle(.unmarked) },
             Key("Marked Yes", "y") { scan.filter.toggle(.yes) },
             Key("Marked No", "n") { scan.filter.toggle(.no) },
-            Key("Group Similar", "g") { grouping.wrappedValue.toggle() },
+            Key("Group Similar", "g", repeats: false) { grouping.wrappedValue.toggle() },
             Key("Larger Tiles", "+", .command) { proxy.controller?.step(larger: true) },
             Key("Smaller Tiles", "-", .command) { proxy.controller?.step(larger: false) },
+            // Held down, the one that closed the viewer would go on to Home.
+            Key("Back to Home", UIKeyCommand.inputEscape, repeats: false, action: home),
         ])
     }
 }

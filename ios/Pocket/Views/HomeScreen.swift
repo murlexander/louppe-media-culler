@@ -25,7 +25,10 @@ struct HomeScreen: View {
                 // Only the way back has this name. The page itself has no bar.
                 .toolbar(.hidden, for: .navigationBar)
                 .modifier(TopFade())
-                .navigationDestination(for: Source.self) { GridScreen(source: $0, decisions: model.decisions) }
+                .navigationDestination(for: Source.self) { source in
+                    // Another card in its place gets a screen of its own.
+                    GridScreen(source: source, decisions: model.decisions, home: { path = [] }, show: { path = [$0.source] }).id(source.id)
+                }
         }
         .sheet(isPresented: $asksForDates) { DatesSheet { path.append($0) } }
         .sheet(isPresented: $picksMore) { LimitedPicker().ignoresSafeArea() }

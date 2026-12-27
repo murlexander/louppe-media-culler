@@ -131,12 +131,17 @@ final class CameraCard: Card, @unchecked Sendable {
                     if quiet >= patience.session { return lose("It does not answer. Unplug it, unlock this \(UIDevice.current.model), and plug it in again.") }
                 } else if quiet >= limit { return fellSilent(isKnown) }
                 // iOS may not say that a camera was unplugged while the app was in the background.
-                if quiet >= patience.relist, !device.isPluggedIn {
-                    log.write("no longer among the devices")
-                    return device.vanished()
-                }
+                if quiet >= patience.relist, dropIfGone() { return }
             }
         }
+    }
+
+    /// Answers whether iOS no longer knows the device.
+    @MainActor @discardableResult func dropIfGone() -> Bool {
+        guard !device.isPluggedIn else { return false }
+        log.write("no longer among the devices")
+        device.vanished()
+        return true
     }
 
     @MainActor private func fellSilent(_ isKnown: Bool) {

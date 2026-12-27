@@ -32,6 +32,12 @@ import Observation
 
     func session(_ id: String) -> CardSession? { sessions.first { $0.id == id } }
 
+    /// Whether this shot was on a card that is no longer plugged in.
+    func isGone(_ shot: String) -> Bool {
+        let holders = sessions.filter { $0.shots[shot] != nil }
+        return !holders.isEmpty && holders.allSatisfy { !$0.isConnected }
+    }
+
     // MARK: Permission
 
     func accessChanged(_ new: Access) {
@@ -57,12 +63,17 @@ import Observation
     /// Something was plugged in. Reading its list starts at once, if it may.
     @discardableResult
     func connect(_ card: any Card, needsAccess: Bool = false) -> CardSession {
+        // A grid that waits for a card without a shot to know it by goes on with the next card of that name.
+        if !needsAccess || access == .allowed, let old = sessions.first(where: { $0.state == .disconnected && $0.isShown && $0.shots.isEmpty && $0.name == card.name && $0.isFolder == card.isFolder }) {
+            old.reconnect(card)
+            return old
+        }
         let session = CardSession(card, pictures: pictures)
         session.isSeparate = isSeparate
         session.listed = { [weak self] in self?.listed($0) }
         session.found = { [weak self, weak session] in
             guard let self, let session else { return }
-            if session.state == .disconnected { forget() } else { match(session) }
+            if session.state == .disconnected { rejoin(session); forget() } else { match(session) }
         }
         sessions.append(session)
         if !needsAccess || access == .allowed { session.open() }
@@ -79,6 +90,8 @@ import Observation
     /// A folder chosen by hand. iOS says nothing when its drive is pulled out, so it is looked at.
     @discardableResult
     func open(folder: URL) -> CardSession {
+        // The same folder chosen twice is one card.
+        if let open = sessions.first(where: { $0.isConnected && (($0.card as? LoggedCard)?.inner as? FolderCard)?.isAt(folder) == true }) { return open }
         let session = connect(LoggedCard(FolderCard(folder)))
         if watch == nil {
             watch = Task { [weak self] in
@@ -95,6 +108,8 @@ import Observation
     /// The grid of a card was left. A card that is gone has no other place.
     func left(_ session: CardSession) {
         session.isShown = false
+        // The grid says how many are imported, so nothing is left to read when all have arrived.
+        if importer.outcome(of: session)?.left == 0 { importer.close(session) }
         forget()
     }
 
@@ -105,7 +120,18 @@ import Observation
 
     /// The shots tell whether a card has been here before: names and addresses change with the reader.
     private func match(_ new: CardSession) {
-        guard let old = sessions.first(where: { $0 !== new && $0.state == .disconnected && $0.isSameCard(as: new) }), !new.isShown, let card = new.handOver() else { return }
+        guard let old = sessions.first(where: { $0 !== new && $0.state == .disconnected && $0.isSameCard(as: new) }), !new.isShown else { return }
+        hand(new, to: old)
+    }
+
+    /// The card came back before iOS said that it had gone, as it may after a while in the background.
+    private func rejoin(_ old: CardSession) {
+        guard old.isShown, let new = sessions.first(where: { $0 !== old && $0.isConnected && !$0.isShown && !importer.isBusy(with: $0) && old.isSameCard(as: $0) }) else { return }
+        hand(new, to: old)
+    }
+
+    private func hand(_ new: CardSession, to old: CardSession) {
+        guard let card = new.handOver() else { return }
         sessions.removeAll { $0 === new }
         old.reconnect(card)
     }

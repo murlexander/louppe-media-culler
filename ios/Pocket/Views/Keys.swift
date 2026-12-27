@@ -50,8 +50,16 @@ final class KeyView: UIView {
         }
     }
 
+    /// A menu, a question or iOS's own picker lies over the screen, and the keys are its own.
+    private var isCovered: Bool {
+        var next: UIResponder? = self
+        while let one = next, !(one is UIViewController) { next = one.next }
+        guard let above = (next as? UIViewController)?.presentedViewController else { return false }
+        return !above.isBeingDismissed
+    }
+
     override var keyCommands: [UIKeyCommand]? {
-        keys.enumerated().map { index, key in
+        isCovered ? nil : keys.enumerated().map { index, key in
             let command = UIKeyCommand(title: key.title, action: #selector(run), input: key.input, modifierFlags: key.modifiers, propertyList: index)
             command.wantsPriorityOverSystemBehavior = true
             if !key.repeats { command.repeatBehavior = .nonRepeatable }

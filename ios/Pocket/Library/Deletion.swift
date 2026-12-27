@@ -85,7 +85,9 @@ struct LibraryRemover: PhotoRemover {
         scan.isDeleting = true
         defer { scan.isDeleting = false }
         let ids = Array(said.ids), can = await library.canDelete(ids)
-        guard !said.isWaiting, scan.removals(model.decisions).contains(said), ids.allSatisfy({ can[$0]?.isFree == true && can[$0]!.brings.isSubset(of: said.ids) }) else { return Removal.changed }
+        scan.learn(can)
+        // While his earlier marks cannot be read, a photo marked Yes would pass for an unmarked one.
+        guard !model.isWaitingForFile, !said.isWaiting, scan.removals(model.decisions).contains(said), ids.allSatisfy({ can[$0]?.isFree == true && can[$0]!.brings.isSubset(of: said.ids) }) else { return Removal.changed }
         var failure: Int?
         do { try await library.delete(Removal.request(for: said.ids, can)) } catch PHPhotosError.userCancelled { return nil } catch { failure = (error as NSError).code }
         let gone = said.ids.subtracting(await library.canDelete(ids).keys)

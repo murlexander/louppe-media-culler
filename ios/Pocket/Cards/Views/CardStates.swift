@@ -3,6 +3,8 @@ import SwiftUI
 /// In place of the grid while a card has nothing to show.
 struct CardEmpty: View {
     let session: CardSession
+    /// Goes to the grid of another card.
+    let show: (CardSession) -> Void
 
     /// A camera in a mode for remote control or for its maker's app opens like any other, and lists nothing.
     private var nothing: String {
@@ -18,7 +20,11 @@ struct CardEmpty: View {
         case .open:
             ContentUnavailableView("No Photos or Videos", systemImage: "sdcard", description: Text(nothing).foregroundStyle(Color.quiet))
         case .disconnected:
-            ContentUnavailableView("Disconnected", systemImage: "cable.connector.slash", description: Text("Plug \(session.name) in again.").foregroundStyle(Color.quiet))
+            ContentUnavailableView {
+                Label("Disconnected", systemImage: "cable.connector.slash")
+            } description: {
+                Text(session.isFolder ? "Plug \(session.name) in and choose the folder again." : "Plug \(session.name) in again.").foregroundStyle(Color.quiet)
+            } actions: { if session.isFolder { ChooseFolderButton { if $0 !== session { show($0) } } } }
         case .closed(let why):
             ContentUnavailableView {
                 Label("Can’t Open \(session.name)", systemImage: "exclamationmark.triangle")
@@ -27,9 +33,29 @@ struct CardEmpty: View {
     }
 }
 
+/// For a folder whose drive was pulled out: iOS does not say when it is back, so he chooses it again. The
+/// open grid goes on with the same photos, and gives way to the grid of any other folder.
+struct ReplaceFolderButton: View {
+    let session: CardSession
+    let show: (CardSession) -> Void
+    @State private var chosen: CardSession?
+
+    private var next: CardSession.Successor? { chosen.map(session.successor) }
+
+    var body: some View {
+        Group { if chosen == nil { ChooseFolderButton { chosen = $0 } } else { ProgressView() } }
+            .onChange(of: next, initial: true) {
+                guard let next, next != .unknown, let chosen else { return }
+                self.chosen = nil
+                if next == .other { show(chosen) }
+            }
+    }
+}
+
 /// Above the grid when something is wrong with the card, though its photos are there.
 struct CardBanner: View {
     let session: CardSession
+    let show: (CardSession) -> Void
 
     var body: some View {
         if let text {
@@ -38,8 +64,7 @@ struct CardBanner: View {
                     .font(.subheadline)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
-                // iOS does not say when a drive chosen by hand is back.
-                if !session.isConnected, session.isFolder { ChooseFolderButton { _ in } }
+                if !session.isConnected, session.isFolder { ReplaceFolderButton(session: session, show: show) }
                 if session.isConnected, session.isCutShort { Button("Try Again") { session.open() }.buttonStyle(.glass).controlSize(.large) }
             }
             .padding(.horizontal, 16).padding(.vertical, 10)
@@ -60,7 +85,7 @@ struct CardBanner: View {
     }
 }
 
-/// What is special about a photo: only in iCloud, imported already, or not readable.
+/// What is special about a photo: only in iCloud, imported already, not readable, or on a card that is gone.
 struct PhotoStatus: View {
     @Environment(PocketModel.self) private var model
     let id: String
@@ -68,7 +93,9 @@ struct PhotoStatus: View {
     var body: some View {
         if CardPhoto.isOnCard(id) {
             if let file { Text(file).accessibilityIdentifier("file") }
-            if CardPictures.shared.unreadable.contains(id) {
+            if model.cards.isGone(CardPhoto.shot(of: id)) {
+                Label("Disconnected", systemImage: "cable.connector.slash").accessibilityIdentifier("disconnected")
+            } else if CardPictures.shared.unreadable.contains(id) {
                 Label("Can’t be read", systemImage: "exclamationmark.triangle").accessibilityIdentifier("unreadable")
             } else if model.isImported(id) {
                 Label("In Photos", systemImage: GridCell.importedSymbol).accessibilityIdentifier("in Photos")

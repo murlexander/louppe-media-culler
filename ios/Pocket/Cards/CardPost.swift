@@ -97,6 +97,15 @@ import Foundation
         case cutShort(String)
         /// Another card is being imported from. Its name.
         case busy(String)
+
+        /// Whether the words about the end of an import give this reason already.
+        func isSaid(by end: Importer.End) -> Bool {
+            switch (self, end) {
+            case (.disconnected, .disconnected), (.space, .full): true
+            case (.cutShort(let why), .refused(let said)): why == said
+            default: false
+            }
+        }
     }
 
     /// Why the import cannot start, if it cannot.
