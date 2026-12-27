@@ -843,7 +843,7 @@ final class LouppeApplicationDelegate: NSObject, NSApplicationDelegate {
                 return
             }
             if result?.canDiscardInMemoryState != false {
-                await store.camera?.closeAndClear()
+                await store.closeCameraForQuit()
                 self.isPreparingToTerminate = false
                 application.reply(toApplicationShouldTerminate: true)
                 return
@@ -872,7 +872,7 @@ final class LouppeApplicationDelegate: NSObject, NSApplicationDelegate {
 
         if alert.runModal() == .alertSecondButtonReturn {
             Task {
-                await store.camera?.closeAndClear()
+                await store.closeCameraForQuit()
                 isPreparingToTerminate = false
                 application.reply(toApplicationShouldTerminate: true)
             }
@@ -901,7 +901,7 @@ final class LouppeApplicationDelegate: NSObject, NSApplicationDelegate {
             attemptFinalSave(store: store, application: application)
         case .alertThirdButtonReturn:
             Task {
-                await store.camera?.closeAndClear()
+                await store.closeCameraForQuit()
                 isPreparingToTerminate = false
                 application.reply(toApplicationShouldTerminate: true)
             }

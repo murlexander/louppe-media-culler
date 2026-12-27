@@ -40,23 +40,32 @@ extension SessionStore {
 
     /// Lists the camera again before the folder is scanned again.
     func refreshCamera(_ camera: CameraSession, reconnecting found: ConnectedCamera? = nil, then scan: @escaping @MainActor () -> Void) {
-        guard !isRefreshingCamera else { return }
+        guard !isRefreshingCamera else {
+            if let found { cameraThatCameBack = found }
+            return
+        }
         isRefreshingCamera = true
+        cameraThatCameBack = nil
         // One that fell silent may still be plugged in. It needs a new connection.
-        let found = found ?? (camera.isConnected ? nil : listedCamera?(camera.key))
+        var found = found ?? (camera.isConnected ? nil : listedCamera?(camera.key))
         Task {
             // Photos must not change under a copy or Clean Up, and a rescan is refused while one runs.
             @MainActor func waitForFileOperation() async {
                 while isFileOperationRunning, self.camera === camera { try? await Task.sleep(for: .milliseconds(200)) }
             }
             await waitForFileOperation()
-            do {
-                if let found { try await camera.reconnect(found) } else { try await camera.refresh() }
-                if self.camera === camera {
-                    // Said once: a rescan repeats it on screen but not aloud.
-                    cameraNotice = camera.unusableNotice
-                }
-            } catch { if self.camera === camera { showCameraNotice(Self.notice(error, from: camera.name)) } }
+            repeat {
+                do {
+                    if let found { try await camera.reconnect(found) } else { try await camera.refresh() }
+                    if self.camera === camera {
+                        // Said once: a rescan repeats it on screen but not aloud.
+                        cameraNotice = camera.unusableNotice
+                    }
+                } catch { if self.camera === camera { showCameraNotice(Self.notice(error, from: camera.name)) } }
+                // The cable may have been pulled and put back while it was listed.
+                found = camera.isConnected ? nil : cameraThatCameBack
+                cameraThatCameBack = nil
+            } while found != nil && self.camera === camera
             await waitForFileOperation()
             if self.camera === camera { scan() }
             isRefreshingCamera = false
@@ -67,6 +76,12 @@ extension SessionStore {
     var cameraCleanUpReason: String? {
         guard let camera, !camera.canDelete else { return nil }
         return camera.isConnected ? L10n.text("This camera doesn’t let a computer delete photos.") : L10n.text("Connect the camera again or use Rescan Folder first.")
+    }
+
+    /// Also a camera that is still opening.
+    func closeCameraForQuit() async {
+        await cameraOpening.closeForQuit()
+        await camera?.closeAndClear()
     }
 
     func closeCamera() {

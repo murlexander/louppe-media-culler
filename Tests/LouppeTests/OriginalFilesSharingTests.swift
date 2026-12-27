@@ -130,48 +130,53 @@ final class OriginalFilesSharingTests: XCTestCase {
         defer { fixture.remove() }
         let store = try fixture.readyStore(count: 3)
         let stuck = store.items[0].primaryURL, answer = DispatchSemaphore(value: 0), live = existing
+        let asked = OSAllocatedUnfairLock(initialState: 0)
         OriginalFilesSharer.existing = { targets, check in
-            if targets.urls == [stuck] { answer.wait() }
+            if targets.urls == [stuck] {
+                asked.withLock { $0 += 1 }
+                answer.wait()
+            }
             return live(targets, check)
         }
         func share(_ index: Int) {
             OriginalFilesSharer.share(.item(index: index, revision: store.items[index].contentRevision), from: .window, store: store)
         }
+        func waitForChecks() async throws {
+            try await waitUntil { OriginalFilesSharer.unanswered.values.allSatisfy { $0 == 0 } }
+        }
         share(0)
+        try await waitUntil { asked.withLock { $0 } == 1 }
         share(1)
         try await waitUntil { self.requests.count == 1 }
         XCTAssertEqual(requests[0].urls, [store.items[1].primaryURL])
         answer.signal()
+        try await waitForChecks()
 
         OriginalFilesSharer.patience = .milliseconds(50)
         share(0)
-        try await waitUntil { store.originalHandoffAlert != nil }
+        try await waitUntil { store.originalHandoffAlert != nil && asked.withLock { $0 } == 2 }
         answer.signal()
-        try await Task.sleep(for: .milliseconds(200))
+        try await waitForChecks()
         XCTAssertEqual(requests.count, 1, "A late answer opens no menu")
         OriginalFilesSharer.patience = patience
 
-        // Two checks may wait for a drive. A third says so at once and starts nothing.
-        let asked = OSAllocatedUnfairLock(initialState: 0)
-        OriginalFilesSharer.existing = { _, _ in
-            asked.withLock { $0 += 1 }
-            answer.wait()
-            return nil
-        }
+        // Two checks may wait for one drive. The next starts when one of them ends.
         store.originalHandoffAlert = nil
+        for count in 3...4 {
+            share(0)
+            try await waitUntil { asked.withLock { $0 } == count }
+        }
         share(0)
-        share(0)
-        XCTAssertNil(store.originalHandoffAlert)
-        share(0)
-        XCTAssertNotNil(store.originalHandoffAlert)
-        try await waitUntil { asked.withLock { $0 } == 2 }
-        answer.signal()
-        answer.signal()
-        OriginalFilesSharer.existing = live
-        try await Task.sleep(for: .milliseconds(200))
         share(1)
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertEqual(requests.count, 1)
+        XCTAssertNil(store.originalHandoffAlert)
+        answer.signal()
         try await waitUntil { self.requests.count == 2 }
-        XCTAssertEqual(asked.withLock { $0 }, 2)
+        XCTAssertEqual(requests[1].urls, [store.items[1].primaryURL])
+        XCTAssertEqual(asked.withLock { $0 }, 4)
+        answer.signal()
+        try await waitForChecks()
     }
 
     /// Many files on a slow drive take long, but each answer counts.
@@ -179,9 +184,9 @@ final class OriginalFilesSharingTests: XCTestCase {
         let fixture = try SelectionInteractionFixture()
         defer { fixture.remove() }
         let store = try fixture.readyStore(count: 1), live = existing
-        OriginalFilesSharer.patience = .milliseconds(400)
+        OriginalFilesSharer.patience = .seconds(1)
         OriginalFilesSharer.existing = { targets, check in
-            for _ in 0..<12 {
+            for _ in 0..<15 {
                 Thread.sleep(forTimeInterval: 0.1)
                 if check.isCancelled { return nil }
             }

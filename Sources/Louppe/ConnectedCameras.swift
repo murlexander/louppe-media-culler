@@ -177,6 +177,7 @@ private func onMain(_ work: @escaping @MainActor () -> Void) {
 
     /// A session left open hides some cameras until they are plugged in again.
     func close() {
+        guard !isClosed else { return }
         isClosed = true
         finish(requests, .failure(CancellationError()))
         line.hangUp(CancellationError())

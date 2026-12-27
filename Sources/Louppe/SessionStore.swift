@@ -835,6 +835,8 @@ final class SessionStore: ObservableObject {
     var cameraTrashForTesting: (@Sendable (URL) throws -> URL)?
     #endif
     @Published var isRefreshingCamera = false
+    /// Plugged in again while a refresh was running.
+    var cameraThatCameBack: ConnectedCamera?
     /// The plugged-in camera with this key, as the start screen lists it.
     var listedCamera: ((String) -> ConnectedCamera?)?
     let photosBrowser: PhotosLibraryBrowser

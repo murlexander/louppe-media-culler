@@ -62,8 +62,9 @@ enum CameraCleanUp {
             } catch {
                 let isWhole = files.allSatisfy { folder.size(of: $0) != nil }
                 if case CameraError.undeleted = error, isWhole, problem == nil, refusedDeletes < 2 {
+                    // Said before a protected photo: this one also has a copy in the Trash.
+                    if refusedDeletes == 0 { refusal = error.localizedDescription }
                     refusedDeletes += 1
-                    refusal = refusal ?? error.localizedDescription
                     refused += 1
                     reporter.advance(by: files.count)
                     continue

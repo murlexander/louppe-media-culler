@@ -13,8 +13,8 @@ import Foundation
     private let root: URL
     /// Called when the camera is unplugged, switched off or stops answering.
     var lost: (@MainActor (CameraError) -> Void)?
-    /// While it was listed.
-    private var isLost = false
+    /// Why it was lost while it was being listed.
+    private var loss: CameraError?
 
     init(_ camera: ConnectedCamera, root: URL = CameraStandIns.root) {
         name = camera.name
@@ -43,10 +43,10 @@ import Foundation
         source.lost = { [weak self] in
             guard let self, self.source === source else { return }
             isConnected = false
-            isLost = true
+            loss = .disconnected
             lost?(.disconnected)
         }
-        isLost = false
+        loss = nil
         let files = try await source.files(found: found)
         try Task.checkCancellation()
         let (name, key, root) = (name, key, root)
@@ -54,7 +54,7 @@ import Foundation
             try CameraStandIns.sync(files, name: name, key: key, root: root)
         }.value
         try Task.checkCancellation()
-        guard !isLost else { throw CameraError.disconnected }
+        if let loss { throw loss }
         unusable = result.unusable
         isConnected = true
         if let folder {
@@ -65,6 +65,7 @@ import Foundation
                 Task { @MainActor in
                     guard let self, self.isConnected else { return }
                     self.isConnected = false
+                    self.loss = error
                     self.lost?(error)
                 }
             }
@@ -106,6 +107,7 @@ import Foundation
     /// Why the last camera didn't open.
     @Published var notice: String?
     private var task: Task<Void, Never>?
+    private var session: CameraSession?
 
     func start(_ camera: ConnectedCamera, root: URL = CameraStandIns.root, finish: @escaping @MainActor (CameraSession?) -> Void) {
         guard task == nil else { return }
@@ -115,6 +117,7 @@ import Foundation
         found = 0
         task = Task {
             let session = CameraSession(camera, root: root)
+            self.session = session
             var opened: CameraSession?
             do {
                 try await session.refresh { self.found = $0 }
@@ -124,6 +127,7 @@ import Foundation
             } catch is CancellationError {
             } catch { notice = L10n.text("“\(cameraName)” didn’t open. \(error.localizedDescription)") }
             if opened == nil { session.close() }
+            self.session = nil
             task = nil
             found = nil
             isStopping = false
@@ -135,6 +139,14 @@ import Foundation
         guard let task, !isStopping else { return }
         isStopping = true
         task.cancel()
+    }
+
+    /// Before Louppe quits: a session left open can hide the camera until it is plugged in again.
+    func closeForQuit() async {
+        guard task != nil else { return }
+        stop()
+        session?.close()
+        for _ in 0..<40 where task != nil { try? await Task.sleep(for: .milliseconds(50)) }
     }
 
     #if LOUPPE_TEST_SEAMS

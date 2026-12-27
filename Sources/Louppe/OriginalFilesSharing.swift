@@ -86,9 +86,9 @@ enum OriginalFilesSharer {
     /// The running file check. A newer share replaces it, so a drive that
     /// doesn't answer holds back only its own files.
     private static var checking: OriginalFileSweepCancellation?
-    /// Checks that haven't ended, also replaced ones. Each waits in a thread of
-    /// its own until its drive answers, so there are never more than two.
-    private static var unanswered = 0
+    /// Checks per drive that haven't ended, also replaced ones. Each keeps a
+    /// thread until its drive answers, so a drive gets two and the next waits.
+    private(set) static var unanswered: [String: Int] = [:]
     /// How long the originals' drive may be silent before Louppe says so.
     static var patience: Duration = .seconds(20)
     /// Tests replace it to stand in for a drive that doesn't answer.
@@ -118,13 +118,10 @@ enum OriginalFilesSharer {
             "The drive with these originals isn’t responding. Reconnect it, then try again."))
         guard let targets = targets?.forSharing else { return report(unavailable) }
         checking?.cancel()
-        guard unanswered < 2 else {
-            checking = nil
-            return report(silent)
-        }
         let check = OriginalFileSweepCancellation()
         checking = check
         let existing = existing
+        let drive = targets.urls.first.map { $0.pathComponents.starts(with: ["/", "Volumes"]) ? $0.pathComponents.prefix(3).joined(separator: "/") : "" } ?? ""
         let token = store.mediaReadAccess?.begin()
         let session = store.originalHandoffSession
         let deadline = Task { @MainActor [weak store] in
@@ -137,15 +134,17 @@ enum OriginalFilesSharer {
             guard let store, store.isCurrentOriginalHandoffSession(session), canPresent(store) else { return }
             report(silent)
         }
-        unanswered += 1
         Task { @MainActor [weak store] in
+            while unanswered[drive, default: 0] >= 2, checking === check { try? await Task.sleep(for: .milliseconds(50)) }
+            guard checking === check else { return deadline.cancel() }
+            unanswered[drive, default: 0] += 1
             let present = await withCheckedContinuation { continuation in
                 // Not one of Swift's few threads: a silent drive would keep it.
                 DispatchQueue.global(qos: .userInitiated).async {
                     continuation.resume(returning: withExtendedLifetime(token) { existing(targets, check) })
                 }
             }
-            unanswered -= 1
+            unanswered[drive, default: 0] -= 1
             deadline.cancel()
             // A newer share or the deadline took over.
             guard checking === check else { return }

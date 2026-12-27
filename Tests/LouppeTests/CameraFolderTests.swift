@@ -798,12 +798,45 @@ private func background<Result: Sendable>(_ work: @escaping @Sendable () throws 
         store.rescan()
         // A second one while the first runs changes nothing.
         store.rescan()
+        guard case .ready = store.phase else { return XCTFail("the folder is scanned after the camera is listed") }
         try await eventually { !store.isRefreshingCamera }
         XCTAssertEqual(camera.listings, 2)
         XCTAssertEqual(store.camera?.isConnected, false)
         XCTAssertNotNil(store.cameraNotice)
         try await ready(store)
         XCTAssertEqual(store.items.count, 1)
+        store.closeSession()
+        try await eventually { store.sourceFolder == nil }
+    }
+
+    func testACameraThatFallsSilentWhileItIsListedIsReported() async throws {
+        let camera = FakeCamera([file("DSCF0001.JPG", data: try jpeg(width: 300, height: 200))]), store = makeStore()
+        store.openCamera(connected(camera), root: root)
+        try await ready(store)
+        camera.whileListing = { store.camera?.folder?.failed?(.noAnswer) }
+        store.rescan()
+        try await eventually { !store.isRefreshingCamera }
+        XCTAssertEqual(store.camera?.isConnected, false)
+        XCTAssertTrue(store.cameraNotice?.contains("stopped answering") == true)
+        try await ready(store)
+        store.closeSession()
+        try await eventually { store.sourceFolder == nil }
+    }
+
+    func testACablePutBackWhileTheCameraIsListedGoesOn() async throws {
+        let photo = file("DSCF0001.JPG", data: try jpeg(width: 300, height: 200)), camera = FakeCamera([photo]), store = makeStore()
+        store.openCamera(connected(camera), root: root)
+        try await ready(store)
+        let back = connected(FakeCamera([photo, file("DSCF0002.JPG", data: try jpeg(width: 200, height: 300))]))
+        camera.whileListing = {
+            camera.lost?()
+            store.cameraDidConnect(back)
+        }
+        store.rescan()
+        try await eventually { store.items.count == 2 }
+        XCTAssertNil(store.cameraNotice)
+        XCTAssertEqual(store.camera?.isConnected, true)
+        try await ready(store)
         store.closeSession()
         try await eventually { store.sourceFolder == nil }
     }
