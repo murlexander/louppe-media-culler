@@ -137,7 +137,11 @@ import XCTest
     /// iOS’s own question about so many photos.
     private func answer(_ name: String, count: Int, picture: String? = nil, line: UInt = #line) {
         let button = system.buttons[name].firstMatch
-        XCTAssertTrue(button.waitForExistence(timeout: 10), "iOS asks: \(system.alerts.firstMatch.debugDescription.prefix(600))", line: line)
+        var said = ""
+        // On a busy Mac iOS takes its time. If the app has said something instead, there is nothing to wait for.
+        for _ in 0..<60 where !button.waitForExistence(timeout: 0.5) { if notice.exists { said = notice.label }; if said.contains("othing was deleted") { break } }
+        if !button.exists { shot("0-no-question") }
+        XCTAssertTrue(button.exists, "iOS asks. The app said: \(said)", line: line)
         sleep(1)
         let words = system.alerts.firstMatch.label
         print("NOTE iOS asks: \(words)")

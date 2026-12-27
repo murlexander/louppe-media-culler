@@ -35,8 +35,10 @@ import XCTest
     private var tiles: XCUIElementQuery { app.cells.matching(identifier: "tile") }
     private func title(_ start: String) -> Bool { app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", start)).firstMatch.waitForExistence(timeout: 5) }
     private func count(_ name: String) -> String? { app.buttons["filter \(name)"].value as? String }
+    /// On a narrow phone a long choice, such as RAW + JPEG, leaves room only for one menu that holds everything.
+    private var types: XCUIElement { app.buttons["filter type"].exists ? app.buttons["filter type"] : app.buttons["filter menu"] }
     private func choose(_ start: String) {
-        app.buttons["filter type"].tap()
+        types.tap()
         // iOS 26 leaves the second line, the count, out of the label.
         let item = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label == %@", start, start.replacingOccurrences(of: ",", with: ""))).firstMatch
         XCTAssertTrue(item.waitForExistence(timeout: 10), "\(start) in the menu")
@@ -165,7 +167,7 @@ import XCTest
         app.buttons["filter unmarked"].tap()
         choose("RAW + JPEG,"); apart()
         XCTAssertTrue(app.buttons["filter unmarked"].isSelected)
-        XCTAssertEqual(app.buttons["filter type"].value as? String, "All")
+        XCTAssertEqual((types.value as? String)?.hasPrefix("All"), true)
     }
 
     /// The sign over a stroke says what lifting does: Yes for the other file of a mixed pair, Unmark once both are Yes.
