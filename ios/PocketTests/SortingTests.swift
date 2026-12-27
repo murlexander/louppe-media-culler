@@ -491,8 +491,8 @@ final class FlowTouchTests: XCTestCase {
     func testTheEndOfTheListLeavesTheGlanceAlone() {
         let start = CGPoint(x: 60, y: 700)
         var touch = Stroking(at: start, on: .photo), x = start.x
-        while touch.offset == 0 { x -= 4; _ = touch.move(to: CGPoint(x: x, y: start.y)) }
-        XCTAssertLessThan(x, FlowTouch.edge)
+        while x > 24 { x -= 4; _ = touch.move(to: CGPoint(x: x, y: start.y)) }
+        XCTAssertEqual(touch.offset, 1)
         for _ in 0..<5 { let by = touch.runOn(width: 440); if by != 0 { touch.blocked(by) } }
         XCTAssertEqual(touch.offset, 1)
         for step in 1...8 { _ = touch.move(to: CGPoint(x: x, y: start.y + CGFloat(step) * 16)) }
