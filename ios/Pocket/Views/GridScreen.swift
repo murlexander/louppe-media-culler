@@ -147,6 +147,7 @@ struct GridScreen: View {
         }
         .onChange(of: session?.revision) { Task { await follow() } }
         .onAppear { session?.isShown = true; scan.enter() }
+        .onChange(of: session.map { !$0.isFolder && !$0.photos.isEmpty } == true, initial: true) { _, isOnCard in if isOnCard { model.reached(.firstCamera) } }
         .onDisappear {
             guard viewing == nil else { return }
             scan.leave()

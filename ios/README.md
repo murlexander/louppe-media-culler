@@ -1,6 +1,6 @@
 # Louppe for iPhone and iPad
 
-An iPhone and iPad prototype for one job: turning 500 trip photos into a post. It works on the real Photos library and has no dependencies. It uses the network only for tips, which go through Apple. It adds picks to albums and imports photos from cards and cameras. It never edits a photo, deletes only what you tell it to, and never changes anything on a card.
+An iPhone and iPad prototype for one job: turning 500 trip photos into a post. It works on the real Photos library and has no dependencies. It uses the network only for tips, which go through Apple, and for five anonymous counts after Share. It adds picks to albums and imports photos from cards and cameras. It never edits a photo, deletes only what you tell it to, and never changes anything on a card.
 
 It has one window of any size. From 960 points of width the picks stand beside the grid, and below that they are in the bar at the bottom, on a phone and on most upright iPads alike. On a half-open iPhone Duo the photo in the viewer stands above the fold.
 
@@ -134,6 +134,8 @@ A short letter from Alex leads there too. The rule is the one of the Mac app:
 - If the app ever asks for a rating, keep that a week away from a letter and never in the same visit.
 
 The app shares the Mac app’s App Store record and its three tip products, so someone who tipped on the Mac isn’t asked again here. The two purchase tests find no products on the first run on a new simulator, and pass from the second run on. `POCKET_LETTER` (`first`, `again`) and `POCKET_TIPS` (`all`, `none`) show the letter and scripted prices in a test build.
+
+**Counts.** In the visit after the first Yes or No, Home asks once whether to share anonymous stats. A letter that is due then waits for the next visit. After Share the app sends five counts to `louppe-counts.alex-markin.com`, each at most once: the choice itself, the first mark, a mark on a later day within 30 days, the first import, album, share or deletion that finished whole, and the first camera or card. A request holds the count, `ios`, and a week. The switch is under Support Louppe. Only the App Store version sends: TestFlight, App Review and test builds never do (`Counts.swift`). `POCKET_COUNTS=1` shows the question in a test build.
 
 ## App Store release
 

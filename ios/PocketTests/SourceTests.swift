@@ -16,11 +16,12 @@ final class SourceTests: XCTestCase {
             "deleteAssetCollections", "deleteCollectionLists", "removeAssets", "PHAssetChangeRequest(for", "PHContentEditingOutput",
             // A camera or a card is only read.
             "requestDeleteFiles", "requestEject", "requestUploadFile", "requestSendPTPCommand", "requestTakePicture", "requestSyncClock", "trashItem",
-            // Nothing leaves the phone.
-            "URLSession", "URLRequest", "NWConnection", "import Network", "import WebKit", "import SafariServices", "isNetworkAccessAllowed = true",
+            // Nothing leaves the phone but the counts.
+            "NWConnection", "import Network", "import WebKit", "import SafariServices", "isNetworkAccessAllowed = true",
         ]
         for file in try files() {
             for name in never where file.text.contains(name) { XCTFail("\(file.name) has \(name)") }
+            for name in ["URLSession", "URLRequest"] where file.name != "Counts.swift" && file.text.contains(name) { XCTFail("\(file.name) has \(name)") }
         }
     }
 
