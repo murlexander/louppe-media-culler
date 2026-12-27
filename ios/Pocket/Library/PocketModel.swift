@@ -51,6 +51,7 @@ final class PocketModel {
     /// Shown once as an alert.
     var problem: String?
     let cards: CardCenter
+    let sharing = Sharing()
     /// He gave a photo a Yes or No, as opposed to taking one back or importing.
     @ObservationIgnored var gaveMark: () -> Void = {}
 

@@ -67,6 +67,10 @@ import Foundation
         return shots.filter { open.contains($0.id) || importer.assets(of: $0).isEmpty }.map(picture)
     }
 
+    /// What Share takes, which is what the bar shows: the photos that are left to import, and once there are
+    /// none, those that were imported, by their names in the library.
+    var shared: [String] { let left = left; return left.isEmpty ? assets : left }
+
     /// Whether the choice between RAW and JPEG matters.
     var hasPairs: Bool { shots.contains { isUpToTheChoice($0) && importer.job($0, .both, again: true, rest: true) != nil } }
 

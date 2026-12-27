@@ -12,6 +12,9 @@ struct PostPanel: View {
     /// the way to an album for those.
     var importCount = 0
     var imported = 0
+    /// How many photos Share takes, which are those shown here.
+    var shared = 0
+    var share: () -> Void = {}
     var album: () -> Void = {}
     let act: () -> Void
 
@@ -22,6 +25,7 @@ struct PostPanel: View {
                     Label(imported == 1 ? "1 Imported" : "\(imported) Imported", systemImage: "checkmark.circle")
                 } actions: {
                     Button("Add to Album", action: album).buttonStyle(.glass).controlSize(.large).accessibilityIdentifier("imported picks")
+                    ShareButton(count: shared, action: share).buttonStyle(.glass).controlSize(.large)
                 }
             } else if picks.isEmpty {
                 ContentUnavailableView("Nothing Marked Yes", systemImage: "checkmark.circle")
@@ -40,9 +44,13 @@ struct PostPanel: View {
         .safeAreaInset(edge: .bottom) {
             if !picks.isEmpty {
                 let button = Button(action: act) { Text(!isImport ? "Add to Album" : importCount > 0 ? "Import \(importCount)" : "Import").font(.headline).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6).frame(maxWidth: .infinity).padding(.vertical, 6) }
-                Group { if isImport { button.accessibilityIdentifier("import picks") } else { button } }
-                    .buttonStyle(.glassProminent)
-                    .tint(.louppeFilledAccent)
+                HStack(spacing: 8) {
+                    ShareButton(count: shared, action: share).labelStyle(.iconOnly).font(.headline)
+                        .buttonStyle(.glass).buttonBorderShape(.circle).controlSize(.large)
+                    Group { if isImport { button.accessibilityIdentifier("import picks") } else { button } }
+                        .buttonStyle(.glassProminent)
+                        .tint(.louppeFilledAccent)
+                }
                     .padding(.horizontal, 16).padding(.vertical, 8)
                     .dynamicTypeSize(...DynamicTypeSize.accessibility2)
             }
