@@ -257,6 +257,12 @@ actor PinnedFoldersPersistence {
     /// The revision at which a pin or open last verified each folder; a refresh
     /// that started before it keeps that newer result.
     private var verifiedRevisions: [UUID: UInt64] = [:]
+    private var runningChecks: [UUID: Task<Void, Never>] = [:]
+    /// Pins asked for again while their check was running.
+    private var checksAgain: Set<UUID> = []
+    /// Why the last check of a pin couldn't be stored.
+    private var checkFailures: [UUID: String] = [:]
+    private var checkFailure: String? { checkFailures.values.min() }
 
     init(
         storageDirectory: URL,
@@ -473,7 +479,15 @@ actor PinnedFoldersPersistence {
             record.isPinned && record.id == id && record.identity == identity && record.bookmark == bookmark
         }
 
-        func check() -> CheckedPin {
+        /// An absent server can block for minutes, so this waits on a thread of
+        /// its own instead of one of the few that Swift tasks share.
+        func checked() async -> CheckedPin {
+            await withCheckedContinuation { continuation in
+                DispatchQueue.global(qos: .userInitiated).async { continuation.resume(returning: check()) }
+            }
+        }
+
+        private func check() -> CheckedPin {
             guard let resolved = try? resolve() else {
                 return .init(pin: self, availability: .needsReconnect, url: nil, freshBookmark: nil)
             }
@@ -506,12 +520,16 @@ actor PinnedFoldersPersistence {
         !bookmark.isEmpty && bookmark.count <= maximumBookmarkBytes
     }
 
-    /// Checks every pin outside the actor. Pins changed or verified meanwhile
-    /// keep their newer state.
-    @concurrent
-    nonisolated func refresh() async -> Snapshot {
-        let (pins, revision) = await pinsToCheck()
-        return await finishRefresh(pins.map { $0.check() }, startedAt: revision)
+    /// Checks every pin on its own and hands over the list after each one, so a
+    /// server that doesn't answer holds back only its own pin. Returns after
+    /// the last. Pins changed or verified meanwhile keep their newer state.
+    func refresh(afterEach publish: @escaping @Sendable (Snapshot) async -> Void = { _ in }) async -> Snapshot {
+        // An unreadable document still lists its last good records.
+        try? load()
+        let checks = records.filter(\.isPinned).map { check($0.id, publish: publish) }
+        for check in checks { await check.value }
+        do { try load() } catch { return snapshot(message: error.localizedDescription) }
+        return snapshot(message: checkFailure)
     }
 
     /// The stored pins before any check. A refresh reports a read failure.
@@ -520,36 +538,47 @@ actor PinnedFoldersPersistence {
         return snapshot()
     }
 
-    /// An unreadable document still lists its last good records;
-    /// `finishRefresh` reads it again and reports the failure.
-    private func pinsToCheck() -> ([StoredPin], UInt64) {
-        try? load()
-        return (records.filter(\.isPinned).map { StoredPin($0, operations: operations) }, revision)
+    /// One check per pin runs at a time, so an absent server holds at most one
+    /// thread for it. Requests during it share one more, which sees their changes.
+    private func check(_ id: UUID, publish: @escaping @Sendable (Snapshot) async -> Void) -> Task<Void, Never> {
+        if let running = runningChecks[id] {
+            checksAgain.insert(id)
+            return running
+        }
+        let check = Task {
+            repeat {
+                checksAgain.remove(id)
+                guard let record = records.first(where: { $0.id == id && $0.isPinned }) else { break }
+                let started = revision
+                finishCheck(await StoredPin(record, operations: operations).checked(), startedAt: started)
+                await publish(snapshot(message: checkFailure))
+            } while checksAgain.contains(id)
+            runningChecks[id] = nil
+        }
+        runningChecks[id] = check
+        return check
     }
 
-    private func finishRefresh(_ checks: [CheckedPin], startedAt started: UInt64) -> Snapshot {
-        let checks = checks.filter { verifiedRevisions[$0.pin.id, default: 0] <= started }
-        var message: String?
+    private func finishCheck(_ check: CheckedPin, startedAt started: UInt64) {
+        let id = check.pin.id
+        checkFailures[id] = nil
+        guard verifiedRevisions[id, default: 0] <= started else { return }
         do {
             try mutate { proposed in
-                for check in checks {
-                    guard let index = proposed.firstIndex(where: check.pin.isCurrent) else { continue }
-                    availability[check.pin.id] = check.availability
-                    guard let url = check.url else { continue }
-                    proposed[index].setLocation(url)
-                    if let fresh = check.freshBookmark { proposed[index].bookmark = fresh }
-                }
+                guard let index = proposed.firstIndex(where: check.pin.isCurrent) else { return }
+                availability[id] = check.availability
+                guard let url = check.url else { return }
+                proposed[index].setLocation(url)
+                if let fresh = check.freshBookmark { proposed[index].bookmark = fresh }
             }
         } catch {
-            message = error.localizedDescription
-            for check in checks where records.contains(where: check.pin.isCurrent) {
-                availability[check.pin.id] = check.availability
-            }
+            checkFailures[id] = error.localizedDescription
+            if records.contains(where: check.pin.isCurrent) { availability[id] = check.availability }
         }
         let pinned = Set(records.filter(\.isPinned).map(\.id))
         availability = availability.filter { pinned.contains($0.key) }
         verifiedRevisions = verifiedRevisions.filter { pinned.contains($0.key) }
-        return snapshot(message: message)
+        checkFailures = checkFailures.filter { pinned.contains($0.key) }
     }
 
     /// Welcome's picker needs no open session or scan evidence. Capture fresh
@@ -716,12 +745,9 @@ final class PinnedFoldersStore: ObservableObject {
     private var activeRequests = 0
     private var observations: [AnyCancellable] = []
     private var scheduledRefresh: Task<Void, Never>?
-    private var runningRefresh: Task<Void, Never>?
-    private var refreshesAgain = false
     /// A failed request's message. A refresh already running when it appeared
-    /// keeps it, and so does the one a failed open asks for.
+    /// keeps it, and so does the check a failed open asks for.
     private var requestFailure: String?
-    private var keepsFailureThroughNextRefresh = false
     /// Mount, unmount and rename events, after the pin list refresh is scheduled.
     let volumeEvents = PassthroughSubject<PinnedFolderVolumeEvent, Never>()
 
@@ -782,26 +808,16 @@ final class PinnedFoldersStore: ObservableObject {
         }
     }
 
-    /// One refresh runs at a time, so an absent server holds at most one check.
-    /// Requests during it share one more pass, which sees their changes.
     func refresh() async {
-        if let runningRefresh {
-            refreshesAgain = true
-            return await runningRefresh.value
-        }
-        let run = Task {
-            await publishStoredFolders()
-            repeat {
-                refreshesAgain = false
-                if !keepsFailureThroughNextRefresh { requestFailure = nil }
-                keepsFailureThroughNextRefresh = false
-                apply(await persistence.refresh())
-                endFirstCheckWait()
-            } while refreshesAgain
-            runningRefresh = nil
-        }
-        runningRefresh = run
-        await run.value
+        requestFailure = nil
+        await checkPins()
+    }
+
+    /// Shows what each pin's check found as soon as it ends.
+    private func checkPins() async {
+        await publishStoredFolders()
+        apply(await persistence.refresh { [weak self] in await self?.apply($0) })
+        endFirstCheckWait()
     }
 
     private func report(_ message: String) {
@@ -863,10 +879,8 @@ final class PinnedFoldersStore: ObservableObject {
             return openingRequest == opening ? request : nil
         } catch {
             guard openingRequest == opening else { return nil }
-            // Shown before the check of the other pins, which can take long.
             report(error.localizedDescription)
-            keepsFailureThroughNextRefresh = true
-            Task { await refresh() }
+            Task { await checkPins() }
             return nil
         }
     }
@@ -890,8 +904,10 @@ final class PinnedFoldersStore: ObservableObject {
     private func apply(_ snapshot: PinnedFoldersPersistence.Snapshot) {
         guard snapshot.revision >= revision else { return }
         revision = snapshot.revision
-        folders = snapshot.folders
-        statusMessage = snapshot.message ?? requestFailure
+        // Most checks change nothing, and each one publishes.
+        if folders != snapshot.folders { folders = snapshot.folders }
+        let message = snapshot.message ?? requestFailure
+        if statusMessage != message { statusMessage = message }
     }
 
     func reportPositionFailure() { report(PinnedFolderError.invalidPosition.localizedDescription) }

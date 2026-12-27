@@ -721,7 +721,8 @@ later, in its stored place, and Welcome keeps space for it. A folder opened
 meanwhile is stored at once ahead of the stored ones, and a late result only
 updates an entry that hasn't changed since it was read. A folder that can't be
 reached stays stored but hidden, within the limit of eight, and is looked for again
-when a volume mounts or is renamed.
+when a volume mounts or is renamed, once more if a lookup was running then. Ejecting
+a drive hides its folders by path, without disk access.
 
 Pin positions and folder memory load after the worker returns, so `SessionStore`
 repeats the final file, folder and root barrier (`repeatFinalBarrier`) after those
@@ -743,7 +744,9 @@ Any snapshot commit is skipped when the file changed since its producer read it,
 so a stale post-Ready commit cannot replace newer preparation results (or the
 reverse). Bookmark resolution and identity checks run outside the pin actor, here
 and in the pin list's own refresh, so a stalled volume never delays another pin's
-open or a position read. It still holds the one background thread checking it.
+open, position read or status. The list checks each pin on its own and shows each
+result at once; a pin whose check still runs is checked once more afterwards, so it
+holds at most one of the list's threads.
 Low Power Mode stops after the index check. A serious or critical thermal state,
 sampled before each stage and batch, postpones the job by 2 minutes; one timer
 retries every postponed pin. No inventory or results outlive the job. Thumbnails are not warmed: their disk

@@ -107,7 +107,7 @@ None counts as passed until run in its stated environment. Owner: **Alex** unles
 - [ ] **macOS 14:** toolbar popovers, the Range/Year/Date chooser, adaptive sheet actions, inactive thumbnail selection and accessibility fallbacks.
 - [ ] **Window activity and accessibility:** selection outlines while switching real windows with Increase Contrast and Differentiate Without Color, over bright and dark media.
 - [ ] **Camera in the Store build:** open a camera, export and clean up with the build signed for the Store. A sandboxed test app with these six entitlements found and read an X-T50. Not tried in the sandbox: fetching a whole file (`download`), which only cameras without partial reads need. Owner: agent with the signing identities.
-- [ ] **Recent folders and pins, live:** a drive that sleeps, is ejected and comes back while the start screen shows. A recent folder stays listed after its drive is ejected until the next launch.
+- [ ] **Recent folders and pins, live:** a drive that sleeps, is ejected and comes back while the start screen shows.
 - [ ] **Culling on other cameras:** Canon, Nikon and Sony over PTP, one that refuses partial reads, a camera with two cards, a card with video folders, and clips, also over 4 GB. Checked only with a Fujifilm X-T50.
 - [ ] **Deleting on other cameras:** whether a RAW stays when its JPEG is deleted, on Canon, Nikon and Sony. An X-T50 keeps it (26 December 2026). Louppe checks this on each camera and keeps a copy until then (`CameraFolder.partners`).
 - [ ] **Nikon clips over 4 GB by cable:** Nikon has its own 64-bit size (0x9421) and read (0x9431) commands, through `requestSendPTPCommand`. Until then such clips don't open. Needs a Nikon.
