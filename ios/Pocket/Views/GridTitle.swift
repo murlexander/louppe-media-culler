@@ -20,7 +20,7 @@ struct GridTitle {
             if isListing { return [CardWords.state(.listing, photos: counts.photos, videos: counts.videos)] }
             let all = CardWords.count(counts.photos, counts.videos)
             if let grouped { return ["Grouping \(grouped) of \(toGroup ?? counts.total)"] }
-            let tail = scenes.map { " in \($0) groups" } ?? ""
+            let tail = scenes.map { " in \($0) \($0 == 1 ? "group" : "groups")" } ?? ""
             let apart = counts.allKinds.filter { $0.video == nil }
             if isSeparate, apart.count == 2, let still = apart.compactMap(\.still).first, apart.contains(where: \.hasRaw) {
                 let photos = CardWords.count(counts.photos), videos = counts.videos == 0 ? "" : ", and \(CardWords.count(0, counts.videos))"
