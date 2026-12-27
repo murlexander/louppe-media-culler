@@ -8,6 +8,7 @@ import Foundation
 final class MapReviewState {
     var previousView: ViewMode = .gallery
     var locationCheck = MapLocationCheck.settled
+    var isCheckingLocations: Bool { locationCheck == .running }
 
     init(defaults: UserDefaults) {}
 
