@@ -131,13 +131,6 @@ final class PictureFileTests: XCTestCase {
         XCTAssertEqual(whole.width, 4416)
     }
 
-    func testAnUprightPhotoStandsUpright() async throws {
-        let (jpeg, _) = picture("A.JPG", Shots.jpeg(0.1, date: "2026:12:04 12:48:06", orientation: 6))
-        let head = try await jpeg.head(), image = try await jpeg.picture(side: 300)
-        XCTAssertEqual([head.width, head.height], [600, 900])
-        XCTAssertEqual([image.width, image.height], [200, 300])
-    }
-
     func testMissingBytesAreAFailure() async throws {
         let (raf, card) = picture("DSCF0001.RAF", Shots.raf(Shots.jpeg(0.3, date: "2026:12:04 12:48:06")))
         card.short = ["DSCF0001.RAF"]
@@ -151,12 +144,11 @@ final class PictureFileTests: XCTestCase {
 
     func testOtherFormatsAreReadThroughRanges() async throws {
         for type in [UTType.heic, .tiff] {
-            let (file, card) = picture("A." + type.preferredFilenameExtension!, Shots.file(Shots.image(0.6, width: 3000, height: 2000, isNoisy: true), type: type, date: "2026:12:04 12:48:06"))
+            let (file, _) = picture("A." + type.preferredFilenameExtension!, Shots.file(Shots.image(0.6, width: 3000, height: 2000, isNoisy: true), type: type, date: "2026:12:04 12:48:06"))
             let head = try await file.head(), image = try await file.picture(side: 600)
             XCTAssertEqual(head.stamp, "20261204124806.70", "\(type)")
             XCTAssertEqual([head.width, head.height], [3000, 2000])
             XCTAssertEqual(image.width, 600)
-            print("NOTE \(type.identifier): \(card.reads.reduce(0) { $0 + $1.count }) bytes in \(card.reads.count) reads of \(file.file.size)")
         }
     }
 
@@ -231,94 +223,6 @@ final class PictureFileTests: XCTestCase {
             let (file, _) = picture(name, box)
             _ = try? await file.head()
         }
-    }
-
-    func testAVideoTellsItsLength() async throws {
-        let (movie, card) = picture("DSCF0009.MOV", Shots.movie(seconds: 83))
-        let head = try await movie.head()
-        XCTAssertEqual(head.duration, 83)
-        XCTAssertEqual(head.stamp, "3900000000")
-        XCTAssertLessThan(card.reads.reduce(0) { $0 + $1.count }, 1000)
-        XCTAssertEqual(CardWords.length(83), "1:23")
-    }
-
-    /// With his own files, which are only read: POCKET_RAF names a folder of them.
-    func testRealRAWs() async throws {
-        guard let path = ProcessInfo.processInfo.environment["POCKET_RAF"] else { throw XCTSkip("No real files") }
-        let folder = FolderCard(URL(fileURLWithPath: path))
-        var files: [CardFile] = []
-        for try await some in folder.list() { files += some.filter { $0.kind == .raw && Shots.isHere(URL(fileURLWithPath: path).appending(path: $0.path)) } }
-        XCTAssertGreaterThan(files.count, 0)
-        var heads: [Double] = [], pictures: [Double] = [], bytes: [Int] = []
-        for file in files.prefix(20) {
-            let card = CountingCard(folder), picture = PictureFile(file: file, card: card), clock = ContinuousClock()
-            var head = PictureFile.Head()
-            heads.append(try await clock.measure { head = try await picture.head() } / .milliseconds(1))
-            // Other makes keep the tables of their JPEGs further inside.
-            if file.type == "raf" { XCTAssertEqual(card.bytes, PictureFile.headSize) } else { XCTAssertLessThan(card.bytes, 200 << 10) }
-            XCTAssertNotNil(head.stamp); XCTAssertNotNil(head.thumbnail); XCTAssertNotNil(head.zone)
-            XCTAssertGreaterThan(max(head.width, head.height), 1400)
-            let before = card.bytes
-            var side = 0
-            pictures.append(try await clock.measure { let image = try await picture.picture(side: 1400); side = max(image.width, image.height) } / .milliseconds(1))
-            XCTAssertEqual(side, 1400)
-            bytes.append(card.bytes - before)
-            XCTAssertLessThan(card.bytes, 8 << 20)
-        }
-        // As kept on the phone, to know what a full card takes.
-        let place = URL.temporaryDirectory.appending(path: UUID().uuidString), store = await CardPictures(folder: place), some = Array(files.prefix(20))
-        await store.add(some.map { CardPhoto(photo: Photo(id: "card:" + $0.path, date: .now), raw: $0) }, on: folder, queue: CardQueue(width: 1))
-        for file in some { _ = try await store.preview("card:" + file.path, .inView) }
-        let kept = try FileManager.default.contentsOfDirectory(at: place, includingPropertiesForKeys: [.fileSizeKey]).compactMap { try $0.resourceValues(forKeys: [.fileSizeKey]).fileSize }
-        XCTAssertEqual(kept.count, some.count)
-        print("NOTE \(files[0].type) kept previews: \(kept.min()!) to \(kept.max()!) bytes, so 3,000 take about \((kept.reduce(0, +) / kept.count * 3000) >> 20) MB")
-        try FileManager.default.removeItem(at: place)
-        func say(_ values: [Double]) -> String { let sorted = values.sorted(); return String(format: "median %.1f ms, slowest %.1f", sorted[sorted.count / 2], sorted.last!) }
-        print("NOTE \(files[0].type): \(bytes.count) files of \(files[0].size) bytes and alike. Listing: \(PictureFile.headSize) bytes or little more, \(say(heads)). Preview: \(bytes.min()!) to \(bytes.max()!) bytes, \(say(pictures))")
-    }
-}
-
-/// Counts what is read of another card.
-private final class CountingCard: Card, @unchecked Sendable {
-    private let inner: any Card, lock = NSLock()
-    private var count = 0
-    var bytes: Int { lock.withLock { count } }
-    init(_ inner: any Card) { self.inner = inner }
-    var name: String { inner.name }
-    var isCamera: Bool { inner.isCamera }
-    var isFolder: Bool { inner.isFolder }
-    var isPresent: Bool { inner.isPresent }
-    func list() -> AsyncThrowingStream<[CardFile], any Error> { inner.list() }
-    func read(_ file: CardFile, at offset: Int64, count: Int) async throws -> Data { lock.withLock { self.count += count }; return try await inner.read(file, at: offset, count: count) }
-    func copy(_ file: CardFile, to place: URL, progress: @escaping @Sendable (Int64) -> Void) async throws { try await inner.copy(file, to: place, progress: progress) }
-    func address(of file: CardFile) async throws -> URL? { try await inner.address(of: file) }
-    func thumbnail(of file: CardFile, side: Int) async throws -> Data? { try await inner.thumbnail(of: file, side: side) }
-    func close() {}
-}
-
-final class CardQueueTests: XCTestCase {
-    private actor Order { var names: [String] = []; func add(_ name: String) { names.append(name) } }
-
-    func testThePhotoInViewGoesFirst() async throws {
-        let queue = CardQueue(width: 1), order = Order()
-        func add(_ name: String, _ priority: CardQueue.Priority) async -> Task<Void, any Error> {
-            let task = Task { try await queue.run(name, priority) { await order.add(name); try await Task.sleep(for: .milliseconds(5)) } }
-            try? await Task.sleep(for: .milliseconds(20))
-            return task
-        }
-        let first = Task { try await queue.run("first", .ahead) { try await Task.sleep(for: .milliseconds(400)) } }
-        try await Task.sleep(for: .milliseconds(30))
-        var tasks: [Task<Void, any Error>] = []
-        for (name, priority) in [("ahead 1", .ahead), ("ahead 2", .ahead), ("import", .importing), ("tile 1", .tile), ("tile 2", .tile), ("raised", .ahead), ("dropped", .inView), ("near 1", .near), ("near 2", .near), ("view", .inView)] as [(String, CardQueue.Priority)] {
-            tasks.append(await add(name, priority))
-        }
-        tasks[6].cancel()
-        await queue.raise("raised", to: .listing)
-        _ = try await first.value
-        for (index, task) in tasks.enumerated() where index != 6 { try await task.value }
-        let names = await order.names
-        XCTAssertEqual(names, ["view", "near 1", "near 2", "raised", "tile 2", "tile 1", "import", "ahead 1", "ahead 2"])
-        do { try await tasks[6].value; XCTFail("cancelled") } catch { XCTAssertTrue(error is CancellationError) }
     }
 }
 

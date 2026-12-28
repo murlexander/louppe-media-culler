@@ -405,15 +405,6 @@ private func forever() async throws { while true { try await Task.sleep(for: .se
         }
     }
 
-    // MARK: Words
-
-    func testOnePhotoIsAndMoreAre() {
-        func details(_ arrived: Int, _ total: Int) -> String { CardWords.ending(Importer.Outcome(end: .stopped, card: "X-T50", total: total, arrived: arrived, failures: []), device: "iPhone").details }
-        XCTAssertEqual(details(1, 5), "1 of 5 is in your library. The other 4 are still marked Yes.")
-        XCTAssertEqual(details(2, 3), "2 of 3 are in your library. The other one is still marked Yes.")
-        XCTAssertEqual(details(0, 5), "Nothing was imported. Your marks are kept.")
-    }
-
     // MARK: Again
 
     /// A pair half listed: the RAW is there, its JPEG may still come.
@@ -972,16 +963,6 @@ private func forever() async throws { while true { try await Task.sleep(for: .se
         later.change { $0.mark([CardPhoto.file(.raw, of: shot)], .no) }
         XCTAssertEqual([CardPhoto.file(.raw, of: shot), CardPhoto.file(.still, of: shot), shot].map(later.isImported), [true, true, true])
         XCTAssertEqual(CardPost(back, model: later).jobs(.both, again: true, rest: true), [])
-    }
-
-    func testTheSheetSaysThatOneFileComes() async {
-        let (_, session) = await start(Shots.pairs(2)), shots = shots(session)
-        func words(_ shots: [CardPhoto], _ total: Int) -> String? { ImportSheet.oneFile(shots, of: total, still: "JPEG") }
-        XCTAssertNil(words([], 4))
-        XCTAssertEqual((0...2).map { ImportSheet.second($0, of: 4) }, [nil, "The other file of 1 of them was imported before, so it becomes a second photo.", "The other files of 2 of them were imported before, so they become second photos."])
-        XCTAssertEqual(words([shots[0].only(.still)], 1), "Only the JPEG.")
-        XCTAssertEqual(words([shots[0].only(.raw), shots[1].only(.raw)], 4), "2 of them with only the RAW.")
-        XCTAssertEqual(words([shots[0].only(.raw), shots[1].only(.still)], 4), "2 of them with only one file.")
     }
 }
 

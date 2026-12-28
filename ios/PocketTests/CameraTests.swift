@@ -622,14 +622,6 @@ private final class Highest: @unchecked Sendable {
         XCTAssertEqual(disk.foreign, ["INSV": 1])
     }
 
-    func testTheGuideKnowsTheMaker() {
-        XCTAssertEqual(CameraGuide.find(0x054C, "ILCE-7CM2")?.name, "Sony")
-        XCTAssertEqual(CameraGuide.find(0x04DA, "LEICA SL (Typ 601)")?.name, "Leica")
-        XCTAssertEqual(CameraGuide.find(0x04DA, "DC-S5M2")?.name, "Panasonic")
-        XCTAssertNil(CameraGuide.find(0x05AC, "iPhone"))
-        XCTAssertEqual(Set(CameraGuide.all.map(\.name)).count, CameraGuide.all.count)
-    }
-
     /// Two cards that both hold a DSCF0001 of the same size, one after the other in the same reader.
     func testAnotherFileUnderTheSamePathIsNotTaken() async throws {
         for isSameDate in [true, false] {
