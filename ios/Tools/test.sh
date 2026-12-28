@@ -17,14 +17,16 @@ export TEST_RUNNER_POCKET_CARD_FOLDER=$card
 [[ -n ${SHOTS:-} ]] && export TEST_RUNNER_POCKET_SHOTS=${SHOTS:a}
 xcode=(-project $root/Pocket.xcodeproj -scheme Pocket -destination "id=$sim" -derivedDataPath $out/build)
 
+app=$out/build/Build/Products/Testing-iphonesimulator/Pocket.app
 if [[ -z ${NOBUILD:-} ]]; then
-  xcodebuild build-for-testing $xcode > $run-build.log 2>&1 || { grep -E "error:" $run-build.log | sort -u | head -20; print "BUILD FAILED, see $run-build.log"; exit 1 }
+  # Without the old app, NOBUILD=1 can't pass on it after a build that failed.
+  xcodebuild build-for-testing $xcode > $run-build.log 2>&1 || { rm -rf $app; grep -E "error:" $run-build.log | sort -u | head -20; print "BUILD FAILED, see $run-build.log"; exit 1 }
 fi
 
 # Full access to the photos of the simulator, for the app and for the tests that add some. AccessTests asks afresh.
 xcrun simctl bootstatus $sim -b > /dev/null || exit 1
-xcrun simctl install $sim $out/build/Build/Products/Testing-iphonesimulator/Pocket.app || exit 1
-for app in com.alexandermarkin.louppe com.alexandermarkin.louppe.uitests.xctrunner; do xcrun simctl privacy $sim grant photos $app || exit 1; done
+xcrun simctl install $sim $app || exit 1
+for id in com.alexandermarkin.louppe com.alexandermarkin.louppe.uitests.xctrunner; do xcrun simctl privacy $sim grant photos $id || exit 1; done
 
 rm -rf $run.xcresult
 xcodebuild test-without-building $xcode -resultBundlePath $run.xcresult -test-timeouts-enabled YES -default-test-execution-time-allowance 600 "$@" > $run.log 2>&1

@@ -100,6 +100,7 @@ private func forever() async throws { while true { try await Task.sleep(for: .se
     func testOnlyAVideoWithADateKeepsItsOwn() async {
         let files = Shots.pairs(1) + [("DCIM/100_FUJI/DSCF0002.MOV", Shots.movie(seconds: 3)), ("DCIM/100_FUJI/DSCF0003.MOV", Shots.movie(seconds: 3, made: 0))]
         let session = await session(ScriptedCard(files)), importer = launch()
+        XCTAssertTrue(session.photos.map(\.id).contains("card:DSCF0002:3900000000:video"), "marks and past imports are kept under this name: \(session.photos.map(\.id))")
         importer.start(shots(session), parts: .both, from: session)
         _ = await ended(importer)
         let dates = Dictionary(uniqueKeysWithValues: library.assets.map { ($0.names[0], $0.date) })

@@ -22,14 +22,15 @@ import XCTest
     func openBansko() {
         let trip = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Bansko'")).firstMatch
         XCTAssertTrue(app.buttons["trip"].firstMatch.waitForExistence(timeout: 20))
-        // Later trips push it off the first screen.
+        // Later trips and the largest text push it off the first screen.
         for _ in 0..<8 where !trip.exists || !trip.isHittable { app.swipeUp(); sleep(1) }
         trip.tap()
         XCTAssertTrue(tiles.firstMatch.waitForExistence(timeout: 10))
         // Kinds may be known from an earlier test while the prints are not.
         sleep(1)
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Grouping'")).firstMatch.waitForNonExistence(timeout: 240), "grouping finishes")
-        XCTAssertTrue(app.buttons["hidden"].waitForExistence(timeout: 10))
+        // The largest text has them in its one menu.
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label == '29 hidden' OR identifier == 'filter menu'")).firstMatch.waitForExistence(timeout: 10))
     }
 
     private var notice: String { app.staticTexts.matching(NSPredicate(format: "identifier == 'notice'")).firstMatch.label }

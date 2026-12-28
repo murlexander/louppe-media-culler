@@ -44,6 +44,14 @@ import XCTest
         XCTAssertFalse(launch(on: 3).isDue, "closed without an answer")
     }
 
+    func testNoQuestionAfterAnAnswerUnderSupportLouppe() {
+        launch(on: 0).happened(.firstMark)
+        let counts = launch(on: 1)
+        counts.isSharing = false
+        XCTAssertFalse(counts.isDue)
+        XCTAssertFalse(launch(on: 2).isDue)
+    }
+
     func testNothingIsSentWithoutShare() async {
         let counts = launch(on: 0)
         for count in Count.allCases where count != .optedIn { counts.happened(count) }
@@ -115,6 +123,7 @@ import XCTest
         XCTAssertNil(launch(on: 2).sending)
         let sent = await server.counts
         XCTAssertEqual(sent, ["opted_in", "opted_in"])
+        XCTAssertEqual([200, 400, 429, 500].map(CountServer.isFinal), [true, true, false, false], "what the server turns down for good is not sent again")
     }
 
     func testTheRequestSaysNothingAboutTheDevice() throws {

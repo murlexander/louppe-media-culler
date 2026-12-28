@@ -394,5 +394,10 @@ private final class ScriptedLibrary: PhotoRemover, @unchecked Sendable {
         model.forgetSteps(of: ["b"])
         XCTAssertEqual(given, 0)
         XCTAssertEqual(model.undo(in: ["a", "c", "s"])?.ids.sorted(), ["c", "s"])
+        XCTAssertEqual(given, 0)
+        model.change { $0.mark(["d"], .yes) }
+        XCTAssertEqual(given, 1, "a Yes is a mark given")
+        model.change { $0.mark(["d"], .no) }
+        XCTAssertEqual(given, 2, "and so is a No")
     }
 }

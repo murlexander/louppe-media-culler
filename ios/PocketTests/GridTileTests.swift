@@ -48,12 +48,16 @@ import XCTest
         window.layoutIfNeeded()
         let photos = (0..<700).map { Photo(id: "card:FRAME-\($0)", date: Date(timeIntervalSince1970: 1_767_225_600) + Double($0) * 600) }
         let days = Scan(source: Source(id: "x", kind: .album("x"), title: "", dates: "", photos: photos), decisions: Decisions()).days
-        var left = 0
+        var left = 0, touches: [Bool] = []
         grid.focusLeft = { left += 1 }
+        grid.touched = { touches.append($0) }
         grid.update(days: days, decisions: Decisions(), focus: days[0].stacks[0].id)
         grid.collectionView.layoutIfNeeded()
+        grid.scrollViewWillBeginDragging(grid.collectionView)
+        XCTAssertEqual(touches.last, true, "from here on no tile may move")
         grid.collectionView.contentOffset.y = 20
         grid.scrollViewDidEndDecelerating(grid.collectionView)
+        XCTAssertEqual(touches.last, false, "at rest the tiles may move again")
         XCTAssertEqual(left, 0, "a part of it is still there")
         grid.collectionView.contentOffset.y = 3000
         grid.scrollViewDidEndDecelerating(grid.collectionView)
