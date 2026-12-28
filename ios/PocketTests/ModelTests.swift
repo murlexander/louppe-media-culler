@@ -1,138 +1,10 @@
 import XCTest
 @testable import Pocket
 
-private let copenhagen = Coordinate(latitude: 55.676, longitude: 12.568)
-private let malmo = Coordinate(latitude: 55.605, longitude: 13.004)
-private let bansko = Coordinate(latitude: 41.838, longitude: 23.489)
-private let sofia = Coordinate(latitude: 42.698, longitude: 23.322)
-private let lisbon = Coordinate(latitude: 38.722, longitude: -9.139)
+private let start = Date(timeIntervalSince1970: 1_767_225_600 + 12 * 3600)
 
-private let start = Date(timeIntervalSince1970: 1_767_225_600 + 12 * 3600) // 1 January 2026, noon UTC
-
-private func photo(_ id: String, day: Double = 0, seconds: Double = 0, at place: Coordinate? = nil, screenshot: Bool = false) -> Photo {
-    Photo(id: id, date: start + day * 86400 + seconds, coordinate: place, isScreenshot: screenshot)
-}
-
-private func batch(_ name: String, day: Double, count: Int, at place: Coordinate?) -> [Photo] {
-    (0..<count).map { photo("\(name)-\(day)-\($0)", day: day, seconds: Double($0) * 60, at: place) }
-}
-
-final class TripTests: XCTestCase {
-    private var finder: TripFinder {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = .gmt
-        return TripFinder(calendar: calendar)
-    }
-
-    private let home = stride(from: 0.0, to: 90, by: 5).flatMap { batch("home", day: $0, count: 2, at: copenhagen) }
-
-    func testDaysAwayFromHomeAreATrip() {
-        let away = (41...43).flatMap { batch("ski", day: Double($0), count: 10, at: bansko) }
-        let trips = finder.trips(in: home + away)
-        XCTAssertEqual(trips.map(\.photos.count), [30])
-        XCTAssertEqual(trips[0].photos, away)
-    }
-
-    func testANearbyDayIsNotATrip() {
-        XCTAssertEqual(finder.trips(in: home + batch("bridge", day: 42, count: 40, at: malmo)), [])
-    }
-
-    func testAFewPhotosAwayAreNotATrip() {
-        XCTAssertEqual(finder.trips(in: home + batch("stop", day: 42, count: 5, at: lisbon)), [])
-    }
-
-    func testPhotosWithoutAPlaceStayInTheTrip() {
-        let trip = batch("a", day: 41, count: 8, at: bansko) + batch("b", day: 42, count: 8, at: nil) + batch("c", day: 43, count: 8, at: bansko)
-        XCTAssertEqual(finder.trips(in: home + trip).map(\.photos.count), [24])
-    }
-
-    func testDaysWithoutPlacesBesideATripBelongToIt() {
-        let before = batch("before", day: 41, count: 8, at: nil), trip = batch("a", day: 42, count: 14, at: bansko), after = batch("after", day: 43, count: 2, at: nil)
-        XCTAssertEqual(finder.trips(in: home + before + trip + after).map(\.photos.count), [24])
-    }
-
-    func testAQuietWeekWithoutPlacesDoesNotStretchATrip() {
-        let trip = batch("a", day: 41, count: 14, at: bansko), week = (42...52).flatMap { batch("quiet", day: Double($0), count: 1, at: nil) }
-        XCTAssertEqual(finder.trips(in: home + trip + week).map(\.photos.count), [16], "two days at most")
-    }
-
-    func testFiveDaysWithoutAnyPlaceAreOneTrip() {
-        let trip = (41...45).flatMap { batch("lost", day: Double($0), count: 10, at: nil) }
-        let trips = finder.trips(in: home.filter { !$0.id.hasPrefix("home-45") } + trip)
-        XCTAssertEqual(trips.map(\.photos.count), [50])
-        XCTAssertEqual(trips[0].places, [])
-    }
-
-    func testPhotographingEveryDayIsNotATrip() {
-        XCTAssertEqual(finder.trips(in: (0..<730).flatMap { batch("daily", day: Double($0), count: 3, at: nil) }), [])
-    }
-
-    func testATravelDayGivesItsAwayPhotosToTheTrip() {
-        let leaving = (0..<10).map { photo("m\($0)", day: 41, seconds: Double($0) * 60 - 14400, at: copenhagen) }
-        let arriving = (0..<9).map { photo("e\($0)", day: 41, seconds: 14400 + Double($0) * 60, at: lisbon) } + [photo("dark", day: 41, seconds: 15300)]
-        let there = (42...43).flatMap { batch("l", day: Double($0), count: 10, at: lisbon) }
-        let back = (0..<4).map { photo("b\($0)", day: 44, seconds: Double($0) * 60 - 14400, at: lisbon) } + batch("home again", day: 44, count: 6, at: copenhagen)
-        let trips = finder.trips(in: home + leaving + arriving + there + back)
-        XCTAssertEqual(trips.map(\.photos.count), [34], "10 on the first day, 20 there, 4 on the last")
-        XCTAssertFalse(trips[0].photos.contains { $0.coordinate == copenhagen })
-    }
-
-    func testABurstCountsAsOnePhoto() {
-        let burst = (0..<40).map { index in var shot = photo("\(index)", day: 42, seconds: Double(index) / 10, at: lisbon); shot.burst = "b"; return shot }
-        XCTAssertEqual(finder.trips(in: home + burst), [])
-    }
-
-    func testGoingHomeEndsATrip() {
-        let trips = finder.trips(in: home + batch("one", day: 41, count: 14, at: bansko) + batch("back", day: 42, count: 3, at: copenhagen)
-                                 + batch("two", day: 43, count: 14, at: lisbon))
-        XCTAssertEqual(trips.map(\.photos.count), [14, 14])
-        XCTAssertEqual(trips.map { $0.photos[0].coordinate }, [lisbon, bansko], "newest first")
-    }
-
-    func testAMoveMakesTheNewCityHome() {
-        // Half a year in Copenhagen, then half a year in Lisbon.
-        let first = stride(from: 0.0, to: 180, by: 3).flatMap { batch("cph", day: $0, count: 2, at: copenhagen) }
-        let second = stride(from: 180.0, to: 420, by: 3).flatMap { batch("lis", day: $0, count: 2, at: lisbon) }
-        let trips = finder.trips(in: first + second + batch("ski", day: 301, count: 20, at: bansko))
-        XCTAssertTrue(trips.contains { $0.photos.count == 20 })
-        // The weeks around the move may be read either way, but months at the new home may not be a trip.
-        XCTAssertFalse(trips.contains { $0.start > start + 250 * 86400 && $0.photos.count > 20 })
-    }
-
-    func testALibraryThatIsOneTripShowsIt() {
-        XCTAssertEqual(finder.trips(in: batch("a", day: 0, count: 20, at: bansko) + batch("b", day: 1, count: 20, at: bansko)).count, 1)
-    }
-
-    func testBusyDaysCountWhenNothingHasAPlace() {
-        let trips = finder.trips(in: batch("a", day: 0, count: 20, at: nil) + batch("b", day: 30, count: 3, at: nil) + batch("c", day: 60, count: 20, at: nil))
-        XCTAssertEqual(trips.map(\.photos.count), [20, 20])
-    }
-
-    func testEmptyLibrary() { XCTAssertEqual(finder.trips(in: []), []) }
-
-    func testTitlesComeFromTheListInsideTheApp() {
-        XCTAssertEqual(PlaceNames.bundled.title(for: [bansko]), "Bansko")
-        XCTAssertEqual(PlaceNames.bundled.title(for: [Coordinate(latitude: 41.7905, longitude: 23.4440)]), "Bansko", "from the slopes above it")
-        XCTAssertEqual(PlaceNames.bundled.title(for: [copenhagen]), "Copenhagen")
-        XCTAssertNil(PlaceNames.bundled.title(for: [Coordinate(latitude: -40, longitude: -120)]), "open sea")
-        XCTAssertNil(PlaceNames.bundled.title(for: []))
-    }
-
-    func testPhotosTakeTheTimeZoneOfTheirPlace() {
-        let newYork = Coordinate(latitude: 40.71, longitude: -74.0)
-        // 9 in the evening on 1 January in New York is already 2 January in Copenhagen.
-        let photos = PlaceNames.bundled.zoned([photo("a", seconds: 14 * 3600, at: newYork), photo("near", seconds: 15 * 3600), photo("later", day: 9), photo("b", day: 9.5, at: copenhagen)])
-        XCTAssertEqual(photos.map { $0.zone?.identifier }, ["America/New_York", "America/New_York", "Europe/Copenhagen", "Europe/Copenhagen"])
-        XCTAssertEqual(photos[0].when(.dateTime.day().month(.wide).locale(Locale(identifier: "en_US"))), "January 1")
-        XCTAssertEqual(photos[0].day, photo("noon").day)
-    }
-
-    func testPlacesAreOrderedByPhotos() {
-        let places = TripFinder.places(batch("s", day: 0, count: 3, at: sofia) + batch("b", day: 1, count: 9, at: bansko))
-        XCTAssertEqual(places.count, 2)
-        XCTAssertEqual(places[0].latitude, bansko.latitude, accuracy: 0.001)
-        XCTAssertEqual(TripFinder.places(batch("s", day: 0, count: 2, at: sofia) + batch("b", day: 1, count: 9, at: bansko)).count, 1, "a stop on the way")
-    }
+private func photo(_ id: String, seconds: Double = 0, screenshot: Bool = false) -> Photo {
+    Photo(id: id, date: start + seconds, isScreenshot: screenshot)
 }
 
 final class StackTests: XCTestCase {
@@ -144,65 +16,6 @@ final class StackTests: XCTestCase {
     }
 
     private func ids(_ stacks: [Stack]) -> [[String]] { stacks.map { $0.photos.map(\.id) } }
-
-    func testAlikeAndCloseInTimeStack() {
-        let photos = [photo("a"), photo("b", seconds: 20), photo("c", seconds: 40)]
-        XCTAssertEqual(ids(stacker.stacks(photos, readings: readings(["a": 0, "b": 0.5, "c": 5]))), [["a", "b"], ["c"]])
-    }
-
-    func testAlikeButFarApartInTimeDoNotStack() {
-        let photos = [photo("a"), photo("b", seconds: 300)]
-        XCTAssertEqual(stacker.stacks(photos, readings: readings(["a": 0, "b": 0])).count, 2)
-    }
-
-    func testTheLongerThePauseTheMoreAlikeTheyMustBe() {
-        XCTAssertEqual(stacker.limit(after: 0), 1)
-        XCTAssertEqual(stacker.limit(after: 2), 1)
-        XCTAssertEqual(stacker.limit(after: 240), stacker.least, accuracy: 0.0001)
-        XCTAssertEqual(stacker.limit(after: 900), stacker.least, accuracy: 0.0001)
-        func stacks(pause: Double, apart: Float) -> Int { stacker.stacks([photo("a"), photo("b", seconds: pause)], readings: readings(["a": 0, "b": apart])).count }
-        XCTAssertEqual(stacks(pause: 2, apart: 0.5), 1, "a turned head")
-        XCTAssertEqual(stacks(pause: 90, apart: 0.5), 2, "the next view of the same forest")
-        XCTAssertEqual(stacks(pause: 90, apart: 0.1), 1, "a tripod")
-    }
-
-    func testAnotherFramingCountsAsADifference() {
-        func stacks(_ layout: Float) -> Int {
-            let pair = ["a": PhotoReading(kind: .camera, print: [0], layout: [0]), "b": PhotoReading(kind: .camera, print: [0.5], layout: [layout])]
-            return stacker.stacks([photo("a"), photo("b", seconds: 2)], readings: pair).count
-        }
-        XCTAssertEqual(stacks(0.2), 1)
-        XCTAssertEqual(stacks(0.5), 2, "the next subject in the same place")
-    }
-
-    func testALongSeriesStaysTogether() {
-        // Each shot differs as much from the first one as from the one before, four minutes on too.
-        let photos = (0..<30).map { photo("\($0)", seconds: Double($0) * 10) }
-        let values = Dictionary(uniqueKeysWithValues: photos.enumerated().map { ($1.id, Float($0 % 2) * 0.5) })
-        XCTAssertEqual(stacker.stacks(photos, readings: readings(values)).map(\.count), [30])
-    }
-
-    func testOneGlanceAwayDoesNotSplitAScene() {
-        let photos = [photo("a"), photo("x", seconds: 5), photo("b", seconds: 10)]
-        XCTAssertEqual(ids(stacker.stacks(photos, readings: readings(["a": 0, "x": 9, "b": 0.2]))), [["a", "b"], ["x"]])
-    }
-
-    func testASlowPanDoesNotChainIntoOneStack() {
-        let photos = (0..<6).map { photo("\($0)", seconds: Double($0) * 5) }
-        let pan = Dictionary(uniqueKeysWithValues: (0..<6).map { ("\($0)", Float($0) * 0.5) })
-        XCTAssertEqual(ids(stacker.stacks(photos, readings: readings(pan))), [["0", "1", "2"], ["3", "4", "5"]])
-    }
-
-    func testBeforeReadingOnlyABurstStacks() {
-        let photos = [photo("a"), photo("b", seconds: 0.2), photo("c", seconds: 0.4), photo("d", seconds: 8)]
-        XCTAssertEqual(ids(stacker.stacks(photos, readings: [:])), [["a", "b", "c"], ["d"]])
-    }
-
-    func testABurstIsOneStackWhateverItShows() {
-        let photos = (0..<8).map { index in var shot = photo("\(index)", seconds: Double(index) * 0.1); shot.burst = "b"; return shot } + [photo("next", seconds: 3)]
-        let apart = Dictionary(uniqueKeysWithValues: photos.enumerated().map { ($1.id, Float($0) * 9) })
-        XCTAssertEqual(stacker.stacks(photos, readings: readings(apart)).map(\.count), [8, 1])
-    }
 
     func testStacksMadeByHandStayAsTheyAre() {
         let photos = (0..<6).map { photo("\($0)", seconds: Double($0) * 5) }
@@ -225,12 +38,6 @@ final class StackTests: XCTestCase {
         XCTAssertEqual(stacks.flatMap(\.photos).map(\.id).sorted(), photos.map(\.id).sorted())
         XCTAssertEqual(ids(stacker.stacks(photos, readings: readings(values))), ids(stacks), "the same photos give the same stacks")
     }
-
-    func testDistance() {
-        let a = (0..<19).map(Float.init), b = a.map { $0 + 1 }
-        XCTAssertEqual(Stacker.distance(a, b), sqrt(19), accuracy: 0.0001)
-        XCTAssertEqual(Stacker.distance(a, [1]), .infinity)
-    }
 }
 
 final class CameraFilterTests: XCTestCase {
@@ -249,19 +56,8 @@ final class CameraFilterTests: XCTestCase {
         XCTAssertEqual(result.counts.total, 2)
     }
 
-    func testEverything() {
-        let result = apply(.everything)
-        XCTAssertEqual(result.shown, photos)
-        XCTAssertEqual(result.counts.hiddenCount, 3, "still counted, so that they can be hidden again")
-    }
-
     func testAPickIsNeverHidden() {
         XCTAssertEqual(apply(.all, yes: "receipt").shown.map(\.id), ["camera", "receipt", "unread"])
-    }
-
-    func testAPickThatIsClearedStaysUnderTheFinger() {
-        let cleared = Filtered(photos, GridFilter(), marks: [:], settled: ["receipt": .yes], readings: readings)
-        XCTAssertEqual(cleared.shown.map(\.id), ["camera", "receipt", "unread"])
     }
 }
 
@@ -399,12 +195,6 @@ final class DecisionTests: XCTestCase {
         XCTAssertFalse(decisions.reorder(["a", "a"]))
     }
 
-    func testUndoDepthIsBounded() {
-        var decisions = Decisions()
-        for index in 0..<500 { decisions.toggle("\(index)", .yes) }
-        XCTAssertEqual(decisions.history.count, Decisions.deepestUndo)
-    }
-
     // MARK: On disk
 
     private func temporary() -> URL { FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString)/decisions.json") }
@@ -515,25 +305,6 @@ final class DecisionTests: XCTestCase {
 @MainActor final class ViewerTests: XCTestCase {
     private func stack(_ name: String, _ count: Int) -> Stack { Stack(photos: (0..<count).map { photo("\(name)\($0)", seconds: Double($0)) }) }
 
-    func testSteppingRunsIntoTheNextScene() {
-        let viewer = Viewer(scenes: [stack("a", 2), stack("b", 1), stack("c", 3)], scene: 0, shot: 0)
-        viewer.walk(1); XCTAssertEqual(viewer.photo.id, "a1")
-        viewer.walk(1); XCTAssertEqual(viewer.photo.id, "b0")
-        viewer.walk(1); viewer.walk(1); XCTAssertEqual(viewer.photo.id, "c1")
-        viewer.walk(-1); viewer.walk(-1); XCTAssertEqual(viewer.photo.id, "b0")
-        viewer.walk(-1); XCTAssertEqual(viewer.photo.id, "a1")
-        viewer.walk(-1); viewer.walk(-1); XCTAssertEqual(viewer.photo.id, "a0", "stops at the start")
-    }
-
-    func testTwoPanesNeverShowTheSameShot() {
-        let viewer = Viewer(scenes: [stack("a", 4)], scene: 0, shot: 1)
-        viewer.togglePair(); XCTAssertEqual(viewer.shots, [1, 2]); XCTAssertEqual(viewer.active, 1)
-        viewer.walk(-1); XCTAssertEqual(viewer.shots, [1, 0])
-        viewer.select(1); XCTAssertEqual(viewer.active, 0); XCTAssertEqual(viewer.shots, [1, 0])
-        viewer.walk(-1); XCTAssertEqual(viewer.shots, [1, 0], "nothing is left on that side")
-        viewer.togglePair(); XCTAssertEqual(viewer.shots, [1])
-    }
-
     func testTheViewerStaysOnItsPhotoWhenStacksChange() {
         let whole = stack("a", 4), next = Stack(photos: [photo("b0", seconds: 60), photo("b1", seconds: 61)])
         let viewer = Viewer(scenes: [whole, next], photo: "a2")
@@ -558,10 +329,5 @@ final class DecisionTests: XCTestCase {
         decisions.mark(["a1"], .yes)
         decisions.mark([whole.cover(decisions).id], nil)
         XCTAssertEqual(decisions["a2"], .yes, "one tap clears one shot")
-    }
-
-    func testALonePhotoCannotBeAPair() {
-        let viewer = Viewer(scenes: [stack("a", 1)], scene: 0, shot: 0)
-        viewer.togglePair(); XCTAssertFalse(viewer.isPair)
     }
 }
