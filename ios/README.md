@@ -96,7 +96,7 @@ Zoomed in past 1.3 times, the viewer keeps three large pictures, up to 4096 pixe
 
 Measured in the simulator on a test card of 46 shots, from the touch to the frame that carries the new photo: a median of 40 to 44 ms for one flick, on and back alike, and 25 to 42 ms at ten flicks a second. The same holds on a card that gives out five pictures a second, because the pictures are read ahead. A thumb that outruns such a card sees the small picture from the grid first, and the sharp one about a second after it stops. Going back and forth between two photos that the card had not given out yet, both were sharp one second after the thumb arrived, and at every flick from then on.
 
-Zoomed in to three times the size, 20 flicks at a time: a median of 40 to 43 ms and 54 ms at the slowest, with the large picture in the first frame every time, on and back and between two photos, on the fast card and on the slow one. At ten flicks a second on the slow card the picture that fills the phone came first, and the large one 0.6 s after the thumb stopped. `PocketUITests/SortingFlowTests/testFlickTimes` writes the times.
+Zoomed in to three times the size, 20 flicks at a time: a median of 40 to 43 ms and 54 ms at the slowest, with the large picture in the first frame every time, on and back and between two photos, on the fast card and on the slow one. At ten flicks a second on the slow card the picture that fills the phone came first, and the large one 0.6 s after the thumb stopped. The test that wrote the times, `testFlickTimes`, is in git at cac50a5.
 
 ## Cards and cameras
 
