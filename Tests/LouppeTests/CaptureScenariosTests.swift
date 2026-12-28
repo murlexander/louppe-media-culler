@@ -152,6 +152,44 @@ final class CaptureScenariosTests: XCTestCase {
                 .environment(\._colorSchemeContrast, .increased)),
                            size: surface.size, requiresToolbar: surface.requiresToolbar)
         },
+        Scenario(name: "transport-video-wide", description: "Video transport over a still photo, with room for every control.") { fixture in
+            try fixture.videoTransport(width: 700)
+        },
+        Scenario(name: "transport-video-narrow", description: "The same video transport in a narrow Gallery.") { fixture in
+            try fixture.videoTransport(width: 380)
+        },
+        Scenario(name: "zoom-loading-rtl-high-contrast", description: "Zoom control while the preview loads, right to left with Increase Contrast.") { fixture in
+            fixture.ready(mode: .gallery)
+            fixture.store.zoomToFit()
+            if let revision = fixture.store.currentItem?.contentRevision {
+                fixture.store.reportFittedPhotoZoomScale(0.45, revision: revision, mode: .fit)
+                fixture.store.reportPhotoRepresentation(.loadingPreview, revision: revision)
+            }
+            return Surface(view: AnyView(PhotoZoomControl(store: fixture.store).padding(12)
+                .environment(\.layoutDirection, .rightToLeft)
+                .environment(\._colorSchemeContrast, .increased)), size: CGSize(width: 300, height: 80))
+        },
+        Scenario(name: "session-grid-filter-empty", description: "Grid when no file matches the filter.") { fixture in
+            fixture.ready(mode: .grid)
+            fixture.store.filter.searchText = "no matching file name"
+            fixture.store.rebuildDerivedDataForTesting()
+            return Surface(view: AnyView(SessionView(store: fixture.store)), size: CGSize(width: 1280, height: 800), requiresToolbar: true)
+        },
+        Scenario(name: "text-preview-largest", description: "A text document at the largest preview size.") { fixture in
+            fixture.defaults.set(TextPreviewSize.largest.rawValue, forKey: TextPreviewSize.preferenceKey)
+            return Surface(view: AnyView(NativeTextPreview(
+                text: AttributedString("Document text at 200%.\nLong lines wrap inside the native text view."),
+                filename: "Disposable document.txt")), size: CGSize(width: 500, height: 300))
+        },
+        Scenario(name: "action-palette", description: "The action palette in an inactive window.") { fixture in
+            fixture.ready(mode: .gallery)
+            return Surface(view: AnyView(ActionPaletteView(store: fixture.store)), size: CGSize(width: 560, height: 480))
+        },
+        Scenario(name: "action-palette-active", description: "The action palette with the highlight it has in an active window.") { fixture in
+            fixture.ready(mode: .gallery)
+            return Surface(view: AnyView(ActionPaletteView(store: fixture.store).environment(\.appearsActive, true)),
+                           size: CGSize(width: 560, height: 480))
+        },
         Scenario(name: "session-audio-fallback", description: "Default audio levels for an explicit fallback-track association.") { fixture in
             try await fixture.audioAlternatives(fallback: true)
         },
@@ -281,6 +319,12 @@ final class CaptureScenariosTests: XCTestCase {
         Scenario(name: "settings-general-appearance", description: "General scrolled to Appearance: the accent color well and its Reset.") { fixture in
             Surface(view: fixture.settings(), size: CGSize(width: 620, height: 600), settingsTab: 0)
         },
+        Scenario(name: "settings-quality-cues", description: "Quality cue settings and the Get Started section.") { _ in
+            Surface(view: AnyView(LouppeSettingsForm {
+                CameraQualityWarningsSettingsView()
+                LouppeGetStartedSettingsView { _ in }
+            }), size: CGSize(width: 620, height: 600))
+        },
         Scenario(name: "settings-shortcuts", description: "Native Settings window on its Keyboard shortcuts page.") { fixture in
             Surface(view: fixture.settings(), size: CGSize(width: 620, height: 600), settingsTab: 1)
         },
@@ -300,6 +344,12 @@ final class CaptureScenariosTests: XCTestCase {
             fixture.ready(mode: .grid)
             return Surface(view: AnyView(FilterView(store: fixture.store).environment(\.layoutDirection, .rightToLeft)),
                            size: CGSize(width: 340, height: 560))
+        },
+        Scenario(name: "filter-rtl-high-contrast", description: "Filter popover content, right to left with Increase Contrast.") { fixture in
+            fixture.ready(mode: .grid)
+            return Surface(view: AnyView(FilterView(store: fixture.store)
+                .environment(\.layoutDirection, .rightToLeft)
+                .environment(\._colorSchemeContrast, .increased)), size: CGSize(width: 340, height: 560))
         },
         Scenario(name: "popover-sort", description: "Production Sort popover content over disposable session data.") { fixture in
             fixture.ready(mode: .grid)
@@ -363,6 +413,10 @@ final class CaptureScenariosTests: XCTestCase {
         },
         Scenario(name: "sheet-saved-decisions-empty", description: "Check Saved Decisions with nothing waiting for recovery.") { fixture in
             fixture.ready(mode: .gallery)
+            return fixture.sheet(SessionRecoveryView(store: fixture.store))
+        },
+        Scenario(name: "sheet-saved-decisions", description: "Check Saved Decisions with a decision for a photo that was replaced under the same name.") { fixture in
+            try await fixture.replacedPhoto()
             return fixture.sheet(SessionRecoveryView(store: fixture.store))
         },
         Scenario(name: "session-recovery-warning", description: "Production interrupted-operation warning with distinct remedies over a disposable Gallery session.") { fixture in
@@ -557,6 +611,27 @@ final class CaptureScenariosTests: XCTestCase {
             fixture.ready(mode: .gallery)
             fixture.store.presentXMPPublicationForTesting(.failed("The sidecar folder is read-only."))
             return fixture.sheet(ExportView(store: fixture.store, exporter: ExportManager(), mode: .metadataXMP))
+        },
+        Scenario(name: "sheet-photos-chooser", description: "Apple Photos chooser with a made-up library and one album.") { fixture in
+            await fixture.photosChooser()
+        },
+        Scenario(name: "sheet-photos-chooser-dates", description: "Apple Photos chooser with a start and an end date.") { fixture in
+            await fixture.photosChooser(dated: true)
+        },
+        Scenario(name: "sheet-photos-chooser-denied", description: "Apple Photos chooser without permission to read the library.") { fixture in
+            await fixture.photosChooser(denied: true)
+        },
+        Scenario(name: "sheet-photos-organize", description: "Add to Album choosing an album inside a folder.") { fixture in
+            fixture.ready(mode: .gallery)
+            let model = PhotosOrganizationReviewModel(hierarchy: [
+                .init(id: "folder", title: "Archive", parentIdentifier: nil,
+                      kind: .folder, canAddAssets: false, canCreateAlbum: true),
+                .init(id: "album", title: "Disposable review album", parentIdentifier: "folder",
+                      kind: .album, canAddAssets: true, canCreateAlbum: false)],
+                scopeCounts: [.all: 8_013, .filtered: 100, .selected: 1], phase: .choosing)
+            model.choices = try PhotosOrganizationChoices.prepare(model.hierarchy)
+            return fixture.sheet(PhotosOrganizationView(model: model, onConfirm: { _ in },
+                onDismiss: {}, onReload: {}))
         },
         Scenario(name: "sheet-photos-organize-result", description: "Add to Album result in a sheet that fits it.") { fixture in
             fixture.ready(mode: .gallery)
@@ -1085,6 +1160,7 @@ final class CaptureScenariosTests: XCTestCase {
         let media: URL
         let defaults: UserDefaults
         let store: SessionStore
+        private let photosLibrary = CapturePhotosLibrary()
         var items: [PhotoItem] = []
         var drives: ConnectedDrivesStore?
         var portraitFixture: PhotosVideoFixture?
@@ -1121,6 +1197,7 @@ final class CaptureScenariosTests: XCTestCase {
             store = SessionStore(
                 persistence: SessionPersistence(backupDirectory: root.appendingPathComponent("Backups")),
                 photosDecisions: PhotosReviewDecisions(directory: root.appendingPathComponent("Decisions")),
+                photosLibrary: photosLibrary,
                 operationJournalDirectory: root.appendingPathComponent("Journals"), reviewDefaults: defaults,
                 pinnedFolders: PinnedFoldersStore(storageDirectory: root.appendingPathComponent("Pins"), observesSystemChanges: false),
                 archiveNavigationPersistence: ArchiveNavigationPersistence(fileURL: root.appendingPathComponent("Navigation.json")))
@@ -1174,6 +1251,50 @@ final class CaptureScenariosTests: XCTestCase {
             store.setIndex(0)
             return Surface(view: AnyView(SessionView(store: store)),
                 size: CGSize(width: 1280, height: 800), requiresToolbar: true)
+        }
+
+        func videoTransport(width: CGFloat) throws -> Surface {
+            let backdrop = try XCTUnwrap(NSImage(contentsOf: items[0].primaryURL))
+            let video = try XCTUnwrap(items.last { $0.mediaKind == .video })
+            let view = ZStack(alignment: .bottom) {
+                Image(nsImage: backdrop).resizable().scaledToFill().frame(width: width, height: 260).clipped()
+                GalleryMediaTransportView(item: video, playback: VideoPlaybackController(),
+                    isScrubbing: .constant(false), scrubPosition: .constant(0),
+                    volume: .constant(1), isMuted: .constant(false), compact: false)
+                    .padding(18)
+            }
+            return Surface(view: AnyView(view.clipped()), size: CGSize(width: width, height: 260))
+        }
+
+        func photosChooser(dated: Bool = false, denied: Bool = false) async -> Surface {
+            ready(mode: .gallery)
+            await photosLibrary.setAuthorizationDenied(denied)
+            if dated {
+                store.photosBrowser.query.startDate = Date(timeIntervalSince1970: 1_791_676_800)
+                store.photosBrowser.query.endDate = Date(timeIntervalSince1970: 1_792_540_800)
+            }
+            await store.photosBrowser.load()
+            return sheet(PhotosLibraryView(store: store, browser: store.photosBrowser))
+        }
+
+        /// A saved decision whose photo was replaced by another file with the
+        /// same name, so it waits for review instead of being applied.
+        func replacedPhoto() async throws {
+            let photo = items[0]
+            let identity = try FileOperationJournal.captureIdentity(at: photo.primaryURL)
+            let bytes = try Data(contentsOf: photo.primaryURL)
+            try FileManager.default.moveItem(at: photo.primaryURL, to: root.appendingPathComponent("Previous original.png"))
+            try bytes.write(to: photo.primaryURL)
+            let previous = SessionEntry(filename: photo.id, pairedFilename: nil, rating: Rating.yes.rawValue,
+                                        ratedAt: Date(), stars: .four, colorLabel: .purple, fileIdentity: identity)
+            let saved = await SessionPersistence(backupDirectory: root.appendingPathComponent("Backups")).save(
+                SessionFile(version: 7, sourcePath: media.path, scannedAt: Date(), entries: [],
+                            fileIDEncoding: .percentEncodedFileSystemPath,
+                            recoveryEntries: [SessionRecoveryEntry(entry: previous)]), for: media, sequence: 1)
+            XCTAssertEqual(saved, .savedToSidecar)
+            store.openFolder(media)
+            try await wait { if case .ready = store.phase { return true }; return false }
+            XCTAssertFalse(store.pendingSessionRecoveryEntries.isEmpty)
         }
 
         func closePortrait() async {
@@ -1549,7 +1670,6 @@ final class CaptureScenariosTests: XCTestCase {
             try? FileManager.default.removeItem(at: root)
         }
 
-        // Same generated mountain fixture idiom as UIConsistencyVisualTests.
         /// Top half white, bottom half black: highlight and shadow clipping.
         private static func clippedImage(size: CGSize) throws -> Data {
             let image = NSImage(size: size)
@@ -1617,6 +1737,26 @@ final class CaptureScenariosTests: XCTestCase {
             return try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
         }
     }
+}
+
+/// A made-up library: captures never ask for or read the real one.
+private actor CapturePhotosLibrary: PhotosLibraryClient {
+    private var authorizationDenied = false
+    func setAuthorizationDenied(_ denied: Bool) { authorizationDenied = denied }
+    func authorize() async throws {
+        if authorizationDenied { throw PhotosLibraryError.permissionDenied }
+    }
+    func albums() async throws -> [PhotosLibraryAlbum] {
+        [PhotosLibraryAlbum(id: "fixture", title: "Disposable review album with a long title")]
+    }
+    func select(_ query: PhotosLibraryQuery) async throws -> PhotosLibrarySnapshot {
+        PhotosLibrarySnapshot(id: UUID(), count: 8_013, title: "Fixture library", query: query)
+    }
+    func prepare(snapshot: PhotosLibrarySnapshot, page: Int, size: Int, allowNetwork: Bool,
+                 recorder: PhotosBatchProgressRecorder) async throws -> PhotosReviewBatch {
+        throw PhotosLibraryError.empty
+    }
+    func remove(_ batch: PhotosReviewBatch) async {}
 }
 
 private extension CaptureScenariosTests {

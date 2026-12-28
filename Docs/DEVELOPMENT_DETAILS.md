@@ -1079,10 +1079,8 @@ precedence over the remembered position; it keeps the opening's verified folder.
   like Export's checks.
   Welcome uses matching source buttons and the File menu's Open Folder wording.
   Help and independently presented controls use the app's accent (`Color.louppeAccent`).
-  `UIConsistencyVisualTests` provides opt-in, unordered native captures with
-  disposable media: set `LOUPPE_UI_SNAPSHOTS` to an output directory. It includes
-  populated recovery, completed file tools, and a scrolling Grid beside Info;
-  run the test bundle with `-AppleLanguages '(ar)'` for actual Arabic/RTL text.
+  `Scripts/capture_ui.sh` provides opt-in offscreen captures of these surfaces
+  with disposable media; add `--language ar` for actual Arabic/RTL text.
 
 - Settings uses a native two-page TabView in the Settings scene, with General
   (gear) and Keyboard shortcuts (keyboard) tabs. macOS owns the toolbar tabs and
