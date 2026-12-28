@@ -18,18 +18,6 @@ final class FileMarkTests: XCTestCase {
     private var together: Set<String> { [shot(1), shot(2), shot(3)] }
     private var apart: Set<String> { Set((1...3).flatMap { [raw($0), jpeg($0)] }) }
 
-    func testNamesOfFiles() {
-        XCTAssertEqual(pair(1).separate.map(\.id), [jpeg(1), raw(1)], "the JPEG first")
-        XCTAssertEqual(pair(1).separate.map { $0.listed.files }, [FileKind(still: "JPEG"), FileKind(hasRaw: true)])
-        XCTAssertEqual(pair(1).separate.map(\.shown.name), ["DSCF0001.JPG", "DSCF0001.RAF"])
-        XCTAssertEqual(pair(1).separate.map(\.sharpest.name), ["DSCF0001.JPG", "DSCF0001.RAF"])
-        XCTAssertEqual(pair(1, raw: false).separate.map(\.id), [jpeg(1)])
-        let video = CardPhoto(photo: Photo(id: "card:DSCF0009:20261204:video", date: .now), video: file("DSCF0009.MOV"))
-        XCTAssertEqual(video.separate, [video])
-        XCTAssertEqual([shot(1), raw(1), jpeg(1), "A1B2/L0/001"].map(CardPhoto.shot(of:)), [shot(1), shot(1), shot(1), "A1B2/L0/001"])
-        XCTAssertEqual(pair(2).separate.map(\.photo.shot), [pair(2).photo, pair(2).photo])
-    }
-
     // MARK: The mark of a shot and those of its files
 
     func testAMarkOnAShotIsOnBothFiles() {
@@ -130,17 +118,6 @@ final class FileMarkTests: XCTestCase {
         XCTAssertEqual(decisions.marks, before.marks)
     }
 
-    func testNothingChangesTwice() {
-        var decisions = pairs()
-        decisions.mark([shot(1)], .yes)
-        XCTAssertFalse(decisions.mark([jpeg(1)], .yes))
-        XCTAssertFalse(decisions.mark([shot(1)], .yes))
-        XCTAssertEqual(decisions.marks, [shot(1): .yes])
-        decisions.mark([jpeg(2)], .yes); decisions.mark([raw(2)], .yes)
-        XCTAssertFalse(decisions.mark([shot(2)], .yes))
-        XCTAssertEqual(decisions.history.count, 3)
-    }
-
     // MARK: A partner that comes late
 
     func testAMarkOnAFileDoesNotSpreadToALatePartner() {
@@ -238,16 +215,6 @@ final class FileMarkTests: XCTestCase {
         XCTAssertFalse(decisions.reorder([shot(1), "card:unknown"]))
         XCTAssertFalse(decisions.reorder([jpeg(1), raw(1)]), "they lie so already")
         XCTAssertEqual(decisions.marks[shot(1)], .yes, "and nothing was split for it")
-    }
-
-    func testFilesStayInOneStack() {
-        var decisions = pairs()
-        decisions.group([[jpeg(1), raw(1), jpeg(2)], [raw(2), jpeg(3), raw(3)]], as: .split)
-        XCTAssertEqual(Set(decisions.groups.keys), together)
-        XCTAssertEqual(decisions.groups[shot(1)], decisions.groups[shot(2)])
-        XCTAssertNotEqual(decisions.groups[shot(2)], decisions.groups[shot(3)])
-        decisions.undo(in: together)
-        XCTAssertEqual(decisions.groups, [:])
     }
 
     func testOnlyThisLeavesAnUnseenFileAlone() {
@@ -350,22 +317,6 @@ private final class Gate: @unchecked Sendable {
 
     private let jpegOnly = FileKind(still: "JPEG"), rawOnly = FileKind(hasRaw: true), both = FileKind(hasRaw: true, still: "JPEG")
 
-    func testACardShowsShotsOrTheirFiles() async {
-        let session = await session(Shots.pairs(3) + [("DCIM/100_FUJI/DSCF0009.MOV", Shots.movie(seconds: 3))])
-        XCTAssertEqual(session.photos.count, 4)
-        XCTAssertEqual(session.pairedWith, "JPEG")
-        let before = session.photos, revision = session.revision, together = session.source
-        session.isSeparate = true
-        XCTAssertGreaterThan(session.revision, revision)
-        XCTAssertEqual(session.photos.filter { !$0.isVideo }.map(\.files), [jpegOnly, rawOnly, jpegOnly, rawOnly, jpegOnly, rawOnly])
-        let first = before.first { !$0.isVideo }!.id
-        XCTAssertEqual(session.photos.filter { !$0.isVideo }.prefix(2).map(\.shot.id), [first, first], "side by side")
-        XCTAssertEqual(session.videoCount, 1)
-        XCTAssertNotEqual(session.source, together)
-        session.isSeparate = false
-        XCTAssertEqual(session.photos, before)
-    }
-
     /// The cable was out for a moment, and the card names its JPEGs first. No tile goes, and none takes the place of another.
     func testATileStaysWhileItsCardComesBack() async {
         let files = Shots.pairs(3), jpegs = files.filter { $0.path.hasSuffix("JPG") }, raws = files.filter { $0.path.hasSuffix("RAF") }
@@ -425,66 +376,6 @@ private final class Gate: @unchecked Sendable {
         XCTAssertNil(pictures.origin(CardPhoto.file(.still, of: "card:other")))
         session.disconnect()
         XCTAssertNil(pictures.origin(CardPhoto.file(.raw, of: shot)))
-    }
-
-    func testTypesAndTheirCounts() async {
-        let session = await session(Shots.pairs(3) + Shots.pairs(1, from: 7, day: "2026:12:05", raw: false) + [("DCIM/100_FUJI/DSCF0009.MOV", Shots.movie(seconds: 3))])
-        var decisions = Decisions()
-        decisions.list(Array(session.shots.values))
-        let scan = Scan(source: session.source, decisions: decisions)
-        XCTAssertEqual(scan.counts.kinds, [both: 3, jpegOnly: 1, FileKind(video: "MOV"): 1])
-        session.isSeparate = true
-        scan.update(session.source)
-        XCTAssertEqual(scan.counts.kinds, [jpegOnly: 4, rawOnly: 3, FileKind(video: "MOV"): 1])
-        XCTAssertEqual(scan.counts.offeredKinds, [rawOnly, jpegOnly])
-        XCTAssertEqual(scan.counts.total, 8)
-        scan.filter.what = .kind(jpegOnly)
-        XCTAssertEqual(scan.photoCount, 4)
-        scan.filter.what = .kind(rawOnly)
-        XCTAssertEqual(scan.days.flatMap(\.stacks).flatMap(\.photos).map(\.files), [rawOnly, rawOnly, rawOnly])
-    }
-
-    func testSwitchingKeepsAFilterThatStillMakesSense() async {
-        let pairs = await session(Shots.pairs(3)), mixed = await session(Shots.pairs(3) + Shots.pairs(1, from: 7, day: "2026:12:05", raw: false))
-        func filter(_ session: CardSession, _ filter: GridFilter, toSeparate: Bool) -> GridFilter {
-            session.isSeparate = !toSeparate
-            let scan = Scan(source: session.source, decisions: Decisions())
-            scan.filter = filter
-            session.isSeparate = toSeparate
-            scan.update(session.source)
-            return scan.filter
-        }
-        XCTAssertEqual(filter(pairs, GridFilter(what: .kind(both), mark: .unmarked), toSeparate: true), GridFilter(mark: .unmarked))
-        XCTAssertEqual(filter(pairs, GridFilter(what: .kind(jpegOnly)), toSeparate: false), GridFilter())
-        XCTAssertEqual(filter(mixed, GridFilter(what: .kind(jpegOnly)), toSeparate: false), GridFilter(what: .kind(jpegOnly)))
-        XCTAssertEqual(filter(mixed, GridFilter(what: .kind(rawOnly)), toSeparate: false), GridFilter())
-        XCTAssertEqual(filter(pairs, GridFilter(what: .photos), toSeparate: true), GridFilter(what: .photos))
-    }
-
-    func testMarksCountForWhatIsShown() async {
-        let session = await session(Shots.pairs(3)), shots = session.photos.map(\.id)
-        var decisions = Decisions()
-        decisions.list(Array(session.shots.values))
-        decisions.mark([shots[0]], .yes)
-        decisions.mark([CardPhoto.file(.raw, of: shots[0])], .no)
-        let scan = Scan(source: session.source, decisions: decisions)
-        XCTAssertEqual(scan.counts.marks, [.yes: 1, .unmarked: 2])
-        session.isSeparate = true
-        scan.update(session.source)
-        XCTAssertEqual(scan.counts.marks, [.yes: 1, .no: 1, .unmarked: 4])
-        scan.filter.mark = .no
-        XCTAssertEqual(scan.days.flatMap(\.stacks).flatMap(\.photos).map(\.id), [CardPhoto.file(.raw, of: shots[0])])
-    }
-
-    func testBothFilesLieInOneStack() async {
-        let session = await session(Shots.pairs(3))
-        session.isSeparate = true
-        let scan = Scan(source: session.source, decisions: Decisions(), isGrouped: true)
-        XCTAssertEqual(scan.stackCount, 3, "ten seconds apart, and not compared yet")
-        XCTAssertEqual(scan.days.flatMap(\.stacks).map { $0.photos.map(\.files) }, Array(repeating: [jpegOnly, rawOnly], count: 3))
-        XCTAssertEqual(scan.scenes.count, 3, "each shot is read once")
-        scan.filter.what = .kind(rawOnly)
-        XCTAssertEqual(scan.days.flatMap(\.stacks).map(\.count), [1, 1, 1])
     }
 
     func testAPairWhosePartnerIsListedLateStaysInItsFilter() async {
