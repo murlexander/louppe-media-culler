@@ -1,7 +1,11 @@
 import SwiftUI
 
-/// Lets SwiftUI ask the grid where things are.
-@MainActor final class GridProxy { weak var controller: GridController? }
+/// Lets SwiftUI ask the grid where things are, and the grid say which days are in view.
+@MainActor @Observable final class GridProxy {
+    @ObservationIgnored weak var controller: GridController?
+    /// Nil at the end of the grid. Only `TitleLine` reads it, because it changes while the grid scrolls.
+    var dates: String?
+}
 
 struct GridView: UIViewControllerRepresentable {
     let scan: Scan
@@ -26,7 +30,8 @@ struct GridView: UIViewControllerRepresentable {
         controller.touched = { scan.isTouched = $0 }
         controller.focusLeft = focusLeft
         controller.densityChanged = { new in Task { @MainActor in density = new } }
-        controller.update(days: scan.days, decisions: decisions, focus: focus, onCard: onCard)
+        controller.datesChanged = { new in Task { @MainActor in proxy.dates = new } }
+        controller.update(stacks: scan.stacks, choice: GridController.Choice(filter: scan.filter, isGrouped: scan.isGrouped), decisions: decisions, focus: focus, onCard: onCard)
     }
 }
 
@@ -36,7 +41,8 @@ struct GridScreen: View {
     @Environment(\.horizontalSizeClass) private var widthClass
     @Environment(\.verticalSizeClass) private var heightClass
     @Environment(\.dynamicTypeSize) private var textSize
-    @AppStorage("tiles") private var density = GridController.usualDensity
+    /// Not “tiles”, whose numbers meant other steps.
+    @AppStorage("tile size") private var density = GridController.usualDensity
     @AppStorage(Scan.groupingKey) private var isGrouped = false
     @AppStorage(CardCenter.separateKey) private var isSeparate = false
     @State private var opening: Opening
@@ -97,7 +103,7 @@ struct GridScreen: View {
         }
         .ignoresSafeArea(.keyboard)
         .navigationTitle(source.title)
-        .navigationSubtitle(textSize.isAccessibilitySize ? "" : title.text(width: isWide ? .infinity : width - Self.barButtons))
+        .modifier(TitleLine(title: textSize.isAccessibilitySize ? nil : title, width: isWide ? .infinity : width - Self.barButtons, proxy: proxy))
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         // In a window that grew, the picks stand beside the grid already.
         .onChange(of: isWide && !showsAlbums && !showsImport) { if isWide, !showsAlbums, !showsImport { showsPost = false } }
@@ -179,7 +185,7 @@ struct GridScreen: View {
     /// An import brings every photo marked Yes, so the sheet says which of them the filter hides.
     @ViewBuilder private var importSheet: some View {
         if let session {
-            ImportSheet(session: session, shown: scan.filter.isOn ? Set(scan.days.flatMap(\.stacks).flatMap(\.photos).map(\.id)) : nil) { other in
+            ImportSheet(session: session, shown: scan.filter.isOn ? Set(scan.stacks.flatMap(\.photos).map(\.id)) : nil) { other in
                 (showsImport, showsPost) = (false, false)
                 show(other)
             }
@@ -228,7 +234,7 @@ struct GridScreen: View {
     private var isListing: Bool { session?.state == .listing }
 
     private var title: GridTitle {
-        GridTitle(filter: scan.filter, counts: scan.counts, scenes: scan.stackCount == scan.photoCount ? nil : scan.stackCount, grouped: scan.progress, isListing: isListing,
+        GridTitle(filter: scan.filter, counts: scan.counts, scenes: scan.stacks.count == scan.photoCount ? nil : scan.stacks.count, grouped: scan.progress, isListing: isListing,
                   isSeparate: source.isSeparate, toGroup: source.isSeparate ? scan.scenes.count : nil)
     }
 
@@ -237,7 +243,7 @@ struct GridScreen: View {
             GridView(scan: scan, decisions: model.decisions, focus: focus, onCard: onCard, bars: bars, proxy: proxy, density: $density,
                      focusLeft: { focus = nil }, act: act)
                 .modifier(BesideTheBar())
-            if scan.days.isEmpty {
+            if scan.stacks.isEmpty {
                 if let session, source.photos.isEmpty { CardEmpty(session: session, show: show) } else if scan.filter.isOn, !source.photos.isEmpty { FilterEmpty(filter: scan.filter, counts: scan.counts) { scan.filter = GridFilter() } } else { empty }
             }
         }
@@ -354,9 +360,11 @@ struct GridScreen: View {
         let shown = stack.cover(model.decisions).id
         switch action {
         case .open:
+            // Gone a moment ago, while its tile still stood in a grid that a finger holds.
+            guard scan.stacks.contains(where: { $0.photos.contains { $0.id == shown } }) else { return }
             focus = focus == nil ? nil : stack.id
             scan.isTouched = true
-            withoutSlide { viewing = Viewing(viewer: Viewer(scenes: scan.days.flatMap(\.stacks), photo: shown)) }
+            withoutSlide { viewing = Viewing(viewer: Viewer(scenes: scan.stacks, photo: shown)) }
         case .yes: model.change { $0.mark([shown], .yes) }
         case .no: model.change { $0.mark([shown], .no) }
         case .clear: model.change { $0.mark([shown], nil) }
@@ -407,7 +415,7 @@ struct GridScreen: View {
         guard let undone = model.undo(in: scan.ids) else { return }
         scan.take(model.decisions)
         let ids = Set(undone.ids)
-        guard let stack = scan.days.lazy.flatMap(\.stacks).first(where: { $0.photos.contains { ids.contains($0.id) } }) else {
+        guard let stack = scan.stacks.first(where: { $0.photos.contains { ids.contains($0.id) } }) else {
             notice = undone.text + (undone.ids.count == 1 ? ". The filter hides it." : ". The filter hides them.")
             return
         }
@@ -418,7 +426,7 @@ struct GridScreen: View {
 
     // MARK: Keyboard
 
-    private var focused: Stack? { focus.flatMap { id in scan.days.lazy.flatMap(\.stacks).first { $0.id == id } } }
+    private var focused: Stack? { focus.flatMap { id in scan.stacks.first { $0.id == id } } }
 
     private func move(_ direction: UIKeyboardHIDUsage) { focus = proxy.controller?.neighbour(of: focus, direction) }
 
@@ -452,6 +460,18 @@ struct GridScreen: View {
             // Held down, the one that closed the viewer would go on to Home.
             Key("Back to Home", UIKeyCommand.inputEscape, repeats: false, action: home),
         ])
+    }
+}
+
+/// The line under the title. It stands apart so that scrolling, which changes the dates in it, does not draw the screen again.
+private struct TitleLine: ViewModifier {
+    let title: GridTitle?
+    let width: CGFloat
+    let proxy: GridProxy
+
+    func body(content: Content) -> some View {
+        // The grid opens with photos under the bar, and the system's gray has too little contrast over them.
+        content.navigationSubtitle(Text(title?.text(width: width, dates: proxy.dates) ?? "").foregroundStyle(.primary))
     }
 }
 

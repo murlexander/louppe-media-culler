@@ -62,7 +62,7 @@ private final class ScriptedLibrary: PhotoRemover, @unchecked Sendable {
     }
 
     private func library() -> ScriptedLibrary { ScriptedLibrary(["a", "b", "c", "d", "e", "s"]) }
-    private func shown(_ scan: Scan) -> [String] { scan.days.flatMap(\.stacks).flatMap(\.photos).map(\.id) }
+    private func shown(_ scan: Scan) -> [String] { scan.stacks.flatMap(\.photos).map(\.id) }
 
     // MARK: Which photos
 
@@ -120,7 +120,7 @@ private final class ScriptedLibrary: PhotoRemover, @unchecked Sendable {
     func testShotsBehindACoverCountOneByOne() async {
         let burst = ["a", "b", "c", "d"].enumerated().map { Photo(id: $1, date: start + Double($0) * 0.1, burst: "x") }
         let model = model(), scan = await scan(model, library(), photos: burst, isGrouped: true)
-        XCTAssertEqual(scan.stackCount, 1)
+        XCTAssertEqual(scan.stacks.count, 1)
         XCTAssertEqual(scan.removals(model.decisions).map(\.ids), [["b", "c"], ["b", "c", "d"]])
         XCTAssertEqual(scan.removals(model.decisions).map { $0.detail(inAlbum: false) }, ["2 photos", "2 No, 1 Unmarked"])
     }

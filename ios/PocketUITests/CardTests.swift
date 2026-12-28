@@ -53,7 +53,6 @@ import XCTest
 
     private var row: XCUIElement { app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'X-T50'")).firstMatch }
     private var tiles: XCUIElementQuery { app.cells.matching(identifier: "tile") }
-    private var grid: XCUIElement { app.collectionViews["grid"] }
     private var hasPanel: Bool { app.windows.firstMatch.frame.width >= 960 }
     private func text(_ part: String) -> XCUIElement { app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", part)).firstMatch }
     private func button(_ start: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", start)).firstMatch }
@@ -76,6 +75,8 @@ import XCTest
     private func tapCircle(_ frame: CGRect) {
         app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.minX + frame.width * 0.86, dy: frame.minY + frame.height * 0.86)).tap()
     }
+
+    private func tapPhoto(_ frame: CGRect) { app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.midX, dy: frame.midY)).tap() }
 
     /// Straight from the grid, or by way of the list of picks.
     private func openImport(byList: Bool = false) {
@@ -112,7 +113,7 @@ import XCTest
         openCard()
         shot("05-grid")
         mark(3)
-        tiles.element(boundBy: 0).tap(); sleep(2)
+        tapPhoto(app.tilesInView()[0].frame); sleep(2)
         shot("06-viewer")
         app.leaveViewer(); sleep(1)
         shot("05-grid-picks")
@@ -154,7 +155,7 @@ import XCTest
     func test2PulledWhileBrowsingAndBack() throws {
         start(); openCard(); mark(2)
         // The viewer says that the card is gone, and no longer when it is back.
-        tiles.element(boundBy: 0).tap()
+        tapPhoto(app.tilesInView()[0].frame)
         XCTAssertTrue(app.place.waitForExistence(timeout: 10))
         let isGone = NSPredicate(format: "label CONTAINS 'Disconnected'"), here = app.descendants(matching: .any).matching(identifier: "position").matching(isGone).firstMatch
         XCTAssertFalse(here.exists)
@@ -237,10 +238,8 @@ import XCTest
         for name in ["DSCF1001.JPG", "DSCF1001.RAF"] { try Data(repeating: 7, count: 4000).write(to: folder.appendingPathComponent(name)) }
         start(); openCard()
         let broken = tiles.matching(NSPredicate(format: "value CONTAINS 'can’t be read'")).firstMatch
-        // Without a date of its own it stands at the end, and only a tile in view is read.
-        for _ in 0..<6 where !broken.waitForExistence(timeout: 2) { grid.swipeUp() }
-        XCTAssertTrue(broken.exists)
-        grid.swipeUp(); sleep(1)
+        // Without a date of its own it stands at the end, where the grid opens. Only a tile in view is read.
+        XCTAssertTrue(broken.waitForExistence(timeout: 10)); sleep(1)
         shot("16-unreadable")
         // Two sound ones and the broken one, which may be among the first tiles the test is told of.
         let place = broken.frame

@@ -7,7 +7,7 @@ import XCTest
     /// moment it is seen must still show on it: that its file can’t be read, and a mark.
     func testATileMadeReadyOutOfViewShowsWhatChangedMeanwhile() throws {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
-        let window = UIWindow(windowScene: scene), grid = GridController(density: 4)
+        let window = UIWindow(windowScene: scene), grid = GridController(density: 3)
         window.rootViewController = grid
         window.makeKeyAndVisible()
         defer { window.isHidden = true }
@@ -16,24 +16,23 @@ import XCTest
         let photos = (0..<200).map { Photo(id: "card:TILE-\($0)", date: start + Double($0) * 60) }
         let scan = Scan(source: Source(id: "x", kind: .album("x"), title: "", dates: "", photos: photos), decisions: Decisions())
         var decisions = Decisions()
-        grid.update(days: scan.days, decisions: decisions, focus: nil)
+        grid.update(stacks: scan.stacks, decisions: decisions, focus: nil)
         grid.collectionView.layoutIfNeeded()
 
-        let section = scan.days.count - 1, last = IndexPath(item: scan.days[section].stacks.count - 1, section: section)
-        let id = scan.days[section].stacks[last.item].id
-        XCTAssertFalse(grid.collectionView.indexPathsForVisibleItems.contains(last), "the last tile is far below")
+        let first = IndexPath(item: 0, section: 0), id = scan.stacks[0].id
+        XCTAssertFalse(grid.collectionView.indexPathsForVisibleItems.contains(first), "the grid opens at its end, far below the first tile")
         // As the list does it ahead of a scroll: filled in, and not in view yet.
-        let cell = try XCTUnwrap(grid.collectionView(grid.collectionView, cellForItemAt: last) as? GridCell)
+        let cell = try XCTUnwrap(grid.collectionView(grid.collectionView, cellForItemAt: first) as? GridCell)
         XCTAssertEqual(cell.accessibilityValue, "Unmarked")
 
-        grid.update(days: scan.days, decisions: decisions, focus: nil, onCard: { $0 == id ? .unreadable : nil })
+        grid.update(stacks: scan.stacks, decisions: decisions, focus: nil, onCard: { $0 == id ? .unreadable : nil })
         XCTAssertEqual(cell.accessibilityValue, "Unmarked", "out of view, it is not reached")
-        grid.collectionView.delegate?.collectionView?(grid.collectionView, willDisplay: cell, forItemAt: last)
+        grid.collectionView.delegate?.collectionView?(grid.collectionView, willDisplay: cell, forItemAt: first)
         XCTAssertEqual(cell.accessibilityValue, "Unmarked, can’t be read", "as it comes into view")
 
         XCTAssertTrue(decisions.mark([id], .yes))
-        grid.update(days: scan.days, decisions: decisions, focus: nil, onCard: { $0 == id ? .unreadable : nil })
-        grid.collectionView.delegate?.collectionView?(grid.collectionView, willDisplay: cell, forItemAt: last)
+        grid.update(stacks: scan.stacks, decisions: decisions, focus: nil, onCard: { $0 == id ? .unreadable : nil })
+        grid.collectionView.delegate?.collectionView?(grid.collectionView, willDisplay: cell, forItemAt: first)
         XCTAssertEqual(cell.accessibilityValue, "Yes, can’t be read")
     }
 
@@ -47,11 +46,23 @@ import XCTest
         defer { window.isHidden = true }
         window.layoutIfNeeded()
         let photos = (0..<700).map { Photo(id: "card:FRAME-\($0)", date: Date(timeIntervalSince1970: 1_767_225_600) + Double($0) * 600) }
-        let days = Scan(source: Source(id: "x", kind: .album("x"), title: "", dates: "", photos: photos), decisions: Decisions()).days
+        func stacks(from first: Int) -> [Stack] { photos[first...].map { Stack(photos: [$0]) } }
+        // A camera gives its newest photos first. Older ones arrive above and must not move a tile, or a tap would mark another photo.
+        grid.update(stacks: stacks(from: 403), decisions: Decisions(), focus: nil)
+        for place in [nil, 500] {
+            if let place { grid.reveal(photos[place].id, animated: false); grid.collectionView.layoutIfNeeded() }
+            let tile = try XCTUnwrap(grid.collectionView.indexPathsForVisibleItems.max()), id = grid.stacks[tile.item].id, frame = try XCTUnwrap(grid.frameOnScreen(of: id))
+            for first in place == nil ? [402, 311] : [310, 0] {
+                grid.update(stacks: stacks(from: first), decisions: Decisions(), focus: nil)
+                let now = try XCTUnwrap(grid.frameOnScreen(of: id))
+                XCTAssertEqual(now.minX, frame.minX, accuracy: 0.5, "with the photos from \(first) on")
+                XCTAssertEqual(now.minY, frame.minY, accuracy: 0.5, "with the photos from \(first) on")
+            }
+        }
         var left = 0, touches: [Bool] = []
         grid.focusLeft = { left += 1 }
         grid.touched = { touches.append($0) }
-        grid.update(days: days, decisions: Decisions(), focus: days[0].stacks[0].id)
+        grid.update(stacks: stacks(from: 0), decisions: Decisions(), focus: photos[0].id)
         grid.collectionView.layoutIfNeeded()
         grid.scrollViewWillBeginDragging(grid.collectionView)
         XCTAssertEqual(touches.last, true, "from here on no tile may move")

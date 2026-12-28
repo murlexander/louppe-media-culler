@@ -53,6 +53,12 @@ extension XCUIApplication {
     /// The counter stands in the viewer and nowhere else.
     var place: XCUIElement { descendants(matching: .any)["position"].firstMatch }
 
+    /// The grid opens at its newest photos. A tap on the clock leads to the oldest.
+    func toTheOldest() {
+        coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.midX, dy: 8)).tap()
+        sleep(2)
+    }
+
     /// The photo slides down, and the grid is there again, with every mark as it was. The grid stands behind
     /// the viewer, so its tiles can be read before and after.
     func leaveViewer(line: UInt = #line) {

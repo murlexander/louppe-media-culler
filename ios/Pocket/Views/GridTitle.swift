@@ -44,8 +44,22 @@ struct GridTitle {
         }
     }
 
+    /// The days in view, as Photos writes them, from the running numbers of the first and the last one.
+    static func dates(_ days: ClosedRange<Int>) -> String {
+        var style = Date.IntervalFormatStyle().day().month(.abbreviated).year()
+        style.timeZone = .gmt
+        func noon(_ day: Int) -> Date { Date(timeIntervalSince1970: (Double(day) + 0.5) * 86400) }
+        return (noon(days.lowerBound)..<noon(days.upperBound)).formatted(style)
+    }
+
+    /// Away from the end of the grid it says the dates in view, unless a filter or something under way has to be told.
+    func text(width: CGFloat, dates: String?) -> String {
+        if let dates, !filter.isOn, !isListing, grouped == nil { return dates }
+        return text(width: width)
+    }
+
     /// The bar gives this line what its buttons leave, and cuts off the end of a longer one.
-    func text(width: CGFloat) -> String {
+    private func text(width: CGFloat) -> String {
         let font = UIFont.preferredFont(forTextStyle: .caption1)
         return wordings.first { ($0 as NSString).size(withAttributes: [.font: font]).width <= width } ?? wordings.last!
     }

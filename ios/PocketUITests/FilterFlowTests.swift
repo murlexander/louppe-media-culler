@@ -91,13 +91,14 @@ import XCTest
     func test9Keyboard() throws {
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad)
         try start()
-        app.typeKey(.rightArrow, modifierFlags: []); app.typeKey("f", modifierFlags: [])
-        app.typeKey(.rightArrow, modifierFlags: []); app.typeKey("d", modifierFlags: [])
+        // The first key starts at the newest photo.
+        app.typeKey(.leftArrow, modifierFlags: []); app.typeKey("f", modifierFlags: [])
+        app.typeKey(.leftArrow, modifierFlags: []); app.typeKey("d", modifierFlags: [])
         func counts(_ yes: String, _ no: String, _ words: String) { usleep(400_000); XCTAssertEqual([count("yes"), count("no")], [yes, no], words) }
         counts("1", "1", "F marks Yes and D marks No")
         app.typeKey("z", modifierFlags: []); counts("1", "0", "Z undoes")
         app.typeKey("d", modifierFlags: []); counts("1", "1", "the frame is where it was")
-        app.typeKey(.downArrow, modifierFlags: []); app.typeKey(" ", modifierFlags: [])
+        app.typeKey(.upArrow, modifierFlags: []); app.typeKey(" ", modifierFlags: [])
         XCTAssertTrue(app.place.waitForExistence(timeout: 3), "Space opens")
         app.typeKey(.downArrow, modifierFlags: []); usleep(400_000)
         app.typeKey("f", modifierFlags: [])

@@ -292,33 +292,3 @@ enum GridAction {
         }
     }
 }
-
-final class DayHeader: UICollectionReusableView {
-    private let label = UILabel()
-
-    override init(frame: CGRect) {
-        super.init(frame: frame)
-        label.adjustsFontSizeToFitWidth = true
-        label.minimumScaleFactor = 0.7
-        label.accessibilityTraits = .header
-        addSubview(label)
-    }
-
-    required init?(coder: NSCoder) { fatalError() }
-
-    static var font: UIFont { UIFontMetrics(forTextStyle: .headline).scaledFont(for: .systemFont(ofSize: 17, weight: .semibold), maximumPointSize: 34) }
-    static var height: CGFloat { ceil(font.lineHeight) + 28 }
-
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        let area = bounds.inset(by: safeAreaInsets).insetBy(dx: 16, dy: 0)
-        let line = ceil(label.font.lineHeight)
-        label.frame = CGRect(x: area.minX, y: bounds.maxY - line - 8, width: area.width, height: line)
-    }
-
-    func show(_ title: String) {
-        label.font = Self.font
-        label.text = title
-        setNeedsLayout()
-    }
-}

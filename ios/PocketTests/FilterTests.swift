@@ -32,7 +32,7 @@ final class GridFilterTests: XCTestCase {
 
 @MainActor final class ScanTests: XCTestCase {
     private func source(_ photos: [Photo], card: String? = nil) -> Source { Source(id: "test", kind: card.map(Source.Kind.card) ?? .album("test"), title: "", dates: "", photos: photos) }
-    private func shown(_ scan: Scan) -> [String] { scan.days.flatMap(\.stacks).flatMap(\.photos).map(\.id) }
+    private func shown(_ scan: Scan) -> [String] { scan.stacks.flatMap(\.photos).map(\.id) }
 
     func testAPhotoLeavesTheFilterOnlyWhenTheViewerIsLeft() {
         var decisions = Decisions()
@@ -66,7 +66,7 @@ final class GridFilterTests: XCTestCase {
 /// What a mark, a reading and a change of the source may do to the grid, and when.
 @MainActor final class SteadyGridTests: XCTestCase {
     private func source(_ photos: [Photo], card: String? = nil) -> Source { Source(id: "test", kind: card.map(Source.Kind.card) ?? .album("test"), title: "", dates: "", photos: photos) }
-    private func shown(_ scan: Scan) -> [String] { scan.days.flatMap(\.stacks).flatMap(\.photos).map(\.id) }
+    private func shown(_ scan: Scan) -> [String] { scan.stacks.flatMap(\.photos).map(\.id) }
     private let six = (0..<6).map { photo("\($0)", minutes: Double($0)) }
 
     /// Knows two receipts among the six, as after a reading of the trip.

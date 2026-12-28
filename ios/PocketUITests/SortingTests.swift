@@ -40,7 +40,9 @@ import XCTest
         let tiles = app.cells.matching(identifier: "tile")
         XCTAssertTrue(tiles.firstMatch.waitForExistence(timeout: 30))
         sleep(3)
-        tiles.element(boundBy: tile).tap()
+        app.toTheOldest()
+        let frame = app.tilesInView()[tile].frame
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.midX, dy: frame.midY)).tap()
         XCTAssertTrue(pane.waitForExistence(timeout: 10))
         XCTAssertTrue(rail.waitForExistence(timeout: 5))
         sleep(1)

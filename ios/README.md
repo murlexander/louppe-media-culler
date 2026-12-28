@@ -5,14 +5,26 @@ An iPhone and iPad app for one job: finding the few to keep among 500 photos of 
 It has one window of any size. From 960 points of width the picks stand beside the grid, and below that they are in the bar at the bottom, on a phone and on most upright iPads alike. On a half-open iPhone Duo the photo in the viewer stands above the fold.
 
 1. **Open a trip or an album.** The app finds trips from dates and places on the device. A run of busy days without places is offered by its dates, and Dates opens today, the last 3 or 5 days, or any other days.
-2. **Scan the grid.** Every photo has its own tile. Screenshots, receipts and small web pictures are hidden. The row above the grid says how many, and one tap shows them. Pinch to change how many stand in a row. With one in a row, each photo is whole and as wide as the screen. “Group Similar” in the “…” menu puts near-identical shots and camera bursts into one tile with a count, and the app remembers that choice.
+2. **Scan the grid.** Every photo has its own tile. Screenshots, receipts and small web pictures are hidden. The row above the grid says how many, and one tap shows them. The oldest photo is at the top and the newest at the bottom, where the grid opens. “The grid” below has the details. Pinch to change how many stand in a row. With one in a row, each photo is whole and as wide as the screen. “Group Similar” in the “…” menu puts near-identical shots and camera bursts into one tile with a count, and the app remembers that choice.
 3. **Mark and open.** A tap on the ring in a tile’s corner marks the photo it shows. A tap or a long press on the photo opens it full screen.
 4. **Look closer.** Tap a photo. The viewer goes through every photo the grid shows, in place, and keeps the zoom. “Sorting in the viewer” below says how to mark there. While a stack is open, the viewer also shows a row of its shots. Two of them can stand side by side at the same zoom. “Only This” keeps one shot and marks No only the others you have looked at. The Group menu splits a group, takes a shot out or joins two.
 5. **Collect them.** The photos marked Yes line up in the bar at the bottom. Tap it to put them in order by dragging, then add them to a new or existing album in that order, or share them.
 
 Undo works inside the open trip and shows what it took back, and says so when the filter hides that photo. “Clear All Marks” in the More menu takes every Yes and No in the open trip, album or card away, also those of photos that the filter hides, and says before how many there are. The Group menu in the viewer does the same for one group. Each is one step for Undo, which lasts until the app is closed. A cloud marks photos whose original is in iCloud. The app reads their small local copies and downloads nothing, except when you share one.
 
-Keys on iPad: arrows move, F is Yes, D is No, Space opens and closes, Z undoes, Escape leads back. A shows all, P photos, V videos, U unmarked, Y Yes and N No. G turns grouping on or off. In the viewer F and D go on to the next photo. Where a stack is open, S shows two shots and Return is “Only This”.
+Keys on iPad: arrows move, starting at the newest photo in view, F is Yes, D is No, Space opens and closes, Z undoes, Escape leads back. A shows all, P photos, V videos, U unmarked, Y Yes and N No. G turns grouping on or off. In the viewer F and D go on to the next photo. Where a stack is open, S shows two shots and Return is “Only This”.
+
+## The grid
+
+Trips, dates, albums and cards all open in one grid, which follows Apple’s Photos.
+
+- **Order.** Oldest on top, newest at the bottom. The grid opens at the bottom. Photos that all fit on the screen start at the top.
+- **Rows.** There are no headings and no gaps between days. The rows line up on the newest photo, so the last row is always full and the empty places are at the start of the first one. Where everything fits, the first row starts at its first place instead.
+- **The line under the title.** At the bottom it says how many photos there are, and higher up the dates of the photos in view, by the clock where each was taken. With a filter on, and while a card is read or photos are grouped, it says that instead.
+- **Sizes.** Upright, an iPhone goes from 1 over 2, 3, 4 and 6 to 8 photos in a row, and an iPad mini from 1 over 2, 4, 5, 6, 8 and 11 to 15. Another width gets the numbers whose tiles come nearest in size. As in Photos, an iPhone starts at 3 and an iPad mini at 5. Tiles under 84 points have no circle to mark with.
+- **Photos that arrive.** At the bottom, the newest stays at the bottom. Higher up, the photos in view stay where they are, so older ones that a camera still gives out appear above without a move. While a finger is on the grid, while it runs on after a flick, and for a moment after a mark, arrivals wait.
+
+Photos moves its columns during a fast scroll so that the first row is full too. Here the first row keeps its gap.
 
 ## Home
 
@@ -60,7 +72,7 @@ The row above the grid offers only what the trip or card holds. With the largest
 - **Hidden pictures.** “29 hidden” puts them among the photos, each at its time, and a second tap hides them again.
 - **Many types.** Where photos, videos and file types do not fit side by side, one menu at the start of the row holds them all, with a count for each.
 
-The title says which filter is on and how many photos match it. Yes and No show their counts where the row has room, each of them what a tap would show with the other choice as it is. Where every photo has the same type and no pair is on a card, there is no Type menu. The title names a type that all photos share. After a filter, the grid returns to the place you had scrolled to. A trip or card always opens without a filter.
+The title says which filter is on and how many photos match it. Yes and No show their counts where the row has room, each of them what a tap would show with the other choice as it is. Where every photo has the same type and no pair is on a card, there is no Type menu. The title names a type that all photos share. After a filter, the grid returns to the place you had scrolled to, or stays at its end. A trip or card always opens without a filter.
 
 An import brings every photo marked Yes, also those the filter hides. The import sheet says how many it hides.
 

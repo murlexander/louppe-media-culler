@@ -93,17 +93,18 @@ import XCTest
     func testATapThatStopsTheGridDoesNothingElse() {
         start(); openBansko()
         let middle = CGPoint(x: app.frame.midX - 30, y: app.frame.midY)
-        func flick(up: Bool) { Fingers.play([Fingers.line(CGPoint(x: middle.x, y: middle.y + (up ? 200 : -200)), CGPoint(x: middle.x, y: middle.y + (up ? -200 : 200)), from: 0, to: 0.09)]) }
+        /// To older photos, or to the end again, where the grid opens.
+        func flick(older: Bool) { Fingers.play([Fingers.line(CGPoint(x: middle.x, y: middle.y + (older ? -200 : 200)), CGPoint(x: middle.x, y: middle.y + (older ? 200 : -200)), from: 0, to: 0.09)]) }
         /// How far the grid stands from where it stood, by the tiles in both looks. An iPad has nearly the whole trip in every look.
         func distance(_ a: [XCUIApplication.Tile], _ b: [XCUIApplication.Tile]) -> CGFloat {
             a.compactMap { tile in b.filter { $0.label == tile.label }.map { abs($0.frame.minY - tile.frame.minY) }.min() }.max() ?? .infinity
         }
-        flick(up: true); comesToRest()
+        flick(older: true); comesToRest()
         let far = app.tiles()
-        flick(up: false); comesToRest()
+        flick(older: false); comesToRest()
         for rest in [0.05, 0.9] {
             let before = app.tiles()
-            flick(up: true)
+            flick(older: true)
             usleep(200_000)
             Fingers.play([[(middle, 0), (middle, rest)]])
             sleep(1)
@@ -112,7 +113,7 @@ import XCTest
             XCTAssertGreaterThan(distance(now, before), 100, "the flick moved the grid")
             XCTAssertGreaterThan(distance(now, far), 100, "the finger stopped it")
             XCTAssertFalse(now.contains { $0.value.contains("Yes") }, "a mark after \(rest) s")
-            flick(up: false); comesToRest()
+            flick(older: false); comesToRest()
         }
         // The same touch on a grid at rest, where it is about the photo.
         let tile = app.tilesInView()[4].frame
@@ -122,7 +123,7 @@ import XCTest
 
     /// A tap on the ring takes one mark of a stack away, and the menu all of them in one step. The stack beside it keeps its own.
     func testClearingAStack() {
-        start(); openBansko()
+        start(); openBansko(); app.toTheOldest()
         let stack = visible(stacks).max { $0.label.count < $1.label.count }!, frame = stack.frame
         let other = app.tilesInView().first { $0.frame != frame }!.frame
         tapRing(other); usleep(500_000)
@@ -152,7 +153,7 @@ import XCTest
     }
 
     func testOnlyThisSparesShotsHeNeverSaw() {
-        start(); openBansko()
+        start(); openBansko(); app.toTheOldest()
         let stack = visible(stacks).max { $0.label.count < $1.label.count }!, frame = stack.frame
         let count = Int(stack.label.split(separator: " ")[2])!
         XCTAssertGreaterThan(count, 4)
@@ -270,7 +271,7 @@ import XCTest
                 if issue.auditType == .elementDetection, issue.element == nil, screen == "post", UIDevice.current.userInterfaceIdiom == .pad { return true }
                 // Black on glass over photos: the pixels measure 10 to 1 for a count.
                 if issue.auditType == .contrast, let label = issue.element?.label, Int(label) != nil { return true }
-                // The bar at the bottom lies over a day of the grid, which is read above it.
+                // The bar at the bottom lies over the grid, which is read above it.
                 if issue.auditType == .contrast, let frame = issue.element?.frame, frame.maxY > self.app.windows.firstMatch.frame.maxY - 140 { return true }
                 issues.append("\(screen): \(issue.compactDescription) \(issue.element?.debugDescription.prefix(120) ?? "")")
                 return true

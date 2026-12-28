@@ -1,27 +1,18 @@
 import Observation
 import SwiftUI
 
-/// One source on screen: what is shown, by day. Each photo stands alone, or alike ones are gathered into
+/// One source on screen: what is shown, in order. Each photo stands alone, or alike ones are gathered into
 /// stacks if he asked for that.
 @MainActor @Observable
 final class Scan {
-    struct Day: Identifiable, Equatable {
-        /// The first stack's name: flying west can make the same date come twice.
-        var id: String { stacks[0].id }
-        var number: Int
-        var stacks: [Stack]
-        var title: String { stacks[0].photos[0].when(.dateTime.weekday(.wide).day().month(.wide)) }
-    }
-
     /// Where the choice to group is remembered, for every source.
     static let groupingKey = "group similar"
 
     private(set) var source: Source
     private(set) var ids: Set<String>
     /// The photos shown, in the order they are shown. Without grouping every stack holds one.
-    private(set) var days: [Day] = []
+    private(set) var stacks: [Stack] = []
     private(set) var counts = FilterCounts()
-    private(set) var stackCount = 0
     private(set) var photoCount = 0
     /// How many photos have been read, while they are read for grouping.
     private(set) var progress: Int?
@@ -137,7 +128,7 @@ final class Scan {
     func removals(_ decisions: Decisions) -> [Removal] {
         guard source.card == nil else { return [] }
         let marks = decisions.marks, known = fresh.isEmpty ? readings : readings.merging(fresh) { $1 }
-        let here = Filtered(days.flatMap(\.stacks).flatMap(\.photos), filter, marks: marks, settled: marks, kinds: kinds, readings: known).shown
+        let here = Filtered(stacks.flatMap(\.photos), filter, marks: marks, settled: marks, kinds: kinds, readings: known).shown
         let isWaiting = !isRead && filter.what != .everything && here.contains { marks[$0.id] == nil && !$0.isScreenshot && known[$0.id] == nil }
         return Removal.choices(among: here, marks: marks, canDelete: canDelete, isWaiting: isWaiting)
     }
@@ -297,13 +288,7 @@ final class Scan {
         } else {
             stacks = photos.map { Stack(photos: [$0]) }
         }
-        stackCount = stacks.count
-        var days: [Day] = []
-        for stack in stacks {
-            let number = stack.photos[0].day
-            if days.last?.number != number { days.append(Day(number: number, stacks: [stack])) } else { days[days.count - 1].stacks.append(stack) }
-        }
-        if days != self.days { self.days = days }
+        if stacks != self.stacks { self.stacks = stacks }
     }
 }
 

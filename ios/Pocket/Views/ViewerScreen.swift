@@ -235,8 +235,8 @@ struct ViewerScreen: View {
     /// The screen, with what it reads and lets go of as the photo and the zoom change.
     private var watched: some View {
         screen
-            .onChange(of: scan.days) {
-                if !viewer.update(scan.days.flatMap(\.stacks)) { close(viewer.stack, nil) }
+            .onChange(of: scan.stacks) {
+                if !viewer.update(scan.stacks) { close(viewer.stack, nil) }
             }
             .task(id: viewer.stack) {
                 for photo in viewer.stack.photos.prefix(60) { CloudState.shared.check(photo.id) }
@@ -688,7 +688,7 @@ struct ViewerScreen: View {
         notice = undone.text
         // The marks too, or a photo that the filter hid again would be missing from the list.
         scan.take(model.decisions)
-        let scenes = scan.days.flatMap(\.stacks)
+        let scenes = scan.stacks
         // Go where the change is, unless it is in view already.
         let isInView = viewer.shots.contains { undone.ids.contains(viewer.stack.photos[$0].id) }
         let target = isInView ? nil : undone.ids.first { id in scenes.contains { $0.photos.contains { $0.id == id } } }
@@ -698,7 +698,7 @@ struct ViewerScreen: View {
     private func regroup(_ lists: [[Photo]], as act: Decisions.Act, showing id: String, saying words: String) {
         model.change { $0.group(lists.map { $0.map(\.id) }, as: act) }
         scan.take(model.decisions)
-        viewer.update(scan.days.flatMap(\.stacks), showing: id)
+        viewer.update(scan.stacks, showing: id)
         notice = words
     }
 
