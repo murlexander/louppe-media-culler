@@ -734,7 +734,8 @@ final class MapCanvas: NSObject, MKMapViewDelegate, PhotoPinActions {
     /// On a busy Mac MapKit makes the views a moment before it places them.
     func isInPlaceForTesting(_ pin: PhotoPin) -> Bool {
         guard let pinView = pinViewForTesting(pin), pinView.window != nil, let superview = pinView.superview else { return false }
-        return abs(mapView.convert(pin.coordinate, toPointTo: superview).x - pinView.frame.midX) < 1
+        let point = mapView.convert(pin.coordinate, toPointTo: superview)
+        return abs(point.x - pinView.frame.midX) < 1 && abs(abs(point.y - pinView.frame.midY) - abs(pinView.centerOffset.y)) < 1
     }
     var isMovingForTesting: Bool { destination.map { $0.end > .now } ?? false }
     func menuForTesting(_ pin: PhotoPin) -> NSMenu? { menu(for: pin) }

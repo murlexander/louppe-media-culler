@@ -29,6 +29,7 @@ final class DrawnOnceTests: XCTestCase {
 
     func testEachChangeReachesItsControls() async throws {
         let store = try gallery(), inputs = Inputs(store: store, defaults: fixture.defaults)
+        let comparesPictures = try await drawsAlike(inputs)
         let window = Window(inputs)
         defer { window.close() }
         try await window.settle()
@@ -48,7 +49,7 @@ final class DrawnOnceTests: XCTestCase {
             try await fresh.settle()
             let expected = fresh.look()
             XCTAssertEqual(after.elements, expected.elements, "\(name) as a new window has it", line: line)
-            XCTAssertEqual(after.image, expected.image, "\(name) as a new window draws it", line: line)
+            if comparesPictures { XCTAssertEqual(after.image, expected.image, "\(name) as a new window draws it", line: line) }
             before = after
         }
 
@@ -108,13 +109,17 @@ final class DrawnOnceTests: XCTestCase {
     /// The same look, but another session's: a click must change that one.
     func testTheControlsChangeTheSessionTheyShow() async throws {
         let first = try gallery(), second = try gallery(), inputs = Inputs(store: first, defaults: fixture.defaults)
+        let comparesPictures = try await drawsAlike(inputs)
         let window = Window(inputs)
         defer { window.close() }
         try await window.settle()
         let before = window.look()
         inputs.store = second
         try await window.settle()
-        XCTAssertEqual(window.look(), before)
+        let after = window.look()
+        XCTAssertEqual(after.elements, before.elements)
+        XCTAssertEqual(after.segment, before.segment)
+        if comparesPictures { XCTAssertEqual(after.image, before.image) }
 
         try window.click(1)
         try window.press(L10n.plural("Set %lld Stars", 4))
@@ -163,6 +168,22 @@ final class DrawnOnceTests: XCTestCase {
         store.viewMode = .gallery
         store.setIndex(0)
         return store
+    }
+
+    /// GitHub's virtual Macs can draw the same controls differently each time. There
+    /// a picture proves nothing, and only the elements are compared.
+    private func drawsAlike(_ inputs: Inputs) async throws -> Bool {
+        var looks: [Look] = []
+        for _ in 0..<2 {
+            let window = Window(inputs)
+            defer { window.close() }
+            try await window.settle()
+            looks.append(window.look())
+        }
+        XCTAssertEqual(looks[0].elements, looks[1].elements)
+        let isAlike = looks[0].image == looks[1].image
+        if !isAlike { print("DrawnOnceTests: this Mac draws the same controls differently each time, so pictures are not compared") }
+        return isAlike
     }
 
     /// SwiftUI prepares its comparison of each kind of view in the background, so

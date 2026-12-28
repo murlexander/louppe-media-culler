@@ -62,7 +62,9 @@ final class MapReviewRuleTests: XCTestCase {
         windows.last?.contentView = nil
         store.mapReview.allowAppleMaps()
         store.viewMode = .map
-        windows.append(MapTestWindow.mount(NSHostingView(rootView: MapReviewView(store: store)), size: size))
+        // GitHub's Macs have Reduce Motion on, and there the map jumps instead of gliding.
+        let map = MapReviewView(store: store).environment(\._accessibilityReduceMotion, false)
+        windows.append(MapTestWindow.mount(NSHostingView(rootView: map), size: size))
         try await until { self.store.mapReview.canvas?.pinsForTesting.isEmpty == false }
         let canvas = try XCTUnwrap(store.mapReview.canvas)
         try await until { canvas.pinsForTesting.allSatisfy(canvas.isInPlaceForTesting) }
