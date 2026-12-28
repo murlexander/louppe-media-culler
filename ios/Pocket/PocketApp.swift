@@ -57,20 +57,20 @@ struct PocketApp: App {
 
     private static func start() -> PocketModel {
         let model = PocketModel(file: file, cards: cards)
-        model.cards.isSeparate = UserDefaults.standard.bool(forKey: CardCenter.separateKey)
+        if let chosen = UserDefaults.standard.object(forKey: CardCenter.separateKey) as? Bool { model.cards.isSeparate = chosen }
         return model
     }
 
     /// Tests keep their decisions apart from yours, and start at the usual tile size without grouping.
     /// `POCKET_GROUP` is 1 for a start with grouping, and `keep` to find it as the last run left it.
-    /// `POCKET_SEPARATE` is the same for RAW and JPEG as two photos.
+    /// `POCKET_SEPARATE` is 0 for RAW and JPEG as one photo, 1 for two, and `keep`. Without it nothing was chosen yet.
     private static var file: DecisionFile {
         guard let name = ProcessInfo.processInfo.environment["POCKET_STORE"] else { return .standard }
         UserDefaults.standard.removeObject(forKey: "tiles")
         let group = ProcessInfo.processInfo.environment["POCKET_GROUP"]
         if group != "keep" { UserDefaults.standard.set(group == "1", forKey: Scan.groupingKey) }
         let separate = ProcessInfo.processInfo.environment["POCKET_SEPARATE"]
-        if separate != "keep" { UserDefaults.standard.set(separate == "1", forKey: CardCenter.separateKey) }
+        if separate != "keep" { UserDefaults.standard.set(separate.map { $0 == "1" }, forKey: CardCenter.separateKey) }
         return DecisionFile(url: URL.applicationSupportDirectory.appending(path: name))
     }
 

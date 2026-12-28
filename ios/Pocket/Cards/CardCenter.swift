@@ -14,8 +14,8 @@ import Observation
     let importer: Importer
     /// Where the choice below is remembered.
     static let separateKey = "raw and jpeg separately"
-    /// RAW and JPEG of the same shot are shown as two photos. One choice for all cards.
-    var isSeparate = false {
+    /// RAW and JPEG of the same shot are shown as two photos, unless he chose otherwise. One choice for all cards.
+    var isSeparate = true {
         didSet { for session in sessions { session.isSeparate = isSeparate } }
     }
     /// Told which files the shots of every card have.

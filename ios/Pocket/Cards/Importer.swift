@@ -118,7 +118,8 @@ import UIKit
 
     private static func keys(_ shot: CardPhoto) -> [String] { [shot.id, Job.key(shot.id, .raw), Job.key(shot.id, .still)] }
 
-    private func there(_ shot: CardPhoto) -> Set<CardFile.Kind> {
+    /// The kinds of its files that are in the library.
+    func there(_ shot: CardPhoto) -> Set<CardFile.Kind> {
         Self.keys(shot).reduce(into: []) { found, key in
             if let asset = seen[key] { found.formUnion(Self.files(of: journal.notes(key).first { $0.asset == asset })) }
         }

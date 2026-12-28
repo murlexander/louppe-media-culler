@@ -168,7 +168,8 @@ import Observation
             for one in named {
                 if let thumbnail = one.head?.thumbnail {
                     ImageLoader.shared.roughTile(thumbnail, of: one.shot.id)
-                    ImageLoader.shared.roughTile(thumbnail, of: CardPhoto.file(one.file.kind, of: one.shot.id))
+                    // The files of a pair show the same picture.
+                    for kind in one.shot.kinds { ImageLoader.shared.roughTile(thumbnail, of: CardPhoto.file(kind, of: one.shot.id)) }
                 }
                 fresh.append(one.shot)
             }

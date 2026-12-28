@@ -32,7 +32,7 @@ import XCTest
     private var mark: String { (rail.value as? String ?? "").components(separatedBy: ", ").last ?? "" }
 
     private func open(at tile: Int = 0) {
-        app.launchEnvironment = ["POCKET_STORE": UUID().uuidString, "POCKET_CARD": card.path]
+        app.launchEnvironment = ["POCKET_STORE": UUID().uuidString, "POCKET_CARD": card.path, "POCKET_SEPARATE": "0"]
         app.launch()
         let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'X-T50'")).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 30))

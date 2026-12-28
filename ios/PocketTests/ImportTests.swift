@@ -54,6 +54,13 @@ private func forever() async throws { while true { try await Task.sleep(for: .se
         return importer
     }
 
+    /// With RAW and JPEG as one photo, so that one name stands for a shot.
+    private func center(_ importer: Importer) -> CardCenter {
+        let center = CardCenter(importer: importer, pictures: CardPictures(folder: place.appending(path: "pictures")))
+        center.isSeparate = false
+        return center
+    }
+
     private func session(_ card: ScriptedCard) async -> CardSession {
         let session = CardSession(card, pictures: CardPictures(folder: place.appending(path: "pictures")))
         session.open()
@@ -301,7 +308,7 @@ private func forever() async throws { while true { try await Task.sleep(for: .se
 
     /// Two cards at once: the sheet of one knows nothing of the other, except that it has to wait.
     func testAnImportBelongsToItsCard() async {
-        let importer = launch(), center = CardCenter(importer: importer, pictures: CardPictures(folder: place.appending(path: "pictures")))
+        let importer = launch(), center = self.center(importer)
         let model = PocketModel(file: DecisionFile(url: place.appending(path: "decisions.json")), cards: center)
         let slow = ScriptedCard("A", Shots.pairs(2)), first = center.connect(slow), second = center.connect(ScriptedCard("B", Shots.pairs(2, day: "2026:12:05")))
         _ = await waitUntil { first.state == .open && second.state == .open }
@@ -364,7 +371,7 @@ private func forever() async throws { while true { try await Task.sleep(for: .se
         importer.start(shots(session), parts: .both, from: session)
         _ = await ended(importer)
         library.hide(library.assets[1].id)
-        let next = launch(), center = CardCenter(importer: next, pictures: CardPictures(folder: place.appending(path: "pictures")))
+        let next = launch(), center = self.center(next)
         let model = PocketModel(file: DecisionFile(url: place.appending(path: "decisions.json")), cards: center), back = center.connect(ScriptedCard("Reader", files))
         await next.refresh()
         _ = await waitUntil { back.state == .open }
@@ -410,7 +417,7 @@ private func forever() async throws { while true { try await Task.sleep(for: .se
 
     /// A pair half listed: the RAW is there, its JPEG may still come.
     func testNothingIsImportedBeforeTheListIsComplete() async throws {
-        let files = Shots.pairs(2), card = ScriptedCard(files, portion: 3), importer = launch(), center = CardCenter(importer: importer, pictures: CardPictures(folder: place.appending(path: "pictures")))
+        let files = Shots.pairs(2), card = ScriptedCard(files, portion: 3), importer = launch(), center = self.center(importer)
         let model = PocketModel(file: DecisionFile(url: place.appending(path: "decisions.json")), cards: center), gate = Counter()
         // The JPEG of the second pair comes later, or the cable ends the list before it.
         card.before = { moment, _ in if moment == .list(1) { while gate.count == 0 { try await Task.sleep(for: .milliseconds(10)) }; if gate.count == 1 { throw CardError.closed("It closed the connection.") } } }
@@ -656,7 +663,7 @@ private func forever() async throws { while true { try await Task.sleep(for: .se
 
     func testMarksOfACardAreKeptAndAYesComesAlong() async {
         let file = DecisionFile(url: place.appending(path: "decisions.json")), files = Shots.pairs(3)
-        let center = CardCenter(importer: launch(), pictures: CardPictures(folder: place.appending(path: "pictures")))
+        let center = self.center(launch())
         let model = PocketModel(file: file, cards: center), session = center.connect(ScriptedCard(files))
         _ = await waitUntil { session.state == .open }
         let ids = session.photos.map(\.id)
@@ -669,7 +676,7 @@ private func forever() async throws { while true { try await Task.sleep(for: .se
         XCTAssertEqual(CardPost(session, model: model).assets, assets)
         XCTAssertTrue(CardPost(session, model: model).open.isEmpty)
 
-        let later = PocketModel(file: file, cards: CardCenter(importer: launch(), pictures: CardPictures(folder: place.appending(path: "pictures"))))
+        let later = PocketModel(file: file, cards: self.center(launch()))
         await later.cards.importer.refresh()
         let back = later.cards.connect(ScriptedCard("Reader", files))
         _ = await waitUntil { back.state == .open }
@@ -682,7 +689,7 @@ private func forever() async throws { while true { try await Task.sleep(for: .se
 
     /// The app with a card in it, as it starts.
     private func start(_ files: [(path: String, data: Data)]) async -> (model: PocketModel, session: CardSession) {
-        let center = CardCenter(importer: launch(), pictures: CardPictures(folder: place.appending(path: "pictures")))
+        let center = self.center(launch())
         let model = PocketModel(file: DecisionFile(url: place.appending(path: "decisions.json")), cards: center), session = center.connect(ScriptedCard(files))
         let isOpen = await waitUntil { session.state == .open }
         XCTAssertTrue(isOpen)
@@ -812,9 +819,10 @@ private func forever() async throws { while true { try await Task.sleep(for: .se
     }
 
     /// Marked one by one, both files come, as one photo, whatever he chose for pairs. The others go by the choice.
+    /// Clearing takes only the marks of files that are in the library, in one step.
     func testFilesMarkedOneByOneComeWhateverIsChosen() async {
         let (model, session) = await start(Shots.pairs(3)), ids = session.photos.map(\.id)
-        model.change { $0.mark([CardPhoto.file(.raw, of: ids[0])], .yes); $0.mark([CardPhoto.file(.still, of: ids[0])], .yes); $0.mark([ids[1]], .yes) }
+        model.change { $0.mark([CardPhoto.file(.raw, of: ids[0])], .yes); $0.mark([CardPhoto.file(.still, of: ids[0])], .yes); $0.mark([ids[1]], .yes); $0.mark([ids[2]], .no) }
         var post = CardPost(session, model: model)
         XCTAssertFalse(post.hasExceptions([]))
         XCTAssertTrue(post.hasPairs && post.hasExceptions(post.jobs(.jpeg)))
@@ -826,10 +834,24 @@ private func forever() async throws { while true { try await Task.sleep(for: .se
         post = CardPost(session, model: model)
         XCTAssertEqual(post.rest(.both).map(\.id), [ids[1]])
         XCTAssertEqual(post.left, [])
+        XCTAssertEqual(Set(post.settled), Set([.raw, .still].map { CardPhoto.file($0, of: ids[0]) }), "the mark of the second pair is about its RAW too")
         // A mark of its own on the RAW that was left out is the answer.
         model.change { $0.mark([CardPhoto.file(.raw, of: ids[1])], nil); $0.mark([CardPhoto.file(.raw, of: ids[1])], .yes) }
         XCTAssertFalse(model.isImported(ids[1]))
-        XCTAssertEqual(CardPost(session, model: model).jobs(.jpeg).map { $0.files.map(\.name) }, [["DSCF0002.RAF"]])
+        post = CardPost(session, model: model)
+        XCTAssertEqual(post.jobs(.jpeg).map { $0.files.map(\.name) }, [["DSCF0002.RAF"]])
+
+        let before = model.decisions, marks = post.settled, copies = library.assets.map(\.id)
+        model.change { $0.mark(marks, nil) }
+        XCTAssertEqual(model.decisions.marks, [CardPhoto.file(.raw, of: ids[1]): .yes, ids[2]: .no].merging(copies.map { ($0, .yes) }) { $1 })
+        post = CardPost(session, model: model)
+        XCTAssertEqual(post.jobs(.jpeg).map { $0.files.map(\.name) }, [["DSCF0002.RAF"]], "what is still to come stays so")
+        XCTAssertEqual([CardPhoto.file(.still, of: ids[1]), ids[0]].map(model.isImported), [true, true])
+        model.change { $0.mark([ids[0]], .yes) }
+        XCTAssertEqual(CardPost(session, model: model).open.map(\.id), [ids[1]], "marked again, it is known to be there")
+        for _ in 0..<2 { _ = model.undo(in: session.ids) }
+        XCTAssertEqual(model.decisions.marks, before.marks)
+        XCTAssertEqual(model.decisions.order, before.order)
     }
 
     // MARK: Files that are not there

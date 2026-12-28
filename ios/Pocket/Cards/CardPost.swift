@@ -5,6 +5,7 @@ import Foundation
 @MainActor struct CardPost {
     let session: CardSession
     private let importer: Importer
+    private let decisions: Decisions
     /// In post order, whole shots.
     let picks: [String]
     /// Shots with marks on their files. Those say what he wants, so the choice for pairs is not about them.
@@ -23,7 +24,7 @@ import Foundation
     init(_ session: CardSession, model: PocketModel) {
         self.session = session
         let known = model.cards.importer, decisions = model.decisions
-        importer = known
+        (importer, self.decisions) = (known, decisions)
         // Only what this card holds now, and of that each file whose own mark is Yes.
         let shots = decisions.picks(in: session.ids).compactMap { id -> CardPhoto? in
             guard let shot = session.shots[id] else { return nil }
@@ -65,6 +66,17 @@ import Foundation
     var left: [String] {
         let open = Set(open.map(\.id))
         return shots.filter { open.contains($0.id) || importer.assets(of: $0).isEmpty }.map(picture)
+    }
+
+    /// The marks of files that are in the library, which have done their work, by the names they are kept under.
+    /// A mark that a pair shares stays as long as one of its files is not there. Left to that file alone, it would
+    /// ask for a file that the choice for pairs has left out.
+    var settled: [String] {
+        shots.flatMap { shot in
+            let there = importer.there(shot)
+            if own.contains(shot.id) || late.contains(shot.id) { return shot.kinds.intersection(there).map { CardPhoto.file($0, of: shot.id) } }
+            return (decisions.files[shot.id] ?? shot.kinds).isSubset(of: there) ? [shot.id] : []
+        }
     }
 
     /// What Share takes, which is what the bar shows: the photos that are left to import, and once there are

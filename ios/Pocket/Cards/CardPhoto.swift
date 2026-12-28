@@ -117,8 +117,8 @@ struct CardAssembler {
     /// A file that starts a new shot, and has to be looked into before the shot has a name.
     struct New: Sendable { fileprivate let place: Place; let file: CardFile }
     enum Placed { case new(New), partner(id: String?), twice }
-    /// A shot that has its name, and the start of the file it was named by.
-    struct Named { let shot: CardPhoto, file: CardFile, head: PictureFile.Head? }
+    /// A shot that has its name, and what was read for it.
+    struct Named { let shot: CardPhoto, head: PictureFile.Head? }
 
     mutating func place(_ file: CardFile) -> Placed {
         guard known.insert(file.path).inserted else { return .twice }
@@ -191,7 +191,7 @@ struct CardAssembler {
         photo.isVideo = file.kind == .video
         photo.duration = head.duration
         let shot = CardPhoto(photo: photo, raw: open.raw, still: open.still, video: open.video, isUnread: one.head == nil, hasOwnDate: head.stamp != nil)
-        return Named(shot: shot, file: file, head: one.head)
+        return Named(shot: shot, head: one.head)
     }
 
     /// The files of a shot that has its name, after a partner came.

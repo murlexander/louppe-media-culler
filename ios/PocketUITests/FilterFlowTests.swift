@@ -12,7 +12,7 @@ import XCTest
     }
 
     private func start() throws {
-        app.launchEnvironment = ["POCKET_CARD": try testCard().path, "POCKET_STORE": UUID().uuidString]
+        app.launchEnvironment = ["POCKET_CARD": try testCard().path, "POCKET_STORE": UUID().uuidString, "POCKET_SEPARATE": "0"]
         app.launch()
         let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'card' OR label BEGINSWITH 'X-T50'")).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 30))
