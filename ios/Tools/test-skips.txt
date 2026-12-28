@@ -1,0 +1,26 @@
+# Tests that Tools/test.sh lets a device skip: any, phone or pad, the test, and why.
+any PocketTests/PictureFileTests/testRealRAWs needs POCKET_RAF, a folder of real files
+any PocketTests/LibraryChangeTests/testPhotosOnlyInICloudAreReadAndLabelled needs POCKET_CLOUD and Tools/cloud-only.sh
+any PocketTests/ShareFromPhotosTests/testAnOriginalThatDoesNotComeIsNamed needs POCKET_CLOUD and Tools/cloud-only.sh
+any PocketTests/LibraryTests/test1TripHoldsEverythingFromThoseDays needs SEED
+any PocketTests/LibraryTests/test2ReadingFindsCameraPhotosAndScenes needs SEED
+any PocketTests/LibraryTests/test2WithoutGroupingTheSamePicturesAreHidden needs SEED
+any PocketTests/LibraryTests/test3ScrollingKeepsUp needs SEED
+any PocketTests/LibraryTests/test4AlbumKeepsPostOrderAndSkipsDuplicates needs SEED
+any PocketUITests/CardFlowTests/test9Look makes pictures, needs POCKET_LOOK
+any PocketUITests/DeviceTests/test5AFold needs a hand that folds an iPhone Duo
+any PocketUITests/FilterFlowTests/testLongCard measures, needs POCKET_LONG_CARD
+any PocketUITests/FilterFlowTests/testLook makes pictures, needs POCKET_LOOK
+any PocketUITests/FlowTests/testICloudLabel needs POCKET_CLOUD and Tools/cloud-only.sh
+any PocketUITests/FlowTests/testPicturesForAlex makes pictures, needs POCKET_LOOK
+any PocketUITests/SortingFlowTests/testFlickTimes measures, needs POCKET_FLICK_LOG
+phone PocketUITests/DeviceTests/test4AResizedWindow only an iPad has windows
+phone PocketUITests/DeviceTests/test4BHomeInASmallWindow only an iPad has windows
+phone PocketUITests/FilterFlowTests/test9Keyboard only an iPad has a keyboard here
+phone PocketUITests/FlowTests/testKeyboard only an iPad has a keyboard here
+phone PocketUITests/SortingFlowTests/testKeys only an iPad has a keyboard here
+phone PocketUITests/FlowTests/testLandscape picks stand beside the grid only on an iPad
+phone PocketUITests/SortingFlowTests/testThumbsOnASidewaysPad only an iPad
+pad PocketUITests/FlowTests/testLandscapeViewer only a phone is this low
+pad PocketUITests/SortingFlowTests/testTurningThePhoneEndsTheStroke only a phone
+pad PocketUITests/SortingFlowTests/testTurningThePhoneOverEndsTheStroke only a phone
