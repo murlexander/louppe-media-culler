@@ -128,7 +128,7 @@ import XCTest
         XCTAssertEqual(button.label, "Share")
         XCTAssertEqual(button.value as? String, "3 photos")
         if app.buttons["post"].exists { XCTAssertEqual(app.buttons["post"].label, "Marked Yes, 3 photos") }
-        sleep(1); shot("1-grid")
+        shot("1-grid")
         let marks = app.tiles().map(\.value)
         button.tap()
         try waitForSheet(["IMG_7001.JPG", "IMG_7003.JPG", "IMG_7005.JPG"], picture: "2-sheet-picks")
@@ -137,7 +137,7 @@ import XCTest
 
         // The list of picks, where it is a screen of its own.
         if app.buttons["post"].exists {
-            app.buttons["post"].tap(); sleep(1); shot("3-post")
+            app.buttons["post"].tap(); shot("3-post")
             button.tap()
             try waitForSheet(["IMG_7001.JPG", "IMG_7003.JPG", "IMG_7005.JPG"], picture: "4-sheet-post")
             try closeSheet()
@@ -146,7 +146,7 @@ import XCTest
 
         let frame = app.tilesInView()[1].frame
         app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.midX, dy: frame.midY)).tap()
-        XCTAssertTrue(app.place.waitForExistence(timeout: 5)); sleep(1); shot("5-viewer")
+        XCTAssertTrue(app.place.waitForExistence(timeout: 5)); shot("5-viewer")
         let place = app.place.label
         button.tap()
         try waitForSheet(["IMG_7002.JPG"], picture: "6-sheet-viewer")
@@ -211,7 +211,7 @@ import XCTest
     func testSharingFromACardWithCancelAndAPulledCard() throws {
         try openCard(slow: 300)
         for tile in [0, 1, 2, 3] { mark(tile) }
-        XCTAssertTrue(app.buttons["import picks"].firstMatch.waitForExistence(timeout: 5)); sleep(1); shot("7-card")
+        XCTAssertTrue(app.buttons["import picks"].firstMatch.waitForExistence(timeout: 5)); shot("7-card")
         XCTAssertEqual(app.buttons["import picks"].firstMatch.label, "Import 4")
         XCTAssertEqual(button.value as? String, "4 photos")
         button.tap()
@@ -230,7 +230,7 @@ import XCTest
         for _ in 0..<40 where (cancel.value as? String)?.hasPrefix("0") == true { usleep(200_000) }
         try FileManager.default.moveItem(at: XCTUnwrap(card), to: XCTUnwrap(away))
         let alert = app.alerts.firstMatch
-        XCTAssertTrue(alert.waitForExistence(timeout: 10)); sleep(1); shot("9-pulled")
+        XCTAssertTrue(alert.waitForExistence(timeout: 10)); shot("9-pulled")
         print("NOTE alert: \(alert.label) / \(alert.staticTexts.allElementsBoundByIndex.map(\.label))")
         XCTAssertTrue(alert.label.hasSuffix("of 4 Can’t Be Shared"), alert.label)
         let share = alert.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Share '")).firstMatch

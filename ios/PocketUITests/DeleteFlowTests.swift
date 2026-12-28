@@ -187,7 +187,7 @@ import XCTest
         menu("Delete No and Unmarked", says: "1 No, 2 Unmarked")
         item("Delete No and Unmarked").tap()
         let alert = app.alerts["Delete 3 Photos?"]
-        XCTAssertTrue(alert.waitForExistence(timeout: 5)); sleep(1); shot("delete-4-question")
+        XCTAssertTrue(alert.waitForExistence(timeout: 5)); shot("delete-4-question")
         XCTAssertTrue(alert.staticTexts["1 marked No, 2 unmarked. They are deleted from Photos, not only from this album."].exists)
         alert.buttons["Cancel"].tap()
         XCTAssertFalse(system.buttons["Don’t Allow"].waitForExistence(timeout: 2), "iOS is not asked")
