@@ -1135,49 +1135,6 @@ final class QualityCueEvidenceCacheTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: stale[5].path))
     }
 
-    /// Prints estimate and exact clipping for real photos. Set
-    /// LOUPPE_CUE_COMPARE_FOLDERS (colon-separated) and, optionally,
-    /// LOUPPE_CUE_COMPARE_OUTPUT (a TSV path) and LOUPPE_CUE_COMPARE_LIMIT.
-    func testCompareEstimateWithExactOnRealPhotos() async throws {
-        let environment = ProcessInfo.processInfo.environment
-        guard let folders = environment["LOUPPE_CUE_COMPARE_FOLDERS"], !folders.isEmpty else {
-            throw XCTSkip("Set LOUPPE_CUE_COMPARE_FOLDERS to compare estimates with exact evidence")
-        }
-        let limit = environment["LOUPPE_CUE_COMPARE_LIMIT"].flatMap(Int.init) ?? 40
-        let images = ImagePipeline(testingDiskCacheRoot: try temporaryDirectory())
-        let estimator = HistogramPipeline(imagePipeline: images)
-        let direct = HistogramPipeline(imagePipeline: ImagePipeline(testingDiskCacheRoot: try temporaryDirectory()))
-        var lines = ["file\tkind\tsource\tthumb_shadow\tthumb_highlight\tdecode_shadow\tdecode_highlight\texact_shadow\texact_highlight"]
-        func text(_ analysis: HistogramAnalysis?) -> String {
-            analysis.map { String(format: "%.2f\t%.2f", $0.shadowPercentage, $0.highlightPercentage) } ?? "-\t-"
-        }
-        for path in folders.split(separator: ":") {
-            var taken: [String: Int] = [:]
-            for item in try scan(URL(fileURLWithPath: String(path))) where item.mediaKind == .photo && item.isSupported {
-                let kind = item.primaryURL.pathExtension.lowercased()
-                guard !item.displayName.hasPrefix("FRAME_"), taken[kind, default: 0] < limit else { continue }
-                taken[kind, default: 0] += 1
-                var decoded: HistogramAnalysis?
-                if case .measured(let analysis) = await direct.approximateAnalysis(for: item) { decoded = analysis }
-                _ = await images.thumbnail(for: item)
-                await images.waitForPendingDiskWrites()
-                images.evictThumbnailForTesting(for: item)
-                var thumbnail: HistogramAnalysis?
-                if case .measured(let analysis) = await estimator.approximateAnalysis(for: item) { thumbnail = analysis }
-                let exact = await QualityCueEvidence.measure(item)
-                lines.append("\(item.displayName)\t\(kind)\t\(exact.rawFallback ? "fallback" : exact.source.shortLabel)\t"
-                             + "\(text(thumbnail))\t\(text(decoded))\t\(text(exact.analysis))")
-            }
-        }
-        let report = lines.joined(separator: "\n") + "\n"
-        if let output = environment["LOUPPE_CUE_COMPARE_OUTPUT"] {
-            try report.write(toFile: output, atomically: true, encoding: .utf8)
-        } else {
-            print(report)
-        }
-        XCTAssertGreaterThan(lines.count, 1)
-    }
-
     /// Counts real decodes for a folder of camera files. Set
     /// LOUPPE_CUE_REAL_FOLDER; originals are only read.
     func testRealFolderWalkCountsAndReopen() async throws {

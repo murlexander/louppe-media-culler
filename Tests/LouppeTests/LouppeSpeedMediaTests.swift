@@ -154,11 +154,6 @@ final class LouppeSpeedMediaTests: XCTestCase {
         try report.finish()
     }
 
-    /// Retain the legacy await-thumbnail-then-full diagnostic for comparison
-    /// with the saved baseline, then measure actual mounted FullImageView.
-    /// The legacy mirror does not measure a display frame. The task-start counter
-    /// runs immediately before the public thumbnail call, not inside the private
-    /// OperationQueue, so exact enqueue order remains scheduling-dependent.
     func testGalleryThumbnailDependencyUnderBacklog() async throws {
         try SpeedBenchmark.requireEnabled()
         guard NSScreen.main != nil else { throw XCTSkip("Mounted Gallery speed checks require a WindowServer screen") }
@@ -168,74 +163,6 @@ final class LouppeSpeedMediaTests: XCTestCase {
         let target = try XCTUnwrap(fixture.items.last)
         let report = SpeedReport(suite: "media-gallery-backlog")
 
-        for count in [0, backlogCount] {
-            var fullTimes: [Double] = []
-            var thumbnailTimes: [Double] = []
-            var publicationTimes: [Double] = []
-            var delaysAfterFull: [Double] = []
-            try await report.measureAsync(name: "mirrored_gallery_backlog_\(count)_with_init_drain_cleanup", count: count + 1) {
-                let root = fixture.root.appendingPathComponent("backlog-\(UUID())", isDirectory: true)
-                let pipeline = ImagePipeline(testingDiskCacheRoot: root)
-                let started = SpeedMediaDecodeCounter()
-                let background = fixture.items.prefix(count).map { item in
-                    Task.detached {
-                        started.record()
-                        return await pipeline.thumbnail(for: item) != nil
-                    }
-                }
-                // Bound the admission barrier without blocking any decode lane.
-                // Counter observation permits the tasks to enter their next call;
-                // it does not claim deterministic private-queue insertion order.
-                let admissionStart = ContinuousClock.now
-                while started.value < count,
-                      admissionStart.duration(to: .now) < .seconds(10) {
-                    try? await Task.sleep(for: .milliseconds(1))
-                }
-                XCTAssertEqual(started.value, count)
-                await Task.yield()
-
-                let requestedAt = ContinuousClock.now
-                let full = Task.detached { () -> (Bool, Double) in
-                    let ready = await pipeline.fullImage(for: target) != nil
-                    return (ready, Self.milliseconds(since: requestedAt))
-                }
-                let thumbnail = Task.detached { () -> (Bool, Double) in
-                    let ready = await pipeline.thumbnail(for: target) != nil
-                    return (ready, Self.milliseconds(since: requestedAt))
-                }
-                // This is the relevant FullImageView dependency: even when the
-                // full task has completed, publication awaits thumbnail first.
-                let thumbnailResult = await thumbnail.value
-                let fullResult = await full.value
-                let publication = max(fullResult.1, thumbnailResult.1)
-                fullTimes.append(fullResult.1)
-                thumbnailTimes.append(thumbnailResult.1)
-                publicationTimes.append(publication)
-                delaysAfterFull.append(max(0, publication - fullResult.1))
-                XCTAssertTrue(fullResult.0)
-                XCTAssertTrue(thumbnailResult.0)
-
-                var completed = 0
-                for request in background { if await request.value { completed += 1 } }
-                await pipeline.waitForPendingDiskWrites()
-                XCTAssertEqual(completed, count)
-                // Optional writes saturate at the 8 MiB/32-entry pending limit;
-                // dropped writes never delay pixels, so only the ceiling is exact.
-                let entries = try self.cacheEntryCount(at: root)
-                XCTAssertLessThanOrEqual(entries, count + 1)
-                XCTAssertGreaterThan(entries, 0)
-                try FileManager.default.removeItem(at: root)
-            }
-            try report.recordSamples(name: "gallery.full-ready.backlog-\(count)", count: count + 1,
-                                     samplesMS: Array(fullTimes.dropFirst()))
-            try report.recordSamples(name: "gallery.thumbnail-ready.backlog-\(count)", count: count + 1,
-                                     samplesMS: Array(thumbnailTimes.dropFirst()))
-            try report.recordSamples(name: "gallery.mirrored-publication.backlog-\(count)", count: count + 1,
-                                     samplesMS: Array(publicationTimes.dropFirst()))
-            try report.recordSamples(name: "gallery.delay-after-full.backlog-\(count)", count: count + 1,
-                                     samplesMS: Array(delaysAfterFull.dropFirst()))
-            print("MEDIA_BACKLOG mirrored_orchestration=true task_start_counter=true deterministic_queue_order=false backlog=\(count) full_ready_ms=\(fullTimes) thumbnail_ready_ms=\(thumbnailTimes) publication_ms=\(publicationTimes) delay_after_full_ms=\(delaysAfterFull)")
-        }
         for count in [0, backlogCount] {
             var fullTimes: [Double] = []
             var thumbnailTimes: [Double] = []
@@ -260,7 +187,7 @@ final class LouppeSpeedMediaTests: XCTestCase {
                 let requestedAt = ContinuousClock.now
                 let thumbnail = Task.detached { () -> (Bool, Double) in
                     let ready = await pipeline.thumbnail(for: target) != nil
-                    return (ready, Self.milliseconds(since: requestedAt))
+                    return (ready, SpeedBenchmark.milliseconds(requestedAt))
                 }
                 var beganLoading = false
                 var settled = false
@@ -284,10 +211,10 @@ final class LouppeSpeedMediaTests: XCTestCase {
                 while displayed == nil, ContinuousClock.now < deadline {
                     host.layoutSubtreeIfNeeded()
                     if fullReady == nil, pipeline.cachedFullImage(for: target) != nil {
-                        fullReady = Self.milliseconds(since: requestedAt)
+                        fullReady = SpeedBenchmark.milliseconds(requestedAt)
                     }
                     if fullReady != nil, settled, self.hasFittedSurface(host) {
-                        displayed = Self.milliseconds(since: requestedAt)
+                        displayed = SpeedBenchmark.milliseconds(requestedAt)
                     }
                     if displayed == nil { try await Task.sleep(for: .milliseconds(1)) }
                 }
@@ -440,11 +367,6 @@ final class LouppeSpeedMediaTests: XCTestCase {
             XCTAssertEqual(try Data(contentsOf: item.primaryURL), fixture.bytes)
             XCTAssertTrue(MediaSourceRevision(item).matchesCurrentFile())
         }
-    }
-
-    nonisolated private static func milliseconds(since start: ContinuousClock.Instant) -> Double {
-        let value = start.duration(to: .now).components
-        return Double(value.seconds) * 1_000 + Double(value.attoseconds) / 1_000_000_000_000_000
     }
 }
 

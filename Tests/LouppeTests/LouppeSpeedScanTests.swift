@@ -1,69 +1,14 @@
 import XCTest
 @testable import Louppe
 
-/// Production measurements alongside retained research candidate algorithms.
-/// Fixture construction, structural preparation and equivalence checks stay
-/// outside measured closures. Run using the opt-in speed benchmark harness.
+/// Production pairing and metadata-sort measurements. Fixture construction,
+/// structural preparation and equivalence checks stay outside measured closures.
+/// Run using the opt-in speed benchmark harness.
 @MainActor
 final class LouppeSpeedScanTests: XCTestCase {
-    /// The pure production index accepts an arbitrary item permutation for
-    /// metadata sorting. This deliberately disproves a blanket raw-order bucket
-    /// shortcut; a production optimization must retain chronological tie order.
-    func testMetadataBucketRequiresCanonicalOrder() throws {
-        try SpeedBenchmark.requireEnabled()
-        for date in [Date?.none, Date(timeIntervalSince1970: 1_700_000_000)] {
-            let items = ["Z.JPG", "A.JPG"].map { name in
-                PhotoItem(primaryFile: PhotoFile(
-                    id: name, url: URL(fileURLWithPath: "/private/tmp/louppe-speed-precondition/\(name)"),
-                    captureDate: date, cameraModel: nil, lensModel: nil,
-                    fileSize: 1, rating: .yes, starRating: .three, colorLabel: .green
-                ))
-            }
-            for key in [PhotoSort.Key.decision, .starRating, .colorLabel] {
-                for ascending in [true, false] {
-                    let sort = PhotoSort(key: key, ascending: ascending)
-                    var production = PreparedSessionIndex()
-                    production.rebuildSort(items, sort: sort)
-                    XCTAssertEqual(production.sortedIndices, [1, 0])
-                    XCTAssertEqual(metadataBucketSort(items, sort: sort), [0, 1])
-                    XCTAssertNotEqual(metadataBucketSort(items, sort: sort), production.sortedIndices,
-                                      "A raw-order shortcut loses chronological/name ties on uncanonical input")
-                    let canonical = FolderScanner.sortItems(items)
-                    let normalizedIDs = metadataBucketSort(canonical, sort: sort).map { canonical[$0].id }
-                    XCTAssertEqual(normalizedIDs, production.sortedIndices.map { items[$0].id })
-                }
-            }
-        }
-    }
-
-    func testPairingWithoutGlobalSort() throws {
+    func testPairing() throws {
         try SpeedBenchmark.requireEnabled()
         let report = SpeedReport(suite: "scan-pairing")
-
-        // All ordering and membership boundaries before the large timing runs:
-        // independent audio/video/text; extras; ambiguous cross-folder stems;
-        // ASCII-only case folding; canonically equivalent Unicode byte names.
-        let edgeFiles = [
-            "a/IMG_1.NEF", "a/IMG_1.JPG", "b/IMG_1.NEF", "b/IMG_1.jpeg",
-            "a/IMG_2.NEF", "b/IMG_2.JPG", "a/IMG_2.PNG", "a/IMG_2.MOV",
-            "a/IMG_2.WAV", "a/IMG_2.txt", "a/SHOT.NEF", "a/shot.JPG",
-            "a/caf\u{00e9}.NEF", "a/cafe\u{0301}.JPG",
-            "a/IMG_10.JPG", "a/IMG_9.JPG", "a/onlyRAW.RAF", "a/onlyJPEG.JPG",
-            "a/dotted.stem.CR3", "a/dotted.stem.JPEG",
-        ].map { URL(fileURLWithPath: "/private/tmp/louppe-speed-urls/\($0)") }
-        for caseSensitive in [true, false] {
-            for mode in [RawJPEGPairingMode.separate, .together] {
-                let expected = signatures(FolderScanner.pairFiles(
-                    edgeFiles, pairingMode: mode, caseSensitiveNames: caseSensitive
-                ))
-                for seed in [UInt64(1), 17, 9_157] {
-                    let shuffled = shuffled(edgeFiles, seed: seed)
-                    XCTAssertEqual(signatures(pairFilesWithoutGlobalSort(
-                        shuffled, mode: mode, caseSensitive: caseSensitive
-                    )), expected)
-                }
-            }
-        }
 
         for count in SpeedBenchmark.sizes {
             for paired in [false, true] {
@@ -73,10 +18,6 @@ final class LouppeSpeedScanTests: XCTestCase {
                     urls, pairingMode: mode, caseSensitiveNames: false
                 )
                 let expectedSignatures = signatures(expected)
-                XCTAssertEqual(
-                    signatures(pairFilesWithoutGlobalSort(urls, mode: mode, caseSensitive: false)),
-                    expectedSignatures
-                )
                 XCTAssertEqual(
                     expected.reduce(0) { $0 + ($1.paired == nil ? 1 : 2) },
                     count,
@@ -88,10 +29,6 @@ final class LouppeSpeedScanTests: XCTestCase {
                     result = FolderScanner.pairFiles(
                         urls, pairingMode: mode, caseSensitiveNames: false
                     )
-                }
-                XCTAssertEqual(signatures(result), expectedSignatures)
-                try report.measure(name: "pairing.\(workload).no-global-sort", count: count) {
-                    result = pairFilesWithoutGlobalSort(urls, mode: mode, caseSensitive: false)
                 }
                 XCTAssertEqual(signatures(result), expectedSignatures)
 
@@ -117,13 +54,12 @@ final class LouppeSpeedScanTests: XCTestCase {
         try report.finish()
     }
 
-    func testFiniteMetadataBucketSort() throws {
+    func testFiniteMetadataSort() throws {
         try SpeedBenchmark.requireEnabled()
         let report = SpeedReport(suite: "scan-metadata-sort")
         for count in SpeedBenchmark.sizes {
             // Prepare the structural generation once, as SessionStore does.
-            // Metadata edits reuse its validated chronology; the retained raw
-            // candidate still requires physically canonical input.
+            // Metadata edits reuse its validated chronology.
             let items = FolderScanner.sortItems(metadataFixture(count: count))
             XCTAssertEqual(items.count, count)
             XCTAssertTrue(items.contains { $0.captureDate == nil })
@@ -139,7 +75,6 @@ final class LouppeSpeedScanTests: XCTestCase {
                         sort.areInOrder(items[$0], items[$1])
                     }
                     XCTAssertEqual(production.sortedIndices, expected)
-                    XCTAssertEqual(metadataBucketSort(items, sort: sort), expected)
                     XCTAssertEqual(Set(expected).count, count)
                     let direction = ascending ? "ascending" : "descending"
                     let name = "metadata.\(key).\(direction)"
@@ -147,11 +82,6 @@ final class LouppeSpeedScanTests: XCTestCase {
                         production.rebuildPreparedSort(items, sort: sort)
                     }
                     XCTAssertEqual(production.sortedIndices, expected)
-                    var candidate: [Int] = []
-                    try report.measure(name: "\(name).stable-buckets", count: count) {
-                        candidate = metadataBucketSort(items, sort: sort)
-                    }
-                    XCTAssertEqual(candidate, expected)
                 }
             }
         }
@@ -170,109 +100,6 @@ final class LouppeSpeedScanTests: XCTestCase {
                 paired: $0.paired.map(FolderScanner.fileSystemIdentityPath(for:))
             )
         }
-    }
-
-    /// Identical to production pairing except that stem grouping receives the
-    /// unsorted input. Each group still sorts exact paths, and groups still emit
-    /// in exact stem-byte order. Thus the output contract is unchanged.
-    private func pairFilesWithoutGlobalSort(
-        _ files: [URL], mode: RawJPEGPairingMode, caseSensitive: Bool
-    ) -> [(primary: URL, paired: URL?)] {
-        var groups: [Data: [URL]] = [:]
-        for url in files {
-            groups[stemKey(url, caseSensitive: caseSensitive), default: []].append(url)
-        }
-        var result: [(primary: URL, paired: URL?)] = []
-        result.reserveCapacity(files.count)
-        for key in groups.keys.sorted(by: { $0.lexicographicallyPrecedes($1) }) {
-            guard let grouped = groups[key] else { continue }
-            let urls = grouped.sorted {
-                FolderScanner.fileSystemIdentityPath(for: $0)
-                    < FolderScanner.fileSystemIdentityPath(for: $1)
-            }
-            var independent: [URL] = []
-            var images: [URL] = []
-            for url in urls {
-                if FolderScanner.isVideoExtension(url.pathExtension)
-                    || FolderScanner.isAudioExtension(url.pathExtension)
-                    || FolderScanner.isTextExtension(url.pathExtension) {
-                    independent.append(url)
-                } else {
-                    images.append(url)
-                }
-            }
-            for url in independent { result.append((url, nil)) }
-            let raws = images.filter {
-                FolderScanner.rawExtensions.contains($0.pathExtension.lowercased())
-            }
-            let jpegs = images.filter { ["jpg", "jpeg"].contains($0.pathExtension.lowercased()) }
-            if mode == .together, raws.count == 1, jpegs.count == 1,
-               let raw = raws.first, let jpeg = jpegs.first {
-                result.append((raw, jpeg))
-                for extra in images where extra != raw && extra != jpeg {
-                    result.append((extra, nil))
-                }
-            } else {
-                for url in images { result.append((url, nil)) }
-            }
-        }
-        return result
-    }
-
-    private func stemKey(_ url: URL, caseSensitive: Bool) -> Data {
-        let bytes = url.withUnsafeFileSystemRepresentation { pointer -> [UInt8] in
-            guard let pointer else { return Array(url.path(percentEncoded: true).utf8) }
-            var count = 0
-            while pointer[count] != 0 { count += 1 }
-            return UnsafeBufferPointer(start: pointer, count: count).map(UInt8.init(bitPattern:))
-        }
-        let start = bytes.lastIndex(of: 47).map { $0 + 1 } ?? bytes.startIndex
-        let end = bytes[start...].lastIndex(of: 46) ?? bytes.endIndex
-        let stem = bytes[start..<end]
-        return caseSensitive ? Data(stem) : Data(stem.map { (65...90).contains($0) ? $0 + 32 : $0 })
-    }
-
-    /// Finite ranks exactly copy PhotoSort's ordering semantics. Missing stars
-    /// and colors precede Mixed and remain last in either direction. Decision
-    /// direction reverses all four decision buckets.
-    private func metadataBucketSort(_ items: [PhotoItem], sort: PhotoSort) -> [Int] {
-        let metadata = items.map(\.metadataState)
-        var buckets = Array(repeating: [Int](), count: sort.key == .decision ? 4 : 7)
-        for index in items.indices {
-            let rank: Int
-            switch sort.key {
-            case .decision:
-                let natural: Int
-                switch metadata[index].decision {
-                case .yes: natural = 0
-                case .undecided: natural = 1
-                case .mixed: natural = 2
-                case .no: natural = 3
-                }
-                rank = sort.ascending ? natural : 3 - natural
-            case .starRating:
-                switch metadata[index].stars {
-                case .stars(let value): rank = sort.ascending ? value.count - 1 : 5 - value.count
-                case .unrated: rank = 5
-                case .mixed: rank = 6
-                }
-            case .colorLabel:
-                switch metadata[index].color {
-                case .label(let label):
-                    let natural = PhotoColorLabel.allCases.firstIndex(of: label)!
-                    rank = sort.ascending ? natural : 4 - natural
-                case .none: rank = 5
-                case .mixed: rank = 6
-                }
-            default:
-                preconditionFailure("Only finite review metadata sorts are covered")
-            }
-            buckets[rank].append(index)
-        }
-        var result: [Int] = []
-        result.reserveCapacity(items.count)
-        for bucket in buckets { result.append(contentsOf: bucket) }
-        return result
     }
 
     private func pairingFixture(count: Int, paired: Bool) -> [URL] {

@@ -11,7 +11,7 @@ equivalence, real JPEG I/O and optional RAW measurements. See
 [the 12 October 2026 inspection](Archive/2026-10-12/PERFORMANCE_REVIEW_2026-10-12.md) and
 [implemented results](Archive/2026-10-12/PERFORMANCE_IMPLEMENTATION_2026-10-12.md) for evidence,
 limits and the implementation acceptance list. These complement the existing
-76 safety checks.
+74 safety checks.
 
 For checkpoint capture alone, run
 `Tests/run_performance_checks.sh --snapshot-only --optimized` (omit

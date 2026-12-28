@@ -76,21 +76,6 @@ final class LouppeSpeedSessionTests: XCTestCase {
                 store.sort = PhotoSort(key: .camera, ascending: true)
             }
             XCTAssertEqual(Set(store.selectedIndices.map { store.items[$0].id }), selectedIDs)
-            let expectedOrder = store.visibleIndices
-            try report.measure(name: "sort-menu.camera.prepared-only-hypothesis", count: count) {
-                let sort = PhotoSort(key: .camera, ascending: true)
-                index.rebuildSort(store.items, sort: sort)
-                index.applyFilter(PhotoFilter(), to: store.items, sort: sort, isGroupingEnabled: true)
-            }
-            // Diagnostic lower bound: this also omits observable publications
-            // and selection reconciliation, so the delta is not solely maps.
-            var reference = PreparedSessionIndex()
-            reference.rebuildItems(store.items, sort: PhotoSort(key: .camera, ascending: true))
-            reference.applyFilter(PhotoFilter(), to: store.items,
-                                  sort: PhotoSort(key: .camera, ascending: true), isGroupingEnabled: true)
-            XCTAssertEqual(index.visibleIndices, reference.visibleIndices)
-            XCTAssertEqual(index.visibleIndices, expectedOrder)
-            XCTAssertEqual(Set(expectedOrder), Set(index.visibleIndices))
             store.clearSelection()
             store.sort = PhotoSort()
 

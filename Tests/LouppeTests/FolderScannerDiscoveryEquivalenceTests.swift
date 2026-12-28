@@ -365,32 +365,6 @@ final class FolderScannerDiscoveryEquivalenceTests: XCTestCase {
         try assertEquivalent(new.0, old.0, skippingFolders: skippedRoots)
     }
 
-    /// Set LOUPPE_DISCOVERY_TIMING_ROOT to time discovery and pairing stages
-    /// (read-only). LOUPPE_DISCOVERY_TIMING_IMPLEMENTATION=old|new|both.
-    func testOptInDiscoveryStageTimings() throws {
-        let environment = ProcessInfo.processInfo.environment
-        guard let path = environment["LOUPPE_DISCOVERY_TIMING_ROOT"] else {
-            throw XCTSkip("Set LOUPPE_DISCOVERY_TIMING_ROOT to time a folder.")
-        }
-        let root = URL(fileURLWithPath: path, isDirectory: true)
-        let which = environment["LOUPPE_DISCOVERY_TIMING_IMPLEMENTATION"] ?? "new"
-        let runs = Int(environment["LOUPPE_DISCOVERY_TIMING_RUNS"] ?? "1") ?? 1
-        for run in 1...runs {
-            for name in which == "both" ? ["new", "old"] : [which] {
-                let recorder = SessionOpeningRecorder()
-                let start = ProcessInfo.processInfo.systemUptime
-                let inventory = name == "old"
-                    ? try FolderScanner.legacyEnumeratorInventoryForTesting(root, recorder: recorder)
-                    : try FolderScanner.discoverInventory(root, recorder: recorder)
-                let total = ProcessInfo.processInfo.systemUptime - start
-                let stages = recorder.snapshot().secondsByStage
-                print(String(format: "DISCOVERY-TIMING run=%d impl=%@ total=%.3fs discovery=%.3fs pairing=%.3fs files=%d dirs=%d",
-                             run, name, total, stages[.discovery] ?? -1, stages[.pairing] ?? -1,
-                             inventory.physicalFileCount, inventory.directories.count))
-            }
-        }
-    }
-
     // MARK: Fixture
 
     /// LOUPPE_DISCOVERY_FIXTURE_PARENT runs the same fixtures on another

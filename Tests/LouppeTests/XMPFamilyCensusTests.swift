@@ -595,63 +595,6 @@ final class XMPFamilyCensusTests: XCTestCase {
         XCTAssertThrowsError(try expectation.validate())
     }
 
-    /// Opt-in because the accepted fresh-boundary guarantee deliberately costs
-    /// Theta(N * F) for F risky families in one N-entry directory.
-    func testBoundaryCensusBenchmark() throws {
-        guard ProcessInfo.processInfo.environment["LOUPPE_XMP_CENSUS_BENCHMARK"] == "1" else {
-            throw XCTSkip("Opt-in real-I/O census benchmark")
-        }
-        for count in [1000, 2000, 4000] {
-            for dispersed in [false, true] {
-                let root = try folder(in: URL(fileURLWithPath: "/private/tmp", isDirectory: true))
-                addTeardownBlock { try? FileManager.default.removeItem(at: root) }
-                var expectations: [XMPFamilyMembership] = []
-                for index in 0..<count {
-                    let directory = dispersed ? try folder(in: root) : root
-                    let raw = directory.appendingPathComponent("IMG_\(index).NEF")
-                    try Data("raw".utf8).write(to: raw)
-                    try Data("packet".utf8).write(to: directory.appendingPathComponent("IMG_\(index).xmp"))
-                    expectations.append(try XMPFamilyMembership(members: [member(raw)]))
-                }
-                var enumerations = 0, entries = 0, peakMembers = 0
-                let start = Date.timeIntervalSinceReferenceDate
-                for expectation in expectations {
-                    try expectation.validate(measured: { visited, retained in
-                        enumerations += 1
-                        entries += visited
-                        peakMembers = max(peakMembers, retained)
-                    })
-                }
-                let elapsed = Date.timeIntervalSinceReferenceDate - start
-                XCTAssertEqual(enumerations, count)
-                XCTAssertEqual(entries, dispersed ? count * 2 : count * count * 2)
-                XCTAssertEqual(peakMembers, 1)
-                var usage = rusage()
-                getrusage(RUSAGE_SELF, &usage)
-                print("CENSUS_BENCH families=\(count) dispersed=\(dispersed) enumerations=\(enumerations) entries=\(entries) seconds=\(elapsed) peakMatchedMembers=\(peakMembers) retainedExpectedMembers=\(expectations.count) peakListedEntries=1 workerCount=1 publicationWorkerLimit=\(XMPPublicationPlanner.concurrencyLimit) packetBytesRetainedByCensus=0 processPeakRSSBytes=\(usage.ru_maxrss)")
-                fflush(nil)
-                // Cancellation is requested on a different thread while the
-                // real directory read/entry walk is in progress; join it here.
-                let cancel = CensusBenchmarkCancellation()
-                let work = DispatchGroup()
-                work.enter()
-                DispatchQueue.global().asyncAfter(deadline: .now() + 0.001) {
-                    cancel.set()
-                    work.leave()
-                }
-                let cancelStart = Date.timeIntervalSinceReferenceDate
-                var cancelled = false
-                do { try expectations[0].validate(isCancelled: { cancel.isSet }) }
-                catch { XCTAssertTrue(error is CancellationError); cancelled = true }
-                let returned = Date.timeIntervalSinceReferenceDate
-                work.wait()
-                print("CENSUS_CANCEL families=\(count) dispersed=\(dispersed) cancelled=\(cancelled) callSeconds=\(returned - cancelStart) latencyAfterRequestSeconds=\(max(0, returned - cancel.requestedAt))")
-                fflush(nil)
-                try FileManager.default.removeItem(at: root)
-            }
-        }
-    }
-
     private var metadata: XMPPublicationMetadata { .init(decision: .yes, stars: .five, colorLabel: .red, profile: .universal) }
     private func packet() throws -> Data { try XMPFieldMapping.merge(packet: nil, metadata: .init(decision: .no, stars: .one, colorLabel: nil, profile: .universal)) }
     private func member(_ url: URL) throws -> XMPStemFamilyMember {
@@ -668,10 +611,3 @@ final class XMPFamilyCensusTests: XCTestCase {
     }
 }
 
-private final class CensusBenchmarkCancellation: @unchecked Sendable {
-    private let lock = NSLock()
-    private var time: TimeInterval?
-    func set() { lock.lock(); time = Date.timeIntervalSinceReferenceDate; lock.unlock() }
-    var isSet: Bool { lock.lock(); defer { lock.unlock() }; return time != nil }
-    var requestedAt: TimeInterval { lock.lock(); defer { lock.unlock() }; return time ?? 0 }
-}

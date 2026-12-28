@@ -413,21 +413,12 @@ final class PhotosLibraryTests: XCTestCase {
         window.contentView = host
         try await Task.sleep(for: .milliseconds(150))
         host.layoutSubtreeIfNeeded()
-        try capture(host, name: "chooser")
         store.openPhotosBatch(page: 800)
         try await wait { if case .ready = store.phase { return true }; return false }
         window.setContentSize(CGSize(width: 1150, height: 760))
         host.rootView = AnyView(SessionView(store: store).frame(width: 1150, height: 760))
         try await Task.sleep(for: .milliseconds(250))
         host.layoutSubtreeIfNeeded()
-        try capture(host, name: "gallery")
-    }
-
-    private func capture(_ view: NSView, name: String) throws {
-        let bitmap = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
-        view.cacheDisplay(in: view.bounds, to: bitmap)
-        let bytes = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
-        try bytes.write(to: URL(fileURLWithPath: "/private/tmp/louppe-photos-\(name).png"))
     }
 
     private func wait(_ condition: @escaping @MainActor () -> Bool) async throws {

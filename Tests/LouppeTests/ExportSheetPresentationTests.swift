@@ -99,12 +99,6 @@ final class ExportSheetPresentationTests: XCTestCase {
         try await SelectionInteractionFixture.settle(host)
         XCTAssertTrue(host.performKeyEquivalent(with: enter))
         XCTAssertEqual(exporter.state, .summary)
-
-        try await capture("sheet-export-terminal-failure", fixture: fixture) {
-            let manager = ExportManager()
-            manager.state = .failed("The destination is unavailable.")
-            return ExportView(store: fixture.store(), exporter: manager)
-        }
     }
 
     func testResolverKeepsItsAccessibleRowsWithShortAndLongFilenames() async throws {
@@ -129,9 +123,6 @@ final class ExportSheetPresentationTests: XCTestCase {
             let rawLabel = L10n.text("\("RAW"), \(raw.filename), decision \(L10n.text("Yes")), \(L10n.plural("%lld stars", 4)), color \(PhotoColorLabel.red.localizedDisplayName)")
             let jpegLabel = L10n.text("\("JPEG"), \(jpeg.filename), decision \(L10n.text("No")), \(L10n.text("Unrated")), color \(L10n.text("None"))")
             XCTAssertEqual(labels.filter { $0 == rawLabel || $0 == jpegLabel }, [rawLabel, jpegLabel], "Labels: \(labels)")
-
-            let name = stem == stems[0] ? "sheet-xmp-conflict" : "sheet-xmp-conflict-long"
-            try await capture(name, fixture: fixture) { resolver }
         }
     }
 
@@ -152,15 +143,6 @@ final class ExportSheetPresentationTests: XCTestCase {
         try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
             timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
             context: nil, characters: text, charactersIgnoringModifiers: text, isARepeat: false, keyCode: code))
-    }
-
-    private func capture<V: View>(_ name: String, fixture: SelectionInteractionFixture, view: () -> V) async throws {
-        guard let folder = ProcessInfo.processInfo.environment["LOUPPE_P3_CAPTURE_OUTPUT"] else { return }
-        for appearance in OffscreenCapture.Appearance.allCases {
-            let output = URL(fileURLWithPath: folder).appendingPathComponent("\(name)-\(appearance.rawValue).png")
-            try await OffscreenCapture.capture(view(), defaults: fixture.defaults, size: size,
-                title: name, appearance: appearance, to: output)
-        }
     }
 
     private func accessibilityElements(in host: NSView) -> [NSObject] {

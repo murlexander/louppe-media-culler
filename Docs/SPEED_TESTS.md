@@ -34,7 +34,6 @@ prints missing workloads and does not count them as passes or zero-duration work
 | `LOUPPE_SPEED_RAW_FOLDER` | Unset; cold RAW Fit/100% rows skip | Folder of local RAWs, copied into a disposable directory before decoding |
 | `LOUPPE_UNDO_CYCLES` | Test default | Whole-folder edit steps for the Undo retention row |
 | `LOUPPE_RECOVERY_SIZES`, `LOUPPE_RECOVERY_ARMS` | Test defaults | Batch-recovery file counts and sort arms |
-| `LOUPPE_EXPORT_PREVIEW_MEASURE`, `LOUPPE_EXPORT_PREVIEW_SAMPLES` | Unset; measurement skips | Opt-in offscreen 10k routing-preview measurement (debug suite) |
 
 For a quick run:
 
@@ -66,8 +65,7 @@ No private media or source filenames enter the JSON reports.
   sample, median, nearest-rank p95, minimum and maximum. With seven samples,
   p95 is the largest observation, not a precise population-tail estimate.
 - Model fixture creation and equivalence assertions remain outside measured
-  loops. Sort-menu preparation is untimed and both measured variants use the
-  same ascending direction. Media workload labels explicitly include pipeline
+  loops. Sort-menu preparation is untimed. Media workload labels explicitly include pipeline
   initialization/drain; those end-to-end cases also include small assertions
   and disposable cache cleanup.
 - Source decode means bypassing Louppe's memory/disk cache. Filesystem and OS
@@ -76,10 +74,9 @@ No private media or source filenames enter the JSON reports.
   extends to 10,000 files. 100k cases use synthetic metadata. Optional RAW+JPEG
   first-use fixtures clone a disposable copy of one camera RAW; these are warm
   local storage measurements, not independent captures or cold SD-card evidence.
-- Gallery backlog diagnostics use the real isolated pipeline and mirror the
-  view's completion dependency. They do not measure a mounted SwiftUI frame.
-  Task-start admission does not guarantee private queue order. JSON latency
-  rows exclude warmup; printed `MEDIA_*` arrays include it as their first value.
+- Gallery backlog rows mount the real view on an isolated pipeline and poll for
+  its pixels every millisecond. They are not frame measurements. Task-start
+  admission does not guarantee private queue order. JSON latency rows exclude warmup; printed `MEDIA_*` arrays include it as their first value.
 - Numeric regressions are comparisons, not hard CI limits. Correctness,
   source integrity, complete pairing membership, ordering, persistence and
   cache coalescing remain assertions. Ordinary `swift test` skips speed tests.
@@ -88,9 +85,9 @@ No private media or source filenames enter the JSON reports.
 
 | Suite | Measured work |
 | --- | --- |
-| Scan | Exact ordered pairing, redundant-sort candidate, decision/star/color sorting and finite-bucket candidate |
+| Scan | Exact ordered pairing, RAW + JPEG pair preparation and decision/star/color sorting |
 | Session | Real rating/star mutations, sort changes, filters/groups, quality coverage, navigation |
-| Persistence | Frozen capture, detached entry build, complete JSON formatting/round-trip, burst input allocation, exact/similar group distributions |
+| Persistence | Frozen capture, detached entry build, complete JSON encoding, burst input allocation, exact/similar group distributions |
 | I/O | Real JPEG scan, durable sidecar **and verified backup**, saved decision reopen and original-byte checks |
 | Media | JPEG source/disk/memory paths, coalesced fanout, cancelled work, Gallery backlog and RAW dwell floor |
 | Cue filtering | Cold/warm metadata and populated clipping switches, selection/grouping, controlled accepted-pair projection |
@@ -101,19 +98,14 @@ No private media or source filenames enter the JSON reports.
 | Opening session view | Full offscreen `SessionView` during opening, per-batch metadata apply/layout/display at 500 and 5000 files, unchanged collection generations, approximate Ready handoff |
 | Mounted large folders | Real 1k/10k generated JPEGs, Grid/Browser jumps to matching-revision pixels, native vertical wheel gates, process RSS and main-actor scheduling gaps |
 | First use | Real RootView opening through matching-revision visible pixels, complete readiness and final current pixels; saved decisions and original bytes verified |
-| Contention | Mounted navigation during production cues, fingerprint work and save activity; injected fingerprint delay is labelled separately |
 | Review retention | Decision/star/color projection, Select All edits, Undo retained bytes and memory, batch recovery on disposable files |
 | Media responsiveness | Info EXIF navigation with injected slow reads, live disk-thumbnail maintenance, cold RAW Fit/100% and idle drain, movie scan bridge |
 
-Independent candidate implementations remain in tests for equivalence checks.
-Production rows now exercise cached finite sorting, physical-pair preparation,
+Production rows exercise cached finite sorting, physical-pair preparation,
 metadata-only burst capture, cancellable membership, compact snapshot encoding,
-mounted Gallery publication and background RAW requests. Keep the adversarial
-canonical-order guard: arbitrary input cannot be bucketed in raw array order.
-The legacy mirrored Gallery rows retain the former await dependency for baseline
-comparison; production-mounted rows measure realized surface/loading settlement,
-not physical screen frames. New rows without saved baselines are measurements,
-not before/after claims.
+mounted Gallery publication and background RAW requests. The mounted Gallery rows
+measure realized surface/loading settlement, not physical screen frames. New rows
+without saved baselines are measurements, not before/after claims.
 
 Mounted RSS is process-wide, sampled during the workload and after drain; it does
 not isolate NSCache from view-owned images. Main-actor gaps measure scheduling
@@ -122,7 +114,7 @@ hashes when comparing candidates, including untracked production Swift files.
 
 The first investigation and implementation acceptance list are in
 [the performance review](Archive/2026-10-12/PERFORMANCE_REVIEW_2026-10-12.md). This suite complements
-`run_performance_checks.sh`; it does not replace its 76 safety checks or native
+`run_performance_checks.sh`; it does not replace its 74 safety checks or native
 UI, volume/provider, cancellation, and memory-budget acceptance tests.
 
 The [implemented results](Archive/2026-10-12/PERFORMANCE_IMPLEMENTATION_2026-10-12.md) retain actual

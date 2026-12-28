@@ -7,17 +7,6 @@ import UniformTypeIdentifiers
 @main
 struct VideoChecks {
     static func main() async throws {
-        if CommandLine.arguments.count == 3,
-           CommandLine.arguments[1] == "--make-fixture" {
-            let folder = URL(fileURLWithPath: CommandLine.arguments[2], isDirectory: true)
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            try writeMovie(to: folder.appendingPathComponent("VIDEO.MOV"))
-            try writeSilentWAV(to: folder.appendingPathComponent("AUDIO.WAV"))
-            try writePhoto(to: folder.appendingPathComponent("PHOTO.JPG"))
-            print(folder.path)
-            return
-        }
-
         let folder = FileManager.default.temporaryDirectory
             .appendingPathComponent("LouppeVideoChecks-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -234,31 +223,6 @@ struct VideoChecks {
             pointer.advanced(by: row * wordsPerRow).initialize(repeating: color, count: 96)
         }
         return buffer
-    }
-
-    private static func writePhoto(to url: URL) throws {
-        let bitmap = NSBitmapImageRep(
-            bitmapDataPlanes: nil,
-            pixelsWide: 96,
-            pixelsHigh: 64,
-            bitsPerSample: 8,
-            samplesPerPixel: 4,
-            hasAlpha: true,
-            isPlanar: false,
-            colorSpaceName: .deviceRGB,
-            bytesPerRow: 0,
-            bitsPerPixel: 0
-        )
-        guard let bitmap else { throw CheckFailure("photo fixture allocation failed") }
-        NSGraphicsContext.saveGraphicsState()
-        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: bitmap)
-        NSColor.systemPurple.setFill()
-        NSRect(x: 0, y: 0, width: 96, height: 64).fill()
-        NSGraphicsContext.restoreGraphicsState()
-        guard let data = bitmap.representation(using: .jpeg, properties: [.compressionFactor: 0.9]) else {
-            throw CheckFailure("photo fixture encoding failed")
-        }
-        try data.write(to: url, options: .atomic)
     }
 
     private static func writeSilentWAV(to url: URL) throws {

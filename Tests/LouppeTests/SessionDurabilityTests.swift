@@ -3805,19 +3805,6 @@ final class SessionDurabilityTests: XCTestCase {
         }
     }
 
-    private func waitForIdentityConflict(
-        in store: SessionStore
-    ) async throws {
-        for _ in 0..<240 {
-            if case .welcome = store.phase,
-               store.scanError?.contains("not the same physical file") == true {
-                return
-            }
-            try await Task.sleep(nanoseconds: 25_000_000)
-        }
-        throw WaitError.timedOut
-    }
-
     private func waitForScanError(
         containing text: String,
         in store: SessionStore
@@ -3923,13 +3910,6 @@ final class SessionDurabilityTests: XCTestCase {
             SessionFile.self,
             from: Data(contentsOf: url)
         )
-    }
-
-    private func encodedSession(_ session: SessionFile) throws -> Data {
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        return try encoder.encode(session)
     }
 
     private func writeSession(_ session: SessionFile, to url: URL) throws {

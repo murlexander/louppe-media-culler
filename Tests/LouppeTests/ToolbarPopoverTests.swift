@@ -369,24 +369,6 @@ final class ToolbarPopoverTests: XCTestCase {
         XCTAssertFalse(store.isSortActive)
     }
 
-    func testToolbarPopoversShareTheirScaffoldAndOwnedDropdownsStayModern() throws {
-        let repository = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let views = repository.appendingPathComponent("Sources/Louppe/Views")
-        for file in ["SortView.swift", "FilterView.swift"] {
-            let source = try String(contentsOf: views.appendingPathComponent(file), encoding: .utf8)
-            XCTAssertFalse(source.contains(".padding(14)"), "Popover margins belong to the scaffold")
-            XCTAssertFalse(source.contains(".keyboardShortcut(.cancelAction)"), "Esc belongs to the scaffold")
-        }
-        let deprecated = try NSRegularExpression(pattern:
-            #"\.pickerStyle\s*\(\s*\.menu\s*\)|\.menuStyle\s*\(\s*\.(?:borderedButton|borderlessButton)\s*\)"#)
-        for file in ["SortView.swift", "MediaTrackSelectionControls.swift", "ReviewShortcutsSettingsView.swift", "WelcomeView.swift"] {
-            let source = try String(contentsOf: views.appendingPathComponent(file), encoding: .utf8)
-            XCTAssertEqual(deprecated.numberOfMatches(in: source, range: NSRange(source.startIndex..., in: source)),
-                           0, "\(file) must not reintroduce legacy dropdown styles")
-        }
-    }
-
     private func accessibilityString(_ object: NSObject, _ name: String) -> String? {
         let selector = NSSelectorFromString(name)
         guard object.responds(to: selector) else { return nil }

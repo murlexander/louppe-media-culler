@@ -17,15 +17,6 @@ struct PerformanceChecks {
             print("Session snapshot checks passed (\(repetitions) samples)")
             return
         }
-        // Reproduce this exact on-disk fixture without unrelated suite work.
-        if let requested = ProcessInfo.processInfo.environment["LOUPPE_PAIRING_FIXTURE_REPEATS"],
-           let repeats = Int(requested), (1...100).contains(repeats) {
-            for _ in 0..<repeats {
-                try await pairingToggleStaysReadyAndPersistsIndividualRatings()
-            }
-            print("Pairing fixture passed (\(repeats) repetitions)")
-            return
-        }
         // Comma-separated scenario names for repeated before/after timing.
         if let only = ProcessInfo.processInfo.environment["LOUPPE_PERFORMANCE_ONLY"] {
             for name in only.split(separator: ",") {
@@ -44,13 +35,11 @@ struct PerformanceChecks {
         try preparedFilterMatchesFoldedMetadataTokens()
         try preparedFilterUsesWholeDayBounds()
         try preparedFilterUsesSpecificDateCheckboxes()
-        try preparedFilterUsesSpecificYearCheckboxes()
         try preparedFilterUsesInclusiveExposureRanges()
         try neutralFullRangesKeepUnknownMetadataVisible()
         try mediaKindFilterSeparatesPhotosVideosAndAudio()
         try durationFilterAndSortHandleImagesAsMissingValues()
         try videoMetadataFiltersAndSortsUseCachedScanValues()
-        try durationFormattingCoversShortAndLongMovies()
         try selectionSummaryKeepsEveryDistinctMetadataValue()
         try pairedMetadataReportsEveryFileSize()
         try metadataSortKeepsMissingValuesLast()
@@ -59,12 +48,10 @@ struct PerformanceChecks {
         try folderScannerStopsAfterProgressCancellation()
         try folderScannerFindsDeepMediaWithoutFollowingSymlinkLoop()
         try rawJPEGPairingIsDeterministic()
-        try caseSensitivePairingKeepsDistinctBasenames()
         try nonPhotoMediaNeverBecomesThePairForSameNamedRaw()
         try rawAndTiffStayIndependent()
         try rawJPEGPairingDefaultsToSeparate()
-        try separateRAWJPEGInitialScanBaseline()
-        try rawJPEGProjectionCachesMetadataAndPreservesRatings()
+        try rawJPEGProjectionPreservesRatings()
         try imageCacheKeyDoesNotTouchFilesystemAfterScan()
         try cleanUpScopeResolvesExpectedCandidates()
         try linearRestoreMergePreservesOrderAndOmitsLostPhoto()
@@ -121,12 +108,12 @@ struct PerformanceChecks {
         try batchDecisionUndoStaysNearTheDecision()
         try exportMoveRemovalUpdatesSessionState()
         if ProcessInfo.processInfo.environment["LOUPPE_SKIP_REAL_TRASH"] == "1" {
-            print("Performance checks passed (75/78; 3 real Trash checks explicitly skipped)")
+            print("Performance checks passed (71/74; 3 real Trash checks explicitly skipped)")
         } else {
             try cleanUpPairRoundTripsThroughTrash()
             try cleanUpPairFailureRollsBackFirstFile()
             try cleanUpRollbackPreservesRacingSourceReplacement()
-            print("Performance checks passed (78/78)")
+            print("Performance checks passed (74/74)")
         }
     }
 
@@ -178,28 +165,6 @@ struct PerformanceChecks {
         let prepared = PreparedPhotoFilter(filter)
         try expect(prepared.matches(first), "an included calendar day should remain visible")
         try expect(!prepared.matches(second), "an unchecked calendar day should be excluded")
-        try expect(!prepared.matches(unknown), "the unknown-date checkbox should exclude undated photos")
-    }
-
-    private static func preparedFilterUsesSpecificYearCheckboxes() throws {
-        let calendar = Calendar.current
-        guard let firstCapture = calendar.date(from: DateComponents(year: 2025, month: 12, day: 31, hour: 18)),
-              let secondCapture = calendar.date(from: DateComponents(year: 2026, month: 1, day: 1, hour: 9)) else {
-            throw CheckFailure("could not construct specific-year test values")
-        }
-        let first = makeItem(id: "FIRST.JPG", captureDate: firstCapture)
-        let second = makeItem(id: "SECOND.JPG", captureDate: secondCapture)
-        let unknown = makeItem(id: "UNKNOWN.JPG")
-        var filter = PhotoFilter()
-        filter.dateEnabled = true
-        filter.dateMode = .specificYears
-        filter.excludedYears = [CaptureYear(secondCapture, calendar: calendar)]
-        filter.excludesUnknownYear = true
-        // Day choices belong to Date mode and stay inert in Year mode.
-        filter.excludedDates = [calendar.startOfDay(for: firstCapture)]
-        let prepared = PreparedPhotoFilter(filter)
-        try expect(prepared.matches(first), "an included calendar year should remain visible")
-        try expect(!prepared.matches(second), "an unchecked calendar year should be excluded")
         try expect(!prepared.matches(unknown), "the unknown-date checkbox should exclude undated photos")
     }
 
@@ -321,13 +286,6 @@ struct PerformanceChecks {
                 == ["UHD.MOV", "HD.MOV", "PHOTO.JPG"],
             "video frame-rate sort should keep missing values last"
         )
-    }
-
-    private static func durationFormattingCoversShortAndLongMovies() throws {
-        try expect(MediaDurationFormat.display(0) == "0:00", "zero duration should stay visible")
-        try expect(MediaDurationFormat.display(65) == "1:05", "minute duration should be zero padded")
-        try expect(MediaDurationFormat.display(3_661) == "1:01:01", "hour duration should include hours")
-        try expect(MediaDurationFormat.display(nil) == "--:--", "missing duration should keep a visible placeholder")
     }
 
     private static func selectionSummaryKeepsEveryDistinctMetadataValue() throws {
@@ -609,32 +567,6 @@ struct PerformanceChecks {
         )
     }
 
-    private static func caseSensitivePairingKeepsDistinctBasenames() throws {
-        let root = URL(fileURLWithPath: "/tmp/CaseSensitivePairing")
-        let files = [
-            root.appendingPathComponent("SHOT.NEF"),
-            root.appendingPathComponent("shot.JPG"),
-        ]
-        let sensitive = FolderScanner.pairFiles(
-            files,
-            pairingMode: .together,
-            caseSensitiveNames: true
-        )
-        let insensitive = FolderScanner.pairFiles(
-            files,
-            pairingMode: .together,
-            caseSensitiveNames: false
-        )
-        try expect(
-            sensitive.count == 2 && sensitive.allSatisfy { $0.paired == nil },
-            "case-sensitive volumes must keep case-distinct basenames independent"
-        )
-        try expect(
-            insensitive.count == 1 && insensitive[0].paired != nil,
-            "case-insensitive volumes should still pair case-only filename variants"
-        )
-    }
-
     private static func nonPhotoMediaNeverBecomesThePairForSameNamedRaw() throws {
         let folder = try disposableFolder(named: "VideoPairing")
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -703,56 +635,7 @@ struct PerformanceChecks {
         try expect(paired[0].fileTypeLabel == "RAW + JPEG", "grouped mode should use the combined type")
     }
 
-    private static func separateRAWJPEGInitialScanBaseline() throws {
-        let folder = FileManager.default.temporaryDirectory
-            .appendingPathComponent(
-                "LouppeSeparateInitialScan-\(UUID().uuidString)",
-                isDirectory: true
-            )
-        try FileManager.default.createDirectory(
-            at: folder,
-            withIntermediateDirectories: true
-        )
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let fixture = try Data(contentsOf: URL(
-            fileURLWithPath: "Packaging/AppIcon/AppIcon.iconset/icon_16x16.png"
-        ))
-        for index in 0..<250 {
-            let stem = String(format: "IMG_%04d", index)
-            try fixture.write(
-                to: folder.appendingPathComponent("\(stem).NEF")
-            )
-            try fixture.write(
-                to: folder.appendingPathComponent("\(stem).JPG")
-            )
-        }
-
-        let separateStart = ContinuousClock.now
-        let separate = try FolderScanner.scan(folder) { _ in }
-        let separateElapsed = separateStart.duration(to: .now)
-        let groupedStart = ContinuousClock.now
-        let grouped = try FolderScanner.scan(
-            folder,
-            pairingMode: .together
-        ) { _ in }
-        let groupedElapsed = groupedStart.duration(to: .now)
-
-        try expect(
-            separate.count == 500
-                && separate.allSatisfy { $0.pairedURL == nil },
-            "fresh separate scan should expose every physical RAW and JPEG"
-        )
-        try expect(
-            grouped.count == 250
-                && grouped.allSatisfy { $0.pairedURL != nil },
-            "explicit grouped scan should preserve the established pair projection"
-        )
-        print(
-            "RAW+JPEG initial scan 250 pairs: separate \(separateElapsed), grouped \(groupedElapsed)"
-        )
-    }
-
-    private static func rawJPEGProjectionCachesMetadataAndPreservesRatings() throws {
+    private static func rawJPEGProjectionPreservesRatings() throws {
         let root = URL(fileURLWithPath: "/tmp/LouppePairingProjection", isDirectory: true)
         let rawURL = root.appendingPathComponent("SHOT.NEF")
         let jpegURL = root.appendingPathComponent("SHOT.JPG")
@@ -797,40 +680,6 @@ struct PerformanceChecks {
         try expect(
             separatedRatings == ["SHOT.NEF": .yes, "SHOT.JPG": .no],
             "separating a Mixed pair should restore its exact individual ratings"
-        )
-
-        let lightweightPair = PhotoItem(
-            id: "SHOT.NEF",
-            primaryURL: rawURL,
-            pairedURL: jpegURL,
-            captureDate: nil,
-            cameraModel: nil,
-            lensModel: nil,
-            fileSize: 10,
-            pairedFileSize: 5
-        )
-        let firstSplit = try FolderScanner.projectPairingMode(
-            .separate,
-            from: [lightweightPair],
-            root: root
-        )
-        try expect(
-            firstSplit.enrichedFileCount == 1,
-            "the first split should enrich only the lightweight JPEG partner"
-        )
-        let regrouped = try FolderScanner.projectPairingMode(
-            .together,
-            from: firstSplit.items,
-            root: root
-        )
-        let secondSplit = try FolderScanner.projectPairingMode(
-            .separate,
-            from: regrouped.items,
-            root: root
-        )
-        try expect(
-            secondSplit.enrichedFileCount == 0,
-            "later toggles should reuse cached JPEG metadata"
         )
     }
 

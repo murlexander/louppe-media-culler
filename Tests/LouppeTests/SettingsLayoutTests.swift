@@ -49,7 +49,6 @@ final class SettingsLayoutTests: XCTestCase {
         search.stringValue = ReviewShortcutAction.oneStar.title
         search.delegate?.controlTextDidChange?(Notification(name: NSControl.textDidChangeNotification, object: search))
         settle(host)
-        try snapshot(host, name: "keyboard-before-remap")
 
         let recorder = try XCTUnwrap(descendants(host).compactMap { $0 as? ReviewShortcutRecorderButton }
             .first { $0.actionTitle == ReviewShortcutAction.oneStar.title })
@@ -63,7 +62,6 @@ final class SettingsLayoutTests: XCTestCase {
         XCTAssertEqual(saved.binding(for: .oneStar).keyCode, 16)
         XCTAssertFalse(recorder.isRecording)
         XCTAssertEqual(recorder.shortcutTitle, saved.display(for: saved.binding(for: .oneStar)))
-        try snapshot(host, name: "keyboard-after-remap")
     }
 
     func testSettingsUsesTwoNativePagesAndKeepsShortcutsOnTheirOwnPage() throws {
@@ -86,7 +84,6 @@ final class SettingsLayoutTests: XCTestCase {
         settle(host.view)
 
         let tabs = try XCTUnwrap(descendants(host.view).compactMap { $0 as? NSTabView }.first)
-        try snapshot(try XCTUnwrap(window.contentView?.superview), name: "pages-general")
         XCTAssertEqual(tabs.tabViewItems.map(\.label), [L10n.text("General"), L10n.text("Keyboard shortcuts")])
         XCTAssertFalse(descendants(host.view).contains { $0 is NativeSearchField.SearchField },
                        "General must not include the shortcut editor")
@@ -100,7 +97,6 @@ final class SettingsLayoutTests: XCTestCase {
                        "Shortcut subsections must start collapsed")
         XCTAssertEqual(descendants(host.view).filter { $0 is NSScrollView }.count, 1,
                        "Each page must own its scrolling form")
-        try snapshot(try XCTUnwrap(window.contentView?.superview), name: "pages-shortcuts")
 
         search.setAccessibilityFocused(true)
         XCTAssertNotNil(search.currentEditor(), "Explicit accessibility focus must still edit search")
@@ -143,17 +139,14 @@ final class SettingsLayoutTests: XCTestCase {
         XCTAssertGreaterThan(document.bounds.height, scroll.contentView.bounds.height)
         XCTAssertEqual(host.bounds.width, 620, accuracy: 1)
         XCTAssertEqual(host.bounds.height, 600, accuracy: 1)
-        try snapshot(host, name: "top")
 
         document.scroll(NSPoint(x: 0, y: 520))
         settle(host)
-        try snapshot(host, name: "middle")
 
         document.scroll(NSPoint(x: 0, y: document.bounds.height))
         scroll.reflectScrolledClipView(scroll.contentView)
         settle(host)
         XCTAssertGreaterThan(scroll.contentView.bounds.minY, 0, "The lower settings must be reachable")
-        try snapshot(host, name: "bottom")
     }
 
     func testGetStartedButtonOpensHelpAndTipsTogglePersists() throws {
@@ -172,7 +165,6 @@ final class SettingsLayoutTests: XCTestCase {
         let window = mountedWindow(host, width: 520, height: 240)
         defer { window.close() }
         settle(host)
-        try snapshot(host, name: "get-started")
 
         // Prefer actual AppKit control geometry. SwiftUI can render controls
         // without publishing native control children or an in-process AX tree;
@@ -191,7 +183,6 @@ final class SettingsLayoutTests: XCTestCase {
         try click(host, window: window, x: tipsPoint.x, fromTop: tipsPoint.fromTop)
         XCTAssertTrue(defaults.bool(forKey: "louppe.showQuickStart"),
                       "clicking the rendered toggle must persist the existing review/footer preference")
-        try snapshot(host, name: "get-started-tips-enabled")
         try click(host, window: window, x: tipsPoint.x, fromTop: tipsPoint.fromTop)
         XCTAssertFalse(defaults.bool(forKey: "louppe.showQuickStart"),
                        "a second native click must persist the disabled preference")
@@ -209,7 +200,6 @@ final class SettingsLayoutTests: XCTestCase {
         let window = mountedWindow(host, width: 520, height: 240)
         defer { window.close() }
         settle(host)
-        try snapshot(host, name: "get-started-structure")
         guard !(host.accessibilityChildren() ?? []).isEmpty else {
             throw XCTSkip("SwiftUI's XCTest host has no in-process accessibility children; native route/preference interaction is tested separately.")
         }
@@ -234,7 +224,6 @@ final class SettingsLayoutTests: XCTestCase {
         let window = mountedWindow(host, width: 640, height: 600)
         defer { window.close() }
         settle(host)
-        try snapshot(host, name: "help-get-started")
 
         guard !(host.accessibilityChildren() ?? []).isEmpty else {
             throw XCTSkip("SwiftUI's XCTest host has no in-process accessibility children; the mounted Help snapshot still records the guide.")
@@ -311,15 +300,5 @@ final class SettingsLayoutTests: XCTestCase {
 
     private func descendants(_ view: NSView) -> [NSView] {
         [view] + view.subviews.flatMap(descendants)
-    }
-
-    private func snapshot(_ view: NSView, name: String) throws {
-        guard let path = ProcessInfo.processInfo.environment["LOUPPE_SETTINGS_SNAPSHOTS"] else { return }
-        let directory = URL(fileURLWithPath: path)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let bitmap = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
-        view.cacheDisplay(in: view.bounds, to: bitmap)
-        let data = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
-        try data.write(to: directory.appendingPathComponent("\(name).png"))
     }
 }

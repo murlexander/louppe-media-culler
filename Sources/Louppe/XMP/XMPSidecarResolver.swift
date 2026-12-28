@@ -449,8 +449,7 @@ struct XMPFamilyMembership: Equatable, Sendable {
     }
 
     func validate(removing moved: Set<XMPExactFileSystemPath> = [],
-                  isCancelled: () -> Bool = { false },
-                  measured: (Int, Int) -> Void = { _, _ in }) throws {
+                  isCancelled: () -> Bool = { false }) throws {
         try parent.requireCurrentPath()
         let directory = try XMPExactFileSystemPath(url: parent.url)
         let sensitive = try Self.caseSensitivity(in: directory)
@@ -459,7 +458,7 @@ struct XMPFamilyMembership: Equatable, Sendable {
         // Nested-stem media matter only when moving their shared application
         // packet. They do not own this family's canonical packet.
         let actual = try Self.census(directory: directory, binding: parent,
-                                      isCancelled: isCancelled, measured: measured) { name in
+                                      isCancelled: isCancelled) { name in
             stems.contains(Self.key(Self.stem(name), sensitive))
                 || applicationStems.contains(Self.key(Self.stem(name), sensitive))
                 || stems.contains(Self.key(name, sensitive))
@@ -532,7 +531,6 @@ struct XMPFamilyMembership: Equatable, Sendable {
 
     static func census(directory: XMPExactFileSystemPath, binding: DurableFileIO.DirectoryBinding,
                        isCancelled: () -> Bool = { false },
-                       measured: (Int, Int) -> Void = { _, _ in },
                        matches: (String) -> Bool) throws -> Set<XMPExactFileSystemPath> {
         try autoreleasepool {
             try XMPSidecarResolver.checkCancellation(isCancelled)
@@ -576,7 +574,6 @@ struct XMPFamilyMembership: Equatable, Sendable {
                 result.insert(path)
             }
             try XMPSidecarResolver.checkCancellation(isCancelled)
-            measured(visited, result.count)
             #if LOUPPE_TEST_SEAMS
             XMPBoundaryMetrics.shared.record(visited: visited)
             #endif

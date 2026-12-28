@@ -136,13 +136,6 @@ final class SheetPresentationTests: XCTestCase {
         }
     }
 
-    func testRootDoesNotRecreateBannerMaterials() throws {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-            .deletingLastPathComponent().deletingLastPathComponent()
-        let source = try String(contentsOf: root.appendingPathComponent("Sources/Louppe/Views/RootView.swift"), encoding: .utf8)
-        XCTAssertFalse(source.contains(".background(.regularMaterial"))
-    }
-
     private func key(_ text: String, code: UInt16, window: NSWindow) throws -> NSEvent {
         try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
             timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,

@@ -389,71 +389,7 @@ final class ArchiveMetadataCacheStorageTests: XCTestCase {
                        ArchiveMetadataIndex.maximumEntries)
     }
 
-    // MARK: Measurements (opt-in)
-
-    /// LOUPPE_ARCHIVE_INDEX_BENCHMARK=1 measures synthetic 17k/100k sets.
-    /// LOUPPE_ARCHIVE_INDEX_REAL_V1=<copy of a v1 snapshot> adds a real file.
-    func testCompactFormatBenchmark() throws {
-        let environment = ProcessInfo.processInfo.environment
-        guard environment["LOUPPE_ARCHIVE_INDEX_BENCHMARK"] == "1" else {
-            throw XCTSkip("Set LOUPPE_ARCHIVE_INDEX_BENCHMARK=1 to measure the metadata snapshot format.")
-        }
-        func median(_ body: () throws -> Void) rethrows -> Double {
-            var samples: [Double] = []
-            for _ in 0..<5 {
-                let start = ContinuousClock.now
-                try body()
-                let elapsed = ContinuousClock.now - start
-                samples.append(Double(elapsed.components.seconds) * 1_000
-                               + Double(elapsed.components.attoseconds) / 1e15)
-            }
-            return samples.sorted()[2]
-        }
-        func report(_ label: String, entries: [ArchiveMetadataIndex.Entry], v1: Data, context: String, folder: String) throws {
-            var legacyCount = 0
-            let v1Parse = try median {
-                legacyCount = try JSONDecoder().decode(LegacyEnvelope.self, from: v1).entries.count
-            }
-            var v2: Data?
-            let encode = median { v2 = ArchiveMetadataIndex.encode(entries, context: context, folderPath: folder) }
-            let data = try XCTUnwrap(v2)
-            var decoded: [String: ArchiveMetadataIndex.Entry]?
-            let decode = median { decoded = ArchiveMetadataIndex.decode(data, context: context, folderPath: folder) }
-            XCTAssertEqual(decoded?.count, entries.count)
-            for entry in entries { XCTAssertEqual(decoded?[entry.path], entry) }
-            print(String(format: "ARCHIVE_INDEX %@ entries=%d v1_bytes=%d v1_per_entry=%.0f v1_parse_ms=%.1f "
-                + "v2_bytes=%d v2_per_entry=%.1f ratio=%.1fx v2_encode_ms=%.1f v2_decode_ms=%.1f",
-                label, entries.count, v1.count, Double(v1.count) / Double(max(1, legacyCount)), v1Parse,
-                data.count, Double(data.count) / Double(entries.count), Double(v1.count) / Double(data.count),
-                encode, decode))
-        }
-        for count in [17_000, 100_000] {
-            let folder = "/Volumes/WORK_FAST_A/2023-2026%20archive"
-            let entries = SyntheticArchiveEntries.make(count: count, root: folder)
-            let context = ArchiveMetadataIndex.currentContext
-            try report("synthetic", entries: entries,
-                       v1: SyntheticArchiveEntries.legacyJSON(entries, context: context), context: context, folder: folder)
-        }
-        if let path = environment["LOUPPE_ARCHIVE_INDEX_REAL_V1"] {
-            let v1 = try Data(contentsOf: URL(fileURLWithPath: path))
-            let envelope = try JSONDecoder().decode(LegacyEnvelope.self, from: v1)
-            var legacy: [String: ArchiveMetadataIndex.Entry]?
-            let production = try median {
-                legacy = ArchiveMetadataIndex.decodeLegacy(v1, context: envelope.context, isCancelled: { false })
-            }
-            let entries = try XCTUnwrap(legacy).values.sorted { $0.path < $1.path }
-            print(String(format: "ARCHIVE_INDEX real v1_production_load_ms=%.1f", production))
-            try report("real", entries: entries, v1: v1, context: envelope.context, folder: "/Volumes/WORK_FAST_A")
-        }
-    }
-
     // MARK: Helpers
-
-    private struct LegacyEnvelope: Decodable {
-        let schemaVersion: Int
-        let context: String
-        let entries: [ArchiveMetadataIndex.Entry]
-    }
 
     static func bookmarks() -> SecurityScopedFolderBookmarks.Operations {
         .init(resolve: { data in

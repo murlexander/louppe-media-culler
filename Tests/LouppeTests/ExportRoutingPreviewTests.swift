@@ -71,43 +71,7 @@ final class ExportRoutingPreviewTests: XCTestCase {
         XCTAssertTrue(tail.contains("UNMATCHED_09999.JPG"), "The last unmatched item must stay reachable")
     }
 
-    /// Interleaved A/B measurement harness for AUD-12. Opt in with
-    /// LOUPPE_EXPORT_PREVIEW_MEASURE=1; it prints medians and is not a gate.
-    func testMeasureEagerVersusLazyRoutingPreview() async throws {
-        guard ProcessInfo.processInfo.environment["LOUPPE_EXPORT_PREVIEW_MEASURE"] == "1" else {
-            throw XCTSkip("Set LOUPPE_EXPORT_PREVIEW_MEASURE=1 to measure")
-        }
-        let samples = Int(ProcessInfo.processInfo.environment["LOUPPE_EXPORT_PREVIEW_SAMPLES"] ?? "") ?? 5
-        for (name, files, unmatched) in [("single-route-10k", 10_000, 0), ("unmatched-10k", 1, 10_000), ("both-10k", 10_000, 10_000)] {
-            let plan = Self.plan(routeFiles: [files], unmatched: unmatched)
-            var results: [String: [Sample]] = ["eager": [], "lazy": []]
-            for _ in 0..<samples {
-                for variant in ["eager", "lazy"] {
-                    let view: AnyView = variant == "eager"
-                        ? AnyView(Self.sheet(EagerRoutingPreviewBaseline(plan: plan)))
-                        : AnyView(Self.sheet(MultiDestinationPlanPreviewList(plan: plan)))
-                    results[variant]!.append(try await Self.measure(view))
-                }
-            }
-            for variant in ["eager", "lazy"] {
-                let values = results[variant]!
-                func summary(_ key: KeyPath<Sample, Double>) -> String {
-                    let sorted = values.map { $0[keyPath: key] }.sorted()
-                    return String(format: "median %.1f [%.1f–%.1f]", sorted[sorted.count / 2], sorted.first!, sorted.last!)
-                }
-                print("AUD12 \(name) \(variant): open ms \(summary(\.openMilliseconds)); scroll20 ms \(summary(\.scrollMilliseconds)); realized \(summary(\.realizedRows)); footprint MiB \(summary(\.footprintDeltaMiB))")
-            }
-        }
-    }
-
-    // MARK: - Fixtures and measurement
-
-    struct Sample {
-        let openMilliseconds: Double
-        let scrollMilliseconds: Double
-        let realizedRows: Double
-        let footprintDeltaMiB: Double
-    }
+    // MARK: - Fixtures
 
     struct Mounted {
         let host: NSView
@@ -170,41 +134,6 @@ final class ExportRoutingPreviewTests: XCTestCase {
         return Mounted(host: host, window: window)
     }
 
-    static func measure(_ view: AnyView) async throws -> Sample {
-        let footprintBefore = physicalFootprint()
-        let start = ContinuousClock.now
-        _ = NSApplication.shared
-        let host = NSHostingView(rootView: view)
-        let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 640, height: 620),
-                              styleMask: [.titled], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = host
-        host.layoutSubtreeIfNeeded()
-        let opened = ContinuousClock.now
-        let footprintAfter = physicalFootprint()
-        var scrollDuration = Duration.zero
-        if let scroll = scrollView(in: host) {
-            let scrollStart = ContinuousClock.now
-            for step in 1...20 {
-                Self.scroll(scroll, toFraction: Double(step) / 20)
-                host.layoutSubtreeIfNeeded()
-            }
-            scrollDuration = ContinuousClock.now - scrollStart
-            Self.scroll(scroll, toFraction: 0)
-            host.layoutSubtreeIfNeeded()
-        }
-        let realized = selectableRowTexts(in: host).count
-        window.contentView = nil
-        window.close()
-        try await Task.sleep(for: .milliseconds(30))
-        return Sample(
-            openMilliseconds: milliseconds(opened - start),
-            scrollMilliseconds: milliseconds(scrollDuration),
-            realizedRows: Double(realized),
-            footprintDeltaMiB: Double(Int64(footprintAfter) - Int64(footprintBefore)) / 1_048_576
-        )
-    }
-
     static func scroll(_ scroll: NSScrollView, toFraction fraction: Double) {
         guard let document = scroll.documentView else { return }
         let maxY = max(0, document.frame.height - scroll.contentView.bounds.height)
@@ -236,66 +165,5 @@ final class ExportRoutingPreviewTests: XCTestCase {
         }
         visit(view)
         return texts
-    }
-
-    static func physicalFootprint() -> UInt64 {
-        var info = task_vm_info_data_t()
-        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
-        let result = withUnsafeMutablePointer(to: &info) {
-            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
-                task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count)
-            }
-        }
-        return result == KERN_SUCCESS ? info.phys_footprint : 0
-    }
-
-    static func milliseconds(_ duration: Duration) -> Double {
-        let parts = duration.components
-        return Double(parts.seconds) * 1000 + Double(parts.attoseconds) / 1e15
-    }
-}
-
-/// Verbatim layout of the pre-AUD-12 preview: one lazy child per route, each
-/// containing an eager VStack of every file, plus an eager unmatched stack.
-/// Kept only as the measurement baseline.
-private struct EagerRoutingPreviewBaseline: View {
-    let plan: MultiDestinationExportPlan
-
-    var body: some View {
-        Group {
-            LazyVStack(alignment: .leading, spacing: 14) {
-                ForEach(plan.routes) { route in
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text("\(route.route.predicate.displayName) → \(route.destination.path)")
-                            .font(.subheadline.weight(.semibold))
-                        Text(MultiDestinationPlanPreviewList.routeCountText(route))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        ForEach(route.files) { file in
-                            Text(MultiDestinationPlanPreviewList.filePreviewText(file))
-                                .font(.caption.monospaced())
-                                .foregroundStyle(file.role == .media ? .primary : .secondary)
-                                .textSelection(.enabled)
-                        }
-                    }
-                    Divider()
-                }
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Unmatched — not copied")
-                        .font(.subheadline.weight(.semibold))
-                    if plan.unmatchedNames.isEmpty {
-                        Text("Every current item is routed exactly once.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    } else {
-                        ForEach(plan.unmatchedNames, id: \.self) { name in
-                            Text(name)
-                                .font(.caption.monospaced())
-                                .textSelection(.enabled)
-                        }
-                    }
-                }
-            }
-        }
     }
 }

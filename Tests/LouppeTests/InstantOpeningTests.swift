@@ -172,26 +172,6 @@ final class InstantOpeningTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(store.currentItem?.rating, .undecided)
     }
 
-    func testLivePinnedOpeningReadOnly() async throws {
-        guard let path = ProcessInfo.processInfo.environment["LOUPPE_INSTANT_OPEN_FOLDER"] else {
-            throw XCTSkip("Opt-in read-only real-drive measurement")
-        }
-        let folder = URL(fileURLWithPath: path, isDirectory: true)
-        let backup = FileManager.default.temporaryDirectory.appendingPathComponent("Louppe-Instant-Profile-\(UUID())")
-        defer { try? FileManager.default.removeItem(at: backup) }
-        let clock = ContinuousClock()
-        let start = clock.now
-        let identity = try SessionPersistence.SourceFolderIdentity.capture(at: folder)
-        let cache = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Caches/com.alexandermarkin.louppe/archive-metadata-v2")
-        let index = try XCTUnwrap(ArchiveMetadataIndex(folder: folder, folderIdentity: identity, cacheDirectory: cache))
-        let result = try await SessionOpeningWorker.prepare(folder: folder, pairingMode: .separate,
-            expectedPinnedIdentity: .init(source: identity), persistence: SessionPersistence(backupDirectory: backup),
-            recorder: SessionOpeningRecorder(), preview: { snapshot in
-                print("INSTANT OPEN cached=\(snapshot.isCached) items=\(snapshot.items.count) elapsed=\(start.duration(to: clock.now))")
-            }, hooks: .init(metadataIndex: index))
-        print("INSTANT READY items=\(result.restoration.items.count) elapsed=\(start.duration(to: clock.now))")
-    }
-
     func testCacheProjectionPreservesExactNamesPairingAndRejectsOutsidePaths() throws {
         let fixture = try ArchiveMetadataFixture(names: ["a b/é%.JPG", "PAIR.RAF", "PAIR.JPG"])
         defer { fixture.remove() }

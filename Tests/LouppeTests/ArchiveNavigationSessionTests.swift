@@ -195,6 +195,18 @@ final class ArchiveNavigationSessionTests: XCTestCase {
         await finish(store)
     }
 
+    func testChoosingTheBrowserFromGridReturnsToGallery() async throws {
+        let fixture = try Fixture(); defer { fixture.remove() }
+        let store = fixture.store()
+        store.openFolder(fixture.media)
+        try await ready(store)
+        store.viewMode = .grid
+        store.showLeadingPane(.browser)
+        XCTAssertEqual(store.viewMode, .gallery)
+        XCTAssertTrue(store.isLeadingPaneVisible)
+        await finish(store)
+    }
+
     func testScopeTotalsAndClearEnablementFollowRatingsUndoAndFiltering() async throws {
         let fixture = try Fixture(); defer { fixture.remove() }
         let store = fixture.store()

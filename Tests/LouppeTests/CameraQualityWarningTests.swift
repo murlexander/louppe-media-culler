@@ -51,19 +51,6 @@ final class CameraQualityWarningTests: XCTestCase {
         )
     }
 
-    func testCustomPreferencesPersistIndependently() {
-        let saved = CameraQualityWarningPreferences(
-            isEnabled: false,
-            highISOThreshold: 3_200,
-            slowShutterThreshold: 1.0 / 60.0,
-            clippingPercentageThreshold: 5
-        )
-
-        saved.save(to: defaults)
-
-        XCTAssertEqual(CameraQualityWarningPreferences.load(from: defaults), saved)
-    }
-
     func testInvalidStoredThresholdsSafelyUseDefaults() {
         defaults.set(-1, forKey: CameraQualityWarningPreferences.Keys.highISOThreshold)
         defaults.set(0, forKey: CameraQualityWarningPreferences.Keys.slowShutterThreshold)
@@ -225,6 +212,7 @@ final class CameraQualityWarningTests: XCTestCase {
 
     func testArbitraryCustomThresholdsAndIndependentEnabledFlagsPersist() {
         let saved = CameraQualityWarningPreferences(
+            isEnabled: false,
             isHighISOEnabled: false,
             isSlowShutterEnabled: true,
             isClippingEnabled: false,

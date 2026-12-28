@@ -64,13 +64,6 @@ final class LouppeSpeedCueFilterTests: XCTestCase {
                 store.filter.selectedQualityCues = [.slowShutter]
             }) { store.filter.selectedQualityCues = [.highISO] }
             XCTAssertEqual(store.visibleGroups.count, 1)
-            var ids: Set<String> = []
-            try report.measure(name: "legacy.classify-and-build-ids", count: count) {
-                ids = Set(items.lazy.filter { item in
-                    store.qualityCues(for: item).contains { $0.kind == .highISO }
-                }.map(\.id))
-            }
-            XCTAssertEqual(ids.count, (count + 1) / 2)
             store.beginTerminationPreparation()
         }
         try report.finish()

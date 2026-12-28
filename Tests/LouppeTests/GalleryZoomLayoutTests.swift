@@ -65,7 +65,6 @@ final class GalleryZoomLayoutTests: XCTestCase {
                 XCTAssertLessThanOrEqual(host.fittingSize.height, 60)
                 XCTAssertEqual(host.fittingSize.height, 36, accuracy: 0.5,
                                "Zoom glass must match the native toolbar group height")
-                try snapshot(host, name: "zoom-\(scheme)-\(direction)")
             }
         }
     }
@@ -218,15 +217,5 @@ final class GalleryZoomLayoutTests: XCTestCase {
 
     private func descendants(_ view: NSView) -> [NSView] {
         [view] + view.subviews.flatMap(descendants)
-    }
-
-    private func snapshot(_ view: NSView, name: String) throws {
-        guard let path = ProcessInfo.processInfo.environment["LOUPPE_ZOOM_SNAPSHOTS"] else { return }
-        let directory = URL(fileURLWithPath: path)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let bitmap = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
-        view.cacheDisplay(in: view.bounds, to: bitmap)
-        let data = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
-        try data.write(to: directory.appendingPathComponent("\(name).png"))
     }
 }

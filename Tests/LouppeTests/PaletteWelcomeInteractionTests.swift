@@ -229,7 +229,6 @@ final class PaletteWelcomeInteractionTests: XCTestCase {
         store.recentFolders = []
         try await settle(host)
         _ = try element(labeled: L10n.text("Open Anyway"), in: host)
-        try await captureWarning("welcome-open-anyway", host: host, window: window, size: measured)
 
         store.openMismatchedSessionAnyway()
         try await waitForRemedy { store.canOpenIdentityConflictAsNewSession }
@@ -249,22 +248,6 @@ final class PaletteWelcomeInteractionTests: XCTestCase {
         let helpFooterTop = window.contentLayoutRect.minY + 24 + 28
         XCTAssertGreaterThan(remedy.minY, helpFooterTop, "The remedy clears the Help button's reserved space")
         XCTAssertEqual(try Data(contentsOf: sidecar), savedBytes)
-        try await captureWarning("welcome-open-as-new", host: host, window: window, size: measured)
-    }
-
-    private func captureWarning(_ name: String, host: NSView, window: NSWindow, size: CGSize) async throws {
-        guard let path = ProcessInfo.processInfo.environment["LOUPPE_UI_SNAPSHOTS"], !path.isEmpty else { return }
-        let output = URL(fileURLWithPath: path, isDirectory: true)
-        try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
-        window.setContentSize(size)
-        for (suffix, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
-            window.appearance = NSAppearance(named: appearance)
-            try await settle(host)
-            let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
-            host.cacheDisplay(in: host.bounds, to: bitmap)
-            try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
-                .write(to: output.appendingPathComponent("\(name)-\(suffix).png"))
-        }
     }
 
     private func waitForRemedy(_ condition: () -> Bool) async throws {

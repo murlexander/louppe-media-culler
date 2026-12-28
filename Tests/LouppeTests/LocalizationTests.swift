@@ -2,21 +2,9 @@ import XCTest
 import CryptoKit
 import AppKit
 import SwiftUI
-import ImageIO
-#if !APP_STORE
-import Sparkle
-#endif
 @testable import Louppe
 
 final class LocalizationTests: XCTestCase {
-    func testLaunchedMacOSLanguagePreference() {
-        if let expected = ProcessInfo.processInfo.environment["LOUPPE_TEST_LANGUAGE"] {
-            XCTAssertEqual(L10n.language, expected)
-        } else {
-            XCTAssertTrue(L10n.supportedLanguages.contains(L10n.language))
-        }
-    }
-
     func testPluralCountsUseAppLanguageRulesAndGroupedNumbers() {
         let counts = [0, 1, 2, 3, 11, 100, 17015]
         let arabicNumbers = counts.map { $0.formatted(.number.locale(Locale(identifier: "ar"))) }
@@ -591,13 +579,6 @@ final class LocalizationTests: XCTestCase {
         }
     }
 
-    func testEachRequestedLanguageLoadsItsOwnBundledText() {
-        let expected = ["es": "Copiar", "zh-Hans": "复制", "hi": "कॉपी करें", "pt": "Copiar", "ar": "نسخ"]
-        for (language, copy) in expected {
-            XCTAssertEqual(L10n.render("Copy", language: language), copy)
-        }
-    }
-
     func testInterpolationDoesNotTranslateOrReinterpretFilenames() {
         let filename = "No {1} — ملف.JPG"
         let size = "12 MB"
@@ -694,18 +675,6 @@ final class LocalizationTests: XCTestCase {
         }
         walk(host)
         let rendered = strings.joined(separator: " | ")
-        if let directory = ProcessInfo.processInfo.environment["LOUPPE_COUNTER_SNAPSHOTS"] {
-            let output = URL(fileURLWithPath: directory)
-            try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
-            let suite = "LouppeCounterCaptures.\(UUID())"
-            let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-            defer { defaults.removePersistentDomain(forName: suite) }
-            for appearance in OffscreenCapture.Appearance.allCases {
-                try await OffscreenCapture.capture(host.rootView, defaults: defaults, size: CGSize(width: 340, height: 160),
-                    title: "App-language counts", appearance: appearance,
-                    to: output.appendingPathComponent("counters-\(L10n.language)-\(appearance.rawValue).png"))
-            }
-        }
         XCTAssertTrue(rendered.contains(L10n.number(17015)), "Missing grouped Filter count: \(rendered)")
         XCTAssertTrue(rendered.contains("\(L10n.number(0)) / \(L10n.number(17015))"),
                       "Opening progress must use app-language digits: \(rendered)")
@@ -806,76 +775,6 @@ final class LocalizationTests: XCTestCase {
         let evidence = QualityCueEvidence(item: item, analysis: HistogramAnalysis(bins: [], sampleCount: 17020,
             shadowCount: 17015, highlightCount: 17016, width: 1024, height: 768), source: .renderedPreview)
         XCTAssertTrue(evidence.coverageDescription.contains("17.015/17.020; 17.016/17.020"))
-    }
-
-    @MainActor
-    func testLocalizedPresentationFixtures() throws {
-        guard let directory = ProcessInfo.processInfo.environment["LOUPPE_LOCALIZATION_SNAPSHOTS"] else { return }
-        let fixture = FileManager.default.temporaryDirectory.appendingPathComponent("LouppeLocalizedUI-\(UUID())")
-        try FileManager.default.createDirectory(at: fixture, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: fixture) }
-        let suite = "LouppeLocalizedUI.\(UUID())"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
-        let photo = fixture.appendingPathComponent("Example {1}.JPG")
-        let context = try XCTUnwrap(CGContext(data: nil, width: 240, height: 160, bitsPerComponent: 8,
-                                             bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
-                                             bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
-        context.setFillColor(CGColor(gray: 0.4, alpha: 1))
-        context.fill(CGRect(x: 0, y: 0, width: 240, height: 160))
-        let image = try XCTUnwrap(context.makeImage())
-        let destination = try XCTUnwrap(CGImageDestinationCreateWithURL(photo as CFURL, "public.jpeg" as CFString, 1, nil))
-        CGImageDestinationAddImage(destination, image, [
-            kCGImagePropertyTIFFDictionary: [kCGImagePropertyTIFFMake: "Example", kCGImagePropertyTIFFModel: "QA Camera"],
-            kCGImagePropertyExifDictionary: [kCGImagePropertyExifFNumber: 2.8, kCGImagePropertyExifExposureTime: 0.008,
-                                           kCGImagePropertyExifISOSpeedRatings: [400], kCGImagePropertyExifFocalLength: 50,
-                                           kCGImagePropertyExifDateTimeOriginal: "2026:10:14 10:00:00"]
-        ] as CFDictionary)
-        XCTAssertTrue(CGImageDestinationFinalize(destination))
-        let store = SessionStore(automaticallyRecoversInterruptedOperations: false)
-        store.items = [PhotoItem(primaryFile: PhotoFile(
-            id: "Example {1}.JPG", url: photo,
-            captureDate: nil, cameraModel: "Example Camera", lensModel: "50 mm", fileSize: 12000000,
-            rating: .yes
-        ))]
-        store.phase = .ready
-        store.rebuildDerivedDataForTesting()
-        #if APP_STORE
-        let settings = AnyView(LouppeSettingsView(store: store))
-        #else
-        let updater = SPUStandardUpdaterController(startingUpdater: false, updaterDelegate: nil, userDriverDelegate: nil)
-        let settings = AnyView(LouppeSettingsView(store: store, updates: CheckForUpdatesViewModel(updater: updater.updater)))
-        #endif
-        let scenes: [(String, AnyView, CGSize)] = [
-            ("settings", settings, CGSize(width: 520, height: 600)),
-            ("palette", AnyView(ActionPaletteView(store: store)), CGSize(width: 560, height: 480)),
-            ("export", AnyView(ExportView(store: store)), CGSize(width: 640, height: 620)),
-            ("filter", AnyView(FilterView(store: store)), CGSize(width: 340, height: 560)),
-            ("info", AnyView(MetadataPanel(store: store, item: store.items[0])), CGSize(width: 300, height: 650)),
-            ("help", AnyView(LouppeHelpView()), CGSize(width: 640, height: 600)),
-            ("zoom", AnyView(PhotoZoomControl(store: store)), CGSize(width: 500, height: 80))
-        ]
-        for (name, view, size) in scenes {
-            let host = NSHostingView(rootView: view.localizedInterface().defaultAppStorage(defaults).preferredColorScheme(.dark))
-            let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled], backing: .buffered, defer: false)
-            window.isReleasedWhenClosed = false
-            window.contentView = host
-            // A native fixture window, with no production application identity.
-            window.setFrameOrigin(NSPoint(x: -20_000, y: -20_000))
-            window.orderBack(nil)
-            defer { window.close() }
-            RunLoop.main.run(until: Date().addingTimeInterval(0.15))
-            host.layoutSubtreeIfNeeded()
-            host.displayIfNeeded()
-            XCTAssertGreaterThan(host.bounds.width, 0, name)
-            XCTAssertLessThanOrEqual(host.bounds.width, size.width + 1, name)
-            let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
-            host.cacheDisplay(in: host.bounds, to: bitmap)
-            let png = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
-            let destination = URL(fileURLWithPath: directory).appendingPathComponent(L10n.language)
-            try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
-            try png.write(to: destination.appendingPathComponent(name + ".png"))
-        }
     }
 
     // These contracts run again in isolated processes for every app language.

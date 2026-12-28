@@ -273,7 +273,6 @@ final class DateYearFilterTests: XCTestCase {
                 if direction == .leftToRight {
                     XCTAssertEqual(control.selectedSegment,
                                    [DateFilterMode.range, .specificYears, .specificDates].firstIndex(of: mode))
-                    try snapshot(host, name: "date-filter-\(mode)")
                 }
             }
         }
@@ -372,16 +371,6 @@ final class DateYearFilterTests: XCTestCase {
         RunLoop.current.run(until: Date().addingTimeInterval(0.2))
         host.layoutSubtreeIfNeeded()
         return window
-    }
-
-    private func snapshot(_ view: NSView, name: String) throws {
-        guard let path = ProcessInfo.processInfo.environment["LOUPPE_SETTINGS_SNAPSHOTS"] else { return }
-        let directory = URL(fileURLWithPath: path)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let bitmap = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
-        view.cacheDisplay(in: view.bounds, to: bitmap)
-        let data = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
-        try data.write(to: directory.appendingPathComponent("\(name).png"))
     }
 }
 #endif

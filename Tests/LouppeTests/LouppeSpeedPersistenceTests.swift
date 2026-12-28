@@ -39,7 +39,7 @@ final class LouppeSpeedPersistenceTests: XCTestCase {
         try report.finish()
     }
 
-    func testSnapshotJSONFormattingHypothesis() throws {
+    func testSnapshotEncoding() throws {
         try SpeedBenchmark.requireEnabled()
         let report = SpeedReport(suite: "persistence-json-format")
         for count in SpeedBenchmark.sizes {
@@ -63,36 +63,11 @@ final class LouppeSpeedPersistenceTests: XCTestCase {
             )
             let canonicalEncoder = makeEncoder(format: [.sortedKeys])
             let canonical = try canonicalEncoder.encode(session)
-            var byteCounts: [String: Int] = [:]
-            let variants: [(String, JSONEncoder.OutputFormatting)] = [
-                ("pretty-sorted", [.prettyPrinted, .sortedKeys]),
-                ("compact-sorted", [.sortedKeys]),
-                ("compact", [])
-            ]
-            for (name, formatting) in variants {
-                let encoder = makeEncoder(format: formatting)
-                var encoded = Data()
-                try report.measure(name: "json.encode.\(name)", count: count) {
-                    encoded = try encoder.encode(session)
-                }
-                byteCounts[name] = encoded.count
-                let decoder = JSONDecoder()
-                decoder.dateDecodingStrategy = .iso8601
-                let decoded = try decoder.decode(SessionFile.self, from: encoded)
-                XCTAssertEqual(try canonicalEncoder.encode(decoded), canonical,
-                               "Formatting must preserve every persisted field and its order.")
-                XCTAssertEqual(decoded.entries.count, count)
-                XCTAssertEqual(decoded.recoveryEntries?.first?.id, session.recoveryEntries?.first?.id)
-            }
             var production = Data()
             try report.measure(name: "json.encode.production-compact-sorted", count: count) {
                 production = try SessionPersistence.encodeSnapshot(session)
             }
             XCTAssertEqual(production, canonical)
-            let prettyBytes = byteCounts["pretty-sorted"]!
-            let compactSortedBytes = byteCounts["compact-sorted"]!
-            let compactBytes = byteCounts["compact"]!
-            print("SPEED_JSON_BYTES count=\(count) pretty=\(prettyBytes) compactSorted=\(compactSortedBytes) compact=\(compactBytes)")
         }
         try report.finish()
     }
@@ -152,49 +127,21 @@ final class LouppeSpeedPersistenceTests: XCTestCase {
         try report.finish()
     }
 
-    /// Mirrors the production snapshot map to isolate needless burst-only
-    /// exact/visual arrays. This is an allocation hypothesis, not a UI timing.
-    func testBurstInputConstructionHypothesis() throws {
+    /// Capture bursts read dates only, so production builds no exact or visual inputs.
+    func testBurstInputConstruction() throws {
         try SpeedBenchmark.requireEnabled()
         let report = SpeedReport(suite: "burst-input-allocation")
         for count in SpeedBenchmark.sizes {
             let items = (0..<count).map { makeItem($0) }
-            var full: [DuplicateBurstAnalysis.Input] = []
-            var metadataOnly: [DuplicateBurstAnalysis.Input] = []
-            try report.measure(name: "burst.input.full-production-shape", count: count) {
-                full = items.map { item in
-                    let files = item.individualFiles
-                    return DuplicateBurstAnalysis.Input(
-                        id: item.id, mediaKind: item.mediaKind, captureDate: item.captureDate,
-                        captureDateEvidence: item.captureDateEvidence,
-                        exactFiles: files.map { .init(reviewItemID: item.id, url: $0.url, fileSize: $0.fileSize,
-                                                     expectedIdentity: $0.scannedIdentity) },
-                        visualFiles: item.mediaKind == .photo && item.isSupported
-                            ? files.map { .init(url: $0.url, expectedIdentity: $0.scannedIdentity) } : []
-                    )
-                }
-            }
-            try report.measure(name: "burst.input.metadata-only-hypothesis", count: count) {
-                metadataOnly = items.map { item in
-                    .init(id: item.id, mediaKind: item.mediaKind, captureDate: item.captureDate,
-                          captureDateEvidence: item.captureDateEvidence, exactFiles: [], visualFiles: [])
-                }
-            }
             var production: [DuplicateBurstAnalysis.Input] = []
             try report.measure(name: "burst.input.metadata-only-production", count: count) {
                 production = DuplicateBurstAnalysis.inputs(from: items, mode: .captureBursts)
             }
             XCTAssertTrue(production.allSatisfy { $0.exactFiles.isEmpty && $0.visualFiles.isEmpty })
             let productionResult = try DuplicateBurstAnalysis.analyze(production, mode: .captureBursts)
-            let fullResult = try DuplicateBurstAnalysis.analyze(full, mode: .captureBursts)
-            XCTAssertEqual(productionResult.burstCandidates, fullResult.burstCandidates)
-            let lightResult = try DuplicateBurstAnalysis.analyze(metadataOnly, mode: .captureBursts)
-            XCTAssertEqual(fullResult.burstCandidates, lightResult.burstCandidates)
-            XCTAssertEqual(fullResult.groups(for: .captureBursts, visualDistance: 8, burstInterval: 2),
-                           lightResult.groups(for: .captureBursts, visualDistance: 8, burstInterval: 2))
-            XCTAssertEqual(lightResult.analyzedExactFileCount, 0)
-            XCTAssertEqual(lightResult.analyzedVisualPhotoCount, 0)
-            XCTAssertFalse(lightResult.supports(.likelySimilarPhotos))
+            XCTAssertEqual(productionResult.analyzedExactFileCount, 0)
+            XCTAssertEqual(productionResult.analyzedVisualPhotoCount, 0)
+            XCTAssertFalse(productionResult.supports(.likelySimilarPhotos))
         }
         try report.finish()
     }

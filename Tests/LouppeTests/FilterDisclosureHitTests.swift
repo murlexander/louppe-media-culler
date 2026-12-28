@@ -94,7 +94,6 @@ final class FilterDisclosureHitTests: XCTestCase {
         let scroll = try XCTUnwrap(descendants(host).compactMap { $0 as? NSScrollView }.first)
         let document = try XCTUnwrap(scroll.documentView)
         let collapsedHeight = document.bounds.height
-        try snapshot(host, name: "filter-collapsed")
         // Rows end 14 points before the scroll view's physical right edge;
         // that margin belongs to the scroller, so click inside the row.
         let point = scroll.convert(NSPoint(x: scroll.bounds.width - 30, y: scroll.isFlipped ? 2 : scroll.bounds.height - 2), to: host)
@@ -103,21 +102,10 @@ final class FilterDisclosureHitTests: XCTestCase {
         XCTAssertGreaterThan(document.bounds.height, collapsedHeight + 40,
                              "Clicking the top padding opens the first disclosure in the real scroll view")
         XCTAssertEqual(store.filter, expected, "Expanding a section cannot alter filter predicates")
-        try snapshot(host, name: "filter-quality-expanded")
     }
 
     private func descendants(_ view: NSView) -> [NSView] {
         [view] + view.subviews.flatMap(descendants)
-    }
-
-    private func snapshot(_ view: NSView, name: String) throws {
-        guard let path = ProcessInfo.processInfo.environment["LOUPPE_SETTINGS_SNAPSHOTS"] else { return }
-        let directory = URL(fileURLWithPath: path)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let bitmap = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
-        view.cacheDisplay(in: view.bounds, to: bitmap)
-        let data = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
-        try data.write(to: directory.appendingPathComponent("\(name).png"))
     }
 
     private func mount<V: View>(_ host: NSHostingView<V>) -> NSWindow {

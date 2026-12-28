@@ -291,15 +291,6 @@ final class MediaAccessibilityTests: XCTestCase {
                 XCTAssertFalse(window.isVisible)
                 XCTAssertFalse(window.isKeyWindow)
                 let retry = try XCTUnwrap(retryButton(in: host))
-                if let output = ProcessInfo.processInfo.environment["LOUPPE_TRACK_OPTIONS_SNAPSHOTS"] {
-                    let folder = URL(fileURLWithPath: output, isDirectory: true)
-                    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-                    let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
-                    host.cacheDisplay(in: host.bounds, to: bitmap)
-                    let suffix = "\(scheme == .light ? "light" : "dark")-\(direction == .leftToRight ? "ltr" : "rtl")"
-                    try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
-                        .write(to: folder.appendingPathComponent("track-options-\(suffix).png"))
-                }
                 let press = NSSelectorFromString("accessibilityPerformPress")
                 XCTAssertTrue(retry.responds(to: press))
                 retry.perform(press)

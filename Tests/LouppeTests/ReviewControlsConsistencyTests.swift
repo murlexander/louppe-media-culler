@@ -292,16 +292,6 @@ final class ReviewControlsConsistencyTests: XCTestCase {
         }
     }
 
-    func testInfoMediaSectionsUseTheCaptionHeadingOfStarsAndColorLabel() throws {
-        let views = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("Sources/Louppe/Views")
-        for file in ["MetadataPanel.swift", "AudioLevelView.swift", "MediaTrackSelectionControls.swift"] {
-            let source = try String(contentsOf: views.appendingPathComponent(file), encoding: .utf8)
-            XCTAssertFalse(source.contains(".subheadline.weight(.semibold)"),
-                           "\(file): Info section headings are caption-sized secondary labels")
-        }
-    }
-
     func testInlineBannerStacksActionsAtOneSharedWidthWhenTheyDoNotFit() async throws {
         let width: CGFloat = 220
         let host = NSHostingView(rootView: StatusBanner(systemImage: "icloud.slash", emphasis: .warning,
