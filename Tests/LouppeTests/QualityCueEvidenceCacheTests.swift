@@ -275,7 +275,7 @@ final class QualityCueEvidenceCacheTests: XCTestCase {
         store.items.map { item in
             let evidence = store.qualityEvidence(for: item)
             let cues = store.qualityCues(for: item).map { "\($0.kind):\($0.measuredValue)" }.joined(separator: ",")
-            return "\(item.displayName) \(store.qualityCueStatus(for: item)) \(evidence?.isApproximate ?? false) "
+            return "\(item.displayName) \(evidence?.isApproximate ?? false) "
                 + "\(evidence?.sampleCount ?? -1)/\(evidence?.shadowCount ?? -1)/\(evidence?.highlightCount ?? -1) "
                 + "\(evidence?.width ?? -1)x\(evidence?.height ?? -1) [\(cues)]"
         }

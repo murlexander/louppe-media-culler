@@ -140,8 +140,7 @@ final class MenuShortcutColumns {
         trackingMenus = trackingMenus.filter { Self.belongsToMainMenu(Self.menuAncestorIDs($0.value.menu)) }
         let context = ReviewShortcutContext(
             viewMode: store.viewMode, mediaKind: store.currentItem?.mediaKind,
-            isPlayable: store.currentItem?.isPlayableMedia == true,
-            canSeekVideo: store.canSeekCurrentVideo
+            isPlayable: store.currentItem?.isPlayableMedia == true
         )
         let entries = Self.entries(preferences: .load(from: defaults),
                                    commandPreferences: .load(from: defaults), context: context)

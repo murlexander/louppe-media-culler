@@ -3718,7 +3718,7 @@ struct PerformanceChecks {
             selection.indices == [3] && replacement == 3,
             "removing current should move the anchor to the surviving item"
         )
-        _ = selection.clear(items: items)
+        _ = selection.replace(with: [], items: items)
         try expect(
             selection.indices.isEmpty && selection.itemIDs.isEmpty,
             "clearing selection should clear both projections"
@@ -3796,7 +3796,6 @@ struct PerformanceChecks {
             itemIDs: ["B.PNG", "C.JPG", "MISSING.JPG"],
             items: reordered,
             preparedIndex: prepared,
-            visibleOnly: true,
             currentIndex: 3
         )
         try expect(

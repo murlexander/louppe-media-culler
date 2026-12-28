@@ -8,7 +8,7 @@ enum ReviewShortcutContext: String, CaseIterable, Codable, Sendable {
     case gridPhoto, gridPlayableVideo, gridOtherVideo
     case gridPlayableAudio, gridOtherAudio, gridText, gridEmpty
 
-    init(viewMode: ViewMode, mediaKind: MediaKind?, isPlayable: Bool, canSeekVideo: Bool) {
+    init(viewMode: ViewMode, mediaKind: MediaKind?, isPlayable: Bool) {
         let gallery = viewMode == .gallery
         switch mediaKind {
         case .photo: self = gallery ? .galleryPhoto : .gridPhoto

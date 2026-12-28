@@ -11,8 +11,7 @@ struct ActionPaletteView: View {
 
     private func shortcut(_ action: ReviewShortcutAction) -> String {
         let context = ReviewShortcutContext(viewMode: store.viewMode, mediaKind: store.currentItem?.mediaKind,
-                                            isPlayable: store.currentItem?.isPlayableMedia == true,
-                                            canSeekVideo: store.canSeekCurrentVideo)
+                                            isPlayable: store.currentItem?.isPlayableMedia == true)
         return ReviewShortcutPreferences.decode(shortcutSettings)
             .compactHints(for: action, context: context)
             .joined(separator: " / ")
@@ -256,7 +255,7 @@ struct ActionPaletteView: View {
         [
             ActionPaletteAction(
                 id: "export",
-                category: L10n.text("Files"),
+                category: L10n.text("Files & folders"),
                 title: L10n.text("Export…"),
                 detail: L10n.text("Copy, move, or write Metadata (XMP)"),
                 symbol: "square.and.arrow.up",
@@ -267,7 +266,7 @@ struct ActionPaletteView: View {
             ),
             ActionPaletteAction(
                 id: "share-originals",
-                category: L10n.text("Files"),
+                category: L10n.text("Files & folders"),
                 title: L10n.text("Share…"),
                 detail: L10n.text("Send the selected originals with AirDrop, Messages or another app"),
                 symbol: "square.and.arrow.up",
@@ -278,7 +277,7 @@ struct ActionPaletteView: View {
         ] + openWithActions() + [
             ActionPaletteAction(
                 id: "rename-files-from-metadata",
-                category: L10n.text("Files"),
+                category: L10n.text("Files & folders"),
                 title: L10n.text("Rename Files…"),
                 detail: L10n.text("Preview names built from date, time, camera, lens, and sequence"),
                 symbol: "textformat",
@@ -291,7 +290,7 @@ struct ActionPaletteView: View {
             ),
             ActionPaletteAction(
                 id: "organize",
-                category: L10n.text("Files"),
+                category: L10n.text("Files & folders"),
                 title: L10n.text("Organize Source Folder…"),
                 detail: L10n.text("Preview a metadata-based folder layout"),
                 symbol: "folder.badge.gearshape",
@@ -301,7 +300,7 @@ struct ActionPaletteView: View {
             ),
             ActionPaletteAction(
                 id: "organize-date-taken-only",
-                category: L10n.text("Files"),
+                category: L10n.text("Files & folders"),
                 title: L10n.text("Organize by Date Taken Only…"),
                 detail: L10n.text("Preview folders named by date taken"),
                 symbol: "calendar.badge.clock",
@@ -318,7 +317,7 @@ struct ActionPaletteView: View {
             ),
             ActionPaletteAction(
                 id: "open-folder",
-                category: L10n.text("Files"),
+                category: L10n.text("Files & folders"),
                 title: L10n.text("Open Folder…"),
                 detail: L10n.text("Save, then choose another media folder"),
                 symbol: "folder",
@@ -330,7 +329,7 @@ struct ActionPaletteView: View {
         ] + (store.canOpenWholeFolder ? [
             ActionPaletteAction(
                 id: "open-whole-folder",
-                category: L10n.text("Files"),
+                category: L10n.text("Files & folders"),
                 title: L10n.text("Open Whole Folder"),
                 detail: L10n.text("Review everything in the folder of the selected files"),
                 symbol: "folder",
@@ -341,7 +340,7 @@ struct ActionPaletteView: View {
         ] : []) + [
             ActionPaletteAction(
                 id: "rescan",
-                category: L10n.text("Files"),
+                category: L10n.text("Files & folders"),
                 title: L10n.text("Rescan Folder"),
                 detail: L10n.text("Find new or changed media in this folder"),
                 symbol: "arrow.triangle.2.circlepath",
@@ -352,7 +351,7 @@ struct ActionPaletteView: View {
             ),
             ActionPaletteAction(
                 id: "close-session",
-                category: L10n.text("Files"),
+                category: L10n.text("Files & folders"),
                 title: L10n.text("Close Folder"),
                 detail: L10n.text("Save and return to the folder chooser"),
                 symbol: "folder.badge.minus",
@@ -365,7 +364,7 @@ struct ActionPaletteView: View {
         + [
             ActionPaletteAction(
                 id: "filter",
-                category: L10n.text("Find and arrange"),
+                category: L10n.text("Find & arrange"),
                 title: L10n.text("Filter Media…"),
                 detail: L10n.text("Filter by metadata, date, type, camera, lens, or video details"),
                 symbol: ToolbarStateIcon.filterSymbol,
@@ -375,7 +374,7 @@ struct ActionPaletteView: View {
             ),
             ActionPaletteAction(
                 id: "filter-search",
-                category: L10n.text("Find and arrange"),
+                category: L10n.text("Find & arrange"),
                 title: L10n.text("Search Media…"),
                 detail: L10n.text("Open Filter and focus Search"),
                 symbol: "magnifyingglass",
@@ -389,7 +388,7 @@ struct ActionPaletteView: View {
         + [
             ActionPaletteAction(
                 id: "reset-filter",
-                category: L10n.text("Find and arrange"),
+                category: L10n.text("Find & arrange"),
                 title: L10n.text("Reset Filters"),
                 detail: L10n.text("Show the full folder again"),
                 symbol: "line.3.horizontal.decrease.circle.fill",
@@ -399,7 +398,7 @@ struct ActionPaletteView: View {
             ),
             ActionPaletteAction(
                 id: "sort",
-                category: L10n.text("Find and arrange"),
+                category: L10n.text("Find & arrange"),
                 title: L10n.text("Sort Media…"),
                 detail: L10n.text("Choose date, stars, color, camera, video details, and more"),
                 symbol: ToolbarStateIcon.sortSymbol,
@@ -416,7 +415,7 @@ struct ActionPaletteView: View {
             ),
             ActionPaletteAction(
                 id: "sort-by-video-resolution",
-                category: L10n.text("Find and arrange"),
+                category: L10n.text("Find & arrange"),
                 title: L10n.text("Sort by Video Resolution"),
                 detail: L10n.text("Order videos by pixel dimensions"),
                 symbol: "rectangle.on.rectangle",
@@ -427,7 +426,7 @@ struct ActionPaletteView: View {
             ),
             ActionPaletteAction(
                 id: "sort-by-video-frame-rate",
-                category: L10n.text("Find and arrange"),
+                category: L10n.text("Find & arrange"),
                 title: L10n.text("Sort by Video Frame Rate"),
                 detail: L10n.text("Order videos by frame rate"),
                 symbol: "speedometer",
@@ -438,7 +437,7 @@ struct ActionPaletteView: View {
             ),
             ActionPaletteAction(
                 id: "sort-by-video-codec",
-                category: L10n.text("Find and arrange"),
+                category: L10n.text("Find & arrange"),
                 title: L10n.text("Sort by Video Codec"),
                 detail: L10n.text("Order videos by codec"),
                 symbol: "film.stack",
@@ -449,7 +448,7 @@ struct ActionPaletteView: View {
             ),
             ActionPaletteAction(
                 id: "analyze-duplicate-burst-groups",
-                category: L10n.text("Find and arrange"),
+                category: L10n.text("Find & arrange"),
                 title: L10n.text("Analyze Duplicate + Burst Groups"),
                 detail: L10n.text("Analyze locally; files and ratings stay unchanged"),
                 symbol: "rectangle.3.group",
@@ -461,7 +460,7 @@ struct ActionPaletteView: View {
             ),
             ActionPaletteAction(
                 id: "review-exact-duplicates",
-                category: L10n.text("Find and arrange"),
+                category: L10n.text("Find & arrange"),
                 title: L10n.text("Review Exact Duplicates"),
                 detail: L10n.text("Show verified byte-identical files as groups"),
                 symbol: "doc.on.doc",
@@ -474,7 +473,7 @@ struct ActionPaletteView: View {
             ),
             ActionPaletteAction(
                 id: "review-likely-similar-photos",
-                category: L10n.text("Find and arrange"),
+                category: L10n.text("Find & arrange"),
                 title: L10n.text("Review Likely Similar Photos"),
                 detail: L10n.text("Group local preview matches; inspect before deciding"),
                 symbol: "photo.on.rectangle.angled",
@@ -486,7 +485,7 @@ struct ActionPaletteView: View {
             ),
             ActionPaletteAction(
                 id: "review-capture-bursts",
-                category: L10n.text("Find and arrange"),
+                category: L10n.text("Find & arrange"),
                 title: L10n.text("Review Capture Bursts"),
                 detail: L10n.text("Group photos taken close together in time"),
                 symbol: "rectangle.stack",
@@ -498,7 +497,7 @@ struct ActionPaletteView: View {
             ),
             ActionPaletteAction(
                 id: "return-normal-review",
-                category: L10n.text("Find and arrange"),
+                category: L10n.text("Find & arrange"),
                 title: L10n.text("Return to Normal Review"),
                 detail: L10n.text("Restore normal filtered order"),
                 symbol: "arrow.uturn.backward.circle",
@@ -508,7 +507,7 @@ struct ActionPaletteView: View {
             ),
             ActionPaletteAction(
                 id: "toggle-raw-jpeg-pairing",
-                category: L10n.text("Find and arrange"),
+                category: L10n.text("Find & arrange"),
                 title: store.rawJPEGPairingMode == .together
                     ? L10n.text("Review RAW + JPEG Separately")
                     : RawJPEGPairingMode.togetherControlTitle,
@@ -533,7 +532,7 @@ struct ActionPaletteView: View {
             ),
             ActionPaletteAction(
                 id: "mark-yes",
-                category: L10n.text("Review metadata"),
+                category: L10n.text("Rate & label"),
                 title: L10n.text("Mark Yes"),
                 detail: L10n.text("Mark Yes; advance if enabled in Review settings. Press again to make it Unmarked."),
                 symbol: "checkmark.circle",
@@ -544,7 +543,7 @@ struct ActionPaletteView: View {
             ),
             ActionPaletteAction(
                 id: "mark-no",
-                category: L10n.text("Review metadata"),
+                category: L10n.text("Rate & label"),
                 title: L10n.text("Mark No"),
                 detail: L10n.text("Mark No; advance if enabled in Review settings. Press again to make it Unmarked."),
                 symbol: "xmark.circle",
@@ -555,7 +554,7 @@ struct ActionPaletteView: View {
             ),
             ActionPaletteAction(
                 id: "clear-stars",
-                category: L10n.text("Review metadata"),
+                category: L10n.text("Rate & label"),
                 title: L10n.text("Clear Stars"),
                 detail: L10n.text("Remove the star rating from the current photo or selection"),
                 symbol: "star.slash",
@@ -569,7 +568,7 @@ struct ActionPaletteView: View {
         + [
             ActionPaletteAction(
                 id: "clear-color-label",
-                category: L10n.text("Review metadata"),
+                category: L10n.text("Rate & label"),
                 title: L10n.text("Clear Color Label"),
                 detail: L10n.text("Remove the color label from the current photo or selection"),
                 symbol: "tag.slash",
@@ -582,7 +581,7 @@ struct ActionPaletteView: View {
         + [
             ActionPaletteAction(
                 id: "select-previous-item",
-                category: L10n.text("Navigate and play"),
+                category: L10n.text("Navigate & play"),
                 title: L10n.text("Select Previous Item"),
                 detail: L10n.text("Choose the previous visible item, including when reviewing a video"),
                 symbol: "chevron.left",
@@ -594,7 +593,7 @@ struct ActionPaletteView: View {
             ),
             ActionPaletteAction(
                 id: "select-next-item",
-                category: L10n.text("Navigate and play"),
+                category: L10n.text("Navigate & play"),
                 title: L10n.text("Select Next Item"),
                 detail: L10n.text("Choose the next visible item, including when reviewing a video"),
                 symbol: "chevron.right",
@@ -606,7 +605,7 @@ struct ActionPaletteView: View {
             ),
             ActionPaletteAction(
                 id: "grid-item-above",
-                category: L10n.text("Navigate and play"),
+                category: L10n.text("Navigate & play"),
                 title: L10n.text("Select Grid Item Above"),
                 detail: L10n.text("Move to the item in the row above"),
                 symbol: "chevron.up",
@@ -618,7 +617,7 @@ struct ActionPaletteView: View {
             ),
             ActionPaletteAction(
                 id: "grid-item-below",
-                category: L10n.text("Navigate and play"),
+                category: L10n.text("Navigate & play"),
                 title: L10n.text("Select Grid Item Below"),
                 detail: L10n.text("Move to the item in the row below"),
                 symbol: "chevron.down",
@@ -630,7 +629,7 @@ struct ActionPaletteView: View {
             ),
             ActionPaletteAction(
                 id: "decrease-playback-rate",
-                category: L10n.text("Navigate and play"),
+                category: L10n.text("Navigate & play"),
                 title: L10n.text("Slower Playback"),
                 detail: L10n.text("Step down through the available video or audio playback speeds"),
                 symbol: "backward.end",
@@ -645,7 +644,7 @@ struct ActionPaletteView: View {
             ),
             ActionPaletteAction(
                 id: "increase-playback-rate",
-                category: L10n.text("Navigate and play"),
+                category: L10n.text("Navigate & play"),
                 title: L10n.text("Faster Playback"),
                 detail: L10n.text("Step up through the available video or audio playback speeds"),
                 symbol: "forward.end",
@@ -660,7 +659,7 @@ struct ActionPaletteView: View {
             ),
             ActionPaletteAction(
                 id: "seek-video-backward",
-                category: L10n.text("Navigate and play"),
+                category: L10n.text("Navigate & play"),
                 title: L10n.text("Seek Video Backward 0.5 Seconds"),
                 detail: L10n.text("Inspect the current Gallery video half a second earlier"),
                 symbol: "gobackward",
@@ -671,7 +670,7 @@ struct ActionPaletteView: View {
             ),
             ActionPaletteAction(
                 id: "seek-video-forward",
-                category: L10n.text("Navigate and play"),
+                category: L10n.text("Navigate & play"),
                 title: L10n.text("Seek Video Forward 0.5 Seconds"),
                 detail: L10n.text("Inspect the current Gallery video half a second later"),
                 symbol: "goforward",
@@ -682,7 +681,7 @@ struct ActionPaletteView: View {
             ),
             ActionPaletteAction(
                 id: "seek-video-backward-large",
-                category: L10n.text("Navigate and play"),
+                category: L10n.text("Navigate & play"),
                 title: L10n.text("Seek Video Backward 5 Seconds"),
                 detail: L10n.text("Jump five seconds earlier in the current Gallery video"),
                 symbol: "gobackward.5",
@@ -693,7 +692,7 @@ struct ActionPaletteView: View {
             ),
             ActionPaletteAction(
                 id: "seek-video-forward-large",
-                category: L10n.text("Navigate and play"),
+                category: L10n.text("Navigate & play"),
                 title: L10n.text("Seek Video Forward 5 Seconds"),
                 detail: L10n.text("Jump five seconds later in the current Gallery video"),
                 symbol: "goforward.5",
@@ -704,7 +703,7 @@ struct ActionPaletteView: View {
             ),
             ActionPaletteAction(
                 id: "toggle-current-media",
-                category: L10n.text("Navigate and play"),
+                category: L10n.text("Navigate & play"),
                 title: L10n.text("Play or Pause Current Media"),
                 detail: L10n.text("Play or pause the current video or audio recording"),
                 symbol: "playpause",
@@ -715,51 +714,47 @@ struct ActionPaletteView: View {
             ),
             ActionPaletteAction(
                 id: "set-playback-rate-1x",
-                category: L10n.text("Navigate and play"),
+                category: L10n.text("Navigate & play"),
                 title: L10n.text("Set Playback Speed to 1×"),
                 detail: L10n.text("Review the current video or audio recording at normal speed"),
                 symbol: "1.circle",
-                shortcut: nil,
                 keywords: [L10n.text("video"), L10n.text("audio"), "clip", "recording", "playback", "speed", "normal", "1x"],
                 isEnabled: store.canSetCurrentPlayableMediaPlaybackRate,
                 perform: { store.setCurrentPlayableMediaPlaybackRate(1) }
             ),
             ActionPaletteAction(
                 id: "set-playback-rate-1-5x",
-                category: L10n.text("Navigate and play"),
+                category: L10n.text("Navigate & play"),
                 title: L10n.text("Set Playback Speed to 1.5×"),
                 detail: L10n.text("Play the current video or audio recording at 1.5× speed"),
                 symbol: "1.circle",
-                shortcut: nil,
                 keywords: [L10n.text("video"), L10n.text("audio"), "clip", "recording", "playback", "speed", "1.5x"],
                 isEnabled: store.canSetCurrentPlayableMediaPlaybackRate,
                 perform: { store.setCurrentPlayableMediaPlaybackRate(1.5) }
             ),
             ActionPaletteAction(
                 id: "set-playback-rate-2x",
-                category: L10n.text("Navigate and play"),
+                category: L10n.text("Navigate & play"),
                 title: L10n.text("Set Playback Speed to 2×"),
                 detail: L10n.text("Review the current video or audio recording at double speed"),
                 symbol: "2.circle",
-                shortcut: nil,
                 keywords: [L10n.text("video"), L10n.text("audio"), "clip", "recording", "playback", "speed", "double", "2x"],
                 isEnabled: store.canSetCurrentPlayableMediaPlaybackRate,
                 perform: { store.setCurrentPlayableMediaPlaybackRate(2) }
             ),
             ActionPaletteAction(
                 id: "set-playback-rate-2-5x",
-                category: L10n.text("Navigate and play"),
+                category: L10n.text("Navigate & play"),
                 title: L10n.text("Set Playback Speed to 2.5×"),
                 detail: L10n.text("Play the current video or audio recording at 2.5× speed"),
                 symbol: "2.circle",
-                shortcut: nil,
                 keywords: [L10n.text("video"), L10n.text("audio"), "clip", "recording", "playback", "speed", "2.5x"],
                 isEnabled: store.canSetCurrentPlayableMediaPlaybackRate,
                 perform: { store.setCurrentPlayableMediaPlaybackRate(2.5) }
             ),
             ActionPaletteAction(
                 id: "select-all",
-                category: L10n.text("Selection and clean up"),
+                category: L10n.text("Select & clean up"),
                 title: L10n.text("Select All Visible Media"),
                 detail: L10n.text("Select every item that passes the current filter"),
                 symbol: "checklist",
@@ -770,7 +765,7 @@ struct ActionPaletteView: View {
             ),
             ActionPaletteAction(
                 id: "select-to-first",
-                category: L10n.text("Selection and clean up"),
+                category: L10n.text("Select & clean up"),
                 title: L10n.text("Select to First Item"),
                 detail: L10n.text("Extend the selection from the current item to the first visible item"),
                 symbol: "arrow.up.to.line",
@@ -781,7 +776,7 @@ struct ActionPaletteView: View {
             ),
             ActionPaletteAction(
                 id: "select-to-last",
-                category: L10n.text("Selection and clean up"),
+                category: L10n.text("Select & clean up"),
                 title: L10n.text("Select to Last Item"),
                 detail: L10n.text("Extend the selection from the current item to the last visible item"),
                 symbol: "arrow.down.to.line",
@@ -792,7 +787,7 @@ struct ActionPaletteView: View {
             ),
             ActionPaletteAction(
                 id: "clear-selection",
-                category: L10n.text("Selection and clean up"),
+                category: L10n.text("Select & clean up"),
                 title: L10n.text("Clear Selection"),
                 detail: L10n.text("Return to reviewing the current photo"),
                 symbol: "xmark.rectangle",
@@ -803,7 +798,7 @@ struct ActionPaletteView: View {
             ),
             ActionPaletteAction(
                 id: "trash-selection",
-                category: L10n.text("Selection and clean up"),
+                category: L10n.text("Select & clean up"),
                 title: store.selectionCleanUpTitle,
                 detail: store.camera == nil ? L10n.text("Palette confirms; ⌘⌫ skips confirmation")
                     : L10n.text("Each photo is copied to this Mac’s Trash before it is deleted from the camera."),
@@ -815,7 +810,7 @@ struct ActionPaletteView: View {
             ),
             ActionPaletteAction(
                 id: "trash-no",
-                category: L10n.text("Selection and clean up"),
+                category: L10n.text("Select & clean up"),
                 title: L10n.text("Trash No…"),
                 detail: L10n.text("Confirm which items to trash in the current Clean Up scope"),
                 symbol: "trash",
@@ -825,7 +820,7 @@ struct ActionPaletteView: View {
             ),
             ActionPaletteAction(
                 id: "keep-only-yes",
-                category: L10n.text("Selection and clean up"),
+                category: L10n.text("Select & clean up"),
                 title: L10n.text("Trash No + Unmarked…"),
                 detail: L10n.text("Confirm which items to trash in the current Clean Up scope"),
                 symbol: "trash",
@@ -835,7 +830,7 @@ struct ActionPaletteView: View {
             ),
             ActionPaletteAction(
                 id: "trash-paired-jpegs",
-                category: L10n.text("Selection and clean up"),
+                category: L10n.text("Select & clean up"),
                 title: L10n.text("Trash Paired JPEGs…"),
                 detail: L10n.text("Keep the RAW file from each matching RAW + JPEG pair"),
                 symbol: "photo.badge.minus",
@@ -845,7 +840,7 @@ struct ActionPaletteView: View {
             ),
             ActionPaletteAction(
                 id: "trash-paired-raws",
-                category: L10n.text("Selection and clean up"),
+                category: L10n.text("Select & clean up"),
                 title: L10n.text("Trash Paired RAWs…"),
                 detail: L10n.text("Keep the JPEG file from each matching RAW + JPEG pair"),
                 symbol: "photo.badge.minus",
@@ -855,7 +850,7 @@ struct ActionPaletteView: View {
             ),
             ActionPaletteAction(
                 id: "undo",
-                category: L10n.text("Selection and clean up"),
+                category: L10n.text("Select & clean up"),
                 title: L10n.text("Undo Louppe Action"),
                 detail: L10n.text("Restore the latest review, metadata, Trash, or organization action"),
                 symbol: "arrow.uturn.backward",
@@ -866,7 +861,7 @@ struct ActionPaletteView: View {
             ),
             ActionPaletteAction(
                 id: "clear-decisions",
-                category: L10n.text("Selection and clean up"),
+                category: L10n.text("Select & clean up"),
                 title: L10n.text("Clear All Decisions…"),
                 detail: L10n.text("Remove Yes and No decisions while keeping stars and color labels"),
                 symbol: "eraser",
@@ -877,7 +872,7 @@ struct ActionPaletteView: View {
             ),
             ActionPaletteAction(
                 id: "clear-stars-labels",
-                category: L10n.text("Selection and clean up"),
+                category: L10n.text("Select & clean up"),
                 title: L10n.text("Clear Stars and Labels…"),
                 detail: L10n.text("Remove stars and color labels while keeping Yes and No decisions"),
                 symbol: "star.slash",
@@ -887,7 +882,7 @@ struct ActionPaletteView: View {
             ),
             ActionPaletteAction(
                 id: "gallery",
-                category: L10n.text("View"),
+                category: L10n.text("View & inspect"),
                 title: L10n.text("Switch to Gallery"),
                 detail: L10n.text("Review one photo, video, or audio file at a time"),
                 symbol: "photo",
@@ -898,7 +893,7 @@ struct ActionPaletteView: View {
             ),
             ActionPaletteAction(
                 id: "grid",
-                category: L10n.text("View"),
+                category: L10n.text("View & inspect"),
                 title: L10n.text("Switch to Grid"),
                 detail: L10n.text("Review a visual overview of the folder"),
                 symbol: "square.grid.3x3",
@@ -909,7 +904,7 @@ struct ActionPaletteView: View {
             ),
             ActionPaletteAction(
                 id: "map",
-                category: L10n.text("View"),
+                category: L10n.text("View & inspect"),
                 title: L10n.text("Switch to Map"),
                 detail: L10n.text("Review photos and videos where they were taken"),
                 symbol: "map",
@@ -920,7 +915,7 @@ struct ActionPaletteView: View {
             ),
             ActionPaletteAction(
                 id: "grid-zoom-in",
-                category: L10n.text("View"),
+                category: L10n.text("View & inspect"),
                 title: L10n.text("Zoom In"),
                 detail: L10n.text("Show larger thumbnails in Grid or a closer map"),
                 symbol: "plus.magnifyingglass",
@@ -931,7 +926,7 @@ struct ActionPaletteView: View {
             ),
             ActionPaletteAction(
                 id: "grid-zoom-out",
-                category: L10n.text("View"),
+                category: L10n.text("View & inspect"),
                 title: L10n.text("Zoom Out"),
                 detail: L10n.text("Show smaller thumbnails in Grid or more of the map"),
                 symbol: "minus.magnifyingglass",
@@ -942,7 +937,7 @@ struct ActionPaletteView: View {
             ),
             ActionPaletteAction(
                 id: "actual-size",
-                category: L10n.text("View"),
+                category: L10n.text("View & inspect"),
                 title: store.isAtActualSize ? L10n.text("Return to Fit from 100%") : L10n.text("View at 100%"),
                 detail: L10n.text("Toggle source-pixel inspection in Gallery"),
                 symbol: "1.magnifyingglass",
@@ -954,7 +949,7 @@ struct ActionPaletteView: View {
             ),
             ActionPaletteAction(
                 id: "phone-size",
-                category: L10n.text("View"),
+                category: L10n.text("View & inspect"),
                 title: store.zoomMode == .small ? L10n.text("Return to Fit from Phone Size") : L10n.text("View Phone-Sized Preview"),
                 detail: L10n.text("Toggle a smaller preview in Gallery"),
                 symbol: "iphone",
@@ -966,7 +961,7 @@ struct ActionPaletteView: View {
             ),
             ActionPaletteAction(
                 id: "browser",
-                category: L10n.text("View"),
+                category: L10n.text("View & inspect"),
                 title: store.isArchiveBrowserVisible ? L10n.text("Hide Browser") : L10n.text("Show Browser"),
                 detail: L10n.text("Toggle the thumbnail browser in Gallery"),
                 symbol: "sidebar.left",
@@ -977,7 +972,7 @@ struct ActionPaletteView: View {
             ),
             ActionPaletteAction(
                 id: "info",
-                category: L10n.text("View"),
+                category: L10n.text("View & inspect"),
                 title: store.showMetadataPanel ? L10n.text("Hide Info") : L10n.text("Show Info"),
                 detail: L10n.text("Toggle the camera, histogram, and metadata panel"),
                 symbol: "info.circle",
@@ -988,7 +983,7 @@ struct ActionPaletteView: View {
             ),
             ActionPaletteAction(
                 id: "clipping",
-                category: L10n.text("View"),
+                category: L10n.text("View & inspect"),
                 title: store.showClippingWarnings ? L10n.text("Hide Preview Clipping Overlay") : L10n.text("Show Preview Clipping Overlay"),
                 detail: L10n.text("Mark clipping estimated from the displayed preview"),
                 symbol: "exclamationmark.triangle",
@@ -999,7 +994,7 @@ struct ActionPaletteView: View {
             ),
             ActionPaletteAction(
                 id: "focus-peaking",
-                category: L10n.text("View"),
+                category: L10n.text("View & inspect"),
                 title: store.showFocusPeaking ? L10n.text("Hide Focus Peaking") : L10n.text("Show Focus Peaking"),
                 detail: L10n.text("Mark sharp, in-focus edges on the photo"),
                 symbol: "scope",
@@ -1108,7 +1103,7 @@ struct ActionPaletteView: View {
         return editorCatalog.editors.map { editor in
             ActionPaletteAction(
                 id: "open-with-\(editor.id)",
-                category: L10n.text("Files"),
+                category: L10n.text("Files & folders"),
                 title: L10n.text("Open with \(editor.title)"),
                 detail: L10n.text("Open the selected originals in place"),
                 symbol: "arrow.up.forward.app",
@@ -1119,7 +1114,7 @@ struct ActionPaletteView: View {
         } + [
             ActionPaletteAction(
                 id: "open-with-default-app",
-                category: L10n.text("Files"),
+                category: L10n.text("Files & folders"),
                 title: L10n.text("Open with Default App"),
                 detail: L10n.text("Open each selected original in its default app"),
                 symbol: "arrow.up.forward.app",
@@ -1135,7 +1130,7 @@ struct ActionPaletteView: View {
             let title = L10n.plural("Set %lld Stars", rating.count)
             return ActionPaletteAction(
                 id: "stars-\(rating.count)",
-                category: L10n.text("Review metadata"),
+                category: L10n.text("Rate & label"),
                 title: title,
                 detail: L10n.text("Apply a portable star rating to the current photo or selection"),
                 symbol: "star",
@@ -1152,7 +1147,7 @@ struct ActionPaletteView: View {
             let title = L10n.text("Set \(label.localizedDisplayName) Color Label")
             return ActionPaletteAction(
                 id: "color-label-\(label.rawValue)",
-                category: L10n.text("Review metadata"),
+                category: L10n.text("Rate & label"),
                 title: title,
                 detail: L10n.text("Apply a portable color label to the current photo or selection"),
                 symbol: "tag",
@@ -1178,7 +1173,7 @@ struct ActionPaletteView: View {
             symbol: String, keywords: [String], isEnabled: Bool = true, perform: @escaping @MainActor () -> Void
         ) -> ActionPaletteAction {
             ActionPaletteAction(
-                id: id, category: L10n.text("Find and arrange"), title: title, detail: detail,
+                id: id, category: L10n.text("Find & arrange"), title: title, detail: detail,
                 symbol: symbol, keywords: keywords,
                 isEnabled: isEnabled && !store.isFileOperationRunning, perform: perform
             )
@@ -1226,7 +1221,7 @@ struct ActionPaletteView: View {
                 : folder.lastPathComponent
             return ActionPaletteAction(
                 id: "recent-folder-\(folder.path)",
-                category: L10n.text("Files"),
+                category: L10n.text("Files & folders"),
                 title: L10n.text("Open Recent Folder “\(name)”"),
                 detail: folder.path,
                 symbol: "clock.arrow.circlepath",
@@ -1244,44 +1239,10 @@ struct ActionPaletteAction: Identifiable {
     let title: String
     let detail: String
     let symbol: String
-    let shortcut: String?
+    var shortcut: String? = nil
     let keywords: [String]
     let isEnabled: Bool
     let perform: @MainActor () -> Void
-
-    init(
-        id: String,
-        category: String,
-        title: String,
-        detail: String,
-        symbol: String,
-        shortcut: String? = nil,
-        keywords: [String],
-        isEnabled: Bool,
-        perform: @escaping @MainActor () -> Void
-    ) {
-        self.id = id
-        switch category {
-        case L10n.text("Files"): self.category = L10n.text("Files & folders")
-        case L10n.text("Find and arrange"): self.category = L10n.text("Find & arrange")
-        case L10n.text("Review metadata"): self.category = L10n.text("Rate & label")
-        case L10n.text("Navigate and play"): self.category = L10n.text("Navigate & play")
-        case L10n.text("Selection and clean up"): self.category = L10n.text("Select & clean up")
-        case L10n.text("View"): self.category = L10n.text("View & inspect")
-        default: self.category = category
-        }
-        self.title = title
-        self.detail = detail
-        self.symbol = symbol
-        self.shortcut = shortcut
-        self.keywords = keywords
-        self.isEnabled = isEnabled
-        self.perform = perform
-    }
-
-    var searchText: String {
-        ([title, detail, category] + keywords).joined(separator: " ").lowercased()
-    }
 }
 
 /// Titles and intentional aliases outrank incidental words in descriptions.

@@ -123,7 +123,7 @@ final class LouppeSpeedInteractionMatrixTests: XCTestCase {
         repeat {
             host.layoutSubtreeIfNeeded()
             if descendants(host).compactMap({ $0 as? ThumbnailRenderMarker.MarkerView }).contains(where: {
-                $0.hasImage && $0.revision == item.contentRevision && !$0.isHiddenOrHasHiddenAncestor && !$0.visibleRect.isEmpty
+                $0.value.hasImage && $0.value.revision == item.contentRevision && !$0.isHiddenOrHasHiddenAncestor && !$0.visibleRect.isEmpty
             }) { return }
             try await Task.sleep(for: .milliseconds(2))
         } while ContinuousClock.now < deadline

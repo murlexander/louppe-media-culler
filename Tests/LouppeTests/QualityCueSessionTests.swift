@@ -109,7 +109,6 @@ final class QualityCueSessionTests: XCTestCase {
         store.filter.selectedQualityCues = [.highISO]
         XCTAssertEqual(store.visibleIndices, [0])
         XCTAssertEqual(store.items[0].ratingState, .mixed)
-        XCTAssertEqual(store.qualityCues(for: store.items[0]).first?.source, .cameraMetadata)
         store.filter.excludedDecisionStates = [.mixed]
         XCTAssertTrue(store.visibleIndices.isEmpty)
         XCTAssertEqual(raw.rating, .yes)

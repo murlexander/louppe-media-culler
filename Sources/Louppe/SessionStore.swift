@@ -163,9 +163,6 @@ struct XMPConflictResolutionOutcome: Equatable, Sendable {
     let skippedConflictIDs: [String]
 
     var appliedCount: Int { appliedConflictIDs.count }
-    var hasRejectedChoices: Bool {
-        !staleConflictIDs.isEmpty || !ineligibleConflictIDs.isEmpty
-    }
 }
 
 /// Gallery-only status that changes several times per step. Only the toolbar
@@ -846,7 +843,6 @@ final class SessionStore: ObservableObject {
     let photosOrganizationModel = PhotosOrganizationReviewModel()
     private var photosOrganizationContext: PhotosOrganizationContext?
     private var photosOrganizationLoadTask: Task<Void, Never>?
-    private var photosOrganizationTask: Task<Void, Never>?
     private var photosOrganizationCancellation: CancelFlag?
     private var photosOrganizationGeneration = UUID()
     /// Cancel was pressed on the album panel: the current update finishes
@@ -1163,7 +1159,6 @@ final class SessionStore: ObservableObject {
     var canRenameSource: Bool { canOrganizeSource }
     /// It reads every byte of every file, which a cable is too slow for.
     var canFindExactDuplicates: Bool { camera == nil }
-    var isExporting: Bool { isCopyingExport || isMovingExport }
 
     /// Retained for the complete filesystem transaction. This prevents idle
     /// system sleep while Copy, Move, Trash, restore, or recovery is active.
@@ -2175,15 +2170,13 @@ final class SessionStore: ObservableObject {
     }
 
     private func restoreSelection(
-        itemIDs: Set<String>,
-        visibleOnly: Bool
+        itemIDs: Set<String>
     ) {
         let previousIndices = selectionState.indices
         let replacementCurrent = selectionState.restore(
             itemIDs: itemIDs,
             items: items,
             preparedIndex: preparedIndex,
-            visibleOnly: visibleOnly,
             currentIndex: currentIndex
         )
         if selectionState.indices != previousIndices {
@@ -2233,10 +2226,8 @@ final class SessionStore: ObservableObject {
     }
 
     func qualityCues(for item: PhotoItem) -> [CameraQualityWarning] {
-        let evidence = qualityEvidence(for: item)
-        return CameraQualityWarning.warnings(
-            for: item, analysis: evidence?.analysis,
-            analysisSource: evidence?.source ?? .renderedPreview,
+        CameraQualityWarning.warnings(
+            for: item, analysis: qualityEvidence(for: item)?.analysis,
             preferences: qualityCuePreferences
         )
     }
@@ -2265,27 +2256,6 @@ final class SessionStore: ObservableObject {
         qualityCueMatchBuildsForTesting += 1
         #endif
         return matches
-    }
-
-    func qualityCueStatus(for item: PhotoItem) -> QualityCueStatus {
-        let preferences = qualityCuePreferences
-        guard preferences.hasEnabledRules else { return .disabled }
-        guard item.mediaKind == .photo, item.isSupported else { return .unavailable }
-        if preferences.needsHistogram {
-            guard let evidence = qualityEvidence(for: item) else {
-                return qualityCueCheckingIDs.contains(item.id) ? .checking : .unchecked
-            }
-            if evidence.sampleCount == 0 {
-                return (MediaNumeric.iso(item.iso) != nil || MediaNumeric.shutterSpeed(item.shutterSpeed) != nil)
-                    ? .partial : .unavailable
-            }
-            if evidence.rawFallback || evidence.isApproximate { return .partial }
-        }
-        if (preferences.isHighISOEnabled && MediaNumeric.iso(item.iso) == nil)
-            || (preferences.isSlowShutterEnabled && MediaNumeric.shutterSpeed(item.shutterSpeed) == nil) {
-            return .partial
-        }
-        return .checked
     }
 
     var qualityCueCoverageSummary: String {
@@ -4666,7 +4636,7 @@ final class SessionStore: ObservableObject {
         rebuildDerivedData(keepingArchiveViewport: true)
         restoreCurrentItem(itemID: currentID, fallbackIndex: fallbackIndex)
         if !synchronizeFilterRangesWithAvailableData() { applyFilter() }
-        restoreSelection(itemIDs: selectedIDs, visibleOnly: true)
+        restoreSelection(itemIDs: selectedIDs)
         refreshDuplicateBurstDates()
         prefetchAroundCurrent()
         return .accepted(snapshot)
@@ -4787,10 +4757,7 @@ final class SessionStore: ObservableObject {
         let selectedItemIDs = Set(
             selectedFileIDs.compactMap { projection.itemIDByFileID[$0] }
         )
-        restoreSelection(
-            itemIDs: selectedItemIDs,
-            visibleOnly: true
-        )
+        restoreSelection(itemIDs: selectedItemIDs)
         prefetchAroundCurrent()
         isChangingRawJPEGPairingMode = false
         isSessionTransitioning = false
@@ -5004,17 +4971,13 @@ final class SessionStore: ObservableObject {
                 fallbackIndex: visibleIndices.first(where: { items[$0].rating == .undecided })
                     ?? visibleIndices.first ?? firstUndecided
             )
-            restoreSelection(itemIDs: Set(readyHandoff.selectedPhysicalFileIDs.compactMap(itemID)),
-                             visibleOnly: true)
+            restoreSelection(itemIDs: Set(readyHandoff.selectedPhysicalFileIDs.compactMap(itemID)))
             viewMode = readyHandoff.viewMode
             if viewMode == .map { mapReview.previousView = readyHandoff.viewBeforeMap }
             openingViewportReceipts = readyHandoff.viewportReceipts
             handedOffSelection = !selectedIndices.isEmpty
         } else if let resumeIdentity {
-            restoreSelection(
-                itemIDs: resumeIdentity.selectedItemIDs,
-                visibleOnly: true
-            )
+            restoreSelection(itemIDs: resumeIdentity.selectedItemIDs)
             prefetchAroundCurrent()
         } else if let first = visibleIndices.first(where: {
             items[$0].rating == .undecided
@@ -5426,7 +5389,7 @@ final class SessionStore: ObservableObject {
             applyRating(next, to: selectedIndices.sorted())
         } else {
             setIndex(index)
-            setRating(next, atIndex: index, recordUndo: true)
+            setRating(next, atIndex: index)
         }
     }
 
@@ -5446,7 +5409,7 @@ final class SessionStore: ObservableObject {
         } else {
             setIndex(index)
             setRating(rating.resolvingDecisionToggle(for: CollectionOfOne(items[index].ratingState)),
-                      atIndex: index, recordUndo: true)
+                      atIndex: index)
         }
     }
 
@@ -5534,14 +5497,12 @@ final class SessionStore: ObservableObject {
         return changes
     }
 
-    private func setRating(_ rating: Rating, atIndex index: Int, recordUndo: Bool) {
+    private func setRating(_ rating: Rating, atIndex index: Int) {
         guard items.indices.contains(index) else { return }
-        if recordUndo {
-            let changes = items[index].metadataSnapshots.map {
-                MetadataChange(previous: $0)
-            }
-            pushUndo(.metadata(.decision, changes, previousFileID: currentItemID))
+        let changes = items[index].metadataSnapshots.map {
+            MetadataChange(previous: $0)
         }
+        pushUndo(.metadata(.decision, changes, previousFileID: currentItemID))
         let previousState = items[index].ratingState
         items[index].setRating(rating, ratedAt: Date())
         if rating != .undecided { userDidMark() }
@@ -7019,7 +6980,7 @@ final class SessionStore: ObservableObject {
         isPhotosOrganizationCancelling = false
         activeFileOperation = .photosOrganization
         let recorder = PhotosOrganizationProgressRecorder()
-        photosOrganizationTask = Task { @MainActor [weak self] in
+        Task { @MainActor [weak self] in
             guard let self else { return }
             let progressTask = Task { @MainActor [weak self] in
                 while !Task.isCancelled {
@@ -7037,7 +6998,6 @@ final class SessionStore: ObservableObject {
                 self.endProgressFlow()
                 if self.photosOrganizationGeneration == generation {
                     self.photosOrganizationCancellation = nil
-                    self.photosOrganizationTask = nil
                     self.isPhotosOrganizationCancelling = false
                     self.activeFileOperation = nil
                 }
@@ -8140,20 +8100,6 @@ final class SessionStore: ObservableObject {
         }
         videoPlayback.toggle(item)
         return true
-    }
-
-    /// Bare horizontal arrows navigate still media and Grid. In a Gallery
-    /// video they become half-second culling seeks; Shift-arrows make a
-    /// larger five-second jump. J/L and Command-left/right always choose the
-    /// adjacent review item.
-    func performHorizontalReviewAction(forward: Bool) {
-        if canSeekCurrentVideo {
-            seekCurrentVideo(by: forward ? 0.5 : -0.5)
-        } else if forward {
-            goNext()
-        } else {
-            goPrevious()
-        }
     }
 
     /// Moves to the photo in the same grid column on the row above or below.

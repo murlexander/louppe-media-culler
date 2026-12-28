@@ -80,29 +80,3 @@ struct QualityCueEvidence: Equatable, Sendable {
         }
     }
 }
-
-enum QualityCueStatus: Equatable, Sendable {
-    case disabled, unchecked, checking, checked, partial, unavailable
-
-    var label: String {
-        switch self {
-        case .disabled: return L10n.text("Quality cues disabled")
-        case .unchecked: return L10n.text("Unchecked")
-        case .checking: return L10n.text("Checking…")
-        case .checked: return L10n.text("Checked")
-        case .partial: return L10n.text("Partial coverage")
-        case .unavailable: return L10n.text("Unavailable")
-        }
-    }
-
-    var symbol: String {
-        switch self {
-        case .disabled: return "minus.circle"
-        case .unchecked: return "circle.dotted"
-        case .checking: return "hourglass"
-        case .checked: return "checkmark.circle"
-        case .partial: return "circle.lefthalf.filled"
-        case .unavailable: return "questionmark.circle"
-        }
-    }
-}

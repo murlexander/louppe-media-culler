@@ -395,7 +395,7 @@ struct FilterView: View {
                 )
                 ForEach(PhotoColorLabel.allCases, id: \.self) { label in
                     Toggle(
-                        isOn: metadataExclusionBinding(
+                        isOn: exclusionBinding(
                             PhotoItemColorLabelState.label(label),
                             \.excludedColorStates
                         )
@@ -424,7 +424,7 @@ struct FilterView: View {
         value: Value,
         set: WritableKeyPath<PhotoFilter, Set<Value>>
     ) -> some View {
-        Toggle(isOn: metadataExclusionBinding(value, set)) {
+        Toggle(isOn: exclusionBinding(value, set)) {
             labeledCount(label, count)
         }
     }
@@ -453,7 +453,7 @@ struct FilterView: View {
         FilterDisclosureSection(title: L10n.text("Media"), isExpanded: $mediaExpanded) {
             VStack(alignment: .leading, spacing: 7) {
                 ForEach(store.availableMediaKinds, id: \.self) { kind in
-                    Toggle(isOn: mediaKindBinding(kind)) {
+                    Toggle(isOn: exclusionBinding(kind, \.excludedMediaKinds)) {
                         labeledCount(kind.localizedLabel, store.mediaKindCounts[kind, default: 0])
                     }
                 }
@@ -768,13 +768,7 @@ struct FilterView: View {
                     store.filter.excludedFilmSimulations = Set(store.availableFilmSimulations)
                 }
                 ForEach(store.availableFilmSimulations, id: \.self) { simulation in
-                    Toggle(isOn: Binding(
-                        get: { !store.filter.excludedFilmSimulations.contains(simulation) },
-                        set: { included in
-                            if included { store.filter.excludedFilmSimulations.remove(simulation) }
-                            else { store.filter.excludedFilmSimulations.insert(simulation) }
-                        }
-                    )) {
+                    Toggle(isOn: exclusionBinding(simulation, \.excludedFilmSimulations)) {
                         labeledCount(simulation.label, store.filmSimulationCounts[simulation, default: 0])
                     }
                 }
@@ -795,22 +789,7 @@ struct FilterView: View {
 
     // MARK: - Filter bindings
 
-    private func exclusionBinding(
-        _ label: String,
-        _ set: WritableKeyPath<PhotoFilter, Set<String>>
-    ) -> Binding<Bool> {
-        Binding {
-            !store.filter[keyPath: set].contains(label)
-        } set: { on in
-            if on {
-                store.filter[keyPath: set].remove(label)
-            } else {
-                store.filter[keyPath: set].insert(label)
-            }
-        }
-    }
-
-    private func metadataExclusionBinding<Value: Hashable>(
+    private func exclusionBinding<Value: Hashable>(
         _ value: Value,
         _ set: WritableKeyPath<PhotoFilter, Set<Value>>
     ) -> Binding<Bool> {
@@ -822,20 +801,6 @@ struct FilterView: View {
                 filter[keyPath: set].remove(value)
             } else {
                 filter[keyPath: set].insert(value)
-            }
-            store.filter = filter
-        }
-    }
-
-    private func mediaKindBinding(_ kind: MediaKind) -> Binding<Bool> {
-        Binding {
-            !store.filter.excludedMediaKinds.contains(kind)
-        } set: { on in
-            var filter = store.filter
-            if on {
-                filter.excludedMediaKinds.remove(kind)
-            } else {
-                filter.excludedMediaKinds.insert(kind)
             }
             store.filter = filter
         }

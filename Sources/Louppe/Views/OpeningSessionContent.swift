@@ -503,7 +503,7 @@ private struct OpeningPhotoView: View {
             #if LOUPPE_TEST_SEAMS
             let _ = TileEvidence.note(item.contentRevision, hasImage: image != nil)
             if TileEvidence.mountsMarkers {
-                ThumbnailRenderMarker(revision: item.contentRevision, hasImage: image != nil)
+                ThumbnailRenderMarker(ThumbnailRender(revision: item.contentRevision, hasImage: image != nil))
             }
             #endif
         }

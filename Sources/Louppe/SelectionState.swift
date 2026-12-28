@@ -24,11 +24,6 @@ struct SelectionState: Equatable {
         return true
     }
 
-    @discardableResult
-    mutating func clear(items: [PhotoItem]) -> Bool {
-        replace(with: [], items: items)
-    }
-
     func effectiveSelection(
         currentIndex: Int,
         currentIsVisible: Bool,
@@ -61,18 +56,11 @@ struct SelectionState: Equatable {
         itemIDs desiredItemIDs: Set<String>,
         items: [PhotoItem],
         preparedIndex: PreparedSessionIndex,
-        visibleOnly: Bool,
         currentIndex: Int
     ) -> Int? {
-        var remapped = Set(
-            desiredItemIDs.compactMap { preparedIndex.itemIndex(forID: $0) }
-        )
-        if visibleOnly {
-            remapped = Set(remapped.filter {
-                preparedIndex.location(forItemIndex: $0) != nil
-            })
-        }
-        replace(with: remapped, items: items)
+        let visible = desiredItemIDs.compactMap { preparedIndex.itemIndex(forID: $0) }
+            .filter { preparedIndex.location(forItemIndex: $0) != nil }
+        replace(with: Set(visible), items: items)
         return replacementCurrentIndex(
             currentIndex: currentIndex,
             preparedIndex: preparedIndex

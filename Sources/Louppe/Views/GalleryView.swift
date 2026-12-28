@@ -104,7 +104,9 @@ struct GalleryView: View {
             }
             .clipped()
         }
-        .background(SessionRenderMarker(kind: .gallery))
+        #if LOUPPE_TEST_SEAMS
+        .background(SessionRenderMarker(.gallery))
+        #endif
     }
 
     /// Fit and Phone photos drag their originals (the selection when this

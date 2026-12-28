@@ -185,7 +185,9 @@ struct MetadataPanel: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .background(Color.appBackground)
-        .background(SessionRenderMarker(kind: .metadata))
+        #if LOUPPE_TEST_SEAMS
+        .background(SessionRenderMarker(.metadata))
+        #endif
         .task(id: metadataLoadID) {
             let requestedRevision = metadataLoadID.contentRevision
             fields = []
@@ -383,7 +385,7 @@ struct MetadataPanel: View {
         .accessibilityHint(L10n.text("Show this photo's location in Apple Maps"))
         .accessibilityIdentifier("louppe.openInMaps")
         #if LOUPPE_TEST_SEAMS
-        .background { OpenInMapsTestMarker().allowsHitTesting(false).accessibilityHidden(true) }
+        .background { OpenInMapsTestMarker(()).allowsHitTesting(false).accessibilityHidden(true) }
         #endif
     }
 
@@ -824,15 +826,3 @@ private struct MediaPlaybackSpeedControl: View {
         rate.rounded() == rate ? "\(Int(rate))×" : "\(rate)×"
     }
 }
-
-#if LOUPPE_TEST_SEAMS
-/// Lets mounted tests find the SwiftUI-drawn Open in Maps button's frame.
-struct OpenInMapsTestMarker: NSViewRepresentable {
-    func makeNSView(context: Context) -> MarkerView { MarkerView() }
-    func updateNSView(_ nsView: MarkerView, context: Context) {}
-
-    final class MarkerView: NSView {
-        override func hitTest(_ point: NSPoint) -> NSView? { nil }
-    }
-}
-#endif

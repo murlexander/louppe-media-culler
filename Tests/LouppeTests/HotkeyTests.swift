@@ -1320,8 +1320,8 @@ final class HotkeyTests: XCTestCase {
         })
 
         XCTAssertTrue(metadata.isEnabled)
-        XCTAssertTrue(metadata.searchText.contains("camera"))
-        XCTAssertTrue(metadata.searchText.contains("sequence"))
+        XCTAssertTrue(metadata.keywords.contains("camera"))
+        XCTAssertTrue(metadata.keywords.contains("sequence"))
 
         metadata.perform()
         XCTAssertTrue(store.isRenamePresented)
@@ -1404,7 +1404,7 @@ final class HotkeyTests: XCTestCase {
             pairingAction.title,
             RawJPEGPairingMode.togetherControlTitle
         )
-        XCTAssertTrue(pairingAction.searchText.contains("review"))
+        XCTAssertTrue(pairingAction.keywords.contains("review"))
     }
 
     func testCommandPaletteRanksSpecificActionsAndNormalizesSearch() throws {

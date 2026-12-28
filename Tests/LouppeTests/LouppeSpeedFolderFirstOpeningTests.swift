@@ -99,10 +99,10 @@ final class LouppeSpeedFolderFirstOpeningTests: XCTestCase {
             host.layoutSubtreeIfNeeded()
             lastLayout = SpeedBenchmark.milliseconds(layoutStart)
             let markersStart = ContinuousClock.now
-            for marker in markers(in: host) where marker.hasImage && !marker.visibleRect.isEmpty
+            for marker in markers(in: host) where marker.value.hasImage && !marker.visibleRect.isEmpty
                 && !marker.isHiddenOrHasHiddenAncestor {
                 if firstAnyPixels == nil { firstAnyPixels = SpeedBenchmark.milliseconds(start) }
-                if firstTargetPixels == nil, marker.revision.pathIdentity.hasPrefix(targetPrefix) {
+                if firstTargetPixels == nil, marker.value.revision.pathIdentity.hasPrefix(targetPrefix) {
                     firstTargetPixels = SpeedBenchmark.milliseconds(start)
                     targetPixelsPhase = ready == nil ? "opening" : "ready"
                 }

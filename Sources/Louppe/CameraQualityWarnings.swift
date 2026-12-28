@@ -320,57 +320,12 @@ enum CameraQualityThresholdInput: Sendable {
 struct CameraQualityWarning: Equatable, Identifiable, Sendable {
     typealias Kind = QualityCueKind
 
-    static let renderedClippingSourceDescription =
-        L10n.text("Rendered image estimate — measured from a scaled rendered preview.")
-    static let rawClippingSourceDescription =
-        L10n.text("RAW decode — scaled Core Image decode of sensor data, not a camera-maker per-photosite histogram.")
-    static let clippingSettingsDescription =
-        L10n.text("Clipping cues use a scaled Core Image RAW decode when supported, otherwise a rendered-image estimate. RAW results are not camera-maker per-photosite histograms.")
-
     let kind: Kind
     let measuredValue: Double
-    let threshold: Double
-    let source: Source
-
-    enum Source: Equatable, Sendable {
-        case cameraMetadata
-        case histogram(HistogramAnalysisSource)
-
-        var label: String {
-            switch self {
-            case .cameraMetadata: return L10n.text("Camera metadata")
-            case .histogram(let source): return source.detailLabel
-            }
-        }
-
-        var description: String {
-            switch self {
-            case .cameraMetadata:
-                return L10n.text("Camera metadata")
-            case .histogram(.renderedPreview):
-                return CameraQualityWarning.renderedClippingSourceDescription
-            case .histogram(.rawDecode):
-                return CameraQualityWarning.rawClippingSourceDescription
-            }
-        }
-    }
 
     var id: Kind { kind }
 
     var title: String { kind.title }
-
-    var detail: String {
-        switch kind {
-        case .highISO:
-            return L10n.text("ISO \(Self.iso(measuredValue)) (warning at ISO \(CameraQualityThresholdInput.highISO.format(threshold)) or above)")
-        case .slowShutter:
-            return L10n.text("\(Self.shutter(measuredValue)) (warning at \(CameraQualityThresholdInput.slowShutter.format(threshold))s or slower)")
-        case .highlightClipping:
-            return L10n.text("\(Self.percentage(measuredValue)) near white (warning at \(CameraQualityThresholdInput.clipping.format(threshold))% or more)")
-        case .shadowClipping:
-            return L10n.text("\(Self.percentage(measuredValue)) near black (warning at \(CameraQualityThresholdInput.clipping.format(threshold))% or more)")
-        }
-    }
 
     var compactValue: String {
         switch kind {
@@ -378,21 +333,6 @@ struct CameraQualityWarning: Equatable, Identifiable, Sendable {
         case .slowShutter: return Self.shutter(measuredValue)
         case .highlightClipping, .shadowClipping: return Self.percentage(measuredValue)
         }
-    }
-
-    var exactDetail: String {
-        switch kind {
-        case .highISO:
-            return L10n.text("Measured ISO \(CameraQualityThresholdInput.highISO.format(measuredValue)); threshold ≥ ISO \(CameraQualityThresholdInput.highISO.format(threshold)).")
-        case .slowShutter:
-            return L10n.text("Measured \(CameraQualityThresholdInput.slowShutter.format(measuredValue)) s; threshold ≥ \(CameraQualityThresholdInput.slowShutter.format(threshold)) s.")
-        case .highlightClipping, .shadowClipping:
-            return L10n.text("Measured \(CameraQualityThresholdInput.clipping.format(measuredValue))%; threshold ≥ \(CameraQualityThresholdInput.clipping.format(threshold))%.")
-        }
-    }
-
-    var accessibilityLabel: String {
-        L10n.text("\(title). \(exactDetail). Source: \(source.description). Review cue only.")
     }
 
     /// Numeric classification shared by filters and displayed warnings. Only
@@ -429,7 +369,6 @@ struct CameraQualityWarning: Equatable, Identifiable, Sendable {
     static func warnings(
         for item: PhotoItem,
         analysis: HistogramAnalysis?,
-        analysisSource: HistogramAnalysisSource = .renderedPreview,
         preferences: CameraQualityWarningPreferences
     ) -> [Self] {
         let matches = matchingKinds(for: item, analysis: analysis, preferences: preferences)
@@ -437,45 +376,17 @@ struct CameraQualityWarning: Equatable, Identifiable, Sendable {
         var warnings: [Self] = []
 
         if matches.contains(.highISO), let iso = item.iso {
-            warnings.append(
-                Self(
-                    kind: .highISO,
-                    measuredValue: iso,
-                    threshold: preferences.highISOThreshold,
-                    source: .cameraMetadata
-                )
-            )
+            warnings.append(Self(kind: .highISO, measuredValue: iso))
         }
         if matches.contains(.slowShutter), let shutter = item.shutterSpeed {
-            warnings.append(
-                Self(
-                    kind: .slowShutter,
-                    measuredValue: shutter,
-                    threshold: preferences.slowShutterThreshold,
-                    source: .cameraMetadata
-                )
-            )
+            warnings.append(Self(kind: .slowShutter, measuredValue: shutter))
         }
         if let analysis {
             if matches.contains(.highlightClipping) {
-                warnings.append(
-                    Self(
-                        kind: .highlightClipping,
-                        measuredValue: analysis.highlightPercentage,
-                        threshold: preferences.highlightPercentageThreshold,
-                        source: .histogram(analysisSource)
-                    )
-                )
+                warnings.append(Self(kind: .highlightClipping, measuredValue: analysis.highlightPercentage))
             }
             if matches.contains(.shadowClipping) {
-                warnings.append(
-                    Self(
-                        kind: .shadowClipping,
-                        measuredValue: analysis.shadowPercentage,
-                        threshold: preferences.shadowPercentageThreshold,
-                        source: .histogram(analysisSource)
-                    )
-                )
+                warnings.append(Self(kind: .shadowClipping, measuredValue: analysis.shadowPercentage))
             }
         }
         return warnings

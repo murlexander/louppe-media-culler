@@ -724,7 +724,7 @@ final class TileRebindTests: XCTestCase {
             return SelectionInteractionFixture.descendants(document).compactMap { view in
                 guard let marker = view as? BrowserBadgeMarker.MarkerView, marker.bounds.width >= 1 else { return nil }
                 let frame = marker.convert(marker.bounds, to: document)
-                return slot.contains(CGPoint(x: frame.midX, y: frame.midY)) ? marker.role : nil
+                return slot.contains(CGPoint(x: frame.midX, y: frame.midY)) ? marker.value : nil
             }
         }
 

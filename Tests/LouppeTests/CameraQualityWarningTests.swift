@@ -54,25 +54,7 @@ final class CameraQualityWarningTests: XCTestCase {
             warnings.map(\.kind),
             [.highISO, .slowShutter, .highlightClipping, .shadowClipping]
         )
-        XCTAssertEqual(
-            warnings[0].detail,
-            "ISO 6400 (warning at ISO 6400 or above)"
-        )
-        XCTAssertEqual(
-            warnings[1].detail,
-            "1/30s (warning at 1/30s or slower)"
-        )
-        XCTAssertEqual(
-            warnings[2].detail,
-            "10% near white (warning at 10% or more)"
-        )
-        XCTAssertTrue(
-            warnings[2].accessibilityLabel.contains("Rendered image estimate")
-        )
-        XCTAssertEqual(
-            warnings[2].source,
-            .histogram(.renderedPreview)
-        )
+        XCTAssertEqual(warnings.map(\.compactValue), ["ISO 6400", "1/30s", "10%", "10%"])
     }
 
     private func photo(iso: Double?, shutter: Double?) -> PhotoItem {

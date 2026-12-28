@@ -93,14 +93,14 @@ final class LouppeSpeedFirstUseTests: XCTestCase {
                         peakRSS = max(peakRSS, residentBytes())
                         host.layoutSubtreeIfNeeded()
                         let markers = descendants(host).compactMap { $0 as? ThumbnailRenderMarker.MarkerView }
-                            .filter { $0.hasImage && !$0.isHiddenOrHasHiddenAncestor && !$0.visibleRect.isEmpty }
-                        if pixelsAt == nil, markers.contains(where: { revisions.contains($0.revision) }) {
+                            .filter { $0.value.hasImage && !$0.isHiddenOrHasHiddenAncestor && !$0.visibleRect.isEmpty }
+                        if pixelsAt == nil, markers.contains(where: { revisions.contains($0.value.revision) }) {
                             pixelsAt = SpeedBenchmark.milliseconds(start)
                         }
                         if case .ready = store.phase {
                             if readyAt == nil { readyAt = SpeedBenchmark.milliseconds(start) }
                             if let current = store.currentItem,
-                               markers.contains(where: { $0.revision == current.contentRevision }) {
+                               markers.contains(where: { $0.value.revision == current.contentRevision }) {
                                 publishedAt = SpeedBenchmark.milliseconds(start)
                             }
                         }

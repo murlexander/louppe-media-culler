@@ -88,7 +88,7 @@ final class GridScrollTests: XCTestCase {
                                 store.gridThumbSize = thumbnailSize
                                 try await settle(host)
                                 let grid = try XCTUnwrap(descendants(host).compactMap { $0 as? SessionRenderMarker.MarkerView }
-                                    .first { $0.kind == .grid })
+                                    .first { $0.value == .grid })
                                 // Identify Grid by its actual tile surfaces, excluding Info.
                                 let scroll = try XCTUnwrap(descendants(host).compactMap { $0 as? NSScrollView }
                                     .first { descendants($0).contains { $0 is GridImmediateClickSurface.ClickView } })

@@ -552,35 +552,13 @@ struct GridTileBadges: View {
 private extension View {
     func browserBadgeRole(_ role: BrowserBadgeRole) -> some View {
         #if LOUPPE_TEST_SEAMS
-        background { if TileEvidence.mountsMarkers { BrowserBadgeMarker(role: role).allowsHitTesting(false) } }
+        background { if TileEvidence.mountsMarkers { BrowserBadgeMarker(role).allowsHitTesting(false) } }
             .layoutValue(key: BrowserBadgeRoleKey.self, value: role)
         #else
         layoutValue(key: BrowserBadgeRoleKey.self, value: role)
         #endif
     }
 }
-
-#if LOUPPE_TEST_SEAMS
-/// Placed-badge evidence for Browser geometry tests; no release view.
-struct BrowserBadgeMarker: NSViewRepresentable {
-    let role: BrowserBadgeRole
-
-    func makeNSView(context: Context) -> MarkerView { MarkerView(role: role) }
-    func updateNSView(_ nsView: MarkerView, context: Context) { nsView.role = role }
-
-    final class MarkerView: NSView {
-        var role: BrowserBadgeRole
-        init(role: BrowserBadgeRole) {
-            self.role = role
-            super.init(frame: .zero)
-            setAccessibilityElement(false)
-        }
-        @available(*, unavailable)
-        required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-        override func hitTest(_ point: NSPoint) -> NSView? { nil }
-    }
-}
-#endif
 
 /// Places the Grid decision target (first subview) and its badge (second)
 /// from `TileBadgeLayout`, so layout and drag hit testing share one rule.
@@ -646,39 +624,6 @@ enum TileEvidence {
     static var rendered: [PhotoContentRevision: Bool]?
 
     static func note(_ revision: PhotoContentRevision, hasImage: Bool) { rendered?[revision] = hasImage }
-}
-
-/// Mounted-pixel evidence for the large-folder benchmark; no release view or
-/// per-render counters. Background geometry follows the actual thumbnail tile.
-struct ThumbnailRenderMarker: NSViewRepresentable {
-    let revision: PhotoContentRevision
-    let hasImage: Bool
-
-    func makeNSView(context: Context) -> MarkerView {
-        MarkerView(revision: revision, hasImage: hasImage)
-    }
-
-    func updateNSView(_ nsView: MarkerView, context: Context) {
-        nsView.revision = revision
-        nsView.hasImage = hasImage
-    }
-
-    final class MarkerView: NSView {
-        var revision: PhotoContentRevision
-        var hasImage: Bool
-
-        init(revision: PhotoContentRevision, hasImage: Bool) {
-            self.revision = revision
-            self.hasImage = hasImage
-            super.init(frame: .zero)
-            setAccessibilityElement(false)
-        }
-
-        @available(*, unavailable)
-        required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
-        override func hitTest(_ point: NSPoint) -> NSView? { nil }
-    }
 }
 #endif
 
@@ -846,7 +791,7 @@ struct ThumbnailView: View {
         .background {
             let _ = TileEvidence.note(revision, hasImage: displayedImage != nil)
             if TileEvidence.mountsMarkers {
-                ThumbnailRenderMarker(revision: revision, hasImage: displayedImage != nil)
+                ThumbnailRenderMarker(ThumbnailRender(revision: revision, hasImage: displayedImage != nil))
                     .accessibilityHidden(true)
                     .allowsHitTesting(false)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -1096,7 +1041,7 @@ struct RatingBadge: View {
         .frame(width: size, height: size)
         .shadow(radius: 1.5)
         .accessibilityLabel(
-            MediaTileAccessibility.ratingDescription(
+            MediaTileAccessibility.decisionDescription(
                 for: isMixed ? .mixed : ratingState
             )
         )

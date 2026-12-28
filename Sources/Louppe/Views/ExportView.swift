@@ -11,6 +11,14 @@ private struct XMPConflictResolverPresentation: Identifiable {
     let origin: XMPConflictResolutionOrigin
 }
 
+/// One orange caption for everything the photographer should notice first.
+private func warningText(_ text: String, alignment: TextAlignment = .leading) -> some View {
+    Text(text)
+        .font(.caption)
+        .foregroundStyle(.orange)
+        .multilineTextAlignment(alignment)
+}
+
 struct ExportView: View {
     @ObservedObject var store: SessionStore
     /// The flow's owner (`store.exportFlow`) holds the workers, so they
@@ -316,10 +324,7 @@ struct ExportView: View {
                     }
 
                     if mode == .move {
-                        Text(L10n.text("Move works on the same drive only; use Copy for another drive or card. Moved items leave this session and cannot be undone in Louppe."))
-                            .font(.caption)
-                            .foregroundStyle(.orange)
-                            .multilineTextAlignment(.leading)
+                        warningText(L10n.text("Move works on the same drive only; use Copy for another drive or card. Moved items leave this session and cannot be undone in Louppe."))
                     }
                 }
 
@@ -402,17 +407,11 @@ struct ExportView: View {
                     exportPreview
 
                     if selectionSnapshot.mixedDecisionCount > 0 {
-                        Text(L10n.plural("%lld included RAW+JPEG pairs have different file decisions and are treated as Unmarked.", selectionSnapshot.mixedDecisionCount))
-                            .font(.caption)
-                            .foregroundStyle(.orange)
-                            .multilineTextAlignment(.leading)
+                        warningText(L10n.plural("%lld included RAW+JPEG pairs have different file decisions and are treated as Unmarked.", selectionSnapshot.mixedDecisionCount))
                     }
 
                     if scopeMixedStarCount > 0 || scopeMixedColorCount > 0 {
-                        Text(mixedMetadataNote)
-                            .font(.caption)
-                            .foregroundStyle(.orange)
-                            .multilineTextAlignment(.leading)
+                        warningText(mixedMetadataNote)
                     }
                 }
 
@@ -453,9 +452,7 @@ struct ExportView: View {
                         }
 
                         if excludedACRCompanionCount > 0 {
-                            Text(L10n.plural("%lld Lightroom .acr companions will stay in the source folder, unexported.", excludedACRCompanionCount))
-                                .font(.caption)
-                                .foregroundStyle(.orange)
+                            warningText(L10n.plural("%lld Lightroom .acr companions will stay in the source folder, unexported.", excludedACRCompanionCount))
                         }
 
                         if xmpInspection.inclusionChoice.isIncluded {
@@ -583,9 +580,7 @@ struct ExportView: View {
             )
             .toggleStyle(LouppeToggleStyle(.switchControl))
             if allowExternalLabelReplacement {
-                Text(L10n.text("Confirmed: conflicting external xmp:Label values may be replaced or removed by the chosen Louppe color."))
-                    .font(.caption)
-                    .foregroundStyle(.orange)
+                warningText(L10n.text("Confirmed: conflicting external xmp:Label values may be replaced or removed by the chosen Louppe color."))
             }
         }
     }
@@ -629,10 +624,7 @@ struct ExportView: View {
                 }
 
                 if let message = routingValidationMessage {
-                    Text(message)
-                        .font(.caption)
-                        .foregroundStyle(.orange)
-                        .multilineTextAlignment(.leading)
+                    warningText(message)
                         .accessibilityLabel(L10n.text("Routing issue: \(message)"))
                 }
 
@@ -1019,16 +1011,12 @@ struct ExportView: View {
     }
 
     private func scheduleXMPInspection() {
-        cancelXMPInspection()
+        xmpInspection.cancel()
         guard mode != .metadataXMP, store.photosBatch?.mediaSession == nil else { return }
         xmpInspection.inspect(
             selected: selectionSnapshot.selectedItems(from: store.items),
             familyContextItems: store.items
         )
-    }
-
-    private func cancelXMPInspection() {
-        xmpInspection.cancel()
     }
 
     private var copyMoveXMPExplanation: String {
@@ -1155,7 +1143,7 @@ struct ExportView: View {
         selectionSummary(
             selectedStars,
             all: ExportSelectionPredicate.allStarStates,
-            label: starStateLabel
+            label: \.displayName
         )
     }
 
@@ -1163,7 +1151,7 @@ struct ExportView: View {
         selectionSummary(
             selectedColors,
             all: ExportSelectionPredicate.allColorStates,
-            label: colorStateLabel
+            label: \.displayName
         )
     }
 
@@ -1180,23 +1168,6 @@ struct ExportView: View {
         return L10n.plural("%lld selected", selected.count)
     }
 
-    private func starStateLabel(_ state: PhotoItemStarRatingState) -> String {
-        switch state {
-        case .unrated: return L10n.text("Unrated")
-        case .stars(let rating):
-            return L10n.plural("%lld stars", rating.count)
-        case .mixed: return L10n.text("Mixed")
-        }
-    }
-
-    private func colorStateLabel(_ state: PhotoItemColorLabelState) -> String {
-        switch state {
-        case .none: return L10n.text("None")
-        case .label(let label): return label.localizedDisplayName
-        case .mixed: return L10n.text("Mixed")
-        }
-    }
-
     private func membershipBinding<Value: Hashable>(
         _ value: Value,
         in selection: Binding<Set<Value>>
@@ -1210,10 +1181,6 @@ struct ExportView: View {
                 selection.wrappedValue.remove(value)
             }
         }
-    }
-
-    func ratingToggle(_ rating: Rating, count: Int, label: String, in selection: Binding<Set<Rating>>) -> some View {
-        ExportDecisionsRow.toggle(rating, count: count, label: label, in: selection)
     }
 
     @ViewBuilder
@@ -1273,11 +1240,12 @@ struct ExportView: View {
                 .multilineTextAlignment(.leading)
 
             if !plan.bestEffortFilenames.isEmpty {
-                warningText(L10n.text("This app may expect embedded metadata and ignore JPEG, TIFF, DNG, HEIC, or PNG sidecars. Originals stay unchanged. Affected: \(fileList(plan.bestEffortFilenames))"))
+                warningText(L10n.text("This app may expect embedded metadata and ignore JPEG, TIFF, DNG, HEIC, or PNG sidecars. Originals stay unchanged. Affected: \(fileList(plan.bestEffortFilenames))"), alignment: .center)
             }
             if changes.stars + changes.colors + changes.flags + changes.keywords > 0 {
                 warningText(
-                    L10n.text("Existing non-empty values will change — stars: \(L10n.number(changes.stars)), colors: \(L10n.number(changes.colors)), flags: \(L10n.number(changes.flags)), reserved decision keywords: \(L10n.number(changes.keywords)).")
+                    L10n.text("Existing non-empty values will change — stars: \(L10n.number(changes.stars)), colors: \(L10n.number(changes.colors)), flags: \(L10n.number(changes.flags)), reserved decision keywords: \(L10n.number(changes.keywords))."),
+                    alignment: .center
                 )
             }
             if plan.applicationPacketCount > 0 {
@@ -1287,16 +1255,14 @@ struct ExportView: View {
                     .multilineTextAlignment(.leading)
             }
             if plan.excludedACRCompanionCount > 0 {
-                warningText(L10n.plural("%lld Lightroom .acr companions will stay untouched beside originals. Louppe never reads or changes Lightroom heavy-edit data.", plan.excludedACRCompanionCount))
+                warningText(L10n.plural("%lld Lightroom .acr companions will stay untouched beside originals. Louppe never reads or changes Lightroom heavy-edit data.", plan.excludedACRCompanionCount), alignment: .center)
             }
             if !issues.isEmpty {
                 VStack(alignment: .leading, spacing: 5) {
                     Text(L10n.text("These files will be skipped"))
                         .font(.caption.weight(.semibold))
                     ForEach(issues.prefix(6)) { issue in
-                        Text("\(issue.filenames.joined(separator: ", ")) — \(issue.category.label)")
-                            .font(.caption)
-                            .foregroundStyle(.orange)
+                        warningText("\(issue.filenames.joined(separator: ", ")) — \(issue.category.label)")
                     }
                     if issues.count > 6 {
                         Text(L10n.plural("…and %lld more", issues.count - 6))
@@ -1308,7 +1274,7 @@ struct ExportView: View {
             }
 
             if let conflictResolutionNotice {
-                warningText(conflictResolutionNotice)
+                warningText(conflictResolutionNotice, alignment: .center)
             }
 
         } actions: {
@@ -1382,13 +1348,6 @@ struct ExportView: View {
         }
     }
 
-    private func warningText(_ text: String) -> some View {
-        Text(text)
-            .font(.caption)
-            .foregroundStyle(.orange)
-            .multilineTextAlignment(.center)
-    }
-
     private func fileList(_ names: [String]) -> String {
         if names.count <= 4 { return names.joined(separator: ", ") }
         return names.prefix(4).joined(separator: ", ")
@@ -1458,17 +1417,11 @@ struct ExportView: View {
 
             if changes.stars + changes.colors + changes.flags
                 + changes.keywords > 0 {
-                Text(L10n.text("Existing non-empty values will change — stars: \(L10n.number(changes.stars)), colors: \(L10n.number(changes.colors)), flags: \(L10n.number(changes.flags)), reserved decision keywords: \(L10n.number(changes.keywords))."))
-                    .font(.caption)
-                    .foregroundStyle(.orange)
-                    .multilineTextAlignment(.leading)
+                warningText(L10n.text("Existing non-empty values will change — stars: \(L10n.number(changes.stars)), colors: \(L10n.number(changes.colors)), flags: \(L10n.number(changes.flags)), reserved decision keywords: \(L10n.number(changes.keywords))."))
             }
 
             if !plan.bestEffortFilenames.isEmpty {
-                Text(L10n.text("Some apps may ignore sidecars for: \(plan.bestEffortFilenames.joined(separator: ", ")). Original media stays unchanged."))
-                    .font(.caption)
-                    .foregroundStyle(.orange)
-                    .multilineTextAlignment(.leading)
+                warningText(L10n.text("Some apps may ignore sidecars for: \(plan.bestEffortFilenames.joined(separator: ", ")). Original media stays unchanged."))
             }
 
             if !plan.issueFamilies.isEmpty {
@@ -1489,10 +1442,7 @@ struct ExportView: View {
             }
 
             if let conflictResolutionNotice {
-                Text(conflictResolutionNotice)
-                    .font(.caption)
-                    .foregroundStyle(.orange)
-                    .multilineTextAlignment(.leading)
+                warningText(conflictResolutionNotice)
             }
 
             Text(L10n.text("Included XMP sidecars follow media."))
@@ -1662,9 +1612,7 @@ struct MultiDestinationPlanPreviewList: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     if !xmp.issueFamilies.isEmpty {
-                        Text(L10n.plural("%lld sidecar families are skipped after safety checks; listed media files still copy.", xmp.issueFamilies.count))
-                            .font(.caption)
-                            .foregroundStyle(.orange)
+                        warningText(L10n.plural("%lld sidecar families are skipped after safety checks; listed media files still copy.", xmp.issueFamilies.count))
                     }
                 }
             }

@@ -23,12 +23,7 @@ final class OriginalFileDragSource: NSObject, NSDraggingSource {
     }
 
     /// The whole contract: Copy, inside or outside Louppe.
-    nonisolated static func operationMask(for context: NSDraggingContext) -> NSDragOperation {
-        switch context {
-        case .outsideApplication, .withinApplication: return .copy
-        @unknown default: return .copy
-        }
-    }
+    nonisolated static func operationMask(for context: NSDraggingContext) -> NSDragOperation { .copy }
 
     func draggingSession(_ session: NSDraggingSession,
                          sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {

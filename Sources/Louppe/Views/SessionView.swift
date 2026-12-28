@@ -105,13 +105,12 @@ struct SessionView: View {
             // No playback or seeking starts before Ready.
             return ReviewShortcutContext(viewMode: opening.viewMode,
                                          mediaKind: opening.currentItem?.mediaKind,
-                                         isPlayable: false, canSeekVideo: false)
+                                         isPlayable: false)
         }
         return ReviewShortcutContext(
             viewMode: store.viewMode,
             mediaKind: store.currentItem?.mediaKind,
-            isPlayable: store.currentItem?.isPlayableMedia == true,
-            canSeekVideo: store.canSeekCurrentVideo
+            isPlayable: store.currentItem?.isPlayableMedia == true
         )
     }
 
@@ -1487,51 +1486,6 @@ enum SessionKeyMonitorTestProbe {
     }
 }
 #endif
-
-/// An inert AppKit marker that lets hosted-view tests distinguish Gallery,
-/// Grid, and the shared Info panel without relying on implementation details
-/// such as how many ScrollViews SwiftUI happens to create. It is excluded from
-/// accessibility and pointer hit testing; the identifier is available to UI
-/// diagnostics without changing the rendered app.
-struct SessionRenderMarker: NSViewRepresentable {
-    enum Kind: String {
-        case gallery = "com.alexandermarkin.louppe.render.gallery"
-        case grid = "com.alexandermarkin.louppe.render.grid"
-        case metadata = "com.alexandermarkin.louppe.render.metadata"
-    }
-
-    let kind: Kind
-
-    func makeNSView(context: Context) -> MarkerView {
-        MarkerView(kind: kind)
-    }
-
-    func updateNSView(_ nsView: MarkerView, context: Context) {
-        nsView.kind = kind
-    }
-
-    final class MarkerView: NSView {
-        var kind: Kind {
-            didSet { setAccessibilityIdentifier(kind.rawValue) }
-        }
-
-        init(kind: Kind) {
-            self.kind = kind
-            super.init(frame: .zero)
-            setAccessibilityElement(false)
-            setAccessibilityIdentifier(kind.rawValue)
-        }
-
-        @available(*, unavailable)
-        required init?(coder: NSCoder) {
-            fatalError("init(coder:) has not been implemented")
-        }
-
-        override func hitTest(_ point: NSPoint) -> NSView? {
-            nil
-        }
-    }
-}
 
 /// Owns the local keyboard monitor for exactly as long as SessionView's AppKit
 /// bridge is attached to a window. Keeping the token here avoids SwiftUI

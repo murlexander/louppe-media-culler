@@ -42,7 +42,7 @@ final class ZoomTransitionTests: XCTestCase {
         }
         let before = try browserPixel()
         fitted.beginPinch()
-        fitted.updatePinch(delta: 1.5,
+        fitted.updatePinch(factor: 2.5,
                            at: CGPoint(x: fitted.bounds.midX, y: fitted.bounds.midY),
                            backingScale: fixture.window.backingScaleFactor)
         try await Task.sleep(for: .milliseconds(100))

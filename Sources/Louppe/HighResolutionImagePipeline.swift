@@ -39,11 +39,9 @@ struct ZoomTileCoordinate: Hashable, Sendable {
     let column: Int
     let row: Int
 
-    func pixelRect(
-        sourceSize: CGSize,
-        tilePixels: Int = HighResolutionImagePipeline.tilePixelSize
-    ) -> CGRect? {
-        guard column >= 0, row >= 0, tilePixels > 0 else { return nil }
+    func pixelRect(sourceSize: CGSize) -> CGRect? {
+        let tilePixels = HighResolutionImagePipeline.tilePixelSize
+        guard column >= 0, row >= 0 else { return nil }
         let x = CGFloat(column * tilePixels)
         let y = CGFloat(row * tilePixels)
         guard x < sourceSize.width, y < sourceSize.height else { return nil }

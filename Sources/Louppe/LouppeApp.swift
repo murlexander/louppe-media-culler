@@ -401,10 +401,8 @@ private struct FocusedLouppeSessionCommands: Commands {
         let _ = AppSceneDriver.noteMenuUpdate()
         #endif
         CommandGroup(after: .newItem) {
-            Button {
+            Button(L10n.text("Command Palette…")) {
                 actionableStore?.presentActionPalette()
-            } label: {
-                Text(L10n.text("Command Palette…"))
             }
             .disabled(
                 actionable?.isFileOperationRunning != false
@@ -412,10 +410,8 @@ private struct FocusedLouppeSessionCommands: Commands {
 
             Divider()
 
-            Button {
+            Button(L10n.text("Rescan Folder")) {
                 actionableStore?.rescan()
-            } label: {
-                Text(L10n.text("Rescan Folder"))
             }
             .disabled(
                 actionable?.hasSourceFolder != true
@@ -432,30 +428,24 @@ private struct FocusedLouppeSessionCommands: Commands {
         }
 
         CommandGroup(after: .undoRedo) {
-            Button {
+            Button(L10n.text("Undo Louppe Action")) {
                 actionableStore?.undo()
-            } label: {
-                Text(L10n.text("Undo Louppe Action"))
             }
             .disabled(
                 actionable?.isFileOperationRunning != false
                     || actionable?.canUndo != true
             )
 
-            Button {
+            Button(L10n.text("Clear All Decisions…")) {
                 actionableStore?.requestClearAllRatings()
-            } label: {
-                Text(L10n.text("Clear All Decisions…"))
             }
             .disabled(
                 actionable?.hasDecisions != true
                     || actionable?.isFileOperationRunning != false
             )
 
-            Button {
+            Button(L10n.text("Clear Stars and Labels…")) {
                 actionableStore?.requestClearStarsAndLabels()
-            } label: {
-                Text(L10n.text("Clear Stars and Labels…"))
             }
             .disabled(actionable?.canClearArchiveStarsAndLabels != true)
         }
@@ -482,10 +472,8 @@ private struct FocusedLouppeSessionCommands: Commands {
             }
             .disabled(actionable?.canRenameSource != true)
 
-            Button {
+            Button(L10n.text("Export…")) {
                 actionableStore?.presentExport()
-            } label: {
-                Text(L10n.text("Export…"))
             }
             .disabled(
                 actionable?.canExport != true
@@ -560,17 +548,13 @@ private struct FocusedLouppeSessionCommands: Commands {
 
             Divider()
 
-            Button {
+            Button(L10n.text("Zoom In")) {
                 actionableStore?.zoomView(larger: true)
-            } label: {
-                Text(L10n.text("Zoom In"))
             }
             .disabled(actionable?.canZoomView != true)
 
-            Button {
+            Button(L10n.text("Zoom Out")) {
                 actionableStore?.zoomView(larger: false)
-            } label: {
-                Text(L10n.text("Zoom Out"))
             }
             .disabled(actionable?.canZoomView != true)
 
@@ -581,21 +565,17 @@ private struct FocusedLouppeSessionCommands: Commands {
             }
             .disabled(actionable?.canChangeGalleryImageSize != true)
 
-            Button {
+            Button(L10n.text("View Photo at 100%")) {
                 if actionableStore?.isAtActualSize != true {
                     actionableStore?.toggleZoom(.actual)
                 }
-            } label: {
-                Text(L10n.text("View Photo at 100%"))
             }
             .disabled(actionable?.canChangeGalleryImageSize != true)
 
-            Button {
+            Button(L10n.text("View Photo at Phone Size")) {
                 if actionableStore?.zoomMode != .small {
                     actionableStore?.toggleZoom(.small)
                 }
-            } label: {
-                Text(L10n.text("View Photo at Phone Size"))
             }
             .disabled(actionable?.canChangeGalleryImageSize != true)
 

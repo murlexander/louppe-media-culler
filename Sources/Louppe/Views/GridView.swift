@@ -12,13 +12,14 @@ struct GridView: View {
     @State private var collectionController = ReviewCollectionController()
     @State private var pointerCurrentID: String?
     var initialViewportReceipt: ReviewCollectionViewportReceipt? = nil
-    var onViewportChange: ((ReviewCollectionViewportReceipt) -> Void)? = nil
     var onViewportRestored: ((ReviewCollectionViewportReceipt) -> Void)? = nil
 
     var body: some View {
         grid
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(SessionRenderMarker(kind: .grid))
+            #if LOUPPE_TEST_SEAMS
+            .background(SessionRenderMarker(.grid))
+            #endif
     }
 
     private var grid: some View {
@@ -48,7 +49,6 @@ struct GridView: View {
                             store.recordPinnedViewport(physicalFileID: receipt.physicalFileID,
                                                        topOffset: Double(receipt.topOffset), surface: .grid,
                                                        archiveGeneration: archiveGeneration)
-                            onViewportChange?(receipt)
                         }
                         collectionController.onViewportRestored = { receipt in
                     guard archiveGeneration == store.archiveViewportGeneration else { return }
@@ -370,7 +370,7 @@ struct GridTile: View, Equatable {
                     .help(L10n.text("Change Yes/No decision"))
                     .accessibilityLabel(L10n.text("Change decision for \(item.displayName)"))
                     .accessibilityValue(
-                        MediaTileAccessibility.ratingDescription(
+                        MediaTileAccessibility.decisionDescription(
                             for: state.marks.decision
                         )
                     )

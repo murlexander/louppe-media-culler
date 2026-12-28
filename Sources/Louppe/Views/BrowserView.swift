@@ -12,7 +12,6 @@ struct BrowserView: View {
     @State private var collectionController = ReviewCollectionController()
     @State private var suppressNextFollow = false
     var initialViewportReceipt: ReviewCollectionViewportReceipt? = nil
-    var onViewportChange: ((ReviewCollectionViewportReceipt) -> Void)? = nil
     var onViewportRestored: ((ReviewCollectionViewportReceipt) -> Void)? = nil
 
     var body: some View {
@@ -38,7 +37,6 @@ struct BrowserView: View {
                             store.recordPinnedViewport(physicalFileID: receipt.physicalFileID,
                                                        topOffset: Double(receipt.topOffset), surface: .browser,
                                                        archiveGeneration: archiveGeneration)
-                            onViewportChange?(receipt)
                         }
                 collectionController.onViewportRestored = { receipt in
                     guard archiveGeneration == store.archiveViewportGeneration else { return }

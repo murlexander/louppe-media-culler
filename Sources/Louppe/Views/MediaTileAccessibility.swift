@@ -133,10 +133,6 @@ enum MediaTileAccessibility {
         }
     }
 
-    static func ratingDescription(for state: PhotoItemRatingState) -> String {
-        decisionDescription(for: state)
-    }
-
     static func starDescription(for state: PhotoItemStarRatingState) -> String {
         switch state {
         case .unrated: return L10n.text("No stars")

@@ -949,12 +949,7 @@ final class FittedImageDoubleClickView: NSView {
         lastPinchPosition = nil
     }
 
-    func updatePinch(delta: CGFloat, at point: CGPoint, backingScale: CGFloat) {
-        magnificationFactor *= max(0.01, 1 + delta)
-        reportPinch(at: point, backingScale: backingScale)
-    }
-
-    private func updatePinch(factor: CGFloat, at point: CGPoint, backingScale: CGFloat) {
+    func updatePinch(factor: CGFloat, at point: CGPoint, backingScale: CGFloat) {
         magnificationFactor = max(0.01, factor)
         reportPinch(at: point, backingScale: backingScale)
     }

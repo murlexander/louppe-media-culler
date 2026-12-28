@@ -82,12 +82,4 @@ extension NSColor {
     static var louppeAccentColor: NSColor { LouppeAccentStore.shared.colors.accent }
 
     static var louppeFilledAccentColor: NSColor { LouppeAccentStore.shared.colors.filled }
-
-    static func louppeAccentColor(for appearance: NSAppearance.Name) -> NSColor {
-        NSColor(LouppeAccentStore.shared.palette.accent(.init(appearance)))
-    }
-
-    static func louppeFilledAccentColor(for appearance: NSAppearance.Name) -> NSColor {
-        NSColor(LouppeAccentStore.shared.palette.filled(.init(appearance)))
-    }
 }
