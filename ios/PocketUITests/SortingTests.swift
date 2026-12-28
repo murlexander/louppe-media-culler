@@ -295,8 +295,11 @@ import XCTest
         undo.tap()
         Fingers.play([push(up: true, hold: 5)], background: true)
         Thread.sleep(forTimeInterval: 1.5)
-        XCUIDevice.shared.press(.home)
-        Thread.sleep(forTimeInterval: 5)
+        // This part also passes without the app's own handling of the phase: iOS takes the touch away by itself.
+        // It fails only if a stroke that was taken away gave its mark. XCTest does not press Home while a finger is down.
+        XCUIApplication(bundleIdentifier: "com.apple.springboard").activate()
+        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 3) || app.state == .runningBackgroundSuspended, "the app left the front")
+        Thread.sleep(forTimeInterval: 4)
         app.activate()
         XCTAssertTrue(rail.waitForExistence(timeout: 5)); sleep(1)
         nothingIsMarked("a push during which the app left the front")
