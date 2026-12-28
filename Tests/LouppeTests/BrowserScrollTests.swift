@@ -116,12 +116,16 @@ final class BrowserScrollTests: XCTestCase {
                 try await settle(host)
                 store.viewMode = .gallery
                 try await settle(host)
-                let scroll = try XCTUnwrap(descendants(host).compactMap { $0 as? NSScrollView }
-                    .first { scroll in
+                func firstScroll() -> NSScrollView? {
+                    descendants(host).lazy.compactMap { $0 as? NSScrollView }.first { scroll in
                         !scroll.isHiddenOrHasHiddenAncestor && descendants(scroll).contains {
                             $0 is PersistentVerticalScroller.Configurator
                         }
-                    })
+                    }
+                }
+                // On a slow Mac the Grid, as wide as the window, is still leaving.
+                for _ in 0..<20 where abs((firstScroll()?.frame.width ?? 0) - BrowserView.width) > 0.5 { try await settle(host) }
+                let scroll = try XCTUnwrap(firstScroll())
                 XCTAssertEqual(scroll.frame.width, BrowserView.width, accuracy: 0.5)
                 try assertContentFits(scroll)
                 try VerticalScrollRegression.assertWheelInputStaysVertical(scroll)
