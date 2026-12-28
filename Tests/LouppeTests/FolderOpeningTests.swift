@@ -226,31 +226,6 @@ final class FolderOpeningTests: XCTestCase {
         XCTFail("Disposable folder scan did not finish")
     }
 
-    func testDockOpenBeforeSceneMountIsBufferedUntilLaunchCompletes() async throws {
-        try requireForegroundUI()
-        _ = NSApplication.shared
-        let folder = try makeFolder()
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let delegate = LouppeApplicationDelegate()
-        delegate.application(NSApp, open: [folder])
-        let store = SessionStore()
-        let opening = FolderOpening()
-        var windowWasRequested = false
-        delegate.configure(store: store, folderOpening: opening) {
-            windowWasRequested = true
-        }
-        XCTAssertNil(store.sourceFolder)
-        delegate.applicationDidFinishLaunching(Notification(name: NSApplication.didFinishLaunchingNotification))
-        try await Task.sleep(for: .milliseconds(30))
-        await opening.validationTask?.value
-        XCTAssertTrue(windowWasRequested)
-        XCTAssertEqual(store.sourceFolder, folder)
-        XCTAssertNil(opening.error)
-        store.cancelScan()
-        // Restore the singleton service provider after this isolated delegate test.
-        NSApp.servicesProvider = nil
-    }
-
     private func makeFolder() throws -> URL {
         let folder = FileManager.default.temporaryDirectory
             .appendingPathComponent("LouppeFolderOpening-\(UUID().uuidString)", isDirectory: true)

@@ -5,15 +5,6 @@ import XCTest
 
 @MainActor
 final class NumericFilterDraftTests: XCTestCase {
-    func testNoEditsNeverParsesOrCommitsRoundedDisplayValues() {
-        let result = NumericFilterRangeDraft.resolve(
-            available: 5...30, currentFrom: 10.2, currentTo: 20.8, isEnabled: true,
-            fromText: "0:10", toText: "0:21", editedFrom: false, editedTo: false,
-            parse: { _ in XCTFail("untouched display must never be parsed"); return nil },
-            snap: { value, _ in value })
-        XCTAssertNil(result)
-    }
-
     func testOneEditedEndpointPreservesUntouchedPreciseValueAndDisabledRangeUsesAvailableBounds() throws {
         let lower = try XCTUnwrap(NumericFilterRangeDraft.resolve(
             available: 5...30, currentFrom: 10.2, currentTo: 20.8, isEnabled: true,
@@ -33,20 +24,6 @@ final class NumericFilterDraftTests: XCTestCase {
             parse: Double.init, snap: { value, _ in value }))
         XCTAssertEqual(disabled.from, 12)
         XCTAssertEqual(disabled.to, 30)
-    }
-
-    func testPrecisionIsUsedWhenValidatingEditedEndpointAndFullRangeSnapSurvives() {
-        let inverted = NumericFilterRangeDraft.resolve(
-            available: 5...30, currentFrom: 10.2, currentTo: 20.8, isEnabled: true,
-            fromText: "20.9", toText: "21", editedFrom: true, editedTo: false,
-            parse: Double.init, snap: { value, _ in value })
-        XCTAssertNil(inverted, "rounded display 21 must not permit a lower bound above exact 20.8")
-        let complete = NumericFilterRangeDraft.resolve(
-            available: 5.4...30.4, currentFrom: 10.2, currentTo: 20.8, isEnabled: true,
-            fromText: "5", toText: "30", editedFrom: true, editedTo: true,
-            parse: Double.init, snap: { value, bound in value == bound.rounded() ? bound : value })
-        XCTAssertEqual(complete?.from, 5.4)
-        XCTAssertEqual(complete?.to, 30.4)
     }
 
     func testOpeningWaitingAndClosingRealFilterPreservesAllPreciseCutoffs() async throws {

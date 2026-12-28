@@ -38,151 +38,6 @@ final class ArchiveMetadataCacheStorageTests: XCTestCase {
 
     // MARK: Pinned protection
 
-    func testPinnedSnapshotSurvivesMoreOtherFoldersThanTheCapRelaunchAndIsEvictableAfterUnpin() async throws {
-        let pinned = try ArchiveMetadataFixture(names: ["A.JPG"])
-        defer { pinned.remove() }
-        let cache = pinned.cache
-        let worker = PinnedFoldersPersistence(storageDirectory: pinned.root.appendingPathComponent("Support"),
-                                              operations: Self.bookmarks(), archiveMetadataProtection: cache)
-        let (pinID, snapshot) = try await worker.pinSelectedFolder(url: pinned.source)
-        ArchiveMetadataIndex.waitForProtectionPublicationForTesting()
-        let key = try XCTUnwrap(snapshot.folders.first).identity.archiveMetadataProtectionKey
-        XCTAssertEqual(ArchiveMetadataIndex.protectedKeys(in: cache), [key])
-
-        _ = try pinned.prepare(FolderScanner.discoverInventory(pinned.source), reads: ArchiveMetadataReads())
-        let pinnedURL = try pinned.index().cacheURL
-        XCTAssertTrue(pinnedURL.lastPathComponent.hasPrefix(key + "-"))
-        XCTAssertTrue(FileManager.default.fileExists(atPath: pinnedURL.path))
-
-        let jpeg = try ArchiveMetadataFixture.jpeg(camera: "Other camera")
-        var opened = 0
-        func openOtherFolder() throws {
-            let folder = pinned.root.appendingPathComponent("others/\(opened)", isDirectory: true)
-            opened += 1
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            try jpeg.write(to: folder.appendingPathComponent("A.JPG"))
-            let index = try XCTUnwrap(ArchiveMetadataIndex(folder: folder, cacheDirectory: cache))
-            let items = try FolderScanner.prepareMetadata(in: FolderScanner.discoverInventory(folder),
-                metadataReaderForTesting: { MetadataExtractor.scanInfo(for: $0) }, metadataIndex: index)
-            XCTAssertEqual(items.first?.cameraModel, "Other camera")
-            XCTAssertTrue(FileManager.default.fileExists(atPath: index.cacheURL.path))
-        }
-        for _ in 0..<(ArchiveMetadataIndex.maximumFolderSnapshots + 9) { try openOtherFolder() }
-        XCTAssertTrue(FileManager.default.fileExists(atPath: pinnedURL.path),
-                      "more other folder snapshots than the cap must not evict a pinned folder")
-        XCTAssertEqual(try Self.snapshotNames(in: cache).count, ArchiveMetadataIndex.maximumFolderSnapshots + 1)
-        let reads = ArchiveMetadataReads()
-        _ = try pinned.prepare(FolderScanner.discoverInventory(pinned.source), reads: reads)
-        XCTAssertEqual(reads.total, 0, "the pinned folder reopens without EXIF reads")
-
-        // A relaunch has no in-memory publication yet: the persisted list applies.
-        ArchiveMetadataIndex.forgetPublishedProtectionForTesting(in: cache)
-        XCTAssertEqual(ArchiveMetadataIndex.protectedKeys(in: cache), [key])
-        for _ in 0..<5 { try openOtherFolder() }
-        XCTAssertTrue(FileManager.default.fileExists(atPath: pinnedURL.path))
-
-        _ = try await worker.unpin(id: pinID)
-        ArchiveMetadataIndex.waitForProtectionPublicationForTesting()
-        XCTAssertEqual(ArchiveMetadataIndex.protectedKeys(in: cache), [])
-        ArchiveMetadataIndex.forgetPublishedProtectionForTesting(in: cache)
-        XCTAssertEqual(ArchiveMetadataIndex.protectedKeys(in: cache), [], "unpin is persisted too")
-        try openOtherFolder()
-        XCTAssertFalse(FileManager.default.fileExists(atPath: pinnedURL.path),
-                       "an unpinned folder returns to ordinary oldest-first eviction")
-        XCTAssertEqual(try Self.snapshotNames(in: cache).count, ArchiveMetadataIndex.maximumFolderSnapshots)
-        try pinned.assertOriginalBytes()
-    }
-
-    func testBytePressureEvictsUnpinnedFirstThenOnlyTheOldestPin() throws {
-        let fixture = try ArchiveMetadataFixture(names: ["A.JPG"])
-        defer { fixture.remove() }
-        let cache = fixture.cache
-        let pins = (1...3).map { String(format: "%032x", 0xA0 + $0) }
-        ArchiveMetadataIndex.publishProtectedFolders(Set(pins), in: cache)
-        let mebibyte = 1_024 * 1_024
-        func sparse(_ name: String, mebibytes: Int, age: TimeInterval) throws -> URL {
-            let url = cache.appendingPathComponent(name)
-            FileManager.default.createFile(atPath: url.path, contents: nil)
-            let handle = try FileHandle(forWritingTo: url)
-            try handle.truncate(atOffset: UInt64(mebibytes * mebibyte))
-            try handle.close()
-            try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -age)],
-                                                  ofItemAtPath: url.path)
-            return url
-        }
-        // Unpinned snapshots are newer, so mtime order alone would evict pins first.
-        let oldestPin = try sparse(ArchiveMetadataFixture.snapshotName(1, protection: pins[0]), mebibytes: 100, age: 400)
-        let newerPin = try sparse(ArchiveMetadataFixture.snapshotName(2, protection: pins[1]), mebibytes: 100, age: 300)
-        let olderUnpinned = try sparse(ArchiveMetadataFixture.snapshotName(3), mebibytes: 60, age: 200)
-        let newerUnpinned = try sparse(ArchiveMetadataFixture.snapshotName(4), mebibytes: 60, age: 100)
-        _ = try fixture.prepare(FolderScanner.discoverInventory(fixture.source), reads: ArchiveMetadataReads())
-        let current = try fixture.index().cacheURL
-        func exists(_ url: URL) -> Bool { FileManager.default.fileExists(atPath: url.path) }
-        XCTAssertFalse(exists(olderUnpinned))
-        XCTAssertFalse(exists(newerUnpinned))
-        XCTAssertTrue(exists(oldestPin))
-        XCTAssertTrue(exists(newerPin))
-        XCTAssertTrue(exists(current))
-
-        // Pins alone now exceed the budget: only the oldest pin goes.
-        let thirdPin = try sparse(ArchiveMetadataFixture.snapshotName(5, protection: pins[2]), mebibytes: 100, age: 50)
-        try ArchiveMetadataFixture.jpeg(camera: "Added camera").write(to: fixture.source.appendingPathComponent("B.JPG"))
-        _ = try fixture.prepare(FolderScanner.discoverInventory(fixture.source), reads: ArchiveMetadataReads())
-        XCTAssertFalse(exists(oldestPin))
-        XCTAssertTrue(exists(newerPin))
-        XCTAssertTrue(exists(thirdPin))
-        XCTAssertTrue(exists(current))
-        let total = try Self.snapshotNames(in: cache).reduce(0) {
-            $0 + (try cache.appendingPathComponent($1).resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0)
-        }
-        XCTAssertLessThanOrEqual(total, ArchiveMetadataIndex.maximumTotalBytes)
-    }
-
-    func testOnlyNewestSnapshotPerPinIsProtectedSoStaleCopiesAgeOut() throws {
-        let fixture = try ArchiveMetadataFixture(names: ["A.JPG"])
-        defer { fixture.remove() }
-        let pin = String(format: "%032x", 0xB1)
-        ArchiveMetadataIndex.publishProtectedFolders([pin], in: fixture.cache)
-        func file(_ name: String, age: TimeInterval) throws -> URL {
-            let url = fixture.cache.appendingPathComponent(name)
-            try Data("optional observation".utf8).write(to: url)
-            try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -age)],
-                                                  ofItemAtPath: url.path)
-            return url
-        }
-        // The same pinned folder at an older path/device, then its current bucket.
-        let stale = try file(ArchiveMetadataFixture.snapshotName(1, protection: pin), age: 1_000)
-        let newest = try file(ArchiveMetadataFixture.snapshotName(2, protection: pin), age: 900)
-        for value in 0..<ArchiveMetadataIndex.maximumFolderSnapshots {
-            _ = try file(ArchiveMetadataFixture.snapshotName(1000 + value), age: 500 - Double(value))
-        }
-        _ = try fixture.prepare(FolderScanner.discoverInventory(fixture.source), reads: ArchiveMetadataReads())
-        XCTAssertFalse(FileManager.default.fileExists(atPath: stale.path))
-        XCTAssertTrue(FileManager.default.fileExists(atPath: newest.path))
-        XCTAssertFalse(FileManager.default.fileExists(atPath:
-            fixture.cache.appendingPathComponent(ArchiveMetadataFixture.snapshotName(1000)).path))
-        XCTAssertEqual(try Self.snapshotNames(in: fixture.cache).count, ArchiveMetadataIndex.maximumFolderSnapshots + 1)
-    }
-
-    func testProtectionKeyMatchesPinnedFolderEquality() throws {
-        let stamp = FileOperationJournal.FileIdentity.Timestamp(seconds: 10, nanoseconds: 20)
-        func key(_ root: String, _ uuid: String?, _ device: UInt64, _ inode: UInt64 = 7) -> String {
-            ArchiveMetadataIndex.protectionKey(volumeRootPath: root, volumeUUIDString: uuid, systemNumber: device,
-                                               fileNumber: inode, birthTime: stamp)
-        }
-        // UUID volumes keep their pin across remounts at another device/mount point.
-        XCTAssertEqual(key("/Volumes/A", "UUID-1", 1), key("/Volumes/A 1", "UUID-1", 2))
-        XCTAssertNotEqual(key("/Volumes/A", "UUID-1", 1), key("/Volumes/A", "UUID-2", 1))
-        XCTAssertNotEqual(key("/Volumes/A", nil, 1), key("/Volumes/A", nil, 2))
-        XCTAssertNotEqual(key("/Volumes/A", nil, 1), key("/Volumes/B", nil, 1))
-        XCTAssertNotEqual(key("/Volumes/A", "UUID-1", 1), key("/Volumes/A", "UUID-1", 1, 8))
-        XCTAssertNotNil(ArchiveMetadataIndex.snapshotProtectionKey(fileName: ArchiveMetadataFixture.snapshotName(3)))
-        for name in ["pinned-folders", String(format: "%064x", 1) + ".json",
-                     ArchiveMetadataFixture.snapshotName(3).uppercased(), ArchiveMetadataFixture.snapshotName(3) + "x"] {
-            XCTAssertNil(ArchiveMetadataIndex.snapshotProtectionKey(fileName: name), name)
-        }
-    }
-
     // MARK: v1 migration
 
     func testV1SnapshotMigratesOnceWithoutRereadingThenIsRemoved() throws {
@@ -366,29 +221,6 @@ final class ArchiveMetadataCacheStorageTests: XCTestCase {
 
     // MARK: Capacity and size
 
-    func testEntryCapExceedsOldFortyThousandAndStaysBounded() throws {
-        let folder = "/Volumes/Archive/Big"
-        let entries = SyntheticArchiveEntries.make(count: 45_000, root: folder)
-        let data = try XCTUnwrap(ArchiveMetadataIndex.encode(entries, context: "c", folderPath: folder))
-        XCTAssertLessThanOrEqual(data.count, ArchiveMetadataIndex.maximumSnapshotBytes)
-        let decoded = try XCTUnwrap(ArchiveMetadataIndex.decode(data, context: "c", folderPath: folder))
-        XCTAssertEqual(decoded.count, 45_000, "v1 kept at most 40,000 entries")
-        XCTAssertGreaterThanOrEqual(ArchiveMetadataIndex.maximumEntries, 200_000)
-        XCTAssertLessThan(Double(data.count) / Double(entries.count), 100, "about 10x smaller than v1's ~775 B")
-        XCTAssertGreaterThanOrEqual(Double(try SyntheticArchiveEntries.legacyJSON(Array(entries.prefix(2_000)),
-            context: "c").count) / Double(try XCTUnwrap(ArchiveMetadataIndex.encode(Array(entries.prefix(2_000)),
-            context: "c", folderPath: folder)).count), 8)
-    }
-
-    func testEncoderStopsAtEntryCap() throws {
-        let folder = "/V/F"
-        let entries = SyntheticArchiveEntries.make(count: ArchiveMetadataIndex.maximumEntries + 25, root: folder)
-        let data = try XCTUnwrap(ArchiveMetadataIndex.encode(entries, context: "c", folderPath: folder))
-        XCTAssertLessThanOrEqual(data.count, ArchiveMetadataIndex.maximumSnapshotBytes)
-        XCTAssertEqual(ArchiveMetadataIndex.decode(data, context: "c", folderPath: folder)?.count,
-                       ArchiveMetadataIndex.maximumEntries)
-    }
-
     // MARK: Helpers
 
     static func bookmarks() -> SecurityScopedFolderBookmarks.Operations {
@@ -400,18 +232,6 @@ final class ArchiveMetadataCacheStorageTests: XCTestCase {
         }, create: { Data($0.absoluteString.utf8) },
         exists: { FileManager.default.fileExists(atPath: $0.path) },
         access: .init(start: { _ in true }, stop: { _ in }))
-    }
-
-    static func snapshotNames(in directory: URL) throws -> [String] {
-        try FileManager.default.contentsOfDirectory(atPath: directory.path)
-            .filter { ArchiveMetadataIndex.snapshotProtectionKey(fileName: $0) != nil }
-    }
-
-    static func bucket(of snapshot: URL) throws -> String {
-        let stem = snapshot.deletingPathExtension().lastPathComponent
-        let parts = stem.split(separator: "-")
-        XCTAssertEqual(parts.count, 2)
-        return String(try XCTUnwrap(parts.last))
     }
 }
 

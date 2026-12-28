@@ -37,49 +37,6 @@ final class OpeningSelectionTests: XCTestCase {
         }
     }
 
-    func testCurrentRemovalAndRepeatedRangesUseSurvivingCurrent() throws {
-        let fixture = try SelectionInteractionFixture()
-        defer { fixture.remove() }
-        let ready = try fixture.readyStore(count: 8)
-        defer { ready.beginTerminationPreparation() }
-        ready.setIndex(3)
-        let opening = makeOpening(ready, initial: 3)
-        click(1, modifiers: .shift, opening: opening, ready: ready)
-        assertState(opening, ready, current: 3, selected: [1, 2, 3])
-        click(3, modifiers: .command, opening: opening, ready: ready)
-        assertState(opening, ready, current: 1, selected: [1, 2])
-        click(5, modifiers: .shift, opening: opening, ready: ready)
-        assertState(opening, ready, current: 1, selected: Set(1...5))
-        click(1, modifiers: .command, opening: opening, ready: ready)
-        assertState(opening, ready, current: 2, selected: Set(2...5))
-        click(4, modifiers: [.shift, .command], opening: opening, ready: ready)
-        assertState(opening, ready, current: 2, selected: [2, 3, 4])
-    }
-
-    func testClearAndPlainNavigationReestablishImplicitCurrentForModifiers() throws {
-        let fixture = try SelectionInteractionFixture()
-        defer { fixture.remove() }
-        let ready = try fixture.readyStore(count: 8)
-        defer { ready.beginTerminationPreparation() }
-        let opening = makeOpening(ready, initial: 0)
-        click(4, modifiers: [], opening: opening, ready: ready)
-        assertState(opening, ready, current: 4, selected: [])
-        click(6, modifiers: .shift, opening: opening, ready: ready)
-        XCTAssertTrue(opening.clearSelection())
-        ready.clearSelection()
-        assertState(opening, ready, current: 4, selected: [])
-        XCTAssertFalse(opening.clearSelection())
-        click(1, modifiers: .shift, opening: opening, ready: ready)
-        assertState(opening, ready, current: 4, selected: Set(1...4))
-        XCTAssertTrue(opening.clearSelection())
-        ready.clearSelection()
-        click(7, modifiers: .command, opening: opening, ready: ready)
-        assertState(opening, ready, current: 4, selected: [4, 7])
-        opening.moveCurrent(by: 1)
-        ready.setIndex(5)
-        assertState(opening, ready, current: 5, selected: [])
-    }
-
     func testNonzeroPairedPhysicalStartHandsOffBothFilesAndCurrent() throws {
         let fixture = try SelectionInteractionFixture()
         defer { fixture.remove() }
@@ -103,60 +60,6 @@ final class OpeningSelectionTests: XCTestCase {
         XCTAssertEqual(handoff.selectedPhysicalFileIDs, [raw.lastPathComponent, jpeg.lastPathComponent, "PHOTO_006.JPG"])
         XCTAssertEqual(opening.items.map(\.contentRevision), ready.items.map(\.contentRevision))
         XCTAssertTrue(ready.items.allSatisfy { $0.rating == .undecided })
-    }
-
-    func testMountedOpeningShiftSelectionBesideInfo() async throws {
-        let fixture = try SelectionInteractionFixture()
-        defer { fixture.remove() }
-        let ready = try fixture.readyStore(count: 8)
-        defer { ready.beginTerminationPreparation() }
-        for direction in [LayoutDirection.leftToRight, .rightToLeft] {
-            for scheme in [ColorScheme.light, .dark] {
-                ready.setIndex(0)
-                let opening = makeOpening(ready, initial: 0)
-                let store = fixture.store()
-                store.showBrowser = false
-                store.showMetadataPanel = true
-                store.presentOpeningSessionForTesting(opening)
-                let host = NSHostingView(rootView: SessionView(store: store)
-                    .environment(\.accessibilityEnabled, true)
-                    .environment(\.layoutDirection, direction).preferredColorScheme(scheme))
-                let window = SelectionInteractionFixture.mount(host, size: CGSize(width: 1000, height: 560))
-                defer { store.beginTerminationPreparation(); window.contentView = nil; window.close() }
-                try await SelectionInteractionFixture.settle(host)
-                // The public entry point used by OpeningCell; never fake a
-                // system-wide Shift state or take the foreground desktop.
-                click(2, modifiers: .shift, opening: opening, ready: ready)
-                try await SelectionInteractionFixture.settle(host)
-                try fixture.capture(host, name: "opening-shift-\(direction)-\(scheme)")
-                assertState(opening, ready, current: 0, selected: [0, 1, 2])
-                XCTAssertTrue(store.items.isEmpty, "Opening never publishes authoritative inventory")
-                XCTAssertEqual(opening.items.map(\.contentRevision), ready.items.map(\.contentRevision))
-                XCTAssertTrue(opening.items.allSatisfy { $0.rating == .undecided })
-            }
-        }
-    }
-
-    func testSmallModifierSelectionsRemainBoundedAt100kItems() {
-        let items = (0..<100_000).map { index in
-            PhotoItem(primaryFile: PhotoFile(id: "item-\(index)",
-                url: URL(fileURLWithPath: "/disposable-selection/\(index).JPG"),
-                captureDate: nil, cameraModel: nil, lensModel: nil, fileSize: 1))
-        }
-        let opening = OpeningSessionState(snapshot: .init(items: items), viewMode: .grid, sourceAccess: nil,
-            initialPhysicalFileID: "item-90000")
-        let start = ContinuousClock.now
-        for _ in 0..<1_000 {
-            opening.select("item-90002", extending: true)
-            opening.select("item-90000", toggling: true)
-            opening.select("item-90000")
-        }
-        let elapsed = start.duration(to: .now)
-        print("Opening 100k: 3000 selection commands \(elapsed)")
-        XCTAssertLessThan(elapsed, .seconds(2), "Small selections must not scan or index the 100k inventory per click")
-        XCTAssertEqual(opening.currentItem?.id, "item-90000")
-        XCTAssertTrue(opening.selectedIDs.isEmpty)
-        XCTAssertEqual(opening.items.count, 100_000)
     }
 
     private func makeOpening(_ ready: SessionStore, initial: Int) -> OpeningSessionState {

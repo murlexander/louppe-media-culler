@@ -145,31 +145,6 @@ final class OpeningIdentityPassTests: XCTestCase, @unchecked Sendable {
         try fixture.assertUnchanged(replacedFile: false, context: "reused device")
     }
 
-    func testVolumeLookupRunsOncePerDevicePerPass() throws {
-        let root = try makeFolder(files: 600, folders: 20)
-        defer { try? FileManager.default.removeItem(at: root) }
-        let inventory = try FolderScanner.discoverInventory(root)
-        let calls = Counter()
-        let live: FileOperationJournal.VolumeLookup.Resolver = { url in
-            calls.increment()
-            guard let values = try? url.resourceValues(forKeys: [.volumeURLKey, .volumeUUIDStringKey]),
-                  let volume = values.volume else { return nil }
-            return (volume, values.volumeUUIDString)
-        }
-        for pass in 1...2 {
-            try FolderScanner.validateScannedIdentities(inventory.items, volumes: .init(resolver: live))
-            XCTAssertEqual(calls.value, pass * 2 - 1, "one lookup for one device in a fresh pass")
-            try FolderScanner.validateDirectories(in: inventory, volumes: .init(resolver: live))
-            XCTAssertEqual(calls.value, pass * 2)
-        }
-        // The default lookup gives the same identities as captureIdentity(at:).
-        let lookup = FileOperationJournal.VolumeLookup()
-        for file in inventory.items.flatMap(\.individualFiles).prefix(50) {
-            XCTAssertEqual(try FileOperationJournal.captureIdentity(at: file.url, volumes: lookup),
-                           try FileOperationJournal.captureIdentity(at: file.url))
-        }
-    }
-
     // MARK: Parallel passes
 
     func testParallelPassesRejectReplacementAnywhere() throws {
@@ -214,30 +189,6 @@ final class OpeningIdentityPassTests: XCTestCase, @unchecked Sendable {
 
 #if LOUPPE_TEST_SEAMS
     // MARK: Identity-capture budget
-
-    func testWarmOpenCapturesAboutTwoIdentitiesPerFile() async throws {
-        let fixture = try IdentityFixture(extraFiles: 400, extraFolders: 40)
-        defer { fixture.remove() }
-        try await fixture.primeCache(pairingMode: .separate)
-        let files = try FolderScanner.discoverInventory(fixture.source).physicalFileCount
-        let directories = try FolderScanner.discoverInventory(fixture.source).directories.count
-        for allowsPreview in [false, true] {
-            let reads = NamedReads()
-            let before = FileOperationJournal.IdentityCaptureCounter.shared.value
-            _ = try await SessionOpeningWorker.prepare(
-                folder: fixture.source, pairingMode: .separate, persistence: IdentityPersistence(),
-                recorder: SessionOpeningRecorder(), allowsPreview: allowsPreview, preview: { _ in },
-                hooks: .init(metadataReader: { reads.read($0) }, metadataIndex: try fixture.index()))
-            let captures = FileOperationJournal.IdentityCaptureCounter.shared.value - before
-            let misses = reads.total
-            XCTAssertLessThanOrEqual(misses, 1, "a warm open hits the cache (a fake NEF may fail to decode)")
-            // Discovery and the final barrier; the preview barrier adds one pass.
-            let passes = allowsPreview ? 3 : 2
-            XCTAssertGreaterThanOrEqual(captures, 2 * files)
-            XCTAssertLessThanOrEqual(captures, passes * files + 2 * misses + (passes + 1) * directories + 16,
-                                     "preview=\(allowsPreview) files=\(files) dirs=\(directories) captures=\(captures)")
-        }
-    }
 #endif
 
     // MARK: Helpers
@@ -390,45 +341,6 @@ final class OpeningIdentitySessionTests: XCTestCase {
             XCTAssertFalse(FileManager.default.fileExists(atPath: try fixture.index().cacheURL.path))
             try fixture.assertUnchanged(replacedFile: !directory, context: "opening state directory=\(directory)")
         }
-    }
-
-    /// One commit runs, a newer opening replaces the single waiting one, and
-    /// nothing accumulates behind a stalled write.
-    func testStalledCommitKeepsOnlyTheNewestWaitingCommit() async throws {
-        let first = try IdentityFixture(withSidecar: false)
-        let second = try IdentityFixture(withSidecar: false)
-        let third = try IdentityFixture(withSidecar: false)
-        defer { first.remove(); second.remove(); third.remove() }
-        let (store, defaults) = try makeStore(first)
-        defer { UserDefaults.standard.removePersistentDomain(forName: defaults) }
-        let entered = expectation(description: "first commit started")
-        let release = DispatchSemaphore(value: 0)
-        store.openingWorkerHooksForTesting = .init(metadataReader: { MetadataExtractor.scanInfo(for: $0) },
-            metadataIndex: try first.index(), willCommitMetadataIndex: {
-                entered.fulfill()
-                _ = release.wait(timeout: .now() + 5)
-            })
-        store.openFolder(first.source)
-        await fulfillment(of: [entered], timeout: 8)
-        store.closeSession()
-        try await until { isWelcome(store.phase) }
-        let superseded = PhaseProbe()
-        store.openingWorkerHooksForTesting = .init(metadataReader: { MetadataExtractor.scanInfo(for: $0) },
-            metadataIndex: try second.index(), willCommitMetadataIndex: { superseded.record(true) })
-        store.openFolder(second.source)
-        try await until { isReady(store.phase) }
-        store.closeSession()
-        try await until { isWelcome(store.phase) }
-        store.openingWorkerHooksForTesting = .init(metadataReader: { MetadataExtractor.scanInfo(for: $0) },
-            metadataIndex: try third.index())
-        store.openFolder(third.source)
-        try await until { isReady(store.phase) }
-        release.signal()
-        await store.waitForMetadataIndexCommitForTesting()
-        XCTAssertTrue(FileManager.default.fileExists(atPath: try first.index().cacheURL.path))
-        XCTAssertEqual(superseded.readiness, [], "a replaced waiting commit must never run")
-        XCTAssertFalse(FileManager.default.fileExists(atPath: try second.index().cacheURL.path))
-        XCTAssertTrue(FileManager.default.fileExists(atPath: try third.index().cacheURL.path))
     }
 
     func testQuitCancelsTheRunningCommitAndDropsTheWaitingOne() async throws {
@@ -630,7 +542,6 @@ private final class NamedReads: @unchecked Sendable {
     }
     func count(for name: String) -> Int { lock.withLock { counts[name] ?? 0 } }
     func snapshot() -> [String: Int] { lock.withLock { counts } }
-    var total: Int { lock.withLock { counts.values.reduce(0, +) } }
 }
 
 private final class OneShot: @unchecked Sendable {

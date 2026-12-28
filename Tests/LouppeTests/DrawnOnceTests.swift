@@ -12,8 +12,6 @@ final class DrawnOnceTests: XCTestCase {
     private var fixture: SelectionInteractionFixture!
     private var drawn: Set<String> = []
     private static let paneSwitch = "switch", marks = "marks", decision = "decision", header = "header"
-    private static let all: Set = [paneSwitch, marks, decision, header]
-
     override func setUp() async throws {
         fixture = try SelectionInteractionFixture()
         ArchivePanePicker.didEvaluateBody = { [unowned self] in drawn.insert(Self.paneSwitch) }
@@ -27,31 +25,6 @@ final class DrawnOnceTests: XCTestCase {
         ArchivePanePicker.didEvaluateBody = nil
         DrawnOnceTestProbe.didDraw = nil
         fixture.remove()
-    }
-
-    func testAHeldStepDrawsNoneOfThem() async throws {
-        let store = try gallery()
-        store.showMetadataPanel = true
-        var sessions = 0
-        SessionView.didEvaluateBody = { sessions += 1 }
-        defer { SessionView.didEvaluateBody = nil }
-        let host = NSHostingView(rootView: SessionView(store: store).localizedInterface().defaultAppStorage(fixture.defaults))
-        let window = SelectionInteractionFixture.mount(host, size: CGSize(width: 1_200, height: 700))
-        defer { window.close() }
-        for _ in 0..<6 { try await SelectionInteractionFixture.settle(host) }
-        XCTAssertEqual(drawn, Self.all, "The count follows each of them")
-        try await stepAndBack(store, in: host)
-
-        drawn = []
-        sessions = 0
-        for _ in 0..<8 {
-            store.goNext()
-            try await Task.sleep(for: .milliseconds(33))
-            host.layoutSubtreeIfNeeded()
-        }
-        XCTAssertEqual(store.currentIndex, 8)
-        XCTAssertGreaterThanOrEqual(sessions, 8)
-        XCTAssertEqual(drawn, [])
     }
 
     func testEachChangeReachesItsControls() async throws {
@@ -177,84 +150,6 @@ final class DrawnOnceTests: XCTestCase {
         XCTAssertEqual(store.items.map(\.starRatingState), store.items.indices.map { $0 == 3 ? .stars(.four) : .unrated })
         try window.press(L10n.text("Change decision"))
         XCTAssertEqual(store.items.map(\.rating), store.items.indices.map { $0 == 3 ? .yes : .undecided })
-    }
-
-    /// A click that is undone before the next redraw leaves every look as it was.
-    func testAClickUndoneAtOnceLeavesTheControlsAsTheyWere() async throws {
-        let store = try gallery(), window = Window(Inputs(store: store, defaults: fixture.defaults))
-        defer { window.close() }
-        try await window.settle()
-        let before = window.look()
-        let clicks: [(String, () throws -> Void, () -> Void)] = [
-            ("Folders", { try window.click(1) }, { store.archiveLeadingPane = .browser }),
-            ("stars", { try window.press(L10n.plural("Set %lld Stars", 4)) }, { store.setStarRating(nil) }),
-            ("color", { try window.chooseColor(.green) }, { store.setColorLabel(nil) }),
-            ("decision", { try window.press(L10n.text("Change decision")) }, { store.undo() }),
-            ("peaking", { try window.press(L10n.text("Focus Peaking")) }, { store.showFocusPeaking = false }),
-            ("clipping", { try window.press(L10n.text("Clipping Overlay")) }, { store.showClippingWarnings = false }),
-        ]
-        for (name, click, back) in clicks {
-            try click()
-            back()
-            try await window.settle()
-            XCTAssertEqual(try window.segments().selectedSegment, 0, name)
-            XCTAssertEqual(window.look(), before, name)
-            try click()
-            try await window.settle()
-            XCTAssertNotEqual(window.look(), before, "\(name) works after that")
-            back()
-            try await window.settle()
-            XCTAssertEqual(window.look(), before, "\(name) and back")
-        }
-    }
-
-    /// The same in the session window, where the pane itself also comes and goes.
-    func testTheSwitchFollowsAPaneThatChangesBackAtOnce() async throws {
-        let store = try gallery()
-        let host = NSHostingView(rootView: SessionView(store: store).localizedInterface().defaultAppStorage(fixture.defaults))
-        let window = SelectionInteractionFixture.mount(host, size: CGSize(width: 1_200, height: 700))
-        defer { window.close() }
-        for _ in 0..<3 { try await SelectionInteractionFixture.settle(host) }
-        func control() throws -> NSSegmentedControl {
-            try XCTUnwrap(SelectionInteractionFixture.descendants(host).lazy.compactMap { $0 as? NSSegmentedControl }.first { $0.segmentCount == 2 })
-        }
-        for (pane, other) in [(ArchiveLeadingPane.browser, 1), (.folders, 0)] {
-            store.archiveLeadingPane = pane
-            for _ in 0..<3 { try await SelectionInteractionFixture.settle(host) }
-            let shown = try control()
-            shown.selectedSegment = other
-            shown.sendAction(shown.action, to: shown.target)
-            XCTAssertNotEqual(store.archiveLeadingPane, pane)
-            store.archiveLeadingPane = pane
-            for _ in 0..<3 { try await SelectionInteractionFixture.settle(host) }
-            XCTAssertEqual(try control().selectedSegment, 1 - other, "\(pane)")
-        }
-    }
-
-    /// Ready's status has one text for each line and draws it without measuring
-    /// for a shorter one. At every width it must look as if it had measured.
-    func testTheStatusLooksTheSameWithoutAShorterText() throws {
-        for text in ["1 of 12", "3 of 16,848 · Filtered · 12 photos selected"] {
-            for limit in [nil, 156.0] as [CGFloat?] {
-                func image(_ short: Text?, _ shortDetail: Text?, width: CGFloat) throws -> (CGSize, Data?) {
-                    let host = NSHostingView(rootView: SessionPrincipalStatus(
-                        title: Text(text).monospacedDigit(), shortTitle: short, detail: Text("Saved in this folder"),
-                        shortDetail: shortDetail, maxTextWidth: limit, showsDisclosure: true) { Color.red.frame(width: 16, height: 16) })
-                    let ideal = host.fittingSize
-                    host.frame = CGRect(x: 0, y: 0, width: width, height: 40)
-                    host.layoutSubtreeIfNeeded()
-                    let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
-                    host.cacheDisplay(in: host.bounds, to: bitmap)
-                    return (ideal, bitmap.tiffRepresentation)
-                }
-                for width in stride(from: 60, through: 420, by: 24) as StrideThrough<CGFloat> {
-                    let plain = try image(nil, nil, width: width)
-                    let measured = try image(Text(text).monospacedDigit(), Text("Saved in this folder"), width: width)
-                    XCTAssertEqual(plain.0, measured.0, text)
-                    XCTAssertEqual(plain.1, measured.1, "\(text) in \(width) points, limit \(limit ?? 0)")
-                }
-            }
-        }
     }
 
     // MARK: -

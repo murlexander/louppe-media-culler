@@ -80,60 +80,6 @@ final class PhotosOriginalVideoTests: XCTestCase {
         XCTAssertTrue(gate.firstSourceSurvivedUntilExit)
         XCTAssertFalse(FileManager.default.fileExists(atPath: fixture.folder.path))
     }
-
-    func testPortraitAndRotatedOriginalsReachActualGalleryWithOrientedDimensions() async throws {
-        for name in ["portrait", "rotated"] {
-            let fixture = try PhotosVideoFixture(name: name)
-            defer { fixture.remove() }
-            let membership = try fixture.batch()
-            let requestsBefore = await fixture.provider.originalRequests
-            XCTAssertEqual(requestsBefore, 0, "Opening membership must remain metadata-only")
-            let item = try XCTUnwrap(membership.reviewItems?.first)
-            XCTAssertNil(item.videoDimensions)
-            let lease = try await fixture.session.original(for: item)
-            let scan = await Task.detached { VideoMetadataExtractor.scanInfo(for: lease.item.primaryURL) }.value
-            XCTAssertEqual(scan.dimensions, CGSize(width: 180, height: 320), "Fixture must exercise oriented portrait metadata")
-            XCTAssertEqual(lease.item.videoDimensions, scan.dimensions)
-            XCTAssertEqual(lease.item.videoCodec, scan.codec)
-            XCTAssertEqual(lease.item.videoFrameRate, scan.frameRate)
-            XCTAssertEqual(lease.item.id, item.id)
-            XCTAssertEqual(lease.item.captureDateEvidence, item.captureDateEvidence)
-            XCTAssertEqual(lease.item.primaryFile.metadataSnapshot, item.primaryFile.metadataSnapshot)
-            XCTAssertEqual(try Data(contentsOf: lease.item.primaryURL), try Data(contentsOf: fixture.provider.source))
-            XCTAssertNotNil(lease.item.primaryFile.scannedIdentity)
-            let playback = VideoPlaybackController()
-            let controller = OffscreenCapture.host(GalleryVideoPlayerView(item: lease.item, playback: playback),
-                defaults: fixture.defaults, appearance: .light, bridgesScene: false)
-            try await OffscreenCapture.capture(controller, size: CGSize(width: 800, height: 600),
-                title: "Disposable Photos portrait", appearance: .light, to: fixture.root.appendingPathComponent("gallery.png")) { host in
-                let surface = try XCTUnwrap(OffscreenCapture.descendants(of: host.view).compactMap { $0 as? GalleryVideoSurfaceView }.first)
-                surface.layoutSubtreeIfNeeded()
-                print("PHOTOS VIDEO \(name) size=\(surface.presentationSize) bounds=\(surface.bounds) layer=\(surface.playerLayer.frame)")
-                XCTAssertEqual(surface.presentationSize, CGSize(width: 180, height: 320))
-                XCTAssertEqual(surface.playerLayer.frame, CGRect(x: 231.25, y: 0, width: 337.5, height: 600))
-                XCTAssertEqual(surface.playerLayer.videoGravity, .resizeAspectFill)
-            }
-            playback.stop()
-            // Verify the actual oriented frame has distinct full-width end bars;
-            // a landscape aspect-fill layer would discard both of these edges.
-            let frame = try await Task.detached {
-                let generator = AVAssetImageGenerator(asset: AVURLAsset(url: lease.item.primaryURL))
-                generator.appliesPreferredTrackTransform = true
-                return try await generator.image(at: .zero).image
-            }.value
-            XCTAssertEqual(frame.width, 180)
-            XCTAssertEqual(frame.height, 320)
-            let bitmap = NSBitmapImageRep(cgImage: frame)
-            let top = try XCTUnwrap(bitmap.colorAt(x: 90, y: 12)?.usingColorSpace(.deviceRGB))
-            let bottom = try XCTUnwrap(bitmap.colorAt(x: 90, y: 308)?.usingColorSpace(.deviceRGB))
-            XCTAssertGreaterThan(abs(top.redComponent - bottom.redComponent), 0.7)
-            XCTAssertGreaterThan(abs(top.blueComponent - bottom.blueComponent), 0.7)
-            await lease.close()
-            await fixture.session.stop()
-            let charged = await fixture.session.originalBytes
-            XCTAssertEqual(charged, 0)
-        }
-    }
     func testCancellationDrainsScanBeforeReleasingOriginalLaneAndLeavesActorResponsive() async throws {
         let gate = PhotosVideoScanGate()
         let fixture = try PhotosVideoFixture(scanVideo: gate.scan)

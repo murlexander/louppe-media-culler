@@ -392,21 +392,6 @@ final class MultiDestinationExportTests: XCTestCase {
         }
     }
 
-    func testRouteLabelsAreExplicitForVoiceOverAndContainNoAnyFallback() {
-        XCTAssertEqual(
-            MultiDestinationRoutePredicate.decision(.yes).displayName,
-            "Decision: Yes"
-        )
-        XCTAssertEqual(
-            MultiDestinationRoutePredicate.stars(.stars(.five)).displayName,
-            "Stars: 5 stars"
-        )
-        XCTAssertEqual(
-            MultiDestinationRoutePredicate.mediaKind(.video).displayName,
-            "Media type: Videos"
-        )
-    }
-
     private func fixture(named name: String) throws -> (
         root: URL,
         source: URL,

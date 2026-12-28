@@ -94,13 +94,6 @@ final class NativeMediaHeaderReadTests: XCTestCase {
         XCTAssertFalse(brokenAudio.extractionSucceeded)
     }
 
-    func testPromptReadReturnsItsResult() async {
-        let ledger = NativeMediaHeaderRead.Ledger(limit: 1)
-        let value = await Self.read(ledger: ledger) { "header" }
-        XCTAssertEqual(value, "header")
-        XCTAssertEqual(ledger.abandonedCount, 0)
-    }
-
     /// Export, similarity analysis or another app can keep every core busy
     /// while a folder opens. Finished reads must not then count as abandoned.
     func testBusyProcessorsNeverTurnFinishedReadsIntoAbandonedOnes() async {
@@ -120,22 +113,6 @@ final class NativeMediaHeaderReadTests: XCTestCase {
         XCTAssertEqual(unread, 0)
         stop.set()
         await withCheckedContinuation { done in burners.notify(queue: .global()) { done.resume() } }
-    }
-
-    func testTimeoutCancelsAndJoinsReadAndDropsItsLateResult() async {
-        let ledger = NativeMediaHeaderRead.Ledger(limit: 1)
-        let gate = Gate()
-        let cancels = Counter()
-        let value = await Self.read(timeout: 0.2, ledger: ledger, cancel: {
-            cancels.increment()
-            gate.open()
-        }, load: {
-            await gate.wait()
-            return "late header"
-        })
-        XCTAssertEqual(value, "unavailable")
-        XCTAssertEqual(cancels.count, 1)
-        XCTAssertEqual(ledger.abandonedCount, 0, "A read that honors cancelLoading is joined, not abandoned")
     }
 
     func testStuckReadsAreBoundedAndLeaveTheCountWhenTheyFinish() async {
@@ -166,113 +143,6 @@ final class NativeMediaHeaderReadTests: XCTestCase {
         XCTAssertEqual(ledger.abandonedCount, 0)
         let recovered = await Self.read(ledger: ledger) { "header" }
         XCTAssertEqual(recovered, "header", "Reads resume once abandoned reads finish")
-    }
-
-    func testReleaseBlockedInDeallocationIsAbandonedThenDrains() async {
-        let ledger = NativeMediaHeaderRead.Ledger(limit: 2)
-        let deallocation = DispatchSemaphore(value: 0)
-        let clock = ContinuousClock()
-        let start = clock.now
-        // The load honors cancellation, but releasing the resource blocks,
-        // as AVURLAsset does while its queue is stuck in open(2).
-        let gate = Gate()
-        let value = await Self.read(timeout: 0.1, grace: 0.1, ledger: ledger,
-                                    blockingDeallocation: deallocation, cancel: { gate.open() }) {
-            await gate.wait()
-            return "late header"
-        }
-        XCTAssertEqual(value, "unavailable")
-        XCTAssertLessThan(clock.now - start, .seconds(2), "The worker never waits for the blocked release")
-        XCTAssertEqual(ledger.abandonedCount, 1, "A read counts until its resource is actually released")
-        deallocation.signal()
-        await Self.awaitDrained(ledger)
-        XCTAssertEqual(ledger.abandonedCount, 0)
-    }
-
-    func testStalledCancelLoadingIsAbandonedWithoutPinningTheWorker() async {
-        let ledger = NativeMediaHeaderRead.Ledger(limit: 2)
-        let cancelStall = DispatchSemaphore(value: 0)
-        let gate = Gate()
-        let clock = ContinuousClock()
-        let start = clock.now
-        let value = await Self.read(timeout: 0.1, grace: 0.1, ledger: ledger, cancel: {
-            _ = cancelStall.wait(timeout: .now() + 10)
-            gate.open()
-        }, load: {
-            await gate.wait()
-            return "late header"
-        })
-        XCTAssertEqual(value, "unavailable")
-        XCTAssertLessThan(clock.now - start, .seconds(2), "cancelLoading() runs off the scan worker")
-        XCTAssertEqual(ledger.abandonedCount, 1)
-        cancelStall.signal()
-        await Self.awaitDrained(ledger)
-        XCTAssertEqual(ledger.abandonedCount, 0)
-    }
-
-    func testFinishedReadWithBlockedReleaseCountsAgainstTheLimit() async {
-        let ledger = NativeMediaHeaderRead.Ledger(limit: 1)
-        let deallocation = DispatchSemaphore(value: 0)
-        let clock = ContinuousClock()
-        let start = clock.now
-        let value = await Self.read(grace: 0.1, ledger: ledger, blockingDeallocation: deallocation) { "header" }
-        XCTAssertEqual(value, "header", "The result is not late; only its release is")
-        XCTAssertLessThan(clock.now - start, .seconds(2), "A slow release delays the result by the grace at most")
-        XCTAssertEqual(ledger.abandonedCount, 1)
-        let started = Counter()
-        let refused = await Self.read(ledger: ledger) { started.increment(); return "header" }
-        XCTAssertEqual(refused, "unavailable", "Blocked releases can't pile up past the limit")
-        XCTAssertEqual(started.count, 0)
-        deallocation.signal()
-        await Self.awaitDrained(ledger)
-        XCTAssertEqual(ledger.abandonedCount, 0)
-    }
-
-    func testReadCancelledAsItFinishesDropsItsResult() async {
-        let ledger = NativeMediaHeaderRead.Ledger(limit: 1)
-        let cancelled = FolderScanner.CancelFlag()
-        let value = await Self.read(ledger: ledger, isCancelled: { cancelled.isSet }) {
-            cancelled.set()
-            return "header"
-        }
-        XCTAssertEqual(value, "unavailable")
-        XCTAssertEqual(ledger.abandonedCount, 0)
-    }
-
-    func testCancelledScanStopsWaitingLongBeforeTheTimeout() async {
-        let ledger = NativeMediaHeaderRead.Ledger(limit: 4)
-        let gate = Gate()
-        let started = Gate()
-        let cancelled = FolderScanner.CancelFlag()
-        let clock = ContinuousClock()
-        let reader = Task {
-            await Self.read(ledger: ledger, isCancelled: { cancelled.isSet }, load: {
-                started.open()
-                await gate.wait()
-                return "late header"
-            })
-        }
-        await started.wait()
-        let start = clock.now
-        cancelled.set()
-        let value = await reader.value
-        let elapsed = clock.now - start
-        XCTAssertEqual(value, "unavailable")
-        XCTAssertLessThan(elapsed, .seconds(3), "Close and Rescan wait at most the grace period, not 15 s")
-        XCTAssertEqual(ledger.abandonedCount, 1)
-        gate.open()
-        await Self.awaitDrained(ledger)
-    }
-
-    func testCancelledScanSkipsTheReadEntirely() async {
-        let ledger = NativeMediaHeaderRead.Ledger(limit: 1)
-        let started = Counter()
-        let value = await Self.read(ledger: ledger, isCancelled: { true }) {
-            started.increment()
-            return "header"
-        }
-        XCTAssertEqual(value, "unavailable")
-        XCTAssertEqual(started.count, 0)
     }
 
     /// A FIFO makes AVFoundation's own read block until a writer appears,

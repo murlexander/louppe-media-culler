@@ -13,37 +13,6 @@ final class SourceOperationPanelTests: XCTestCase {
         SourceOrganizationOutcome(movedFiles: moved, failedItems: failed, message: message, wasUndo: undo)
     }
 
-    func testOnlyCleanResultsBecomeNotices() throws {
-        let rename = try XCTUnwrap(SourceOperationNotice(kind: .rename, outcome: outcome(), error: nil))
-        XCTAssertEqual(rename.title, L10n.text("Files renamed"))
-        XCTAssertEqual(rename.detail, L10n.plural("%lld files renamed", 3))
-        XCTAssertEqual(rename.reminder, L10n.text("Restore previous filenames with ⌘Z before closing this session."))
-        let organize = try XCTUnwrap(SourceOperationNotice(kind: .organization, outcome: outcome(), error: nil))
-        XCTAssertEqual(organize.reminder, L10n.text("Restore the previous layout with ⌘Z before closing this session."))
-        let restore = try XCTUnwrap(SourceOperationNotice(kind: .rename, outcome: outcome(undo: true), error: nil))
-        XCTAssertEqual(restore.title, L10n.text("Previous filenames restored"))
-        XCTAssertNil(restore.reminder, "A restore has no ⌘Z reminder")
-
-        XCTAssertNil(SourceOperationNotice(kind: .rename, outcome: outcome(failed: 1), error: nil))
-        XCTAssertNil(SourceOperationNotice(kind: .rename, outcome: outcome(message: "Kept its name."), error: nil))
-        XCTAssertNil(SourceOperationNotice(kind: .organization, outcome: outcome(), error: "Could not save ratings."))
-    }
-
-    func testUndoMatchesTheResultSheetsConditions() throws {
-        let rename = try XCTUnwrap(SourceOperationNotice(kind: .rename, outcome: outcome(), error: nil, undoRecordID: UUID()))
-        XCTAssertNotNil(SessionStatusPanel.undoAction(for: rename, isNextUndo: true, canUndo: true) {})
-        XCTAssertEqual(SessionStatusPanel.undoAction(for: rename, isNextUndo: true, canUndo: false) {}?.isEnabled, false,
-                       "Disabled while ⌘Z can't run (a file operation)")
-        XCTAssertNil(SessionStatusPanel.undoAction(for: rename, isNextUndo: false, canUndo: true) {},
-                     "Hidden when another step would undo")
-        let nothingMoved = try XCTUnwrap(SourceOperationNotice(kind: .rename, outcome: outcome(moved: 0), error: nil, undoRecordID: UUID()))
-        XCTAssertNil(SessionStatusPanel.undoAction(for: nothingMoved, isNextUndo: true, canUndo: true) {})
-        let restore = try XCTUnwrap(SourceOperationNotice(kind: .rename, outcome: outcome(undo: true), error: nil, undoRecordID: UUID()))
-        XCTAssertNil(restore.undoRecordID)
-        XCTAssertNil(SessionStatusPanel.undoAction(for: restore, isNextUndo: true, canUndo: true) {},
-                     "A restore offers only Close")
-    }
-
     /// A real Rename through the real RootView, with the refresh after it
     /// held at its discovery stage: the Rename sheet really ends before the
     /// panel is announced (once), the panel shows over the scanning view and

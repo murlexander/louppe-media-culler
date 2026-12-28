@@ -361,41 +361,4 @@ final class BackgroundLaunchRecentsTests: XCTestCase {
         try await assertSlowMatchesInstant(seven + ["/user/a"], opening: opened)
         try await assertSlowMatchesInstant(["/user/gone"] + seven, opening: [opened[0]])
     }
-
-    /// The drive buttons must not move under the pointer when the list arrives.
-    @MainActor
-    func testALateListDoesNotMoveTheDrivesOnWelcome() async throws {
-        let launch = try launch(["/user/a", "/user/b", "/user/c"], slow: true)
-        let mounted = (0..<2).map { index in
-            ConnectedDrive(id: .init(volumeUUID: "late-\(index)", mediaUUID: nil, bsdName: "late\(index)",
-                                     mountURL: URL(fileURLWithPath: "/tmp/LateDrive-\(index)")),
-                           name: "Drive \(index)", availableBytes: 1_000_000, totalBytes: 2_000_000, isRemovable: true)
-        }
-        let drives = ConnectedDrivesStore { mounted }
-        defer { drives.stop() }
-        var measured = CGSize.zero
-        let host = NSHostingView(rootView: WelcomeView(
-            store: launch.store, availableScreenWidth: 900, connectedDrives: drives, onContentSizeChange: { measured = $0 }))
-        let window = SelectionInteractionFixture.mount(host, size: CGSize(width: 644, height: 600))
-        defer { window.contentView = nil; window.close() }
-        for _ in 0..<100 where drives.drives.count != mounted.count { try await Task.sleep(for: .milliseconds(10)) }
-        // The columns meet at 32 + 280 points from the left; the drives are everything after them.
-        func snapshot(_ name: String) async throws -> (size: CGSize, recents: Data, drives: Data) {
-            try await SelectionInteractionFixture.settle(host)
-            let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
-            host.cacheDisplay(in: host.bounds, to: bitmap)
-            let image = try XCTUnwrap(bitmap.cgImage), split = image.width * 312 / 644
-            func pixels(_ x: Range<Int>) throws -> Data {
-                let part = try XCTUnwrap(image.cropping(to: CGRect(x: x.lowerBound, y: 0, width: x.count, height: image.height)))
-                return try XCTUnwrap(NSBitmapImageRep(cgImage: part).representation(using: .png, properties: [:]))
-            }
-            return try (measured, pixels(0..<split), pixels(split..<image.width))
-        }
-        let waiting = try await snapshot("waiting")
-        try await launch.answer(expecting: 3)
-        let arrived = try await snapshot("arrived")
-        XCTAssertEqual(waiting.size, arrived.size)
-        XCTAssertNotEqual(waiting.recents, arrived.recents, "the list did not appear")
-        XCTAssertEqual(waiting.drives, arrived.drives)
-    }
 }

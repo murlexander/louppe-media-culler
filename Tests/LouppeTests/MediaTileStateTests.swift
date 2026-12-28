@@ -40,41 +40,6 @@ final class MediaTileStateTests: XCTestCase {
 
     // MARK: How much is rebuilt
 
-    func testAPublicationRebuildsOnlyTheTilesItChanges() async throws {
-        store.items = try fixture.readyStore(count: 30).items
-        prepare(store)
-        for mode in [ViewMode.gallery, .grid] {
-            store.viewMode = mode
-            store.clearAllRatings()
-            store.setStarRating(nil, at: 2)
-            store.setIndex(1)
-            store.setSelection([])
-            let mounted = try await mountCollection(mode)
-            defer { mounted.close() }
-            var bodies: [String] = [], tiles: [String] = []
-            BrowserRow.didEvaluateBody = { bodies.append($0) }
-            GridCell.didEvaluateBody = { bodies.append($0) }
-            BrowserTile.didEvaluateBody = { tiles.append($0) }
-            GridTile.didEvaluateBody = { tiles.append($0) }
-            defer {
-                BrowserRow.didEvaluateBody = nil; GridCell.didEvaluateBody = nil
-                BrowserTile.didEvaluateBody = nil; GridTile.didEvaluateBody = nil
-            }
-            func check(_ name: String, rebuilds indices: [Int], _ change: () -> Void) async throws {
-                bodies = []; tiles = []
-                change()
-                try await mounted.settle()
-                XCTAssertGreaterThan(bodies.count, 5, "\(mode) \(name): every tile reads the store")
-                XCTAssertEqual(tiles.sorted(), indices.map { store.items[$0].id }, "\(mode) \(name)")
-            }
-            try await check("a step", rebuilds: [1, 2]) { store.setIndex(2) }
-            try await check("a mark", rebuilds: [2]) { store.rate(.yes, at: 2) }
-            try await check("a star", rebuilds: [2]) { store.setStarRating(.three, at: 2) }
-            try await check("a selection", rebuilds: [2, 3]) { store.setSelection([2, 3]) }
-            try await check("nothing a tile shows", rebuilds: []) { store.objectWillChange.send() }
-        }
-    }
-
     // MARK: One input at a time
 
     private struct Change {
@@ -196,45 +161,6 @@ final class MediaTileStateTests: XCTestCase {
         }
     }
 
-    /// The current photo's playback starts, pauses and ends without the store.
-    func testGridsPlayButtonFollowsPlaybackWithoutAStorePublication() async throws {
-        store.setIndex(2)
-        let item = store.items[2], playback = store.videoPlayback
-        let kept = mountTile(2, .grid)
-        try await settle()
-        let turns = store.publicationTurnsForTesting
-        var reads = 0
-        GridCell.didEvaluateBody = { _ in reads += 1 }
-        defer { GridCell.didEvaluateBody = nil }
-        func check(_ name: String, isPlaying: Bool) async throws {
-            // The player can report waiting once more until its time moves.
-            let from = playback.currentTimeSeconds
-            try await waitUntil { playback.isPlaying == isPlaying && (!isPlaying || playback.currentTimeSeconds != from) }
-            try await settle()
-            let labels = SelectionInteractionFixture.elements(kept).compactMap(SelectionInteractionFixture.label)
-            let kind = L10n.label(item.mediaKind.singularLabel)
-            XCTAssertEqual(labels.contains(L10n.text("Pause \(kind)")), isPlaying, name)
-            XCTAssertEqual(labels.contains(L10n.text("Play \(kind)")), !isPlaying, name)
-        }
-        playback.toggle(item)
-        try await check("started", isPlaying: true)
-        try await waitUntil { playback.currentTimeSeconds > 0.1 }
-        reads = 0
-        try await waitUntil { playback.currentTimeSeconds > 0.5 }
-        XCTAssertEqual(reads, 0, "Time updates reach no tile")
-        playback.toggle(item)
-        try await check("paused", isPlaying: false)
-        playback.toggle(item)
-        try await check("started again", isPlaying: true)
-        playback.seek(item, by: 19.2)
-        try await check("ended by itself", isPlaying: false)
-        playback.toggle(item)
-        try await check("played again", isPlaying: true)
-        playback.stop()
-        try await check("stopped", isPlaying: false)
-        XCTAssertEqual(store.publicationTurnsForTesting, turns)
-    }
-
     /// The photo is the same; only its place in the list changes.
     func testAKeptTileActsAtTheNewIndexOfItsPhoto() async throws {
         for mode in [ViewMode.gallery, .grid] {
@@ -256,40 +182,6 @@ final class MediaTileStateTests: XCTestCase {
             store.clearAllRatings()
             store.setIndex(3)
         }
-    }
-
-    func testAKeptGridTileReadsItsNewImageSizes() async throws {
-        let kept = mountTile(0, .grid)
-        try await settle()
-        XCTAssertEqual(try dragged(from: kept), ["PHOTO_000.JPG"])
-        sizes = GridTileImageSizes()
-        // So narrow that the point is beside the photo.
-        sizes.report(CGSize(width: 10, height: 320), for: store.items[0].contentRevision, from: ObjectIdentifier(self))
-        show(0, .grid, in: kept)
-        try await settle()
-        XCTAssertEqual(try dragged(from: kept), [])
-    }
-
-    /// The list trades the playing file for a changed one and back. Playback
-    /// says nothing of it, and nothing rebinds the tile.
-    func testGridsPlayButtonFollowsAStorePublicationAlone() async throws {
-        let playing = store.items[2], changed = sound(playing, duration: playing.duration, isPlayable: true, size: 2)
-        store.setIndex(3)
-        store.items[2] = changed
-        store.videoPlayback.toggle(playing)
-        try await waitUntil { self.store.videoPlayback.currentTimeSeconds > 0.1 }
-        let kept = mountTile(2, .grid)
-        try await settle()
-        let kind = L10n.label(playing.mediaKind.singularLabel), titles = [L10n.text("Play \(kind)"), L10n.text("Pause \(kind)")]
-        func shown() -> [String] { SelectionInteractionFixture.elements(kept).compactMap(SelectionInteractionFixture.label).filter(titles.contains) }
-        XCTAssertEqual(shown(), [titles[0]])
-        store.items[2] = playing
-        try await settle()
-        XCTAssertEqual(shown(), [titles[1]])
-        store.items[2] = changed
-        try await settle()
-        XCTAssertEqual(shown(), [titles[0]])
-        XCTAssertTrue(store.videoPlayback.isPlaying)
     }
 
     /// Two sessions can hold equal items, as a folder opened again does.

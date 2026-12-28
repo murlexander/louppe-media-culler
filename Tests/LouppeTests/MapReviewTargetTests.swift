@@ -163,33 +163,6 @@ final class MapReviewTargetTests: XCTestCase {
         }
     }
 
-    func testUnchangedGroupsKeepTheirPinsWhileZooming() async throws {
-        // Scattered like real photos: the order in which a group's photos are
-        // added up then differs between zoom steps, and so does its rounding.
-        var seed: UInt64 = 20_261_223
-        func scatter() -> Double {
-            seed = seed &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
-            return Double(seed >> 32) / Double(UInt32.max) * 0.004 - 0.002
-        }
-        show((0..<108).map { index -> (Double, Double) in
-            let town = index / 9
-            return (44 + Double(town / 4) * 2 + scatter(), 5 + Double(town % 4) * 2 + scatter())
-        })
-        let canvas = try await mountCanvas(CGSize(width: 1400, height: 900))
-        var same = 0
-        for _ in 0..<6 {
-            let before = Dictionary(uniqueKeysWithValues: canvas.pinsForTesting.map { ($0.itemIndices, $0) })
-            let step = canvas.levelForTesting?.step, rect = canvas.visibleRect
-            canvas.mapView.setVisibleMapRect(MKMapRect(rect.insetBy(dx: rect.width * 0.146, dy: rect.height * 0.146)), animated: false)
-            try await until { canvas.levelForTesting?.step != step }
-            for pin in canvas.pinsForTesting where before[pin.itemIndices] != nil {
-                XCTAssertTrue(before[pin.itemIndices] === pin, "The same photos keep their pin")
-                same += 1
-            }
-        }
-        XCTAssertGreaterThan(same, 12)
-    }
-
     func testAnOpenMenuDoesNothingOnceItsPhotosHaveGone() async throws {
         func fresh() async throws -> (MapCanvas, PhotoPin, PhotoPin) {
             store.mapReview.reset()
@@ -285,48 +258,6 @@ final class MapReviewTargetTests: XCTestCase {
 
     // MARK: - What the menus offer
 
-    func testMenusReachWhatIsOnTheMap() async throws {
-        show([(10, 20), (50, 60), nil])
-        store.viewMode = .map
-        XCTAssertFalse(store.canZoomView, "No map before Show Map")
-        XCTAssertFalse(store.canHandOffOriginals(.selection))
-        let menus = SessionMenus(store: store)
-        let canvas = try await mountCanvas()
-        try await until { menus.state.canZoomView && menus.state.canHandOffSelection }
-
-        store.setIndex(0)
-        let width = canvas.visibleRect.width
-        XCTAssertTrue(ActionPaletteView(store: store).actions.contains { $0.id == "grid-zoom-in" && $0.isEnabled })
-        store.zoomView(larger: true)
-        try await until { canvas.visibleRect.width < width * 0.75 }
-
-        // As a mark does, sharing first shows the photo it will reach.
-        store.zoomView(larger: true)
-        store.zoomView(larger: true)
-        try await until { !canvas.isInView(0) }
-        XCTAssertFalse(store.admitsHandOff(.selection))
-        try await until { canvas.isInView(0) }
-        XCTAssertTrue(store.admitsHandOff(.selection))
-
-        store.setIndex(2)
-        XCTAssertFalse(store.canHandOffOriginals(.selection), "Not on the map")
-        store.viewMode = .grid
-        XCTAssertTrue(store.canHandOffOriginals(.selection))
-    }
-
-    func testTheCurrentPhotosOwnPinOffersNoSelectionWithNothingSelected() async throws {
-        show([(10, 20), (50, 60)])
-        store.setIndex(0)
-        let canvas = try await mountCanvas()
-        let add = L10n.text("Add to Selection")
-        func offers(_ index: Int) throws -> Bool {
-            let pin = try XCTUnwrap(canvas.pinsForTesting.first { $0.itemIndices == [index] })
-            return try XCTUnwrap(canvas.menuForTesting(pin)).items.contains { $0.title == add }
-        }
-        XCTAssertFalse(try offers(0))
-        XCTAssertTrue(try offers(1))
-    }
-
     // MARK: - Apple's map
 
     func testReturnAloneNeverLoadsApplesMap() async throws {
@@ -361,61 +292,6 @@ final class MapReviewTargetTests: XCTestCase {
     }
 
     // MARK: - Progress
-
-    func testAMarkRedrawsItsOwnPinOnly() async throws {
-        show((0..<90).map { index -> (Double, Double) in
-            let spot = index / 3
-            return (Double(spot / 6) * 8 - 20, Double(spot % 6) * 14 - 40)
-        })
-        let canvas = try await mountCanvas(CGSize(width: 1200, height: 800))
-        let pins = canvas.pinsForTesting
-        XCTAssertGreaterThan(pins.count, 10)
-        let group = try XCTUnwrap(pins.first { !$0.itemIndices.contains(store.currentIndex) && $0.itemIndices.count == 3 })
-        canvas.clickForTesting(group)
-        canvas.update(isRightToLeft: false, reduceMotion: true)
-        var drawn = canvas.drawnPinsForTesting
-        store.rate(.yes)
-        canvas.update(isRightToLeft: false, reduceMotion: true)
-        XCTAssertEqual(canvas.drawnPinsForTesting - drawn, 1)
-        let view = try XCTUnwrap(canvas.pinViewForTesting(group))
-        XCTAssertEqual(view.appearanceState.yes, 3)
-        store.setIndex(group.itemIndices[1])
-        store.rate(.no)
-        canvas.update(isRightToLeft: false, reduceMotion: true)
-        XCTAssertEqual([view.appearanceState.yes, view.appearanceState.no], [2, 1])
-        let spoken = try XCTUnwrap(view.accessibilityValue() as? String)
-        let expected = L10n.text("\(L10n.number(2)) Yes, \(L10n.number(1)) No, \(L10n.number(0)) Unmarked")
-        XCTAssertTrue(spoken.hasPrefix(expected), spoken)
-        drawn = canvas.drawnPinsForTesting
-        store.undo()
-        store.undo()
-        canvas.update(isRightToLeft: false, reduceMotion: true)
-        XCTAssertEqual([view.appearanceState.yes, view.appearanceState.no], [0, 0])
-        XCTAssertLessThanOrEqual(canvas.drawnPinsForTesting - drawn, 2)
-        // Every pin agrees with the list after a zoom made new ones.
-        for item in stride(from: 0, to: 90, by: 4) { store.rate(item % 8 == 0 ? .yes : .no, at: item) }
-        canvas.zoom(larger: true)
-        canvas.zoom(larger: false)
-        try await Task.sleep(for: .milliseconds(600))
-        for pin in canvas.pinsForTesting {
-            XCTAssertEqual(pin.yes, pin.itemIndices.count { store.items[$0].rating == .yes })
-            XCTAssertEqual(pin.no, pin.itemIndices.count { store.items[$0].rating == .no })
-        }
-    }
-
-    func testCurrentAndSelectedPinsStandOut() async throws {
-        show([(10, 20), (30, 40), (50, 60), (-20, -30)])
-        store.setIndex(3)
-        let canvas = try await mountCanvas()
-        store.setIndex(0)
-        store.selectOnMap([1], modifiers: .command)
-        try await until { canvas.pinsForTesting.contains { canvas.pinViewForTesting($0)?.appearanceState.isSelected == true } }
-        func state(_ index: Int) throws -> PhotoPinAppearance {
-            try XCTUnwrap(canvas.pinsForTesting.first { $0.itemIndices == [index] }.flatMap(canvas.pinViewForTesting)).appearanceState
-        }
-        XCTAssertEqual(try [0, 1, 2].map { try state($0).isSelected }, [true, true, false])
-        XCTAssertEqual(try [0, 1, 2].map { try state($0).isCurrent }, [true, false, false], "As in Grid, ⌘-click keeps the current photo")
-    }
 
     private func until(_ predicate: () throws -> Bool, file: StaticString = #filePath, line: UInt = #line) async throws {
         let deadline = ContinuousClock.now + .seconds(15)

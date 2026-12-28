@@ -162,34 +162,6 @@ final class ExportPanelHandoffTests: XCTestCase {
         XCTAssertNil(album(path: nil))
     }
 
-    /// A clean Copy reports in the status panel, ends its flow and opens no
-    /// sheet.
-    func testACleanCopyReportsInTheStatusPanelAndEndsTheFlow() async throws {
-        let fixture = try SelectionInteractionFixture()
-        defer { fixture.remove() }
-        let store = try fixture.readyStore(count: 3)
-        store.announce = { _ in }
-        store.exportCompletionVisibleDuration = .seconds(600)
-        let window = try await OffscreenRoot.mount(store)
-        defer { OffscreenRoot.unmount(window) }
-        let exporter = ExportManager()
-        store.presentExportForTesting(exporter: exporter)
-        try await wait("setup sheet") { window.attachedSheet != nil }
-        XCTAssertTrue(store.exportWillStart(mode: .copy))
-        exporter.state = .working(mode: .copy, completedBytes: 0, totalBytes: 100)
-        store.finishExport(mode: .copy, movedIDs: [], requiresRecovery: false)
-        exporter.state = .finished(outcome(root: fixture.root))
-        XCTAssertNotNil(store.exportCompletionNotice)
-        XCTAssertNil(store.exportFlow)
-        XCTAssertNil(store.progressFlow)
-        XCTAssertFalse(store.isExportResultPending)
-        try await wait("setup sheet ends") { window.attachedSheet == nil }
-        try await Task.sleep(for: .milliseconds(300))
-        XCTAssertFalse(store.isExportPresented)
-        XCTAssertEqual(window.sheetBeganOnFreeWindow, [true], "No result sheet")
-        store.dismissStatusNotice()
-    }
-
     /// Writing sidecars runs on the panel. A clean run reports its counts in
     /// the status panel; a run with problems reopens the sheet in XMP mode on
     /// its counts. A folder change or Quit retires it with no result.

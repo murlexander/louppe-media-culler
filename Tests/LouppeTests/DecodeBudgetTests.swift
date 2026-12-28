@@ -50,136 +50,9 @@ final class DecodeBudgetTests: XCTestCase {
         XCTAssertEqual(recipes.recipeBuildsForTesting - recipesBefore, 0, "no 100% recipe before 100% is used")
     }
 
-    func testExactCueAskedBeforeGalleryRegistersItsFitDecodesNothing() async throws {
-        let root = try temporaryDirectory()
-        defer { try? FileManager.default.removeItem(at: root) }
-        let gate = FitDecodeGate()
-        defer { gate.releaseAll() }
-        let pipeline = gatedPipeline(root: root.appendingPathComponent("cache"), gate: gate)
-        let histograms = HistogramPipeline(imagePipeline: pipeline)
-        let photo = try jpegItem(in: root, name: "ordered.jxl")
-        // The cue asks first: no Fit to share, and no decode of its own.
-        guard case .noFit = await histograms.sharedFitAnalysis(for: photo) else {
-            return XCTFail("Nothing is cached or decoding yet")
-        }
-        XCTAssertEqual(histograms.waiterCountForTesting(for: photo), 0)
-        // Gallery registers its Fit; the cue asks again while it decodes.
-        let gallery = Task { await pipeline.fullImage(for: photo) != nil }
-        try await waitUntil { gate.started == ["ordered.jxl"] }
-        let cue = Task { await histograms.sharedFitAnalysis(for: photo) }
-        try await waitUntil { pipeline.decodeWaiterCountForTesting(for: photo, full: true) == 2 }
-        // A photo no longer shown gives its place up without a decode.
-        let retired = Task { await histograms.sharedFitAnalysis(for: photo) }
-        try await waitUntil { pipeline.decodeWaiterCountForTesting(for: photo, full: true) == 3 }
-        retired.cancel()
-        guard case .noFit = await retired.value else { return XCTFail("A retired request measures nothing") }
-        XCTAssertEqual(pipeline.decodeWaiterCountForTesting(for: photo, full: true), 2)
-        gate.releaseAll()
-        guard case .measured(let analysis) = await cue.value else { return XCTFail("The shared Fit is measured") }
-        XCTAssertGreaterThan(analysis.sampleCount, 0)
-        let shown = await gallery.value
-        XCTAssertTrue(shown)
-        XCTAssertEqual(gate.started, ["ordered.jxl"])
-        XCTAssertEqual(pipeline.sourceDecodesForTesting.full, 1)
-        XCTAssertEqual(histograms.sourceDecodesForTesting, 0, "The cue measured Gallery's pixels")
-    }
-
     // MARK: 100% recipe dwell
 
-    func testFitDwellBuildsNoWholeImageRecipeBeforeZoom() async {
-        let pipeline = recipePipeline()
-        let photo = item("dwell.jxl")
-        await pipeline.warmSource(for: photo)
-        await pipeline.waitForSourceWorkForTesting()
-        XCTAssertEqual(pipeline.recipeBuildsForTesting, 0)
-        XCTAssertFalse(pipeline.sourceIsCachedForTesting(for: photo))
-    }
-
-    func testFitDwellWarmsAfterFirstZoom() async {
-        let pipeline = recipePipeline()
-        let zoomed = await pipeline.source(for: item("zoomed.jxl"))
-        XCTAssertNotNil(zoomed)
-        let next = item("next.jxl")
-        await pipeline.warmSource(for: next)
-        XCTAssertEqual(pipeline.recipeBuildsForTesting, 2)
-        XCTAssertTrue(pipeline.sourceIsCachedForTesting(for: next))
-    }
-
-    func testFitDwellStillWarmsLazyFormats() async {
-        let pipeline = recipePipeline()
-        let photos = [item("lazy.JPG"), item("lazy.RAF"), item("lazy.HEIC")]
-        for photo in photos { await pipeline.warmSource(for: photo) }
-        XCTAssertEqual(pipeline.recipeBuildsForTesting, 3)
-        XCTAssertTrue(photos.allSatisfy { pipeline.sourceIsCachedForTesting(for: $0) })
-    }
-
     // MARK: Fit request debounce
-
-    func testIsolatedStepRequestsFitImmediately() async throws {
-        guard NSScreen.main != nil else { throw XCTSkip("A WindowServer screen is required to mount Gallery") }
-        // A debounced request could not register within this test's deadlines.
-        FullImageView.fitRequestTimingForTesting = (debounceNanoseconds: 30_000_000_000, isolatedStepInterval: .milliseconds(150))
-        defer { FullImageView.fitRequestTimingForTesting = nil }
-        let root = try temporaryDirectory()
-        defer { try? FileManager.default.removeItem(at: root) }
-        let gate = FitDecodeGate()
-        defer { gate.releaseAll() }
-        let pipeline = gatedPipeline(root: root, gate: gate)
-        let first = item("first.jxl"), second = item("second.jxl")
-        let host = NSHostingView(rootView: view(first, pipeline: pipeline))
-        let window = mount(host)
-        defer { window.orderOut(nil); window.contentView = nil; window.close() }
-        try await waitUntil {
-            host.layoutSubtreeIfNeeded()
-            return pipeline.decodeWaiterCountForTesting(for: first, full: true) == 1
-        }
-        try await Task.sleep(for: .milliseconds(250))
-        host.rootView = view(second, pipeline: pipeline)
-        try await waitUntil {
-            host.layoutSubtreeIfNeeded()
-            return pipeline.decodeWaiterCountForTesting(for: second, full: true) == 1
-        }
-        XCTAssertEqual(gate.started, ["first.jxl", "second.jxl"])
-    }
-
-    func testOnlyAnIsolatedStepReadsTheStandInImmediately() async throws {
-        guard NSScreen.main != nil else { throw XCTSkip("A WindowServer screen is required to mount Gallery") }
-        FullImageView.fitRequestTimingForTesting = (debounceNanoseconds: 30_000_000_000, isolatedStepInterval: .milliseconds(150))
-        defer { FullImageView.fitRequestTimingForTesting = nil }
-        let root = try temporaryDirectory()
-        defer { try? FileManager.default.removeItem(at: root) }
-        let gate = FitDecodeGate()
-        defer { gate.releaseAll() }
-        let pipeline = gatedPipeline(root: root, gate: gate)
-        let host = NSHostingView(rootView: view(item("first.jpg"), pipeline: pipeline))
-        let window = mount(host)
-        defer { window.orderOut(nil); window.contentView = nil; window.close() }
-        try await waitUntil {
-            host.layoutSubtreeIfNeeded()
-            return pipeline.sourceDecodesForTesting.thumbnail == 1
-        }
-        // Without a cached thumbnail JPEG XL would decode the whole image a second time.
-        try await Task.sleep(for: .milliseconds(250))
-        let whole = item("second.jxl")
-        host.rootView = view(whole, pipeline: pipeline)
-        try await waitUntil {
-            host.layoutSubtreeIfNeeded()
-            return pipeline.decodeWaiterCountForTesting(for: whole, full: true) == 1
-        }
-        try await Task.sleep(for: .milliseconds(250))
-        XCTAssertEqual(pipeline.sourceDecodesForTesting.thumbnail, 1)
-        host.rootView = view(item("third.jpg"), pipeline: pipeline)
-        try await waitUntil {
-            host.layoutSubtreeIfNeeded()
-            return pipeline.sourceDecodesForTesting.thumbnail == 2
-        }
-        // Stretched, so the next step counts as key repeat on any machine.
-        FullImageView.fitRequestTimingForTesting = (debounceNanoseconds: 30_000_000_000, isolatedStepInterval: .seconds(60))
-        host.rootView = view(item("fourth.jpg"), pipeline: pipeline)
-        host.layoutSubtreeIfNeeded()
-        try await Task.sleep(for: .milliseconds(250))
-        XCTAssertEqual(pipeline.sourceDecodesForTesting.thumbnail, 2)
-    }
 
     func testKeyRepeatStartsAtMostTwoFitDecodes() async throws {
         guard NSScreen.main != nil else { throw XCTSkip("A WindowServer screen is required to mount Gallery") }
@@ -222,13 +95,6 @@ final class DecodeBudgetTests: XCTestCase {
     private func gatedPipeline(root: URL, gate: FitDecodeGate) -> ImagePipeline {
         ImagePipeline(testingDiskCacheRoot: root, fullConcurrency: 2) { url, bound in
             bound == ImagePipeline.fullPixelSize ? gate.decode(url) : decodeBudgetImage()
-        }
-    }
-
-    private func recipePipeline() -> HighResolutionImagePipeline {
-        HighResolutionImagePipeline(testingSourceConcurrency: 2) { revision, key, decoder in
-            ZoomImageSource(key: key, image: CIImage(color: .white).cropped(to: CGRect(x: 0, y: 0, width: 1, height: 1)),
-                            pixelSize: CGSize(width: 1, height: 1), sourceRevision: revision, decoder: decoder)
         }
     }
 

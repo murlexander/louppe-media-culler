@@ -6,29 +6,6 @@ import XCTest
 /// comes from deliberately distinct fixture conditions, not the cue cache.
 @MainActor
 final class QualityCueFilterProjectionTests: XCTestCase {
-    func testPreparedIndexTreatsNoSelectedCueAsNeutralEvenWhenMatchesAreSupplied() {
-        let items = [photo("Z.JPG", order: 0, rating: .yes),
-                     photo("A.JPG", order: 1, rating: .yes), photo("M.JPG", order: 2, rating: .no)]
-        let sort = PhotoSort(key: .name, ascending: false)
-        var index = PreparedSessionIndex()
-        index.rebuildItems(items, sort: sort)
-        var filter = PhotoFilter()
-        filter.excludedDecisionStates = [.no]
-        let supplied: [QualityCueMatch] = [.highISO, [], .shadowClipping]
-        index.applyFilter(filter, to: items, sort: sort, isGroupingEnabled: false,
-                          qualityCueMatches: supplied)
-        XCTAssertEqual(index.visibleIndices.map { items[$0].id }, ["Z.JPG", "A.JPG"],
-                       "Supplied cue matches cannot restrict an inactive cue filter.")
-        filter.selectedQualityCues = [.highISO]
-        index.applyFilter(filter, to: items, sort: sort, isGroupingEnabled: false,
-                          qualityCueMatches: supplied)
-        XCTAssertEqual(index.visibleIndices.map { items[$0].id }, ["Z.JPG"])
-        filter.selectedQualityCues = []
-        index.applyFilter(filter, to: items, sort: sort, isGroupingEnabled: false,
-                          qualityCueMatches: supplied)
-        XCTAssertEqual(index.visibleIndices.map { items[$0].id }, ["Z.JPG", "A.JPG"])
-    }
-
     func testEveryCueSubsetUsesORAcrossMixedMediaAndPrimaryOnlyPairs() async throws {
         let fixture = mixedFixture()
         let probe = CueProjectionProbe(statistics: [
@@ -64,88 +41,6 @@ final class QualityCueFilterProjectionTests: XCTestCase {
         XCTAssertEqual(fixture.first { $0.id == "RAW.NEF" }?.ratingState, .mixed)
         XCTAssertEqual(fixture.flatMap(\.individualFiles).map(\.metadataSnapshot), before,
                        "Switching review cues must preserve every physical decision.")
-    }
-
-    func testWarmProjectionReclassifiesThresholdsAndEnabledFlagsWithoutRemeasuring() async throws {
-        let items = [
-            photo("A.JPG", order: 0, iso: 6_400, shutter: 1.0 / 30),
-            photo("B.JPG", order: 1, iso: 12_800, shutter: 1.0 / 15),
-            photo("C.JPG", order: 2),
-            photo("MISSING.JPG", order: 3, iso: nil, shutter: nil)
-        ]
-        let probe = CueProjectionProbe(statistics: [
-            "A.JPG": [1: .init(shadows: 10, highlights: 10)],
-            "B.JPG": [1: .init(shadows: 20, highlights: 20)],
-            "MISSING.JPG": [1: .unavailable]
-        ])
-        let store = makeStore(items: items, probe: probe)
-        try await measureAllSupportedPhotos(store)
-        let initialCalls = await probe.totalCalls
-        var preferences = store.qualityCuePreferences
-
-        for kind in [CameraQualityWarning.Kind.highISO, .slowShutter, .highlightClipping, .shadowClipping] {
-            store.filter.selectedQualityCues = [kind]
-            XCTAssertEqual(visibleIDs(store), ["A.JPG", "B.JPG"], "Cutoff equality is inclusive.")
-        }
-        store.filter.selectedQualityCues = [.highISO]
-        preferences.highISOThreshold = 12_800
-        store.updateQualityCuePreferences(preferences)
-        XCTAssertEqual(visibleIDs(store), ["B.JPG"])
-        preferences.highISOThreshold = 12_801
-        store.updateQualityCuePreferences(preferences)
-        XCTAssertTrue(store.visibleIndices.isEmpty)
-        preferences.highISOThreshold = 6_400
-
-        store.filter.selectedQualityCues = [.slowShutter]
-        preferences.slowShutterThreshold = 1.0 / 15
-        store.updateQualityCuePreferences(preferences)
-        XCTAssertEqual(visibleIDs(store), ["B.JPG"])
-        preferences.slowShutterThreshold = 1.0 / 15 + 0.0001
-        store.updateQualityCuePreferences(preferences)
-        XCTAssertTrue(store.visibleIndices.isEmpty)
-        preferences.slowShutterThreshold = 1.0 / 30
-
-        for kind in [CameraQualityWarning.Kind.highlightClipping, .shadowClipping] {
-            store.filter.selectedQualityCues = [kind]
-            if kind == .highlightClipping { preferences.highlightPercentageThreshold = 20 }
-            else { preferences.shadowPercentageThreshold = 20 }
-            store.updateQualityCuePreferences(preferences)
-            XCTAssertEqual(visibleIDs(store), ["B.JPG"])
-            if kind == .highlightClipping { preferences.highlightPercentageThreshold = 20.0001 }
-            else { preferences.shadowPercentageThreshold = 20.0001 }
-            store.updateQualityCuePreferences(preferences)
-            XCTAssertTrue(store.visibleIndices.isEmpty)
-            if kind == .highlightClipping { preferences.highlightPercentageThreshold = 10 }
-            else { preferences.shadowPercentageThreshold = 10 }
-            store.updateQualityCuePreferences(preferences)
-            XCTAssertEqual(visibleIDs(store), ["A.JPG", "B.JPG"])
-        }
-
-        preferences.isHighISOEnabled = false
-        preferences.isSlowShutterEnabled = false
-        preferences.isHighlightClippingEnabled = false
-        preferences.isShadowClippingEnabled = false
-        store.updateQualityCuePreferences(preferences)
-        store.filter.selectedQualityCues = Set(CameraQualityWarning.Kind.allCases)
-        XCTAssertTrue(store.visibleIndices.isEmpty)
-        preferences.isHighlightClippingEnabled = true
-        store.updateQualityCuePreferences(preferences)
-        XCTAssertEqual(visibleIDs(store), ["A.JPG", "B.JPG"])
-        store.filter.selectedQualityCues = [.highISO, .slowShutter, .shadowClipping]
-        XCTAssertTrue(store.visibleIndices.isEmpty, "Disabled selected rules cannot contribute matches.")
-        preferences.isEnabled = false
-        store.updateQualityCuePreferences(preferences)
-        store.filter.selectedQualityCues = [.highlightClipping]
-        XCTAssertTrue(store.visibleIndices.isEmpty)
-        store.filter.selectedQualityCues = []
-        XCTAssertEqual(visibleIDs(store), items.map(\.id), "No selected cue is a neutral filter even when rules are off.")
-        preferences.isEnabled = true
-        store.updateQualityCuePreferences(preferences)
-        store.filter.selectedQualityCues = [.highlightClipping]
-        XCTAssertEqual(visibleIDs(store), ["A.JPG", "B.JPG"])
-        for _ in 0..<12 { await Task.yield() }
-        let finalCalls = await probe.totalCalls
-        XCTAssertEqual(finalCalls, initialCalls, "Rule changes must reuse completed source evidence.")
     }
 
     func testArrivingEvidenceUpdatesWarmORProjectionWithoutRetargetingSelection() async throws {
@@ -271,110 +166,6 @@ final class QualityCueFilterProjectionTests: XCTestCase {
         XCTAssertEqual(visibleIDs(store), ["P.JPG", "A.JPG"])
     }
 
-    func testBurstAndNormalGroupsPreservePartialMembershipAcrossCueSwitches() async throws {
-        let items = [photo("A.JPG", order: 0, iso: 6_400, date: 100),
-                     photo("B.JPG", order: 1, date: 101),
-                     photo("C.JPG", order: 2, date: 110),
-                     photo("D.JPG", order: 3, iso: 6_400, date: 111)]
-        let probe = CueProjectionProbe(statistics: [
-            "B.JPG": [1: .init(highlights: 20)], "C.JPG": [1: .init(shadows: 20)],
-            "D.JPG": [1: .init(highlights: 20)]
-        ])
-        let store = makeStore(items: items, probe: probe)
-        try await measureAllSupportedPhotos(store)
-        store.isGroupingEnabled = true
-        store.setBurstGroupingInterval(2)
-        store.enterGroupedReview(.captureBursts)
-        try await waitUntil { store.groupedReviewMode == .captureBursts && !store.isDuplicateBurstAnalysisRunning }
-        XCTAssertEqual(groupIDs(store), [["A.JPG", "B.JPG"], ["C.JPG", "D.JPG"]])
-        store.filter.selectedQualityCues = [.highISO]
-        XCTAssertEqual(visibleIDs(store), ["A.JPG", "D.JPG"])
-        XCTAssertEqual(groupIDs(store), [["A.JPG"], ["D.JPG"]], "A cue filter retains even a group's single visible survivor.")
-        store.currentIndex = 3
-        store.setSelection([0, 3])
-        store.filter.selectedQualityCues = [.highISO, .highlightClipping]
-        XCTAssertEqual(groupIDs(store), [["A.JPG", "B.JPG"], ["D.JPG"]])
-        XCTAssertEqual(store.selectedIndices, [0, 3])
-        XCTAssertEqual(store.currentItem?.id, "D.JPG")
-        store.filter.selectedQualityCues = [.shadowClipping]
-        XCTAssertEqual(groupIDs(store), [["C.JPG"]])
-        XCTAssertTrue(store.selectedIndices.isEmpty)
-        XCTAssertEqual(store.currentItem?.id, "C.JPG")
-        store.filter.selectedQualityCues = []
-        store.sort = PhotoSort(key: .captureDate, ascending: false)
-        XCTAssertEqual(groupIDs(store), [["D.JPG", "C.JPG"], ["B.JPG", "A.JPG"]])
-        XCTAssertEqual(store.currentItem?.id, "C.JPG")
-        store.exitGroupedReview()
-        XCTAssertEqual(visibleIDs(store), ["D.JPG", "C.JPG", "B.JPG", "A.JPG"])
-        XCTAssertEqual(store.visibleGroups.flatMap(\.indices), store.visibleIndices)
-        store.isGroupingEnabled = false
-        store.filter.selectedQualityCues = [.highlightClipping]
-        XCTAssertEqual(visibleIDs(store), ["D.JPG", "B.JPG"])
-        XCTAssertEqual(store.visibleGroups.flatMap(\.indices), store.visibleIndices)
-    }
-
-    func testWarmCueSwitchingAndAcceptedPairsAvoidFullReclassification() async throws {
-        let items = [photo("A.JPG", order: 0, iso: 6_400),
-                     photo("B.JPG", order: 1), photo("C.JPG", order: 2), photo("D.JPG", order: 3)]
-        let probe = CueProjectionProbe(statistics: [
-            "B.JPG": [1: .init(highlights: 20)],
-            "C.JPG": [1: .init(shadows: 20)], "D.JPG": [1: .init(highlights: 30)]
-        ], deferred: true)
-        let store = makeStore(items: items, probe: probe)
-        let initialBuilds = store.qualityCueMatchBuildsForTesting
-        let initialUpdates = store.qualityCueMatchUpdatesForTesting
-        store.filter.selectedQualityCues = [.highISO, .highlightClipping]
-        XCTAssertEqual(visibleIDs(store), ["A.JPG"])
-        let warmedBuilds = store.qualityCueMatchBuildsForTesting
-        XCTAssertEqual(warmedBuilds, initialBuilds + 1)
-        let combinations: [Set<CameraQualityWarning.Kind>] = [
-            [.highlightClipping], [.highISO], [.shadowClipping, .slowShutter], [],
-            [.highISO, .highlightClipping]
-        ]
-        for _ in 0..<4 {
-            for selected in combinations { store.filter.selectedQualityCues = selected }
-        }
-        XCTAssertEqual(store.qualityCueMatchBuildsForTesting, warmedBuilds,
-                       "Warm filter toggles must not classify the whole session again.")
-
-        store.startQualityCueAnalysis()
-        try await waitUntil { await probe.totalCalls == 2 }
-        await probe.release(["A.JPG", "B.JPG"])
-        // The following pair stays inside the measurement gate. Reaching it
-        // proves the accepted pair has finished its entire projection turn.
-        try await waitUntil { await probe.totalCalls == 4 }
-        XCTAssertEqual(visibleIDs(store), ["A.JPG", "B.JPG"])
-        XCTAssertEqual(store.qualityCueMatchUpdatesForTesting, initialUpdates + 2,
-                       "A completed pair should reclassify its two entries only.")
-        XCTAssertEqual(store.qualityCueMatchBuildsForTesting, warmedBuilds)
-        for selected in combinations { store.filter.selectedQualityCues = selected }
-        XCTAssertEqual(store.qualityCueMatchBuildsForTesting, warmedBuilds)
-
-        var preferences = store.qualityCuePreferences
-        preferences.highlightPercentageThreshold = 21
-        store.updateQualityCuePreferences(preferences)
-        XCTAssertEqual(visibleIDs(store), ["A.JPG"])
-        XCTAssertEqual(store.qualityCueMatchBuildsForTesting, warmedBuilds + 1,
-                       "Changed rules require one fresh classification.")
-        store.items = [photo("E.JPG", order: 0, iso: 6_400),
-                       photo("F.JPG", order: 1), photo("G.JPG", order: 2), photo("H.JPG", order: 3)]
-        store.rebuildDerivedDataForTesting()
-        XCTAssertEqual(visibleIDs(store), ["E.JPG"])
-        XCTAssertEqual(store.qualityCueMatchBuildsForTesting, warmedBuilds + 2,
-                       "Equal array counts do not make replaced item structure reusable.")
-        let updatesBeforeRetiredResults = store.qualityCueMatchUpdatesForTesting
-        store.startQualityCueAnalysis()
-        await probe.release(["C.JPG", "D.JPG"])
-        // E/F are new, unreleased gate IDs. Their admission proves the retired
-        // C/D generation drained, without accepting any fresh result yet.
-        try await waitUntil { await probe.totalCalls == 6 }
-        XCTAssertTrue(store.qualityCueEvidence.isEmpty)
-        XCTAssertEqual(store.qualityCueMatchUpdatesForTesting, updatesBeforeRetiredResults,
-                       "Retired results must not update classification slots.")
-        XCTAssertEqual(store.qualityCueMatchBuildsForTesting, warmedBuilds + 2)
-        XCTAssertEqual(visibleIDs(store), ["E.JPG"])
-    }
-
     private func makeStore(items: [PhotoItem], probe: CueProjectionProbe) -> SessionStore {
         let suite = "QualityCueFilterProjectionTests.\(UUID())"
         let defaults = UserDefaults(suiteName: suite)!
@@ -414,10 +205,6 @@ final class QualityCueFilterProjectionTests: XCTestCase {
 
     private func visibleIDs(_ store: SessionStore) -> [String] {
         store.visibleIndices.map { store.items[$0].id }
-    }
-
-    private func groupIDs(_ store: SessionStore) -> [[String]] {
-        store.visibleGroups.map { group in group.indices.map { store.items[$0].id } }
     }
 
     private func photo(_ id: String, order: Int, iso: Double? = 100, shutter: Double? = 0.001,

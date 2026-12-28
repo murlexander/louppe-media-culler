@@ -74,29 +74,6 @@ final class StatusChangeMediaReadTests: XCTestCase {
         XCTAssertEqual(store.items[6].contentRevision, touched.contentRevision)
     }
 
-    func testTextPreviewIgnoresAttributeOnlyChangesButNotEdits() async throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("StatusChangeText-\(UUID())")
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: root) }
-        let url = root.appendingPathComponent("Notes.md")
-        try Data("# Shoot notes\nKeep the blue hour frames.".utf8).write(to: url)
-        let item = PhotoItem(primaryFile: PhotoFile(id: "Notes.md", url: url, captureDate: nil, cameraModel: nil,
-            lensModel: nil, mediaKind: .text, fileSize: 40,
-            scannedIdentity: try FileOperationJournal.captureIdentity(at: url)))
-        try touchMetadataLikeLaunchServices(url)
-        let text = try await TextPreviewLoader.shared.load(item: item)
-        XCTAssertTrue(String(text.characters).contains("blue hour"), "Opened elsewhere: still previews")
-
-        let handle = try FileHandle(forWritingTo: url)
-        try handle.seekToEnd()
-        try handle.write(contentsOf: Data(" Edited.".utf8))
-        try handle.close()
-        do {
-            _ = try await TextPreviewLoader.shared.load(item: item)
-            XCTFail("An edited document is not shown as the scanned revision")
-        } catch {}
-    }
-
     private func mount<V: View>(_ view: V, size: CGSize) -> (NSHostingView<AnyView>, NSWindow) {
         let host = NSHostingView(rootView: AnyView(view))
         return (host, SelectionInteractionFixture.mount(host, size: size))

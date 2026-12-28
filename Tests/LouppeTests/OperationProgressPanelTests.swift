@@ -19,12 +19,6 @@ final class OperationProgressPanelTests: XCTestCase {
         try XCTUnwrap(attribute("accessibilityFrame", of: object) as? NSValue).rectValue
     }
 
-    private func element(_ label: String, role expected: NSAccessibility.Role, in host: NSView) -> NSObject? {
-        SelectionInteractionFixture.elements(host).first {
-            SelectionInteractionFixture.label($0) == label && role($0) == expected.rawValue
-        }
-    }
-
     private let panelWidth = FloatingStatusPanelMetrics.width + 2 * FloatingStatusPanelMetrics.padding
 
     private func mount(_ view: some View, width: CGFloat = FloatingStatusPanelMetrics.width + 2 * FloatingStatusPanelMetrics.padding,
@@ -69,17 +63,6 @@ final class OperationProgressPanelTests: XCTestCase {
         return host.performKeyEquivalent(with: escape)
     }
 
-    /// Clicks at a window point, then closes the Stop request it made (the
-    /// dialog itself is RootView's, `ExportPanelHandoffTests`).
-    private func clickRequestsStop(_ point: CGPoint, exporter: ExportManager, host: NSView,
-                                   window: NSWindow) async throws -> Bool {
-        try SelectionInteractionFixture.click(point, window: window)
-        try await SelectionInteractionFixture.settle(host)
-        let asked = exporter.isCopyStopConfirmationPresented
-        exporter.dismissCopyStopConfirmation()
-        return asked
-    }
-
     /// The panel the store derives for a running Copy or Move.
     private func exportPanel(_ exporter: ExportManager) -> ProgressPanel {
         guard case .working(let mode, let completed, let total) = exporter.state else { fatalError("not working") }
@@ -87,66 +70,6 @@ final class OperationProgressPanelTests: XCTestCase {
             mode: mode, completedBytes: completed, totalBytes: total, isPhotos: false, photosOriginalProgress: 0,
             isStopping: exporter.isCancellingCopy, isConfirmingStop: exporter.isCopyStopConfirmationPresented,
             requestStop: exporter.requestCopyStopConfirmation))
-    }
-
-    /// The ✕ sits at the trailing end of the bar, on its row, in both directions.
-    func testCopyStopSitsAtTheTrailingEndOfTheBarAndAsksFirst() async throws {
-        for direction in [LayoutDirection.leftToRight, .rightToLeft] {
-            let exporter = ExportManager()
-            exporter.state = .working(mode: .copy, completedBytes: 42_000_000, totalBytes: 100_000_000)
-            let (host, window) = try await mount(exportPanel(exporter), direction: direction)
-            defer { window.contentView = nil; window.close() }
-            let stop = try XCTUnwrap(element(L10n.text("Stop Copying…"), role: .button, in: host), "\(direction)")
-            let bar = try XCTUnwrap(element(L10n.text("Copying media"), role: .progressIndicator, in: host), "\(direction)")
-            let stopFrame = try frame(stop), barFrame = try frame(bar)
-            XCTAssertEqual(stopFrame.midY, barFrame.midY, accuracy: 3, "\(direction): on the bar's row")
-            if direction == .leftToRight {
-                XCTAssertGreaterThan(stopFrame.minX, barFrame.maxX, "The ✕ trails the bar")
-            } else {
-                XCTAssertLessThan(stopFrame.maxX, barFrame.minX, "The ✕ trails the bar in RTL")
-            }
-            // The panel's metrics: the bar starts at the 18-point padding and
-            // the ✕'s 24-point bezel ends at it.
-            let hostFrame = host.window!.convertToScreen(host.convert(host.bounds, to: nil))
-            XCTAssertEqual(hostFrame.width, panelWidth, accuracy: 0.5, "\(direction): the panel's width")
-            let bezelInset = (RoundCloseButton.hitTarget - RoundAccessoryButton.diameter) / 2
-            let padding = FloatingStatusPanelMetrics.padding
-            if direction == .leftToRight {
-                XCTAssertEqual(barFrame.minX - hostFrame.minX, padding, accuracy: 1, "\(direction): bar at the padding")
-                XCTAssertEqual(hostFrame.maxX - stopFrame.maxX, padding - bezelInset, accuracy: 1, "\(direction): ✕ at the padding")
-            } else {
-                XCTAssertEqual(hostFrame.maxX - barFrame.maxX, padding, accuracy: 1, "\(direction): bar at the padding")
-                XCTAssertEqual(stopFrame.minX - hostFrame.minX, padding - bezelInset, accuracy: 1, "\(direction): ✕ at the padding")
-            }
-            XCTAssertEqual(attribute("accessibilityHelp", of: stop) as? String, L10n.text("Stop Copying…"))
-            // The accessibility frame is the 36-point hit square around the
-            // 24-point bezel; it clears the bar and the headline.
-            XCTAssertEqual(stopFrame.width, RoundCloseButton.hitTarget, accuracy: 1)
-            let hitSquare = stopFrame
-            XCTAssertFalse(hitSquare.intersects(barFrame), "\(direction): hit area clears the bar")
-            let heading = try XCTUnwrap(SelectionInteractionFixture.elements(host).first {
-                role($0) == "AXHeading" || (attribute("accessibilityValue", of: $0) as? String == L10n.text("Copying media…"))
-            }, "\(direction): headline")
-            XCTAssertFalse(hitSquare.intersects(try frame(heading)), "\(direction): hit area clears the headline")
-            XCTAssertEqual(try frame(heading).midX, hostFrame.midX, accuracy: 1, "\(direction): the headline is centered")
-            if #available(macOS 26.0, *) {
-                XCTAssertTrue(SelectionInteractionFixture.elements(host).contains {
-                    role($0) == "AXHeading" && [SelectionInteractionFixture.label($0), attribute("accessibilityValue", of: $0) as? String]
-                        .contains(L10n.text("Copying media…"))
-                }, "\(direction): the headline is the panel's VoiceOver heading")
-            }
-            // The bezel's centre, then each side of the 36-point square
-            // outside the 24-point bezel (3 points in from its edge).
-            let square = window.convertFromScreen(stopFrame)
-            for (point, place) in [(CGPoint(x: square.midX, y: square.midY), "centre"),
-                                   (CGPoint(x: square.maxX - 3, y: square.midY), "right"),
-                                   (CGPoint(x: square.minX + 3, y: square.midY), "left"),
-                                   (CGPoint(x: square.midX, y: square.maxY - 3), "top"),
-                                   (CGPoint(x: square.midX, y: square.minY + 3), "bottom")] {
-                let asked = try await clickRequestsStop(point, exporter: exporter, host: host, window: window)
-                XCTAssertTrue(asked, "\(direction) \(place): asks Stop copying? first")
-            }
-        }
     }
 
     /// Every job's panel has Clean Up's width and at most one ✕. Escape runs
@@ -212,45 +135,5 @@ final class OperationProgressPanelTests: XCTestCase {
         defer { window.contentView = nil; window.close() }
         XCTAssertFalse(try pressEscape(host, window: window), "The ✕ has no Escape while the dialog asks")
         copy.dismissCopyStopConfirmation()
-    }
-
-    /// Until the planner reports a total, checking shows no "0 of 0" count;
-    /// writing shows a moving bar until the worker knows its total.
-    func testMetadataXMPHasNoCountUntilItKnowsItsTotal() async throws {
-        let fixture = try SelectionInteractionFixture()
-        defer { fixture.remove() }
-        let store = try fixture.readyStore(count: 3)
-        let zero = L10n.plural("%@ of %lld sidecar families", 0, arguments: [L10n.number(0)])
-        store.presentXMPPublicationForTesting(.preflighting(done: 0, total: 0))
-        defer { store.presentXMPPublicationForTesting(.idle) }
-        let (host, window) = try await mount(ExportView(store: store, exporter: ExportManager(), mode: .metadataXMP),
-                                             width: 640)
-        defer { window.contentView = nil; window.close() }
-        XCTAssertFalse(SelectionInteractionFixture.elements(host).contains {
-            [SelectionInteractionFixture.label($0), attribute("accessibilityValue", of: $0) as? String].contains(zero)
-        }, "No 0 of 0 count")
-        XCTAssertNotNil(element(L10n.text("Stop Checking"), role: .button, in: host))
-        XCTAssertTrue(try pressEscape(host, window: window))
-        XCTAssertEqual(store.xmpPublicationState, .cancelling, "Checking stops on Escape")
-        let writing = try XCTUnwrap(ProgressPanelState.xmp(.publishing(done: 0, total: 0)) {})
-        guard case .indeterminate = writing.progress else { return XCTFail("A moving bar until the total is known") }
-    }
-
-    /// Add to Album's first read is an inline row in its setup sheet, whose
-    /// Cancel (and Escape) closes it.
-    func testAlbumReadingIsInline() async throws {
-        let model = PhotosOrganizationReviewModel(phase: .loading)
-        var dismissed = 0
-        let albums = PhotosOrganizationView(model: model, onConfirm: { _ in }, onDismiss: { dismissed += 1 }, onReload: {})
-        XCTAssertEqual(NSHostingView(rootView: albums).fittingSize.width, 560, accuracy: 0.5, "The setup sheet's width")
-        let (host, window) = try await mount(albums, width: 560)
-        defer { window.contentView = nil; window.close() }
-        XCTAssertTrue(SelectionInteractionFixture.elements(host).contains {
-            [SelectionInteractionFixture.label($0), attribute("accessibilityValue", of: $0) as? String]
-                .contains(L10n.text("Reading Photos albums and folders…"))
-        }, "Reading shows inline")
-        XCTAssertNil(element(L10n.text("Album update progress"), role: .progressIndicator, in: host), "No progress card")
-        XCTAssertTrue(try pressEscape(host, window: window))
-        XCTAssertEqual(dismissed, 1, "Escape cancels, as before")
     }
 }

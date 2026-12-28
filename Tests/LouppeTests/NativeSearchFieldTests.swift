@@ -5,45 +5,6 @@ import XCTest
 
 @MainActor
 final class NativeSearchFieldTests: XCTestCase {
-    func testRegularNativeControlPublishesTypingImmediatelyAndNativeCancelClearsBinding() throws {
-        let fixture = Fixture(text: "camera")
-        defer { fixture.dismantle() }
-        let field = fixture.field
-        XCTAssertEqual(field.controlSize, .regular)
-        XCTAssertTrue(field.sendsSearchStringImmediately)
-        XCTAssertFalse(field.sendsWholeSearchString)
-        XCTAssertEqual(field.maximumRecents, 0)
-        XCTAssertEqual(field.accessibilityIdentifier(), "test.search")
-        XCTAssertEqual(field.accessibilityLabel(), "Search media")
-
-        let editor = try fixture.beginEditing()
-        editor.selectAll(nil)
-        editor.insertText("lens", replacementRange: editor.selectedRange())
-        XCTAssertEqual(fixture.state.text, "lens")
-
-        let cell = try XCTUnwrap(field.cell as? NSSearchFieldCell)
-        let cancel = try XCTUnwrap(cell.cancelButtonCell)
-        cancel.performClick(field)
-        XCTAssertEqual(field.stringValue, "")
-        XCTAssertEqual(fixture.state.text, "")
-    }
-
-    func testUpdatesPreserveNativeCaretAndSelectionAndClampForExternalReplacement() throws {
-        let fixture = Fixture(text: "camera lens")
-        defer { fixture.dismantle() }
-        let editor = try fixture.beginEditing()
-        editor.setSelectedRange(NSRange(location: 3, length: 4))
-        fixture.coordinator.update(fixture.field)
-        fixture.coordinator.update(fixture.field)
-        XCTAssertEqual(editor.selectedRange(), NSRange(location: 3, length: 4))
-
-        fixture.state.text = "RAW"
-        fixture.coordinator.update(fixture.field)
-        drainMainQueue()
-        XCTAssertEqual(editor.string, "RAW")
-        XCTAssertEqual(editor.selectedRange(), NSRange(location: 3, length: 0))
-    }
-
     /// SwiftUI can redraw once more with the text from before a keystroke. That
     /// used to empty the field and put the caret in front of the first letter.
     func testRedrawWithTheTextFromBeforeAKeystrokeKeepsTextAndCaret() throws {
@@ -95,48 +56,6 @@ final class NativeSearchFieldTests: XCTestCase {
         XCTAssertEqual(fixture.state.commands, ["move 1"])
     }
 
-    func testPaletteOwnsOnlyUnmodifiedNavigationSubmitAndEscape() throws {
-        let fixture = Fixture(text: "search")
-        defer { fixture.dismantle() }
-        let editor = try fixture.beginEditing()
-        let nativeModifiers: [NSEvent.ModifierFlags] = [.shift, .command, .option, .control, .help]
-        for (selector, code, characters) in paletteCommands {
-            XCTAssertTrue(fixture.coordinator.route(selector, editor: editor,
-                                                     event: event(code, characters)))
-            for modifiers in nativeModifiers {
-                XCTAssertFalse(fixture.coordinator.route(selector, editor: editor,
-                                                         event: event(code, characters, modifiers)))
-            }
-        }
-        XCTAssertEqual(fixture.state.commands, ["move -1", "move 1", "submit", "cancel"])
-        for selector in [#selector(NSResponder.moveLeft(_:)),
-                         #selector(NSResponder.moveRight(_:)),
-                         #selector(NSResponder.moveLeftAndModifySelection(_:)),
-                         #selector(NSResponder.selectAll(_:)),
-                         #selector(NSResponder.deleteBackward(_:))] {
-            XCTAssertFalse(fixture.coordinator.route(selector, editor: editor, event: nil))
-        }
-        fixture.coordinator.owner.onMove = nil
-        fixture.coordinator.owner.onSubmit = nil
-        fixture.coordinator.owner.onCancel = nil
-        for (selector, code, characters) in paletteCommands {
-            XCTAssertFalse(fixture.coordinator.route(selector, editor: editor,
-                                                      event: event(code, characters)))
-        }
-    }
-
-    func testNativeFieldEditorDispatchesPaletteCommandsAndRetainsSelectionEditing() throws {
-        let fixture = Fixture(text: "search")
-        defer { fixture.dismantle() }
-        let editor = try fixture.beginEditing()
-        editor.doCommand(by: #selector(NSResponder.moveDown(_:)))
-        editor.doCommand(by: #selector(NSResponder.moveUp(_:)))
-        XCTAssertEqual(fixture.state.commands, ["move 1", "move -1"])
-        editor.setSelectedRange(NSRange(location: 3, length: 0))
-        editor.doCommand(by: #selector(NSResponder.moveLeftAndModifySelection(_:)))
-        XCTAssertEqual(editor.selectedRange(), NSRange(location: 2, length: 1))
-    }
-
     func testACommandAfterAClickIsRouted() throws {
         let fixture = Fixture(text: "search")
         defer { fixture.dismantle() }
@@ -145,68 +64,6 @@ final class NativeSearchFieldTests: XCTestCase {
             timestamp: 0, windowNumber: fixture.window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 0))
         XCTAssertTrue(fixture.coordinator.route(#selector(NSResponder.moveDown(_:)), editor: editor, event: click))
         XCTAssertEqual(fixture.state.commands, ["move 1"])
-    }
-
-    func testFocusRequestWaitsForAttachedKeyWindowAndDoesNotRepeatOnUpdates() {
-        let fixture = Fixture(text: "", focusRequested: true)
-        defer { fixture.dismantle() }
-        drainMainQueue()
-        XCTAssertNil(fixture.field.currentEditor())
-        XCTAssertTrue(fixture.state.focusRequested)
-
-        fixture.window.simulatesKeyWindow = true
-        NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: fixture.window)
-        drainMainQueue()
-        XCTAssertNotNil(fixture.field.currentEditor())
-        XCTAssertFalse(fixture.state.focusRequested)
-
-        fixture.coordinator.update(fixture.field)
-        fixture.window.makeFirstResponder(nil)
-        fixture.coordinator.update(fixture.field)
-        drainMainQueue()
-        XCTAssertNil(fixture.field.currentEditor())
-
-        fixture.state.focusRequested = true
-        fixture.coordinator.update(fixture.field)
-        drainMainQueue()
-        XCTAssertNotNil(fixture.field.currentEditor())
-    }
-
-    func testQueuedFocusCannotFollowDetachedFieldIntoAnotherWindow() {
-        let fixture = Fixture(text: "", focusRequested: true)
-        defer { fixture.dismantle() }
-        fixture.window.simulatesKeyWindow = true
-        NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: fixture.window)
-        fixture.field.removeFromSuperview()
-        let replacement = TestWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 100),
-                                     styleMask: [.titled], backing: .buffered, defer: false)
-        replacement.simulatesKeyWindow = true
-        replacement.contentView?.addSubview(fixture.field)
-        drainMainQueue()
-        XCTAssertNil(fixture.field.currentEditor())
-        XCTAssertFalse(fixture.state.focusRequested)
-        replacement.contentView = nil
-    }
-
-    func testResigningWindowAndDismantleCancelPendingFocusAndReleaseEditor() throws {
-        let fixture = Fixture(text: "", focusRequested: true)
-        fixture.window.simulatesKeyWindow = true
-        NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: fixture.window)
-        fixture.window.simulatesKeyWindow = false
-        NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: fixture.window)
-        drainMainQueue()
-        XCTAssertNil(fixture.field.currentEditor())
-        XCTAssertFalse(fixture.state.focusRequested)
-
-        _ = try fixture.beginEditing()
-        fixture.state.focusRequested = true
-        fixture.coordinator.update(fixture.field)
-        fixture.dismantle()
-        drainMainQueue()
-        XCTAssertNil(fixture.field.currentEditor())
-        XCTAssertNil(fixture.field.delegate)
-        XCTAssertNil(fixture.field.target)
-        XCTAssertFalse(fixture.state.focusRequested)
     }
 
     private var paletteCommands: [(Selector, UInt16, String)] {

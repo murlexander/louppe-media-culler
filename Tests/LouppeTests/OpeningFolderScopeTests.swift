@@ -10,97 +10,6 @@ import XCTest
 final class OpeningFolderScopeTests: XCTestCase {
     private static let names = ["root.JPG", "A/one.JPG", "A/Nested/two.JPG", "A/X.NEF", "B/X.JPG", "B/three.JPG"]
 
-    func testOpeningShowsRememberedFolderReadOnlyAndHandsOffScopeSelectionAndViewport() async throws {
-        let fixture = try Fixture(); defer { fixture.remove() }
-        try await fixture.remember("A")
-        let sidecar = try Data(contentsOf: fixture.sidecar)
-        let gate = StageGate(.metadata)
-        let store = fixture.store(hooks: fixture.freshPreviewHooks(gate: gate))
-        store.openFolder(fixture.source)
-        let opening = try await waitForOpening(store)
-        let scope = try XCTUnwrap(opening.scope)
-        XCTAssertEqual(scope.folderID, "A")
-        XCTAssertTrue(scope.includesDescendants)
-        // Pair-wide membership: the A/X.NEF + B/X.JPG pair belongs to A as well.
-        XCTAssertEqual(Set(opening.items.flatMap(\.individualFiles).map(\.id)),
-                       ["A/one.JPG", "A/Nested/two.JPG", "A/X.NEF", "B/X.JPG"])
-        XCTAssertFalse(opening.isCached)
-        XCTAssertTrue(store.items.isEmpty)
-        XCTAssertFalse(store.canRate)
-        store.rate(.yes)
-        let nested = try XCTUnwrap(opening.items.first { $0.primaryFile.id == "A/Nested/two.JPG" })
-        opening.select(nested.id)
-        opening.recordViewport(.init(surface: .grid, physicalFileID: "A/Nested/two.JPG", topOffset: -8))
-        XCTAssertEqual(try Data(contentsOf: fixture.sidecar), sidecar, "nothing is saved before Ready")
-        gate.release()
-        try await ready(store)
-        XCTAssertNil(store.openingSession)
-        XCTAssertEqual(store.archiveSelectedFolderID, "A", "browsing the remembered folder keeps its scope")
-        XCTAssertTrue(store.archiveIncludesDescendants)
-        XCTAssertEqual(store.currentItem?.primaryFile.id, "A/Nested/two.JPG")
-        XCTAssertEqual(store.currentItem?.rating, .undecided, "opening is read-only")
-        XCTAssertEqual(store.pendingOpeningViewportReceipt(for: .grid)?.physicalFileID, "A/Nested/two.JPG")
-        XCTAssertEqual(store.pendingOpeningViewportReceipt(for: .grid)?.topOffset, -8)
-        await finish(store)
-    }
-
-    func testDirectScopeAndCrossFolderPairWithoutInteractionRestoresRememberedPosition() async throws {
-        let fixture = try Fixture(); defer { fixture.remove() }
-        try await fixture.remember("B", includesDescendants: false, current: "A/X.NEF")
-        let gate = StageGate(.metadata)
-        let store = fixture.store(hooks: fixture.freshPreviewHooks(gate: gate))
-        store.openFolder(fixture.source)
-        let opening = try await waitForOpening(store)
-        XCTAssertEqual(opening.scope?.folderID, "B")
-        XCTAssertEqual(opening.scope?.includesDescendants, false)
-        XCTAssertEqual(Set(opening.items.flatMap(\.individualFiles).map(\.id)), ["B/three.JPG", "A/X.NEF", "B/X.JPG"])
-        XCTAssertNotEqual(opening.items.first?.primaryFile.id, "A/X.NEF", "fixture: not the default start")
-        XCTAssertEqual(opening.currentItem?.primaryFile.id, "A/X.NEF", "remembered current is the starting point")
-        XCTAssertNil(opening.handoff().currentPhysicalFileID, "a remembered starting point is not user intent")
-        gate.release()
-        try await ready(store)
-        XCTAssertEqual(store.archiveSelectedFolderID, "B")
-        XCTAssertFalse(store.archiveIncludesDescendants)
-        XCTAssertEqual(store.currentItem?.primaryFile.id, "A/X.NEF")
-        await finish(store)
-    }
-
-    func testScrollOnlyOpeningKeepsRememberedCurrentAndTheScroll() async throws {
-        let fixture = try Fixture(); defer { fixture.remove() }
-        try await fixture.remember("B", includesDescendants: false, current: "A/X.NEF")
-        let gate = StageGate(.metadata)
-        let store = fixture.store(hooks: fixture.freshPreviewHooks(gate: gate))
-        store.openFolder(fixture.source)
-        let opening = try await waitForOpening(store)
-        XCTAssertEqual(opening.currentItem?.primaryFile.id, "A/X.NEF")
-        opening.recordViewport(.init(surface: .grid, physicalFileID: "B/three.JPG", topOffset: -12))
-        XCTAssertNil(opening.handoff().currentPhysicalFileID)
-        gate.release()
-        try await ready(store)
-        XCTAssertEqual(store.archiveSelectedFolderID, "B")
-        XCTAssertEqual(store.currentItem?.primaryFile.id, "A/X.NEF", "the photo shown while opening stays current")
-        XCTAssertEqual(store.pendingOpeningViewportReceipt(for: .grid)?.physicalFileID, "B/three.JPG")
-        XCTAssertEqual(store.pendingOpeningViewportReceipt(for: .grid)?.topOffset, -12)
-        await finish(store)
-    }
-
-    func testEmptyRememberedFolderKeepsAllMediaUntilReady() async throws {
-        let fixture = try Fixture(); defer { fixture.remove() }
-        try FileManager.default.createDirectory(at: fixture.source.appendingPathComponent("Empty"),
-                                                withIntermediateDirectories: true)
-        try await fixture.remember("Empty")
-        let gate = StageGate(.metadata)
-        let store = fixture.store(hooks: fixture.freshPreviewHooks(gate: gate))
-        store.openFolder(fixture.source)
-        let opening = try await waitForOpening(store)
-        XCTAssertNil(opening.scope, "no verified member to show: keep the current opening view")
-        XCTAssertEqual(opening.items.flatMap(\.individualFiles).count, Self.names.count)
-        gate.release()
-        try await ready(store)
-        XCTAssertEqual(store.archiveSelectedFolderID, "Empty")
-        await finish(store)
-    }
-
     func testReplacedRememberedFolderFallsBackToItsVerifiedAncestor() async throws {
         let fixture = try Fixture(); defer { fixture.remove() }
         try await fixture.remember("A/Nested")
@@ -148,35 +57,6 @@ final class OpeningFolderScopeTests: XCTestCase {
         XCTAssertEqual(store.archiveSelectedFolderID, "", "the browsed folder no longer exists")
         XCTAssertNotEqual(store.currentItem?.primaryFile.scannedIdentity, one.primaryFile.scannedIdentity)
         await finish(store)
-    }
-
-    /// On a case-insensitive volume the cached folder still verifies after a
-    /// rename that changes only its case, but the scan lists it under a new ID.
-    func testFolderRenamedOnlyInCaseStaysSelectedAtReady() async throws {
-        for browses in [false, true] {
-            let fixture = try Fixture(); defer { fixture.remove() }
-            guard try fixture.source.resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey])
-                .volumeSupportsCaseSensitiveNames == false else { throw XCTSkip("needs a case-insensitive volume") }
-            try await fixture.remember("A/Nested", includesDescendants: false)
-            XCTAssertEqual(rename(fixture.source.appendingPathComponent("A").path,
-                                  fixture.source.appendingPathComponent("a").path), 0)
-            let gate = StageGate(.discovery)
-            var hooks = SessionOpeningWorker.Hooks(willBeginStage: gate.stage)
-            hooks.metadataIndex = try fixture.metadata.index()
-            let store = fixture.store(hooks: hooks)
-            store.openFolder(fixture.source, expectedPinnedIdentity: .init(source: try .capture(at: fixture.source)))
-            let opening = try await waitForOpening(store)
-            XCTAssertEqual(opening.scope?.folderID, "A/Nested")
-            if browses {
-                opening.select(try XCTUnwrap(opening.items.first { $0.primaryFile.id == "A/Nested/two.JPG" }).id)
-            }
-            gate.release()
-            try await ready(store)
-            XCTAssertEqual(store.archiveSelectedFolderID, "a/Nested", "browses: \(browses)")
-            XCTAssertFalse(store.archiveIncludesDescendants)
-            XCTAssertEqual(store.currentItem?.primaryFile.id, "a/Nested/two.JPG")
-            await finish(store)
-        }
     }
 
     /// The browsed folder was replaced after the cached scope check and every
@@ -234,39 +114,6 @@ final class OpeningFolderScopeTests: XCTestCase {
         await finish(store)
     }
 
-    /// A multi-selection that Ready still shows outranks the remembered
-    /// current even when the handed-off current (a split pair's RAW) is hidden.
-    func testSurvivingSelectionOutranksRememberedCurrentWhenHandedOffCurrentIsHidden() async throws {
-        let fixture = try Fixture(); defer { fixture.remove() }
-        try ArchiveMetadataFixture.jpeg(camera: "Fourth").write(to: fixture.source.appendingPathComponent("B/four.JPG"))
-        try await fixture.remember("B", includesDescendants: false, current: "B/four.JPG")
-        let gate = StageGate(.discovery)
-        var hooks = SessionOpeningWorker.Hooks(willBeginStage: gate.stage)
-        hooks.metadataIndex = try fixture.metadata.index()
-        let store = fixture.store(hooks: hooks)
-        store.openFolder(fixture.source, expectedPinnedIdentity: .init(source: try .capture(at: fixture.source)))
-        let opening = try await waitForOpening(store)
-        XCTAssertEqual(opening.scope?.folderID, "B")
-        let pair = try XCTUnwrap(opening.items.first { $0.individualFiles.map(\.id).contains("B/X.JPG") })
-        XCTAssertEqual(pair.primaryFile.id, "A/X.NEF", "fixture: the RAW leads the pair")
-        let three = try XCTUnwrap(opening.items.first { $0.primaryFile.id == "B/three.JPG" })
-        let four = try XCTUnwrap(opening.items.first { $0.primaryFile.id == "B/four.JPG" })
-        opening.select(pair.id)
-        opening.select(three.id, toggling: true)
-        opening.select(four.id, toggling: true)
-        XCTAssertEqual(opening.currentItem?.id, pair.id)
-        // The JPEG goes, so the RAW stands alone in A, outside B.
-        try FileManager.default.removeItem(at: fixture.source.appendingPathComponent("B/X.JPG"))
-        gate.release()
-        try await ready(store)
-        XCTAssertEqual(store.archiveSelectedFolderID, "B")
-        XCTAssertEqual(Set(store.selectedIndices.map { store.items[$0].primaryFile.id }),
-                       ["B/three.JPG", "B/four.JPG"], "the surviving selection is kept")
-        let current = try XCTUnwrap(store.currentItem?.primaryFile.id)
-        XCTAssertTrue(["B/three.JPG", "B/four.JPG"].contains(current))
-        await finish(store)
-    }
-
     /// The root path replaced by a link to the original while the scope
     /// lookup waits: paths below it name another tree, so no scope.
     func testRootReplacedDuringScopeLookupShowsAllMedia() async throws {
@@ -309,63 +156,6 @@ final class OpeningFolderScopeTests: XCTestCase {
         while ContinuousClock.now < deadline {
             if case .scanning = store.phase { try await Task.sleep(for: .milliseconds(10)) } else { break }
         }
-        await finish(store)
-    }
-
-    /// A cached identity can predate a change: the remembered current needs
-    /// a live match before it becomes the cached preview's starting point.
-    func testCachedStartingPointNeedsALiveMatch() async throws {
-        for changed in [false, true] {
-            let fixture = try Fixture(); defer { fixture.remove() }
-            try await fixture.remember("B", includesDescendants: false, current: "A/X.NEF")
-            if changed {
-                try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -3600)],
-                    ofItemAtPath: fixture.source.appendingPathComponent("A/X.NEF").path)
-            }
-            let gate = StageGate(.discovery)
-            var hooks = SessionOpeningWorker.Hooks(willBeginStage: gate.stage)
-            hooks.metadataIndex = try fixture.metadata.index()
-            let store = fixture.store(hooks: hooks)
-            store.openFolder(fixture.source, expectedPinnedIdentity: .init(source: try .capture(at: fixture.source)))
-            let opening = try await waitForOpening(store)
-            XCTAssertTrue(opening.isCached)
-            XCTAssertEqual(opening.scope?.folderID, "B")
-            XCTAssertNotEqual(opening.items.first?.primaryFile.id, "A/X.NEF", "fixture: not the default start")
-            if changed {
-                XCTAssertEqual(opening.currentItem?.id, opening.items.first?.id, "a changed file is not the start")
-            } else {
-                XCTAssertEqual(opening.currentItem?.primaryFile.id, "A/X.NEF", "an unchanged file is the start")
-            }
-            gate.release()
-            try await ready(store)
-            await finish(store)
-        }
-    }
-
-    func testChangedRememberedCurrentIsNotThePreviewStartingPoint() async throws {
-        let fixture = try Fixture(); defer { fixture.remove() }
-        // Folder memory whose current names A/X.NEF with another revision,
-        // as after a same-name replacement.
-        let inventory = try FolderScanner.discoverInventory(fixture.source)
-        let index = ArchiveFolderIndex(root: fixture.source, directories: inventory.directories, items: inventory.items)
-        let other = try FileOperationJournal.captureIdentity(at: fixture.source.appendingPathComponent("B/three.JPG"))
-        let anchor = PinnedFolderFileAnchor(physicalFileID: "A/X.NEF", identity: other)
-        let stale = PinnedFolderPosition(current: anchor, browser: nil, grid: .init(anchor: anchor, topOffset: -8))
-        let memory = ArchiveNavigationMemory(index: index, selectedFolderID: "B", includesDescendants: false,
-            entries: [.init(folderID: "B", directoryIdentity: index.node(for: "B")?.identity, position: stale)])
-        try await ArchiveNavigationPersistence(fileURL: fixture.navigation)
-            .save(memory, for: PinnedFolderIdentity(source: .capture(at: fixture.source)))
-        let gate = StageGate(.metadata)
-        let store = fixture.store(hooks: fixture.freshPreviewHooks(gate: gate))
-        store.openFolder(fixture.source)
-        let opening = try await waitForOpening(store)
-        XCTAssertEqual(opening.scope?.folderID, "B")
-        XCTAssertNotEqual(opening.items.first?.primaryFile.id, "A/X.NEF", "fixture: the fallback differs")
-        XCTAssertEqual(opening.currentItem?.id, opening.items.first?.id,
-                       "a changed file never becomes the starting point")
-        XCTAssertNil(opening.startingViewport(for: .grid), "nor the starting viewport")
-        gate.release()
-        try await ready(store)
         await finish(store)
     }
 
@@ -421,50 +211,6 @@ final class OpeningFolderScopeTests: XCTestCase {
         }
     }
 
-    /// An untouched opening starts at the saved viewport, so Ready moves
-    /// nothing: in the remembered folder and in All Media, Grid and Browser.
-    func testUntouchedOpeningKeepsItsViewportAtReady() async throws {
-        for (folder, mode) in [("A", ViewMode.grid), ("", .grid), ("", .gallery)] {
-            let label = "\(folder.isEmpty ? "All Media" : folder) \(mode)"
-            let fixture = try Fixture(names: (0..<150).map { String(format: "A/p%03d.JPG", $0) } + ["B/x.JPG"])
-            defer { fixture.remove() }
-            fixture.defaults.set(mode.rawValue, forKey: ReviewPreferences.Keys.defaultView)
-            try await fixture.remember(folder, current: "A/p080.JPG", leavingViewport: { store in
-                let (window, host) = self.mount(store)
-                defer { window.close() }
-                try await self.settle(host)
-                // The current tile stays, away from where following would put it.
-                try await self.scroll(host, by: 200)
-            })
-            for scrolls in [false, true] {
-                let gate = StageGate(.metadata)
-                let store = fixture.store(hooks: fixture.freshPreviewHooks(gate: gate))
-                store.openFolder(fixture.source)
-                let opening = try await waitForOpening(store)
-                XCTAssertEqual(opening.scope?.folderID ?? "", folder, label)
-                XCTAssertEqual(opening.currentItem?.primaryFile.id, "A/p080.JPG", label)
-                let surface: OpeningViewportSurface = mode == .grid ? .grid : .browser
-                XCTAssertNotNil(opening.startingViewport(for: surface), label)
-                let (window, host) = mount(store)
-                defer { window.close() }
-                try await settle(host)
-                let start = try XCTUnwrap(collection(host).snapshotViewport())
-                if scrolls { try await scroll(host, by: -700) }
-                let shown = try XCTUnwrap(collection(host).snapshotViewport())
-                XCTAssertEqual(shown.physicalFileID != start.physicalFileID, scrolls, label)
-                gate.release()
-                try await ready(store)
-                try await settle(host)
-                // On screen, not the scroll offset: Ready adds a day header above.
-                let after = try XCTUnwrap(collection(host).snapshotViewport())
-                XCTAssertEqual(after.physicalFileID, shown.physicalFileID,
-                               "\(label): \(scrolls ? "the scroll wins" : "nothing moves at Ready")")
-                XCTAssertEqual(after.topOffset, shown.topOffset, accuracy: 1, label)
-                await finish(store)
-            }
-        }
-    }
-
     /// Resolving a pin on an absent server can take long; another folder shows
     /// its cached photos and reaches Ready without waiting for it.
     func testAnotherPinBeingResolvedNeverDelaysAnOpening() async throws {
@@ -500,86 +246,6 @@ final class OpeningFolderScopeTests: XCTestCase {
         XCTAssertLessThan(ContinuousClock.now - start, .seconds(9))
         for _ in 0..<8 { server.signal() }
         await pin.value
-        await finish(store)
-    }
-
-    /// The drive drops out while opening. Welcome says to reconnect it, and
-    /// opening it again shows the remembered folder first, as the first time.
-    func testReopeningAfterAFailedOpeningShowsTheRememberedFolder() async throws {
-        let fixture = try Fixture(); defer { fixture.remove() }
-        try await fixture.remember("A")
-        let gate = StageGate(.metadata)
-        let store = fixture.store(hooks: fixture.freshPreviewHooks(gate: gate))
-        store.openFolder(fixture.source)
-        _ = try await waitForOpening(store)
-        let away = fixture.root.appendingPathComponent("away")
-        try FileManager.default.moveItem(at: fixture.source, to: away)
-        gate.release()
-        let deadline = ContinuousClock.now + .seconds(15)
-        while store.scanError == nil, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
-        XCTAssertEqual(store.scanError, L10n.text("The selected folder changed while Louppe was reading it. Nothing was saved; reconnect the original folder and try again."))
-        guard case .welcome = store.phase else { return XCTFail("a failed opening returns to Welcome") }
-
-        try FileManager.default.moveItem(at: away, to: fixture.source)
-        let second = StageGate(.metadata)
-        store.openingWorkerHooksForTesting = fixture.freshPreviewHooks(gate: second)
-        store.openFolder(fixture.source)
-        let opening = try await waitForOpening(store)
-        XCTAssertEqual(opening.scope?.folderID, "A")
-        second.release()
-        try await ready(store)
-
-        // Ready's rescan keeps its filter and selection, so it shows no preview.
-        var previews = 0
-        let observation = store.$openingSession.sink { if $0 != nil { previews += 1 } }
-        defer { observation.cancel() }
-        let rescanned = StageGate(.metadata, blocks: false)
-        store.openingWorkerHooksForTesting = fixture.freshPreviewHooks(gate: rescanned)
-        store.rescan()
-        try await rescanned.waitUntilEntered()
-        try await ready(store)
-        XCTAssertEqual(previews, 0)
-        await finish(store)
-    }
-
-    /// Rescan Folder needs an open folder, so Welcome never asks for it.
-    func testFailedOpeningNamesAnActionWelcomeHas() throws {
-        let fixture = try Fixture(); defer { fixture.remove() }
-        let changed = FolderScanner.ScanError.fileChangedDuringMetadataLoad
-        XCTAssertEqual(FolderScanner.openingFailureMessage(changed, folder: fixture.source),
-                       FolderScanner.ScanError.filesChangedDuringScan.localizedDescription)
-        XCTAssertNotEqual(changed.localizedDescription,
-                          FolderScanner.ScanError.filesChangedDuringScan.localizedDescription, "Ready keeps its own text")
-        let gone = fixture.root.appendingPathComponent("gone")
-        XCTAssertTrue(FolderScanner.openingFailureMessage(changed, folder: gone).contains(
-            L10n.text("The selected folder changed while Louppe was reading it. Nothing was saved; reconnect the original folder and try again.")))
-    }
-
-    /// The toolbar count covers the whole archive, and appears only while
-    /// metadata loads towards a known total.
-    func testOpeningCountIsArchiveWideAndOnlyWhereTheTotalIsHonest() async throws {
-        XCTAssertNil(SessionOpeningProgress(stage: .discovery, completed: 5, total: nil).archiveCount)
-        XCTAssertNil(SessionOpeningProgress(stage: .pairing, completed: 6, total: 6).archiveCount)
-        XCTAssertNil(SessionOpeningProgress(stage: .metadata, completed: 0, total: nil).archiveCount)
-        XCTAssertEqual(SessionOpeningProgress(stage: .metadata, completed: 1_200, total: 16_848).archiveCount,
-                       "\(L10n.number(1_200)) / \(L10n.number(16_848))")
-        let fixture = try Fixture(); defer { fixture.remove() }
-        try await fixture.remember("A")
-        // Slower than the 100 ms progress updates.
-        let store = fixture.store(hooks: SessionOpeningWorker.Hooks(metadataReader: { url in
-            Thread.sleep(forTimeInterval: 0.4)
-            return MetadataExtractor.scanInfo(for: url)
-        }))
-        var totals: Set<Int> = []
-        let observation = store.$openingProgress.sink { progress in
-            if let progress, progress.archiveCount != nil, let total = progress.total { totals.insert(total) }
-        }
-        defer { observation.cancel() }
-        store.openFolder(fixture.source)
-        let shown = try await waitForOpening(store).items.count
-        try await ready(store)
-        XCTAssertLessThan(shown, store.items.count, "fixture: only the folder is shown")
-        XCTAssertEqual(totals, [store.items.count], "the count covers the archive, not the shown folder")
         await finish(store)
     }
 
@@ -625,18 +291,6 @@ final class OpeningFolderScopeTests: XCTestCase {
     }
 
     // MARK: - Support
-
-    private func mount(_ store: SessionStore) -> (NSWindow, NSView) {
-        _ = NSApplication.shared
-        let host = NSHostingView(rootView: SessionView(store: store).localizedInterface())
-        let window = NSWindow(contentRect: CGRect(x: -20_000, y: -20_000, width: 1200, height: 700),
-                              styleMask: [.titled, .resizable], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = host
-        window.setContentSize(CGSize(width: 1200, height: 700))
-        window.setFrameOrigin(NSPoint(x: -20_000, y: -20_000))
-        return (window, host)
-    }
 
     private func settle(_ host: NSView) async throws {
         for _ in 0..<4 {

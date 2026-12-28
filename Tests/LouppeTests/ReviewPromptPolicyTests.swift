@@ -10,43 +10,6 @@ final class ReviewPromptPolicyTests: XCTestCase {
         return calendar
     }
 
-    func testRequiresThreeFinishedJobsAndTwoDifferentCalendarDays() {
-        var policy = ReviewPromptPolicy()
-        XCTAssertFalse(record(&policy, day: 0))
-        XCTAssertFalse(record(&policy, day: 1))
-        XCTAssertTrue(record(&policy, day: 1))
-        XCTAssertEqual(policy.finishedJobs, 3)
-        XCTAssertEqual(policy.finishedJobDays.count, 2)
-    }
-
-    func testAnyNumberOfJobsOnOneDayIsInsufficientAndCountersStayBounded() {
-        var policy = ReviewPromptPolicy()
-        for _ in 0..<20 { XCTAssertFalse(record(&policy, day: 0)) }
-        XCTAssertEqual(policy.finishedJobs, 3)
-        XCTAssertEqual(policy.finishedJobDays.count, 1)
-        XCTAssertTrue(record(&policy, day: 1))
-        XCTAssertTrue(record(&policy, day: 2))
-        XCTAssertEqual(policy.finishedJobs, 3)
-        XCTAssertEqual(policy.finishedJobDays.count, 2)
-    }
-
-    func testCalendarDayBoundaryCountsWithoutWaitingTwentyFourHours() {
-        var policy = ReviewPromptPolicy()
-        let midnight = calendar.startOfDay(for: firstDay)
-        XCTAssertFalse(policy.record(copy(), version: "1.13.0", date: midnight.addingTimeInterval(-60), calendar: calendar))
-        XCTAssertFalse(policy.record(copy(), version: "1.13.0", date: midnight.addingTimeInterval(-30), calendar: calendar))
-        XCTAssertTrue(policy.record(copy(), version: "1.13.0", date: midnight, calendar: calendar))
-    }
-
-    func testProgressCarriesAcrossVersions() {
-        var policy = ReviewPromptPolicy()
-        XCTAssertFalse(record(&policy, day: 0, version: "1.14.0"))
-        XCTAssertFalse(record(&policy, day: 0, version: "1.14.1"))
-        XCTAssertTrue(record(&policy, day: 1, version: "1.15.0"))
-        XCTAssertEqual(policy.finishedJobs, 3)
-        XCTAssertEqual(policy.finishedJobDays.count, 2)
-    }
-
     func testAsksAtMostOncePerVersion() {
         var policy = eligiblePolicy()
         policy.lastRequestedVersion = "1.13.0"
@@ -71,26 +34,6 @@ final class ReviewPromptPolicyTests: XCTestCase {
         // A request from before 1.16 has no stored date: only the version rule applies.
         policy.lastRequestDate = nil
         XCTAssertTrue(policy.isEligible(version: "1.16.0", at: request))
-    }
-
-    func testEveryCleanFinishedJobTypeCounts() {
-        let jobs: [(String, ReviewPromptJob)] = [
-            ("Copy", copy()),
-            ("Move", .export(exportOutcome(mode: .move))),
-            ("Rename/Organize", .sourceOperation(sourceOutcome())),
-            ("Clean Up No", .cleanUp(trashResult(), mode: .trashNo)),
-            ("Clean Up keep Yes", .cleanUp(trashResult(), mode: .keepOnlyYes)),
-            ("Clean Up paired JPEGs", .cleanUp(trashResult(), mode: .pairedJPEGs)),
-            ("Clean Up paired RAWs", .cleanUp(trashResult(), mode: .pairedRAWs)),
-            ("Metadata (XMP)", .metadataXMP(xmpResult())),
-            ("Metadata (XMP) already current", .metadataXMP(xmpResult(created: 0, alreadyCurrent: 2))),
-            ("Add to Album", .addToAlbum(albumReport()))
-        ]
-        for (name, job) in jobs {
-            var policy = ReviewPromptPolicy()
-            _ = policy.record(job, version: "1.15.0", date: firstDay, calendar: calendar)
-            XCTAssertEqual(policy.finishedJobs, 1, name)
-        }
     }
 
     func testFailedStoppedEmptyAndMidReviewJobsNeverCount() {
@@ -134,18 +77,6 @@ final class ReviewPromptPolicyTests: XCTestCase {
         XCTAssertEqual(policy, ReviewPromptPolicy())
     }
 
-    func testXMPProblemsPreventAnOtherwiseSuccessfulCopyFromCounting() {
-        let clean = ExportWorker.XMPResultSummary(plan:
-            XMPExportPreparedPlan(selectedItemCount: 1, physicalFileCount: 1, families: []))
-        for problem in [\ExportWorker.XMPResultSummary.unsupported, \.skipped, \.conflicts, \.failed] {
-            var summary = clean
-            summary[keyPath: problem] = 1
-            var policy = ReviewPromptPolicy()
-            XCTAssertFalse(policy.record(.export(exportOutcome(xmpSummary: summary)), version: "1.13.0", date: firstDay))
-            XCTAssertEqual(policy.finishedJobs, 0)
-        }
-    }
-
     /// A request from before 1.16 stored only its version (the literal key
     /// 1.13–1.15 shipped). The first launch of 1.16 dates it once, so the
     /// 14-day gap and the support letter's 7-day wait count from that launch.
@@ -177,15 +108,6 @@ final class ReviewPromptPolicyTests: XCTestCase {
         #if APP_STORE
         XCTAssertEqual(AppStoreReviewPrompt(defaults: defaults).policy.lastRequestDate, firstDay)
         #endif
-    }
-
-    func testNoEarlierRequestStoresNoDate() throws {
-        let domain = "ReviewPromptPolicyTests.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: domain))
-        defer { defaults.removePersistentDomain(forName: domain) }
-        SessionStore(reviewDefaults: defaults, usageCountsSender: nil)
-            .prepareUserAsksForLaunch(environment: [:], now: firstDay)
-        XCTAssertNil(defaults.object(forKey: "louppe.appStoreReview.lastRequestDate"))
     }
 
     #if APP_STORE

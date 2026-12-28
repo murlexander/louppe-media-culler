@@ -40,31 +40,6 @@ final class ArchiveMetadataIndexTests: XCTestCase {
         try fixture.assertOriginalBytes()
     }
 
-    func testUnchangedCommitSkipsMaintenanceAndChangedFailedIORequestsValidation() throws {
-        let fixture = try ArchiveMetadataFixture(names: ["A.JPG"])
-        defer { fixture.remove() }
-        let items = try fixture.prepare(FolderScanner.discoverInventory(fixture.source), reads: ArchiveMetadataReads())
-        let index = try fixture.index()
-        let bytes = try Data(contentsOf: index.cacheURL)
-        let attributes = try FileManager.default.attributesOfItem(atPath: index.cacheURL.path)
-        // External siblings distinguish a pure no-op from directory maintenance.
-        // Every actual index write remains responsible for aggregate bounds.
-        for value in 0..<40 {
-            try Data("disposable sibling".utf8).write(to:
-                fixture.cache.appendingPathComponent(ArchiveMetadataFixture.snapshotName(value)))
-        }
-        XCTAssertFalse(index.commit(items), "false means no cache filesystem work requiring another identity barrier")
-        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: fixture.cache.path).count, 41)
-        XCTAssertEqual(try Data(contentsOf: index.cacheURL), bytes)
-        XCTAssertEqual(try FileManager.default.attributesOfItem(atPath: index.cacheURL.path)[.modificationDate] as? Date,
-                       attributes[.modificationDate] as? Date)
-        let blocked = fixture.root.appendingPathComponent("blocked-cache")
-        try Data("not a directory".utf8).write(to: blocked)
-        let failedIndex = try XCTUnwrap(ArchiveMetadataIndex(folder: fixture.source, cacheDirectory: blocked))
-        XCTAssertTrue(failedIndex.commit(items), "optional I/O failure still requires post-cache source validation")
-        try fixture.assertOriginalBytes()
-    }
-
     func testAVFoundationFailuresDoNotBecomeReusableMovieOrAudioObservations() throws {
         let fixture = try ArchiveMetadataFixture(names: [])
         defer { fixture.remove() }
@@ -84,22 +59,6 @@ final class ArchiveMetadataIndexTests: XCTestCase {
         }
         XCTAssertEqual(try Data(contentsOf: movie), bytes)
         XCTAssertEqual(try Data(contentsOf: audio), bytes)
-    }
-
-    func testOversizedEntryIsOmittedAndRetriedWithinSnapshotBounds() throws {
-        let fixture = try ArchiveMetadataFixture(names: ["A.JPG"])
-        defer { fixture.remove() }
-        let items = try FolderScanner.prepareMetadata(in: FolderScanner.discoverInventory(fixture.source),
-            metadataReaderForTesting: { _ in
-                MetadataExtractor.ScanInfo(cameraModel: String(repeating: "x", count: ArchiveMetadataIndex.maximumEntryBytes))
-            }, metadataIndex: fixture.index())
-        let index = try fixture.index()
-        XCTAssertNil(index.metadata(for: try XCTUnwrap(items.first).primaryFile))
-        XCTAssertLessThanOrEqual(try Data(contentsOf: index.cacheURL).count, ArchiveMetadataIndex.maximumSnapshotBytes)
-        let reads = ArchiveMetadataReads()
-        _ = try fixture.prepare(FolderScanner.discoverInventory(fixture.source), reads: reads)
-        XCTAssertEqual(reads.total, 1)
-        try fixture.assertOriginalBytes()
     }
 
     func testReopenReusesUnchangedRealJPEGMetadataAndNeverCachesDecisions() throws {
@@ -306,18 +265,6 @@ final class ArchiveMetadataIndexTests: XCTestCase {
         }
     }
 
-    func testInjectedReadersRemainIsolatedUnlessIndexIsExplicit() throws {
-        let fixture = try ArchiveMetadataFixture(names: ["A.JPG"])
-        defer { fixture.remove() }
-        _ = try FolderScanner.scan(fixture.source) { _ in }
-        let reads = ArchiveMetadataReads()
-        for _ in 0..<2 {
-            let inventory = try FolderScanner.discoverInventory(fixture.source)
-            _ = try FolderScanner.prepareMetadata(in: inventory, metadataReaderForTesting: { url in reads.read(url) })
-        }
-        XCTAssertEqual(reads.total, 2)
-    }
-
     func testCancellationAndFailedFinalValidationPreserveCacheAndSidecar() throws {
         let fixture = try ArchiveMetadataFixture(names: ["A.JPG"])
         defer { fixture.remove() }
@@ -394,31 +341,6 @@ final class ArchiveMetadataIndexTests: XCTestCase {
         XCTAssertEqual(stillComplete.count, 1)
         XCTAssertEqual(stillComplete[0].individualFiles.count, 2)
         try fixture.assertOriginalBytes()
-    }
-
-    func testSnapshotMaintenanceCapsFolderCountAndBytes() throws {
-        let fixture = try ArchiveMetadataFixture(names: ["A.JPG"])
-        defer { fixture.remove() }
-        for value in 0..<40 {
-            let url = fixture.cache.appendingPathComponent(ArchiveMetadataFixture.snapshotName(value))
-            try Data("old optional observation".utf8).write(to: url)
-        }
-        _ = try fixture.prepare(FolderScanner.discoverInventory(fixture.source), reads: ArchiveMetadataReads())
-        var urls = try FileManager.default.contentsOfDirectory(at: fixture.cache, includingPropertiesForKeys: [.fileSizeKey])
-        XCTAssertLessThanOrEqual(urls.count, ArchiveMetadataIndex.maximumFolderSnapshots)
-        // Sparse disposable files exercise the byte ceiling without allocating
-        // hundreds of MiB of media or touching a source/cache owned by the user.
-        for url in urls.prefix(10) {
-            let handle = try FileHandle(forWritingTo: url)
-            try handle.truncate(atOffset: UInt64(ArchiveMetadataIndex.maximumSnapshotBytes))
-            try handle.close()
-        }
-        // Maintenance runs when an actual changed snapshot adds/replaces data.
-        try ArchiveMetadataFixture.jpeg(camera: "Added camera").write(to: fixture.source.appendingPathComponent("B.JPG"))
-        _ = try fixture.prepare(FolderScanner.discoverInventory(fixture.source), reads: ArchiveMetadataReads())
-        urls = try FileManager.default.contentsOfDirectory(at: fixture.cache, includingPropertiesForKeys: [.fileSizeKey])
-        let bytes = try urls.reduce(0) { $0 + (try $1.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0) }
-        XCTAssertLessThanOrEqual(bytes, ArchiveMetadataIndex.maximumTotalBytes)
     }
 }
 

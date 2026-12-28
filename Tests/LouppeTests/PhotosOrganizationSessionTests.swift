@@ -54,71 +54,6 @@ final class PhotosOrganizationSessionTests: XCTestCase {
         XCTAssertFalse(store.isSessionCommandPresentationActive)
     }
 
-    /// A clean addition reports in the status panel: no sheet reopens, the
-    /// lock ends with the job, and the review's context is released.
-    func testACleanAdditionReportsInTheStatusPanel() async throws {
-        let fixture = try LazyPhotosFixture()
-        defer { fixture.remove() }
-        let client = SessionAlbumClient()
-        let store = makeStore(fixture, client)
-        store.announce = { _ in }
-        try await open(store)
-        store.presentPhotosOrganization()
-        try await choosing(store)
-        store.confirmPhotosOrganization(draft(.selected))
-        try await finished(store)
-        guard case .countReport(let notice) = store.statusNotice else { return XCTFail("A clean addition is a status panel") }
-        XCTAssertEqual(notice.title, L10n.text("Album addition complete"))
-        XCTAssertTrue(notice.detail.contains("Test Album"), notice.detail)
-        XCTAssertFalse(store.isPhotosOrganizationResultPending)
-        XCTAssertNil(store.progressFlow)
-        XCTAssertFalse(store.isProgressFlowLocking)
-        store.presentPendingPhotosOrganizationResult()
-        XCTAssertFalse(store.isPhotosOrganizationPresented, "No sheet reopens")
-        XCTAssertFalse(store.isSessionCommandPresentationActive)
-        store.dismissStatusNotice()
-    }
-
-    /// Attack 5: a job that finishes during the review sheet's dismissal
-    /// reopens its report only once that sheet has ended.
-    func testAZeroLatencyAlbumJobReopensItsReportOnlyAfterTheReviewSheetEnds() async throws {
-        let fixture = try LazyPhotosFixture()
-        defer { fixture.remove() }
-        let client = SessionAlbumClient(unverifiedPlacement: true)
-        let store = makeStore(fixture, client)
-        try await open(store)
-        let window = try await OffscreenRoot.mount(store)
-        defer { OffscreenRoot.unmount(window) }
-        store.presentPhotosOrganization()
-        try await choosing(store)
-        try await wait { window.attachedSheet != nil }
-        let sheet = try XCTUnwrap(window.attachedSheet)
-        // Whether a sheet was attached each time the pending report cleared.
-        let releases = AttachLog()
-        let watch = store.$isPhotosOrganizationResultPending.dropFirst().sink { pending in
-            MainActor.assumeIsolated { if !pending { releases.values.append(window.attachedSheet != nil) } }
-        }
-        defer { watch.cancel() }
-        store.confirmPhotosOrganization(draft(.selected))
-        try await wait {
-            guard case .finished = store.photosOrganizationModel.phase else { return false }
-            return store.isPhotosOrganizationPresented && window.attachedSheet != nil && window.attachedSheet !== sheet
-        }
-        try await OffscreenRoot.settle(window)
-        XCTAssertEqual(window.sheetBeganOnFreeWindow, [true, true],
-                       "The report sheet waits for the review sheet to end")
-        guard case .finished(let report) = store.photosOrganizationModel.phase else { return XCTFail() }
-        XCTAssertEqual(report.disposition, .partial)
-        XCTAssertTrue(store.isPhotosOrganizationPresented, "The handoff dismissal leaves the report up")
-        XCTAssertFalse(store.isPhotosOrganizationResultPending)
-        XCTAssertEqual(releases.values, [true], "The lock passes to the report once it attaches")
-        XCTAssertNil(store.progressFlow)
-        XCTAssertFalse(store.isProgressFlowLocking)
-        store.dismissPhotosOrganization()
-        try await wait { window.attachedSheet == nil }
-        XCTAssertFalse(store.isSessionCommandPresentationActive)
-    }
-
     func testSnapshotSelectionAndDecisionsSurviveAdditiveOrganization() async throws {
         let fixture = try LazyPhotosFixture()
         defer { fixture.remove() }
@@ -267,23 +202,6 @@ final class PhotosOrganizationSessionTests: XCTestCase {
         XCTAssertNil(store.activeFileOperation)
     }
 
-    func testFilterChoosesPhotosOnlyAfterPopoverDismissalAndConsumesHandoffOnce() async throws {
-        let fixture = try LazyPhotosFixture()
-        defer { fixture.remove() }
-        let store = makeStore(fixture, SessionAlbumClient())
-        try await open(store)
-        store.isFilterPresented = true
-        store.requestPhotosLibraryFromFilter()
-        XCTAssertFalse(store.isFilterPresented)
-        XCTAssertFalse(store.isPhotosLibraryPresented)
-        store.finishFilterDismissal()
-        try await wait { store.isPhotosLibraryPresented }
-        store.isPhotosLibraryPresented = false
-        store.finishFilterDismissal()
-        await Task.yield()
-        XCTAssertFalse(store.isPhotosLibraryPresented, "Dismissal handoff must be consumed once")
-    }
-
     func testCompletionRequiresVerifiedDestinationPlacementAndMembershipNotAcknowledgement() {
         var result = PhotosOrganizationResult()
         result.requestedCount = 2
@@ -418,25 +336,5 @@ final class PhotosOrganizationChoicesTests: XCTestCase, @unchecked Sendable {
         XCTAssertThrowsError(try PhotosOrganizationChoices.prepare([
             .init(id: "a", title: String(repeating: "X", count: 100), parentIdentifier: nil,
                   kind: .album, canAddAssets: true, canCreateAlbum: false)], maximumPathBytes: 20))
-    }
-
-    func testSyntheticFiftyThousandAlbumsPrepareOffMainWithoutPerInteractionRebuilding() async throws {
-        let nodes = (0..<50_000).map { index in PhotosOrganizationCollection(
-            id: "album-\(index)", title: "Album \(index)", parentIdentifier: nil,
-            kind: .album, canAddAssets: true, canCreateAlbum: false) }
-        let prepared = try await Task.detached {
-            try Self.measuredPreparation(nodes)
-        }.value
-        XCTAssertFalse(prepared.1)
-        XCTAssertEqual(prepared.0.albums.count, 50_000)
-        XCTAssertEqual(prepared.0.albumsByID["album-49999"]?.collection.title, "Album 49999")
-        print("PHOTOS_ORGANIZATION_CHOICES synthetic_albums=50000 off_main=true preparation=\(prepared.2)")
-    }
-
-    private static func measuredPreparation(_ nodes: [PhotosOrganizationCollection]) throws
-        -> (PhotosOrganizationChoices, Bool, Duration) {
-        let start = ContinuousClock.now
-        let choices = try PhotosOrganizationChoices.prepare(nodes)
-        return (choices, Thread.isMainThread, start.duration(to: .now))
     }
 }

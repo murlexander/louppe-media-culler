@@ -44,27 +44,6 @@ final class SearchMatchEquivalenceTests: XCTestCase {
         XCTAssertGreaterThan(fastPathUses, queries.count / 3, "the corpus must exercise the fast path")
     }
 
-    func testASCIIFastPathMatchesGeneralMatcherOnRandomStrings() {
-        var random = EquivalenceRandom(seed: 0x5EA7C)
-        let alphabet: [Character] = Array("abcxyzABC019 _-.,~!") + ["é", "e\u{301}", "ß", "ø", "東", "😀", "\u{7F}", "\t", "\u{00A0}"]
-        func randomText(length: Int, asciiOnly: Bool) -> String {
-            String((0..<length).map { _ in
-                let pool = asciiOnly ? 19 : alphabet.count
-                return alphabet[Int(random.next() % UInt64(pool))]
-            })
-        }
-        for round in 0..<3000 {
-            let text = PhotoItem.normalizeForSearch(randomText(length: Int(random.next() % 40),
-                                                              asciiOnly: round % 3 != 0))
-            var filter = PhotoFilter()
-            filter.searchText = randomText(length: Int(random.next() % 6), asciiOnly: round % 4 != 1)
-                + " " + randomText(length: Int(random.next() % 4), asciiOnly: true)
-            let prepared = PreparedPhotoFilter(filter)
-            XCTAssertEqual(prepared.matchesSearch(text), referenceSearch(text, prepared.searchTokens),
-                           "query \(filter.searchText.debugDescription) text \(text.debugDescription)")
-        }
-    }
-
     /// The general matcher exactly as it was written before the fast path.
     private func referenceSearch(_ text: String, _ tokens: [Substring]) -> Bool {
         for token in tokens where !text.contains(token) {

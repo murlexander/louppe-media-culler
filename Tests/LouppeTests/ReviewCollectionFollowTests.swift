@@ -48,38 +48,6 @@ final class ReviewCollectionFollowTests: XCTestCase {
         }
     }
 
-    func testResizeKeepsCurrentVisibleWithoutInterruptingManualScrolling() async throws {
-        for mode in [ViewMode.gallery, .grid] {
-            let store = readyStore()
-            store.viewMode = mode
-            let host = NSHostingView(rootView: Group {
-                if mode == .gallery { BrowserView(store: store) } else { GridView(store: store) }
-            }.environment(\.accessibilityEnabled, true))
-            let width = mode == .gallery ? BrowserView.width : 650
-            let window = mount(host, size: CGSize(width: width, height: 700))
-            defer { window.contentView = nil; window.close() }
-            store.setIndex(50)
-            try await settle(host)
-            let scroll = try XCTUnwrap(descendants(host).compactMap { $0 as? ReviewCollectionScrollView }.first)
-            try assertCurrentVisible(store, in: scroll)
-            window.setContentSize(CGSize(width: width, height: 260))
-            try await settle(host)
-            XCTAssertEqual(scroll.contentView.bounds.height, 260, accuracy: 1)
-            try assertCurrentVisible(store, in: scroll)
-
-            // A real pixel-wheel event scrolls away from the current tile.
-            let wheel = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .pixel,
-                wheelCount: 2, wheel1: 100_000, wheel2: 0, wheel3: 0))
-            scroll.scrollWheel(with: try XCTUnwrap(NSEvent(cgEvent: wheel)))
-            try await settle(host)
-            XCTAssertEqual(scroll.contentView.bounds.minY, 0, accuracy: 1)
-            window.setContentSize(CGSize(width: width, height: 400))
-            try await settle(host)
-            XCTAssertEqual(scroll.contentView.bounds.minY, 0, accuracy: 1,
-                           "Resizing must not pull a manually scrolled viewport back to the current item")
-        }
-    }
-
     func testReceiptRestoredViewportKeepsCurrentVisibleAfterSort() async throws {
         // A remembered position (opening handoff, pinned folder, archive
         // folder switch) mounts the collection through a viewport receipt

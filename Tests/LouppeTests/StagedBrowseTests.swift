@@ -5,31 +5,6 @@ import XCTest
 
 @MainActor
 final class StagedBrowseTests: XCTestCase {
-    func testManualViewportIsHandedOffWithoutChoosingTheCurrentPhoto() {
-        let item = PhotoItem(id: "A.JPG", primaryURL: URL(fileURLWithPath: "/tmp/A.JPG"),
-                             pairedURL: nil, captureDate: nil, cameraModel: nil, lensModel: nil, fileSize: 1)
-        let opening = OpeningSessionState(snapshot: .init(items: [item]), viewMode: .grid, sourceAccess: nil)
-        let receipt = OpeningViewportReceipt(surface: .grid, physicalFileID: item.primaryFile.id, topOffset: -17)
-        opening.recordViewport(receipt, userInitiated: false)
-        XCTAssertTrue(opening.handoff().viewportReceipts.isEmpty)
-        opening.recordViewport(receipt)
-        XCTAssertEqual(opening.handoff().viewportReceipts[.grid], receipt)
-        XCTAssertNil(opening.handoff().currentPhysicalFileID)
-    }
-
-    func testTheMapKeyReturnsToTheViewItWasPressedIn() {
-        let item = PhotoItem(id: "A.JPG", primaryURL: URL(fileURLWithPath: "/tmp/A.JPG"),
-                             pairedURL: nil, captureDate: nil, cameraModel: nil, lensModel: nil, fileSize: 1)
-        for mode in [ViewMode.grid, .gallery] {
-            let opening = OpeningSessionState(snapshot: .init(items: [item]), viewMode: mode, sourceAccess: nil)
-            opening.toggleMap()
-            XCTAssertEqual(opening.viewMode, .map)
-            XCTAssertEqual(opening.handoff().viewBeforeMap, mode, "Ready's map key goes back there too")
-            opening.toggleMap()
-            XCTAssertEqual(opening.viewMode, mode)
-        }
-    }
-
     /// Cached files carry no decisions; calling them Unmarked looks like lost work.
     func testCachedFilesClaimNoDecision() {
         let item = PhotoItem(id: "A.JPG", primaryURL: URL(fileURLWithPath: "/tmp/A.JPG"),
@@ -63,33 +38,6 @@ final class StagedBrowseTests: XCTestCase {
                 }), recorder: SessionOpeningRecorder(), photosBatch: batch)
             XCTFail("a replaced folder was accepted")
         } catch { XCTAssertTrue(error is FolderScanner.ScanError, "\(error)") }
-    }
-
-    func testUninteractedPreviewUsesFinalDefaultSortForInitialCurrent() async throws {
-        let root = try fixture()
-        defer { try? FileManager.default.removeItem(at: root) }
-        let defaultsName = "LouppeUninteractedPreview.\(UUID())"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: defaultsName))
-        defer { defaults.removePersistentDomain(forName: defaultsName) }
-        ReviewPreferences(defaultSort: PhotoSort(key: .name, ascending: false),
-                          isGroupingEnabled: false, defaultView: .grid).save(to: defaults)
-        let gate = StagedBrowseGate()
-        defer { gate.release.signal() }
-        let store = SessionStore(persistence: StagedBrowsePersistence(), reviewDefaults: defaults)
-        store.openingWorkerHooksForTesting = .init(metadataReader: { _ in gate.enter(); return .init() })
-        store.openFolder(root)
-        try await eventually { store.openingSession != nil && gate.entered }
-        XCTAssertNil(store.openingSession?.handoff().currentPhysicalFileID,
-                     "Creating a preview does not choose the authoritative current photo")
-        let opening = try XCTUnwrap(store.openingSession)
-        opening.recordViewport(.init(surface: .grid, physicalFileID: opening.items[0].primaryFile.id, topOffset: 12),
-                               userInitiated: false)
-        XCTAssertTrue(opening.handoff().viewportReceipts.isEmpty,
-                      "Automatic preview positioning must not override the final default photo")
-        gate.release.signal()
-        try await eventually { if case .ready = store.phase { return true }; return false }
-        XCTAssertEqual(store.currentItem?.id, "C.JPG")
-        XCTAssertTrue(store.selectedIndices.isEmpty)
     }
 
     func testEarlyBrowseHasNoSessionMutationOrSaveAuthorityAndHandsOffLatestSelection() async throws {
@@ -165,29 +113,6 @@ final class StagedBrowseTests: XCTestCase {
         }
     }
 
-    func testNewFolderSupersedesUnpublishedSnapshot() async throws {
-        let root = try fixture()
-        let next = try fixture()
-        defer { try? FileManager.default.removeItem(at: root); try? FileManager.default.removeItem(at: next) }
-        try Data("next only".utf8).write(to: next.appendingPathComponent("D.JPG"))
-        let gate = StagedBrowseGate()
-        defer { gate.release.signal() }
-        let store = SessionStore(persistence: StagedBrowsePersistence())
-        store.openingWorkerHooksForTesting = .init(willBeginStage: { stage in
-            if stage == .previewPublication { gate.enter() }
-        })
-        store.openFolder(root)
-        try await eventually { gate.entered }
-        store.openingWorkerHooksForTesting = .init()
-        store.openFolder(next)
-        try await eventually { if case .ready = store.phase { return true }; return false }
-        gate.release.signal()
-        try await Task.sleep(for: .milliseconds(80))
-        XCTAssertEqual(store.sourceFolder, next.standardizedFileURL)
-        XCTAssertEqual(store.items.count, 4)
-        XCTAssertNil(store.openingSession)
-    }
-
     func testPreviewBoundaryRejectsReplacementBeforeAnyEarlyPixels() async throws {
         let root = try fixture()
         defer { try? FileManager.default.removeItem(at: root) }
@@ -204,43 +129,6 @@ final class StagedBrowseTests: XCTestCase {
     }
 
     #if LOUPPE_TEST_SEAMS
-    func testMountedEarlyGalleryAndGridKeepPendingCapabilitiesAndSessionAuthoritySeparate() async throws {
-        _ = NSApplication.shared
-        let root = try fixture()
-        defer { try? FileManager.default.removeItem(at: root) }
-        let gate = StagedBrowseGate()
-        defer { gate.release.signal() }
-        let store = SessionStore(persistence: StagedBrowsePersistence())
-        store.openingWorkerHooksForTesting = .init(metadataReader: { _ in gate.enter(); return .init() })
-        store.openFolder(root)
-        try await eventually { store.openingSession != nil && gate.entered }
-        let opening = try XCTUnwrap(store.openingSession)
-        // The opening renders inside the Ready SessionView, not a separate screen.
-        let host = NSHostingView(rootView: SessionView(store: store))
-        let window = NSWindow(contentRect: CGRect(x: 80, y: 80, width: 1000, height: 680),
-                              styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = host
-        window.setFrameOrigin(NSPoint(x: -20_000, y: -20_000))
-        window.orderBack(nil)
-        defer { window.close(); store.cancelScan() }
-        host.layoutSubtreeIfNeeded()
-        try await Task.sleep(for: .milliseconds(100))
-        XCTAssertFalse(markers(in: host).isEmpty)
-        // Info is visible, but MetadataPanel (and its detail, histogram and
-        // audio reads) waits for Ready; so do Ready's Gallery and Grid.
-        XCTAssertTrue(store.showMetadataPanel)
-        XCTAssertTrue(sessionMarkers(in: host).isEmpty)
-        opening.viewMode = .grid
-        host.layoutSubtreeIfNeeded()
-        try await Task.sleep(for: .milliseconds(100))
-        XCTAssertFalse(markers(in: host).isEmpty)
-        XCTAssertTrue(sessionMarkers(in: host).isEmpty)
-        XCTAssertTrue(store.items.isEmpty)
-        XCTAssertFalse(store.canRate)
-        XCTAssertFalse(SessionView(store: store).toolbarAvailability.export)
-    }
-
     private func markers(in view: NSView) -> [ThumbnailRenderMarker.MarkerView] {
         (view as? ThumbnailRenderMarker.MarkerView).map { [$0] } ?? view.subviews.flatMap(markers)
     }

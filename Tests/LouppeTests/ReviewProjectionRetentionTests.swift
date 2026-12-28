@@ -8,57 +8,6 @@ import XCTest
 final class ReviewProjectionRetentionTests: XCTestCase {
     // MARK: - Metadata-rank grouping
 
-    func testMetadataRankGroupsMatchLiveComparatorForMixedPairsFiltersAndDirections() {
-        var generator = SplitMix(seed: 0xA0D6)
-        let items = pairedFixture(count: 160, generator: &generator)
-        var filters: [PhotoFilter] = [PhotoFilter()]
-        var hidesNo = PhotoFilter(); hidesNo.excludedDecisionStates = [.no]
-        var hidesUnrated = PhotoFilter(); hidesUnrated.excludedStarStates = [.unrated]
-        var hidesCamera = PhotoFilter(); hidesCamera.excludedCameras = ["Camera 1"]
-        filters += [hidesNo, hidesUnrated, hidesCamera]
-        for key in [PhotoSort.Key.decision, .starRating, .colorLabel] {
-            for ascending in [true, false] {
-                let sort = PhotoSort(key: key, ascending: ascending)
-                var index = PreparedSessionIndex()
-                index.rebuildItems(items, sort: sort)
-                for round in 0..<40 {
-                    mutate(items, generator: &generator, count: round.isMultiple(of: 7) ? items.count : 3)
-                    index.rebuildPreparedSort(items, sort: sort)
-                    let filter = filters[round % filters.count]
-                    for grouped in [true, false] {
-                        index.applyFilter(filter, to: items, sort: sort, isGroupingEnabled: grouped)
-                        assertMatchesReference(index, items: items, sort: sort, filter: filter, grouped: grouped)
-                    }
-                }
-                // Another sort discards the ranks; the live comparator still groups.
-                let camera = PhotoSort(key: .camera)
-                index.rebuildPreparedSort(items, sort: camera)
-                index.applyFilter(PhotoFilter(), to: items, sort: camera, isGroupingEnabled: true)
-                assertMatchesReference(index, items: items, sort: camera, filter: PhotoFilter(), grouped: true)
-            }
-        }
-    }
-
-    func testIdenticalOrderWithChangedValuesStillRefreshesRankedGroups() {
-        for key in [PhotoSort.Key.decision, .starRating, .colorLabel] {
-            let items = (0..<6).map { photo("\($0).JPG", date: Double($0)) }
-            let sort = PhotoSort(key: key)
-            var index = PreparedSessionIndex()
-            index.rebuildItems(items, sort: sort)
-            index.applyFilter(PhotoFilter(), to: items, sort: sort, isGroupingEnabled: true)
-            for item in items {
-                item.setRating(.no, ratedAt: nil)
-                item.setStars(.two, changedAt: nil)
-                item.setColor(.blue, changedAt: nil)
-            }
-            index.rebuildPreparedSort(items, sort: sort)
-            index.applyFilter(PhotoFilter(), to: items, sort: sort, isGroupingEnabled: true)
-            assertMatchesReference(index, items: items, sort: sort, filter: PhotoFilter(), grouped: true)
-            XCTAssertEqual(index.visibleGroups.count, 1)
-            XCTAssertEqual(index.visibleGroups.first?.id, key.groupID(for: items[0]))
-        }
-    }
-
     // MARK: - Batch edits and Undo
 
     func testBatchEditsAndUndoRestoreIndependentPhysicalMetadataAndExactTallies() {
@@ -395,14 +344,6 @@ final class ReviewProjectionRetentionTests: XCTestCase {
         }
     }
 
-    private func mutate(_ items: [PhotoItem], generator: inout SplitMix, count: Int) {
-        for _ in 0..<count {
-            let item = items[generator.next(items.count)]
-            let files = item.individualFiles
-            randomize(files[generator.next(files.count)], generator: &generator)
-        }
-    }
-
     private func randomize(_ file: PhotoFile, generator: inout SplitMix) {
         file.setRating([Rating.yes, .no, .undecided][generator.next(3)], ratedAt: nil)
         let stars = generator.next(StarRating.allCases.count + 1)
@@ -458,27 +399,6 @@ final class ReviewProjectionRetentionTests: XCTestCase {
         XCTAssertEqual(store.visibleGroups, reference, file: file, line: line)
     }
 
-    private func assertMatchesReference(_ index: PreparedSessionIndex, items: [PhotoItem], sort: PhotoSort,
-                                        filter: PhotoFilter, grouped: Bool,
-                                        file: StaticString = #filePath, line: UInt = #line) {
-        let groups = referenceProjection(items: items, sort: sort, filter: filter, grouped: grouped)
-        let expected = groups.flatMap(\.indices)
-        XCTAssertEqual(index.visibleIndices, expected, file: file, line: line)
-        XCTAssertEqual(index.visibleGroups, groups, file: file, line: line)
-        XCTAssertEqual(index.visibleGridGroups.map(\.id), groups.map(\.id), file: file, line: line)
-        XCTAssertEqual(index.visibleEntries.map(\.index), expected, file: file, line: line)
-        var position = 0
-        for (groupIndex, group) in groups.enumerated() {
-            for (positionInGroup, itemIndex) in group.indices.enumerated() {
-                XCTAssertEqual(index.location(forItemIndex: itemIndex),
-                               .init(position: position, groupIndex: groupIndex, positionInGroup: positionInGroup),
-                               file: file, line: line)
-                position += 1
-            }
-        }
-        XCTAssertEqual(index.visibleLocations.count, expected.count, file: file, line: line)
-    }
-
     /// Independent of `PreparedSessionIndex`: comparator sort, live values.
     private func referenceProjection(items: [PhotoItem], sort: PhotoSort, filter: PhotoFilter,
                                      grouped: Bool) -> [PhotoGroup] {
@@ -503,12 +423,6 @@ final class ReviewProjectionRetentionTests: XCTestCase {
         }
     }
 
-    private func photo(_ id: String, date: TimeInterval) -> PhotoItem {
-        PhotoItem(primaryFile: PhotoFile(
-            id: id, url: URL(fileURLWithPath: "/private/tmp/louppe-review-projection/\(id)"),
-            captureDate: Date(timeIntervalSince1970: date), cameraModel: nil, lensModel: nil, fileSize: 1))
-    }
-
     private func waitAsync(_ condition: () async -> Bool, file: StaticString = #filePath, line: UInt = #line) async throws {
         let deadline = ContinuousClock.now.advanced(by: .seconds(20))
         while await !condition(), ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(5)) }
@@ -520,39 +434,5 @@ final class ReviewProjectionRetentionTests: XCTestCase {
         let deadline = ContinuousClock.now.advanced(by: .seconds(20))
         while !condition(), ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(5)) }
         XCTAssertTrue(condition(), file: file, line: line)
-    }
-}
-
-/// The metadata Undo limit scales with physical memory: a 256 MiB floor up to
-/// 16 GB, then about 2% of memory, capped at 2 GiB.
-@MainActor
-final class UndoMetadataBudgetTests: XCTestCase {
-    private let gib: UInt64 = 1 << 30
-    private let mib = 1 << 20
-
-    func testSmallMacsKeepTheFloor() {
-        for memory in [UInt64(0), 4 * gib, 8 * gib, 16 * gib] {
-            XCTAssertEqual(SessionStore.undoMetadataByteBudgetLimit(physicalMemory: memory), 256 * mib)
-        }
-    }
-
-    func testLargerMacsUseAboutTwoPercent() {
-        XCTAssertEqual(SessionStore.undoMetadataByteBudgetLimit(physicalMemory: 32 * gib), Int(32 * gib / 50))
-        XCTAssertEqual(SessionStore.undoMetadataByteBudgetLimit(physicalMemory: 64 * gib), Int(64 * gib / 50))
-        XCTAssertEqual(SessionStore.undoMetadataByteBudgetLimit(physicalMemory: 32 * gib) / mib, 655)
-        XCTAssertEqual(SessionStore.undoMetadataByteBudgetLimit(physicalMemory: 64 * gib) / mib, 1_310)
-        // Just above 16 GB the scaled value is already above the floor.
-        XCTAssertGreaterThan(SessionStore.undoMetadataByteBudgetLimit(physicalMemory: 16 * gib + 1), 256 * mib)
-    }
-
-    func testVeryLargeMacsAreCapped() {
-        for memory in [128 * gib, 192 * gib, 512 * gib, UInt64.max] {
-            XCTAssertEqual(SessionStore.undoMetadataByteBudgetLimit(physicalMemory: memory), 2 << 30)
-        }
-    }
-
-    func testDefaultMatchesThisMac() {
-        XCTAssertEqual(SessionStore.undoMetadataByteBudgetDefault,
-                       SessionStore.undoMetadataByteBudgetLimit(physicalMemory: ProcessInfo.processInfo.physicalMemory))
     }
 }

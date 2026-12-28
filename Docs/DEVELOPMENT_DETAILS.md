@@ -976,7 +976,7 @@ precedence over the remembered position; it keeps the opening's verified folder.
   trailing edge and preserve each operation's warnings and confirmation gates.
   `operationSheetFrame` relies on the default sheet sizing, which follows each
   step's height; `presentationSizing(.fitted)` left the sheet window at its
-  first height on macOS 27 (`OperationSheetSizingTests`). A clean Export Copy
+  first height on macOS 27. A clean Export Copy
   or Move, and a clean Rename, Organize or restore, closes its sheet and
   reports in `SessionStatusPanel`, built like `ProgressPanel` (panel
   glass, opaque under Reduce Transparency; same position and type scale) and
@@ -1770,10 +1770,10 @@ live instead.
 - Content-sized popovers round their window to whole points. Content of
   fractional height (a 16.42-point checkbox) then stops short of the arrow, and
   a background attached to it leaves the arrow as lighter glass;
-  `louppePopoverSurface()` fills the popover first. `PopoverSurfaceTests` checks
-  arrow and body pixels without a handover: a non-activating window just above
-  the desktop, behind every app, still composes real glass for ScreenCaptureKit
-  (inactive look). It orders a window front, so it stays foreground-gated.
+  `louppePopoverSurface()` fills the popover first. A
+  non-activating window just above the desktop, behind every app, still composes
+  real glass for ScreenCaptureKit (inactive look), so arrow and body pixels can
+  be compared without a handover.
 - Launch Services hands `open` to an already-running instance and drops the new
   environment. Before trusting a launch check, confirm the PID's executable path.
   `LOUPPE_BACKGROUND_LAUNCH=1` launches without activating and keeps the opened

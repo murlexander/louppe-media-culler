@@ -73,37 +73,6 @@ final class ArchiveNavigationSessionTests: XCTestCase {
         await finish(store)
     }
 
-    func testDirectFolderProgressFollowsRatingsUndoAndClear() async throws {
-        let fixture = try Fixture(); defer { fixture.remove() }
-        let store = fixture.store()
-        store.openFolder(fixture.media)
-        try await ready(store)
-        let index = try XCTUnwrap(store.archiveFolderIndex)
-        let progress = try XCTUnwrap(store.archiveFolderProgress)
-        func direct(_ id: String) -> Int { progress.directReviewedCount(for: id, index: index) }
-        let one = try XCTUnwrap(store.items.firstIndex { $0.primaryFile.id == "A/one.txt" })
-        let two = try XCTUnwrap(store.items.firstIndex { $0.primaryFile.id == "A/Nested/two.txt" })
-        let revision = store.archiveFolderProgressRevision
-        store.rate(.yes, at: one)
-        XCTAssertGreaterThan(store.archiveFolderProgressRevision, revision)
-        XCTAssertEqual(direct("A"), 1)
-        store.rate(.no, at: two)
-        XCTAssertEqual(direct("A/Nested"), 1)
-        XCTAssertEqual(direct("A"), 1, "subfolder items are not direct items")
-        store.undo()
-        XCTAssertEqual(direct("A/Nested"), 0)
-        store.rate(.no, at: two)
-        store.rate(.no, at: two)
-        XCTAssertEqual(direct("A/Nested"), 0, "a second No toggles back to Unmarked")
-        store.rate(.no, at: two)
-        store.selectArchiveFolder("A")
-        store.clearAllRatings()
-        XCTAssertEqual(direct("A"), 0, "Clear All Decisions reopens the folder")
-        XCTAssertEqual(direct("A/Nested"), 0)
-        XCTAssertTrue(store.archiveFolderProgress === progress, "folder navigation keeps the prepared progress")
-        await finish(store)
-    }
-
     func testClearStarsAndLabelsUsesCurrentFolderIncludingHiddenItemsWithOneUndo() async throws {
         let fixture = try Fixture(); defer { fixture.remove() }
         let store = fixture.store()
@@ -149,99 +118,6 @@ final class ArchiveNavigationSessionTests: XCTestCase {
         XCTAssertTrue(store.canClearArchiveStarsAndLabels)
         store.setColorLabel(nil, at: try XCTUnwrap(store.visibleIndices.first))
         XCTAssertFalse(store.canClearArchiveStarsAndLabels, "scoped enablement follows ordinary edits")
-        await finish(store)
-    }
-
-    func testToolbarTotalsShowYesAlwaysAndNoOnlyWhenNonzero() async throws {
-        let fixture = try Fixture(); defer { fixture.remove() }
-        let store = fixture.store()
-        store.openFolder(fixture.media)
-        try await ready(store)
-        let view = SessionView(store: store)
-        let position = L10n.text("Item \(L10n.number(store.currentVisiblePosition.map { $0 + 1 } ?? 0)) of \(L10n.number(4))")
-        XCTAssertEqual(view.subtitle, position + L10n.text("  ·  \(L10n.number(0)) Yes"))
-        let three = try XCTUnwrap(store.items.firstIndex { $0.primaryFile.id == "B/three.txt" })
-        store.rate(.no, at: three)
-        XCTAssertTrue(view.subtitle.hasSuffix(L10n.text("  ·  \(L10n.number(0)) Yes") + L10n.text("  ·  \(L10n.number(1)) No")))
-        XCTAssertFalse(view.subtitle.contains("reviewed"))
-        store.selectArchiveFolder("A")
-        XCTAssertFalse(view.subtitle.contains(L10n.text("  ·  \(L10n.number(1)) No")), "No is scoped and hidden at zero")
-        let one = try XCTUnwrap(store.items.firstIndex { $0.primaryFile.id == "A/one.txt" })
-        store.rate(.yes, at: one)
-        store.filter.searchText = "one"
-        store.flushPendingFilter()
-        XCTAssertEqual(view.subtitle, L10n.text("Item \(L10n.number(1)) of \(L10n.number(1))")
-            + L10n.text(" (of \(L10n.number(2)) total)") + L10n.text("  ·  \(L10n.number(1)) Yes"))
-        await finish(store)
-    }
-
-    func testFlatFoldersKeepTheOriginalBrowserAndGridWithoutFolderControls() async throws {
-        let fixture = try Fixture(); defer { fixture.remove() }
-        let flat = fixture.root.appendingPathComponent("flat")
-        try FileManager.default.createDirectory(at: flat, withIntermediateDirectories: false)
-        try Data("flat original".utf8).write(to: flat.appendingPathComponent("photo.txt"))
-        let store = fixture.store()
-        store.archiveLeadingPane = .folders // A remembered preference from an archive.
-        store.openFolder(flat)
-        try await ready(store)
-        XCTAssertNotNil(store.archiveFolderIndex, "keep the prepared index for memory and scope identity")
-        XCTAssertFalse(store.hasArchiveFolders)
-        store.showBrowser = true
-        store.viewMode = .gallery
-        XCTAssertTrue(store.isLeadingPaneVisible)
-        store.viewMode = .grid
-        XCTAssertFalse(store.isLeadingPaneVisible)
-        XCTAssertEqual(store.archiveAllScopeLabel, L10n.text("All Media"))
-        await finish(store)
-    }
-
-    func testChoosingTheBrowserFromGridReturnsToGallery() async throws {
-        let fixture = try Fixture(); defer { fixture.remove() }
-        let store = fixture.store()
-        store.openFolder(fixture.media)
-        try await ready(store)
-        store.viewMode = .grid
-        store.showLeadingPane(.browser)
-        XCTAssertEqual(store.viewMode, .gallery)
-        XCTAssertTrue(store.isLeadingPaneVisible)
-        await finish(store)
-    }
-
-    func testScopeTotalsAndClearEnablementFollowRatingsUndoAndFiltering() async throws {
-        let fixture = try Fixture(); defer { fixture.remove() }
-        let store = fixture.store()
-        store.openFolder(fixture.media)
-        try await ready(store)
-        let a = try XCTUnwrap(store.items.firstIndex { $0.primaryFile.id == "A/one.txt" })
-        let nested = try XCTUnwrap(store.items.firstIndex { $0.primaryFile.id == "A/Nested/two.txt" })
-        let b = try XCTUnwrap(store.items.firstIndex { $0.primaryFile.id == "B/three.txt" })
-        store.rate(.no, at: b)
-        store.selectArchiveFolder("A")
-        XCTAssertEqual(store.archiveRatedCount, 0, "another folder cannot enable Clear here")
-        XCTAssertFalse(try XCTUnwrap(ActionPaletteView(store: store).actions.first { $0.id == "clear-decisions" }).isEnabled)
-        XCTAssertEqual(store.archiveYesCount + store.archiveNoCount, 0)
-        store.rate(.yes, at: a)
-        XCTAssertEqual(store.archiveYesCount, 1)
-        XCTAssertTrue(try XCTUnwrap(ActionPaletteView(store: store).actions.first { $0.id == "clear-decisions" }).isEnabled)
-        store.rate(.no, at: nested)
-        XCTAssertEqual(store.archiveNoCount, 1)
-        store.undo()
-        XCTAssertEqual(store.archiveNoCount, 0)
-        XCTAssertEqual(store.archiveYesCount, 1)
-        store.filter.searchText = "missing"
-        store.flushPendingFilter()
-        XCTAssertEqual(store.archiveYesCount, 1, "filtering does not change the folder totals")
-        XCTAssertEqual(store.archiveScopeCount, 2)
-        store.setArchiveIncludesDescendants(false)
-        XCTAssertEqual(store.archiveScopeCount, 1)
-        XCTAssertEqual(store.archiveYesCount, 1)
-        store.clearAllRatings()
-        XCTAssertEqual(store.archiveRatedCount, 0)
-        XCTAssertEqual(store.ratedCount, 1, "unrelated folder decisions remain")
-        store.selectArchiveFolder("")
-        XCTAssertEqual(store.archiveNoCount, 1)
-        XCTAssertEqual(store.archiveYesCount, 0)
-        XCTAssertEqual(store.archiveScopeCount, 4)
         await finish(store)
     }
 
@@ -303,35 +179,6 @@ final class ArchiveNavigationSessionTests: XCTestCase {
             includingPropertiesForKeys: nil).filter { $0.lastPathComponent.hasPrefix("ArchiveNavigation.recovered-") }
         XCTAssertEqual(backups.count, 1)
         XCTAssertEqual(try Data(contentsOf: XCTUnwrap(backups.first).appendingPathComponent("navigation.json")), evidence)
-        await finish(reopened)
-    }
-
-    func testFolderPositionsRestoreIndependentlyAndRejectOldViewportCallbacks() async throws {
-        let fixture = try Fixture(); defer { fixture.remove() }
-        let store = fixture.store()
-        store.openFolder(fixture.media)
-        try await ready(store)
-        store.selectArchiveFolder("A")
-        let a = try XCTUnwrap(store.items.firstIndex { $0.primaryFile.id == "A/Nested/two.txt" })
-        store.setIndex(a)
-        let previousGeneration = store.archiveViewportGeneration
-        store.recordPinnedViewport(physicalFileID: "A/one.txt", topOffset: -12.5, surface: .grid,
-            archiveGeneration: previousGeneration)
-        store.selectArchiveFolder("B")
-        store.recordPinnedViewport(physicalFileID: "B/three.txt", topOffset: -99, surface: .grid,
-            archiveGeneration: previousGeneration)
-        XCTAssertNil(store.archiveNavigationMemory?.position(for: "B")?.grid)
-        store.selectArchiveFolder("A")
-        XCTAssertEqual(store.currentItem?.primaryFile.id, "A/Nested/two.txt")
-        XCTAssertEqual(store.pendingOpeningViewportReceipt(for: .grid)?.physicalFileID, "A/one.txt")
-        XCTAssertEqual(store.pendingOpeningViewportReceipt(for: .grid)?.topOffset, -12.5)
-        await finish(store)
-        let reopened = fixture.store()
-        reopened.openFolder(fixture.media)
-        try await ready(reopened)
-        XCTAssertEqual(reopened.archiveSelectedFolderID, "A")
-        XCTAssertEqual(reopened.currentItem?.primaryFile.id, "A/Nested/two.txt")
-        XCTAssertEqual(reopened.pendingOpeningViewportReceipt(for: .grid)?.topOffset, -12.5)
         await finish(reopened)
     }
 

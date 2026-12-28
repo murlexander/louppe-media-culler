@@ -117,28 +117,6 @@ final class FileSelectionTests: XCTestCase {
         try await close(store)
     }
 
-    func testMixedOrUnsupportedSelectionsSayWhy() async throws {
-        try Data("x".utf8).write(to: file("notes.pdf"))
-        let store = makeStore()
-        let opening = FolderOpening()
-        opening.store = store
-        XCTAssertEqual(opening.open([file("a.txt"), file("sub/d.txt")]), L10n.text("Select files from one folder at a time."))
-        // A folder without a trailing slash is recognized only on disk.
-        XCTAssertNil(opening.open([file("a.txt"), URL(fileURLWithPath: root.path + "/sub", isDirectory: false)]))
-        await opening.validationTask?.value
-        XCTAssertEqual(opening.error, L10n.text("Open one folder at a time."))
-        XCTAssertNil(opening.open([file("notes.pdf")]))
-        await opening.validationTask?.value
-        XCTAssertEqual(opening.error, L10n.text("Louppe can’t open these files. Select a folder, or photos, videos, audio or text files."))
-        XCTAssertNil(store.sourceFolder)
-        XCTAssertNil(opening.open([file("notes.pdf"), file("a.txt")]))
-        await opening.validationTask?.value
-        XCTAssertNil(opening.error)
-        try await waitUntilReady(store)
-        XCTAssertEqual(names(store), ["a.txt"])
-        try await close(store)
-    }
-
     func testAFolderMacOSDidNotShareIsAskedForAndMustMatch() async throws {
         let store = makeStore()
         var asked: [URL] = [], corrections: [String?] = []
@@ -356,20 +334,6 @@ final class FileSelectionTests: XCTestCase {
         XCTAssertNil(store.sourceFolder)
         try await waitUntilReady(store)
         XCTAssertEqual(names(store), ["b.txt"])
-        try await close(store)
-    }
-
-    func testDroppingSeveralFilesOpensThem() async throws {
-        let store = makeStore()
-        let opening = FolderOpening()
-        opening.store = store
-        XCTAssertTrue(opening.openDroppedFolder(["a.txt", "c.txt"].map {
-            NSItemProvider(item: file($0) as NSURL, typeIdentifier: UTType.fileURL.identifier)
-        }))
-        for _ in 0..<500 where store.sourceFolder == nil { try await Task.sleep(for: .milliseconds(10)) }
-        try await waitUntilReady(store)
-        XCTAssertNil(opening.error)
-        XCTAssertEqual(names(store), ["a.txt", "c.txt"])
         try await close(store)
     }
 

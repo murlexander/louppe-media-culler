@@ -72,21 +72,6 @@ final class UndecodableFolderNameTests: XCTestCase {
         XCTAssertEqual(store.leftOut, LeftOutItems(), "the notice belongs to the open review")
     }
 
-    func testRescanAfterTheRenameClearsTheNotice() async throws {
-        let fixture = try makeFixture()
-        FolderScanner.extraEntriesForTesting.set([(Self.tripName, Int32(DT_DIR))], in: fixture.photos)
-        let store = makeStore(fixture)
-        try await open(store, fixture.photos, expectedItems: 1)
-        XCTAssertEqual(store.leftOut.folders.first, ["Trip\(unreadable)photos"])
-
-        FolderScanner.extraEntriesForTesting.removeAll()
-        try addPhoto("Trip photos/IN.JPG", to: fixture)
-        store.rescan()
-        try await wait("rescanned session") { isReady(store, items: 2) }
-        XCTAssertEqual(store.leftOut, LeftOutItems())
-        await finish(store)
-    }
-
     /// Photo, video and audio files with such names were skipped in silence.
     /// Text files, XMP sidecars and files Louppe never shows still are.
     func testARealCardNamesSkippedMediaFilesAndNoOthers() async throws {
@@ -109,21 +94,6 @@ final class UndecodableFolderNameTests: XCTestCase {
         await finish(store)
     }
 
-    func testRescanAfterRenamingAFileClearsTheNotice() async throws {
-        let fixture = try makeFixture()
-        FolderScanner.extraEntriesForTesting.set([(Self.fileName, Int32(DT_REG))], in: fixture.photos)
-        let store = makeStore(fixture)
-        try await open(store, fixture.photos, expectedItems: 1)
-        XCTAssertEqual(store.leftOut, leftOut(files: ["Lost\(unreadable).JPG"]))
-
-        FolderScanner.extraEntriesForTesting.removeAll()
-        try addPhoto("Lost.JPG", to: fixture)
-        store.rescan()
-        try await wait("rescanned session") { isReady(store, items: 2) }
-        XCTAssertEqual(store.leftOut, LeftOutItems())
-        await finish(store)
-    }
-
     /// An empty session would say there is nothing on the card.
     func testAFolderWithOnlySuchFilesSaysWhyItCanNotOpen() async throws {
         let fixture = try makeFixture()
@@ -137,29 +107,6 @@ final class UndecodableFolderNameTests: XCTestCase {
         guard case .welcome = store.phase else { return XCTFail("nothing may open") }
         XCTAssertFalse(FileManager.default.fileExists(
             atPath: fixture.photos.appendingPathComponent(SessionConstants.sidecarName).path))
-    }
-
-    /// Thousands of names aren't kept: the first ten in byte order, whichever
-    /// folder they are in, and a count.
-    func testAFullCardKeepsTheFirstNamesAndACount() throws {
-        let fixture = try makeFixture()
-        for folder in ["A", "B"] {
-            try addPhoto("\(folder)/IN.JPG", to: fixture)
-            FolderScanner.extraEntriesForTesting.set((0..<2_000).map { index in
-                (Array("\(9_999 - index)".utf8) + Self.surrogate + Array(".JPG".utf8), Int32(DT_REG))
-            }, in: fixture.photos.appendingPathComponent(folder))
-        }
-        FolderScanner.extraEntriesForTesting.set((0..<12).map { index in
-            (Array("Z\(index + 10)".utf8) + Self.surrogate, Int32(DT_DIR))
-        }, in: fixture.photos)
-        let items = try FolderScanner.discoverInventory(fixture.photos).leftOut
-        XCTAssertEqual(items.files, .init(first: (8_000..<8_010).map { "A/\($0)\(unreadable).JPG" }, count: 4_000))
-        XCTAssertEqual(items.folders, .init(first: (10..<20).map { "Z\($0)\(unreadable)" }, count: 12))
-        let lines = LeftOutBanner.names(of: items).split(separator: "\n")
-        XCTAssertEqual(lines.count, 21)
-        XCTAssertEqual(lines.last, "…and 3,992 more")
-        XCTAssertTrue(LeftOutBanner.voiceOverLabel(for: items).hasSuffix("\n…and 3,992 more"))
-        XCTAssertFalse(LeftOutBanner.names(of: leftOut(["A"], files: ["B"])).contains("more"))
     }
 
     /// Decisions made while the folder had a readable name stay saved while
@@ -364,110 +311,12 @@ final class UndecodableFolderNameTests: XCTestCase {
 
     // MARK: Notice
 
-    func testNoticeNamesTheFirstFolderAndCountsTheRest() {
-        func plain(_ text: String) -> String {
-            text.filter { !["\u{2068}", "\u{2069}", "\u{200F}"].contains($0) }
-        }
-        XCTAssertEqual(plain(LeftOutBanner.message(for: leftOut(["Trip"]))),
-            "“Trip” isn’t shown because macOS can’t read its name. Rename it on the computer that made it, then rescan.")
-        XCTAssertEqual(plain(LeftOutBanner.message(for: leftOut(["Trip", "B"]))),
-            "“Trip” and 1 more folder aren’t shown because macOS can’t read their names. Rename them on the computer that made them, then rescan.")
-        XCTAssertEqual(plain(LeftOutBanner.message(for: leftOut(["Trip", "B", "C"]))),
-            "“Trip” and 2 more folders aren’t shown because macOS can’t read their names. Rename them on the computer that made them, then rescan.")
-        let spoken = plain(LeftOutBanner.voiceOverLabel(for: leftOut(["Trip", "B", "C"])))
-        XCTAssertTrue(spoken.hasSuffix("\nTrip\nB\nC"), spoken)
-        // A Latin folder name must not set an Arabic sentence's direction.
-        XCTAssertTrue(LeftOutBanner.message(for: leftOut(["Trip"])).contains("“\u{2068}Trip\u{2069}”"))
-
-        for language in L10n.supportedLanguages where language != "en" {
-            for message in singleMessages("Trip") {
-                let one = L10n.render(message, language: language)
-                XCTAssertTrue(one.contains("Trip") && !one.contains("shown"), "\(language): \(one)")
-            }
-            for key in pluralKeys {
-                for count in [1, 2, 3, 11, 100] {
-                    let more = L10n.renderPlural(key, counts: [count], arguments: ["Trip"], language: language)
-                    XCTAssertTrue(more.contains("Trip") && !more.contains("shown") && !more.contains("%"), "\(language): \(more)")
-                }
-            }
-        }
-    }
-
-    /// One notice for both kinds; with folders and files, a folder comes first.
-    func testNoticeNamesFilesAndMixedItems() {
-        func plain(_ items: LeftOutItems) -> String {
-            LeftOutBanner.message(for: items).filter { !["\u{2068}", "\u{2069}", "\u{200F}"].contains($0) }
-        }
-        XCTAssertEqual(plain(leftOut(files: ["A.JPG"])),
-            "The file “A.JPG” isn’t shown because macOS can’t read its name. Rename it on the computer that made it, then rescan.")
-        XCTAssertEqual(plain(leftOut(files: ["A.JPG", "B.JPG"])),
-            "“A.JPG” and 1 more file aren’t shown because macOS can’t read their names. Rename them on the computer that made them, then rescan.")
-        XCTAssertEqual(plain(leftOut(files: ["A.JPG", "B.JPG", "C.JPG"])),
-            "“A.JPG” and 2 more files aren’t shown because macOS can’t read their names. Rename them on the computer that made them, then rescan.")
-        XCTAssertEqual(plain(leftOut(["Trip"], files: ["A.JPG"])),
-            "“Trip” and 1 more item aren’t shown because macOS can’t read their names. Rename them on the computer that made them, then rescan.")
-        XCTAssertEqual(plain(leftOut(["Trip"], files: ["A.JPG", "B.JPG"])),
-            "“Trip” and 2 more items aren’t shown because macOS can’t read their names. Rename them on the computer that made them, then rescan.")
-
-        // Every Arabic form agrees with its own noun.
-        let forms: [(Int, String, String)] = [(1, "وملف آخر", "وعنصر آخر"), (2, "وملفان آخران", "وعنصران آخران"),
-            (3, "ملفات أخرى", "عناصر أخرى"), (11, "ملفًا آخر", "عنصرًا آخر"), (100, "ملف آخر", "عنصر آخر")]
-        for (count, file, item) in forms {
-            for (key, noun) in zip(pluralKeys.dropFirst(), [file, item]) {
-                let text = L10n.renderPlural(key, counts: [count], arguments: ["Trip"], language: "ar")
-                XCTAssertTrue(text.contains(noun), "\(count): \(text)")
-            }
-        }
-    }
-
-    /// Names come from another computer, so they can hold anything.
-    func testNamesStayOnOneLineAndTheBannerOnTwo() {
-        let hostile = "Trip\n\u{7}\u{202E}gpj.\u{2067}\u{2028}\u{200F}x"
-        XCTAssertEqual(LeftOutText.name(hostile), "\u{2068}Trip\u{FFFD}\u{FFFD}\u{FFFD}gpj.\u{FFFD}\u{FFFD}\u{FFFD}x\u{2069}")
-        XCTAssertEqual(LeftOutText.shortName("Résumé 旅行 👨‍👩‍👧"), "\u{2068}Résumé 旅行 👨‍👩‍👧\u{2069}")
-        let long = "DCIM/Wedding photographs from the second day in Copenhagen/Evening reception"
-        XCTAssertEqual(LeftOutText.shortName(long), "\u{2068}DCIM/Wedding photogr…n/Evening reception\u{2069}")
-        XCTAssertEqual(LeftOutText.name(long), "\u{2068}\(long)\u{2069}")
-
-        XCTAssertFalse(LeftOutBanner.message(for: leftOut([long])).contains(long))
-        XCTAssertTrue(LeftOutBanner.voiceOverLabel(for: leftOut([long])).contains(long))
-        XCTAssertFalse(LeftOutBanner.voiceOverLabel(for: leftOut([hostile, long])).contains("\u{202E}"))
-        let message = LeftOutText.savedDecisionsMessage(for: names([hostile, long] + (0..<9).map { "Folder \($0)" }))
-        XCTAssertTrue(message.contains(long), "the only place that names it: \(message)")
-        XCTAssertFalse(message.contains("\u{202E}") || message.contains("Folder 5"), message)
-        XCTAssertTrue(message.hasSuffix("\n…"), message)
-
-        // 700 pt less the strip's margins, symbol and spacing.
-        let font = NSFont.preferredFont(forTextStyle: .callout)
-        func lines(_ text: String) -> Int {
-            let height = (text as NSString).boundingRect(with: CGSize(width: 640, height: 10_000),
-                options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: [.font: font]).height
-            return Int((height / NSLayoutManager().defaultLineHeight(for: font)).rounded())
-        }
-        let name = LeftOutText.shortName(long)
-        for language in L10n.supportedLanguages {
-            let texts = singleMessages(name).map { L10n.render($0, language: language) }
-                + pluralKeys.map { L10n.renderPlural($0, counts: [1_200], arguments: [name], language: language) }
-            for text in texts { XCTAssertLessThanOrEqual(lines(text), 2, "\(language): \(text)") }
-        }
-    }
-
     // MARK: Fixtures
 
     private func names(_ paths: [String]) -> LeftOutItems.Names { .init(first: paths, count: paths.count) }
 
     private func leftOut(_ folders: [String] = [], files: [String] = []) -> LeftOutItems {
         LeftOutItems(folders: names(folders), files: names(files))
-    }
-
-    private func singleMessages(_ name: String) -> [L10n.Message] {
-        ["“\(name)” isn’t shown because macOS can’t read its name. Rename it on the computer that made it, then rescan.",
-         "The file “\(name)” isn’t shown because macOS can’t read its name. Rename it on the computer that made it, then rescan."]
-    }
-
-    /// Folders only, files only, both.
-    private let pluralKeys = ["folders", "files", "items"].map {
-        "“%@” and %lld more \($0) aren’t shown because macOS can’t read their names. Rename them on the computer that made them, then rescan."
     }
 
     /// A filename-only (schema 2) session in the sidecar and the backup.

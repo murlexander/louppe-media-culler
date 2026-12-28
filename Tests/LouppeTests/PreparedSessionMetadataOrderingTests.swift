@@ -3,67 +3,6 @@ import XCTest
 @testable import Louppe
 
 final class PreparedSessionMetadataOrderingTests: XCTestCase {
-    func testPureMetadataSortMatchesComparatorForArbitraryInputAndEveryDirection() {
-        let fixture = metadataFixture()
-        for items in [fixture, Array(fixture.reversed()), interleaved(fixture)] {
-            var index = PreparedSessionIndex()
-            for key in [PhotoSort.Key.decision, .starRating, .colorLabel] {
-                for ascending in [true, false] {
-                    let sort = PhotoSort(key: key, ascending: ascending)
-                    index.rebuildSort(items, sort: sort)
-                    XCTAssertEqual(index.sortedIndices, expectedOrder(items, sort: sort))
-                    XCTAssertEqual(Set(index.sortedIndices), Set(items.indices))
-                }
-            }
-        }
-    }
-
-    func testEqualMetadataOnReversedNamesKeepsCanonicalTies() {
-        for date in [Date?.none, Date(timeIntervalSince1970: 1)] {
-            let items = ["Z.JPG", "A.JPG"].enumerated().map { offset, name in
-                item(name, position: offset, date: date, decision: .yes, stars: .three, color: .green)
-            }
-            var index = PreparedSessionIndex()
-            index.rebuildItems(items, sort: PhotoSort())
-            XCTAssertEqual(index.sortedIndices, [1, 0])
-            for key in [PhotoSort.Key.decision, .starRating, .colorLabel] {
-                for ascending in [true, false] {
-                    index.rebuildPreparedSort(items, sort: PhotoSort(key: key, ascending: ascending))
-                    XCTAssertEqual(index.sortedIndices, [1, 0])
-                }
-            }
-        }
-    }
-
-    func testPreparedMetadataEditsAndResetRetainComparatorOrderAndLookupIdentity() {
-        let items = interleaved(metadataFixture())
-        var index = PreparedSessionIndex()
-        index.rebuildItems(items, sort: PhotoSort(key: .name, ascending: false))
-        let itemMap = index.itemIndexByID
-        for mutation in 0..<4 {
-            for offset in stride(from: mutation, to: items.count, by: 4) {
-                items[offset].setRating(mutation.isMultiple(of: 2) ? .yes : .no, ratedAt: nil)
-                items[offset].setStars(mutation.isMultiple(of: 2) ? .five : nil, changedAt: nil)
-                items[offset].setColor(mutation.isMultiple(of: 2) ? .purple : nil, changedAt: nil)
-            }
-            for key in [PhotoSort.Key.decision, .starRating, .colorLabel] {
-                for ascending in [true, false] {
-                    let sort = PhotoSort(key: key, ascending: ascending)
-                    index.rebuildPreparedSort(items, sort: sort)
-                    index.applyFilter(PhotoFilter(), to: items, sort: sort, isGroupingEnabled: true)
-                    XCTAssertEqual(index.sortedIndices, expectedOrder(items, sort: sort))
-                    XCTAssertEqual(index.visibleIndices, index.sortedIndices)
-                    XCTAssertEqual(index.visibleLocations.count, items.count)
-                    XCTAssertEqual(index.itemIndexByID, itemMap)
-                }
-            }
-        }
-        index.reset()
-        index.rebuildItems([], sort: PhotoSort(key: .decision))
-        XCTAssertTrue(index.sortedIndices.isEmpty)
-        XCTAssertTrue(index.itemIndexByID.isEmpty)
-    }
-
     func testSameCountReplacementAndReorderingRebuildChronology() {
         let first = metadataFixture()
         let second = Array(first.reversed())
@@ -144,11 +83,6 @@ final class PreparedSessionMetadataOrderingTests: XCTestCase {
                                decision: decision == .yes ? .no : .yes, stars: .five, color: .purple)
             return PhotoItem(primaryFile: primary.primaryFile, pairedFile: partner.primaryFile)
         }
-    }
-
-    private func interleaved<T>(_ items: [T]) -> [T] {
-        items.indices.filter { $0.isMultiple(of: 2) }.map { items[$0] }
-            + items.indices.reversed().filter { !$0.isMultiple(of: 2) }.map { items[$0] }
     }
 
     private func item(

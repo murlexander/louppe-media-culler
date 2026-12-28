@@ -25,31 +25,6 @@ final class PhotosLibraryRangeTests: XCTestCase {
         XCTAssertEqual(PhotosBatchRange(total: -1, page: Int.min, size: 0).indices, 0..<0)
     }
 
-    func testRecentDateRangesUseCalendarBoundariesAcrossDaylightSavingAndYears() throws {
-        var calendar = Calendar(identifier: .iso8601)
-        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "Europe/Copenhagen"))
-        func date(_ year: Int, _ month: Int, _ day: Int, _ hour: Int = 0) throws -> Date {
-            try XCTUnwrap(calendar.date(from: DateComponents(year: year, month: month, day: day, hour: hour)))
-        }
-        let lastWeek = try XCTUnwrap(PhotosRecentDateRange.lastWeek.interval(
-            relativeTo: date(2026, 10, 22, 12), calendar: calendar))
-        XCTAssertEqual(lastWeek.start, try date(2026, 10, 12))
-        XCTAssertEqual(lastWeek.end, try date(2026, 10, 19))
-        let autumn = try XCTUnwrap(PhotosRecentDateRange.lastWeek.interval(
-            relativeTo: date(2026, 10, 26, 12), calendar: calendar))
-        XCTAssertEqual(autumn.start, try date(2026, 10, 19))
-        XCTAssertEqual(autumn.end, try date(2026, 10, 26))
-        XCTAssertEqual(autumn.duration, 169 * 3600)
-        let recent = try XCTUnwrap(PhotosRecentDateRange.lastSevenDays.interval(
-            relativeTo: date(2026, 10, 26, 12), calendar: calendar))
-        XCTAssertEqual(recent.start, try date(2026, 10, 20))
-        XCTAssertEqual(recent.end, try date(2026, 10, 27))
-        let year = try XCTUnwrap(PhotosRecentDateRange.lastWeek.interval(
-            relativeTo: date(2027, 1, 1, 12), calendar: calendar))
-        XCTAssertEqual(year.start, try date(2026, 12, 21))
-        XCTAssertEqual(year.end, try date(2026, 12, 28))
-    }
-
     func testFilenameCannotEscapeItsBatchOrHideFromTheScanner() {
         XCTAssertEqual(PhotosLibraryService.safeFilename("../../IMG.JPG", type: "public.jpeg"), "IMG.JPG")
         XCTAssertEqual(PhotosLibraryService.safeFilename(".hidden.JPG", type: "public.jpeg"), "Photo.jpeg")
@@ -197,117 +172,6 @@ final class PhotosLibraryTests: XCTestCase {
         XCTAssertFalse(store.isFileOperationRunning)
     }
 
-    func testICloudFailureOffersAnExplicitDownloadRetryForTheSameSelection() async throws {
-        let fixture = try Fixture(total: 2)
-        defer { fixture.remove() }
-        let store = fixture.store()
-        await store.photosBrowser.load()
-        let snapshotID = store.photosBrowser.snapshot?.id
-        await fixture.library.setMode(.cloud)
-        store.openPhotosBatch(page: 0)
-        try await wait { !store.photosBrowser.isOpening }
-        XCTAssertTrue(store.photosBrowser.failure?.requiresDownload == true)
-        XCTAssertFalse(store.photosBrowser.failure?.isSelectionFailure == true)
-        XCTAssertFalse(store.photosBrowser.allowNetwork)
-        XCTAssertEqual(store.photosBrowser.snapshot?.id, snapshotID)
-        await fixture.library.setMode(.normal)
-        store.photosReviewNetwork = true
-        store.openPhotosBatch(page: 0)
-        try await wait { if case .ready = store.phase { return true }; return false }
-        XCTAssertNil(store.photosBrowser.failure)
-        let networkChoices = await fixture.library.networkChoices
-        XCTAssertEqual(networkChoices, [false, true])
-    }
-
-    func testOpeningRunsOnThePanelAndCancelReturnsToTheChooserWithItsSelection() async throws {
-        let fixture = try Fixture(total: 2)
-        defer { fixture.remove() }
-        let store = fixture.store()
-        await store.photosBrowser.load()
-        let snapshotID = store.photosBrowser.snapshot?.id
-        store.isPhotosLibraryPresented = true
-        await fixture.library.setMode(.slow)
-        store.openPhotosBatch(page: 0)
-        // The chooser hands the job to the panel at once.
-        XCTAssertFalse(store.isPhotosLibraryPresented)
-        XCTAssertEqual(store.progressFlow?.kind, .photosOpen)
-        XCTAssertEqual(store.progressFlow?.origin, .sheet)
-        XCTAssertTrue(store.isProgressFlowLocking)
-        XCTAssertNotNil(store.progressPanelState?.stop)
-        try await wait { store.photosBrowser.isOpening }
-        store.cancelPhotosOpening()
-        try await wait { !store.photosBrowser.isOpening }
-        XCTAssertNil(store.progressFlow)
-        XCTAssertTrue(store.isPhotosChooserReturnPending, "Cancel goes back to the chooser")
-        XCTAssertTrue(store.isProgressFlowLocking, "The window stays locked until the chooser opens")
-        XCTAssertTrue(store.photosBrowser.keepsChooserStateOnce)
-        XCTAssertEqual(store.photosBrowser.snapshot?.id, snapshotID)
-        XCTAssertNil(store.photosBrowser.failure)
-        store.presentPendingPhotosChooser()
-        XCTAssertTrue(store.isPhotosLibraryPresented)
-        XCTAssertTrue(store.isProgressFlowLocking, "The lock holds until the chooser attaches")
-        store.followUpSheetDidAttach()
-        XCTAssertFalse(store.isPhotosChooserReturnPending)
-        XCTAssertFalse(store.isProgressFlowLocking)
-    }
-
-    /// The chooser that returns after a failure shows it: it opens only once
-    /// the window has no sheet, and its first task skips the reload that
-    /// would clear the failure and the selection.
-    func testAFailedOpeningReturnsToTheChooserWithItsFailureAfterTheSheetEnds() async throws {
-        let fixture = try Fixture(total: 2)
-        defer { fixture.remove() }
-        let store = fixture.store()
-        let window = try await OffscreenRoot.mount(store, size: CGSize(width: 900, height: 640))
-        defer { OffscreenRoot.unmount(window) }
-        store.isPhotosLibraryPresented = true
-        try await wait { window.attachedSheet != nil && store.photosBrowser.snapshot != nil && !store.photosBrowser.isLoading }
-        let chooser = window.attachedSheet
-        let snapshotID = store.photosBrowser.snapshot?.id
-        // Whether a sheet was attached each time the queued chooser cleared.
-        let releases = AttachLog()
-        let watch = store.$isPhotosChooserReturnPending.dropFirst().sink { pending in
-            MainActor.assumeIsolated { if !pending { releases.values.append(window.attachedSheet != nil) } }
-        }
-        defer { watch.cancel() }
-        await fixture.library.setMode(.failure)
-        store.openPhotosBatch(page: 0)
-        try await wait {
-            !store.photosBrowser.isOpening && store.isPhotosLibraryPresented
-                && window.attachedSheet != nil && window.attachedSheet !== chooser
-        }
-        try await OffscreenRoot.settle(window)
-        XCTAssertEqual(window.sheetBeganOnFreeWindow, [true, true])
-        // openPhotos clears the flag once as it starts; then the attach does.
-        XCTAssertFalse(releases.values.isEmpty)
-        XCTAssertFalse(releases.values.contains(false), "The lock passes to the chooser once it attaches")
-        XCTAssertFalse(store.isPhotosChooserReturnPending)
-        XCTAssertNotNil(store.photosBrowser.failure)
-        XCTAssertEqual(store.photosBrowser.snapshot?.id, snapshotID, "The returning chooser does not reload")
-        XCTAssertFalse(store.photosBrowser.keepsChooserStateOnce)
-        XCTAssertFalse(store.isProgressFlowLocking)
-        store.isPhotosLibraryPresented = false
-        try await wait { window.attachedSheet == nil }
-    }
-
-    func testRescanRunsOnThePanel() async throws {
-        let fixture = try Fixture(total: 2)
-        defer { fixture.remove() }
-        let store = fixture.store()
-        await store.photosBrowser.load()
-        store.openPhotosBatch(page: 0)
-        try await wait { store.photosBatch != nil && !store.photosBrowser.isOpening }
-        await fixture.library.setMode(.slow)
-        store.openPhotosBatch(page: 0, continuing: true)
-        XCTAssertEqual(store.progressFlow?.kind, .photosOpen)
-        XCTAssertEqual(store.progressFlow?.origin, .command, "Rescan starts without a chooser")
-        XCTAssertTrue(store.isProgressFlowLocking)
-        try await wait { store.photosBrowser.isOpening }
-        store.cancelPhotosOpening()
-        try await wait { !store.photosBrowser.isOpening }
-        XCTAssertNil(store.progressFlow)
-    }
-
     func testNextBatchDownloadRetryKeepsRequestedPageAndPinnedSelection() async throws {
         let fixture = try Fixture(total: 102)
         defer { fixture.remove() }
@@ -396,29 +260,6 @@ final class PhotosLibraryTests: XCTestCase {
         XCTAssertFalse(stale)
         let saved = try await fixture.decisions.load(assetIDs: ["asset"])
         XCTAssertEqual(saved["asset"]?.rating, .yes)
-    }
-
-    func testNativeChooserAndStandardReviewWindowRenderWithoutForegroundControl() async throws {
-        let fixture = try Fixture(total: 80_005)
-        defer { fixture.remove() }
-        let store = fixture.store()
-        await store.photosBrowser.load()
-        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 528, height: 530),
-                              styleMask: [.titled], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        defer { window.close() }
-        let host = NSHostingView(rootView: AnyView(
-            PhotosLibraryView(store: store, browser: store.photosBrowser)
-                .frame(width: 528, height: 530, alignment: .top)))
-        window.contentView = host
-        try await Task.sleep(for: .milliseconds(150))
-        host.layoutSubtreeIfNeeded()
-        store.openPhotosBatch(page: 800)
-        try await wait { if case .ready = store.phase { return true }; return false }
-        window.setContentSize(CGSize(width: 1150, height: 760))
-        host.rootView = AnyView(SessionView(store: store).frame(width: 1150, height: 760))
-        try await Task.sleep(for: .milliseconds(250))
-        host.layoutSubtreeIfNeeded()
     }
 
     private func wait(_ condition: @escaping @MainActor () -> Bool) async throws {

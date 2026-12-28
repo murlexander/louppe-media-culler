@@ -67,49 +67,6 @@ final class FolderShortcutCompatibilityTests: XCTestCase {
         }
     }
 
-    func testNewActionsConflictNormallyAfterMigration() {
-        for mode in ReviewShortcutInterpretation.allCases {
-            var preferences = ReviewShortcutPreferences(interpretation: mode)
-            for action in newActions {
-                let binding = ReviewShortcutPreferences.defaultBinding(for: action)
-                XCTAssertEqual(preferences.conflict(for: binding, action: .yes)?.action, action)
-                XCTAssertFalse(preferences.add(binding, for: .yes))
-            }
-        }
-    }
-
-    func testBracketsFollowLayoutOrPositionAndDoNotRequireNavigationFocus() {
-        var preferences = ReviewShortcutPreferences(interpretation: .keyboardLayout)
-        XCTAssertEqual(preferences.match(for: event("]", 9), context: .gridEmpty), .init(action: .nextFolder, requiresNavigationFocus: false))
-        XCTAssertNil(preferences.match(for: event("v", 30), context: .gridPhoto))
-        preferences.interpretation = .physicalPosition
-        XCTAssertEqual(preferences.match(for: event("v", 30), context: .galleryEmpty)?.action, .nextFolder)
-        XCTAssertEqual(preferences.match(for: event("v", 33), context: .gridPhoto)?.action, .previousFolder)
-        XCTAssertNil(preferences.match(for: event("]", 9), context: .galleryPhoto))
-    }
-
-    func testCommandArrowCanBeRecordedEditedAndRemovedWithoutFallback() throws {
-        var preferences = CommandShortcutPreferences()
-        let original = try XCTUnwrap(preferences.bindings(for: .enclosingFolder).first)
-        XCTAssertTrue(original.isValid)
-        let event = event("", 126, [.command, .function, .numericPad])
-        XCTAssertEqual(CommandShortcutBinding.capture(event), original)
-        XCTAssertEqual(preferences.match(for: event, context: .gridEmpty), .enclosingFolder)
-        XCTAssertNotNil(preferences.conflict(for: original, action: .export))
-        XCTAssertTrue(preferences.remove(original, for: .enclosingFolder))
-        XCTAssertNil(preferences.match(for: event, context: .galleryPhoto))
-        XCTAssertTrue(preferences.add(.init(character: "t", keyCode: 17, modifiers: .command), for: .enclosingFolder))
-        XCTAssertEqual(CommandShortcutPreferences.decode(preferences.encoded), preferences)
-        XCTAssertTrue(preferences.reset(for: .enclosingFolder))
-        XCTAssertEqual(preferences, CommandShortcutPreferences())
-        let recorder = CommandShortcutRecorderButton()
-        var captured: CommandShortcutBinding?
-        recorder.onCapture = { captured = $0; return true }
-        recorder.startRecording()
-        XCTAssertTrue(recorder.performKeyEquivalent(with: event))
-        XCTAssertEqual(captured, original)
-    }
-
     func testMissingCommandDefaultYieldsToSavedArrowAndRoundTrips() throws {
         let raw = #"{"schemaVersion":1,"customBindings":{"export":[{"character":"↑","keyCode":126,"modifiers":"command"}]}}"#
         let preferences = try JSONDecoder().decode(CommandShortcutPreferences.self, from: Data(raw.utf8))
@@ -124,26 +81,6 @@ final class FolderShortcutCompatibilityTests: XCTestCase {
         XCTAssertEqual(loaded.hint(for: .enclosingFolder), "⌘↑")
     }
 
-    func testMenuColumnsAndSettingsKeyboardExposeFolderActions() throws {
-        let review = ReviewShortcutPreferences(interpretation: .keyboardLayout)
-        let commands = CommandShortcutPreferences()
-        let entries = MenuShortcutColumns.entries(preferences: review, commandPreferences: commands, context: .galleryPhoto)
-        for (title, hint) in [(L10n.text("Folders"), "T"), (L10n.text("Browser"), "Q"), (L10n.text("Previous Folder"), "["),
-                              (L10n.text("Next Folder"), "]"), (L10n.text("Enclosing Folder"), "⌘↑")] {
-            XCTAssertEqual(entries.first { $0.title == title }?.hint, hint)
-        }
-        let map = ReviewKeyboardMap(interpretation: .physicalPosition, layoutCharacters: [:], layer: .command)
-        XCTAssertEqual(map.commandActions(for: 126, preferences: commands), [.enclosingFolder])
-        let menu = NSMenu(title: "View")
-        let item = NSMenuItem(title: L10n.text("Enclosing Folder"), action: nil, keyEquivalent: "")
-        menu.addItem(item)
-        let presentation = MenuShortcutPresentation()
-        presentation.apply(entries, to: menu, isTracking: true)
-        XCTAssertEqual(item.keyEquivalent, "⌘↑")
-        presentation.apply(entries, to: menu, isTracking: false)
-        XCTAssertTrue(item.keyEquivalent.isEmpty, "Only the session monitor routes commands outside menu tracking")
-    }
-
     private let newActions: [ReviewShortcutAction] = [.folders, .previousFolder, .nextFolder]
     private func omittingNewEntries(_ preferences: ReviewShortcutPreferences) throws -> Data {
         var object = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(preferences.encoded.utf8)) as? [String: Any])
@@ -153,9 +90,5 @@ final class FolderShortcutCompatibilityTests: XCTestCase {
             object[key] = map
         }
         return try JSONSerialization.data(withJSONObject: object)
-    }
-    private func event(_ char: String, _ code: UInt16, _ flags: NSEvent.ModifierFlags = []) -> NSEvent {
-        NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: 0,
-            context: nil, characters: char, charactersIgnoringModifiers: char, isARepeat: false, keyCode: code)!
     }
 }

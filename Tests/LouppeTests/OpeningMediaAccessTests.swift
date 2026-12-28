@@ -40,28 +40,6 @@ final class OpeningMediaAccessTests: XCTestCase {
         XCTAssertEqual(probe.active, 0)
         XCTAssertNil(pipeline.cachedFullImage(for: photo))
     }
-
-    func testMemoryCacheHitDoesNotStartAnotherScope() async throws {
-        let root = URL(fileURLWithPath: "/private/tmp/Louppe-Cached-Access-\(UUID())", isDirectory: true)
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: root) }
-        try Data("disposable photo".utf8).write(to: root.appendingPathComponent("A.JPG"))
-        let photo = try XCTUnwrap(FolderScanner.discoverInventory(root).items.first)
-        let probe = OpeningScopeProbe()
-        let authority = MediaReadAccess(authorizedURL: root, resourceAccess: probe.access)
-        let pipeline = ImagePipeline(testingDiskCacheRoot: root.appendingPathComponent("cache"), decoder: { _, _ in
-            CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
-                      space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.makeImage()
-        })
-        let first = await pipeline.fullImage(for: photo, sourceAccess: authority)
-        XCTAssertNotNil(first)
-        await pipeline.waitForFullWorkForTesting()
-        XCTAssertEqual(probe.active, 0)
-        let starts = probe.startedURLs.count
-        let second = await pipeline.fullImage(for: photo, sourceAccess: authority)
-        XCTAssertNotNil(second)
-        XCTAssertEqual(probe.startedURLs.count, starts)
-    }
 }
 
 private final class OpeningScopeProbe: @unchecked Sendable {

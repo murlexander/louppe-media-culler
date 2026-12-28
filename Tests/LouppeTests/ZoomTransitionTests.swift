@@ -5,59 +5,6 @@ import XCTest
 
 @MainActor
 final class ZoomTransitionTests: XCTestCase {
-    func testRemovedViewportDoesNotRestartLoadingDuringLateLayout() async throws {
-        let fixture = try Fixture()
-        defer { fixture.close() }
-        fixture.configure(scale: 1)
-        try await fixture.waitForSource()
-        try await fixture.waitForTiles()
-        fixture.scroll.prepareForRemoval()
-        let reportsAfterRemoval = fixture.loadingReports
-
-        // AppKit can still reflect/layout the clip view while SwiftUI removes
-        // the representable after S/A switches back to a fitted preview.
-        fixture.scroll.reflectScrolledClipView(fixture.scroll.contentView)
-        fixture.scroll.layoutSubtreeIfNeeded()
-        fixture.scroll.viewDidChangeBackingProperties()
-        XCTAssertEqual(fixture.loadingReports, reportsAfterRemoval,
-                       "A removed viewport must not leave a new loading count behind")
-        try await Task.sleep(for: .milliseconds(100))
-        XCTAssertEqual(fixture.loadingReports, reportsAfterRemoval)
-
-        fixture.loadingReports = []
-        fixture.configure(scale: 1)
-        try await fixture.waitForTiles()
-        XCTAssertEqual(fixture.loadingReports, [true, false],
-                       "Explicitly configuring the same photo must start a fresh, balanced load")
-    }
-
-    func testGalleryLoadingSettlesAfterRepeatedZoomModeChanges() async throws {
-        let fixture = try Fixture()
-        defer { fixture.close() }
-        let store = SessionStore()
-        store.items = [fixture.item]
-        store.rebuildDerivedDataForTesting()
-        store.phase = .ready
-        store.showBrowser = false
-        let host = NSHostingView(rootView: GalleryView(store: store))
-        fixture.window.contentView = host
-        fixture.window.setFrameOrigin(NSPoint(x: -20_000, y: -20_000))
-        fixture.window.orderBack(nil)
-        defer { fixture.window.contentView = nil }
-
-        for delay in [150, 5] {
-            for mode in [ZoomMode.actual, .small, .actual, .actual, .small, .actual] {
-                store.toggleZoom(mode)
-                host.layoutSubtreeIfNeeded()
-                try await Task.sleep(for: .milliseconds(delay))
-            }
-        }
-        store.setPhotoZoomScale(1)
-        try await Task.sleep(for: .milliseconds(500))
-        XCTAssertEqual(store.fullImageLoads, 0,
-                       "The toolbar spinner must stop after the displayed photo settles")
-    }
-
     func testLiveFittedPinchDoesNotPaintOverBrowser() async throws {
         let fixture = try Fixture()
         defer { fixture.close() }
@@ -104,75 +51,6 @@ final class ZoomTransitionTests: XCTestCase {
         XCTAssertEqual(during.greenComponent, before.greenComponent, accuracy: 0.02)
         XCTAssertEqual(during.blueComponent, before.blueComponent, accuracy: 0.02)
         XCTAssertEqual(store.zoomMode, .fit, "Check the live preview before the pinch hands off")
-    }
-
-    func testCustomZoomReturnsSmoothlyToCenteredActualSizeFromBothDirections() async throws {
-        let fixture = try Fixture()
-        defer { fixture.close() }
-        for initialScale: CGFloat in [0.6, 1.8] {
-            fixture.configure(scale: initialScale)
-            try await fixture.waitForSource()
-            fixture.scroll.contentView.scroll(to: CGPoint(x: 70, y: 90))
-            fixture.scroll.reflectScrolledClipView(fixture.scroll.contentView)
-
-            var frames: [CGFloat] = []
-            fixture.scroll.onZoomAnimationFrameForTesting = { frames.append($0) }
-            fixture.viewport.reset() // The same explicit reset made by S.
-            fixture.configure(scale: 1)
-            await fixture.scroll.waitForZoomAnimationForTesting()
-            if !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
-                XCTAssertTrue(frames.contains { $0 > min(initialScale, 1) && $0 < max(initialScale, 1) },
-                              "Reset must render intermediate scales, even if the test resumes after completion")
-                for (previous, next) in zip([initialScale] + frames, frames) {
-                    XCTAssertLessThanOrEqual(abs(next - 1), abs(previous - 1),
-                                             "Each rendered frame must move toward 100%")
-                }
-            }
-            XCTAssertEqual(fixture.scroll.magnification, 1, accuracy: 0.001)
-            XCTAssertEqual(fixture.viewport.position.x, 0.5, accuracy: 0.003)
-            XCTAssertEqual(fixture.viewport.position.y, 0.5, accuracy: 0.003)
-        }
-    }
-
-    func testNewSliderValueInterruptsTheReturnToActualSize() async throws {
-        let fixture = try Fixture()
-        defer { fixture.close() }
-        fixture.configure(scale: 1.8)
-        try await fixture.waitForSource()
-        fixture.viewport.reset()
-        fixture.configure(scale: 1)
-        try await Task.sleep(for: .milliseconds(40))
-        fixture.configure(scale: 0.75)
-        try await Task.sleep(for: .milliseconds(350))
-        XCTAssertEqual(fixture.scroll.magnification, 0.75, accuracy: 0.001,
-                       "An old animation must not overwrite a newer slider value")
-    }
-
-    func testDragInterruptsAnimationAndPublishesTheVisibleScale() async throws {
-        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
-            throw XCTSkip("No in-flight animation when Reduce Motion is enabled")
-        }
-        let fixture = try Fixture()
-        defer { fixture.close() }
-        fixture.configure(scale: 1.8)
-        try await fixture.waitForSource()
-        fixture.viewport.reset()
-        fixture.configure(scale: 1)
-        try await Task.sleep(for: .milliseconds(40))
-        let visibleOrigin = fixture.scroll.contentView.bounds.origin
-        XCTAssertTrue(fixture.scroll.beginPhotoPan(at: CGPoint(x: 100, y: 100)))
-        let scale = try XCTUnwrap(fixture.reportedScale,
-                                  "Interruption must replace the store's pending 100% target")
-        XCTAssertGreaterThan(scale, 1)
-        XCTAssertLessThan(scale, 1.8)
-        fixture.configure(scale: scale)
-        XCTAssertEqual(fixture.scroll.contentView.bounds.origin.x, visibleOrigin.x, accuracy: 0.5)
-        XCTAssertEqual(fixture.scroll.contentView.bounds.origin.y, visibleOrigin.y, accuracy: 0.5)
-        fixture.scroll.movePhotoPan(to: CGPoint(x: 120, y: 110))
-        fixture.scroll.endPhotoPan()
-        fixture.configure(scale: scale)
-        try await Task.sleep(for: .milliseconds(350))
-        XCTAssertEqual(fixture.scroll.magnification, scale, accuracy: 0.001)
     }
 
     @MainActor

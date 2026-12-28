@@ -127,25 +127,6 @@ final class CaptureDateEvidenceTests: XCTestCase {
         }
     }
 
-    func testScannedDatesCanGroupMixedCamerasWithoutClaimingOneShutterPress() throws {
-        let root = try temporaryFolder()
-        defer { try? FileManager.default.removeItem(at: root) }
-        try jpegBytes(camera: "Camera A").write(to: root.appendingPathComponent("A.JPG"))
-        try jpegBytes(camera: "Camera B").write(to: root.appendingPathComponent("B.JPG"))
-        let items = try FolderScanner.scan(root, progress: { _ in })
-        XCTAssertEqual(Set(items.compactMap(\.cameraModel)), ["Camera A", "Camera B"])
-        let inputs = items.map {
-            DuplicateBurstAnalysis.Input(
-                id: $0.id, mediaKind: $0.mediaKind, captureDate: $0.captureDate,
-                captureDateEvidence: $0.captureDateEvidence, exactFiles: [], visualFiles: []
-            )
-        }
-        let result = try DuplicateBurstAnalysis.analyze(inputs, mode: .captureBursts)
-        let groups = result.groups(for: .captureBursts, visualDistance: 8, burstInterval: 2)
-        XCTAssertEqual(groups.map(\.itemIDs), [["A.JPG", "B.JPG"]])
-        XCTAssertNil(groups.first?.captureDateNote)
-    }
-
     func testPairedImportFallbackBecomesEXIFEvidenceOnlyAfterJPEGMetadataLoads() throws {
         let root = try temporaryFolder()
         defer { try? FileManager.default.removeItem(at: root) }

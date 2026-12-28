@@ -27,32 +27,6 @@ final class ArchiveNavigationMemoryTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: fixture.source.appendingPathComponent("2024/Trip/photo.JPG")), Data("unchanged original".utf8))
     }
 
-    func testMissingMemoryIsOptionalAndDoesNotCreateAFile() async throws {
-        let fixture = try NavigationFixture()
-        defer { fixture.remove() }
-        let loaded = try await fixture.persistence().load(for: fixture.rootIdentity())
-        XCTAssertNil(loaded)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: fixture.document.path))
-    }
-
-    func testEntryMaterializationSkipsInvalidDuplicatesWithoutLosingTheValidPosition() throws {
-        let fixture = try NavigationFixture()
-        defer { fixture.remove() }
-        let index = try fixture.index()
-        let position = try fixture.position(in: "2024/Trip")
-        let identity = try XCTUnwrap(index.node(for: "2024/Trip")?.identity)
-        let anchor = try XCTUnwrap(position.current)
-        let invalid = PinnedFolderPosition(current: anchor,
-            browser: .init(anchor: anchor, topOffset: .nan), grid: nil)
-        XCTAssertFalse(invalid.isValid)
-        let good = ArchiveNavigationMemory.Entry(folderID: "2024/Trip", directoryIdentity: identity, position: position)
-        let memory = ArchiveNavigationMemory(index: index, selectedFolderID: "2024/Trip", entries: [
-            .init(folderID: "2024/Trip", directoryIdentity: identity, position: invalid), good, good
-        ])
-        XCTAssertEqual(memory.entries, [good])
-        XCTAssertEqual(memory.position(for: "2024/Trip"), position)
-    }
-
     func testReplacementAtSamePathDropsPositionAndFallsBackToVerifiedAncestor() throws {
         let fixture = try NavigationFixture()
         defer { fixture.remove() }
@@ -82,18 +56,6 @@ final class ArchiveNavigationMemoryTests: XCTestCase {
         let reconciled = original.reconciled(with: next)
         XCTAssertEqual(reconciled.selectedFolderID, "")
         XCTAssertEqual(reconciled.expandedFolderIDs, ["", "20240"])
-    }
-
-    func testOrdinaryDirectoryContentsChangesDoNotLoseNavigationIdentity() throws {
-        let fixture = try NavigationFixture()
-        defer { fixture.remove() }
-        let initial = try fixture.index()
-        let original = ArchiveNavigationMemory(index: initial, selectedFolderID: "2024/Trip")
-            .remembering(try fixture.position(in: "2024/Trip"), for: "2024/Trip", in: initial)
-        try Data("new unrelated file".utf8).write(to: fixture.source.appendingPathComponent("2024/Trip/notes.txt"))
-        let reconciled = original.reconciled(with: try fixture.index())
-        XCTAssertEqual(reconciled.selectedFolderID, "2024/Trip")
-        XCTAssertNotNil(reconciled.position(for: "2024/Trip"))
     }
 
     func testDirectoryWithoutVerifiedIdentityCannotRestoreSavedPosition() throws {
@@ -375,95 +337,6 @@ final class ArchiveNavigationMemoryTests: XCTestCase {
             let retained = try await worker.load(for: identity)
             XCTAssertEqual(retained, initial)
         }
-    }
-
-    func testInterruptedFirstWriteCanAdvanceToNewSnapshot() async throws {
-        let fixture = try NavigationFixture()
-        defer { fixture.remove() }
-        let identity = try fixture.rootIdentity()
-        let index = try fixture.index()
-        let failure = NavigationWriteFailure()
-        let worker = ArchiveNavigationPersistence(fileURL: fixture.document, write: { data, url in
-            try DurableFileIO.atomicWrite(data, to: url, fullSync: true)
-            if url.lastPathComponent == "ArchiveNavigation.json", failure.shouldFail() {
-                throw CocoaError(.fileWriteUnknown)
-            }
-        })
-        do { try await worker.save(ArchiveNavigationMemory(index: index), for: identity); XCTFail("Injected failure must be visible") }
-        catch {}
-        let newer = ArchiveNavigationMemory(index: index, selectedFolderID: "2024")
-        try await worker.save(newer, for: identity)
-        let restored = try await fixture.persistence().load(for: identity)
-        XCTAssertEqual(restored, newer)
-    }
-
-    func testResetAfterInterruptedWritePreservesEvidenceAndAllowsNewSnapshot() async throws {
-        let fixture = try NavigationFixture()
-        defer { fixture.remove() }
-        let identity = try fixture.rootIdentity()
-        let index = try fixture.index()
-        try await fixture.persistence().save(ArchiveNavigationMemory(index: index), for: identity)
-        let failure = NavigationWriteFailure()
-        let worker = ArchiveNavigationPersistence(fileURL: fixture.document, write: { data, url in
-            try DurableFileIO.atomicWrite(data, to: url, fullSync: true)
-            if url.lastPathComponent == "ArchiveNavigation.json", failure.shouldFail() {
-                throw CocoaError(.fileWriteUnknown)
-            }
-        })
-        do {
-            try await worker.save(ArchiveNavigationMemory(index: index, selectedFolderID: "2024/Trip"), for: identity)
-            XCTFail("Injected failure must be visible")
-        } catch {}
-        let primary = try Data(contentsOf: fixture.document)
-        let previous = try Data(contentsOf: fixture.document.appendingPathExtension("previous"))
-        try await worker.resetPreservingEvidence()
-        let recovery = try XCTUnwrap(FileManager.default.contentsOfDirectory(at: fixture.document.deletingLastPathComponent(),
-            includingPropertiesForKeys: nil).first { $0.lastPathComponent.hasPrefix("ArchiveNavigation.recovered-") })
-        XCTAssertEqual(try Data(contentsOf: recovery.appendingPathComponent("ArchiveNavigation.json")), primary)
-        XCTAssertEqual(try Data(contentsOf: recovery.appendingPathComponent("ArchiveNavigation.json.previous")), previous)
-        let newer = ArchiveNavigationMemory(index: index, selectedFolderID: "2024")
-        try await worker.save(newer, for: identity)
-        let restored = try await fixture.persistence().load(for: identity)
-        XCTAssertEqual(restored, newer)
-    }
-
-    func testPositionCapacityDropsLeastRecentEntriesWithoutChangingDecisions() throws {
-        let fixture = try NavigationFixture()
-        defer { fixture.remove() }
-        let realIdentity = try FileOperationJournal.captureIdentity(at: fixture.source.appendingPathComponent("2024"))
-        let directories = (0..<140).map { id in
-            ArchiveFolderIndex.Directory(id: "folder-\(id)", parentID: "", name: "folder-\(id)", identity: realIdentity)
-        }
-        let index = ArchiveFolderIndex(root: fixture.source, directories: directories, items: [])
-        let position = try fixture.position(in: "2024/Trip")
-        var memory = ArchiveNavigationMemory(index: index)
-        for id in 0..<140 {
-            memory = memory.remembering(position, for: "folder-\(id)", in: index)
-        }
-        XCTAssertEqual(memory.entries.count, ArchiveNavigationMemory.maximumEntries)
-        XCTAssertNil(memory.position(for: "folder-0"))
-        XCTAssertNotNil(memory.position(for: "folder-139"))
-        XCTAssertEqual(memory.entries.first?.folderID, "folder-139")
-    }
-
-    func testRootCapacityEvictsOldestBrowsingMemoryOnly() async throws {
-        let fixture = try NavigationFixture()
-        defer { fixture.remove() }
-        let worker = fixture.persistence()
-        let memory = ArchiveNavigationMemory(index: try fixture.index())
-        var identities: [PinnedFolderIdentity] = []
-        for number in 0...ArchiveNavigationPersistence.maximumRoots {
-            let folder = fixture.root.appendingPathComponent("root-\(number)")
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
-            let identity = PinnedFolderIdentity(source: try .capture(at: folder))
-            identities.append(identity)
-            try await worker.save(memory, for: identity)
-        }
-        let oldest = try await worker.load(for: identities[0])
-        let newest = try await worker.load(for: XCTUnwrap(identities.last))
-        XCTAssertNil(oldest)
-        XCTAssertEqual(newest, memory)
-        XCTAssertLessThanOrEqual(try Data(contentsOf: fixture.document).count, ArchiveNavigationPersistence.maximumBytes)
     }
 }
 

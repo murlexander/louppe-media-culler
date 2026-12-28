@@ -56,7 +56,6 @@ then bounded representation/original loading and integrated export/UI validation
 Full Xcode, 23 October 2026:
 
 ```sh
-LOUPPE_PHOTOS_SNAPSHOTS=/private/tmp/louppe-photos-lazy-snapshots \
 DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer \
 swift test --disable-keychain \
   --scratch-path /private/tmp/louppe-photos-lazy-build \

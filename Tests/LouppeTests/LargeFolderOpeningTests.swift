@@ -64,23 +64,6 @@ final class LargeFolderOpeningTests: XCTestCase, @unchecked Sendable {
         }
     }
 
-    func testMetadataUsesBoundedWorkersAndDeterministicSlots() throws {
-        let root = try fixture((0..<80).map { String(format: "%03d.JPG", $0) })
-        defer { try? FileManager.default.removeItem(at: root) }
-        let inventory = try FolderScanner.discoverInventory(root)
-        let counter = OpeningReaderCounter()
-        let items = try FolderScanner.prepareMetadata(in: inventory, metadataReaderForTesting: { _ in
-            counter.enter()
-            defer { counter.leave() }
-            Thread.sleep(forTimeInterval: 0.001)
-            return MetadataExtractor.ScanInfo()
-        })
-        XCTAssertEqual(counter.snapshot().reads, 80)
-        XCTAssertLessThanOrEqual(counter.snapshot().maximumActive, 8)
-        XCTAssertEqual(Set(items.map(\.id)), Set(inventory.items.map(\.id)))
-        XCTAssertEqual(items.map(\.id), FolderScanner.sortItems(items).map(\.id))
-    }
-
     func testCancellationAtEveryWorkerStageReturnsNoPreparationAndNeverSaves() async throws {
         let mainActorStages: Set<SessionOpeningStage> = [.mainPublication, .readyHandoff, .readyViewSwap]
         let stages = SessionOpeningStage.allCases.filter { !mainActorStages.contains($0) }

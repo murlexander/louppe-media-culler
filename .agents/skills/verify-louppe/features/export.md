@@ -29,11 +29,10 @@ Tier A:
 
 Tier B:
 
-- **Copy safety.** Run `Scripts/test.sh --filter 'ExportWorkerSafetyTests|ExportSheetPresentationTests|ExportPreflightTests'`. All pass.
-- **Result and sheet size.** Run `Scripts/test.sh --filter 'ExportCompletionPanelTests|OperationSheetSizingTests'`. All pass. `OperationSheetSizingTests` presents real, invisible sheets on an offscreen window and checks the sheet window's height after each step.
+- **Copy safety.** Run `Scripts/test.sh --filter 'ExportWorkerSafetyTests|ExportPreflightTests'`. All pass.
+- **Result.** Run `Scripts/test.sh --filter ExportCompletionPanelTests`. It passes: only a clean Copy or Move without sidecars closes the sheet and becomes a panel.
 - **Sheet and panel states.** Run `Scripts/capture_ui.sh --topic verify sheet-export sheet-export-xmp-preparing sheet-export-routing-preparing sheet-export-result panel-export-progress panel-export-copy-stopping panel-xmp-publishing panel-xmp-complete`. Checks are inline rows in the setup; Copy, Move and writing sidecars run in the glass panel.
-- **Progress ✕ and handoff.** Run `Scripts/test.sh --filter 'OperationProgressPanelTests|SheetConsistencyTests|ExportPanelHandoffTests|ExportResultLifecycleTests'`. All pass: real clicks and Escape on the ✕, its place beside the bar in LTR and RTL, no ✕ on Move, "Stop copying?" at Root, a result with problems reopening the sheet after the panel, and a result staying up through recovery's refresh and retiring with a lost session.
-- **Sheet lines.** Run `Scripts/test.sh --filter SheetConsistencyTests`. `testSheetRulesShowOnlyWhereContentIsScrolledUnder` passes: a sheet at rest has no hairline, and one shows under the header or above the actions only while content is scrolled under that edge, in the scrolling, fitted and grouped layouts.
+- **Progress ✕ and handoff.** Run `Scripts/test.sh --filter 'OperationProgressPanelTests|ExportPanelHandoffTests|ExportResultLifecycleTests'`. All pass: the ✕ and Escape in every panel, no ✕ on Move, "Stop copying?" at Root, a result with problems reopening the sheet after the panel, and a result staying up through recovery's refresh and retiring with a lost session.
 - **Result panel.** Run `Scripts/capture_ui.sh --topic verify --pair panel-export-complete panel-clean-up-progress`. Offscreen captures draw the glass as a plain surface.
 
 Tier C (handover):

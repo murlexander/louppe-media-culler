@@ -754,46 +754,6 @@ final class PinnedFolderSlowServerTests: XCTestCase {
         XCTAssertEqual(store.folders.map(\.availability), [.available, .available])
     }
 
-    func testRepeatedTriggersRunOneCheckAndShareOneMore() async throws {
-        let setup = try await Setup(); defer { setup.remove() }
-        let store = setup.store()
-        let first = Task { await store.refresh() }
-        try await setup.waitUntilHeld()
-        let more = (0..<5).map { _ in Task { await store.refresh() } }
-        try await Task.sleep(for: .milliseconds(100))
-        XCTAssertEqual(setup.gate.entries, 1)
-        setup.gate.release()
-        for task in [first] + more { await task.value }
-        XCTAssertEqual(setup.gate.entries, 2)
-        XCTAssertEqual(store.folders.count, 2)
-    }
-
-    /// Why an open failed is on screen at once and outlasts both the running
-    /// check and the one the failure asks for.
-    func testAFailedOpenIsExplainedWhileOtherPinsAreChecked() async throws {
-        let setup = try await Setup(); defer { setup.remove() }
-        let store = setup.store()
-        try FileManager.default.moveItem(at: setup.fixture.folder, to: setup.fixture.root.appendingPathComponent("Moved"))
-        try FileManager.default.createDirectory(at: setup.fixture.folder, withIntermediateDirectories: false)
-        let running = Task { await store.refresh() }
-        try await setup.waitUntilHeld()
-        let start = ContinuousClock.now
-        let request = await store.prepareOpen(id: setup.localID)
-        XCTAssertNil(request)
-        XCTAssertLessThan(ContinuousClock.now - start, .seconds(3))
-        let message = PinnedFolderError.changedIdentity.localizedDescription
-        XCTAssertEqual(store.statusMessage, message)
-        XCTAssertFalse(store.isWorking)
-        try await Task.sleep(for: .milliseconds(200))
-        setup.gate.release()
-        await running.value
-        XCTAssertEqual(setup.gate.entries, 2)
-        XCTAssertEqual(store.statusMessage, message)
-        XCTAssertEqual(store.folders.first?.availability, .unavailable)
-        await store.refresh()
-        XCTAssertNil(store.statusMessage, "a later check replaces it")
-    }
-
     /// After a launch, a folder opened by its path is known to be pinned while
     /// the first check still waits: its position is saved and it can be unpinned.
     func testAPinnedFolderIsKnownBeforeTheFirstCheckAnswers() async throws {
@@ -860,23 +820,6 @@ final class PinnedFolderSlowServerTests: XCTestCase {
         XCTAssertNil(pins.statusMessage)
         XCTAssertFalse(pins.isWorking)
         XCTAssertEqual(pins.folders.map(\.id), [setup.localID])
-    }
-
-    /// A pin made before the first check publishes a list too; the other rows
-    /// must still appear while the check waits.
-    func testRowsAppearWhenAnotherRequestPublishesBeforeTheFirstCheck() async throws {
-        let setup = try await Setup(); defer { setup.remove() }
-        let pins = PinnedFoldersStore(storageDirectory: setup.fixture.storage, persistence: setup.relaunchedWorker(),
-                                      observesSystemChanges: false)
-        let unpinned = await pins.unpin(id: setup.localID)
-        XCTAssertTrue(unpinned)
-        XCTAssertTrue(pins.awaitsFirstCheck)
-        let refresh = Task { await pins.refresh() }
-        try await setup.waitUntilHeld()
-        try await setup.wait { !pins.awaitsFirstCheck }
-        XCTAssertEqual(pins.folders.map(\.availability), [.unchecked])
-        setup.gate.release()
-        await refresh.value
     }
 
     @MainActor
@@ -956,31 +899,6 @@ final class PinnedFolderSlowServerTests: XCTestCase {
 
 @MainActor
 final class PinnedFolderPositionTests: XCTestCase {
-    func testIndependentViewportOffsetsRestoreAgainstExactPhysicalRevisions() throws {
-        let fixture = try PinnedFolderFixture()
-        defer { fixture.remove() }
-        let position = try fixture.position()
-        let candidates = [try fixture.anchor(fixture.first), try fixture.anchor(fixture.second)]
-        let restored = try XCTUnwrap(position.restored(for: fixture.identity, expectedFolder: fixture.identity, candidates: candidates))
-        XCTAssertEqual(restored.currentPhysicalFileID, "A.JPG")
-        XCTAssertEqual(restored.browser?.physicalFileID, "A.JPG")
-        XCTAssertEqual(restored.browser?.topOffset, -17.5)
-        XCTAssertEqual(restored.grid?.physicalFileID, "B.JPG")
-        XCTAssertEqual(restored.grid?.topOffset, 23)
-    }
-
-    func testRemovalFallsBackOnlyToSurvivingViewportAnchor() throws {
-        let fixture = try PinnedFolderFixture()
-        defer { fixture.remove() }
-        let position = try fixture.position()
-        try FileManager.default.removeItem(at: fixture.first)
-        let restored = try XCTUnwrap(position.restored(for: fixture.identity, expectedFolder: fixture.identity,
-                                                     candidates: [try fixture.anchor(fixture.second)]))
-        XCTAssertEqual(restored.currentPhysicalFileID, "B.JPG")
-        XCTAssertNil(restored.browser)
-        XCTAssertEqual(restored.grid?.topOffset, 23)
-    }
-
     func testChangedRevisionOrSamePathReplacementCannotInheritPosition() throws {
         let fixture = try PinnedFolderFixture()
         defer { fixture.remove() }

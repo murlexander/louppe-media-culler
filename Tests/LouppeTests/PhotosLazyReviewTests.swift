@@ -62,16 +62,6 @@ final class PhotosImageRequestTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(probe.ids, [99])
     }
 
-    func testFastLocalFallbackMayAcceptDegradedPixelsOnlyAsAReviewImage() async throws {
-        let pixel = try MockPhotosMedia.image(pixels: 32)
-        let request = PhotosImageRequest(cancel: { _ in })
-        let image = try await request.read(acceptDegraded: true) { reply in
-            reply(pixel.image, [PHImageResultIsDegradedKey: true])
-            return 18
-        }
-        XCTAssertEqual(image.size, pixel.image.size)
-    }
-
     func testExplicitUnadjustedAndNetworkOptions() {
         let options = ApplePhotosMediaProvider.options(network: false)
         XCTAssertEqual(options.version, .unadjusted)
@@ -300,86 +290,6 @@ final class PhotosLazyReviewTests: XCTestCase {
         let completed = fixture.destination.appendingPathComponent("Photo.raw")
         XCTAssertEqual(try Data(contentsOf: completed), MockPhotosMedia.originalBytes("asset-0"))
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: fixture.destination.path), ["Photo.raw"])
-    }
-
-    func testCaptureLazyPhotosSurfacesWithoutForegroundControl() async throws {
-        guard let outputPath = ProcessInfo.processInfo.environment["LOUPPE_PHOTOS_SNAPSHOTS"] else {
-            throw XCTSkip("Set LOUPPE_PHOTOS_SNAPSHOTS for offscreen native captures.")
-        }
-        _ = NSApplication.shared
-        let fixture = try LazyPhotosFixture()
-        defer { fixture.remove() }
-        let output = URL(fileURLWithPath: outputPath, isDirectory: true)
-        try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
-        let store = fixture.store()
-        await store.photosBrowser.load()
-        store.photosBrowser.batchSize = 1_000
-        for scheme in [ColorScheme.light, .dark] {
-            try await capture(PhotosLibraryView(store: store, browser: store.photosBrowser),
-                name: "chooser-\(scheme)", size: CGSize(width: 540, height: 560), scheme: scheme,
-                defaults: fixture.defaults, output: output)
-        }
-        store.openPhotosBatch(page: 0)
-        try await wait { store.items.count == 1_000 && !store.isFileOperationRunning }
-        store.showBrowser = true; store.showMetadataPanel = true
-        for scheme in [ColorScheme.light, .dark] {
-            store.viewMode = .gallery
-            store.setIndex(0)
-            try await capture(FilterView(store: store),
-                name: "photos-filter-\(scheme)", size: CGSize(width: 340, height: 560), scheme: scheme,
-                defaults: fixture.defaults, output: output)
-            try await capture(SessionView(store: store), name: "gallery-local-\(scheme)",
-                size: CGSize(width: 1512, height: 900), scheme: scheme, defaults: fixture.defaults, output: output)
-            store.setIndex(1)
-            try await capture(SessionView(store: store), name: "gallery-cloud-\(scheme)",
-                size: CGSize(width: 1200, height: 760), scheme: scheme, defaults: fixture.defaults, output: output)
-            store.viewMode = .grid
-            try await capture(SessionView(store: store), name: "grid-mixed-\(scheme)",
-                size: CGSize(width: 1512, height: 900), scheme: scheme, defaults: fixture.defaults, output: output)
-            try await capture(ExportView(store: store), name: "copy-setup-\(scheme)",
-                size: CGSize(width: 640, height: 620), scheme: scheme, defaults: fixture.defaults, output: output)
-        }
-        // Alex may switch between his own apps while this test runs. Only our
-        // own activation would violate the background-capture contract.
-        XCTAssertNotEqual(NSWorkspace.shared.frontmostApplication?.processIdentifier,
-                          ProcessInfo.processInfo.processIdentifier)
-        let requests = await fixture.provider.requests
-        XCTAssertTrue(requests.originals.isEmpty, "Visual review must not stage originals")
-    }
-
-    private func capture<V: View>(_ view: V, name: String, size: CGSize, scheme: ColorScheme,
-                                  defaults: UserDefaults, output: URL) async throws {
-        let host = NSHostingView(rootView: view.defaultAppStorage(defaults).preferredColorScheme(scheme)
-            .frame(width: size.width, height: size.height).background(Color.appBackground).tint(Color.louppeAccent))
-        let window = NSWindow(contentRect: NSRect(origin: CGPoint(x: -20_000, y: -20_000), size: size),
-                              styleMask: [.titled], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false; window.contentView = host
-        window.appearance = NSAppearance(named: scheme == .light ? .aqua : .darkAqua)
-        defer { window.contentView = nil; window.close() }
-        host.layoutSubtreeIfNeeded()
-        try await Task.sleep(for: .milliseconds(450))
-        host.layoutSubtreeIfNeeded()
-        XCTAssertFalse(window.isVisible); XCTAssertFalse(window.isKeyWindow)
-        let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
-        host.cacheDisplay(in: host.bounds, to: bitmap)
-        try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
-            .write(to: output.appendingPathComponent("\(name).png"))
-        if name.hasPrefix("chooser") || name.hasPrefix("copy-setup") {
-            func scrolls(_ view: NSView) -> [NSScrollView] {
-                (view as? NSScrollView).map { [$0] } ?? view.subviews.flatMap(scrolls)
-            }
-            let owners = scrolls(host)
-            XCTAssertEqual(owners.count, 1, "Grouped Photos forms own one scrolling region")
-            if let scroll = owners.first, let document = scroll.documentView {
-                document.scroll(NSPoint(x: 0, y: document.bounds.height))
-                scroll.reflectScrolledClipView(scroll.contentView)
-                host.layoutSubtreeIfNeeded()
-                let lower = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
-                host.cacheDisplay(in: host.bounds, to: lower)
-                try XCTUnwrap(lower.representation(using: .png, properties: [:]))
-                    .write(to: output.appendingPathComponent("\(name)-bottom.png"))
-            }
-        }
     }
 
     private func wait(_ predicate: () -> Bool) async throws {

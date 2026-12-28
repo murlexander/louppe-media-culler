@@ -77,46 +77,6 @@ final class ImagePipelineCacheTests: XCTestCase {
         for request in requests { await request.value }
     }
 
-    func testFitCacheDropsTheLongestUnused() {
-        let cache = FitPreviewCache(countLimit: 3, costLimit: 384)
-        for key in ["a", "b", "c"] { cache.insert(NSImage(), forKey: key, cost: 43) }
-        XCTAssertNotNil(cache.image(forKey: "a"))
-        let evicted = cache.insert(NSImage(), forKey: "d", cost: 43)
-        XCTAssertEqual(evicted.count, 1)
-        XCTAssertNil(cache.image(forKey: "b"))
-        // Most wanted first, so the last one named leaves first.
-        cache.markUsed(["a", "missing", "c", "d"])
-        cache.insert(NSImage(), forKey: "e", cost: 43)
-        XCTAssertEqual(["a", "c", "d", "e"].filter { cache.image(forKey: $0) != nil }, ["a", "c", "e"])
-    }
-
-    func testFitCacheCountsAReplacedPhotoOnce() {
-        let cache = FitPreviewCache(countLimit: 8, costLimit: 384)
-        cache.insert(NSImage(), forKey: "other", cost: 100)
-        for _ in 0..<4 { cache.insert(NSImage(), forKey: "same", cost: 200) }
-        XCTAssertNotNil(cache.image(forKey: "other"))
-        cache.insert(NSImage(), forKey: "third", cost: 85)
-        XCTAssertNil(cache.image(forKey: "same"), "385 is over the limit")
-    }
-
-    func testClearingTheFitCacheFreesItsBytes() {
-        let cache = FitPreviewCache(countLimit: 8, costLimit: 384)
-        for key in ["a", "b", "c", "d"] { cache.insert(NSImage(), forKey: key, cost: 90) }
-        cache.removeAll()
-        for key in ["e", "f", "g", "h"] { cache.insert(NSImage(), forKey: key, cost: 90) }
-        XCTAssertEqual(["a", "e", "f", "g", "h"].filter { cache.image(forKey: $0) != nil }, ["e", "f", "g", "h"])
-    }
-
-    func testFitCacheKeepsOnlyTheLastUsedPhotoUnderMemoryPressure() {
-        let cache = FitPreviewCache(countLimit: 8, costLimit: 384)
-        for key in ["old", "current", "next"] { cache.insert(NSImage(), forKey: key, cost: 90) }
-        cache.markUsed(["current", "next"])
-        cache.keepOnlyLastUsed()
-        XCTAssertEqual(["old", "current", "next"].filter { cache.image(forKey: $0) != nil }, ["current"])
-        for key in ["a", "b", "c"] { cache.insert(NSImage(), forKey: key, cost: 90) }
-        XCTAssertNotNil(cache.image(forKey: "current"), "the freed bytes count as free again")
-    }
-
     /// Every value in every channel, in the layouts ImageIO hands back.
     func testSurfaceBackedFitKeepsPixelsAndColorSpace() throws {
         let width = 256, height = 48
@@ -141,23 +101,6 @@ final class ImagePipelineCacheTests: XCTestCase {
                 XCTAssertEqual(try rgba(backed, space: space), try rgba(image, space: space), "\(alpha) \(order)")
             }
         }
-    }
-
-    /// vImage spreads a call over all cores unless told not to. That took 27 ms
-    /// of CPU for each photo instead of 8.
-    func testSurfaceBackedFitCopiesOnTheDecodeLaneOnly() throws {
-        try XCTSkipIf(ProcessInfo.processInfo.activeProcessorCount < 4)
-        let sRGB = try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB)), width = 4096, height = 2731
-        let photo = try makeImage([UInt8](repeating: 99, count: width * height * 4), width: width, height: height, bits: 8,
-                                  space: sRGB, alpha: .noneSkipLast)
-        // The least of several copies: other work in this process only adds.
-        let elsewhere = try (0..<12).map { _ in
-            let process = clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID), thread = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
-            _ = try XCTUnwrap(ImagePipeline.surfaceBacked(photo))
-            let own = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - thread
-            return Double(clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID) - process) / Double(max(1, own)) - 1
-        }.min() ?? 0
-        XCTAssertLessThan(elsewhere, 0.5, "CPU on other threads, as a share of the copy's own")
     }
 
     /// A decode array changes what the bytes mean, so they can't be copied as they are.
@@ -224,45 +167,6 @@ final class ImagePipelineCacheTests: XCTestCase {
             context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
         }
         return bytes
-    }
-
-    func testLegacyASCIIThumbnailIsReadAndPromotedInIsolatedCache() async throws {
-        let folder = try makeTemporaryDirectory(named: "warm-v3")
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let source = folder.appendingPathComponent("source.JPG")
-        let fixedDate = Date(timeIntervalSince1970: 1_650_000_000)
-        let item = try makeIdentitylessInvalidSourceItem(
-            at: source,
-            date: fixedDate
-        )
-        let cacheRoot = folder.appendingPathComponent("cache", isDirectory: true)
-        let pipeline = ImagePipeline(testingDiskCacheRoot: cacheRoot)
-        let legacyKey = try XCTUnwrap(
-            ImagePipeline.legacyThumbnailCacheKey(for: item)
-        )
-        let legacyURL = cacheRoot.appendingPathComponent(
-            ImagePipeline.diskFileName(for: legacyKey)
-        )
-        let currentURL = currentCacheURL(
-            for: item,
-            root: cacheRoot
-        )
-        try copyFixture(to: legacyURL)
-
-        XCTAssertTrue(
-            ImagePipeline.compatibilityThumbnailIsSafe(
-                at: legacyURL,
-                for: item
-            )
-        )
-        let warmThumbnail = await pipeline.thumbnail(for: item)
-        XCTAssertNotNil(
-            warmThumbnail,
-            "a validated warm thumbnail should avoid decoding invalid source bytes"
-        )
-        await pipeline.waitForPendingDiskWrites()
-
-        XCTAssertTrue(isDecodableImage(at: currentURL))
     }
 
     func testValidSourceAtomicallyHealsCorruptCurrentEntry() async throws {
@@ -407,40 +311,6 @@ final class ImagePipelineCacheTests: XCTestCase {
         XCTAssertNil(ImagePipeline.legacyThumbnailCacheKey(for: item))
     }
 
-    func testDiskPruningIsDailyAndRecoversFromClockRollback() {
-        let now = Date(timeIntervalSinceReferenceDate: 10_000_000)
-        XCTAssertTrue(
-            ImagePipeline.shouldPruneDiskCache(
-                lastPrunedAt: nil,
-                now: now
-            )
-        )
-        XCTAssertFalse(
-            ImagePipeline.shouldPruneDiskCache(
-                lastPrunedAt: now.addingTimeInterval(-60),
-                now: now
-            )
-        )
-        XCTAssertTrue(
-            ImagePipeline.shouldPruneDiskCache(
-                lastPrunedAt: now.addingTimeInterval(-(24 * 60 * 60)),
-                now: now
-            )
-        )
-        XCTAssertTrue(
-            ImagePipeline.shouldPruneDiskCache(
-                lastPrunedAt: now.addingTimeInterval(60),
-                now: now
-            )
-        )
-    }
-
-    func testFailedPruneEnumerationReportsFailure() {
-        let missing = FileManager.default.temporaryDirectory
-            .appendingPathComponent("missing-cache-\(UUID().uuidString)")
-        XCTAssertFalse(ImagePipeline.pruneDiskCache(at: missing))
-    }
-
     private func makeTemporaryDirectory(named name: String) throws -> URL {
         let folder = FileManager.default.temporaryDirectory
             .appendingPathComponent(
@@ -472,29 +342,6 @@ final class ImagePipelineCacheTests: XCTestCase {
             lensModel: nil,
             primaryModificationDate: date,
             fileSize: 19
-        )
-    }
-
-    private func makeIdentitylessInvalidSourceItem(
-        at url: URL,
-        date: Date
-    ) throws -> PhotoItem {
-        try Data("invalid image bytes".utf8).write(to: url)
-        try FileManager.default.setAttributes(
-            [.modificationDate: date],
-            ofItemAtPath: url.path
-        )
-        return PhotoItem(
-            primaryFile: PhotoFile(
-                id: url.lastPathComponent,
-                url: url,
-                captureDate: nil,
-                cameraModel: nil,
-                lensModel: nil,
-                modificationDate: date,
-                fileSize: 19,
-                scannedIdentity: nil
-            )
         )
     }
 

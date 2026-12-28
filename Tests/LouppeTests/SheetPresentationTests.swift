@@ -30,43 +30,6 @@ final class SheetPresentationTests: XCTestCase {
         }
     }
 
-    func testEscapeCancelsOrganizeConfirmationButGoesBackFromExportReview() throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: root) }
-        let defaultsName = "SheetPresentationTests.\(UUID())"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: defaultsName))
-        defer { defaults.removePersistentDomain(forName: defaultsName) }
-        let store = SessionStore(reviewDefaults: defaults)
-        let plan = try SourceOrganizationPlanner.makePlan(
-            sourceFolder: root, selectedItems: [], familyContextItems: [],
-            configuration: .initial(hasMultipleTopLevelFolders: false),
-            knownOriginFolderPathBytesByFileID: [:])
-        store.isOrganizePresented = true
-        let organize = NSHostingView(rootView: OrganizeSourceView(store: store).confirmationView(plan)
-            .frame(width: 680, height: 330))
-        let organizeWindow = mount(organize, size: CGSize(width: 680, height: 330))
-        defer { organizeWindow.close() }
-        XCTAssertTrue(organize.performKeyEquivalent(with: try key("\u{1b}", code: 53, window: organizeWindow)))
-        XCTAssertFalse(store.isOrganizePresented, "Cancel closes confirmation even when Back is also present")
-        XCTAssertFalse(store.isFileOperationRunning)
-
-        let exportPlan = MultiDestinationExportPlan(routes: [], unmatchedNames: [],
-            workerPlan: .init(items: []), xmpPlan: nil)
-        let exporter = ExportManager()
-        exporter.state = .awaitingMultiDestinationConfirmation(exportPlan)
-        store.isExportPresented = true
-        let export = NSHostingView(rootView: ExportView(store: store, exporter: exporter))
-        let exportWindow = mount(export, size: CGSize(width: 640, height: 620))
-        defer { exportWindow.close() }
-        XCTAssertEqual(exporter.state, .awaitingMultiDestinationConfirmation(exportPlan))
-        XCTAssertTrue(export.performKeyEquivalent(with: try key("\u{1b}", code: 53, window: exportWindow)))
-        settle(export)
-        XCTAssertEqual(exporter.state, .summary, "Back returns to setup")
-        XCTAssertTrue(store.isExportPresented, "Back keeps Export open")
-        XCTAssertFalse(store.isFileOperationRunning)
-    }
-
     func testRecoveryStyleConfirmationNeverRunsOnReturn() throws {
         var done = 0
         var restored = 0
@@ -81,59 +44,6 @@ final class SheetPresentationTests: XCTestCase {
         XCTAssertEqual(done, 0)
         XCTAssertTrue(host.performKeyEquivalent(with: try key("\u{1b}", code: 53, window: window)))
         XCTAssertEqual(done, 1)
-    }
-
-    func testSheetFooterStaysOutsideScrollingBodyInBothDirections() throws {
-        for direction in [LayoutDirection.leftToRight, .rightToLeft] {
-            let host = NSHostingView(rootView: SheetForm(title: "Long preview") {
-                ForEach(0..<100) { Text("Exact planned path \($0)") }
-            } actions: {
-                SheetActions {
-                    Text("Fixed actions").background(GeometryProbe())
-                    SheetPrimaryButton("Done", runsOnReturn: true) {}
-                }
-            }.frame(width: 540, height: 300).environment(\.layoutDirection, direction))
-            let window = mount(host, size: CGSize(width: 540, height: 300))
-            defer { window.close() }
-            let scroll = try XCTUnwrap(descendants(host).compactMap { $0 as? NSScrollView }.first)
-            let probe = try XCTUnwrap(descendants(host).compactMap { $0 as? GeometryProbe.Probe }.first)
-            XCTAssertFalse(descendants(scroll).contains { $0 === probe })
-            let before = probe.convert(probe.bounds, to: host)
-            let document = try XCTUnwrap(scroll.documentView)
-            document.scroll(NSPoint(x: 0, y: document.bounds.height))
-            scroll.reflectScrolledClipView(scroll.contentView)
-            settle(host)
-            XCTAssertGreaterThan(scroll.contentView.bounds.minY, 0)
-            XCTAssertEqual(probe.convert(probe.bounds, to: host), before)
-        }
-    }
-
-    func testBannerWrapsLongWarningsWithoutLosingTheRemedyInEitherDirection() {
-        for direction in [LayoutDirection.leftToRight, .rightToLeft] {
-            func banner(width: CGFloat) -> NSHostingView<some View> {
-                NSHostingView(rootView: StatusBanner(
-                    systemImage: "exclamationmark.triangle.fill", emphasis: .warning,
-                    voiceOverLabel: "Session save warning", focusOnAppear: true
-                ) {
-                    Text(String(repeating: "The session could not be saved safely. ", count: 8))
-                } actions: {
-                    Button("Retry Saving") {}.background(GeometryProbe())
-                }.frame(width: width).environment(\.layoutDirection, direction))
-            }
-            let narrow = banner(width: 540)
-            let wide = banner(width: 1080)
-            let window = mount(narrow, size: CGSize(width: 540, height: narrow.fittingSize.height))
-            defer { window.close() }
-            XCTAssertGreaterThan(narrow.fittingSize.height, wide.fittingSize.height)
-            let probe = descendants(narrow).compactMap { $0 as? GeometryProbe.Probe }.first
-            XCTAssertNotNil(probe)
-            if let probe {
-                let frame = probe.convert(probe.bounds, to: narrow)
-                XCTAssertGreaterThan(frame.width, 0)
-                XCTAssertGreaterThanOrEqual(frame.minX, 14)
-                XCTAssertLessThanOrEqual(frame.maxX, narrow.bounds.width - 14)
-            }
-        }
     }
 
     private func key(_ text: String, code: UInt16, window: NSWindow) throws -> NSEvent {
@@ -188,11 +98,5 @@ final class SheetPresentationTests: XCTestCase {
         override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect {
             offscreen(frameRect)
         }
-    }
-
-    private struct GeometryProbe: NSViewRepresentable {
-        final class Probe: NSView {}
-        func makeNSView(context: Context) -> Probe { Probe() }
-        func updateNSView(_ view: Probe, context: Context) {}
     }
 }

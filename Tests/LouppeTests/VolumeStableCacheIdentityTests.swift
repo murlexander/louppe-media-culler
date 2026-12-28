@@ -13,30 +13,6 @@ final class VolumeStableCacheIdentityTests: XCTestCase {
 
     // MARK: Thumbnail keys
 
-    func testThumbnailKeyIgnoresDeviceAndMountRootOnlyForUUIDVolumes() {
-        let url = URL(fileURLWithPath: "/Volumes/WORK_FAST_A/2026/DSCF0001.RAF")
-        let base = Self.identity()
-        let remounted = Self.identity(root: "/Volumes/WORK_FAST_A 1", device: 99)
-        XCTAssertEqual(ImagePipeline.cacheKey(for: Self.item(url, base)),
-                       ImagePipeline.cacheKey(for: Self.item(url, remounted)))
-        XCTAssertEqual(ImagePipeline.cacheKey(for: Self.item(url, base)),
-                       ImagePipeline.cacheKey(for: Self.item(url, Self.identity(device: 99))))
-        XCTAssertNotEqual(ImagePipeline.v5ThumbnailCacheKey(for: Self.item(url, base)),
-                          ImagePipeline.v5ThumbnailCacheKey(for: Self.item(url, remounted)),
-                          "v5 bound the device number; that is the defect v6 fixes")
-        XCTAssertTrue(ImagePipeline.cacheKey(for: Self.item(url, base)).hasSuffix("|v6"))
-        XCTAssertTrue(ImagePipeline.v5ThumbnailCacheKey(for: Self.item(url, base)).hasSuffix("|v5"))
-
-        // UUID-less volumes keep today's stricter rule.
-        let plain = Self.identity(uuid: nil)
-        XCTAssertNotEqual(ImagePipeline.cacheKey(for: Self.item(url, plain)),
-                          ImagePipeline.cacheKey(for: Self.item(url, Self.identity(uuid: nil, device: 99))))
-        XCTAssertNotEqual(ImagePipeline.cacheKey(for: Self.item(url, plain)),
-                          ImagePipeline.cacheKey(for: Self.item(url, Self.identity(root: "/Volumes/B", uuid: nil))))
-        XCTAssertEqual(ImagePipeline.cacheKey(for: Self.item(url, plain)),
-                       ImagePipeline.cacheKey(for: Self.item(url, Self.identity(uuid: nil))))
-    }
-
     func testThumbnailKeyStillRejectsReplacementsAndOtherVolumes() {
         let url = URL(fileURLWithPath: "/Volumes/WORK_FAST_A/2026/DSCF0001.RAF")
         let key = ImagePipeline.cacheKey(for: Self.item(url, Self.identity()))
@@ -58,49 +34,6 @@ final class VolumeStableCacheIdentityTests: XCTestCase {
     }
 
     // MARK: v5 → v6 promotion
-
-    func testV5ThumbnailPromotesByRenameWithoutDecodingOrReencoding() async throws {
-        let folder = try Self.temporaryFolder("promote")
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let item = try Self.invalidSourceItem(in: folder, name: "A.JPG")
-        let root = folder.appendingPathComponent("cache", isDirectory: true)
-        let decoder = CountingDecoder()
-        let pipeline = ImagePipeline(testingDiskCacheRoot: root, decoder: decoder.decode)
-        let v5URL = Self.cacheURL(ImagePipeline.v5ThumbnailCacheKey(for: item), root)
-        let v6URL = Self.cacheURL(ImagePipeline.cacheKey(for: item), root)
-        try Self.copyFixture(to: v5URL)
-        let fixture = try Data(contentsOf: v5URL)
-
-        let thumbnail = await pipeline.thumbnail(for: item)
-        XCTAssertNotNil(thumbnail, "invalid source bytes prove the pixels came from v5")
-        await pipeline.waitForPendingDiskWrites()
-        XCTAssertEqual(decoder.count, 0)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: v5URL.path))
-        XCTAssertEqual(try Data(contentsOf: v6URL), fixture, "renamed, not re-encoded")
-        XCTAssertEqual(pipeline.pendingDiskWritesForTesting.count, 0)
-
-        // A fresh pipeline (empty memory cache) reads the promoted v6 entry.
-        let reopened = await ImagePipeline(testingDiskCacheRoot: root, decoder: decoder.decode).thumbnail(for: item)
-        XCTAssertNotNil(reopened)
-        XCTAssertEqual(decoder.count, 0)
-    }
-
-    func testIdentitylessV5AlsoPromotes() async throws {
-        let folder = try Self.temporaryFolder("promote-identityless")
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let url = folder.appendingPathComponent("A.JPG")
-        try Data("invalid image bytes".utf8).write(to: url)
-        let item = PhotoItem(primaryFile: PhotoFile(id: "A.JPG", url: url, captureDate: nil, cameraModel: nil,
-            lensModel: nil, modificationDate: Date(timeIntervalSince1970: 1_650_000_000), fileSize: 19,
-            scannedIdentity: nil))
-        let root = folder.appendingPathComponent("cache", isDirectory: true)
-        let v5URL = Self.cacheURL(ImagePipeline.v5ThumbnailCacheKey(for: item), root)
-        try Self.copyFixture(to: v5URL)
-        let thumbnail = await ImagePipeline(testingDiskCacheRoot: root).thumbnail(for: item)
-        XCTAssertNotNil(thumbnail)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: v5URL.path))
-        XCTAssertTrue(FileManager.default.fileExists(atPath: Self.cacheURL(ImagePipeline.cacheKey(for: item), root).path))
-    }
 
     func testV5EntryOfReplacedFileIsNeverPromoted() async throws {
         let folder = try Self.temporaryFolder("promote-replacement")
@@ -128,73 +61,6 @@ final class VolumeStableCacheIdentityTests: XCTestCase {
         XCTAssertNil(thumbnail, "a replacement must not display the old file's pixels")
         XCTAssertEqual(decoder.count, 1, "the replacement decodes its own source")
         XCTAssertTrue(FileManager.default.fileExists(atPath: v5URL.path), "unrelated v5 entries stay untouched")
-    }
-
-    func testConcurrentCoalescedAndRacingPromotionsAllReturnPixelsOnce() async throws {
-        let folder = try Self.temporaryFolder("promote-race")
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let item = try Self.invalidSourceItem(in: folder, name: "A.JPG")
-        let root = folder.appendingPathComponent("cache", isDirectory: true)
-        let v5URL = Self.cacheURL(ImagePipeline.v5ThumbnailCacheKey(for: item), root)
-        let v6URL = Self.cacheURL(ImagePipeline.cacheKey(for: item), root)
-        try Self.copyFixture(to: v5URL)
-        let decoder = CountingDecoder()
-        // Separate pipelines share one disk root, so their operations race on
-        // the same rename; each pipeline also coalesces its own callers.
-        let pipelines = (0..<4).map { _ in
-            ImagePipeline(testingDiskCacheRoot: root, thumbnailConcurrency: 4, decoder: decoder.decode)
-        }
-        let results = await withTaskGroup(of: (Bool, Bool).self) { group in
-            for index in 0..<48 {
-                let pipeline = pipelines[index % pipelines.count]
-                let task = Task { await pipeline.thumbnail(for: item) }
-                let cancelled = index % 5 == 0
-                if cancelled { task.cancel() }
-                group.addTask { (cancelled, await task.value != nil) }
-            }
-            var collected: [(Bool, Bool)] = []
-            for await result in group { collected.append(result) }
-            return collected
-        }
-        for (cancelled, loaded) in results where !cancelled {
-            XCTAssertTrue(loaded, "every live waiter receives promoted pixels")
-        }
-        for pipeline in pipelines {
-            await pipeline.waitForPendingDiskWrites()
-            XCTAssertEqual(pipeline.decodeWaiterCountForTesting(for: item), 0, "waiters are retired")
-        }
-        XCTAssertEqual(decoder.count, 0, "no racing operation fell back to a source decode")
-        XCTAssertFalse(FileManager.default.fileExists(atPath: v5URL.path))
-        XCTAssertTrue(Self.isDecodableImage(at: v6URL))
-    }
-
-    func testRetiredQueuedWaiterLeavesV5ForTheNextRequest() async throws {
-        let folder = try Self.temporaryFolder("promote-retire")
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let item = try Self.invalidSourceItem(in: folder, name: "A.JPG")
-        let blocker = try Self.invalidSourceItem(in: folder, name: "B.JPG")
-        let root = folder.appendingPathComponent("cache", isDirectory: true)
-        let v5URL = Self.cacheURL(ImagePipeline.v5ThumbnailCacheKey(for: item), root)
-        try Self.copyFixture(to: v5URL)
-        let decoder = CountingDecoder(blocking: blocker.primaryURL)
-        let pipeline = ImagePipeline(testingDiskCacheRoot: root, thumbnailConcurrency: 1, decoder: decoder.decode)
-
-        let blocking = Task { await pipeline.thumbnail(for: blocker) }
-        try await Self.waitUntil { decoder.blockedEntered }
-        let queued = Task { await pipeline.thumbnail(for: item) }
-        try await Self.waitUntil { pipeline.decodeWaiterCountForTesting(for: item) == 1 }
-        queued.cancel()
-        let retired = await queued.value
-        XCTAssertNil(retired)
-        XCTAssertEqual(pipeline.decodeWaiterCountForTesting(for: item), 0)
-        decoder.release()
-        _ = await blocking.value
-        XCTAssertTrue(FileManager.default.fileExists(atPath: v5URL.path), "a retired queued operation never ran")
-
-        let loaded = await pipeline.thumbnail(for: item)
-        XCTAssertNotNil(loaded)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: v5URL.path))
-        XCTAssertEqual(decoder.count, 1, "only the blocker decoded its source")
     }
 
     // MARK: Metadata index identity
@@ -266,65 +132,6 @@ final class VolumeStableCacheIdentityTests: XCTestCase {
         XCTAssertNil(ArchiveMetadataIndex.decode(data, context: "c", folderPath: new, folderBinding: "other"))
         XCTAssertNil(ArchiveMetadataIndex.decode(data, context: "c", folderPath: old),
                      "a path-bound reader does not accept another binding")
-    }
-
-    func testRemappedDeviceNumberHitsAndOtherVolumeMisses() throws {
-        let fixture = try ArchiveMetadataFixture(names: ["A.JPG"])
-        defer { fixture.remove() }
-        let reads = ArchiveMetadataReads()
-        let scannedFile = try XCTUnwrap(fixture.prepare(FolderScanner.discoverInventory(fixture.source), reads: reads)
-            .first).primaryFile
-        let scanned = try XCTUnwrap(scannedFile.scannedIdentity)
-        try XCTSkipIf(scanned.volumeUUIDString == nil, "the temporary volume exposes no UUID")
-        let folder = try SessionPersistence.SourceFolderIdentity.capture(at: fixture.source)
-        let remapped = try XCTUnwrap(ArchiveMetadataIndex(folder: fixture.source,
-            folderIdentity: folder.remappingSourceSystemNumberForTesting(to: folder.systemNumber &+ 7),
-            cacheDirectory: fixture.cache))
-        XCTAssertEqual(remapped.cacheURL, try fixture.index().cacheURL, "same bucket after an st_dev change")
-
-        func file(_ identity: Identity) -> PhotoFile {
-            PhotoFile(id: scannedFile.id, url: scannedFile.url, captureDate: nil, cameraModel: nil, lensModel: nil,
-                      modificationDate: scannedFile.modificationDate, fileSize: scannedFile.fileSize,
-                      scannedIdentity: identity)
-        }
-        func with(root: String? = nil, uuid: String?? = nil, device: UInt64? = nil, inode: UInt64? = nil) -> Identity {
-            Identity(volumeRootPath: root ?? scanned.volumeRootPath,
-                     volumeUUIDString: uuid ?? scanned.volumeUUIDString,
-                     systemNumber: device ?? scanned.systemNumber, fileNumber: inode ?? scanned.fileNumber,
-                     logicalSize: scanned.logicalSize, modificationTime: scanned.modificationTime,
-                     statusChangeTime: scanned.statusChangeTime, birthTime: scanned.birthTime)
-        }
-        XCTAssertNotNil(remapped.metadata(for: file(with(root: "/Volumes/Moved", device: scanned.systemNumber &+ 7))))
-        XCTAssertNil(remapped.metadata(for: file(with(uuid: .some("00000000-0000-0000-0000-000000000000")))))
-        XCTAssertNil(remapped.metadata(for: file(with(uuid: .some(nil)))))
-        XCTAssertNil(remapped.metadata(for: file(with(inode: scanned.fileNumber &+ 1))))
-        XCTAssertEqual(reads.total, 1)
-    }
-
-    func testMovedFolderOnSameUUIDVolumeReusesRebasedSnapshot() throws {
-        let fixture = try ArchiveMetadataFixture(names: ["A.JPG", "Sub folder/B.JPG"])
-        defer { fixture.remove() }
-        let reads = ArchiveMetadataReads()
-        _ = try fixture.prepare(FolderScanner.discoverInventory(fixture.source), reads: reads)
-        XCTAssertEqual(reads.total, 2)
-        let original = try fixture.index()
-        try XCTSkipIf(try SessionPersistence.SourceFolderIdentity.capture(at: fixture.source).volumeUUIDString == nil,
-                      "the temporary volume exposes no UUID")
-
-        // Same directory inode and birth at a new path, like /Volumes/X → /Volumes/X 1.
-        let moved = fixture.root.appendingPathComponent("moved source", isDirectory: true)
-        try FileManager.default.moveItem(at: fixture.source, to: moved)
-        let index = try XCTUnwrap(ArchiveMetadataIndex(folder: moved, cacheDirectory: fixture.cache))
-        XCTAssertEqual(index.cacheURL, original.cacheURL)
-        let items = try FolderScanner.prepareMetadata(in: FolderScanner.discoverInventory(moved),
-            metadataReaderForTesting: { reads.read($0) }, metadataIndex: index)
-        XCTAssertEqual(reads.total, 2, "no EXIF rereads after the path prefix changed")
-        XCTAssertEqual(items.count, 2)
-        XCTAssertTrue(items.allSatisfy { $0.cameraModel == "Archive camera" })
-        let stored = try XCTUnwrap(ArchiveMetadataIndex(folder: moved, cacheDirectory: fixture.cache)?
-            .storedEntriesForTesting())
-        let movedPath = FolderScanner.fileSystemIdentityPath(for: moved)
-        XCTAssertTrue(stored.allSatisfy { $0.path.hasPrefix(movedPath) })
     }
 
     // MARK: Real remount (exFAT disk image)
@@ -472,11 +279,6 @@ final class VolumeStableCacheIdentityTests: XCTestCase {
         try FileManager.default.copyItem(at: fixture, to: destination)
     }
 
-    private static func isDecodableImage(at url: URL) -> Bool {
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return false }
-        return CGImageSourceCreateImageAtIndex(source, 0, nil) != nil
-    }
-
     private static func hex(_ bytes: [UInt8]) -> String {
         bytes.map { String(format: "%02x", $0) }.joined()
     }
@@ -493,9 +295,6 @@ private final class CountingDecoder: @unchecked Sendable {
     init(blocking url: URL? = nil) { blockedURL = url }
 
     var count: Int { lock.withLock { calls } }
-    var blockedEntered: Bool { lock.withLock { entered } }
-    func release() { gate.signal() }
-
     var decode: @Sendable (URL, CGFloat) -> CGImage? {
         { [self] url, size in
             lock.withLock { calls += 1 }

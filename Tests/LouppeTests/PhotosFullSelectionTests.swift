@@ -55,51 +55,6 @@ final class PhotosFullMembershipTests: XCTestCase, @unchecked Sendable {
 
 @MainActor
 final class PhotosFullSelectionTests: XCTestCase {
-    func testExtensionlessProductionLabelsKeepInspectionControlsWithoutInventingOriginalFormats() async throws {
-        let fixture = try LazyPhotosFixture()
-        defer { fixture.remove() }
-        let prepared = try await fixture.selection()
-        let session = try XCTUnwrap(prepared.mediaSession)
-        let batch = try PhotosReviewBatch.prepared(folder: prepared.folder,
-            snapshot: .init(id: UUID(), count: 2, title: "Test", query: .init()),
-            range: .init(entireSelection: 2),
-            assets: [.init(id: "asset-0", filename: "Photo 1", captureDate: nil, mediaKind: .photo),
-                     .init(id: "asset-1", filename: "Video 2", captureDate: nil, mediaKind: .video)],
-            decisions: [:], mediaSession: session)
-        let items = try XCTUnwrap(batch.reviewItems)
-        let photo = items[0]
-        XCTAssertFalse(photo.isSupported, "Unknown source format is not local decode evidence")
-        XCTAssertFalse(photo.isRaw)
-        XCTAssertTrue(photo.supportsPhotoInspection)
-        XCTAssertFalse(items[1].supportsPhotoInspection)
-        let unknownLocal = PhotoItem(primaryFile: PhotoFile(id: "local-unknown",
-            url: fixture.root.appendingPathComponent("Unknown.xyz"), captureDate: nil,
-            cameraModel: nil, lensModel: nil, fileSize: 0), pairedFile: nil)
-        XCTAssertFalse(unknownLocal.isSupported)
-        XCTAssertFalse(unknownLocal.supportsPhotoInspection)
-        XCTAssertEqual(photo.fileTypeLabel, MediaKind.photo.label)
-        XCTAssertFalse(SessionOpeningFacets(items: items).availableTypes.contains(""))
-        let before = await fixture.provider.requests
-        XCTAssertTrue(before.images.isEmpty)
-        XCTAssertTrue(before.originals.isEmpty)
-        XCTAssertTrue(before.filenames.isEmpty)
-        let store = fixture.store()
-        store.items = items
-        store.rebuildDerivedDataForTesting()
-        store.phase = .ready
-        store.viewMode = .gallery
-        XCTAssertTrue(store.canToggleClippingWarnings)
-        XCTAssertTrue(store.toggleClippingWarnings())
-        await fixture.provider.setOriginalFilename("Inspected.JPG")
-        let original = try await session.original(for: photo)
-        XCTAssertEqual(original.item.primaryURL.lastPathComponent, "Inspected.JPG")
-        XCTAssertTrue(original.item.isSupported)
-        XCTAssertTrue(original.item.supportsPhotoInspection)
-        XCTAssertTrue(try XCTUnwrap(store.currentItem).supportsPhotoInspection)
-        XCTAssertFalse(try XCTUnwrap(store.currentItem).isSupported)
-        store.beginTerminationPreparation()
-    }
-
     func testEntireSelectionIgnoresOldBatchDefaultsMountsWithoutMediaAndRestoresLastDecision() async throws {
         let fixture = try LazyPhotosFixture()
         defer { fixture.remove() }

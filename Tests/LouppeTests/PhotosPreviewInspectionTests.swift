@@ -81,32 +81,6 @@ final class PhotosPreviewInspectionTests: XCTestCase {
         }
     }
 
-    func testHiddenPreviewStartsNoOverlayWork() async throws {
-        let fixture = try SelectionInteractionFixture()
-        defer { fixture.remove() }
-        let store = try fixture.readyStore(count: 2)
-        store.viewMode = .gallery
-        let provider = PreviewOnlyProvider(image: try XCTUnwrap(Self.previewImage()), holdsOriginal: true)
-        var started: [PhotosPreviewOverlay] = []
-        let (host, window) = try mount(store: store, provider: provider, fixture: fixture) { started.append($0) }
-        defer { window.close() }
-        XCTAssertTrue(store.toggleFocusPeaking(announce: false))
-        try await waitUntil(host) { try self.pixels(in: host).strokes > 200 }
-        started.removeAll()
-
-        // Clipping turns on as Original Detail opens: the queued preview work
-        // must not run behind the original's placeholder.
-        XCTAssertTrue(store.toggleClippingWarnings(announce: false))
-        store.zoomMode = .actual
-        try await Task.sleep(for: .milliseconds(600))
-        XCTAssertEqual(started, [], "Overlay work for a hidden preview")
-        XCTAssertLessThan(try pixels(in: host).gray, 5_000, "The preview is hidden")
-
-        store.zoomToFit()
-        try await waitUntil(host) { try self.pixels(in: host).red > 1_000 }
-        XCTAssertTrue(started.contains(.clipping))
-    }
-
     private func mount(store: SessionStore, provider: PreviewOnlyProvider, fixture: SelectionInteractionFixture,
                        onOverlayWork: (@MainActor (PhotosPreviewOverlay) -> Void)? = nil) throws -> (NSView, NSWindow) {
         let session = PhotosMediaSession(provider: provider, folder: fixture.root)

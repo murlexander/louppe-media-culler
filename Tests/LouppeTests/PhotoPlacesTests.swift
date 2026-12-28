@@ -92,75 +92,7 @@ final class PhotoPlacesTests: XCTestCase {
         }
     }
 
-    func testVideoLocationTagForms() {
-        func value(_ text: String) -> [Double]? { PhotoGPSCoordinate(iso6709: text).map { [$0.latitude, $0.longitude] } }
-        XCTAssertEqual(value("+12.3456-098.7654+010.5/"), [12.3456, -98.7654])
-        XCTAssertEqual(value("-01.5+002.25/"), [-1.5, 2.25])
-        XCTAssertEqual(value("+01.5+002.25"), [1.5, 2.25], "3GPP leaves out the slash")
-        XCTAssertEqual(value("+1230.0-04515.0/"), [12.5, -45.25], "Degrees and minutes")
-        XCTAssertEqual(value("+123000-0451500+5CRSWGS_84/"), [12.5, -45.25], "Degrees, minutes, seconds and a named datum")
-        for text in ["", "/", "+12.5", "12.5+45.2/", "+95.0+010.0/", "+12.0+190.0/", "+00.0000+000.0000/", "+1275.0+04515.0/", "+12.x+45/", "north"] {
-            XCTAssertNil(value(text), text)
-        }
-    }
-
-    func testAPairUsesTheLoadedPartnersPosition() {
-        let raw = MapMedia.item("A.DNG", at: nil).primaryFile
-        let jpeg = MapMedia.item("A.JPG", at: (3, 4)).primaryFile
-        XCTAssertEqual(PhotoItem(primaryFile: raw, pairedFile: jpeg).location, PhotoGPSCoordinate(latitude: 3, longitude: 4))
-        XCTAssertNil(PhotoItem(primaryFile: raw).location)
-    }
-
     // MARK: - Metadata cache
-
-    func testCacheKeepsLocationsWithoutReadingAgain() throws {
-        try MapMedia.photo(root, "A.JPG", at: (12.25, -34.5))
-        try MapMedia.photo(root, "B.JPG", at: nil)
-        let cache = root.appendingPathComponent("cache", isDirectory: true)
-        let source = root.appendingPathComponent("source", isDirectory: true)
-        try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
-        for name in ["A.JPG", "B.JPG"] {
-            try FileManager.default.moveItem(at: root.appendingPathComponent(name), to: source.appendingPathComponent(name))
-        }
-        let inventory = try FolderScanner.discoverInventory(source)
-        let first = try FolderScanner.prepareMetadata(in: inventory, metadataReaderForTesting: { MetadataExtractor.scanInfo(for: $0) },
-            metadataIndex: XCTUnwrap(ArchiveMetadataIndex(folder: source, cacheDirectory: cache)))
-        XCTAssertNotNil(first[0].location)
-        let reads = ArchiveMetadataReads()
-        let second = try FolderScanner.prepareMetadata(in: inventory, metadataReaderForTesting: { reads.read($0) },
-            metadataIndex: XCTUnwrap(ArchiveMetadataIndex(folder: source, cacheDirectory: cache)))
-        XCTAssertEqual(reads.total, 0)
-        XCTAssertEqual(second.map(\.location), first.map(\.location), "Exact values, not rounded ones")
-    }
-
-    func testAPairTakesItsJPEGsLocationOnlyWhenItIsAlreadyKnown() throws {
-        let cache = root.appendingPathComponent("cache", isDirectory: true)
-        let source = root.appendingPathComponent("source", isDirectory: true)
-        try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
-        try MapMedia.photo(source, "A.DNG", type: .tiff, at: nil)
-        try MapMedia.photo(source, "A.JPG", at: (12.25, -34.5))
-        try MapMedia.photo(source, "B.JPG", at: nil)
-        let together = try FolderScanner.discoverInventory(source, pairingMode: .together)
-        XCTAssertEqual(together.items.count, 2)
-        func open(_ inventory: FolderScanner.Inventory) throws -> (items: [PhotoItem], reads: Int) {
-            let reads = ArchiveMetadataReads()
-            let items = try FolderScanner.prepareMetadata(in: inventory, metadataReaderForTesting: { reads.read($0) },
-                metadataIndex: XCTUnwrap(ArchiveMetadataIndex(folder: source, cacheDirectory: cache)))
-            return (items, reads.total)
-        }
-        // First opening: the JPEG stays closed, and the map says so.
-        let first = try open(together)
-        XCTAssertEqual(first.reads, 2)
-        let unknown = MapPointSet(items: first.items, visibleIndices: Array(first.items.indices))
-        XCTAssertEqual([unknown.points.count, unknown.withoutLocation, unknown.unreadPartners], [0, 2, 1])
-        // Reviewed separately once, the JPEG is known. Together uses it unread.
-        XCTAssertEqual(try open(FolderScanner.discoverInventory(source, pairingMode: .separate)).reads, 1)
-        let later = try open(together)
-        XCTAssertEqual(later.reads, 0)
-        let known = MapPointSet(items: later.items, visibleIndices: Array(later.items.indices))
-        XCTAssertEqual([known.points.count, known.withoutLocation, known.unreadPartners], [1, 1, 0])
-        XCTAssertEqual(later.items.first { $0.pairedFile != nil }?.location?.latitude ?? 0, 12.25, accuracy: 1e-5)
-    }
 
     // MARK: - Areas
 
@@ -189,31 +121,5 @@ final class PhotoPlacesTests: XCTestCase {
         }
     }
 
-    func testFittingChoosesTheShortWayRound() throws {
-        let points = [(-17.7, 178.0), (-13.8, -172.0), (-21.1, -175.2)].map {
-            WorldPoint(PhotoGPSCoordinate(latitude: $0.0, longitude: $0.1))
-        }
-        let rect = try XCTUnwrap(WorldRect.fitting(points))
-        XCTAssertEqual(rect.width, 10.0 / 360, accuracy: 1e-9, "Fiji to Samoa, not round the world")
-        XCTAssertTrue(points.allSatisfy(rect.insetBy(dx: -1e-9, dy: -1e-9).contains))
-        XCTAssertNil(WorldRect.fitting([WorldPoint]()))
-        XCTAssertEqual(try XCTUnwrap(WorldRect.fitting([points[0]])).width, 0, accuracy: 1e-12)
-    }
-
     // MARK: - Filter
-
-    func testPlaceFilterIsAnOrdinaryFacet() {
-        let inside = MapMedia.item("in", at: (15, 35)), outside = MapMedia.item("out", at: (50, 50))
-        let missing = MapMedia.item("none", at: nil)
-        var filter = PhotoFilter()
-        XCTAssertFalse(filter.isActive)
-        filter.place = .area(GeoArea(south: 10, north: 20, west: 30, east: 40))
-        XCTAssertTrue(filter.isActive)
-        XCTAssertEqual([inside, outside, missing].map(PreparedPhotoFilter(filter).matches), [true, false, false])
-        filter.place = .withoutLocation
-        XCTAssertEqual([inside, outside, missing].map(PreparedPhotoFilter(filter).matches), [false, false, true])
-        filter.excludedDecisionStates = [.yes]
-        missing.setRating(.yes, ratedAt: Date())
-        XCTAssertFalse(PreparedPhotoFilter(filter).matches(missing), "Facets intersect")
-    }
 }

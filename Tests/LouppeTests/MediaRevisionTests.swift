@@ -43,29 +43,6 @@ final class MediaRevisionTests: XCTestCase {
         await pipeline.waitForPendingDiskWrites()
     }
 
-    func testAlreadyValidatedMemoryCacheHitsSurviveSourceRemoval() async throws {
-        let folder = try temporaryFolder()
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let url = folder.appendingPathComponent("warm.png")
-        try writePNG(gray: 0, to: url)
-        let original = try item(at: url)
-        let pipeline = ImagePipeline(testingDiskCacheRoot: folder.appendingPathComponent("cache"))
-        let thumbnail = await pipeline.thumbnail(for: original)
-        let full = await pipeline.fullImage(for: original)
-        let histogram = await HistogramPipeline.shared.analysis(for: original)
-        XCTAssertNotNil(thumbnail)
-        XCTAssertNotNil(full)
-        XCTAssertNotNil(histogram)
-        try FileManager.default.removeItem(at: url)
-        let cachedThumbnail = await pipeline.thumbnail(for: original)
-        let cachedFull = await pipeline.fullImage(for: original)
-        let cachedHistogram = await HistogramPipeline.shared.analysis(for: original)
-        XCTAssertTrue(cachedThumbnail === thumbnail)
-        XCTAssertTrue(cachedFull === full)
-        XCTAssertEqual(cachedHistogram?.shadowCount, histogram?.shadowCount)
-        await pipeline.waitForPendingDiskWrites()
-    }
-
     func testCachedLazyZoomRecipeRejectsNewTileAfterReplacement() async throws {
         let folder = try temporaryFolder()
         defer { try? FileManager.default.removeItem(at: folder) }

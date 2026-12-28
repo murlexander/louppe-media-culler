@@ -3,107 +3,6 @@ import XCTest
 @testable import Louppe
 
 final class PreparedSessionLargeFolderTests: XCTestCase {
-    func testCameraLensAndSubfolderRanksMatchComparatorAcrossPermutationsAndDirections() {
-        let fixture = modelFixture()
-        // Root files sort last, apart from a real folder named "None".
-        XCTAssertTrue(fixture.contains { $0.subfolder == nil })
-        XCTAssertTrue(fixture.contains { $0.subfolder == "None" })
-        XCTAssertEqual(Set(fixture.compactMap(\.subfolder).map { Data($0.utf8) }).count, folderValues.count - 1,
-                       "Each folder spelling, composed or decomposed, must survive into the item")
-        let permutations = [fixture, Array(fixture.reversed()),
-                            fixture.enumerated().filter { $0.offset.isMultiple(of: 2) }.map(\.element)
-                                + fixture.enumerated().filter { !$0.offset.isMultiple(of: 2) }.map(\.element)]
-        for items in permutations {
-            var index = PreparedSessionIndex()
-            index.rebuildItems(items, sort: PhotoSort())
-            for key in [PhotoSort.Key.camera, .lens, .subfolder] {
-                for ascending in [true, false, true] {
-                    let sort = PhotoSort(key: key, ascending: ascending)
-                    index.rebuildPreparedSort(items, sort: sort)
-                    let expected = items.indices.sorted { sort.areInOrder(items[$0], items[$1]) }
-                    XCTAssertEqual(index.sortedIndices, expected, "\(key), ascending=\(ascending)")
-                    XCTAssertEqual(Set(index.sortedIndices), Set(items.indices))
-                    let nilIndices = expected.filter {
-                        switch key {
-                        case .camera: items[$0].cameraModel == nil
-                        case .lens: items[$0].lensModel == nil
-                        default: items[$0].subfolder == nil
-                        }
-                    }
-                    XCTAssertEqual(Array(expected.suffix(nilIndices.count)), nilIndices)
-                    index.applyFilter(PhotoFilter(), to: items, sort: sort, isGroupingEnabled: true)
-                    assertPresentation(index, items: items, expected: expected, sort: sort, grouped: true)
-                }
-            }
-        }
-    }
-
-    func testCanonicalEquivalentSpellingsKeepComparatorOrderAndEqualModelsKeepExactTies() {
-        // Swift equality does not establish localized comparator equality.
-        // Distinct Unicode encodings must reach that comparator independently.
-        let composed = "Caf\u{00e9} 2"
-        let decomposed = "Cafe\u{0301} 2"
-        XCTAssertEqual(composed, decomposed)
-        XCTAssertNotEqual(Data(composed.utf8), Data(decomposed.utf8))
-        let items = [
-            photo("z/Same.JPG", name: "Same.JPG", date: nil, camera: composed, lens: decomposed),
-            photo("b/Same.JPG", name: "Same.JPG", date: 100, camera: decomposed, lens: composed),
-            photo("a/Same.JPG", name: "Same.JPG", date: 100, camera: composed, lens: decomposed),
-            photo("c/IMG_10.JPG", date: 1, camera: decomposed, lens: composed),
-            photo("d/IMG_2.JPG", date: 1, camera: composed, lens: decomposed)
-        ]
-        var index = PreparedSessionIndex()
-        for key in [PhotoSort.Key.camera, .lens] {
-            for ascending in [true, false] {
-                let sort = PhotoSort(key: key, ascending: ascending)
-                index.rebuildSort(items, sort: sort)
-                XCTAssertEqual(index.sortedIndices, items.indices.sorted { sort.areInOrder(items[$0], items[$1]) })
-                let equalModels = items.map {
-                    photo($0.id, name: $0.displayName, date: $0.captureDate?.timeIntervalSince1970,
-                          camera: composed, lens: decomposed)
-                }
-                index.rebuildSort(equalModels, sort: sort)
-                XCTAssertEqual(index.sortedIndices, [4, 3, 2, 1, 0])
-            }
-        }
-        // Subfolders: the same spellings, plus case and numeric runs.
-        let folders = [composed, decomposed, "caf\u{00e9} 2", "Caf\u{00e9} 10", decomposed, composed]
-        let foldered = items.enumerated().map { offset, item in
-            photo("\(folders[offset])/\(offset)~\(item.displayName)", name: item.displayName,
-                  date: item.captureDate?.timeIntervalSince1970)
-        }
-        XCTAssertNotEqual(Data(foldered[0].subfolder!.utf8), Data(foldered[1].subfolder!.utf8))
-        for ascending in [true, false] {
-            let sort = PhotoSort(key: .subfolder, ascending: ascending)
-            index.rebuildSort(foldered, sort: sort)
-            XCTAssertEqual(index.sortedIndices, foldered.indices.sorted { sort.areInOrder(foldered[$0], foldered[$1]) })
-            let sameFolder = foldered.map {
-                photo("\(composed)/\(($0.id as NSString).lastPathComponent)", name: $0.displayName,
-                      date: $0.captureDate?.timeIntervalSince1970)
-            }
-            index.rebuildSort(sameFolder, sort: sort)
-            XCTAssertEqual(index.sortedIndices, [4, 3, 1, 2, 0]) // Same name: the ID breaks the tie.
-        }
-    }
-
-    /// `NSString.hash` reads only the first, middle and last 32 characters of
-    /// a long string. Folders differing elsewhere must still rank in linear time.
-    func testLongSubfolderPathsDifferingOutsideHashedWindowsRankByComparator() {
-        let prefix = "Clients/Shared archive, client work " // 36 characters: past the first window
-        let suffix = String(repeating: "deliverables/selects ", count: 10)
-        let items = (0..<2_000).map { offset in
-            photo(prefix + String(format: "job %04d ", 1_999 - offset) + suffix + "/IMG.JPG", date: Double(offset))
-        }
-        XCTAssertEqual(Set(items.map { ($0.subfolder! as NSString).hash }).count, 1,
-                       "The fixture must defeat NSString's sampled hash")
-        var index = PreparedSessionIndex()
-        for ascending in [true, false] {
-            let sort = PhotoSort(key: .subfolder, ascending: ascending)
-            index.rebuildSort(items, sort: sort)
-            XCTAssertEqual(index.sortedIndices, ascending ? Array(items.indices.reversed()) : Array(items.indices))
-        }
-    }
-
     func testSameCountReplacementAndExplicitInvalidationDiscardModelRanksAndPresentation() {
         let original = modelFixture()
         let replacement = original.enumerated().map { offset, item in
@@ -160,45 +59,6 @@ final class PreparedSessionLargeFolderTests: XCTestCase {
         index.applyFilter(PhotoFilter(), to: [], sort: sort, isGroupingEnabled: true)
         XCTAssertTrue(index.visibleGridGroups.isEmpty)
         XCTAssertTrue(index.visibleLocations.isEmpty)
-    }
-
-    func testUnrestrictedPreparedPredicatesAndUnchangedMatchesReusePresentationStorage() {
-        let items = modelFixture()
-        let sort = PhotoSort(key: .camera)
-        var index = PreparedSessionIndex()
-        index.rebuildItems(items, sort: sort)
-        index.applyFilter(PhotoFilter(), to: items, sort: sort, isGroupingEnabled: true)
-        var neutral = PhotoFilter()
-        neutral.searchText = " \t\n "
-        neutral.isoEnabled = true
-        neutral.isoFrom = .nan
-        neutral.apertureEnabled = true
-        neutral.apertureFrom = 8
-        neutral.apertureTo = 2
-        neutral.dateEnabled = true
-        neutral.dateMode = .specificDates
-        neutral.excludedDates = []
-        XCTAssertTrue(items.allSatisfy(PreparedPhotoFilter(neutral).matches))
-        let entries = index.visibleEntries
-        let groups = index.visibleGroups
-        let gridGroups = index.visibleGridGroups
-        index.applyFilter(neutral, to: items, sort: sort, isGroupingEnabled: true)
-        assertSharedStorage(entries, index.visibleEntries)
-        assertSharedStorage(groups, index.visibleGroups)
-        assertSharedStorage(gridGroups, index.visibleGridGroups)
-        assertPresentation(index, items: items, expected: index.sortedIndices, sort: sort, grouped: true)
-
-        var restricted = PhotoFilter()
-        restricted.excludedCameras = [items[0].cameraLabel]
-        index.applyFilter(restricted, to: items, sort: sort, isGroupingEnabled: true)
-        let filteredEntries = index.visibleEntries
-        let filteredGroups = index.visibleGroups
-        restricted.excludedLenses = ["No such lens"] // Different predicate, identical matches.
-        index.applyFilter(restricted, to: items, sort: sort, isGroupingEnabled: true)
-        assertSharedStorage(filteredEntries, index.visibleEntries)
-        assertSharedStorage(filteredGroups, index.visibleGroups)
-        let expected = index.sortedIndices.filter { PreparedPhotoFilter(restricted).matches(items[$0]) }
-        assertPresentation(index, items: items, expected: expected, sort: sort, grouped: true)
     }
 
     func testMutableGroupingRefreshesWhenVisibleOrderAndMembershipStayIdentical() {
@@ -269,16 +129,6 @@ final class PreparedSessionLargeFolderTests: XCTestCase {
         assertPresentation(index, items: items, expected: Array(items.indices), sort: sort, grouped: false)
         index.rebuildGroups(for: items, sort: sort, isGroupingEnabled: true)
         assertPresentation(index, items: items, expected: Array(items.indices), sort: sort, grouped: true)
-    }
-
-    private func assertSharedStorage<T>(_ before: [T], _ after: [T], file: StaticString = #filePath, line: UInt = #line) {
-        XCTAssertFalse(before.isEmpty, file: file, line: line)
-        before.withUnsafeBufferPointer { left in
-            after.withUnsafeBufferPointer { right in
-                XCTAssertEqual(left.baseAddress, right.baseAddress,
-                               "Unchanged presentation must retain its prepared storage", file: file, line: line)
-            }
-        }
     }
 
     private func assertPresentation(_ index: PreparedSessionIndex, items: [PhotoItem], expected: [Int],

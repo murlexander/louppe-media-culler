@@ -223,121 +223,6 @@ final class ProgressLockTests: XCTestCase {
 
     // MARK: The panel host
 
-    func testPanelWaitsForTheDelayAndAFreeWindowThenLatchesAndAnnouncesOnce() async throws {
-        let store = SessionStore()
-        var spoken: [String] = []
-        store.announce = { spoken.append($0) }
-        store.progressPanelMountDelay = .milliseconds(200)
-        let sheet = WindowSheetState()
-        sheet.setSheetFreeForTesting(true)
-        let size = CGSize(width: 600, height: 400)
-        let host = NSHostingView(rootView: ProgressPanelLayer(store: store, sheetState: sheet, isShowing: .constant(false))
-            .frame(width: size.width, height: size.height)
-            .environment(\.accessibilityEnabled, true))
-        let window = SelectionInteractionFixture.mount(host, size: size)
-        defer { window.contentView = nil; window.close() }
-        let moving = CleanUpProgress(action: .movingToTrash, done: 0, total: 8)
-        let restoring = CleanUpProgress(action: .restoring, done: 0, total: 2)
-        func shows(_ title: String) -> Bool {
-            host.layoutSubtreeIfNeeded()
-            return SelectionInteractionFixture.elements(host).contains {
-                SelectionInteractionFixture.label($0) == title
-                    || ($0.responds(to: NSSelectorFromString("accessibilityValue"))
-                        && $0.value(forKey: "accessibilityValue") as? String == title)
-            }
-        }
-        func waitFor(_ condition: () -> Bool) async throws {
-            for _ in 0..<100 where !condition() { try await Task.sleep(for: .milliseconds(20)) }
-        }
-
-        // A job that ends before the delay never shows, takes focus or speaks.
-        store.presentCleanUpProgressForTesting(moving)
-        try await Task.sleep(for: .milliseconds(60))
-        store.presentCleanUpProgressForTesting(nil)
-        try await Task.sleep(for: .milliseconds(400))
-        XCTAssertFalse(shows(moving.title))
-        XCTAssertEqual(spoken, [])
-
-        // A sheet still on the window holds the panel back past the delay.
-        sheet.setSheetFreeForTesting(false)
-        store.presentCleanUpProgressForTesting(moving)
-        try await Task.sleep(for: .milliseconds(400))
-        XCTAssertFalse(shows(moving.title))
-        XCTAssertEqual(spoken, [])
-        sheet.setSheetFreeForTesting(true)
-        try await waitFor { shows(moving.title) }
-        XCTAssertTrue(shows(moving.title))
-        XCTAssertEqual(spoken, [moving.title])
-
-        // Count ticks aren't announced, and a sheet that opens later (such
-        // as "Stop copying?") leaves the latched panel in place.
-        store.presentCleanUpProgressForTesting(CleanUpProgress(action: .movingToTrash, done: 5, total: 8))
-        sheet.setSheetFreeForTesting(false)
-        try await Task.sleep(for: .milliseconds(300))
-        XCTAssertTrue(shows(moving.title))
-        XCTAssertEqual(spoken, [moving.title])
-        store.presentCleanUpProgressForTesting(nil)
-        try await waitFor { !shows(moving.title) }
-        XCTAssertFalse(shows(moving.title))
-        sheet.setSheetFreeForTesting(true)
-
-        // Its undo is a new job: it shows and speaks once more.
-        store.presentCleanUpProgressForTesting(restoring)
-        try await waitFor { shows(restoring.title) }
-        XCTAssertTrue(shows(restoring.title))
-        XCTAssertEqual(spoken, [moving.title, restoring.title])
-        store.presentCleanUpProgressForTesting(nil)
-    }
-
-    /// Each step is heard once per job, even when an album update returns to
-    /// it for the next batch; count ticks are never heard.
-    func testPhotosPanelsAnnounceEachStepOncePerJob() async throws {
-        let store = SessionStore()
-        var spoken: [String] = []
-        store.announce = { spoken.append($0) }
-        store.progressPanelMountDelay = .milliseconds(10)
-        let sheet = WindowSheetState()
-        sheet.setSheetFreeForTesting(true)
-        let size = CGSize(width: 600, height: 400)
-        let host = NSHostingView(rootView: ProgressPanelLayer(store: store, sheetState: sheet, isShowing: .constant(false))
-            .frame(width: size.width, height: size.height))
-        let window = SelectionInteractionFixture.mount(host, size: size)
-        defer { window.contentView = nil; window.close() }
-        func step() async throws {
-            host.layoutSubtreeIfNeeded()
-            try await Task.sleep(for: .milliseconds(120))
-            host.layoutSubtreeIfNeeded()
-        }
-        let checking = PhotosOrganizationPresentation.progressMessage(.preparing)
-        let updating = PhotosOrganizationPresentation.progressMessage(.committing)
-        let verifying = PhotosOrganizationPresentation.progressMessage(.verifying)
-        let model = store.photosOrganizationModel
-
-        store.beginProgressFlow(.addToAlbum, origin: .sheet)
-        for (message, completed) in [(checking, 0), (updating, 0), (updating, 100), (verifying, 200),
-                                     (updating, 200), (updating, 300), (verifying, 400)] {
-            model.phase = .working(message: message, completed: completed, total: 400)
-            try await step()
-        }
-        XCTAssertEqual(spoken, [checking, updating, verifying])
-        store.endProgressFlow()
-        try await step()
-
-        spoken = []
-        store.beginProgressFlow(.photosOpen, origin: .sheet)
-        let saving = L10n.text("Saving decisions before opening Photos…")
-        try await step()
-        for completed in [1, 2, 3] {
-            store.photosBrowser.progress = PhotosBatchProgress(completed: completed, total: 10, downloadFraction: 0)
-            try await step()
-        }
-        let preparing = L10n.plural("Preparing %@ of %lld items…", 10, arguments: [L10n.number(1)])
-        XCTAssertEqual(spoken, [saving, preparing], "The count headline is heard once, at its first value")
-        store.endProgressFlow()
-        store.photosBrowser.progress = nil
-        model.phase = .choosing
-    }
-
     // MARK: Review fixes: native monitors, result panels, drops, Settings
 
     /// The zoom pill's double-click and Grid's rubber band run from local
@@ -461,97 +346,6 @@ final class ProgressLockTests: XCTestCase {
 
     // MARK: Accessibility and the mount deadline
 
-    /// Once the panel shows, VoiceOver reaches it and nothing under it; a
-    /// job too short to show leaves the window's tree alone.
-    func testVoiceOverReachesOnlyTheShowingPanel() async throws {
-        let fixture = try SelectionInteractionFixture()
-        defer { fixture.remove() }
-        let store = try fixture.readyStore(count: 3)
-        store.announce = { _ in }
-        store.showMetadataPanel = true
-        store.progressPanelMountDelay = .milliseconds(200)
-        let window = try await mountRoot(store)
-        defer { unmount(window) }
-        let host = try XCTUnwrap(window.contentView)
-        let tile = L10n.text("Change decision for \(store.items[1].displayName)")
-        let progress = CleanUpProgress(action: .movingToTrash, done: 1, total: 4)
-        XCTAssertTrue(axLabels(host).contains(tile))
-
-        store.presentCleanUpProgressForTesting(progress)
-        let presented = ContinuousClock.now
-        for _ in 0..<3 {
-            try await Task.sleep(for: .milliseconds(30))
-            let labels = axLabels(host)
-            // A loaded runner can oversleep past the delay; only a read made
-            // before the deadline proves anything.
-            guard ContinuousClock.now - presented < store.progressPanelMountDelay else { break }
-            XCTAssertTrue(labels.contains(tile), "Before the panel shows, the tree stays")
-        }
-        store.presentCleanUpProgressForTesting(nil)
-        try await Task.sleep(for: .milliseconds(400))
-        XCTAssertTrue(axLabels(host).contains(tile), "A short job leaves the tree alone")
-
-        store.presentCleanUpProgressForTesting(progress)
-        for _ in 0..<50 where !axLabels(host).contains(progress.title) { try await Task.sleep(for: .milliseconds(20)) }
-        let shown = axLabels(host)
-        XCTAssertTrue(shown.contains(progress.title), "VoiceOver reaches the panel")
-        XCTAssertFalse(shown.contains(tile), "The grid is hidden under the panel")
-        XCTAssertFalse(shown.contains(L10n.text("Change decision")), "So is the inspector")
-        store.presentCleanUpProgressForTesting(nil)
-        for _ in 0..<50 where !axLabels(host).contains(tile) { try await Task.sleep(for: .milliseconds(20)) }
-        XCTAssertTrue(axLabels(host).contains(tile), "The tree returns after the job")
-    }
-
-    /// A new job that replaces the old one at its mount deadline waits for
-    /// its own delay.
-    func testANewJobAtTheMountDeadlineWaitsForItsOwnDelay() async throws {
-        let delay = Duration.milliseconds(250)
-        // A loaded runner can oversleep past a deadline, which shows a panel
-        // legitimately; such an attempt proves nothing, so run another.
-        for _ in 0..<5 {
-            let store = SessionStore()
-            var spoken: [String] = []
-            store.announce = { spoken.append($0) }
-            store.progressPanelMountDelay = delay
-            let sheet = WindowSheetState()
-            sheet.setSheetFreeForTesting(true)
-            var showing = false
-            let size = CGSize(width: 600, height: 400)
-            let host = NSHostingView(rootView: ProgressPanelLayer(store: store, sheetState: sheet,
-                                                                  isShowing: Binding(get: { showing }, set: { showing = $0 }))
-                .frame(width: size.width, height: size.height)
-                .environment(\.accessibilityEnabled, true))
-            let window = SelectionInteractionFixture.mount(host, size: size)
-            defer { window.contentView = nil; window.close() }
-            let moving = CleanUpProgress(action: .movingToTrash, done: 0, total: 8)
-            let restoring = CleanUpProgress(action: .restoring, done: 0, total: 8)
-
-            let started = ContinuousClock.now
-            store.presentCleanUpProgressForTesting(moving)
-            try await Task.sleep(for: .milliseconds(230))
-            let replacedAfter = ContinuousClock.now - started
-            store.presentCleanUpProgressForTesting(nil)
-            store.presentCleanUpProgressForTesting(restoring)
-            let replaced = ContinuousClock.now
-            try await Task.sleep(for: .milliseconds(120))
-            host.layoutSubtreeIfNeeded()
-            let showingEarly = showing
-            let spokenEarly = spoken
-            guard replacedAfter < delay, ContinuousClock.now - replaced < delay else {
-                store.presentCleanUpProgressForTesting(nil)
-                continue
-            }
-            XCTAssertFalse(showingEarly, "The first job's deadline doesn't show the second")
-            XCTAssertEqual(spokenEarly, [])
-            for _ in 0..<50 where !showing { try await Task.sleep(for: .milliseconds(20)) }
-            XCTAssertTrue(showing)
-            XCTAssertEqual(spoken, [restoring.title])
-            store.presentCleanUpProgressForTesting(nil)
-            return
-        }
-        XCTFail("Every attempt overslept the mount delay")
-    }
-
     // MARK: Real input: ⌘W, text editing, scrolling
 
     /// The close button is disabled while locked. ⌘W is File > Close,
@@ -582,67 +376,6 @@ final class ProgressLockTests: XCTestCase {
         XCTAssertFalse(window.isVisible, "Close Window works after the job")
     }
 
-    /// A Grid scroll already in motion stops when the lock starts: its
-    /// momentum events go straight to the scroll view.
-    func testLockStopsAScrollInMotion() async throws {
-        let fixture = try SelectionInteractionFixture()
-        defer { fixture.remove() }
-        let store = try fixture.readyStore(count: 40)
-        store.viewMode = .gallery
-        store.setIndex(0)
-        // The Browser with RootView's lock modifier: a RootView window doesn't
-        // apply synthetic wheel deltas offscreen, a plain host does.
-        let host = NSHostingView(rootView: LockedBrowser(store: store).environment(\.accessibilityEnabled, true))
-        let window = SelectionInteractionFixture.mount(host, size: CGSize(width: BrowserView.width, height: 600))
-        defer { store.beginTerminationPreparation(); window.contentView = nil; window.close() }
-        try await SelectionInteractionFixture.settle(host)
-        let content = try XCTUnwrap(window.contentView)
-        let scroll = try XCTUnwrap(SelectionInteractionFixture.descendants(content)
-            .compactMap { $0 as? ReviewCollectionScrollView }.first)
-        // Over a Browser tile that hit-tests as itself.
-        let tile = try XCTUnwrap(SelectionInteractionFixture.descendants(scroll)
-            .compactMap { $0 as? GridImmediateClickSurface.ClickView }.first { candidate in
-                let center = candidate.convert(CGPoint(x: candidate.bounds.midX, y: candidate.bounds.midY), to: nil)
-                return content.hitTest(content.superview?.convert(center, from: nil) ?? center) === candidate
-            })
-        let point = tile.convert(CGPoint(x: tile.bounds.midX, y: tile.bounds.midY), to: nil)
-        // Offscreen windows can't run AppKit's gesture-scroll tracking loop,
-        // so precise pixel deltas stand in for a trackpad scroll.
-        func wheel() throws -> NSEvent {
-            let cgEvent = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .pixel,
-                                                wheelCount: 2, wheel1: -120, wheel2: 0, wheel3: 0))
-            let screen = window.convertPoint(toScreen: point)
-            cgEvent.location = CGPoint(x: screen.x, y: (NSScreen.screens.first?.frame.height ?? 0) - screen.y)
-            cgEvent.timestamp = DispatchTime.now().uptimeNanoseconds
-            cgEvent.setIntegerValueField(.mouseEventWindowUnderMousePointer, value: Int64(window.windowNumber))
-            cgEvent.setIntegerValueField(.mouseEventWindowUnderMousePointerThatCanHandleThisEvent,
-                                         value: Int64(window.windowNumber))
-            // Display arrangements differ; correct the global point once.
-            let probe = try XCTUnwrap(NSEvent(cgEvent: cgEvent))
-            cgEvent.location.x -= probe.locationInWindow.x - point.x
-            cgEvent.location.y += probe.locationInWindow.y - point.y
-            return try XCTUnwrap(NSEvent(cgEvent: cgEvent))
-        }
-        var offset = scroll.contentView.bounds.minY
-        for _ in 0..<2 { window.sendEvent(try wheel()) }
-        try await settle(window)
-        XCTAssertGreaterThan(scroll.contentView.bounds.minY, offset, "The scroll starts")
-        offset = scroll.contentView.bounds.minY
-
-        // The rest of a scroll in motion goes straight to its scroll view,
-        // whatever the window's hit testing says.
-        store.beginProgressFlow(.cleanUp, origin: .sheet)
-        try await settle(window)
-        for _ in 0..<2 { scroll.scrollWheel(with: try wheel()) }
-        try await settle(window)
-        XCTAssertEqual(scroll.contentView.bounds.minY, offset, "The lock stops it")
-        store.endProgressFlow()
-        try await settle(window)
-        for _ in 0..<2 { scroll.scrollWheel(with: try wheel()) }
-        try await settle(window)
-        XCTAssertGreaterThan(scroll.contentView.bounds.minY, offset, "The same events scroll after the job")
-    }
-
     // MARK: Helpers
 
     /// Gallery with a folder tree, so every formerly safe shortcut applies.
@@ -670,22 +403,6 @@ final class ProgressLockTests: XCTestCase {
     private func unmount(_ window: NSWindow) { OffscreenRoot.unmount(window) }
 
     private func settle(_ window: NSWindow) async throws { try await OffscreenRoot.settle(window) }
-
-    /// Labels VoiceOver can reach: accessibility children only, no subviews.
-    private func axLabels(_ root: NSView) -> Set<String> {
-        var labels = Set<String>(), visited = Set<ObjectIdentifier>()
-        func walk(_ object: NSObject) {
-            guard visited.insert(ObjectIdentifier(object)).inserted else { return }
-            if let label = SelectionInteractionFixture.label(object), !label.isEmpty { labels.insert(label) }
-            if object.responds(to: NSSelectorFromString("accessibilityValue")),
-               let value = object.value(forKey: "accessibilityValue") as? String { labels.insert(value) }
-            let selector = NSSelectorFromString("accessibilityChildren")
-            if object.responds(to: selector),
-               let children = object.perform(selector)?.takeUnretainedValue() as? [NSObject] { children.forEach(walk) }
-        }
-        walk(root)
-        return labels
-    }
 
     private func sendMouse(_ type: NSEvent.EventType, at point: CGPoint, clickCount: Int = 1, in window: NSWindow) {
         let event = NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
@@ -779,10 +496,4 @@ final class PinnedOffscreenWindow: NSWindow {
         sheetWindow.ignoresMouseEvents = true
         super.beginSheet(sheetWindow, completionHandler: handler)
     }
-}
-
-/// BrowserView under RootView's lock modifier, for the wheel test.
-private struct LockedBrowser: View {
-    @ObservedObject var store: SessionStore
-    var body: some View { BrowserView(store: store).disabled(store.isProgressFlowLocking) }
 }

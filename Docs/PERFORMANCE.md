@@ -1017,10 +1017,7 @@ creation/resource preparation.
 | Test-process peak RSS | 459 MiB | 469 MiB |
 
 RSS excludes Core ML/graphics helper memory. This single pass included concurrent
-repository activity; it is not a device-wide guarantee. Repeat with
-`LOUPPE_RAW_BENCHMARK_FOLDER` pointing to samples,
-`LOUPPE_RAW_BENCHMARK_DECODER=appleDefault` or `raw9`, and
-`swift test --disable-keychain --filter AppleRawDecoderTests/testFujiDecoderBenchmark`.
+repository activity; it is not a device-wide guarantee.
 The selected SDK's CIRAWFilter.h and [Apple's RAW 9 session](https://developer.apple.com/videos/play/wwdc2026/305/)
 verify the API/resource contract.
 
@@ -1097,12 +1094,7 @@ workers. Applied batches invalidate the old plan and rerun selection/full prefli
 so toggles preserve debounced EXIF/histogram tasks. Keep secondary inspection
 outside the media canvases.
 
-`ViewSwitchTests` mounts the real UI with 106 image files, multiple days, and
-current at Grid's distant tail. Await pixels in the visible tail tile, including
-after shared-thumbnail-cache eviction, then run five warm Gallery/Grid cycles.
-Use disposable preferences and detach/close the host. Preserve render barriers,
-media-read counts and timing limits; enum-write timing cannot verify visible
-transitions. Native wheel tests use current monotonic timestamps and await
+Native wheel tests use current monotonic timestamps and await
 bounds-change notifications for an isolated wheel before mixed phase/momentum events can cancel its animated displacement.
 The standalone wheel fixture matches the collection document's opt-out from
 AppKit responsive scrolling; XCTest has no live application event pump for its

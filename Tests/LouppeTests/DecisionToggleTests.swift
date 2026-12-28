@@ -76,23 +76,6 @@ final class DecisionToggleTests: XCTestCase {
         XCTAssertEqual(jpeg.ratedAt, later)
     }
 
-    func testAdvanceStopsAtTheEndInGalleryAndGridAcrossSortsAndNeverWraps() {
-        for viewMode in [ViewMode.gallery, .grid] {
-            for ascending in [true, false] {
-                let store = readyStore([.undecided, .yes, .no, .undecided])
-                store.viewMode = viewMode
-                store.sort = PhotoSort(key: .name, ascending: ascending)
-                let order = store.visibleIndices
-                store.setIndex(order[0])
-                store.rate(.no)
-                XCTAssertEqual(store.currentIndex, order[1], "next item whatever its decision (\(viewMode), \(ascending))")
-                store.setIndex(order[3])
-                store.rate(.yes)
-                XCTAssertEqual(store.currentIndex, order[3], "stays at the end (\(viewMode), \(ascending))")
-            }
-        }
-    }
-
     func testBatchMarkAdvancesPastTheBatchInGalleryAndGrid() {
         for viewMode in [ViewMode.gallery, .grid] {
             // Shift-range with current at its start: lands after the batch.

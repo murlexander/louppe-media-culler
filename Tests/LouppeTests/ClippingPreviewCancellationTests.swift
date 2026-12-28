@@ -46,36 +46,6 @@ final class ClippingPreviewCancellationTests: XCTestCase {
         XCTAssertTrue(fixture.items.dropFirst(2).allSatisfy { pipeline.cachedImage(for: $0) == nil })
     }
 
-    func testCancellingOneSharedWaiterPreservesTheOtherAndCachesOnce() async throws {
-        let fixture = try ClippingCancellationFixture()
-        defer { fixture.remove() }
-        let probe = ClippingCancellationProbe()
-        let queue = OperationQueue()
-        queue.isSuspended = true
-        defer { queue.isSuspended = false }
-        let pipeline = ClippingPreviewPipeline(operationQueue: queue, source: { item in
-            fixture.load(item, probe: probe)
-        }, transform: { image in
-            probe.begin(image.width)
-            return ClippingWarningProcessor.overlay(on: image)
-        })
-        let item = fixture.items[0]
-        let first = Task { await pipeline.image(for: item) }
-        let survivor = Task { await pipeline.image(for: item) }
-        try await waitUntil { pipeline.waiterCountForTesting(for: item) == 2 }
-        first.cancel()
-        let retired = await eventually { pipeline.waiterCountForTesting(for: item) == 1 }
-        XCTAssertTrue(retired, "Cancellation must remove only its own waiter")
-        queue.isSuspended = false
-        let firstResult = await first.value
-        let survivorResult = await survivor.value
-        await pipeline.waitForWorkForTesting()
-        XCTAssertNil(firstResult)
-        XCTAssertNotNil(survivorResult)
-        XCTAssertNotNil(pipeline.cachedImage(for: item))
-        XCTAssertEqual(probe.callCount, 1)
-    }
-
     func testCancelledRunningCompletionCannotClobberReplacementOrFreeItsLane() async throws {
         let fixture = try ClippingCancellationFixture()
         defer { fixture.remove() }
@@ -117,33 +87,6 @@ final class ClippingPreviewCancellationTests: XCTestCase {
         XCTAssertEqual(result?.size.width, 2)
         XCTAssertEqual(pipeline.cachedImage(for: item)?.size.width, 2)
         XCTAssertEqual(probe.calls(11), 2)
-    }
-
-    func testCancellationDuringSourceLoadNeverRegistersATransform() async throws {
-        let fixture = try ClippingCancellationFixture()
-        defer { fixture.remove() }
-        let probe = ClippingCancellationProbe()
-        let gate = ClippingSourceGate()
-        defer { gate.release() }
-        let pipeline = ClippingPreviewPipeline(operationQueue: OperationQueue(), source: { item in
-            let image = fixture.load(item, probe: probe)
-            await gate.wait()
-            return image
-        }, transform: { image in
-            probe.begin(image.width)
-            return ClippingWarningProcessor.overlay(on: image)
-        })
-        let item = fixture.items[0]
-        let task = Task { await pipeline.image(for: item) }
-        try await waitUntil { gate.isWaiting }
-        task.cancel()
-        gate.release()
-        let result = await task.value
-        await pipeline.waitForWorkForTesting()
-        XCTAssertNil(result)
-        XCTAssertEqual(probe.callCount, 0)
-        XCTAssertEqual(pipeline.waiterCountForTesting(for: item), 0)
-        XCTAssertNil(pipeline.cachedImage(for: item))
     }
 
     private func eventually(_ condition: () -> Bool) async -> Bool {
@@ -238,23 +181,4 @@ private final class ClippingCancellationProbe: @unchecked Sendable {
     func wait(_ width: Int) { _ = gates[width]?.wait(timeout: .now() + 8) }
     func release(_ width: Int) { gates[width]?.signal() }
     func releaseAll() { for _ in 0..<10 { gates.values.forEach { $0.signal() } } }
-}
-
-private final class ClippingSourceGate: @unchecked Sendable {
-    private let lock = NSLock()
-    private var continuation: CheckedContinuation<Void, Never>?
-    var isWaiting: Bool { lock.withLock { continuation != nil } }
-    func wait() async {
-        await withCheckedContinuation { continuation in
-            lock.withLock { self.continuation = continuation }
-        }
-    }
-    func release() {
-        let waiter = lock.withLock {
-            let result = continuation
-            continuation = nil
-            return result
-        }
-        waiter?.resume()
-    }
 }

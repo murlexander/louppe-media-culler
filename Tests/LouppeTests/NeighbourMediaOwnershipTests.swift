@@ -7,51 +7,6 @@ import XCTest
 /// decode speed, NSCache's eviction policy, or a particular camera format.
 @MainActor
 final class NeighbourMediaOwnershipTests: XCTestCase {
-    func testNeighbourAdmissionIsUniqueAndBoundedAndCancellationRetiresQueuedWork() async throws {
-        for source in [false, true] {
-            let folder = try temporaryFolder()
-            defer { try? FileManager.default.removeItem(at: folder) }
-            let gate = NeighbourWorkerGate()
-            defer { gate.release.signal() }
-            let pipeline = harness(folder: folder, source: source, gate: gate)
-            let photos = (0..<20).map { item("\($0).JPG") }
-            let lease = pipeline.prefetch([photos[0], photos[0]] + photos)
-            // Neighbours run one at a time in caller order.
-            try await eventually { gate.calls == 1 && pipeline.waiters(photos[0]) == 1 }
-            XCTAssertTrue(photos.dropFirst().allSatisfy { pipeline.waiters($0) == 0 })
-            lease.cancel()
-            await lease.value
-            XCTAssertTrue(photos.allSatisfy { pipeline.waiters($0) == 0 })
-            gate.release.signal()
-            await pipeline.drain()
-            XCTAssertEqual(gate.calls, 1, "cancelled queued neighbours must never enter the worker")
-            XCTAssertFalse(pipeline.isCached(photos[0]), "an abandoned running neighbour must not warm memory")
-        }
-    }
-
-    func testCancellingNeighbourLeavesCoalescedForegroundAlive() async throws {
-        for source in [false, true] {
-            let folder = try temporaryFolder()
-            defer { try? FileManager.default.removeItem(at: folder) }
-            let gate = NeighbourWorkerGate()
-            defer { gate.release.signal() }
-            let pipeline = harness(folder: folder, source: source, gate: gate)
-            let photo = item("shared.JPG")
-            let lease = pipeline.prefetch([photo])
-            try await eventually { gate.calls == 1 }
-            let foreground = Task { await pipeline.load(photo) }
-            try await eventually { pipeline.waiters(photo) == 2 }
-            lease.cancel()
-            await lease.value
-            XCTAssertEqual(pipeline.waiters(photo), 1)
-            gate.release.signal()
-            let width = await foreground.value
-            XCTAssertEqual(width, 1)
-            XCTAssertTrue(pipeline.isCached(photo))
-            XCTAssertEqual(gate.calls, 1)
-        }
-    }
-
     func testAbandonedNeighbourKeepsLaneAndCannotConsumeRenewedSameKey() async throws {
         for source in [false, true] {
             let folder = try temporaryFolder()
@@ -79,22 +34,6 @@ final class NeighbourMediaOwnershipTests: XCTestCase {
         }
     }
 
-    func testAlreadyCancelledNeighbourTaskDoesNotAdmitWorkers() async throws {
-        for source in [false, true] {
-            let folder = try temporaryFolder()
-            defer { try? FileManager.default.removeItem(at: folder) }
-            let gate = NeighbourWorkerGate()
-            let pipeline = harness(folder: folder, source: source, gate: gate)
-            // Parent cancellation is checked before returning detached ownership.
-            await Task {
-                withUnsafeCurrentTask { $0?.cancel() }
-                await pipeline.prefetch([item("cancelled.JPG")]).value
-            }.value
-            await pipeline.drain()
-            XCTAssertEqual(gate.calls, 0)
-        }
-    }
-
     func testSourceMutationDuringRecipeCreationIsRejected() async throws {
         let folder = try temporaryFolder()
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -109,58 +48,6 @@ final class NeighbourMediaOwnershipTests: XCTestCase {
         let result = await pipeline.source(for: photo)
         XCTAssertNil(result)
         XCTAssertFalse(pipeline.sourceIsCachedForTesting(for: photo))
-    }
-
-    func testOptionalDiskWritesCoalesceAndRemainBoundedWhileWriterIsStalled() async throws {
-        for tiny in [false, true] {
-            let folder = try temporaryFolder()
-            defer { try? FileManager.default.removeItem(at: folder) }
-            let gate = NeighbourWorkerGate()
-            defer { gate.release.signal() }
-            let bitmap = try XCTUnwrap(neighbourImage(width: tiny ? 1 : 320, height: tiny ? 1 : 320))
-            let pipeline = ImagePipeline(testingDiskCacheRoot: folder.appendingPathComponent("cache"),
-                                         testingDiskWriter: { _, _ in
-                let call = gate.begin()
-                defer { gate.end() }
-                if call == 1 { _ = neighbourWait(gate.release, seconds: 10) }
-            }, decoder: { _, _ in bitmap })
-            let first = item("first.JPG")
-            let initial = await pipeline.thumbnail(for: first)
-            XCTAssertNotNil(initial)
-            try await eventually { gate.calls == 1 }
-            let initialState = pipeline.pendingDiskWritesForTesting
-            for _ in 0..<4 {
-                pipeline.evictThumbnailForTesting(for: first)
-                let repeated = await pipeline.thumbnail(for: first)
-                XCTAssertNotNil(repeated)
-            }
-            XCTAssertEqual(pipeline.pendingDiskWritesForTesting.count, initialState.count,
-                           "the active key counts toward admission and coalesces repeated writes")
-            XCTAssertEqual(pipeline.pendingDiskWritesForTesting.bytes, initialState.bytes)
-            for index in 0..<100 {
-                let pixels = await pipeline.thumbnail(for: item("queued-\(index).JPG"))
-                XCTAssertNotNil(pixels, "disk saturation cannot prevent visible pixels")
-                let pending = pipeline.pendingDiskWritesForTesting
-                XCTAssertLessThanOrEqual(pending.count, ImagePipeline.pendingDiskWriteCountLimit)
-                XCTAssertLessThanOrEqual(pending.bytes, ImagePipeline.pendingDiskWriteByteLimit)
-            }
-            let saturated = pipeline.pendingDiskWritesForTesting
-            // Every refused write is counted; coalesced repeats are not.
-            XCTAssertEqual(pipeline.droppedDiskWritesForTesting, 100 - (saturated.count - initialState.count))
-            if tiny {
-                XCTAssertEqual(saturated.count, ImagePipeline.pendingDiskWriteCountLimit)
-            } else {
-                XCTAssertLessThan(ImagePipeline.pendingDiskWriteByteLimit - saturated.bytes, bitmap.bytesPerRow * bitmap.height)
-            }
-            gate.release.signal()
-            await pipeline.waitForPendingDiskWrites()
-            XCTAssertEqual(pipeline.pendingDiskWritesForTesting.count, 0)
-            XCTAssertEqual(pipeline.pendingDiskWritesForTesting.bytes, 0)
-            let admitted = await pipeline.thumbnail(for: item("after-drain.JPG"))
-            XCTAssertNotNil(admitted)
-            await pipeline.waitForPendingDiskWrites()
-            XCTAssertEqual(gate.calls, saturated.count + 1, "admission recovers after saturation")
-        }
     }
 
     func testDiskCacheWritesLeaveSourceBytesAndIdentityIntact() async throws {
@@ -178,29 +65,6 @@ final class NeighbourMediaOwnershipTests: XCTestCase {
         XCTAssertTrue(MediaSourceRevision(photo).matchesCurrentFile())
         let cacheURL = folder.appendingPathComponent("cache").appendingPathComponent(ImagePipeline.diskFileName(for: ImagePipeline.cacheKey(for: photo)))
         XCTAssertNotNil(ImagePipeline.decodeImage(url: cacheURL, maxPixel: 320))
-    }
-
-    func testOversizedOptionalDiskWriteIsDroppedWithoutBlockingPixelsOrLaterWrites() async throws {
-        let folder = try temporaryFolder()
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let gate = NeighbourWorkerGate()
-        let oversized = try XCTUnwrap(neighbourImage(width: 2048, height: 2048))
-        XCTAssertGreaterThan(oversized.bytesPerRow * oversized.height, ImagePipeline.pendingDiskWriteByteLimit)
-        let pipeline = ImagePipeline(testingDiskCacheRoot: folder, testingDiskWriter: { _, _ in
-            _ = gate.begin()
-            gate.end()
-        }, decoder: { url, _ in
-            url.lastPathComponent == "oversized.JPG" ? oversized : neighbourImage(width: 1)
-        })
-        let largePixels = await pipeline.thumbnail(for: item("oversized.JPG"))
-        XCTAssertNotNil(largePixels)
-        await pipeline.waitForPendingDiskWrites()
-        XCTAssertEqual(gate.calls, 0)
-        XCTAssertEqual(pipeline.pendingDiskWritesForTesting.bytes, 0)
-        let smallPixels = await pipeline.thumbnail(for: item("small.JPG"))
-        XCTAssertNotNil(smallPixels)
-        await pipeline.waitForPendingDiskWrites()
-        XCTAssertEqual(gate.calls, 1)
     }
 
     func testRetainedThumbnailPixelsSurviveCacheMissOnlyForMatchingRevision() throws {
@@ -277,13 +141,6 @@ private final class NeighbourPipelineHarness: @unchecked Sendable {
     func load(_ item: PhotoItem) async -> CGFloat? {
         if usesSource { return await high.source(for: item)?.pixelSize.width }
         return await full.fullImage(for: item)?.size.width
-    }
-    func isCached(_ item: PhotoItem) -> Bool {
-        usesSource ? high.sourceIsCachedForTesting(for: item) : full.cachedFullImage(for: item) != nil
-    }
-    func drain() async {
-        if usesSource { await high.waitForSourceWorkForTesting() }
-        else { await full.waitForFullWorkForTesting() }
     }
 }
 

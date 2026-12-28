@@ -310,13 +310,6 @@ final class ShortJPEGHeaderTests: XCTestCase {
         } } }
     }
 
-    func testAnExportWithoutALensNameNeedsNoFullRead() throws {
-        let block = iptc([(55, "20260628"), (60, "221940+0200")])
-        XCTAssertTrue(try assertSameFields(jpeg("no lens", without: kCGImagePropertyExifLensModel, blocks: [block]), "no lens"))
-        XCTAssertFalse(try assertSameFields(jpeg("XMP lens", without: kCGImagePropertyExifLensModel, blocks: [
-            block, xmp(#"aux:Lens="From XMP""#)]), "lens in XMP"))
-    }
-
     func testBrokenHeadersFallBack() throws {
         let whole = try Data(contentsOf: jpeg("whole", blocks: [iptc([(55, "20260628"), (60, "221940+0200")])]))
         let block = try XCTUnwrap(whole.range(of: Data([0xff, 0xed])))

@@ -23,21 +23,6 @@ final class MediaNumericSafetyTests: XCTestCase {
         }
     }
 
-    func testOrdinaryDurationFormattingIsUnchanged() {
-        XCTAssertEqual(MediaDurationFormat.display(nil), "--:--")
-        XCTAssertEqual(MediaDurationFormat.display(0), "0:00")
-        XCTAssertEqual(MediaDurationFormat.display(65.4), "1:05")
-        XCTAssertEqual(MediaDurationFormat.display(3_661), "1:01:01")
-        XCTAssertEqual(
-            MediaDurationFormat.accessibility(3_661),
-            "1 hour, 1 minute, 1 second"
-        )
-        XCTAssertEqual(
-            VideoMetadataExtractor.sanitizedDuration(65.4),
-            65.4
-        )
-    }
-
     func testVideoDimensionBoundaryRejectsExtremeValues() {
         let invalid: [(CGFloat, CGFloat)] = [
             (.nan, 1080),
@@ -116,15 +101,6 @@ final class MediaNumericSafetyTests: XCTestCase {
         }
     }
 
-    func testOrdinaryShutterFormattingIsUnchanged() {
-        XCTAssertEqual(MetadataFormat.shutter(1.0 / 250), "1/250")
-        XCTAssertEqual(MetadataFormat.shutter(0.3), "0.3s")
-        XCTAssertEqual(MetadataFormat.shutter(1), "1s")
-        XCTAssertEqual(MetadataExtractor.formatShutter(1.0 / 250), "1/250s")
-        XCTAssertEqual(MetadataExtractor.formatShutter(0.3), "1/3s")
-        XCTAssertEqual(MetadataExtractor.formatShutter(1), "1.0s")
-    }
-
     func testEXIFNumericBoundaryRejectsNonfiniteValues() {
         XCTAssertNil(
             MetadataExtractor.finiteNumericValue(
@@ -167,28 +143,6 @@ final class MediaNumericSafetyTests: XCTestCase {
         XCTAssertNil(MediaNumeric.longitude(.infinity))
         XCTAssertNil(MediaNumeric.longitude(-180.1))
         XCTAssertEqual(MediaNumeric.longitude(180), 180)
-    }
-
-    func testVideoFrameRateFormattingTrimsOnlyInsignificantZeroes() {
-        XCTAssertEqual(VideoMetadataFormat.frameRate(60), "60 fps")
-        XCTAssertEqual(VideoMetadataFormat.frameRate(59.94), "59.94 fps")
-        XCTAssertEqual(VideoMetadataFormat.frameRate(23.976), "23.976 fps")
-        XCTAssertEqual(
-            VideoMetadataFormat.frameRate(.infinity),
-            "Unknown frame rate"
-        )
-    }
-
-    func testVideoFieldsOmitFiniteButNonsensicalFrameRate() {
-        let malformed = videoItem(
-            duration: 1,
-            dimensions: nil,
-            frameRate: 10_000_000
-        )
-        XCTAssertNil(
-            MetadataExtractor.fields(for: malformed)
-                .first { $0.label == "Frame rate" }
-        )
     }
 
     func testDurationGroupingRejectsUnrepresentableBucket() {

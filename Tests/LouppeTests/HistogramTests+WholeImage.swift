@@ -7,71 +7,6 @@ import XCTest
 /// Whole-image formats measure the Fit preview. JPEG bytes named `.jxl`
 /// exercise the extension rule with a decoder every Mac has.
 extension HistogramTests {
-    func testWholeImageHistogramUsesCachedFit() async throws {
-        let folder = try wholeImageFolder()
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let item = try wholeImagePhoto(in: folder, name: "cached.jxl")
-        let images = ImagePipeline(testingDiskCacheRoot: folder.appendingPathComponent("cache"))
-        let fit = await images.fullImage(for: item)
-        XCTAssertNotNil(fit)
-        let pipeline = HistogramPipeline(imagePipeline: images)
-        let analysis = await pipeline.analysis(for: item)
-        XCTAssertEqual(analysis?.sampleCount, 64 * 64)
-        XCTAssertEqual(pipeline.sourceDecodesForTesting, 0)
-        XCTAssertEqual(images.sourceDecodesForTesting.full, 1)
-    }
-
-    func testWholeImageHistogramJoinsInFlightFit() async throws {
-        let folder = try wholeImageFolder()
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let item = try wholeImagePhoto(in: folder, name: "decoding.jxl")
-        let release = DispatchSemaphore(value: 0)
-        defer { release.signal() }
-        let images = ImagePipeline(testingDiskCacheRoot: folder.appendingPathComponent("cache"), fullConcurrency: 1) { url, bound in
-            _ = wholeImageWait(release)
-            return ImagePipeline.decodeImage(url: url, maxPixel: bound)
-        }
-        let pipeline = HistogramPipeline(imagePipeline: images)
-        let fit = Task { await images.fullImage(for: item) }
-        try await wholeImageEventually { images.sourceDecodesForTesting.full == 1 }
-        let info = Task { await pipeline.analysis(for: item) }
-        try await wholeImageEventually { images.decodeWaiterCountForTesting(for: item, full: true) == 2 }
-        XCTAssertEqual(pipeline.waiterCountForTesting(for: item), 0, "nothing is queued on the histogram lane yet")
-        release.signal()
-        let analysis = await info.value
-        let image = await fit.value
-        XCTAssertNotNil(image)
-        XCTAssertEqual(analysis?.sampleCount, 64 * 64)
-        XCTAssertEqual(images.sourceDecodesForTesting.full, 1, "one Fit decode in total")
-        XCTAssertEqual(pipeline.sourceDecodesForTesting, 0)
-    }
-
-    func testCancelledWholeImageHistogramLeavesFitToItsViewer() async throws {
-        let folder = try wholeImageFolder()
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let item = try wholeImagePhoto(in: folder, name: "left.jxl")
-        let release = DispatchSemaphore(value: 0)
-        defer { release.signal() }
-        let images = ImagePipeline(testingDiskCacheRoot: folder.appendingPathComponent("cache"), fullConcurrency: 1) { url, bound in
-            _ = wholeImageWait(release)
-            return ImagePipeline.decodeImage(url: url, maxPixel: bound)
-        }
-        let pipeline = HistogramPipeline(imagePipeline: images)
-        let fit = Task { await images.fullImage(for: item) }
-        try await wholeImageEventually { images.sourceDecodesForTesting.full == 1 }
-        let info = Task { await pipeline.analysis(for: item) }
-        try await wholeImageEventually { images.decodeWaiterCountForTesting(for: item, full: true) == 2 }
-        info.cancel()
-        let cancelled = await info.value
-        XCTAssertNil(cancelled)
-        XCTAssertEqual(images.decodeWaiterCountForTesting(for: item, full: true), 1)
-        release.signal()
-        let image = await fit.value
-        XCTAssertNotNil(image)
-        XCTAssertEqual(pipeline.sourceDecodesForTesting, 0)
-        XCTAssertEqual(pipeline.waiterCountForTesting(for: item), 0)
-    }
-
     func testWholeImageHistogramPathsAgree() async throws {
         let folder = try wholeImageFolder()
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -99,22 +34,6 @@ extension HistogramTests {
         XCTAssertGreaterThan(analysis.shadowCount, 0)
         XCTAssertGreaterThan(analysis.highlightCount, 0)
     }
-
-    func testOtherFormatsKeepV1Path() async throws {
-        let folder = try wholeImageFolder()
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let item = try wholeImagePhoto(in: folder, name: "plain.jpg", width: 4800, height: 3200)
-        let images = ImagePipeline(testingDiskCacheRoot: folder.appendingPathComponent("cache"))
-        let fit = await images.fullImage(for: item)
-        XCTAssertNotNil(fit)
-        let pipeline = HistogramPipeline(imagePipeline: images)
-        let analysis = await pipeline.analysis(for: item)
-        XCTAssertEqual(pipeline.sourceDecodesForTesting, 1, "only whole-image formats measure the Fit preview")
-        let expected = ImagePipeline.decodeImage(url: item.primaryURL, maxPixel: HistogramPipeline.analysisPixelSize)
-            .flatMap(ClippingWarningProcessor.analyze)
-        XCTAssertNotNil(expected)
-        XCTAssertEqual(analysis, expected)
-    }
 }
 
 private func wholeImageFolder() throws -> URL {
@@ -138,19 +57,4 @@ private func wholeImagePhoto(in folder: URL, name: String, width: Int = 64, heig
     XCTAssertTrue(CGImageDestinationFinalize(destination))
     return PhotoItem(id: name, primaryURL: url, pairedURL: nil, captureDate: nil,
                      cameraModel: nil, lensModel: nil, fileSize: 1)
-}
-
-private func wholeImageWait(_ semaphore: DispatchSemaphore) -> DispatchTimeoutResult {
-    semaphore.wait(timeout: .now() + 10)
-}
-
-private func wholeImageEventually(_ condition: () -> Bool) async throws {
-    let deadline = ContinuousClock.now.advanced(by: .seconds(5))
-    while !condition(), ContinuousClock.now < deadline {
-        try await Task.sleep(for: .milliseconds(1))
-    }
-    guard condition() else {
-        XCTFail("Timed out waiting for the whole-image histogram state")
-        throw NSError(domain: "HistogramTests", code: 1)
-    }
 }

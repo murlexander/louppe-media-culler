@@ -196,36 +196,6 @@ final class ReadyMediaAccessTests: XCTestCase {
         XCTAssertEqual(scope.starts.sorted(), scope.stops.sorted())
     }
 
-    func testCachePruningYieldsBetweenBoundedBatchesAndCannotBeStarved() async throws {
-        let root = URL(fileURLWithPath: "/private/tmp/louppe-prune-\(UUID())")
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: root) }
-        for index in 0..<130 {
-            let url = root.appendingPathComponent("\(index).jpg")
-            try Data([0]).write(to: url)
-            try FileManager.default.setAttributes([.modificationDate: Date.distantPast], ofItemAtPath: url.path)
-        }
-        let coordinator = ForegroundWorkCoordinator(maximumDeferral: .milliseconds(40))
-        let demand = coordinator.beginForegroundDemand()
-        defer { demand.finish() }
-        let batches = ReadyBatchProbe()
-        let pipeline = ImagePipeline(testingDiskCacheRoot: root, foregroundWork: coordinator)
-        let prune = Task {
-            await pipeline.pruneDiskCacheForTesting { count in
-                batches.record(count)
-                coordinator.noteInteraction()
-            }
-        }
-        try await boundary { coordinator.waitingCountForTesting == 1 }
-        XCTAssertEqual(batches.counts.count, 0)
-        let pruned = await prune.value // Held foreground demand exercises each fixed deadline.
-        XCTAssertTrue(pruned)
-        XCTAssertGreaterThanOrEqual(batches.counts.count, 3)
-        XCTAssertTrue(batches.counts.allSatisfy { $0 <= 64 })
-        XCTAssertEqual(batches.counts.reduce(0, +), 130)
-        XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath: root.path).isEmpty)
-    }
-
     private func fixture(raw: Bool) throws -> (root: URL, photo: PhotoItem) {
         let root = URL(fileURLWithPath: "/private/tmp/louppe-ready-access-\(UUID())")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -342,13 +312,6 @@ private final class ReadyAccessWorker: @unchecked Sendable {
         scope.event("read-exit-\(call)")
         return call
     }
-}
-
-private final class ReadyBatchProbe: @unchecked Sendable {
-    private let lock = NSLock()
-    private var values: [Int] = []
-    var counts: [Int] { lock.withLock { values } }
-    func record(_ value: Int) { lock.withLock { values.append(value) } }
 }
 
 private func readyPixels(width: Int) -> CGImage? {

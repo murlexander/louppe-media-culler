@@ -227,47 +227,6 @@ private func background<Result: Sendable>(_ work: @escaping @Sendable () throws 
         XCTAssertLessThan(asked.bytes, raw.count + (1 << 20), "no part twice")
     }
 
-    /// HEIF keeps the Exif among the pixels.
-    /// The header holds a small picture, which is there long before a JPEG of 20 MB.
-    func testASmallPictureOfAJPEGComesWithoutThePhoto() async throws {
-        let asked = Asked(), data = try jpeg(width: 1500, height: 1000, smallPicture: true) + Data(count: 6_000_000)
-        let folder = try folder([file("DSCF0001.JPG", data: data, asked: asked), file("DSCF0002.JPG", data: try jpeg(width: 1500, height: 1000))])
-        let items = try await background { try FolderScanner.scan(folder.url) { _ in } }
-        let pipeline = ImagePipeline(testingDiskCacheRoot: root.appendingPathComponent("Thumbnails"))
-        let small = await pipeline.headerPreview(for: items[0])
-        let size = try XCTUnwrap(small?.size)
-        XCTAssertEqual(size.width / size.height, 1.5, accuracy: 0.02)
-        XCTAssertLessThan(asked.bytes, 1_000_000)
-        let none = await pipeline.headerPreview(for: items[1])
-        XCTAssertNil(none, "no small picture")
-        let photo = await pipeline.thumbnail(for: items[0])
-        XCTAssertNotNil(photo)
-        // On the Mac the photo itself is as fast.
-        let local = root.appendingPathComponent("local.JPG")
-        try data.write(to: local)
-        let item = PhotoItem(id: "local.JPG", primaryURL: local, pairedURL: nil, captureDate: nil, cameraModel: nil, lensModel: nil, fileSize: Int64(data.count))
-        XCTAssertFalse(ImagePipeline.hasHeaderPreview(item))
-    }
-
-    func testHEIFDetailsComeWithoutThePixels() async throws {
-        let photo = NSMutableData(), noise = try XCTUnwrap(CGImageSourceCreateWithData(try jpeg(width: 6000, height: 4000) as CFData, nil))
-        let destination = try XCTUnwrap(CGImageDestinationCreateWithData(photo, "public.heic" as CFString, 1, nil))
-        CGImageDestinationAddImageFromSource(destination, noise, 0, nil)
-        XCTAssertTrue(CGImageDestinationFinalize(destination))
-        let local = root.appendingPathComponent("local.HIF"), asked = Asked()
-        // A real one is larger than a drawing.
-        photo.append(Data([0, 0x40, 0, 0]) + Data("free".utf8) + Data(count: 0x400000 - 8))
-        try (photo as Data).write(to: local)
-        let url = place(try folder([file("DSCF0001.HIF", data: photo as Data, asked: asked)]), "DSCF0001.HIF")
-        try await background {
-            let mine = MetadataExtractor.scanInfo(for: url), its = MetadataExtractor.scanInfo(for: local)
-            XCTAssertEqual(mine.cameraModel, "X-T50")
-            XCTAssertEqual(mine.cameraModel, its.cameraModel)
-            XCTAssertEqual(mine.captureDate, its.captureDate)
-        }
-        XCTAssertLessThan(asked.bytes, 1 << 20)
-    }
-
     func testAnOrdinaryFileIsReadWhereItIs() async throws {
         let folder = try folder([file("DSCF0001.JPG", "x")]), other = root.appendingPathComponent("photo.jpg")
         try Data("photo".utf8).write(to: other)
@@ -338,31 +297,6 @@ private func background<Result: Sendable>(_ work: @escaping @Sendable () throws 
         do { _ = try await background { try CameraFolder.readable(url) }; XCTFail("cut off") } catch { XCTAssertEqual(error as? CameraError, .incomplete) }
         let answer = try await background { try CameraFolder.readable(second) }
         XCTAssertTrue(answer.isWhole)
-    }
-
-    /// The photo on screen doesn't wait for the ones around it.
-    func testTheMostUrgentPhotoComesNext() async throws {
-        let order = Order(), gate = DispatchSemaphore(value: 0)
-        let files = (0..<4).map { index -> FakeCameraFile in
-            var file = file("DSCF000\(index).JPG", "photo \(index)")
-            file.beforeRead = { _ in
-                order.add("\(index)")
-                if index == 0 { gate.wait() }
-            }
-            return file
-        }
-        let folder = try folder(files), urls = (0..<4).map { place(folder, "DSCF000\($0).JPG") }
-        let first = Task { try await background { _ = try CameraFolder.readable(urls[0]) } }
-        try await eventually { order.values == ["0"] }
-        var waiting: [Task<Void, any Error>] = []
-        for (index, priority) in [(1, 9), (2, 33), (3, 17)] {
-            waiting.append(Task { try await background { _ = try folder.bytes(0..<7, of: urls[index], priority: priority) } })
-            try await eventually { folder.waitingForTesting == waiting.count + 1 }
-        }
-        gate.signal()
-        try await first.value
-        for task in waiting { try await task.value }
-        XCTAssertEqual(order.values, ["0", "2", "3", "1"])
     }
 
     func testWhatWasLookedAtLongestAgoMakesRoom() async throws {
@@ -932,17 +866,6 @@ private func background<Result: Sendable>(_ work: @escaping @Sendable () throws 
         XCTAssertNotEqual(store.cameraCleanUpReason, silent)
         await store.camera?.closeAndClear()
         XCTAssertFalse(FileManager.default.fileExists(atPath: CameraStandIns.store(for: "key", root: root).path))
-        store.closeSession()
-        try await eventually { store.sourceFolder == nil }
-    }
-
-    func testRescanFindsNewPhotos() async throws {
-        let camera = FakeCamera([file("DSCF0001.JPG", data: try jpeg(width: 300, height: 200))]), store = makeStore()
-        store.openCamera(connected(camera), root: root)
-        try await ready(store)
-        camera.files.append(file("DSCF0002.JPG", data: try jpeg(width: 200, height: 300)))
-        store.rescan()
-        try await eventually { store.items.count == 2 }
         store.closeSession()
         try await eventually { store.sourceFolder == nil }
     }

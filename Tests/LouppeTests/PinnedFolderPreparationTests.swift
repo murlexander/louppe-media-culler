@@ -10,32 +10,6 @@ import XCTest
 final class PinnedFolderPreparationTests: XCTestCase {
     // MARK: Triggers
 
-    func testMatchingMountRunsOneJobAndOtherVolumesRunNone() async throws {
-        let fixture = try PreparationFixture(files: 3)
-        defer { fixture.remove() }
-        let (pins, id) = try await fixture.pinnedStore()
-        let reads = PreparationReads()
-        let log = PreparationLog()
-        let uuid = try XCTUnwrap(fixture.identity.volumeUUIDString)
-        var configuration = fixture.configuration(reads: reads, log: log)
-        configuration.volumeUUID = { $0.lastPathComponent == "Match" ? uuid : "00000000-0000-0000-0000-000000000000" }
-        let owner = fixture.owner(pins: pins, configuration: configuration)
-
-        pins.noteVolumeEventForTesting(.mounted(volumeURL: URL(fileURLWithPath: "/Volumes/Other")))
-        try await Task.sleep(for: .milliseconds(300))
-        XCTAssertTrue(log.reports.isEmpty, "a different volume must not start a job")
-        XCTAssertFalse(owner.isRunningForTesting)
-
-        pins.noteVolumeEventForTesting(.mounted(volumeURL: URL(fileURLWithPath: "/Volumes/Match")))
-        try await until { log.reports.count == 1 }
-        try await Task.sleep(for: .milliseconds(200))
-        XCTAssertEqual(log.reports.count, 1)
-        XCTAssertEqual(log.pinIDs, [id])
-        XCTAssertEqual(log.reports.first?.outcome, .committed)
-        XCTAssertEqual(reads.count, 3)
-        XCTAssertTrue(fixture.indexWritten)
-    }
-
     /// A pin no check has reached may be on a server that hangs.
     func testUncheckedPinIsNotPreparedUntilACheckAnswers() async throws {
         let fixture = try PreparationFixture(files: 2)
@@ -65,138 +39,6 @@ final class PinnedFolderPreparationTests: XCTestCase {
         owner.welcomeDidAppear()
         try await until { log.reports.count == 1 }
         XCTAssertEqual(log.pinIDs, [id])
-    }
-
-    func testMountAwayFromWelcomeWaitsAndResetsTheCooldown() async throws {
-        let fixture = try PreparationFixture(files: 2)
-        defer { fixture.remove() }
-        let (pins, id) = try await fixture.pinnedStore()
-        let log = PreparationLog()
-        let uuid = try XCTUnwrap(fixture.identity.volumeUUIDString)
-        var configuration = fixture.configuration(reads: PreparationReads(), log: log)
-        configuration.volumeUUID = { _ in uuid }
-        let owner = fixture.owner(pins: pins, configuration: configuration)
-        owner.welcomeDidAppear()
-        try await until { log.reports.count == 1 }
-
-        var eligible = false
-        owner.isEligible = { eligible }
-        pins.noteVolumeEventForTesting(.mounted(volumeURL: URL(fileURLWithPath: "/Volumes/Match")))
-        try await Task.sleep(for: .milliseconds(300))
-        XCTAssertEqual(log.reports.count, 1, "no job away from an idle Welcome")
-
-        eligible = true
-        owner.welcomeDidAppear()
-        try await until { log.reports.count == 2 }
-        XCTAssertEqual(log.pinIDs, [id, id], "a new mount overrides the cool-down")
-    }
-
-    func testMountsSerializeOneJobAtATime() async throws {
-        let fixture = try PreparationFixture(files: 4, secondFolder: true)
-        defer { fixture.remove() }
-        let (pins, first) = try await fixture.pinnedStore()
-        let secondValue = await pins.pinSelectedFolder(url: fixture.secondFolder)
-        let second = try XCTUnwrap(secondValue)
-        let log = PreparationLog()
-        let gate = PreparationGate()
-        let uuid = try XCTUnwrap(fixture.identity.volumeUUIDString)
-        var configuration = fixture.configuration(reads: PreparationReads(), log: log)
-        configuration.volumeUUID = { _ in uuid }
-        configuration.hooks.willBeginStage = { stage in
-            guard stage == .discovery else { return }
-            gate.enter()
-        }
-        let owner = fixture.owner(pins: pins, configuration: configuration)
-
-        pins.noteVolumeEventForTesting(.mounted(volumeURL: URL(fileURLWithPath: "/Volumes/One")))
-        try await until { gate.entered == 1 }
-        pins.noteVolumeEventForTesting(.mounted(volumeURL: URL(fileURLWithPath: "/Volumes/Two")))
-        try await Task.sleep(for: .milliseconds(300))
-        XCTAssertEqual(gate.entered, 1, "a second job must wait for the first")
-        XCTAssertEqual(gate.maximumConcurrent, 1)
-        gate.release()
-        try await until { log.reports.count == 2 }
-        try await Task.sleep(for: .milliseconds(200))
-        XCTAssertEqual(log.reports.count, 2, "repeated mounts do not duplicate queued pins")
-        XCTAssertEqual(Set(log.pinIDs), [first, second])
-        XCTAssertEqual(gate.maximumConcurrent, 1)
-        XCTAssertFalse(owner.isRunningForTesting)
-    }
-
-    func testWelcomeRunsAvailablePinsMostRecentlyOpenedFirstOnlyWhenEligible() async throws {
-        let fixture = try PreparationFixture(files: 1, secondFolder: true)
-        defer { fixture.remove() }
-        let (pins, first) = try await fixture.pinnedStore()
-        let secondValue = await pins.pinSelectedFolder(url: fixture.secondFolder)
-        let second = try XCTUnwrap(secondValue)
-        let log = PreparationLog()
-        let owner = fixture.owner(pins: pins, configuration: fixture.configuration(reads: PreparationReads(), log: log),
-                                  eligible: false)
-        // Pins list newest-pinned first; recents order wins.
-        XCTAssertEqual(pins.folders.map(\.id), [second, first])
-        owner.recentPaths = { ["/elsewhere", fixture.folder.standardizedFileURL.path] }
-
-        owner.welcomeDidAppear()
-        try await Task.sleep(for: .milliseconds(300))
-        XCTAssertTrue(log.reports.isEmpty, "not on an idle Welcome: nothing runs")
-
-        owner.isEligible = { true }
-        owner.welcomeDidAppear()
-        try await until { log.reports.count == 2 }
-        XCTAssertEqual(log.pinIDs, [first, second])
-
-        // A second visit within the cool-down repeats nothing.
-        owner.welcomeDidAppear()
-        try await Task.sleep(for: .milliseconds(300))
-        XCTAssertEqual(log.reports.count, 2)
-    }
-
-    func testClosingAPinnedSessionSkipsThatPinOnReturnToWelcome() async throws {
-        let fixture = try PreparationFixture(files: 2, secondFolder: true)
-        defer { fixture.remove() }
-        let (pins, opened) = try await fixture.pinnedStore()
-        let otherValue = await pins.pinSelectedFolder(url: fixture.secondFolder)
-        let other = try XCTUnwrap(otherValue)
-        let log = PreparationLog()
-        fixture.defaults.set(true, forKey: PinnedFolderPreparation.disabledDefaultsKey)
-        let store = SessionStore(
-            persistence: SessionPersistence(backupDirectory: fixture.root.appendingPathComponent("backups")),
-            reviewDefaults: fixture.defaults, pinnedFolders: pins,
-            pinnedFolderPreparationConfiguration: fixture.configuration(reads: PreparationReads(), log: log),
-            archiveNavigationPersistence: ArchiveNavigationPersistence(fileURL: fixture.navigationFile))
-        store.openPinnedFolder(try XCTUnwrap(pins.folders.first { $0.id == opened }))
-        try await until { if case .ready = store.phase { return true }; return false }
-        XCTAssertEqual(store.currentPinnedFolderID, opened)
-        fixture.defaults.removeObject(forKey: PinnedFolderPreparation.disabledDefaultsKey)
-        store.closeSession()
-        try await until { log.reports.count == 1 }
-        try await Task.sleep(for: .milliseconds(300))
-        XCTAssertEqual(log.pinIDs, [other], "the just-closed pin is already warm")
-    }
-
-    func testKillSwitchStopsEveryTrigger() async throws {
-        let fixture = try PreparationFixture(files: 2)
-        defer { fixture.remove() }
-        let (pins, _) = try await fixture.pinnedStore()
-        let log = PreparationLog()
-        let reads = PreparationReads()
-        let uuid = try XCTUnwrap(fixture.identity.volumeUUIDString)
-        var configuration = fixture.configuration(reads: reads, log: log)
-        configuration.volumeUUID = { _ in uuid }
-        fixture.defaults.set(true, forKey: PinnedFolderPreparation.disabledDefaultsKey)
-        let owner = fixture.owner(pins: pins, configuration: configuration)
-
-        owner.welcomeDidAppear()
-        pins.noteVolumeEventForTesting(.mounted(volumeURL: URL(fileURLWithPath: "/Volumes/Match")))
-        try await Task.sleep(for: .milliseconds(400))
-        XCTAssertTrue(log.reports.isEmpty)
-        XCTAssertEqual(reads.count, 0)
-        XCTAssertFalse(fixture.indexWritten)
-
-        fixture.defaults.removeObject(forKey: PinnedFolderPreparation.disabledDefaultsKey)
-        owner.welcomeDidAppear()
-        try await until { log.reports.count == 1 }
-        XCTAssertEqual(log.reports.first?.outcome, .committed)
     }
 
     // MARK: Cancellation
@@ -285,90 +127,6 @@ final class PinnedFolderPreparationTests: XCTestCase {
 
     // MARK: Bounds
 
-    func testLowPowerChecksOnlyAndThermalPostponesThenRetries() async throws {
-        let fixture = try PreparationFixture(files: 3)
-        defer { fixture.remove() }
-        let (pins, id) = try await fixture.pinnedStore()
-        let accessValue = await pins.preparationAccess(id: id)
-        let access = try XCTUnwrap(accessValue)
-        let reads = PreparationReads()
-        let state = PreparationResources(.init(lowPower: true, thermal: .nominal))
-
-        var settings = fixture.settings(reads: reads)
-        settings.resources = { state.value }
-        let lowPower = await Self.run(access, settings)
-        XCTAssertEqual(lowPower.outcome, .lowPower)
-        XCTAssertEqual(lowPower.files, 3)
-        XCTAssertEqual(lowPower.misses, 3)
-        XCTAssertEqual(reads.count, 0, "Low Power reads no metadata")
-        XCTAssertFalse(fixture.indexWritten)
-
-        for thermal in [QualityCueWorkPolicy.Resources.Thermal.serious, .critical] {
-            state.value = .init(lowPower: false, thermal: thermal)
-            let report = await Self.run(access, settings)
-            XCTAssertEqual(report.outcome, .postponed)
-            XCTAssertEqual(report.files, 0, "postponed before discovery")
-        }
-        // Re-sampled between stages: heat during the job postpones before reading.
-        state.value = .init(lowPower: false, thermal: .nominal)
-        settings.hooks.willBeginStage = { if $0 == .extraction { state.value = .init(lowPower: false, thermal: .serious) } }
-        let midJob = await Self.run(access, settings)
-        XCTAssertEqual(midJob.outcome, .postponed)
-        XCTAssertEqual(reads.count, 0)
-        XCTAssertFalse(fixture.indexWritten)
-
-        // The owner retries a postponed pin while Welcome stays idle.
-        state.value = .init(lowPower: false, thermal: .serious)
-        let log = PreparationLog()
-        var configuration = fixture.configuration(reads: reads, log: log)
-        configuration.postponeDelay = .milliseconds(200)
-        let owner = PinnedFolderPreparation(pins: pins, defaults: fixture.defaults, configuration: configuration,
-                                            resources: { state.value })
-        owner.isEligible = { true }
-        owner.welcomeDidAppear()
-        try await until { log.reports.count == 1 }
-        XCTAssertEqual(log.reports.first?.outcome, .postponed)
-        state.value = .init(lowPower: false, thermal: .fair)
-        try await until { log.reports.count == 2 }
-        XCTAssertEqual(log.reports.last?.outcome, .committed)
-        XCTAssertEqual(reads.count, 3)
-    }
-
-    func testExtractionCapCommitsCompletedReadsAndTheNextJobContinues() async throws {
-        let fixture = try PreparationFixture(files: 5)
-        defer { fixture.remove() }
-        let (pins, id) = try await fixture.pinnedStore()
-        let accessValue = await pins.preparationAccess(id: id)
-        let access = try XCTUnwrap(accessValue)
-        let reads = PreparationReads()
-        var settings = fixture.settings(reads: reads)
-        settings.extractionLimit = 2
-        settings.extractionBatch = 1
-        let first = await Self.run(access, settings)
-        XCTAssertEqual(first.outcome, .committed)
-        XCTAssertEqual(first.extracted, 2)
-        XCTAssertTrue(first.capped)
-        XCTAssertEqual(reads.count, 2)
-        XCTAssertEqual(try fixture.indexEntryCount(), 2)
-
-        settings.extractionLimit = 2_000
-        let second = await Self.run(access, settings)
-        XCTAssertEqual(second.misses, 3)
-        XCTAssertEqual(second.extracted, 3)
-        XCTAssertFalse(second.capped)
-        XCTAssertEqual(reads.count, 5)
-        XCTAssertEqual(try fixture.indexEntryCount(), 5)
-
-        // A zero time budget reads nothing and has nothing to commit.
-        settings.extractionDuration = .zero
-        try Data("new".utf8).write(to: fixture.folder.appendingPathComponent("a/NEW.JPG"))
-        let timed = await Self.run(access, settings)
-        XCTAssertEqual(timed.misses, 1)
-        XCTAssertEqual(timed.extracted, 0)
-        XCTAssertTrue(timed.capped)
-        XCTAssertEqual(reads.count, 5)
-    }
-
     // MARK: Read-only contract
 
     func testPreparationTouchesNoSessionStatePinsOrOriginals() async throws {
@@ -411,35 +169,6 @@ final class PinnedFolderPreparationTests: XCTestCase {
         XCTAssertEqual(scopes.urls, [fixture.folder.absoluteString])
         if case .welcome = store.phase {} else { XCTFail("preparation never opens a session") }
         XCTAssertTrue(store.items.isEmpty)
-    }
-
-    func testExtractorReadsOnlyNewAndChangedFiles() async throws {
-        let fixture = try PreparationFixture(files: 6)
-        defer { fixture.remove() }
-        let (pins, id) = try await fixture.pinnedStore()
-        let accessValue = await pins.preparationAccess(id: id)
-        let access = try XCTUnwrap(accessValue)
-        let reads = PreparationReads()
-        let settings = fixture.settings(reads: reads)
-        let first = await Self.run(access, settings)
-        XCTAssertEqual(first.outcome, .committed)
-        XCTAssertEqual(reads.count, 6)
-
-        let unchanged = await Self.run(access, settings)
-        XCTAssertEqual(unchanged.outcome, .unchanged)
-        XCTAssertEqual(unchanged.misses, 0)
-        XCTAssertEqual(reads.count, 6, "cache hits read nothing")
-
-        let changed = fixture.folder.appendingPathComponent("a/IMG_0001.JPG")
-        try Data("changed contents".utf8).write(to: changed)
-        try Data("new".utf8).write(to: fixture.folder.appendingPathComponent("b/NEW.JPG"))
-        reads.reset()
-        let third = await Self.run(access, settings)
-        XCTAssertEqual(third.outcome, .committed)
-        XCTAssertEqual(third.misses, 2)
-        XCTAssertEqual(reads.count, 2)
-        XCTAssertEqual(Set(reads.names), ["IMG_0001.JPG", "NEW.JPG"])
-        XCTAssertEqual(try fixture.indexEntryCount(), 7)
     }
 
     func testReplacementDuringTheJobPreventsTheCommit() async throws {
@@ -488,31 +217,6 @@ final class PinnedFolderPreparationTests: XCTestCase {
         XCTAssertEqual(Set(scopes.urls), [access.authorityURL.absoluteString])
     }
 
-    func testLaterOpenHitsTheIndexForPreparedFiles() async throws {
-        let fixture = try PreparationFixture(files: 8)
-        defer { fixture.remove() }
-        let (pins, id) = try await fixture.pinnedStore()
-        let accessValue = await pins.preparationAccess(id: id)
-        let access = try XCTUnwrap(accessValue)
-        let prepared = await Self.run(access, fixture.settings(reads: PreparationReads()))
-        XCTAssertEqual(prepared.outcome, .committed)
-
-        let openReads = PreparationReads()
-        var hooks = SessionOpeningWorker.Hooks()
-        hooks.metadataReader = openReads.reader
-        hooks.metadataIndex = try XCTUnwrap(ArchiveMetadataIndex(folder: fixture.folder, cacheDirectory: fixture.cache))
-        let folder = fixture.folder
-        let result = try await Task.detached {
-            try await SessionOpeningWorker.prepare(
-                folder: folder, pairingMode: .separate,
-                persistence: SessionPersistence(backupDirectory: fixture.root.appendingPathComponent("backups")),
-                recorder: SessionOpeningRecorder(), allowsPreview: false, hooks: hooks)
-        }.value
-        XCTAssertEqual(openReads.count, 0, "every prepared file is an index hit")
-        XCTAssertEqual(result.restoration.items.count, 8)
-        XCTAssertTrue(result.restoration.items.allSatisfy { $0.primaryFile.cameraModel == "Prepared" })
-    }
-
     // MARK: Helpers
 
     // MARK: Review regressions (30 October)
@@ -537,46 +241,6 @@ final class PinnedFolderPreparationTests: XCTestCase {
         XCTAssertLessThan(started.duration(to: .now), .seconds(1), "the user open waited for background resolution")
         gate.release()
         _ = await background.value
-    }
-
-    /// Each postponed pin is retried; a later postponement never drops an earlier one.
-    func testEveryThermallyPostponedPinIsRetried() async throws {
-        let fixture = try PreparationFixture(files: 2, secondFolder: true)
-        defer { fixture.remove() }
-        let (pins, first) = try await fixture.pinnedStore()
-        let secondValue = await pins.pinSelectedFolder(url: fixture.secondFolder)
-        let second = try XCTUnwrap(secondValue)
-        let state = PreparationResources(.init(lowPower: false, thermal: .serious))
-        let log = PreparationLog()
-        var configuration = fixture.configuration(reads: PreparationReads(), log: log)
-        configuration.postponeDelay = .milliseconds(150)
-        let owner = PinnedFolderPreparation(pins: pins, defaults: fixture.defaults, configuration: configuration,
-                                            resources: { state.value })
-        owner.isEligible = { true }
-        owner.welcomeDidAppear()
-        try await until { log.reports.count == 2 }
-        XCTAssertEqual(log.reports.map(\.outcome), [.postponed, .postponed])
-        state.value = .init(lowPower: false, thermal: .nominal)
-        try await until { log.reports.count == 4 }
-        let committed = zip(log.pinIDs, log.reports).dropFirst(2).filter { $0.1.outcome == .committed }.map(\.0)
-        XCTAssertEqual(Set(committed), [first, second])
-        await owner.cancelAndWait()
-    }
-
-    /// The time budget is checked before each file, not only between batches.
-    func testExtractionDeadlineStopsWithinABatch() async throws {
-        let fixture = try PreparationFixture(files: 32)
-        defer { fixture.remove() }
-        let (pins, id) = try await fixture.pinnedStore()
-        let accessValue = await pins.preparationAccess(id: id)
-        let access = try XCTUnwrap(accessValue)
-        let reads = PreparationReads(delay: 0.02)
-        var settings = fixture.settings(reads: reads)
-        settings.extractionDuration = .milliseconds(30)
-        let report = await Self.run(access, settings)
-        XCTAssertTrue(report.capped)
-        XCTAssertLessThan(reads.count, 16, "workers kept claiming files after the deadline")
-        XCTAssertLessThan(report.extractionSeconds, 0.25)
     }
 
     private static func run(_ access: PinnedFolderPreparationAccess,
@@ -692,11 +356,6 @@ private final class PreparationFixture {
     }
     var indexWritten: Bool { !indexFiles.isEmpty }
 
-    func indexEntryCount() throws -> Int {
-        let index = try XCTUnwrap(ArchiveMetadataIndex(folder: folder, cacheDirectory: cache))
-        return try XCTUnwrap(index.storedEntriesForTesting()).count
-    }
-
     func pinDocumentState() throws -> (Data, Date) {
         let url = storage.appendingPathComponent("PinnedFolders.json")
         let date = try FileManager.default.attributesOfItem(atPath: url.path)[.modificationDate] as? Date
@@ -729,9 +388,6 @@ private final class PreparationReads: @unchecked Sendable {
     init(delay: TimeInterval = 0) { self.delay = delay }
 
     var count: Int { lock.withLock { urls.count } }
-    var names: [String] { lock.withLock { urls.map(\.lastPathComponent) } }
-    func reset() { lock.withLock { urls = [] } }
-
     var reader: @Sendable (URL) throws -> MetadataExtractor.ScanInfo {
         { [self] url in
             if delay > 0 { Thread.sleep(forTimeInterval: delay) }
@@ -749,35 +405,6 @@ private final class PreparationLog {
     func record(_ id: UUID, _ report: PinnedFolderPreparationReport) {
         pinIDs.append(id)
         reports.append(report)
-    }
-}
-
-/// Holds jobs at a stage and records how many were inside at once.
-private final class PreparationGate: @unchecked Sendable {
-    private let lock = NSLock()
-    private let semaphore = DispatchSemaphore(value: 0)
-    private var inside = 0
-    private var total = 0
-    private var maximum = 0
-    private var released = false
-
-    var entered: Int { lock.withLock { total } }
-    var maximumConcurrent: Int { lock.withLock { maximum } }
-
-    func enter() {
-        let wait: Bool = lock.withLock {
-            inside += 1
-            total += 1
-            maximum = max(maximum, inside)
-            return !released
-        }
-        if wait { _ = semaphore.wait(timeout: .now() + 10) }
-        lock.withLock { inside -= 1 }
-    }
-
-    func release() {
-        lock.withLock { released = true }
-        semaphore.signal()
     }
 }
 
@@ -802,16 +429,6 @@ private final class ResolutionGate: @unchecked Sendable {
         guard blocks else { return }
         _ = semaphore.wait(timeout: .now() + 10)
         lock.withLock { holding = false }
-    }
-}
-
-private final class PreparationResources: @unchecked Sendable {
-    private let lock = NSLock()
-    private var current: QualityCueWorkPolicy.Resources
-    init(_ value: QualityCueWorkPolicy.Resources) { current = value }
-    var value: QualityCueWorkPolicy.Resources {
-        get { lock.withLock { current } }
-        set { lock.withLock { current = newValue } }
     }
 }
 

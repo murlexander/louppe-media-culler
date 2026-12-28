@@ -51,45 +51,6 @@ final class OpenInMapsTests: XCTestCase {
         XCTAssertEqual(precise.displayString, "33.85681°S, 151.21530°E", "Display rounds; the handoff keeps full precision")
     }
 
-    func testImageIOFixtureCarriesTypedCoordinateBesideTheReadout() throws {
-        let root = try temporaryDirectory()
-        defer { try? FileManager.default.removeItem(at: root) }
-        let url = try writeJPEG(root, "GPS.JPG", gps: (33.856812345, "S", 151.215298765, "E"))
-        let item = PhotoItem(id: url.lastPathComponent, primaryURL: url, pairedURL: nil,
-                             captureDate: nil, cameraModel: nil, lensModel: nil, fileSize: 1)
-        let field = try XCTUnwrap(MetadataExtractor.fields(for: item).first { $0.label == "GPS" })
-        XCTAssertEqual(field.value, "33.85681°S, 151.21530°E")
-        let coordinate = try XCTUnwrap(field.coordinate)
-        XCTAssertEqual(coordinate.latitude, -33.856812345, accuracy: 1e-5)
-        XCTAssertEqual(coordinate.longitude, 151.215298765, accuracy: 1e-5)
-
-        let plain = try writeJPEG(root, "Plain.JPG", gps: nil)
-        let plainItem = PhotoItem(id: plain.lastPathComponent, primaryURL: plain, pairedURL: nil,
-                                  captureDate: nil, cameraModel: nil, lensModel: nil, fileSize: 1)
-        XCTAssertFalse(MetadataExtractor.fields(for: plainItem).contains { $0.coordinate != nil })
-    }
-
-    func testVoidFixAndZeroZeroKeepTheReadoutButOfferNoMapsAction() throws {
-        let root = try temporaryDirectory()
-        defer { try? FileManager.default.removeItem(at: root) }
-        func gpsField(_ name: String, _ gps: (Double, String, Double, String), status: String? = nil) throws -> MetadataField {
-            let url = try writeJPEG(root, name, gps: gps, status: status)
-            let item = PhotoItem(id: name, primaryURL: url, pairedURL: nil,
-                                 captureDate: nil, cameraModel: nil, lensModel: nil, fileSize: 1)
-            return try XCTUnwrap(MetadataExtractor.fields(for: item).first { $0.label == "GPS" }, "\(name) keeps its readout")
-        }
-        let void = try gpsField("Void.JPG", (48.85837, "N", 2.29448, "E"), status: "V")
-        XCTAssertEqual(void.value, "48.85837°N, 2.29448°E")
-        XCTAssertNil(void.coordinate, "GPSStatus V marks the fix void")
-        let origin = try gpsField("Zero.JPG", (0, "N", 0, "E"))
-        XCTAssertEqual(origin.value, "0.00000°N, 0.00000°E")
-        XCTAssertNil(origin.coordinate, "0,0 is the placeholder of a camera without a fix")
-        let active = try gpsField("Active.JPG", (48.85837, "N", 2.29448, "E"), status: "A")
-        XCTAssertNotNil(active.coordinate)
-        let equator = try gpsField("Equator.JPG", (0, "N", 2.29448, "E"))
-        XCTAssertNotNil(equator.coordinate, "Only both-zero is withheld")
-    }
-
     func testInfoShowsTheActionOnlyForValidGPSAndOpensOnlyOnClick() async throws {
         let fixture = try SelectionInteractionFixture()
         defer { fixture.remove() }

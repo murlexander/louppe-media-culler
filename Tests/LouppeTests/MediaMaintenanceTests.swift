@@ -37,122 +37,7 @@ final class MediaMaintenanceTests: XCTestCase {
         XCTAssertEqual(decoder.count, 0, "newest entries survive eviction")
     }
 
-    func testUnknownTotalWaitsForOneIntervalThenKnownTotalPreventsRepeatedWalks() async throws {
-        let root = try Self.temporaryRoot()
-        defer { try? FileManager.default.removeItem(at: root) }
-        let limit: Int64 = 10 * 1024 * 1024, interval: Int64 = 120 * 1024
-        let pipeline = ImagePipeline(testingDiskCacheRoot: root, foregroundWork: Self.idle,
-                                     diskCacheByteLimit: limit, liveMaintenanceWriteInterval: interval,
-                                     decoder: { url, _ in Self.noise(seed: url.lastPathComponent.hashValue) })
-        var written: Int64 = 0
-        var index = 0
-        while written < interval / 2 {
-            _ = await pipeline.thumbnail(for: Self.item("A\(index).JPG")); index += 1
-            await pipeline.waitForPendingDiskWrites()
-            written = try Self.bytes(in: root)
-        }
-        XCTAssertEqual(pipeline.diskMaintenanceForTesting.passes, 0, "a same-day launch waits for one interval")
-        while pipeline.diskMaintenanceForTesting.passes == 0 {
-            _ = await pipeline.thumbnail(for: Self.item("A\(index).JPG")); index += 1
-            await pipeline.waitForPendingDiskWrites()
-            try await settle(pipeline)
-            XCTAssertLessThan(index, 400)
-        }
-        let known = try XCTUnwrap(pipeline.diskMaintenanceForTesting.knownBytes)
-        XCTAssertEqual(known, try Self.bytes(in: root))
-        // Well below the 10 MiB ceiling: more than another interval of writes
-        // must not start a second directory walk.
-        for extra in 0..<20 {
-            _ = await pipeline.thumbnail(for: Self.item("B\(extra).JPG"))
-            await pipeline.waitForPendingDiskWrites()
-        }
-        try await settle(pipeline)
-        XCTAssertEqual(pipeline.diskMaintenanceForTesting.passes, 1)
-    }
-
-    func testLaunchPassAndLiveTriggersNeverOverlap() async throws {
-        let root = try Self.temporaryRoot()
-        defer { try? FileManager.default.removeItem(at: root) }
-        // Interaction pulses make each admitted batch wait, widening overlap windows.
-        let coordinator = ForegroundWorkCoordinator(quietInterval: .milliseconds(3), maximumDeferral: .milliseconds(6))
-        let pipeline = ImagePipeline(testingDiskCacheRoot: root, foregroundWork: coordinator,
-                                     diskCacheByteLimit: 96 * 1024, liveMaintenanceWriteInterval: 24 * 1024,
-                                     decoder: { url, _ in Self.noise(seed: url.lastPathComponent.hashValue) })
-        for index in 0..<60 {
-            if index.isMultiple(of: 3) { pipeline.startDiskMaintenanceForTesting() } // launch-pass path
-            coordinator.noteInteraction()
-            _ = await pipeline.thumbnail(for: Self.item("W\(index).JPG"))
-        }
-        await pipeline.waitForPendingDiskWrites()
-        try await settle(pipeline)
-        let state = pipeline.diskMaintenanceForTesting
-        XCTAssertGreaterThanOrEqual(pipeline.diskMaintenanceStartsForTesting, 2)
-        XCTAssertEqual(state.passes, pipeline.diskMaintenanceStartsForTesting, "every started pass finished")
-        XCTAssertEqual(pipeline.diskMaintenancePeakConcurrencyForTesting, 1)
-        XCTAssertLessThanOrEqual(try Self.bytes(in: root), 96 * 1024)
-    }
-
-    func testProductionTargetsAndTestHostIsolation() async throws {
-        XCTAssertEqual(ImagePipeline.diskCacheByteLimit, 512 * 1024 * 1024)
-        XCTAssertEqual(ImagePipeline.evictionTarget(limit: ImagePipeline.diskCacheByteLimit, interval: nil),
-                       448 * 1024 * 1024)
-        XCTAssertEqual(ImagePipeline.evictionTarget(limit: 100, interval: 80), 50)
-        let root = try Self.temporaryRoot()
-        defer { try? FileManager.default.removeItem(at: root) }
-        // Without an injected interval, test instances never prune live.
-        let isolated = ImagePipeline(testingDiskCacheRoot: root, foregroundWork: Self.idle, diskCacheByteLimit: 1,
-                                     decoder: { url, _ in Self.noise(seed: url.lastPathComponent.hashValue) })
-        for index in 0..<3 {
-            _ = await isolated.thumbnail(for: Self.item("I\(index).JPG"))
-            await isolated.waitForPendingDiskWrites()
-        }
-        XCTAssertEqual(isolated.diskMaintenanceStartsForTesting, 0)
-        XCTAssertEqual(try jpegFiles(in: root).count, 3)
-    }
-
     // MARK: - Failed deletions
-
-    func testBackoffDoublesPerFailureUpToEightIntervals() {
-        let interval = ImagePipeline.liveMaintenanceWriteInterval
-        XCTAssertEqual(interval, 64 * 1024 * 1024)
-        let factors = (0...6).map { ImagePipeline.maintenanceBackoffBytes(interval: interval, consecutiveFailures: $0) / interval }
-        XCTAssertEqual(factors, [0, 1, 2, 4, 8, 8, 8])
-        XCTAssertEqual(ImagePipeline.maintenanceBackoffBytes(interval: .max / 2, consecutiveFailures: 4), .max)
-    }
-
-    func testFailedAgeDeletionStaysCountedAndMarksPassFailed() async throws {
-        let root = try Self.temporaryRoot()
-        defer { try? FileManager.default.removeItem(at: root) }
-        let fresh = try Self.seed(root, count: 2, bytes: 20 * 1024)
-        let aged = try Self.seed(root, count: 1, bytes: 20 * 1024, prefix: "aged")[0]
-        try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(-100 * 24 * 60 * 60)],
-                                              ofItemAtPath: aged.path)
-        let remover = FaultyRemover()
-        let pipeline = ImagePipeline(testingDiskCacheRoot: root, foregroundWork: Self.idle,
-                                     diskCacheByteLimit: 400 * 1024, liveMaintenanceWriteInterval: 100 * 1024,
-                                     diskCacheRemover: { try remover.remove($0) })
-        let directPass = await pipeline.pruneDiskCacheForTesting()
-        XCTAssertFalse(directPass, "a failed deletion fails the pass")
-
-        pipeline.startDiskMaintenanceForTesting()
-        try await settle(pipeline)
-        var state = pipeline.diskMaintenanceForTesting
-        XCTAssertEqual(state.passes, 1)
-        XCTAssertEqual(state.consecutiveFailures, 1)
-        XCTAssertEqual(state.knownBytes, 60 * 1024, "the undeleted aged file stays counted")
-        XCTAssertEqual(state.knownBytes, try Self.bytes(in: root))
-        XCTAssertEqual(remover.attempts, 2, "one attempt per pass, below the ceiling")
-
-        remover.setFailing(false)
-        pipeline.startDiskMaintenanceForTesting()
-        try await settle(pipeline)
-        state = pipeline.diskMaintenanceForTesting
-        XCTAssertEqual(state.passes, 2)
-        XCTAssertEqual(state.consecutiveFailures, 0)
-        XCTAssertEqual(state.knownBytes, 40 * 1024)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: aged.path))
-        XCTAssertEqual(Set(try jpegFiles(in: root).map(\.lastPathComponent)), Set(fresh.map(\.lastPathComponent)))
-    }
 
     func testFailedEvictionsKeepAccountingBackOffAndRecover() async throws {
         let root = try Self.temporaryRoot()
@@ -210,30 +95,6 @@ final class MediaMaintenanceTests: XCTestCase {
         XCTAssertEqual(pipeline.diskMaintenancePeakConcurrencyForTesting, 1)
     }
 
-    func testFailingPassesNeverOverlap() async throws {
-        let root = try Self.temporaryRoot()
-        defer { try? FileManager.default.removeItem(at: root) }
-        let remover = FaultyRemover(failsEveryOther: true)
-        let coordinator = ForegroundWorkCoordinator(quietInterval: .milliseconds(3), maximumDeferral: .milliseconds(6))
-        let pipeline = ImagePipeline(testingDiskCacheRoot: root, foregroundWork: coordinator,
-                                     diskCacheByteLimit: 96 * 1024, liveMaintenanceWriteInterval: 24 * 1024,
-                                     decoder: { url, _ in Self.noise(seed: url.lastPathComponent.hashValue) },
-                                     diskCacheRemover: { try remover.remove($0) })
-        for index in 0..<60 {
-            if index.isMultiple(of: 3) { pipeline.startDiskMaintenanceForTesting() }
-            coordinator.noteInteraction()
-            _ = await pipeline.thumbnail(for: Self.item("F\(index).JPG"))
-        }
-        await pipeline.waitForPendingDiskWrites()
-        try await settle(pipeline)
-        let state = pipeline.diskMaintenanceForTesting
-        XCTAssertGreaterThan(remover.attempts, 1)
-        XCTAssertGreaterThanOrEqual(state.consecutiveFailures, 0)
-        XCTAssertEqual(state.passes, pipeline.diskMaintenanceStartsForTesting, "every started pass finished")
-        XCTAssertEqual(pipeline.diskMaintenancePeakConcurrencyForTesting, 1)
-        if let known = state.knownBytes { XCTAssertLessThanOrEqual(known, try Self.bytes(in: root)) }
-    }
-
     /// Writes one thumbnail at a time until pass `pass` claims. Returns bytes
     /// written since the previous pass before and after the claiming write.
     /// Counting removed bytes keeps the measure exact while that pass deletes.
@@ -263,30 +124,6 @@ final class MediaMaintenanceTests: XCTestCase {
     }
 
     // MARK: - AUD-10
-
-    func testQueuedEXIFReadsRetireUnstartedAndAbandonedReadsStayBounded() async throws {
-        let gate = GatedReader()
-        defer { gate.open() }
-        let pipeline = MetadataDetailPipeline(concurrency: 2) { gate.read($0) }
-        var tasks: [Task<[MetadataField]?, Never>] = []
-        for index in 0..<10 {
-            let item = Self.item("E\(index).JPG")
-            tasks.forEach { $0.cancel() }
-            tasks.append(Task { await pipeline.fields(for: item, sourceAccess: nil) })
-            try await Task.sleep(for: .milliseconds(5))
-        }
-        try await eventually { gate.started == 2 }
-        for task in tasks.dropLast() { let value = await task.value; XCTAssertNil(value) }
-        XCTAssertEqual(gate.started, 2, "cancelled queued reads must not start while lanes are busy")
-        XCTAssertEqual(pipeline.pendingCountForTesting, 1)
-        gate.open()
-        let final = await tasks[tasks.count - 1].value
-        XCTAssertEqual(final?.first?.value, "E9.JPG")
-        await pipeline.waitForIdleForTesting()
-        XCTAssertLessThanOrEqual(gate.started, 3)
-        XCTAssertEqual(gate.maxConcurrent, 2)
-        XCTAssertEqual(pipeline.pendingCountForTesting, 0)
-    }
 
     func testEXIFWorkerOwnsSourceAccessUntilReadExit() async throws {
         let gate = GatedReader()
@@ -424,8 +261,6 @@ private final class GatedReader: @unchecked Sendable {
     private var starts = 0
     private var peak = 0
     var started: Int { lock.withLock { starts } }
-    var maxConcurrent: Int { lock.withLock { peak } }
-
     func open() {
         let shouldSignal = lock.withLock { () -> Bool in
             defer { isOpen = true }

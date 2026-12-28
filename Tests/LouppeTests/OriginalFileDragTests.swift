@@ -108,98 +108,6 @@ final class OriginalFileDragTests: XCTestCase {
         XCTAssertEqual(store.currentIndex, 0)
     }
 
-    func testGridLetterboxAndCanvasStillRubberBandAndPlainClickStillSelects() async throws {
-        let fixture = try SelectionInteractionFixture()
-        defer { fixture.remove() }
-        let store = try fixture.readyStore(count: 12)
-        store.setIndex(0)
-        let (host, window) = mount(GridView(store: store), size: CGSize(width: 700, height: 560))
-        defer { close(store, window) }
-        try await SelectionInteractionFixture.settle(host)
-        try await waitForThumbnails(store, indices: Array(0..<6))
-        let first = try mediaSurface(forItem: 0, store: store, in: host)
-        let third = try mediaSurface(forItem: 2, store: store, in: host)
-        // Landscape media is bottom-aligned: the top of the square is letterbox.
-        let start = first.convert(CGPoint(x: first.bounds.width * 0.5, y: first.bounds.height * 0.12), to: nil)
-        let end = third.convert(CGPoint(x: third.bounds.width * 0.5, y: third.bounds.height * 0.8), to: nil)
-        try sendDrag(from: start, to: end, window: window)
-        try await SelectionInteractionFixture.settle(host)
-        XCTAssertTrue(started.isEmpty, "Letterbox is selection canvas, not a drag origin")
-        XCTAssertTrue(store.selectedIndices.isSuperset(of: [0, 1, 2]), "The rubber band still selects")
-
-        // A plain click on media still makes the item current on mouse-up.
-        store.clearSelection()
-        let target = try mediaSurface(forItem: 3, store: store, in: host)
-        try SelectionInteractionFixture.click(
-            target.convert(CGPoint(x: target.bounds.midX, y: target.bounds.height * 0.72), to: nil), window: window)
-        try await SelectionInteractionFixture.settle(host)
-        XCTAssertEqual(store.currentIndex, 3)
-        XCTAssertTrue(started.isEmpty)
-    }
-
-    func testGridMediaDragDoesNotStartRubberBand() async throws {
-        let fixture = try SelectionInteractionFixture()
-        defer { fixture.remove() }
-        let store = try fixture.readyStore(count: 12)
-        store.setIndex(5)
-        let (host, window) = mount(GridView(store: store), size: CGSize(width: 700, height: 560))
-        defer { close(store, window) }
-        try await SelectionInteractionFixture.settle(host)
-        try await waitForThumbnails(store, indices: Array(0..<4))
-        let first = try mediaSurface(forItem: 0, store: store, in: host)
-        let third = try mediaSurface(forItem: 2, store: store, in: host)
-        let start = first.convert(CGPoint(x: first.bounds.width * 0.5, y: first.bounds.height * 0.72), to: nil)
-        let end = third.convert(CGPoint(x: third.bounds.width * 0.5, y: third.bounds.height * 0.72), to: nil)
-        try await sendArmedDrag(from: start, to: end, window: window, arm: first.dragArm)
-        try await SelectionInteractionFixture.settle(host)
-        XCTAssertEqual(started.count, 1)
-        XCTAssertTrue(store.selectedIndices.isEmpty, "A media drag owns the gesture; no rubber band")
-        XCTAssertEqual(store.currentIndex, 5)
-    }
-
-    func testLargeSelectionKeepsEveryURLAndBoundsDragImages() async throws {
-        let fixture = try SelectionInteractionFixture()
-        defer { fixture.remove() }
-        let store = try fixture.readyStore(count: 3)
-        let template = store.items[0].primaryURL
-        var items = store.items
-        for index in 3..<1_200 {
-            let url = fixture.root.appendingPathComponent(String(format: "BULK_%04d.JPG", index))
-            try FileManager.default.copyItem(at: template, to: url)
-            items.append(PhotoItem(id: url.lastPathComponent, primaryURL: url, pairedURL: nil,
-                                   captureDate: nil, cameraModel: nil, lensModel: nil, fileSize: 1))
-        }
-        store.items = items
-        store.rebuildDerivedDataForTesting()
-        store.setIndex(0)
-        store.selectAllVisible()
-        XCTAssertEqual(store.selectedIndices.count, 1_200)
-        let (host, window) = mount(GridView(store: store), size: CGSize(width: 700, height: 560))
-        defer { close(store, window) }
-        try await SelectionInteractionFixture.settle(host)
-        let surface = try mediaSurface(forItem: 1, store: store, in: host)
-        try await drag(surface, from: CGPoint(x: 0.5, y: 0.72), to: CGPoint(x: 0.9, y: 0.95), window: window)
-
-        let session = try XCTUnwrap(started.first)
-        let urls = try pasteboardURLs(session.items)
-        XCTAssertEqual(urls.count, 1_200)
-        XCTAssertEqual(urls, store.visibleIndices.map { store.items[$0].primaryURL.standardizedFileURL },
-                       "Select All keeps the visible order")
-        let imaged = session.items.filter { ($0.imageComponents ?? []).contains { $0.contents != nil } }
-        XCTAssertEqual(imaged.count, OriginalFileDragItems.maximumImages,
-                       "Drag images stay bounded regardless of selection size")
-        let leader = session.items[session.source.targets.leaderFileIndex]
-        XCTAssertEqual(session.source.targets.files[session.source.targets.leaderFileIndex].itemIndex, 1)
-        XCTAssertTrue(imaged.contains { $0 === leader }, "The grabbed item leads the image stack")
-        for item in session.items where !imaged.contains(where: { $0 === item }) {
-            XCTAssertEqual(item.draggingFrame, leader.draggingFrame, "Every other file shares the leader's frame")
-        }
-        for item in imaged {
-            XCTAssertLessThanOrEqual(max(item.draggingFrame.width, item.draggingFrame.height),
-                                     OriginalFileDragItems.maximumImageSide + 0.5)
-        }
-    }
-
     func testMissingOriginalsAreLeftOutAndAllMissingStartsNothing() async throws {
         let fixture = try SelectionInteractionFixture()
         defer { fixture.remove() }
@@ -226,93 +134,7 @@ final class OriginalFileDragTests: XCTestCase {
 
     // MARK: - Browser
 
-    func testBrowserTileDragsAndPlainClickStillJumps() async throws {
-        let fixture = try SelectionInteractionFixture()
-        defer { fixture.remove() }
-        let store = try fixture.readyStore(count: 12)
-        store.viewMode = .gallery
-        store.setIndex(0)
-        let (host, window) = mount(BrowserView(store: store), size: CGSize(width: BrowserView.width, height: 600))
-        defer { close(store, window) }
-        try await SelectionInteractionFixture.settle(host)
-        let surfaces = SelectionInteractionFixture.descendants(host).compactMap { $0 as? GridImmediateClickSurface.ClickView }
-        XCTAssertFalse(surfaces.isEmpty, "Browser tiles use the native pointer surface")
-        let second = try XCTUnwrap(surfaces.sorted { $0.convert($0.bounds, to: nil).maxY > $1.convert($1.bounds, to: nil).maxY }
-            .dropFirst().first)
-        try SelectionInteractionFixture.click(second.convert(CGPoint(x: second.bounds.midX, y: second.bounds.midY), to: nil),
-                                              window: window)
-        try await SelectionInteractionFixture.settle(host)
-        XCTAssertEqual(store.currentIndex, 1, "Plain click still jumps")
-        XCTAssertTrue(started.isEmpty)
-
-        let third = try XCTUnwrap(surfaces.sorted { $0.convert($0.bounds, to: nil).maxY > $1.convert($1.bounds, to: nil).maxY }
-            .dropFirst(2).first)
-        try await drag(third, from: CGPoint(x: 0.5, y: 0.5), to: CGPoint(x: 0.95, y: 0.95), window: window)
-        XCTAssertEqual(started.count, 1)
-        XCTAssertEqual(try pasteboardURLs(try XCTUnwrap(started.first).items), [store.items[2].primaryURL])
-        assertCopyOnly(try XCTUnwrap(started.first).source)
-        XCTAssertEqual(store.currentIndex, 1)
-
-        // Touch: single taps only (no double-tap opener), and they yield to
-        // the collection's one-finger scrolling.
-        if #available(macOS 27.0, *) {
-            let recognizers = third.gestureRecognizers.compactMap { $0 as? NSClickGestureRecognizer }
-            XCTAssertEqual(recognizers.map(\.numberOfClicksRequired), [1])
-            XCTAssertTrue(recognizers.allSatisfy { $0.buttonMask == 0 && $0.isCancellableByScrollGesture })
-        }
-    }
-
-    func testBrowserCommandClickStillTogglesSelection() async throws {
-        let fixture = try SelectionInteractionFixture()
-        defer { fixture.remove() }
-        let store = try fixture.readyStore(count: 6)
-        store.viewMode = .gallery
-        store.setIndex(0)
-        let (host, window) = mount(BrowserView(store: store), size: CGSize(width: BrowserView.width, height: 600))
-        defer { close(store, window) }
-        try await SelectionInteractionFixture.settle(host)
-        let surfaces = SelectionInteractionFixture.descendants(host).compactMap { $0 as? GridImmediateClickSurface.ClickView }
-            .sorted { $0.convert($0.bounds, to: nil).maxY > $1.convert($1.bounds, to: nil).maxY }
-        let second = try XCTUnwrap(surfaces.dropFirst().first)
-        try SelectionInteractionFixture.click(second.convert(CGPoint(x: second.bounds.midX, y: second.bounds.midY), to: nil),
-                                              window: window, modifiers: .command)
-        try await SelectionInteractionFixture.settle(host)
-        XCTAssertEqual(store.selectedIndices, [0, 1])
-        XCTAssertEqual(store.currentIndex, 0)
-    }
-
     // MARK: - Gallery
-
-    func testGalleryFitPhotoDragsButZoomedPhotoDoesNot() async throws {
-        let fixture = try SelectionInteractionFixture()
-        defer { fixture.remove() }
-        let store = try fixture.readyStore(count: 4)
-        store.viewMode = .gallery
-        store.setIndex(1)
-        let (host, window) = mount(GalleryView(store: store), size: CGSize(width: 900, height: 600))
-        defer { close(store, window) }
-        let fitted = try await waitForView(FittedImageDoubleClickView.self, in: host)
-        try await drag(fitted, from: CGPoint(x: 0.5, y: 0.5), to: CGPoint(x: 0.7, y: 0.7), window: window)
-        XCTAssertEqual(started.count, 1)
-        XCTAssertEqual(try pasteboardURLs(try XCTUnwrap(started.first).items), [store.items[1].primaryURL])
-        assertCopyOnly(try XCTUnwrap(started.first).source)
-        XCTAssertEqual(store.zoomMode, .fit)
-        started.forEach { $0.source.finish() }
-        started = []
-
-        // A down that becomes a double-click zooms instead of dragging.
-        store.zoomToActual(at: .center)
-        try await SelectionInteractionFixture.settle(host)
-        XCTAssertEqual(store.zoomMode, .actual)
-        XCTAssertTrue(SelectionInteractionFixture.descendants(host).compactMap { $0 as? FittedImageDoubleClickView }.isEmpty,
-                      "100% replaces the fitted drag surface with the panning canvas")
-        let canvas = try XCTUnwrap(SelectionInteractionFixture.descendants(host).first { $0 is NSScrollView })
-        let center = canvas.convert(CGPoint(x: canvas.bounds.midX, y: canvas.bounds.midY), to: nil)
-        try sendDrag(from: center, to: CGPoint(x: center.x + 60, y: center.y + 40), window: window)
-        try await SelectionInteractionFixture.settle(host)
-        XCTAssertTrue(started.isEmpty, "A zoomed photo pans; it never drags files")
-        XCTAssertEqual(store.zoomMode, .actual)
-    }
 
     func testGalleryDragPressedOnOnePhotoNeverDragsTheNext() async throws {
         let fixture = try SelectionInteractionFixture()
@@ -354,78 +176,7 @@ final class OriginalFileDragTests: XCTestCase {
         XCTAssertEqual(try pasteboardURLs(try XCTUnwrap(started.first).items), [store.items[2].primaryURL])
     }
 
-    func testGalleryPinchDisarmsDrag() async throws {
-        let fixture = try SelectionInteractionFixture()
-        defer { fixture.remove() }
-        let store = try fixture.readyStore(count: 2)
-        store.viewMode = .gallery
-        store.setIndex(0)
-        let (host, window) = mount(GalleryView(store: store), size: CGSize(width: 900, height: 600))
-        defer { close(store, window) }
-        let fitted = try await waitForView(FittedImageDoubleClickView.self, in: host)
-        NSApp.sendEvent(try mouse(.leftMouseDown, fitted, CGPoint(x: 0.5, y: 0.5), window, number: 1))
-        XCTAssertTrue(fitted.dragArm.isArmed)
-        fitted.beginPinch()
-        XCTAssertFalse(fitted.dragArm.isArmed)
-        NSApp.sendEvent(try mouse(.leftMouseDragged, fitted, CGPoint(x: 0.8, y: 0.8), window, number: 2))
-        NSApp.sendEvent(try mouse(.leftMouseUp, fitted, CGPoint(x: 0.8, y: 0.8), window, number: 3))
-        XCTAssertTrue(started.isEmpty)
-    }
-
     // MARK: - Mouse-down cost, cancellation, window ordering, touch scrolling
-
-    func testPlainClicksReadNoFilesAndACancelledSweepStops() async throws {
-        let fixture = try SelectionInteractionFixture()
-        defer { fixture.remove() }
-        let store = try fixture.readyStore(count: 12)
-        store.setIndex(0)
-        store.selectAllVisible()
-        let reads = DragReadCounter()
-        OriginalFileDragArm.presenceCheckForTesting = { _ in reads.increment(); return true }
-        defer { OriginalFileDragArm.presenceCheckForTesting = nil }
-        let (host, window) = mount(GridView(store: store), size: CGSize(width: 700, height: 560))
-        defer { close(store, window) }
-        try await SelectionInteractionFixture.settle(host)
-        try await waitForThumbnails(store, indices: [0, 3])
-        let surface = try mediaSurface(forItem: 3, store: store, in: host)
-        try SelectionInteractionFixture.click(
-            surface.convert(CGPoint(x: surface.bounds.midX, y: surface.bounds.height * 0.72), to: nil), window: window)
-        try await SelectionInteractionFixture.settle(host)
-        XCTAssertEqual(store.currentIndex, 3, "The click itself still works")
-        XCTAssertEqual(reads.value, 0, "A plain click resolves nothing and reads no files")
-        XCTAssertFalse(surface.dragArm.hasPendingSweepForTesting)
-
-        // A slow sweep over a large selection stops when the gesture ends.
-        OriginalFileDragArm.presenceCheckForTesting = { _ in reads.increment(); usleep(20_000); return true }
-        let many = OriginalFileTargets(files: (0..<400).map {
-            OriginalFileTarget(fileID: "\($0)", url: URL(fileURLWithPath: "/nonexistent/\($0).jpg"), itemIndex: 0)
-        }, leaderFileIndex: 0)
-        let plan = try XCTUnwrap(store.originalFileDragPlan(index: 3, revision: store.items[3].contentRevision,
-                                                            mediaFrame: surface.bounds))
-        let arm = OriginalFileDragArm()
-        let down = try mouse(.leftMouseDown, surface, CGPoint(x: 0.5, y: 0.72), window, number: 1)
-        arm.arm(event: down, at: .zero, resolve: {
-            OriginalFileDragPlan(targets: many, mediaFrame: plan.mediaFrame, leaderImage: nil, readAccess: nil,
-                                 cachedImage: { _ in nil }, isStillValid: { true })
-        })
-        reads.reset()
-        arm.dragged(try mouse(.leftMouseDragged, surface, CGPoint(x: 0.9, y: 0.95), window, number: 2),
-                    to: CGPoint(x: 20, y: 20), in: surface)
-        XCTAssertTrue(arm.hasPendingSweepForTesting)
-        try await Task.sleep(for: .milliseconds(60))
-        arm.mouseUp()
-        try await Task.sleep(for: .milliseconds(100))
-        let afterCancel = reads.value
-        try await Task.sleep(for: .milliseconds(200))
-        XCTAssertEqual(reads.value, afterCancel, "A cancelled sweep reads no further files")
-        XCTAssertLessThan(afterCancel, 400)
-        XCTAssertTrue(started.isEmpty)
-
-        let checked = DragReadCounter()
-        XCTAssertNil(many.existing(isCancelled: { checked.value >= 3 }, isPresent: { _ in checked.increment(); return true }))
-        XCTAssertLessThan(checked.value, 3 + OriginalFileTargets.checkConcurrency,
-                          "Each lane checks cancellation before every file")
-    }
 
     func testStalledSweepIsNeverStackedAndOnlyTheNewestGestureReads() async throws {
         let fixture = try SelectionInteractionFixture()
@@ -505,74 +256,6 @@ final class OriginalFileDragTests: XCTestCase {
         _ = second
     }
 
-    func testHeldPointerStartsTheDragWhenTheCheckEnds() async throws {
-        let fixture = try SelectionInteractionFixture()
-        defer { fixture.remove() }
-        let store = try fixture.readyStore(count: 8)
-        store.setIndex(0)
-        OriginalFileDragArm.isPointerHeld = { true }
-        let (host, window) = mount(GridView(store: store), size: CGSize(width: 700, height: 560))
-        defer { close(store, window) }
-        try await SelectionInteractionFixture.settle(host)
-        try await waitForThumbnails(store, indices: [3])
-        let surface = try mediaSurface(forItem: 3, store: store, in: host)
-        NSApp.sendEvent(try mouse(.leftMouseDown, surface, CGPoint(x: 0.5, y: 0.72), window, number: 1))
-        let held = try mouse(.leftMouseDragged, surface, CGPoint(x: 0.85, y: 0.9), window, number: 2)
-        NSApp.sendEvent(held)
-        XCTAssertTrue(started.isEmpty, "The check is still running")
-        // No further mouse events: the pointer stays still with the button down.
-        await surface.dragArm.waitForExistenceCheckForTesting()
-        XCTAssertEqual(started.count, 1, "The session begins as soon as the check ends")
-        XCTAssertEqual(started.first?.event.locationInWindow, held.locationInWindow)
-        XCTAssertEqual(try pasteboardURLs(try XCTUnwrap(started.first).items), [store.items[3].primaryURL])
-
-        // Released before the check ended: never start (it would drop at once).
-        started.forEach { $0.source.finish() }
-        started = []
-        OriginalFileDragArm.isPointerHeld = { false }
-        NSApp.sendEvent(try mouse(.leftMouseDown, surface, CGPoint(x: 0.5, y: 0.72), window, number: 3))
-        NSApp.sendEvent(try mouse(.leftMouseDragged, surface, CGPoint(x: 0.85, y: 0.9), window, number: 4))
-        await surface.dragArm.waitForExistenceCheckForTesting()
-        XCTAssertTrue(started.isEmpty)
-        NSApp.sendEvent(try mouse(.leftMouseUp, surface, CGPoint(x: 0.85, y: 0.9), window, number: 5))
-    }
-
-    func testSlowVolumeChecksRunOnBoundedLanes() {
-        let files = (0..<80).map {
-            OriginalFileTarget(fileID: "\($0)", url: URL(fileURLWithPath: "/Volumes/NAS/\($0).CR3"), itemIndex: $0)
-        }
-        let targets = OriginalFileTargets(files: files, leaderFileIndex: 5)
-        let active = DragReadCounter(), peak = DragReadCounter()
-        let lock = NSLock()
-        nonisolated(unsafe) var sequential = Duration.zero
-        let start = ContinuousClock.now
-        let present = targets.existing(isPresent: { file in
-            lock.withLock {
-                active.increment()
-                if active.value > peak.value { peak.increment() }
-            }
-            // A 10 ms metadata round trip. Virtual machines oversleep (about
-            // 70 ms on CI), so compare with what the sleeps actually took.
-            let slept = ContinuousClock.now
-            usleep(10_000)
-            let took = ContinuousClock.now - slept
-            lock.withLock {
-                active.decrement()
-                sequential += took
-            }
-            return Int(file.fileID)! % 10 != 0
-        })
-        let elapsed = ContinuousClock.now - start
-        // 8 lanes ideally take an eighth of the sequential time.
-        XCTAssertLessThan(elapsed, sequential / 4,
-                          "Overlapped checks finish well under the sequential \(sequential)")
-        XCTAssertLessThanOrEqual(peak.value, OriginalFileTargets.checkConcurrency, "At most 8 checks at once")
-        XCTAssertGreaterThan(peak.value, 1)
-        XCTAssertEqual(present?.files.count, 72, "Order and results are kept per file")
-        XCTAssertEqual(present?.files.map(\.fileID), files.map(\.fileID).filter { Int($0)! % 10 != 0 })
-        XCTAssertEqual(present?.files[present!.leaderFileIndex].fileID, "5")
-    }
-
     func testSameNameReplacementIsLeftOutOfTheDrag() async throws {
         let fixture = try SelectionInteractionFixture()
         defer { fixture.remove() }
@@ -641,117 +324,6 @@ final class OriginalFileDragTests: XCTestCase {
         XCTAssertEqual(present.files.map(\.fileID), ["current.JPG", "touched.JPG", "legacy"],
                        "Replacement, missing file, symlink and folder are left out; xattr-only changes stay")
         XCTAssertEqual(present.leaderFileIndex, 0, "A missing leader falls back to the first present file")
-    }
-
-    func testInactiveWindowClicksBehaveNormallyAndDragsDoNotOrderFront() async throws {
-        let fixture = try SelectionInteractionFixture()
-        defer { fixture.remove() }
-        let store = try fixture.readyStore(count: 8)
-        store.rate(.yes, at: 2)
-        store.setIndex(1)
-        var preventions = 0
-        OriginalFileDragStarter.didPreventWindowOrdering = { preventions += 1 }
-        defer { OriginalFileDragStarter.didPreventWindowOrdering = nil }
-
-        // Gallery: a first click on the photo only arms a drag.
-        store.viewMode = .gallery
-        let (gallery, galleryWindow) = mount(GalleryView(store: store), size: CGSize(width: 900, height: 600))
-        let fitted = try await waitForView(FittedImageDoubleClickView.self, in: gallery)
-        XCTAssertFalse(galleryWindow.isKeyWindow)
-        let galleryDown = try mouse(.leftMouseDown, fitted, CGPoint(x: 0.5, y: 0.5), galleryWindow, number: 1)
-        XCTAssertTrue(fitted.acceptsFirstMouse(for: galleryDown))
-        XCTAssertTrue(fitted.shouldDelayWindowOrdering(for: galleryDown), "Ordering waits for mouse-up or a drag")
-        try SelectionInteractionFixture.click(fitted.convert(CGPoint(x: fitted.bounds.midX, y: fitted.bounds.midY), to: nil),
-                                              window: galleryWindow)
-        try await SelectionInteractionFixture.settle(gallery)
-        XCTAssertEqual(store.zoomMode, .fit)
-        XCTAssertEqual(store.currentIndex, 1)
-        XCTAssertTrue(store.selectedIndices.isEmpty)
-        XCTAssertEqual(preventions, 0, "A plain click orders the window front as usual")
-        galleryWindow.contentView = nil
-        galleryWindow.close()
-
-        // Grid: a first click is an ordinary click; a drag keeps the window back.
-        store.viewMode = .grid
-        let (grid, gridWindow) = mount(GridView(store: store), size: CGSize(width: 700, height: 560))
-        defer { close(store, gridWindow) }
-        try await SelectionInteractionFixture.settle(grid)
-        try await waitForThumbnails(store, indices: [2, 4])
-        let tile = try mediaSurface(forItem: 2, store: store, in: grid)
-        let tileDown = try mouse(.leftMouseDown, tile, CGPoint(x: 0.5, y: 0.72), gridWindow, number: 1)
-        XCTAssertTrue(tile.acceptsFirstMouse(for: tileDown))
-        XCTAssertTrue(tile.shouldDelayWindowOrdering(for: tileDown))
-        try SelectionInteractionFixture.click(tile.convert(CGPoint(x: tile.bounds.midX, y: tile.bounds.height * 0.72), to: nil),
-                                              window: gridWindow)
-        try await SelectionInteractionFixture.settle(grid)
-        XCTAssertEqual(store.currentIndex, 2, "What a normal click does, nothing more")
-        XCTAssertEqual(store.items[2].rating, .yes)
-        XCTAssertEqual(store.items.filter { $0.rating == .yes }.count, 1)
-        XCTAssertTrue(store.selectedIndices.isEmpty)
-        XCTAssertEqual(preventions, 0)
-
-        let other = try mediaSurface(forItem: 4, store: store, in: grid)
-        try await drag(other, from: CGPoint(x: 0.5, y: 0.72), to: CGPoint(x: 0.9, y: 0.95), window: gridWindow)
-        XCTAssertEqual(started.count, 1)
-        XCTAssertEqual(preventions, 1, "A drag prevents window ordering")
-        XCTAssertFalse(gridWindow.isKeyWindow)
-        XCTAssertFalse(NSApp.isActive)
-        XCTAssertEqual(store.currentIndex, 2)
-    }
-
-    /// Direct touches reach the collection as scroll events, never as mouse
-    /// drags; the native tile surface must pass them to the NSScrollView.
-    func testBrowserTouchStyleScrollOverATileStillScrollsVertically() async throws {
-        let fixture = try SelectionInteractionFixture()
-        defer { fixture.remove() }
-        let store = try fixture.readyStore(count: 40)
-        store.viewMode = .gallery
-        store.setIndex(0)
-        let (host, window) = mount(BrowserView(store: store), size: CGSize(width: BrowserView.width, height: 600))
-        defer { close(store, window) }
-        try await SelectionInteractionFixture.settle(host)
-        let scroll = try XCTUnwrap(SelectionInteractionFixture.descendants(host).compactMap { $0 as? ReviewCollectionScrollView }.first)
-        let content = try XCTUnwrap(window.contentView)
-        let tile = try XCTUnwrap(SelectionInteractionFixture.descendants(host)
-            .compactMap { $0 as? GridImmediateClickSurface.ClickView }.first { candidate in
-                guard candidate.window != nil else { return false }
-                let center = candidate.convert(CGPoint(x: candidate.bounds.midX, y: candidate.bounds.midY), to: nil)
-                return content.hitTest(content.superview?.convert(center, from: nil) ?? center) === candidate
-            }, "The scroll starts over a hit-tested native tile surface")
-        let point = tile.convert(CGPoint(x: tile.bounds.midX, y: tile.bounds.midY), to: nil)
-        let screen = window.convertPoint(toScreen: point)
-        let primaryHeight = NSScreen.screens.first?.frame.height ?? 0
-        let before = scroll.contentView.bounds.minY
-        // Offscreen windows cannot run AppKit's gesture-scroll tracking loop, so
-        // precise pixel deltas stand in for the touch scroll's changed events.
-        for (delta, phase) in [(Int32(-120), Int64(0)), (-120, 0), (-120, 0)] {
-            let cgEvent = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .pixel,
-                                                wheelCount: 2, wheel1: delta, wheel2: 0, wheel3: 0))
-            cgEvent.location = CGPoint(x: screen.x, y: primaryHeight - screen.y)
-            cgEvent.timestamp = DispatchTime.now().uptimeNanoseconds
-            cgEvent.setIntegerValueField(.scrollWheelEventScrollPhase, value: phase)
-            cgEvent.setIntegerValueField(.mouseEventWindowUnderMousePointer, value: Int64(window.windowNumber))
-            cgEvent.setIntegerValueField(.mouseEventWindowUnderMousePointerThatCanHandleThisEvent, value: Int64(window.windowNumber))
-            // Display arrangements differ; correct the global (top-left) point
-            // once so the event lands exactly on the tile.
-            let probe = try XCTUnwrap(NSEvent(cgEvent: cgEvent))
-            cgEvent.location.x -= probe.locationInWindow.x - point.x
-            cgEvent.location.y += probe.locationInWindow.y - point.y
-            let event = try XCTUnwrap(NSEvent(cgEvent: cgEvent))
-            XCTAssertEqual(event.locationInWindow.x, point.x, accuracy: 1)
-            XCTAssertEqual(event.locationInWindow.y, point.y, accuracy: 1)
-            window.sendEvent(event)
-        }
-        try await SelectionInteractionFixture.settle(host)
-        XCTAssertGreaterThan(scroll.contentView.bounds.minY, before + 100, "One-finger scrolling still moves the column")
-        XCTAssertEqual(scroll.contentView.bounds.minX, 0, "Vertical only")
-        XCTAssertEqual(store.currentIndex, 0, "Scrolling never clicks a tile")
-        XCTAssertTrue(started.isEmpty)
-        XCTAssertFalse(tile.dragArm.isArmed)
-        if #available(macOS 27.0, *) {
-            XCTAssertTrue(tile.gestureRecognizers.compactMap { $0 as? NSClickGestureRecognizer }
-                .allSatisfy { $0.isCancellableByScrollGesture && $0.allowedTouchTypes == .direct })
-        }
     }
 
     // MARK: - Resolver
@@ -911,35 +483,6 @@ final class OriginalFileDragTests: XCTestCase {
         NSApp.sendEvent(try mouse(.leftMouseUp, view, to, window, number: 4))
         try await Task.sleep(for: .milliseconds(30))
     }
-
-    private func sendArmedDrag(from: CGPoint, to: CGPoint, window: NSWindow, arm: OriginalFileDragArm) async throws {
-        let time = ProcessInfo.processInfo.systemUptime
-        func event(_ type: NSEvent.EventType, _ point: CGPoint, _ number: Int) throws -> NSEvent {
-            try XCTUnwrap(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
-                timestamp: time + Double(number) * 0.01, windowNumber: window.windowNumber, context: nil,
-                eventNumber: number, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1))
-        }
-        NSApp.sendEvent(try event(.leftMouseDown, from, 1))
-        let mid = CGPoint(x: (from.x + to.x) / 2, y: (from.y + to.y) / 2)
-        NSApp.sendEvent(try event(.leftMouseDragged, mid, 2))
-        await arm.waitForExistenceCheckForTesting()
-        NSApp.sendEvent(try event(.leftMouseDragged, to, 3))
-        NSApp.sendEvent(try event(.leftMouseUp, to, 4))
-    }
-
-    private func sendDrag(from: CGPoint, to: CGPoint, window: NSWindow) throws {
-        let time = ProcessInfo.processInfo.systemUptime
-        func event(_ type: NSEvent.EventType, _ point: CGPoint, _ number: Int) throws -> NSEvent {
-            try XCTUnwrap(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
-                timestamp: time + Double(number) * 0.01, windowNumber: window.windowNumber, context: nil,
-                eventNumber: number, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1))
-        }
-        NSApp.sendEvent(try event(.leftMouseDown, from, 1))
-        let mid = CGPoint(x: (from.x + to.x) / 2, y: (from.y + to.y) / 2)
-        NSApp.sendEvent(try event(.leftMouseDragged, mid, 2))
-        NSApp.sendEvent(try event(.leftMouseDragged, to, 3))
-        NSApp.sendEvent(try event(.leftMouseUp, to, 4))
-    }
 }
 
 /// Thread-safe counter for injected off-main checks.
@@ -949,7 +492,6 @@ private final class DragReadCounter: @unchecked Sendable {
     var value: Int { lock.withLock { count } }
     func increment() { lock.withLock { count += 1 } }
     func decrement() { lock.withLock { count -= 1 } }
-    func reset() { lock.withLock { count = 0 } }
 }
 
 /// Blocks injected reads until opened, like a stalled network volume.

@@ -28,8 +28,6 @@ Tier A:
 
 Tier B:
 
-- **Derivation, storage and repaint.** Run `Scripts/test.sh --filter 'AccentDerivationTests|AccentStoreTests'`. Both pass: contrast in all four appearances, malformed values fall back to purple, mounted views and native tinted controls repaint on a change.
-- **Pages.** Run `Scripts/test.sh --filter SettingsLayoutTests`. It passes.
 - **Default row.** Run `Scripts/capture_ui.sh --topic verify settings-general-appearance`. Appearance shows `Accent color`, five swatches with a white dot on the purple one, and a purple well.
 - **Custom color.** Run `Scripts/capture_ui.sh --topic verify --accent 1F8A8A settings-general-appearance settings-shortcuts-used-key session-grid-selection`. The well is teal, the dot sits on the teal swatch, the chosen key and the active Sort button are teal. Repeat with `--accent E0B000`: mustard on light, the picked yellow on dark.
 

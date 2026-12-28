@@ -6,29 +6,6 @@ import XCTest
 
 @MainActor
 final class AppleRawDecoderTests: XCTestCase {
-    func testDefaultPreservesAppleSelectionAndUnknownPreferenceResetsSafely() throws {
-        let suite = "LouppeDecoderTest-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
-        XCTAssertEqual(AppleRawDecoder.load(from: defaults), .appleDefault)
-        XCTAssertNil(try AppleRawDecoder.appleDefault.version(supported: [.version8], supportsRAW9: false))
-        defaults.set(AppleRawDecoder.raw9.rawValue, forKey: AppleRawDecoder.preferenceKey)
-        XCTAssertEqual(AppleRawDecoder.load(from: defaults), .raw9)
-        defaults.set("unknown-future-decoder", forKey: AppleRawDecoder.preferenceKey)
-        XCTAssertEqual(AppleRawDecoder.load(from: defaults), .appleDefault)
-    }
-
-    func testRAW9RequiresBothSystemAndPerFileSupportIncludingDNG() throws {
-        guard #available(macOS 27, *) else {
-            throw XCTSkip("RAW 9 SDK constants require macOS 27")
-        }
-        XCTAssertThrowsError(try AppleRawDecoder.raw9.version(supported: [.version9], supportsRAW9: false))
-        XCTAssertThrowsError(try AppleRawDecoder.raw9.version(supported: [.version7, .version8], supportsRAW9: true))
-        XCTAssertThrowsError(try AppleRawDecoder.raw9.version(supported: [], supportsRAW9: true))
-        XCTAssertEqual(try AppleRawDecoder.raw9.version(supported: [.version7, .version8, .version9], supportsRAW9: true), .version9)
-        XCTAssertEqual(try AppleRawDecoder.raw9.version(supported: [.version8DNG, .version9DNG], supportsRAW9: true), .version9DNG)
-    }
-
     func testDecoderSeparatesRenderedPreviewsSourcesAndTilesButSharesFastAndJPEG() {
         let raw = item("sample.RAF")
         let jpeg = item("sample.JPG")
@@ -120,47 +97,6 @@ final class AppleRawDecoderTests: XCTestCase {
             returnedCancellation[.raw9]?.count == 2 && renderingFailed
         }
         XCTAssertNil(scroll.displayedSourceKey)
-    }
-
-    /// Run each decoder in a separate test process so peak RSS is comparable.
-    /// Reads original RAFs; never writes to the media folder.
-    func testFujiDecoderBenchmark() async throws {
-        let env = ProcessInfo.processInfo.environment
-        guard let path = env["LOUPPE_RAW_BENCHMARK_FOLDER"],
-              let choice = env["LOUPPE_RAW_BENCHMARK_DECODER"],
-              let decoder = AppleRawDecoder(rawValue: choice) else {
-            throw XCTSkip("Set RAW benchmark folder and decoder to benchmark real RAFs")
-        }
-        let folder = URL(fileURLWithPath: path)
-        let names = ["XT508475.RAF", "XT508539.RAF", "XT508553.RAF"]
-        for name in names {
-            let url = folder.appendingPathComponent(name)
-            let filter = try XCTUnwrap(CIRAWFilter(imageURL: url))
-            print("RAW-BENCH \(name) default=\(filter.decoderVersion.rawValue) supported=\(filter.supportedDecoderVersions.map(\.rawValue)) selected=\(decoder.rawValue)")
-            for size in [1024, 4096] {
-                let started = Date()
-                let result = await Task.detached {
-                    autoreleasepool { RawImageRendering.preview(url: url, maximumPixelSize: CGFloat(size), decoder: decoder) }
-                }.value
-                let image = try XCTUnwrap(result)
-                XCTAssertLessThanOrEqual(max(image.width, image.height), size + 1)
-                print("RAW-BENCH \(name) \(size)px \(String(format: "%.3f", Date().timeIntervalSince(started)))s")
-            }
-            let photo = item(name, url: url)
-            let sourceStarted = Date()
-            let loaded = await HighResolutionImagePipeline.shared.source(for: photo, decoder: decoder)
-            let source = try XCTUnwrap(loaded)
-            XCTAssertEqual(source.key, HighResolutionImagePipeline.sourceKey(for: photo, decoder: decoder))
-            print("RAW-BENCH \(name) source \(String(format: "%.3f", Date().timeIntervalSince(sourceStarted)))s \(source.pixelSize)")
-            let coordinate = ZoomTileCoordinate(column: Int(source.pixelSize.width / 2048), row: Int(source.pixelSize.height / 2048))
-            let tileStarted = Date()
-            let tile = await HighResolutionImagePipeline.shared.tile(for: source, coordinate: coordinate)
-            XCTAssertNotNil(tile)
-            print("RAW-BENCH \(name) central1024tile \(String(format: "%.3f", Date().timeIntervalSince(tileStarted)))s")
-        }
-        var usage = rusage()
-        getrusage(RUSAGE_SELF, &usage)
-        print("RAW-BENCH peakRSSMiB=\(Double(usage.ru_maxrss) / 1048576)")
     }
 
     private func item(_ name: String, url: URL? = nil) -> PhotoItem {

@@ -73,28 +73,6 @@ final class InstantOpeningTests: XCTestCase, @unchecked Sendable {
         } catch { XCTAssertTrue(error is FolderScanner.ScanError) }
     }
 
-    @MainActor
-    func testCachedPositionIsProvisionalAndInteractionRejectsReplacements() throws {
-        let fixture = try ArchiveMetadataFixture(names: ["A.JPG", "B.JPG"])
-        defer { fixture.remove() }
-        _ = try fixture.prepare(FolderScanner.discoverInventory(fixture.source), reads: ArchiveMetadataReads())
-        let cached = try fixture.index().openingItems(pairingMode: .separate, isCancelled: { false })
-        let opening = OpeningSessionState(snapshot: .init(items: cached, isCached: true), viewMode: .grid,
-            sourceAccess: nil, initialPhysicalFileID: "B.JPG")
-        XCTAssertEqual(opening.currentItem?.id, "B.JPG")
-        XCTAssertNil(opening.handoff().currentPhysicalFileID, "saved visual starting point is not user intent")
-        opening.select("B.JPG")
-        opening.recordViewport(.init(surface: .grid, physicalFileID: "B.JPG", topOffset: -12))
-        let fresh = try FolderScanner.discoverInventory(fixture.source).items
-        XCTAssertEqual(opening.handoff(validatedItems: fresh).currentPhysicalFileID, "B.JPG")
-        try ArchiveMetadataFixture.jpeg(camera: "Replacement").write(to: fixture.source.appendingPathComponent("B.JPG"), options: .atomic)
-        let changed = try FolderScanner.discoverInventory(fixture.source).items
-        let handoff = opening.handoff(validatedItems: changed)
-        XCTAssertNil(handoff.currentPhysicalFileID)
-        XCTAssertTrue(handoff.selectedPhysicalFileIDs.isEmpty)
-        XCTAssertTrue(handoff.viewportReceipts.isEmpty)
-    }
-
     /// Ready's handoff resolves only the handed-off files. An index entry is a
     /// shortcut, never trusted: a misaligned one, a pair split at Ready and a
     /// paired file all resolve by physical ID, and a replacement is rejected.

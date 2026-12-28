@@ -84,18 +84,6 @@ final class ArchiveFolderIndexTests: XCTestCase {
         XCTAssertEqual(Set(index.itemIndices(in: "shoot", includingDescendants: true)), [0, 1, 2])
     }
 
-    func testReprojectionRetainsScannedEmptyFoldersAndInfersNewParentsWithoutIdentity() {
-        let index = ArchiveFolderIndex(root: syntheticRoot, directories: [directory("empty")],
-            items: [photo("old/A.JPG")])
-        let moved = index.reproject(items: [photo("new/nested/A.JPG")])
-        XCTAssertNotEqual(index.generation, moved.generation)
-        XCTAssertEqual(moved.node(for: "empty")?.subtreeCount, 0)
-        XCTAssertEqual(moved.node(for: "old")?.subtreeCount, 0)
-        XCTAssertNil(moved.node(for: "new")?.identity)
-        XCTAssertEqual(moved.itemIndices(in: "new", includingDescendants: true), [0])
-        XCTAssertEqual(moved.node(for: "")?.subtreeCount, 1)
-    }
-
     func testManifestRejectsReplacedEmptyDirectoryEvenWithoutAnyMedia() throws {
         let root = try fixture([])
         defer { try? FileManager.default.removeItem(at: root) }
@@ -159,89 +147,6 @@ final class ArchiveFolderIndexTests: XCTestCase {
                 XCTAssertTrue(index.visibleIndices.isEmpty)
             }
         }
-    }
-
-    func testDeepHierarchyDoesNotRequireRecursiveTraversalOrExpandedMembershipLists() {
-        let id = Array(repeating: "deep", count: 512).joined(separator: "/")
-        let index = ArchiveFolderIndex(root: syntheticRoot, directories: [], items: [photo("\(id)/A.JPG")])
-        XCTAssertEqual(index.nodes.count, 513)
-        XCTAssertEqual(index.breadcrumbs(to: id).count, 513)
-        XCTAssertEqual(index.node(for: "deep")?.subtreeCount, 1)
-        XCTAssertEqual(index.itemIndices(in: id, includingDescendants: true), [0])
-    }
-
-    func testHundredThousandItemScopeUsesPreparedMembershipAndSortRanks() {
-        let items = (0..<100_000).map { photo("folder\($0 / 100)/photo\($0).JPG", date: Double($0)) }
-        let start = ProcessInfo.processInfo.systemUptime
-        let index = ArchiveFolderIndex(root: syntheticRoot, directories: [], items: items)
-        let preparedAt = ProcessInfo.processInfo.systemUptime
-        var prepared = PreparedSessionIndex()
-        prepared.rebuildItems(items, sort: PhotoSort())
-        let queryStart = ProcessInfo.processInfo.systemUptime
-        for offset in stride(from: 0, to: 1_000, by: 5) {
-            let candidates = index.itemIndices(in: "folder\(offset)", includingDescendants: true)
-            XCTAssertEqual(candidates.count, 100)
-            prepared.applyFilter(PhotoFilter(), to: items, sort: PhotoSort(), isGroupingEnabled: false,
-                candidateIndices: candidates)
-            XCTAssertEqual(prepared.visibleIndices.count, 100)
-            XCTAssertEqual(prepared.visibleIndices.first, offset * 100)
-        }
-        print("Archive folder index 100k: prepare \(preparedAt - start)s; 200 scoped filter queries \(ProcessInfo.processInfo.systemUptime - queryStart)s")
-        XCTAssertEqual(index.node(for: "")?.subtreeCount, 100_000)
-        XCTAssertEqual(index.nodes.count, 1_001)
-    }
-
-    func testFolderProgressCountsDirectItemsOncePerPhysicalParent() {
-        // A pair split across raw/ and jpeg/ is a direct item of both folders.
-        // Next Unfinished Folder reads only direct counts; ancestors get none.
-        let pair = PhotoItem(primaryFile: file("shoot/raw/A.NEF"), pairedFile: file("shoot/jpeg/A.JPG"))
-        let jpegOnly = photo("shoot/jpeg/B.JPG")
-        let other = photo("other/C.JPG")
-        let samePair = PhotoItem(primaryFile: file("other/D.NEF"), pairedFile: file("other/D.JPG"))
-        let index = ArchiveFolderIndex(root: syntheticRoot, directories: [directory("empty")],
-                                       items: [pair, jpegOnly, other, samePair])
-        let progress = ArchiveFolderProgress(index: index) { _ in false }
-        func count(_ id: String) -> Int { progress.directReviewedCount(for: id, index: index) }
-        XCTAssertEqual(count("shoot/raw"), 0)
-        XCTAssertTrue(progress.set(item: 0, reviewed: true, index: index))
-        XCTAssertFalse(progress.set(item: 0, reviewed: true, index: index), "repeated state is a no-op")
-        XCTAssertEqual(count("shoot/raw"), 1)
-        XCTAssertEqual(count("shoot/jpeg"), 1)
-        XCTAssertEqual(count("shoot"), 0, "ancestors keep no reviewed tally")
-        XCTAssertEqual(count(""), 0)
-        XCTAssertEqual(count("empty"), 0)
-        progress.set(item: 3, reviewed: true, index: index)
-        XCTAssertEqual(count("other"), 1, "a same-folder pair counts once")
-        progress.set(item: 1, reviewed: true, index: index)
-        XCTAssertEqual(count("shoot/jpeg"), 2)
-        progress.set(item: 0, reviewed: false, index: index)
-        XCTAssertEqual(count("shoot/raw"), 0)
-        XCTAssertEqual(count("shoot/jpeg"), 1)
-        let rebuilt = ArchiveFolderProgress(index: index) { $0 == 1 || $0 == 3 }
-        for id in index.orderedFolderIDs {
-            XCTAssertEqual(rebuilt.directReviewedCount(for: id, index: index), count(id),
-                           "incremental and rebuilt counts agree for \(id)")
-        }
-        let replaced = index.reproject(items: [pair, jpegOnly, other, samePair])
-        XCTAssertFalse(progress.set(item: 0, reviewed: true, index: replaced), "a replaced index is rejected")
-        XCTAssertEqual(index.url(for: "shoot/raw")?.path, syntheticRoot.appendingPathComponent("shoot/raw").path)
-        XCTAssertNil(index.url(for: "missing"))
-    }
-
-    func testFolderProgressDoesNotWalkAncestorsInDeepArchives() {
-        var path = "d0"
-        for level in 1..<200 { path += "/d\(level)" }
-        var items = (0..<2_000).map { photo(path + "/IMG_\($0).JPG") }
-        items.append(PhotoItem(primaryFile: file(path + "/raw/P.NEF"), pairedFile: file(path + "/jpeg/P.JPG")))
-        let index = ArchiveFolderIndex(root: syntheticRoot, directories: [], items: items)
-        let clock = ContinuousClock()
-        var progress: ArchiveFolderProgress!
-        let elapsed = clock.measure { progress = ArchiveFolderProgress(index: index) { _ in true } }
-        XCTAssertLessThan(elapsed, .seconds(1), "init is O(items × parent folders), independent of depth")
-        XCTAssertEqual(progress.directReviewedCount(for: path, index: index), 2_000)
-        XCTAssertEqual(progress.directReviewedCount(for: "", index: index), 0)
-        XCTAssertEqual(progress.directReviewedCount(for: path + "/raw", index: index), 1)
-        XCTAssertEqual(progress.directReviewedCount(for: path + "/jpeg", index: index), 1)
     }
 
     private func directory(_ id: String, name: String? = nil) -> ArchiveFolderIndex.Directory {

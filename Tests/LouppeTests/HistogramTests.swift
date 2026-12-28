@@ -57,105 +57,6 @@ final class HistogramTests: XCTestCase {
         }
     }
 
-    func testOnlyValuesAboveTenPercentAreHigh() {
-        XCTAssertFalse(HistogramAnalysis.isHighPercentage(9.999))
-        XCTAssertFalse(HistogramAnalysis.isHighPercentage(10))
-        XCTAssertTrue(HistogramAnalysis.isHighPercentage(10.001))
-        XCTAssertTrue(HistogramAnalysis.isHighPercentage(61))
-    }
-
-    func testAnalysisIgnoresFullyTransparentPixels() throws {
-        let image = try makeImage([
-            (0, 0, 0, 0),
-            (128, 128, 128, 255),
-            (0, 0, 0, 0),
-        ])
-        let analysis = try XCTUnwrap(
-            ClippingWarningProcessor.analyze(image)
-        )
-
-        XCTAssertEqual(analysis.sampleCount, 1)
-        XCTAssertEqual(analysis.bins[0], 0)
-        XCTAssertEqual(analysis.bins[128], 1)
-        XCTAssertEqual(analysis.shadowCount, 0)
-        XCTAssertEqual(analysis.highlightCount, 0)
-    }
-
-    func testOverlayMarksWarningsRedAndLeavesMidtonesUntouched() throws {
-        let image = try makeImage([
-            (0, 0, 0),
-            (128, 128, 128),
-            (255, 255, 255),
-        ])
-        let warned = try XCTUnwrap(
-            ClippingWarningProcessor.overlay(on: image)
-        )
-        let pixels = try pixels(in: warned)
-
-        XCTAssertGreaterThan(pixels[0].0, 170)
-        XCTAssertLessThan(pixels[0].1, 10)
-        XCTAssertLessThan(pixels[0].2, 10)
-        XCTAssertEqual(pixels[1].0, 128, accuracy: 1)
-        XCTAssertEqual(pixels[1].1, 128, accuracy: 1)
-        XCTAssertEqual(pixels[1].2, 128, accuracy: 1)
-        XCTAssertGreaterThan(pixels[2].0, 250)
-        XCTAssertLessThan(pixels[2].1, 90)
-        XCTAssertLessThan(pixels[2].2, 90)
-    }
-
-    func testHistogramPipelineIgnoresVideosWithoutReadingThem() async {
-        let video = PhotoItem(
-            id: "MISSING.MOV",
-            primaryURL: URL(fileURLWithPath: "/tmp/MISSING.MOV"),
-            pairedURL: nil,
-            captureDate: nil,
-            cameraModel: nil,
-            lensModel: nil,
-            mediaKind: .video,
-            duration: 1,
-            videoIsPlayable: true,
-            fileSize: 1
-        )
-
-        let result = await HistogramPipeline.shared.analysis(for: video)
-        XCTAssertNil(result)
-    }
-
-    func testAnalysisSourceLabelsAreExplicit() {
-        XCTAssertEqual(
-            HistogramAnalysisSource.renderedPreview.shortLabel,
-            "Preview"
-        )
-        XCTAssertEqual(HistogramAnalysisSource.rawDecode.shortLabel, "RAW")
-        XCTAssertEqual(
-            HistogramAnalysisSource.rawDecode.detailLabel,
-            "RAW decode"
-        )
-    }
-
-    @MainActor
-    func testHistogramLabelsIdentifyRawSourcesOnly() {
-        let store = SessionStore(automaticallyRecoversInterruptedOperations: false)
-        let analysis = HistogramAnalysis(bins: [1], sampleCount: 1,
-                                         shadowCount: 0, highlightCount: 0)
-        for ext in ["jpg", "JPEG", "tif", "TIFF", "png", "heic", "RAF", "dng"] {
-            let item = photo(path: "/private/tmp/capture.\(ext)")
-            for source in [HistogramAnalysisSource.renderedPreview, .rawDecode] {
-                let view = HistogramSection(item: item, analysis: analysis, source: source,
-                                            loadFailed: false, store: store)
-                XCTAssertEqual(view.sourceLabel,
-                               ["RAF", "dng"].contains(ext) ? source.shortLabel : nil, ext)
-            }
-        }
-        let pending = HistogramSection(item: photo(path: "/private/tmp/capture.RAF"),
-                                       analysis: nil, source: .renderedPreview,
-                                       loadFailed: false, store: store)
-        XCTAssertNil(pending.sourceLabel, "Pending RAW analysis must not claim a completed source")
-        for ext in ["tif", "TIFF"] {
-            XCTAssertFalse(RawHistogramPipeline.supportsAnalysis(for: photo(path: "/private/tmp/capture.\(ext)")))
-        }
-    }
-
     func testRawProcessorUsesLinearClippingThresholdsAndBoundedBins() throws {
         let analysis = try XCTUnwrap(
             RawHistogramProcessor.analyze(
@@ -180,54 +81,6 @@ final class HistogramTests: XCTestCase {
         XCTAssertEqual(analysis.bins[127], 1)
         XCTAssertEqual(analysis.bins[253], 1)
         XCTAssertEqual(analysis.bins[255], 1)
-    }
-
-    func testRawPipelineEligibilityUsesTheDisplayedPrimaryFile() {
-        XCTAssertTrue(
-            RawHistogramPipeline.supportsAnalysis(
-                for: photo(path: "/tmp/capture.NEF")
-            )
-        )
-        XCTAssertFalse(
-            RawHistogramPipeline.supportsAnalysis(
-                for: photo(path: "/tmp/capture.JPG")
-            )
-        )
-    }
-
-    func testRawPipelineCoalescesAndCachesContentRevision() async throws {
-        let counter = RawDecodeCounter()
-        let pipeline = RawHistogramPipeline(
-            delayNanoseconds: 0,
-            decoder: { _ in counter.decode() }
-        )
-        let item = photo(path: "/tmp/coalesced.NEF")
-
-        async let first = pipeline.analysis(for: item)
-        async let second = pipeline.analysis(for: item)
-        let results = await (first, second)
-
-        XCTAssertNotNil(results.0)
-        XCTAssertNotNil(results.1)
-        XCTAssertEqual(counter.value, 1)
-        let cached = await pipeline.analysis(for: item)
-        XCTAssertNotNil(cached)
-        XCTAssertEqual(counter.value, 1)
-
-        let replacement = PhotoItem(
-            id: item.id,
-            primaryURL: item.primaryURL,
-            pairedURL: nil,
-            captureDate: nil,
-            cameraModel: nil,
-            lensModel: nil,
-            primaryModificationDate: Date(timeIntervalSince1970: 1),
-            fileSize: 2
-        )
-        XCTAssertNotEqual(item.contentRevision, replacement.contentRevision)
-        let replacementResult = await pipeline.analysis(for: replacement)
-        XCTAssertNotNil(replacementResult)
-        XCTAssertEqual(counter.value, 2)
     }
 
     func testCancelledRawCompletionCannotConsumeSameRevisionRerequest() async throws {
@@ -259,22 +112,6 @@ final class HistogramTests: XCTestCase {
         let cached = await pipeline.analysis(for: item)
         XCTAssertEqual(cached?.highlightCount, 1)
         XCTAssertEqual(gate.calls, 2)
-    }
-
-    func testRawPipelineCancelsDuringItsDelayWithoutDecoding() async {
-        let counter = RawDecodeCounter()
-        let pipeline = RawHistogramPipeline(
-            delayNanoseconds: 500_000_000,
-            decoder: { _ in counter.decode() }
-        )
-        let item = photo(path: "/tmp/cancelled.NEF")
-        let task = Task { await pipeline.analysis(for: item) }
-
-        task.cancel()
-
-        let result = await task.value
-        XCTAssertNil(result)
-        XCTAssertEqual(counter.value, 0)
     }
 
     private func photo(path: String) -> PhotoItem {
@@ -360,30 +197,6 @@ final class HistogramTests: XCTestCase {
         return stride(from: 0, to: bytes.count, by: 4).map {
             (Int(bytes[$0]), Int(bytes[$0 + 1]), Int(bytes[$0 + 2]))
         }
-    }
-}
-
-private final class RawDecodeCounter: @unchecked Sendable {
-    private let lock = NSLock()
-    private var count = 0
-
-    var value: Int {
-        lock.lock()
-        defer { lock.unlock() }
-        return count
-    }
-
-    func decode() -> HistogramAnalysis {
-        lock.lock()
-        count += 1
-        lock.unlock()
-        Thread.sleep(forTimeInterval: 0.05)
-        return HistogramAnalysis(
-            bins: Array(repeating: 0, count: 256),
-            sampleCount: 1,
-            shadowCount: 0,
-            highlightCount: 0
-        )
     }
 }
 

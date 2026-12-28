@@ -231,7 +231,7 @@ extension View {
     /// follows this frame whenever a step changes height. Don't add
     /// `presentationSizing(.fitted)`: on macOS 27 it pins the sheet window
     /// to its first height and then only updates the window's size limits, so
-    /// a short result floats in the setup height (`OperationSheetSizingTests`).
+    /// a short result floats in the setup height.
     /// Progress is never in a sheet: it shows in the glass panel.
     func operationSheetFrame(width: CGFloat, height: CGFloat?) -> some View {
         frame(width: width, height: height)

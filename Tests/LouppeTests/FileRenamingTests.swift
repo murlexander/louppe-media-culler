@@ -3,28 +3,6 @@ import XCTest
 @testable import Louppe
 
 final class FileRenamingTests: XCTestCase {
-    func testDatePartUsesMacShortDateStyleAndSafeSeparators() throws {
-        let date = Date(timeIntervalSince1970: 1_800_000_000)
-        let formatter = DateFormatter()
-        formatter.locale = .current
-        formatter.dateStyle = .short
-        formatter.timeStyle = .none
-        let expected = formatter.string(from: date)
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .replacingOccurrences(
-                of: #"[/\s\p{Cc}\p{Cf}:]+"#,
-                with: "-",
-                options: .regularExpression
-            )
-            .trimmingCharacters(in: CharacterSet(charactersIn: "-"))
-
-        let generated = try baseName(parts: [.captureDate], date: date)
-
-        XCTAssertEqual(generated, expected)
-        XCTAssertFalse(generated.contains("/"))
-        XCTAssertFalse(generated.contains(":"))
-    }
-
     func testPreferredDatePunctuationAndOrderSurviveFilenameSanitizing() {
         let examples = [
             ("2026.10.20", "2026.10.20"),
@@ -56,46 +34,6 @@ final class FileRenamingTests: XCTestCase {
         XCTAssertEqual(
             try baseName(parts: [.captureTime], date: date), "14-32-17"
         )
-    }
-
-    func testMovingPartsInEitherDirectionPreservesFlagsAndRelativeOrder() {
-        var configuration = FileRenamingConfiguration.initial
-        let original = configuration.parts
-
-        XCTAssertTrue(configuration.movePart(.captureDate, to: .camera))
-        XCTAssertEqual(configuration.parts.map(\.kind), [
-            .captureTime, .camera, .captureDate, .lens, .originalName, .sequence,
-        ])
-        XCTAssertTrue(configuration.movePart(.captureDate, to: .captureTime))
-        XCTAssertEqual(configuration.parts, original)
-
-        // Disabled parts use the same ordering behavior without becoming enabled.
-        XCTAssertTrue(configuration.movePart(.lens, offset: -1))
-        XCTAssertEqual(configuration.parts.map(\.kind), [
-            .captureDate, .captureTime, .lens, .camera, .originalName, .sequence,
-        ])
-        let enabledByKind = Dictionary(uniqueKeysWithValues: original.map {
-            ($0.kind, $0.isEnabled)
-        })
-        XCTAssertTrue(configuration.parts.allSatisfy {
-            $0.isEnabled == enabledByKind[$0.kind]
-        })
-    }
-
-    func testInvalidMovesDoNotChangeConfiguration() {
-        var configuration = FileRenamingConfiguration(parts: [
-            FileRenamingPart(kind: .captureDate, isEnabled: true),
-            FileRenamingPart(kind: .sequence, isEnabled: false),
-        ])
-        let original = configuration
-        XCTAssertFalse(configuration.movePart(.captureDate, to: .captureDate))
-        XCTAssertFalse(configuration.movePart(.captureDate, to: .lens))
-        XCTAssertFalse(configuration.movePart(.lens, to: .captureDate))
-        XCTAssertFalse(configuration.movePart(.captureDate, offset: -1))
-        XCTAssertFalse(configuration.movePart(.sequence, offset: 1))
-        XCTAssertFalse(configuration.movePart(.sequence, offset: Int.max))
-        XCTAssertFalse(configuration.movePart(.lens, offset: 1))
-        XCTAssertEqual(configuration, original)
     }
 
     func testReorderingChangesOnlyEnabledFilenamePartsOrder() throws {

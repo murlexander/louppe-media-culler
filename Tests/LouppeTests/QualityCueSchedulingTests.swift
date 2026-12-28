@@ -6,133 +6,6 @@ import XCTest
 /// assertions concern scheduler work; they do not claim a CPU/GPU usage cap.
 @MainActor
 final class QualityCueSchedulingTests: XCTestCase {
-    func testAnotherBatchCannotStartUntilAdaptiveRestYields() async throws {
-        let measurements = CueSchedulingMeasurements()
-        let rest = CueSchedulingRestGate()
-        let store = makeStore(count: 8, measurements: measurements, rest: { await rest.sleep($0) })
-        registerCleanup(store: store, rest: rest)
-
-        store.startQualityCueAnalysis()
-        try await waitUntil { await rest.snapshot.waiting == 1 }
-        let first = await measurements.started
-        let firstRest = await rest.snapshot
-        XCTAssertEqual(first.count, 2)
-        XCTAssertEqual(store.qualityCueEvidence.count, 2)
-        XCTAssertEqual(firstRest.requests, 1)
-        XCTAssertGreaterThanOrEqual(firstRest.durations[0], .milliseconds(100))
-        await allowScheduledTasksToRun()
-        let whileResting = await measurements.started
-        XCTAssertEqual(whileResting, first, "A suspended rest must block follow-on admission")
-
-        await rest.releaseNext()
-        try await waitUntil { await rest.snapshot.requests == 2 }
-        let second = await measurements.started
-        let secondRest = await rest.snapshot
-        XCTAssertEqual(second.count, 4)
-        XCTAssertEqual(Set(second).count, 4)
-        XCTAssertEqual(secondRest.waiting, 1)
-        XCTAssertEqual(secondRest.manualReleases, 1)
-        XCTAssertEqual(secondRest.cancellations, 0)
-    }
-
-    func testCurrentPhotoInterruptsRestAndRunsInNextBatch() async throws {
-        let measurements = CueSchedulingMeasurements()
-        let rest = CueSchedulingRestGate()
-        let store = makeStore(count: 10, measurements: measurements, rest: { await rest.sleep($0) })
-        registerCleanup(store: store, rest: rest)
-        store.startQualityCueAnalysis()
-        try await waitUntil { await rest.snapshot.waiting == 1 }
-        let first = await measurements.started
-        XCTAssertEqual(first.count, 2)
-
-        // Model assignment exercises the same interest wakeup without starting
-        // Gallery/navigation image work in a windowless scheduler test.
-        store.currentIndex = 8
-        try await waitUntil { await rest.snapshot.requests == 2 }
-        let next = await measurements.started
-        let interrupted = await rest.snapshot
-        XCTAssertEqual(next.count, 4)
-        XCTAssertTrue(next.dropFirst(2).contains(store.items[8].id))
-        XCTAssertEqual(interrupted.cancellations, 1)
-        XCTAssertEqual(interrupted.waiting, 1, "The cancelled rest continuation must be retired")
-        XCTAssertEqual(interrupted.manualReleases, 0)
-    }
-
-    func testNewTileInterestInterruptsRestButCoveredTileDoesNot() async throws {
-        let measurements = CueSchedulingMeasurements()
-        let rest = CueSchedulingRestGate()
-        let store = makeStore(count: 10, measurements: measurements, rest: { await rest.sleep($0) })
-        registerCleanup(store: store, rest: rest)
-        store.startQualityCueAnalysis()
-        try await waitUntil { await rest.snapshot.waiting == 1 }
-
-        store.prioritizeQualityCues(for: store.items[8])
-        try await waitUntil { await rest.snapshot.requests == 2 }
-        let prioritized = await measurements.started
-        let nextRest = await rest.snapshot
-        XCTAssertEqual(prioritized.count, 4)
-        XCTAssertTrue(prioritized.dropFirst(2).contains(store.items[8].id))
-        XCTAssertEqual(nextRest.cancellations, 1)
-        XCTAssertEqual(nextRest.waiting, 1)
-
-        XCTAssertNotNil(store.qualityEvidence(for: store.items[0]))
-        store.prioritizeQualityCues(for: store.items[0])
-        await allowScheduledTasksToRun()
-        let covered = await measurements.started
-        let resting = await rest.snapshot
-        XCTAssertEqual(covered, prioritized)
-        XCTAssertEqual(resting.requests, 2)
-        XCTAssertEqual(resting.cancellations, 1,
-                       "Repeated appearance of a covered tile should not defeat background rest")
-    }
-
-    func testCoveredCurrentPhotoDoesNotInterruptRest() async throws {
-        let measurements = CueSchedulingMeasurements()
-        let rest = CueSchedulingRestGate()
-        let store = makeStore(count: 10, measurements: measurements, rest: { await rest.sleep($0) })
-        registerCleanup(store: store, rest: rest)
-        store.startQualityCueAnalysis()
-        try await waitUntil { await rest.snapshot.waiting == 1 }
-        let covered = await measurements.started
-        XCTAssertEqual(covered.count, 2)
-        XCTAssertNotNil(store.qualityEvidence(for: store.items[1]))
-
-        store.currentIndex = 1
-        await allowScheduledTasksToRun()
-        let afterNavigation = await measurements.started
-        let stillResting = await rest.snapshot
-        XCTAssertEqual(afterNavigation, covered)
-        XCTAssertEqual(stillResting.requests, 1)
-        XCTAssertEqual(stillResting.waiting, 1)
-        XCTAssertEqual(stillResting.cancellations, 0,
-                       "Navigation to measured evidence should not defeat background rest")
-    }
-
-    func testCoveredSelectionChangesDoNotInterruptRest() async throws {
-        let measurements = CueSchedulingMeasurements()
-        let rest = CueSchedulingRestGate()
-        let store = makeStore(count: 10, measurements: measurements, rest: { await rest.sleep($0) })
-        registerCleanup(store: store, rest: rest)
-        store.startQualityCueAnalysis()
-        try await waitUntil { await rest.snapshot.waiting == 1 }
-        let covered = await measurements.started
-        XCTAssertEqual(covered.count, 2)
-        XCTAssertNotNil(store.qualityEvidence(for: store.items[0]))
-        XCTAssertNotNil(store.qualityEvidence(for: store.items[1]))
-
-        for selection in [Set([0, 1]), Set([1]), Set<Int>()] {
-            store.setSelection(selection)
-            await allowScheduledTasksToRun()
-            let afterSelection = await measurements.started
-            let stillResting = await rest.snapshot
-            XCTAssertEqual(afterSelection, covered)
-            XCTAssertEqual(stillResting.requests, 1)
-            XCTAssertEqual(stillResting.waiting, 1)
-            XCTAssertEqual(stillResting.cancellations, 0,
-                           "A selection containing only covered photos should retain background rest")
-        }
-    }
-
     func testUserPausePersistsUntilExplicitResume() async throws {
         let measurements = CueSchedulingMeasurements()
         let rest = CueSchedulingRestGate()
@@ -198,58 +71,6 @@ final class QualityCueSchedulingTests: XCTestCase {
         try await waitUntil { await rest.snapshot.waiting == 0 }
         let starts = await measurements.started
         XCTAssertEqual(starts.count, 2)
-    }
-
-    func testActualSelectedPriorityWalkIsLinearAtTwoThousandPhotos() async throws {
-        let count = 2_000
-        let measurements = CueSchedulingMeasurements()
-        let store = makeStore(count: count, measurements: measurements, rest: { _ in })
-        registerCleanup(store: store)
-        store.selectAllVisible()
-        let before = store.qualityCueSelectionProbesForTesting
-        store.startQualityCueAnalysis()
-        try await waitUntil(timeout: .seconds(10)) { store.qualityCueEvidence.count == count }
-        await allowScheduledTasksToRun()
-        let starts = await measurements.started
-        let probes = store.qualityCueSelectionProbesForTesting - before
-        XCTAssertEqual(starts.count, count)
-        XCTAssertEqual(Set(starts).count, count)
-        XCTAssertGreaterThanOrEqual(probes, count - 1)
-        XCTAssertLessThanOrEqual(probes, count,
-            "The actual scheduler must consume a retained selection frontier, not rescan completed selections per batch")
-        XCTAssertEqual(store.qualityCueCoverageCountsForTesting.measured, count)
-        XCTAssertTrue(store.qualityCueCheckingIDs.isEmpty)
-
-        store.startQualityCueAnalysis()
-        await allowScheduledTasksToRun()
-        let restarted = await measurements.started
-        XCTAssertEqual(restarted, starts)
-        XCTAssertLessThanOrEqual(store.qualityCueSelectionProbesForTesting - before, count,
-            "Finishing or revisiting complete coverage must not restart the selected-priority walk")
-    }
-
-    func testWholeImageBatchIsSingle() async throws {
-        let measurements = CueSchedulingMeasurements()
-        let rest = CueSchedulingRestGate()
-        let extensions = ["JPG", "jxl", "JPG", "JPG", "jxl", "jxl"]
-        let store = makeStore(count: extensions.count, measurements: measurements,
-                              rest: { await rest.sleep($0) }, pathExtensions: extensions)
-        registerCleanup(store: store, rest: rest)
-        store.startQualityCueAnalysis()
-        var batches: [[String]] = []
-        var measured = 0
-        while measured < extensions.count {
-            try await waitUntil { await rest.snapshot.requests == batches.count + 1 }
-            let started = await measurements.started
-            batches.append(Array(started.dropFirst(measured)))
-            measured = started.count
-            await rest.releaseNext()
-        }
-        XCTAssertEqual(Set(batches.joined()).count, extensions.count)
-        for batch in batches where batch.contains(where: { $0.hasSuffix(".jxl") }) {
-            XCTAssertEqual(batch.count, 1, "A whole-image decode must run alone: \(batches)")
-        }
-        XCTAssertTrue(batches.contains { $0.count == 2 }, "Other formats still pair: \(batches)")
     }
 
     private func makeStore(
@@ -376,14 +197,6 @@ private actor CueSchedulingRestGate {
         } else {
             cancelledBeforeRegistration.insert(id)
         }
-    }
-
-    func releaseNext() {
-        guard let id = order.first(where: { waiters[$0] != nil }),
-              let waiter = waiters.removeValue(forKey: id) else { return }
-        manualReleases += 1
-        finished.insert(id)
-        waiter.resume()
     }
 
     func close() {

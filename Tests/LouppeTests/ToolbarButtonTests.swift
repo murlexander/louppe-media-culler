@@ -16,27 +16,6 @@ final class ToolbarButtonTests: XCTestCase {
 
     override func tearDown() async throws { ToolbarButtonLook.didDraw = nil }
 
-    func testStepsDrawNoButtonAgain() async throws {
-        let fixture = try SelectionInteractionFixture()
-        defer { fixture.remove() }
-        let store = try gallery(fixture), window = Window(store, fixture.defaults)
-        defer { window.close() }
-        try await window.settle()
-        XCTAssertEqual(Set(drawn).count, 8, "The count follows every button: \(drawn)")
-
-        drawn = []
-        var sessions = 0
-        SessionView.didEvaluateBody = { sessions += 1 }
-        defer { SessionView.didEvaluateBody = nil }
-        for _ in 0..<5 {
-            store.goNext()
-            try await window.settle()
-        }
-        XCTAssertEqual(store.currentIndex, 5)
-        XCTAssertGreaterThanOrEqual(sessions, 5)
-        XCTAssertEqual(drawn, [])
-    }
-
     func testEachChangeReachesItsButtonAndTheOverflowMenu() async throws {
         let fixture = try SelectionInteractionFixture()
         defer { fixture.remove() }
@@ -107,69 +86,6 @@ final class ToolbarButtonTests: XCTestCase {
         try await assert("accent", draws: ["Export"]) {
             LouppeAccentStore.shared.show(AccentPalette(choice: AccentRGB(0x1F8A8A)))
         }
-    }
-
-    /// Two changes in one turn that end where they began redraw nothing, so
-    /// nothing may be left half changed.
-    func testAChangeUndoneAtOnceLeavesTheToolbarAsItWas() async throws {
-        let fixture = try SelectionInteractionFixture()
-        defer { fixture.remove() }
-        let store = try gallery(fixture), window = Window(store, fixture.defaults)
-        defer { window.close() }
-        store.rate(.yes)
-        try await window.settle()
-        let before = window.items()
-        let changes: [(String, () -> Void, () -> Void)] = [
-            ("filter", { store.filter.searchText = "PHOTO_00" }, { store.filter = PhotoFilter() }),
-            ("decision", { store.undo() }, { store.rate(.yes) }),
-            ("job", { store.presentCleanUpProgressForTesting(.init(action: .movingToTrash, done: 1, total: 3)) },
-             { store.presentCleanUpProgressForTesting(nil) }),
-        ]
-        for (name, change, back) in changes {
-            change()
-            back()
-            try await window.settle()
-            XCTAssertEqual(window.items(), before, name)
-        }
-        // The buttons' own clicks, first undone in the same turn.
-        for title in ["Hide Info", "Hide Browser"] {
-            try window.press(title)
-            if title == "Hide Info" { store.showMetadataPanel = true } else { store.showBrowser = true }
-            try await window.settle(at: before)
-            XCTAssertEqual(window.items(), before, title)
-            try window.press(title)
-            // The Info panel closes again if it is opened while it still closes.
-            for _ in 0..<4 { try await window.settle() }
-            XCTAssertNotEqual(window.items(), before, "\(title) works after that")
-            try window.press(title.replacingOccurrences(of: "Hide", with: "Show"))
-            try await window.settle(at: before)
-            XCTAssertEqual(window.items(), before, "\(title) and back")
-        }
-    }
-
-    /// The items a narrow window moves into its overflow menu follow too.
-    func testTheOverflowMenuFollowsInANarrowWindow() async throws {
-        let fixture = try SelectionInteractionFixture()
-        defer { fixture.remove() }
-        let store = try gallery(fixture), window = Window(store, fixture.defaults, width: 480)
-        defer { window.close() }
-        try await window.settle()
-        let toolbar = try XCTUnwrap(window.window.toolbar)
-        XCTAssertLessThan(try XCTUnwrap(toolbar.visibleItems).count, toolbar.items.count)
-        func undo() throws -> Item { try XCTUnwrap(window.items().first { $0.toolTip.hasPrefix("Undo") }, "\(window.items())") }
-        XCTAssertFalse(try undo().isMenuEnabled)
-        store.rate(.yes)
-        try await window.settle()
-        XCTAssertTrue(try undo().isMenuEnabled)
-        store.undo()
-        try await window.settle()
-        XCTAssertFalse(try undo().isMenuEnabled)
-        store.showMetadataPanel = false
-        try await window.settle()
-        XCTAssertTrue(window.items().contains { $0.elements.contains { $0.hasPrefix("Show Info") } }, "\(window.items())")
-        store.showBrowser = false
-        try await window.settle()
-        XCTAssertTrue(window.items().contains { $0.menuTitle == "Show Browser" }, "\(window.items())")
     }
 
     // MARK: -

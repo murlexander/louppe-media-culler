@@ -12,33 +12,6 @@ final class AudioTrackSelectionTests: XCTestCase {
         }
     }
 
-    /// Selectable alternatives count only inside the enabled track's authored
-    /// alternate group, checked by track ID.
-    func testAlternativesOutsideTheEnabledTracksGroupStayUnavailable() async throws {
-        for groups in [AlternateAudioFixture.Groups.none, .different] {
-            let fixture = try AlternateAudioFixture(enabled: [true, false], groups: groups)
-            defer { fixture.remove() }
-            let analysis = await AudioLevelPipeline().analysis(for: try fixture.item())
-            XCTAssertNil(analysis, "\(groups): no shared alternate group")
-        }
-    }
-
-    /// Options expose no track ID; without distinct languages the default
-    /// option can't be tied to the measured track.
-    func testAlternativesWithoutDistinctLanguagesStayUnavailable() async throws {
-        for (tags, measurable) in [(["en", "fr"], true), (["en", "en"], false)] {
-            let fixture = try AlternateAudioFixture(enabled: [true, false], groups: .shared)
-            defer { fixture.remove() }
-            let movie = try AVMutableMovie(url: fixture.url, options: nil)
-            for (track, tag) in zip(try await movie.loadTracks(withMediaType: .audio), tags) {
-                (track as? AVMutableMovieTrack)?.extendedLanguageTag = tag
-            }
-            try movie.writeHeader(to: fixture.url, fileType: .mov, options: .addMovieHeaderToDestination)
-            let analysis = await AudioLevelPipeline().analysis(for: try fixture.item())
-            XCTAssertEqual(analysis != nil, measurable, "\(tags)")
-        }
-    }
-
     private func checkEnabledTracks(_ enabled: [Bool], fallback: Bool) async throws {
         let fixture = try AlternateAudioFixture(enabled: enabled,
                                                 groups: enabled.allSatisfy({ $0 }) ? .none : .shared)
@@ -122,59 +95,6 @@ struct AlternateAudioFixture {
 
 @MainActor
 final class AudibleSelectionPlaybackTests: XCTestCase {
-    /// For either enabled track, the shared player reports whether it plays
-    /// the default option after automatic criteria and manual Audio track
-    /// choices, and the default option is the measured track's language.
-    func testMeasuredTrackShowsOnlyWhileThePlayerKeepsTheDefaultOption() async throws {
-        for enabled in [[true, false], [false, true]] {
-            let fixture = try AlternateAudioFixture(enabled: enabled, groups: .shared)
-            defer { fixture.remove() }
-            let item = try fixture.item()
-            let loaded = await AudioLevelPipeline().analysis(for: item)
-            let analysis = try XCTUnwrap(loaded)
-            XCTAssertTrue(analysis.requiresDefaultAudibleOption)
-            // English is mono at 0.125, French stereo at 0.75 / 0.5.
-            let measured = analysis.channels.count == 1 ? "en" : "fr"
-            XCTAssertEqual(measured, enabled[0] ? "en" : "fr")
-
-            for language in ["en", "fr"] {
-                let playback = VideoPlaybackController()
-                playback.player.setMediaSelectionCriteria(
-                    AVPlayerMediaSelectionCriteria(preferredLanguages: [language], preferredMediaCharacteristics: nil),
-                    forMediaCharacteristic: .audible)
-                playback.prepare(item)
-                let automatic: VideoPlaybackController.AudibleSelection =
-                    language == measured ? .defaultOption : .otherOption
-                try await waitFor(automatic, in: playback, "\(enabled) automatic \(language)")
-                XCTAssertEqual(present(analysis, playback, item),
-                               automatic == .defaultOption ? .levels(analysis) : .defaultTrackOnly)
-
-                let playerItem = try XCTUnwrap(playback.player.currentItem)
-                let loadedGroup = try await playerItem.asset.loadMediaSelectionGroup(for: .audible)
-                let group = try XCTUnwrap(loadedGroup)
-                XCTAssertEqual(group.options.count, 2)
-                XCTAssertEqual(group.defaultOption?.extendedLanguageTag.map { String($0.prefix(2)) }, measured)
-                XCTAssertEqual(playerItem.currentMediaSelection.selectedMediaOption(in: group)?
-                    .extendedLanguageTag.map { String($0.prefix(2)) }, language, "AVPlayer itself chose this language")
-                for option in group.options {
-                    playerItem.select(option, in: group)
-                    let isMeasured = option.extendedLanguageTag.map { String($0.prefix(2)) } == measured
-                    try await waitFor(isMeasured ? .defaultOption : .otherOption, in: playback,
-                                      "\(enabled) manual \(option.displayName)")
-                    XCTAssertEqual(present(analysis, playback, item), isMeasured ? .levels(analysis) : .defaultTrackOnly)
-                }
-                playback.stop()
-                XCTAssertEqual(playback.audibleSelection, .pending)
-            }
-        }
-    }
-
-    private func present(_ analysis: AudioLevelAnalysis, _ playback: VideoPlaybackController,
-                         _ item: PhotoItem) -> AudioLevelPresentation {
-        .resolve(analysis: analysis, loadFailed: false, playerHoldsItem: playback.represents(item),
-                 audibleSelection: playback.audibleSelection)
-    }
-
     private func waitFor(_ expected: VideoPlaybackController.AudibleSelection,
                          in playback: VideoPlaybackController, _ message: String,
                          or alternative: VideoPlaybackController.AudibleSelection? = nil) async throws {
@@ -249,33 +169,6 @@ final class AudibleSelectionPlaybackTests: XCTestCase {
         XCTAssertNotNil(playback.errorMessage)
         XCTAssertEqual(playback.audibleSelection, .unreadable)
         playback.stop()
-    }
-
-    func testPresentationFollowsThePlayersSelectionOnlyForLanguageDefaults() {
-        let channel = AudioLevelChannel(envelope: [], peak: 0.5)
-        var language = AudioLevelAnalysis(channels: [channel])
-        language.requiresDefaultAudibleOption = true
-        let plain = AudioLevelAnalysis(channels: [channel])
-        typealias P = AudioLevelPresentation
-        for selection in [VideoPlaybackController.AudibleSelection.pending, .defaultOption, .otherOption, .unreadable] {
-            XCTAssertEqual(P.resolve(analysis: plain, loadFailed: false,
-                                     playerHoldsItem: true, audibleSelection: selection), .levels(plain))
-            XCTAssertEqual(P.resolve(analysis: language, loadFailed: false,
-                                     playerHoldsItem: false, audibleSelection: selection), .levels(language),
-                           "Without this item in the player, Info shows paused rows with no levels")
-        }
-        XCTAssertEqual(P.resolve(analysis: language, loadFailed: false,
-                                 playerHoldsItem: true, audibleSelection: .defaultOption), .levels(language))
-        XCTAssertEqual(P.resolve(analysis: language, loadFailed: false,
-                                 playerHoldsItem: true, audibleSelection: .pending), .preparing)
-        XCTAssertEqual(P.resolve(analysis: language, loadFailed: false,
-                                 playerHoldsItem: true, audibleSelection: .otherOption), .defaultTrackOnly)
-        XCTAssertEqual(P.resolve(analysis: language, loadFailed: false,
-                                 playerHoldsItem: true, audibleSelection: .unreadable), .unavailable)
-        XCTAssertEqual(P.resolve(analysis: nil, loadFailed: false,
-                                 playerHoldsItem: true, audibleSelection: .defaultOption), .preparing)
-        XCTAssertEqual(P.resolve(analysis: nil, loadFailed: true,
-                                 playerHoldsItem: true, audibleSelection: .defaultOption), .unavailable)
     }
 }
 

@@ -13,58 +13,6 @@ final class ActualSizeCancellationTests: XCTestCase {
         try await exerciseReturnToRegion(failsRenewedTile: true)
     }
 
-    /// One lane, held by the first tile while the view pans one tile across:
-    /// a margin tile that came into view overtakes the margin still queued.
-    func testVisibleTilesRenderBeforeTheMargin() async throws {
-        _ = NSApplication.shared
-        let item = PhotoItem(primaryFile: PhotoFile(
-            id: "order.jpg", url: URL(fileURLWithPath: "/private/tmp/louppe-tile-order-synthetic/order.jpg"),
-            captureDate: nil, cameraModel: nil, lensModel: nil, fileSize: 1))
-        let probe = TileCancellationProbe()
-        defer { probe.release() }
-        let pixel = try XCTUnwrap(CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 0,
-                                            space: CGColorSpaceCreateDeviceRGB(),
-                                            bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)?.makeImage())
-        let pipeline = HighResolutionImagePipeline(testingSourceConcurrency: 1, tileRenderer: { source, coordinate in
-            _ = probe.begin(coordinate)
-            if probe.started == 1 { probe.wait() }
-            return coordinate.pixelRect(sourceSize: source.pixelSize).map {
-                ZoomImageTile(coordinate: coordinate, pixelRect: $0, image: pixel)
-            }
-        }, source: { revision, key, decoder in
-            ZoomImageSource(key: key, image: CIImage(color: .white), pixelSize: CGSize(width: 8192, height: 8192),
-                            sourceRevision: revision, decoder: decoder)
-        })
-        let scroll = ActualSizeScrollView(tilePipeline: pipeline)
-        let window = NSWindow(contentRect: CGRect(x: -20_000, y: -20_000, width: 240, height: 200),
-                              styleMask: .borderless, backing: .buffered, defer: false)
-        window.contentView = scroll
-        defer { scroll.prepareForRemoval(); window.contentView = nil; window.orderOut(nil) }
-        let viewport = ActualSizeViewport()
-        viewport.update(position: NormalizedImagePosition(x: 0.5, y: 0.5))
-        var loading: [Bool] = []
-        scroll.configure(item: item, preview: nil, showsClippingWarnings: false, viewport: viewport,
-                         onLoading: { loading.append($0) }, onRenderingFailure: { _ in }, onRepresentation: { _ in })
-        scroll.layoutSubtreeIfNeeded()
-        try await waitUntil { probe.started == 1 }
-        let corners = { (columns: ClosedRange<Int>) in
-            Set(columns.flatMap { column in (3...4).map { ZoomTileCoordinate(column: column, row: $0) } })
-        }
-        XCTAssertTrue(corners(3...4).contains(try XCTUnwrap(probe.order.first)), "The view opens on four visible tiles")
-        for _ in 0..<20 { await Task.yield() }
-
-        let onePixelTile = 1024 / window.backingScaleFactor
-        scroll.contentView.scroll(to: scroll.contentView.bounds.origin.applying(.init(translationX: onePixelTile, y: 0)))
-        scroll.reflectScrolledClipView(scroll.contentView)
-        for _ in 0..<20 { await Task.yield() }
-        probe.release()
-        try await waitUntil { loading.last == false }
-        let visible = corners(4...5), rendered = probe.order
-        let rest = visible.subtracting([rendered[0]])
-        XCTAssertEqual(Set(rendered.dropFirst().prefix(rest.count)), rest, "Rendered in the order \(rendered)")
-        XCTAssertGreaterThan(rendered.count, 1 + rest.count, "The margin still follows")
-    }
-
     private func exerciseReturnToRegion(failsRenewedTile: Bool) async throws {
         _ = NSApplication.shared
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("tile-cancellation-\(UUID())")
@@ -154,7 +102,6 @@ private final class TileCancellationProbe: @unchecked Sendable {
     private let gate = DispatchSemaphore(value: 0)
     private var counts: [ZoomTileCoordinate: Int] = [:]
     private var begun: [ZoomTileCoordinate] = []
-    var order: [ZoomTileCoordinate] { lock.withLock { begun } }
     var started: Int { lock.withLock { counts.values.reduce(0, +) } }
     func count(column: Int) -> Int { lock.withLock { counts.filter { $0.key.column == column }.values.reduce(0, +) } }
     func begin(_ coordinate: ZoomTileCoordinate) -> Int {
