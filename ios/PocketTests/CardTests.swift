@@ -46,21 +46,27 @@ final class CardFileTests: XCTestCase {
 }
 
 final class CardAssemblerTests: XCTestCase {
-    /// Puts files in and answers for each new shot with this moment.
-    private func shots(_ files: [CardFile], stamp: (CardFile) -> String?) -> [String: CardPhoto] {
-        var assembler = CardAssembler(), result: [String: CardPhoto] = [:]
+    /// Puts files in and answers for each new shot with this moment, at once or after the last file from the end.
+    private func shots(_ files: [CardFile], isBackwards: Bool = false, stamp: (CardFile) -> String?) -> [String: CardPhoto] {
+        var assembler = CardAssembler(), result: [String: CardPhoto] = [:], started: [CardAssembler.New] = []
+        func finish(_ new: CardAssembler.New) {
+            for one in assembler.finish(new, head(stamp(new.file))).named {
+                XCTAssertNil(result[one.shot.id], "two shots of one name")
+                result[one.shot.id] = one.shot
+            }
+        }
+        defer { XCTAssertEqual(result.count, isBackwards ? started.count : result.count, "each has a name in the end") }
         for file in files {
             switch assembler.place(file) {
-            case .new(let new):
-                let shot = assembler.finish(new, head(stamp(file)))
-                XCTAssertNil(result[shot.id], "two shots of one name")
-                result[shot.id] = shot
+            case .new(let new): if isBackwards { started.append(new) } else { finish(new) }
             case .partner(let id):
+                guard let id else { break }
                 let both = assembler.files(of: file)!
-                (result[id!]!.raw, result[id!]!.still) = both
+                (result[id]!.raw, result[id]!.still) = both
             case .twice: break
             }
         }
+        for new in started.reversed() { finish(new) }
         return result
     }
 
@@ -82,6 +88,21 @@ final class CardAssemblerTests: XCTestCase {
         let found = shots([file("A/DSCF0001.RAF"), file("A/DSCF0001.JPG"), file("A/DSCF0001.HIF"), file("B/DSCF0001.JPG")]) { _ in "20261204" }
         XCTAssertEqual(found.count, 3, "nothing is left out")
         XCTAssertEqual(Set(found.values.flatMap { $0.files(.both).map(\.path) }).count, 4)
+    }
+
+    /// Marks are kept by name, and a camera is read from its newest shot on.
+    func testTheOrderOfReadingChangesNoName() {
+        let day = 86400.0, now = 1_790_000_000.0
+        let files = [
+            file("A/DSCF0001.RAF"), file("A/DSCF0001.JPG"), file("A/DSCF0001.HIF"), file("B/DSCF0001.JPG"), file("B/DSCF0002.JPG"), file("A/DSCF0002.JPG"),
+            file("A/DSCF0003.JPG", 100, now - 30 * day), file("B/DSCF0003.JPG"), file("A/DSCF0004.MOV"), file("B/DSCF0004.MOV"),
+        ]
+        for stamp in ["20260921151320", nil] {
+            let one = shots(files) { _ in stamp }.mapValues { $0.files(.both).map(\.path) }
+            let other = shots(files, isBackwards: true) { _ in stamp }.mapValues { $0.files(.both).map(\.path) }
+            XCTAssertEqual(one.count, 9)
+            XCTAssertEqual(one, other)
+        }
     }
 
     func testAShotKeepsItsNameInAnotherReader() {
@@ -233,12 +254,20 @@ final class PictureFileTests: XCTestCase {
     }
 
     func testPhotosAppearWhileTheCardIsStillBeingListed() async {
-        let card = ScriptedCard(Shots.pairs(40), portion: 20)
-        card.before = { moment, card in if case .list(let part) = moment, part >= 2 { while card.isPresent { try await Task.sleep(for: .milliseconds(10)) } } }
+        // Listed from the oldest on. The camera gives out nothing until twenty shots are listed.
+        let card = ScriptedCard("X-T50", Shots.pairs(40), portion: 20, isCamera: true) { Double($0.suffix(8).prefix(4))! * 10 }, isListed = Counter()
+        card.before = { moment, card in
+            if case .list(let part) = moment, part >= 2 {
+                try await Task.sleep(for: .milliseconds(200))
+                _ = isListed.next()
+                while card.isPresent { try await Task.sleep(for: .milliseconds(10)) }
+            } else if case .read = moment { while isListed.count == 0 { try await Task.sleep(for: .milliseconds(5)) } }
+        }
         let session = center().connect(card)
         let isShown = await waitUntil { session.photos.count >= 20 }
         XCTAssertTrue(isShown, "\(session.photos.count)")
         XCTAssertEqual(session.state, .listing)
+        XCTAssertEqual(card.reads.map(\.name), ([10] + (11...20).reversed() + (1...9).reversed()).map { String(format: "DSCF%04d.RAF", $0) }, "the newest of those listed so far, one read each")
         XCTAssertNotNil(ImageLoader.shared.readyTile(session.photos[0].id), "with their thumbnails")
         card.pull()
         let isOver = await waitUntil { session.state == .disconnected }

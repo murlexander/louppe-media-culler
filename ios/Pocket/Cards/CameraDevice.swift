@@ -57,6 +57,20 @@ final class ICCamera: CameraDevice {
 
     func openSession() {
         if camera.capabilities.contains(ICDeviceCapability.cameraDeviceSupportsHEIF.rawValue) { camera.mediaPresentation = .originalAssets }
+        #if DEBUG
+        // `POCKET_CAMERA_ORDER` asks for the list by date, to try on a real camera. In macOS 27.3 1 is the
+        // newest first and -1, the default, the oldest. Apple says nothing of it, and iOS was not tried.
+        // Another order of the list also changes which of two copies gets the plain name, and marks are
+        // kept by name.
+        if let order = ProcessInfo.processInfo.environment["POCKET_CAMERA_ORDER"].flatMap({ Int($0) }) {
+            CardLog.shared.write("asking for the list in order \(order)")
+            nonisolated(unsafe) let camera = camera
+            // It answers on any thread, and does not tell the delegate.
+            return camera.requestOpenSession(options: [.enumerationChronologicalOrder: order]) { @Sendable error in
+                onMain { camera.delegate?.device(camera, didOpenSessionWithError: error) }
+            }
+        }
+        #endif
         camera.requestOpenSession()
     }
 

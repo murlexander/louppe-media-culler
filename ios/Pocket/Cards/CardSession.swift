@@ -30,8 +30,11 @@ import Observation
     private(set) var photos: [Photo] = []
     /// RAW and JPEG are photos of their own, side by side.
     var isSeparate = false {
-        didSet { if isSeparate != oldValue, !shots.isEmpty { arrange() } }
+        didSet { if isSeparate != oldValue, !shots.isEmpty { rows = []; arrange(Set(shots.keys)) } }
     }
+    /// The same by shot. A list that grows a few times a second is not made anew each time.
+    @ObservationIgnored private var rows: [Row] = []
+    private struct Row { let id: String, date: Date, photos: [Photo], pairedWith: String? }
     /// What stands beside the RAW of a pair, such as JPEG. Nil while there is no pair.
     private(set) var pairedWith: String?
     /// Shots that Photos turns down, counted by type.
@@ -78,11 +81,17 @@ import Observation
     var videoCount: Int { photos.count(where: \.isVideo) }
     var source: Source { Source(id: "card-" + id, kind: .card(id), title: name, dates: "", photos: photos, isSeparate: isSeparate) }
 
-    private func arrange() {
-        let all = shots.values.sorted { $0.photo.date == $1.photo.date ? $0.id < $1.id : $0.photo.date < $1.photo.date }
-        ids = Set(shots.keys)
-        photos = (isSeparate ? all.flatMap(\.separate) : all).map(\.listed)
-        let stills = Set(all.lazy.filter(\.isPair).compactMap(\.listed.files?.still))
+    /// Takes in what was found, changed or removed of the shots.
+    private func arrange(_ changed: Set<String>) {
+        if !ids.isDisjoint(with: changed) { rows.removeAll { changed.contains($0.id) } }
+        for id in changed {
+            guard let shot = shots[id] else { ids.remove(id); continue }
+            ids.insert(id)
+            rows.append(Row(id: id, date: shot.photo.date, photos: (isSeparate ? shot.separate : [shot]).map(\.listed), pairedWith: shot.isPair ? shot.listed.files?.still : nil))
+        }
+        rows.sort { $0.date == $1.date ? $0.id < $1.id : $0.date < $1.date }
+        photos = rows.flatMap(\.photos)
+        let stills = Set(rows.lazy.compactMap(\.pairedWith))
         pairedWith = stills.count == 1 ? stills.first : stills.isEmpty ? nil : "JPEG"
         revision += 1
     }
@@ -124,6 +133,9 @@ import Observation
             } catch { event.yield(.end(error)) }
         }
         var reading: [Task<Void, Never>] = []
+        // For the log: whether the photos he most likely looks for came first.
+        let start = ContinuousClock.now
+        var newest: (file: CardFile, time: Duration?)?
         defer { listing.cancel(); for task in reading { task.cancel() }; event.finish() }
 
         var fresh: [CardPhoto] = [], shown = ContinuousClock.now, isListed = false, failure: (any Error)?, unread = 0, isTicking = false
@@ -147,14 +159,26 @@ import Observation
                 if missing.remove(shot.id) != nil { for id in [shot.id] + shot.separate.map(\.id) { PhotoEdits.shared.changed(id) } }
             }
             listed(fresh)
-            arrange()
+            arrange(Set(fresh.map(\.id)))
             shown = .now
             found()
+        }
+        func name(_ new: CardAssembler.New, _ head: PictureFile.Head?) {
+            let (named, awaited) = assembler.finish(new, head)
+            for one in named {
+                if let thumbnail = one.head?.thumbnail {
+                    ImageLoader.shared.roughTile(thumbnail, of: one.shot.id)
+                    ImageLoader.shared.roughTile(thumbnail, of: CardPhoto.file(one.file.kind, of: one.shot.id))
+                }
+                fresh.append(one.shot)
+            }
+            for file in awaited { Task { await queue.hurry(Self.key(file)) } }
         }
         for await next in events {
             guard !Task.isCancelled else { return }
             switch next {
             case .files(let files):
+                var started: [CardAssembler.New] = []
                 for file in files {
                     switch assembler.place(file) {
                     case .twice: break
@@ -164,26 +188,26 @@ import Observation
                         (shot.raw, shot.still) = both
                         fresh.removeAll { $0.id == id }
                         fresh.append(shot)
-                    case .new(let new):
-                        heads += 1
-                        reading.append(Task {
-                            do {
-                                let head = try await Self.head(new.file, card, queue)
-                                event.yield(.head(new, .success(head)))
-                            } catch { event.yield(.head(new, .failure(error))) }
-                        })
+                    case .new(let new): started.append(new)
                     }
+                }
+                heads += started.count
+                // The queue puts them in this order too, but it takes the first one at once.
+                for new in started.sorted(by: { $0.file.age > $1.file.age }) {
+                    if newest.map({ new.file.age > $0.file.age }) ?? true { newest = (new.file, nil) }
+                    reading.append(Task {
+                        do {
+                            let head = try await Self.head(new.file, card, queue)
+                            event.yield(.head(new, .success(head)))
+                        } catch { event.yield(.head(new, .failure(error))) }
+                    })
                 }
             case .head(let new, let result):
                 heads -= 1
                 switch result {
                 case .success(let head):
-                    let shot = assembler.finish(new, head)
-                    if let thumbnail = head.thumbnail {
-                        ImageLoader.shared.roughTile(thumbnail, of: shot.id)
-                        ImageLoader.shared.roughTile(thumbnail, of: CardPhoto.file(new.file.kind, of: shot.id))
-                    }
-                    fresh.append(shot)
+                    if new.file == newest?.file { newest?.time = start.duration(to: .now) }
+                    name(new, head)
                 case .failure(CardError.disconnected): failure = failure ?? CardError.disconnected
                 case .failure(is CancellationError): return
                 // The card closed, which says nothing about this file.
@@ -191,9 +215,7 @@ import Observation
                 case .failure:
                     // It still gets a tile, which says that it cannot be read.
                     unread += 1
-                    var shot = assembler.finish(new, PictureFile.Head())
-                    shot.isUnread = true
-                    fresh.append(shot)
+                    name(new, nil)
                 }
             case .tick: isTicking = false
             case .end(let error):
@@ -212,13 +234,14 @@ import Observation
             if isDone { break }
         }
         guard !Task.isCancelled else { return }
+        if let time = newest?.time { CardLog.shared.write("the newest shot was read \(CardLog.seconds(time)) after opening, all after \(CardLog.seconds(start.duration(to: .now)))") }
         foreign = card.foreign
         if let failure, shots.isEmpty { state = .closed(failure.localizedDescription); return }
         // Deleted on the camera since, or on another card.
         if !missing.isEmpty, failure == nil {
             for id in missing { shots[id] = nil }
             pictures.remove(missing, of: card)
-            arrange()
+            arrange(missing)
         }
         gap = failure.map(\.localizedDescription) ?? (unread == 0 ? nil : unread == 1 ? "1 file can’t be read." : "\(unread) files can’t be read.")
         hasFailed = failure != nil
@@ -226,12 +249,14 @@ import Observation
         state = .open
     }
 
+    private static func key(_ file: CardFile) -> String { "head " + file.path }
+
     /// The name of a shot depends on this, so one lost answer must not decide it.
     private static func head(_ file: CardFile, _ card: any Card, _ queue: CardQueue) async throws -> PictureFile.Head {
         var tries = 0
         while true {
             let pauses = Foreground.shared.pauses
-            do { return try await queue.run("head " + file.path, .listing) { try await PictureFile(file: file, card: card).head() } } catch {
+            do { return try await queue.run(key(file), .listing, file.age) { try await PictureFile(file: file, card: card).head() } } catch {
                 if error is CancellationError || (error as? CardError) == .disconnected { throw error }
                 if case .closed? = error as? CardError { throw error }
                 // In the background nothing is answered, which says nothing about the file.

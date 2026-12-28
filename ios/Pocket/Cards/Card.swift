@@ -15,6 +15,15 @@ struct CardFile: Hashable, Sendable {
     var base: String { (name.lastIndex(of: ".").map { String(name[..<$0]) } ?? name).uppercased() }
     var kind: Kind { Self.kinds[type]! }
 
+    /// Where it stands by time. Of files with the same date the later name counts as newer, and one
+    /// without a date as older than any other.
+    struct Age: Comparable, Sendable {
+        var date: Date
+        let path: String
+        static func < (a: Age, b: Age) -> Bool { a.date == b.date ? a.path < b.path : a.date < b.date }
+    }
+    var age: Age { Age(date: modified ?? .distantPast, path: path) }
+
     static let raws: Set = ["raf", "dng", "cr2", "cr3", "crw", "nef", "nrw", "arw", "sr2", "srf", "orf", "rw2", "raw", "pef", "srw", "3fr", "fff", "iiq", "rwl", "gpr", "erf", "mrw", "x3f", "dcr", "mos", "ori"]
     static let stills: Set = ["jpg", "jpeg", "hif", "heif", "heic", "png", "tif", "tiff", "jxl"]
     static let videos: Set = ["mov", "mp4", "m4v"]

@@ -31,11 +31,11 @@ final class ScriptedCard: Card, @unchecked Sendable {
 
     convenience init(_ files: [(path: String, data: Data)], portion: Int = 100) { self.init("X-T50", files, portion: portion) }
 
-    init(_ name: String, _ files: [(path: String, data: Data)], portion: Int = 100) {
-        (self.name, isCamera) = (name, false)
-        let modified = Date(timeIntervalSince1970: 1_790_000_000)
+    /// `seconds` is how much later than the others a file was written.
+    init(_ name: String, _ files: [(path: String, data: Data)], portion: Int = 100, isCamera: Bool = false, seconds: (String) -> Double = { _ in 0 }) {
+        (self.name, self.isCamera) = (name, isCamera)
         contents = Dictionary(uniqueKeysWithValues: files.map { ($0.path, $0.data) })
-        let all = files.compactMap { CardFile(path: $0.path, size: Int64($0.data.count), modified: modified) }
+        let all = files.compactMap { CardFile(path: $0.path, size: Int64($0.data.count), modified: Date(timeIntervalSince1970: 1_790_000_000 + seconds($0.path))) }
         portions = stride(from: 0, to: all.count, by: portion).map { Array(all[$0..<min(all.count, $0 + portion)]) }
     }
 

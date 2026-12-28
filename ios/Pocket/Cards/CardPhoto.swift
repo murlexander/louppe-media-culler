@@ -104,14 +104,21 @@ enum ImportParts: String, CaseIterable, Codable, Sendable { case both, jpeg, raw
 struct CardAssembler {
     fileprivate struct Place: Hashable { var folder: String, base: String, isVideo: Bool, number: Int }
     private struct Open { var raw: CardFile?, still: CardFile?, video: CardFile?; var id: String? }
+    private struct Name: Hashable { let base: String, isVideo: Bool }
+    /// `head` is also nil when the file was read in vain.
+    private struct Unnamed { let new: New; var isRead = false, head: PictureFile.Head? }
 
     private var places: [Place: Open] = [:]
     private var known: Set<String> = []
     private var ids: Set<String> = []
+    /// In the order of the list.
+    private var unnamed: [Name: [Unnamed]] = [:]
 
     /// A file that starts a new shot, and has to be looked into before the shot has a name.
     struct New: Sendable { fileprivate let place: Place; let file: CardFile }
     enum Placed { case new(New), partner(id: String?), twice }
+    /// A shot that has its name, and the start of the file it was named by.
+    struct Named { let shot: CardPhoto, file: CardFile, head: PictureFile.Head? }
 
     mutating func place(_ file: CardFile) -> Placed {
         guard known.insert(file.path).inserted else { return .twice }
@@ -127,34 +134,66 @@ struct CardAssembler {
             return .partner(id: open.id)
         }
         places[place] = Open(raw: file.kind == .raw ? file : nil, still: file.kind == .still ? file : nil, video: file.kind == .video ? file : nil)
-        return .new(New(place: place, file: file))
+        let new = New(place: place, file: file)
+        unnamed[Name(base: file.base, isVideo: file.kind == .video), default: []].append(Unnamed(new: new))
+        return .new(new)
+    }
+
+    /// Takes the start of a file, or nil if it can’t be read, and answers with the shots that have their
+    /// names now. Of two copies the one listed first gets the plain name, whichever is read first: marks
+    /// are kept by name. So one that was read waits while a file before it may turn out to be the same
+    /// shot, and those files are named too.
+    mutating func finish(_ new: New, _ head: PictureFile.Head?) -> (named: [Named], awaited: [CardFile]) {
+        let name = Name(base: new.file.base, isVideo: new.file.kind == .video)
+        var named: [Named] = [], left: [Unnamed] = [], awaited: [CardFile] = []
+        for var one in unnamed[name] ?? [] {
+            if one.new.place == new.place { (one.isRead, one.head) = (true, head) }
+            let before = one.isRead ? left.filter { Self.mayBeSame($0, one) } : []
+            if one.isRead, before.isEmpty { named.append(self.name(one)) } else { left.append(one) }
+            awaited += before.filter { !$0.isRead }.map(\.new.file)
+        }
+        unnamed[name] = left.isEmpty ? nil : left
+        return (named, awaited)
+    }
+
+    private static func mayBeSame(_ earlier: Unnamed, _ one: Unnamed) -> Bool {
+        guard !earlier.isRead, one.head?.stamp != nil else { return id(earlier) == id(one) }
+        guard let taken = one.head?.date, let written = earlier.new.file.modified else { return true }
+        // No file is older than its shot. Two days are more than time zones can make of that.
+        return written > taken.addingTimeInterval(-2 * 86400)
     }
 
     /// The name of a shot is the file’s name with the moment on the camera’s clock: the same in any
     /// reader and time zone, whether or not the partner is still there, and different on two cards
     /// that both hold a DSCF0001.
-    mutating func finish(_ new: New, _ head: PictureFile.Head) -> CardPhoto {
-        let file = new.file
+    private static func id(_ one: Unnamed) -> String {
+        let file = one.new.file
         var id = CardPhoto.prefix + file.base
-        if let stamp = head.stamp { id += ":" + stamp } else {
+        if let stamp = one.head?.stamp { id += ":" + stamp } else {
             // The file’s own time is written in local time, so only what no time zone changes is used.
             let time = file.modified.map { Int($0.timeIntervalSince1970) % 900 / 2 } ?? 0
             id += ":" + "\(file.folder.split(separator: "/").last ?? "")/\(file.size)/\(time)"
         }
-        if file.kind == .video { id += ":video" }
+        return file.kind == .video ? id + ":video" : id
+    }
+
+    private mutating func name(_ one: Unnamed) -> Named {
+        let file = one.new.file, head = one.head ?? PictureFile.Head()
+        var id = Self.id(one)
         // The same shot once more on this card: a copy in another folder, or a third file.
         if !ids.insert(id).inserted {
             id += ":" + "\(file.folder.split(separator: "/").last ?? "")/\(file.name)"
             ids.insert(id)
         }
-        var open = places[new.place]!
+        var open = places[one.new.place]!
         open.id = id
-        places[new.place] = open
+        places[one.new.place] = open
         var photo = Photo(id: id, date: head.date ?? file.modified ?? .distantPast, coordinate: head.coordinate, zone: head.zone)
         if head.width > 0, head.height > 0 { (photo.width, photo.height) = (head.width, head.height) }
         photo.isVideo = file.kind == .video
         photo.duration = head.duration
-        return CardPhoto(photo: photo, raw: open.raw, still: open.still, video: open.video, hasOwnDate: head.stamp != nil)
+        let shot = CardPhoto(photo: photo, raw: open.raw, still: open.still, video: open.video, isUnread: one.head == nil, hasOwnDate: head.stamp != nil)
+        return Named(shot: shot, file: file, head: one.head)
     }
 
     /// The files of a shot that has its name, after a partner came.
