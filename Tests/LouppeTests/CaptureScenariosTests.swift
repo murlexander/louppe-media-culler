@@ -849,7 +849,10 @@ final class CaptureScenariosTests: XCTestCase {
         Scenario(name: "session-grid-scroller-date-undated", description: "Grid by date scrolled to its undated tail: the knob label reads Unknown date, like the group header.") { fixture in
             try datedGrid(fixture, undatedTail: 40)
         },
-        Scenario(name: "help-shortcuts", description: "Louppe Help with the quick start and the shortcut table (F, D, R rows).") { _ in
+        Scenario(name: "help-shortcuts", description: "Louppe Help from the top: the quick start and the first sections.") { _ in
+            Surface(view: AnyView(LouppeHelpView().frame(width: 720, height: 900)), size: CGSize(width: 720, height: 900))
+        },
+        Scenario(name: "help-search", description: "Louppe Help scrolled to the shortcut table with a search typed.") { _ in
             Surface(view: AnyView(LouppeHelpView().frame(width: 720, height: 900)), size: CGSize(width: 720, height: 900))
         },
         Scenario(name: "settings-shortcuts-f", description: "Keyboard shortcuts with F chosen: the Mark Yes row.") { _ in
@@ -975,7 +978,12 @@ final class CaptureScenariosTests: XCTestCase {
                         try Self.scrollGrid(in: controller, showsKnobLabel: scenario.name != "session-grid-scroller-date-plain",
                                             fraction: scenario.name == "session-grid-scroller-date-undated" ? 1 : 0.42)
                     }
-                    if scenario.name == "sheet-export-xmp-failure" {
+                    if scenario.name == "help-search" {
+                        let field = try XCTUnwrap(OffscreenCapture.descendants(of: controller.view).compactMap { $0 as? NSSearchField }.first)
+                        field.stringValue = "zoom"
+                        XCTAssertTrue(field.sendAction(field.action, to: field.target))
+                    }
+                    if ["sheet-export-xmp-failure", "help-search"].contains(scenario.name) {
                         Task { @MainActor in
                             try? await Task.sleep(for: .milliseconds(200))
                             let root = controller.view.window?.attachedSheet?.contentView ?? controller.view
