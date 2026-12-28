@@ -169,6 +169,13 @@ final class CaptureScenariosTests: XCTestCase {
                 .environment(\.layoutDirection, .rightToLeft)
                 .environment(\._colorSchemeContrast, .increased)), size: CGSize(width: 300, height: 80))
         },
+        Scenario(name: "zoom-opaque", description: "The surface under the zoom control with Reduce Transparency and Increase Contrast.") { _ in
+            Surface(view: AnyView(HStack {
+                Button(L10n.text("Fit")) {}.buttonStyle(.borderless)
+                Slider(value: .constant(0.5), in: 0...1).frame(width: 120)
+            }.padding(12).modifier(FloatingControlSurface(shape: Capsule(), reduceTransparency: true, contrast: .increased))),
+                    size: CGSize(width: 340, height: 100))
+        },
         Scenario(name: "session-grid-filter-empty", description: "Grid when no file matches the filter.") { fixture in
             fixture.ready(mode: .grid)
             fixture.store.filter.searchText = "no matching file name"
@@ -318,6 +325,9 @@ final class CaptureScenariosTests: XCTestCase {
         },
         Scenario(name: "settings-general-appearance", description: "General scrolled to Appearance: the accent color well and its Reset.") { fixture in
             Surface(view: fixture.settings(), size: CGSize(width: 620, height: 600), settingsTab: 0)
+        },
+        Scenario(name: "settings-review", description: "General's review settings on their own.") { _ in
+            Surface(view: AnyView(LouppeSettingsForm { ReviewPreferencesSettingsView() }), size: CGSize(width: 620, height: 600))
         },
         Scenario(name: "settings-quality-cues", description: "Quality cue settings and the Get Started section.") { _ in
             Surface(view: AnyView(LouppeSettingsForm {
