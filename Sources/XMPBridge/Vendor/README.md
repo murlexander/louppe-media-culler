@@ -15,12 +15,16 @@ Pinned inputs:
   `3176EF7DB2367F1FCA4F306B1F9B0E909AF37285`, published by the `hartwork`
   GitHub account.
 
-The `XMPToolkit` tree contains the headers required by the exact `.cpp` source
-manifest in `Package.swift`: the legacy XMPCore implementation, its common
+The `XMPToolkit` tree contains only the exact `.cpp` source manifest in
+`Package.swift` and its headers: the legacy XMPCore implementation, its common
 interfaces, the macOS configuration header, Unicode/XML helpers, and MD5
 helper. The `Expat` tree supplies the three parser `.c` files, the shared `xcs.c` string helpers, the macOS `random_arc4random_buf.c` source, and their private
-headers. `XMPToolkit/third-party/expat/lib` is the include-layout shim expected
-by Adobe's source and is copied from the same pinned Expat revision.
+headers. `XMPToolkit/third-party/expat/lib` is the include path Adobe's source
+expects; it holds copies of `expat.h` and `expat_external.h` from the same pinned
+Expat revision. Leave out what no `#include` reaches from those sources:
+other platforms' sources, export lists and build-system files. Clang's dependency
+files are not enough to tell: they omit `source/SafeStringAPIs.cpp`, which
+`SafeStringAPIs.h` includes. Check with a clean build.
 
 `Package.swift` defines `BanAllEntityUsage=1` and the bridge installs a strict
 XMPCore parse-error callback for every packet. Do not replace this target with
