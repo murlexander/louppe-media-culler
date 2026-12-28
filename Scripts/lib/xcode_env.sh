@@ -12,9 +12,11 @@ louppe_env_fail() { echo "xcode_env: $*" >&2; return 1; }
 if [[ -z "${DEVELOPER_DIR:-}" || ! -d "${DEVELOPER_DIR}/Platforms/MacOSX.platform/Developer/Library/Frameworks/XCTest.framework" ]]; then
     DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 fi
-export DEVELOPER_DIR
 [[ -d "$DEVELOPER_DIR/Platforms/MacOSX.platform/Developer/Library/Frameworks/XCTest.framework" ]] \
     || louppe_env_fail "full Xcode with XCTest not found at $DEVELOPER_DIR" || return 1
+# xcrun reports real paths, so a linked Xcode would fail the SDK check below.
+DEVELOPER_DIR="$(cd "$DEVELOPER_DIR" && pwd -P)"
+export DEVELOPER_DIR
 
 SDKROOT="$(xcrun --sdk macosx --show-sdk-path 2>/dev/null)" \
     || louppe_env_fail "xcrun could not find the macOS SDK in $DEVELOPER_DIR" || return 1
