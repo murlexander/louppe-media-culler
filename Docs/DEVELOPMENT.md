@@ -89,7 +89,8 @@ Speed runners and comparisons are described in the speed-test guide above.
 
 ## Historical records
 
-[Archive](Archive/) holds dated implementation/release records, audit
-reports, and benchmark evidence together by date. Completed outcomes remain in
+[Archive](Archive/) holds dated implementation/release records, audits
+and benchmark reports by date. Completed outcomes remain in
 those records and version history; the backlog contains open work and later ideas.
-Scratch paths, logs, and source digests describe the original runs.
+Scratch paths in them describe the original runs. The raw logs, JSON and images
+some reports name are in git history only: `git show c380b1d7:<path>`.

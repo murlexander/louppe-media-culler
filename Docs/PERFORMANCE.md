@@ -1672,10 +1672,5 @@ same encoder used by durable saves. Exact-byte CAS, schema/history validation,
 Dated measurements, failed attempts, and validation records are under
 [Docs/Archive](Archive/). See the [development guide](DEVELOPMENT.md#historical-records) for
 the layout and the [backlog](../BACKLOG.md#performance) for open work.
-Source digest manifests with `schema: source-sha256-v1` use a `files` array of
-`path`/`sha256` records. These explicit fields preserve the original digests
-without credential-scanner false positives from filenames containing Security
-or SafeStringAPIs. Other JSON retains its original runner's format.
-Historical timings, failed attempts, and source digests are retained. Machine-specific
-usernames in archived paths are redacted for publication; unredacted originals
-stay outside Git in the owner’s local media library.
+Machine-specific usernames in archived paths are redacted for publication;
+unredacted originals stay outside Git in the owner’s local media library.
