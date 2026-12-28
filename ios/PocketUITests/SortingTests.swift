@@ -105,6 +105,7 @@ import XCTest
     func testTheStrip() {
         open()
         let first = place
+        XCTAssertEqual(first, 1, "the first tile is the first photo")
         var seen = [pane.label]
         for _ in 0..<20 {
             Fingers.play([flick(1)])
@@ -127,10 +128,8 @@ import XCTest
 
         // The start is felt and said, and holds.
         Fingers.play([flick(-1)])
-        if first == 1 {
-            XCTAssertTrue(app.staticTexts["First photo"].waitForExistence(timeout: 2))
-            XCTAssertEqual(place, 1)
-        }
+        XCTAssertTrue(app.staticTexts["First photo"].waitForExistence(timeout: 2))
+        XCTAssertEqual(place, 1)
 
         // Zooming in, flicking while zoomed and zooming out mark nothing either.
         let center = middle(pane)
@@ -491,7 +490,7 @@ import XCTest
         sleep(2)
         let thumb = middle(rail), high = CGPoint(x: thumb.x + 6, y: thumb.y - 90)
         Fingers.play([turned(Fingers.line(thumb, high, from: 0, to: 0.2) + [(high, 0.4)], upright: upright)])
-        try XCTSkipUnless(mark == "Yes", "the fingers did not find the strip of the turned phone")
+        XCTAssertEqual(mark, "Yes", "the same push marks on the turned phone when nothing gets in its way")
         app.buttons.matching(identifier: "Undo").allElementsBoundByIndex.first { $0.isHittable }?.tap()
         nothingIsMarked("taken back")
         Fingers.play([turned(Fingers.line(thumb, high, from: 0, to: 0.2) + [(high, 5)], upright: upright)], background: true)

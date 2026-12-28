@@ -54,6 +54,8 @@ private final class FakeItem: CameraItem, @unchecked Sendable {
     /// What the camera says, when that is not the truth.
     var claims: Int64?
     var length: Int64 { claims ?? Int64(data.count) }
+    /// How long its copy is, when that is more than `data`. The rest is empty and takes no room on the disk.
+    var stretched: UInt64?
     let changed: Date?
     private weak var camera: FakeCamera?
     /// The session it was listed in. Items of a session that is over give no answers.
@@ -102,7 +104,11 @@ private final class FakeItem: CameraItem, @unchecked Sendable {
             saves += 1
             if let error = onSave(place) ?? (isOpen(camera) ? nil : Self.noSession) { return then(nil, error) }
             if slowness > 0 { return write(to: place, then) }
-            do { try data.write(to: place); then(place.lastPathComponent, nil) } catch { then(nil, error) }
+            do {
+                try data.write(to: place)
+                if let stretched { let file = try FileHandle(forWritingTo: place); try file.truncate(atOffset: stretched); try file.close() }
+                then(place.lastPathComponent, nil)
+            } catch { then(nil, error) }
         }
         return nil
     }
@@ -561,22 +567,37 @@ private final class Highest: @unchecked Sendable {
     }
 
     /// PTP counts bytes up to 4 GB, and a camera gives that number for everything larger.
-    func testAVideoOfUnknownSizeIsImported() async {
-        let camera = FakeCamera()
-        camera.add([("DCIM/100_FUJI/DSCF0001.MOV", Shots.movie(seconds: 5) + Data(count: 4096))])
-        camera.all[0].claims = Int64(UInt32.max)
-        camera.behave()
-        let session = session(camera.plugIn())
-        session.open()
-        _ = await waitUntil { session.state == .open }
-        XCTAssertEqual(session.photos.count, 1)
-        XCTAssertEqual(session.shots.values.count(where: \.isUnread), 0)
-        // The fake file is smaller than that number, so its copy counts as cut off.
-        let outcome = await bring(session, importer())
-        XCTAssertEqual(outcome?.arrived, 0)
-        let file = session.shots.values.first?.still ?? CardFile(path: "A.MOV", size: Int64(UInt32.max), modified: nil)!
-        XCTAssertFalse(file.isWhole(Int64(UInt32.max)))
-        XCTAssertTrue(file.isWhole(Int64(UInt32.max) + 1))
+    func testAVideoOfUnknownSizeArrivesUnlessItsCopyIsTooShort() async {
+        /// Counts the bytes. The file is too large to be kept in memory.
+        final class Scales: PhotoStore, @unchecked Sendable {
+            private(set) var weighed: [Int64?] = []
+            func add(_ files: [ImportedFile], date: Date?, place: Coordinate?, note: @escaping @Sendable (String) throws -> Void) async throws -> String {
+                try note("a/L0/001")
+                weighed.append(try FileManager.default.attributesOfItem(atPath: files[0].place.path)[.size] as? Int64)
+                return "a/L0/001"
+            }
+            func present(_ ids: [String]) async -> Set<String> { weighed.isEmpty ? [] : Set(ids) }
+        }
+        let most = Int64(UInt32.max), whole = most + 4096
+        for length in [nil, most, whole] {
+            let camera = FakeCamera(), scales = Scales()
+            camera.add([("DCIM/100_FUJI/DSCF0001.MOV", Shots.movie(seconds: 5) + Data(count: 4096))])
+            camera.all[0].claims = most
+            camera.all[0].stretched = length.map(UInt64.init)
+            camera.behave()
+            let session = session(camera.plugIn())
+            session.open()
+            _ = await waitUntil { session.state == .open }
+            XCTAssertEqual(session.photos.count, 1)
+            XCTAssertEqual(session.shots.values.count(where: \.isUnread), 0)
+            let importer = Importer(journal: ImportJournal(url: place.appending(path: UUID().uuidString)), store: scales, folder: place.appending(path: "import"))
+            importer.untilActive = {}
+            importer.freeSpace = { 1 << 40 }
+            let outcome = await bring(session, importer)
+            // Only a copy that is longer than that number is known to be whole.
+            XCTAssertEqual(outcome?.arrived, length == whole ? 1 : 0, "\(length ?? 0) bytes")
+            XCTAssertEqual(scales.weighed, length == whole ? [whole] : [])
+        }
     }
 
     func testShotsThatStayOnTheCardAreCounted() async throws {
