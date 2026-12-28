@@ -93,7 +93,9 @@ import XCTest
     func testATapThatStopsTheGridDoesNothingElse() {
         start(); openBansko()
         let middle = CGPoint(x: app.frame.midX - 30, y: app.frame.midY)
-        func flick(up: Bool) { Fingers.play([Fingers.line(CGPoint(x: middle.x, y: middle.y + (up ? 200 : -200)), CGPoint(x: middle.x, y: middle.y + (up ? -200 : 200)), from: 0, to: 0.09)]) }
+        // An iPad shows more of the trip at once. Half as fast, the grid is still on its way there when the finger comes down.
+        let time = UIDevice.current.userInterfaceIdiom == .pad ? 0.18 : 0.09
+        func flick(up: Bool) { Fingers.play([Fingers.line(CGPoint(x: middle.x, y: middle.y + (up ? 200 : -200)), CGPoint(x: middle.x, y: middle.y + (up ? -200 : 200)), from: 0, to: time)]) }
         func labels() -> Set<String> { Set(app.tiles().map(\.label)) }
         flick(up: true); comesToRest()
         let far = labels()
