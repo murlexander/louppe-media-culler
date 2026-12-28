@@ -405,8 +405,8 @@ device number reused by another volume still fails. Folder checks use one
 its own complete barrier after metadata. Measured 30 October 2026 (optimized
 build, 17k files): one complete pass 0.22–0.24 s → 0.027–0.037 s on the real
 archive; a warm opening ran about five such passes and now runs two (three
-counting discovery). DEBUG `IdentityCaptureCounter` tests bound a warm open to
-about two captures per file without a preview and three with one.
+counting discovery): about two captures per file without a preview and three
+with one. No test counts them.
 
 A JPEG with an XMP or IPTC block (many cameras' files, most exports) is read
 without them, because ImageIO parses both behind process-wide locks.
@@ -663,8 +663,8 @@ preempted. This is pacing, not a hard CPU/storage cap.
 reuse. Exact percent-encoded paths, fresh physical identities/revisions, extractor
 schema, time zone and OS interpretation context own hits. The context uses the
 numeric OS version and build (`kern.osversion`), not the localized version
-string; a snapshot written under this process's old localized string migrates
-once. When only the OS version or build differs (schema, time zone and file
+string. A snapshot whose context has another layout is not reused; the opening
+rebuilds it. When only the OS version or build differs (schema, time zone and file
 identities still match), the opening reuses the snapshot and reaches Ready warm.
 After Ready a cancellable job, behind foreground admission, rereads each reused
 entry once, then stores the snapshot under the new context. When only locations
