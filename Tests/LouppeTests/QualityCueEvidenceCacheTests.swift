@@ -74,14 +74,6 @@ final class QualityCueEvidenceCacheTests: XCTestCase {
         XCTAssertEqual(Set(sourceFiles.filter { $0.hasSuffix(".jpg") }).count, 4)
     }
 
-    // MARK: - Exact on show
-
-    // MARK: - Publication and pacing
-
-    // MARK: - Real pipelines
-
-    // MARK: - JPEG XL thumbnails built by the walk
-
     // MARK: - Snapshot rules
 
     func testExactAlwaysWinsAndIdentityOwnsHits() throws {

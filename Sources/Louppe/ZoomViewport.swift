@@ -33,8 +33,6 @@ enum ActualSizeGeometry {
         return min(max(zoom, minimumZoom), maximumZoom)
     }
 
-    /// NSScrollView magnifies this 100%-sized document. At zoom 1, each
-    /// source pixel occupies exactly one backing pixel.
     static func fitZoom(
         sourcePixels: CGSize,
         backingScale: CGFloat,
@@ -84,6 +82,8 @@ enum ActualSizeGeometry {
         return min(max(proposed, 0), documentLength - viewportLength)
     }
 
+    /// NSScrollView magnifies this 100%-sized document. At zoom 1, each
+    /// source pixel occupies exactly one backing pixel.
     static func documentSize(
         sourcePixels: CGSize,
         backingScale: CGFloat

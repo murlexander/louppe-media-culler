@@ -67,8 +67,6 @@ final class DateYearFilterTests: XCTestCase {
         }
     }
 
-    // MARK: - Popover layout
-
     // MARK: - Helpers
 
     private func fixture() throws -> [PhotoItem] {

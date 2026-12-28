@@ -55,10 +55,6 @@ final class OpenWithTests: XCTestCase {
         try await super.tearDown()
     }
 
-    // MARK: - Catalog
-
-    // MARK: - Plans
-
     // MARK: - Dispatcher
 
     func testOpenWithSendsTheSameOriginalsAsDragOut() async throws {
@@ -144,8 +140,6 @@ final class OpenWithTests: XCTestCase {
         XCTAssertEqual(store.originalHandoffAlert?.message,
                        L10n.text("The originals are missing or changed since Louppe scanned them. Rescan the folder or reconnect its drive, then try again."))
     }
-
-    // MARK: - Menus and palette
 
     // MARK: - Confirmation above 50 originals
 

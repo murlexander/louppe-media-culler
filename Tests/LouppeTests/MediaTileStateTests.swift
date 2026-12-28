@@ -38,8 +38,6 @@ final class MediaTileStateTests: XCTestCase {
         fixture.remove()
     }
 
-    // MARK: How much is rebuilt
-
     // MARK: One input at a time
 
     private struct Change {

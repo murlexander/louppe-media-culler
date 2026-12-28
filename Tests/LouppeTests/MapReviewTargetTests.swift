@@ -256,8 +256,6 @@ final class MapReviewTargetTests: XCTestCase {
         XCTAssertEqual(marked(.yes), [2])
     }
 
-    // MARK: - What the menus offer
-
     // MARK: - Apple's map
 
     func testReturnAloneNeverLoadsApplesMap() async throws {

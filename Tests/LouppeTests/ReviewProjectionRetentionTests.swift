@@ -6,7 +6,6 @@ import XCTest
 /// coalesced recovery projection, cheaper batch bookkeeping and byte-budgeted Undo.
 @MainActor
 final class ReviewProjectionRetentionTests: XCTestCase {
-    // MARK: - Metadata-rank grouping
 
     // MARK: - Batch edits and Undo
 

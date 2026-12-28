@@ -230,8 +230,6 @@ final class ImagePipeline: @unchecked Sendable {
     private var diskWriteOrder: [URL] = []
     private var diskWriteBytes = 0
     private var diskDrainScheduled = false
-    /// Optional writes refused at the byte/count limit (not coalesced keys);
-    /// evidence for whether bursts lose disk thumbnails.
     private var diskWriteWaiters: [CheckedContinuation<Void, Never>] = []
     /// The 512 MiB disk ceiling. A pass that finds more evicts the oldest
     /// entries down to the ceiling minus one live-maintenance interval.

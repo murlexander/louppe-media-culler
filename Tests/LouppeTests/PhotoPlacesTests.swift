@@ -92,8 +92,6 @@ final class PhotoPlacesTests: XCTestCase {
         }
     }
 
-    // MARK: - Metadata cache
-
     // MARK: - Areas
 
     func testAreasCrossTheDateLineAndReachThePoles() {
@@ -120,6 +118,4 @@ final class PhotoPlacesTests: XCTestCase {
             XCTAssertEqual(area.worldRect.width, 0.06, accuracy: 1e-9)
         }
     }
-
-    // MARK: - Filter
 }

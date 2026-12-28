@@ -132,8 +132,6 @@ final class OriginalFileDragTests: XCTestCase {
         XCTAssertEqual(store.currentIndex, 0, "The abandoned drag is not a click either")
     }
 
-    // MARK: - Browser
-
     // MARK: - Gallery
 
     func testGalleryDragPressedOnOnePhotoNeverDragsTheNext() async throws {

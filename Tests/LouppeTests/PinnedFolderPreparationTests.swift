@@ -125,8 +125,6 @@ final class PinnedFolderPreparationTests: XCTestCase {
         XCTAssertFalse(fixture.indexWritten)
     }
 
-    // MARK: Bounds
-
     // MARK: Read-only contract
 
     func testPreparationTouchesNoSessionStatePinsOrOriginals() async throws {
@@ -216,8 +214,6 @@ final class PinnedFolderPreparationTests: XCTestCase {
         XCTAssertEqual(scopes.stops, 4)
         XCTAssertEqual(Set(scopes.urls), [access.authorityURL.absoluteString])
     }
-
-    // MARK: Helpers
 
     // MARK: Review regressions (30 October)
 

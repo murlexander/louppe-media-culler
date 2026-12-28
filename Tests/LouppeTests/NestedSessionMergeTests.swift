@@ -743,8 +743,6 @@ final class NestedSessionMergeTests: XCTestCase {
         XCTAssertEqual(bytes([child]), before)
     }
 
-    // MARK: Save failure and retry
-
     // MARK: Council fixes
 
     func testRenamedPinnedOrRecentParentStillMerges() async throws {

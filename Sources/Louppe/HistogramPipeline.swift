@@ -567,7 +567,7 @@ final class HistogramPipeline: @unchecked Sendable {
             await withCheckedContinuation { continuation in
                 let operation = BlockOperation { [weak self] in
                     defer { readAccess.finish() }
-                    guard let self, !cancellation.isCancelled else {
+                    guard self != nil, !cancellation.isCancelled else {
                         continuation.resume(returning: .failed)
                         return
                     }

@@ -36,8 +36,6 @@ final class ArchiveMetadataCacheStorageTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: userSnapshot.path))
     }
 
-    // MARK: Pinned protection
-
     // MARK: v1 migration
 
     func testV1SnapshotMigratesOnceWithoutRereadingThenIsRemoved() throws {
@@ -218,8 +216,6 @@ final class ArchiveMetadataCacheStorageTests: XCTestCase {
         XCTAssertNotNil(try fixture.index().storedEntriesForTesting(), "the rebuilt snapshot is valid v2")
         try fixture.assertOriginalBytes()
     }
-
-    // MARK: Capacity and size
 
     // MARK: Helpers
 

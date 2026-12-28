@@ -309,8 +309,6 @@ final class UndecodableFolderNameTests: XCTestCase {
         assertUnreadable(fixture.photos, named: "Trip\(unreadable)photos")
     }
 
-    // MARK: Notice
-
     // MARK: Fixtures
 
     private func names(_ paths: [String]) -> LeftOutItems.Names { .init(first: paths, count: paths.count) }

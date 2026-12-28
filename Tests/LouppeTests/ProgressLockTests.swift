@@ -221,8 +221,6 @@ final class ProgressLockTests: XCTestCase {
         try await settle(window)
     }
 
-    // MARK: The panel host
-
     // MARK: Review fixes: native monitors, result panels, drops, Settings
 
     /// The zoom pill's double-click and Grid's rubber band run from local
@@ -343,8 +341,6 @@ final class ProgressLockTests: XCTestCase {
         try await SelectionInteractionFixture.settle(host)
         XCTAssertTrue(fields().allSatisfy(\.isEnabled))
     }
-
-    // MARK: Accessibility and the mount deadline
 
     // MARK: Real input: ⌘W, text editing, scrolling
 

@@ -50,8 +50,6 @@ final class MapReviewTests: XCTestCase {
 
     private let firstTown = GeoArea(south: 9.9, north: 10.1, west: 19.9, east: 20.1)
 
-    // MARK: - Selection
-
     // MARK: - Filter
 
     func testAreaFilterFollowsIntoEveryViewWithUndoAndResets() async {

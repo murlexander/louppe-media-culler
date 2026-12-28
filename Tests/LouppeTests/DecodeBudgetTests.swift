@@ -50,8 +50,6 @@ final class DecodeBudgetTests: XCTestCase {
         XCTAssertEqual(recipes.recipeBuildsForTesting - recipesBefore, 0, "no 100% recipe before 100% is used")
     }
 
-    // MARK: 100% recipe dwell
-
     // MARK: Fit request debounce
 
     func testKeyRepeatStartsAtMostTwoFitDecodes() async throws {
