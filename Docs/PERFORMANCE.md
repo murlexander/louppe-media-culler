@@ -691,9 +691,7 @@ missing/corrupt/oversized/unsupported caches rebuild. Snapshots are binary v2
 (`archive-metadata-v2/<pin key>-<folder key>.lmi`): path-sorted front-coded paths,
 one volume/string/Double table, delta-coded inodes and times, and a trailing
 SHA-256. Reads stay bounded on an `O_NOFOLLOW` descriptor; writes stay atomic.
-Snapshots cap at 250k entries/32 MiB (about 50–60 B per entry). A valid v1 JSON
-snapshot is read once when v2 is missing, written as v2 without EXIF reads, then
-removed. v1 is found under its original key (the current mount's path and device).
+Snapshots cap at 250k entries/32 MiB (about 50–60 B per entry).
 Uncached excess files still complete normally.
 Maintenance runs only after a snapshot write: unpinned snapshots keep 256 folders,
 oldest first; all snapshots share 256 MiB, evicting unpinned first and the oldest

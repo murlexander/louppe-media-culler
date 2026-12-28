@@ -36,50 +36,25 @@ extension ArchiveMetadataCacheStorageTests {
 }
 
 extension ArchiveMetadataIndexTests {
-    func testLegacyLocalizedContextMigratesOnce() throws {
+    func testContextKeepsSchemaZoneAndOSBuildStrict() throws {
         let fixture = try ArchiveMetadataFixture(names: ["A.JPG"])
         defer { fixture.remove() }
         let inventory = try FolderScanner.discoverInventory(fixture.source)
-        let old = try XCTUnwrap(ArchiveMetadataIndex(folder: fixture.source, cacheDirectory: fixture.cache,
-            interpretationContext: ArchiveMetadataIndex.legacyLocalizedContext))
-        _ = try FolderScanner.prepareMetadata(in: inventory,
-            metadataReaderForTesting: { MetadataExtractor.scanInfo(for: $0) }, metadataIndex: old)
-        let bytes = try Data(contentsOf: old.cacheURL)
-        let index = try fixture.index()
-        XCTAssertTrue(index.isMigratingForTesting)
-        XCTAssertNotNil(index.metadata(for: inventory.items[0].primaryFile))
-        let reads = ArchiveMetadataReads()
-        let items = try FolderScanner.prepareMetadata(in: inventory, metadataReaderForTesting: { reads.read($0) },
-                                                     metadataIndex: index, commitsMetadataIndex: false)
-        XCTAssertTrue(SessionOpeningMetadataCommit(index: index, items: items).run(isCancelled: { false }))
-        XCTAssertEqual(reads.total, 0)
-        XCTAssertNotEqual(try Data(contentsOf: old.cacheURL), bytes)
-        let rewritten = try fixture.index()
-        XCTAssertFalse(rewritten.isMigratingForTesting)
-        XCTAssertNotNil(rewritten.metadata(for: inventory.items[0].primaryFile))
-        XCTAssertFalse(SessionOpeningMetadataCommit(index: rewritten, items: items).run(isCancelled: { false }))
-        XCTAssertEqual(rewritten.maintenanceRunsForTesting, 0)
-        let legacy = try XCTUnwrap(ArchiveMetadataIndex(folder: fixture.source, cacheDirectory: fixture.cache,
-            interpretationContext: ArchiveMetadataIndex.legacyLocalizedContext))
-        XCTAssertNil(legacy.metadata(for: inventory.items[0].primaryFile), "rewritten cache no longer uses localized context")
-    }
-
-    func testContextMigrationKeepsSchemaZoneAndOSBuildStrict() throws {
-        let fixture = try ArchiveMetadataFixture(names: ["A.JPG"])
-        defer { fixture.remove() }
-        let inventory = try FolderScanner.discoverInventory(fixture.source)
-        let contexts = [ArchiveMetadataIndex.currentContext, ArchiveMetadataIndex.legacyLocalizedContext]
-        for context in contexts {
-            let parts = context.components(separatedBy: "|")
-            for offset in parts.indices {
-                var foreign = parts
-                foreign[offset] += "-foreign"
-                let writer = try XCTUnwrap(ArchiveMetadataIndex(folder: fixture.source, cacheDirectory: fixture.cache,
-                    interpretationContext: foreign.joined(separator: "|")))
-                _ = try FolderScanner.prepareMetadata(in: inventory,
-                    metadataReaderForTesting: { MetadataExtractor.scanInfo(for: $0) }, metadataIndex: writer)
-                XCTAssertNil(try fixture.index().metadata(for: inventory.items[0].primaryFile))
-            }
+        let parts = ArchiveMetadataIndex.currentContext.components(separatedBy: "|")
+        var foreignContexts = parts.indices.map { offset in
+            var foreign = parts
+            foreign[offset] += "-foreign"
+            return foreign.joined(separator: "|")
+        }
+        // Another layout: schema and zone match, the OS is one localized field.
+        foreignContexts.append((parts.prefix(2) + [ProcessInfo.processInfo.operatingSystemVersionString])
+            .joined(separator: "|"))
+        for context in foreignContexts {
+            let writer = try XCTUnwrap(ArchiveMetadataIndex(folder: fixture.source, cacheDirectory: fixture.cache,
+                interpretationContext: context))
+            _ = try FolderScanner.prepareMetadata(in: inventory,
+                metadataReaderForTesting: { MetadataExtractor.scanInfo(for: $0) }, metadataIndex: writer)
+            XCTAssertNil(try fixture.index().metadata(for: inventory.items[0].primaryFile), context)
         }
     }
 }

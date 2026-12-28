@@ -39,9 +39,6 @@ final class ArchiveMetadataIndex: @unchecked Sendable {
     /// Byte ceiling for all snapshots; pinned folders are evicted last.
     static let maximumTotalBytes = 256 * 1_024 * 1_024
     static let maximumProtectedFolders = 512
-    /// v1 JSON ceilings. v1 is read only to migrate an existing snapshot once.
-    static let maximumLegacySnapshotBytes = 32 * 1_024 * 1_024
-    static let maximumLegacyEntries = 40_000
     static let snapshotExtension = "lmi"
     static let protectedListName = "pinned-folders"
     private static let maximumProtectedListBytes = 64 * 1_024
@@ -56,18 +53,9 @@ final class ArchiveMetadataIndex: @unchecked Sendable {
             "com.alexandermarkin.louppe/archive-metadata-v2", isDirectory: true)
     }
 
-    static var defaultLegacyDirectory: URL? {
-        RebuildableCacheLocation.root?.appendingPathComponent(
-            "com.alexandermarkin.louppe/archive-metadata-v1", isDirectory: true)
-    }
-
     static var currentContext: String {
         let version = ProcessInfo.processInfo.operatingSystemVersion
         return "\(MetadataExtractor.archiveSchemaVersion)|\(TimeZone.current.identifier)|\(version.majorVersion).\(version.minorVersion).\(version.patchVersion)|\(operatingSystemBuild)"
-    }
-
-    static var legacyLocalizedContext: String {
-        "\(MetadataExtractor.archiveSchemaVersion)|\(TimeZone.current.identifier)|\(ProcessInfo.processInfo.operatingSystemVersionString)"
     }
 
     private static let operatingSystemBuild: String = {
@@ -82,20 +70,14 @@ final class ArchiveMetadataIndex: @unchecked Sendable {
         return String(decoding: bytes.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
     }()
 
-    private struct Envelope: Codable {
-        let schemaVersion: Int
-        let context: String
-        let entries: [Entry]
-    }
-
-    struct Entry: Codable, Equatable, Sendable {
+    struct Entry: Equatable, Sendable {
         let path: String
         let identity: FileOperationJournal.FileIdentity
         let metadata: Metadata
     }
 
     /// Explicitly excludes ratings, review timestamps, recovery and lineage.
-    struct Metadata: Codable, Equatable, Sendable {
+    struct Metadata: Equatable, Sendable {
         let capture: Capture?
         let camera: String?
         let lens: String?
@@ -211,7 +193,7 @@ final class ArchiveMetadataIndex: @unchecked Sendable {
         }
     }
 
-    struct Capture: Codable, Equatable, Sendable {
+    struct Capture: Equatable, Sendable {
         /// Index order is the v2 on-disk source code. Append only.
         fileprivate static let sources = ["exifOriginal", "exifDigitized", "tiff", "fileCreation",
                                           "photosLibrary", "unspecified"]
@@ -286,8 +268,7 @@ final class ArchiveMetadataIndex: @unchecked Sendable {
         let addsOnlyLocations = old.first == "2" && new.first == "3"
         guard old.first == new.first || addsOnlyLocations else { return .schema }
         guard old.count >= 2, new.count >= 2, old[1] == new[1] else { return .zone }
-        // Only the stable four-field context is eligible. Unknown/legacy
-        // layouts remain cold unless the exact localized migration matches.
+        // Only the stable four-field context is eligible; other layouts stay cold.
         guard old.count == 4, new.count == 4 else { return .schema }
         return addsOnlyLocations ? .priorSchema : .osBuild
     }
@@ -305,10 +286,7 @@ final class ArchiveMetadataIndex: @unchecked Sendable {
     private let extractionLock = NSLock()
     private var failedExtractions: Set<String> = []
     private var failureTrackingOverflowed = false
-    /// v1 snapshot that supplied `entries`; removed after v2 is written.
-    private var migrationSource: URL?
-    private var migratesContext = false
-    /// The v2 file this instance read (nil: absent). A commit writes only if
+    /// The snapshot file this instance read (nil: absent). A commit writes only if
     /// it is still that file, so an older producer never replaces a newer
     /// snapshot. Guarded by `maintenanceLock` after initialization.
     private var loadedRevision: SnapshotRevision?
@@ -336,12 +314,9 @@ final class ArchiveMetadataIndex: @unchecked Sendable {
         }
     }
 
-    /// `cacheDirectory` holds v2 snapshots. Only the default location, or an
-    /// explicit `legacyCacheDirectory`, migrates a v1 snapshot once.
     init?(folder: URL,
           folderIdentity: SessionPersistence.SourceFolderIdentity? = nil,
           cacheDirectory: URL? = nil,
-          legacyCacheDirectory: URL? = nil,
           interpretationContext: String? = nil,
           allowsOSBuildReuse: Bool = false,
           isCancelled: @Sendable () -> Bool = { false }) {
@@ -349,7 +324,6 @@ final class ArchiveMetadataIndex: @unchecked Sendable {
               let identity = folderIdentity ?? (try? SessionPersistence.SourceFolderIdentity.capture(at: folder)),
               let directory = cacheDirectory ?? Self.defaultDirectory
         else { return nil }
-        let legacyDirectory = legacyCacheDirectory ?? (cacheDirectory == nil ? Self.defaultLegacyDirectory : nil)
         self.folder = folder
         self.folderIdentity = identity
         let folderPath = FolderScanner.fileSystemIdentityPath(for: folder)
@@ -368,36 +342,13 @@ final class ArchiveMetadataIndex: @unchecked Sendable {
         // Taken before reading: a replacement during the read only makes a
         // later commit skip conservatively.
         loadedRevision = SnapshotRevision(at: cacheURL)
-        let currentData = Self.read(cacheURL, limit: Self.maximumSnapshotBytes, isCancelled: isCancelled)
-        let snapshot = currentData.map {
+        let snapshot = Self.read(cacheURL, limit: Self.maximumSnapshotBytes, isCancelled: isCancelled).map {
             Self.loadSnapshot($0, context: context, folderPath: folderPath, folderBinding: folderBinding,
                               allowsOSBuildReuse: allowsOSBuildReuse, isCancelled: isCancelled)
         }
         snapshotReason = snapshot?.reason ?? .none
-        if let current = snapshot?.entries {
-            entries = current
-            needsOSBuildRecheck = snapshot?.reason.needsRecheck == true
-        } else if interpretationContext == nil,
-                  let localized = currentData.flatMap({ Self.decode($0, context: Self.legacyLocalizedContext,
-                    folderPath: folderPath, folderBinding: folderBinding, isCancelled: isCancelled) }) {
-            // Only this process's exact old context is accepted: schema, zone
-            // and OS build remain strict. Rewrite it once with stable fields.
-            entries = localized
-            snapshotReason = .hit
-            migratesContext = true
-        } else if let legacyURL = legacyDirectory?.appendingPathComponent(
-                    Self.legacyBucket(for: identity, path: folderPath) + ".json"),
-                  let data = Self.read(legacyURL, limit: Self.maximumLegacySnapshotBytes, isCancelled: isCancelled),
-                  let legacy = Self.decodeLegacy(data, context: context, isCancelled: isCancelled)
-                    ?? (interpretationContext == nil
-                        ? Self.decodeLegacy(data, context: Self.legacyLocalizedContext, isCancelled: isCancelled) : nil) {
-            // Only reached when v2 is missing or invalid: one extra open attempt.
-            entries = legacy
-            snapshotReason = .hit
-            migrationSource = legacyURL
-        } else {
-            entries = [:]
-        }
+        entries = snapshot?.entries ?? [:]
+        needsOSBuildRecheck = snapshot?.entries != nil && snapshot?.reason.needsRecheck == true
     }
 
     func metadata(for file: PhotoFile) -> Metadata? {
@@ -442,14 +393,6 @@ final class ArchiveMetadataIndex: @unchecked Sendable {
         // Length prefixes keep arbitrary mount-root bytes unambiguous.
         return "louppe-archive-folder-v2\ndevice\n\(systemNumber)\n\(volumeRootPath.utf8.count):\(volumeRootPath)"
             + "\n\(path.utf8.count):\(path)\n\(folder)"
-    }
-
-    /// v1 bucket name: the current mount's path and device, exactly as v1 wrote it.
-    static func legacyBucket(for identity: SessionPersistence.SourceFolderIdentity, path: String) -> String {
-        let key = [path, identity.volumeUUIDString ?? identity.volumeRootPath,
-            String(identity.systemNumber), String(identity.fileNumber), String(identity.birthTime.seconds),
-            String(identity.birthTime.nanoseconds)].joined(separator: "\n")
-        return hex(SHA256.hash(data: Data(key.utf8)))
     }
 
     /// Mirrors `FileOperationJournal.identitiesMatch` for volumes, but every
@@ -525,7 +468,6 @@ final class ArchiveMetadataIndex: @unchecked Sendable {
         extractionLock.lock()
         let failed = failedExtractions
         let overflowed = failureTrackingOverflowed
-        let migrating = migrationSource != nil || migratesContext || needsOSBuildRecheck
         extractionLock.unlock()
         guard !overflowed else { return nil }
         var candidates: [Entry] = []
@@ -550,8 +492,8 @@ final class ArchiveMetadataIndex: @unchecked Sendable {
         // Loaded snapshots already obey the snapshot/entry-count ceilings.
         // No encoding or maintenance for an unchanged set. Post-Ready callers
         // may refresh its use date; pre-barrier preparation remains pure.
-        // Migrated snapshots are rewritten once even when unchanged.
-        if unchanged && candidates.count == entries.count && !migrating {
+        // A snapshot that needed a recheck is rewritten once even when unchanged.
+        if unchanged && candidates.count == entries.count && !needsOSBuildRecheck {
             onUnchanged()
             return nil
         }
@@ -579,15 +521,6 @@ final class ArchiveMetadataIndex: @unchecked Sendable {
             // No fsync/sidecar lock: this is rebuildable data, never a durable decision.
             try data.write(to: cacheURL, options: .atomic)
             loadedRevision = SnapshotRevision(at: cacheURL)
-            extractionLock.lock()
-            let migrated = migrationSource
-            migrationSource = nil
-            migratesContext = false
-            extractionLock.unlock()
-            if let migrated {
-                // unlink never follows a final symlink; absence is fine.
-                _ = migrated.withUnsafeFileSystemRepresentation { $0.map { Darwin.unlink($0) } }
-            }
             #if LOUPPE_TEST_SEAMS
             maintenanceRunsForTesting += 1
             #endif
@@ -699,9 +632,6 @@ final class ArchiveMetadataIndex: @unchecked Sendable {
                                    isCancelled: { false }) }
             .map { $0.values.sorted { $0.path < $1.path } }
     }
-    var isMigratingForTesting: Bool { extractionLock.withLock { migrationSource != nil || migratesContext } }
-    /// The v1 JSON filename this folder's current mount would migrate from.
-    var legacySnapshotNameForTesting: String { Self.legacyBucket(for: folderIdentity, path: folderPath) + ".json" }
     #endif
 
     // MARK: - Maintenance
@@ -771,23 +701,6 @@ final class ArchiveMetadataIndex: @unchecked Sendable {
         guard let data = try? handle.read(upToCount: limit + 1),
               data.count <= limit, !isCancelled() else { return nil }
         return data
-    }
-
-    static func decodeLegacy(_ data: Data, context: String, isCancelled: @Sendable () -> Bool) -> [String: Entry]? {
-        guard data.count <= maximumLegacySnapshotBytes,
-              let envelope = try? JSONDecoder().decode(Envelope.self, from: data),
-              envelope.schemaVersion == 1, envelope.context == context,
-              envelope.entries.count <= maximumLegacyEntries else { return nil }
-        var result: [String: Entry] = [:]
-        result.reserveCapacity(envelope.entries.count)
-        for entry in envelope.entries {
-            if isCancelled() { return nil }
-            guard entry.path.utf8.allSatisfy({ $0 < 128 }),
-                  result.updateValue(entry, forKey: entry.path) == nil,
-                  entry.metadata.capture.map({ $0.evidence != nil }) ?? true
-            else { return nil }
-        }
-        return result
     }
 
     // MARK: - v2 binary format

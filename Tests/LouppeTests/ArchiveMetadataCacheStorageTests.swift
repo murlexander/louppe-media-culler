@@ -3,7 +3,7 @@ import Foundation
 import XCTest
 @testable import Louppe
 
-/// Compact v2 snapshots, v1 migration, pinned-folder protection and test-host
+/// Compact snapshots, pinned-folder protection and test-host
 /// isolation. Disposable /private/tmp folders only; sparse files exercise byte
 /// ceilings without allocating real storage.
 final class ArchiveMetadataCacheStorageTests: XCTestCase {
@@ -16,8 +16,7 @@ final class ArchiveMetadataCacheStorageTests: XCTestCase {
             .standardizedFileURL.path
         XCTAssertFalse(root.hasPrefix(userCaches))
         XCTAssertTrue(root.hasPrefix(FileManager.default.temporaryDirectory.standardizedFileURL.path))
-        for url in [ArchiveMetadataIndex.defaultDirectory, ArchiveMetadataIndex.defaultLegacyDirectory,
-                    ImagePipeline.sharedDiskCacheRoot, ImagePipeline.shared.diskCacheRootForTesting] {
+        for url in [ArchiveMetadataIndex.defaultDirectory, ImagePipeline.sharedDiskCacheRoot, ImagePipeline.shared.diskCacheRootForTesting] {
             XCTAssertTrue(try XCTUnwrap(url).standardizedFileURL.path.hasPrefix(root + "/"))
         }
 
@@ -34,69 +33,6 @@ final class ArchiveMetadataCacheStorageTests: XCTestCase {
             .appendingPathComponent("com.alexandermarkin.louppe/archive-metadata-v2")
             .appendingPathComponent(index.cacheURL.lastPathComponent)
         XCTAssertFalse(FileManager.default.fileExists(atPath: userSnapshot.path))
-    }
-
-    // MARK: v1 migration
-
-    func testV1SnapshotMigratesOnceWithoutRereadingThenIsRemoved() throws {
-        let fixture = try ArchiveMetadataFixture(names: ["A.JPG", "B.JPG"])
-        defer { fixture.remove() }
-        let legacy = fixture.root.appendingPathComponent("legacy", isDirectory: true)
-        try FileManager.default.createDirectory(at: legacy, withIntermediateDirectories: true)
-        let reads = ArchiveMetadataReads()
-        _ = try fixture.prepare(FolderScanner.discoverInventory(fixture.source), reads: reads)
-        XCTAssertEqual(reads.total, 2)
-        let index = try fixture.index()
-        let entries = try XCTUnwrap(index.storedEntriesForTesting())
-        let legacyURL = legacy.appendingPathComponent(index.legacySnapshotNameForTesting)
-        try SyntheticArchiveEntries.legacyJSON(entries, context: ArchiveMetadataIndex.currentContext).write(to: legacyURL)
-        try FileManager.default.removeItem(at: index.cacheURL)
-
-        func migratingIndex() throws -> ArchiveMetadataIndex {
-            try XCTUnwrap(ArchiveMetadataIndex(folder: fixture.source, cacheDirectory: fixture.cache,
-                                               legacyCacheDirectory: legacy))
-        }
-        let migrating = try migratingIndex()
-        XCTAssertTrue(migrating.isMigratingForTesting)
-        let items = try FolderScanner.prepareMetadata(in: FolderScanner.discoverInventory(fixture.source),
-            metadataReaderForTesting: { reads.read($0) }, metadataIndex: migrating)
-        XCTAssertEqual(reads.total, 2, "v1 observations are reused, not reread")
-        XCTAssertTrue(items.allSatisfy { $0.cameraModel == "Archive camera" })
-        XCTAssertTrue(FileManager.default.fileExists(atPath: index.cacheURL.path), "unchanged v1 still writes v2 once")
-        XCTAssertFalse(FileManager.default.fileExists(atPath: legacyURL.path))
-        XCTAssertEqual(try migratingIndex().storedEntriesForTesting(), entries)
-        XCTAssertFalse(try migratingIndex().isMigratingForTesting)
-        let bytes = try Data(contentsOf: index.cacheURL)
-        _ = try FolderScanner.prepareMetadata(in: FolderScanner.discoverInventory(fixture.source),
-            metadataReaderForTesting: { reads.read($0) }, metadataIndex: migratingIndex())
-        XCTAssertEqual(reads.total, 2)
-        XCTAssertEqual(try Data(contentsOf: index.cacheURL), bytes, "warm v2 reopen skips encoding and I/O")
-        try fixture.assertOriginalBytes()
-    }
-
-    func testV1MigrationRejectsForeignContextAndIgnoresLegacyWhenV2IsValid() throws {
-        let fixture = try ArchiveMetadataFixture(names: ["A.JPG"])
-        defer { fixture.remove() }
-        let legacy = fixture.root.appendingPathComponent("legacy", isDirectory: true)
-        try FileManager.default.createDirectory(at: legacy, withIntermediateDirectories: true)
-        let reads = ArchiveMetadataReads()
-        _ = try fixture.prepare(FolderScanner.discoverInventory(fixture.source), reads: reads)
-        let index = try fixture.index()
-        let entries = try XCTUnwrap(index.storedEntriesForTesting())
-        let legacyURL = legacy.appendingPathComponent(index.legacySnapshotNameForTesting)
-        try SyntheticArchiveEntries.legacyJSON(entries, context: ArchiveMetadataIndex.currentContext).write(to: legacyURL)
-        let withValidV2 = try XCTUnwrap(ArchiveMetadataIndex(folder: fixture.source, cacheDirectory: fixture.cache,
-                                                             legacyCacheDirectory: legacy))
-        XCTAssertFalse(withValidV2.isMigratingForTesting)
-
-        try FileManager.default.removeItem(at: index.cacheURL)
-        try SyntheticArchiveEntries.legacyJSON(entries, context: "1|Mars/Olympus|Version 1").write(to: legacyURL)
-        let foreign = try XCTUnwrap(ArchiveMetadataIndex(folder: fixture.source, cacheDirectory: fixture.cache,
-                                                         legacyCacheDirectory: legacy))
-        XCTAssertFalse(foreign.isMigratingForTesting)
-        _ = try FolderScanner.prepareMetadata(in: FolderScanner.discoverInventory(fixture.source),
-            metadataReaderForTesting: { reads.read($0) }, metadataIndex: foreign)
-        XCTAssertEqual(reads.total, 2, "a foreign-context v1 snapshot is not reused")
     }
 
     // MARK: v2 validation
@@ -299,20 +235,6 @@ enum SyntheticArchiveEntries {
             entries.append(.init(path: path, identity: identity, metadata: metadata))
         }
         return entries
-    }
-
-    /// The exact v1 writer layout: one JSON envelope with encoded entries.
-    static func legacyJSON(_ entries: [ArchiveMetadataIndex.Entry], context: String) throws -> Data {
-        let encoder = JSONEncoder()
-        var data = Data("{\"schemaVersion\":1,\"context\":".utf8)
-        data.append(try encoder.encode(context))
-        data.append(Data(",\"entries\":[".utf8))
-        for (offset, entry) in entries.enumerated() {
-            if offset > 0 { data.append(44) }
-            data.append(try encoder.encode(entry))
-        }
-        data.append(Data("]}".utf8))
-        return data
     }
 
     /// Valid magic/version/digest with empty tables and a forged entry count.

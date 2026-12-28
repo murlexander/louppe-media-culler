@@ -100,18 +100,6 @@ final class VolumeStableCacheIdentityTests: XCTestCase {
         XCTAssertNotEqual(binding("/Volumes/A", nil, 1, "/p/"), binding("/Volumes/B", nil, 1, "/p/"))
         XCTAssertNotEqual(binding("/Volumes/A", nil, 1, "/p/"), binding("/Volumes/A", nil, 1, "/q/"))
         XCTAssertNotEqual(binding("/Volumes/A", nil, 1, "/p/"), binding("/Volumes/A", "U", 1, "/p/"))
-
-        // v1 named buckets from the mount's own path and device; migration
-        // must keep finding that exact name.
-        let fixture = try ArchiveMetadataFixture(names: ["A.JPG"])
-        defer { fixture.remove() }
-        let identity = try SessionPersistence.SourceFolderIdentity.capture(at: fixture.source)
-        let path = FolderScanner.fileSystemIdentityPath(for: fixture.source)
-        let v1Key = [path, identity.volumeUUIDString ?? identity.volumeRootPath, String(identity.systemNumber),
-                     String(identity.fileNumber), String(identity.birthTime.seconds),
-                     String(identity.birthTime.nanoseconds)].joined(separator: "\n")
-        XCTAssertEqual(try fixture.index().legacySnapshotNameForTesting,
-                       Self.hex(TestDigest.of(Data(v1Key.utf8))) + ".json")
     }
 
     func testSnapshotDecodeRebasesOnlyForMatchingBinding() throws {
@@ -277,10 +265,6 @@ final class VolumeStableCacheIdentityTests: XCTestCase {
         let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().appendingPathComponent("Packaging/AppIcon/AppIcon.iconset/icon_128x128.png")
         try FileManager.default.copyItem(at: fixture, to: destination)
-    }
-
-    private static func hex(_ bytes: [UInt8]) -> String {
-        bytes.map { String(format: "%02x", $0) }.joined()
     }
 }
 
