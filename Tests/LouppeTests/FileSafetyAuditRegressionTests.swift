@@ -229,7 +229,7 @@ final class FileSafetyAuditRegressionTests: XCTestCase {
             try completeMove(writer, at: 0, from: source, to: destination)
             let partial = try XCTUnwrap(writer.temporaryURL(at: 1))
             try writer.mark(.started, fileAt: 1)
-            try DurableFileIO.writeNewFile((variant == "recorded-complete" || variant == "staged-complete") ? packet : Data("partial".utf8), to: partial, fullSync: true)
+            try ((variant == "recorded-complete" || variant == "staged-complete") ? packet : Data("partial".utf8)).write(to: partial, options: .withoutOverwriting)
             if variant != "unrecorded" {
                 let identity = try FileOperationJournal.captureIdentity(at: partial)
                 try writer.mark(variant.hasPrefix("staged-") ? .staged : .started, fileAt: 1, identityAt: partial, expectedIdentity: identity, includeStatusChange: false)
@@ -358,7 +358,7 @@ final class FileSafetyAuditRegressionTests: XCTestCase {
         ], directory: journals)
         try writer.mark(.started, fileAt: 0)
         let temporary = try XCTUnwrap(writer.temporaryURL(at: 0))
-        try DurableFileIO.writeNewFile(Data("copy".utf8), to: temporary, fullSync: true)
+        try Data("copy".utf8).write(to: temporary, options: .withoutOverwriting)
         try FileManager.default.removeItem(at: source)
         XCTAssertEqual(source.withUnsafeFileSystemRepresentation { Darwin.mkfifo($0!, 0o600) }, 0)
         let original = writer.plan.files[0]
@@ -423,7 +423,7 @@ final class FileSafetyAuditRegressionTests: XCTestCase {
     private func completePacket(_ writer: FileOperationJournal.Writer, at index: Int, contents: Data, to destination: URL) throws {
         try writer.mark(.started, fileAt: index)
         let temporary = try XCTUnwrap(writer.temporaryURL(at: index))
-        try DurableFileIO.writeNewFile(contents, to: temporary, fullSync: true)
+        try contents.write(to: temporary, options: .withoutOverwriting)
         let staged = try FileOperationJournal.captureIdentity(at: temporary)
         try writer.mark(.staged, fileAt: index, identityAt: temporary, expectedIdentity: staged, includeStatusChange: false)
         try DurableFileIO.atomicExclusiveRename(from: temporary, to: destination)

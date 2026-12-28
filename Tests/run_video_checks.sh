@@ -23,6 +23,7 @@ swiftc \
     Sources/Louppe/AppDateFormat.swift \
     Sources/Louppe/SessionOpeningMetrics.swift \
     Sources/Louppe/SessionPersistence.swift \
+    Sources/Louppe/CancelFlag.swift \
     Sources/Louppe/ForegroundWorkCoordinator.swift \
     Sources/Louppe/ArchiveMetadataIndex.swift \
     Sources/Louppe/SessionOpeningMetadata.swift \

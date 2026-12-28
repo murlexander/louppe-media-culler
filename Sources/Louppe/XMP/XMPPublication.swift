@@ -440,23 +440,6 @@ struct XMPPublicationInput: Sendable {
     }
 }
 
-final class XMPPublicationCancelFlag: @unchecked Sendable {
-    private let lock = NSLock()
-    private var value = false
-
-    var isSet: Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        return value
-    }
-
-    func set() {
-        lock.lock()
-        value = true
-        lock.unlock()
-    }
-}
-
 enum XMPPublicationPlanner {
     typealias Progress = @Sendable (_ done: Int, _ total: Int) -> Void
     static let concurrencyLimit = 3
@@ -483,7 +466,7 @@ enum XMPPublicationPlanner {
         }
     }
 
-    private final class ThrottledProgress: @unchecked Sendable {
+    fileprivate final class ThrottledProgress: @unchecked Sendable {
         private let lock = NSLock()
         private let total: Int
         private let callback: Progress
@@ -830,12 +813,12 @@ enum XMPPublicationWorker {
 
     static func publish(
         _ plan: XMPPublicationPlan,
-        cancelFlag: XMPPublicationCancelFlag,
+        cancelFlag: CancelFlag,
         progress: @escaping Progress
     ) async -> XMPPublicationResult {
         let publishable = plan.entries.filter(\.category.canPublish)
         let queue = EntryQueue(publishable)
-        let reporter = XMPPublicationPlanner.ThrottledProgressForWorker(
+        let reporter = XMPPublicationPlanner.ThrottledProgress(
             total: publishable.count,
             callback: progress
         )
@@ -945,32 +928,5 @@ enum XMPPublicationWorker {
             sourceValidation: entry.sourceValidation,
             canonicalSidecarExisted: entry.canonicalSidecarExisted
         )
-    }
-}
-
-private extension XMPPublicationPlanner {
-    final class ThrottledProgressForWorker: @unchecked Sendable {
-        private let lock = NSLock()
-        private let total: Int
-        private let callback: Progress
-        private var done = 0
-        private var lastReport: UInt64 = 0
-
-        init(total: Int, callback: @escaping Progress) {
-            self.total = total
-            self.callback = callback
-        }
-
-        func advance() {
-            lock.lock()
-            done += 1
-            let currentDone = done
-            let now = DispatchTime.now().uptimeNanoseconds
-            let shouldReport = currentDone == total
-                || now &- lastReport >= 50_000_000
-            if shouldReport { lastReport = now }
-            lock.unlock()
-            if shouldReport { callback(currentDone, total) }
-        }
     }
 }

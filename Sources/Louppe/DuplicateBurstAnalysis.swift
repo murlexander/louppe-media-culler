@@ -37,15 +37,6 @@ enum DuplicateBurstAnalysis {
                 return L10n.text("Groups consecutive photo dates within the chosen gap. File creation dates are inferred; separate shutter presses and cameras can mix.")
             }
         }
-
-        var analysisTitle: String {
-            switch self {
-            case .off: return L10n.text("Normal review")
-            case .exactDuplicates: return L10n.text("Exact duplicates")
-            case .likelySimilarPhotos: return L10n.text("Likely similar photos")
-            case .captureBursts: return L10n.text("Capture bursts")
-            }
-        }
     }
 
     enum AnalysisMode: Equatable, Sendable {
@@ -162,10 +153,6 @@ enum DuplicateBurstAnalysis {
             self.mode = mode
             self.itemIDs = itemIDs
             self.captureDateNote = captureDateNote
-        }
-
-        var title: String {
-            title(itemCount: itemIDs.count)
         }
 
         func title(itemCount count: Int) -> String {

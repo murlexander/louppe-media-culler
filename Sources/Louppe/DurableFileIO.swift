@@ -629,25 +629,21 @@ enum DurableFileIO {
         defer {
             if closeNeeded { Darwin.close(descriptor) }
         }
-        do {
-            try writeAll(data, descriptor: descriptor, path: temporary.path)
-            try syncDescriptor(
-                descriptor,
+        try writeAll(data, descriptor: descriptor, path: temporary.path)
+        try syncDescriptor(
+            descriptor,
+            path: temporary.path,
+            fullSync: fullSync
+        )
+        let closeResult = Darwin.close(descriptor)
+        let closeFailure = errno
+        closeNeeded = false
+        guard closeResult == 0 else {
+            throw IOError.system(
+                operation: "close",
                 path: temporary.path,
-                fullSync: fullSync
+                code: closeFailure
             )
-            let closeResult = Darwin.close(descriptor)
-            let closeFailure = errno
-            closeNeeded = false
-            guard closeResult == 0 else {
-                throw IOError.system(
-                    operation: "close",
-                    path: temporary.path,
-                    code: closeFailure
-                )
-            }
-        } catch {
-            throw error
         }
 
         // Run compare-and-swap guards only after the potentially slow write
@@ -711,46 +707,6 @@ enum DurableFileIO {
         try atomicExclusiveRename(from: temporary, to: destination)
         shouldRemoveTemporary = false
         try syncDirectory(parent, fullSync: fullSync)
-    }
-
-    /// Writes a brand-new operation-owned file at one exact, preplanned path.
-    /// Unlike `atomicCreate`, this intentionally has no second hidden
-    /// temporary: the file-operation journal already reserves `destination`
-    /// and must be able to account for every artifact after a crash. If a
-    /// write fails, the partial is left in place so its inode can be recorded
-    /// and reconciled rather than guessed away by pathname.
-    static func writeNewFile(
-        _ data: Data,
-        to destination: URL,
-        fullSync: Bool,
-        directorySyncPolicy: DirectorySyncPolicy = .required
-    ) throws {
-        let descriptor = try openFileForCreation(destination)
-        var closeNeeded = true
-        defer {
-            if closeNeeded { Darwin.close(descriptor) }
-        }
-        try writeAll(data, descriptor: descriptor, path: destination.path)
-        try syncDescriptor(
-            descriptor,
-            path: destination.path,
-            fullSync: fullSync
-        )
-        let closeResult = Darwin.close(descriptor)
-        let closeFailure = errno
-        closeNeeded = false
-        guard closeResult == 0 else {
-            throw IOError.system(
-                operation: "close",
-                path: destination.path,
-                code: closeFailure
-            )
-        }
-        try syncDirectory(
-            destination.deletingLastPathComponent(),
-            fullSync: fullSync,
-            policy: directorySyncPolicy
-        )
     }
 
     /// Capability probes are disposable and deliberately do not claim power-
@@ -897,7 +853,11 @@ enum DurableFileIO {
             && unsupportedCodes.contains(cocoa.code)
     }
 
-    /// Exclusive, same-volume rename syscall. Directory syncing stays
+    /// Exclusive, same-volume rename syscall, and the Move correctness
+    /// boundary: unlike `FileManager.moveItem`, it can never fall back to
+    /// copy-then-delete. `RENAME_EXCL` also closes the collision-plan race: if
+    /// anything appears at the target (including a rollback source), both
+    /// files stay intact. A changed mount fails with `EXDEV`. Directory syncing stays
     /// separate so callers can record that the side effect happened even if a
     /// later flush fails.
     static func atomicExclusiveRename(from source: URL, to destination: URL) throws {
@@ -1064,31 +1024,12 @@ enum DurableFileIO {
     }
 
     private static func openFileForCreation(_ url: URL) throws -> Int32 {
-        var failure: Int32 = 0
-        let descriptor = url.withUnsafeFileSystemRepresentation { path in
-            guard let path else {
-                failure = EINVAL
-                return Int32(-1)
-            }
-            var value: Int32
-            repeat {
-                value = Darwin.open(
-                    path,
-                    O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW,
-                    mode_t(0o600)
-                )
-            } while value < 0 && errno == EINTR
-            if value < 0 { failure = errno }
-            return value
-        }
-        guard descriptor >= 0 else {
-            throw IOError.system(
-                operation: "create temporary file",
-                path: url.path,
-                code: failure
-            )
-        }
-        return descriptor
+        try openDescriptor(
+            url,
+            flags: O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW,
+            mode: 0o600,
+            operation: "create temporary file"
+        )
     }
 
     private static func deviceNumber(
@@ -1127,36 +1068,18 @@ enum DurableFileIO {
     }
 
     private static func openLockFile(_ url: URL) throws -> Int32 {
-        var failure: Int32 = 0
-        let descriptor = url.withUnsafeFileSystemRepresentation { path in
-            guard let path else {
-                failure = EINVAL
-                return Int32(-1)
-            }
-            var value: Int32
-            repeat {
-                value = Darwin.open(
-                    path,
-                    O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW,
-                    mode_t(0o600)
-                )
-            } while value < 0 && errno == EINTR
-            if value < 0 { failure = errno }
-            return value
-        }
-        guard descriptor >= 0 else {
-            throw IOError.system(
-                operation: "open persistence lock",
-                path: url.path,
-                code: failure
-            )
-        }
-        return descriptor
+        try openDescriptor(
+            url,
+            flags: O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW,
+            mode: 0o600,
+            operation: "open persistence lock"
+        )
     }
 
     private static func openDescriptor(
         _ url: URL,
         flags: Int32,
+        mode: mode_t = 0,
         operation: String
     ) throws -> Int32 {
         var failure: Int32 = 0
@@ -1167,7 +1090,7 @@ enum DurableFileIO {
             }
             var value: Int32
             repeat {
-                value = Darwin.open(path, flags)
+                value = Darwin.open(path, flags, mode)
             } while value < 0 && errno == EINTR
             if value < 0 { failure = errno }
             return value

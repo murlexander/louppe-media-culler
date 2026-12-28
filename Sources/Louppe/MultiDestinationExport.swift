@@ -95,7 +95,7 @@ extension PhotoItemColorLabelState {
     var displayName: String {
         switch self {
         case .none: return L10n.text("None")
-        case .label(let label): return label.displayName
+        case .label(let label): return label.localizedDisplayName
         case .mixed: return L10n.text("Mixed")
         }
     }
@@ -126,8 +126,6 @@ struct MultiDestinationExportEvaluation: Equatable, Sendable {
     struct RouteMatch: Equatable, Sendable {
         let routeID: UUID
         var itemIndices: [Int]
-
-        var itemCount: Int { itemIndices.count }
     }
 
     let routeMatches: [RouteMatch]
@@ -175,7 +173,6 @@ struct MultiDestinationExportPlan: Equatable, Sendable {
         struct FilePreview: Identifiable, Equatable, Sendable {
             let id: String
             let sourceName: String
-            let destinationName: String
             let sourcePath: String
             let destinationPath: String
             let role: FileOperationJournal.PlannedFileRole
@@ -188,7 +185,6 @@ struct MultiDestinationExportPlan: Equatable, Sendable {
         let files: [FilePreview]
 
         var id: UUID { route.id }
-        var fileCount: Int { files.count }
     }
 
     let routes: [RoutePreview]
@@ -328,7 +324,6 @@ enum MultiDestinationExportPlanner {
                 MultiDestinationExportPlan.RoutePreview.FilePreview(
                     id: file.target.path,
                     sourceName: file.source.lastPathComponent,
-                    destinationName: file.target.lastPathComponent,
                     sourcePath: file.source.path,
                     destinationPath: file.target.path,
                     role: file.role

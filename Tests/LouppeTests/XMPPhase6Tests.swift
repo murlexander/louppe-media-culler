@@ -282,7 +282,7 @@ final class XMPPhase6Tests: XCTestCase {
             return item(media, decision: .yes, stars: .one)
         }
         let preflight = try await plan(items)
-        let cancel = XMPPublicationCancelFlag()
+        let cancel = CancelFlag()
         cancel.set()
         let result = await XMPPublicationWorker.publish(
             preflight,
@@ -307,7 +307,7 @@ final class XMPPhase6Tests: XCTestCase {
             return item(media, decision: .yes, stars: .two, color: .green)
         }
         let preflight = try await plan(items, profile: .bridge)
-        let cancel = XMPPublicationCancelFlag()
+        let cancel = CancelFlag()
         let result = await XMPPublicationWorker.publish(
             preflight,
             cancelFlag: cancel
@@ -389,7 +389,7 @@ final class XMPPhase6Tests: XCTestCase {
     private func publish(_ plan: XMPPublicationPlan) async -> XMPPublicationResult {
         await XMPPublicationWorker.publish(
             plan,
-            cancelFlag: XMPPublicationCancelFlag()
+            cancelFlag: CancelFlag()
         ) { _, _ in }
     }
 

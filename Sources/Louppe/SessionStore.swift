@@ -830,7 +830,7 @@ final class SessionStore: ObservableObject {
     /// Why the open camera can't send photos right now.
     @Published var cameraNotice: String?
     /// Stops the Clean Up that runs on a camera, after the current photo.
-    @Published var cameraCleanUpStop: ExportWorker.CancelFlag?
+    @Published var cameraCleanUpStop: CancelFlag?
     #if LOUPPE_TEST_SEAMS
     var cameraTrashForTesting: (@Sendable (URL) throws -> URL)?
     #endif
@@ -847,7 +847,7 @@ final class SessionStore: ObservableObject {
     private var photosOrganizationContext: PhotosOrganizationContext?
     private var photosOrganizationLoadTask: Task<Void, Never>?
     private var photosOrganizationTask: Task<Void, Never>?
-    private var photosOrganizationCancellation: PhotosOrganizationCancellation?
+    private var photosOrganizationCancellation: CancelFlag?
     private var photosOrganizationGeneration = UUID()
     /// Cancel was pressed on the album panel: the current update finishes
     /// and is checked first.
@@ -1397,7 +1397,7 @@ final class SessionStore: ObservableObject {
     private(set) var folderOpenGeneration: UInt64 = 0
     private var cleanUpGeneration: UInt64 = 0
     private var xmpPublicationGeneration: UInt64 = 0
-    private var xmpPublicationCancelFlag: XMPPublicationCancelFlag?
+    private var xmpPublicationCancelFlag: CancelFlag?
     private var xmpPublicationTask: Task<Void, Never>?
     private struct XMPPublicationSessionToken: Equatable {
         let generation: UInt64
@@ -4428,7 +4428,7 @@ final class SessionStore: ObservableObject {
                 // final barrier. Repeat it so a file replaced during those reads
                 // cannot reach Ready with its predecessor's identity or rating.
                 if let repeatFinalBarrier = result.repeatFinalBarrier {
-                    let barrierCancelled = FolderScanner.CancelFlag()
+                    let barrierCancelled = CancelFlag()
                     try await withTaskCancellationHandler {
                         try recorder.measure(.finalIdentityValidation) {
                             try repeatFinalBarrier({ barrierCancelled.isSet })
@@ -4513,7 +4513,7 @@ final class SessionStore: ObservableObject {
                                         access: SecurityScopedFolderAccess?, generation: UInt64) {
         metadataIndexRecheckIsRunning = commit.recheck != nil
         metadataIndexCommitTask = Task.detached(priority: .utility) { [weak self] in
-            let cancelled = FolderScanner.CancelFlag()
+            let cancelled = CancelFlag()
             var didPublish = false
             await withTaskCancellationHandler {
                 if let recheck = commit.recheck {
@@ -6962,7 +6962,7 @@ final class SessionStore: ObservableObject {
         // releasing the shared operation gate. Never cancel its callback lifetime.
         guard let cancellation = photosOrganizationCancellation, !isPhotosOrganizationCancelling else { return }
         isPhotosOrganizationCancelling = true
-        cancellation.cancel()
+        cancellation.set()
     }
 
     /// Reopens the album sheet on its result once the window has no sheet.
@@ -7012,7 +7012,7 @@ final class SessionStore: ObservableObject {
         photosOrganizationLoadTask?.cancel()
         let generation = UUID()
         photosOrganizationGeneration = generation
-        let cancellation = PhotosOrganizationCancellation()
+        let cancellation = CancelFlag()
         photosOrganizationCancellation = cancellation
         // The review stays up, its buttons disabled, while decisions save and
         // the selection is checked; PhotoKit work then moves to the panel.
@@ -7869,7 +7869,7 @@ final class SessionStore: ObservableObject {
             scanGeneration: scanGeneration,
             folder: sourceFolder
         )
-        let cancelFlag = XMPPublicationCancelFlag()
+        let cancelFlag = CancelFlag()
         xmpPublicationSessionToken = token
         xmpPublicationCancelFlag = cancelFlag
         // The planner reports progress in sidecar families, and a RAW+JPEG
@@ -7920,7 +7920,7 @@ final class SessionStore: ObservableObject {
             scanGeneration: scanGeneration,
             folder: sourceFolder
         )
-        let cancelFlag = XMPPublicationCancelFlag()
+        let cancelFlag = CancelFlag()
         xmpPublicationSessionToken = token
         xmpPublicationCancelFlag = cancelFlag
         xmpPublicationState = .publishing(done: 0, total: plan.publishableCount)

@@ -11,7 +11,7 @@ equivalence, real JPEG I/O and optional RAW measurements. See
 [the 12 October 2026 inspection](Archive/2026-10-12/PERFORMANCE_REVIEW_2026-10-12.md) and
 [implemented results](Archive/2026-10-12/PERFORMANCE_IMPLEMENTATION_2026-10-12.md) for evidence,
 limits and the implementation acceptance list. These complement the existing
-74 safety checks.
+73 safety checks.
 
 For checkpoint capture alone, run
 `Tests/run_performance_checks.sh --snapshot-only --optimized` (omit
@@ -272,7 +272,7 @@ persistence reads and final identity checks.
   or chronological ties. The synchronous `scan` wrapper uses the same stages.
   Workers poll the `@Sendable` `isCancelled` closure. `{ Task.isCancelled }` reads false on
   GCD threads, so `SessionStore.openFolder` bridges task cancellation through
-  `FolderScanner.CancelFlag` and `withTaskCancellationHandler`.
+  `CancelFlag` and `withTaskCancellationHandler`.
 - Discovery is a bounded parallel name-first walk (`FolderScanner.DiscoveryWalk`,
   at most 8 GCD workers). `readdir` lists names; only folders and recognized
   media get one `lstat`, which also forms their identity. Volume facts come

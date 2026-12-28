@@ -194,7 +194,7 @@ final class MultiDestinationExportTests: XCTestCase {
             preparedPlan: work.plan.workerPlan,
             journalDirectory: fixture.journals,
             isCancelled: { cancellation.isSet },
-            afterStagedFile: { _ in cancellation.set() }
+            afterStagedFile: { _ in cancellation.request(.unrecorded) }
         ) { _, _ in }
 
         XCTAssertTrue(result.cancelled)

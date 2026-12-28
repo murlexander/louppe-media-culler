@@ -39,7 +39,7 @@ enum VideoMetadataExtractor {
             async let loadedPlayable = asset.load(.isPlayable)
             let tracks = try await asset.loadTracks(withMediaType: .video)
             let durationSeconds = try await loadedDuration.seconds
-            let duration = sanitizedDuration(durationSeconds)
+            let duration = MediaNumeric.duration(durationSeconds)
             let playable = try await loadedPlayable
             guard let track = tracks.first else {
                 return VideoScanInfo(
@@ -104,12 +104,6 @@ enum VideoMetadataExtractor {
         return MovieUserDataLocation.read(from: CameraFolder.file(of: asset))
     }
 
-    static func sanitizedDuration(
-        _ seconds: TimeInterval
-    ) -> TimeInterval? {
-        MediaNumeric.duration(seconds)
-    }
-
     static func sanitizedDimensions(
         width: CGFloat,
         height: CGFloat
@@ -141,16 +135,7 @@ enum VideoMetadataExtractor {
     )
 
     private static func codecLabel(_ description: CMFormatDescription) -> String {
-        let code = CMFormatDescriptionGetMediaSubType(description)
-        let bytes: [UInt8] = [
-            UInt8((code >> 24) & 0xff),
-            UInt8((code >> 16) & 0xff),
-            UInt8((code >> 8) & 0xff),
-            UInt8(code & 0xff),
-        ]
-        let fourCC = String(bytes: bytes, encoding: .macOSRoman)?
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let fourCC, !fourCC.isEmpty else { return String(format: "0x%08X", code) }
+        let fourCC = fourCCName(description)
         switch fourCC.lowercased() {
         case "avc1", "avc3": return "H.264"
         case "hvc1", "hev1": return "HEVC"
@@ -266,9 +251,7 @@ enum AudioMetadataExtractor {
             async let loadedPlayable = asset.load(.isPlayable)
             let tracks = try await asset.loadTracks(withMediaType: .audio)
             let durationSeconds = try await loadedDuration.seconds
-            let duration = VideoMetadataExtractor.sanitizedDuration(
-                durationSeconds
-            )
+            let duration = MediaNumeric.duration(durationSeconds)
             let playable = try await loadedPlayable
             guard let track = tracks.first else {
                 // A completed inspection without an audio track is a stable
@@ -303,18 +286,7 @@ enum AudioMetadataExtractor {
     )
 
     private static func codecLabel(_ description: CMFormatDescription) -> String {
-        let code = CMFormatDescriptionGetMediaSubType(description)
-        let bytes: [UInt8] = [
-            UInt8((code >> 24) & 0xff),
-            UInt8((code >> 16) & 0xff),
-            UInt8((code >> 8) & 0xff),
-            UInt8(code & 0xff),
-        ]
-        let fourCC = String(bytes: bytes, encoding: .macOSRoman)?
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let fourCC, !fourCC.isEmpty else {
-            return String(format: "0x%08X", code)
-        }
+        let fourCC = fourCCName(description)
         switch fourCC.lowercased() {
         case "aac": return "AAC"
         case "alac": return "Apple Lossless"
@@ -353,4 +325,19 @@ enum MediaDurationFormat {
         if remaining > 0 || parts.isEmpty { parts.append(L10n.plural("%lld seconds", remaining)) }
         return parts.joined(separator: ", ")
     }
+}
+
+/// The format's four-character code as text, or in hexadecimal when it isn't text.
+private func fourCCName(_ description: CMFormatDescription) -> String {
+    let code = CMFormatDescriptionGetMediaSubType(description)
+    let bytes: [UInt8] = [
+        UInt8((code >> 24) & 0xff),
+        UInt8((code >> 16) & 0xff),
+        UInt8((code >> 8) & 0xff),
+        UInt8(code & 0xff),
+    ]
+    let fourCC = String(bytes: bytes, encoding: .macOSRoman)?
+        .trimmingCharacters(in: .whitespacesAndNewlines)
+    guard let fourCC, !fourCC.isEmpty else { return String(format: "0x%08X", code) }
+    return fourCC
 }

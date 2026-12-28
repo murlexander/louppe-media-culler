@@ -11,7 +11,6 @@ final class PhotosLibraryOrganizationTests: XCTestCase, @unchecked Sendable {
         let state = await library.snapshot()
         XCTAssertEqual(result.completion, .completed)
         XCTAssertEqual(result.requestedCount, 2)
-        XCTAssertEqual(result.duplicateCount, 1)
         XCTAssertEqual(result.verifiedAssetIdentifiers, ["b", "a"])
         XCTAssertEqual(state.batches, [["b", "a"]])
         XCTAssertEqual(state.memberships["target"], ["a", "b"])
@@ -77,7 +76,6 @@ final class PhotosLibraryOrganizationTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(result.verifiedAssetIdentifiers, ["a"])
         XCTAssertEqual(result.alreadyPresentAssetIdentifiers, ["a"])
         XCTAssertTrue(result.acknowledgedAddedAssetIdentifiers.isEmpty)
-        XCTAssertEqual(result.acknowledgedTransactionCount, 0)
         XCTAssertTrue(state.transactions.isEmpty)
         XCTAssertEqual(state.verificationBatches, [["a"]])
     }
@@ -95,8 +93,8 @@ final class PhotosLibraryOrganizationTests: XCTestCase, @unchecked Sendable {
 
     func testPreCancelledCreationDoesNotFetchOrMutate() async {
         let library = OrganizationLibraryDouble(assets: ["a"])
-        let cancellation = PhotosOrganizationCancellation()
-        cancellation.cancel()
+        let cancellation = CancelFlag()
+        cancellation.set()
         let result = await PhotosLibraryOrganizationService(library: library).execute(
             .init(assetIdentifiers: ["a"], destination: .newAlbum(title: "Album", parentFolderIdentifier: nil)), cancellation: cancellation)
         let state = await library.snapshot()
@@ -108,10 +106,10 @@ final class PhotosLibraryOrganizationTests: XCTestCase, @unchecked Sendable {
 
     func testCancellationAtCommitAdmissionCannotCreateAnEmptyAlbum() async {
         let library = OrganizationLibraryDouble(assets: ["a"])
-        let cancellation = PhotosOrganizationCancellation()
+        let cancellation = CancelFlag()
         let result = await PhotosLibraryOrganizationService(library: library).execute(
             .init(assetIdentifiers: ["a"], destination: .newAlbum(title: "Album", parentFolderIdentifier: nil)), cancellation: cancellation) { update in
-                if update.phase == .committing { cancellation.cancel() }
+                if update.phase == .committing { cancellation.set() }
             }
         let state = await library.snapshot()
         XCTAssertEqual(result.completion, .cancelled)
@@ -126,11 +124,11 @@ final class PhotosLibraryOrganizationTests: XCTestCase, @unchecked Sendable {
         let library = OrganizationLibraryDouble(assets: ["a", "b", "c"], collections: [album("target")])
         await library.pauseFirstCallback(started: started, release: callback)
         let service = PhotosLibraryOrganizationService(library: library, batchSize: 2)
-        let cancellation = PhotosOrganizationCancellation()
+        let cancellation = CancelFlag()
         let task = Task { await service.execute(existingPlan(["a", "b", "c"]), cancellation: cancellation) }
         let didStart = await started.wait()
         XCTAssertTrue(didStart, "The mock transaction did not reach its callback boundary")
-        cancellation.cancel()
+        cancellation.set()
         let overlapping = await service.execute(existingPlan(["c"]))
         let during = await library.snapshot()
         XCTAssertEqual(overlapping.issue, .busy)
@@ -312,8 +310,7 @@ final class PhotosLibraryOrganizationTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(updates.last?.phase, .finished)
         XCTAssertEqual(updates.last?.processedCount, 605)
         XCTAssertEqual(updates.last?.verifiedCount, 605)
-        XCTAssertEqual(updates.last?.acknowledgedAddedCount, 605)
-        XCTAssertEqual(updates.last?.uncertainCount, 0)
+        XCTAssertTrue(result.uncertainAssetIdentifiers.isEmpty)
         XCTAssertEqual(updates.map(\.processedCount), updates.map(\.processedCount).sorted())
     }
 
@@ -425,12 +422,12 @@ private actor OrganizationLibraryDouble: PhotosOrganizationLibrary {
     }
 
     func transact(assetIdentifiers ids: [String], destination: PhotosOrganizationDestination,
-                  cancellation: PhotosOrganizationCancellation) async -> PhotosOrganizationBatchResult {
+                  cancellation: CancelFlag) async -> PhotosOrganizationBatchResult {
         batches.append(ids); targets.append(destination)
         let index = batches.count
         if let deletion = deletions[index] { collections.removeValue(forKey: deletion); memberships.removeValue(forKey: deletion) }
         guard permission else { return .init(status: .rejected(.permissionDenied)) }
-        if cancellation.isCancelled { return .init(status: .cancelled) }
+        if cancellation.isSet { return .init(status: .cancelled) }
         let destinationID: String?
         let parent: String?
         switch destination {
@@ -447,7 +444,7 @@ private actor OrganizationLibraryDouble: PhotosOrganizationLibrary {
         } catch {
             return .init(status: .rejected((error as? PhotosOrganizationIssue) ?? .requestUnavailable))
         }
-        if cancellation.isCancelled { return .init(status: .cancelled) }
+        if cancellation.isSet { return .init(status: .cancelled) }
         var report = PhotosOrganizationBatchResult(status: .noChanges, destinationIdentifier: destinationID,
             availableAssetIdentifiers: available, missingAssetIdentifiers: ids.filter { !assets.contains($0) }, alreadyPresentAssetIdentifiers: already)
         guard !additions.isEmpty else { return report }

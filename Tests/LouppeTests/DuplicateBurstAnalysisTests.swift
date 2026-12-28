@@ -83,10 +83,6 @@ final class DuplicateBurstAnalysisTests: XCTestCase {
             burstInterval: 2
         )
         XCTAssertEqual(groups.map(\.itemIDs), [["A.RAW", "B.RAW"]])
-        XCTAssertEqual(
-            groups.first?.title,
-            "Exact duplicates · 2 items · matching file fingerprints"
-        )
     }
 
     func testVisualSensitivityOnlyGroupsNearbyPerceptualHashes() {

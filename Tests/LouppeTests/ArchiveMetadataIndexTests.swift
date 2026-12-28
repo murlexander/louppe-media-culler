@@ -277,7 +277,7 @@ final class ArchiveMetadataIndexTests: XCTestCase {
         try decisions.write(to: sidecar)
         try ArchiveMetadataFixture.jpeg(camera: "Another camera").write(to: fixture.source.appendingPathComponent("B.JPG"))
         let inventory = try FolderScanner.discoverInventory(fixture.source)
-        let cancelled = FolderScanner.CancelFlag()
+        let cancelled = CancelFlag()
         XCTAssertThrowsError(try FolderScanner.prepareMetadata(in: inventory, isCancelled: { cancelled.isSet },
             metadataReaderForTesting: { url in cancelled.set(); return reads.read(url) }, metadataIndex: index)) {
                 XCTAssertTrue($0 is CancellationError)

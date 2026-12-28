@@ -140,7 +140,7 @@ final class CleanUpWorkerSafetyTests: XCTestCase {
         let contents = Data("original".utf8)
         try contents.write(to: original)
         let item = makeItem(id: "SOURCE.JPG", primaryURL: original)
-        try ExportWorker.atomicExclusiveRename(from: original, to: trash)
+        try DurableFileIO.atomicExclusiveRename(from: original, to: trash)
         let identity = try FileOperationJournal.captureIdentity(at: trash)
         try setDirectoryPermissions(0o300, at: trashDirectory)
         XCTAssertThrowsError(
@@ -257,8 +257,8 @@ final class CleanUpWorkerSafetyTests: XCTestCase {
             primaryURL: primary,
             pairedURL: paired
         )
-        try ExportWorker.atomicExclusiveRename(from: primary, to: primaryTrash)
-        try ExportWorker.atomicExclusiveRename(from: paired, to: pairedTrash)
+        try DurableFileIO.atomicExclusiveRename(from: primary, to: primaryTrash)
+        try DurableFileIO.atomicExclusiveRename(from: paired, to: pairedTrash)
         let primaryIdentity = try FileOperationJournal.captureIdentity(at: primaryTrash)
         let pairedIdentity = try FileOperationJournal.captureIdentity(at: pairedTrash)
         try blockerContents.write(to: paired)
@@ -696,7 +696,7 @@ final class CleanUpWorkerSafetyTests: XCTestCase {
         let trash = root.appendingPathComponent("TRASH.JPG")
         try Data("original".utf8).write(to: original)
         let item = makeItem(id: "ORIGINAL.JPG", primaryURL: original)
-        try ExportWorker.atomicExclusiveRename(from: original, to: trash)
+        try DurableFileIO.atomicExclusiveRename(from: original, to: trash)
         let trashIdentity = try FileOperationJournal.captureIdentity(at: trash)
 
         let result = CleanUpWorker.restore(

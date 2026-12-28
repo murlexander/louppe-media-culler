@@ -170,7 +170,7 @@ final class OpeningIdentityPassTests: XCTestCase, @unchecked Sendable {
         let root = try makeFolder(files: 1_200, folders: 400)
         defer { try? FileManager.default.removeItem(at: root) }
         let inventory = try FolderScanner.discoverInventory(root)
-        let flag = FolderScanner.CancelFlag()
+        let flag = CancelFlag()
         let probes = Counter()
         XCTAssertThrowsError(try FolderScanner.validateScannedIdentities(
             inventory.items, isCancelled: { flag.isSet },

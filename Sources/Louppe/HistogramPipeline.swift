@@ -44,7 +44,6 @@ enum HistogramAnalysisSource: Equatable, Sendable {
 struct HistogramAnalysis: Equatable, Sendable {
     static let nearBlackUpperBound: UInt8 = 5
     static let nearWhiteLowerBound: UInt8 = 250
-    static let highPercentageThreshold = 10.0
 
     let bins: [Int]
     let sampleCount: Int
@@ -69,10 +68,6 @@ struct HistogramAnalysis: Equatable, Sendable {
 
     var highlightPercentage: Double {
         percentage(for: highlightCount)
-    }
-
-    static func isHighPercentage(_ value: Double) -> Bool {
-        value > highPercentageThreshold
     }
 
     private func percentage(for count: Int) -> Double {
@@ -561,13 +556,13 @@ final class HistogramPipeline: @unchecked Sendable {
         let buildsNow = buildsThumbnail || !ImagePipeline.decodesWholeImage(item)
         let revision = MediaSourceRevision(item)
         let readAccess = MediaOperationReadAccess(sourceAccess)
-        let cancellation = ApproximateCancellation()
+        let cancellation = CancelFlag()
         // Nil: no thumbnail on disk, and the thumbnail pipeline builds it.
         let estimate: ApproximateResult? = await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
                 let operation = BlockOperation { [weak self] in
                     defer { readAccess.finish() }
-                    guard self != nil, !cancellation.isCancelled else {
+                    guard self != nil, !cancellation.isSet else {
                         continuation.resume(returning: .failed)
                         return
                     }
@@ -577,7 +572,7 @@ final class HistogramPipeline: @unchecked Sendable {
                             return ClippingWarningProcessor.analyze(thumbnail).map(ApproximateResult.measured) ?? .failed
                         }
                         if usesThumbnailPipeline { return buildsNow ? nil : .noCheapSource }
-                        guard !cancellation.isCancelled else { return .failed }
+                        guard !cancellation.isSet else { return .failed }
                         return revision.read {
                             ImagePipeline.decodeImage(url: revision.url, maxPixel: ImagePipeline.thumbPixelSize)
                                 .flatMap(ClippingWarningProcessor.analyze)
@@ -590,7 +585,7 @@ final class HistogramPipeline: @unchecked Sendable {
                 queue.addOperation(operation)
             }
         } onCancel: {
-            cancellation.cancel()
+            cancellation.set()
         }
         if let estimate { return estimate }
         guard !Task.isCancelled else { return .failed }
@@ -601,13 +596,6 @@ final class HistogramPipeline: @unchecked Sendable {
         await imagePipeline.waitForPendingDiskWrites()
         guard !Task.isCancelled else { return .failed }
         return ClippingWarningProcessor.analyze(thumbnail).map(ApproximateResult.measured) ?? .failed
-    }
-
-    private final class ApproximateCancellation: @unchecked Sendable {
-        private let lock = NSLock()
-        private var cancelled = false
-        var isCancelled: Bool { lock.withLock { cancelled } }
-        func cancel() { lock.withLock { cancelled = true } }
     }
 
     /// The shared pipeline's thumbnails live under the rebuildable cache root.

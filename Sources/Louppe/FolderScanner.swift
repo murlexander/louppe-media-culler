@@ -243,27 +243,6 @@ enum FolderScanner {
         let identity: FileOperationJournal.FileIdentity
     }
 
-    /// Thread-safe cancellation signal for a scan. `Task.isCancelled` only
-    /// reflects cancellation on the task's own thread; the scan's parallel
-    /// metadata workers run on GCD threads, so callers bridge task
-    /// cancellation through this flag (see `SessionStore.openFolder`).
-    final class CancelFlag: @unchecked Sendable {
-        private let lock = NSLock()
-        private var value = false
-
-        var isSet: Bool {
-            lock.lock()
-            defer { lock.unlock() }
-            return value
-        }
-
-        func set() {
-            lock.lock()
-            defer { lock.unlock() }
-            value = true
-        }
-    }
-
     struct PairingProjection: Sendable {
         let items: [PhotoItem]
         /// Every physical file id resolves to the displayed item that owns it.
@@ -991,12 +970,10 @@ enum FolderScanner {
     static func pairFiles(
         _ files: [URL],
         pairingMode: RawJPEGPairingMode,
-        filenamePolicy: PairingFilenamePolicy,
-        physicalPair: ((URL, URL) -> Void)? = nil
+        filenamePolicy: PairingFilenamePolicy
     ) -> [(primary: URL, paired: URL?)] {
         let candidates = files.map(PairingCandidate.init)
-        return pairCandidates(candidates, pairingMode: pairingMode, filenamePolicy: filenamePolicy,
-                              physicalPair: physicalPair.map { report in { report(files[$0], files[$1]) } })
+        return pairCandidates(candidates, pairingMode: pairingMode, filenamePolicy: filenamePolicy)
             .map { (files[$0.primary], $0.paired.map { files[$0] }) }
     }
 

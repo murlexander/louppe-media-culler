@@ -31,30 +31,21 @@ enum PhotosOrganizationIssue: Error, Equatable, Sendable, LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .emptySelection: return "Choose photos to add to an album."
-        case .invalidIdentifier, .invalidLibraryResponse: return "The Photos selection could not be validated."
-        case .invalidTitle: return "Enter a name for the new album."
-        case .busy: return "Another Photos organization operation is still running."
-        case .permissionDenied: return "Allow read and write access to the Photos library, then try again."
-        case .collectionUnavailable: return "The selected Photos album or folder is no longer available."
-        case .collectionNotWritable: return "The selected Photos album or folder cannot be edited."
-        case .unsupportedAssets: return "Some selected photos cannot be added to an album."
-        case .assetsUnavailable: return "Some selected photos are no longer available."
-        case .requestUnavailable: return "Photos could not prepare the album change."
+        case .emptySelection: return L10n.text("Choose photos to add to an album.")
+        case .invalidIdentifier, .invalidLibraryResponse: return L10n.text("The Photos selection could not be validated.")
+        case .invalidTitle: return L10n.text("Enter a name for the new album.")
+        case .busy: return L10n.text("Another Photos organization operation is still running.")
+        case .permissionDenied: return L10n.text("Allow read and write access to the Photos library, then try again.")
+        case .collectionUnavailable: return L10n.text("The selected Photos album or folder is no longer available.")
+        case .collectionNotWritable: return L10n.text("The selected Photos album or folder cannot be edited.")
+        case .unsupportedAssets: return L10n.text("Some selected photos cannot be added to an album.")
+        case .assetsUnavailable: return L10n.text("Some selected photos are no longer available.")
+        case .requestUnavailable: return L10n.text("Photos could not prepare the album change.")
         case .changeFailed(let message), .verificationFailed(let message): return message
-        case .verificationMismatch: return "Photos did not confirm all requested album memberships or the album's folder."
-        case .hierarchyTooLarge: return "The Photos album and folder list exceeds the supported limit."
+        case .verificationMismatch: return L10n.text("Photos did not confirm all requested album memberships or the album’s folder.")
+        case .hierarchyTooLarge: return L10n.text("The Photos album and folder list exceeds the supported limit.")
         }
     }
-}
-
-/// Thread-safe cooperative cancellation, including while PhotoKit queues its change block.
-/// A started transaction cannot be cancelled; its callback and fresh verification are awaited.
-final class PhotosOrganizationCancellation: @unchecked Sendable {
-    private let lock = NSLock()
-    private var cancelled = false
-    var isCancelled: Bool { lock.withLock { cancelled } }
-    func cancel() { lock.withLock { cancelled = true } }
 }
 
 struct PhotosOrganizationProgress: Equatable, Sendable {
@@ -63,10 +54,6 @@ struct PhotosOrganizationProgress: Equatable, Sendable {
     let requestedCount: Int
     let processedCount: Int
     let verifiedCount: Int
-    let acknowledgedAddedCount: Int
-    let alreadyPresentCount: Int
-    let missingCount: Int
-    let uncertainCount: Int
 }
 
 struct PhotosOrganizationResult: Equatable, Sendable {
@@ -74,7 +61,6 @@ struct PhotosOrganizationResult: Equatable, Sendable {
     var completion: Completion = .completed
     var issue: PhotosOrganizationIssue?
     var requestedCount = 0
-    var duplicateCount = 0
     var destinationIdentifier: String?
     /// A creation placeholder's ID, even if the callback/verification failed. Not proof of creation.
     var createdAlbumIdentifier: String?
@@ -93,7 +79,6 @@ struct PhotosOrganizationResult: Equatable, Sendable {
     /// Submitted additions without verified membership. They may have committed before an external edit.
     var uncertainAssetIdentifiers: [String] = []
     var unprocessedAssetIdentifiers: [String] = []
-    var acknowledgedTransactionCount = 0
 
     var verifiedCount: Int { verifiedAssetIdentifiers.count }
     var processedCount: Int { requestedCount - unprocessedAssetIdentifiers.count }
@@ -101,7 +86,9 @@ struct PhotosOrganizationResult: Equatable, Sendable {
 
 protocol PhotosLibraryOrganizationClient: Sendable {
     func hierarchy() async throws -> [PhotosOrganizationCollection]
-    func execute(_ plan: PhotosOrganizationPlan, cancellation: PhotosOrganizationCancellation,
+    /// `cancellation` is cooperative and also covers a change block PhotoKit has queued. A started
+    /// transaction cannot be cancelled; its callback and fresh verification are awaited.
+    func execute(_ plan: PhotosOrganizationPlan, cancellation: CancelFlag,
                  progress: @escaping @Sendable (PhotosOrganizationProgress) -> Void) async -> PhotosOrganizationResult
 }
 
@@ -137,7 +124,7 @@ struct PhotosOrganizationBatchResult: Equatable, Sendable {
 protocol PhotosOrganizationLibrary: Sendable {
     func hierarchy() async throws -> [PhotosOrganizationCollection]
     func transact(assetIdentifiers: [String], destination: PhotosOrganizationDestination,
-                  cancellation: PhotosOrganizationCancellation) async -> PhotosOrganizationBatchResult
+                  cancellation: CancelFlag) async -> PhotosOrganizationBatchResult
     /// Must ignore task cancellation and fetch fresh metadata after the callback, including no-ops.
     func verify(assetIdentifiers: [String], destinationIdentifier: String,
                 placement: PhotosOrganizationPlacement?) async throws -> PhotosOrganizationVerification
@@ -197,13 +184,12 @@ actor PhotosLibraryOrganizationService: PhotosLibraryOrganizationClient {
     func hierarchy() async throws -> [PhotosOrganizationCollection] { try await library.hierarchy() }
 
     func execute(_ plan: PhotosOrganizationPlan,
-                 cancellation: PhotosOrganizationCancellation = PhotosOrganizationCancellation(),
+                 cancellation: CancelFlag = CancelFlag(),
                  progress: @escaping @Sendable (PhotosOrganizationProgress) -> Void = { _ in }) async -> PhotosOrganizationResult {
         var seen = Set<String>()
         let ids = plan.assetIdentifiers.filter { seen.insert($0).inserted }
         var initial = PhotosOrganizationResult()
         initial.requestedCount = ids.count
-        initial.duplicateCount = plan.assetIdentifiers.count - ids.count
         initial.unprocessedAssetIdentifiers = ids
         guard !executing else {
             initial.completion = .stopped; initial.issue = .busy
@@ -214,20 +200,17 @@ actor PhotosLibraryOrganizationService: PhotosLibraryOrganizationClient {
         return await withTaskCancellationHandler {
             await run(ids: ids, destination: plan.destination, initial: initial,
                       cancellation: cancellation, progress: progress)
-        } onCancel: { cancellation.cancel() }
+        } onCancel: { cancellation.set() }
     }
 
     private func run(ids: [String], destination: PhotosOrganizationDestination,
-                     initial: PhotosOrganizationResult, cancellation: PhotosOrganizationCancellation,
+                     initial: PhotosOrganizationResult, cancellation: CancelFlag,
                      progress: @escaping @Sendable (PhotosOrganizationProgress) -> Void) async -> PhotosOrganizationResult {
         var result = initial
         var offset = 0
         func publish(_ phase: PhotosOrganizationProgress.Phase) {
             progress(PhotosOrganizationProgress(phase: phase, requestedCount: result.requestedCount,
-                processedCount: offset, verifiedCount: result.verifiedCount,
-                acknowledgedAddedCount: result.acknowledgedAddedAssetIdentifiers.count,
-                alreadyPresentCount: result.alreadyPresentAssetIdentifiers.count,
-                missingCount: result.missingAssetIdentifiers.count, uncertainCount: result.uncertainAssetIdentifiers.count))
+                processedCount: offset, verifiedCount: result.verifiedCount))
         }
         publish(.preparing)
         let placement: PhotosOrganizationPlacement?
@@ -244,12 +227,12 @@ actor PhotosLibraryOrganizationService: PhotosLibraryOrganizationClient {
         }
         if ids.isEmpty { result.issue = .emptySelection }
         if ids.contains(where: \.isEmpty) { result.issue = .invalidIdentifier }
-        while offset < ids.count, result.issue == nil, !cancellation.isCancelled {
+        while offset < ids.count, result.issue == nil, !cancellation.isSet {
             let chunk = Array(ids[offset..<min(ids.count, offset + batchSize)])
             publish(.committing)
             // Await even when the Task or cooperative flag is cancelled during the transaction.
             let batch = await library.transact(assetIdentifiers: chunk, destination: target, cancellation: cancellation)
-            if case .cancelled = batch.status { cancellation.cancel(); break }
+            if case .cancelled = batch.status { cancellation.set(); break }
             if case .rejected(let issue) = batch.status {
                 result.destinationVerified = false; result.placementVerified = false
                 result.issue = issue
@@ -268,7 +251,6 @@ actor PhotosLibraryOrganizationService: PhotosLibraryOrganizationClient {
             result.destinationIdentifier = batch.destinationIdentifier ?? result.destinationIdentifier
             result.createdAlbumIdentifier = batch.createdAlbumIdentifier ?? result.createdAlbumIdentifier
             if case .committed = batch.status {
-                result.acknowledgedTransactionCount += 1
                 result.acknowledgedAddedAssetIdentifiers += batch.submittedAssetIdentifiers
             }
             if case .failed(let issue) = batch.status { result.issue = issue }
@@ -304,7 +286,7 @@ actor PhotosLibraryOrganizationService: PhotosLibraryOrganizationClient {
         result.unprocessedAssetIdentifiers = Array(ids.dropFirst(offset))
         // A failed transaction/verification stays visible even when cancellation raced its callback.
         if result.issue != nil { result.completion = .stopped }
-        else if cancellation.isCancelled { result.completion = .cancelled }
+        else if cancellation.isSet { result.completion = .cancelled }
         else if !result.missingAssetIdentifiers.isEmpty {
             result.completion = .stopped; result.issue = .assetsUnavailable
         }
@@ -376,8 +358,8 @@ private actor NativePhotosOrganizationLibrary: PhotosOrganizationLibrary {
     }
 
     func transact(assetIdentifiers ids: [String], destination: PhotosOrganizationDestination,
-                  cancellation: PhotosOrganizationCancellation) async -> PhotosOrganizationBatchResult {
-        if cancellation.isCancelled { return .init(status: .cancelled) }
+                  cancellation: CancelFlag) async -> PhotosOrganizationBatchResult {
+        if cancellation.isSet { return .init(status: .cancelled) }
         // Refuse before submitting to PhotoKit as well as inside its queued block; never prompt here.
         do { try Self.requireAuthorization() }
         catch { return .init(status: .rejected(.permissionDenied)) }
@@ -387,7 +369,7 @@ private actor NativePhotosOrganizationLibrary: PhotosOrganizationLibrary {
                 let report: PhotosOrganizationBatchResult
                 do {
                     try Self.requireAuthorization()
-                    if cancellation.isCancelled { state.set(.init(status: .cancelled)); return }
+                    if cancellation.isSet { state.set(.init(status: .cancelled)); return }
                     report = try autoreleasepool {
                         // Everything is fetched again inside this transaction. Titles are never identities.
                         let album: PHAssetCollection?
@@ -410,7 +392,7 @@ private actor NativePhotosOrganizationLibrary: PhotosOrganizationLibrary {
                             album: album.map { Self.node($0, parent: nil) }, folder: folder.map { Self.node($0, parent: nil) },
                             unsupportedAssetIdentifiers: unsupported)
                         try Self.requireAuthorization()
-                        if cancellation.isCancelled { return .init(status: .cancelled) }
+                        if cancellation.isSet { return .init(status: .cancelled) }
                         var batch = PhotosOrganizationBatchResult(status: .noChanges,
                             destinationIdentifier: album?.localIdentifier, availableAssetIdentifiers: available,
                             missingAssetIdentifiers: ids.filter { assets[$0] == nil }, alreadyPresentAssetIdentifiers: already)

@@ -116,7 +116,7 @@ final class FolderScannerIntegrityTests: XCTestCase {
         let fixture = try makeFixture()
         defer { try? FileManager.default.removeItem(at: fixture.root) }
         let pair = try scannedPair(in: fixture)
-        let cancellation = FolderScanner.CancelFlag()
+        let cancellation = CancelFlag()
         var probedIDs: [String] = []
         XCTAssertThrowsError(try FolderScanner.validateScannedIdentities(
             [pair],

@@ -207,7 +207,7 @@ final class FolderScannerDiscoveryEquivalenceTests: XCTestCase {
         XCTAssertThrowsError(try FolderScanner.discoverInventory(root, isCancelled: { polls.increment() > 2 })) {
             XCTAssertTrue($0 is CancellationError, String(describing: $0))
         }
-        let flag = FolderScanner.CancelFlag()
+        let flag = CancelFlag()
         XCTAssertThrowsError(try FolderScanner.discoverInventory(root, isCancelled: { flag.isSet },
             progress: { _ in flag.set() })) {
             XCTAssertTrue($0 is CancellationError, String(describing: $0))

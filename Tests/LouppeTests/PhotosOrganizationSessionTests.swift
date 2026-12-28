@@ -283,7 +283,7 @@ private actor SessionAlbumClient: PhotosLibraryOrganizationClient {
         return [.init(id: "destination", title: "Test Album", parentIdentifier: nil,
             kind: .album, canAddAssets: true, canCreateAlbum: false)]
     }
-    func execute(_ plan: PhotosOrganizationPlan, cancellation: PhotosOrganizationCancellation,
+    func execute(_ plan: PhotosOrganizationPlan, cancellation: CancelFlag,
                  progress: @escaping @Sendable (PhotosOrganizationProgress) -> Void) async -> PhotosOrganizationResult {
         requested = plan.assetIdentifiers
         hasStarted = true
@@ -293,7 +293,7 @@ private actor SessionAlbumClient: PhotosLibraryOrganizationClient {
         var result = PhotosOrganizationResult()
         result.requestedCount = requested.count
         result.destinationIdentifier = "destination"
-        if cancellation.isCancelled {
+        if cancellation.isSet {
             result.completion = .cancelled
             result.unprocessedAssetIdentifiers = requested
         } else {

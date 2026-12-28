@@ -22,16 +22,6 @@ enum PhotoRepresentation: Equatable, Sendable {
     case raw
     case unavailable
 
-    var label: String {
-        switch self {
-        case .preview: return L10n.text("Preview")
-        case .loadingPreview: return L10n.text("Loading")
-        case .loadingRAW: return "RAW…"
-        case .raw: return "RAW"
-        case .unavailable: return L10n.text("Unavailable")
-        }
-    }
-
     /// Never claim the viewport is RAW while any visible camera-preview tile
     /// remains. Missing margins outside the viewport do not affect the label.
     static func viewport(

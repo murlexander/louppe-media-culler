@@ -433,8 +433,6 @@ enum FileOperationJournal {
         var unavailableVolumes: [String] = []
         var details: [String] = []
 
-        var foundOperations: Int { discoveredOperations }
-
         var hasUnresolvedFiles: Bool { unresolvedFiles > 0 }
     }
 
@@ -820,7 +818,7 @@ enum FileOperationJournal {
 
         // A .creating directory was never activated, so no corresponding file
         // operation was allowed to start.
-        for url in contents where isCreatingOperationURL(url) {
+        for url in contents where isOperationURL(url, pathExtension: "creating") {
             try? fm.removeItem(at: url)
         }
         for url in contents where isRetiredOperationURL(url) {
@@ -828,7 +826,7 @@ enum FileOperationJournal {
         }
 
         for operationURL in contents
-            .filter(isActiveOperationURL)
+            .filter({ isOperationURL($0, pathExtension: "operation") })
             .sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
             report.discoveredOperations += 1
             do {
@@ -1054,6 +1052,7 @@ enum FileOperationJournal {
             )
         case .exportMove, .organizeSource, .restoreOrganization,
              .renameSource, .restoreRename:
+            let safety = organizationStorageSafety(kind: kind, file: file)
             return try recoverMove(
                 file,
                 state: state,
@@ -1061,14 +1060,9 @@ enum FileOperationJournal {
                 fileIndex: fileIndex,
                 planVersion: planVersion,
                 preserveDestination: preserveCompletedMove,
-                directorySyncPolicy: organizationDirectorySyncPolicy(
-                    kind: kind,
-                    file: file
-                ),
-                renameStrategy: organizationRenameStrategy(
-                    kind: kind,
-                    file: file
-                )
+                directorySyncPolicy: safety?.directorySyncPolicy ?? .required,
+                renameStrategy: safety?.noOverwriteRenameStrategy
+                    ?? .exclusivePOSIX
             )
         case .moveToTrash:
             // Clean Up already had the photographer's explicit intent to move
@@ -1874,36 +1868,20 @@ enum FileOperationJournal {
         return RecoveredFileCounts(restoredFiles: 1)
     }
 
-    private static func organizationDirectorySyncPolicy(
+    /// How the source's volume syncs and renames; nil for kinds that don't
+    /// reorganize the source.
+    private static func organizationStorageSafety(
         kind: Kind,
         file: PlannedFile
-    ) -> DurableFileIO.DirectorySyncPolicy {
+    ) -> SourceOrganizationStorageSafety? {
         guard kind == .organizeSource || kind == .restoreOrganization
                 || kind == .renameSource || kind == .restoreRename else {
-            return .required
+            return nil
         }
-        let volumeRoot = URL(
+        return SourceOrganizationStorageSafety.detect(at: URL(
             fileURLWithPath: file.identity.volumeRootPath,
             isDirectory: true
-        )
-        return SourceOrganizationStorageSafety.detect(at: volumeRoot)
-            .directorySyncPolicy
-    }
-
-    private static func organizationRenameStrategy(
-        kind: Kind,
-        file: PlannedFile
-    ) -> DurableFileIO.NoOverwriteRenameStrategy {
-        guard kind == .organizeSource || kind == .restoreOrganization
-                || kind == .renameSource || kind == .restoreRename else {
-            return .exclusivePOSIX
-        }
-        let volumeRoot = URL(
-            fileURLWithPath: file.identity.volumeRootPath,
-            isDirectory: true
-        )
-        return SourceOrganizationStorageSafety.detect(at: volumeRoot)
-            .noOverwriteRenameStrategy
+        ))
     }
 
     private static func movedArtifactIdentity(
@@ -2127,21 +2105,19 @@ enum FileOperationJournal {
             return try fileManager.contentsOfDirectory(
                 at: root,
                 includingPropertiesForKeys: nil
-            ).filter(isActiveOperationURL)
+            ).filter({ isOperationURL($0, pathExtension: "operation") })
         } catch {
             throw JournalError.cannotInspectOperations(root)
         }
     }
 
-    private static func isCreatingOperationURL(_ url: URL) -> Bool {
-        guard url.pathExtension == "creating" else { return false }
-        let operationID = url.deletingPathExtension().lastPathComponent
-        return UUID(uuidString: operationID) != nil
-            && operationID == operationID.lowercased()
-    }
-
-    private static func isActiveOperationURL(_ url: URL) -> Bool {
-        guard url.pathExtension == "operation" else { return false }
+    /// `<lowercase UUID>.<pathExtension>`: "creating" while its plan is being
+    /// written, then "operation".
+    private static func isOperationURL(
+        _ url: URL,
+        pathExtension: String
+    ) -> Bool {
+        guard url.pathExtension == pathExtension else { return false }
         let operationID = url.deletingPathExtension().lastPathComponent
         return UUID(uuidString: operationID) != nil
             && operationID == operationID.lowercased()
@@ -2481,33 +2457,6 @@ enum FileOperationJournal {
             throw JournalError.invalidFileSystemPath
         }
         return URL(fileURLWithPath: legacyPath)
-    }
-
-    private static func resolvedDestinationURL(
-        from state: StateRecord?,
-        planVersion: Int
-    ) throws -> URL? {
-        guard let state else { return nil }
-        if planVersion >= 3 {
-            switch (
-                state.resolvedDestinationPath,
-                state.resolvedDestinationPathBytes
-            ) {
-            case (nil, nil):
-                return nil
-            case let (path?, bytes?):
-                let url = try exactURL(
-                    fromFileSystemPathBytes: bytes
-                )
-                guard Data(path.utf8) == Data(url.path.utf8) else {
-                    throw JournalError.invalidFileSystemPath
-                }
-                return url
-            default:
-                throw JournalError.invalidFileSystemPath
-            }
-        }
-        return state.resolvedDestinationPath.map(URL.init(fileURLWithPath:))
     }
 
     private static func temporaryURL(
@@ -3173,7 +3122,6 @@ enum FileOperationJournal {
 
     private enum RecoveryError: LocalizedError {
         case missingMovedFile(URL)
-        case missingCopySource(URL)
         case missingTrashedFile(URL)
         case bothLocationsExist(URL)
         case multipleRecoveryCandidates(URL)
@@ -3186,8 +3134,6 @@ enum FileOperationJournal {
             switch self {
             case .missingMovedFile(let source):
                 return L10n.text("The interrupted move couldn't locate \(source.lastPathComponent).")
-            case .missingCopySource(let source):
-                return L10n.text("Recovery couldn't verify the original \(source.lastPathComponent), so it preserved every copy.")
             case .missingTrashedFile(let source):
                 return L10n.text("The interrupted Trash undo couldn't locate \(source.lastPathComponent).")
             case .bothLocationsExist(let source):

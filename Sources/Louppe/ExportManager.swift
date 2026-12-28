@@ -386,18 +386,9 @@ final class ExportManager: ObservableObject {
             }
             self.releaseRoutingDestinationAccesses()
             self.state = .finished(Outcome(
-                mode: .copy,
-                files: copy.xmpSummary?.mediaFiles ?? copy.copiedFiles,
-                failedPhotos: copy.failedPhotos,
-                inconsistentPhotos: copy.inconsistentPhotos,
-                cancelled: copy.cancelled,
-                cancellationReason: copy.cancellationReason,
-                journalFailure: copy.journalFailure,
-                recoveryRequired: copy.requiresRecovery,
-                failureMessage: copy.failureMessage,
+                copy: copy,
                 destination: firstDestination,
-                destinations: plan.destinations,
-                xmpSummary: copy.xmpSummary
+                destinations: plan.destinations
             ))
         }
     }
@@ -846,19 +837,9 @@ final class ExportManager: ObservableObject {
                     copy.failureMessage
                 )
                 state = .finished(Outcome(
-                    mode: .copy,
-                    files: copy.xmpSummary?.mediaFiles
-                        ?? copy.copiedFiles,
-                    failedPhotos: copy.failedPhotos,
-                    inconsistentPhotos: copy.inconsistentPhotos,
-                    cancelled: copy.cancelled,
-                    cancellationReason: copy.cancellationReason,
-                    journalFailure: copy.journalFailure,
-                    recoveryRequired: copy.requiresRecovery,
-                    failureMessage: copy.failureMessage,
+                    copy: copy,
                     destination: destination,
-                    destinations: [destination],
-                    xmpSummary: copy.xmpSummary
+                    destinations: [destination]
                 ))
                 if !copy.requiresRecovery {
                     SecurityScopedFolderBookmarks.clearRecoveryDestinations()
@@ -1032,5 +1013,24 @@ final class ExportManager: ObservableObject {
 private extension ExportWorker.XMPResultSummary {
     var hasProblems: Bool {
         unsupported > 0 || skipped > 0 || conflicts > 0 || failed > 0
+    }
+}
+
+private extension ExportManager.Outcome {
+    init(copy: ExportWorker.CopyResult, destination: URL, destinations: [URL]) {
+        self.init(
+            mode: .copy,
+            files: copy.xmpSummary?.mediaFiles ?? copy.copiedFiles,
+            failedPhotos: copy.failedPhotos,
+            inconsistentPhotos: copy.inconsistentPhotos,
+            cancelled: copy.cancelled,
+            cancellationReason: copy.cancellationReason,
+            journalFailure: copy.journalFailure,
+            recoveryRequired: copy.requiresRecovery,
+            failureMessage: copy.failureMessage,
+            destination: destination,
+            destinations: destinations,
+            xmpSummary: copy.xmpSummary
+        )
     }
 }

@@ -131,22 +131,7 @@ enum PhotosOrganizationPresentation {
     }
 
     static func error(_ error: Error) -> String {
-        guard let issue = error as? PhotosOrganizationIssue else { return error.localizedDescription }
-        switch issue {
-        case .emptySelection: return L10n.text("Choose photos to add to an album.")
-        case .invalidIdentifier, .invalidLibraryResponse: return L10n.text("The Photos selection could not be validated.")
-        case .invalidTitle: return L10n.text("Enter a name for the new album.")
-        case .busy: return L10n.text("Another Photos organization operation is still running.")
-        case .permissionDenied: return L10n.text("Allow read and write access to the Photos library, then try again.")
-        case .collectionUnavailable: return L10n.text("The selected Photos album or folder is no longer available.")
-        case .collectionNotWritable: return L10n.text("The selected Photos album or folder cannot be edited.")
-        case .unsupportedAssets: return L10n.text("Some selected photos cannot be added to an album.")
-        case .assetsUnavailable: return L10n.text("Some selected photos are no longer available.")
-        case .requestUnavailable: return L10n.text("Photos could not prepare the album change.")
-        case .changeFailed(let message), .verificationFailed(let message): return message
-        case .verificationMismatch: return L10n.text("Photos did not confirm all requested album memberships or the album’s folder.")
-        case .hierarchyTooLarge: return L10n.text("The Photos album and folder list exceeds the supported limit.")
-        }
+        error.localizedDescription
     }
 
     static func destinationPath(_ destination: PhotosOrganizationDestination,

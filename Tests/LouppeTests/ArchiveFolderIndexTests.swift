@@ -120,7 +120,7 @@ final class ArchiveFolderIndexTests: XCTestCase {
     func testCancellationDuringDirectoryDiscoveryAndValidationStopsWithoutSidecarWrites() throws {
         let root = try fixture(["shoot/A.JPG", "other/B.JPG"])
         defer { try? FileManager.default.removeItem(at: root) }
-        let flag = FolderScanner.CancelFlag()
+        let flag = CancelFlag()
         XCTAssertThrowsError(try FolderScanner.discoverInventory(root, isCancelled: { flag.isSet },
             beforeEnumeratingURLForTesting: { _ in flag.set() }))
         let inventory = try FolderScanner.discoverInventory(root)

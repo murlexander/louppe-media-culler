@@ -15,7 +15,7 @@ final class AccessibilityTests: XCTestCase {
         store.rate(.yes, at: 0)
 
         XCTAssertEqual(
-            store.items[0].ratingSnapshots.map(\.rating),
+            store.items[0].metadataSnapshots.map(\.rating),
             [.yes, .yes]
         )
         XCTAssertFalse(store.items[0].hasMixedRatings)
@@ -23,7 +23,7 @@ final class AccessibilityTests: XCTestCase {
         store.undo()
 
         XCTAssertEqual(
-            store.items[0].ratingSnapshots.map(\.rating),
+            store.items[0].metadataSnapshots.map(\.rating),
             [.yes, .no]
         )
         XCTAssertTrue(store.items[0].hasMixedRatings)

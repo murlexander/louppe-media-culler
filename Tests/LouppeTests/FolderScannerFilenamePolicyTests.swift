@@ -78,7 +78,7 @@ final class FolderScannerFilenamePolicyTests: XCTestCase {
         let root = fm.temporaryDirectory.appendingPathComponent("LouppeCancelScan-\(UUID())")
         try fm.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? fm.removeItem(at: root) }
-        let cancelled = FolderScanner.CancelFlag()
+        let cancelled = CancelFlag()
         XCTAssertThrowsError(try FolderScanner.scan(
             root,
             isCancelled: { cancelled.isSet },

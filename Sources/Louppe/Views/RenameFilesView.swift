@@ -14,8 +14,7 @@ struct RenameFilesView: View {
     @State private var isPlanning = false
     @State private var isReviewing = false
     @State private var planningTask: Task<Void, Never>?
-    @State private var planningCancelFlag:
-        SourceOrganizationPlanningCancelFlag?
+    @State private var planningCancelFlag: CancelFlag?
     @FocusState private var customNameIsFocused: Bool
 
     private var mode: FileRenamingPresentationMode {
@@ -67,7 +66,7 @@ struct RenameFilesView: View {
             }
         }
         .onDisappear {
-            planningCancelFlag?.cancel()
+            planningCancelFlag?.set()
             planningTask?.cancel()
         }
         .onChange(of: scope) { refreshPlan() }
@@ -357,7 +356,7 @@ struct RenameFilesView: View {
     }
 
     private func refreshPlan() {
-        planningCancelFlag?.cancel()
+        planningCancelFlag?.set()
         planningTask?.cancel()
         isReviewing = false
         planningError = nil
@@ -384,7 +383,7 @@ struct RenameFilesView: View {
                 metadata: metadataConfiguration
             )
         }
-        let cancelFlag = SourceOrganizationPlanningCancelFlag()
+        let cancelFlag = CancelFlag()
         planningCancelFlag = cancelFlag
         isPlanning = true
         planningTask = Task {
@@ -398,11 +397,11 @@ struct RenameFilesView: View {
                         knownOriginFolderPathBytesByFileID:
                             snapshot.knownOriginFolderPathBytesByFileID,
                         pairedFiles: snapshot.pairedFiles,
-                        isCancelled: { cancelFlag.isCancelled }
+                        isCancelled: { cancelFlag.isSet }
                     )
                 }
             }.value
-            guard !Task.isCancelled, !cancelFlag.isCancelled else { return }
+            guard !Task.isCancelled, !cancelFlag.isSet else { return }
             planningCancelFlag = nil
             isPlanning = false
             switch result {

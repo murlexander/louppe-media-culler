@@ -88,19 +88,6 @@ enum SourceFileNaming: Equatable, Sendable {
     case metadata(FileRenamingConfiguration)
 }
 
-final class SourceOrganizationPlanningCancelFlag: @unchecked Sendable {
-    private let lock = NSLock()
-    private var cancelled = false
-
-    var isCancelled: Bool {
-        lock.withLock { cancelled }
-    }
-
-    func cancel() {
-        lock.withLock { cancelled = true }
-    }
-}
-
 enum SourceOrganizationScope: String, CaseIterable, Hashable, Sendable {
     case all
     case filtered

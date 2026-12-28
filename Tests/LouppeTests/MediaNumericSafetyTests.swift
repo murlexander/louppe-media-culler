@@ -19,7 +19,7 @@ final class MediaNumericSafetyTests: XCTestCase {
                 MediaDurationFormat.accessibility(value),
                 "Unknown duration"
             )
-            XCTAssertNil(VideoMetadataExtractor.sanitizedDuration(value))
+            XCTAssertNil(MediaNumeric.duration(value))
         }
     }
 

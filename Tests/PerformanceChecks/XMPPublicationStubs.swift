@@ -243,23 +243,6 @@ struct XMPPublicationInput: Sendable {
     }
 }
 
-final class XMPPublicationCancelFlag: @unchecked Sendable {
-    private let lock = NSLock()
-    private var value = false
-
-    var isSet: Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        return value
-    }
-
-    func set() {
-        lock.lock()
-        value = true
-        lock.unlock()
-    }
-}
-
 enum XMPPublicationPlanner {
     typealias Progress = @Sendable (_ done: Int, _ total: Int) -> Void
 
@@ -277,7 +260,7 @@ enum XMPPublicationWorker {
 
     static func publish(
         _ plan: XMPPublicationPlan,
-        cancelFlag: XMPPublicationCancelFlag,
+        cancelFlag: CancelFlag,
         progress: @escaping Progress
     ) async -> XMPPublicationResult {
         XMPPublicationResult()

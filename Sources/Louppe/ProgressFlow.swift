@@ -78,7 +78,7 @@ struct ProgressPanelState {
     var announcedStep: String { step ?? headline }
 
     /// `stop` is there on a camera, where every photo is copied first.
-    static func cleanUp(_ progress: CleanUpProgress, stop: ExportWorker.CancelFlag? = nil, stopping: @escaping () -> Void = {}) -> ProgressPanelState {
+    static func cleanUp(_ progress: CleanUpProgress, stop: CancelFlag? = nil, stopping: @escaping () -> Void = {}) -> ProgressPanelState {
         let count = L10n.plural("%@ of %lld files", progress.total, arguments: [L10n.number(progress.done)])
         return ProgressPanelState(
             headline: progress.title,

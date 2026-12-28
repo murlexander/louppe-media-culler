@@ -28,7 +28,7 @@ final class CaptureDateEvidenceTests: XCTestCase {
         XCTAssertEqual(evidence.subsecondDigits, "1250")
         XCTAssertEqual(evidence.utcOffset, "+09:00")
         XCTAssertNil(evidence.assumedTimeZoneIdentifier)
-        XCTAssertEqual(evidence.recordedDateTime, "2026:10:12 09:30:00.1250 +09:00")
+        XCTAssertEqual(evidence.rawDateTime, "2026:10:12 09:30:00")
     }
 
     func testDigitizedAndTIFFFallbackRetainTheirOwnProvenance() throws {
@@ -70,7 +70,6 @@ final class CaptureDateEvidenceTests: XCTestCase {
         XCTAssertNil(evidence.subsecondDigits)
         XCTAssertNil(evidence.utcOffset)
         XCTAssertEqual(evidence.assumedTimeZoneIdentifier, local.identifier)
-        XCTAssertTrue(evidence.precisionDescription?.contains("Whole seconds") == true)
         XCTAssertTrue(evidence.timeZoneDescription?.contains("assumed America/Toronto") == true)
         XCTAssertNil(MetadataExtractor.captureDateEvidence(exif: [:], tiff: [:]))
         XCTAssertNil(MetadataExtractor.captureDateEvidence(
@@ -96,7 +95,7 @@ final class CaptureDateEvidenceTests: XCTestCase {
                        AppDateFormat.dayAndTime(evidence.date))
         XCTAssertEqual(fields.first { $0.label == "Time zone" }?.value, "UTC+09:00")
         XCTAssertTrue(fields.filter { ["Date source", "Recorded date/time", "Date precision"].contains($0.label) }.isEmpty)
-        XCTAssertEqual(evidence.recordedDateTime, "2026:10:12 09:30:00.125 +09:00")
+        XCTAssertEqual(evidence.rawDateTime, "2026:10:12 09:30:00")
         XCTAssertEqual(try Data(contentsOf: url), original)
         XCTAssertEqual(item.rating, .undecided)
     }
@@ -143,7 +142,6 @@ final class CaptureDateEvidenceTests: XCTestCase {
         let partner = try XCTUnwrap(pair.pairedFile)
         XCTAssertFalse(partner.metadataIsLoaded)
         XCTAssertEqual(partner.captureDateEvidence?.source, .fileCreation)
-        XCTAssertTrue(partner.captureDateEvidence?.sourceDescription.contains("inferred") == true)
         let split = try FolderScanner.projectPairingMode(.separate, from: together, root: root)
         let loadedJPEG = try XCTUnwrap(split.items.first { $0.primaryURL == jpeg })
         XCTAssertEqual(loadedJPEG.captureDateEvidence?.source, .exifOriginal)

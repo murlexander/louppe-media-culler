@@ -70,11 +70,6 @@ final class ExportXMPInspectionState: ObservableObject {
         status = .idle
     }
 
-    func reset() {
-        cancel()
-        inclusionChoice = ExportXMPInclusionChoice()
-    }
-
     func begin() { status = .checking }
 
     func complete(_ result: Result<XMPExportSourceInspection, Error>) {

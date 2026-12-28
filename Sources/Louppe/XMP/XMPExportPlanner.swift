@@ -157,16 +157,6 @@ enum XMPExportPlanner {
         }
     }
 
-    static func existingRecognizedPacketCount(
-        selected: [PhotoItem],
-        familyContextItems: [PhotoItem]
-    ) throws -> Int {
-        try inspectSources(
-            selected: selected,
-            familyContextItems: familyContextItems
-        ).recognizedPacketCount
-    }
-
     static func inspectSources(
         selected: [PhotoItem],
         familyContextItems: [PhotoItem],

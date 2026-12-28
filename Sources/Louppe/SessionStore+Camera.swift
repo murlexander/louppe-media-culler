@@ -103,7 +103,7 @@ extension SessionStore {
     /// a camera takes no photos back.
     func cameraCleanUp(_ photos: [CleanUpPhotoSnapshot], progress: @escaping CleanUpWorker.Progress) -> (@Sendable () -> TrashBatchResult)? {
         guard let camera, let folder = camera.folder else { return nil }
-        let stop = ExportWorker.CancelFlag(), staging = camera.staging
+        let stop = CancelFlag(), staging = camera.staging
         cameraCleanUpStop = stop
         #if LOUPPE_TEST_SEAMS
         let trash = cameraTrashForTesting ?? CameraStandIns.trash

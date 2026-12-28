@@ -41,8 +41,6 @@ struct AudioLevelAnalysis: Equatable, Sendable {
     /// option, automatically or from Info's Audio track menu, so views show
     /// these levels only while it plays the default option.
     var requiresDefaultAudibleOption = false
-
-    var isMono: Bool { channels.count == 1 }
 }
 
 /// What a levels or waveform view shows for one item.
@@ -390,7 +388,7 @@ final class AudioLevelPipeline: @unchecked Sendable {
     }
 
     private static func fetched(_ url: URL) async -> URL? {
-        let stop = ExportWorker.CancelFlag()
+        let stop = CancelFlag()
         return await withTaskCancellationHandler {
             await Task.detached(priority: .utility) { try? CameraFolder.readable(url, isCancelled: { stop.isSet }).url }.value
         } onCancel: { stop.set() }

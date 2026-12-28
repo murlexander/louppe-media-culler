@@ -1767,7 +1767,6 @@ final class ImagePipeline: @unchecked Sendable {
             if let remover { remove = remover } else { remove = { try fm.removeItem(at: $0) } }
         }
 
-        var remainingBytes: Int64 { total }
         var succeeded: Bool { listingSucceeded && failedDeletions == 0 }
 
         /// `completed` is false when admission ended the pass early.

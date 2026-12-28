@@ -474,7 +474,7 @@ enum CleanUpWorker {
                             fileURL: file.trash,
                             includeStatusChange: true
                         )
-                        try ExportWorker.atomicExclusiveRename(
+                        try DurableFileIO.atomicExclusiveRename(
                             from: file.trash,
                             to: file.original
                         )
@@ -648,7 +648,7 @@ enum CleanUpWorker {
             return false
         }
         do {
-            try ExportWorker.atomicExclusiveRename(
+            try DurableFileIO.atomicExclusiveRename(
                 from: file.trash,
                 to: file.original
             )

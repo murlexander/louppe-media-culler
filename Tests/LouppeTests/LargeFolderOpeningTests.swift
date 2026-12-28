@@ -100,7 +100,7 @@ final class LargeFolderOpeningTests: XCTestCase, @unchecked Sendable {
     func testCancellationInsideMetadataStopsRemainingAdmissions() throws {
         let root = try fixture((0..<120).map { "\($0).JPG" })
         defer { try? FileManager.default.removeItem(at: root) }
-        let flag = FolderScanner.CancelFlag()
+        let flag = CancelFlag()
         let counter = OpeningReaderCounter()
         let inventory = try FolderScanner.discoverInventory(root)
         XCTAssertThrowsError(try FolderScanner.prepareMetadata(

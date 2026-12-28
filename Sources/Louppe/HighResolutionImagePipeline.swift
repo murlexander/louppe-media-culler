@@ -405,13 +405,13 @@ final class HighResolutionImagePipeline: @unchecked Sendable {
         }
         let revision = MediaSourceRevision(item)
         let readAccess = MediaOperationReadAccess(sourceAccess)
-        let retired = PixelSizeRequest()
+        let retired = CancelFlag()
         return await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
                 pixelSizeQueue.async { [self] in
                     // The executing read owns its lease until it exits.
                     defer { readAccess.finish() }
-                    guard !retired.isCancelled else { return continuation.resume(returning: nil) }
+                    guard !retired.isSet else { return continuation.resume(returning: nil) }
                     let size = autoreleasepool {
                         revision.read {
                             if let testingPixelSize { return testingPixelSize(revision) }
@@ -428,7 +428,7 @@ final class HighResolutionImagePipeline: @unchecked Sendable {
                 }
             }
         } onCancel: {
-            retired.cancel()
+            retired.set()
         }
     }
 
@@ -457,13 +457,6 @@ final class HighResolutionImagePipeline: @unchecked Sendable {
         return (5...8).contains(orientation)
             ? CGSize(width: height, height: width)
             : CGSize(width: width, height: height)
-    }
-
-    private final class PixelSizeRequest: @unchecked Sendable {
-        private let lock = NSLock()
-        private var cancelled = false
-        var isCancelled: Bool { lock.withLock { cancelled } }
-        func cancel() { lock.withLock { cancelled = true } }
     }
 
     private func cancelSourceWaiter(_ waiterID: UUID, key: String) {
@@ -603,15 +596,15 @@ final class HighResolutionImagePipeline: @unchecked Sendable {
         }
     }
 
-    func cancelTileRequests(exceptSourceKey sourceKey: String?) {
-        cancelTileRequests { key in
-            sourceKey == nil || key.sourceKey != sourceKey
-        }
+    func cancelAllTileRequests() {
+        cancelTileRequests { _ in true }
     }
 
+    #if LOUPPE_TEST_SEAMS
     var cachedTileCost: Int {
         withStateLock { tileCacheCost }
     }
+    #endif
 
     /// The folder closed: nothing zooms into its photos any more. A recipe
     /// still being built stays out of the cache, unless someone asks again.

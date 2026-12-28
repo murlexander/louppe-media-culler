@@ -10,7 +10,6 @@ struct SourceOrganizationUndoRecord: Sendable {
     let storageSafety: SourceOrganizationStorageSafety
     let changeKind: SourceFileChangeKind
     let reversePlan: ExportWorker.Plan
-    let affectedDestinationItemIDs: [String]
     let sourceItemIDByDestinationItemID: [String: String]
 }
 
@@ -29,8 +28,6 @@ enum SourceOrganizationWorker {
     private enum WorkerError: LocalizedError {
         case sourceFolderChanged
         case unsafeDestination(URL)
-        case destinationIsNotDirectory(URL)
-        case couldNotCreateDirectory(URL, Int32)
         case collisionSafeRenameUnavailable
         case compatibilityProbeFailed(String)
 
@@ -40,10 +37,6 @@ enum SourceOrganizationWorker {
                 return L10n.text("The source folder changed after the preview. Review a fresh plan.")
             case .unsafeDestination(let url):
                 return L10n.text("Louppe refused an unsafe destination path near \(url.lastPathComponent).")
-            case .destinationIsNotDirectory(let url):
-                return L10n.text("A destination component is not a normal folder: \(url.lastPathComponent).")
-            case .couldNotCreateDirectory(let url, let code):
-                return L10n.text("Louppe could not create \(url.lastPathComponent) (system error \(code)).")
             case .collisionSafeRenameUnavailable:
                 return L10n.text("This ExFAT card does not support the collision-safe rename Louppe requires.")
             case .compatibilityProbeFailed(let detail):
@@ -111,9 +104,6 @@ enum SourceOrganizationWorker {
                 storageSafety: plan.storageSafety,
                 changeKind: plan.changeKind,
                 reversePlan: ExportWorker.Plan(items: reverseItems),
-                affectedDestinationItemIDs: result.movedItemIDs.compactMap {
-                    plan.destinationItemIDBySourceItemID[$0]
-                },
                 sourceItemIDByDestinationItemID: Dictionary(
                     uniqueKeysWithValues: result.movedItemIDs.compactMap {
                         sourceID in

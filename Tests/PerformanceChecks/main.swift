@@ -62,7 +62,6 @@ struct PerformanceChecks {
         try await invalidSessionSchemasAreRejected()
         try await legacySidecarKeepsByteDistinctUnicodeEntries()
         try await persistenceReportsBackupAndTotalFailure()
-        try exportCollisionSuffixSkipsTakenNames()
         try exportPairCollisionUsesSharedSuffix()
         try exportCopyCopiesEveryFileAndKeepsSources()
         try exportCopyPairRollsBackOnPartialFailure()
@@ -108,12 +107,12 @@ struct PerformanceChecks {
         try batchDecisionUndoStaysNearTheDecision()
         try exportMoveRemovalUpdatesSessionState()
         if ProcessInfo.processInfo.environment["LOUPPE_SKIP_REAL_TRASH"] == "1" {
-            print("Performance checks passed (71/74; 3 real Trash checks explicitly skipped)")
+            print("Performance checks passed (70/73; 3 real Trash checks explicitly skipped)")
         } else {
             try cleanUpPairRoundTripsThroughTrash()
             try cleanUpPairFailureRollsBackFirstFile()
             try cleanUpRollbackPreservesRacingSourceReplacement()
-            print("Performance checks passed (74/74)")
+            print("Performance checks passed (73/73)")
         }
     }
 
@@ -494,7 +493,7 @@ struct PerformanceChecks {
             try Data("placeholder".utf8).write(to: url)
         }
 
-        let cancelFlag = FolderScanner.CancelFlag()
+        let cancelFlag = CancelFlag()
         var didCancel = false
         do {
             _ = try FolderScanner.scan(folder, isCancelled: { cancelFlag.isSet }) { found in
@@ -660,7 +659,7 @@ struct PerformanceChecks {
             "conflicting file ratings should become Mixed rather than choosing one"
         )
         let groupedRatings = Dictionary(
-            uniqueKeysWithValues: grouped.items[0].ratingSnapshots.map {
+            uniqueKeysWithValues: grouped.items[0].metadataSnapshots.map {
                 ($0.fileID, $0.rating)
             }
         )
@@ -1252,22 +1251,6 @@ struct PerformanceChecks {
         )
     }
 
-    private static func exportCollisionSuffixSkipsTakenNames() throws {
-        let folder = try disposableFolder(named: "ExportCollision")
-        defer { try? FileManager.default.removeItem(at: folder) }
-        try Data("a".utf8).write(to: folder.appendingPathComponent("PAIR.JPG"))
-        try Data("b".utf8).write(to: folder.appendingPathComponent("PAIR (1).JPG"))
-
-        try expect(
-            ExportWorker.collisionFreeURL(for: "PAIR.JPG", in: folder).lastPathComponent == "PAIR (2).JPG",
-            "collision naming should skip every taken name"
-        )
-        try expect(
-            ExportWorker.collisionFreeURL(for: "FREE.JPG", in: folder).lastPathComponent == "FREE.JPG",
-            "an untaken name should pass through unchanged"
-        )
-    }
-
     private static func exportCopyCopiesEveryFileAndKeepsSources() throws {
         let source = try disposableFolder(named: "ExportCopySource")
         defer { try? FileManager.default.removeItem(at: source) }
@@ -1526,7 +1509,7 @@ struct PerformanceChecks {
         try Data("race winner".utf8).write(to: destination)
 
         do {
-            try ExportWorker.atomicExclusiveRename(
+            try DurableFileIO.atomicExclusiveRename(
                 from: source,
                 to: destination
             )
@@ -1659,7 +1642,7 @@ struct PerformanceChecks {
         try expect(!FileOperationJournal.hasPendingOperations(directory: journals), "resolved copy journal should be removed")
 
         let secondReport = FileOperationJournal.recoverPendingOperations(directory: journals)
-        try expect(secondReport.foundOperations == 0, "repeating recovery should be a no-op")
+        try expect(secondReport.discoveredOperations == 0, "repeating recovery should be a no-op")
 
         let inspectionBlocker = root.appendingPathComponent(
             "NotAnOperationDirectory"
@@ -4099,7 +4082,7 @@ struct PerformanceChecks {
             "an all-present filename-only session should migrate without an unnecessary prompt"
         )
         try expect(
-            store.items[0].ratingSnapshots.allSatisfy { $0.rating == .yes },
+            store.items[0].metadataSnapshots.allSatisfy { $0.rating == .yes },
             "schema 1 paired ratings should survive automatic migration"
         )
 
@@ -4148,7 +4131,7 @@ struct PerformanceChecks {
 
         store.toggleRating(at: 0)
         try expect(
-            store.items[0].ratingSnapshots.allSatisfy { $0.rating == .yes },
+            store.items[0].metadataSnapshots.allSatisfy { $0.rating == .yes },
             "rating a Mixed pair should apply the new decision to both files"
         )
         store.undo()

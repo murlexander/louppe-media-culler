@@ -98,7 +98,7 @@ final class NativeMediaHeaderReadTests: XCTestCase {
     /// while a folder opens. Finished reads must not then count as abandoned.
     func testBusyProcessorsNeverTurnFinishedReadsIntoAbandonedOnes() async {
         let ledger = NativeMediaHeaderRead.Ledger(limit: 4)
-        let stop = FolderScanner.CancelFlag()
+        let stop = CancelFlag()
         let burners = DispatchGroup()
         for index in 0..<(ProcessInfo.processInfo.activeProcessorCount * 2) {
             DispatchQueue(label: "burner.\(index)", qos: .userInitiated).async(group: burners) {
@@ -155,9 +155,9 @@ final class NativeMediaHeaderReadTests: XCTestCase {
         let fifo = folder.appendingPathComponent("stuck.mov")
         XCTAssertEqual(mkfifo(fifo.path, 0o600), 0)
 
-        let cancelled = FolderScanner.CancelFlag()
+        let cancelled = CancelFlag()
         let clock = ContinuousClock()
-        let returned = FolderScanner.CancelFlag()
+        let returned = CancelFlag()
         let reader = Task.detached {
             defer { returned.set() }
             return VideoMetadataExtractor.scanInfo(for: fifo, isCancelled: { cancelled.isSet })

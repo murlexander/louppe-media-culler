@@ -16,10 +16,6 @@ final class XMPPhase5Tests: XCTestCase {
         "darktable.xmp",
     ]
 
-    func testProductionXMPCoreRuntimeInitializes() {
-        XCTAssertTrue(XMPFieldMapping.runtimeIsAvailable)
-    }
-
     func testAllProfilesSerializeTypedOwnedFields() throws {
         for profile in XMPApplicationProfile.allCases {
             for color in PhotoColorLabel.allCases {

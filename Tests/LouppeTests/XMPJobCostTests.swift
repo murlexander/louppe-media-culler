@@ -49,7 +49,7 @@ final class XMPJobCostTests: XCTestCase {
             let preflight = await XMPPublicationPlanner.preflight(input, isCancelled: { false }) { _, _ in }
             let plan = try XCTUnwrap(preflight)
             XCTAssertEqual(plan.publishableCount, count)
-            let result = await XMPPublicationWorker.publish(plan, cancelFlag: XMPPublicationCancelFlag()) { _, _ in }
+            let result = await XMPPublicationWorker.publish(plan, cancelFlag: CancelFlag()) { _, _ in }
             XCTAssertEqual(result.updated, count)
             XCTAssertEqual(result.failed + result.conflicts, 0)
         }
@@ -64,7 +64,7 @@ final class XMPJobCostTests: XCTestCase {
             let input = try XMPPublicationInput(items: items, profile: .universal, visibleDecisionKeywords: false, allowExternalLabelReplacement: false)
             let preflight = await XMPPublicationPlanner.preflight(input, isCancelled: { false }) { _, _ in }
             let plan = try XCTUnwrap(preflight)
-            let flag = XMPPublicationCancelFlag()
+            let flag = CancelFlag()
             let request = Task.detached {
                 try await Task.sleep(for: .milliseconds(10))
                 flag.set()

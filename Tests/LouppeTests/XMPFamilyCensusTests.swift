@@ -229,7 +229,7 @@ final class XMPFamilyCensusTests: XCTestCase {
             expectedIdentity: FileOperationJournal.captureIdentity(at: targetMedia))
         let temporary = try XCTUnwrap(writer.temporaryURL(at: 1))
         try writer.mark(.started, fileAt: 1)
-        try DurableFileIO.writeNewFile(published, to: temporary, fullSync: true)
+        try published.write(to: temporary, options: .withoutOverwriting)
         try writer.mark(.staged, fileAt: 1, identityAt: temporary,
             expectedIdentity: FileOperationJournal.captureIdentity(at: temporary))
         try DurableFileIO.atomicExclusiveRename(from: temporary, to: targetPacket)
@@ -462,7 +462,7 @@ final class XMPFamilyCensusTests: XCTestCase {
                 expectedSourceDigest: Data(SHA256.hash(data: original)), preparedContentDigest: Data(SHA256.hash(data: final)))], directory: journals)
             let temporary = try XCTUnwrap(writer.temporaryURL(at: 0))
             try writer.mark(.started, fileAt: 0)
-            try DurableFileIO.writeNewFile(final, to: temporary, fullSync: true)
+            try final.write(to: temporary, options: .withoutOverwriting)
             try writer.mark(.staged, fileAt: 0, identityAt: temporary, expectedIdentity: FileOperationJournal.captureIdentity(at: temporary))
             if completed {
                 try DurableFileIO.atomicExclusiveRename(from: temporary, to: destination)

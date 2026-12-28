@@ -65,19 +65,6 @@ typedef enum LouppeXMPChangeMask {
     LouppeXMPChangeKeywords = 1 << 3
 } LouppeXMPChangeMask;
 
-// Retains and initializes the production XMPCore runtime without parsing or
-// touching any file. The app calls this once at startup so a disconnected
-// Phase-5 core is not removed by release dead stripping before Phase 6.
-LouppeXMPStatus LouppeXMPInitialize(char **errorMessage);
-
-// Parses and serializes a packet without changing its metadata.
-LouppeXMPStatus LouppeXMPRoundTrip(
-    const uint8_t *inputBytes,
-    size_t inputLength,
-    LouppeXMPBuffer *output,
-    char **errorMessage
-);
-
 // Merges the typed, profile-specific field set. A zero-length input creates a
 // new packet. Unknown namespaces, arrays, qualifiers, and edit settings remain
 // owned by XMPCore and are preserved semantically.

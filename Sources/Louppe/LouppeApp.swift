@@ -39,9 +39,6 @@ struct LouppeApp: App {
         #if LOUPPE_TEST_SEAMS
         AppSceneDriver.prepare()
         #endif
-        // Initialize the bundled XMPCore runtime once before any explicit
-        // Metadata (XMP), Copy-with-XMP, or Move-with-XMP request reaches it.
-        _ = XMPFieldMapping.runtimeIsAvailable
         #if LOUPPE_TEST_SEAMS
         let isDriven = AppSceneDriver.isRunning
         #else

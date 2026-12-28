@@ -61,7 +61,7 @@ final class XMPPhase7Tests: XCTestCase {
         }
         let input = try XMPPublicationInput(items: items, profile: .universal,
             visibleDecisionKeywords: false)
-        let flag = XMPPublicationCancelFlag()
+        let flag = CancelFlag()
         let visits = DirectoryVisits()
         let plan = await XMPPublicationPlanner.preflight(input,
             isCancelled: { flag.isSet }, progress: { _, _ in },
@@ -84,7 +84,7 @@ final class XMPPhase7Tests: XCTestCase {
         let entries = try (0..<512).map {
             try XMPExactFileSystemPath(url: root.appendingPathComponent("PHOTO-\($0).xmp"))
         }
-        let flag = XMPPublicationCancelFlag()
+        let flag = CancelFlag()
         var checks = 0
         XCTAssertThrowsError(try XMPSidecarResolver.resolve(members: input.members,
             directoryEntries: entries, caseSensitiveNames: true, isCancelled: {
@@ -206,10 +206,10 @@ final class XMPPhase7Tests: XCTestCase {
         )
 
         XCTAssertEqual(
-            try XMPExportPlanner.existingRecognizedPacketCount(
+            try XMPExportPlanner.inspectSources(
                 selected: [selected],
                 familyContextItems: [selected]
-            ),
+            ).recognizedPacketCount,
             0
         )
         XCTAssertEqual(
@@ -236,10 +236,10 @@ final class XMPPhase7Tests: XCTestCase {
             to: root.appendingPathComponent("IMG_0001.NEF.acr")
         )
         XCTAssertEqual(
-            try XMPExportPlanner.existingRecognizedPacketCount(
+            try XMPExportPlanner.inspectSources(
                 selected: [selected],
                 familyContextItems: [selected]
-            ),
+            ).recognizedPacketCount,
             2
         )
         XCTAssertEqual(
@@ -308,10 +308,10 @@ final class XMPPhase7Tests: XCTestCase {
         let conflictingJPEG = try item(jpeg, decision: .no, stars: .one)
 
         XCTAssertEqual(
-            try XMPExportPlanner.existingRecognizedPacketCount(
+            try XMPExportPlanner.inspectSources(
                 selected: [selectedRAW],
                 familyContextItems: [selectedRAW, conflictingJPEG]
-            ),
+            ).recognizedPacketCount,
             0
         )
 
@@ -319,10 +319,10 @@ final class XMPPhase7Tests: XCTestCase {
             to: root.appendingPathComponent("PAIR.xmp")
         )
         XCTAssertEqual(
-            try XMPExportPlanner.existingRecognizedPacketCount(
+            try XMPExportPlanner.inspectSources(
                 selected: [selectedRAW],
                 familyContextItems: [selectedRAW, conflictingJPEG]
-            ),
+            ).recognizedPacketCount,
             1
         )
     }
@@ -512,10 +512,10 @@ final class XMPPhase7Tests: XCTestCase {
         ))
 
         XCTAssertEqual(
-            try XMPExportPlanner.existingRecognizedPacketCount(
+            try XMPExportPlanner.inspectSources(
                 selected: [movie],
                 familyContextItems: [movie]
-            ),
+            ).recognizedPacketCount,
             0
         )
         let prepared = try await XMPExportPlanner.prepare(
@@ -712,7 +712,7 @@ final class XMPPhase7Tests: XCTestCase {
             XCTAssertEqual(writer.plan.version, 4)
             let temporary = try XCTUnwrap(writer.temporaryURL(at: 0))
             try writer.mark(.started, fileAt: 0)
-            try DurableFileIO.writeNewFile(packet, to: temporary, fullSync: true)
+            try packet.write(to: temporary, options: .withoutOverwriting)
             let stagedIdentity = try FileOperationJournal.captureIdentity(at: temporary)
             if checkpoint != "started" {
                 try writer.mark(
@@ -908,11 +908,7 @@ final class XMPPhase7Tests: XCTestCase {
         )
         let preparedTemporary = try XCTUnwrap(writer.temporaryURL(at: 1))
         try writer.mark(.started, fileAt: 1)
-        try DurableFileIO.writeNewFile(
-            finalPacket,
-            to: preparedTemporary,
-            fullSync: true
-        )
+        try finalPacket.write(to: preparedTemporary, options: .withoutOverwriting)
         let stagedIdentity = try FileOperationJournal.captureIdentity(
             at: preparedTemporary
         )

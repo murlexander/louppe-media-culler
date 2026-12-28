@@ -58,13 +58,6 @@ enum ExportWorker {
                 return L10n.text("Copy stopped without a recorded reason. Send Alex the diagnostic log with this report.")
             }
         }
-
-        var diagnosticValue: String {
-            switch self {
-            case .userConfirmed: return "user-confirmed"
-            case .unrecorded: return "unrecorded"
-            }
-        }
     }
 
     struct MoveResult: Sendable {
@@ -273,13 +266,6 @@ enum ExportWorker {
             guard storedReason == nil else { return false }
             storedReason = reason
             return true
-        }
-
-        /// Compatibility for worker callers that predate reasoned
-        /// cancellation. Production UI must call `request(_:)`; this path is
-        /// intentionally surfaced as an unexplained stop in diagnostics.
-        func set() {
-            _ = request(.unrecorded)
         }
     }
 
@@ -1902,7 +1888,7 @@ enum ExportWorker {
                 at: artifact,
                 includeStatusChange: false
             )
-            try atomicExclusiveRename(from: artifact, to: quarantine)
+            try DurableFileIO.atomicExclusiveRename(from: artifact, to: quarantine)
             try DurableFileIO.syncRenameDirectories(
                 from: artifact,
                 to: quarantine,
@@ -1961,7 +1947,7 @@ enum ExportWorker {
                 at: artifact,
                 includeStatusChange: false
             )
-            try atomicExclusiveRename(from: artifact, to: quarantine)
+            try DurableFileIO.atomicExclusiveRename(from: artifact, to: quarantine)
             try DurableFileIO.syncRenameDirectories(
                 from: artifact,
                 to: quarantine,
@@ -2454,33 +2440,6 @@ enum ExportWorker {
         case missingTouchedIdentity
         case copiedFileChanged
         case couldNotReserveRetirementPath
-    }
-
-    /// Exclusive POSIX rename is the Move correctness boundary: unlike
-    /// `FileManager.moveItem`, it can never fall back to copy-then-delete.
-    /// `RENAME_EXCL` also closes the collision-plan race: if anything appears
-    /// at the target (including a rollback source), both files stay intact.
-    /// A changed mount fails with `EXDEV`.
-    static func atomicExclusiveRename(
-        from source: URL,
-        to destination: URL
-    ) throws {
-        try DurableFileIO.atomicExclusiveRename(
-            from: source,
-            to: destination
-        )
-    }
-
-    /// `DSC_0001.NEF` → `DSC_0001 (1).NEF` when the name is already taken.
-    static func collisionFreeURL(for filename: String, in directory: URL) -> URL {
-        let fm = FileManager.default
-        var counter = 0
-        while true {
-            let candidateName = suffixedFilename(filename, suffix: counter)
-            let candidate = directory.appendingPathComponent(candidateName)
-            if !fm.fileExists(atPath: candidate.path) { return candidate }
-            counter += 1
-        }
     }
 
     private static func canonicalXMPFilename(

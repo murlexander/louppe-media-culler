@@ -55,26 +55,6 @@ enum XMPFieldMapping {
     static let hierarchicalNoKeyword =
         "Louppe Workflow|Louppe Decision: No"
 
-    /// Referenced from the app entry point so the safe parser core remains in
-    /// release builds before Phase 6 exposes any publication action.
-    static let runtimeIsAvailable: Bool = {
-        guard LouppeXMPInitialize(nil) == LouppeXMPStatusOK else {
-            return false
-        }
-        // Exercise only an in-memory packet. This proves the production merge
-        // and semantic verification path is linked without touching a folder.
-        let metadata = XMPPublicationMetadata(
-            decision: .undecided,
-            stars: nil,
-            colorLabel: nil,
-            profile: .universal
-        )
-        guard let packet = try? merge(packet: nil, metadata: metadata) else {
-            return false
-        }
-        return (try? verify(packet: packet, metadata: metadata)) != nil
-    }()
-
     static func merge(
         packet: Data?,
         metadata: XMPPublicationMetadata

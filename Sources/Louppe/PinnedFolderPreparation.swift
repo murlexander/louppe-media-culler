@@ -253,7 +253,7 @@ final class PinnedFolderPreparation {
 
     private struct Running {
         let pinID: UUID
-        let cancel: FolderScanner.CancelFlag
+        let cancel: CancelFlag
         var task: Task<Void, Never>?
         /// The resolved mount path, known once access is verified.
         var authorityPath: String?
@@ -408,7 +408,7 @@ final class PinnedFolderPreparation {
     private func pump() {
         guard running == nil, let configuration, canRun, !queue.isEmpty else { return }
         let pinID = queue.removeFirst()
-        let cancel = FolderScanner.CancelFlag()
+        let cancel = CancelFlag()
         running = Running(pinID: pinID, cancel: cancel)
         let settings = PinnedFolderPreparationJob.Settings(
             pairingMode: pairingMode(), discoveryWorkers: configuration.discoveryWorkers,

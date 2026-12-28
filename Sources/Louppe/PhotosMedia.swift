@@ -562,15 +562,6 @@ extension PhotosReviewBatch {
         try Task.checkCancellation()
         return builder.finish(snapshot: snapshot, range: range)
     }
-
-    /// Compatibility for existing in-memory fixtures.
-    static func lazy(folder: URL, snapshot: PhotosLibrarySnapshot, range: PhotosBatchRange,
-                     assets: [PhotosReviewAsset], decisions: [String: PhotosReviewDecision],
-                     mediaSession: PhotosMediaSession) -> PhotosReviewBatch {
-        var builder = PhotosReviewBatchBuilder(folder: folder, decisions: decisions, mediaSession: mediaSession, capacity: assets.count)
-        for asset in assets { builder.append(asset) }
-        return builder.finish(snapshot: snapshot, range: range)
-    }
 }
 
 private struct PhotosReviewBatchBuilder {

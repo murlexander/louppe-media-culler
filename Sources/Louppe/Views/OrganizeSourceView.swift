@@ -11,8 +11,7 @@ struct OrganizeSourceView: View {
     @State private var isPlanning = false
     @State private var isReviewingMove = false
     @State private var planningTask: Task<Void, Never>?
-    @State private var planningCancelFlag:
-        SourceOrganizationPlanningCancelFlag?
+    @State private var planningCancelFlag: CancelFlag?
     @State private var levelDrag = ReorderDragState<SourceOrganizationLevelKind>()
 
     init(store: SessionStore) {
@@ -45,7 +44,7 @@ struct OrganizeSourceView: View {
         .interactiveDismissDisabled(store.isFileOperationRunning)
         .onAppear { refreshPlan() }
         .onDisappear {
-            planningCancelFlag?.cancel()
+            planningCancelFlag?.set()
             planningCancelFlag = nil
             planningTask?.cancel()
             planningTask = nil
@@ -436,7 +435,7 @@ struct OrganizeSourceView: View {
     }
 
     private func refreshPlan() {
-        planningCancelFlag?.cancel()
+        planningCancelFlag?.set()
         planningCancelFlag = nil
         planningTask?.cancel()
         isReviewingMove = false
@@ -454,7 +453,7 @@ struct OrganizeSourceView: View {
             return
         }
         let requestedConfiguration = configuration
-        let cancelFlag = SourceOrganizationPlanningCancelFlag()
+        let cancelFlag = CancelFlag()
         planningCancelFlag = cancelFlag
         isPlanning = true
         planningTask = Task {
@@ -468,12 +467,12 @@ struct OrganizeSourceView: View {
                         knownOriginFolderPathBytesByFileID:
                             snapshot.knownOriginFolderPathBytesByFileID,
                         pairedFiles: snapshot.pairedFiles,
-                        isCancelled: { cancelFlag.isCancelled }
+                        isCancelled: { cancelFlag.isSet }
                     )
                 }
             }.value
             guard !Task.isCancelled,
-                  !cancelFlag.isCancelled,
+                  !cancelFlag.isSet,
                   configuration == requestedConfiguration else { return }
             planningCancelFlag = nil
             isPlanning = false

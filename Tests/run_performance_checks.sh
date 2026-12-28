@@ -29,6 +29,7 @@ swiftc "${optimization[@]}" \
     Sources/Louppe/PreparedSessionIndex.swift \
     Sources/Louppe/SelectionState.swift \
     Sources/Louppe/AppDateFormat.swift \
+    Sources/Louppe/CancelFlag.swift \
     Sources/Louppe/ForegroundWorkCoordinator.swift \
     Sources/Louppe/ArchiveMetadataIndex.swift \
     Sources/Louppe/PinnedFolders.swift \

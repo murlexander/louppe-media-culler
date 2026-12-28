@@ -161,7 +161,7 @@ enum SessionOpeningWorker {
         nestedSessions: NestedSessionMerge.Environment? = NestedSessionMerge.Environment(),
         hooks: Hooks = Hooks()
     ) async throws -> SessionOpeningPreparation {
-        let cancelFlag = FolderScanner.CancelFlag()
+        let cancelFlag = CancelFlag()
         return try await withTaskCancellationHandler {
             func checkpoint(_ stage: SessionOpeningStage) throws {
                 if cancelFlag.isSet { throw CancellationError() }

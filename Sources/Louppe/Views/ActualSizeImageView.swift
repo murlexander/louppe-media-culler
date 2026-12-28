@@ -223,9 +223,7 @@ final class ActualSizeScrollView: NSScrollView {
             let generation = sourceGeneration
             sourceTask?.cancel()
             canvas.beginItem(key: "\(sourceKey)|retry-\(retryGeneration)")
-            tilePipeline.cancelTileRequests(
-                exceptSourceKey: nil
-            )
+            tilePipeline.cancelAllTileRequests()
             sourceTask = Task { @MainActor [weak self] in
                 guard let self else { return }
                 let source: ZoomImageSource?
@@ -316,9 +314,7 @@ final class ActualSizeScrollView: NSScrollView {
         currentContentRevision = nil
         currentSourceKey = nil
         canvas.prepareForRemoval()
-        tilePipeline.cancelTileRequests(
-            exceptSourceKey: nil
-        )
+        tilePipeline.cancelAllTileRequests()
     }
 
     override func reflectScrolledClipView(_ clipView: NSClipView) {
@@ -737,9 +733,7 @@ private final class ActualSizeCanvasView: NSView {
         pending = [:]
         wanted = []
         generation &+= 1
-        tilePipeline.cancelTileRequests(
-            exceptSourceKey: nil
-        )
+        tilePipeline.cancelAllTileRequests()
         needsDisplay = true
         return true
     }

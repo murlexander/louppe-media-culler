@@ -29,8 +29,7 @@ struct MetadataPanel: View {
     @State private var isPlanningFilename = false
     @State private var filenameSubmissionPending = false
     @State private var filenamePlanningTask: Task<Void, Never>?
-    @State private var filenamePlanningCancelFlag:
-        SourceOrganizationPlanningCancelFlag?
+    @State private var filenamePlanningCancelFlag: CancelFlag?
     @FocusState private var filenameIsFocused: Bool
     private struct MetadataLoadID: Hashable {
         let contentRevision: PhotoContentRevision
@@ -497,7 +496,7 @@ struct MetadataPanel: View {
     }
 
     private func cancelFilenameEditing() {
-        filenamePlanningCancelFlag?.cancel()
+        filenamePlanningCancelFlag?.set()
         filenamePlanningTask?.cancel()
         filenamePlanningCancelFlag = nil
         filenamePlanningTask = nil
@@ -511,7 +510,7 @@ struct MetadataPanel: View {
 
     private func refreshFilenamePlan() {
         filenameSubmissionPending = false
-        filenamePlanningCancelFlag?.cancel()
+        filenamePlanningCancelFlag?.set()
         filenamePlanningTask?.cancel()
         filenamePlanningTask = nil
         filenamePlanningCancelFlag = nil
@@ -525,7 +524,7 @@ struct MetadataPanel: View {
         let configuration = FileRenamingPlanner.sourceConfiguration(
             customBaseName: filenameDraft
         )
-        let cancelFlag = SourceOrganizationPlanningCancelFlag()
+        let cancelFlag = CancelFlag()
         filenamePlanningCancelFlag = cancelFlag
         isPlanningFilename = true
         filenamePlanningTask = Task { @MainActor in
@@ -548,7 +547,7 @@ struct MetadataPanel: View {
                         knownOriginFolderPathBytesByFileID:
                             snapshot.knownOriginFolderPathBytesByFileID,
                         pairedFiles: snapshot.pairedFiles,
-                        isCancelled: { cancelFlag.isCancelled }
+                        isCancelled: { cancelFlag.isSet }
                     )
                 }
             }.value
@@ -580,7 +579,7 @@ struct MetadataPanel: View {
             filenameIsFocused = true
             return
         }
-        filenamePlanningCancelFlag?.cancel()
+        filenamePlanningCancelFlag?.set()
         filenamePlanningTask?.cancel()
         filenameIsFocused = false
         isEditingFilename = false

@@ -179,7 +179,7 @@ final class ReadyMediaAccessTests: XCTestCase {
         let coordinate = ZoomTileCoordinate(column: 0, row: 0)
         let obsolete = Task { await pipeline.tile(for: source, coordinate: coordinate) }
         try await boundary { worker.calls == 1 }
-        pipeline.cancelTileRequests(exceptSourceKey: nil)
+        pipeline.cancelAllTileRequests()
         let cancelledTile = await obsolete.value
         XCTAssertNil(cancelledTile)
         let renewed = Task { await pipeline.tile(for: source, coordinate: coordinate) }

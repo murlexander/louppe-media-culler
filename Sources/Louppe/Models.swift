@@ -126,9 +126,6 @@ struct PhotoFileMetadataSnapshot: Equatable, Sendable {
     }
 }
 
-/// Compatibility spelling retained while decision-specific callers migrate.
-typealias PhotoFileRatingSnapshot = PhotoFileMetadataSnapshot
-
 /// The only frequently changing part of a physical file. `PhotoItem` values
 /// contain substantially more immutable scan metadata, so keeping this small
 /// review-metadata value behind shared storage lets culling update one file
@@ -298,25 +295,8 @@ struct CaptureDateEvidence: Equatable, Sendable {
         self.assumedTimeZoneIdentifier = assumedTimeZoneIdentifier
     }
 
-    var sourceDescription: String {
-        switch source {
-        case .exifOriginal: return L10n.text("EXIF original capture time")
-        case .exifDigitized: return L10n.text("EXIF digitized time")
-        case .tiff: return L10n.text("TIFF date/time")
-        case .fileCreation: return L10n.text("File creation date · inferred capture time")
-        case .photosLibrary: return L10n.text("Apple Photos capture date")
-        case .unspecified: return L10n.text("Date source unverified")
-        }
-    }
-
     var isInferred: Bool {
         source == .fileCreation || source == .unspecified
-    }
-
-    var precisionDescription: String? {
-        guard !isInferred, source != .photosLibrary else { return nil }
-        return subsecondDigits.map { L10n.text("Subseconds: 0.\($0) s") }
-            ?? L10n.text("Whole seconds only; equal-time order uses filename identity")
     }
 
     var timeZoneDescription: String? {
@@ -325,13 +305,6 @@ struct CaptureDateEvidence: Equatable, Sendable {
             return L10n.text("No UTC offset; assumed \(assumedTimeZoneIdentifier)")
         }
         return nil
-    }
-
-    var recordedDateTime: String? {
-        guard let rawDateTime else { return nil }
-        return rawDateTime
-            + (subsecondDigits.map { ".\($0)" } ?? "")
-            + (utcOffset.map { " \($0)" } ?? "")
     }
 }
 
@@ -430,7 +403,7 @@ struct PhotoFile: Identifiable, Equatable, Sendable {
     }
 
     var ratedAt: Date? {
-        get { ratingSnapshot.ratedAt }
+        get { metadataSnapshot.ratedAt }
         nonmutating set { metadataStorage.setRatedAt(newValue) }
     }
 
@@ -438,10 +411,6 @@ struct PhotoFile: Identifiable, Equatable, Sendable {
     var starsChangedAt: Date? { metadataSnapshot.starsChangedAt }
     var colorLabel: PhotoColorLabel? { metadataSnapshot.colorLabel }
     var colorChangedAt: Date? { metadataSnapshot.colorChangedAt }
-
-    var ratingSnapshot: PhotoFileRatingSnapshot {
-        metadataSnapshot
-    }
 
     var metadataSnapshot: PhotoFileMetadataSnapshot {
         metadataStorage.snapshot(fileID: id)
@@ -946,9 +915,6 @@ struct PhotoItem: Identifiable, Equatable, Sendable {
     var physicalFileIDs: [String] {
         pairedFile.map { [primaryFile.id, $0.id] } ?? [primaryFile.id]
     }
-    var ratingSnapshots: [PhotoFileRatingSnapshot] {
-        metadataSnapshots
-    }
     var metadataSnapshots: [PhotoFileMetadataSnapshot] {
         individualFiles.map(\.metadataSnapshot)
     }
@@ -1131,7 +1097,7 @@ struct PhotoItem: Identifiable, Equatable, Sendable {
         return overflowed ? Int64.max : total
     }
 
-    func restoreRating(_ snapshot: PhotoFileRatingSnapshot) {
+    func restoreRating(_ snapshot: PhotoFileMetadataSnapshot) {
         if primaryFile.id == snapshot.fileID {
             primaryFile.setRating(
                 snapshot.rating,

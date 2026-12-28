@@ -589,7 +589,7 @@ final class NestedSessionMergeTests: XCTestCase {
         let before = openDescriptorCount()
         let attempts = 20
         for _ in 0..<attempts {
-            let cancel = FolderScanner.CancelFlag()
+            let cancel = CancelFlag()
             // Cancels while the first covered ancestor's sidecar is open.
             let environment = NestedSessionMerge.Environment(
                 grants: { [grant] }, grantAccess: fakeGrantAccess(spy), willReadSidecar: { _ in cancel.set() })

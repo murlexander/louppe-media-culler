@@ -37,16 +37,6 @@ struct QualityCueEvidence: Equatable, Sendable {
                                  width: width, height: height)
     }
 
-    var coverageDescription: String {
-        guard sampleCount > 0 else { return L10n.text("Image measurement unavailable. Try Rescan Folder if the file changed.") }
-        let dimensions = "\(width) × \(height)"
-        let counts = "\(L10n.number(shadowCount))/\(L10n.number(sampleCount)); \(L10n.number(highlightCount))/\(L10n.number(sampleCount))"
-        let zones = source == .rawDecode
-            ? L10n.text("Linear luminance ≤ 0.002 / ≥ 0.995; Apple Default RAW decode.")
-            : L10n.text("sRGB luminance 0–5 / 250–255; rendered preview.")
-        return L10n.text("Whole image, scaled to \(dimensions). Near-black / near-white samples: \(counts). \(zones)")
-    }
-
     static func measure(_ item: PhotoItem, sourceAccess: MediaReadAccess? = nil) async -> Self {
         if RawHistogramPipeline.supportsAnalysis(for: item),
            let raw = await RawHistogramPipeline.shared.analysis(for: item, purpose: .backgroundQuality, sourceAccess: sourceAccess) {

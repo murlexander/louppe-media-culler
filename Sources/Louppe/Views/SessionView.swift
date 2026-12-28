@@ -583,7 +583,7 @@ struct SessionView: View {
     private var groupedReviewBanner: some View {
         StatusBanner(systemImage: groupedReviewSymbol) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(store.groupedReviewMode.analysisTitle)
+                Text(store.groupedReviewMode.displayName)
                     .font(.subheadline.weight(.semibold))
                 Group {
                     if store.groupedReviewMode == .captureBursts {
