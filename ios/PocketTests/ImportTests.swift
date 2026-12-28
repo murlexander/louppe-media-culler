@@ -835,6 +835,18 @@ private func forever() async throws { while true { try await Task.sleep(for: .se
         XCTAssertEqual(post.rest(.both).map(\.id), [ids[1]])
         XCTAssertEqual(post.left, [])
         XCTAssertEqual(Set(post.settled), Set([.raw, .still].map { CardPhoto.file($0, of: ids[0]) }), "the mark of the second pair is about its RAW too")
+        // After a restart the list breaks off before that RAW, so nothing tells that there is one.
+        let files = Shots.pairs(3), last = "DSCF0002.RAF"
+        let card = ScriptedCard(files.filter { !$0.path.hasSuffix(last) } + files.filter { $0.path.hasSuffix(last) }, portion: 5)
+        card.before = { moment, _ in if moment == .list(1) { throw CardError.closed("It closed the connection.") } }
+        let isSaved = await model.saved(), next = center(launch())
+        XCTAssertTrue(isSaved)
+        let restarted = PocketModel(file: DecisionFile(url: place.appending(path: "decisions.json")), cards: next), part = next.connect(card)
+        let isRead = await waitUntil { part.state == .open }
+        XCTAssertTrue(isRead)
+        await next.importer.refresh()
+        XCTAssertEqual(part.shots[ids[1]]?.isPair, false)
+        XCTAssertEqual(Set(CardPost(part, model: restarted).settled), Set(post.settled))
         // A mark of its own on the RAW that was left out is the answer.
         model.change { $0.mark([CardPhoto.file(.raw, of: ids[1])], nil); $0.mark([CardPhoto.file(.raw, of: ids[1])], .yes) }
         XCTAssertFalse(model.isImported(ids[1]))

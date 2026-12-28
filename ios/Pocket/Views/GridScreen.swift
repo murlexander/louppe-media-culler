@@ -179,7 +179,7 @@ struct GridScreen: View {
     /// An import brings every photo marked Yes, so the sheet says which of them the filter hides.
     @ViewBuilder private var importSheet: some View {
         if let session {
-            ImportSheet(session: session, shown: scan.filter.isOn ? Set(scan.days.flatMap(\.stacks).flatMap(\.photos).map(\.id)) : nil, cleared: { notice = Decisions.cleared($0) }) { other in
+            ImportSheet(session: session, shown: scan.filter.isOn ? Set(scan.days.flatMap(\.stacks).flatMap(\.photos).map(\.id)) : nil, cleared: { notice = Decisions.cleared($0); showsPost = false }) { other in
                 (showsImport, showsPost) = (false, false)
                 show(other)
             }

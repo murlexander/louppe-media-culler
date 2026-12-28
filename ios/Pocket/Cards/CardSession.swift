@@ -45,6 +45,8 @@ import Observation
     private var hasFailed = false
     /// The rest of the list never came, so a pair may show only one of its files.
     private var isTorn = false
+    /// Its list came to the end since it was last opened, so no shot lacks a file. That stays true once the cable is pulled.
+    private(set) var knowsAllFiles = false
     /// The card gives nothing out since it was listed, and why.
     private var lost: String?
     /// It has been listing for a while, and nothing came yet.
@@ -102,7 +104,7 @@ import Observation
     func open() {
         guard let card, state != .listing, state != .open || isCutShort, state != .disconnected else { return }
         state = .listing
-        (gap, lost, hasFailed, isTorn) = (nil, nil, false, false)
+        (gap, lost, hasFailed, isTorn, knowsAllFiles) = (nil, nil, false, false, false)
         card.onLost { [weak self, weak card] why in
             Task { @MainActor in
                 guard let self, let card, self.card === card else { return }
@@ -247,6 +249,7 @@ import Observation
         gap = failure.map(\.localizedDescription) ?? (unread == 0 ? nil : unread == 1 ? "1 file can’t be read." : "\(unread) files can’t be read.")
         hasFailed = failure != nil
         isTorn = if case .partly? = failure as? CardError { false } else { hasFailed }
+        knowsAllFiles = !isTorn
         state = .open
     }
 
