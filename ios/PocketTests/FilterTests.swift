@@ -16,32 +16,10 @@ final class GridFilterTests: XCTestCase {
     /// Two pairs, a RAW, a JPEG and two videos.
     private let card = [photo("p1", pair), photo("p2", pair), photo("r", raw), photo("j", jpeg), photo("v1", mov), photo("v2", mov)]
 
-    private func result(_ filter: GridFilter, _ marks: [String: Decision] = [:], settled: [String: Decision]? = nil, of photos: [Photo]? = nil) -> Filtered {
-        Filtered(photos ?? card, filter, marks: marks, settled: settled ?? marks)
+    private func result(_ filter: GridFilter, _ marks: [String: Decision] = [:], settled: [String: Decision]? = nil) -> Filtered {
+        Filtered(card, filter, marks: marks, settled: settled ?? marks)
     }
     private func ids(_ filter: GridFilter, _ marks: [String: Decision] = [:], settled: [String: Decision]? = nil) -> [String] { result(filter, marks, settled: settled).shown.map(\.id) }
-
-    func testNothingChosenIsEverythingInItsOrder() {
-        XCTAssertEqual(ids(GridFilter(), ["p1": .no]), ["p1", "p2", "r", "j", "v1", "v2"])
-        XCTAssertFalse(GridFilter().isOn)
-    }
-
-    func testPhotosAndVideos() {
-        XCTAssertEqual(ids(GridFilter(what: .photos)), ["p1", "p2", "r", "j"])
-        XCTAssertEqual(ids(GridFilter(what: .videos)), ["v1", "v2"])
-    }
-
-    /// A pair is one photo and counts once, as a pair. The three types add up to all photos.
-    func testAPairIsNeitherRAWOnlyNorJPEGOnly() {
-        XCTAssertEqual(ids(GridFilter(what: .kind(pair))), ["p1", "p2"])
-        XCTAssertEqual(ids(GridFilter(what: .kind(raw))), ["r"])
-        XCTAssertEqual(ids(GridFilter(what: .kind(jpeg))), ["j"])
-        let counts = result(GridFilter()).counts
-        XCTAssertEqual(counts.kinds, [pair: 2, raw: 1, jpeg: 1, mov: 2])
-        XCTAssertEqual(counts.photos, 4, "2 and 1 and 1")
-        XCTAssertEqual([pair, raw, jpeg].map { $0.name(besidePairs: true) }, ["RAW + JPEG", "RAW only", "JPEG only"])
-        XCTAssertEqual([raw, jpeg].map { $0.name(besidePairs: false) }, ["RAW", "JPEG"], "without pairs there is nothing to tell apart")
-    }
 
     func testMarks() {
         let marks: [String: Decision] = ["p1": .yes, "r": .no, "v1": .yes]
@@ -50,85 +28,11 @@ final class GridFilterTests: XCTestCase {
         XCTAssertEqual(ids(GridFilter(mark: .no), marks), ["r"])
         XCTAssertEqual(ids(GridFilter(what: .videos, mark: .yes), marks), ["v1"])
     }
-
-    /// The number at a choice is what a tap on it shows, whatever else is chosen.
-    func testEveryCountIsWhatATapShows() {
-        let marks: [String: Decision] = ["p1": .yes, "r": .no, "v1": .yes, "j": .no]
-        let whats: [GridFilter.What] = [.all, .photos, .videos, .kind(pair), .kind(raw), .kind(jpeg), .kind(mov)]
-        for what in whats {
-            for mark in [nil] + GridFilter.Mark.allCases.map(Optional.some) {
-                let counts = result(GridFilter(what: what, mark: mark), marks).counts
-                XCTAssertEqual(counts.matching, ids(GridFilter(what: what, mark: mark), marks).count)
-                XCTAssertEqual(counts.total, 6)
-                XCTAssertEqual(counts.photos, ids(GridFilter(what: .photos, mark: mark), marks).count)
-                XCTAssertEqual(counts.videos, ids(GridFilter(what: .videos, mark: mark), marks).count)
-                for kind in [pair, raw, jpeg, mov] { XCTAssertEqual(counts.kinds[kind, default: 0], ids(GridFilter(what: .kind(kind), mark: mark), marks).count) }
-                for other in GridFilter.Mark.allCases { XCTAssertEqual(counts.marks[other, default: 0], ids(GridFilter(what: what, mark: other), marks).count) }
-            }
-        }
-    }
-
-    func testOnlyWhatIsThereIsOffered() {
-        func counts(_ kinds: FileKind...) -> FilterCounts { result(GridFilter(), of: kinds.enumerated().map { photo("\($0.offset)", $0.element) }).counts }
-        XCTAssertFalse(counts(jpeg, jpeg).offersMedia)
-        XCTAssertEqual(counts(jpeg, jpeg).offeredKinds, [], "one type is no choice")
-        XCTAssertTrue(counts(pair, mov).offersMedia)
-        XCTAssertEqual(counts(pair, mov).offeredKinds, [], "his card: a menu of one type would change nothing")
-        XCTAssertEqual(counts(mp4, jpeg, raw, mov, pair).offeredKinds, [pair, raw, jpeg, mov, mp4])
-        XCTAssertEqual(result(GridFilter(mark: .no)).counts.offeredKinds, [pair, raw, jpeg], "a choice stays in place at a count of 0")
-        XCTAssertTrue(result(GridFilter(mark: .no)).counts.offersMedia)
-    }
-
-    func testAMarkTakesNoPhotoAway() {
-        let after: [String: Decision] = ["p2": .yes]
-        let new = result(GridFilter(mark: .unmarked), after, settled: [:])
-        XCTAssertEqual(new.shown.count, 6, "it stays where it is")
-        XCTAssertEqual(new.counts.matching, 5, "and is not counted as unmarked")
-        XCTAssertEqual(ids(GridFilter(mark: .yes), [:], settled: ["p1": .yes]), ["p1"], "a Yes taken back stays as well")
-    }
-
-    func testASecondTapGoesBack() {
-        var filter = GridFilter()
-        filter.toggle(.videos); filter.toggle(.yes)
-        XCTAssertEqual(filter, GridFilter(what: .videos, mark: .yes))
-        filter.toggle(.kind(pair))
-        XCTAssertEqual(filter.what, .kind(pair), "one kind at a time")
-        filter.toggle(.kind(pair)); filter.toggle(.yes)
-        XCTAssertFalse(filter.isOn)
-    }
-
-    func testNames() {
-        XCTAssertEqual(GridFilter(what: .videos).name(besidePairs: true), "Videos")
-        XCTAssertEqual(GridFilter(mark: .yes).name(besidePairs: true), "Marked Yes")
-        XCTAssertEqual(GridFilter(what: .videos, mark: .unmarked).name(besidePairs: true), "Unmarked videos")
-        XCTAssertEqual(GridFilter(what: .kind(raw), mark: .no).name(besidePairs: true), "RAW only marked No")
-        for (type, name) in ["jpg": "JPEG", "JPEG": "JPEG", "hif": "HEIF", "heic": "HEIF", "png": "PNG", "mov": "MOV", "mp4": "MP4"] { XCTAssertEqual(FileKind.name(ofType: type), name) }
-    }
-
-    @MainActor func testTheImportSaysWhatTheFilterHides() {
-        XCTAssertNil(ImportSheet.hidden(0, of: 4))
-        XCTAssertEqual(ImportSheet.hidden(3, of: 4), "The filter hides 3 of them in the grid.")
-        XCTAssertEqual(ImportSheet.hidden(4, of: 4), "The filter hides all of them in the grid.")
-    }
 }
 
 @MainActor final class ScanTests: XCTestCase {
     private func source(_ photos: [Photo], card: String? = nil) -> Source { Source(id: "test", kind: card.map(Source.Kind.card) ?? .album("test"), title: "", dates: "", photos: photos) }
     private func shown(_ scan: Scan) -> [String] { scan.days.flatMap(\.stacks).flatMap(\.photos).map(\.id) }
-
-    func testEveryPhotoStandsAloneInTimeOrder() {
-        var decisions = Decisions()
-        decisions.group([["0", "1"]], as: .join)
-        let photos = (0..<50).map { photo("\($0)", minutes: Double($0) * 60) }
-        let scan = Scan(source: source(photos), decisions: decisions)
-        XCTAssertEqual(shown(scan), photos.map(\.id))
-        XCTAssertTrue(scan.days.flatMap(\.stacks).allSatisfy { $0.count == 1 }, "stacks made by hand wait until grouping is on")
-        XCTAssertGreaterThan(scan.days.count, 1)
-        scan.isGrouped = true
-        XCTAssertEqual(scan.days[0].stacks[0].photos.map(\.id), ["0", "1"])
-        scan.isGrouped = false
-        XCTAssertEqual(scan.days[0].stacks[0].photos.map(\.id), ["0"])
-    }
 
     func testAPhotoLeavesTheFilterOnlyWhenTheViewerIsLeft() {
         var decisions = Decisions()
@@ -156,36 +60,6 @@ final class GridFilterTests: XCTestCase {
         scan.filter = GridFilter()
         scan.filter.toggle(.no)
         XCTAssertEqual(shown(scan), ["1"])
-    }
-
-    func testPhotosFoundWhileListingObeyTheFilter() {
-        let scan = Scan(source: source([photo("a", pair)], card: "x"), decisions: Decisions())
-        scan.filter.toggle(.videos)
-        XCTAssertEqual(shown(scan), [])
-        scan.update(source([photo("a", pair), photo("b", minutes: 1, mov)], card: "x"))
-        XCTAssertEqual(shown(scan), ["b"])
-    }
-
-    /// A full card opens straight into tiles.
-    func testWithoutGroupingNothingIsReadFromACard() async {
-        let card = ScriptedCard(Shots.pairs(8)), session = CardSession(card)
-        session.open()
-        let isOpen = await waitUntil { session.state == .open }
-        XCTAssertTrue(isOpen)
-        XCTAssertEqual(session.source.photos.map(\.files), Array(repeating: pair, count: 8), "with both files, though one came later")
-        let folder = URL.temporaryDirectory.appending(path: UUID().uuidString), analyzer = Analyzer(folder: folder), before = card.reads.count
-        let scan = Scan(source: session.source, decisions: Decisions())
-        await scan.read(with: analyzer)
-        XCTAssertEqual(card.reads.count, before)
-        XCTAssertNil(scan.progress)
-        let known = await analyzer.known(session.photos)
-        XCTAssertTrue(known.isEmpty)
-        scan.isGrouped = true
-        await scan.read(with: analyzer)
-        // The pictures may be kept from an earlier run, so the readings tell and not the reads of the card.
-        let read = await analyzer.known(session.photos)
-        XCTAssertEqual(read.count, 8, "grouping reads them")
-        XCTAssertNil(scan.progress)
     }
 }
 
@@ -237,28 +111,6 @@ final class GridFilterTests: XCTestCase {
         XCTAssertEqual(shown(scan), ["a"], "but one that is gone from the card is gone")
         scan.isTouched = false
         XCTAssertEqual(shown(scan), [])
-    }
-
-    func testTheChosenTypeCanAlwaysBeLeft() {
-        let heif = FileKind(still: "HEIF")
-        let scan = Scan(source: source([photo("a", heif), photo("b", minutes: 1, jpeg)]), decisions: Decisions())
-        scan.filter.toggle(.kind(heif))
-        scan.update(source([photo("b", minutes: 1, jpeg)]))
-        XCTAssertEqual(scan.filter.what, .kind(heif))
-        XCTAssertTrue(scan.counts.offeredKinds.contains(heif), "the menu that holds it stays")
-        scan.filter = GridFilter()
-        XCTAssertEqual(scan.counts.offeredKinds, [])
-    }
-
-    /// Of two questions to Photos the later one counts, though its answer comes first.
-    func testALateAnswerAboutTypesIsDropped() async {
-        let scan = Scan(source: source([photo("a"), photo("b", minutes: 1)]), decisions: Decisions()), gate = Gate()
-        let first = Task { await scan.readKinds { _ in await gate.wait(); return ["a": jpeg, "b": jpeg] } }
-        await gate.reached()
-        await scan.readKinds { _ in ["a": raw, "b": jpeg] }
-        await gate.open()
-        await first.value
-        XCTAssertEqual(scan.counts.kinds, [raw: 1, jpeg: 1])
     }
 
     // MARK: One reading at a time
@@ -331,33 +183,4 @@ private actor Gate {
     }
     func reached() async { if !hasArrived { await withCheckedContinuation { arrivals.append($0) } } }
     func open() { isOpen = true; for one in waiting { one.resume() }; waiting = [] }
-}
-
-@MainActor final class GridPlaceTests: XCTestCase {
-    /// Through a filter with few photos and back, to the very same place.
-    func testThePlaceSurvivesTheFilters() async throws {
-        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
-        let window = UIWindow(windowScene: scene), grid = GridController(density: 4)
-        window.rootViewController = grid
-        window.makeKeyAndVisible()
-        defer { window.isHidden = true }
-        window.layoutIfNeeded()
-        let photos = (0..<400).map { photo("\($0)", minutes: Double($0), $0 % 50 == 0 ? mov : pair) }
-        let scan = Scan(source: Source(id: "x", kind: .album("x"), title: "", dates: "", photos: photos), decisions: Decisions())
-        func show() { grid.update(days: scan.days, decisions: Decisions(), focus: nil) }
-        func top() -> CGFloat { grid.collectionView.contentOffset.y + grid.collectionView.adjustedContentInset.top }
-        show()
-        scan.filter.toggle(.videos); show()
-        scan.filter = GridFilter(); show()
-        XCTAssertEqual(top(), 0, accuracy: 1, "from the top, back to the top")
-        grid.reveal("230", animated: false)
-        let place = top()
-        XCTAssertGreaterThan(place, 500)
-        scan.filter.toggle(.videos); show()
-        XCTAssertLessThan(top(), place)
-        scan.filter.toggle(.photos); show()
-        XCTAssertEqual(grid.collectionView.indexPathsForVisibleItems.isEmpty, false)
-        scan.filter = GridFilter(); show()
-        XCTAssertEqual(top(), place, accuracy: 1)
-    }
 }

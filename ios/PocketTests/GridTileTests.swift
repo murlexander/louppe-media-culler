@@ -36,4 +36,29 @@ import XCTest
         grid.collectionView.delegate?.collectionView?(grid.collectionView, willDisplay: cell, forItemAt: last)
         XCTAssertEqual(cell.accessibilityValue, "Yes, can’t be read")
     }
+
+    /// A key marks the photo in the frame, so the frame must not stay on one that he has scrolled away from.
+    func testTheKeyboardFrameEndsWhenItsPhotoIsOutOfSight() throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene), grid = GridController(density: 3)
+        window.frame = CGRect(x: 0, y: 0, width: 744, height: 1133)
+        window.rootViewController = grid
+        window.isHidden = false
+        defer { window.isHidden = true }
+        window.layoutIfNeeded()
+        let photos = (0..<700).map { Photo(id: "card:FRAME-\($0)", date: Date(timeIntervalSince1970: 1_767_225_600) + Double($0) * 600) }
+        let days = Scan(source: Source(id: "x", kind: .album("x"), title: "", dates: "", photos: photos), decisions: Decisions()).days
+        var left = 0
+        grid.focusLeft = { left += 1 }
+        grid.update(days: days, decisions: Decisions(), focus: days[0].stacks[0].id)
+        grid.collectionView.layoutIfNeeded()
+        grid.collectionView.contentOffset.y = 20
+        grid.scrollViewDidEndDecelerating(grid.collectionView)
+        XCTAssertEqual(left, 0, "a part of it is still there")
+        grid.collectionView.contentOffset.y = 3000
+        grid.scrollViewDidEndDecelerating(grid.collectionView)
+        XCTAssertEqual(left, 1)
+        grid.scrollViewDidEndDragging(grid.collectionView, willDecelerate: false)
+        XCTAssertEqual(left, 2)
+    }
 }
