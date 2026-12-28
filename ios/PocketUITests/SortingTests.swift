@@ -49,12 +49,6 @@ import XCTest
         if !isEarly { sleep(1) }
     }
 
-    private func shot(_ name: String) {
-        guard let folder = environment["POCKET_SHOTS"] else { return }
-        try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
-        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: folder).appendingPathComponent(name + ".png"))
-    }
-
     // MARK: The thumb
 
     private func middle(_ element: XCUIElement) -> CGPoint { CGPoint(x: element.frame.midX, y: element.frame.midY) }

@@ -16,13 +16,6 @@ import XCTest
         app.launch()
     }
 
-    func shot(_ name: String) {
-        guard let shots else { return }
-        let folder = URL(fileURLWithPath: shots)
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: folder.appendingPathComponent(name + ".png"))
-    }
-
     var hasPanel: Bool { app.windows.firstMatch.frame.width >= 960 }
     var tiles: XCUIElementQuery { app.cells.matching(identifier: "tile") }
     var stacks: XCUIElementQuery { tiles.matching(NSPredicate(format: "label BEGINSWITH 'Group'")) }

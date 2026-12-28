@@ -15,13 +15,6 @@ import XCTest
         XCTAssertTrue(app.buttons["trip"].firstMatch.waitForExistence(timeout: 30))
     }
 
-    private func shot(_ name: String) {
-        guard let folder = ProcessInfo.processInfo.environment["POCKET_SHOTS"] else { return }
-        try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
-        sleep(1)
-        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: folder).appendingPathComponent(name + ".png"))
-    }
-
     func testTheLetterLeadsToTheTips() {
         start("first")
         XCTAssertTrue(app.staticTexts["Hey, Alex here"].waitForExistence(timeout: 10))

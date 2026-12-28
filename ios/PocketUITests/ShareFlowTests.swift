@@ -79,13 +79,6 @@ import XCTest
         sleep(1)
     }
 
-    private func shot(_ name: String) {
-        guard let folder = ProcessInfo.processInfo.environment["POCKET_SHOTS"] else { return }
-        try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
-        let kind = UIDevice.current.userInterfaceIdiom == .pad ? "pad" : "phone"
-        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: folder).appendingPathComponent("\(name)-\(kind).png"))
-    }
-
     private func mark(_ tile: Int) {
         let frame = app.tilesInView()[tile].frame
         app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.minX + frame.width * 0.86, dy: frame.minY + frame.height * 0.86)).tap()

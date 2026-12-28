@@ -29,12 +29,6 @@ import XCTest
         fillTheScreen()
     }
 
-    private func shot(_ name: String) {
-        guard let folder = ProcessInfo.processInfo.environment["POCKET_SHOTS"] else { return }
-        try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
-        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: folder).appendingPathComponent(name + ".png"))
-    }
-
     private var tiles: XCUIElementQuery { app.cells.matching(identifier: "tile") }
     private var window: CGRect { app.windows.firstMatch.frame }
 

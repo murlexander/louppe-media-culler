@@ -37,6 +37,16 @@ import XCTest
     }
 }
 
+extension XCTestCase {
+    /// A picture of the screen once it stands still, for a run with SHOTS. Any other run takes none and waits for nothing.
+    @MainActor func shot(_ name: String) {
+        guard let folder = ProcessInfo.processInfo.environment["POCKET_SHOTS"] else { return }
+        try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+        sleep(1)
+        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: folder).appendingPathComponent(name + ".png"))
+    }
+}
+
 extension XCUIApplication {
     struct Tile: Equatable { var label: String, value: String, frame: CGRect }
 

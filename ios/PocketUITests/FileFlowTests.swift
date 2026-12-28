@@ -25,13 +25,6 @@ import XCTest
         XCTAssertTrue(whole.waitForExistence(timeout: 60), "the list is complete")
     }
 
-    private func shot(_ name: String) {
-        guard let folder = ProcessInfo.processInfo.environment["POCKET_SHOTS"] else { return }
-        try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
-        sleep(1)
-        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: folder).appendingPathComponent(name + ".png"))
-    }
-
     private var tiles: XCUIElementQuery { app.cells.matching(identifier: "tile") }
     private func title(_ start: String) -> Bool { app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", start)).firstMatch.waitForExistence(timeout: 5) }
     private func count(_ name: String) -> String? { app.buttons["filter \(name)"].value as? String }

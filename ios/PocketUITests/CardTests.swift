@@ -48,12 +48,6 @@ import XCTest
         app.launch()
     }
 
-    private func shot(_ name: String) {
-        guard let folder = ProcessInfo.processInfo.environment["POCKET_SHOTS"] else { return }
-        try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
-        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: folder).appendingPathComponent(name + ".png"))
-    }
-
     private func pull() throws { try FileManager.default.moveItem(at: card, to: away) }
     private func plugIn() throws { try FileManager.default.moveItem(at: away, to: card) }
 

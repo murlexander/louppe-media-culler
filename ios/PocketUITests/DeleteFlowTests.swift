@@ -89,12 +89,6 @@ import XCTest
         sleep(1)
     }
 
-    private func shot(_ name: String) {
-        guard let folder = ProcessInfo.processInfo.environment["POCKET_SHOTS"] else { return }
-        try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
-        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: folder).appendingPathComponent("delete-\(name)-\(UIDevice.current.userInterfaceIdiom == .pad ? "pad" : "phone").png"))
-    }
-
     private func values() -> [String] { app.tiles().map(\.value) }
 
     private func waitForTiles(_ expected: [String], line: UInt = #line) {
@@ -106,7 +100,7 @@ import XCTest
     private func mark(_ tile: Int, _ decision: String) {
         // After the viewer the tiles take a moment to be back.
         for _ in 0..<20 where app.tiles().count <= tile { usleep(300_000) }
-        if app.tiles().count <= tile { shot("0-tiles-missing"); print("NOTE tiles: \(app.tiles().map { "\($0.frame) \($0.value)" })") }
+        if app.tiles().count <= tile { shot("delete-0-tiles-missing"); print("NOTE tiles: \(app.tiles().map { "\($0.frame) \($0.value)" })") }
         XCTAssertGreaterThan(app.tiles().count, tile)
         let frame = app.tiles()[tile].frame, corner = app.coordinate(withNormalizedOffset: .zero)
         guard decision == "No" else { return corner.withOffset(CGVector(dx: frame.minX + frame.width * 0.86, dy: frame.minY + frame.height * 0.86)).tap() }
@@ -140,7 +134,7 @@ import XCTest
         var said = ""
         // On a busy Mac iOS takes its time. If the app has said something instead, there is nothing to wait for.
         for _ in 0..<60 where !button.waitForExistence(timeout: 0.5) { if notice.exists { said = notice.label }; if said.contains("othing was deleted") { break } }
-        if !button.exists { shot("0-no-question") }
+        if !button.exists { shot("delete-0-no-question") }
         XCTAssertTrue(button.exists, "iOS asks. The app said: \(said)", line: line)
         sleep(1)
         let words = system.alerts.firstMatch.label
@@ -167,7 +161,7 @@ import XCTest
 
         // Cancelled: nothing happens and nothing is said.
         let three = "3 from Photos, not only the album"
-        menu("Delete No", says: three); shot("1-menu")
+        menu("Delete No", says: three); shot("delete-1-menu")
         item("Delete No").tap()
         answer("Don’t Allow", count: 3, picture: "2-ios")
         XCTAssertFalse(notice.waitForExistence(timeout: 2))
@@ -177,7 +171,7 @@ import XCTest
         menu("Delete No", says: three); item("Delete No").tap()
         answer("Delete", count: 3)
         XCTAssertTrue(notice.waitForExistence(timeout: 5))
-        XCTAssertEqual(notice.label, "Deleted 3 photos. They stay in Recently Deleted in Photos for 30 days."); shot("3-deleted")
+        XCTAssertEqual(notice.label, "Deleted 3 photos. They stay in Recently Deleted in Photos for 30 days."); shot("delete-3-deleted")
         waitForTiles(["Yes", "Unmarked", "Unmarked", "Yes", "Unmarked"])
         XCTAssertEqual(left(ids), [0, 3, 4, 5, 7], "the other shots of the burst stay")
         XCTAssertEqual(fetch(nil), before.subtracting([1, 2, 6].map { ids[$0] }), "and nothing else in the library is gone")
@@ -193,7 +187,7 @@ import XCTest
         menu("Delete No and Unmarked", says: "1 No, 2 Unmarked")
         item("Delete No and Unmarked").tap()
         let alert = app.alerts["Delete 3 Photos?"]
-        XCTAssertTrue(alert.waitForExistence(timeout: 5)); sleep(1); shot("4-question")
+        XCTAssertTrue(alert.waitForExistence(timeout: 5)); sleep(1); shot("delete-4-question")
         XCTAssertTrue(alert.staticTexts["1 marked No, 2 unmarked. They are deleted from Photos, not only from this album."].exists)
         alert.buttons["Cancel"].tap()
         XCTAssertFalse(system.buttons["Don’t Allow"].waitForExistence(timeout: 2), "iOS is not asked")
@@ -223,7 +217,7 @@ import XCTest
         let button = system.buttons["Don’t Allow"].firstMatch
         XCTAssertTrue(button.waitForExistence(timeout: 10)); sleep(1)
         XCUIDevice.shared.press(.home); sleep(6)
-        app.activate(); sleep(3); shot("6-back")
+        app.activate(); sleep(3); shot("delete-6-back")
         print("NOTE the question is \(button.exists ? "still there" : "gone")")
         for _ in 0..<4 where button.exists { button.tap(); sleep(1) }
         XCTAssertEqual(left(ids), [0, 1, 2])
@@ -252,7 +246,7 @@ import XCTest
         item("Delete No and Unmarked").tap()
         app.alerts["Delete 5 Photos?"].buttons["Delete"].tap()
         answer("Delete", count: 5)
-        XCTAssertTrue(app.staticTexts["No Photos"].waitForExistence(timeout: 10)); shot("5-empty")
+        XCTAssertTrue(app.staticTexts["No Photos"].waitForExistence(timeout: 10)); shot("delete-5-empty")
         XCTAssertEqual(left(ids), [])
         XCTAssertEqual(fetch(nil), before.subtracting(ids), "and iOS asked about the burst by its cover alone")
     }
@@ -269,13 +263,13 @@ import XCTest
         waitForTiles(Array(repeating: "Unmarked", count: 4))
         mark(kept, "Yes"); mark(cover, "No")
         app.buttons["More"].tap(); sleep(2)
-        XCTAssertTrue(item("Delete No").exists); shot("6-cover")
+        XCTAssertTrue(item("Delete No").exists); shot("delete-6-cover")
         XCTAssertFalse(item("Delete No").isEnabled, "it would take the photo marked Yes with it")
         closeMenu()
         menu("Delete No and Unmarked", says: "2 Unmarked. 1 burst cover stays"); item("Delete No and Unmarked").tap()
         app.alerts["Delete 2 Photos?"].buttons["Delete"].tap()
         answer("Delete", count: 2)
-        XCTAssertTrue(notice.waitForExistence(timeout: 5)); shot("7-cover-stays")
+        XCTAssertTrue(notice.waitForExistence(timeout: 5)); shot("delete-7-cover-stays")
         XCTAssertEqual(left(ids), [cover, kept])
         XCTAssertEqual(fetch(nil), before.subtracting(ids.indices.filter { $0 != cover && $0 != kept }.map { ids[$0] }))
     }
