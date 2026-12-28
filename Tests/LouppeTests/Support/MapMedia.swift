@@ -2,6 +2,7 @@ import AVFoundation
 import Foundation
 import ImageIO
 import UniformTypeIdentifiers
+import VideoToolbox
 import XCTest
 @testable import Louppe
 
@@ -44,8 +45,11 @@ enum MapMedia {
     static func movie(_ folder: URL, _ name: String, type: AVFileType = .mov, iso6709: String?) async throws -> URL {
         let url = folder.appendingPathComponent(name)
         let writer = try AVAssetWriter(outputURL: url, fileType: type)
+        // In software: another app can block the Mac's one hardware encoder for minutes.
         let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
-            AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: 160, AVVideoHeightKey: 120])
+            AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: 160, AVVideoHeightKey: 120,
+            AVVideoEncoderSpecificationKey: [
+                kVTVideoEncoderSpecification_EnableHardwareAcceleratedVideoEncoder as String: false]])
         let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [
             kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
             kCVPixelBufferWidthKey as String: 160, kCVPixelBufferHeightKey as String: 120])
