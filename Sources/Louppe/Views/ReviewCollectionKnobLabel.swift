@@ -33,16 +33,6 @@ final class ReviewCollectionKnobLabel {
     var isShowing: Bool { !overlay.isHidden }
     var frame: CGRect { overlay.frame }
 
-    #if LOUPPE_TEST_SEAMS
-    /// Called synchronously after each presentation update while tracking,
-    /// shown or hidden, inside AppKit's tracking loop during a real drag.
-    static var didUpdate: ((ReviewCollectionKnobLabel) -> Void)?
-    /// Label texts resolved (one month format each).
-    private(set) var lookupCount = 0
-    /// Overlay re-hosts, each with one `fittingSize` pass.
-    var fitCount: Int { overlay.fitCount }
-    #endif
-
     init(scroll: ReviewCollectionScrollView) {
         self.scroll = scroll
         overlay.isHidden = true
@@ -168,9 +158,6 @@ final class ReviewCollectionKnobLabel {
         guard let scroll, let label, let document = scroll.documentView as? ReviewCollectionDocument,
               let scroller = scroll.verticalScroller else { return cancel() }
         guard trackingStartY != nil else { return }
-        #if LOUPPE_TEST_SEAMS
-        defer { Self.didUpdate?(self) }
-        #endif
         if overlay.superview !== scroll || scroll.subviews.last !== overlay {
             // Stay above the clip after AppKit retiles the scroll view.
             scroll.addSubview(overlay, positioned: .above, relativeTo: nil)
@@ -178,9 +165,6 @@ final class ReviewCollectionKnobLabel {
         var changed = false
         if let entry = document.firstVisibleEntry() {
             if entry.position != lastPosition {
-                #if LOUPPE_TEST_SEAMS
-                lookupCount += 1
-                #endif
                 lastPosition = entry.position
                 let next = label.text(entry.entry)
                 if next != text {
@@ -232,9 +216,6 @@ final class ReviewCollectionKnobLabel {
 final class ReviewCollectionKnobLabelOverlay: NSView {
     private let host = NSHostingView(rootView: AnyView(EmptyView()))
     private(set) var fittedSize = CGSize.zero
-    #if LOUPPE_TEST_SEAMS
-    private(set) var fitCount = 0
-    #endif
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -264,9 +245,6 @@ final class ReviewCollectionKnobLabelOverlay: NSView {
             .environment(\.layoutDirection, environment.layoutDirection))
         host.invalidateIntrinsicContentSize()
         fittedSize = host.fittingSize
-        #if LOUPPE_TEST_SEAMS
-        fitCount += 1
-        #endif
     }
 }
 

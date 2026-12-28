@@ -758,7 +758,6 @@ struct ShortcutModifierObserver: NSViewRepresentable {
         var onChange: (ReviewKeyboardLayer) -> Void = { _ in }
         private var monitor: Any?
         private var observers: [NSObjectProtocol] = []
-        var isInstalled: Bool { monitor != nil }
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()

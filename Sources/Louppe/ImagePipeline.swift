@@ -232,7 +232,6 @@ final class ImagePipeline: @unchecked Sendable {
     private var diskDrainScheduled = false
     /// Optional writes refused at the byte/count limit (not coalesced keys);
     /// evidence for whether bursts lose disk thumbnails.
-    private var droppedDiskWrites = 0
     private var diskWriteWaiters: [CheckedContinuation<Void, Never>] = []
     /// The 512 MiB disk ceiling. A pass that finds more evicts the oldest
     /// entries down to the ceiling minus one live-maintenance interval.
@@ -328,11 +327,7 @@ final class ImagePipeline: @unchecked Sendable {
     // full-decode lane, so the current photo always has the other.
     private var prefetchLane = PrefetchLane<DecodeRequest>()
     #if LOUPPE_TEST_SEAMS
-    // Configure before starting workers; pauses after lane ownership transfers.
-    var beforePrefetchHandoffSubmissionForTesting: (@Sendable () -> Void)?
-    /// Runs on the decode lane before each full source decode, so a test can hold one.
-    var beforeFullDecodeForTesting: (@Sendable (URL) -> Void)?
-    /// The same for each JPEG XL header read.
+    /// Runs before each JPEG XL header read, so a test can hold one.
     var beforeHeaderPreviewForTesting: (@Sendable (URL) -> Void)?
     // Guarded by inFlightLock. Source files decoded after every cache missed.
     private var thumbnailSourceDecodes = 0
@@ -1018,9 +1013,6 @@ final class ImagePipeline: @unchecked Sendable {
     private func prefetchOperationExited(_ operation: ObjectIdentifier) {
         let next = inFlightLock.withLock { prefetchLane.release(operation, isLive: isLivePrefetchLocked) }
         if let next {
-            #if LOUPPE_TEST_SEAMS
-            beforePrefetchHandoffSubmissionForTesting?()
-            #endif
             submit(next.0, operation: next.1)
         }
     }
@@ -1069,7 +1061,6 @@ final class ImagePipeline: @unchecked Sendable {
         let reservedBytes = builtForDisk ? cost : 0
         guard diskWrites.count < Self.pendingDiskWriteCountLimit + reservedCount,
               cost <= Self.pendingDiskWriteByteLimit + reservedBytes - diskWriteBytes else {
-            droppedDiskWrites += 1
             diskWriteLock.unlock()
             return // Cache output is optional; visible pixels have priority.
         }
@@ -1131,12 +1122,6 @@ final class ImagePipeline: @unchecked Sendable {
     }
 
     #if LOUPPE_TEST_SEAMS
-    var pendingDiskWritesForTesting: (count: Int, bytes: Int) {
-        diskWriteLock.withLock { (diskWrites.count, diskWriteBytes) }
-    }
-
-    var droppedDiskWritesForTesting: Int { diskWriteLock.withLock { droppedDiskWrites } }
-
     func evictThumbnailForTesting(for item: PhotoItem) {
         thumbCache.removeObject(forKey: Self.cacheKey(for: item) as NSString)
     }
@@ -1151,12 +1136,6 @@ final class ImagePipeline: @unchecked Sendable {
         }
     }
 
-    var wholeImageYieldForTesting: (generation: UInt64?, width: Int) {
-        inFlightLock.withLock { (wholeImageYield?.generation, wholeImageThumbnailQueue.maxConcurrentOperationCount) }
-    }
-
-    func expireWholeImageYieldForTesting(generation: UInt64) { endWholeImageYield(generation: generation) }
-
     var visibleAdmissionWaitingForTesting: Int { visibleFullDecodes.waitingCountForTesting }
 
     var prefetchLaneForTesting: (held: Bool, parked: Int) {
@@ -1168,8 +1147,6 @@ final class ImagePipeline: @unchecked Sendable {
         let request = DecodeRequest(kind: full ? .full : Self.thumbnailKind(for: item), key: key)
         return inFlightLock.withLock { inFlight[request]?.waiters.count ?? 0 }
     }
-
-    var headerPreviewRequestsForTesting: Int { inFlightLock.withLock { headerPreviewsInFlight.count } }
 
     /// Source decodes started so far; memory and disk-cache hits do not count.
     var sourceDecodesForTesting: (thumbnail: Int, full: Int) {
@@ -1258,7 +1235,6 @@ final class ImagePipeline: @unchecked Sendable {
     private func loadFullSync(revision: MediaSourceRevision, key: String, rendersRAW: Bool, sizing: FitDecodeSizing, decoder: AppleRawDecoder) -> DecodedImage? {
         #if LOUPPE_TEST_SEAMS
         inFlightLock.withLock { fullSourceDecodes += 1 }
-        beforeFullDecodeForTesting?(revision.url)
         #endif
         guard let cgImage = revision.read({
             if let testingDecoder { return testingDecoder(revision.url, Self.fullPixelSize) }
@@ -1492,10 +1468,6 @@ final class ImagePipeline: @unchecked Sendable {
     /// nil (no display) keeps the bounded request.
     static var displayCoverage: CGSize? { DisplayCoverage.shared.current }
     static let displayCoverageDidChange = Notification.Name("louppe.display-coverage-changed")
-
-    #if LOUPPE_TEST_SEAMS
-    static func setDisplayCoverageForTesting(_ value: CGSize?) { DisplayCoverage.shared.update(value) }
-    #endif
 
     private final class DisplayCoverage: @unchecked Sendable {
         static let shared = DisplayCoverage()
@@ -1752,16 +1724,6 @@ final class ImagePipeline: @unchecked Sendable {
     var diskMaintenancePeakConcurrencyForTesting: Int { diskWriteLock.withLock { peakMaintenancePasses } }
     #endif
 
-    /// Synchronous compatibility boundary for cache-policy tests. Production
-    /// always uses the admitted, bounded batches above, off the main actor.
-    @discardableResult
-    static func pruneDiskCache(at root: URL) -> Bool {
-        let pass = DiskCachePrunePass(root: root, limit: diskCacheByteLimit,
-                                      target: evictionTarget(limit: diskCacheByteLimit, interval: nil))
-        while !pass.processBatch() {}
-        return pass.succeeded
-    }
-
     /// Outcome of one maintenance pass. Files that could not be deleted stay
     /// in `remainingBytes`; any failed deletion makes the pass a failure.
     struct DiskPruneResult: Sendable {
@@ -1774,7 +1736,7 @@ final class ImagePipeline: @unchecked Sendable {
         var succeeded: Bool { totalIsKnown && failedDeletions == 0 }
     }
 
-    /// Accessed serially by the disk queue (or the synchronous test boundary).
+    /// Accessed serially by the disk queue.
     /// Directory enumeration does not prefetch resource values for all entries.
     private final class DiskCachePrunePass: @unchecked Sendable {
         static let batchLimit = 64

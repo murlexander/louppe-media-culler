@@ -35,13 +35,6 @@ enum ActualSizeGeometry {
 
     /// NSScrollView magnifies this 100%-sized document. At zoom 1, each
     /// source pixel occupies exactly one backing pixel.
-    static func displayedPixelScale(
-        zoom: CGFloat,
-        backingScale: CGFloat
-    ) -> CGFloat {
-        clampedZoom(zoom) / validBackingScale(backingScale)
-    }
-
     static func fitZoom(
         sourcePixels: CGSize,
         backingScale: CGFloat,

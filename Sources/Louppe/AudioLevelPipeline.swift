@@ -21,10 +21,6 @@ struct AudioLevelChannel: Equatable, Sendable {
     let envelope: [AudioLevelEnvelope]
     let peak: Float
 
-    var samplePeakDecibels: Double? {
-        AudioLevelProcessor.decibels(forSamplePeak: peak)
-    }
-
     func loudnessDecibels(at normalizedPosition: Double) -> Double? {
         guard !envelope.isEmpty else { return nil }
         let position = min(max(normalizedPosition, 0), 1)
@@ -82,10 +78,6 @@ enum AudioLevelProcessor {
     static let temporalBinsPerSecond = 20
     static let minimumTemporalBinCount = 256
     static let maximumTemporalBinCount = 6_000
-
-    static func decibels(forSamplePeak peak: Float) -> Double? {
-        decibels(forAmplitude: peak)
-    }
 
     static func decibels(forAmplitude amplitude: Float) -> Double? {
         guard amplitude.isFinite, amplitude > 0 else { return nil }

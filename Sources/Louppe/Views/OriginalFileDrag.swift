@@ -132,10 +132,6 @@ enum OriginalFileDragStarter {
     static var override: ((NSView, [NSDraggingItem], NSEvent, OriginalFileDragSource) -> Void)?
     #endif
 
-    #if LOUPPE_TEST_SEAMS
-    static var didPreventWindowOrdering: (() -> Void)?
-    #endif
-
     static func begin(from view: NSView, items: [NSDraggingItem], event: NSEvent,
                       source: OriginalFileDragSource) {
         source.retainedForSession = source
@@ -143,9 +139,6 @@ enum OriginalFileDragStarter {
         // The source views delay window ordering on mouse-down; a drag keeps
         // an inactive Louppe window behind its drop target, as Finder does.
         NSApp.preventWindowOrdering()
-        #if LOUPPE_TEST_SEAMS
-        didPreventWindowOrdering?()
-        #endif
         #if LOUPPE_TEST_SEAMS
         if let override { override(view, items, event, source); return }
         #endif

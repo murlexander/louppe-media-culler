@@ -357,10 +357,6 @@ final class FocusPeakingPipeline: @unchecked Sendable {
     }
 
     #if LOUPPE_TEST_SEAMS
-    /// Pixel sizes of the layers this pipeline rendered, in order.
-    private var renderedSizes: [CGSize] = []
-    var renderedSizesForTesting: [CGSize] { lock.withLock { renderedSizes } }
-
     func waiterCountForTesting(key: String) -> Int {
         lock.withLock { inFlight[key]?.waiters.count ?? 0 }
     }
@@ -430,9 +426,6 @@ final class FocusPeakingPipeline: @unchecked Sendable {
                     Self.signposter.endInterval("mask", state)
                     let elapsed = ContinuousClock.now - start
                     Self.logger.debug("Peaking \(source.width)x\(source.height) measured \(measured) in \(elapsed.milliseconds) ms")
-                    #if LOUPPE_TEST_SEAMS
-                    if let mask { self.lock.withLock { self.renderedSizes.append(CGSize(width: mask.width, height: mask.height)) } }
-                    #endif
                     self.finish(key: key, operation: operation,
                                 image: mask.map { NSImage(cgImage: $0, size: .zero) },
                                 cost: mask.map { $0.bytesPerRow * $0.height } ?? 0)

@@ -135,20 +135,9 @@ struct GridCollectionContent: View, Equatable {
     /// month. Only chronological orders qualify; Grouped Review reorders.
     var showsKnobMonth = false
 
-    #if LOUPPE_TEST_SEAMS
-    static var didConstruct: (() -> Void)?
-    static var didBuildProjection: (() -> Void)?
-    #endif
-
     var body: some View {
-        #if LOUPPE_TEST_SEAMS
-        let _ = Self.didConstruct?()
-        #endif
         let source = ProjectionSource(owner: ObjectIdentifier(store), groups: groups)
         let projection = projectionCache.resolve(for: source) {
-            #if LOUPPE_TEST_SEAMS
-            Self.didBuildProjection?()
-            #endif
             return ReviewCollectionProjection(groups: groups, items: store.items, owner: source.owner)
         }
         ReviewCollection(

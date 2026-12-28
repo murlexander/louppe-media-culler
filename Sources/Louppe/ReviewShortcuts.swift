@@ -550,10 +550,6 @@ struct ReviewShortcutPreferences: Codable, Equatable, Sendable {
         let inactive = other.assignments(for: action).first?.binding ?? Self.defaultBinding(for: action)
         return interpretation == .keyboardLayout ? .init(character: active.character, keyCode: inactive.keyCode) : .init(character: inactive.character, keyCode: active.keyCode)
     }
-    func conflictingAction(for binding: ReviewShortcutBinding, excluding action: ReviewShortcutAction) -> ReviewShortcutAction? {
-        conflict(for: binding, action: action, scope: assignments(for: action).first?.scope ?? action.defaultScope,
-                 excludingID: assignments(for: action).first?.id)?.action
-    }
     @discardableResult
     mutating func set(_ binding: ReviewShortcutBinding, for action: ReviewShortcutAction) -> Bool {
         if let first = assignments(for: action).first { return replace(first.id, with: binding, for: action, scope: first.scope) }

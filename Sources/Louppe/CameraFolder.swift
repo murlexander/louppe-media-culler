@@ -537,7 +537,6 @@ final class CameraFolder: @unchecked Sendable {
     private static var posixError: POSIXError { POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
 
     #if LOUPPE_TEST_SEAMS
-    var waitingForTesting: Int { condition.withLock { requests.count } }
     var filesForTesting: [String: any CameraFile] { condition.withLock { files.mapValues(\.file) } }
     func ageForTesting() { condition.withLock { for stored in files.values { stored.lastUse = .now - .seconds(120) } } }
     #endif

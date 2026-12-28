@@ -459,14 +459,7 @@ struct GridTileBadgeLayout: Layout {
         var duration: CGSize?
     }
 
-    #if LOUPPE_TEST_SEAMS
-    nonisolated(unsafe) static var didMeasure: (() -> Void)?
-    #endif
-
     func makeCache(subviews: Subviews) -> Cache {
-        #if LOUPPE_TEST_SEAMS
-        Self.didMeasure?()
-        #endif
         var cache = Cache(content: content, forms: [:], duration: nil)
         for (index, subview) in subviews.enumerated() {
             switch subview[BrowserBadgeRoleKey.self] {

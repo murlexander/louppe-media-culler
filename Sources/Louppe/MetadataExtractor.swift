@@ -159,9 +159,6 @@ enum MetadataExtractor {
 
     /// Full field list for the metadata panel.
     static func fields(for item: PhotoItem) -> [MetadataField] {
-#if LOUPPE_TEST_SEAMS
-        MetadataExtractorTestProbe.shared.record(item.contentRevision)
-#endif
         if item.primaryFile.photosMedia != nil {
             var fields = [MetadataField(id: "Filename", label: "Filename", value: item.displayName),
                 MetadataField(id: "Type", label: "Type", value: item.fileTypeLabel),
@@ -542,8 +539,6 @@ final class MetadataDetailPipeline: @unchecked Sendable {
     }
 
     #if LOUPPE_TEST_SEAMS
-    var pendingCountForTesting: Int { lock.withLock { pending.count } }
-
     func waitForIdleForTesting() async {
         await withCheckedContinuation { continuation in
             let barrier = BlockOperation { continuation.resume() }
@@ -553,31 +548,6 @@ final class MetadataDetailPipeline: @unchecked Sendable {
     }
     #endif
 }
-
-#if LOUPPE_TEST_SEAMS
-/// Counts exact metadata-field reads for unique content revisions in hosted
-/// regression tests. The release app has no probe or counting overhead.
-final class MetadataExtractorTestProbe: @unchecked Sendable {
-    static let shared = MetadataExtractorTestProbe()
-
-    private let lock = NSLock()
-    private var callCounts: [PhotoContentRevision: Int] = [:]
-
-    private init() {}
-
-    func record(_ revision: PhotoContentRevision) {
-        lock.lock()
-        callCounts[revision, default: 0] += 1
-        lock.unlock()
-    }
-
-    func callCount(for revision: PhotoContentRevision) -> Int {
-        lock.lock()
-        defer { lock.unlock() }
-        return callCounts[revision, default: 0]
-    }
-}
-#endif
 
 /// The scan's read of a JPEG that carries XMP or an IPTC block (APP13), as many
 /// cameras' files and most exports do. ImageIO parses both behind process-wide

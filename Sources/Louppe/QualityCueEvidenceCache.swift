@@ -87,7 +87,6 @@ final class QualityCueEvidenceCache: @unchecked Sendable {
     private var liveKeys: Set<String> = []
     private var isDirty = false
     #if LOUPPE_TEST_SEAMS
-    private(set) var snapshotReadsForTesting = 0
     private var snapshotWrites = 0
     var snapshotWritesForTesting: Int { lock.withLock { snapshotWrites } }
     #endif
@@ -123,9 +122,6 @@ final class QualityCueEvidenceCache: @unchecked Sendable {
         let decoder = decoderContext ?? Self.decoderContext
         self.analyzerContext = analyzer
         self.decoderContext = decoder
-        #if LOUPPE_TEST_SEAMS
-        snapshotReadsForTesting = 1
-        #endif
         let binding = folderBinding
         entries = Self.read(cacheURL, limit: Self.maximumSnapshotBytes).flatMap {
             Self.decode($0, analyzerContext: analyzer, decoderContext: decoder, folderBinding: binding)

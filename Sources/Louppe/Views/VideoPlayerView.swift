@@ -1,24 +1,6 @@
 import SwiftUI
 import AVKit
 
-#if LOUPPE_TEST_SEAMS
-/// Hosted AppKit checks track the actual mounted transport lifetime; this also
-/// works when a test process has no enabled accessibility client or key loop.
-@MainActor
-enum GalleryVideoControlsTestProbe {
-    private static var mountedControllers: Set<ObjectIdentifier> = []
-    static func isMounted(for playback: VideoPlaybackController) -> Bool {
-        mountedControllers.contains(ObjectIdentifier(playback))
-    }
-    static func mount(_ playback: VideoPlaybackController) {
-        mountedControllers.insert(ObjectIdentifier(playback))
-    }
-    static func unmount(_ playback: VideoPlaybackController) {
-        mountedControllers.remove(ObjectIdentifier(playback))
-    }
-}
-#endif
-
 /// Gallery video surface with persistent native controls. AVPlayerView applies
 /// an unavoidable whole-video hover scrim, so Gallery uses AVPlayerLayer.
 /// Keeping the transport visible also preserves keyboard and VoiceOver access.
@@ -77,10 +59,6 @@ struct GalleryVideoPlayerView: View {
                             .padding(.bottom, 14)
                     }
                     .accessibilityIdentifier("louppe.gallery.video.controls")
-#if LOUPPE_TEST_SEAMS
-                    .onAppear { GalleryVideoControlsTestProbe.mount(playback) }
-                    .onDisappear { GalleryVideoControlsTestProbe.unmount(playback) }
-#endif
                 }
                 .contentShape(Rectangle())
                 .onTapGesture(count: 2) {

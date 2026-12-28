@@ -1857,8 +1857,6 @@ final class SessionStore: ObservableObject {
     }
 
     var qualityCueEvidenceCacheForTesting: QualityCueEvidenceCache? { qualityCueEvidenceCache }
-    /// Holds a snapshot write that is about to start.
-    var qualityCueEvidenceWriteGateForTesting: (@Sendable () async -> Void)?
     var isQualityCueWalkIdleForTesting: Bool { qualityCueTask == nil }
 
     /// Writes pending evidence now and waits for the snapshot.
@@ -2701,9 +2699,6 @@ final class SessionStore: ObservableObject {
             // Cancellation retires this write and the ones it waits for.
             await withTaskCancellationHandler { await previous?.value } onCancel: { previous?.cancel() }
             await delay?.value
-            #if LOUPPE_TEST_SEAMS
-            await self?.qualityCueEvidenceWriteGateForTesting?()
-            #endif
             // Decided here, right before the write: cues may be off by now.
             if !Task.isCancelled, self?.qualityCuePreferences.needsHistogram != false {
                 let write = Task.detached(priority: .utility) {

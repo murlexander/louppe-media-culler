@@ -465,9 +465,6 @@ final class MapCanvas: NSObject, MKMapViewDelegate, PhotoPinActions {
 
     /// MapKit makes views only for pins near the window.
     private func draw(_ pin: PhotoPin) {
-#if LOUPPE_TEST_SEAMS
-        drawnPinsForTesting += 1
-#endif
         if let view = mapView.view(for: pin) as? PhotoPinView { configure(view, pin: pin) }
     }
 
@@ -733,8 +730,6 @@ final class MapCanvas: NSObject, MKMapViewDelegate, PhotoPinActions {
 #if LOUPPE_TEST_SEAMS
     var pinsForTesting: [PhotoPin] { Array(pins.values) }
     var levelForTesting: MapClusterLevel? { level }
-    /// Pins redrawn so far.
-    private(set) var drawnPinsForTesting = 0
     func pinViewForTesting(_ pin: PhotoPin) -> PhotoPinView? { mapView.view(for: pin) as? PhotoPinView }
     /// On a busy Mac MapKit makes the views a moment before it places them.
     func isInPlaceForTesting(_ pin: PhotoPin) -> Bool {
@@ -742,7 +737,6 @@ final class MapCanvas: NSObject, MKMapViewDelegate, PhotoPinActions {
         return abs(mapView.convert(pin.coordinate, toPointTo: superview).x - pinView.frame.midX) < 1
     }
     var isMovingForTesting: Bool { destination.map { $0.end > .now } ?? false }
-    func chooseAreaForTesting(_ rect: CGRect) { chooseArea(rect) }
     func menuForTesting(_ pin: PhotoPin) -> NSMenu? { menu(for: pin) }
     func clickForTesting(_ pin: PhotoPin, count: Int = 1, modifiers: NSEvent.ModifierFlags = []) {
         guard let pinView = pinViewForTesting(pin) else { return }

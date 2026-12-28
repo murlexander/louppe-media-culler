@@ -693,12 +693,6 @@ final class ArchiveMetadataIndex: @unchecked Sendable {
     }
 
     #if LOUPPE_TEST_SEAMS
-    static func waitForProtectionPublicationForTesting() { protectionQueue.sync {} }
-    /// Simulates a relaunch: maintenance falls back to the persisted list.
-    static func forgetPublishedProtectionForTesting(in directory: URL) {
-        let id = directory.standardizedFileURL.path
-        _ = protection.lock.withLock { protection.published.removeValue(forKey: id) }
-    }
     func storedEntriesForTesting() -> [Entry]? {
         Self.read(cacheURL, limit: Self.maximumSnapshotBytes, isCancelled: { false })
             .flatMap { Self.decode($0, context: context, folderPath: folderPath, folderBinding: folderBinding,

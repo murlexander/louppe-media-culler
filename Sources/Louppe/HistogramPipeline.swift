@@ -338,9 +338,6 @@ final class HistogramPipeline: @unchecked Sendable {
     private var retiredWaiters: [UUID: [CheckedContinuation<HistogramAnalysis?, Never>]] = [:]
     #if LOUPPE_TEST_SEAMS
     private var sourceDecodes = 0
-    private var approximateThumbnailReuses = 0
-    private var approximateSourceDecodes = 0
-    private var approximateThumbnailBuilds = 0
     #endif
 
     /// Isolated workers/queues make resource and cancellation contracts testable;
@@ -554,9 +551,6 @@ final class HistogramPipeline: @unchecked Sendable {
                              buildsThumbnail: Bool = false) async -> ApproximateResult {
         guard item.mediaKind == .photo, item.isSupported, !Task.isCancelled else { return .failed }
         if let image = imagePipeline.cachedThumbnail(for: item)?.cgImage(forProposedRect: nil, context: nil, hints: nil) {
-            #if LOUPPE_TEST_SEAMS
-            lock.withLock { approximateThumbnailReuses += 1 }
-            #endif
             return ClippingWarningProcessor.analyze(image).map(ApproximateResult.measured) ?? .failed
         }
         guard await foregroundWork.waitForBackgroundAdmission(), !Task.isCancelled else { return .failed }
@@ -580,16 +574,10 @@ final class HistogramPipeline: @unchecked Sendable {
                     let result: ApproximateResult? = autoreleasepool {
                         // The key binds the file to this revision's identity.
                         if let thumbnail = ImagePipeline.decodeImage(url: diskURL, maxPixel: ImagePipeline.thumbPixelSize) {
-                            #if LOUPPE_TEST_SEAMS
-                            self.lock.withLock { self.approximateThumbnailReuses += 1 }
-                            #endif
                             return ClippingWarningProcessor.analyze(thumbnail).map(ApproximateResult.measured) ?? .failed
                         }
                         if usesThumbnailPipeline { return buildsNow ? nil : .noCheapSource }
                         guard !cancellation.isCancelled else { return .failed }
-                        #if LOUPPE_TEST_SEAMS
-                        self.lock.withLock { self.approximateSourceDecodes += 1 }
-                        #endif
                         return revision.read {
                             ImagePipeline.decodeImage(url: revision.url, maxPixel: ImagePipeline.thumbPixelSize)
                                 .flatMap(ClippingWarningProcessor.analyze)
@@ -606,9 +594,6 @@ final class HistogramPipeline: @unchecked Sendable {
         }
         if let estimate { return estimate }
         guard !Task.isCancelled else { return .failed }
-        #if LOUPPE_TEST_SEAMS
-        lock.withLock { approximateThumbnailBuilds += 1 }
-        #endif
         guard let thumbnail = await imagePipeline.thumbnail(for: item, sourceAccess: sourceAccess, background: true)?
             .cgImage(forProposedRect: nil, context: nil, hints: nil) else { return .failed }
         // One walk build at a time, including its disk write: the reserved
@@ -642,13 +627,6 @@ final class HistogramPipeline: @unchecked Sendable {
 
     /// Source decodes this pipeline started for its own analysis previews.
     var sourceDecodesForTesting: Int { lock.withLock { sourceDecodes } }
-
-    /// Estimates served by a cached thumbnail, thumbnail-size decodes of
-    /// originals for those without one, and thumbnails requested from the
-    /// thumbnail pipeline.
-    var approximateWorkForTesting: (thumbnailReuses: Int, sourceDecodes: Int, thumbnailBuilds: Int) {
-        lock.withLock { (approximateThumbnailReuses, approximateSourceDecodes, approximateThumbnailBuilds) }
-    }
     #endif
 
     private func finish(key: String, operation: BlockOperation, result: HistogramAnalysis?) {

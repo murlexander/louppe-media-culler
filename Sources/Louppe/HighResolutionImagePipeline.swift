@@ -166,8 +166,6 @@ final class HighResolutionImagePipeline: @unchecked Sendable {
     // whole-image format, which is how 100% asks for one.
     private var wholeImageZoomUsed = false
     #if LOUPPE_TEST_SEAMS
-    // Configure before starting workers; pauses after lane ownership transfers.
-    var beforePrefetchHandoffSubmissionForTesting: (@Sendable () -> Void)?
     private var recipeBuilds = 0
     #endif
     private let foregroundWork: ForegroundWorkCoordinator
@@ -331,9 +329,6 @@ final class HighResolutionImagePipeline: @unchecked Sendable {
     private func prefetchSourceExited(_ operation: ObjectIdentifier) {
         let next = withStateLock { prefetchLane.release(operation, isLive: isLivePrefetchLocked) }
         if let next {
-            #if LOUPPE_TEST_SEAMS
-            beforePrefetchHandoffSubmissionForTesting?()
-            #endif
             submitSource(key: next.0, operation: next.1)
         }
     }
@@ -618,10 +613,6 @@ final class HighResolutionImagePipeline: @unchecked Sendable {
         withStateLock { tileCacheCost }
     }
 
-    var cachedTileCount: Int {
-        withStateLock { tileCache.count }
-    }
-
     /// The folder closed: nothing zooms into its photos any more. A recipe
     /// still being built stays out of the cache, unless someone asks again.
     func releaseSourcesAndTiles() {
@@ -632,15 +623,6 @@ final class HighResolutionImagePipeline: @unchecked Sendable {
         }
         // The pixels are freed outside the lock.
         withExtendedLifetime(released) {}
-    }
-
-    func removeAllTiles() {
-        withStateLock {
-            tileCache.removeAll(keepingCapacity: false)
-            tileCacheCost = 0
-        }
-        context.clearCaches()
-        softwareContext.clearCaches()
     }
 
     static func sourceKey(for item: PhotoItem, decoder: AppleRawDecoder) -> String {

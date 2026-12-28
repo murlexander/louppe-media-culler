@@ -183,10 +183,6 @@ final class PhotoEditorCatalog: ObservableObject {
         if editors != snapshot.editors { editors = snapshot.editors }
     }
 
-    #if LOUPPE_TEST_SEAMS
-    func waitForRefreshForTesting() async { await refreshTask?.value }
-    #endif
-
     /// The icon fetched with the published list; never a workspace lookup.
     func icon(for editor: PhotoEditorApplication) -> NSImage? { icons[editor.id] }
 

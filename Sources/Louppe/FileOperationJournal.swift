@@ -2198,9 +2198,6 @@ enum FileOperationJournal {
         volumeRootPath: String,
         volumeUUIDString: String?
     ) -> FileIdentity {
-#if LOUPPE_TEST_SEAMS
-        IdentityCaptureCounter.shared.increment()
-#endif
         return FileIdentity(
             volumeRootPath: volumeRootPath,
             volumeUUIDString: volumeUUIDString,
@@ -2266,17 +2263,6 @@ enum FileOperationJournal {
             return (root, values.volumeUUIDString)
         }
     }
-
-#if LOUPPE_TEST_SEAMS
-    /// Counts identity captures so tests can bound opening's filesystem checks.
-    final class IdentityCaptureCounter: @unchecked Sendable {
-        static let shared = IdentityCaptureCounter()
-        private let lock = NSLock()
-        private var count = 0
-        func increment() { lock.lock(); count += 1; lock.unlock() }
-        var value: Int { lock.lock(); defer { lock.unlock() }; return count }
-    }
-#endif
 
     private static func fileIdentity(
         at url: URL,
