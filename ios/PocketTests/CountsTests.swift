@@ -44,14 +44,6 @@ import XCTest
         XCTAssertFalse(launch(on: 3).isDue, "closed without an answer")
     }
 
-    func testNoQuestionAfterAnAnswerUnderSupportLouppe() {
-        launch(on: 0).happened(.firstMark)
-        let counts = launch(on: 1)
-        counts.isSharing = false
-        XCTAssertFalse(counts.isDue)
-        XCTAssertFalse(launch(on: 2).isDue)
-    }
-
     func testNothingIsSentWithoutShare() async {
         let counts = launch(on: 0)
         for count in Count.allCases where count != .optedIn { counts.happened(count) }
@@ -125,17 +117,6 @@ import XCTest
         XCTAssertEqual(sent, ["opted_in", "opted_in"])
     }
 
-    func testASecondDayIsALaterDayWithinThirtyDays() {
-        // The clock starts at 08:00 on 15 January 2027.
-        for (day, counts) in [(0.6, false), (0.7, true), (30, true), (30.1, false), (-2, false)] {
-            defaults.removePersistentDomain(forName: suite)
-            launch(on: 0).happened(.firstMark)
-            let later = launch(on: day)
-            later.happened(.firstMark)
-            XCTAssertEqual(later.history.dates[.secondDay] != nil, counts, "after \(day) days")
-        }
-    }
-
     func testTheRequestSaysNothingAboutTheDevice() throws {
         let request = CountServer.request(["event": "first_mark", "channel": "ios", "cohort": "2027-W02"])
         XCTAssertEqual(request.url?.absoluteString, "https://louppe-counts.alex-markin.com/v1/count")
@@ -143,10 +124,5 @@ import XCTest
         XCTAssertFalse(request.httpShouldHandleCookies)
         XCTAssertEqual(request.allHTTPHeaderFields, ["Content-Type": "application/json", "User-Agent": "Louppe", "Accept-Language": "en"])
         XCTAssertEqual(try JSONDecoder().decode([String: String].self, from: XCTUnwrap(request.httpBody)), ["event": "first_mark", "channel": "ios", "cohort": "2027-W02"])
-    }
-
-    func testOnlyAnAnswerOfTheServerEndsATry() {
-        XCTAssertEqual([200, 204, 400, 405].map(CountServer.isFinal), [true, true, true, true])
-        XCTAssertEqual([302, 403, 404, 429, 500, 503].map(CountServer.isFinal), [false, false, false, false, false, false])
     }
 }

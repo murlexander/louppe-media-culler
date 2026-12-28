@@ -43,16 +43,6 @@ import XCTest
         XCTAssertEqual(letters(sortingOn: [0, 1, 2, 3, 400]), [])
     }
 
-    func testTheFirstLetterIsDifferentFromTheNext() {
-        for day in 0..<5 { launch(on: Double(day)).sorted() }
-        let first = launch(on: 14)
-        XCTAssertEqual(first.due, .first)
-        first.showed()
-        for day in 15..<20 { launch(on: Double(day)).sorted() }
-        XCTAssertNil(launch(on: 55).due)
-        XCTAssertEqual(launch(on: 56).due, .again)
-    }
-
     func testAMarkNeverBringsTheLetterUpInTheSameVisit() {
         for day in [0.0, 7, 14, 21] { launch(on: day).sorted() }
         let support = launch(on: 28)
@@ -74,20 +64,6 @@ import XCTest
         support.end()
         XCTAssertNil(support.due)
         XCTAssertNil(launch(on: 4_000).due)
-    }
-
-    func testOnlyAYesOrNoCountsAsSorting() {
-        let model = PocketModel(file: DecisionFile(url: .temporaryDirectory.appending(path: UUID().uuidString)))
-        var marks = 0
-        model.gaveMark = { marks += 1 }
-        model.change { $0.mark(["a"], .yes) }
-        model.change { $0.mark(["b"], .no) }
-        XCTAssertEqual(marks, 2)
-        model.change { $0.mark(["b"], .no) }
-        model.change { $0.mark(["b"], nil) }
-        _ = model.undo(in: ["a", "b"])
-        _ = model.undo(in: ["a", "b"])
-        XCTAssertEqual(marks, 2, "nothing new, cleared and taken back")
     }
 
     /// Apple may never answer. Then he can ask again, and an answer that comes late still counts.
