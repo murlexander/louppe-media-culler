@@ -7,7 +7,6 @@
 # OUT        folder for the build, the logs and the times (local.nosync/tests)
 # NAME       name of this run (the simulator's udid)
 # NOBUILD=1  runs what was built last
-# SEED       folder with the pictures of Tools/seed.sh and their manifest, for LibraryTests
 # SHOTS      folder for pictures of the screens. Without it none are taken.
 setopt pipe_fail
 [[ $# -ge 2 && -d $2 ]] || { print -u2 "usage: Tools/test.sh <simulator udid> <card folder> [xcodebuild test arguments…]\nTools/make-card.swift makes the card folder."; exit 64 }
@@ -15,7 +14,6 @@ sim=$1; card=${2:A}; shift 2
 tools=${0:A:h}; root=${tools:h}; out=${OUT:-$root/local.nosync/tests}; mkdir -p $out; out=${out:A}; run=$out/${NAME:-$sim}
 export DEVELOPER_DIR=${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}
 export TEST_RUNNER_POCKET_CARD_FOLDER=$card
-[[ -n ${SEED:-} ]] && export TEST_RUNNER_POCKET_SEED=${SEED:A}
 [[ -n ${SHOTS:-} ]] && export TEST_RUNNER_POCKET_SHOTS=${SHOTS:a}
 xcode=(-project $root/Pocket.xcodeproj -scheme Pocket -destination "id=$sim" -derivedDataPath $out/build)
 
