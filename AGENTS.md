@@ -104,9 +104,14 @@ The owner and several agents often work on this checkout at the same time.
   Use existing `Logger`/`OSSignposter` patterns; keep personal metadata private.
   Preserve intentional fallbacks and show actionable errors.
 - Test contracts with disposable files, real I/O and focused fault injection.
-  For interactions, test the composed control: deliver real events to the
-  rendered hierarchy. Helper geometry that mirrors the intended layout has
-  passed while real clicks failed.
+  An interaction test sends real events to the rendered control; tests of helper
+  geometry have passed while real clicks failed.
+- Write the minimum number of tests; the default for a change is none: run it and
+  look. Add one only when a break would be silent and costly (lost or damaged
+  files, privacy, access, money, something sent or published) or for a real bug
+  that could come back. Extend an existing test first, cover a behavior once, and
+  never test copy, constants, styling, types, mocks, source text or the framework.
+  Delete a test your change makes redundant.
 - Check uncertain APIs against the selected SDK, pinned sources and official
   documentation. Update affected docs; report results and verification gaps.
 
