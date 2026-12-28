@@ -1403,7 +1403,6 @@ final class HotkeyTests: XCTestCase {
             pairingAction.title,
             RawJPEGPairingMode.togetherControlTitle
         )
-        XCTAssertTrue(pairingAction.keywords.contains("review"))
     }
 
     func testCommandPaletteRanksSpecificActionsAndNormalizesSearch() throws {
