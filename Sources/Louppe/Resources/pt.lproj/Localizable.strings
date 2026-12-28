@@ -5,7 +5,6 @@
 " (including {0})" = " (incluindo {0})";
 " (of {0} total)" = " (de {0} total)";
 " ({0} and {1})" = " ({0} e {1})";
-" ({0} files, including RAW+JPEG pairs)" = " ({0} arquivos, incluindo pares RAW+JPEG)";
 " For {0}, rollback also failed; check both the source folder and Trash." = " Também não foi possível reverter {0}; verifique a pasta de origem e a Lixeira.";
 " For {0}, rollback also failed; check both the source folder and the destination." = " Também não foi possível reverter {0}; verifique a pasta de origem e o destino.";
 " For {0}, rollback also failed; check the destination for a partial pair." = " Também não foi possível reverter {0}; verifique se há um par incompleto no destino.";
@@ -15,37 +14,12 @@
 " These decisions came from an older local backup not tied to this folder. Opening binds surviving filenames to the files currently here." = " Essas decisões vêm de um backup local antigo não vinculado a esta pasta. Ao abrir, os nomes ainda presentes serão vinculados aos arquivos atuais.";
 " Try adjusting the normal filter to include more media." = " Tente ajustar o filtro normal para incluir mais mídia.";
 " and " = " e ";
-" and {0} more" = " e {0} mais";
-" — {0} item couldn't be copied and rolled back." = ". Não foi possível copiar {0} item.";
-" — {0} item couldn't be moved and stayed in the session." = ". {0} item não pôde ser movido e continua na sessão.";
-" — {0} items couldn't be copied and rolled back." = ". Não foi possível copiar {0} itens.";
-" — {0} items couldn't be moved and stayed in the session." = ". {0} itens não puderam ser movidos e continuam na sessão.";
-"% near black or white" = "% perto de preto ou branco";
-", and {0} more" = ", e mais {0}";
 ". Completed photos stay at the destination; the photo in progress rolled back." = ". As fotos concluídas permanecem no destino; a foto em andamento voltou à origem.";
 ". Originals are never touched." = ". Os originais nunca são alterados.";
 "0.1–100%. Press Return to apply." = "0.1–100%. Pressione Return para aplicar.";
-"1 file" = "1 arquivo";
-"1 item" = "1 item";
-"1 item couldn't be moved to the Trash and stayed in the folder." = "1 item não pôde ser movido para a Lixeira e ficou na pasta.";
-"1 item couldn't be restored from the Trash — it may have been deleted there." = "1 item não pôde ser restaurado da Lixeira; ele pode ter sido excluído de lá.";
-"1 item found" = "1 item encontrado";
-"1 item has" = "1 item tem";
-"1 item will be copied" = "1 item será copiado";
-"1 item will be moved" = "1 item será movido";
-"1 item will be prepared for XMP publication" = "1 item será preparado para gravar XMP";
-"1 matching pair reviewed separately." = "1 par correspondente revisado separadamente.";
-"1 matching pair reviewed together." = "1 par correspondente revisado em conjunto.";
-"1 photo preview compared" = "1 prévia de foto comparada";
-"1 possible duplicate file checked" = "1 possível arquivo duplicado verificado";
-"1 selected item is" = "1 item selecionado é";
-"1 star" = "1 estrela";
-"1 {0} without a capture date" = "1 {0} sem data de captura";
 "1/8000–60 seconds. Enter a fraction such as 1/30 or seconds such as 2.5. Press Return to apply." = "1/8000–60 segundos. Digite uma fração como 1/30 ou segundos como 2.5. Pressione Return para aplicar.";
 "4 or 5 stars with any decision or color, from the current filter" = "Itens com 4 ou 5 estrelas do filtro atual, com qualquer decisão ou cor";
-"A Saved File Is Missing" = "Um arquivo salvo está ausente";
 "A completed copy could not be published at the destination: {0}" = "Não foi possível gravar a cópia concluída no destino: {0}";
-"A destination component is not a normal folder: {0}." = "Um componente do destino não é uma pasta normal: {0}.";
 "A destination component is not a visible folder that Louppe can scan." = "Um componente do destino não é uma pasta visível que o Louppe possa verificar.";
 "A destination name was claimed after confirmation. Review and confirm a fresh export plan." = "Um nome no destino foi ocupado após a confirmação. Revise e confirme um novo plano de exportação.";
 "A different file or folder already exists at the destination." = "Já existe outro arquivo ou pasta no destino.";
@@ -77,7 +51,6 @@
 "All Selected" = "Todos selecionados";
 "All decisions" = "Todas as decisões";
 "All selected" = "Todos os selecionados";
-"All {0} folder items are considered, even those hidden by filters." = "Todos os {0} itens da pasta são considerados, inclusive os ocultos pelos filtros.";
 "Allow Access" = "Permitir acesso";
 "Allow replacing or removing external color labels" = "Permitir substituir ou remover etiquetas de cor externas";
 "Already Organized" = "Já está organizado";
@@ -133,11 +106,9 @@
 "Blue" = "Azul";
 "Bridge reads sidecar stars, colors, and Louppe decision keywords." = "O Bridge lê estrelas, cores e palavras-chave de decisões do Louppe dos arquivos auxiliares.";
 "Broad" = "Ampla";
-"Build sortable filenames from capture metadata." = "Criar nomes de arquivos ordenáveis com metadados de captura.";
 "Burst interval" = "Intervalo da sequência";
 "Calculating histogram" = "Calculando histograma";
 "Camera" = "Câmera";
-"Camera metadata" = "Metadados da câmera";
 "Camera settings" = "Ajustes da câmera";
 "Cameras" = "Câmeras";
 "Can't play this audio" = "Não é possível reproduzir este áudio";
@@ -155,7 +126,6 @@
 "Capture One" = "Capture One";
 "Capture One may need XMP Auto Sync or a manual metadata reload." = "O Capture One pode exigir XMP Auto Sync ou uma recarga manual dos metadados.";
 "Capture burst interval" = "Intervalo da sequência de fotos";
-"Capture burst · {0} {1} · close capture times" = "Sequência de fotos · {0} {1} · horários próximos";
 "Capture bursts" = "Sequências de fotos";
 "Captured" = "Capturado";
 "Change Yes/No decision" = "Alterar decisão Sim/Não";
@@ -163,29 +133,20 @@
 "Change decision for {0}" = "Alterar decisão de {0}";
 "Change destination for {0}" = "Alterar destino de {0}";
 "Change or clear filters to show media." = "Alterar ou limpar filtros para mostrar mídia.";
-"Change playback speed; previous / next photo" = "Alterar velocidade de reprodução; foto anterior / próxima";
-"Change the name while keeping every file extension." = "Altere o nome enquanto mantém cada extensão de arquivo.";
 "Channel {0}" = "Canal {0}";
 "Check for Updates…" = "Verificar atualizações…";
 "Check saving" = "Verificar salvamento";
-"Checking RAW data…" = "Verificando dados RAW…";
-"Checking XMP sidecars" = "Verificando arquivos XMP auxiliares";
 "Checking XMP sidecars…" = "Verificando arquivos XMP auxiliares…";
-"Checking destinations and filenames…" = "Verificando destinos e nomes de arquivos…";
 "Checking filenames and sidecars…" = "Verificando nomes e arquivos auxiliares…";
 "Checking filename…" = "Verificando nome de arquivo…";
-"Checking files and sidecars before copying." = "Verificando arquivos e arquivos auxiliares antes de copiar.";
-"Checking files and sidecars before moving." = "Verificando arquivos e arquivos auxiliares antes de mover.";
 "Checking files before opening the folder." = "Verificando arquivos antes de abrir a pasta.";
 "Checking paths and sidecars…" = "Verificando caminhos e arquivos auxiliares…";
-"Checking routing copy plan" = "Verificando o plano de cópia por rotas";
 "Checking routing copy plan…" = "Verificando o plano de cópia por rotas…";
 "Checking sidecars…" = "Verificando arquivos auxiliares…";
 "Checking the selected photos for existing XMP sidecars…" = "Verificando arquivos XMP auxiliares existentes das fotos selecionadas…";
 "Choose Destination…" = "Escolher destino…";
 "Faster Playback" = "Reprodução mais rápida";
 "Choose Folder…" = "Escolher pasta…";
-"Choose Media Folder…" = "Escolher pasta de mídia…";
 "Only the files you selected in {0}. To review everything in it, choose File → Open Whole Folder." = "Só os arquivos que você selecionou em {0}. Para revisar tudo o que há nela, escolha Arquivo → Abrir Pasta Inteira.";
 "Release to open in Louppe" = "Solte para abrir no Louppe";
 "Select files from one folder at a time." = "Selecione arquivos de uma pasta de cada vez.";
@@ -207,7 +168,6 @@
 "Choose a destination outside the folder you are reviewing." = "Escolha um destino fora da pasta que você está revisando.";
 "Choose a destination outside the reviewed folder. Copies in its subfolders would reappear in this session." = "Escolha um destino fora da pasta revisada. Cópias em suas subpastas reapareceriam nesta sessão.";
 "Choose a folder on {0}…\n{1}" = "Escolha uma pasta em {0}…\n{1}";
-"Choose a folder or drop one anywhere in this window" = "Escolha uma pasta ou solte-a em qualquer lugar desta janela";
 "Choose a media folder on {0}" = "Escolha uma pasta de mídia em {0}";
 "Choose a media folder or external drive to review." = "Escolha uma pasta de mídia ou uma unidade externa para revisar.";
 "Choose a name that is not reserved by Louppe." = "Escolha um nome que não seja reservado pelo Louppe.";
@@ -237,24 +197,16 @@
 "Clear Search" = "Limpar busca";
 "Clear Selection" = "Limpar seleção";
 "Clear Stars" = "Limpar estrelas";
-"Clear Yes/No decisions from {0}. Stars and color labels stay unchanged. Undo with ⌘Z." = "Limpar as decisões Sim/Não de {0}. Estrelas e etiquetas de cor permanecem iguais. Desfaça com ⌘Z.";
 "Clear action search" = "Limpar busca de ações";
 "Clear all Yes / No decisions" = "Limpar todas as decisões Sim / Não";
-"Clear all Yes/No decisions (R)" = "Limpar todas as decisões Sim/Não (R)";
-"Clear or set stars, independently of Yes / No" = "Limpar ou definir estrelas, independentemente de Sim / Não";
 "Clear stars" = "Limpar estrelas";
 "Click to edit filename" = "Clique para editar o nome do arquivo";
 "Click to edit the filename in place." = "Clique para editar o nome do arquivo no local.";
-"Click to include {0} items" = "Clique para incluir {0} itens";
-"Click to leave {0} items out" = "Clique para excluir {0} itens";
-"Clipping" = "Recorte tonal";
-"Clipping cues use a scaled Core Image RAW decode when supported, otherwise a rendered-image estimate. RAW results are not camera-maker per-photosite histograms." = "Os indicadores de recorte tonal usam uma decodificação RAW reduzida com Core Image quando compatível; caso contrário, usam uma estimativa da imagem renderizada. Os resultados RAW não são histogramas do fabricante por fotossítio.";
 "Clipping threshold in percent" = "Limite de recorte tonal em porcentagem";
 "Close" = "Fechar";
 "Close Folder" = "Fechar pasta";
 "Close Picture in Picture" = "Fechar Picture in Picture";
 "Codec" = "Codec";
-"Collapsed" = "Recolhido";
 "Color" = "Cor";
 "Color label" = "Etiqueta de cor";
 "Color labels" = "Etiquetas de cor";
@@ -268,10 +220,7 @@
 "Conflicts" = "Conflitos";
 "Connected drives" = "Unidades conectadas";
 "Contact Alex · a@alex-markin.com" = "Fale com Alex · a@alex-markin.com";
-"Copied files: {0}. Destination folders: {1}." = "Arquivos copiados: {0}. Pastas de destino: {1}.";
-"Copied files: {0}. Destination: {1}" = "Arquivos copiados: {0}. Destino: {1}";
 "Copy" = "Copiar";
-"Copy or move selected media, or write Metadata (XMP) sidecars (E or ⌘E)" = "Copia ou move a mídia selecionada, ou grava arquivos de Metadados (XMP) (E ou ⌘E)";
 "Copy stopped" = "Cópia interrompida";
 "Copy stopped without a recorded reason. Send Alex the diagnostic log with this report." = "A cópia parou sem um motivo registrado. Envie a Alex o log de diagnóstico com este relatório.";
 "Copy unchanged application packet" = "Copiar pacote de aplicativo sem alterações";
@@ -313,7 +262,6 @@
 "Decision: {0}" = "Decisão: {0}";
 "Decisions, stars, and colors are independent. Items must match every chosen criterion." = "Decisões, estrelas e cores são independentes. Cada item deve atender a todos os critérios escolhidos.";
 "Decisions, stars, and colors save automatically. Reopen the folder to continue. No never trashes files. Export → Metadata (XMP) shares ratings with compatible editing apps." = "Decisões, estrelas e cores são salvas automaticamente. Reabra a pasta para continuar. Marcar Não nunca envia arquivos para a Lixeira. Exportar → Metadados (XMP) compartilha avaliações com apps de edição compatíveis.";
-"Decisions, stars, and colors save automatically. Reopen this folder to continue. Export → Metadata (XMP) shares ratings with editing apps." = "Decisões, estrelas e cores são salvas automaticamente. Reabra esta pasta para continuar. Exportar → Metadados (XMP) compartilha avaliações com apps de edição.";
 "Show smaller thumbnails in Grid or more of the map" = "Mostrar miniaturas menores na grade ou mais do mapa";
 "Destination" = "Destino";
 "Destination collision" = "Conflito no destino";
@@ -332,7 +280,6 @@
 "Editing app options" = "Opções para apps de edição";
 "Empty text file" = "Arquivo de texto vazio";
 "Enable this level before reordering it" = "Ative este nível antes de reordená-lo";
-"Enabled parts form names in this order, separated by underscores. Extensions stay unchanged." = "As partes ativadas formam os nomes nesta ordem, separadas por sublinhados. As extensões não mudam.";
 "Enter a filename." = "Digite um nome de arquivo.";
 "Enter a valid range" = "Digite um intervalo válido";
 "Every current item is routed exactly once." = "Cada item atual é encaminhado exatamente uma vez.";
@@ -343,7 +290,6 @@
 "ExFAT card — keep it connected" = "Mantenha este cartão ExFAT conectado";
 "Exact Duplicates" = "Duplicatas exatas";
 "Exact duplicates" = "Duplicatas exatas";
-"Exact duplicates · {0} {1} · matching file fingerprints" = "Duplicatas exatas · {0} {1} · impressões digitais de arquivos correspondentes";
 "Existing XMP sidecars will remain in the source folder." = "Os arquivos XMP auxiliares existentes permanecerão na pasta de origem.";
 "Existing folder" = "Pasta existente";
 "Existing folder depth" = "Profundidade das pastas existentes";
@@ -351,9 +297,7 @@
 "Existing non-empty values will change — stars: {0}, colors: {1}, flags: {2}, reserved decision keywords: {3}." = "Os valores existentes não vazios mudarão. Estrelas: {0}, cores: {1}, sinalizadores: {2}, palavras-chave reservadas de decisão: {3}.";
 "Existing recognized sidecars" = "Arquivos auxiliares reconhecidos existentes";
 "Existing sidecars will stay at the source and will not be copied." = "Os arquivos auxiliares existentes ficam na origem e não são copiados.";
-"Existing values to update: {0} star, {1} color, {2} decision flag, {3} keyword set." = "Valores existentes a atualizar: {0} de estrelas, {1} de cor, {2} sinalizadores de decisão, {3} conjuntos de palavras-chave.";
 "Exp. comp." = "Comp. exp.";
-"Expanded" = "Expandido";
 "Export" = "Exportar";
 "Export Here" = "Exportar aqui";
 "Export complete" = "Exportação concluída";
@@ -362,12 +306,10 @@
 "Export is still copying files" = "A exportação ainda está copiando arquivos";
 "Export is still moving files" = "A exportação ainda está movendo arquivos";
 "Export…" = "Exportar…";
-"Exposure" = "Exposição";
 "Exposure comp." = "Comp. de exposição";
 "Extend the selection from the current item to the first visible item" = "Estenda a seleção do item atual para o primeiro item visível";
 "Extend the selection from the current item to the last visible item" = "Estenda a seleção do item atual para o último item visível";
 "External modification conflict" = "Conflito por alteração externa";
-"F Yes · D No · arrows browse · ⌘Z undo. Decisions save automatically; No leaves files in place." = "F Sim · D Não · setas para navegar · ⌘Z desfaz. Decisões são salvas automaticamente; Não mantém os arquivos no lugar.";
 "Failed" = "Falhou";
 "Fast" = "Rápido";
 "Fast photo, video, and audio culling for creators.\n\n" = "Seleção rápida de fotos, vídeo e áudio para criadores.\n\n";
@@ -383,7 +325,6 @@
 "Filename" = "Nome do arquivo";
 "Filename parts" = "Partes do nome do arquivo";
 "Filename without extension" = "Nome do arquivo sem extensão";
-"Files" = "Arquivos";
 "Files & folders" = "Arquivos e pastas";
 "Files are still being renamed" = "Os arquivos ainda estão sendo renomeados";
 "Files macOS cannot decode appear without a preview." = "Arquivos que o macOS não consegue decodificar aparecem sem prévia.";
@@ -398,7 +339,6 @@
 "Filter media by date, type, duration, subfolder, camera, or lens" = "Filtrar mídia por data, tipo, duração, subpasta, câmera ou lente";
 "Filtered" = "Filtrado";
 "Find & arrange" = "Buscar e organizar";
-"Find and arrange" = "Buscar e organizar";
 "Find new or changed media in this folder" = "Encontrar mídia nova ou alterada nesta pasta";
 "Fit" = "Ajustar";
 "Fit Photo in Gallery" = "Ajustar foto na Galeria";
@@ -423,13 +363,10 @@
 "Green" = "Verde";
 "Green is below minus 12 dBFS, orange is minus 12 to minus 3 dBFS, and red is above minus 3 dBFS." = "Verde é abaixo de menos 12 dBFS, laranja é menos 12 a menos 3 dBFS, e vermelho é acima de menos 3 dBFS.";
 "Grid" = "Grade";
-"Group consecutive shots within this interval." = "Agrupar fotos consecutivas dentro deste intervalo.";
 "Group local preview matches; inspect before deciding" = "Agrupar prévias locais semelhantes; inspecione antes de decidir";
 "Group photos taken close together in time" = "Agrupar fotos tiradas em horários próximos";
 "Grouping never changes ratings, originals, Clean Up, or Export." = "O agrupamento nunca altera avaliações, originais, Limpar ou Exportar.";
-"Groups" = "Grupos";
 "Groups only files with the same verified bytes." = "Agrupa apenas arquivos cujos bytes foram verificados como idênticos.";
-"Groups photos whose capture times are close together." = "Agrupa fotos com horários de captura próximos.";
 "Groups similar small local previews; review every match yourself." = "Agrupa prévias locais reduzidas e semelhantes; revise cada correspondência.";
 "Hide Browser" = "Ocultar navegador";
 "Hide Details" = "Ocultar detalhes";
@@ -439,12 +376,9 @@
 "High ISO" = "ISO alto";
 "High ISO threshold" = "Limite de ISO alto";
 "Highest first" = "Maior primeiro";
-"Highlight clipping" = "Recorte de altas luzes";
-"Highlights" = "Altas luzes";
 "Histogram unavailable" = "Histograma indisponível";
 "ISO 100–1,000,000. Press Return to apply." = "ISO 100–1.000.000. Pressione Return para aplicar.";
 "ISO or above" = "ISO ou superior";
-"ISO {0} (warning at ISO {1} or above)" = "ISO {0} (aviso em ISO {1} ou acima)";
 "Include XMP sidecars (off by default)" = "Incluir arquivos XMP auxiliares (desativado por padrão)";
 "Include XMP sidecars for editing apps" = "Incluir arquivos XMP auxiliares para apps de edição";
 "Included XMP sidecars follow media." = "Os arquivos XMP auxiliares incluídos acompanham a mídia.";
@@ -453,12 +387,8 @@
 "Inspect the current Gallery video half a second later" = "Inspecionar o vídeo atual da Galeria meio segundo depois";
 "Interrupted operation recovered" = "Operação interrompida recuperada";
 "Interrupted operation warning. {0}" = "Aviso de operação interrompida. {0}";
-"Into 1 folder inside “{0}”" = "Em 1 pasta dentro de “{0}”";
-"Into {0} folders inside “{1}”" = "Em {0} pastas dentro de “{1}”";
 "Invalid range" = "Intervalo inválido";
 "Item {0} of {1}" = "Item {0} de {1}";
-"JPEG from 1 RAW + JPEG pair" = "JPEG de 1 par RAW + JPEG";
-"JPEGs from {0} RAW + JPEG pairs" = "JPEGs de {0} pares RAW + JPEG";
 "Jump five seconds earlier in the current Gallery video" = "Pule cinco segundos antes no vídeo atual da Galeria";
 "Jump five seconds later in the current Gallery video" = "Pule cinco segundos depois no vídeo atual da Galeria";
 "Keep Copying" = "Continuar copiando";
@@ -474,7 +404,6 @@
 "Keep the filename to 180 UTF-8 bytes or fewer." = "Mantenha o nome do arquivo em 180 bytes UTF-8 ou menos.";
 "Keyboard shortcuts" = "Atalhos de teclado";
 "Larger Grid Thumbnails" = "Miniaturas da Grade maiores";
-"Larger Thumbnails" = "Miniaturas maiores";
 "Largest first" = "Maior primeiro";
 "Lens" = "Lente";
 "Lenses" = "Lentes";
@@ -482,12 +411,10 @@
 "Lightroom .acr companions stay untouched." = "Os arquivos Lightroom .acr não são alterados.";
 "Likely Similar Photos" = "Fotos provavelmente semelhantes";
 "Likely similar photos" = "Fotos provavelmente semelhantes";
-"Likely similar · {0} {1} · local preview comparison" = "Provavelmente semelhantes · {0} {1} · comparação de prévias locais";
 "Likely-similar photo sensitivity" = "Sensibilidade para fotos semelhantes";
 "Live playback loudness" = "Nível de áudio na reprodução";
 "Loading photo preview" = "Carregando prévia da foto";
 "Loads saved ratings after checking they match the files in this folder" = "Carrega as avaliações salvas após verificar se correspondem aos arquivos desta pasta";
-"Local analysis complete: {0}; {1}." = "Análise local completa: {0}; {1}.";
 "Longest first" = "Mais longo primeiro";
 "Look closer and find similar photos" = "Olhe mais de perto e encontre fotos semelhantes";
 "Looking for media…" = "Buscando mídia…";
@@ -498,7 +425,6 @@
 "Louppe could not associate {0} with exactly one media file. Nothing was changed." = "O Louppe não conseguiu associar {0} a exatamente um arquivo de mídia. Nada foi alterado.";
 "Louppe could not complete its ExFAT safety check: {0}" = "O Louppe não conseguiu concluir a verificação de segurança ExFAT: {0}";
 "Louppe could not create a safe export plan: {0}" = "O Louppe não conseguiu criar um plano de exportação seguro: {0}";
-"Louppe could not create {0} (system error {1})." = "O Louppe não conseguiu criar {0} (erro do sistema {1}).";
 "Louppe could not determine one safe sidecar path." = "O Louppe não conseguiu determinar um único caminho seguro para o arquivo auxiliar.";
 "Louppe could not determine one safe sidecar path. Its shared XMP will be skipped." = "O Louppe não conseguiu determinar um único caminho seguro para o arquivo auxiliar. Seu XMP compartilhado será ignorado.";
 "Louppe could not place {0} at its confirmed destination: {1}" = "O Louppe não conseguiu colocar {0} no destino confirmado: {1}";
@@ -512,17 +438,13 @@
 "Louppe could not save the current ratings safely. Retry Saving before renaming files." = "O Louppe não conseguiu salvar as avaliações atuais com segurança. Use Tentar salvar novamente antes de renomear arquivos.";
 "Louppe could not seal the completed file-safety record" = "O Louppe não conseguiu finalizar o registro de segurança de arquivos concluído";
 "Louppe could not update the file-safety record for {0}: {1}" = "O Louppe não conseguiu atualizar o registro de segurança de {0}: {1}";
-"Louppe couldn't finish checking 1 interrupted file. " = "O Louppe não conseguiu terminar a verificação de 1 arquivo interrompido. ";
-"Louppe couldn't finish checking {0} interrupted files. " = "O Louppe não conseguiu terminar a verificação de {0} arquivos interrompidos. ";
 "Louppe couldn't identify {0} before starting the file operation." = "O Louppe não conseguiu identificar {0} antes de iniciar a operação de arquivos.";
 "Louppe couldn't lock its operation journal (system error {0})." = "O Louppe não conseguiu bloquear seu registro de operações (erro do sistema {0}).";
 "Louppe couldn't read the dropped folder. Please try again." = "O Louppe não conseguiu ler a pasta solta na janela. Tente novamente.";
 "Louppe couldn't verify that its operation journal is clear." = "O Louppe não conseguiu verificar se o registro de operações está livre.";
 "Louppe does not have permission to write to that destination." = "O Louppe não tem permissão para gravar nesse destino.";
-"Louppe found 1 photo or video with the same name as a saved session entry, but not the same physical file{0}. To protect the old ratings, Louppe did not apply them to this file. Restore the original file, or choose Open as New Session to forget the saved decisions for this folder and review the current files." = "O Louppe encontrou 1 foto ou vídeo com o nome de uma entrada salva, mas não é o mesmo arquivo físico{0}. Para proteger as avaliações antigas, não as aplicou. Restaure o original ou escolha Abrir como nova sessão para esquecer as decisões salvas desta pasta e revisar os arquivos atuais.";
 "Louppe found no verified byte-identical files to group." = "O Louppe não encontrou arquivos verificados como idênticos byte a byte para agrupar.";
 "Louppe found session data for this folder but couldn't read it safely. The file was left untouched; fix its permissions or restore a valid backup, then try again." = "O Louppe encontrou dados de sessão desta pasta, mas não conseguiu lê-los com segurança. O arquivo não foi alterado. Corrija as permissões ou restaure um backup válido e tente novamente.";
-"Louppe found {0} photos or videos with the same names as saved session entries, but not the same physical files{1}. To protect the old ratings, Louppe did not apply them to these files. Restore the original files, or choose Open as New Session to forget the saved decisions for this folder and review the current files." = "O Louppe encontrou {0} fotos ou vídeos com os nomes de entradas salvas, mas não são os mesmos arquivos físicos{1}. Para proteger as avaliações antigas, não as aplicou. Restaure os originais ou escolha Abrir como nova sessão para esquecer as decisões salvas desta pasta e revisar os arquivos atuais.";
 "Louppe has read too many different XMP namespaces since it opened. Quit and reopen Louppe to read this sidecar. Its metadata was left unchanged; you can still export the media without XMP." = "O Louppe já leu namespaces XMP diferentes demais desde que foi aberto. Saia do Louppe e abra-o novamente para ler este arquivo auxiliar. Os metadados dele não foram alterados; você ainda pode exportar a mídia sem XMP.";
 "Louppe is safely transferring files or writing metadata" = "O Louppe está transferindo arquivos ou gravando metadados com segurança";
 "Louppe kept your saved ratings: the new snapshot failed a safety check. Cancel Quit to keep this session open. Quit without saving discards your latest changes." = "O Louppe manteve as avaliações salvas: o novo registro não passou na verificação de segurança. Escolha Cancelar saída para manter a sessão aberta. Sair sem salvar descarta as alterações recentes.";
@@ -535,7 +457,6 @@
 "Lower is stricter. Local preview similarity is an estimate." = "Um valor menor é mais rigoroso. A semelhança entre prévias locais é uma estimativa.";
 "Lowest first" = "Menor primeiro";
 "Make Current" = "Tornar atual";
-"Make Grid thumbnails larger / smaller" = "Tornar as miniaturas da grade maiores / menores";
 "Make decisions visible as keywords" = "Tornar as decisões visíveis como palavras-chave";
 "Making interrupted file operations safe…" = "Tornando seguras as operações interrompidas…";
 "Malformed XMP" = "XMP malformado";
@@ -576,7 +497,6 @@
 "More than one filesystem name resolves to this sidecar. Its shared XMP will be skipped." = "Mais de um nome no sistema de arquivos aponta para este arquivo auxiliar. Seu XMP compartilhado será ignorado.";
 "More than one filesystem name resolves to this sidecar; nothing will be overwritten." = "Mais de um nome no sistema de arquivos aponta para este arquivo auxiliar; nada será sobrescrito.";
 "Move" = "Mover";
-"Move 1 file?" = "Mover 1 arquivo?";
 "Move Files" = "Mover arquivos";
 "Trash Paired JPEGs" = "Mover JPEGs dos pares para a Lixeira";
 "Trash Paired JPEGs…" = "Mover JPEGs dos pares para a Lixeira…";
@@ -587,23 +507,15 @@
 "Move media into folders built from review and capture metadata." = "Move a mídia para pastas criadas a partir dos metadados de revisão e captura.";
 "Move requires the same storage volume. Use Copy for another drive or card to protect originals during interruption." = "Mover exige a mesma unidade de armazenamento. Use Copiar para outra unidade ou cartão e proteger os originais em caso de interrupção.";
 "Move requires the source and destination to be on the same storage volume" = "Mover exige que a origem e o destino estejam na mesma unidade de armazenamento";
-"Trash selected items; ⌘Z restores them" = "Move os itens selecionados para a Lixeira; ⌘Z os restaura";
-"Trash the {0}?" = "Mover {0} para a Lixeira?";
 "Trash" = "Mover para a Lixeira";
 "Move to the item in the row above" = "Ir para o item da linha acima";
 "Move to the item in the row below" = "Ir para o item da linha abaixo";
 "Move with XMP" = "Mover com XMP";
 "Move works on the same drive only; use Copy for another drive or card. Moved items leave this session and cannot be undone in Louppe." = "Mover só funciona na mesma unidade; use Copiar para outra unidade ou cartão. Os itens movidos saem desta sessão e não podem ser desfeitos no Louppe.";
-"Trash {0} Selected…" = "Mover {0} selecionados para a Lixeira…";
 "Move {0} earlier" = "Mover {0} para antes";
-"Move {0} files?" = "Mover {0} arquivos?";
 "Move {0} later" = "Mover {0} para depois";
-"Trash {0} marked No?" = "Mover {0} marcados “Não” para a Lixeira?";
-"Trash {0}?" = "Mover {0} para a Lixeira?";
 "Trash No" = "Mover “Não” para a Lixeira";
 "Trash No…" = "Mover Não para a Lixeira…";
-"Moved files: {0}. Destination folders: {1}." = "Arquivos movidos: {0}. Pastas de destino: {1}.";
-"Moved files: {0}. Destination: {1}" = "Arquivos movidos: {0}. Destino: {1}";
 "Moving files to the Trash…" = "Movendo arquivos para a Lixeira…";
 "Moving media" = "Movendo mídia";
 "Moving media…" = "Movendo mídia…";
@@ -612,7 +524,6 @@
 "Names and contents stay unchanged. Existing files are never overwritten." = "Nomes e conteúdos não mudam. Arquivos existentes nunca são sobrescritos.";
 "Narrowest first" = "Mais estreito primeiro";
 "Navigate & play" = "Navegar e reproduzir";
-"Navigate and play" = "Navegar e reproduzir";
 "New base name" = "Novo nome base";
 "New folders" = "Novas pastas";
 "Newest first" = "Mais recente primeiro";
@@ -659,14 +570,10 @@
 "Not available for the current media or selection" = "Indisponível para a mídia ou seleção atual";
 "Not enough destination space: {0} required, {1} available." = "Espaço insuficiente no destino: {0} necessários, {1} disponíveis.";
 "Not saved" = "Não salvo";
-"Not selected" = "Não selecionado";
 "Nothing excluded." = "Nada excluído.";
-"Nothing is overwritten. RAW + JPEG partners and recognized XMP sidecars keep matching names." = "Nada é sobrescrito. Os pares RAW + JPEG e os arquivos XMP reconhecidos mantêm nomes correspondentes.";
 "Nothing to undo" = "Nada para desfazer";
 "OK" = "OK";
 "Off" = "Desligado";
-"Older decisions refer to 1 file missing from this folder. Louppe cannot tell whether it was deleted intentionally or is temporarily unavailable. Open Folder and Forget Missing Item discards only that old saved decision, keeps present-file decisions, and upgrades the session. Close Folder changes nothing." = "Há uma decisão antiga para 1 arquivo ausente desta pasta. O Louppe não sabe se ele foi excluído de propósito ou está temporariamente indisponível. Abrir pasta e esquecer item ausente descarta apenas essa decisão, mantém as dos arquivos presentes e atualiza a sessão. Fechar pasta não altera nada.";
-"Older decisions refer to {0} files missing from this folder. Louppe cannot tell whether they were deleted intentionally or are temporarily unavailable. Open Folder and Forget Missing Items discards only those old saved decisions, keeps present-file decisions, and upgrades the session. Close Folder changes nothing." = "Há decisões antigas para {0} arquivos ausentes desta pasta. O Louppe não sabe se foram excluídos de propósito ou estão temporariamente indisponíveis. Abrir pasta e esquecer itens ausentes descarta apenas essas decisões, mantém as dos arquivos presentes e atualiza a sessão. Fechar pasta não altera nada.";
 "Oldest first" = "Mais antigo primeiro";
 "On" = "Ligado";
 "One media/XMP family has equivalent destination names. Export separately without XMP, or rename the files first." = "Uma família de mídia/XMP tem nomes de destino equivalentes. Exporte separadamente sem XMP ou renomeie os arquivos primeiro.";
@@ -675,19 +582,12 @@
 "Only paired {0} files in the current selection are included." = "Somente os arquivos emparelhados {0} na seleção atual estão incluídos.";
 "Only paired {0} files shown by the current filter are included." = "Somente os arquivos {0} pareados mostrados pelo filtro atual estão incluídos.";
 "Only selected items leave the folder." = "Só os itens selecionados saem da pasta.";
-"Only {0} considered — every unselected item stays in the folder." = "Só {0} é considerado; todos os itens não selecionados ficam na pasta.";
-"Only {0} visible items are considered; {1} hidden items stay untouched." = "Só {0} itens visíveis são considerados; os {1} ocultos não são alterados.";
 "Open Anyway" = "Abrir mesmo assim";
-"Open Command Palette" = "Abrir paleta de comandos";
 "Open Folder…" = "Abrir pasta…";
 "Open Export" = "Abrir exportação";
 "Open Filter and focus Search" = "Abrir filtro e focar na busca";
 "Open Folder" = "Abrir pasta";
-"Open Folder and Forget Missing Item" = "Abrir pasta e esquecer item ausente";
-"Open Folder and Forget Missing Items" = "Abrir pasta e esquecer itens ausentes";
 "Open Recent Folder “{0}”" = "Abrir pasta recente “{0}”";
-"Open a media folder" = "Abrir uma pasta de mídia";
-"Open another folder" = "Abrir outra pasta";
 "Open as New Session" = "Abrir como nova sessão";
 "Open as a New Session?" = "Abrir como nova sessão?";
 "Open in Gallery" = "Abrir na Galeria";
@@ -726,7 +626,6 @@
 "Play" = "Reproduzir";
 "Play media to monitor loudness" = "Reproduza a mídia para ver o nível de áudio";
 "Play or Pause Current Media" = "Reproduzir ou pausar a mídia atual";
-"Play or pause media; Space advances on photos" = "Reproduzir ou pausar; Espaço avança nas fotos";
 "Play or pause the current video or audio recording" = "Reproduzir ou pausar o vídeo ou gravação de áudio atual";
 "Play {0}" = "Reproduzir {0}";
 "Playback position {0} percent" = "Posição da reprodução {0} por cento";
@@ -738,8 +637,6 @@
 "Preview" = "Prévia";
 "Preview a metadata-based folder layout" = "Visualizar a estrutura de pastas por metadados";
 "Preview names built from date, time, camera, lens, and sequence" = "Visualizar nomes criados com data, hora, câmera, lente e sequência";
-"Previous / next item or Grid row" = "Item anterior / próximo ou linha da Grade";
-"Previous / next item; arrows seek in Gallery video" = "Item anterior / próximo; as setas deslocam o vídeo na Galeria";
 "Previous filenames restored" = "Nomes anteriores restaurados";
 "Previous folders and unrelated files stay untouched." = "As pastas anteriores e os arquivos não relacionados não são alterados.";
 "Previous folders restored" = "Pastas anteriores restauradas";
@@ -752,17 +649,12 @@
 "Quick Start and supported formats" = "Início rápido e formatos suportados";
 "Preset" = "Predefinição";
 "Quit Without Saving" = "Sair sem salvar";
-"RAW 9 needs macOS 27, a supported file, and Apple’s model resources. Retry, or choose Apple Default in the RAW menu." = "RAW 9 requer macOS 27, um arquivo compatível e os recursos do modelo da Apple. Tente novamente ou escolha Padrão da Apple no menu RAW.";
 "RAW and JPEG photo" = "Foto RAW e JPEG";
 "RAW at all zoom levels" = "RAW em todos os níveis de zoom";
 "RAW decode" = "Decodificação RAW";
-"RAW decode — scaled Core Image decode of sensor data, not a camera-maker per-photosite histogram." = "Decodificação RAW. O Core Image decodifica os dados do sensor em escala reduzida; não é um histograma do fabricante por fotossítio.";
 "RAW display" = "Visualização RAW";
-"RAW display and decoder. RAW 9 requires a supported macOS 27 file and uses more time and memory." = "Visualização e decodificador RAW. RAW 9 requer um arquivo compatível com macOS 27 e usa mais tempo e memória.";
-"RAW from 1 RAW + JPEG pair" = "RAW de 1 par RAW + JPEG";
 "RAW or JPEG sets both files’ decision, stars, and color in one undoable action. XMP is written only after you review and confirm a new plan." = "Escolher RAW ou JPEG define a decisão, estrelas e cor dos dois arquivos em uma ação que pode ser desfeita. O XMP só é gravado após revisar e confirmar um novo plano.";
 "RAW unavailable" = "RAW indisponível";
-"RAWs from {0} RAW + JPEG pairs" = "RAWs de {0} pares RAW + JPEG";
 "Range" = "Intervalo";
 "Rate & label" = "Avaliar e etiquetar";
 "Ratings and item actions apply to both files, except RAW-only and JPEG-only Trash." = "Avaliações e ações se aplicam aos dois arquivos, exceto mover só RAW ou só JPEG para a Lixeira.";
@@ -774,7 +666,6 @@
 "Recorded" = "Gravado";
 "Recovering interrupted files" = "Recuperando arquivos interrompidos";
 "Recovery couldn't verify ownership of {0}. The file remains untouched." = "A recuperação não conseguiu verificar a propriedade de {0}. O arquivo não foi alterado.";
-"Recovery couldn't verify the original {0}, so it preserved every copy." = "A recuperação não conseguiu verificar o original {0} e preservou todas as cópias.";
 "Recovery found an invalid temporary path and left it untouched." = "A recuperação encontrou um caminho temporário inválido e não o alterou.";
 "Recovery found different contents in {0} and {1}. Both remain intact." = "A recuperação encontrou conteúdos diferentes em {0} e {1}. Ambos permanecem intactos.";
 "Recovery found multiple possible copies of {0}. All remain untouched." = "A recuperação encontrou várias cópias possíveis de {0}. Nenhuma foi alterada.";
@@ -795,23 +686,17 @@
 "Rename Files Anyway" = "Renomear arquivos mesmo assim";
 "Rename Files…" = "Renomear arquivos…";
 "Rename finished with problems" = "Renomeação concluída com problemas";
-"Rename {0} files?" = "Renomear {0} arquivos?";
 "Renames matching RAW + JPEG and recognized XMP together. Lightroom .acr companions stay unchanged." = "Renomeia juntos os RAW + JPEG e XMP reconhecidos correspondentes. Os arquivos Lightroom .acr não mudam.";
 "Renaming files…" = "Renomeando arquivos…";
 "Renaming {0}" = "Renomeando {0}";
 "Rendered image estimate" = "Estimativa de imagem renderizada";
-"Rendered image estimate — measured from the displayed preview." = "Estimativa de imagem renderizada, medida a partir da prévia exibida.";
 "Rescan Folder" = "Verificar pasta novamente";
-"Rescan the current folder" = "Verificar a pasta atual novamente";
 "Reset" = "Redefinir";
 "Reset Filters" = "Redefinir filtros";
 "Resolution" = "Resolução";
 "Resolution for {0}" = "Resolução para {0}";
 "Resolve RAW + JPEG Conflicts…" = "Resolver conflitos RAW + JPEG…";
 "Resolve RAW + JPEG Metadata" = "Resolver metadados RAW + JPEG";
-"Resolve {0} filename conflict before renaming." = "Resolva {0} conflito de nomes antes de renomear.";
-"Resolve {0} filename conflicts before renaming." = "Resolva {0} conflitos de nomes antes de renomear.";
-"Restore Quality Cue Defaults" = "Restaurar padrões dos indicadores de qualidade";
 "Restore Review Defaults" = "Restaurar padrões de revisão";
 "Restore finished with problems" = "Restauração concluída com problemas";
 "Restore normal filtered order" = "Restaurar ordem filtrada normal";
@@ -846,14 +731,11 @@
 "Review a visual overview of the folder" = "Revisar uma visão geral da pasta";
 "Review folders before their subfolders; files stay chronological." = "Revise as pastas antes de suas subpastas; os arquivos mantêm a ordem cronológica.";
 "Review groups" = "Grupos de revisão";
-"Review matching RAW + JPEG files together or separately in Filter or the Command Palette (⌘K). Search for RAW, JPEG, or pairing." = "Revise os arquivos RAW + JPEG correspondentes juntos ou separados em Filtrar ou na Paleta de comandos (⌘K). Pesquise RAW, JPEG ou emparelhamento.";
-"Review metadata" = "Revisar metadados";
 "Review one photo, video, or audio file at a time" = "Revisar uma foto, vídeo ou arquivo de áudio por vez";
 "Review the current video or audio recording at double speed" = "Revisar o vídeo ou áudio atual a 2×";
 "Review the current video or audio recording at normal speed" = "Revisar o vídeo ou áudio atual à velocidade normal";
 "Play the current video or audio recording at 1.5× speed" = "Reproduza o vídeo ou áudio atual na velocidade de 1.5×";
 "Play the current video or audio recording at 2.5× speed" = "Reproduza o vídeo ou áudio atual na velocidade de 2.5×";
-"Review the exact source-folder change before Louppe renames anything." = "Revise a alteração exata na pasta de origem antes de o Louppe renomear qualquer arquivo.";
 "Route Copies" = "Cópias por rotas";
 "Route copies to multiple folders" = "Copiar para várias pastas por rotas";
 "Routing issue: {0}" = "Problema de rotas: {0}";
@@ -861,7 +743,6 @@
 "Save and return to the folder chooser" = "Salva e volta ao seletor de pastas";
 "Save, then choose another media folder" = "Salva e escolhe outra pasta de mídia";
 "Saved" = "Salvo";
-"Saved Files Are Missing" = "Arquivos salvos ausentes";
 "Saved · see notice" = "Salvo · veja o aviso";
 "Saving…" = "Salvando…";
 "Scanning media" = "Verificando mídia";
@@ -869,7 +750,6 @@
 "Scanning “{0}”…" = "Verificando “{0}”…";
 "Scope" = "Escopo";
 "Scope for Actions Below" = "Escopo das ações abaixo";
-"Scroll or pinch to inspect; double-click for Fit. Navigation keeps the position; S resets it." = "Role ou faça o gesto de pinça para inspecionar; clique duas vezes para Ajustar. A navegação mantém a posição; S a redefine.";
 "Search Media…" = "Buscar mídia…";
 "Search actions" = "Buscar ações";
 "Search keyboard shortcuts" = "Buscar atalhos de teclado";
@@ -886,7 +766,6 @@
 "Seek Video Backward 5 Seconds" = "Retroceder 5 segundos no vídeo";
 "Seek Video Forward 0.5 Seconds" = "Avançar 0.5 segundos no vídeo";
 "Seek Video Forward 5 Seconds" = "Avançar 5 segundos no vídeo";
-"Seek five seconds in Gallery video" = "Deslocar cinco segundos no vídeo da Galeria";
 "Select & clean up" = "Selecionar e limpar";
 "Select All Visible Media" = "Selecionar todas as mídias visíveis";
 "Select Grid Item Above" = "Selecionar item acima na grade";
@@ -897,28 +776,17 @@
 "Select a playable video in Gallery first" = "Selecione primeiro um vídeo que possa ser reproduzido na Galeria";
 "Select a playable video or audio recording first" = "Selecione primeiro um vídeo ou gravação de áudio que possa ser reproduzido";
 "Select all" = "Selecionar todos";
-"Select all visible items" = "Selecionar todos os itens visíveis";
 "Select at least one color label to export." = "Selecione pelo menos uma etiqueta de cor para exportar.";
 "Select at least one decision tile above to export." = "Selecione pelo menos uma opção de decisão acima para exportar.";
 "Select at least one star rating to export." = "Selecione pelo menos uma avaliação por estrelas para exportar.";
 "Select every item that passes the current filter" = "Selecione cada item que passa o filtro atual";
-"Select one folder in Finder to open in Louppe." = "Selecione uma pasta no Finder para abri-la no Louppe.";
 "Select to First Item" = "Selecionar até o primeiro item";
 "Select to Last Item" = "Selecionar até o último item";
-"Select to the first / last item" = "Selecione até o primeiro / último item";
 "Selected" = "Selecionado";
 "Selected Louppe items" = "Itens Louppe selecionados";
-"Selection and clean up" = "Seleção e limpeza";
 "Sequence" = "Sequência";
-"Sequence follows capture time, then original path. Keep it when shots share a second." = "A sequência segue a hora de captura e depois o caminho original. Mantenha-a quando várias fotos compartilharem o mesmo segundo.";
 "Session data failed a safety check" = "Os dados de sessão não passaram na verificação de segurança";
 "Session save warning. {0}" = "Aviso de salvamento da sessão. {0}";
-"Session: {0}" = "Sessão: {0}";
-"Set 1 Star" = "Definir 1 estrela";
-"Set 2 Stars" = "Definir 2 estrelas";
-"Set 3 Stars" = "Definir 3 estrelas";
-"Set 4 Stars" = "Definir 4 estrelas";
-"Set 5 Stars" = "Definir 5 estrelas";
 "Set Blue Label" = "Definir etiqueta azul";
 "Set Green Label" = "Definir etiqueta verde";
 "Set Playback Speed to 1.5×" = "Definir velocidade de reprodução para 1.5×";
@@ -929,10 +797,6 @@
 "Set Red Label" = "Definir etiqueta vermelha";
 "Set Yellow Label" = "Definir etiqueta amarela";
 "Set {0} Color Label" = "Definir etiqueta de cor: {0}";
-"Set {0} Stars" = "Definir {0} estrelas";
-"Set {0} stars" = "Definir {0} estrelas";
-"Shadow clipping" = "Recorte de sombras";
-"Shadows" = "Sombras";
 "Shortest first" = "Mais curto primeiro";
 "Show Browser" = "Mostrar navegador";
 "Show Details" = "Mostrar detalhes";
@@ -951,14 +815,8 @@
 "All types are already shown" = "Todos os tipos já estão visíveis";
 "images only" = "apenas imagens";
 "recordings only" = "apenas gravações";
-"Show exact values and sources" = "Mostrar os valores e fontes exatos";
 "Show in Finder" = "Mostrar no Finder";
 "Show in Gallery" = "Mostrar na Galeria";
-"Show or hide Gallery thumbnail browser" = "Mostrar ou ocultar o navegador de miniaturas da Galeria";
-"Show or hide Info panel" = "Mostrar ou ocultar o painel de informações";
-"Show or hide media information (W)" = "Mostrar ou ocultar informações de mídia (W)";
-"Show or hide the Browser in the Gallery view (Q)" = "Mostrar ou ocultar o Navegador na área de Galeria (Q)";
-"Show or hide the red preview clipping overlay (X)" = "Mostrar ou ocultar o aviso vermelho de recorte tonal na prévia (X)";
 "Show quality cues" = "Mostrar indicadores de qualidade";
 "Show quick-start tips while reviewing" = "Mostrar as dicas de início rápido durante a revisão";
 "Show the folder in its normal filtered and sorted order." = "Mostra a pasta na ordem normal, filtrada e organizada.";
@@ -983,11 +841,8 @@
 "Slow shutter threshold in seconds" = "Limite de obturação lenta em segundos";
 "Slowest first" = "Mais lento primeiro";
 "Smaller Grid Thumbnails" = "Miniaturas da Grade menores";
-"Smaller Thumbnails" = "Miniaturas menores";
 "Smallest first" = "Menor primeiro";
 "Some apps may ignore sidecars for: {0}. Original media stays unchanged." = "Alguns apps podem ignorar os arquivos auxiliares de: {0}. A mídia original não muda.";
-"Some interrupted files are still untouched because a drive is unavailable. " = "Alguns arquivos interrompidos continuam sem alterações porque uma unidade está indisponível. ";
-"Some interrupted files are still untouched because drives are unavailable. " = "Alguns arquivos interrompidos continuam sem alterações porque há unidades indisponíveis. ";
 "Some interrupted files are still untouched." = "Alguns arquivos interrompidos continuam sem alterações.";
 "Some items could not be organized and stayed in their original folders." = "Alguns itens não puderam ser organizados e ficaram nas pastas originais.";
 "Some items could not be renamed and kept their previous names." = "Alguns itens não puderam ser renomeados e mantiveram os nomes anteriores.";
@@ -1002,7 +857,6 @@
 "Sort media by date, name, type, duration, or metadata" = "Ordenar mídia por data, nome, tipo, duração ou metadados";
 "Source folder" = "Pasta de origem";
 "Source folder organized" = "Pasta de origem organizada";
-"Source: {0}" = "Origem: {0}";
 "Star rating" = "Avaliação por estrelas";
 "Star ratings" = "Avaliações por estrelas";
 "Stars" = "Estrelas";
@@ -1026,9 +880,7 @@
 "Supported Formats" = "Formatos compatíveis";
 "Supported media" = "Mídia compatível";
 "Switch Gallery / Grid" = "Alternar Galeria / Grade";
-"Switch between Gallery and Grid views (Tab or G)" = "Alternar entre Galeria e Grade (Tab ou G)";
 "Switch to Gallery" = "Mudar para a Galeria";
-"Switch to Gallery first" = "Mudar para a Galeria primeiro";
 "Switch to Grid" = "Mudar para a grade";
 "Switch to Grid or Map first" = "Mude primeiro para a Grade ou o Mapa";
 "Symlink or unsafe file type" = "Link simbólico ou tipo de arquivo inseguro";
@@ -1131,7 +983,6 @@
 "Toggle a smaller preview in Gallery" = "Alternar prévia menor na Galeria";
 "Toggle full screen" = "Alternar a tela cheia";
 "Toggle phone-sized photo view" = "Alternar visualização da foto a tamanho de telefone";
-"Toggle photo clipping overlay" = "Alternar aviso de recorte tonal";
 "Toggle source-pixel inspection in Gallery" = "Alternar inspeção dos pixels originais na Galeria";
 "Toggle the camera, histogram, and metadata panel" = "Alternar a câmera, histograma e painel de metadados";
 "Toggle the thumbnail browser in Gallery" = "Alternar o navegador de miniaturas na Galeria";
@@ -1146,17 +997,12 @@
 "Two source files would have the same destination." = "Dois arquivos de origem teriam o mesmo destino.";
 "Type" = "Tipo";
 "Types" = "Tipos";
-"Unavailable" = "Indisponível";
 "Uncertain files remain untouched. Reviewing stays available; Copy, Move, Rename, Organize, and Clean Up are paused until recovery finishes." = "Arquivos incertos não são alterados. Você pode continuar revisando; Copiar, Mover, Renomear, Organizar e Limpar ficam pausados até a recuperação terminar.";
 "Unmarked" = "Sem marcação";
 "Undo" = "Desfazer";
 "Undo Clean Up with ⌘Z before closing this session, while the files remain in Trash." = "Desfaça Limpar com ⌘Z antes de fechar esta sessão, enquanto os arquivos estiverem na Lixeira.";
 "Undo Louppe Action" = "Desfazer ação do Louppe";
-"Undo the last decision, stars, color label, or clean-up (Z or ⌘Z)" = "Desfazer a última decisão, estrelas, etiqueta de cor ou limpeza (Z ou ⌘Z)";
-"Undo the latest review or file action" = "Desfazer a última ação de revisão ou arquivos";
 "Undo with ⌘Z before closing this session, while files remain in Trash. Emptying Trash permanently deletes them and may free that space." = "Desfaça com ⌘Z antes de fechar esta sessão, enquanto os arquivos estiverem na Lixeira. Esvaziar a Lixeira os exclui permanentemente e pode liberar esse espaço.";
-"Unified {0} RAW+JPEG conflict in Louppe. Review the new plan before continuing." = "{0} conflito RAW+JPEG foi unificado no Louppe. Revise o novo plano antes de continuar.";
-"Unified {0} RAW+JPEG conflicts in Louppe. Review the new plan before continuing." = "{0} conflitos RAW+JPEG foram unificados no Louppe. Revise o novo plano antes de continuar.";
 "Universal XMP" = "XMP universal";
 "Universal XMP stores stars, colors, and the full Louppe decision in portable fields." = "O XMP universal armazena estrelas, cores e a decisão completa do Louppe em campos compatíveis com outros apps.";
 "Unknown" = "Desconhecido";
@@ -1248,7 +1094,6 @@
 "Your latest ratings aren't saved" = "Suas avaliações recentes não foram salvas";
 "Your ratings are safe in Louppe's backup, but the folder session file couldn't be updated. Retry when the folder is available." = "Suas avaliações estão seguras no backup do Louppe, mas o arquivo de sessão da pasta não pôde ser atualizado. Tente novamente quando a pasta estiver disponível.";
 "Zoom from 30% to 400%. At 100%, one source pixel fills one display pixel." = "Zoom de 30% a 400%. Em 100%, um pixel original ocupa um pixel da tela.";
-"Zoom with the slider or pinch; pan with two-finger scrolling or dragging. S returns custom zoom to centered 100%, then toggles Fit. A toggles Phone size. Double-click a point to inspect it at 100%." = "Amplie com o controle deslizante ou gesto de pinça; desloque a imagem com dois dedos ou arrastando. S centraliza o zoom personalizado em 100% e depois alterna Ajustar. A alterna o tamanho de telefone. Clique duas vezes em um ponto para inspecioná-lo em 100%.";
 "accept photo" = "aceitar foto";
 "actual size" = "tamanho real";
 "analyze groups" = "analisar grupos";
@@ -1300,22 +1145,15 @@
 "increase grid size" = "aumentar tamanho da grade";
 "independent files" = "arquivos independentes";
 "item" = "item";
-"items" = "itens";
 "keep jpeg" = "manter o jpeg";
 "keep only yes" = "manter apenas sim";
 "keep photo" = "manter a fotografia";
 "keep raw" = "manter RAW";
-"kept 1 completed Move file at the destination" = "manteve 1 arquivo já movido no destino";
-"kept 1 completed copy at the destination" = "manteve 1 cópia concluída no destino";
-"kept {0} completed Move files at the destination" = "manteve {0} arquivos já movidos no destino";
-"kept {0} completed copies at the destination" = "manteve {0} cópias concluídas no destino";
 "leave folder" = "sair da pasta";
 "leave groups" = "sair dos grupos";
 "local analysis" = "análise local";
 "macOS can’t play this audio format. You can still rate and export it — {0}" = "O macOS não consegue reproduzir este formato de áudio. Você ainda pode avaliar e exportar {0}.";
 "macOS can’t play this video format. You can still rate and export it — {0}" = "O macOS não consegue reproduzir este formato de vídeo. Você ainda pode avaliar e exportar {0}.";
-"media item" = "item de mídia";
-"media items" = "itens de mídia";
 "metadata rename" = "renomear com metadados";
 "metadata search" = "pesquisa de metadados";
 "move into folders" = "mover para pastas";
@@ -1344,12 +1182,8 @@
 "remove filters" = "remover filtros";
 "remove selected" = "remover selecionados";
 "remove star rating" = "remover avaliação por estrelas";
-"removed 1 incomplete copy" = "removeu 1 cópia incompleta";
-"removed {0} incomplete copies" = "removeu {0} cópias incompletas";
 "rename files" = "renomear arquivos";
 "reset yes no" = "limpar sim não";
-"restored 1 original file" = "restaurou 1 arquivo original";
-"restored {0} original files" = "restaurou {0} arquivos originais";
 "review bursts" = "revisar sequências";
 "review duplicates" = "revisar duplicatas";
 "review group settings" = "ajustes de grupos de revisão";
@@ -1407,166 +1241,47 @@
 "zoom photo" = "ampliar foto";
 "{0} (XMP application packet)" = "{0} (pacote XMP de aplicativo)";
 "{0} (XMP safety record)" = "{0} (registro de segurança XMP)";
-"{0} (about {1}) will be moved to the Trash. The matching {2} files will stay in the folder." = "{0} (cerca de {1}) será movido para a Lixeira. Os arquivos {2} correspondentes ficarão na pasta.";
 "{0} (prepared XMP sidecar)" = "{0} (arquivo XMP auxiliar preparado)";
-"{0} (warning at {1}s or slower)" = "{0} (aviso em {1}s ou mais lento)";
-"{0} 1 group is visible. Review only — nothing is changed automatically." = "{0} Há 1 grupo visível. Apenas revisão. Nada muda automaticamente.";
 "{0} Help" = "Ajuda do {0}";
-"{0} Lightroom .acr companion will remain in place." = "{0} arquivo Lightroom .acr permanecerá no lugar.";
-"{0} Lightroom .acr companion will stay in the source folder, unexported." = "{0} arquivo Lightroom .acr ficará na pasta de origem, sem exportação.";
-"{0} Lightroom .acr companion will stay untouched beside originals. Louppe never reads or changes Lightroom heavy-edit data." = "{0} arquivo Lightroom .acr ficará intacto ao lado dos originais. O Louppe nunca lê nem altera os dados de edição avançada do Lightroom.";
-"{0} Lightroom .acr companions will remain in place." = "{0} arquivos Lightroom .acr permanecerão no lugar.";
-"{0} Lightroom .acr companions will stay in the source folder, unexported." = "{0} arquivos Lightroom .acr ficarão na pasta de origem, sem exportação.";
-"{0} Lightroom .acr companions will stay untouched beside originals. Louppe never reads or changes Lightroom heavy-edit data." = "{0} arquivos Lightroom .acr ficarão intactos ao lado dos originais. O Louppe nunca lê nem altera os dados de edição avançada do Lightroom.";
 "{0} XMP" = "{0} XMP";
 "{0} available of {1}" = "{0} disponível de {1}";
 "{0} available · Capacity unknown" = "{0} disponível · Capacidade desconhecida";
 "{0} changed after it was scanned. Rescan the folder before changing files." = "{0} mudou após a verificação. Verifique a pasta novamente antes de alterar arquivos.";
-"{0} changed after this folder was scanned{1}. " = "{0} mudou após a verificação desta pasta{1}. ";
 "{0} color label" = "etiqueta de cor {0}";
-"{0} conflict changed while the resolver was open and was not overwritten. The refreshed plan shows the current values." = "{0} conflito mudou enquanto o diálogo estava aberto e não foi sobrescrito. O plano atualizado mostra os valores atuais.";
-"{0} conflict choice was rejected because the files no longer formed one safe RAW+JPEG pair." = "{0} escolha de conflito foi recusada porque os arquivos não formavam mais um par RAW+JPEG seguro.";
-"{0} conflict choices were rejected because the files no longer formed one safe RAW+JPEG pair." = "{0} escolhas de conflito foram recusadas porque os arquivos não formavam mais um par RAW+JPEG seguro.";
-"{0} conflicts changed while the resolver was open and were not overwritten. The refreshed plan shows the current values." = "{0} conflitos mudaram enquanto o diálogo estava aberto e não foram sobrescritos. O plano atualizado mostra os valores atuais.";
 "{0} duration: {1}" = "Duração de {0}: {1}";
-"{0} excluded by decision, stars, or color" = "{0} excluídos por decisão, estrelas ou cor";
-"{0} existing · {1} to create · {2} to update · {3} application packet copied unchanged" = "{0} existentes · {1} a criar · {2} a atualizar · {3} pacote de aplicativo copiado sem alterações";
-"{0} existing · {1} to create · {2} to update · {3} application packets copied unchanged" = "{0} existentes · {1} a criar · {2} a atualizar · {3} pacotes de aplicativo copiados sem alterações";
 "{0} exists in both locations; Louppe left both untouched." = "{0} existe nos dois locais; o Louppe não alterou nenhum.";
-"{0} extension-qualified application packet will stay unchanged beside originals." = "{0} pacote de aplicativo com nome qualificado pela extensão ficará sem alterações ao lado dos originais.";
-"{0} extension-qualified application packets will stay unchanged beside originals." = "{0} pacotes de aplicativo com nomes qualificados pela extensão ficarão sem alterações ao lado dos originais.";
 "{0} failed for {1} ({2}: {3})." = "{0} falhou para {1} ({2}: {3}).";
-"{0} file will be copied. Originals stay in place." = "{0} arquivo será copiado. Os originais ficam onde estão.";
-"{0} filename or sidecar conflict must be resolved before moving." = "É preciso resolver {0} conflito de nomes ou arquivos auxiliares antes de mover.";
-"{0} filename or sidecar conflicts must be resolved before moving." = "É preciso resolver {0} conflitos de nomes ou arquivos auxiliares antes de mover.";
-"{0} files" = "{0} arquivos";
-"{0} files will be copied. Originals stay in place." = "{0} arquivos serão copiados. Os originais ficam onde estão.";
-"{0} folders" = "{0} pastas";
 "{0} fps" = "{0} fps";
-"{0} hour" = "{0} hora";
-"{0} hours" = "{0} horas";
-"{0} item couldn't be moved completely. " = "{0} item não pôde ser movido por completo. ";
-"{0} item match more than one route: {1}." = "{0} item corresponde a mais de uma rota: {1}.";
-"{0} item · {1} media file" = "{0} item · {1} arquivo de mídia";
-"{0} item · {1} media files" = "{0} item · {1} arquivos de mídia";
-"{0} items" = "{0} itens";
-"{0} items couldn't be moved completely. " = "{0} itens não puderam ser movidos por completo. ";
-"{0} items couldn't be moved to the Trash and stayed in the folder." = "{0} itens não puderam ser movidos para a Lixeira e ficaram na pasta.";
-"{0} items couldn't be restored from the Trash — they may have been deleted there." = "{0} itens não puderam ser restaurados da Lixeira; eles podem ter sido excluídos de lá.";
-"{0} items found" = "{0} itens encontrados";
-"{0} items have" = "{0} itens têm";
-"{0} items match more than one route: {1}." = "{0} itens correspondem a mais de uma rota: {1}.";
-"{0} items will be copied" = "{0} itens serão copiados";
-"{0} items will be moved" = "{0} itens serão movidos";
-"{0} items will be prepared for XMP publication" = "{0} itens serão preparados para gravar XMP";
-"{0} items will move out of {1} existing folder. Recognized XMP sidecars and grouped RAW+JPEG files follow their media. Nothing is overwritten." = "{0} itens sairão de {1} pasta existente. Os arquivos XMP reconhecidos e os RAW+JPEG agrupados acompanham sua mídia. Nada é sobrescrito.";
-"{0} items will move out of {1} existing folders. Recognized XMP sidecars and grouped RAW+JPEG files follow their media. Nothing is overwritten." = "{0} itens sairão de {1} pastas existentes. Os arquivos XMP reconhecidos e os RAW+JPEG agrupados acompanham sua mídia. Nada é sobrescrito.";
-"{0} items · {1} media file" = "{0} itens · {1} arquivo de mídia";
-"{0} items · {1} media files" = "{0} itens · {1} arquivos de mídia";
 "{0} live audio level" = "Nível de áudio ao vivo {0}";
-"{0} luminance histogram. Shadows {1}. Highlights {2}." = "Histograma de luminância de {0}. Sombras {1}. Altas luzes {2}.";
-"{0} match only when Mixed is selected in the corresponding menu." = "{0} correspondem somente quando Misto está selecionado no menu correspondente.";
-"{0} matches only when Mixed is selected in the corresponding menu." = "{0} corresponde somente quando Misto está selecionado no menu correspondente.";
-"{0} matching pairs reviewed separately." = "{0} pares correspondentes revisados separadamente.";
-"{0} matching pairs reviewed together." = "{0} pares correspondentes revisados em conjunto.";
-"{0} media files" = "{0} arquivos de mídia";
-"{0} minute" = "{0} minuto";
-"{0} minutes" = "{0} minutos";
-"{0} mixed-color pair" = "{0} par de cores mistas";
-"{0} mixed-color pairs" = "{0} pares de cores mistas";
-"{0} mixed-star pair" = "{0} par com avaliações diferentes";
-"{0} mixed-star pairs" = "{0} pares com avaliações diferentes";
-"{0} near black (warning at {1}% or more)" = "{0} perto do preto (aviso em {1}% ou mais)";
-"{0} near white (warning at {1}% or more)" = "{0} perto do branco (aviso em {1}% ou mais)";
 "{0} of {1} copied" = "{0} de {1} copiados";
-"{0} of {1} files" = "{0} de {1} arquivos";
 "{0} of {1} moved" = "{0} de {1} movidos";
-"{0} of {1} sidecar families" = "{0} de {1} famílias de arquivos auxiliares";
-"{0} outside this scope" = "{0} fora deste escopo";
-"{0} photo previews compared" = "{0} prévias de fotos comparadas";
-"{0} possible duplicate files checked" = "{0} possíveis arquivos duplicados verificados";
-"{0} quality cue" = "{0} indicador de qualidade";
-"{0} quality cues" = "{0} indicadores de qualidade";
-"{0} routed · {1} unmatched" = "{0} encaminhados · {1} sem correspondência";
-"{0} second" = "{0} segundo";
-"{0} selected" = "{0} selecionados";
-"{0} selected items are" = "{0} itens selecionados são";
-"{0} sidecar families are skipped after safety checks; listed media files still copy." = "{0} famílias de arquivos auxiliares são ignoradas após as verificações de segurança; os arquivos de mídia listados ainda são copiados.";
-"{0} sidecar family is skipped after safety checks; listed media files still copy." = "{0} família de arquivos auxiliares é ignorada após as verificações de segurança; os arquivos de mídia listados ainda são copiados.";
-"{0} stars" = "{0} estrelas";
 "{0} total · Available space unknown" = "{0} no total · Espaço disponível desconhecido";
-"{0} will be moved to the Trash (a RAW+JPEG pair counts as two), totaling about {1}. Undo with ⌘Z before closing this session, while files remain in Trash. Emptying Trash permanently deletes them and may free that space." = "{0} será movido para a Lixeira (um par RAW+JPEG conta como dois), com cerca de {1} no total. Desfaça com ⌘Z antes de fechar esta sessão, enquanto os arquivos estiverem na Lixeira. Esvaziá-la os exclui permanentemente e pode liberar esse espaço.";
 "{0} {1} RAW + JPEG" = "{0} {1} RAW + JPEG";
-"{0} {1} groups are visible. Review only — nothing is changed automatically." = "{0} Há {1} grupos visíveis. Apenas revisão. Nada muda automaticamente.";
-"{0} {1} selected · {2} files" = "{0} {1} selecionados · {2} arquivos";
-"{0} {1}s without a capture date" = "{0} sem data de captura ({1})";
 "{0}% view of {1}" = "Visualização de {1} em {0}%";
 "{0}, becomes {1}" = "{0}, torna-se {1}";
 "{0}, {1}, decision {2}, {3}, color {4}" = "{0}, {1}, decisão {2}, {3}, cor {4}";
-"{0}. {1}. Source: {2}. Review cue only." = "{0}. {1}. Origem: {2}. Apenas um indicador para revisão.";
 "“{0}” is no longer available. Reconnect it and try again." = "“{0}” não está mais disponível. Reconecte e tente novamente.";
-"…and {0} more" = "…e {0} mais";
-"…and {0} more media files" = "…e mais {0} arquivos de mídia";
-"⚠︎ {0} quality cue" = "⚠︎ {0} indicador de qualidade";
-"⚠︎ {0} quality cues" = "⚠︎ {0} indicadores de qualidade";
 "{0} dBFS" = "{0} dBFS";
-"{0} seconds" = "{0} segundos";
-"{0} s" = "{0} s";
 
 /* Quality cues, capture bursts, and date evidence. */
 " ({0} of {1} shown)" = " ({0} de {1} exibidos)";
 "% or above" = "% ou mais";
-"Checked" = "Verificado";
 "Checking photo dates…" = "Verificando datas das fotos…";
-"Checking…" = "Verificando…";
-"Date precision" = "Precisão da data";
-"Date source" = "Origem da data";
-"Date source unverified" = "Origem da data não verificada";
-"Date timezone" = "Fuso horário da data";
-"EXIF digitized time" = "Hora de digitalização EXIF";
-"EXIF original capture time" = "Hora de captura original EXIF";
-"File creation date · inferred capture time" = "Data de criação do arquivo · hora de captura inferida";
 "Groups consecutive photo dates within the chosen gap. File creation dates are inferred; separate shutter presses and cameras can mix." = "Agrupa fotos consecutivas cujas datas estão dentro do intervalo escolhido. Datas de criação de arquivos são tratadas como inferidas; acionamentos separados do obturador e câmeras diferentes podem se misturar.";
-"ISO and shutter are camera clues, not measured noise or blur. Missing fields are not a clean result." = "ISO e obturador são indicadores da câmera, não medições de ruído ou desfoque. Campos ausentes não indicam um resultado sem problemas.";
-"Image measurement unavailable. Try Rescan Folder if the file changed." = "Medição da imagem indisponível. Use Verificar pasta novamente se o arquivo mudou.";
-"Inspect clipping in Gallery" = "Inspecionar recorte tonal na Galeria";
-"Linear luminance ≤ 0.002 / ≥ 0.995; Apple Default RAW decode." = "Luminância linear ≤ 0.002 / ≥ 0.995; decodificação RAW Padrão da Apple.";
-"Measured ISO {0}; threshold ≥ ISO {1}." = "ISO medido: {0}; limite ≥ ISO {1}.";
-"Measured {0} s; threshold ≥ {1} s." = "Medido: {0} s; limite ≥ {1} s.";
-"Measured {0}%; threshold ≥ {1}%." = "Medido: {0}%; limite ≥ {1}%.";
 "Near-black area" = "Área quase preta";
 "Near-black area threshold in percent" = "Limite da área quase preta em porcentagem";
 "Near-white area" = "Área quase branca";
 "Near-white area threshold in percent" = "Limite da área quase branca em porcentagem";
 "No UTC offset; assumed {0}" = "Sem deslocamento UTC; {0} presumido";
-"No enabled cue matches. This is not a quality verdict." = "Nenhum indicador ativado corresponde. Isso não é um veredito de qualidade.";
-"Partial coverage" = "Cobertura parcial";
 "Pause checks" = "Pausar verificações";
-"Photo cues only. This media type has not been analyzed." = "Apenas indicadores de fotos. Este tipo de mídia não foi analisado.";
 "Photo dates: {0} of {1}; {2} inferred. Missing dates are excluded." = "Datas das fotos: {0} de {1}; {2} inferidas. Fotos sem data são excluídas.";
-"Quality cues disabled" = "Indicadores de qualidade desativados";
-"Quality cues for {0}. {1}. {2}" = "Indicadores de qualidade de {0}. {1}. {2}";
-"RAW measurement unavailable; preview evidence only." = "Medição RAW indisponível; apenas evidências da prévia.";
-"Recorded date/time" = "Data e hora registradas";
-"Rendered image estimate — measured from a scaled rendered preview." = "Estimativa da imagem renderizada, medida a partir de uma prévia renderizada e redimensionada.";
 "Resume checks" = "Retomar verificações";
-"Rules" = "Regras";
 "Show capture bursts" = "Mostrar sequências de fotos";
-"Subseconds: 0.{0} s" = "Fração de segundo: 0.{0} s";
-"TIFF date/time" = "Data e hora TIFF";
-"Unchecked" = "Não verificado";
-"Whole image, scaled to {0}. Near-black / near-white samples: {1}. {2}" = "Imagem inteira, redimensionada para {0}. Amostras quase pretas / quase brancas: {1}. {2}";
-"Whole seconds only; equal-time order uses filename identity" = "Apenas segundos inteiros; horários iguais são ordenados pela identidade do nome do arquivo";
 "inferred dates" = "datas inferidas";
-"sRGB luminance 0–5 / 250–255; rendered preview." = "Luminância sRGB 0–5 / 250–255; prévia renderizada.";
 
 /* Quality cues, capture bursts, and date evidence. */
 "Checks found matching photos. Select one to continue reviewing." = "As verificações encontraram fotos correspondentes. Selecione uma para continuar a revisão.";
 "Choose a matching item" = "Escolha um item correspondente";
-
-"Saved decisions for {0} files need checking. You can keep reviewing; previous decisions are preserved." = "É preciso verificar as decisões salvas de {0} arquivos. Você pode continuar revisando; as decisões anteriores são preservadas.";
-
-"Restored saved decisions for {0} identical files." = "Decisões salvas restauradas para {0} arquivos idênticos.";
 
 "File unavailable" = "Arquivo indisponível";
 
@@ -1616,12 +1331,6 @@
 
 "Check Saved Decisions…" = "Verificar decisões salvas…";
 
-"No enabled cues." = "Nenhum indicador ativado.";
-
-"Measurement details" = "Detalhes da medição";
-
-"ISO and shutter use camera settings, not measured noise or blur. Near-white and near-black cues estimate image areas from a scaled RAW decode or preview." = "ISO e obturador usam ajustes da câmera, não medições de ruído ou desfoque. Os indicadores de áreas quase brancas e quase pretas estimam áreas a partir de uma decodificação RAW reduzida ou prévia.";
-
 "Luminance histogram" = "Histograma de luminância";
 
 "Quality cues for {0}" = "Indicadores de qualidade de {0}";
@@ -1665,17 +1374,12 @@
 
 "Updates are disabled in this review build." = "As atualizações estão desativadas nesta versão de avaliação.";
 
-
 "Source code" = "Código-fonte";
 
 /* Filter and Settings refinements. */
 "Louppe info" = "Informações do Louppe";
 "s" = "s";
 "0.5–10 seconds between photos. Separate shutter presses or cameras may be grouped together." = "0.5–10 segundos entre fotos. Disparos separados ou fotos de câmeras diferentes podem ser agrupados.";
-"Image checks: {0} of {1} photos. Some cues may be unavailable." = "Imagens verificadas: {0} de {1}. Alguns indicadores podem estar indisponíveis.";
-"Capture burst · {0} {1}" = "Sequência de fotos · {0} {1}";
-"1 group" = "1 grupo";
-"{0} groups" = "{0} grupos";
 
 "Zoom In" = "Ampliar";
 
@@ -1689,19 +1393,7 @@
 "run" = "executar";
 "close" = "fechar";
 "Metadata (XMP)" = "Metadados (XMP)";
-"Loading" = "Carregando";
-"photos" = "fotos";
-"1 photo without a capture date" = "1 foto sem data de captura";
-"{0} photos without a capture date" = "{0} fotos sem data de captura";
-"1 media item without a capture date" = "1 item de mídia sem data de captura";
-"{0} media items without a capture date" = "{0} itens de mídia sem data de captura";
 "Metadata (XMP) complete" = "Metadados (XMP) concluídos";
-"1 file renamed" = "1 arquivo renomeado";
-"{0} files renamed" = "{0} arquivos renomeados";
-"1 file moved" = "1 arquivo movido";
-"{0} files moved" = "{0} arquivos movidos";
-"1 file restored" = "1 arquivo restaurado";
-"{0} files restored" = "{0} arquivos restaurados";
 
 /* Export quick picks. */
 "Keepers (Yes)" = "Aprovadas (Sim)";
@@ -1722,35 +1414,22 @@
 "Show / Hide Browser" = "Mostrar / Ocultar navegador";
 "Show / Hide Info" = "Mostrar / Ocultar informações";
 "Toggle clipping overlay" = "Mostrar ou ocultar sobreposição de recorte tonal";
-"2 stars" = "2 estrelas";
-"3 stars" = "3 estrelas";
-"4 stars" = "4 estrelas";
-"5 stars" = "5 estrelas";
 "Follow keyboard layout" = "Seguir o layout do teclado";
 "Physical key positions" = "Posições físicas das teclas";
 "{0} position" = "Posição de {0}";
 "Film simulation" = "Simulação de filme";
 "Show or hide the red preview clipping overlay ({0})" = "Mostrar ou ocultar a sobreposição vermelha de recorte tonal da prévia ({0})";
-"Zoom with the slider or pinch; pan with two-finger scrolling or dragging. {0} returns custom zoom to centered 100%, then toggles Fit. {1} toggles Phone size. Double-click a point to inspect it at 100%." = "Use o controle deslizante ou o gesto de pinça para ampliar; role com dois dedos ou arraste para mover a imagem. {0} retorna o zoom personalizado a 100% centralizado e depois alterna para Ajustar. {1} alterna o tamanho Telefone. Clique duas vezes em um ponto para examiná-lo a 100%.";
 "Change review keys and keyboard-layout behavior in Settings → Keyboard shortcuts." = "Altere as teclas de revisão e o comportamento do layout em Ajustes → Atalhos de teclado.";
 "Match shortcuts by" = "Identificar atalhos por";
 "Physical positions keep the same finger movements on Dvorak and other layouts. Position names refer to a QWERTY keyboard." = "As posições físicas mantêm os mesmos movimentos dos dedos no Dvorak e em outros layouts. Os nomes das posições se referem a um teclado QWERTY.";
-"Customize shortcuts" = "Personalizar atalhos";
-"Click a shortcut, then press one key without modifiers. Escape cancels. Arrows, Tab, Space, and Command shortcuts stay unchanged." = "Clique em um atalho e pressione uma tecla sem modificadores. Escape cancela. As setas, Tab, Espaço e os atalhos com Command permanecem iguais.";
-"That key or position is already used for {0}. Choose another key." = "Essa tecla ou posição já é usada para {0}. Escolha outra tecla.";
-"Press a letter, number, or punctuation key without modifiers." = "Pressione uma tecla de letra, número ou pontuação sem modificadores.";
-"Restore Shortcut Defaults" = "Restaurar atalhos padrão";
 "Press a key…" = "Pressione uma tecla…";
 "{0}: {1}" = "{0}: {1}";
 "Click to record a shortcut. Escape cancels." = "Clique para gravar um atalho. Escape cancela.";
 "Dismiss" = "Dispensar";
 "Show or hide the Browser in the Gallery view ({0})" = "Mostrar ou ocultar o navegador na visualização Galeria ({0})";
 "Show or hide media information ({0})" = "Mostrar ou ocultar informações da mídia ({0})";
-"Copy or move selected media, or write Metadata (XMP) sidecars ({0} or ⌘E)" = "Copiar ou mover a mídia selecionada, ou gravar arquivos auxiliares de metadados (XMP) ({0} ou ⌘E)";
 
 /* Current shortcut hints. */
-"{0} Yes · {1} No · arrows browse · ⌘Z undo. Decisions save automatically; No leaves files in place." = "{0} Sim · {1} Não · setas para navegar · ⌘Z para desfazer. As decisões são salvas automaticamente; Não mantém os arquivos no lugar.";
-"Undo the last decision, stars, color label, or clean-up ({0} or ⌘Z)" = "Desfazer a última decisão, estrelas, etiqueta de cor ou limpeza ({0} ou ⌘Z)";
 "Clear all Yes/No decisions ({0})" = "Limpar todas as decisões Sim/Não ({0})";
 "Scroll or pinch to inspect; double-click for Fit. Navigation keeps the position; {0} resets it." = "Role ou use o gesto de pinça para examinar; clique duas vezes para Ajustar. A navegação mantém a posição; {0} a redefine.";
 
@@ -1767,7 +1446,6 @@
 "Outside Gallery video seeking" = "Fora da busca temporal de vídeo na Galeria";
 "Navigation" = "Navegação";
 "Playback" = "Reprodução";
-"Actions" = "Ações";
 "Previous row" = "Linha anterior";
 "Next row" = "Próxima linha";
 "Seek backward" = "Retroceder no vídeo";
@@ -1778,57 +1456,43 @@
 "Scroll or pinch to inspect; double-click for Fit. Navigation keeps the position." = "Role ou faça o gesto de pinça para inspecionar; clique duas vezes para Ajustar. A navegação mantém a posição.";
 "Show or hide the red preview clipping overlay" = "Mostrar ou ocultar a sobreposição vermelha de recorte da prévia";
 "No shortcut assigned" = "Nenhum atalho atribuído";
-"Change playback speed; previous / next item without playback" = "Alterar a velocidade de reprodução; item anterior / próximo sem reprodução";
 "Zoom with the slider or pinch; pan with two-finger scrolling or dragging. Double-click a point to inspect it at 100%. Use the photo size controls to return to Fit, 100%, or Phone size." = "Amplie com o controle deslizante ou gesto de pinça; mova com rolagem de dois dedos ou arrastando. Clique duas vezes em um ponto para inspecioná-lo em 100%. Use os controles de tamanho para voltar a Ajustar, 100% ou tamanho de Celular.";
 "Each key below shows when it applies. Shared keys perform different actions only in separate views or media contexts." = "Cada tecla abaixo mostra quando se aplica. Teclas compartilhadas executam ações diferentes apenas em visualizações ou contextos de mídia separados.";
 "Use your assigned shortcuts to mark an item Yes or No. Press again to make it Unmarked; that never advances. By default, a new mark advances to the next item and stops at the end (Settings → General → Review). Stars and color labels are independent." = "Use seus atalhos atribuídos para marcar um item como Sim ou Não. Pressione de novo para deixá-lo sem marcação; isso nunca avança. Por padrão, uma nova marcação avança para o próximo item e para no final (Ajustes → Geral → Revisão). Estrelas e etiquetas de cor são independentes.";
 "Add several keys to an action. A key can be shared only when its view and media contexts do not overlap." = "Adicione várias teclas a uma ação. Uma tecla só pode ser compartilhada quando seus contextos de visualização e mídia não se sobrepõem.";
 "Find a shortcut" = "Buscar um atalho";
 "No matching shortcuts." = "Nenhum atalho correspondente.";
-"Fixed shortcuts" = "Atalhos fixos";
-"These shortcuts keep their standard behavior and cannot be reassigned here." = "Estes atalhos mantêm o comportamento padrão e não podem ser reatribuídos aqui.";
-"Restore all shortcuts for the selected matching mode." = "Restaurar todos os atalhos do modo de correspondência selecionado.";
-"Add shortcut" = "Adicionar atalho";
 "Add shortcut for {0}" = "Adicionar atalho para {0}";
 "Choose a key to see what it does." = "Escolha uma tecla para ver o que ela faz.";
 "Assign…" = "Atribuir…";
 "Assign {0} to an action" = "Atribuir {0} a uma ação";
 "Assigned to {0}." = "Atribuído a {0}.";
 "Shift with a letter works like the letter alone." = "Shift com uma letra funciona como a letra sozinha.";
-"Defaults overlap another shortcut. Remove that assignment first." = "Os padrões se sobrepõem a outro atalho. Remova essa atribuição primeiro.";
 "Restore defaults for this action" = "Restaurar padrões desta ação";
 "Remove shortcut" = "Remover atalho";
 "Remove {0} from {1}" = "Remover {0} de {1}";
 "Record key…" = "Registrar tecla…";
 "Cancel new shortcut" = "Cancelar novo atalho";
-"Choose when it applies, then press one key without modifiers. Escape cancels." = "Escolha quando se aplica e pressione uma tecla sem modificadores. Escape cancela.";
-"When" = "Quando";
 "When {0} applies" = "Quando {0} se aplica";
 "Already used for {0} in {1}. Choose another key or a separate context." = "Já usada para {0} em {1}. Escolha outra tecla ou um contexto separado.";
 "Press one letter, number, punctuation key, arrow, Tab, or Space without modifiers." = "Pressione uma letra, número, pontuação, seta, Tabulação ou Espaço sem modificadores.";
 "Use Yes and No to decide, and navigation controls to browse. ⌘Z undoes your last action. Decisions save automatically; No leaves files in place." = "Use Sim e Não para decidir e os controles de navegação para percorrer. ⌘Z desfaz a última ação. As decisões são salvas automaticamente; Não mantém os arquivos no lugar.";
-"Switch between Gallery and Grid views ({0})" = "Alternar entre Galeria e Grade ({0})";
 "Search filters" = "Buscar nos filtros";
 "Command palette" = "Paleta de comandos";
 "Rescan folder" = "Examinar pasta novamente";
 "Trash selected items" = "Mover arquivos selecionados para o Lixo";
 "Select all filtered items" = "Selecionar todos os itens filtrados";
-"Resize Grid thumbnails" = "Redimensionar miniaturas da Grade";
 "Playback speed; previous / next item for other media" = "Velocidade de reprodução; item anterior / próximo para outras mídias";
 "Seek video by five seconds in Gallery" = "Avançar ou retroceder cinco segundos no vídeo da Galeria";
-"Extend selection to the first / last item" = "Estender seleção até o primeiro / último item";
 "Clear selection" = "Limpar seleção";
 
 /* Multiple keyboard shortcuts and context-specific assignments. */
-"Restore defaults for this mode" = "Restaurar padrões deste modo";
 "Open folder" = "Abrir pasta";
-"Clear selection or cancel scan" = "Limpar seleção ou cancelar verificação";
 
 /* Multiple keyboard shortcuts and context-specific assignments. */
 "Settings" = "Ajustes";
 
 /* Help: renaming keepers. */
-"To rename keepers, filter to Yes, open Command Palette (⌘K) → Rename Files…, and choose Filtered. Preview the names before confirming; ⌘Z restores the previous names." = "Para renomear as fotos que deseja manter, filtre por Sim, abra Paleta de comandos (⌘K) → Renomear arquivos… e escolha Filtrado. Confira os nomes antes de confirmar; ⌘Z restaura os anteriores.";
 
 /* Command shortcut discovery and customization */
 "Quit Louppe" = "Sair do Louppe";
@@ -1848,7 +1512,6 @@
 "Single key" = "Tecla única";
 "Command shortcut" = "Atalho com Command";
 "Standard Mac shortcut" = "Atalho padrão do Mac";
-"Press Command and a letter. Add Shift if needed." = "Pressione Command e uma letra. Adicione Shift se necessário.";
 "Press a shortcut…" = "Pressione um atalho…";
 "Undo the last decision, stars, color label, or clean-up ({0})" = "Desfazer a última decisão, estrelas, etiqueta de cor ou limpeza ({0})";
 "Copy or move selected media, or write Metadata (XMP) sidecars ({0})" = "Copiar ou mover a mídia selecionada, ou gravar arquivos auxiliares de metadados (XMP) ({0})";
@@ -1866,8 +1529,6 @@
 
 "Apple Photos" = "Fotos da Apple";
 
-"Apple Photos capture date" = "Data de captura do Fotos da Apple";
-
 "Album" = "Álbum";
 
 "Photo" = "Foto";
@@ -1878,12 +1539,6 @@
 
 "No photos or videos match this selection." = "Nenhuma foto ou vídeo corresponde a esta seleção.";
 
-"Photos couldn't provide a file for “{0}”. Try another batch or check it in Photos." = "O Fotos não forneceu um arquivo para “{0}”. Tente outro lote ou verifique no Fotos.";
-
-"This batch exceeds the 5 GB review limit. Choose a smaller batch or a narrower date range." = "Este lote excede o limite de revisão de 5 GB. Escolha um lote menor ou um intervalo de datas mais curto.";
-
-"Open Batch" = "Abrir lote";
-
 "Source" = "Origem";
 
 "All Photos and Videos" = "Todas as fotos e vídeos";
@@ -1892,39 +1547,13 @@
 
 "Through" = "Até";
 
-"Batch size" = "Tamanho do lote";
-
-"Batch {0} of {1}" = "Lote {0} de {1}";
-
 "Reading Photos selection…" = "Lendo a seleção do Fotos…";
-
-"{0} items match this selection." = "{0} itens correspondem a esta seleção.";
-
-"Download originals from iCloud if needed" = "Baixar originais do iCloud se necessário";
-
-"Only this batch is copied for review. Decisions save in Louppe; your Photos library stays unchanged. Live Photos use their still image." = "Apenas este lote é copiado para revisão. As decisões são salvas no Louppe; sua fototeca do Fotos não muda. Live Photos usam a imagem estática.";
-
-"Preparing {0} of {1} items…" = "Preparando {0} de {1} itens…";
 
 "Saving decisions before opening Photos…" = "Salvando decisões antes de abrir o Fotos…";
 
-"Originals stored in iCloud may take longer to download." = "Os originais armazenados no iCloud podem demorar mais para baixar.";
-
-"Apple Photos · {0}–{1} of {2}" = "Fotos da Apple · {0}–{1} de {2}";
-
-"Decisions saved in Louppe" = "Decisões salvas no Louppe";
-
 "Choose Photos…" = "Escolher fotos…";
 
-"Previous Batch" = "Lote anterior";
-
-"Next Batch" = "Próximo lote";
-
 "Close Photos review" = "Fechar revisão do Fotos";
-
-"Batch" = "Lote";
-
-"This original is stored in iCloud. Enable downloads above, then open the batch again." = "Este original está no iCloud. Ative os downloads acima e abra o lote novamente.";
 
 "Recent Dates" = "Datas recentes";
 
@@ -1932,12 +1561,7 @@
 
 "Last 7 Days" = "Últimos 7 dias";
 
-"Download and Open Batch" = "Baixar e abrir lote";
-
-"This original is stored in iCloud. Download it to open this batch." = "Este original está no iCloud. Baixe-o para abrir este lote.";
-
 "Copy selected Photos originals to another folder ({0})" = "Copiar os originais selecionados do Fotos para outra pasta ({0})";
-
 
 /* Progressive Photos review */
 "Photos originals use one-destination Copy. Choose Copy and a destination folder." = "Os originais de Fotografias são copiados para uma pasta. Escolha Copiar e uma pasta de destino.";
@@ -1948,7 +1572,6 @@
 "Review image is in iCloud. Allow review downloads or retry when online." = "A imagem de revisão está no iCloud. Permita a transferência ou tente novamente com ligação.";
 "Photos couldn't provide this review image. Check access or retry." = "Fotografias não conseguiu fornecer esta imagem. Verifique o acesso ou tente novamente.";
 "Photos is busy. Retry this item." = "Fotografias está ocupado. Tente este item novamente.";
-"This Photos batch is closed. Open it again." = "Este lote de Fotografias está fechado. Abra-o novamente.";
 "Capture grouping uses Photos dates. Exact and similar-file analysis require local originals." = "O agrupamento usa as datas de Fotografias. A análise de ficheiros idênticos e semelhantes requer originais locais.";
 "Original quality checks are unavailable during Photos preview review." = "As verificações de qualidade do original estão indisponíveis durante a revisão de pré-visualizações.";
 "Allow iCloud Originals" = "Permitir originais do iCloud";
@@ -1957,10 +1580,8 @@
 "Progress counts original files. iCloud downloads may take longer." = "O progresso conta ficheiros originais. As transferências do iCloud podem demorar mais.";
 "Unavailable until originals load" = "Indisponível até carregar os originais";
 "Allow iCloud Review Images" = "Permitir imagens de revisão do iCloud";
-"Review images load as you browse. Photos may download source data to make a preview. Originals are requested separately for original detail and Copy. Decisions save in Louppe; your library stays unchanged. Live Photos use their still image." = "As imagens carregam ao navegar. Fotografias pode transferir dados de origem para criar uma pré-visualização. Os originais são pedidos à parte para detalhe e cópia. As decisões ficam no Louppe; a fototeca não muda. Live Photos usa a imagem fixa.";
 "Opening the selection does not download its originals." = "Abrir a seleção não transfere os originais.";
 "Preview review · decisions saved in Louppe" = "Revisão de pré-visualizações · decisões guardadas no Louppe";
-"Photos may download source data to make a review image." = "Fotografias pode transferir dados de origem para criar uma imagem de revisão.";
 "iCloud Access" = "Acesso ao iCloud";
 "Loading review image" = "A carregar imagem de revisão";
 "Original file" = "Ficheiro original";
@@ -1990,16 +1611,10 @@
 "The browsing position could not be saved. Previous positions are retained." = "Não foi possível salvar a posição de navegação. As posições anteriores foram mantidas.";
 "Locate the original pinned folder. Louppe will verify its identity." = "Localize a pasta fixada original. O Louppe verificará sua identidade.";
 "Reconnect" = "Reconectar";
-"Pin This Folder" = "Fixar esta pasta";
-"Unpin This Folder" = "Desafixar esta pasta";
 "Locate Folder…" = "Localizar pasta…";
 "Unpin Folder" = "Desafixar pasta";
 "Pinned folders" = "Pastas fixadas";
-"Current folder is not pinned" = "A pasta atual não está fixada";
-"Current folder is pinned" = "A pasta atual está fixada";
-"Pin this folder or open a pinned folder" = "Fixe esta pasta ou abra uma pasta fixada";
 "Updating pinned folders" = "Atualizando pastas fixadas";
-"Pin a folder from its toolbar while reviewing." = "Fixe uma pasta pela barra de ferramentas durante a revisão.";
 "Locate {0}…" = "Localizar {0}…";
 "Actions for {0}" = "Ações para {0}";
 "Open, locate, or unpin this folder" = "Abra, localize ou desafixe esta pasta";
@@ -2017,8 +1632,6 @@
 /* Whole Photos review. */
 "Photos couldn't provide a file for “{0}”. Check it in Photos, then retry." = "O Fotos não conseguiu fornecer um ficheiro para “{0}”. Verifique no Fotos e tente novamente.";
 "This Photos selection is closed. Open it again." = "Esta seleção do Fotos está fechada. Abra-a novamente.";
-
-"Apple Photos · {0} items" = "Fotos da Apple · {0} itens";
 
 /* Persistent iCloud settings. */
 "Open Settings…" = "Abrir Definições…";
@@ -2044,7 +1657,6 @@
 "Add these items to this album? Existing album memberships and originals stay unchanged." = "Adicionar estes itens a este álbum? As associações a álbuns existentes e os originais permanecem inalterados.";
 "The scope or destination changed. Go back and review again." = "O âmbito ou o destino mudou. Volte atrás e reveja novamente.";
 "Album update progress" = "Progresso da atualização do álbum";
-"{0} of {1} items processed" = "{0} de {1} itens processados";
 "Finishing and checking the current update…" = "A concluir e verificar a atualização atual…";
 "Cancel finishes and checks the current update. Completed additions remain in Photos." = "Cancelar conclui e verifica a atualização atual. As adições concluídas permanecem no Fotos.";
 "Requested destination: {0}" = "Destino pedido: {0}";
@@ -2062,7 +1674,6 @@
 "Album addition complete" = "Adição ao álbum concluída";
 "Album addition cancelled" = "Adição ao álbum cancelada";
 "Album addition failed" = "Falha na adição ao álbum";
-"Membership could not be verified for {0} items." = "Não foi possível verificar a associação de {0} itens ao álbum.";
 "A new album may have been created. Its location could not be verified. Check Photos before trying again." = "Pode ter sido criado um novo álbum. Não foi possível verificar a sua localização. Verifique no Fotos antes de tentar novamente.";
 "The destination album or its location could not be verified." = "Não foi possível verificar o álbum de destino ou a sua localização.";
 "Checking Photos items and destination…" = "A verificar itens do Fotos e destino…";
@@ -2169,32 +1780,7 @@
 "You can start marking when this finishes" = "Você poderá começar a marcar quando terminar";
 "Marking starts after this" = "Depois você poderá marcar";
 "Histogram" = "Histograma";
-"Numbered 1 file that shared a name." = "1 arquivo com nome repetido foi numerado.";
-"Numbered {0} files that shared a name." = "{0} arquivos com nome repetido foram numerados.";
 
-"…and 1 more media file" = "…e mais 1 arquivo de mídia";
-
-"1 media file" = "1 arquivo de mídia";
-
-"Rename 1 file?" = "Renomear 1 arquivo?";
-
-"1 folder" = "1 pasta";
-
-"1 item matches this selection." = "1 item corresponde a esta seleção.";
-
-"Preparing {0} of 1 item…" = "Preparando {0} de 1 item…";
-
-"{0} of 1 item processed" = "{0} de 1 item processado";
-
-"{0} of 1 sidecar family" = "{0} de 1 família de arquivos auxiliares";
-
-"{0} item matches more than one route: {1}." = "{0} item corresponde a mais de uma rota: {1}.";
-
-"1 item will move out of 1 existing folder. Recognized XMP sidecars and grouped RAW+JPEG files follow their media. Nothing is overwritten." = "1 item será movido de 1 pasta existente. Arquivos XMP reconhecidos e RAW+JPEG agrupados acompanham sua mídia. Nada será sobrescrito.";
-
-"1 item will move out of {0} existing folders. Recognized XMP sidecars and grouped RAW+JPEG files follow their media. Nothing is overwritten." = "1 item será movido de {0} pastas existentes. Arquivos XMP reconhecidos e RAW+JPEG agrupados acompanham sua mídia. Nada será sobrescrito.";
-
-"{0} items will move out of 1 existing folder. Recognized XMP sidecars and grouped RAW+JPEG files follow their media. Nothing is overwritten." = "{0} itens serão movidos de 1 pasta existente. Arquivos XMP reconhecidos e RAW+JPEG agrupados acompanham sua mídia. Nada será sobrescrito.";
 "Couldn't load audio and subtitle options." = "Não foi possível carregar as opções de áudio e legendas.";
 
 /* Existing XMP inspection */

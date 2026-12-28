@@ -26,54 +26,6 @@
 			<string>تعذّر على Louppe إكمال فحص %2$@ ملف من عملية منقطعة. </string>
 		</dict>
 	</dict>
-	<key>%lld possible duplicate files checked</key>
-	<dict>
-		<key>NSStringLocalizedFormatKey</key>
-		<string>%1$#@count1@</string>
-		<key>count1</key>
-		<dict>
-			<key>NSStringFormatSpecTypeKey</key>
-			<string>NSStringPluralRuleType</string>
-			<key>NSStringFormatValueTypeKey</key>
-			<string>lld</string>
-			<key>zero</key>
-			<string>تم فحص %2$@ ملفات بحثًا عن نسخ متطابقة</string>
-			<key>one</key>
-			<string>تم فحص ملف واحد بحثًا عن نسخ متطابقة</string>
-			<key>two</key>
-			<string>تم فحص ملفين بحثًا عن نسخ متطابقة</string>
-			<key>few</key>
-			<string>تم فحص %2$@ ملفات بحثًا عن نسخ متطابقة</string>
-			<key>many</key>
-			<string>تم فحص %2$@ ملفًا بحثًا عن نسخ متطابقة</string>
-			<key>other</key>
-			<string>تم فحص %2$@ ملف بحثًا عن نسخ متطابقة</string>
-		</dict>
-	</dict>
-	<key>%lld photo previews compared</key>
-	<dict>
-		<key>NSStringLocalizedFormatKey</key>
-		<string>%1$#@count1@</string>
-		<key>count1</key>
-		<dict>
-			<key>NSStringFormatSpecTypeKey</key>
-			<string>NSStringPluralRuleType</string>
-			<key>NSStringFormatValueTypeKey</key>
-			<string>lld</string>
-			<key>zero</key>
-			<string>تمت مقارنة %2$@ معاينات صور</string>
-			<key>one</key>
-			<string>تمت مقارنة معاينة صورة واحدة</string>
-			<key>two</key>
-			<string>تمت مقارنة معاينتي صور</string>
-			<key>few</key>
-			<string>تمت مقارنة %2$@ معاينات صور</string>
-			<key>many</key>
-			<string>تمت مقارنة %2$@ معاينة صورة</string>
-			<key>other</key>
-			<string>تمت مقارنة %2$@ معاينة صورة</string>
-		</dict>
-	</dict>
 	<key>%lld items couldn't be moved completely. </key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>

@@ -16,34 +16,6 @@
 			<string>Louppe 无法完成对 %2$@ 个中断文件的检查。 </string>
 		</dict>
 	</dict>
-	<key>%lld possible duplicate files checked</key>
-	<dict>
-		<key>NSStringLocalizedFormatKey</key>
-		<string>%1$#@count1@</string>
-		<key>count1</key>
-		<dict>
-			<key>NSStringFormatSpecTypeKey</key>
-			<string>NSStringPluralRuleType</string>
-			<key>NSStringFormatValueTypeKey</key>
-			<string>lld</string>
-			<key>other</key>
-			<string>已检查 %2$@ 个可能重复的文件</string>
-		</dict>
-	</dict>
-	<key>%lld photo previews compared</key>
-	<dict>
-		<key>NSStringLocalizedFormatKey</key>
-		<string>%1$#@count1@</string>
-		<key>count1</key>
-		<dict>
-			<key>NSStringFormatSpecTypeKey</key>
-			<string>NSStringPluralRuleType</string>
-			<key>NSStringFormatValueTypeKey</key>
-			<string>lld</string>
-			<key>other</key>
-			<string>已比较 %2$@ 张照片预览</string>
-		</dict>
-	</dict>
 	<key>%lld items couldn't be moved completely. </key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>

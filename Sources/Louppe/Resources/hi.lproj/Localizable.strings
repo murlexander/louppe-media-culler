@@ -5,7 +5,6 @@
 " (including {0})" = " ({0} सहित)";
 " (of {0} total)" = " ({0} कुल)";
 " ({0} and {1})" = " ({0} और {1})";
-" ({0} files, including RAW+JPEG pairs)" = " ({0} फाइलें, जिसमें RAW+JPEG जोड़े शामिल हैं)";
 " For {0}, rollback also failed; check both the source folder and Trash." = " {0} को वापस रखने में भी विफलता हुई; स्रोत फ़ोल्डर और कूड़ेदान जाँचें।";
 " For {0}, rollback also failed; check both the source folder and the destination." = " {0} को वापस रखने में भी विफलता हुई; स्रोत फ़ोल्डर और गंतव्य जाँचें।";
 " For {0}, rollback also failed; check the destination for a partial pair." = " {0} को वापस रखने में भी विफलता हुई; गंतव्य में अधूरी जोड़ी जाँचें।";
@@ -15,37 +14,12 @@
 " These decisions came from an older local backup not tied to this folder. Opening binds surviving filenames to the files currently here." = " ये निर्णय पुराने स्थानीय बैकअप से हैं जो इस फ़ोल्डर से जुड़ा नहीं है। खोलने पर मौजूद फ़ाइलनाम यहाँ की वर्तमान फ़ाइलों से जुड़ेंगे।";
 " Try adjusting the normal filter to include more media." = " अधिक मीडिया को शामिल करने के लिए सामान्य फ़िल्टर को समायोजित करने की कोशिश करें।";
 " and " = " और ";
-" and {0} more" = " और {0} अन्य";
-" — {0} item couldn't be copied and rolled back." = "। {0} आइटम कॉपी नहीं हो सका।";
-" — {0} item couldn't be moved and stayed in the session." = "। {0} आइटम स्थानांतरित नहीं हो सका और सत्र में ही है।";
-" — {0} items couldn't be copied and rolled back." = "। {0} आइटम कॉपी नहीं हो सके।";
-" — {0} items couldn't be moved and stayed in the session." = "। {0} आइटम स्थानांतरित नहीं हो सके और सत्र में ही हैं।";
-"% near black or white" = "% लगभग काला या सफ़ेद क्षेत्र";
-", and {0} more" = ", और {0} अन्य";
 ". Completed photos stay at the destination; the photo in progress rolled back." = "। पूरी हो चुकी तस्वीरें गंतव्य पर हैं; चालू तस्वीर वापस रख दी गई।";
 ". Originals are never touched." = "। मूल फ़ाइलें कभी नहीं बदली जातीं।";
 "0.1–100%. Press Return to apply." = "0.1–100%। लागू करने के लिए Return दबाएँ।";
-"1 file" = "1 फ़ाइल";
-"1 item" = "1 आइटम";
-"1 item couldn't be moved to the Trash and stayed in the folder." = "1 आइटम कूड़ेदान में नहीं जा सका और फ़ोल्डर में ही है।";
-"1 item couldn't be restored from the Trash — it may have been deleted there." = "1 आइटम कूड़ेदान से वापस नहीं आ सका; संभव है वह वहाँ से मिटा दिया गया हो।";
-"1 item found" = "1 आइटम मिला";
-"1 item has" = "1 आइटम है";
-"1 item will be copied" = "1 आइटम कॉपी किया जाएगा";
-"1 item will be moved" = "1 आइटम स्थानांतरित होगा";
-"1 item will be prepared for XMP publication" = "1 आइटम XMP लिखने के लिए तैयार होगा";
-"1 matching pair reviewed separately." = "1 मिलती जोड़ी की अलग-अलग समीक्षा की गई।";
-"1 matching pair reviewed together." = "1 मिलती जोड़ी की साथ में समीक्षा की गई।";
-"1 photo preview compared" = "1 फ़ोटो के पूर्वावलोकन की तुलना की गई";
-"1 possible duplicate file checked" = "1 संभावित डुप्लिकेट फ़ाइल जाँची गई";
-"1 selected item is" = "1 चयनित आइटम है";
-"1 star" = "1 स्टार";
-"1 {0} without a capture date" = "1 {0} की कैप्चर तारीख नहीं है";
 "1/8000–60 seconds. Enter a fraction such as 1/30 or seconds such as 2.5. Press Return to apply." = "1/8000–60 सेकंड। 1/30 जैसा अंश या 2.5 जैसे सेकंड दर्ज करें। लागू करने के लिए Return दबाएँ।";
 "4 or 5 stars with any decision or color, from the current filter" = "वर्तमान फ़िल्टर में 4 या 5 स्टार वाले आइटम, किसी भी निर्णय या रंग के साथ";
-"A Saved File Is Missing" = "सहेजी गई एक फ़ाइल मौजूद नहीं है";
 "A completed copy could not be published at the destination: {0}" = "पूरी हुई कॉपी गंतव्य पर नहीं रखी जा सकी: {0}";
-"A destination component is not a normal folder: {0}." = "गंतव्य का एक हिस्सा सामान्य फ़ोल्डर नहीं है: {0}।";
 "A destination component is not a visible folder that Louppe can scan." = "गंतव्य का एक हिस्सा ऐसा दृश्यमान फ़ोल्डर नहीं है जिसे Louppe स्कैन कर सके।";
 "A destination name was claimed after confirmation. Review and confirm a fresh export plan." = "पुष्टि के बाद गंतव्य का एक नाम किसी और फ़ाइल ने ले लिया। नई निर्यात योजना की समीक्षा और पुष्टि करें।";
 "A different file or folder already exists at the destination." = "गंतव्य पर दूसरी फ़ाइल या फ़ोल्डर पहले से है।";
@@ -77,7 +51,6 @@
 "All Selected" = "सभी चयनित";
 "All decisions" = "सभी निर्णय";
 "All selected" = "सभी चयनित";
-"All {0} folder items are considered, even those hidden by filters." = "फ़ोल्डर के सभी {0} आइटम शामिल हैं, फ़िल्टर से छिपे हुए भी।";
 "Allow Access" = "ऐक्सेस दें";
 "Allow replacing or removing external color labels" = "बाहरी रंग लेबल बदलने या हटाने की अनुमति दें";
 "Already Organized" = "पहले से व्यवस्थित";
@@ -133,11 +106,9 @@
 "Blue" = "नीला";
 "Bridge reads sidecar stars, colors, and Louppe decision keywords." = "Bridge साइडकार फ़ाइलों से स्टार, रंग और Louppe निर्णय के कीवर्ड पढ़ता है।";
 "Broad" = "व्यापक";
-"Build sortable filenames from capture metadata." = "कैप्चर मेटाडेटा से क्रमबद्ध किए जा सकने वाले फ़ाइलनाम बनाएँ।";
 "Burst interval" = "बर्स्ट अंतराल";
 "Calculating histogram" = "हिस्टोग्राम की गणना हो रही है";
 "Camera" = "कैमरा";
-"Camera metadata" = "कैमरा मेटाडाटा";
 "Camera settings" = "कैमरा सेटिंग्स";
 "Cameras" = "कैमरे";
 "Can't play this audio" = "यह ऑडियो नहीं चल सकता";
@@ -155,7 +126,6 @@
 "Capture One" = "Capture One";
 "Capture One may need XMP Auto Sync or a manual metadata reload." = "Capture One में XMP Auto Sync या मेटाडेटा फिर से लोड करना ज़रूरी हो सकता है।";
 "Capture burst interval" = "फ़ोटो बर्स्ट अंतराल";
-"Capture burst · {0} {1} · close capture times" = "बर्स्ट · {0} {1} · पास-पास के कैप्चर समय";
 "Capture bursts" = "फ़ोटो बर्स्ट";
 "Captured" = "कैप्चर समय";
 "Change Yes/No decision" = "हाँ/नहीं का निर्णय बदलें";
@@ -163,29 +133,20 @@
 "Change decision for {0}" = "{0} के लिए निर्णय बदलें";
 "Change destination for {0}" = "{0} का गंतव्य बदलें";
 "Change or clear filters to show media." = "मीडिया को दिखाने के लिए फ़िल्टर बदलें या साफ़ करें।";
-"Change playback speed; previous / next photo" = "प्लेबैक गति बदलें; पिछली / अगली तस्वीर";
-"Change the name while keeping every file extension." = "प्रत्येक फ़ाइल एक्सटेंशन को बनाए रखते हुए नाम बदलें।";
 "Channel {0}" = "चैनल {0}";
 "Check for Updates…" = "अद्यतन की जाँच करें...";
 "Check saving" = "सहेजने की स्थिति जाँचें";
-"Checking RAW data…" = "RAW डेटा की जाँच कर रहा है…";
-"Checking XMP sidecars" = "XMP साइडकार जाँचे जा रहे हैं";
 "Checking XMP sidecars…" = "XMP साइडकार जाँचे जा रहे हैं…";
-"Checking destinations and filenames…" = "गंतव्य और फ़ाइलनाम जाँच रहे हैं…";
 "Checking filenames and sidecars…" = "फ़ाइलनाम और साइडकार जाँचे जा रहे हैं…";
 "Checking filename…" = "फ़ाइलनाम जाँच रहे हैं…";
-"Checking files and sidecars before copying." = "कॉपी करने से पहले फ़ाइलें और साइडकार जाँचे जा रहे हैं।";
-"Checking files and sidecars before moving." = "स्थानांतरण से पहले फ़ाइलें और साइडकार जाँचे जा रहे हैं।";
 "Checking files before opening the folder." = "फ़ोल्डर खोलने से पहले फ़ाइलें जाँची जा रही हैं।";
 "Checking paths and sidecars…" = "पथ और साइडकार जाँचे जा रहे हैं…";
-"Checking routing copy plan" = "मार्गों की कॉपी योजना जाँची जा रही है";
 "Checking routing copy plan…" = "मार्गों की कॉपी योजना जाँची जा रही है…";
 "Checking sidecars…" = "साइडकार जाँचे जा रहे हैं…";
 "Checking the selected photos for existing XMP sidecars…" = "चुनी हुई तस्वीरों के मौजूदा XMP साइडकार जाँचे जा रहे हैं…";
 "Choose Destination…" = "गंतव्य चुनें…";
 "Faster Playback" = "तेज़ प्लेबैक";
 "Choose Folder…" = "फ़ोल्डर चुनें…";
-"Choose Media Folder…" = "मीडिया फ़ोल्डर चुनें…";
 "Only the files you selected in {0}. To review everything in it, choose File → Open Whole Folder." = "केवल वे फ़ाइलें जो आपने {0} में चुनीं। उसमें सब कुछ देखने के लिए फ़ाइल → पूरा फ़ोल्डर खोलें चुनें।";
 "Release to open in Louppe" = "Louppe में खोलने के लिए छोड़ें";
 "Select files from one folder at a time." = "एक बार में एक ही फ़ोल्डर की फ़ाइलें चुनें।";
@@ -207,7 +168,6 @@
 "Choose a destination outside the folder you are reviewing." = "जिस फ़ोल्डर की समीक्षा कर रहे हैं उसके बाहर गंतव्य चुनें।";
 "Choose a destination outside the reviewed folder. Copies in its subfolders would reappear in this session." = "समीक्षा वाले फ़ोल्डर के बाहर गंतव्य चुनें। उसके उपफ़ोल्डर में बनी कॉपियाँ इस सत्र में फिर दिखाई देंगी।";
 "Choose a folder on {0}…\n{1}" = "{0} में फ़ोल्डर चुनें…\n{1}";
-"Choose a folder or drop one anywhere in this window" = "फ़ोल्डर चुनें या इस विंडो में कहीं भी छोड़ें";
 "Choose a media folder on {0}" = "{0} में मीडिया फ़ोल्डर चुनें";
 "Choose a media folder or external drive to review." = "समीक्षा के लिए मीडिया फ़ोल्डर या बाहरी ड्राइव चुनें।";
 "Choose a name that is not reserved by Louppe." = "ऐसा नाम चुनें जो Louppe ने आरक्षित न किया हो।";
@@ -237,24 +197,16 @@
 "Clear Search" = "खोज साफ़ करें";
 "Clear Selection" = "चयन हटाएँ";
 "Clear Stars" = "स्टार रेटिंग हटाएँ";
-"Clear Yes/No decisions from {0}. Stars and color labels stay unchanged. Undo with ⌘Z." = "{0} से हाँ/नहीं के निर्णय मिटाएँ। स्टार और रंग लेबल नहीं बदलेंगे। ⌘Z से पूर्ववत करें।";
 "Clear action search" = "कार्रवाई की खोज साफ़ करें";
 "Clear all Yes / No decisions" = "सभी हाँ/नहीं के निर्णय मिटाएँ";
-"Clear all Yes/No decisions (R)" = "सभी हाँ/नहीं के निर्णय मिटाएँ (R)";
-"Clear or set stars, independently of Yes / No" = "हाँ / नहीं से अलग, स्टार रेटिंग हटाएँ या दें";
 "Clear stars" = "स्टार रेटिंग हटाएँ";
 "Click to edit filename" = "फ़ाइल नाम संपादित करने के लिए क्लिक करें";
 "Click to edit the filename in place." = "स्थान पर फ़ाइल नाम संपादित करने के लिए क्लिक करें।";
-"Click to include {0} items" = "{0} आइटम शामिल करने के लिए क्लिक करें";
-"Click to leave {0} items out" = "{0} आइटम बाहर छोड़ने के लिए क्लिक करें";
-"Clipping" = "क्लिपिंग";
-"Clipping cues use a scaled Core Image RAW decode when supported, otherwise a rendered-image estimate. RAW results are not camera-maker per-photosite histograms." = "समर्थित होने पर क्लिपिंग संकेत स्केल किया गया Core Image RAW डिकोड इस्तेमाल करते हैं; अन्यथा रेंडर की गई छवि से अनुमान मिलता है। RAW परिणाम कैमरा निर्माता के प्रति फोटोसाइट हिस्टोग्राम नहीं हैं।";
 "Clipping threshold in percent" = "प्रतिशत में क्लिपिंग थ्रेसहोल्ड";
 "Close" = "बंद करें";
 "Close Folder" = "फ़ोल्डर बंद करें";
 "Close Picture in Picture" = "पिक्चर-इन-पिक्चर बंद करें";
 "Codec" = "कोडेक";
-"Collapsed" = "संकुचित";
 "Color" = "रंग";
 "Color label" = "रंग लेबल";
 "Color labels" = "रंग लेबल";
@@ -268,10 +220,7 @@
 "Conflicts" = "टकराव";
 "Connected drives" = "जुड़ी हुई ड्राइव";
 "Contact Alex · a@alex-markin.com" = "Alex से संपर्क करें · a@alex-markin.com";
-"Copied files: {0}. Destination folders: {1}." = "कॉपी हुई फ़ाइलें: {0}। गंतव्य फ़ोल्डर: {1}।";
-"Copied files: {0}. Destination: {1}" = "कॉपी हुई फ़ाइलें: {0}। गंतव्य: {1}";
 "Copy" = "कॉपी करें";
-"Copy or move selected media, or write Metadata (XMP) sidecars (E or ⌘E)" = "चुना मीडिया कॉपी या स्थानांतरित करें, या मेटाडेटा (XMP) साइडकार लिखें (E या ⌘E)";
 "Copy stopped" = "कॉपी रुक गई";
 "Copy stopped without a recorded reason. Send Alex the diagnostic log with this report." = "कॉपी रुक गई, पर कारण दर्ज नहीं है। इस रिपोर्ट के साथ Alex को निदान लॉग भेजें।";
 "Copy unchanged application packet" = "ऐप का पैकेट बिना बदले कॉपी करें";
@@ -313,7 +262,6 @@
 "Decision: {0}" = "निर्णय: {0}";
 "Decisions, stars, and colors are independent. Items must match every chosen criterion." = "निर्णय, स्टार और रंग अलग-अलग हैं। आइटम को हर चुने हुए मानदंड से मेल खाना चाहिए।";
 "Decisions, stars, and colors save automatically. Reopen the folder to continue. No never trashes files. Export → Metadata (XMP) shares ratings with compatible editing apps." = "निर्णय, स्टार और रंग अपने आप सहेजते हैं। आगे जारी रखने के लिए फ़ोल्डर फिर खोलें। नहीं चिह्नित करने से फ़ाइलें कभी कूड़ेदान में नहीं जातीं। निर्यात → मेटाडेटा (XMP) से रेटिंग संगत संपादन ऐप में साझा करें।";
-"Decisions, stars, and colors save automatically. Reopen this folder to continue. Export → Metadata (XMP) shares ratings with editing apps." = "निर्णय, स्टार और रंग अपने आप सहेजते हैं। आगे जारी रखने के लिए यह फ़ोल्डर फिर खोलें। निर्यात → मेटाडेटा (XMP) से रेटिंग संपादन ऐप में साझा करें।";
 "Show smaller thumbnails in Grid or more of the map" = "ग्रिड में छोटे थंबनेल दिखाएँ या मानचित्र का ज़्यादा हिस्सा दिखाएँ";
 "Destination" = "गंतव्य";
 "Destination collision" = "गंतव्य में टकराव";
@@ -332,7 +280,6 @@
 "Editing app options" = "संपादन ऐप विकल्प";
 "Empty text file" = "खाली पाठ फ़ाइल";
 "Enable this level before reordering it" = "इसे फिर से व्यवस्थित करने से पहले इस स्तर को सक्षम करें";
-"Enabled parts form names in this order, separated by underscores. Extensions stay unchanged." = "सक्रिय हिस्से इस क्रम में, अंडरस्कोर से अलग होकर नाम बनाएँगे। एक्सटेंशन नहीं बदलेंगे।";
 "Enter a filename." = "एक फ़ाइल नाम दर्ज करें।";
 "Enter a valid range" = "एक वैध रेंज दर्ज करें";
 "Every current item is routed exactly once." = "हर वर्तमान आइटम ठीक एक मार्ग में शामिल है।";
@@ -343,7 +290,6 @@
 "ExFAT card — keep it connected" = "इस ExFAT कार्ड को कनेक्ट रखें";
 "Exact Duplicates" = "हूबहू डुप्लिकेट";
 "Exact duplicates" = "हूबहू डुप्लिकेट";
-"Exact duplicates · {0} {1} · matching file fingerprints" = "हूबहू डुप्लिकेट · {0} {1} · मेल खाते फ़ाइल फिंगरप्रिंट";
 "Existing XMP sidecars will remain in the source folder." = "मौजूदा XMP साइडकार स्रोत फ़ोल्डर में रहेंगे।";
 "Existing folder" = "मौजूदा फ़ोल्डर";
 "Existing folder depth" = "मौजूदा फ़ोल्डर की गहराई";
@@ -351,9 +297,7 @@
 "Existing non-empty values will change — stars: {0}, colors: {1}, flags: {2}, reserved decision keywords: {3}." = "मौजूदा गैर-खाली मान बदलेंगे। स्टार: {0}, रंग: {1}, फ़्लैग: {2}, आरक्षित निर्णय कीवर्ड: {3}।";
 "Existing recognized sidecars" = "मौजूदा पहचाने गए साइडकार";
 "Existing sidecars will stay at the source and will not be copied." = "मौजूदा साइडकार स्रोत पर रहेंगे और कॉपी नहीं होंगे।";
-"Existing values to update: {0} star, {1} color, {2} decision flag, {3} keyword set." = "बदलने वाले मौजूदा मान: {0} स्टार, {1} रंग, {2} निर्णय फ़्लैग, {3} कीवर्ड समूह।";
 "Exp. comp." = "एक्सपोज़र कंपेंसेशन";
-"Expanded" = "विस्तारित";
 "Export" = "निर्यात";
 "Export Here" = "यहाँ निर्यात करें";
 "Export complete" = "निर्यात पूरा हुआ";
@@ -362,12 +306,10 @@
 "Export is still copying files" = "निर्यात अभी फ़ाइलें कॉपी कर रहा है";
 "Export is still moving files" = "निर्यात अभी फ़ाइलें स्थानांतरित कर रहा है";
 "Export…" = "निर्यात करें…";
-"Exposure" = "एक्सपोज़र";
 "Exposure comp." = "एक्सपोज़र कंपेंसेशन";
 "Extend the selection from the current item to the first visible item" = "वर्तमान आइटम से पहले दृश्य आइटम में चयन का विस्तार करें";
 "Extend the selection from the current item to the last visible item" = "वर्तमान आइटम से अंतिम दृश्य आइटम तक चयन का विस्तार करें";
 "External modification conflict" = "बाहरी बदलाव से टकराव";
-"F Yes · D No · arrows browse · ⌘Z undo. Decisions save automatically; No leaves files in place." = "F हाँ · D नहीं · तीरों से देखें · ⌘Z पूर्ववत करें। निर्णय अपने आप सहेजते हैं; नहीं चिह्नित फ़ाइलें अपनी जगह रहती हैं।";
 "Failed" = "विफल";
 "Fast" = "तेज़";
 "Fast photo, video, and audio culling for creators.\n\n" = "रचनाकारों के लिए फ़ोटो, वीडियो और ऑडियो का तेज़ चयन।\n\n";
@@ -383,7 +325,6 @@
 "Filename" = "फ़ाइलनाम";
 "Filename parts" = "फ़ाइलनाम के हिस्से";
 "Filename without extension" = "एक्सटेंशन के बिना फ़ाइल नाम";
-"Files" = "फ़ाइलें";
 "Files & folders" = "फ़ाइलें और फ़ोल्डर";
 "Files are still being renamed" = "फ़ाइलों के नाम अभी बदल रहे हैं";
 "Files macOS cannot decode appear without a preview." = "जिन फ़ाइलों को macOS डिकोड नहीं कर सकता, वे बिना पूर्वावलोकन दिखेंगी।";
@@ -398,7 +339,6 @@
 "Filter media by date, type, duration, subfolder, camera, or lens" = "मीडिया को तारीख, प्रकार, अवधि, सबफ़ोल्डर, कैमरे या लेंस से फ़िल्टर करें";
 "Filtered" = "फ़िल्टर किए हुए";
 "Find & arrange" = "खोज और व्यवस्था";
-"Find and arrange" = "खोजें और व्यवस्था करें";
 "Find new or changed media in this folder" = "इस फ़ोल्डर में नया या बदला मीडिया खोजें";
 "Fit" = "फिट";
 "Fit Photo in Gallery" = "फ़ोटो को गैलरी में फ़िट करें";
@@ -423,13 +363,10 @@
 "Green" = "हरा";
 "Green is below minus 12 dBFS, orange is minus 12 to minus 3 dBFS, and red is above minus 3 dBFS." = "ग्रीन माइनस 12 dBFS से नीचे है, नारंगी माइनस 12 से माइनस 3 dBFS है, और लाल माइनस 3 dBFS से ऊपर है।";
 "Grid" = "ग्रिड";
-"Group consecutive shots within this interval." = "इस अंतराल में ली गई लगातार फ़ोटो के समूह बनाएँ।";
 "Group local preview matches; inspect before deciding" = "मिलते स्थानीय पूर्वावलोकन समूहित करें; निर्णय से पहले जाँचें";
 "Group photos taken close together in time" = "पास-पास समय में ली तस्वीरें समूहित करें";
 "Grouping never changes ratings, originals, Clean Up, or Export." = "समूह बनाना कभी रेटिंग, मूल फ़ाइलें, सफ़ाई या निर्यात नहीं बदलता।";
-"Groups" = "समूह";
 "Groups only files with the same verified bytes." = "सत्यापित समान बाइट वाली फ़ाइलें ही समूहित करता है।";
-"Groups photos whose capture times are close together." = "पास-पास समय पर ली गई तस्वीरें समूहित करता है।";
 "Groups similar small local previews; review every match yourself." = "मिलते छोटे स्थानीय पूर्वावलोकन समूहित करता है; हर मिलान स्वयं जाँचें।";
 "Hide Browser" = "ब्राउज़र छुपाएं";
 "Hide Details" = "विवरण छुपाएं";
@@ -439,12 +376,9 @@
 "High ISO" = "उच्च ISO";
 "High ISO threshold" = "उच्च ISO थ्रेसहोल्ड";
 "Highest first" = "सबसे अधिक पहले";
-"Highlight clipping" = "हाइलाइट क्लिपिंग";
-"Highlights" = "हाइलाइट्स";
 "Histogram unavailable" = "हिस्टोग्राम उपलब्ध नहीं है";
 "ISO 100–1,000,000. Press Return to apply." = "ISO 100–1,000,000। लागू करने के लिए Return दबाएँ।";
 "ISO or above" = "ISO या उससे अधिक";
-"ISO {0} (warning at ISO {1} or above)" = "ISO {0} (ISO {1} या अधिक पर चेतावनी)";
 "Include XMP sidecars (off by default)" = "XMP साइडकार शामिल करें (डिफ़ॉल्ट रूप से बंद)";
 "Include XMP sidecars for editing apps" = "संपादन ऐप के लिए XMP साइडकार शामिल करें";
 "Included XMP sidecars follow media." = "शामिल XMP साइडकार मीडिया के साथ जाएँगे।";
@@ -453,12 +387,8 @@
 "Inspect the current Gallery video half a second later" = "गैलरी के वर्तमान वीडियो में आधा सेकंड आगे जाँचें";
 "Interrupted operation recovered" = "अधूरी कार्रवाई की पुनर्प्राप्ति पूरी हुई";
 "Interrupted operation warning. {0}" = "अधूरी कार्रवाई की चेतावनी। {0}";
-"Into 1 folder inside “{0}”" = "“{0}” के अंदर 1 फ़ोल्डर में";
-"Into {0} folders inside “{1}”" = "\"{1}\" के अंदर {0} फ़ोल्डर्स में";
 "Invalid range" = "अमान्य सीमा";
 "Item {0} of {1}" = "{1} का आइटम {0}";
-"JPEG from 1 RAW + JPEG pair" = "1 RAW + JPEG जोड़ी से JPEG";
-"JPEGs from {0} RAW + JPEG pairs" = "{0} RAW + JPEG जोड़ियों से JPEG";
 "Jump five seconds earlier in the current Gallery video" = "वर्तमान गैलरी वीडियो में पांच सेकंड पहले कूदो";
 "Jump five seconds later in the current Gallery video" = "वर्तमान गैलरी वीडियो में पांच सेकंड बाद कूदो";
 "Keep Copying" = "कॉपी जारी रखें";
@@ -474,7 +404,6 @@
 "Keep the filename to 180 UTF-8 bytes or fewer." = "फ़ाइल का नाम 180 UTF-8 बाइट्स या उससे कम रखें।";
 "Keyboard shortcuts" = "कीबोर्ड शॉर्टकट";
 "Larger Grid Thumbnails" = "बड़े ग्रिड थंबनेल";
-"Larger Thumbnails" = "बड़ा थंबनेल";
 "Largest first" = "सबसे बड़ा पहले";
 "Lens" = "लेंस";
 "Lenses" = "लेंस";
@@ -482,12 +411,10 @@
 "Lightroom .acr companions stay untouched." = "Lightroom .acr सहायक फ़ाइलें नहीं बदलेंगी।";
 "Likely Similar Photos" = "संभवतः मिलती-जुलती फ़ोटो";
 "Likely similar photos" = "संभवतः मिलती-जुलती फ़ोटो";
-"Likely similar · {0} {1} · local preview comparison" = "संभवतः मिलती-जुलती · {0} {1} · स्थानीय पूर्वावलोकन की तुलना";
 "Likely-similar photo sensitivity" = "संभवतः मिलती-जुलती फ़ोटो की संवेदनशीलता";
 "Live playback loudness" = "चलते मीडिया की आवाज़ का स्तर";
 "Loading photo preview" = "फ़ोटो का पूर्वावलोकन लोड हो रहा है";
 "Loads saved ratings after checking they match the files in this folder" = "इस फ़ोल्डर की फ़ाइलों से मिलान जाँचकर सहेजी रेटिंग लोड करें";
-"Local analysis complete: {0}; {1}." = "स्थानीय विश्लेषण पूरा: {0}; {1}।";
 "Longest first" = "सबसे लंबा पहले";
 "Look closer and find similar photos" = "नज़दीक से देखो और इसी तरह की तस्वीरें खोजें";
 "Looking for media…" = "मीडिया की तलाश में...";
@@ -498,7 +425,6 @@
 "Louppe could not associate {0} with exactly one media file. Nothing was changed." = "Louppe {0} को ठीक एक मीडिया फ़ाइल से नहीं जोड़ सका। कुछ भी नहीं बदला।";
 "Louppe could not complete its ExFAT safety check: {0}" = "Louppe अपनी ExFAT सुरक्षा जाँच पूरी नहीं कर सका: {0}";
 "Louppe could not create a safe export plan: {0}" = "Louppe सुरक्षित निर्यात योजना नहीं बना सका: {0}";
-"Louppe could not create {0} (system error {1})." = "Louppe {0} नहीं बना सका (सिस्टम त्रुटि {1})।";
 "Louppe could not determine one safe sidecar path." = "Louppe साइडकार का एक सुरक्षित पथ तय नहीं कर सका।";
 "Louppe could not determine one safe sidecar path. Its shared XMP will be skipped." = "Louppe साइडकार का एक सुरक्षित पथ तय नहीं कर सका। उसका साझा XMP छोड़ा जाएगा।";
 "Louppe could not place {0} at its confirmed destination: {1}" = "Louppe {0} को पुष्टि किए गंतव्य पर नहीं रख सका: {1}";
@@ -512,17 +438,13 @@
 "Louppe could not save the current ratings safely. Retry Saving before renaming files." = "Louppe वर्तमान रेटिंग सुरक्षित रूप से नहीं सहेज सका। फ़ाइलों का नाम बदलने से पहले सहेजना फिर आज़माएँ।";
 "Louppe could not seal the completed file-safety record" = "Louppe पूरे हुए फ़ाइल सुरक्षा रिकॉर्ड को अंतिम रूप नहीं दे सका";
 "Louppe could not update the file-safety record for {0}: {1}" = "Louppe {0} का फ़ाइल सुरक्षा रिकॉर्ड अपडेट नहीं कर सका: {1}";
-"Louppe couldn't finish checking 1 interrupted file. " = "Louppe अधूरी कार्रवाई की 1 फ़ाइल की जाँच पूरी नहीं कर सका। ";
-"Louppe couldn't finish checking {0} interrupted files. " = "Louppe अधूरी कार्रवाई की {0} फ़ाइलों की जाँच पूरी नहीं कर सका। ";
 "Louppe couldn't identify {0} before starting the file operation." = "Louppe फ़ाइल कार्रवाई शुरू करने से पहले {0} को पहचान नहीं सका।";
 "Louppe couldn't lock its operation journal (system error {0})." = "Louppe अपना कार्रवाई लॉग लॉक नहीं कर सका (सिस्टम त्रुटि {0})।";
 "Louppe couldn't read the dropped folder. Please try again." = "Louppe छोड़ा गया फ़ोल्डर नहीं पढ़ सका। फिर आज़माएँ।";
 "Louppe couldn't verify that its operation journal is clear." = "Louppe यह सत्यापित नहीं कर सका कि उसका कार्रवाई लॉग खाली है।";
 "Louppe does not have permission to write to that destination." = "Louppe को उस गंतव्य पर लिखने की अनुमति नहीं है।";
-"Louppe found 1 photo or video with the same name as a saved session entry, but not the same physical file{0}. To protect the old ratings, Louppe did not apply them to this file. Restore the original file, or choose Open as New Session to forget the saved decisions for this folder and review the current files." = "Louppe को सहेजी प्रविष्टि के नाम वाली 1 फोटो या वीडियो मिली, लेकिन वह वही वास्तविक फ़ाइल नहीं है{0}। पुरानी रेटिंग बचाने के लिए वह इस फ़ाइल पर लागू नहीं की गई। मूल फ़ाइल वापस लाएँ, या नया सत्र खोलें चुनकर इस फ़ोल्डर के सहेजे निर्णय भूलें और वर्तमान फ़ाइलों की समीक्षा करें।";
 "Louppe found no verified byte-identical files to group." = "Louppe को समूह बनाने के लिए सत्यापित समान बाइट वाली फ़ाइलें नहीं मिलीं।";
 "Louppe found session data for this folder but couldn't read it safely. The file was left untouched; fix its permissions or restore a valid backup, then try again." = "Louppe को इस फ़ोल्डर के सत्र डेटा मिले, पर वे सुरक्षित रूप से पढ़े नहीं जा सके। फ़ाइल नहीं बदली गई; अनुमतियाँ ठीक करें या मान्य बैकअप लौटाएँ, फिर आज़माएँ।";
-"Louppe found {0} photos or videos with the same names as saved session entries, but not the same physical files{1}. To protect the old ratings, Louppe did not apply them to these files. Restore the original files, or choose Open as New Session to forget the saved decisions for this folder and review the current files." = "Louppe को सहेजी प्रविष्टियों के नाम वाली {0} फोटो या वीडियो मिलीं, लेकिन वे वही वास्तविक फ़ाइलें नहीं हैं{1}। पुरानी रेटिंग बचाने के लिए वे इन फ़ाइलों पर लागू नहीं की गईं। मूल फ़ाइलें वापस लाएँ, या नया सत्र खोलें चुनकर इस फ़ोल्डर के सहेजे निर्णय भूलें और वर्तमान फ़ाइलों की समीक्षा करें।";
 "Louppe has read too many different XMP namespaces since it opened. Quit and reopen Louppe to read this sidecar. Its metadata was left unchanged; you can still export the media without XMP." = "Louppe खुलने के बाद से बहुत अधिक अलग-अलग XMP नेमस्पेस पढ़ चुका है। इस साइडकार को पढ़ने के लिए Louppe बंद करके फिर से खोलें। इसका मेटाडेटा नहीं बदला गया; आप मीडिया को अब भी XMP के बिना निर्यात कर सकते हैं।";
 "Louppe is safely transferring files or writing metadata" = "Louppe सुरक्षित रूप से फ़ाइलें स्थानांतरित कर रहा है या मेटाडेटा लिख रहा है";
 "Louppe kept your saved ratings: the new snapshot failed a safety check. Cancel Quit to keep this session open. Quit without saving discards your latest changes." = "Louppe ने सहेजी रेटिंग रखी है: नया स्नैपशॉट सुरक्षा जाँच में विफल रहा। सत्र खुला रखने के लिए बाहर निकलना रद्द करें चुनें। बिना सहेजे बाहर निकलें से नवीनतम बदलाव खो जाएँगे।";
@@ -535,7 +457,6 @@
 "Lower is stricter. Local preview similarity is an estimate." = "कम मान अधिक सख्त है। स्थानीय पूर्वावलोकन की समानता एक अनुमान है।";
 "Lowest first" = "सबसे कम पहले";
 "Make Current" = "वर्तमान बनाएँ";
-"Make Grid thumbnails larger / smaller" = "ग्रिड थंबनेल बड़े / छोटे करें";
 "Make decisions visible as keywords" = "निर्णय कीवर्ड के रूप में दिखाएँ";
 "Making interrupted file operations safe…" = "अधूरी फ़ाइल कार्रवाइयों को सुरक्षित किया जा रहा है…";
 "Malformed XMP" = "XMP का प्रारूप गलत है";
@@ -576,7 +497,6 @@
 "More than one filesystem name resolves to this sidecar. Its shared XMP will be skipped." = "कई फ़ाइल-सिस्टम नाम इस साइडकार तक पहुँचते हैं। उसका साझा XMP छोड़ा जाएगा।";
 "More than one filesystem name resolves to this sidecar; nothing will be overwritten." = "कई फ़ाइल-सिस्टम नाम इस साइडकार तक पहुँचते हैं; कुछ भी ओवरराइट नहीं होगा।";
 "Move" = "स्थानांतरित करें";
-"Move 1 file?" = "1 फ़ाइल स्थानांतरित करें?";
 "Move Files" = "फ़ाइलें स्थानांतरित करें";
 "Trash Paired JPEGs" = "जोड़ी के JPEG कूड़ेदान में भेजें";
 "Trash Paired JPEGs…" = "जोड़ी के JPEG कूड़ेदान में भेजें…";
@@ -587,23 +507,15 @@
 "Move media into folders built from review and capture metadata." = "समीक्षा और कैप्चर मेटाडेटा से बने फ़ोल्डर में मीडिया स्थानांतरित करें।";
 "Move requires the same storage volume. Use Copy for another drive or card to protect originals during interruption." = "स्थानांतरण के लिए वही स्टोरेज वॉल्यूम चाहिए। दूसरी ड्राइव या कार्ड के लिए कॉपी करें, ताकि रुकावट में मूल फ़ाइलें सुरक्षित रहें।";
 "Move requires the source and destination to be on the same storage volume" = "स्थानांतरण में स्रोत और गंतव्य एक ही स्टोरेज वॉल्यूम पर होने चाहिए";
-"Trash selected items; ⌘Z restores them" = "चयन कूड़ेदान में भेजें; ⌘Z से वापस पाएँ";
-"Trash the {0}?" = "{0} कूड़ेदान में भेजें?";
 "Trash" = "कूड़ेदान में भेजें";
 "Move to the item in the row above" = "ऊपर की पंक्ति के आइटम पर जाएँ";
 "Move to the item in the row below" = "नीचे की पंक्ति के आइटम पर जाएँ";
 "Move with XMP" = "XMP के साथ स्थानांतरित करें";
 "Move works on the same drive only; use Copy for another drive or card. Moved items leave this session and cannot be undone in Louppe." = "स्थानांतरण केवल उसी ड्राइव पर हो सकता है; दूसरी ड्राइव या कार्ड के लिए कॉपी करें। स्थानांतरित आइटम इस सत्र से हटेंगे और Louppe में पूर्ववत नहीं किए जा सकते।";
-"Trash {0} Selected…" = "चुने हुए {0} आइटम कूड़ेदान में भेजें…";
 "Move {0} earlier" = "{0} पहले रखें";
-"Move {0} files?" = "{0} फ़ाइलें स्थानांतरित करें?";
 "Move {0} later" = "{0} बाद में रखें";
-"Trash {0} marked No?" = "“नहीं” चिह्नित {0} आइटम कूड़ेदान में भेजें?";
-"Trash {0}?" = "{0} कूड़ेदान में भेजें?";
 "Trash No" = "“नहीं” वाले कूड़ेदान में भेजें";
 "Trash No…" = "“नहीं” वाले कूड़ेदान में भेजें…";
-"Moved files: {0}. Destination folders: {1}." = "स्थानांतरित फ़ाइलें: {0}। गंतव्य फ़ोल्डर: {1}।";
-"Moved files: {0}. Destination: {1}" = "स्थानांतरित फ़ाइलें: {0}। गंतव्य: {1}";
 "Moving files to the Trash…" = "फ़ाइलें कूड़ेदान में भेजी जा रही हैं…";
 "Moving media" = "मीडिया स्थानांतरित हो रहा है";
 "Moving media…" = "मीडिया स्थानांतरित हो रहा है…";
@@ -612,7 +524,6 @@
 "Names and contents stay unchanged. Existing files are never overwritten." = "नाम और सामग्री नहीं बदलेंगे। मौजूदा फ़ाइलें कभी ओवरराइट नहीं होंगी।";
 "Narrowest first" = "सबसे संकीर्ण पहले";
 "Navigate & play" = "देखें और चलाएँ";
-"Navigate and play" = "देखें और चलाएँ";
 "New base name" = "नया नाम";
 "New folders" = "नए फ़ोल्डर";
 "Newest first" = "सबसे नया पहले";
@@ -659,14 +570,10 @@
 "Not available for the current media or selection" = "वर्तमान मीडिया या चयन के लिए उपलब्ध नहीं";
 "Not enough destination space: {0} required, {1} available." = "गंतव्य में जगह कम है: {0} चाहिए, {1} उपलब्ध है।";
 "Not saved" = "नहीं सहेजा गया";
-"Not selected" = "नहीं चुना गया";
 "Nothing excluded." = "कुछ भी बाहर नहीं रखा गया।";
-"Nothing is overwritten. RAW + JPEG partners and recognized XMP sidecars keep matching names." = "कुछ भी ओवरराइट नहीं होगा। RAW + JPEG जोड़ियाँ और पहचाने XMP साइडकार मेल खाते नाम रखेंगे।";
 "Nothing to undo" = "पूर्ववत करने को कुछ नहीं है";
 "OK" = "ठीक है";
 "Off" = "बंद";
-"Older decisions refer to 1 file missing from this folder. Louppe cannot tell whether it was deleted intentionally or is temporarily unavailable. Open Folder and Forget Missing Item discards only that old saved decision, keeps present-file decisions, and upgrades the session. Close Folder changes nothing." = "पुराना निर्णय इस फ़ोल्डर से गायब 1 फ़ाइल का है। Louppe नहीं जान सकता कि उसे जानबूझकर मिटाया गया या वह कुछ समय के लिए उपलब्ध नहीं है। “फ़ोल्डर खोलें और गायब फ़ाइल का निर्णय हटाएँ” चुनने पर केवल वही पुराना निर्णय हटेगा। मौजूद फ़ाइलों के निर्णय बने रहेंगे और सत्र नए प्रारूप में बदल जाएगा। “फ़ोल्डर बंद करें” चुनने पर कुछ नहीं बदलेगा।";
-"Older decisions refer to {0} files missing from this folder. Louppe cannot tell whether they were deleted intentionally or are temporarily unavailable. Open Folder and Forget Missing Items discards only those old saved decisions, keeps present-file decisions, and upgrades the session. Close Folder changes nothing." = "पुराने निर्णय इस फ़ोल्डर से गायब {0} फ़ाइलों के हैं। Louppe नहीं जान सकता कि उन्हें जानबूझकर मिटाया गया या वे कुछ समय के लिए उपलब्ध नहीं हैं। “फ़ोल्डर खोलें और गायब फ़ाइलों के निर्णय हटाएँ” चुनने पर केवल उन्हीं फ़ाइलों के पुराने निर्णय हटेंगे। मौजूद फ़ाइलों के निर्णय बने रहेंगे और सत्र नए प्रारूप में बदल जाएगा। “फ़ोल्डर बंद करें” चुनने पर कुछ नहीं बदलेगा।";
 "Oldest first" = "सबसे पुराना पहले";
 "On" = "चालू";
 "One media/XMP family has equivalent destination names. Export separately without XMP, or rename the files first." = "एक मीडिया/XMP समूह के गंतव्य नाम एक जैसे हैं। XMP के बिना अलग निर्यात करें या पहले फ़ाइलों के नाम बदलें।";
@@ -675,19 +582,12 @@
 "Only paired {0} files in the current selection are included." = "वर्तमान चयन में केवल जोड़ी हुई {0} फाइलें शामिल हैं।";
 "Only paired {0} files shown by the current filter are included." = "वर्तमान फिल्टर द्वारा दिखाए गए केवल युग्मित {0} फ़ाइलों को शामिल किया गया है।";
 "Only selected items leave the folder." = "केवल चुने हुए आइटम फ़ोल्डर से बाहर जाएँगे।";
-"Only {0} considered — every unselected item stays in the folder." = "केवल {0} शामिल है; हर अनचुना आइटम फ़ोल्डर में रहेगा।";
-"Only {0} visible items are considered; {1} hidden items stay untouched." = "केवल {0} दिख रहे आइटम शामिल हैं; {1} छिपे आइटम नहीं बदलेंगे।";
 "Open Anyway" = "फिर भी खोलें";
-"Open Command Palette" = "कमांड पैलेट खोलें";
 "Open Folder…" = "फ़ोल्डर खोलें…";
 "Open Export" = "निर्यात खोलें";
 "Open Filter and focus Search" = "फ़िल्टर खोलकर खोज पर जाएँ";
 "Open Folder" = "फ़ोल्डर खोलें";
-"Open Folder and Forget Missing Item" = "फ़ोल्डर खोलें और गायब फ़ाइल का निर्णय हटाएँ";
-"Open Folder and Forget Missing Items" = "फ़ोल्डर खोलें और गायब फ़ाइलों के निर्णय हटाएँ";
 "Open Recent Folder “{0}”" = "हाल का फ़ोल्डर “{0}” खोलें";
-"Open a media folder" = "मीडिया फ़ोल्डर खोलें";
-"Open another folder" = "दूसरा फ़ोल्डर खोलें";
 "Open as New Session" = "नया सत्र खोलें";
 "Open as a New Session?" = "नया सत्र खोलें?";
 "Open in Gallery" = "गैलरी में खोलें";
@@ -726,7 +626,6 @@
 "Play" = "चलाएँ";
 "Play media to monitor loudness" = "आवाज़ का स्तर देखने के लिए मीडिया चलाएँ";
 "Play or Pause Current Media" = "वर्तमान मीडिया चलाएँ या रोकें";
-"Play or pause media; Space advances on photos" = "मीडिया चलाएँ या रोकें; फ़ोटो पर Space से आगे बढ़ें";
 "Play or pause the current video or audio recording" = "वर्तमान वीडियो या ऑडियो रिकॉर्डिंग चलाएँ या रोकें";
 "Play {0}" = "{0} चलाएँ";
 "Playback position {0} percent" = "प्लेबैक स्थिति {0} प्रतिशत";
@@ -738,8 +637,6 @@
 "Preview" = "पूर्वावलोकन";
 "Preview a metadata-based folder layout" = "मेटाडेटा पर आधारित फ़ोल्डर संरचना का पूर्वावलोकन";
 "Preview names built from date, time, camera, lens, and sequence" = "पूर्वावलोकन नाम तारीख, समय, कैमरा, लेंस, और अनुक्रम से बनाया गया";
-"Previous / next item or Grid row" = "पिछला / अगला आइटम या ग्रिड पंक्ति";
-"Previous / next item; arrows seek in Gallery video" = "पिछला / अगला आइटम; गैलरी वीडियो में तीरों से आगे-पीछे जाएँ";
 "Previous filenames restored" = "पुराने फ़ाइलनाम वापस आए";
 "Previous folders and unrelated files stay untouched." = "पुराने फ़ोल्डर और असंबंधित फ़ाइलें नहीं बदलेंगी।";
 "Previous folders restored" = "पुराने फ़ोल्डर वापस आए";
@@ -752,17 +649,12 @@
 "Quick Start and supported formats" = "त्वरित प्रारंभ और समर्थित प्रारूप";
 "Preset" = "प्रीसेट";
 "Quit Without Saving" = "बिना सहेजे बाहर निकलें";
-"RAW 9 needs macOS 27, a supported file, and Apple’s model resources. Retry, or choose Apple Default in the RAW menu." = "RAW 9 के लिए macOS 27, समर्थित फ़ाइल और Apple के मॉडल संसाधन चाहिए। फिर से आज़माएँ या RAW मेनू में Apple डिफ़ॉल्ट चुनें।";
 "RAW and JPEG photo" = "RAW और JPEG तस्वीर";
 "RAW at all zoom levels" = "सभी ज़ूम स्तरों पर RAW";
 "RAW decode" = "RAW डिकोडिंग";
-"RAW decode — scaled Core Image decode of sensor data, not a camera-maker per-photosite histogram." = "RAW डिकोडिंग। सेंसर डेटा का स्केल किया गया Core Image डिकोड, कैमरा निर्माता का प्रति फोटोसाइट हिस्टोग्राम नहीं।";
 "RAW display" = "RAW प्रदर्शन";
-"RAW display and decoder. RAW 9 requires a supported macOS 27 file and uses more time and memory." = "RAW प्रदर्शन और डिकोडर। RAW 9 के लिए macOS 27 और समर्थित फ़ाइल चाहिए; इसमें अधिक समय और मेमोरी लगती है।";
-"RAW from 1 RAW + JPEG pair" = "1 RAW + JPEG जोड़ी से RAW";
 "RAW or JPEG sets both files’ decision, stars, and color in one undoable action. XMP is written only after you review and confirm a new plan." = "RAW या JPEG चुनने से दोनों फ़ाइलों के निर्णय, स्टार और रंग एक ही पूर्ववत की जा सकने वाली कार्रवाई में बदलते हैं। XMP केवल नई योजना की समीक्षा और पुष्टि के बाद लिखा जाता है।";
 "RAW unavailable" = "RAW उपलब्ध नहीं है";
-"RAWs from {0} RAW + JPEG pairs" = "{0} RAW + JPEG जोड़ियों से RAW";
 "Range" = "रेंज";
 "Rate & label" = "रेटिंग और लेबल";
 "Ratings and item actions apply to both files, except RAW-only and JPEG-only Trash." = "केवल RAW या केवल JPEG को कूड़ेदान में भेजने के अलावा रेटिंग और कार्रवाइयाँ दोनों फ़ाइलों पर लागू होती हैं।";
@@ -774,7 +666,6 @@
 "Recorded" = "दर्ज";
 "Recovering interrupted files" = "अधूरी कार्रवाई की फ़ाइलें वापस लाई जा रही हैं";
 "Recovery couldn't verify ownership of {0}. The file remains untouched." = "पुनर्प्राप्ति में {0} का स्वामित्व सत्यापित नहीं हो सका। फ़ाइल नहीं बदली गई।";
-"Recovery couldn't verify the original {0}, so it preserved every copy." = "पुनर्प्राप्ति में मूल {0} सत्यापित नहीं हो सका, इसलिए हर कॉपी रखी गई।";
 "Recovery found an invalid temporary path and left it untouched." = "पुनर्प्राप्ति में अमान्य अस्थायी पथ मिला और उसे नहीं बदला गया।";
 "Recovery found different contents in {0} and {1}. Both remain intact." = "पुनर्प्राप्ति में {0} और {1} की सामग्री अलग मिली। दोनों सुरक्षित हैं।";
 "Recovery found multiple possible copies of {0}. All remain untouched." = "पुनर्प्राप्ति में {0} की कई संभावित कॉपियाँ मिलीं। किसी को नहीं बदला गया।";
@@ -795,23 +686,17 @@
 "Rename Files Anyway" = "फिर भी फ़ाइलों के नाम बदलें";
 "Rename Files…" = "फ़ाइलों के नाम बदलें…";
 "Rename finished with problems" = "नाम बदलना समस्याओं के साथ पूरा हुआ";
-"Rename {0} files?" = "{0} फ़ाइलों के नाम बदलें?";
 "Renames matching RAW + JPEG and recognized XMP together. Lightroom .acr companions stay unchanged." = "मेल खाने वाले RAW + JPEG और पहचाने गए XMP के नाम साथ बदलेंगे। Lightroom .acr सहायक फ़ाइलें नहीं बदलेंगी।";
 "Renaming files…" = "फ़ाइलों के नाम बदल रहे हैं…";
 "Renaming {0}" = "{0} का नाम बदल रहा है";
 "Rendered image estimate" = "प्रस्तुत छवि अनुमान";
-"Rendered image estimate — measured from the displayed preview." = "रेंडर की गई इमेज का अनुमान, प्रदर्शित पूर्वावलोकन से मापा गया।";
 "Rescan Folder" = "फ़ोल्डर फिर स्कैन करें";
-"Rescan the current folder" = "वर्तमान फ़ोल्डर फिर स्कैन करें";
 "Reset" = "रीसेट करें";
 "Reset Filters" = "फ़िल्टर रीसेट करें";
 "Resolution" = "रिज़ॉल्यूशन";
 "Resolution for {0}" = "{0} का रिज़ॉल्यूशन";
 "Resolve RAW + JPEG Conflicts…" = "RAW + JPEG के टकराव सुलझाएँ…";
 "Resolve RAW + JPEG Metadata" = "RAW + JPEG मेटाडेटा का टकराव सुलझाएँ";
-"Resolve {0} filename conflict before renaming." = "नाम बदलने से पहले {0} फ़ाइलनाम टकराव सुलझाएँ।";
-"Resolve {0} filename conflicts before renaming." = "नाम बदलने से पहले {0} फ़ाइलनाम टकराव सुलझाएँ।";
-"Restore Quality Cue Defaults" = "गुणवत्ता संकेतों के डिफ़ॉल्ट लौटाएँ";
 "Restore Review Defaults" = "समीक्षा के डिफ़ॉल्ट लौटाएँ";
 "Restore finished with problems" = "बहाली समस्याओं के साथ पूरी हुई";
 "Restore normal filtered order" = "सामान्य फ़िल्टर क्रम लौटाएँ";
@@ -846,14 +731,11 @@
 "Review a visual overview of the folder" = "फ़ोल्डर का दृश्य अवलोकन करें";
 "Review folders before their subfolders; files stay chronological." = "अपने सबफ़ोल्डर्स से पहले फ़ोल्डर्स की समीक्षा करें; फाइलें क्रोनोलॉजिकल रहती हैं।";
 "Review groups" = "समीक्षा समूह";
-"Review matching RAW + JPEG files together or separately in Filter or the Command Palette (⌘K). Search for RAW, JPEG, or pairing." = "मेल खाने वाली RAW + JPEG फ़ाइलों की साथ में या अलग-अलग समीक्षा फ़िल्टर या कमांड पैलेट (⌘K) में करें। RAW, JPEG या जोड़ियों को खोजें।";
-"Review metadata" = "समीक्षा का मेटाडेटा";
 "Review one photo, video, or audio file at a time" = "एक समय में एक फोटो, वीडियो, या ऑडियो फ़ाइल की समीक्षा करें";
 "Review the current video or audio recording at double speed" = "वर्तमान वीडियो या ऑडियो रिकॉर्डिंग की 2× गति पर समीक्षा करें";
 "Review the current video or audio recording at normal speed" = "सामान्य गति पर वर्तमान वीडियो या ऑडियो रिकॉर्डिंग की समीक्षा करें";
 "Play the current video or audio recording at 1.5× speed" = "मौजूदा वीडियो या ऑडियो रिकॉर्डिंग 1.5× गति पर चलाएँ";
 "Play the current video or audio recording at 2.5× speed" = "मौजूदा वीडियो या ऑडियो रिकॉर्डिंग 2.5× गति पर चलाएँ";
-"Review the exact source-folder change before Louppe renames anything." = "Louppe के कोई भी नाम बदलने से पहले स्रोत फ़ोल्डर का सटीक बदलाव जाँचें।";
 "Route Copies" = "मार्गों से कॉपी करें";
 "Route copies to multiple folders" = "कई फ़ोल्डर में कॉपी के मार्ग बनाएँ";
 "Routing issue: {0}" = "रूटिंग इश्यू: {0}";
@@ -861,7 +743,6 @@
 "Save and return to the folder chooser" = "सहेजकर फ़ोल्डर चयन पर लौटें";
 "Save, then choose another media folder" = "सहेजें, फिर दूसरा मीडिया फ़ोल्डर चुनें";
 "Saved" = "सहेजा गया";
-"Saved Files Are Missing" = "सहेजी गई फ़ाइलें मौजूद नहीं हैं";
 "Saved · see notice" = "सहेजा गया · सूचना देखें";
 "Saving…" = "सहेजा जा रहा है…";
 "Scanning media" = "मीडिया स्कैन हो रहा है";
@@ -869,7 +750,6 @@
 "Scanning “{0}”…" = "स्कैन “{0}”...";
 "Scope" = "दायरा";
 "Scope for Actions Below" = "नीचे कार्रवाई के लिए दायरा";
-"Scroll or pinch to inspect; double-click for Fit. Navigation keeps the position; S resets it." = "जाँचने के लिए स्क्रॉल या पिंच करें; फ़िट करने के लिए डबल-क्लिक करें। आगे-पीछे जाने पर स्थिति बनी रहती है; S इसे रीसेट करता है।";
 "Search Media…" = "मीडिया खोजें...";
 "Search actions" = "कार्रवाई खोजें";
 "Search keyboard shortcuts" = "कीबोर्ड शॉर्टकट खोजें";
@@ -886,7 +766,6 @@
 "Seek Video Backward 5 Seconds" = "वीडियो बैकवर्ड 5 सेकंड";
 "Seek Video Forward 0.5 Seconds" = "वीडियो फॉरवर्ड 0.5 सेकंड";
 "Seek Video Forward 5 Seconds" = "वीडियो फॉरवर्ड 5 सेकंड";
-"Seek five seconds in Gallery video" = "गैलरी वीडियो में पाँच सेकंड आगे-पीछे जाएँ";
 "Select & clean up" = "चुनें और सफ़ाई करें";
 "Select All Visible Media" = "सभी दृश्य मीडिया का चयन करें";
 "Select Grid Item Above" = "ऊपर ग्रिड आइटम का चयन करें";
@@ -897,28 +776,17 @@
 "Select a playable video in Gallery first" = "पहले गैलरी में चलने योग्य वीडियो चुनें";
 "Select a playable video or audio recording first" = "पहले चलने योग्य वीडियो या ऑडियो रिकॉर्डिंग चुनें";
 "Select all" = "सभी का चयन करें";
-"Select all visible items" = "सभी दृश्य वस्तुओं का चयन करें";
 "Select at least one color label to export." = "निर्यात के लिए कम से कम एक रंग लेबल चुनें।";
 "Select at least one decision tile above to export." = "निर्यात के लिए ऊपर कम से कम एक निर्णय विकल्प चुनें।";
 "Select at least one star rating to export." = "निर्यात के लिए कम से कम एक स्टार रेटिंग चुनें।";
 "Select every item that passes the current filter" = "प्रत्येक आइटम का चयन करें जो वर्तमान फ़िल्टर को पास करता है";
-"Select one folder in Finder to open in Louppe." = "Louppe में खोलने के लिए Finder में एक फ़ोल्डर चुनें।";
 "Select to First Item" = "पहले आइटम तक चयन बढ़ाएँ";
 "Select to Last Item" = "अंतिम आइटम तक चयन बढ़ाएँ";
-"Select to the first / last item" = "पहले / अंतिम आइटम तक चयन बढ़ाएँ";
 "Selected" = "चयनित";
 "Selected Louppe items" = "चयनित Louppe आइटम";
-"Selection and clean up" = "चयन और सफ़ाई";
 "Sequence" = "अनुक्रम";
-"Sequence follows capture time, then original path. Keep it when shots share a second." = "अनुक्रम पहले कैप्चर समय, फिर मूल पथ के अनुसार है। एक ही सेकंड में ली गई फ़ोटो के लिए इसे रखें।";
 "Session data failed a safety check" = "सत्र डेटा सुरक्षा जाँच में विफल रहे";
 "Session save warning. {0}" = "सत्र सहेजने की चेतावनी। {0}";
-"Session: {0}" = "सत्र: {0}";
-"Set 1 Star" = "1 स्टार दें";
-"Set 2 Stars" = "2 स्टार दें";
-"Set 3 Stars" = "3 स्टार दें";
-"Set 4 Stars" = "4 स्टार दें";
-"Set 5 Stars" = "5 स्टार दें";
 "Set Blue Label" = "नीला लेबल दें";
 "Set Green Label" = "हरा लेबल दें";
 "Set Playback Speed to 1.5×" = "प्लेबैक गति 1.5× करें";
@@ -929,10 +797,6 @@
 "Set Red Label" = "लाल लेबल दें";
 "Set Yellow Label" = "पीला लेबल दें";
 "Set {0} Color Label" = "रंग लेबल दें: {0}";
-"Set {0} Stars" = "{0} स्टार दें";
-"Set {0} stars" = "{0} स्टार दें";
-"Shadow clipping" = "छाया क्लिपिंग";
-"Shadows" = "छाया";
 "Shortest first" = "सबसे छोटी अवधि पहले";
 "Show Browser" = "ब्राउज़र दिखाएं";
 "Show Details" = "विवरण दिखाएं";
@@ -951,14 +815,8 @@
 "All types are already shown" = "सभी प्रकार पहले से दिख रहे हैं";
 "images only" = "केवल चित्र";
 "recordings only" = "केवल रिकॉर्डिंग";
-"Show exact values and sources" = "सटीक मान और स्रोत दिखाएं";
 "Show in Finder" = "Finder में दिखाएँ";
 "Show in Gallery" = "गैलरी में दिखाएँ";
-"Show or hide Gallery thumbnail browser" = "गैलरी थंबनेल ब्राउज़र को दिखाएं या छुपाएं";
-"Show or hide Info panel" = "जानकारी पैनल दिखाएँ या छिपाएँ";
-"Show or hide media information (W)" = "मीडिया की जानकारी दिखाएं या छुपाएं (W)";
-"Show or hide the Browser in the Gallery view (Q)" = "गैलरी दृश्य (Q) में ब्राउज़र को दिखाएं या छुपाएं";
-"Show or hide the red preview clipping overlay (X)" = "लाल पूर्वावलोकन क्लिपिंग ओवरले (X) को दिखाएं या छुपाएं";
 "Show quality cues" = "गुणवत्ता संकेत दिखाएँ";
 "Show quick-start tips while reviewing" = "समीक्षा करते समय त्वरित-स्टार्ट टिप्स दिखाएं";
 "Show the folder in its normal filtered and sorted order." = "फ़ोल्डर सामान्य फ़िल्टर और क्रम में दिखाएँ।";
@@ -983,11 +841,8 @@
 "Slow shutter threshold in seconds" = "सेकंड में धीमी शटर थ्रेसहोल्ड";
 "Slowest first" = "सबसे धीमा पहले";
 "Smaller Grid Thumbnails" = "छोटे ग्रिड थंबनेल";
-"Smaller Thumbnails" = "छोटा थंबनेल";
 "Smallest first" = "सबसे छोटा पहले";
 "Some apps may ignore sidecars for: {0}. Original media stays unchanged." = "कुछ ऐप इनके साइडकार अनदेखे कर सकते हैं: {0}। मूल मीडिया नहीं बदलेगा।";
-"Some interrupted files are still untouched because a drive is unavailable. " = "एक ड्राइव उपलब्ध न होने से अधूरी कार्रवाई की कुछ फ़ाइलें नहीं बदली गईं। ";
-"Some interrupted files are still untouched because drives are unavailable. " = "ड्राइव उपलब्ध न होने से अधूरी कार्रवाई की कुछ फ़ाइलें नहीं बदली गईं। ";
 "Some interrupted files are still untouched." = "अधूरी कार्रवाई की कुछ फ़ाइलें अभी नहीं बदली गईं।";
 "Some items could not be organized and stayed in their original folders." = "कुछ आइटम व्यवस्थित नहीं हो सके और मूल फ़ोल्डर में ही हैं।";
 "Some items could not be renamed and kept their previous names." = "कुछ आइटम के नाम नहीं बदले जा सके; उनके पुराने नाम बने रहे।";
@@ -1002,7 +857,6 @@
 "Sort media by date, name, type, duration, or metadata" = "दिनांक, नाम, प्रकार, अवधि, या मेटाडाटा द्वारा क्रमबद्ध मीडिया";
 "Source folder" = "स्रोत फ़ोल्डर";
 "Source folder organized" = "स्रोत फ़ोल्डर व्यवस्थित हुआ";
-"Source: {0}" = "स्रोत: {0}";
 "Star rating" = "स्टार रेटिंग";
 "Star ratings" = "स्टार रेटिंग";
 "Stars" = "स्टार";
@@ -1026,9 +880,7 @@
 "Supported Formats" = "समर्थित प्रारूप";
 "Supported media" = "समर्थित मीडिया";
 "Switch Gallery / Grid" = "गैलरी / ग्रिड बदलें";
-"Switch between Gallery and Grid views (Tab or G)" = "गैलरी और ग्रिड दृश्य बदलें (Tab या G)";
 "Switch to Gallery" = "गैलरी पर स्विच करें";
-"Switch to Gallery first" = "पहले गैलरी पर स्विच करें";
 "Switch to Grid" = "ग्रिड पर स्विच करें";
 "Switch to Grid or Map first" = "पहले ग्रिड या मानचित्र पर स्विच करें";
 "Symlink or unsafe file type" = "प्रतीकात्मक लिंक या असुरक्षित फ़ाइल प्रकार";
@@ -1131,7 +983,6 @@
 "Toggle a smaller preview in Gallery" = "गैलरी में एक छोटा पूर्वावलोकन टॉगल करें";
 "Toggle full screen" = "पूर्ण स्क्रीन टॉगल करें";
 "Toggle phone-sized photo view" = "फ़ोटो का फ़ोन के आकार वाला दृश्य चालू या बंद करें";
-"Toggle photo clipping overlay" = "फ़ोटो का क्लिपिंग ओवरले चालू या बंद करें";
 "Toggle source-pixel inspection in Gallery" = "गैलरी में मूल पिक्सेल की जाँच चालू या बंद करें";
 "Toggle the camera, histogram, and metadata panel" = "कैमरा, हिस्टोग्राम और मेटाडाटा पैनल को टॉगल करें";
 "Toggle the thumbnail browser in Gallery" = "गैलरी में थंबनेल ब्राउज़र को टॉगल करें";
@@ -1146,17 +997,12 @@
 "Two source files would have the same destination." = "दो स्रोत फ़ाइलों का गंतव्य एक ही होगा।";
 "Type" = "प्रकार";
 "Types" = "प्रकार";
-"Unavailable" = "उपलब्ध नहीं है";
 "Uncertain files remain untouched. Reviewing stays available; Copy, Move, Rename, Organize, and Clean Up are paused until recovery finishes." = "अनिश्चित फ़ाइलें नहीं बदलेंगी। समीक्षा जारी रख सकते हैं; कॉपी, स्थानांतरण, नाम बदलना, व्यवस्था और सफ़ाई पुनर्प्राप्ति पूरी होने तक रुकी हैं।";
 "Unmarked" = "अचिह्नित";
 "Undo" = "पूर्ववत करें";
 "Undo Clean Up with ⌘Z before closing this session, while the files remain in Trash." = "फ़ाइलें कूड़ेदान में रहते हुए, इस सत्र को बंद करने से पहले ⌘Z से सफ़ाई पूर्ववत करें।";
 "Undo Louppe Action" = "Louppe की कार्रवाई पूर्ववत करें";
-"Undo the last decision, stars, color label, or clean-up (Z or ⌘Z)" = "पिछला निर्णय, स्टार, रंग लेबल या सफ़ाई पूर्ववत करें (Z या ⌘Z)";
-"Undo the latest review or file action" = "पिछली समीक्षा या फ़ाइल कार्रवाई पूर्ववत करें";
 "Undo with ⌘Z before closing this session, while files remain in Trash. Emptying Trash permanently deletes them and may free that space." = "फ़ाइलें कूड़ेदान में रहते हुए, सत्र बंद करने से पहले ⌘Z से पूर्ववत करें। कूड़ेदान खाली करना उन्हें हमेशा के लिए मिटाता है और वह जगह खाली कर सकता है।";
-"Unified {0} RAW+JPEG conflict in Louppe. Review the new plan before continuing." = "Louppe में {0} RAW+JPEG टकराव एक किए गए। आगे बढ़ने से पहले नया प्लान जाँचें।";
-"Unified {0} RAW+JPEG conflicts in Louppe. Review the new plan before continuing." = "Louppe में {0} RAW+JPEG टकराव एक किए गए। आगे बढ़ने से पहले नई योजना जाँचें।";
 "Universal XMP" = "यूनिवर्सल XMP";
 "Universal XMP stores stars, colors, and the full Louppe decision in portable fields." = "यूनिवर्सल XMP स्टार, रंग और पूरा Louppe निर्णय अन्य ऐप में पढ़े जा सकने वाले फ़ील्ड में रखता है।";
 "Unknown" = "अज्ञात";
@@ -1248,7 +1094,6 @@
 "Your latest ratings aren't saved" = "आपकी नवीनतम रेटिंग नहीं सहेजी गईं";
 "Your ratings are safe in Louppe's backup, but the folder session file couldn't be updated. Retry when the folder is available." = "आपकी रेटिंग Louppe के बैकअप में सुरक्षित हैं, पर फ़ोल्डर की सत्र फ़ाइल अपडेट नहीं हो सकी। फ़ोल्डर उपलब्ध होने पर फिर आज़माएँ।";
 "Zoom from 30% to 400%. At 100%, one source pixel fills one display pixel." = "ज़ूम 30% से 400% तक। 100% पर मूल का एक पिक्सेल स्क्रीन का एक पिक्सेल भरता है।";
-"Zoom with the slider or pinch; pan with two-finger scrolling or dragging. S returns custom zoom to centered 100%, then toggles Fit. A toggles Phone size. Double-click a point to inspect it at 100%." = "स्लाइडर या पिंच से ज़ूम करें; दो उँगलियों से स्क्रॉल करके या खींचकर पैन करें। S कस्टम ज़ूम को केंद्रित 100% पर लौटाता है, फिर फ़िट मोड बदलता है। A फ़ोन का आकार बदलता है। किसी बिंदु को 100% पर जाँचने के लिए वहाँ डबल-क्लिक करें।";
 "accept photo" = "फोटो स्वीकार करना";
 "actual size" = "वास्तविक आकार";
 "analyze groups" = "समूहों का विश्लेषण";
@@ -1300,22 +1145,15 @@
 "increase grid size" = "ग्रिड आकार में वृद्धि";
 "independent files" = "स्वतंत्र फाइलें";
 "item" = "आइटम";
-"items" = "आइटम";
 "keep jpeg" = "JPEG रखें";
 "keep only yes" = "केवल हाँ रखना";
 "keep photo" = "फोटो";
 "keep raw" = "RAW रखें";
-"kept 1 completed Move file at the destination" = "गंतव्य पर पूरी तरह स्थानांतरित 1 फ़ाइल रखी";
-"kept 1 completed copy at the destination" = "गंतव्य पर 1 पूरी कॉपी रखी";
-"kept {0} completed Move files at the destination" = "गंतव्य पर पूरी तरह स्थानांतरित {0} फ़ाइलें रखीं";
-"kept {0} completed copies at the destination" = "गंतव्य पर {0} पूरी कॉपियाँ रखीं";
 "leave folder" = "फ़ोल्डर से बाहर जाएँ";
 "leave groups" = "समूह छोड़ें";
 "local analysis" = "स्थानीय विश्लेषण";
 "macOS can’t play this audio format. You can still rate and export it — {0}" = "macOS यह ऑडियो प्रारूप नहीं चला सकता। आप फिर भी {0} को रेटिंग दे सकते हैं और निर्यात कर सकते हैं।";
 "macOS can’t play this video format. You can still rate and export it — {0}" = "macOS यह वीडियो प्रारूप नहीं चला सकता। आप फिर भी {0} को रेटिंग दे सकते हैं और निर्यात कर सकते हैं।";
-"media item" = "मीडिया आइटम";
-"media items" = "मीडिया आइटम";
 "metadata rename" = "मेटाडेटा से नाम बदलें";
 "metadata search" = "मेटाडाटा खोज";
 "move into folders" = "फ़ोल्डर में स्थानांतरित करें";
@@ -1344,12 +1182,8 @@
 "remove filters" = "फ़िल्टर हटाएँ";
 "remove selected" = "चुने गए हटाएँ";
 "remove star rating" = "स्टार रेटिंग हटाएँ";
-"removed 1 incomplete copy" = "1 अधूरी कॉपी हटाई";
-"removed {0} incomplete copies" = "{0} अधूरी कॉपियाँ हटाईं";
 "rename files" = "फ़ाइलों के नाम बदलें";
 "reset yes no" = "हाँ नहीं रीसेट करें";
-"restored 1 original file" = "1 मूल फ़ाइल वापस लाई";
-"restored {0} original files" = "{0} मूल फ़ाइलें वापस लाईं";
 "review bursts" = "बर्स्ट की समीक्षा";
 "review duplicates" = "डुप्लिकेट समीक्षा";
 "review group settings" = "समूह सेटिंग्स की समीक्षा";
@@ -1407,166 +1241,47 @@
 "zoom photo" = "ज़ूम फोटो";
 "{0} (XMP application packet)" = "{0} (ऐप का XMP पैकेट)";
 "{0} (XMP safety record)" = "{0} (XMP सुरक्षा रिकॉर्ड)";
-"{0} (about {1}) will be moved to the Trash. The matching {2} files will stay in the folder." = "{0} (लगभग {1}) कूड़ेदान में जाएगा। मेल खाने वाली {2} फ़ाइलें फ़ोल्डर में रहेंगी।";
 "{0} (prepared XMP sidecar)" = "{0} (तैयार XMP साइडकार)";
-"{0} (warning at {1}s or slower)" = "{0} ({1}s या धीमा होने पर चेतावनी)";
-"{0} 1 group is visible. Review only — nothing is changed automatically." = "{0} 1 समूह दिख रहा है। केवल समीक्षा। कुछ भी अपने आप नहीं बदलता।";
 "{0} Help" = "{0} की सहायता";
-"{0} Lightroom .acr companion will remain in place." = "{0} Lightroom .acr साथी जगह पर बने रहेंगे।";
-"{0} Lightroom .acr companion will stay in the source folder, unexported." = "{0} Lightroom .acr सहायक फ़ाइल स्रोत फ़ोल्डर में रहेगी और निर्यात नहीं होगी।";
-"{0} Lightroom .acr companion will stay untouched beside originals. Louppe never reads or changes Lightroom heavy-edit data." = "{0} Lightroom .acr सहायक फ़ाइल मूल फ़ाइलों के साथ बिना बदले रहेगी। Louppe कभी Lightroom का उन्नत संपादन डेटा नहीं पढ़ता या बदलता।";
-"{0} Lightroom .acr companions will remain in place." = "{0} Lightroom .acr साथी जगह पर बने रहेंगे।";
-"{0} Lightroom .acr companions will stay in the source folder, unexported." = "{0} Lightroom .acr सहायक फ़ाइलें स्रोत फ़ोल्डर में रहेंगी और निर्यात नहीं होंगी।";
-"{0} Lightroom .acr companions will stay untouched beside originals. Louppe never reads or changes Lightroom heavy-edit data." = "{0} Lightroom .acr सहायक फ़ाइलें मूल फ़ाइलों के साथ बिना बदले रहेंगी। Louppe कभी Lightroom का उन्नत संपादन डेटा नहीं पढ़ता या बदलता।";
 "{0} XMP" = "{0} XMP";
 "{0} available of {1}" = "{0} {1} उपलब्ध";
 "{0} available · Capacity unknown" = "{0} उपलब्ध है · क्षमता अज्ञात";
 "{0} changed after it was scanned. Rescan the folder before changing files." = "स्कैन होने के बाद {0} बदल गया। फ़ाइलें बदलने से पहले फ़ोल्डर फिर स्कैन करें।";
-"{0} changed after this folder was scanned{1}. " = "इस फ़ोल्डर के स्कैन होने के बाद {0} बदल गया{1}। ";
 "{0} color label" = "{0} रंग लेबल";
-"{0} conflict changed while the resolver was open and was not overwritten. The refreshed plan shows the current values." = "टकराव सुलझाने वाला संवाद खुला रहते हुए {0} टकराव बदल गया और ओवरराइट नहीं हुआ। नई योजना वर्तमान मान दिखाती है।";
-"{0} conflict choice was rejected because the files no longer formed one safe RAW+JPEG pair." = "{0} टकराव का चुनाव अस्वीकार हुआ, क्योंकि फ़ाइलें अब सुरक्षित RAW+JPEG जोड़ी नहीं थीं।";
-"{0} conflict choices were rejected because the files no longer formed one safe RAW+JPEG pair." = "{0} टकरावों के चुनाव अस्वीकार हुए, क्योंकि फ़ाइलें अब सुरक्षित RAW+JPEG जोड़ी नहीं थीं।";
-"{0} conflicts changed while the resolver was open and were not overwritten. The refreshed plan shows the current values." = "टकराव सुलझाने वाला संवाद खुला रहते हुए {0} टकराव बदल गए और ओवरराइट नहीं हुए। नई योजना वर्तमान मान दिखाती है।";
 "{0} duration: {1}" = "{0} अवधि: {1}";
-"{0} excluded by decision, stars, or color" = "निर्णय, स्टार या रंग के कारण {0} बाहर हैं";
-"{0} existing · {1} to create · {2} to update · {3} application packet copied unchanged" = "{0} मौजूद · {1} बनाने हैं · {2} अपडेट करने हैं · {3} ऐप पैकेट बिना बदले कॉपी हुआ";
-"{0} existing · {1} to create · {2} to update · {3} application packets copied unchanged" = "{0} मौजूद · {1} बनाने हैं · {2} अपडेट करने हैं · {3} ऐप पैकेट बिना बदले कॉपी हुए";
 "{0} exists in both locations; Louppe left both untouched." = "{0} दोनों जगह है; Louppe ने किसी को नहीं बदला।";
-"{0} extension-qualified application packet will stay unchanged beside originals." = "एक्सटेंशन से पहचाना {0} ऐप पैकेट मूल फ़ाइलों के साथ बिना बदले रहेगा।";
-"{0} extension-qualified application packets will stay unchanged beside originals." = "एक्सटेंशन से पहचाने {0} ऐप पैकेट मूल फ़ाइलों के साथ बिना बदले रहेंगे।";
 "{0} failed for {1} ({2}: {3})." = "{1} के लिए {0} विफल हुआ ({2}: {3})।";
-"{0} file will be copied. Originals stay in place." = "{0} फ़ाइल कॉपी होगी। मूल फ़ाइलें अपनी जगह रहेंगी।";
-"{0} filename or sidecar conflict must be resolved before moving." = "स्थानांतरण से पहले {0} फ़ाइलनाम या साइडकार टकराव सुलझाना होगा।";
-"{0} filename or sidecar conflicts must be resolved before moving." = "स्थानांतरण से पहले {0} फ़ाइलनाम या साइडकार टकराव सुलझाने होंगे।";
-"{0} files" = "{0} फाइलें";
-"{0} files will be copied. Originals stay in place." = "{0} फ़ाइलें कॉपी होंगी। मूल फ़ाइलें अपनी जगह रहेंगी।";
-"{0} folders" = "{0} फ़ोल्डर";
 "{0} fps" = "{0} fps";
-"{0} hour" = "{0} घंटा";
-"{0} hours" = "{0} घंटे";
-"{0} item couldn't be moved completely. " = "{0} आइटम पूरी तरह स्थानांतरित नहीं हो सका। ";
-"{0} item match more than one route: {1}." = "{0} आइटम एक से अधिक मार्ग से मेल खाते हैं: {1}।";
-"{0} item · {1} media file" = "{0} आइटम · {1} मीडिया फ़ाइल";
-"{0} item · {1} media files" = "{0} आइटम · {1} मीडिया फ़ाइलें";
-"{0} items" = "{0} आइटम";
-"{0} items couldn't be moved completely. " = "{0} आइटम पूरी तरह स्थानांतरित नहीं हो सके। ";
-"{0} items couldn't be moved to the Trash and stayed in the folder." = "{0} आइटम कूड़ेदान में नहीं जा सके और फ़ोल्डर में ही हैं।";
-"{0} items couldn't be restored from the Trash — they may have been deleted there." = "{0} आइटम कूड़ेदान से वापस नहीं आ सके; संभव है वे वहाँ से मिटा दिए गए हों।";
-"{0} items found" = "{0} आइटम मिले";
-"{0} items have" = "{0} आइटम हैं";
-"{0} items match more than one route: {1}." = "{0} आइटम एक से अधिक मार्ग से मेल खाते हैं: {1}।";
-"{0} items will be copied" = "{0} आइटम कॉपी किए जाएंगे";
-"{0} items will be moved" = "{0} आइटम स्थानांतरित होंगे";
-"{0} items will be prepared for XMP publication" = "{0} आइटम XMP लिखने के लिए तैयार होंगे";
-"{0} items will move out of {1} existing folder. Recognized XMP sidecars and grouped RAW+JPEG files follow their media. Nothing is overwritten." = "{0} आइटम {1} मौजूदा फ़ोल्डर से बाहर जाएँगे। पहचाने XMP साइडकार और समूहित RAW+JPEG फ़ाइलें अपने मीडिया के साथ जाएँगी। कुछ भी ओवरराइट नहीं होगा।";
-"{0} items will move out of {1} existing folders. Recognized XMP sidecars and grouped RAW+JPEG files follow their media. Nothing is overwritten." = "{0} आइटम {1} मौजूदा फ़ोल्डर से बाहर जाएँगे। पहचाने XMP साइडकार और समूहित RAW+JPEG फ़ाइलें अपने मीडिया के साथ जाएँगी। कुछ भी ओवरराइट नहीं होगा।";
-"{0} items · {1} media file" = "{0} आइटम · {1} मीडिया फ़ाइल";
-"{0} items · {1} media files" = "{0} आइटम · {1} मीडिया फ़ाइलें";
 "{0} live audio level" = "{0} लाइव ऑडियो स्तर";
-"{0} luminance histogram. Shadows {1}. Highlights {2}." = "{0} चमक हिस्टोग्राम। छाया {1}। हाइलाइट्स {2}।";
-"{0} match only when Mixed is selected in the corresponding menu." = "{0} केवल संबंधित मेनू में मिश्रित चुनने पर मेल खाते हैं।";
-"{0} matches only when Mixed is selected in the corresponding menu." = "{0} केवल संबंधित मेनू में मिश्रित चुनने पर मेल खाता है।";
-"{0} matching pairs reviewed separately." = "{0} मिलती जोड़ियों की अलग-अलग समीक्षा की गई।";
-"{0} matching pairs reviewed together." = "{0} मिलती जोड़ियों की साथ में समीक्षा की गई।";
-"{0} media files" = "{0} मीडिया फ़ाइलें";
-"{0} minute" = "{0} मिनट";
-"{0} minutes" = "{0} मिनट";
-"{0} mixed-color pair" = "{0} मिश्रित रंग जोड़ी";
-"{0} mixed-color pairs" = "{0} मिश्रित रंग जोड़े";
-"{0} mixed-star pair" = "{0} जोड़ी की स्टार रेटिंग अलग हैं";
-"{0} mixed-star pairs" = "{0} जोड़ियों की स्टार रेटिंग अलग हैं";
-"{0} near black (warning at {1}% or more)" = "{0} लगभग काला ({1}% या अधिक पर चेतावनी)";
-"{0} near white (warning at {1}% or more)" = "{0} लगभग सफ़ेद ({1}% या अधिक पर चेतावनी)";
 "{0} of {1} copied" = "{1} में से {0} कॉपी हुए";
-"{0} of {1} files" = "{1} फ़ाइलों का {0}";
 "{0} of {1} moved" = "{1} में से {0} स्थानांतरित";
-"{0} of {1} sidecar families" = "{1} साइडकार समूहों में से {0}";
-"{0} outside this scope" = "इस दायरे से बाहर {0}";
-"{0} photo previews compared" = "{0} फ़ोटो पूर्वावलोकनों की तुलना की गई";
-"{0} possible duplicate files checked" = "{0} संभावित डुप्लिकेट फ़ाइलें जाँची गईं";
-"{0} quality cue" = "गुणवत्ता का {0} संकेत";
-"{0} quality cues" = "गुणवत्ता के {0} संकेत";
-"{0} routed · {1} unmatched" = "{0} रूट किया गया · {1} बेजोड़";
-"{0} second" = "{0} सेकंड";
-"{0} selected" = "{0} चयनित";
-"{0} selected items are" = "{0} चयनित आइटम हैं";
-"{0} sidecar families are skipped after safety checks; listed media files still copy." = "सुरक्षा जाँच के बाद {0} साइडकार समूह छोड़े गए; सूची की मीडिया फ़ाइलें फिर भी कॉपी होंगी।";
-"{0} sidecar family is skipped after safety checks; listed media files still copy." = "सुरक्षा जाँच के बाद {0} साइडकार समूह छोड़ा गया; सूची की मीडिया फ़ाइलें फिर भी कॉपी होंगी।";
-"{0} stars" = "{0} स्टार";
 "{0} total · Available space unknown" = "कुल {0} · खाली जगह अज्ञात";
-"{0} will be moved to the Trash (a RAW+JPEG pair counts as two), totaling about {1}. Undo with ⌘Z before closing this session, while files remain in Trash. Emptying Trash permanently deletes them and may free that space." = "{0} कूड़ेदान में जाएगा (RAW+JPEG जोड़ी दो गिनी जाती है), कुल लगभग {1}। फ़ाइलें कूड़ेदान में रहते हुए, सत्र बंद करने से पहले ⌘Z से पूर्ववत करें। कूड़ेदान खाली करना उन्हें हमेशा के लिए मिटाता है और वह जगह खाली कर सकता है।";
 "{0} {1} RAW + JPEG" = "{0} {1} RAW + JPEG";
-"{0} {1} groups are visible. Review only — nothing is changed automatically." = "{0} {1} समूह दिख रहे हैं। केवल समीक्षा। कुछ भी अपने आप नहीं बदलता।";
-"{0} {1} selected · {2} files" = "{0} {1} चयनित · {2} फाइलें";
-"{0} {1}s without a capture date" = "{0} {1} बिना किसी कैप्चर डेट के";
 "{0}% view of {1}" = "{1} का {0}% दृश्य";
 "{0}, becomes {1}" = "{0}, {1} हो जाता है";
 "{0}, {1}, decision {2}, {3}, color {4}" = "{0}, {1}, निर्णय {2}, {3}, रंग {4}";
-"{0}. {1}. Source: {2}. Review cue only." = "{0}। {1}। स्रोत: {2}। केवल समीक्षा का संकेत।";
 "“{0}” is no longer available. Reconnect it and try again." = "“{0}” अब उपलब्ध नहीं है। फिर जोड़कर आज़माएँ।";
-"…and {0} more" = "…और {0} अन्य";
-"…and {0} more media files" = "…और {0} अन्य मीडिया फ़ाइलें";
-"⚠︎ {0} quality cue" = "⚠︎ गुणवत्ता का {0} संकेत";
-"⚠︎ {0} quality cues" = "⚠︎ गुणवत्ता के {0} संकेत";
 "{0} dBFS" = "{0} dBFS";
-"{0} seconds" = "{0} सेकंड";
-"{0} s" = "{0} सेकंड";
 
 /* Quality cues, capture bursts, and date evidence. */
 " ({0} of {1} shown)" = " ({1} में से {0} दिखाए गए)";
 "% or above" = "% या उससे अधिक";
-"Checked" = "जाँच पूरी";
 "Checking photo dates…" = "फ़ोटो के समय की जाँच हो रही है…";
-"Checking…" = "जाँच हो रही है…";
-"Date precision" = "समय की सटीकता";
-"Date source" = "समय का स्रोत";
-"Date source unverified" = "समय के स्रोत की पुष्टि नहीं हुई";
-"Date timezone" = "समय का समय क्षेत्र";
-"EXIF digitized time" = "EXIF डिजिटलीकरण का समय";
-"EXIF original capture time" = "EXIF मूल कैप्चर समय";
-"File creation date · inferred capture time" = "फ़ाइल बनने का समय · अनुमानित कैप्चर समय";
 "Groups consecutive photo dates within the chosen gap. File creation dates are inferred; separate shutter presses and cameras can mix." = "चुने हुए अंतराल के भीतर लगातार फ़ोटो के समय के आधार पर समूह बनाता है। फ़ाइल बनने के समय को अनुमानित माना जाता है; अलग शटर दबावों और कैमरों की फ़ोटो मिल सकती हैं।";
-"ISO and shutter are camera clues, not measured noise or blur. Missing fields are not a clean result." = "ISO और शटर कैमरे के संकेत हैं, शोर या धुंधलेपन की माप नहीं। फ़ील्ड गायब होने का मतलब समस्या-मुक्त परिणाम नहीं है।";
-"Image measurement unavailable. Try Rescan Folder if the file changed." = "इमेज की माप उपलब्ध नहीं है। फ़ाइल बदली हो तो फ़ोल्डर फिर से स्कैन करें।";
-"Inspect clipping in Gallery" = "गैलरी में क्लिपिंग जाँचें";
-"Linear luminance ≤ 0.002 / ≥ 0.995; Apple Default RAW decode." = "रैखिक चमक ≤ 0.002 / ≥ 0.995; Apple Default RAW डिकोड।";
-"Measured ISO {0}; threshold ≥ ISO {1}." = "मापा गया ISO {0}; सीमा ≥ ISO {1}।";
-"Measured {0} s; threshold ≥ {1} s." = "मापा गया {0} s; सीमा ≥ {1} s।";
-"Measured {0}%; threshold ≥ {1}%." = "मापा गया {0}%; सीमा ≥ {1}%।";
 "Near-black area" = "लगभग काला क्षेत्र";
 "Near-black area threshold in percent" = "लगभग काले क्षेत्र की सीमा प्रतिशत में";
 "Near-white area" = "लगभग सफ़ेद क्षेत्र";
 "Near-white area threshold in percent" = "लगभग सफ़ेद क्षेत्र की सीमा प्रतिशत में";
 "No UTC offset; assumed {0}" = "UTC ऑफ़सेट नहीं है; {0} माना गया है";
-"No enabled cue matches. This is not a quality verdict." = "कोई सक्षम संकेत मेल नहीं खाता। यह गुणवत्ता का निर्णय नहीं है।";
-"Partial coverage" = "आंशिक कवरेज";
 "Pause checks" = "जाँच रोकें";
-"Photo cues only. This media type has not been analyzed." = "केवल फ़ोटो के संकेत। इस मीडिया प्रकार का विश्लेषण नहीं हुआ है।";
 "Photo dates: {0} of {1}; {2} inferred. Missing dates are excluded." = "फ़ोटो के समय: {1} में से {0}; {2} अनुमानित। समय न मिलने वाली फ़ोटो शामिल नहीं हैं।";
-"Quality cues disabled" = "गुणवत्ता संकेत बंद हैं";
-"Quality cues for {0}. {1}. {2}" = "{0} के गुणवत्ता संकेत। {1}। {2}";
-"RAW measurement unavailable; preview evidence only." = "RAW की माप उपलब्ध नहीं है; केवल पूर्वावलोकन का साक्ष्य है।";
-"Recorded date/time" = "दर्ज तारीख और समय";
-"Rendered image estimate — measured from a scaled rendered preview." = "रेंडर की गई इमेज का अनुमान, स्केल किए गए रेंडर पूर्वावलोकन से मापा गया।";
 "Resume checks" = "जाँच फिर शुरू करें";
-"Rules" = "नियम";
 "Show capture bursts" = "फ़ोटो बर्स्ट दिखाएँ";
-"Subseconds: 0.{0} s" = "सेकंड का अंश: 0.{0} s";
-"TIFF date/time" = "TIFF तारीख और समय";
-"Unchecked" = "जाँच नहीं हुई";
-"Whole image, scaled to {0}. Near-black / near-white samples: {1}. {2}" = "पूरी इमेज, {0} तक स्केल की गई। लगभग काले / लगभग सफ़ेद नमूने: {1}। {2}";
-"Whole seconds only; equal-time order uses filename identity" = "सिर्फ पूरे सेकंड; समान समय पर फ़ाइलनाम की पहचान से क्रम तय होता है";
 "inferred dates" = "अनुमानित समय";
-"sRGB luminance 0–5 / 250–255; rendered preview." = "sRGB चमक 0–5 / 250–255; रेंडर किया गया पूर्वावलोकन।";
 
 /* Quality cues, capture bursts, and date evidence. */
 "Checks found matching photos. Select one to continue reviewing." = "जाँच में मेल खाने वाली फ़ोटो मिलीं। समीक्षा जारी रखने के लिए एक चुनें।";
 "Choose a matching item" = "मेल खाने वाला आइटम चुनें";
-
-"Saved decisions for {0} files need checking. You can keep reviewing; previous decisions are preserved." = "{0} फ़ाइलों के सहेजे गए निर्णयों की जाँच आवश्यक है। आप समीक्षा जारी रख सकते हैं; पुराने निर्णय सुरक्षित हैं।";
-
-"Restored saved decisions for {0} identical files." = "{0} समान फ़ाइलों के सहेजे गए निर्णय बहाल किए गए।";
 
 "File unavailable" = "फ़ाइल उपलब्ध नहीं है";
 
@@ -1616,12 +1331,6 @@
 
 "Check Saved Decisions…" = "सहेजे गए निर्णय जाँचें…";
 
-"No enabled cues." = "कोई सक्षम संकेत नहीं।";
-
-"Measurement details" = "मापन विवरण";
-
-"ISO and shutter use camera settings, not measured noise or blur. Near-white and near-black cues estimate image areas from a scaled RAW decode or preview." = "ISO और शटर संकेत कैमरा सेटिंग पर आधारित हैं, मापे गए शोर या धुंधलेपन पर नहीं। लगभग सफेद और लगभग काले क्षेत्र के संकेत छोटे RAW डिकोड या पूर्वावलोकन से क्षेत्र का अनुमान लगाते हैं।";
-
 "Luminance histogram" = "चमक हिस्टोग्राम";
 
 "Quality cues for {0}" = "{0} के गुणवत्ता संकेत";
@@ -1665,17 +1374,12 @@
 
 "Updates are disabled in this review build." = "इस समीक्षा बिल्ड में अपडेट बंद हैं।";
 
-
 "Source code" = "स्रोत कोड";
 
 /* Filter and Settings refinements. */
 "Louppe info" = "Louppe की जानकारी";
 "s" = "सेकंड";
 "0.5–10 seconds between photos. Separate shutter presses or cameras may be grouped together." = "फ़ोटो के बीच 0.5–10 सेकंड। अलग शटर प्रेस या कैमरों की फ़ोटो एक साथ समूहित हो सकती हैं।";
-"Image checks: {0} of {1} photos. Some cues may be unavailable." = "छवि जाँच: {1} में से {0} फ़ोटो। कुछ संकेत उपलब्ध नहीं हो सकते।";
-"Capture burst · {0} {1}" = "फ़ोटो बर्स्ट · {0} {1}";
-"1 group" = "1 समूह";
-"{0} groups" = "{0} समूह";
 
 "Zoom In" = "ज़ूम इन";
 
@@ -1689,19 +1393,7 @@
 "run" = "चलाएँ";
 "close" = "बंद करें";
 "Metadata (XMP)" = "मेटाडेटा (XMP)";
-"Loading" = "लोड हो रहा है";
-"photos" = "फ़ोटो";
-"1 photo without a capture date" = "1 फ़ोटो की कैप्चर तारीख नहीं है";
-"{0} photos without a capture date" = "{0} फ़ोटो की कैप्चर तारीख नहीं है";
-"1 media item without a capture date" = "1 मीडिया आइटम की कैप्चर तारीख नहीं है";
-"{0} media items without a capture date" = "{0} मीडिया आइटम की कैप्चर तारीख नहीं है";
 "Metadata (XMP) complete" = "मेटाडेटा (XMP) पूरा हुआ";
-"1 file renamed" = "1 फ़ाइल का नाम बदला गया";
-"{0} files renamed" = "{0} फ़ाइलों के नाम बदले गए";
-"1 file moved" = "1 फ़ाइल स्थानांतरित हुई";
-"{0} files moved" = "{0} फ़ाइलें स्थानांतरित हुईं";
-"1 file restored" = "1 फ़ाइल वापस लाई गई";
-"{0} files restored" = "{0} फ़ाइलें वापस लाई गईं";
 
 /* Export quick picks. */
 "Keepers (Yes)" = "चुने हुए (हाँ)";
@@ -1722,35 +1414,22 @@
 "Show / Hide Browser" = "ब्राउज़र दिखाएँ / छिपाएँ";
 "Show / Hide Info" = "जानकारी दिखाएँ / छिपाएँ";
 "Toggle clipping overlay" = "क्लिपिंग ओवरले चालू / बंद करें";
-"2 stars" = "2 स्टार";
-"3 stars" = "3 स्टार";
-"4 stars" = "4 स्टार";
-"5 stars" = "5 स्टार";
 "Follow keyboard layout" = "कीबोर्ड लेआउट के अनुसार";
 "Physical key positions" = "कुंजियों की भौतिक स्थिति";
 "{0} position" = "{0} की स्थिति";
 "Film simulation" = "फ़िल्म सिमुलेशन";
 "Show or hide the red preview clipping overlay ({0})" = "प्रीव्यू का लाल क्लिपिंग ओवरले दिखाएँ या छिपाएँ ({0})";
-"Zoom with the slider or pinch; pan with two-finger scrolling or dragging. {0} returns custom zoom to centered 100%, then toggles Fit. {1} toggles Phone size. Double-click a point to inspect it at 100%." = "स्लाइडर या पिंच से ज़ूम करें; दो उँगलियों से स्क्रॉल या ड्रैग करके तस्वीर खिसकाएँ। {0} कस्टम ज़ूम को केंद्रित 100% पर लौटाता है, फिर फ़िट पर बदलता है। {1} फ़ोन आकार चालू / बंद करता है। किसी बिंदु को 100% पर देखने के लिए उस पर डबल-क्लिक करें।";
 "Change review keys and keyboard-layout behavior in Settings → Keyboard shortcuts." = "सेटिंग्स → कीबोर्ड शॉर्टकट में समीक्षा कुंजियाँ और कीबोर्ड लेआउट का व्यवहार बदलें।";
 "Match shortcuts by" = "शॉर्टकट मिलान का आधार";
 "Physical positions keep the same finger movements on Dvorak and other layouts. Position names refer to a QWERTY keyboard." = "भौतिक स्थिति चुनने पर Dvorak और अन्य लेआउट में उँगलियों की चाल समान रहती है। स्थिति के नाम QWERTY कीबोर्ड के अनुसार हैं।";
-"Customize shortcuts" = "शॉर्टकट अनुकूलित करें";
-"Click a shortcut, then press one key without modifiers. Escape cancels. Arrows, Tab, Space, and Command shortcuts stay unchanged." = "किसी शॉर्टकट पर क्लिक करें, फिर बिना संशोधक कुंजियों के एक कुंजी दबाएँ। Escape से रद्द करें। तीर, Tab, Space और Command शॉर्टकट नहीं बदलते।";
-"That key or position is already used for {0}. Choose another key." = "यह कुंजी या स्थिति पहले से {0} के लिए उपयोग हो रही है। कोई दूसरी कुंजी चुनें।";
-"Press a letter, number, or punctuation key without modifiers." = "बिना संशोधक कुंजियों के कोई अक्षर, अंक या विराम चिह्न की कुंजी दबाएँ।";
-"Restore Shortcut Defaults" = "डिफ़ॉल्ट शॉर्टकट बहाल करें";
 "Press a key…" = "कोई कुंजी दबाएँ…";
 "{0}: {1}" = "{0}: {1}";
 "Click to record a shortcut. Escape cancels." = "शॉर्टकट रिकॉर्ड करने के लिए क्लिक करें। Escape से रद्द करें।";
 "Dismiss" = "बंद करें";
 "Show or hide the Browser in the Gallery view ({0})" = "गैलरी दृश्य में ब्राउज़र दिखाएँ या छिपाएँ ({0})";
 "Show or hide media information ({0})" = "मीडिया जानकारी दिखाएँ या छिपाएँ ({0})";
-"Copy or move selected media, or write Metadata (XMP) sidecars ({0} or ⌘E)" = "चुना हुआ मीडिया कॉपी या स्थानांतरित करें, या मेटाडेटा (XMP) साइडकार लिखें ({0} या ⌘E)";
 
 /* Current shortcut hints. */
-"{0} Yes · {1} No · arrows browse · ⌘Z undo. Decisions save automatically; No leaves files in place." = "{0} हाँ · {1} नहीं · तीरों से देखें · ⌘Z से पूर्ववत करें। निर्णय अपने आप सहेजते हैं; नहीं चिह्नित करने पर फ़ाइलें वहीं रहती हैं।";
-"Undo the last decision, stars, color label, or clean-up ({0} or ⌘Z)" = "पिछला निर्णय, स्टार, रंग लेबल या सफ़ाई पूर्ववत करें ({0} या ⌘Z)";
 "Clear all Yes/No decisions ({0})" = "सभी हाँ/नहीं निर्णय साफ़ करें ({0})";
 "Scroll or pinch to inspect; double-click for Fit. Navigation keeps the position; {0} resets it." = "जाँचने के लिए स्क्रॉल या पिंच करें; फ़िट के लिए डबल-क्लिक करें। नेविगेशन से स्थिति नहीं बदलती; {0} इसे रीसेट करता है।";
 
@@ -1767,7 +1446,6 @@
 "Outside Gallery video seeking" = "गैलरी वीडियो में समय पर जाने के अलावा";
 "Navigation" = "नेविगेशन";
 "Playback" = "प्लेबैक";
-"Actions" = "कार्रवाइयाँ";
 "Previous row" = "पिछली पंक्ति";
 "Next row" = "अगली पंक्ति";
 "Seek backward" = "वीडियो में पीछे जाएँ";
@@ -1778,57 +1456,43 @@
 "Scroll or pinch to inspect; double-click for Fit. Navigation keeps the position." = "जाँचने के लिए स्क्रॉल या पिंच करें; फ़िट के लिए डबल-क्लिक करें। नेविगेशन से स्थिति बनी रहती है।";
 "Show or hide the red preview clipping overlay" = "प्रीव्यू की लाल क्लिपिंग परत दिखाएँ या छिपाएँ";
 "No shortcut assigned" = "कोई शॉर्टकट असाइन नहीं है";
-"Change playback speed; previous / next item without playback" = "प्लेबैक गति बदलें; बिना प्लेबैक के पिछला / अगला आइटम";
 "Zoom with the slider or pinch; pan with two-finger scrolling or dragging. Double-click a point to inspect it at 100%. Use the photo size controls to return to Fit, 100%, or Phone size." = "स्लाइडर या पिंच से ज़ूम करें; दो उँगलियों से स्क्रॉल या ड्रैग करके खिसकाएँ। किसी बिंदु को 100% पर जाँचने के लिए डबल-क्लिक करें। फ़िट, 100% या फ़ोन आकार पर लौटने के लिए तस्वीर के आकार के नियंत्रणों का उपयोग करें।";
 "Each key below shows when it applies. Shared keys perform different actions only in separate views or media contexts." = "नीचे हर कुंजी के साथ बताया गया है कि वह कब लागू होती है। साझा कुंजियाँ केवल अलग दृश्यों या मीडिया संदर्भों में अलग काम करती हैं।";
 "Use your assigned shortcuts to mark an item Yes or No. Press again to make it Unmarked; that never advances. By default, a new mark advances to the next item and stops at the end (Settings → General → Review). Stars and color labels are independent." = "अपने असाइन किए गए शॉर्टकट से किसी आइटम को “हाँ” या “नहीं” चिह्नित करें। दोबारा दबाने पर यह अचिह्नित हो जाता है; इससे आप आगे नहीं बढ़ते। डिफ़ॉल्ट रूप से नया चिह्न अगले आइटम पर ले जाता है और अंत में रुक जाता है (सेटिंग्स → सामान्य → समीक्षा)। सितारे और रंग लेबल स्वतंत्र हैं।";
 "Add several keys to an action. A key can be shared only when its view and media contexts do not overlap." = "एक कार्रवाई में कई कुंजियाँ जोड़ें। कोई कुंजी तभी साझा की जा सकती है जब उसके दृश्य और मीडिया संदर्भ एक-दूसरे से न मिलें।";
 "Find a shortcut" = "शॉर्टकट खोजें";
 "No matching shortcuts." = "कोई मिलता-जुलता शॉर्टकट नहीं।";
-"Fixed shortcuts" = "निश्चित शॉर्टकट";
-"These shortcuts keep their standard behavior and cannot be reassigned here." = "ये शॉर्टकट अपना मानक व्यवहार बनाए रखते हैं और इन्हें यहाँ दोबारा असाइन नहीं किया जा सकता।";
-"Restore all shortcuts for the selected matching mode." = "चुने गए मिलान मोड के सभी शॉर्टकट बहाल करें।";
-"Add shortcut" = "शॉर्टकट जोड़ें";
 "Add shortcut for {0}" = "{0} के लिए शॉर्टकट जोड़ें";
 "Choose a key to see what it does." = "कोई कुंजी चुनें और देखें कि वह क्या करती है।";
 "Assign…" = "असाइन करें…";
 "Assign {0} to an action" = "{0} को किसी कार्रवाई पर असाइन करें";
 "Assigned to {0}." = "{0} पर असाइन किया गया।";
 "Shift with a letter works like the letter alone." = "Shift के साथ कोई अक्षर अकेले उस अक्षर की तरह काम करता है।";
-"Defaults overlap another shortcut. Remove that assignment first." = "डिफ़ॉल्ट किसी अन्य शॉर्टकट से टकराते हैं। पहले उस असाइनमेंट को हटाएँ।";
 "Restore defaults for this action" = "इस कार्रवाई के डिफ़ॉल्ट बहाल करें";
 "Remove shortcut" = "शॉर्टकट हटाएँ";
 "Remove {0} from {1}" = "{1} से {0} हटाएँ";
 "Record key…" = "कुंजी रिकॉर्ड करें…";
 "Cancel new shortcut" = "नया शॉर्टकट रद्द करें";
-"Choose when it applies, then press one key without modifiers. Escape cancels." = "चुनें कि यह कब लागू होता है, फिर बिना मॉडिफ़ायर के एक कुंजी दबाएँ। Escape से रद्द होता है।";
-"When" = "कब";
 "When {0} applies" = "{0} कब लागू होता है";
 "Already used for {0} in {1}. Choose another key or a separate context." = "{1} में {0} के लिए पहले से उपयोग हो रहा है। दूसरी कुंजी या अलग संदर्भ चुनें।";
 "Press one letter, number, punctuation key, arrow, Tab, or Space without modifiers." = "बिना मॉडिफ़ायर के एक अक्षर, अंक, विराम चिह्न, तीर, टैब या स्पेस दबाएँ।";
 "Use Yes and No to decide, and navigation controls to browse. ⌘Z undoes your last action. Decisions save automatically; No leaves files in place." = "निर्णय के लिए हाँ और नहीं, और ब्राउज़ करने के लिए नेविगेशन नियंत्रणों का उपयोग करें। ⌘Z आपकी पिछली कार्रवाई पूर्ववत करता है। निर्णय अपने-आप सहेजे जाते हैं; नहीं से फ़ाइलें अपनी जगह रहती हैं।";
-"Switch between Gallery and Grid views ({0})" = "गैलरी और ग्रिड दृश्यों के बीच बदलें ({0})";
 "Search filters" = "फ़िल्टर खोजें";
 "Command palette" = "कमांड पैलेट";
 "Rescan folder" = "फ़ोल्डर फिर स्कैन करें";
 "Trash selected items" = "चुनी हुई फ़ाइलों को ट्रैश में डालें";
 "Select all filtered items" = "सभी फ़िल्टर किए गए आइटम चुनें";
-"Resize Grid thumbnails" = "ग्रिड थंबनेल का आकार बदलें";
 "Playback speed; previous / next item for other media" = "प्लेबैक गति; अन्य मीडिया के लिए पिछला / अगला आइटम";
 "Seek video by five seconds in Gallery" = "गैलरी में वीडियो में पाँच सेकंड जाएँ";
-"Extend selection to the first / last item" = "चयन को पहले / आखिरी आइटम तक बढ़ाएँ";
 "Clear selection" = "चयन साफ़ करें";
 
 /* Multiple keyboard shortcuts and context-specific assignments. */
-"Restore defaults for this mode" = "इस मोड के डिफ़ॉल्ट बहाल करें";
 "Open folder" = "फ़ोल्डर खोलें";
-"Clear selection or cancel scan" = "चयन साफ़ करें या स्कैन रद्द करें";
 
 /* Multiple keyboard shortcuts and context-specific assignments. */
 "Settings" = "सेटिंग्स";
 
 /* Help: renaming keepers. */
-"To rename keepers, filter to Yes, open Command Palette (⌘K) → Rename Files…, and choose Filtered. Preview the names before confirming; ⌘Z restores the previous names." = "रखने वाली फ़ोटो के नाम बदलने के लिए हाँ से फ़िल्टर करें, कमांड पैलेट (⌘K) → फ़ाइलों के नाम बदलें… खोलें और फ़िल्टर किए हुए चुनें। पुष्टि से पहले नाम देखें; ⌘Z पुराने नाम वापस लाता है।";
 
 /* Command shortcut discovery and customization */
 "Quit Louppe" = "Louppe बंद करें";
@@ -1848,7 +1512,6 @@
 "Single key" = "एक कुंजी";
 "Command shortcut" = "Command शॉर्टकट";
 "Standard Mac shortcut" = "मानक Mac शॉर्टकट";
-"Press Command and a letter. Add Shift if needed." = "Command और एक अक्षर दबाएँ। आवश्यकता हो तो Shift जोड़ें।";
 "Press a shortcut…" = "शॉर्टकट दबाएँ…";
 "Undo the last decision, stars, color label, or clean-up ({0})" = "पिछला निर्णय, स्टार, रंग लेबल या क्लीन अप पूर्ववत करें ({0})";
 "Copy or move selected media, or write Metadata (XMP) sidecars ({0})" = "चुना गया मीडिया कॉपी या स्थानांतरित करें, या मेटाडेटा (XMP) साइडकार लिखें ({0})";
@@ -1866,8 +1529,6 @@
 
 "Apple Photos" = "Apple तस्वीरें";
 
-"Apple Photos capture date" = "Apple तस्वीरों की कैप्चर तिथि";
-
 "Album" = "ऐल्बम";
 
 "Photo" = "तस्वीर";
@@ -1878,12 +1539,6 @@
 
 "No photos or videos match this selection." = "इस चयन से कोई तस्वीर या वीडियो मेल नहीं खाता।";
 
-"Photos couldn't provide a file for “{0}”. Try another batch or check it in Photos." = "तस्वीरें “{0}” की फ़ाइल नहीं दे सका। दूसरा बैच आज़माएँ या तस्वीरें में जाँचें।";
-
-"This batch exceeds the 5 GB review limit. Choose a smaller batch or a narrower date range." = "यह बैच समीक्षा की 5 GB सीमा से बड़ा है। छोटा बैच या कम तिथि सीमा चुनें।";
-
-"Open Batch" = "बैच खोलें";
-
 "Source" = "स्रोत";
 
 "All Photos and Videos" = "सभी तस्वीरें और वीडियो";
@@ -1892,39 +1547,13 @@
 
 "Through" = "तक";
 
-"Batch size" = "बैच का आकार";
-
-"Batch {0} of {1}" = "{1} में से बैच {0}";
-
 "Reading Photos selection…" = "तस्वीरों का चयन पढ़ा जा रहा है…";
-
-"{0} items match this selection." = "इस चयन से {0} आइटम मेल खाते हैं।";
-
-"Download originals from iCloud if needed" = "ज़रूरत पर iCloud से मूल फ़ाइलें डाउनलोड करें";
-
-"Only this batch is copied for review. Decisions save in Louppe; your Photos library stays unchanged. Live Photos use their still image." = "समीक्षा के लिए केवल यही बैच कॉपी होगा। फ़ैसले Louppe में सहेजेंगे; तस्वीरों की लाइब्रेरी नहीं बदलेगी। Live Photos की स्थिर तस्वीर दिखाई जाएगी।";
-
-"Preparing {0} of {1} items…" = "{1} में से {0} आइटम तैयार किए जा रहे हैं…";
 
 "Saving decisions before opening Photos…" = "तस्वीरें खोलने से पहले फ़ैसले सहेजे जा रहे हैं…";
 
-"Originals stored in iCloud may take longer to download." = "iCloud में मौजूद मूल फ़ाइलों के डाउनलोड में अधिक समय लग सकता है।";
-
-"Apple Photos · {0}–{1} of {2}" = "Apple तस्वीरें · {2} में से {0}–{1}";
-
-"Decisions saved in Louppe" = "फ़ैसले Louppe में सहेजे जाते हैं";
-
 "Choose Photos…" = "तस्वीरें चुनें…";
 
-"Previous Batch" = "पिछला बैच";
-
-"Next Batch" = "अगला बैच";
-
 "Close Photos review" = "तस्वीरों की समीक्षा बंद करें";
-
-"Batch" = "बैच";
-
-"This original is stored in iCloud. Enable downloads above, then open the batch again." = "यह मूल फ़ाइल iCloud में है। ऊपर डाउनलोड चालू करें, फिर बैच दोबारा खोलें।";
 
 "Recent Dates" = "हाल की तिथियाँ";
 
@@ -1932,12 +1561,7 @@
 
 "Last 7 Days" = "पिछले 7 दिन";
 
-"Download and Open Batch" = "डाउनलोड करके बैच खोलें";
-
-"This original is stored in iCloud. Download it to open this batch." = "यह मूल फ़ाइल iCloud में है। इस बैच को खोलने के लिए इसे डाउनलोड करें।";
-
 "Copy selected Photos originals to another folder ({0})" = "तस्वीरों की चुनी हुई मूल फ़ाइलें दूसरे फ़ोल्डर में कॉपी करें ({0})";
-
 
 /* Progressive Photos review */
 "Photos originals use one-destination Copy. Choose Copy and a destination folder." = "Photos के मूल एक ही गंतव्य पर कॉपी होते हैं। कॉपी और गंतव्य फ़ोल्डर चुनें।";
@@ -1948,7 +1572,6 @@
 "Review image is in iCloud. Allow review downloads or retry when online." = "समीक्षा छवि iCloud में है। समीक्षा डाउनलोड की अनुमति दें या ऑनलाइन होने पर पुनः प्रयास करें।";
 "Photos couldn't provide this review image. Check access or retry." = "Photos यह समीक्षा छवि नहीं दे सका। पहुँच जाँचें या पुनः प्रयास करें।";
 "Photos is busy. Retry this item." = "Photos व्यस्त है। इस आइटम को पुनः आज़माएँ।";
-"This Photos batch is closed. Open it again." = "यह Photos बैच बंद है। इसे फिर खोलें।";
 "Capture grouping uses Photos dates. Exact and similar-file analysis require local originals." = "कैप्चर समूहीकरण Photos की तारीखें उपयोग करता है। समान और मिलती-जुलती फ़ाइलों के विश्लेषण के लिए स्थानीय मूल चाहिए।";
 "Original quality checks are unavailable during Photos preview review." = "Photos पूर्वावलोकन समीक्षा में मूल गुणवत्ता जाँच उपलब्ध नहीं हैं।";
 "Allow iCloud Originals" = "iCloud मूल की अनुमति दें";
@@ -1957,10 +1580,8 @@
 "Progress counts original files. iCloud downloads may take longer." = "प्रगति मूल फ़ाइलों की गिनती है। iCloud डाउनलोड में अधिक समय लग सकता है।";
 "Unavailable until originals load" = "मूल लोड होने तक अनुपलब्ध";
 "Allow iCloud Review Images" = "iCloud समीक्षा छवियों की अनुमति दें";
-"Review images load as you browse. Photos may download source data to make a preview. Originals are requested separately for original detail and Copy. Decisions save in Louppe; your library stays unchanged. Live Photos use their still image." = "ब्राउज़ करते समय समीक्षा छवियाँ लोड होती हैं। पूर्वावलोकन बनाने के लिए Photos स्रोत डेटा डाउनलोड कर सकता है। मूल विवरण और कॉपी के लिए मूल अलग माँगे जाते हैं। निर्णय Louppe में सहेजते हैं; लाइब्रेरी नहीं बदलती। Live Photos की स्थिर छवि उपयोग होती है।";
 "Opening the selection does not download its originals." = "चयन खोलने से उसके मूल डाउनलोड नहीं होते।";
 "Preview review · decisions saved in Louppe" = "पूर्वावलोकन समीक्षा · निर्णय Louppe में सहेजे गए";
-"Photos may download source data to make a review image." = "समीक्षा छवि बनाने के लिए Photos स्रोत डेटा डाउनलोड कर सकता है।";
 "iCloud Access" = "iCloud पहुँच";
 "Loading review image" = "समीक्षा छवि लोड हो रही है";
 "Original file" = "मूल फ़ाइल";
@@ -1990,16 +1611,10 @@
 "The browsing position could not be saved. Previous positions are retained." = "ब्राउज़िंग की स्थिति सहेजी नहीं जा सकी। पिछली स्थितियाँ सुरक्षित हैं।";
 "Locate the original pinned folder. Louppe will verify its identity." = "मूल पिन किया गया फ़ोल्डर ढूँढें। Louppe उसकी पहचान सत्यापित करेगा।";
 "Reconnect" = "फिर से कनेक्ट करें";
-"Pin This Folder" = "यह फ़ोल्डर पिन करें";
-"Unpin This Folder" = "यह फ़ोल्डर अनपिन करें";
 "Locate Folder…" = "फ़ोल्डर ढूँढें…";
 "Unpin Folder" = "फ़ोल्डर अनपिन करें";
 "Pinned folders" = "पिन किए गए फ़ोल्डर";
-"Current folder is not pinned" = "मौजूदा फ़ोल्डर पिन नहीं किया गया है";
-"Current folder is pinned" = "मौजूदा फ़ोल्डर पिन किया गया है";
-"Pin this folder or open a pinned folder" = "यह फ़ोल्डर पिन करें या कोई पिन किया गया फ़ोल्डर खोलें";
 "Updating pinned folders" = "पिन किए गए फ़ोल्डर अपडेट हो रहे हैं";
-"Pin a folder from its toolbar while reviewing." = "समीक्षा करते समय फ़ोल्डर के टूलबार से उसे पिन करें।";
 "Locate {0}…" = "{0} ढूँढें…";
 "Actions for {0}" = "{0} के लिए कार्रवाइयाँ";
 "Open, locate, or unpin this folder" = "यह फ़ोल्डर खोलें, ढूँढें या अनपिन करें";
@@ -2017,8 +1632,6 @@
 /* Whole Photos review. */
 "Photos couldn't provide a file for “{0}”. Check it in Photos, then retry." = "Photos “{0}” की फ़ाइल उपलब्ध नहीं करा सका। Photos में जाँचें, फिर दोबारा कोशिश करें।";
 "This Photos selection is closed. Open it again." = "यह Photos चयन बंद है। इसे फिर से खोलें।";
-
-"Apple Photos · {0} items" = "Apple Photos · {0} आइटम";
 
 /* Persistent iCloud settings. */
 "Open Settings…" = "सेटिंग्ज़ खोलें…";
@@ -2044,7 +1657,6 @@
 "Add these items to this album? Existing album memberships and originals stay unchanged." = "इन आइटम को इस ऐल्बम में जोड़ें? मौजूदा ऐल्बम सदस्यताएँ और मूल फ़ाइलें अपरिवर्तित रहेंगी।";
 "The scope or destination changed. Go back and review again." = "दायरा या गंतव्य बदल गया है। वापस जाकर फिर से समीक्षा करें।";
 "Album update progress" = "ऐल्बम अपडेट की प्रगति";
-"{0} of {1} items processed" = "{1} में से {0} आइटम संसाधित";
 "Finishing and checking the current update…" = "वर्तमान अपडेट पूरा करके जाँच की जा रही है…";
 "Cancel finishes and checks the current update. Completed additions remain in Photos." = "रद्द करने पर वर्तमान अपडेट पूरा करके जाँचा जाता है। जोड़े गए आइटम Photos में रहते हैं।";
 "Requested destination: {0}" = "अनुरोधित गंतव्य: {0}";
@@ -2062,7 +1674,6 @@
 "Album addition complete" = "ऐल्बम में जोड़ना पूरा हुआ";
 "Album addition cancelled" = "ऐल्बम में जोड़ना रद्द हुआ";
 "Album addition failed" = "ऐल्बम में जोड़ना विफल हुआ";
-"Membership could not be verified for {0} items." = "{0} आइटम की ऐल्बम सदस्यता सत्यापित नहीं हो सकी।";
 "A new album may have been created. Its location could not be verified. Check Photos before trying again." = "नया ऐल्बम बन गया हो सकता है। उसका स्थान सत्यापित नहीं हो सका। दोबारा कोशिश करने से पहले Photos जाँचें।";
 "The destination album or its location could not be verified." = "गंतव्य ऐल्बम या उसका स्थान सत्यापित नहीं हो सका।";
 "Checking Photos items and destination…" = "Photos के आइटम और गंतव्य की जाँच हो रही है…";
@@ -2169,32 +1780,7 @@
 "You can start marking when this finishes" = "पूरा होने पर आप चिह्नित करना शुरू कर सकते हैं";
 "Marking starts after this" = "इसके बाद चिह्नित कर सकते हैं";
 "Histogram" = "हिस्टोग्राम";
-"Numbered 1 file that shared a name." = "समान नाम वाली 1 फ़ाइल को क्रमांक दिया गया।";
-"Numbered {0} files that shared a name." = "समान नाम वाली {0} फ़ाइलों को क्रमांक दिए गए।";
 
-"…and 1 more media file" = "…और 1 और मीडिया फ़ाइल";
-
-"1 media file" = "1 मीडिया फ़ाइल";
-
-"Rename 1 file?" = "1 फ़ाइल का नाम बदलें?";
-
-"1 folder" = "1 फ़ोल्डर";
-
-"1 item matches this selection." = "1 आइटम इस चयन से मेल खाता है।";
-
-"Preparing {0} of 1 item…" = "1 आइटम में से {0} तैयार हो रहा है…";
-
-"{0} of 1 item processed" = "1 आइटम में से {0} संसाधित";
-
-"{0} of 1 sidecar family" = "1 साइडकार समूह में से {0}";
-
-"{0} item matches more than one route: {1}." = "{0} आइटम एक से अधिक रूट से मेल खाता है: {1}।";
-
-"1 item will move out of 1 existing folder. Recognized XMP sidecars and grouped RAW+JPEG files follow their media. Nothing is overwritten." = "1 आइटम 1 मौजूदा फ़ोल्डर से बाहर जाएगा। पहचानी गई XMP साइडकार और समूहित RAW+JPEG फ़ाइलें अपने मीडिया के साथ जाएँगी। कुछ भी अधिलेखित नहीं होगा।";
-
-"1 item will move out of {0} existing folders. Recognized XMP sidecars and grouped RAW+JPEG files follow their media. Nothing is overwritten." = "1 आइटम {0} मौजूदा फ़ोल्डरों से बाहर जाएगा। पहचानी गई XMP साइडकार और समूहित RAW+JPEG फ़ाइलें अपने मीडिया के साथ जाएँगी। कुछ भी अधिलेखित नहीं होगा।";
-
-"{0} items will move out of 1 existing folder. Recognized XMP sidecars and grouped RAW+JPEG files follow their media. Nothing is overwritten." = "{0} आइटम 1 मौजूदा फ़ोल्डर से बाहर जाएँगे। पहचानी गई XMP साइडकार और समूहित RAW+JPEG फ़ाइलें अपने मीडिया के साथ जाएँगी। कुछ भी अधिलेखित नहीं होगा।";
 "Couldn't load audio and subtitle options." = "ऑडियो और उपशीर्षक के विकल्प लोड नहीं हो सके।";
 
 /* Existing XMP inspection */

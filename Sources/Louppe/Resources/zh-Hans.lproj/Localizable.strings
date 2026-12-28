@@ -5,7 +5,6 @@
 " (including {0})" = "（包括 {0}）";
 " (of {0} total)" = "（共 {0}）";
 " ({0} and {1})" = "（{0} 和 {1}）";
-" ({0} files, including RAW+JPEG pairs)" = "（{0} 个文件，包括 RAW+JPEG 配对）";
 " For {0}, rollback also failed; check both the source folder and Trash." = " {0} 的回退也失败了；请检查源文件夹和废纸篓。";
 " For {0}, rollback also failed; check both the source folder and the destination." = " {0} 的回退也失败了；请检查源文件夹和目标位置。";
 " For {0}, rollback also failed; check the destination for a partial pair." = " {0} 的回退也失败了；请检查目标位置是否留有不完整的配对。";
@@ -15,37 +14,12 @@
 " These decisions came from an older local backup not tied to this folder. Opening binds surviving filenames to the files currently here." = " 这些决定来自未绑定此文件夹的旧本地备份。打开后，仍存在的文件名将绑定到此处的当前文件。";
 " Try adjusting the normal filter to include more media." = " 尝试调整常规筛选条件，以包含更多媒体。";
 " and " = "和";
-" and {0} more" = "，另有 {0} 项";
-" — {0} item couldn't be copied and rolled back." = "。{0} 个项目复制失败。";
-" — {0} item couldn't be moved and stayed in the session." = "。{0} 个项目无法移动，仍留在会话中。";
-" — {0} items couldn't be copied and rolled back." = "。{0} 个项目复制失败。";
-" — {0} items couldn't be moved and stayed in the session." = "。{0} 个项目无法移动，仍留在会话中。";
-"% near black or white" = "接近黑色或白色的百分比";
-", and {0} more" = "，另有 {0} 项";
 ". Completed photos stay at the destination; the photo in progress rolled back." = "。已完成的照片留在目标位置；正在处理的照片已回退。";
 ". Originals are never touched." = "。原始文件始终保持不变。";
 "0.1–100%. Press Return to apply." = "0.1–100%。按 Return 键应用。";
-"1 file" = "1 个文件";
-"1 item" = "1 个项目";
-"1 item couldn't be moved to the Trash and stayed in the folder." = "1 个项目无法移到废纸篓，仍留在文件夹中。";
-"1 item couldn't be restored from the Trash — it may have been deleted there." = "1 个项目无法从废纸篓恢复；它可能已在废纸篓中被删除。";
-"1 item found" = "找到 1 个项目";
-"1 item has" = "1 个项目";
-"1 item will be copied" = "将复制 1 个项目";
-"1 item will be moved" = "将移动 1 个项目";
-"1 item will be prepared for XMP publication" = "将准备 1 个项目以写入 XMP";
-"1 matching pair reviewed separately." = "分别审阅 1 对匹配文件。";
-"1 matching pair reviewed together." = "合并审阅 1 对匹配文件。";
-"1 photo preview compared" = "已比较 1 张照片预览";
-"1 possible duplicate file checked" = "检查了 1 个可能的重复文件";
-"1 selected item is" = "所选的 1 个项目";
-"1 star" = "1 星";
-"1 {0} without a capture date" = "1 个{0}没有拍摄日期";
 "1/8000–60 seconds. Enter a fraction such as 1/30 or seconds such as 2.5. Press Return to apply." = "1/8000–60 秒。输入 1/30 等分数或 2.5 等秒数。按 Return 键应用。";
 "4 or 5 stars with any decision or color, from the current filter" = "当前筛选结果中所有 4 星或 5 星项目，不限决定或颜色";
-"A Saved File Is Missing" = "缺少一个已保存的文件";
 "A completed copy could not be published at the destination: {0}" = "无法在目标位置提交已完成的副本：{0}";
-"A destination component is not a normal folder: {0}." = "目标路径中的一个组件不是普通文件夹：{0}。";
 "A destination component is not a visible folder that Louppe can scan." = "目标路径中的一个组件不是 Louppe 可扫描的可见文件夹。";
 "A destination name was claimed after confirmation. Review and confirm a fresh export plan." = "确认后，一个目标文件名已被占用。请审阅并确认新的导出方案。";
 "A different file or folder already exists at the destination." = "目标位置已存在另一个文件或文件夹。";
@@ -77,7 +51,6 @@
 "All Selected" = "全部选中";
 "All decisions" = "所有决定";
 "All selected" = "全部选中";
-"All {0} folder items are considered, even those hidden by filters." = "将考虑文件夹中的全部 {0} 个项目，包括被筛选条件隐藏的项目。";
 "Allow Access" = "允许访问";
 "Allow replacing or removing external color labels" = "允许替换或移除外部颜色标签";
 "Already Organized" = "已整理";
@@ -133,11 +106,9 @@
 "Blue" = "蓝色";
 "Bridge reads sidecar stars, colors, and Louppe decision keywords." = "Bridge 读取附属文件中的星级、颜色和 Louppe 决定关键词。";
 "Broad" = "宽松";
-"Build sortable filenames from capture metadata." = "根据拍摄元数据生成便于排序的文件名。";
 "Burst interval" = "连拍间隔";
 "Calculating histogram" = "计算直方图";
 "Camera" = "相机";
-"Camera metadata" = "相机元数据";
 "Camera settings" = "相机设置";
 "Cameras" = "相机";
 "Can't play this audio" = "无法播放此音频";
@@ -155,7 +126,6 @@
 "Capture One" = "Capture One";
 "Capture One may need XMP Auto Sync or a manual metadata reload." = "Capture One 可能需要启用 XMP Auto Sync 或手动重新载入元数据。";
 "Capture burst interval" = "连拍间隔";
-"Capture burst · {0} {1} · close capture times" = "连拍 · {0} {1} · 拍摄时间接近";
 "Capture bursts" = "连拍组";
 "Captured" = "拍摄时间";
 "Change Yes/No decision" = "更改是/否决定";
@@ -163,29 +133,20 @@
 "Change decision for {0}" = "更改 {0} 的决定";
 "Change destination for {0}" = "更改 {0} 的目标位置";
 "Change or clear filters to show media." = "更改或清除筛选条件以显示媒体。";
-"Change playback speed; previous / next photo" = "更改播放速度；上一张 / 下一张照片";
-"Change the name while keeping every file extension." = "更改名称，保留所有文件扩展名。";
 "Channel {0}" = "声道 {0}";
 "Check for Updates…" = "检查更新...";
 "Check saving" = "检查保存";
-"Checking RAW data…" = "正在检查 RAW 数据...";
-"Checking XMP sidecars" = "正在检查 XMP 附属文件";
 "Checking XMP sidecars…" = "正在检查 XMP 附属文件…";
-"Checking destinations and filenames…" = "正在检查目标位置和文件名…";
 "Checking filenames and sidecars…" = "正在检查文件名和附属文件…";
 "Checking filename…" = "正在检查文件名…";
-"Checking files and sidecars before copying." = "复制前正在检查文件和附属文件。";
-"Checking files and sidecars before moving." = "移动前正在检查文件和附属文件。";
 "Checking files before opening the folder." = "打开文件夹前正在检查文件。";
 "Checking paths and sidecars…" = "正在检查路径和附属文件…";
-"Checking routing copy plan" = "正在检查多路径复制方案";
 "Checking routing copy plan…" = "正在检查多路径复制方案…";
 "Checking sidecars…" = "正在检查附属文件…";
 "Checking the selected photos for existing XMP sidecars…" = "正在检查所选照片现有的 XMP 附属文件…";
 "Choose Destination…" = "选择目标位置…";
 "Faster Playback" = "提高播放速度";
 "Choose Folder…" = "选择文件夹…";
-"Choose Media Folder…" = "选择媒体文件夹…";
 "Only the files you selected in {0}. To review everything in it, choose File → Open Whole Folder." = "仅包含你在 {0} 中选择的文件。要审阅其中的全部内容，请选择“文件 → 打开整个文件夹”。";
 "Release to open in Louppe" = "松开以在 Louppe 中打开";
 "Select files from one folder at a time." = "一次只能选择同一文件夹中的文件。";
@@ -207,7 +168,6 @@
 "Choose a destination outside the folder you are reviewing." = "请选择正在审阅的文件夹之外的目标位置。";
 "Choose a destination outside the reviewed folder. Copies in its subfolders would reappear in this session." = "请选择审阅文件夹之外的目标位置。复制到其子文件夹的文件会再次出现在此会话中。";
 "Choose a folder on {0}…\n{1}" = "在 {0} 上选择文件夹…\n{1}";
-"Choose a folder or drop one anywhere in this window" = "选择文件夹，或将其拖入此窗口的任意位置";
 "Choose a media folder on {0}" = "在 {0} 上选择媒体文件夹";
 "Choose a media folder or external drive to review." = "选择要审阅的媒体文件夹或外部驱动器。";
 "Choose a name that is not reserved by Louppe." = "请选择未被 Louppe 保留的名称。";
@@ -237,24 +197,16 @@
 "Clear Search" = "清除搜索";
 "Clear Selection" = "清除选择";
 "Clear Stars" = "清除星级";
-"Clear Yes/No decisions from {0}. Stars and color labels stay unchanged. Undo with ⌘Z." = "清除 {0} 的是/否决定。星级和颜色标签保持不变。可用 ⌘Z 撤销。";
 "Clear action search" = "清除操作搜索";
 "Clear all Yes / No decisions" = "清除全部是/否决定";
-"Clear all Yes/No decisions (R)" = "清除全部是/否决定(R)";
-"Clear or set stars, independently of Yes / No" = "清除或设置星级，与是／否决定独立";
 "Clear stars" = "清除星级";
 "Click to edit filename" = "单击以编辑文件名";
 "Click to edit the filename in place." = "单击以直接编辑文件名。";
-"Click to include {0} items" = "单击以包含 {0} 个项目";
-"Click to leave {0} items out" = "单击以排除 {0} 个项目";
-"Clipping" = "高光/阴影剪切";
-"Clipping cues use a scaled Core Image RAW decode when supported, otherwise a rendered-image estimate. RAW results are not camera-maker per-photosite histograms." = "支持时，剪切提示使用 Core Image 对 RAW 数据进行缩放解码；否则根据渲染图像估算。RAW 结果并非相机厂商逐感光单元的直方图。";
 "Clipping threshold in percent" = "剪切阈值（百分比）";
 "Close" = "关闭";
 "Close Folder" = "关闭文件夹";
 "Close Picture in Picture" = "关闭画中画";
 "Codec" = "编解码器";
-"Collapsed" = "折叠";
 "Color" = "颜色";
 "Color label" = "颜色标签";
 "Color labels" = "颜色标签";
@@ -268,10 +220,7 @@
 "Conflicts" = "冲突";
 "Connected drives" = "已连接的驱动器";
 "Contact Alex · a@alex-markin.com" = "联系 Alex · a@alex-markin.com";
-"Copied files: {0}. Destination folders: {1}." = "已复制文件：{0}。目标文件夹：{1}。";
-"Copied files: {0}. Destination: {1}" = "已复制文件：{0}。目标位置：{1}";
 "Copy" = "复制";
-"Copy or move selected media, or write Metadata (XMP) sidecars (E or ⌘E)" = "复制或移动所选媒体，或写入元数据（XMP）附属文件（E 或 ⌘E）";
 "Copy stopped" = "复制已停止";
 "Copy stopped without a recorded reason. Send Alex the diagnostic log with this report." = "复制已停止，但原因未记录。请随此报告向 Alex 发送诊断日志。";
 "Copy unchanged application packet" = "原样复制应用程序数据包";
@@ -313,7 +262,6 @@
 "Decision: {0}" = "决定：{0}";
 "Decisions, stars, and colors are independent. Items must match every chosen criterion." = "决定、星级和颜色相互独立。项目必须符合所有选定条件。";
 "Decisions, stars, and colors save automatically. Reopen the folder to continue. No never trashes files. Export → Metadata (XMP) shares ratings with compatible editing apps." = "决定、星级和颜色会自动保存。重新打开文件夹即可继续。标记为否绝不会将文件移到废纸篓。通过导出 → 元数据（XMP），可与兼容的编辑应用共享评分。";
-"Decisions, stars, and colors save automatically. Reopen this folder to continue. Export → Metadata (XMP) shares ratings with editing apps." = "决定、星级和颜色会自动保存。重新打开此文件夹即可继续。通过导出 → 元数据（XMP），可与编辑应用共享评分。";
 "Show smaller thumbnails in Grid or more of the map" = "在网格中显示更小的缩略图，或显示更大范围的地图";
 "Destination" = "目标位置";
 "Destination collision" = "目标位置冲突";
@@ -332,7 +280,6 @@
 "Editing app options" = "编辑应用程序选项";
 "Empty text file" = "空文本文件";
 "Enable this level before reordering it" = "先启用此层级，再调整顺序";
-"Enabled parts form names in this order, separated by underscores. Extensions stay unchanged." = "已启用的部分按此顺序组成名称，以下划线分隔。扩展名保持不变。";
 "Enter a filename." = "请输入文件名。";
 "Enter a valid range" = "输入一个有效的范围";
 "Every current item is routed exactly once." = "每个当前项目恰好分配到一条路径。";
@@ -343,7 +290,6 @@
 "ExFAT card — keep it connected" = "请保持此 ExFAT 存储卡处于连接状态";
 "Exact Duplicates" = "完全重复的文件";
 "Exact duplicates" = "完全重复的文件";
-"Exact duplicates · {0} {1} · matching file fingerprints" = "完全重复 · {0} {1} · 文件指纹相同";
 "Existing XMP sidecars will remain in the source folder." = "现有的 XMP 附属文件会留在源文件夹中。";
 "Existing folder" = "现有文件夹";
 "Existing folder depth" = "现有文件夹深度";
@@ -351,9 +297,7 @@
 "Existing non-empty values will change — stars: {0}, colors: {1}, flags: {2}, reserved decision keywords: {3}." = "现有非空值将更改。星级：{0}，颜色：{1}，标记：{2}，保留的决定关键词：{3}。";
 "Existing recognized sidecars" = "现有的已识别附属文件";
 "Existing sidecars will stay at the source and will not be copied." = "现有附属文件留在源位置，不会被复制。";
-"Existing values to update: {0} star, {1} color, {2} decision flag, {3} keyword set." = "待更新的现有值：{0} 个星级值，{1} 个颜色值，{2} 个决定标记，{3} 组关键词。";
 "Exp. comp." = "曝光补偿";
-"Expanded" = "已扩展";
 "Export" = "导出";
 "Export Here" = "在此导出";
 "Export complete" = "导出完成";
@@ -362,12 +306,10 @@
 "Export is still copying files" = "导出仍在复制文件";
 "Export is still moving files" = "导出仍在移动文件";
 "Export…" = "导出…";
-"Exposure" = "曝光";
 "Exposure comp." = "曝光补偿";
 "Extend the selection from the current item to the first visible item" = "将选择从当前项目扩展至第一个可见项目";
 "Extend the selection from the current item to the last visible item" = "将选择从当前项目扩展至最后一个可见项目";
 "External modification conflict" = "外部修改冲突";
-"F Yes · D No · arrows browse · ⌘Z undo. Decisions save automatically; No leaves files in place." = "F 标为是 · D 标为否 · 方向键浏览 · ⌘Z 撤销。决定自动保存；标为否的文件仍留在原处。";
 "Failed" = "失败";
 "Fast" = "快速";
 "Fast photo, video, and audio culling for creators.\n\n" = "为创作者提供快速的照片、视频和音频筛选。\n\n";
@@ -383,7 +325,6 @@
 "Filename" = "文件名";
 "Filename parts" = "文件名组成部分";
 "Filename without extension" = "没有扩展名的文件名";
-"Files" = "文件";
 "Files & folders" = "文件和文件夹";
 "Files are still being renamed" = "仍在重命名文件";
 "Files macOS cannot decode appear without a preview." = "macOS 无法解码的文件会显示为无预览。";
@@ -398,7 +339,6 @@
 "Filter media by date, type, duration, subfolder, camera, or lens" = "按日期、类型、时长、子文件夹、相机或镜头筛选媒体";
 "Filtered" = "筛选结果";
 "Find & arrange" = "查找和整理";
-"Find and arrange" = "查找和整理";
 "Find new or changed media in this folder" = "查找此文件夹中新建或更改的媒体";
 "Fit" = "适合窗口";
 "Fit Photo in Gallery" = "在图库中适合窗口显示照片";
@@ -423,13 +363,10 @@
 "Green" = "绿色";
 "Green is below minus 12 dBFS, orange is minus 12 to minus 3 dBFS, and red is above minus 3 dBFS." = "绿色表示低于 −12 dBFS，橙色表示 −12 至 −3 dBFS，红色表示高于 −3 dBFS。";
 "Grid" = "网格";
-"Group consecutive shots within this interval." = "将拍摄间隔在此范围内的连续照片分组。";
 "Group local preview matches; inspect before deciding" = "将本机预览匹配的照片分组；决定前请自行检查";
 "Group photos taken close together in time" = "将拍摄时间接近的照片分组";
 "Grouping never changes ratings, originals, Clean Up, or Export." = "分组绝不会改变评分、原始文件、清理或导出。";
-"Groups" = "组";
 "Groups only files with the same verified bytes." = "仅将经验证内容字节完全相同的文件分组。";
-"Groups photos whose capture times are close together." = "将拍摄时间接近的照片分组。";
 "Groups similar small local previews; review every match yourself." = "根据本机的小尺寸预览将相似照片分组；请逐一审阅所有匹配结果。";
 "Hide Browser" = "隐藏浏览器";
 "Hide Details" = "隐藏详情";
@@ -439,12 +376,9 @@
 "High ISO" = "高 ISO";
 "High ISO threshold" = "高 ISO 阈值";
 "Highest first" = "由高到低";
-"Highlight clipping" = "高光剪切";
-"Highlights" = "高光";
 "Histogram unavailable" = "直方图不可用";
 "ISO 100–1,000,000. Press Return to apply." = "ISO 100–1,000,000。按 Return 键应用。";
 "ISO or above" = "ISO 或以上";
-"ISO {0} (warning at ISO {1} or above)" = "ISO {0}（ISO {1} 或以上时警告）";
 "Include XMP sidecars (off by default)" = "包含 XMP 附属文件（默认关闭）";
 "Include XMP sidecars for editing apps" = "包含供编辑应用使用的 XMP 附属文件";
 "Included XMP sidecars follow media." = "包含的 XMP 附属文件会跟随媒体。";
@@ -453,12 +387,8 @@
 "Inspect the current Gallery video half a second later" = "将当前图库视频向前定位 0.5 秒";
 "Interrupted operation recovered" = "中断的操作已恢复";
 "Interrupted operation warning. {0}" = "中断操作警告。{0}";
-"Into 1 folder inside “{0}”" = "放入“{0}”中的 1 个文件夹";
-"Into {0} folders inside “{1}”" = "放入“{1}”中的 {0} 个文件夹";
 "Invalid range" = "无效范围";
 "Item {0} of {1}" = "第 {0} 项，共 {1} 项";
-"JPEG from 1 RAW + JPEG pair" = "1 对 RAW + JPEG 配对中的 JPEG";
-"JPEGs from {0} RAW + JPEG pairs" = "{0} 对 RAW + JPEG 配对中的 JPEG";
 "Jump five seconds earlier in the current Gallery video" = "将当前图库视频向后跳转 5 秒";
 "Jump five seconds later in the current Gallery video" = "将当前图库视频向前跳转 5 秒";
 "Keep Copying" = "继续复制";
@@ -474,7 +404,6 @@
 "Keep the filename to 180 UTF-8 bytes or fewer." = "文件名不得超过 180 个 UTF-8 字节。";
 "Keyboard shortcuts" = "键盘快捷键";
 "Larger Grid Thumbnails" = "大网格缩略图";
-"Larger Thumbnails" = "较大的缩略图";
 "Largest first" = "由大到小";
 "Lens" = "镜头";
 "Lenses" = "镜头";
@@ -482,12 +411,10 @@
 "Lightroom .acr companions stay untouched." = "Lightroom .acr 配套文件保持不变。";
 "Likely Similar Photos" = "可能相似的照片";
 "Likely similar photos" = "可能相似的照片";
-"Likely similar · {0} {1} · local preview comparison" = "可能相似 · {0} {1} · 本机预览比较";
 "Likely-similar photo sensitivity" = "相似照片检测灵敏度";
 "Live playback loudness" = "实时播放响度";
 "Loading photo preview" = "正在加载照片预览";
 "Loads saved ratings after checking they match the files in this folder" = "确认保存的评分与此文件夹中的文件匹配后载入评分";
-"Local analysis complete: {0}; {1}." = "本机分析完成：{0}；{1}。";
 "Longest first" = "时长由长到短";
 "Look closer and find similar photos" = "查看细节，查找相似照片";
 "Looking for media…" = "寻找媒体...";
@@ -498,7 +425,6 @@
 "Louppe could not associate {0} with exactly one media file. Nothing was changed." = "Louppe 无法将 {0} 匹配到唯一的媒体文件。未更改任何内容。";
 "Louppe could not complete its ExFAT safety check: {0}" = "Louppe 无法完成 ExFAT 安全检查：{0}";
 "Louppe could not create a safe export plan: {0}" = "Louppe 无法创建安全的导出方案：{0}";
-"Louppe could not create {0} (system error {1})." = "Louppe 无法创建 {0}（系统错误 {1}）。";
 "Louppe could not determine one safe sidecar path." = "Louppe 无法确定唯一且安全的附属文件路径。";
 "Louppe could not determine one safe sidecar path. Its shared XMP will be skipped." = "Louppe 无法确定唯一且安全的附属文件路径。将跳过其共享 XMP。";
 "Louppe could not place {0} at its confirmed destination: {1}" = "Louppe 无法将 {0} 放到已确认的目标位置：{1}";
@@ -512,17 +438,13 @@
 "Louppe could not save the current ratings safely. Retry Saving before renaming files." = "Louppe 无法安全保存当前评分。重命名文件前，请使用重试保存。";
 "Louppe could not seal the completed file-safety record" = "Louppe 无法封存已完成的文件安全记录";
 "Louppe could not update the file-safety record for {0}: {1}" = "Louppe 无法更新 {0} 的文件安全记录：{1}";
-"Louppe couldn't finish checking 1 interrupted file. " = "Louppe 无法完成对 1 个中断文件的检查。 ";
-"Louppe couldn't finish checking {0} interrupted files. " = "Louppe 无法完成对 {0} 个中断文件的检查。 ";
 "Louppe couldn't identify {0} before starting the file operation." = "Louppe 无法在开始文件操作前识别 {0}。";
 "Louppe couldn't lock its operation journal (system error {0})." = "Louppe 无法锁定操作日志（系统错误 {0}）。";
 "Louppe couldn't read the dropped folder. Please try again." = "Louppe 无法读取拖入的文件夹。请重试。";
 "Louppe couldn't verify that its operation journal is clear." = "Louppe 无法确认操作日志已清空。";
 "Louppe does not have permission to write to that destination." = "Louppe 没有写入该目标位置的权限。";
-"Louppe found 1 photo or video with the same name as a saved session entry, but not the same physical file{0}. To protect the old ratings, Louppe did not apply them to this file. Restore the original file, or choose Open as New Session to forget the saved decisions for this folder and review the current files." = "Louppe 找到 1 个与保存记录同名的照片或视频，但不是同一个实际文件{0}。为保护旧评分，未将其应用于此文件。请恢复原始文件，或选择作为新会话打开，忘记此文件夹的保存决定并审阅当前文件。";
 "Louppe found no verified byte-identical files to group." = "Louppe 未找到经验证内容字节完全相同、可供分组的文件。";
 "Louppe found session data for this folder but couldn't read it safely. The file was left untouched; fix its permissions or restore a valid backup, then try again." = "Louppe 找到了此文件夹的会话数据，但无法安全读取。文件未被修改；请修复权限或恢复有效备份，然后重试。";
-"Louppe found {0} photos or videos with the same names as saved session entries, but not the same physical files{1}. To protect the old ratings, Louppe did not apply them to these files. Restore the original files, or choose Open as New Session to forget the saved decisions for this folder and review the current files." = "Louppe 找到 {0} 个与保存记录同名的照片或视频，但不是同一批实际文件{1}。为保护旧评分，未将其应用于这些文件。请恢复原始文件，或选择作为新会话打开，忘记此文件夹的保存决定并审阅当前文件。";
 "Louppe has read too many different XMP namespaces since it opened. Quit and reopen Louppe to read this sidecar. Its metadata was left unchanged; you can still export the media without XMP." = "Louppe 自打开以来已读取过多不同的 XMP 命名空间。请退出并重新打开 Louppe 以读取此附属文件。其元数据未被修改；仍可不带 XMP 导出媒体。";
 "Louppe is safely transferring files or writing metadata" = "Louppe 正在安全传输文件或写入元数据";
 "Louppe kept your saved ratings: the new snapshot failed a safety check. Cancel Quit to keep this session open. Quit without saving discards your latest changes." = "Louppe 保留了已保存的评分：新快照未通过安全检查。选择取消退出可保持此会话打开。不保存并退出会丢弃最新更改。";
@@ -535,7 +457,6 @@
 "Lower is stricter. Local preview similarity is an estimate." = "数值越低越严格。本机预览相似度为估算值。";
 "Lowest first" = "由低到高";
 "Make Current" = "设为当前项目";
-"Make Grid thumbnails larger / smaller" = "放大 / 缩小网格缩略图";
 "Make decisions visible as keywords" = "将决定作为关键词显示";
 "Making interrupted file operations safe…" = "正在安全处理中断的文件操作…";
 "Malformed XMP" = "XMP 格式错误";
@@ -576,7 +497,6 @@
 "More than one filesystem name resolves to this sidecar. Its shared XMP will be skipped." = "多个文件系统名称指向此附属文件。将跳过其共享 XMP。";
 "More than one filesystem name resolves to this sidecar; nothing will be overwritten." = "多个文件系统名称指向此附属文件；不会覆盖任何内容。";
 "Move" = "移动";
-"Move 1 file?" = "移动 1 个文件？";
 "Move Files" = "移动文件";
 "Trash Paired JPEGs" = "将配对 JPEG 移到废纸篓";
 "Trash Paired JPEGs…" = "将配对 JPEG 移到废纸篓…";
@@ -587,23 +507,15 @@
 "Move media into folders built from review and capture metadata." = "将媒体移入根据审阅和拍摄元数据创建的文件夹。";
 "Move requires the same storage volume. Use Copy for another drive or card to protect originals during interruption." = "移动必须在同一存储卷内进行。复制到其他驱动器或存储卡时，请使用复制，以在中断时保护原始文件。";
 "Move requires the source and destination to be on the same storage volume" = "移动要求源位置和目标位置在同一存储卷上";
-"Trash selected items; ⌘Z restores them" = "将所选项目移到废纸篓；⌘Z 可恢复";
-"Trash the {0}?" = "将 {0} 移到废纸篓？";
 "Trash" = "移到废纸篓";
 "Move to the item in the row above" = "移到上一行的项目";
 "Move to the item in the row below" = "移到下一行的项目";
 "Move with XMP" = "移动并包含 XMP";
 "Move works on the same drive only; use Copy for another drive or card. Moved items leave this session and cannot be undone in Louppe." = "移动只能在同一驱动器内进行；传输到其他驱动器或存储卡请使用复制。移出的项目会离开此会话，且无法在 Louppe 中撤销。";
-"Trash {0} Selected…" = "将所选 {0} 个项目移到废纸篓…";
 "Move {0} earlier" = "将 {0} 前移";
-"Move {0} files?" = "移动 {0} 个文件？";
 "Move {0} later" = "将 {0} 后移";
-"Trash {0} marked No?" = "将标为“否”的 {0} 个项目移到废纸篓？";
-"Trash {0}?" = "将 {0} 移到废纸篓？";
 "Trash No" = "将“否”移到废纸篓";
 "Trash No…" = "将“否”移到废纸篓…";
-"Moved files: {0}. Destination folders: {1}." = "已移动文件：{0}。目标文件夹：{1}。";
-"Moved files: {0}. Destination: {1}" = "已移动文件：{0}。目标位置：{1}";
 "Moving files to the Trash…" = "正在将文件移到废纸篓…";
 "Moving media" = "正在移动媒体";
 "Moving media…" = "正在移动媒体…";
@@ -612,7 +524,6 @@
 "Names and contents stay unchanged. Existing files are never overwritten." = "名称和内容保持不变。绝不会覆盖现有文件。";
 "Narrowest first" = "光圈由小到大";
 "Navigate & play" = "浏览和播放";
-"Navigate and play" = "浏览和播放";
 "New base name" = "新的文件名主体";
 "New folders" = "新建文件夹";
 "Newest first" = "由新到旧";
@@ -659,14 +570,10 @@
 "Not available for the current media or selection" = "不适用于当前媒体或所选项目";
 "Not enough destination space: {0} required, {1} available." = "目标位置空间不足：需要 {0}，可用 {1}。";
 "Not saved" = "未保存";
-"Not selected" = "未选中";
 "Nothing excluded." = "未排除任何项目。";
-"Nothing is overwritten. RAW + JPEG partners and recognized XMP sidecars keep matching names." = "不会覆盖任何内容。RAW + JPEG 配对和已识别的 XMP 附属文件保持匹配的名称。";
 "Nothing to undo" = "没有可撤销的操作";
 "OK" = "好";
 "Off" = "关闭";
-"Older decisions refer to 1 file missing from this folder. Louppe cannot tell whether it was deleted intentionally or is temporarily unavailable. Open Folder and Forget Missing Item discards only that old saved decision, keeps present-file decisions, and upgrades the session. Close Folder changes nothing." = "旧决定对应的 1 个文件不在此文件夹中。Louppe 无法确定它是被有意删除还是暂时不可用。打开文件夹并忘记缺失项目只会丢弃该旧决定，保留现有文件的决定，并升级会话。关闭文件夹不会更改任何内容。";
-"Older decisions refer to {0} files missing from this folder. Louppe cannot tell whether they were deleted intentionally or are temporarily unavailable. Open Folder and Forget Missing Items discards only those old saved decisions, keeps present-file decisions, and upgrades the session. Close Folder changes nothing." = "旧决定对应的 {0} 个文件不在此文件夹中。Louppe 无法确定它们是被有意删除还是暂时不可用。打开文件夹并忘记缺失项目只会丢弃这些旧决定，保留现有文件的决定，并升级会话。关闭文件夹不会更改任何内容。";
 "Oldest first" = "由旧到新";
 "On" = "打开";
 "One media/XMP family has equivalent destination names. Export separately without XMP, or rename the files first." = "一个媒体/XMP 文件组有等效的目标名称。请不带 XMP 分别导出，或先重命名文件。";
@@ -675,19 +582,12 @@
 "Only paired {0} files in the current selection are included." = "仅包含当前选择中已配对的 {0} 文件。";
 "Only paired {0} files shown by the current filter are included." = "仅包含当前筛选结果中已配对的 {0} 文件。";
 "Only selected items leave the folder." = "只有所选项目会离开文件夹。";
-"Only {0} considered — every unselected item stays in the folder." = "只考虑 {0}；所有未选中的项目均留在文件夹中。";
-"Only {0} visible items are considered; {1} hidden items stay untouched." = "只考虑 {0} 个可见项目；{1} 个隐藏项目不会被修改。";
 "Open Anyway" = "仍然打开";
-"Open Command Palette" = "打开命令面板";
 "Open Folder…" = "打开文件夹…";
 "Open Export" = "打开导出";
 "Open Filter and focus Search" = "打开筛选并聚焦搜索框";
 "Open Folder" = "打开文件夹";
-"Open Folder and Forget Missing Item" = "打开文件夹并忘记缺失项目";
-"Open Folder and Forget Missing Items" = "打开文件夹并忘记缺失项目";
 "Open Recent Folder “{0}”" = "打开最近文件夹“{0}”";
-"Open a media folder" = "打开媒体文件夹";
-"Open another folder" = "打开另一个文件夹";
 "Open as New Session" = "作为新会话打开";
 "Open as a New Session?" = "作为新会话打开？";
 "Open in Gallery" = "在图库中打开";
@@ -726,7 +626,6 @@
 "Play" = "播放";
 "Play media to monitor loudness" = "播放媒体以监测响度";
 "Play or Pause Current Media" = "播放或暂停当前媒体";
-"Play or pause media; Space advances on photos" = "播放或暂停媒体；查看照片时按空格键前进";
 "Play or pause the current video or audio recording" = "播放或暂停当前视频或录音";
 "Play {0}" = "播放 {0}";
 "Playback position {0} percent" = "播放位置 {0}%";
@@ -738,8 +637,6 @@
 "Preview" = "预览";
 "Preview a metadata-based folder layout" = "预览根据元数据创建的文件夹结构";
 "Preview names built from date, time, camera, lens, and sequence" = "预览根据日期、时间、相机、镜头和序号生成的文件名";
-"Previous / next item or Grid row" = "上一个 / 下一个项目或网格行";
-"Previous / next item; arrows seek in Gallery video" = "上一个 / 下一个项目；图库视频中用方向键定位";
 "Previous filenames restored" = "已恢复原文件名";
 "Previous folders and unrelated files stay untouched." = "原文件夹和不相关文件保持不变。";
 "Previous folders restored" = "已恢复原文件夹";
@@ -752,17 +649,12 @@
 "Quick Start and supported formats" = "快速入门和支持的格式";
 "Preset" = "预设";
 "Quit Without Saving" = "不保存并退出";
-"RAW 9 needs macOS 27, a supported file, and Apple’s model resources. Retry, or choose Apple Default in the RAW menu." = "RAW 9 需要 macOS 27、受支持的文件和 Apple 的模型资源。请重试，或在 RAW 菜单中选择 Apple 默认。";
 "RAW and JPEG photo" = "RAW 和 JPEG 照片";
 "RAW at all zoom levels" = "所有缩放级别均使用 RAW";
 "RAW decode" = "RAW 解码";
-"RAW decode — scaled Core Image decode of sensor data, not a camera-maker per-photosite histogram." = "RAW 解码。使用 Core Image 对传感器数据进行缩放解码，并非相机厂商逐感光单元的直方图。";
 "RAW display" = "RAW 显示";
-"RAW display and decoder. RAW 9 requires a supported macOS 27 file and uses more time and memory." = "RAW 显示和解码器。RAW 9 需要 macOS 27 和受支持的文件，且使用更多时间和内存。";
-"RAW from 1 RAW + JPEG pair" = "1 对 RAW + JPEG 配对中的 RAW";
 "RAW or JPEG sets both files’ decision, stars, and color in one undoable action. XMP is written only after you review and confirm a new plan." = "选择 RAW 或 JPEG 的元数据会同时设置两个文件的决定、星级和颜色，此操作可撤销。只有审阅并确认新方案后，才会写入 XMP。";
 "RAW unavailable" = "RAW 不可用";
-"RAWs from {0} RAW + JPEG pairs" = "{0} 对 RAW + JPEG 配对中的 RAW";
 "Range" = "范围";
 "Rate & label" = "评分和标签";
 "Ratings and item actions apply to both files, except RAW-only and JPEG-only Trash." = "评分和项目操作适用于两个文件，但仅将 RAW 或仅将 JPEG 移到废纸篓的操作除外。";
@@ -774,7 +666,6 @@
 "Recorded" = "记录时间";
 "Recovering interrupted files" = "正在恢复中断操作的文件";
 "Recovery couldn't verify ownership of {0}. The file remains untouched." = "恢复无法验证 {0} 的归属。文件未被修改。";
-"Recovery couldn't verify the original {0}, so it preserved every copy." = "恢复无法验证原始文件 {0}，因此保留了所有副本。";
 "Recovery found an invalid temporary path and left it untouched." = "恢复发现了无效的临时路径，未对其修改。";
 "Recovery found different contents in {0} and {1}. Both remain intact." = "恢复发现 {0} 与 {1} 的内容不同。两者均保持完整。";
 "Recovery found multiple possible copies of {0}. All remain untouched." = "恢复发现了 {0} 的多个可能副本。所有副本均未被修改。";
@@ -795,23 +686,17 @@
 "Rename Files Anyway" = "仍然重命名文件";
 "Rename Files…" = "重命名文件…";
 "Rename finished with problems" = "重命名已完成，但有问题";
-"Rename {0} files?" = "重命名 {0} 个文件？";
 "Renames matching RAW + JPEG and recognized XMP together. Lightroom .acr companions stay unchanged." = "匹配的 RAW + JPEG 和已识别的 XMP 会一起重命名。Lightroom .acr 配套文件保持不变。";
 "Renaming files…" = "正在重命名文件…";
 "Renaming {0}" = "正在重命名 {0}";
 "Rendered image estimate" = "渲染图像估算值";
-"Rendered image estimate — measured from the displayed preview." = "渲染图像估算值，根据当前显示的预览测量。";
 "Rescan Folder" = "重新扫描文件夹";
-"Rescan the current folder" = "重新扫描当前文件夹";
 "Reset" = "重设";
 "Reset Filters" = "重置筛选条件";
 "Resolution" = "分辨率";
 "Resolution for {0}" = "{0} 的分辨率";
 "Resolve RAW + JPEG Conflicts…" = "解决 RAW + JPEG 冲突...";
 "Resolve RAW + JPEG Metadata" = "解决 RAW + JPEG 元数据冲突";
-"Resolve {0} filename conflict before renaming." = "重命名前，请解决 {0} 个文件名冲突。";
-"Resolve {0} filename conflicts before renaming." = "重命名前，请解决 {0} 个文件名冲突。";
-"Restore Quality Cue Defaults" = "恢复画质提示默认值";
 "Restore Review Defaults" = "恢复审阅默认值";
 "Restore finished with problems" = "恢复已完成，但有问题";
 "Restore normal filtered order" = "恢复正常筛选顺序";
@@ -846,14 +731,11 @@
 "Review a visual overview of the folder" = "审阅文件夹的可视概览";
 "Review folders before their subfolders; files stay chronological." = "先审阅文件夹，再审阅子文件夹；文件仍按时间顺序排列。";
 "Review groups" = "审阅分组";
-"Review matching RAW + JPEG files together or separately in Filter or the Command Palette (⌘K). Search for RAW, JPEG, or pairing." = "在筛选或命令面板（⌘K）中，可选择一起或分别审阅匹配的 RAW + JPEG 文件。搜索 RAW、JPEG 或配对。";
-"Review metadata" = "审阅元数据";
 "Review one photo, video, or audio file at a time" = "一次审阅一个照片、视频或音频文件";
 "Review the current video or audio recording at double speed" = "以 2 倍速审阅当前视频或录音";
 "Review the current video or audio recording at normal speed" = "以正常速度审阅当前视频或录音";
 "Play the current video or audio recording at 1.5× speed" = "以 1.5× 速度播放当前视频或音频";
 "Play the current video or audio recording at 2.5× speed" = "以 2.5× 速度播放当前视频或音频";
-"Review the exact source-folder change before Louppe renames anything." = "Louppe 重命名任何文件前，请审阅源文件夹的确切更改。";
 "Route Copies" = "多路径复制";
 "Route copies to multiple folders" = "按路径复制到多个文件夹";
 "Routing issue: {0}" = "路径分配问题：{0}";
@@ -861,7 +743,6 @@
 "Save and return to the folder chooser" = "保存并返回文件夹选择器";
 "Save, then choose another media folder" = "保存后选择另一个媒体文件夹";
 "Saved" = "已保存";
-"Saved Files Are Missing" = "缺少已保存的文件";
 "Saved · see notice" = "已保存 · 请查看提示";
 "Saving…" = "正在保存…";
 "Scanning media" = "扫描媒体";
@@ -869,7 +750,6 @@
 "Scanning “{0}”…" = "正在扫描“{0}”...";
 "Scope" = "范围";
 "Scope for Actions Below" = "以下操作的范围";
-"Scroll or pinch to inspect; double-click for Fit. Navigation keeps the position; S resets it." = "滚动或捏合以查看细节；双击以适合窗口。切换项目会保留位置；按 S 重置。";
 "Search Media…" = "搜索媒体...";
 "Search actions" = "搜索操作";
 "Search keyboard shortcuts" = "搜索键盘快捷键";
@@ -886,7 +766,6 @@
 "Seek Video Backward 5 Seconds" = "视频后退 5 秒";
 "Seek Video Forward 0.5 Seconds" = "视频前进 0.5 秒";
 "Seek Video Forward 5 Seconds" = "视频前进 5 秒";
-"Seek five seconds in Gallery video" = "在图库视频中跳转 5 秒";
 "Select & clean up" = "选择并清理";
 "Select All Visible Media" = "选择所有可见媒体";
 "Select Grid Item Above" = "选择上方的网格项目";
@@ -897,28 +776,17 @@
 "Select a playable video in Gallery first" = "请先在图库中选择可播放的视频";
 "Select a playable video or audio recording first" = "请先选择可播放的视频或录音";
 "Select all" = "全部选择";
-"Select all visible items" = "选择所有可见项目";
 "Select at least one color label to export." = "请至少选择一种要导出的颜色标签。";
 "Select at least one decision tile above to export." = "请至少选择上方一种决定以导出。";
 "Select at least one star rating to export." = "请至少选择一种要导出的星级评分。";
 "Select every item that passes the current filter" = "选择所有符合当前筛选条件的项目";
-"Select one folder in Finder to open in Louppe." = "请在 Finder 中选择一个文件夹，以在 Louppe 中打开。";
 "Select to First Item" = "选择到第一个项目";
 "Select to Last Item" = "选择到最后的项目";
-"Select to the first / last item" = "将选择扩展至第一个 / 最后一个项目";
 "Selected" = "已选中";
 "Selected Louppe items" = "选中的 Louppe 项目";
-"Selection and clean up" = "选择与清理";
 "Sequence" = "序号";
-"Sequence follows capture time, then original path. Keep it when shots share a second." = "序号先按拍摄时间、再按原始路径排列。同一秒拍摄多张照片时，请保留序号。";
 "Session data failed a safety check" = "会话数据未通过安全检查";
 "Session save warning. {0}" = "会话保存警告。{0}";
-"Session: {0}" = "会话：{0}";
-"Set 1 Star" = "设为 1 星";
-"Set 2 Stars" = "设为 2 星";
-"Set 3 Stars" = "设为 3 星";
-"Set 4 Stars" = "设为 4 星";
-"Set 5 Stars" = "设为 5 星";
 "Set Blue Label" = "设置蓝标签";
 "Set Green Label" = "设置绿色标签";
 "Set Playback Speed to 1.5×" = "将播放速度设为 1.5×";
@@ -929,10 +797,6 @@
 "Set Red Label" = "设置红色标签";
 "Set Yellow Label" = "设置黄标签";
 "Set {0} Color Label" = "设置颜色标签：{0}";
-"Set {0} Stars" = "设为 {0} 星";
-"Set {0} stars" = "设为 {0} 星";
-"Shadow clipping" = "阴影剪切";
-"Shadows" = "阴影";
 "Shortest first" = "时长由短到长";
 "Show Browser" = "显示浏览器";
 "Show Details" = "显示详情";
@@ -951,14 +815,8 @@
 "All types are already shown" = "已显示所有类型";
 "images only" = "仅图片";
 "recordings only" = "仅录音";
-"Show exact values and sources" = "显示准确的值和来源";
 "Show in Finder" = "在 Finder 中显示";
 "Show in Gallery" = "在图库中显示";
-"Show or hide Gallery thumbnail browser" = "显示或隐藏图库缩略图浏览器";
-"Show or hide Info panel" = "显示或隐藏信息面板";
-"Show or hide media information (W)" = "显示或隐藏媒体信息（W）";
-"Show or hide the Browser in the Gallery view (Q)" = "显示或隐藏图库视图中的浏览器（Q）";
-"Show or hide the red preview clipping overlay (X)" = "显示或隐藏红色预览剪切叠层（X）";
 "Show quality cues" = "显示画质提示";
 "Show quick-start tips while reviewing" = "审阅时显示快速入门提示";
 "Show the folder in its normal filtered and sorted order." = "按正常的筛选和排序顺序显示文件夹。";
@@ -983,11 +841,8 @@
 "Slow shutter threshold in seconds" = "慢快门阈值（秒）";
 "Slowest first" = "快门由慢到快";
 "Smaller Grid Thumbnails" = "较小的网格缩略图";
-"Smaller Thumbnails" = "较小的缩略图";
 "Smallest first" = "由小到大";
 "Some apps may ignore sidecars for: {0}. Original media stays unchanged." = "某些应用可能忽略以下文件的附属文件：{0}。原始媒体保持不变。";
-"Some interrupted files are still untouched because a drive is unavailable. " = "一个驱动器不可用，部分中断文件仍未被修改。 ";
-"Some interrupted files are still untouched because drives are unavailable. " = "驱动器不可用，部分中断文件仍未被修改。 ";
 "Some interrupted files are still untouched." = "部分中断文件仍未被修改。";
 "Some items could not be organized and stayed in their original folders." = "部分项目无法整理，仍留在原文件夹中。";
 "Some items could not be renamed and kept their previous names." = "部分项目无法重命名，保留了原名称。";
@@ -1002,7 +857,6 @@
 "Sort media by date, name, type, duration, or metadata" = "按日期、名称、类型、时长或元数据排序媒体";
 "Source folder" = "源文件夹";
 "Source folder organized" = "源文件夹已整理";
-"Source: {0}" = "源位置：{0}";
 "Star rating" = "星级评分";
 "Star ratings" = "星级评分";
 "Stars" = "星级";
@@ -1026,9 +880,7 @@
 "Supported Formats" = "支持的格式";
 "Supported media" = "支持的媒体";
 "Switch Gallery / Grid" = "切换图库 / 网格";
-"Switch between Gallery and Grid views (Tab or G)" = "切换图库和网格视图（Tab 或 G）";
 "Switch to Gallery" = "切换到图库";
-"Switch to Gallery first" = "先切换到图库";
 "Switch to Grid" = "切换到网格";
 "Switch to Grid or Map first" = "先切换到网格或地图";
 "Symlink or unsafe file type" = "符号链接或不安全的文件类型";
@@ -1131,7 +983,6 @@
 "Toggle a smaller preview in Gallery" = "切换图库中的小尺寸预览";
 "Toggle full screen" = "切换全屏";
 "Toggle phone-sized photo view" = "切换手机尺寸照片视图";
-"Toggle photo clipping overlay" = "切换照片剪切叠层";
 "Toggle source-pixel inspection in Gallery" = "切换图库中的原始像素检查";
 "Toggle the camera, histogram, and metadata panel" = "切换相机、直方图和元数据面板";
 "Toggle the thumbnail browser in Gallery" = "切换图库中的缩略图浏览器";
@@ -1146,17 +997,12 @@
 "Two source files would have the same destination." = "两个源文件将拥有同一目标位置。";
 "Type" = "类型";
 "Types" = "类型";
-"Unavailable" = "不可用";
 "Uncertain files remain untouched. Reviewing stays available; Copy, Move, Rename, Organize, and Clean Up are paused until recovery finishes." = "无法确定的文件保持不变。仍可审阅；复制、移动、重命名、整理和清理会暂停，直到恢复完成。";
 "Unmarked" = "未标记";
 "Undo" = "撤销";
 "Undo Clean Up with ⌘Z before closing this session, while the files remain in Trash." = "文件仍在废纸篓中且会话尚未关闭时，可用 ⌘Z 撤销清理。";
 "Undo Louppe Action" = "撤销 Louppe 操作";
-"Undo the last decision, stars, color label, or clean-up (Z or ⌘Z)" = "撤销上次决定、星级、颜色标签或清理（Z 或 ⌘Z）";
-"Undo the latest review or file action" = "撤销最近的审阅或文件操作";
 "Undo with ⌘Z before closing this session, while files remain in Trash. Emptying Trash permanently deletes them and may free that space." = "文件仍在废纸篓中且会话尚未关闭时，可用 ⌘Z 撤销。清空废纸篓会永久删除文件，并可能释放空间。";
-"Unified {0} RAW+JPEG conflict in Louppe. Review the new plan before continuing." = "已在 Louppe 中统一 {0} 个 RAW+JPEG 冲突。继续前，请审阅新方案。";
-"Unified {0} RAW+JPEG conflicts in Louppe. Review the new plan before continuing." = "已在 Louppe 中统一 {0} 个 RAW+JPEG 冲突。继续前，请审阅新方案。";
 "Universal XMP" = "通用 XMP";
 "Universal XMP stores stars, colors, and the full Louppe decision in portable fields." = "通用 XMP 将星级、颜色和完整的 Louppe 决定存储在可供其他应用读取的字段中。";
 "Unknown" = "未知";
@@ -1248,7 +1094,6 @@
 "Your latest ratings aren't saved" = "最新评分未保存";
 "Your ratings are safe in Louppe's backup, but the folder session file couldn't be updated. Retry when the folder is available." = "评分已安全保存在 Louppe 的备份中，但文件夹会话文件无法更新。文件夹可用后请重试。";
 "Zoom from 30% to 400%. At 100%, one source pixel fills one display pixel." = "缩放范围为 30% 至 400%。100% 时，一个原始像素占一个屏幕像素。";
-"Zoom with the slider or pinch; pan with two-finger scrolling or dragging. S returns custom zoom to centered 100%, then toggles Fit. A toggles Phone size. Double-click a point to inspect it at 100%." = "用滑块或捏合缩放；用双指滚动或拖动平移。按 S 将自定义缩放重置为居中 100%，再按可切换适合窗口。按 A 切换手机尺寸。双击某处以 100% 查看细节。";
 "accept photo" = "接受照片";
 "actual size" = "实际大小";
 "analyze groups" = "分析组";
@@ -1300,22 +1145,15 @@
 "increase grid size" = "增加网格大小";
 "independent files" = "独立文件";
 "item" = "项目";
-"items" = "项目";
 "keep jpeg" = "保留 JPEG";
 "keep only yes" = "仅保留标为是的项目";
 "keep photo" = "保留照片";
 "keep raw" = "保留 RAW";
-"kept 1 completed Move file at the destination" = "在目标位置保留了 1 个已完成移动的文件";
-"kept 1 completed copy at the destination" = "在目标位置保留了 1 个已完成的副本";
-"kept {0} completed Move files at the destination" = "在目标位置保留了 {0} 个已完成移动的文件";
-"kept {0} completed copies at the destination" = "在目标位置保留了 {0} 个已完成的副本";
 "leave folder" = "离开文件夹";
 "leave groups" = "退出分组";
 "local analysis" = "本机分析";
 "macOS can’t play this audio format. You can still rate and export it — {0}" = "macOS 无法播放此音频格式。仍可对 {0} 评分和导出。";
 "macOS can’t play this video format. You can still rate and export it — {0}" = "macOS 无法播放此视频格式。仍可对 {0} 评分和导出。";
-"media item" = "媒体项目";
-"media items" = "媒体项目";
 "metadata rename" = "元数据重命名";
 "metadata search" = "元数据搜索";
 "move into folders" = "移入文件夹";
@@ -1344,12 +1182,8 @@
 "remove filters" = "清除筛选条件";
 "remove selected" = "移除所选项目";
 "remove star rating" = "清除星级评分";
-"removed 1 incomplete copy" = "移除了 1 个未完成的副本";
-"removed {0} incomplete copies" = "移除了 {0} 个未完成的副本";
 "rename files" = "重命名文件";
 "reset yes no" = "重置是/否决定";
-"restored 1 original file" = "恢复了 1 个原始文件";
-"restored {0} original files" = "恢复了 {0} 个原始文件";
 "review bursts" = "审阅连拍组";
 "review duplicates" = "审阅重复文件";
 "review group settings" = "审阅分组设置";
@@ -1407,166 +1241,47 @@
 "zoom photo" = "缩放照片";
 "{0} (XMP application packet)" = "{0}（应用程序 XMP 数据包）";
 "{0} (XMP safety record)" = "{0}（XMP 安全记录）";
-"{0} (about {1}) will be moved to the Trash. The matching {2} files will stay in the folder." = "{0}（约 {1}）将移到废纸篓。匹配的 {2} 文件会留在文件夹中。";
 "{0} (prepared XMP sidecar)" = "{0}（已准备的 XMP 附属文件）";
-"{0} (warning at {1}s or slower)" = "{0}（{1}s 或更慢时警告）";
-"{0} 1 group is visible. Review only — nothing is changed automatically." = "{0} 1 个分组可见。仅供审阅，不会自动更改任何内容。";
 "{0} Help" = "{0} 帮助";
-"{0} Lightroom .acr companion will remain in place." = "{0} 个 Lightroom .acr 配套文件将留在原处。";
-"{0} Lightroom .acr companion will stay in the source folder, unexported." = "{0} 个 Lightroom .acr 配套文件会留在源文件夹中，不会导出。";
-"{0} Lightroom .acr companion will stay untouched beside originals. Louppe never reads or changes Lightroom heavy-edit data." = "{0} 个 Lightroom .acr 配套文件会原样保留在原始文件旁。Louppe 绝不会读取或更改 Lightroom 的深度编辑数据。";
-"{0} Lightroom .acr companions will remain in place." = "{0} 个 Lightroom .acr 配套文件将留在原处。";
-"{0} Lightroom .acr companions will stay in the source folder, unexported." = "{0} 个 Lightroom .acr 配套文件会留在源文件夹中，不会导出。";
-"{0} Lightroom .acr companions will stay untouched beside originals. Louppe never reads or changes Lightroom heavy-edit data." = "{0} 个 Lightroom .acr 配套文件会原样保留在原始文件旁。Louppe 绝不会读取或更改 Lightroom 的深度编辑数据。";
 "{0} XMP" = "{0} XMP";
 "{0} available of {1}" = "可用 {0}，总容量 {1}";
 "{0} available · Capacity unknown" = "可用 {0} · 总容量未知";
 "{0} changed after it was scanned. Rescan the folder before changing files." = "{0} 在扫描后发生了变化。更改文件前，请重新扫描文件夹。";
-"{0} changed after this folder was scanned{1}. " = "{0} 在此文件夹扫描后发生了变化{1}。 ";
 "{0} color label" = "{0} 颜色标签";
-"{0} conflict changed while the resolver was open and was not overwritten. The refreshed plan shows the current values." = "冲突解决器打开期间，{0} 个冲突发生了变化，未被覆盖。刷新后的方案显示当前值。";
-"{0} conflict choice was rejected because the files no longer formed one safe RAW+JPEG pair." = "文件已不再组成安全的 RAW+JPEG 配对，因此拒绝了 {0} 个冲突选择。";
-"{0} conflict choices were rejected because the files no longer formed one safe RAW+JPEG pair." = "文件已不再组成安全的 RAW+JPEG 配对，因此拒绝了 {0} 个冲突选择。";
-"{0} conflicts changed while the resolver was open and were not overwritten. The refreshed plan shows the current values." = "冲突解决器打开期间，{0} 个冲突发生了变化，未被覆盖。刷新后的方案显示当前值。";
 "{0} duration: {1}" = "{0} 时长：{1}";
-"{0} excluded by decision, stars, or color" = "{0} 个项目因决定、星级或颜色被排除";
-"{0} existing · {1} to create · {2} to update · {3} application packet copied unchanged" = "{0} 个现有 · {1} 个待创建 · {2} 个待更新 · {3} 个应用程序数据包原样复制";
-"{0} existing · {1} to create · {2} to update · {3} application packets copied unchanged" = "{0} 个现有 · {1} 个待创建 · {2} 个待更新 · {3} 个应用程序数据包原样复制";
 "{0} exists in both locations; Louppe left both untouched." = "{0} 同时存在于两个位置；Louppe 未修改任何一个。";
-"{0} extension-qualified application packet will stay unchanged beside originals." = "{0} 个包含扩展名的应用程序数据包会原样保留在原始文件旁。";
-"{0} extension-qualified application packets will stay unchanged beside originals." = "{0} 个包含扩展名的应用程序数据包会原样保留在原始文件旁。";
 "{0} failed for {1} ({2}: {3})." = "{0} 处理 {1} 时失败（{2}：{3}）。";
-"{0} file will be copied. Originals stay in place." = "将复制 {0} 个文件。原始文件留在原处。";
-"{0} filename or sidecar conflict must be resolved before moving." = "移动前，必须解决 {0} 个文件名或附属文件冲突。";
-"{0} filename or sidecar conflicts must be resolved before moving." = "移动前，必须解决 {0} 个文件名或附属文件冲突。";
-"{0} files" = "{0} 个文件";
-"{0} files will be copied. Originals stay in place." = "将复制 {0} 个文件。原始文件留在原处。";
-"{0} folders" = "{0} 个文件夹";
 "{0} fps" = "{0} fps";
-"{0} hour" = "{0}小时";
-"{0} hours" = "{0}小时";
-"{0} item couldn't be moved completely. " = "{0} 个项目无法完全移动。 ";
-"{0} item match more than one route: {1}." = "{0} 个项目匹配多条路径：{1}。";
-"{0} item · {1} media file" = "{0} 个项目 · {1} 个媒体文件";
-"{0} item · {1} media files" = "{0} 个项目 · {1} 个媒体文件";
-"{0} items" = "{0} 项";
-"{0} items couldn't be moved completely. " = "{0} 个项目无法完全移动。 ";
-"{0} items couldn't be moved to the Trash and stayed in the folder." = "{0} 个项目无法移到废纸篓，仍留在文件夹中。";
-"{0} items couldn't be restored from the Trash — they may have been deleted there." = "{0} 个项目无法从废纸篓恢复；它们可能已在废纸篓中被删除。";
-"{0} items found" = "找到 {0} 个项目";
-"{0} items have" = "{0} 个项目";
-"{0} items match more than one route: {1}." = "{0} 个项目匹配多条路径：{1}。";
-"{0} items will be copied" = "将复制 {0} 个项目";
-"{0} items will be moved" = "将移动 {0} 个项目";
-"{0} items will be prepared for XMP publication" = "将准备 {0} 个项目以写入 XMP";
-"{0} items will move out of {1} existing folder. Recognized XMP sidecars and grouped RAW+JPEG files follow their media. Nothing is overwritten." = "{0} 个项目将移出 {1} 个现有文件夹。已识别的 XMP 附属文件和已分组的 RAW+JPEG 会跟随其媒体。不会覆盖任何内容。";
-"{0} items will move out of {1} existing folders. Recognized XMP sidecars and grouped RAW+JPEG files follow their media. Nothing is overwritten." = "{0} 个项目将移出 {1} 个现有文件夹。已识别的 XMP 附属文件和已分组的 RAW+JPEG 会跟随其媒体。不会覆盖任何内容。";
-"{0} items · {1} media file" = "{0} 个项目 · {1} 个媒体文件";
-"{0} items · {1} media files" = "{0} 个项目 · {1} 个媒体文件";
 "{0} live audio level" = "{0} 实时音频电平";
-"{0} luminance histogram. Shadows {1}. Highlights {2}." = "{0} 亮度直方图。阴影 {1}。高光 {2}。";
-"{0} match only when Mixed is selected in the corresponding menu." = "仅当相应菜单中选择混合时，{0} 才会匹配。";
-"{0} matches only when Mixed is selected in the corresponding menu." = "仅当相应菜单中选择混合时，{0} 才会匹配。";
-"{0} matching pairs reviewed separately." = "分别审阅 {0} 对匹配文件。";
-"{0} matching pairs reviewed together." = "合并审阅 {0} 对匹配文件。";
-"{0} media files" = "{0} 个媒体文件";
-"{0} minute" = "{0} 分钟";
-"{0} minutes" = "{0}分钟";
-"{0} mixed-color pair" = "{0} 对文件的颜色标签不同";
-"{0} mixed-color pairs" = "{0} 对文件的颜色标签不同";
-"{0} mixed-star pair" = "{0} 对文件的星级不同";
-"{0} mixed-star pairs" = "{0} 对文件的星级不同";
-"{0} near black (warning at {1}% or more)" = "{0} 近黑区域（达到 {1}% 或以上时警告）";
-"{0} near white (warning at {1}% or more)" = "{0} 近白区域（达到 {1}% 或以上时警告）";
 "{0} of {1} copied" = "已复制 {0} 个，共 {1} 个";
-"{0} of {1} files" = "{0}/{1} 个文件";
 "{0} of {1} moved" = "已移动 {0} 个，共 {1} 个";
-"{0} of {1} sidecar families" = "{0} / {1} 个附属文件组";
-"{0} outside this scope" = "{0} 个项目在此范围之外";
-"{0} photo previews compared" = "已比较 {0} 张照片预览";
-"{0} possible duplicate files checked" = "已检查 {0} 个可能重复的文件";
-"{0} quality cue" = "{0} 项画质提示";
-"{0} quality cues" = "{0} 项画质提示";
-"{0} routed · {1} unmatched" = "已分配 {0} 项 · 未匹配 {1} 项";
-"{0} second" = "{0} 秒";
-"{0} selected" = "已选 {0} 项";
-"{0} selected items are" = "所选的 {0} 个项目";
-"{0} sidecar families are skipped after safety checks; listed media files still copy." = "安全检查后，跳过 {0} 个附属文件组；列出的媒体文件仍会复制。";
-"{0} sidecar family is skipped after safety checks; listed media files still copy." = "安全检查后，跳过 {0} 个附属文件组；列出的媒体文件仍会复制。";
-"{0} stars" = "{0} 星";
 "{0} total · Available space unknown" = "总容量 {0} · 可用空间未知";
-"{0} will be moved to the Trash (a RAW+JPEG pair counts as two), totaling about {1}. Undo with ⌘Z before closing this session, while files remain in Trash. Emptying Trash permanently deletes them and may free that space." = "{0} 将移到废纸篓（RAW+JPEG 配对计为两个），总大小约 {1}。文件仍在废纸篓中且会话尚未关闭时，可用 ⌘Z 撤销。清空废纸篓会永久删除文件，并可能释放空间。";
 "{0} {1} RAW + JPEG" = "{0} {1} RAW + JPEG";
-"{0} {1} groups are visible. Review only — nothing is changed automatically." = "{0} {1} 个分组可见。仅供审阅，不会自动更改任何内容。";
-"{0} {1} selected · {2} files" = "已选 {0} {1} · {2} 个文件";
-"{0} {1}s without a capture date" = "{0} 个{1}没有拍摄日期";
 "{0}% view of {1}" = "以 {0}% 查看 {1}";
 "{0}, becomes {1}" = "{0}，将变为 {1}";
 "{0}, {1}, decision {2}, {3}, color {4}" = "{0}，{1}，决定 {2}，{3}，颜色 {4}";
-"{0}. {1}. Source: {2}. Review cue only." = "{0}。{1}。来源：{2}。仅供审阅参考。";
 "“{0}” is no longer available. Reconnect it and try again." = "“{0}”已不可用。请重新连接并重试。";
-"…and {0} more" = "…另有 {0} 项";
-"…and {0} more media files" = "…另有 {0} 个媒体文件";
-"⚠︎ {0} quality cue" = "⚠︎ {0} 项画质提示";
-"⚠︎ {0} quality cues" = "⚠︎ {0} 项画质提示";
 "{0} dBFS" = "{0} dBFS";
-"{0} seconds" = "{0} 秒";
-"{0} s" = "{0} 秒";
 
 /* Quality cues, capture bursts, and date evidence. */
 " ({0} of {1} shown)" = "（显示 {0}/{1}）";
 "% or above" = "% 或以上";
-"Checked" = "已检查";
 "Checking photo dates…" = "正在检查照片时间…";
-"Checking…" = "检查中…";
-"Date precision" = "时间精度";
-"Date source" = "时间来源";
-"Date source unverified" = "时间来源未经验证";
-"Date timezone" = "拍摄时间的时区";
-"EXIF digitized time" = "EXIF 数字化时间";
-"EXIF original capture time" = "EXIF 原始拍摄时间";
-"File creation date · inferred capture time" = "文件创建时间 · 推断的拍摄时间";
 "Groups consecutive photo dates within the chosen gap. File creation dates are inferred; separate shutter presses and cameras can mix." = "按所选时间间隔对拍摄时间相近的连续照片分组。文件创建时间视为推断时间；不同快门操作或相机拍摄的照片可能混在一起。";
-"ISO and shutter are camera clues, not measured noise or blur. Missing fields are not a clean result." = "ISO 和快门是相机参数线索，并非测得的噪点或模糊。字段缺失不代表没有问题。";
-"Image measurement unavailable. Try Rescan Folder if the file changed." = "图像测量不可用。如果文件已更改，请尝试重新扫描文件夹。";
-"Inspect clipping in Gallery" = "在图库中检查剪切";
-"Linear luminance ≤ 0.002 / ≥ 0.995; Apple Default RAW decode." = "线性亮度 ≤ 0.002 / ≥ 0.995；Apple 默认 RAW 解码。";
-"Measured ISO {0}; threshold ≥ ISO {1}." = "测得 ISO {0}；阈值 ≥ ISO {1}。";
-"Measured {0} s; threshold ≥ {1} s." = "测得 {0} s；阈值 ≥ {1} s。";
-"Measured {0}%; threshold ≥ {1}%." = "测得 {0}%；阈值 ≥ {1}%。";
 "Near-black area" = "近黑区域";
 "Near-black area threshold in percent" = "近黑区域阈值（百分比）";
 "Near-white area" = "近白区域";
 "Near-white area threshold in percent" = "近白区域阈值（百分比）";
 "No UTC offset; assumed {0}" = "无 UTC 偏移量；假定为 {0}";
-"No enabled cue matches. This is not a quality verdict." = "没有匹配的已启用提示。这不是画质判定。";
-"Partial coverage" = "覆盖不完整";
 "Pause checks" = "暂停检查";
-"Photo cues only. This media type has not been analyzed." = "仅提供照片提示。此媒体类型尚未分析。";
 "Photo dates: {0} of {1}; {2} inferred. Missing dates are excluded." = "照片时间：{1} 张中有 {0} 张；{2} 张为推断时间。缺失时间的照片不参与分组。";
-"Quality cues disabled" = "画质提示已停用";
-"Quality cues for {0}. {1}. {2}" = "{0} 的画质提示。{1}。{2}";
-"RAW measurement unavailable; preview evidence only." = "RAW 测量不可用；仅有预览证据。";
-"Recorded date/time" = "记录的日期与时间";
-"Rendered image estimate — measured from a scaled rendered preview." = "渲染图像估算值，根据缩放后的渲染预览测量。";
 "Resume checks" = "继续检查";
-"Rules" = "规则";
 "Show capture bursts" = "显示连拍组";
-"Subseconds: 0.{0} s" = "亚秒：0.{0} s";
-"TIFF date/time" = "TIFF 日期与时间";
-"Unchecked" = "未检查";
-"Whole image, scaled to {0}. Near-black / near-white samples: {1}. {2}" = "整张图像，缩放至 {0}。近黑 / 近白采样：{1}。{2}";
-"Whole seconds only; equal-time order uses filename identity" = "仅精确到整秒；相同时间按文件名标识排序";
 "inferred dates" = "推断的时间";
-"sRGB luminance 0–5 / 250–255; rendered preview." = "sRGB 亮度 0–5 / 250–255；渲染预览。";
 
 /* Quality cues, capture bursts, and date evidence. */
 "Checks found matching photos. Select one to continue reviewing." = "检查发现了匹配的照片。请选择一张以继续审阅。";
 "Choose a matching item" = "选择匹配的项目";
-
-"Saved decisions for {0} files need checking. You can keep reviewing; previous decisions are preserved." = "需要核查 {0} 个文件的已保存决定。你可以继续审阅；之前的决定会保留。";
-
-"Restored saved decisions for {0} identical files." = "已恢复 {0} 个相同文件的已保存决定。";
 
 "File unavailable" = "文件不可用";
 
@@ -1616,12 +1331,6 @@
 
 "Check Saved Decisions…" = "检查已保存的决定…";
 
-"No enabled cues." = "未启用任何提示。";
-
-"Measurement details" = "测量详情";
-
-"ISO and shutter use camera settings, not measured noise or blur. Near-white and near-black cues estimate image areas from a scaled RAW decode or preview." = "ISO 和快门提示依据相机设置，并非实测噪点或模糊。近白和近黑提示依据缩小的 RAW 解码图像或预览估算图像区域。";
-
 "Luminance histogram" = "亮度直方图";
 
 "Quality cues for {0}" = "{0} 的画质提示";
@@ -1665,17 +1374,12 @@
 
 "Updates are disabled in this review build." = "此评审版本已停用更新。";
 
-
 "Source code" = "源代码";
 
 /* Filter and Settings refinements. */
 "Louppe info" = "Louppe 信息";
 "s" = "秒";
 "0.5–10 seconds between photos. Separate shutter presses or cameras may be grouped together." = "照片之间的间隔为 0.5–10 秒。不同快门操作或相机拍摄的照片可能会归为一组。";
-"Image checks: {0} of {1} photos. Some cues may be unavailable." = "已检查 {1} 张照片中的 {0} 张。部分提示可能不可用。";
-"Capture burst · {0} {1}" = "连拍组 · {0} {1}";
-"1 group" = "1 组";
-"{0} groups" = "{0} 组";
 
 "Zoom In" = "放大";
 
@@ -1693,32 +1397,7 @@
 
 "Metadata (XMP)" = "元数据（XMP）";
 
-"Loading" = "正在加载";
-
-"photos" = "照片";
-
-"1 photo without a capture date" = "1 张照片没有拍摄日期";
-
-"{0} photos without a capture date" = "{0} 张照片没有拍摄日期";
-
-"1 media item without a capture date" = "1 个媒体项目没有拍摄日期";
-
-"{0} media items without a capture date" = "{0} 个媒体项目没有拍摄日期";
-
-
 "Metadata (XMP) complete" = "元数据（XMP）写入完成";
-
-"1 file renamed" = "已重命名 1 个文件";
-
-"{0} files renamed" = "已重命名 {0} 个文件";
-
-"1 file moved" = "已移动 1 个文件";
-
-"{0} files moved" = "已移动 {0} 个文件";
-
-"1 file restored" = "已恢复 1 个文件";
-
-"{0} files restored" = "已恢复 {0} 个文件";
 
 /* Export quick picks. */
 "Keepers (Yes)" = "保留（是）";
@@ -1739,35 +1418,22 @@
 "Show / Hide Browser" = "显示 / 隐藏浏览器";
 "Show / Hide Info" = "显示 / 隐藏信息";
 "Toggle clipping overlay" = "切换溢出警告叠加层";
-"2 stars" = "2 星";
-"3 stars" = "3 星";
-"4 stars" = "4 星";
-"5 stars" = "5 星";
 "Follow keyboard layout" = "跟随键盘布局";
 "Physical key positions" = "按键物理位置";
 "{0} position" = "{0} 键位置";
 "Film simulation" = "胶片模拟";
 "Show or hide the red preview clipping overlay ({0})" = "显示或隐藏预览中的红色溢出警告叠加层（{0}）";
-"Zoom with the slider or pinch; pan with two-finger scrolling or dragging. {0} returns custom zoom to centered 100%, then toggles Fit. {1} toggles Phone size. Double-click a point to inspect it at 100%." = "使用滑块或捏合手势缩放；双指滚动或拖移可平移。{0} 将自定义缩放恢复为居中的 100%，再次按下可切换至适应窗口。{1} 切换手机尺寸。连按某一点可在 100% 下查看该位置。";
 "Change review keys and keyboard-layout behavior in Settings → Keyboard shortcuts." = "在设置 → 键盘快捷键中更改审阅按键及键盘布局行为。";
 "Match shortcuts by" = "快捷键匹配方式";
 "Physical positions keep the same finger movements on Dvorak and other layouts. Position names refer to a QWERTY keyboard." = "物理位置模式让你在 Dvorak 和其他布局下保持相同的手指动作。位置名称以 QWERTY 键盘为准。";
-"Customize shortcuts" = "自定义快捷键";
-"Click a shortcut, then press one key without modifiers. Escape cancels. Arrows, Tab, Space, and Command shortcuts stay unchanged." = "点按快捷键，再按下一个不带修饰键的按键。按 Escape 取消。方向键、Tab、空格和 Command 组合快捷键保持不变。";
-"That key or position is already used for {0}. Choose another key." = "该按键或位置已用于{0}。请选择其他按键。";
-"Press a letter, number, or punctuation key without modifiers." = "请按下一个字母、数字或标点按键，不要使用修饰键。";
-"Restore Shortcut Defaults" = "恢复默认快捷键";
 "Press a key…" = "请按键…";
 "{0}: {1}" = "{0}：{1}";
 "Click to record a shortcut. Escape cancels." = "点按以录制快捷键。按 Escape 取消。";
 "Dismiss" = "关闭";
 "Show or hide the Browser in the Gallery view ({0})" = "在画廊视图中显示或隐藏浏览器（{0}）";
 "Show or hide media information ({0})" = "显示或隐藏媒体信息（{0}）";
-"Copy or move selected media, or write Metadata (XMP) sidecars ({0} or ⌘E)" = "复制或移动所选媒体，或写入元数据（XMP）附属文件（{0} 或 ⌘E）";
 
 /* Current shortcut hints. */
-"{0} Yes · {1} No · arrows browse · ⌘Z undo. Decisions save automatically; No leaves files in place." = "{0} 是 · {1} 否 · 方向键浏览 · ⌘Z 撤销。决定会自动保存；标记为否的文件仍保留在原处。";
-"Undo the last decision, stars, color label, or clean-up ({0} or ⌘Z)" = "撤销上次决定、星级、颜色标签或清理操作（{0} 或 ⌘Z）";
 "Clear all Yes/No decisions ({0})" = "清除所有是/否决定（{0}）";
 "Scroll or pinch to inspect; double-click for Fit. Navigation keeps the position; {0} resets it." = "滚动或捏合以查看细节；连按可适应窗口。浏览其他项目时保留位置；{0} 重置位置。";
 
@@ -1784,7 +1450,6 @@
 "Outside Gallery video seeking" = "画廊视频跳转以外的情境";
 "Navigation" = "导航";
 "Playback" = "播放";
-"Actions" = "操作";
 "Previous row" = "上一行";
 "Next row" = "下一行";
 "Seek backward" = "向后跳转";
@@ -1795,57 +1460,43 @@
 "Scroll or pinch to inspect; double-click for Fit. Navigation keeps the position." = "滚动或捏合以检查；双击以适应窗口。切换项目时会保留位置。";
 "Show or hide the red preview clipping overlay" = "显示或隐藏预览中的红色溢出叠加层";
 "No shortcut assigned" = "未分配快捷键";
-"Change playback speed; previous / next item without playback" = "更改播放速度；无播放功能时切换到上一个／下一个项目";
 "Zoom with the slider or pinch; pan with two-finger scrolling or dragging. Double-click a point to inspect it at 100%. Use the photo size controls to return to Fit, 100%, or Phone size." = "使用滑块或捏合缩放；双指滚动或拖移以平移。双击某一点以按 100% 查看。使用照片大小控件切换到适应窗口、100% 或手机大小。";
 "Each key below shows when it applies. Shared keys perform different actions only in separate views or media contexts." = "下方每个快捷键都会标明适用情境。只有在不同视图或媒体情境中，同一个键才能执行不同操作。";
 "Use your assigned shortcuts to mark an item Yes or No. Press again to make it Unmarked; that never advances. By default, a new mark advances to the next item and stops at the end (Settings → General → Review). Stars and color labels are independent." = "使用已分配的快捷键将项目标记为“是”或“否”。再按一次即可设为未标记，且不会前进。默认情况下，新的标记会前进到下一项，并在末尾停止（设置 → 通用 → 审阅）。星级和颜色标签独立保存。";
 "Add several keys to an action. A key can be shared only when its view and media contexts do not overlap." = "可为一个操作添加多个键。只有适用的视图和媒体情境不重叠时，才能共用同一个键。";
 "Find a shortcut" = "查找快捷键";
 "No matching shortcuts." = "没有匹配的快捷键。";
-"Fixed shortcuts" = "固定快捷键";
-"These shortcuts keep their standard behavior and cannot be reassigned here." = "这些快捷键保留标准行为，无法在此重新分配。";
-"Restore all shortcuts for the selected matching mode." = "恢复所选匹配模式下的所有快捷键。";
-"Add shortcut" = "添加快捷键";
 "Add shortcut for {0}" = "为{0}添加快捷键";
 "Choose a key to see what it does." = "选择一个按键，查看它的作用。";
 "Assign…" = "分配…";
 "Assign {0} to an action" = "将{0}分配给一个操作";
 "Assigned to {0}." = "已分配给{0}。";
 "Shift with a letter works like the letter alone." = "Shift 加字母的作用与单独按该字母相同。";
-"Defaults overlap another shortcut. Remove that assignment first." = "默认快捷键与另一个快捷键重叠。请先移除该分配。";
 "Restore defaults for this action" = "恢复此操作的默认设置";
 "Remove shortcut" = "移除快捷键";
 "Remove {0} from {1}" = "从{1}移除{0}";
 "Record key…" = "录入按键…";
 "Cancel new shortcut" = "取消新快捷键";
-"Choose when it applies, then press one key without modifiers. Escape cancels." = "选择适用情境，然后按下一个不带修饰键的键。按 Escape 取消。";
-"When" = "适用情境";
 "When {0} applies" = "{0}的适用情境";
 "Already used for {0} in {1}. Choose another key or a separate context." = "已在{1}中用于{0}。请选择其他键或独立的适用情境。";
 "Press one letter, number, punctuation key, arrow, Tab, or Space without modifiers." = "按下一个字母、数字、标点、方向键、Tab 或空格，不要同时按修饰键。";
 "Use Yes and No to decide, and navigation controls to browse. ⌘Z undoes your last action. Decisions save automatically; No leaves files in place." = "使用“是”和“否”作出决定，使用导航控件浏览。⌘Z 撤销上一次操作。决定会自动保存；“否”不会移动文件。";
-"Switch between Gallery and Grid views ({0})" = "切换画廊与网格视图（{0}）";
 "Search filters" = "搜索筛选条件";
 "Command palette" = "命令面板";
 "Rescan folder" = "重新扫描文件夹";
 "Trash selected items" = "将所选文件移到废纸篓";
 "Select all filtered items" = "选择筛选出的所有项目";
-"Resize Grid thumbnails" = "调整网格缩略图大小";
 "Playback speed; previous / next item for other media" = "播放速度；其他媒体切换到上一个／下一个项目";
 "Seek video by five seconds in Gallery" = "在画廊视频中跳转五秒";
-"Extend selection to the first / last item" = "将选择范围扩展到第一个／最后一个项目";
 "Clear selection" = "清除选择";
 
 /* Multiple keyboard shortcuts and context-specific assignments. */
-"Restore defaults for this mode" = "恢复此模式的默认设置";
 "Open folder" = "打开文件夹";
-"Clear selection or cancel scan" = "清除选择或取消扫描";
 
 /* Multiple keyboard shortcuts and context-specific assignments. */
 "Settings" = "设置";
 
 /* Help: renaming keepers. */
-"To rename keepers, filter to Yes, open Command Palette (⌘K) → Rename Files…, and choose Filtered. Preview the names before confirming; ⌘Z restores the previous names." = "要重命名保留的照片，请筛选“是”，打开命令面板 (⌘K) → 重命名文件…，然后选择“筛选结果”。确认前预览名称；⌘Z 可恢复原名称。";
 
 /* Command shortcut discovery and customization */
 "Quit Louppe" = "退出 Louppe";
@@ -1865,7 +1516,6 @@
 "Single key" = "单键";
 "Command shortcut" = "Command 快捷键";
 "Standard Mac shortcut" = "标准 Mac 快捷键";
-"Press Command and a letter. Add Shift if needed." = "按下 Command 和一个字母。需要时加入 Shift。";
 "Press a shortcut…" = "按下快捷键…";
 "Undo the last decision, stars, color label, or clean-up ({0})" = "撤销上一次决定、星级、颜色标签或清理（{0}）";
 "Copy or move selected media, or write Metadata (XMP) sidecars ({0})" = "复制或移动所选媒体，或写入元数据（XMP）附属文件（{0}）";
@@ -1883,8 +1533,6 @@
 
 "Apple Photos" = "Apple 照片";
 
-"Apple Photos capture date" = "Apple 照片拍摄日期";
-
 "Album" = "相簿";
 
 "Photo" = "照片";
@@ -1895,12 +1543,6 @@
 
 "No photos or videos match this selection." = "没有符合此选择的照片或视频。";
 
-"Photos couldn't provide a file for “{0}”. Try another batch or check it in Photos." = "照片无法提供“{0}”的文件。请尝试其他批次，或在照片中检查。";
-
-"This batch exceeds the 5 GB review limit. Choose a smaller batch or a narrower date range." = "此批次超出 5 GB 审阅限制。请选择更小的批次或更窄的日期范围。";
-
-"Open Batch" = "打开批次";
-
 "Source" = "来源";
 
 "All Photos and Videos" = "所有照片和视频";
@@ -1909,39 +1551,13 @@
 
 "Through" = "至";
 
-"Batch size" = "批次大小";
-
-"Batch {0} of {1}" = "第 {0} 批，共 {1} 批";
-
 "Reading Photos selection…" = "正在读取照片选择…";
-
-"{0} items match this selection." = "有 {0} 个项目符合此选择。";
-
-"Download originals from iCloud if needed" = "需要时从 iCloud 下载原片";
-
-"Only this batch is copied for review. Decisions save in Louppe; your Photos library stays unchanged. Live Photos use their still image." = "仅复制此批次用于审阅。决定保存在 Louppe 中，照片图库保持不变。实况照片使用其静态图像。";
-
-"Preparing {0} of {1} items…" = "正在准备 {0}/{1} 个项目…";
 
 "Saving decisions before opening Photos…" = "正在保存决定，随后打开照片…";
 
-"Originals stored in iCloud may take longer to download." = "下载储存在 iCloud 中的原片可能需要更长时间。";
-
-"Apple Photos · {0}–{1} of {2}" = "Apple 照片 · {0}–{1}，共 {2} 项";
-
-"Decisions saved in Louppe" = "决定保存在 Louppe 中";
-
 "Choose Photos…" = "选择照片…";
 
-"Previous Batch" = "上一批";
-
-"Next Batch" = "下一批";
-
 "Close Photos review" = "关闭照片审阅";
-
-"Batch" = "批次";
-
-"This original is stored in iCloud. Enable downloads above, then open the batch again." = "此原片储存在 iCloud 中。请启用上方的下载选项，然后重新打开批次。";
 
 "Recent Dates" = "近期日期";
 
@@ -1949,12 +1565,7 @@
 
 "Last 7 Days" = "最近 7 天";
 
-"Download and Open Batch" = "下载并打开批次";
-
-"This original is stored in iCloud. Download it to open this batch." = "此原片储存在 iCloud 中。下载后即可打开此批次。";
-
 "Copy selected Photos originals to another folder ({0})" = "将选中的照片原片复制到其他文件夹（{0}）";
-
 
 /* Progressive Photos review */
 "Photos originals use one-destination Copy. Choose Copy and a destination folder." = "照片原片只能拷贝到一个目标文件夹。请选择“拷贝”和目标文件夹。";
@@ -1965,7 +1576,6 @@
 "Review image is in iCloud. Allow review downloads or retry when online." = "审阅图像位于 iCloud。请允许下载审阅图像，或联网后重试。";
 "Photos couldn't provide this review image. Check access or retry." = "“照片”无法提供此审阅图像。请检查访问权限或重试。";
 "Photos is busy. Retry this item." = "“照片”正忙。请重试此项目。";
-"This Photos batch is closed. Open it again." = "此照片批次已关闭。请重新打开。";
 "Capture grouping uses Photos dates. Exact and similar-file analysis require local originals." = "拍摄分组使用“照片”的日期。完全相同和相似文件分析需要本地原片。";
 "Original quality checks are unavailable during Photos preview review." = "照片预览审阅时无法检查原片质量。";
 "Allow iCloud Originals" = "允许下载 iCloud 原片";
@@ -1974,10 +1584,8 @@
 "Progress counts original files. iCloud downloads may take longer." = "进度按原片文件计数。iCloud 下载可能需要较长时间。";
 "Unavailable until originals load" = "原片载入前不可用";
 "Allow iCloud Review Images" = "允许下载 iCloud 审阅图像";
-"Review images load as you browse. Photos may download source data to make a preview. Originals are requested separately for original detail and Copy. Decisions save in Louppe; your library stays unchanged. Live Photos use their still image." = "审阅图像在浏览时载入。“照片”可能会下载源数据来生成预览。原片细节和拷贝另行请求原片。审阅决定保存在 Louppe，图库保持不变。实况照片使用静态图像。";
 "Opening the selection does not download its originals." = "打开所选内容不会下载其原片。";
 "Preview review · decisions saved in Louppe" = "预览审阅 · 决定保存在 Louppe";
-"Photos may download source data to make a review image." = "“照片”可能会下载源数据来生成审阅图像。";
 "iCloud Access" = "iCloud 访问";
 "Loading review image" = "正在载入审阅图像";
 "Original file" = "原始文件";
@@ -2007,16 +1615,10 @@
 "The browsing position could not be saved. Previous positions are retained." = "无法保存浏览位置。已保留之前的位置。";
 "Locate the original pinned folder. Louppe will verify its identity." = "请定位原来固定的文件夹。Louppe 将验证其身份。";
 "Reconnect" = "重新连接";
-"Pin This Folder" = "固定此文件夹";
-"Unpin This Folder" = "取消固定此文件夹";
 "Locate Folder…" = "定位文件夹…";
 "Unpin Folder" = "取消固定文件夹";
 "Pinned folders" = "固定的文件夹";
-"Current folder is not pinned" = "当前文件夹未固定";
-"Current folder is pinned" = "当前文件夹已固定";
-"Pin this folder or open a pinned folder" = "固定此文件夹或打开已固定的文件夹";
 "Updating pinned folders" = "正在更新固定的文件夹";
-"Pin a folder from its toolbar while reviewing." = "审阅时，可在文件夹的工具栏中将其固定。";
 "Locate {0}…" = "定位 {0}…";
 "Actions for {0}" = "{0} 的操作";
 "Open, locate, or unpin this folder" = "打开、定位或取消固定此文件夹";
@@ -2034,8 +1636,6 @@
 /* Whole Photos review. */
 "Photos couldn't provide a file for “{0}”. Check it in Photos, then retry." = "照片无法提供“{0}”的文件。请在照片中检查后重试。";
 "This Photos selection is closed. Open it again." = "此照片选择已关闭。请重新打开。";
-
-"Apple Photos · {0} items" = "Apple 照片 · {0} 项";
 
 /* Persistent iCloud settings. */
 "Open Settings…" = "打开设置…";
@@ -2061,7 +1661,6 @@
 "Add these items to this album? Existing album memberships and originals stay unchanged." = "将这些项目添加到此相簿？现有相簿归属和原始文件均保持不变。";
 "The scope or destination changed. Go back and review again." = "范围或目标已更改。请返回并重新检查。";
 "Album update progress" = "相簿更新进度";
-"{0} of {1} items processed" = "已处理 {0} 项，共 {1} 项";
 "Finishing and checking the current update…" = "正在完成并检查当前更新…";
 "Cancel finishes and checks the current update. Completed additions remain in Photos." = "取消时会先完成并检查当前更新。已添加的项目会保留在照片中。";
 "Requested destination: {0}" = "请求的目标：{0}";
@@ -2079,7 +1678,6 @@
 "Album addition complete" = "相簿添加已完成";
 "Album addition cancelled" = "相簿添加已取消";
 "Album addition failed" = "相簿添加失败";
-"Membership could not be verified for {0} items." = "无法验证 {0} 个项目是否在相簿中。";
 "A new album may have been created. Its location could not be verified. Check Photos before trying again." = "可能已创建新相簿，但无法验证其位置。重试前请检查照片。";
 "The destination album or its location could not be verified." = "无法验证目标相簿或其位置。";
 "Checking Photos items and destination…" = "正在检查照片项目和目标…";
@@ -2186,32 +1784,7 @@
 "You can start marking when this finishes" = "完成后即可开始标记";
 "Marking starts after this" = "完成后即可标记";
 "Histogram" = "直方图";
-"Numbered 1 file that shared a name." = "已为 1 个重名文件添加编号。";
-"Numbered {0} files that shared a name." = "已为 {0} 个重名文件添加编号。";
 
-"…and 1 more media file" = "…还有 1 个媒体文件";
-
-"1 media file" = "1 个媒体文件";
-
-"Rename 1 file?" = "重命名 1 个文件？";
-
-"1 folder" = "1 个文件夹";
-
-"1 item matches this selection." = "1 个项目符合此选择。";
-
-"Preparing {0} of 1 item…" = "正在准备 {0} / 1 个项目…";
-
-"{0} of 1 item processed" = "已处理 {0} / 1 个项目";
-
-"{0} of 1 sidecar family" = "{0} / 1 个附属文件组";
-
-"{0} item matches more than one route: {1}." = "{0} 个项目符合多条路径：{1}。";
-
-"1 item will move out of 1 existing folder. Recognized XMP sidecars and grouped RAW+JPEG files follow their media. Nothing is overwritten." = "1 个项目将移出 1 个现有文件夹。已识别的 XMP 附属文件和已分组的 RAW+JPEG 文件将随媒体一起移动。不会覆盖任何内容。";
-
-"1 item will move out of {0} existing folders. Recognized XMP sidecars and grouped RAW+JPEG files follow their media. Nothing is overwritten." = "1 个项目将移出 {0} 个现有文件夹。已识别的 XMP 附属文件和已分组的 RAW+JPEG 文件将随媒体一起移动。不会覆盖任何内容。";
-
-"{0} items will move out of 1 existing folder. Recognized XMP sidecars and grouped RAW+JPEG files follow their media. Nothing is overwritten." = "{0} 个项目将移出 1 个现有文件夹。已识别的 XMP 附属文件和已分组的 RAW+JPEG 文件将随媒体一起移动。不会覆盖任何内容。";
 "Couldn't load audio and subtitle options." = "无法加载音频和字幕选项。";
 
 /* Existing XMP inspection */

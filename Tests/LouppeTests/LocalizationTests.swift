@@ -257,12 +257,10 @@ final class LocalizationTests: XCTestCase {
 
     func testInterpolationDoesNotTranslateOrReinterpretFilenames() {
         let filename = "No {1} — ملف.JPG"
-        let size = "12 MB"
-        let message: L10n.Message = "\(filename) (about \(size)) will be moved to the Trash. The matching \("RAW") files will stay in the folder."
+        let message: L10n.Message = "“\(filename)” shares its name with “\("RAW")”, which Louppe can’t show or copy. Delete them in the camera."
         for language in L10n.supportedLanguages {
             let rendered = L10n.render(message, language: language)
             XCTAssertTrue(rendered.contains(filename), language)
-            XCTAssertTrue(rendered.contains(size), language)
             XCTAssertTrue(rendered.contains("RAW"), language)
             XCTAssertFalse(rendered.contains("{0}"), language)
         }

@@ -18,38 +18,6 @@
 			<string>Louppe अधूरी कार्रवाई की %2$@ फ़ाइलों की जाँच पूरी नहीं कर सका। </string>
 		</dict>
 	</dict>
-	<key>%lld possible duplicate files checked</key>
-	<dict>
-		<key>NSStringLocalizedFormatKey</key>
-		<string>%1$#@count1@</string>
-		<key>count1</key>
-		<dict>
-			<key>NSStringFormatSpecTypeKey</key>
-			<string>NSStringPluralRuleType</string>
-			<key>NSStringFormatValueTypeKey</key>
-			<string>lld</string>
-			<key>one</key>
-			<string>%2$@ संभावित डुप्लिकेट फ़ाइल जाँची गई</string>
-			<key>other</key>
-			<string>%2$@ संभावित डुप्लिकेट फ़ाइलें जाँची गईं</string>
-		</dict>
-	</dict>
-	<key>%lld photo previews compared</key>
-	<dict>
-		<key>NSStringLocalizedFormatKey</key>
-		<string>%1$#@count1@</string>
-		<key>count1</key>
-		<dict>
-			<key>NSStringFormatSpecTypeKey</key>
-			<string>NSStringPluralRuleType</string>
-			<key>NSStringFormatValueTypeKey</key>
-			<string>lld</string>
-			<key>one</key>
-			<string>%2$@ फ़ोटो के पूर्वावलोकन की तुलना की गई</string>
-			<key>other</key>
-			<string>%2$@ फ़ोटो पूर्वावलोकनों की तुलना की गई</string>
-		</dict>
-	</dict>
 	<key>%lld items couldn't be moved completely. </key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
