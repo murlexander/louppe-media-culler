@@ -79,8 +79,14 @@ import XCTest
 
     /// Straight from the grid, or by way of the list of picks.
     private func openImport(byList: Bool = false) {
-        if byList, !hasPanel { app.buttons["post"].tap() }
-        app.buttons["import picks"].firstMatch.tap()
+        if byList, !hasPanel {
+            app.buttons["post"].tap(); XCTAssertTrue(app.collectionViews["picks"].waitForExistence(timeout: 5)); sleep(1)
+            // On an iPad the list lies over the grid, and the button of the grid is still there behind it.
+            let inReach = app.buttons.matching(identifier: "import picks").allElementsBoundByIndex.first { $0.isHittable }
+            XCTAssertNotNil(inReach, "the list has a way to the import"); inReach?.tap()
+        } else {
+            app.buttons["import picks"].firstMatch.tap()
+        }
         XCTAssertTrue(app.buttons["import"].waitForExistence(timeout: 5))
     }
 
