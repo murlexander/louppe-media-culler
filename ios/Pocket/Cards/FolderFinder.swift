@@ -5,59 +5,46 @@ import os
 /// For tests: a folder that comes and goes as a card would on the USB port, since simulators have
 /// none. It is not part of the app that is installed.
 ///
-/// `POCKET_CARD` is the folder. `POCKET_CARD_ACCESS` answers the question for permission:
-/// allowed, denied, restricted, unknown, or silent for a question iOS never answers.
-/// `POCKET_CARD_SLOW` holds back every read by so many milliseconds, and every copy by four times that.
-/// `POCKET_CARD_SLOW_COPY` holds back the copies alone. `POCKET_CARD_LOCKED` keeps it closed.
-/// `POCKET_CARD_CUT` breaks its first list off after so many files. `POCKET_CARD_SECOND` is the folder of
-/// another card, which is never slow. With `POCKET_FORGET`, no photo is found in the library again.
+/// `POCKET_CARD` is the folder. `POCKET_CARD_SLOW` holds back every read by so many milliseconds, and
+/// every copy by four times that. `POCKET_CARD_SLOW_COPY` holds back the copies alone. `POCKET_CARD_CUT`
+/// breaks its first list off after so many files. With `POCKET_FORGET`, no photo is found in the library again.
 @MainActor final class FolderFinder: CardFinder {
-    private let folders: [URL]
+    private let folder: URL
     private let environment = ProcessInfo.processInfo.environment
     private weak var center: CardCenter?
-    private var cards: [URL: LoggedCard] = [:]
+    private var card: LoggedCard?
 
     init?() {
         guard let path = ProcessInfo.processInfo.environment["POCKET_CARD"] else { return nil }
-        folders = [path, environment["POCKET_CARD_SECOND"]].compactMap { $0.map { URL(fileURLWithPath: $0) } }
+        folder = URL(fileURLWithPath: path)
     }
 
     func start(center: CardCenter) {
         self.center = center
-        let access: CardCenter.Access = switch environment["POCKET_CARD_ACCESS"] {
-        case "denied": .denied
-        case "restricted": .restricted
-        case "unknown", "silent": .unknown
-        default: .allowed
-        }
-        center.accessChanged(access)
+        center.accessChanged(.allowed)
         Task {
             while true {
-                for folder in folders { look(folder) }
+                look()
                 try? await Task.sleep(for: .milliseconds(200))
             }
         }
     }
 
-    private func look(_ folder: URL) {
-        guard center?.access == .allowed else { return }
+    private func look() {
         let isThere = FileManager.default.fileExists(atPath: folder.path)
-        if let card = cards[folder], !isThere {
-            cards[folder] = nil
-            center?.disconnect(card)
-        } else if cards[folder] == nil, isThere {
-            let delay = folder == folders[0] ? Int(environment["POCKET_CARD_SLOW"] ?? "") ?? 0 : 0
-            let copyDelay = folder == folders[0] ? Int(environment["POCKET_CARD_SLOW_COPY"] ?? "") : nil
-            let new = LoggedCard(SlowCard(FolderCard(folder, isFolder: false), delay: delay, copyDelay: copyDelay ?? delay * 4, isLocked: environment["POCKET_CARD_LOCKED"] != nil, cut: Int(environment["POCKET_CARD_CUT"] ?? "")))
-            cards[folder] = new
+        if let gone = card, !isThere {
+            card = nil
+            center?.disconnect(gone)
+        } else if card == nil, isThere {
+            let delay = Int(environment["POCKET_CARD_SLOW"] ?? "") ?? 0
+            let copyDelay = Int(environment["POCKET_CARD_SLOW_COPY"] ?? "") ?? delay * 4
+            let new = LoggedCard(SlowCard(FolderCard(folder, isFolder: false), delay: delay, copyDelay: copyDelay, cut: Int(environment["POCKET_CARD_CUT"] ?? "")))
+            card = new
             center?.connect(new, needsAccess: true)
         }
     }
 
-    func askForAccess() async {
-        try? await Task.sleep(for: .milliseconds(300))
-        if environment["POCKET_CARD_ACCESS"] != "silent" { center?.accessChanged(.allowed) }
-    }
+    func askForAccess() async { center?.accessChanged(.allowed) }
 
     func cameBack() {}
 }
@@ -69,8 +56,8 @@ struct ForgetfulStore: PhotoStore {
 }
 
 private final class SlowCard: Card {
-    private let inner: FolderCard, delay: Int, copyDelay: Int, isLocked: Bool, cut: OSAllocatedUnfairLock<Int?>
-    init(_ inner: FolderCard, delay: Int, copyDelay: Int, isLocked: Bool, cut: Int?) { (self.inner, self.delay, self.copyDelay, self.isLocked, self.cut) = (inner, delay, copyDelay, isLocked, OSAllocatedUnfairLock(initialState: cut)) }
+    private let inner: FolderCard, delay: Int, copyDelay: Int, cut: OSAllocatedUnfairLock<Int?>
+    init(_ inner: FolderCard, delay: Int, copyDelay: Int, cut: Int?) { (self.inner, self.delay, self.copyDelay, self.cut) = (inner, delay, copyDelay, OSAllocatedUnfairLock(initialState: cut)) }
 
     var name: String { inner.name }
     var isCamera: Bool { inner.isCamera }
@@ -80,7 +67,6 @@ private final class SlowCard: Card {
     func close() { inner.close() }
 
     func list() -> AsyncThrowingStream<[CardFile], any Error> {
-        if isLocked { return AsyncThrowingStream { $0.finish(throwing: CardError.closed("It is locked. Unlock it and tap Trust if it asks.")) } }
         guard let count = cut.withLock({ defer { $0 = nil }; return $0 }) else { return inner.list() }
         let all = inner.list()
         return AsyncThrowingStream { stream in
