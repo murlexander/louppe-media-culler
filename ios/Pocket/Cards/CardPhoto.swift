@@ -157,10 +157,8 @@ struct CardAssembler {
     }
 
     private static func mayBeSame(_ earlier: Unnamed, _ one: Unnamed) -> Bool {
-        guard !earlier.isRead, one.head?.stamp != nil else { return id(earlier) == id(one) }
-        guard let taken = one.head?.date, let written = earlier.new.file.modified else { return true }
-        // No file is older than its shot. Two days are more than time zones can make of that.
-        return written > taken.addingTimeInterval(-2 * 86400)
+        // The date of a file rules nothing out: a computer may have copied it with a wrong one.
+        !earlier.isRead && one.head?.stamp != nil || id(earlier) == id(one)
     }
 
     /// The name of a shot is the file’s name with the moment on the camera’s clock: the same in any

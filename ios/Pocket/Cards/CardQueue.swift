@@ -19,6 +19,7 @@ actor CardQueue {
     private var running = 0
     private var count = 0
     private var waiting: [Entry] = []
+    private var hurried: Set<String> = []
 
     init(width: Int) { self.width = width }
 
@@ -40,8 +41,9 @@ actor CardQueue {
         waiting.append(entry)
     }
 
-    /// Of what is read for the list, this comes next, whatever its age.
+    /// Of what is read for the list, this comes next, whatever its age, and again if it has to be read once more.
     func hurry(_ key: String) {
+        hurried.insert(key)
         guard let index = waiting.lastIndex(where: { $0.key == key }) else { return }
         waiting[index].age.date = .distantFuture
     }
@@ -51,6 +53,8 @@ actor CardQueue {
         if running < width { running += 1; return }
         count += 1
         let number = count
+        var age = age
+        if hurried.contains(key) { age.date = .distantFuture }
         try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { (go: CheckedContinuation<Void, any Error>) in
                 if Task.isCancelled { go.resume(throwing: CancellationError()); return }
