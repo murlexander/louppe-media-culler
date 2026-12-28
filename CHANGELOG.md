@@ -41,6 +41,7 @@
 - In Arabic, lay out the Filter, Sort and Review tips panels right to left like the rest of the window, also when the Mac itself uses another language.
 - App Store version: rating requests are at least 14 days apart.
 - See the whole window while a notice is showing. A notice at the top, such as the one for a folder Louppe can't save in, covered the Browser's All/Folders switch and the filename in Info; both now sit below it.
+- Read color names in Louppe's language when you copy to several folders, and errors about Photos albums too. Before, both could appear in English.
 
 ## 1.15.0 (20) — 2026-12-08
 
