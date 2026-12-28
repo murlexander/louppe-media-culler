@@ -93,24 +93,25 @@ import XCTest
     func testATapThatStopsTheGridDoesNothingElse() {
         start(); openBansko()
         let middle = CGPoint(x: app.frame.midX - 30, y: app.frame.midY)
-        // An iPad shows more of the trip at once. Half as fast, the grid is still on its way there when the finger comes down.
-        let time = UIDevice.current.userInterfaceIdiom == .pad ? 0.18 : 0.09
-        func flick(up: Bool) { Fingers.play([Fingers.line(CGPoint(x: middle.x, y: middle.y + (up ? 200 : -200)), CGPoint(x: middle.x, y: middle.y + (up ? -200 : 200)), from: 0, to: time)]) }
-        func labels() -> Set<String> { Set(app.tiles().map(\.label)) }
+        func flick(up: Bool) { Fingers.play([Fingers.line(CGPoint(x: middle.x, y: middle.y + (up ? 200 : -200)), CGPoint(x: middle.x, y: middle.y + (up ? -200 : 200)), from: 0, to: 0.09)]) }
+        /// How far the grid stands from where it stood, by the tiles in both looks. An iPad has nearly the whole trip in every look.
+        func distance(_ a: [XCUIApplication.Tile], _ b: [XCUIApplication.Tile]) -> CGFloat {
+            a.compactMap { tile in b.filter { $0.label == tile.label }.map { abs($0.frame.minY - tile.frame.minY) }.min() }.max() ?? .infinity
+        }
         flick(up: true); comesToRest()
-        let far = labels()
+        let far = app.tiles()
         flick(up: false); comesToRest()
         for rest in [0.05, 0.9] {
-            let before = labels()
+            let before = app.tiles()
             flick(up: true)
             usleep(200_000)
             Fingers.play([[(middle, 0), (middle, rest)]])
             sleep(1)
             XCTAssertFalse(app.place.exists, "the photo under the finger opened after \(rest) s")
-            let now = labels()
-            XCTAssertNotEqual(now, before, "the flick moved the grid")
-            XCTAssertNotEqual(now, far, "the finger stopped it")
-            XCTAssertFalse(app.tiles().contains { $0.value.contains("Yes") }, "a mark after \(rest) s")
+            let now = app.tiles()
+            XCTAssertGreaterThan(distance(now, before), 100, "the flick moved the grid")
+            XCTAssertGreaterThan(distance(now, far), 100, "the finger stopped it")
+            XCTAssertFalse(now.contains { $0.value.contains("Yes") }, "a mark after \(rest) s")
             flick(up: false); comesToRest()
         }
         // The same touch on a grid at rest, where it is about the photo.
