@@ -1016,8 +1016,7 @@ final class SourceOrganizationTests: XCTestCase {
         store.rate(.yes, at: 0)
         store.setStarRating(.four)
         store.setColorLabel(.purple)
-        let originalID = try XCTUnwrap(store.currentItem?.id)
-        store.presentSingleFileRenaming(itemID: originalID)
+        store.presentMetadataFileRenaming()
         let snapshot = try XCTUnwrap(
             store.sourceFileRenamingPlanningSnapshot(scope: .selected)
         )
@@ -1093,7 +1092,7 @@ final class SourceOrganizationTests: XCTestCase {
         store.setIndex(index)
         store.rate(.yes, at: index)
         let originalID = try XCTUnwrap(store.currentItem?.id)
-        store.presentSingleFileRenaming(itemID: originalID)
+        store.presentMetadataFileRenaming()
         let snapshot = try XCTUnwrap(store.sourceFileRenamingPlanningSnapshot(scope: .selected))
         let plan = try SourceOrganizationPlanner.makePlan(
             sourceFolder: snapshot.sourceFolder,
@@ -1157,8 +1156,7 @@ final class SourceOrganizationTests: XCTestCase {
             if case .ready = store.phase { return store.items.count == 1 }
             return false
         }
-        let originalID = try XCTUnwrap(store.currentItem?.id)
-        store.presentSingleFileRenaming(itemID: originalID)
+        store.presentMetadataFileRenaming()
         let snapshot = try XCTUnwrap(
             store.sourceFileRenamingPlanningSnapshot(scope: .selected)
         )
@@ -1260,7 +1258,7 @@ final class SourceOrganizationTests: XCTestCase {
         store.setIndex(rawIndex)
         // Rubber-band selection may leave currentIndex outside the selection.
         store.setSelection([otherIndex])
-        store.presentSingleFileRenaming(itemID: store.items[otherIndex].id)
+        store.presentMetadataFileRenaming()
         store.isRenamePresented = false
         let snapshot = try XCTUnwrap(
             store.sourceFileRenamingPlanningSnapshot(itemID: displayedID)

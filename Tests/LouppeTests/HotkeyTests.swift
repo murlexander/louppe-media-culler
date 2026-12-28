@@ -1325,7 +1325,6 @@ final class HotkeyTests: XCTestCase {
 
         metadata.perform()
         XCTAssertTrue(store.isRenamePresented)
-        XCTAssertEqual(store.fileRenamingPresentationMode, .metadata)
 
         store.isRenamePresented = false
         store.selectAllVisible()

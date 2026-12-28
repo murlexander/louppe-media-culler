@@ -524,7 +524,6 @@
 "Names and contents stay unchanged. Existing files are never overwritten." = "لا تتغير الأسماء أو المحتويات. لا يُكتب فوق الملفات الموجودة أبدًا.";
 "Narrowest first" = "الأضيق أولًا";
 "Navigate & play" = "التصفح والتشغيل";
-"New base name" = "الاسم الأساسي الجديد";
 "New folders" = "مجلدات جديدة";
 "Newest first" = "الأحدث أولًا";
 "No" = "لا";
@@ -680,13 +679,10 @@
 "Remove the color label from the current photo or selection" = "إزالة التصنيف اللوني من الصورة أو التحديد الحالي";
 "Remove the star rating from the current photo or selection" = "إزالة التقييم بالنجوم من الصورة أو التحديد الحالي";
 "Remove {0}" = "إزالة {0}";
-"Rename" = "إعادة تسمية";
-"Rename File" = "إعادة تسمية الملف";
 "Rename Files" = "إعادة تسمية الملفات";
 "Rename Files Anyway" = "إعادة تسمية الملفات على أي حال";
 "Rename Files…" = "إعادة تسمية الملفات…";
 "Rename finished with problems" = "اكتملت إعادة التسمية مع مشكلات";
-"Renames matching RAW + JPEG and recognized XMP together. Lightroom .acr companions stay unchanged." = "يعيد تسمية ملفات RAW + JPEG وXMP المعروفة المطابقة معًا. لا تتغير ملفات Lightroom .acr المرافقة.";
 "Renaming files…" = "إعادة تسمية الملفات…";
 "Renaming {0}" = "إعادة تسمية {0}";
 "Rendered image estimate" = "تقدير من الصورة المعروضة";
@@ -908,7 +904,6 @@
 "The directory entry has an unsafe filename." = "لإدخال في المجلد اسم ملف غير آمن.";
 "The exact source or destination path could not be preserved." = "تعذّر الحفاظ على مسار المصدر أو الوجهة الدقيق.";
 "The export could not be prepared safely. {0}" = "تعذّر تجهيز التصدير بأمان. {0}";
-"The extension stays unchanged. Recognized XMP sidecars follow; Lightroom .acr companions are never changed." = "لا يتغير الامتداد. تتبع ملفات XMP المصاحبة المعروفة وسائطها؛ ولا تتغير ملفات Lightroom .acr أبدًا.";
 "The filenames are already unchanged." = "أسماء الملفات لم تتغير أصلًا.";
 "The filesystem path cannot be represented exactly." = "لا يمكن تمثيل مسار نظام الملفات بدقة.";
 "The folder or card changed before saving. Both saved copies remain untouched. Reconnect the original, then retry saving." = "تغيّر المجلد أو البطاقة قبل الحفظ. لم تتغير النسختان المحفوظتان. أعد توصيل الأصل وحاول الحفظ مجددًا.";

@@ -524,7 +524,6 @@
 "Names and contents stay unchanged. Existing files are never overwritten." = "名称和内容保持不变。绝不会覆盖现有文件。";
 "Narrowest first" = "光圈由小到大";
 "Navigate & play" = "浏览和播放";
-"New base name" = "新的文件名主体";
 "New folders" = "新建文件夹";
 "Newest first" = "由新到旧";
 "No" = "否";
@@ -680,13 +679,10 @@
 "Remove the color label from the current photo or selection" = "移除当前照片或所选项目的颜色标签";
 "Remove the star rating from the current photo or selection" = "清除当前照片或所选项目的星级评分";
 "Remove {0}" = "移除 {0}";
-"Rename" = "重命名";
-"Rename File" = "重命名文件";
 "Rename Files" = "重命名文件";
 "Rename Files Anyway" = "仍然重命名文件";
 "Rename Files…" = "重命名文件…";
 "Rename finished with problems" = "重命名已完成，但有问题";
-"Renames matching RAW + JPEG and recognized XMP together. Lightroom .acr companions stay unchanged." = "匹配的 RAW + JPEG 和已识别的 XMP 会一起重命名。Lightroom .acr 配套文件保持不变。";
 "Renaming files…" = "正在重命名文件…";
 "Renaming {0}" = "正在重命名 {0}";
 "Rendered image estimate" = "渲染图像估算值";
@@ -908,7 +904,6 @@
 "The directory entry has an unsafe filename." = "目录条目的文件名不安全。";
 "The exact source or destination path could not be preserved." = "无法保留确切的源路径或目标路径。";
 "The export could not be prepared safely. {0}" = "无法安全准备导出。{0}";
-"The extension stays unchanged. Recognized XMP sidecars follow; Lightroom .acr companions are never changed." = "扩展名保持不变。已识别的 XMP 附属文件会跟随媒体；绝不会更改 Lightroom .acr 配套文件。";
 "The filenames are already unchanged." = "文件名无需更改。";
 "The filesystem path cannot be represented exactly." = "无法精确表示文件系统路径。";
 "The folder or card changed before saving. Both saved copies remain untouched. Reconnect the original, then retry saving." = "保存前，文件夹或存储卡发生了变化。两个保存副本均未被修改。请重新连接原始位置，然后重试保存。";

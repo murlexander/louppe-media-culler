@@ -524,7 +524,6 @@
 "Names and contents stay unchanged. Existing files are never overwritten." = "नाम और सामग्री नहीं बदलेंगे। मौजूदा फ़ाइलें कभी ओवरराइट नहीं होंगी।";
 "Narrowest first" = "सबसे संकीर्ण पहले";
 "Navigate & play" = "देखें और चलाएँ";
-"New base name" = "नया नाम";
 "New folders" = "नए फ़ोल्डर";
 "Newest first" = "सबसे नया पहले";
 "No" = "नहीं";
@@ -680,13 +679,10 @@
 "Remove the color label from the current photo or selection" = "वर्तमान फोटो या चयन का रंग लेबल हटाएँ";
 "Remove the star rating from the current photo or selection" = "वर्तमान फोटो या चयन की स्टार रेटिंग हटाएँ";
 "Remove {0}" = "{0} हटाएँ";
-"Rename" = "नाम बदलें";
-"Rename File" = "फ़ाइल का नाम बदलें";
 "Rename Files" = "फ़ाइलों के नाम बदलें";
 "Rename Files Anyway" = "फिर भी फ़ाइलों के नाम बदलें";
 "Rename Files…" = "फ़ाइलों के नाम बदलें…";
 "Rename finished with problems" = "नाम बदलना समस्याओं के साथ पूरा हुआ";
-"Renames matching RAW + JPEG and recognized XMP together. Lightroom .acr companions stay unchanged." = "मेल खाने वाले RAW + JPEG और पहचाने गए XMP के नाम साथ बदलेंगे। Lightroom .acr सहायक फ़ाइलें नहीं बदलेंगी।";
 "Renaming files…" = "फ़ाइलों के नाम बदल रहे हैं…";
 "Renaming {0}" = "{0} का नाम बदल रहा है";
 "Rendered image estimate" = "प्रस्तुत छवि अनुमान";
@@ -908,7 +904,6 @@
 "The directory entry has an unsafe filename." = "डायरेक्टरी प्रविष्टि का फ़ाइलनाम असुरक्षित है।";
 "The exact source or destination path could not be preserved." = "स्रोत या गंतव्य का सटीक पथ नहीं रखा जा सका।";
 "The export could not be prepared safely. {0}" = "निर्यात सुरक्षित रूप से तैयार नहीं हो सका। {0}";
-"The extension stays unchanged. Recognized XMP sidecars follow; Lightroom .acr companions are never changed." = "एक्सटेंशन नहीं बदलता। पहचाने गए XMP साइडकार साथ जाएँगे; Lightroom .acr सहायक फ़ाइलें कभी नहीं बदलेंगी।";
 "The filenames are already unchanged." = "फ़ाइलनाम पहले से वही हैं।";
 "The filesystem path cannot be represented exactly." = "फ़ाइल-सिस्टम पथ सटीक रूप से दर्शाया नहीं जा सकता।";
 "The folder or card changed before saving. Both saved copies remain untouched. Reconnect the original, then retry saving." = "सहेजने से पहले फ़ोल्डर या कार्ड बदल गया। दोनों सहेजी कॉपियाँ नहीं बदली हैं। मूल वाला फिर जोड़ें और सहेजना फिर आज़माएँ।";

@@ -496,8 +496,6 @@ final class SessionStore: ObservableObject {
     private var exportPanelForwarding: AnyCancellable?
     @Published var isOrganizePresented = false
     @Published var isRenamePresented = false
-    @Published private(set) var fileRenamingPresentationMode:
-        FileRenamingPresentationMode = .metadata
     @Published private(set) var sourceOrganizationLaunchConfiguration:
         SourceOrganizationConfiguration?
     /// The searchable Command Palette. Its modal text field owns normal
@@ -7103,22 +7101,10 @@ final class SessionStore: ObservableObject {
         isOrganizePresented = true
     }
 
-    func presentSingleFileRenaming(itemID: String) {
-        guard canRenameSource,
-              selectedIndices.count <= 1,
-              items.contains(where: { $0.id == itemID }) else { return }
-        flushPendingFilter()
-        dismissStatusNotice()
-        fileRenamingPresentationMode = .single(itemID: itemID)
-        organizationError = nil
-        isRenamePresented = true
-    }
-
     func presentMetadataFileRenaming() {
         guard canRenameSource else { return }
         flushPendingFilter()
         dismissStatusNotice()
-        fileRenamingPresentationMode = .metadata
         organizationError = nil
         isRenamePresented = true
     }
@@ -7150,49 +7136,39 @@ final class SessionStore: ObservableObject {
     func sourceFileRenamingPlanningSnapshot(
         scope: SourceOrganizationScope
     ) -> SourceOrganizationPlanningSnapshot? {
-        sourceFileRenamingPlanningSnapshot(
-            scope: scope, mode: fileRenamingPresentationMode
-        )
+        guard case .ready = phase else { return nil }
+        flushPendingFilter()
+        let indices: [Int]
+        switch scope {
+        case .all: indices = archiveActionIndices
+        case .filtered: indices = visibleIndices
+        case .selected: indices = effectiveSelection.sorted()
+        }
+        return fileRenamingPlanningSnapshot(of: indices.compactMap {
+            items.indices.contains($0) ? items[$0] : nil
+        })
     }
 
-    /// Inline editing always targets the displayed filename, independent of
-    /// the batch sheet's last mode or a rubber-band selection elsewhere.
+    /// Inline editing always targets the displayed filename, whatever is
+    /// selected elsewhere.
     func sourceFileRenamingPlanningSnapshot(
         itemID: String
     ) -> SourceOrganizationPlanningSnapshot? {
-        sourceFileRenamingPlanningSnapshot(
-            scope: .selected, mode: .single(itemID: itemID)
-        )
+        guard case .ready = phase else { return nil }
+        flushPendingFilter()
+        guard let target = items.first(where: { $0.id == itemID }) else {
+            return nil
+        }
+        return fileRenamingPlanningSnapshot(of: [target])
     }
 
-    private func sourceFileRenamingPlanningSnapshot(
-        scope: SourceOrganizationScope,
-        mode: FileRenamingPresentationMode
+    private func fileRenamingPlanningSnapshot(
+        of scopedItems: [PhotoItem]
     ) -> SourceOrganizationPlanningSnapshot? {
-        guard let sourceFolder, case .ready = phase else { return nil }
-        flushPendingFilter()
-        let selected: [PhotoItem]
-        switch mode {
-        case .metadata:
-            let indices: [Int]
-            switch scope {
-            case .all: indices = archiveActionIndices
-            case .filtered: indices = visibleIndices
-            case .selected: indices = effectiveSelection.sorted()
-            }
-            let scopedItems = indices.compactMap {
-                items.indices.contains($0) ? items[$0] : nil
-            }
-            selected = expandingRAWJPEGPairMembers(in: scopedItems)
-        case .single(let itemID):
-            guard let target = items.first(where: { $0.id == itemID }) else {
-                return nil
-            }
-            selected = expandingRAWJPEGPairMembers(in: [target])
-        }
+        guard let sourceFolder else { return nil }
         return SourceOrganizationPlanningSnapshot(
             sourceFolder: sourceFolder,
-            selectedItems: selected,
+            selectedItems: expandingRAWJPEGPairMembers(in: scopedItems),
             familyContextItems: items,
             pairedFiles: sourceOrganizationPairedFiles,
             knownOriginFolderPathBytesByFileID:

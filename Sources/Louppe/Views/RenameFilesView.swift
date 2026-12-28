@@ -7,7 +7,6 @@ struct RenameFilesView: View {
 
     @State private var scope: SourceOrganizationScope = .selected
     @State private var metadataConfiguration = FileRenamingConfiguration.initial
-    @State private var customBaseName: String
     @State private var partDrag = ReorderDragState<FileRenamingPartKind>()
     @State private var plan: SourceOrganizationPlan?
     @State private var planningError: String?
@@ -15,93 +14,31 @@ struct RenameFilesView: View {
     @State private var isReviewing = false
     @State private var planningTask: Task<Void, Never>?
     @State private var planningCancelFlag: CancelFlag?
-    @FocusState private var customNameIsFocused: Bool
-
-    private var mode: FileRenamingPresentationMode {
-        store.fileRenamingPresentationMode
-    }
-
-    private var isSingle: Bool {
-        if case .single = mode { return true }
-        return false
-    }
-
-    init(store: SessionStore) {
-        self.store = store
-        let initialName: String
-        if case .single(let itemID) = store.fileRenamingPresentationMode,
-           let item = store.items.first(where: { $0.id == itemID }) {
-            initialName = (item.displayName as NSString).deletingPathExtension
-        } else {
-            initialName = ""
-        }
-        _customBaseName = State(initialValue: initialName)
-    }
 
     /// Setup only: the running rename shows in the glass progress panel and
     /// a result with problems in its own sheet (RootView).
-    private var sheetHeight: CGFloat { isSingle ? 460 : 650 }
-
     var body: some View {
         Group {
             if isReviewing, let plan {
                 confirmationView(plan)
-            } else if isSingle {
-                singleSetup
             } else {
                 metadataSetup
             }
         }
-        .operationSheetFrame(width: isSingle ? 540 : 680, height: sheetHeight)
+        .operationSheetFrame(width: 680, height: 650)
         .background(Color.appBackground)
         .tint(Color.louppeAccent)
         .controlSize(.regular)
         // The pre-move save: nothing in the sheet acts until it lands.
         .disabled(store.isSourceChangeSaving)
         .interactiveDismissDisabled(store.isFileOperationRunning)
-        .onAppear {
-            refreshPlan()
-            if isSingle {
-                DispatchQueue.main.async { customNameIsFocused = true }
-            }
-        }
+        .onAppear { refreshPlan() }
         .onDisappear {
             planningCancelFlag?.set()
             planningTask?.cancel()
         }
         .onChange(of: scope) { refreshPlan() }
         .onChange(of: metadataConfiguration) { refreshPlan() }
-        .onChange(of: customBaseName) { refreshPlan() }
-    }
-
-    private var singleSetup: some View {
-        SheetForm(title: L10n.text("Rename File"), layout: .grouped) {
-            Section(L10n.text("Name")) {
-                LabeledContent(L10n.text("New base name")) {
-                    HStack(spacing: 6) {
-                        TextField(L10n.text("New base name"), text: $customBaseName)
-                            .labelsHidden()
-                            .focused($customNameIsFocused)
-                            .onSubmit { runSingleRename() }
-                            .accessibilityLabel(L10n.text("New base name"))
-                            .accessibilityHint(singleFamilyExplanation)
-                        Text(extensionSummary)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-                }
-            }
-
-            Section(L10n.text("Preview")) { preview }
-        } actions: {
-            SheetActions {
-                planningIndicator
-            } trailing: {
-                SheetCancelButton { store.isRenamePresented = false }
-                SheetPrimaryButton(L10n.text("Rename"), runsOnReturn: true) { runSingleRename() }
-                    .disabled(plan?.canExecute != true || isPlanning)
-            }
-        }
     }
 
     private var metadataSetup: some View {
@@ -299,22 +236,6 @@ struct RenameFilesView: View {
             .monospacedDigit()
     }
 
-    private var extensionSummary: String {
-        guard let plan else { return "" }
-        let suffixes = plan.mappings.filter(\.isMedia).map {
-            let ext = $0.source.pathExtension
-            return ext.isEmpty ? "" : ".\(ext)"
-        }
-        return Array(Set(suffixes)).sorted().joined(separator: " + ")
-    }
-
-    private var singleFamilyExplanation: String {
-        let mediaCount = plan?.mappings.filter(\.isMedia).count ?? 1
-        return mediaCount > 1
-            ? L10n.text("Renames matching RAW + JPEG and recognized XMP together. Lightroom .acr companions stay unchanged.")
-            : L10n.text("The extension stays unchanged. Recognized XMP sidecars follow; Lightroom .acr companions are never changed.")
-    }
-
     private func changedMediaMappings(
         in plan: SourceOrganizationPlan
     ) -> [SourceOrganizationFileMapping] {
@@ -346,15 +267,6 @@ struct RenameFilesView: View {
         }
     }
 
-    private func runSingleRename() {
-        guard let plan, plan.canExecute, !isPlanning else {
-            customNameIsFocused = true
-            return
-        }
-        customNameIsFocused = false
-        store.startSourceRename(plan)
-    }
-
     private func refreshPlan() {
         planningCancelFlag?.set()
         planningTask?.cancel()
@@ -367,22 +279,14 @@ struct RenameFilesView: View {
             isPlanning = false
             return
         }
-        let sourceConfiguration: SourceOrganizationConfiguration
-        switch mode {
-        case .single:
-            sourceConfiguration = FileRenamingPlanner.sourceConfiguration(
-                customBaseName: customBaseName
-            )
-        case .metadata:
-            guard !metadataConfiguration.enabledParts.isEmpty else {
-                plan = nil
-                isPlanning = false
-                return
-            }
-            sourceConfiguration = FileRenamingPlanner.sourceConfiguration(
-                metadata: metadataConfiguration
-            )
+        guard !metadataConfiguration.enabledParts.isEmpty else {
+            plan = nil
+            isPlanning = false
+            return
         }
+        let sourceConfiguration = FileRenamingPlanner.sourceConfiguration(
+            metadata: metadataConfiguration
+        )
         let cancelFlag = CancelFlag()
         planningCancelFlag = cancelFlag
         isPlanning = true

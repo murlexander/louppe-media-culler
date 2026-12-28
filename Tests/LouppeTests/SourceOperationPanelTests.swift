@@ -34,7 +34,7 @@ final class SourceOperationPanelTests: XCTestCase {
         defer { gate.release.signal() }
         let reminder = "Restore previous filenames with ⌘Z before closing this session."
 
-        store.presentSingleFileRenaming(itemID: try XCTUnwrap(store.currentItem?.id))
+        store.presentMetadataFileRenaming()
         try await waitUntil("rename sheet") { window.attachedSheet != nil }
         XCTAssertEqual(window.attachedSheet?.alphaValue, 0, "The test sheet stays invisible")
         store.openingWorkerHooksForTesting = .init(willBeginStage: { stage in
@@ -111,7 +111,7 @@ final class SourceOperationPanelTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: root) }
         let (window, close) = mountRootView(store)
         defer { close() }
-        store.presentSingleFileRenaming(itemID: try XCTUnwrap(store.currentItem?.id))
+        store.presentMetadataFileRenaming()
         try await waitUntil("rename sheet") { window.attachedSheet != nil }
         store.startSourceRename(try renamePlan(store))
         try await waitUntil("refreshed") {
@@ -162,7 +162,7 @@ final class SourceOperationPanelTests: XCTestCase {
     func testProblemSheetUndoFollowsItsOwnRecord() async throws {
         let (store, photos, root) = try await openDisposableFolder()
         defer { try? FileManager.default.removeItem(at: root) }
-        store.presentSingleFileRenaming(itemID: try XCTUnwrap(store.currentItem?.id))
+        store.presentMetadataFileRenaming()
         store.startSourceRename(try renamePlan(store))
         try await waitUntil("renamed and refreshed") {
             if case .ready = store.phase, let id = store.lastSourceOperationOutcomeForTesting?.undoRecordID {
@@ -323,7 +323,7 @@ final class SourceOperationPanelTests: XCTestCase {
 
         let hold = RecoveryHold()
         store.operationRecoveryWillFinishForTesting = { await hold.wait() }
-        store.presentSingleFileRenaming(itemID: try XCTUnwrap(store.currentItem?.id))
+        store.presentMetadataFileRenaming()
         try await waitUntil("rename sheet") { window.attachedSheet != nil }
         let log = LockLog(store)
         let index = store.currentIndex
@@ -381,7 +381,7 @@ final class SourceOperationPanelTests: XCTestCase {
         let (mounted, close) = mountRootView(store)
         defer { close() }
         let window = try XCTUnwrap(mounted as? SheetHidingWindow)
-        store.presentSingleFileRenaming(itemID: try XCTUnwrap(store.currentItem?.id))
+        store.presentMetadataFileRenaming()
         try await waitUntil("rename sheet") { window.attachedSheet != nil }
         let plan = try renamePlan(store)
         await saves.hold()
@@ -428,7 +428,7 @@ final class SourceOperationPanelTests: XCTestCase {
             for url in [photos, backup] { try? manager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path) }
             try? manager.removeItem(at: root)
         }
-        store.presentSingleFileRenaming(itemID: try XCTUnwrap(store.currentItem?.id))
+        store.presentMetadataFileRenaming()
         store.startSourceRename(try renamePlan(store))
         try await waitUntil("renamed and refreshed") {
             if case .ready = store.phase, let id = store.lastSourceOperationOutcomeForTesting?.undoRecordID {
@@ -497,7 +497,7 @@ final class SourceOperationPanelTests: XCTestCase {
             }
             let plan: SourceOrganizationPlan
             if kind == .rename {
-                store.presentSingleFileRenaming(itemID: try XCTUnwrap(store.currentItem?.id))
+                store.presentMetadataFileRenaming()
                 plan = try renamePlan(store)
             } else {
                 store.presentSourceOrganization()

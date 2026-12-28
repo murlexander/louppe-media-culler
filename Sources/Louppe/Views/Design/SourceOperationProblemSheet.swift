@@ -6,16 +6,11 @@ struct SourceOperationProblemSheet: View {
     @ObservedObject var store: SessionStore
     let problem: SourceOperationProblem
 
-    private var width: CGFloat {
-        if problem.kind == .rename, case .single = store.fileRenamingPresentationMode { return 540 }
-        return 680
-    }
-
     var body: some View {
         SourceFileOperationOutcomeView(store: store, outcome: problem.outcome, kind: problem.kind) {
             store.dismissSourceOperationProblem()
         }
-        .operationSheetFrame(width: width, height: nil)
+        .operationSheetFrame(width: 680, height: nil)
         .background(Color.appBackground)
         .tint(Color.louppeAccent)
         .controlSize(.regular)

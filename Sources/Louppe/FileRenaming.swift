@@ -79,11 +79,6 @@ struct FileRenamingConfiguration: Equatable, Sendable {
     }
 }
 
-enum FileRenamingPresentationMode: Equatable, Sendable {
-    case single(itemID: String)
-    case metadata
-}
-
 enum FileRenamingPlanner {
     static func sourceConfiguration(
         customBaseName: String

@@ -524,7 +524,6 @@
 "Names and contents stay unchanged. Existing files are never overwritten." = "Los nombres y contenidos no cambian. Nunca se sobrescriben archivos existentes.";
 "Narrowest first" = "Primero más estrecho";
 "Navigate & play" = "Navegar y reproducir";
-"New base name" = "Nuevo nombre base";
 "New folders" = "Nuevas carpetas";
 "Newest first" = "Más reciente primero";
 "No" = "No";
@@ -680,13 +679,10 @@
 "Remove the color label from the current photo or selection" = "Quita la etiqueta de color de la foto o selección actual";
 "Remove the star rating from the current photo or selection" = "Quita la valoración por estrellas de la foto o selección actual";
 "Remove {0}" = "Eliminar {0}";
-"Rename" = "Cambiar nombre";
-"Rename File" = "Cambiar nombre de archivo";
 "Rename Files" = "Cambiar nombres de archivos";
 "Rename Files Anyway" = "Cambiar nombres de todos modos";
 "Rename Files…" = "Cambiar nombres de archivos…";
 "Rename finished with problems" = "Cambio de nombres terminado con problemas";
-"Renames matching RAW + JPEG and recognized XMP together. Lightroom .acr companions stay unchanged." = "Renombra juntos los RAW + JPEG y XMP reconocidos que coinciden. Los archivos Lightroom .acr no cambian.";
 "Renaming files…" = "Cambiando nombres de archivos…";
 "Renaming {0}" = "Cambiando nombre de {0}";
 "Rendered image estimate" = "Estimación de imagen renderizada";
@@ -908,7 +904,6 @@
 "The directory entry has an unsafe filename." = "La entrada del directorio tiene un nombre inseguro.";
 "The exact source or destination path could not be preserved." = "No se pudo conservar la ruta exacta de origen o destino.";
 "The export could not be prepared safely. {0}" = "No se pudo preparar la exportación con seguridad. {0}";
-"The extension stays unchanged. Recognized XMP sidecars follow; Lightroom .acr companions are never changed." = "La extensión no cambia. Los archivos XMP reconocidos acompañan al archivo; los Lightroom .acr nunca se modifican.";
 "The filenames are already unchanged." = "Los nombres ya son iguales.";
 "The filesystem path cannot be represented exactly." = "La ruta del sistema de archivos no puede representarse exactamente.";
 "The folder or card changed before saving. Both saved copies remain untouched. Reconnect the original, then retry saving." = "La carpeta o tarjeta cambió antes de guardar. Las dos copias guardadas no cambian. Reconecta la original y reintenta el guardado.";

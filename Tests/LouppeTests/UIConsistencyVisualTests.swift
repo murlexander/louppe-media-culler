@@ -117,7 +117,7 @@ final class UIConsistencyVisualTests: XCTestCase {
             try await capture(RenameFilesView(store: store), name: "rename-setup-\(suffix)",
                               size: CGSize(width: 680, height: 650), scheme: scheme,
                               defaults: defaults, output: output)
-            store.presentSingleFileRenaming(itemID: items[0].id)
+            store.presentMetadataFileRenaming()
             store.isRenamePresented = false
             try await capture(RenameFilesView(store: store), name: "rename-single-\(suffix)",
                               size: CGSize(width: 540, height: 460), scheme: scheme,
@@ -274,7 +274,7 @@ final class UIConsistencyVisualTests: XCTestCase {
                               name: "saved-decisions-populated-\(scheme)", size: CGSize(width: 660, height: 620),
                               scheme: scheme, defaults: defaults, output: output)
         }
-        state.presentSingleFileRenaming(itemID: try XCTUnwrap(state.currentItem?.id))
+        state.presentMetadataFileRenaming()
         let rename = try XCTUnwrap(state.sourceFileRenamingPlanningSnapshot(scope: .selected))
         let renamePlan = try SourceOrganizationPlanner.makePlan(
             sourceFolder: rename.sourceFolder, selectedItems: rename.selectedItems,
