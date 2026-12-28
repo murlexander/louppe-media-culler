@@ -48,7 +48,7 @@ import XCTest
     private func label(_ index: Int) -> String { app.tilesInView()[index].label }
 
     func test3AMarkOnOneFile() throws {
-        try start(); apart()
+        try start()
         XCTAssertTrue(title("87 photos"))
         XCTAssertTrue(label(0).hasPrefix("JPEG photo") && label(1).hasPrefix("RAW photo"), "side by side, the JPEG first")
         tapCircle(0)
@@ -74,7 +74,7 @@ import XCTest
     /// Only the JPEG comes. The RAW follows once it is marked, as a photo of its own.
     func test5ImportOfAMixedPair() throws {
         let store = UUID().uuidString
-        try start(["POCKET_STORE": store]); apart()
+        try start(["POCKET_STORE": store])
         tapCircle(0); together(); tapCircle(1)
         XCTAssertEqual(app.buttons["import picks"].firstMatch.label, "Import 2")
         app.buttons["import picks"].firstMatch.tap()
@@ -105,7 +105,7 @@ import XCTest
 
     /// The sign over a stroke says what lifting does: Yes for the other file of a mixed pair, Unmark once both are Yes.
     func test7TheSignSaysWhatLiftingDoes() throws {
-        try start(); apart()
+        try start()
         tapCircle(0); together()
         let position = app.descendants(matching: .any)["position"].firstMatch, rail = app.descendants(matching: .any).matching(identifier: "rail").firstMatch
         for isWhole in [false, true] {

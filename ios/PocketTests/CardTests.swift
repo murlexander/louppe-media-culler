@@ -229,7 +229,9 @@ final class PictureFileTests: XCTestCase {
 @MainActor final class CardSessionTests: XCTestCase {
     private func pictures() -> CardPictures { CardPictures(folder: URL.temporaryDirectory.appending(path: UUID().uuidString)) }
     private func center(_ store: any PhotoStore = MemoryStore()) -> CardCenter {
-        CardCenter(importer: Importer(journal: ImportJournal(url: URL.temporaryDirectory.appending(path: UUID().uuidString)), store: store, folder: URL.temporaryDirectory.appending(path: UUID().uuidString)), pictures: pictures())
+        let center = CardCenter(importer: Importer(journal: ImportJournal(url: URL.temporaryDirectory.appending(path: UUID().uuidString)), store: store, folder: URL.temporaryDirectory.appending(path: UUID().uuidString)), pictures: pictures())
+        center.isSeparate = false
+        return center
     }
 
     func testPhotosAppearWhileTheCardIsStillBeingListed() async {

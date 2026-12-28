@@ -108,7 +108,7 @@ struct Decisions: Equatable, Sendable {
     }
 
     /// The names that these photos have among those shown.
-    private static func names(_ ids: [String], in shown: Set<String>) -> [String] {
+    static func names(_ ids: [String], in shown: Set<String>) -> [String] {
         var seen = Set<String>(), result: [String] = []
         func add(_ id: String) { if shown.contains(id), seen.insert(id).inserted { result.append(id) } }
         for id in ids {
