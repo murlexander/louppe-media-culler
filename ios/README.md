@@ -30,6 +30,7 @@ Photos moves its columns during a fast scroll so that the first row is full too.
 
 Home is one page: cards and cameras, then Dates, Trips and Albums. It has no title and no bar. The page fades out under the clock by the scroll edge effect of iOS, which iOS 26 draws only over a bar that holds something, so there the bar holds one blank point.
 
+- **Cards and cameras.** What is connected is a pill in the app’s color, before Choose Folder in the same row. It says how much is on it or how many photos are left to import. A device that was pulled out or can’t be read has no color. With large text, or more devices than fit, they stand above Choose Folder.
 - **Dates.** Today counts as a day, so Last 3 Days is today and the two days before. A button is dimmed when its days hold no photo but screenshots, which the grid hides. The days change at midnight while the app is open. Custom asks for a first and a last day.
 - **Trips.** The five newest, and Show All unrolls the rest.
 - **Albums.** Ten covers with the number of photos and how many are marked Yes. Your own albums come first, those with the newest photos before the others, and shared albums and media types follow only when there are fewer than ten. Show All unrolls every album in groups: Favorites and your own in the order of Photos, then each folder under its name (a folder inside another is “Travel › Winter”), shared albums, albums that a computer put there by cable, and the media types Selfies, Live Photos, Portrait, Long Exposure, Spatial, Panoramas, Bursts, Animated and RAW.

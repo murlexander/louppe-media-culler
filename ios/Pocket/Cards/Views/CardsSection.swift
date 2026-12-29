@@ -21,17 +21,30 @@ struct CardsSection: View {
             .sheet(isPresented: $isHelping) { CameraHelp() }
             if let cut = cards.importer.interrupted { interrupted(cut) }
             ImportUnderway()
-            ForEach(cards.sessions) { session in
-                let post = CardPost(session, model: model)
-                Button { open(session) } label: { CardRow(session: session, picks: post.open.count, imported: post.assets.count) }
-                    .buttonStyle(.plain)
-            }
             // A folder needs no permission, and must not hide that a camera does.
             if cards.sessions.allSatisfy(\.isFolder) { nothing }
-            ChooseFolderButton(open: open)
+            // The second is for large text, and for more devices than fit beside each other.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) {
+                    devices.frame(minWidth: 150, idealWidth: 150, maxWidth: 260)
+                    ChooseFolderButton(open: open).fixedSize()
+                }
+                VStack(alignment: .leading, spacing: 10) {
+                    devices.frame(maxWidth: .infinity)
+                    ChooseFolderButton(open: open)
+                }
+            }
         }
         // At the largest sizes this section alone filled the first screen, with the trips out of sight.
         .dynamicTypeSize(...DynamicTypeSize.accessibility3)
+    }
+
+    private var devices: some View {
+        ForEach(cards.sessions) { session in
+            let post = CardPost(session, model: model)
+            Button { open(session) } label: { CardPill(session: session, picks: post.open.count, imported: post.assets.count) }
+                .buttonStyle(.plain)
+        }
     }
 
     @ViewBuilder private var nothing: some View {
@@ -73,9 +86,9 @@ private struct ImportUnderway: View {
     var body: some View { if let progress = model.cards.importer.progress { ImportLine(progress: progress) } }
 }
 
-/// What is plugged in. It is the one thing on the Home screen that was not there a moment ago, so
-/// it stands on the app's colour.
-struct CardRow: View {
+/// What is plugged in. It is the one thing on the Home screen that was not there a moment ago, so it is
+/// filled with the app's color. One that was pulled out or can't be read is not.
+struct CardPill: View {
     @Environment(\.dynamicTypeSize) private var textSize
     let session: CardSession
     /// Marked Yes and still to import.
@@ -83,33 +96,39 @@ struct CardRow: View {
     var imported = 0
 
     var body: some View {
-        HStack(spacing: 12) {
-            // Large text needs the width more than the row needs a picture.
-            if !textSize.isAccessibilitySize { Image(systemName: symbol).font(.title2).foregroundStyle(Color.louppeAccent).frame(width: 36).accessibilityHidden(true) }
-            let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(spacing: 8))
-            layout {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(session.name).font(.headline)
-                    Text(CardWords.state(session.state, photos: session.photos.count - session.videoCount, videos: session.videoCount, isSlow: session.isSlow))
-                        .font(.subheadline).foregroundStyle(Color.quiet).monospacedDigit().fixedSize(horizontal: false, vertical: true)
-                }
-                if !textSize.isAccessibilitySize { Spacer(minLength: 0) }
-                if session.state == .listing || session.state == .waiting { ProgressView() }
-                if picks > 0 {
-                    Text("\(picks) to import").font(.subheadline.weight(.semibold)).foregroundStyle(Color.yes).monospacedDigit()
-                } else if imported > 0 {
-                    Text("\(imported) imported").font(.subheadline).foregroundStyle(Color.quiet).monospacedDigit()
-                }
+        HStack(spacing: 8) {
+            // Large text needs the width more than the pill needs a picture.
+            if isReading { ProgressView().controlSize(.small).tint(.white).frame(width: 24) } else if !textSize.isAccessibilitySize {
+                Image(systemName: symbol).font(.body.weight(.medium)).frame(width: 24).accessibilityHidden(true)
             }
-            if textSize.isAccessibilitySize { Spacer(minLength: 0) }
-            Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(Color.quiet).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(session.name).font(.subheadline.weight(.semibold))
+                Text(words).font(.caption).monospacedDigit()
+            }
+            .lineLimit(textSize.isAccessibilitySize ? 2 : 1).minimumScaleFactor(0.85)
+            Spacer(minLength: 0)
         }
-        .padding(.horizontal, 14).padding(.vertical, 12)
-        .frame(minHeight: 68)
-        .background(Color.louppeAccent.opacity(0.14), in: .rect(cornerRadius: 14, style: .continuous))
-        .contentShape(.rect(cornerRadius: 14))
+        .foregroundStyle(isUsable ? AnyShapeStyle(.white) : AnyShapeStyle(Color.quiet))
+        .padding(.leading, 14).padding(.trailing, 16).padding(.vertical, 6)
+        .frame(maxWidth: .infinity, minHeight: 50)
+        .glassEffect(.regular.tint(isUsable ? .louppeFilledAccent : nil).interactive(), in: .capsule)
+        .contentShape(.capsule)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("card")
+    }
+
+    private var isReading: Bool { session.state == .listing || session.state == .waiting }
+    private var isUsable: Bool { if isReading { true } else { session.state == .open } }
+
+    private var words: String {
+        // Why it can't be read takes more room, and stands where a tap leads.
+        if case .closed = session.state { return "Can’t be read" }
+        if session.state == .open, picks > 0 { return "\(picks) to import" }
+        if session.state == .open, imported > 0 { return "\(imported) imported" }
+        // Photos and videos in one number, because both do not fit.
+        let all = session.photos.count
+        if session.videoCount > 0, session.videoCount < all { return session.state == .listing ? "\(all) items so far" : "\(all) items" }
+        return CardWords.state(session.state, photos: all - session.videoCount, videos: session.videoCount, isSlow: session.isSlow)
     }
 
     private var symbol: String {

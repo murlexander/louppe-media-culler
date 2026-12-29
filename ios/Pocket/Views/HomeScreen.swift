@@ -77,8 +77,7 @@ struct HomeScreen: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
             Button("Support Louppe") { support = .tips }
-                .font(.subheadline).foregroundStyle(Color.quiet).buttonStyle(.plain)
-                .frame(minHeight: 44).contentShape(.rect).padding(.bottom, 12)
+                .buttonStyle(HomeButton(color: .quiet)).padding(.bottom, 12)
         }
         .contentMargins(.top, windowButtons, for: .scrollContent)
         .onGeometryChange(for: CGFloat.self) { max(0, $0.containerCornerInsets.topLeading.height) } action: { windowButtons = $0 }

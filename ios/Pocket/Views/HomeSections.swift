@@ -46,8 +46,9 @@ struct DatesRow: View {
     @State private var now = Date.now
 
     var body: some View {
-        // The second is for an iPhone 375 points wide.
+        // The first three are for iPhones 440, 402 and 375 points wide.
         ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) { buttons(padding: 14) }
             HStack(spacing: 6) { buttons(padding: 12) }
             HStack(spacing: 6) { buttons(padding: 8) }
             VStack(alignment: .leading, spacing: 8) {
@@ -71,26 +72,27 @@ struct DatesRow: View {
 
     private func day(_ title: String, _ days: Int, _ padding: CGFloat) -> some View {
         Button(title) { open(model.source(ofLast: days, now: now)) }
-            .buttonStyle(DayButton(padding: padding)).disabled(!model.hasPhotos(inLast: days, now: now))
+            .buttonStyle(HomeButton(padding: padding)).disabled(!model.hasPhotos(inLast: days, now: now))
     }
 
     private func custom(_ padding: CGFloat) -> some View {
-        Button("Custom", action: choose).buttonStyle(DayButton(padding: padding))
+        Button("Custom", action: choose).buttonStyle(HomeButton(padding: padding))
     }
 }
 
-/// Glass like the buttons of iOS, which are too wide for four in a line.
-private struct DayButton: ButtonStyle {
+/// Round glass like the buttons of iOS, which are too wide for four in a line.
+struct HomeButton: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
-    let padding: CGFloat
+    var padding: CGFloat = 16
+    var color = Color.louppeAccent
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.subheadline).lineLimit(1).fixedSize()
-            .foregroundStyle(isEnabled ? AnyShapeStyle(Color.louppeAccent) : AnyShapeStyle(.tertiary))
+            .foregroundStyle(isEnabled ? AnyShapeStyle(color) : AnyShapeStyle(.tertiary))
             .padding(.horizontal, padding).padding(.vertical, 6).frame(minHeight: 44)
-            .glassEffect(.regular.interactive(isEnabled), in: .rect(cornerRadius: 14, style: .continuous))
-            .contentShape(.rect)
+            .glassEffect(.regular.interactive(isEnabled), in: .capsule)
+            .contentShape(.capsule)
     }
 }
 
@@ -103,17 +105,14 @@ struct UnrollLine: View {
 
     var body: some View {
         let words = isUnrolled ? "Show Fewer" : "Show All \(count)"
-        Button {
+        Button(words) {
             guard isUnrolled else { isUnrolled = true; return }
             // First back to where the section begins, and then what stood above the line goes. In one
             // step iOS forgets the scroll, and the page is left blank, far below its end.
             page.scrollTo(name, anchor: .top)
             Task { isUnrolled = false }
-        } label: {
-            Text(words).font(.subheadline).foregroundStyle(Color.quiet)
-                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(HomeButton(color: .quiet))
         .accessibilityLabel("\(words) \(name)")
         .accessibilityIdentifier("unroll \(name)")
     }
