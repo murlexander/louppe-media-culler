@@ -458,6 +458,7 @@ struct XMPFamilyMembership: Equatable, Sendable {
         // Nested-stem media matter only when moving their shared application
         // packet. They do not own this family's canonical packet.
         let actual = try Self.census(directory: directory, binding: parent,
+                                      keys: stems.union(applicationStems),
                                       isCancelled: isCancelled) { name in
             stems.contains(Self.key(Self.stem(name), sensitive))
                 || applicationStems.contains(Self.key(Self.stem(name), sensitive))
@@ -487,7 +488,7 @@ struct XMPFamilyMembership: Equatable, Sendable {
         try binding.requireCurrentPath()
         let sensitive = try caseSensitivity(in: packet.parent)
         let packetStem = key(stem(try name(packet)), sensitive)
-        let found = try census(directory: packet.parent, binding: binding) { name in
+        let found = try census(directory: packet.parent, binding: binding, keys: [packetStem]) { name in
             key(stem(name), sensitive) == packetStem || key(name, sensitive) == packetStem
         }
         try binding.requireCurrentPath()
@@ -529,10 +530,13 @@ struct XMPFamilyMembership: Equatable, Sendable {
         return value
     }
 
+    /// `keys` holds every `key` that `matches` can accept for a name or its stem.
     static func census(directory: XMPExactFileSystemPath, binding: DurableFileIO.DirectoryBinding,
-                       isCancelled: () -> Bool = { false },
+                       keys: Set<String>, isCancelled: () -> Bool = { false },
                        matches: (String) -> Bool) throws -> Set<XMPExactFileSystemPath> {
-        try autoreleasepool {
+        // An ASCII name normalizes to itself, so only an ASCII key can equal it.
+        let plainKeys = keys.filter { $0.utf8.allSatisfy { $0 < 0x80 } }.map { $0.utf8.map(lowercased) }
+        return try autoreleasepool {
             try XMPSidecarResolver.checkCancellation(isCancelled)
             let descriptor = directory.withFileSystemRepresentation {
                 Darwin.open($0, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
@@ -562,9 +566,14 @@ struct XMPFamilyMembership: Equatable, Sendable {
                     break
                 }
                 let length = Int(entry.pointee.d_namlen)
-                let component = withUnsafeBytes(of: &entry.pointee.d_name) { Data($0.prefix(length)) }
-                if component == Data(".".utf8) || component == Data("..".utf8) { continue }
+                let (isDots, isOther) = withUnsafeBytes(of: &entry.pointee.d_name) { bytes in
+                    let name = bytes.prefix(length)
+                    return (name.elementsEqual(".".utf8) || name.elementsEqual("..".utf8), cannotEqual(plainKeys, name))
+                }
+                if isDots { continue }
                 visited += 1
+                if isOther { continue }
+                let component = withUnsafeBytes(of: &entry.pointee.d_name) { Data($0.prefix(length)) }
                 // Never a media file or packet: see `XMPSidecarResolver.hasUnicodeName`.
                 guard let name = String(data: component, encoding: .utf8) else { continue }
                 guard matches(name),
@@ -579,6 +588,24 @@ struct XMPFamilyMembership: Equatable, Sendable {
             #endif
             return result
         }
+    }
+
+    /// True for an ASCII name that, in any letter case, equals none of `keys`
+    /// with or without its extension. Names with other characters stay in.
+    private static func cannotEqual(_ keys: [[UInt8]], _ name: Slice<UnsafeRawBufferPointer>) -> Bool {
+        var stem = 0
+        for (index, byte) in name.enumerated() {
+            if byte >= 0x80 { return false }
+            if byte == UInt8(ascii: ".") { stem = index }
+        }
+        return !keys.contains { key in
+            (key.count == name.count || key.count == stem)
+                && zip(key, name).allSatisfy { $0 == lowercased($1) }
+        }
+    }
+
+    private static func lowercased(_ byte: UInt8) -> UInt8 {
+        (UInt8(ascii: "A")...UInt8(ascii: "Z")).contains(byte) ? byte | 0x20 : byte
     }
 
     static func requireRegular(_ path: XMPExactFileSystemPath) throws {

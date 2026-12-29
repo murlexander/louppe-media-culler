@@ -551,6 +551,27 @@ final class XMPFamilyCensusTests: XCTestCase {
         let expectation = try XMPFamilyMembership(members: [member(raw)])
         try Data("jpeg".utf8).write(to: root.appendingPathComponent("Cafe\u{301}.JPG"))
         XCTAssertThrowsError(try expectation.validate())
+        // Skipping plain names by their bytes must find exactly what comparing every name finds.
+        let odd = try folder()
+        let names = ["IMG_1.NEF", "img_1.jpg", "IMG_1.NEF.jpg", "IMG_1", "IMG_10.NEF", ".IMG_1.NEF", "IMG_1.xmp",
+            "IMG_1.NEF.xmp", "Cafe\u{301}.NEF", "Café.x.jpg", "Cafe.NEF", "K\u{212A}.jpg", "KK.NEF", "kk.mov", "a.b.c.NEF",
+            "A.B.C.jpg", "a.b.NEF", "\u{130}.NEF", "i.NEF", "@IMG.NEF", "`IMG.NEF", "[A.NEF", "{A.NEF"]
+        for name in names { try Data().write(to: odd.appendingPathComponent(name)) }
+        let binding = try DurableFileIO.DirectoryBinding(url: odd)
+        for sensitive in [true, false] {
+            for name in names {
+                let key = XMPFamilyMembership.key(XMPFamilyMembership.stem(name), sensitive)
+                func matches(_ name: String) -> Bool {
+                    XMPFamilyMembership.key(XMPFamilyMembership.stem(name), sensitive) == key
+                        || XMPFamilyMembership.key(name, sensitive) == key
+                }
+                let found = try XMPFamilyMembership.census(directory: XMPExactFileSystemPath(url: odd),
+                                                           binding: binding, keys: [key], matches: matches)
+                XCTAssertEqual(try Set(found.map { try XMPFamilyMembership.name($0) }),
+                               Set(names.filter { matches($0) && FolderScanner.isRecognizedExtension(($0 as NSString).pathExtension) }),
+                               "\(name), case-sensitive \(sensitive)")
+            }
+        }
         XCTAssertThrowsError(try XMPFamilyMembership.requireKnownCaseSensitivity(nil))
         XCTAssertEqual(try XMPFamilyMembership.requireKnownCaseSensitivity(true), true)
         XCTAssertEqual(try XMPFamilyMembership.requireKnownCaseSensitivity(false), false)

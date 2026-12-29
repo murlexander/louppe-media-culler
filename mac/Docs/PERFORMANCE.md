@@ -120,6 +120,8 @@ persistence reads and final identity checks.
   publication, source retirement, and recovery cleanup. Each census streams
   names from a descriptor verified against the planned parent binding; a
   temporary path redirection cannot substitute another directory's listing.
+  ASCII names are compared as bytes, and only possible matches are decoded and
+  normalized; every entry is still listed.
   Nested-stem owners are checked for application packets actually being moved.
   Unknown members,
   unreadable entries, and unknown case sensitivity refuse ownership. An entry whose
