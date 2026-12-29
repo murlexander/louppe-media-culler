@@ -4,12 +4,15 @@ Louppe is a free, open-source app for Mac, iPhone and iPad that helps you choose
 
 ![Louppe Gallery on a Mac showing a Fujifilm RAW of a tea glass on a windowsill, with stars, color label, quality cues, RAW histogram and camera settings in Info](mac/Docs/Media/2026-11-04/gallery-info.png)
 
-<!-- PICTURE OF THE IPHONE AND IPAD APP GOES HERE. Add the image with a description, then delete this comment. -->
+![Three Louppe screens on an iPhone: Home with a connected camera, dates, trips and albums, the grid of a trip with photos marked Yes and No, and one photo in the viewer with the No and Yes buttons](ios/Docs/Media/iphone.webp)
 
 On a Mac, browse photos without importing a library, choose which to keep, and
 copy keepers or send rejects to Trash. Review RAW+JPEG, video, audio, and
 read-only text alongside your photos.
 [Watch the walkthrough](https://louppe.eu/#review-demo).
+
+On an iPhone or iPad, open a trip, an album, or a card or camera on USB-C, mark
+photos Yes or No, and collect the keepers in an album or import them.
 
 ## Install
 
