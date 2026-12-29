@@ -1342,6 +1342,10 @@ final class ImagePipeline: @unchecked Sendable {
     /// what we asked for, fall back to a real decode of the full image.
     static func decodeImage(url: URL, maxPixel: CGFloat) -> CGImage? {
         CameraFolder.read(url, .preview) { file in
+            if file.isWhole, let preview = nikonPreview(in: file.url, covering: maxPixel),
+               let image = decodeImage(source: preview, isWhole: true, pixelSize: storedPixelSize(of: preview), maxPixel: maxPixel) {
+                return image
+            }
             guard let source = CGImageSourceCreateWithURL(file.url as CFURL, sourceOptions as CFDictionary) else {
                 return nil
             }
@@ -1350,6 +1354,34 @@ final class ImagePipeline: @unchecked Sendable {
     }
 
     private static var sourceOptions: [CFString: Any] { [kCGImageSourceShouldCache: false] }
+
+    /// The smallest JPEG in a Nikon RAW that covers the request. ImageIO finds the camera's
+    /// pictures too, but through the system's RAW engine, which takes several times as long.
+    /// Nil for anything unusual: ImageIO then reads the file itself.
+    private static func nikonPreview(in url: URL, covering maxPixel: CGFloat) -> CGImageSource? {
+        guard url.pathExtension.lowercased() == "nef", let file = try? FileHandle(forReadingFrom: url) else { return nil }
+        defer { try? file.close() }
+        func read(_ range: Range<Int64>) throws -> Data {
+            try file.seek(toOffset: UInt64(range.lowerBound))
+            return try file.read(upToCount: range.count) ?? Data()
+        }
+        func source(_ data: Data) -> CGImageSource? { CGImageSourceCreateWithData(data as CFData, sourceOptions as CFDictionary) }
+        return try? withoutActuallyEscaping(read) { read in
+            guard let previews = try CameraFileLayout.nikonPreviews(size: Int64(file.seekToEnd()), read: read) else { return nil }
+            for range in previews.jpegs {
+                // The header, which tells the size, is under a kilobyte.
+                guard let size = try source(read(range.prefix(4096))).flatMap(storedPixelSize), max(size.width, size.height) >= maxPixel,
+                      abs(size.width / size.height / previews.shape - 1) < 0.02 else { continue }
+                let jpeg = try read(range)
+                guard jpeg.count == range.count, jpeg.starts(with: [0xff, 0xd8]), jpeg.suffix(2).elementsEqual([0xff, 0xd9]) else { return nil }
+                // Only the RAW says how the photo is turned, so the JPEG gets an Exif block that does.
+                let exif = [0xff, 0xd8, 0xff, 0xe1, 0, 34] + Array("Exif\0\0MM\0*".utf8)
+                    + [0, 0, 0, 8, 0, 1, 1, 0x12, 0, 3, 0, 0, 0, 1, 0, previews.turn, 0, 0, 0, 0, 0, 0]
+                return source(Data(exif) + jpeg.dropFirst(2))
+            }
+            return nil
+        }
+    }
 
     private static func storedPixelSize(of source: CGImageSource) -> CGSize? {
         guard let props = CGImageSourceCopyPropertiesAtIndex(source, 0, sourceOptions as CFDictionary) as? [CFString: Any],

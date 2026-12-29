@@ -828,6 +828,13 @@ unambiguous ASCII paths, only when cache time is at least the captured source
 time. Atomically promote validated results. Replace corrupt v6 entries after
 fresh source decode; replacements never inherit old pixels, even for slow RAW.
 
+A Nikon RAW's tile, clipping estimate and Info histogram come from the smallest
+JPEG in the file that covers the request (usually 1,620 pixels), found by
+`CameraFileLayout.nikonPreviews`. ImageIO finds such pictures through the system's
+RAW engine, several times slower. It still reads the file itself when a camera on
+a cable sent only part of it, when the photo isn't sRGB, or when no JPEG is
+complete, large enough and within 2% of the photo's shape.
+
 | Deferred work | Dwell |
 |---|---|
 | Neighbour prefetch | 60 ms debounce |

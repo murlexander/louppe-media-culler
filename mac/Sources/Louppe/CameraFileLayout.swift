@@ -201,6 +201,41 @@ enum CameraFileLayout {
         return !previews.isEmpty
     }
 
+    /// The JPEGs a Nikon RAW keeps for viewing, smallest first, and what they don't say themselves: how the photo
+    /// is turned and its shape. Nil unless the camera recorded sRGB, because they name no color space either.
+    static func nikonPreviews(size: Int64, read: @escaping (Range<Int64>) throws -> Data) throws -> (turn: UInt8, shape: Double, jpegs: [Range<Int64>])? {
+        let file = Reader(size: size, read: read)
+        func isLittle(at start: Int64) throws -> Bool? { try file.bytes(start..<start + 4).flatMap { [[0x49, 0x49, 42, 0]: true, [0x4d, 0x4d, 0, 42]: false][$0] } }
+        /// How many values each tag of a list has, and the first one, or the place of several.
+        func tags(at list: Int64, little: Bool) throws -> [Int64: (count: Int64, value: Int64)]? {
+            guard let count = try file.integer(at: list, 2, little: little), let bytes = try file.bytes(list + 2..<list + 2 + count * 12) else { return nil }
+            func number(_ start: Int, _ width: Int) -> Int64 {
+                (0..<width).reduce(0) { $0 << 8 | Int64(bytes[start + (little ? width - 1 - $1 : $1)]) }
+            }
+            return Dictionary(stride(from: 0, to: bytes.count, by: 12).map { entry in
+                (number(entry, 2), (number(entry + 4, 4), number(entry + 8, number(entry + 2, 2) == 3 ? 2 : 4)))
+            }, uniquingKeysWith: { first, _ in first })
+        }
+        guard let little = try isLittle(at: 0), let first = try file.integer(at: 4, 4, little: little), let main = try tags(at: first, little: little),
+              let turn = main[0x112]?.value, 1...8 ~= turn, let lists = main[0x14a], 1...16 ~= lists.count,
+              let exif = try main[0x8769].flatMap({ try tags(at: $0.value, little: little) }), let notes = exif[0x927c]?.value,
+              try file.bytes(notes..<notes + 6)?.elementsEqual("Nikon\0".utf8) == true, let notesLittle = try isLittle(at: notes + 10),
+              let start = try file.integer(at: notes + 14, 4, little: notesLittle),
+              try tags(at: notes + 10 + start, little: notesLittle)?[0x1e]?.value == 1 else { return nil }
+        var shape: Double?, jpegs: [Range<Int64>] = []
+        for index in 0..<lists.count {
+            guard let list = try lists.count == 1 ? lists.value : file.integer(at: lists.value + index * 4, 4, little: little),
+                  let picture = try tags(at: list, little: little) else { return nil }
+            if let offset = picture[0x201]?.value, let length = picture[0x202]?.value {
+                guard offset + length <= size else { return nil }
+                jpegs.append(offset..<offset + length)
+            } else if picture[0xfe]?.value == 0, let width = picture[0x100]?.value, let height = picture[0x101]?.value, height > 0 {
+                shape = Double(width) / Double(height)
+            }
+        }
+        return shape.map { (UInt8(turn), $0, jpegs.sorted { $0.count < $1.count }) }
+    }
+
     private struct Reader {
         let size: Int64
         let read: (Range<Int64>) throws -> Data
