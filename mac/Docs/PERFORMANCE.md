@@ -859,10 +859,22 @@ While the new tier loads, the preceding full preview remains a stand-in only
 for matching content, mode and decoder. Custom zoom below 100% shows the
 same preview, as before.
 
-Every Fit decode, RAW renders included, is copied on its decode lane into an
-IOSurface-backed BGRA buffer in the photo's own color space (12-20 ms), and the
-window server matches it to the display. Any other bitmap makes Core Animation
-convert it on the CPU at first show while the main thread waits. Never convert
+A JPEG that ends at 4,096, and the full-size JPEG in a Nikon RAW, decodes at its
+own size and shrinks on the GPU (`shrunkFit`), because ImageIO shrinks on one core
+for longer than it decodes. Size and color space match ImageIO's. ImageIO keeps
+photos from 8,192 pixels up, which it halves while decoding, as well as mirrored,
+gray and CMYK photos and Macs without unified memory. HEIC got slower this way.
+The decode asks for a thumbnail of the photo's own size, which the GPU reads in
+place. A plain decode is 30 ms faster, but its pixels come as a heap copy, and the
+process keeps 130 to 350 MB of heap after freeing it.
+A decode holds the photo at its own size twice for a moment (93 MiB each at 24
+megapixels). The GPU works in eight strips, because its scaler's working copy
+is larger than the photo and outlives the decode by up to a second.
+
+Every Fit decode, RAW renders included, ends in an IOSurface-backed BGRA buffer
+in the photo's own color space, which the window server matches to the display.
+The decode lane copies it there (12-20 ms) unless the GPU wrote it there. Any
+other bitmap makes Core Animation convert it on the CPU at first show while the main thread waits. Never convert
 to the display's space: histogram, clipping and peaking read these pixels. Gray,
 transparent and more than 8-bit images keep the decoded bitmap.
 

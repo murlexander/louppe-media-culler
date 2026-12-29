@@ -3,6 +3,7 @@ import Foundation
 import AppKit
 import ImageIO
 import AVFoundation
+import MetalPerformanceShaders
 import OSLog
 import VideoToolbox
 
@@ -1234,13 +1235,18 @@ final class ImagePipeline: @unchecked Sendable {
         #if LOUPPE_TEST_SEAMS
         inFlightLock.withLock { fullSourceDecodes += 1 }
         #endif
-        guard let cgImage = revision.read({
-            if let testingDecoder { return testingDecoder(revision.url, Self.fullPixelSize) }
+        guard let fit = revision.read({ () -> FitDecode? in
+            if let testingDecoder { return testingDecoder(revision.url, Self.fullPixelSize).map { FitDecode(image: $0) } }
             return rendersRAW
-                ? RawImageRendering.preview(url: revision.url, maximumPixelSize: Self.fullPixelSize, decoder: decoder)
-                : Self.decodeFitImage(url: revision.url, sizing: sizing)
+                ? RawImageRendering.preview(url: revision.url, maximumPixelSize: Self.fullPixelSize, decoder: decoder).map { FitDecode(image: $0) }
+                : CameraFolder.read(revision.url, .preview) { Self.decodeFit($0, sizing: sizing) }
         }) else { return nil }
-        return DecodedImage(Self.surfaceBacked(cgImage) ?? cgImage)
+        return DecodedImage(fit.isInSurface ? fit.image : Self.surfaceBacked(fit.image) ?? fit.image)
+    }
+
+    private struct FitDecode {
+        let image: CGImage
+        var isInSurface = false
     }
 
     /// The same pixels, in the same color space, in a surface the window
@@ -1249,10 +1255,8 @@ final class ImagePipeline: @unchecked Sendable {
     /// nil keeps the decoded bitmap: gray, more than 8 bits, or transparent.
     static func surfaceBacked(_ image: CGImage) -> CGImage? {
         guard image.bitsPerComponent == 8, let space = image.colorSpace, space.model == .rgb else { return nil }
-        let attributes = [kCVPixelBufferIOSurfacePropertiesKey: [:] as CFDictionary] as CFDictionary
-        var created: CVPixelBuffer?
-        CVPixelBufferCreate(nil, image.width, image.height, kCVPixelFormatType_32BGRA, attributes, &created)
-        guard let buffer = created, CVPixelBufferLockBaseAddress(buffer, []) == kCVReturnSuccess else { return nil }
+        guard let buffer = surface(width: image.width, height: image.height),
+              CVPixelBufferLockBaseAddress(buffer, []) == kCVReturnSuccess else { return nil }
         let copied = {
             defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
             let rowBytes = CVPixelBufferGetBytesPerRow(buffer)
@@ -1277,11 +1281,110 @@ final class ImagePipeline: @unchecked Sendable {
                 }
             }
         }()
-        guard copied else { return nil }
-        CVBufferSetAttachment(buffer, kCVImageBufferCGColorSpaceKey, space, .shouldPropagate)
+        return copied ? Self.image(of: buffer, space: space) : nil
+    }
+
+    private static func surface(width: Int, height: Int) -> CVPixelBuffer? {
+        let attributes = [kCVPixelBufferIOSurfacePropertiesKey: [:] as CFDictionary] as CFDictionary
+        var created: CVPixelBuffer?
+        CVPixelBufferCreate(nil, width, height, kCVPixelFormatType_32BGRA, attributes, &created)
+        return created
+    }
+
+    private static func image(of surface: CVPixelBuffer, space: CGColorSpace) -> CGImage? {
+        CVBufferSetAttachment(surface, kCVImageBufferCGColorSpaceKey, space, .shouldPropagate)
         var result: CGImage?
-        VTCreateCGImageFromCVPixelBuffer(buffer, options: nil, imageOut: &result)
+        VTCreateCGImageFromCVPixelBuffer(surface, options: nil, imageOut: &result)
         return result
+    }
+
+    /// Made once, by the first decode lane that needs it. Nil where the GPU can't
+    /// read the decoder's memory.
+    private static let shrinker: (device: any MTLDevice, queue: any MTLCommandQueue)? = {
+        guard let device = MTLCreateSystemDefaultDevice(), device.hasUnifiedMemory, MPSSupportsMTLDevice(device),
+              let queue = device.makeCommandQueue() else { return nil }
+        return (device, queue)
+    }()
+
+    /// The Fit preview of a JPEG that no decoder scale brings near 4,096 pixels: decoded
+    /// at its own size and shrunk on the GPU, straight into the surface the window shows.
+    /// ImageIO shrinks on one core, which takes longer than the decode. From 8,192 pixels
+    /// up it halves the photo while decoding, so those stay with it, as does anything unusual.
+    private static func shrunkFit(_ source: CGImageSource) -> CGImage? {
+        guard CGImageSourceGetType(source) as String? == "public.jpeg", let (device, queue) = shrinker,
+              let props = CGImageSourceCopyPropertiesAtIndex(source, 0, sourceOptions as CFDictionary) as? [CFString: Any],
+              props[kCGImagePropertyColorModel] as? String == kCGImagePropertyColorModelRGB as String,
+              let width = props[kCGImagePropertyPixelWidth] as? Int, let height = props[kCGImagePropertyPixelHeight] as? Int,
+              case let scale = fullPixelSize / CGFloat(max(width, height)), scale < 1, scale > 0.5,
+              // A mirrored photo is unusual.
+              let turn = [1: kRotate0DegreesClockwise, 3: kRotate180DegreesClockwise, 6: kRotate90DegreesClockwise, 8: kRotate270DegreesClockwise][
+                props[kCGImagePropertyOrientation] as? Int ?? 1],
+              // Metal's objects hold the large bitmap until their pool ends.
+              let (photo, space) = autoreleasepool(invoking: { shrunk(source, width: width, height: height, scale: scale, device: device, queue: queue) })
+        else { return nil }
+        return (turn == 0 ? photo : turned(photo, by: turn)).flatMap { image(of: $0, space: space) }
+    }
+
+    private static func shrunk(_ source: CGImageSource, width: Int, height: Int, scale: CGFloat,
+                               device: any MTLDevice, queue: any MTLCommandQueue) -> (CVPixelBuffer, CGColorSpace)? {
+        // Asked for as a thumbnail of its own size, a photo comes in memory that the GPU can read where it is.
+        let options = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceShouldCacheImmediately: true,
+                       kCGImageSourceThumbnailMaxPixelSize: max(width, height)] as CFDictionary
+        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options), image.width == width, image.height == height,
+              image.bitsPerPixel == 32, image.alphaInfo == .noneSkipFirst, image.byteOrderInfo == .orderDefault,
+              let space = image.colorSpace, let pixels = image.dataProvider?.data, let bytes = CFDataGetBytePtr(pixels),
+              CFDataGetLength(pixels) >= image.bytesPerRow * height,
+              let shrunk = surface(width: Int((CGFloat(width) * scale).rounded()), height: Int((CGFloat(height) * scale).rounded())),
+              let target = CVPixelBufferGetIOSurface(shrunk)?.takeUnretainedValue() else { return nil }
+        // Metal takes whole pages. The photo starts a little into its first one.
+        let page = Int(getpagesize()), start = Int(bitPattern: bytes) % page
+        let length = (start + image.bytesPerRow * height + page - 1) / page * page
+        let inputLayout = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba8Unorm, width: width, height: height, mipmapped: false)
+        inputLayout.storageMode = .shared
+        // The bytes are a skipped one, red, green and blue.
+        inputLayout.swizzle = MTLTextureSwizzleChannels(red: .green, green: .blue, blue: .alpha, alpha: .one)
+        let outputLayout = MTLTextureDescriptor.texture2DDescriptor(
+            pixelFormat: .bgra8Unorm, width: CVPixelBufferGetWidth(shrunk), height: CVPixelBufferGetHeight(shrunk), mipmapped: false)
+        outputLayout.usage = [.shaderRead, .shaderWrite]
+        let alignment = device.minimumLinearTextureAlignment(for: .rgba8Unorm)
+        guard start % alignment == 0, image.bytesPerRow % alignment == 0,
+              let input = device.makeBuffer(bytesNoCopy: UnsafeMutableRawPointer(mutating: bytes - start), length: length, options: .storageModeShared, deallocator: nil)?
+                .makeTexture(descriptor: inputLayout, offset: start, bytesPerRow: image.bytesPerRow),
+              let output = device.makeTexture(descriptor: outputLayout, iosurface: target, plane: 0),
+              let commands = queue.makeCommandBuffer() else { return nil }
+        let scaler = MPSImageLanczosScale(device: device)
+        // Otherwise the edges fade out.
+        scaler.edgeMode = .clamp
+        // The scaler's working copy is larger than the photo and outlives it. In strips it is an eighth of that.
+        let strips = 8
+        for strip in 0..<strips {
+            let top = output.height * strip / strips, bottom = output.height * (strip + 1) / strips
+            scaler.clipRect = MTLRegionMake2D(0, top, output.width, bottom - top)
+            // It counts a strip's rows from the strip's own top.
+            var transform = MPSScaleTransform(scaleX: Double(output.width) / Double(width), scaleY: Double(output.height) / Double(height),
+                                              translateX: 0, translateY: Double(-top))
+            withUnsafePointer(to: &transform) { scaler.scaleTransform = $0 }
+            scaler.encode(commandBuffer: commands, sourceTexture: input, destinationTexture: output)
+        }
+        commands.commit()
+        withExtendedLifetime((image, pixels)) { commands.waitUntilCompleted() }
+        return commands.status == .completed ? (shrunk, space) : nil
+    }
+
+    private static func turned(_ photo: CVPixelBuffer, by turn: Int) -> CVPixelBuffer? {
+        let isQuarter = turn != kRotate180DegreesClockwise
+        let width = CVPixelBufferGetWidth(photo), height = CVPixelBufferGetHeight(photo)
+        guard let result = surface(width: isQuarter ? height : width, height: isQuarter ? width : height),
+              CVPixelBufferLockBaseAddress(photo, .readOnly) == kCVReturnSuccess else { return nil }
+        defer { CVPixelBufferUnlockBaseAddress(photo, .readOnly) }
+        guard CVPixelBufferLockBaseAddress(result, []) == kCVReturnSuccess else { return nil }
+        defer { CVPixelBufferUnlockBaseAddress(result, []) }
+        func pixels(_ buffer: CVPixelBuffer) -> vImage_Buffer {
+            vImage_Buffer(data: CVPixelBufferGetBaseAddress(buffer), height: vImagePixelCount(CVPixelBufferGetHeight(buffer)),
+                          width: vImagePixelCount(CVPixelBufferGetWidth(buffer)), rowBytes: CVPixelBufferGetBytesPerRow(buffer))
+        }
+        var source = pixels(photo), target = pixels(result)
+        return vImageRotate90_ARGB8888(&source, &target, UInt8(turn), [0, 0, 0, 255], vImage_Flags(kvImageDoNotTile)) == kvImageNoError ? result : nil
     }
 
     /// Decoded photos only need their bytes in another order: a third of the
@@ -1396,27 +1499,31 @@ final class ImagePipeline: @unchecked Sendable {
     /// Fit preview decode. `.bounded` is the original 4,096-pixel request;
     /// the other cases request a size ImageIO produces without resampling.
     static func decodeFitImage(url: URL, sizing: FitDecodeSizing) -> CGImage? {
-        CameraFolder.read(url, .preview) { decodeFitImage($0, sizing: sizing) }
+        CameraFolder.read(url, .preview) { decodeFit($0, sizing: sizing)?.image }
     }
 
-    private static func decodeFitImage(_ file: CameraFolder.Readable, sizing: FitDecodeSizing) -> CGImage? {
+    private static func decodeFit(_ file: CameraFolder.Readable, sizing: FitDecodeSizing) -> FitDecode? {
+        if file.isWhole, sizing == .bounded, let preview = nikonPreview(in: file.url, covering: fullPixelSize), let image = shrunkFit(preview) {
+            return FitDecode(image: image, isInSurface: true)
+        }
         guard let source = CGImageSourceCreateWithURL(file.url as CFURL, sourceOptions as CFDictionary) else {
             return nil
         }
         let pixelSize = storedPixelSize(of: source)
+        var request = fullPixelSize, embedded: CGFloat?
         switch sizing {
-        case .bounded:
-            return decodeImage(source: source, isWhole: file.isWhole, pixelSize: pixelSize, maxPixel: fullPixelSize)
-        case .embeddedPreview:
-            // A camera preview up to the hard bound returns as stored; the
-            // undersized check and full fallback still use the usual bound.
-            return decodeImage(source: source, isWhole: file.isWhole, pixelSize: pixelSize, maxPixel: fullPixelSize,
-                               embeddedMaxPixel: fitOutputPixelBound)
+        case .bounded: break
+        // A camera preview up to the hard bound returns as stored; the
+        // undersized check and full fallback still use the usual bound.
+        case .embeddedPreview: embedded = fitOutputPixelBound
         case .exactScale(let coverage):
-            let request = pixelSize.map { exactScalePixelSize(orientedSize: $0, coverage: coverage) } ?? fullPixelSize
-            return decodeImage(source: source, isWhole: file.isWhole, pixelSize: pixelSize, maxPixel: request,
-                               embeddedAcceptancePixelSize: fullPixelSize)
+            if let pixelSize { request = exactScalePixelSize(orientedSize: pixelSize, coverage: coverage) }
         }
+        if file.isWhole, embedded == nil, request == fullPixelSize, let image = shrunkFit(source) {
+            return FitDecode(image: image, isInSurface: true)
+        }
+        return decodeImage(source: source, isWhole: file.isWhole, pixelSize: pixelSize, maxPixel: request,
+                           embeddedMaxPixel: embedded, embeddedAcceptancePixelSize: fullPixelSize).map { FitDecode(image: $0) }
     }
 
     /// The smallest JPEG decoder scale (1/8, 1/4, 1/2) whose output still

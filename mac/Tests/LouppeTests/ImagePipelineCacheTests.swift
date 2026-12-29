@@ -147,6 +147,62 @@ final class ImagePipelineCacheTests: XCTestCase {
             [UInt8](repeating: 9, count: 16), width: 4, height: 4, bits: 8, space: CGColorSpaceCreateDeviceGray(), alpha: .none)))
     }
 
+    /// Both decodes turn the photo themselves: a Nikon RAW's JPEG doesn't say how it is turned, and the GPU only shrinks.
+    func testTilesOfNikonRAWsAndShrunkFitsAreTheRightWayUp() throws {
+        let folder = try makeTemporaryDirectory(named: "turned")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let sRGB = try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB))
+        // Red at the top left, the rest gray.
+        func jpeg(_ width: Int, turn: Int = 1) throws -> Data {
+            let context = try XCTUnwrap(CGContext(data: nil, width: width, height: width * 2 / 3, bitsPerComponent: 8, bytesPerRow: 0,
+                                                  space: sRGB, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+            context.setFillColor(CGColor(srgbRed: 0.5, green: 0.5, blue: 0.5, alpha: 1))
+            context.fill(CGRect(x: 0, y: 0, width: width, height: width))
+            context.setFillColor(CGColor(srgbRed: 1, green: 0, blue: 0, alpha: 1))
+            context.fill(CGRect(x: 0, y: width / 3, width: width / 2, height: width / 3))
+            let data = NSMutableData()
+            let file = try XCTUnwrap(CGImageDestinationCreateWithData(data, "public.jpeg" as CFString, 1, nil))
+            CGImageDestinationAddImage(file, try XCTUnwrap(context.makeImage()), [kCGImagePropertyOrientation: turn] as CFDictionary)
+            XCTAssertTrue(CGImageDestinationFinalize(file))
+            return data as Data
+        }
+        func number(_ value: Int, _ width: Int) -> Data { Data((0..<width).map { UInt8(truncatingIfNeeded: value >> (8 * $0)) }) }
+        func list(_ tags: [(Int, Int)]) -> Data {
+            var data = number(tags.count, 2)
+            for (tag, value) in tags {
+                data += number(tag, 2) + number(4, 2)
+                data += number(tag == 0x14a ? 3 : 1, 4) + number(value, 4)
+            }
+            return data + number(0, 4)
+        }
+        let small = try jpeg(480), large = try jpeg(1200)
+        func nikon(turn: Int) -> Data {
+            let start = Data("II*\0".utf8) + number(8, 4)
+            let notes = Data("Nikon\0".utf8) + number(0x1102, 4) + start + list([(0x1e, 1)])
+            // Where each part starts: 8, 50, 62, 80, 116, 158, 188, 218.
+            let parts: [Data] = [
+                start, list([(0x112, turn), (0x14a, 50), (0x8769, 62)]), number(158, 4) + number(116, 4) + number(188, 4),
+                list([(0x927c, 80)]), notes, list([(0xfe, 0), (0x100, 1200), (0x101, 800)]),
+                list([(0x201, 218 + small.count), (0x202, large.count)]), list([(0x201, 218), (0x202, small.count)]), small, large
+            ]
+            return Data(parts.joined())
+        }
+        let photo = folder.appendingPathComponent("photo.jpg"), raw = folder.appendingPathComponent("photo.nef")
+        for (turn, red) in [(1, "top left"), (3, "bottom right"), (6, "top right"), (8, "bottom left")] {
+            try jpeg(4800, turn: turn).write(to: photo)
+            try nikon(turn: turn).write(to: raw)
+            for (image, long) in [(ImagePipeline.decodeFitImage(url: photo, sizing: .bounded), 4096), (ImagePipeline.decodeImage(url: raw, maxPixel: 320), 320)] {
+                let image = try XCTUnwrap(image), pixels = try rgba(image, space: sRGB)
+                XCTAssertEqual(turn < 5 ? image.width : image.height, long)
+                let corners = ["top left": (1, 1), "top right": (3, 1), "bottom left": (1, 3), "bottom right": (3, 3)].filter { _, place in
+                    let offset = (image.height * place.1 / 4 * image.width + image.width * place.0 / 4) * 4
+                    return pixels[offset] > 200 && pixels[offset + 1] < 60
+                }
+                XCTAssertEqual(Array(corners.keys), [red], "turn \(turn), \(long) pixels")
+            }
+        }
+    }
+
     private func makeImage(_ bytes: [UInt8], width: Int, height: Int, bits: Int, space: CGColorSpace,
                            alpha: CGImageAlphaInfo, order: CGBitmapInfo = [], decode: [CGFloat]? = nil) throws -> CGImage {
         let pixel = bytes.count / (width * height)
