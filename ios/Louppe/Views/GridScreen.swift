@@ -307,7 +307,7 @@ struct GridScreen: View {
         // Beside the way back. A narrow bar leaves the room to the title while there is nothing to undo.
         if isWide || canUndo {
             ToolbarItem(placement: .topBarLeading) {
-                Button("Undo", systemImage: "arrow.uturn.backward", action: undo).disabled(!canUndo)
+                Button("Undo", systemImage: "arrow.uturn.backward", action: undo).disabled(!canUndo).tint(.primary)
             }
         }
         // The system's own menu takes in what a short or a vertical bar has no room for.

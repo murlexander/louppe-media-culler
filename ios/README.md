@@ -64,16 +64,14 @@ Share opens the system’s share sheet, for the photos marked Yes in the open tr
 
 ## Filters
 
-The row above the grid offers only what the trip or card holds. With the largest text sizes, one menu holds all choices but the marks.
+The row above the grid offers only what the trip or card holds.
 
-- **Photos and videos.** One tap shows only those. A second tap on a lit choice takes it back, and All takes back everything.
-- **Marks.** The ring is Unmarked, the check Yes and the cross No, as on the tiles. They combine with the other choices, such as unmarked videos. A photo you mark stays in view until you leave the viewer or change the filter.
-- **Type.** The menu lists the file types. The filter chooses which photos you see, and an import brings what is marked.
+- **Type.** The menu has All, then Photos, Videos and the file types with their counts. The button names the one you chose. The filter chooses which photos you see, and an import brings what is marked.
+- **Marks.** The ring is Unmarked, the check Yes and the cross No, as on the tiles. They combine with the other choices, such as unmarked videos. A second tap on a lit mark takes it back. A photo you mark stays in view until you leave the viewer or change the filter.
 - **RAW and JPEG separately or together.** A card shows each file as a tile with its own mark, the JPEG first and its RAW beside it, and the types are RAW and JPEG. On a card with pairs the same menu has the other choice, RAW + JPEG as one photo, and it is remembered for all cards. Each photo then counts under one type: “RAW + JPEG” has both files, “RAW only” and “JPEG only” have that file alone. Marks belong to files, so switching changes none. Seen together, a pair with one file marked Yes is Yes and says which file. A tap or a key then marks both files, and the next one clears them. An import brings only the files marked Yes: two of them become one photo. The choice RAW + JPEG, JPEG or RAW in the import sheet is about pairs marked as one photo. Files that you marked one by one come as marked. Photos keeps a pair as one item, so trips and albums do not have this choice.
 - **Hidden pictures.** “29 hidden” puts them among the photos, each at its time, and a second tap hides them again.
-- **Many types.** Where photos, videos and file types do not fit side by side, one menu at the start of the row holds them all, with a count for each.
 
-The title says which filter is on and how many photos match it. Yes and No show their counts where the row has room, each of them what a tap would show with the other choice as it is. Where every photo has the same type and no pair is on a card, there is no Type menu. The title names a type that all photos share. After a filter, the grid returns to the place you had scrolled to, or stays at its end. A trip or card always opens without a filter.
+The title says which filter is on and how many photos match it. Yes and No show their counts where the row has room, each of them what a tap would show with the other choice as it is. A trip whose photos all have the same type has no Type menu. The title names a type that all photos share. After a filter, the grid returns to the place you had scrolled to, or stays at its end. A trip or card always opens without a filter.
 
 An import brings every photo marked Yes, also those the filter hides. The import sheet says how many it hides.
 

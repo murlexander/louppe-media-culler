@@ -30,10 +30,8 @@ import XCTest
     }
 
     private var tiles: XCUIElementQuery { app.cells.matching(identifier: "tile") }
-    /// On a narrow phone a long choice, such as RAW + JPEG, leaves room only for one menu that holds everything.
-    private var types: XCUIElement { app.buttons["filter type"].exists ? app.buttons["filter type"] : app.buttons["filter menu"] }
     private func choose(_ start: String) {
-        types.tap()
+        app.buttons["filter type"].tap()
         // iOS 26 leaves the second line, the count, out of the label.
         let item = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label == %@", start, start.replacingOccurrences(of: ",", with: ""))).firstMatch
         XCTAssertTrue(item.waitForExistence(timeout: 10), "\(start) in the menu")

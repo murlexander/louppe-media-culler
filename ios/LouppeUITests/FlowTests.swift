@@ -79,7 +79,7 @@ import XCTest
         app.navigationBars.buttons.firstMatch.tap()
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Lisbon'")).firstMatch.tap()
         XCTAssertTrue(tiles.firstMatch.waitForExistence(timeout: 10))
-        XCTAssertTrue(app.buttons["filter all"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["filter unmarked"].waitForExistence(timeout: 5))
         let undo = app.buttons["Undo"].firstMatch
         XCTAssertFalse(undo.exists && undo.isEnabled, "nothing to undo here")
         app.navigationBars.buttons.firstMatch.tap()

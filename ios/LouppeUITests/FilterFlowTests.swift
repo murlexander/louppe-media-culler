@@ -65,7 +65,7 @@ import XCTest
         sleep(1); shot("09-clear-menu")
         clear.tap()
         XCTAssertTrue(app.staticTexts["Cleared 4 marks"].waitForExistence(timeout: 3))
-        tap("no"); tap("all"); sleep(1)
+        tap("no"); sleep(1)
         XCTAssertFalse(shown().contains { $0.value.hasPrefix("Yes") || $0.value.hasPrefix("No") })
         shot("10-cleared")
         app.buttons["Undo"].firstMatch.tap()
@@ -77,7 +77,12 @@ import XCTest
     func test4TheImportSaysWhatTheFilterHides() throws {
         try start()
         for place in shown().prefix(2) { tapCircle(place.frame) }
-        tap("videos")
+        // “All” lies over the marks of the row, and their glass once took its taps.
+        for (what, value) in [("Videos", "Videos, 1"), ("All", "All, 46"), ("Videos", "Videos, 1")] {
+            tap("type"); sleep(1)
+            app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", what)).firstMatch.tap(); sleep(1)
+            XCTAssertEqual(count("type"), value)
+        }
         XCTAssertEqual(app.buttons["import picks"].firstMatch.label, "Import 2")
         app.buttons["import picks"].firstMatch.tap()
         let summary = app.descendants(matching: .any)["import summary"].firstMatch
