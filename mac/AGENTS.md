@@ -1,11 +1,9 @@
-# Louppe Media Culler — guidance for AI assistants
+# Louppe for Mac: rules for AI assistants
 
 Native macOS photo- and video-culling app. Swift/SwiftUI, plain SwiftPM
-executable — **no Xcode project** — built with full Xcode and the current macOS
-SDK. The owner, Alex Markin, is a photographer, not a programmer: do the
-technical work for him, explain results in plain language, and show visible
-changes as pictures. There is no support team; the UI says “Contact Alex”
-(`a@alex-markin.com`), never “Contact support”.
+executable (**no Xcode project**), built with full Xcode and the current macOS
+SDK. Read [the shared rules](../AGENTS.md) first: they cover releases and tags,
+other agents, tests, text and commits. Run every command from this folder, `mac/`.
 
 ## Entry points
 
@@ -57,32 +55,18 @@ exit code, and never take the user's focus.
 - If the main window is missing, check Settings and the Window menu first. Never
   reset preferences or window state without approval.
 
-## Working alongside other agents
+## Testing alongside other agents
 
-The owner and several agents often work on this checkout at the same time.
-
-- Run `git status --short` before editing. Changes you didn't make belong to
-  someone else: never reset, restore, stash, reformat or commit them.
-- Parallel writers each use an isolated checkout outside iCloud (not in
-  `/private/tmp`, which is wiped at restart), for example
-  `git worktree add --detach ~/.louppe-worktrees/<name> HEAD`, and hand back
-  a patch. One integrator applies it and runs the gates once on the integrated
-  tree; remove the worktree after its patch lands. A branch started from `HEAD`
-  lacks other sessions' uncommitted work: say so before relying on it.
-- Never copy a checkout together with `.git`, and never run git inside such a
-  copy.
-- One build owner per build directory (`test.sh` holds a lock). Don't edit
-  files while another agent's build reads them; wait or use a worktree.
+- `test.sh` holds a lock on its build directory.
 - Implementers run focused suites plus `--gates` on their own tree. The
-  integrator runs `--full` once per integrated state and reuses that result when
-  later changes touch only docs.
-- Release, Store and marketing artifacts come from a committed SHA, never from
-  a dirty tree.
+  integrator runs the gates once on the integrated tree and `--full` once per
+  integrated state, and reuses that result when later changes touch only docs.
+- Commit code only when `--gates` passes too.
 
 ## Engineering approach
 
-- Compact native controls, direct editing, minimal UI. Add abstractions only
-  for concrete needs; reuse existing state owners and documented bridges.
+- Compact native controls, direct editing, minimal UI. Reuse existing state
+  owners and documented bridges.
 - Prefer the most modern native macOS controls and presentation on the running
   system: system containers and adaptive styles, not recreated older looks.
   Preserve supported older macOS versions with availability-gated fallbacks
@@ -93,8 +77,6 @@ The owner and several agents often work on this checkout at the same time.
   recognizers rather than mouse overrides, one-finger Browser/Grid scrolling,
   keyboard and VoiceOver alternatives. Report missing hardware checks before
   claiming touch-native readiness or changing `NSIsTouchNative`.
-- Short, direct UI, website and documentation text. Remove filler; keep safety
-  conditions, limits and remedies.
 - Enums for exclusive states; existing typed identities and plans at
   boundaries. Domain logic pure, UI state in its owner, I/O in workers or
   actors. Share logic across commands; prefer labeled arguments.
@@ -102,16 +84,10 @@ The owner and several agents often work on this checkout at the same time.
   Partial results must match the files on disk.
 - Reproduce failures and inspect errors, sidecars, journals or measurements.
   Use existing `Logger`/`OSSignposter` patterns; keep personal metadata private.
-  Preserve intentional fallbacks and show actionable errors.
+  Preserve intentional fallbacks.
 - Test contracts with disposable files, real I/O and focused fault injection.
   An interaction test sends real events to the rendered control; tests of helper
   geometry have passed while real clicks failed.
-- Write the minimum number of tests; the default for a change is none: run it and
-  look. Add one only when a break would be silent and costly (lost or damaged
-  files, privacy, access, money, something sent or published) or for a real bug
-  that could come back. Extend an existing test first, cover a behavior once, and
-  never test copy, constants, styling, types, mocks, source text or the framework.
-  Delete a test your change makes redundant.
 - Check uncertain APIs against the selected SDK, pinned sources and official
   documentation. Update affected docs; report results and verification gaps.
 
@@ -218,10 +194,9 @@ session state and is passed to every view. Slow I/O stays off the main actor.
 
 ## Invariants — do not change
 
-- **Bundle identifier** `com.alexandermarkin.louppe` and **sidecar filename**
-  `.louppe_session.json` (renamed from “loupe” on 2026-07-12 with the owner's
-  consent). Renaming again resets saved ratings and macOS folder permissions;
-  don't without asking.
+- **Sidecar filename** `.louppe_session.json` (renamed from “loupe” on 2026-07-12
+  with the owner's consent). Renaming again resets saved ratings; don't without
+  asking.
 - **Originals are never modified or deleted, and never move without an
   explicit, confirmed command.** Export copies by default. The only sanctioned
   moves are Clean Up to the Trash, Export **Move to…**, **Organize Source
@@ -258,38 +233,17 @@ session state and is passed to every view. Slow I/O stays off the main actor.
   per GitHub release cycle (check `gh release list`): the first *commit* after a
   published release bumps `VERSION` and opens the `CHANGELOG.md` entry
   `## <MARKETING_VERSION> (<BUILD_NUMBER>) — <DATE>`; later changes fold into it.
-  Never bump in uncommitted work; local installs never justify a bump. Tags are
-  `v<MARKETING_VERSION>`. Steps: [BACKLOG § Release procedure](BACKLOG.md#release-procedure).
+  Never bump in uncommitted work; local installs never justify a bump.
+  Steps: [BACKLOG § Release procedure](BACKLOG.md#release-procedure).
 - Release verification validates the loose and archived app independently and
   compares their complete `Contents/` trees.
 
-## Docs
+## Docs and folders
 
-- Docs describe current behavior and procedures. Test results, SHAs, install
-  steps and backups belong in the chat report or commit message, never in
-  `Docs/`. Dated reports live under `Docs/Archive/`.
+- Dated reports live under `Docs/Archive/`.
 - Avoid “currently installed/published” sentences; tags, `CHANGELOG.md` and the
   BACKLOG header carry release status.
 
-## Repo conventions
-
-- GitHub: `murlexander/louppe-media-culler` (public). External contributors
-  work on branches in their forks and open pull requests against `main`.
-- **Use `main` only in the owner's managed checkout.** No feature branches
-  unless the owner asks; delete an exceptional branch locally and on GitHub
-  after it merges.
-- Commit each finished task locally on `main` once its affected tests pass
-  (plus `--gates` when code changed): only your own files, one commit per task. Push only when the
-  owner asks; he reviews and merges through GitHub or asks here.
 - `dist/` and `.build*/` are gitignored build products. `Packaging/` holds the
   tracked bundle inputs: entitlements, privacy manifest, `AppIcon/`, localized
   `InfoPlist/` strings and third-party licenses.
-
-## Standalone checkouts and local project layout
-
-This repository contains the app's source, tests, fixtures, build tools and
-engineering instructions. Run commands from the `mac/` folder of this checkout,
-wherever it is cloned; normal development needs no parent files, website, marketing
-media, personal notes or signing credentials. Alex's managed checkout sits in a
-shared local Louppe workspace whose optional parent `AGENTS.md` describes it;
-consult it when present. Personal notes and CAS logs stay in Obsidian.
