@@ -1,6 +1,6 @@
 # Louppe user guide
 
-[Install Louppe](../README.md#install) · [Documentation](README.md)
+[Install Louppe](../../README.md#install) · [Documentation](README.md)
 
 Use **Help → Louppe Help** for a quick reference and searchable shortcuts
 that reflect your saved keys. This guide covers the full workflow in the

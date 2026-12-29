@@ -15,7 +15,8 @@ automatic checks and downloads.
 
 ## Security
 
-- HTTPS serves `appcast.xml` from `main`.
+- HTTPS serves `appcast.xml` from the repository root on `main`. Installed apps
+  have that address built in, so the file never moves.
 - Sparkle Ed25519 signs the feed and archive; verification precedes extraction.
 - Public apps use Developer ID, hardened runtime, and a stapled notarization
   ticket for offline Gatekeeper checks.
@@ -72,7 +73,7 @@ builds disable optional Keychain credential lookup and need no GitHub login.
 5. Publish `v<MARKETING_VERSION>` with both exact archives, `dist/Louppe.zip`
    and `dist/Louppe-update.zip`. Never recompress or replace either after feed
    generation.
-6. Commit and push `appcast.xml`; check its enclosure downloads
+6. Commit and push the root `appcast.xml`; check its enclosure downloads
    `Louppe-update.zip` and that both assets have the same SHA-256.
 7. Complete a real update from the previous public version before announcing.
 
@@ -122,7 +123,7 @@ SPARKLE_TOOLS="$(scratch="${LOUPPE_SCRATCH_PATH:-}"; source Scripts/lib/xcode_en
   find "${scratch:-$LOUPPE_RELEASE_SCRATCH_PATH}/artifacts" -type d -path '*/Sparkle/bin' -print -quit)"
 "$SPARKLE_TOOLS/sign_update" \
   --account com.alexandermarkin.louppe \
-  --verify appcast.xml
+  --verify ../appcast.xml
 ```
 
 Unpublished local builds are absent from the committed signed feed and are

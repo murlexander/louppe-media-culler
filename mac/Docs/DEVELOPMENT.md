@@ -12,7 +12,7 @@ build tools, and engineering instructions are included. The parent workspace,
 website, marketing assets, and private signing credentials are not needed for
 normal development. Read [AGENTS.md](../AGENTS.md) before changing code.
 
-Use full Xcode with the current macOS SDK. From the root of your clone:
+Use full Xcode with the current macOS SDK. From the `mac/` folder of your clone:
 
 ```sh
 Scripts/doctor.sh                  # toolchain, checkout and desktop state (read-only)
@@ -31,11 +31,12 @@ Provider folder, because the default backend ad-hoc signs debug and test
 bundles. Every script uses SwiftPM's default backend; Xcode 27 deprecates
 `--build-system native`.
 
-CI skips the build and tests when a change touches only top-level Markdown,
-`LICENSE` or `Docs/` (not `CHANGELOG.md` or `Docs/UPDATES.md`, which the build
-and tests read; [classifier](../.github/scripts/classify_changes.sh)). The
-credential scan always runs, and the check still reports success. A docs-only
-push doesn't re-test earlier code, so a red code run stays red on its own commit.
+CI skips the build and tests when a change touches nothing the Mac app needs:
+documentation (except `CHANGELOG.md` and `Docs/UPDATES.md`, which the build and
+tests read), `ios/`, `Casks/` or `appcast.xml`
+([classifier](../../.github/scripts/classify_changes.sh)). The credential scan
+always runs, and the check still reports success. A push that skips the build
+doesn't re-test earlier code, so a red code run stays red on its own commit.
 
 Tests that activate the app or make windows key skip unless
 `LOUPPE_FOREGROUND_UI=1` (`test.sh --foreground`; CI sets it). A few older tests

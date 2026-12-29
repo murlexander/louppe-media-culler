@@ -8,6 +8,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 VERSION_FILE="$PWD/VERSION"
+# Installed apps read the feed at the repository root of main; it never moves.
+APPCAST="${PWD:h}/appcast.xml"
 ARCHIVE="$PWD/dist/Louppe.zip"
 UPDATE_ARCHIVE="$PWD/dist/Louppe-update.zip"
 MARKETING_VERSION="$(awk -F= '$1 == "MARKETING_VERSION" { print $2 }' "$VERSION_FILE")"
@@ -24,7 +26,7 @@ fi
 
 # Check before replacing the prior feed; tags remain an independent baseline
 # when this command or the publishing verifier is run again.
-python3 -I Scripts/check_release_build_order.py "$PWD/appcast.xml" "$MARKETING_VERSION" "$BUILD_NUMBER"
+python3 -I Scripts/check_release_build_order.py "$APPCAST" "$MARKETING_VERSION" "$BUILD_NUMBER"
 
 # Use build_app.sh's scratch path: LOUPPE_SCRATCH_PATH when set, otherwise the
 # per-checkout release default (.build in CI).
@@ -65,12 +67,12 @@ fi
     --link "$RELEASE_URL" \
     --maximum-versions 1 \
     --maximum-deltas 0 \
-    -o "$PWD/appcast.xml" \
+    -o "$APPCAST" \
     "$WORK_DIR"
 
 "$SPARKLE_TOOLS/sign_update" \
     --account "$ACCOUNT" \
-    --verify "$PWD/appcast.xml"
+    --verify "$APPCAST"
 
 cp "$ARCHIVE" "$UPDATE_ARCHIVE"
 cmp -s "$ARCHIVE" "$UPDATE_ARCHIVE" || { echo "Could not copy the update archive." >&2; exit 1; }
@@ -81,4 +83,4 @@ echo "Upload both exact archives to GitHub release $TAG:"
 echo "  $ARCHIVE"
 echo "  $UPDATE_ARCHIVE"
 echo "Then commit and push:"
-echo "  appcast.xml"
+echo "  $APPCAST"

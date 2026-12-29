@@ -2,7 +2,7 @@
 
 Open-source media viewer and culling app for Mac.
 
-![Louppe Gallery showing a Fujifilm RAW of a tea glass on a windowsill, with stars, color label, quality cues, RAW histogram and camera settings in Info](Docs/Media/2026-11-04/gallery-info.png)
+![Louppe Gallery showing a Fujifilm RAW of a tea glass on a windowsill, with stars, color label, quality cues, RAW histogram and camera settings in Info](mac/Docs/Media/2026-11-04/gallery-info.png)
 
 Browse photos without importing a library, choose which to keep, and copy
 keepers or send rejects to Trash. Review RAW+JPEG, video, audio, and read-only
@@ -17,7 +17,7 @@ Requires **Apple silicon and macOS 14 or newer**. Intel Macs are unsupported.
   Download `Louppe.zip`, unzip it, and drag `Louppe.app` into Applications.
   The public download is signed and notarized by Apple; macOS may ask you to
   confirm its first launch. Updates use the built-in updater.
-- [Homebrew](Docs/HOMEBREW.md#install) installs the same signed direct-download app.
+- [Homebrew](mac/Docs/HOMEBREW.md#install) installs the same signed direct-download app.
 
 ## Before installing
 
@@ -29,9 +29,9 @@ Requires **Apple silicon and macOS 14 or newer**. Intel Macs are unsupported.
 
 ## Documentation
 
-- [User guide](Docs/USER_GUIDE.md): usage, Apple Photos, file handling, and shortcuts.
-- [Developer docs](Docs/DEVELOPMENT.md): setup, architecture, tests, and releases.
-- [Version history](CHANGELOG.md)
+- [User guide](mac/Docs/USER_GUIDE.md): usage, Apple Photos, file handling, and shortcuts.
+- [Developer docs](mac/Docs/DEVELOPMENT.md): setup, architecture, tests, and releases.
+- [Version history](mac/CHANGELOG.md)
 - [Contact Alex](mailto:a@alex-markin.com) · [Privacy](https://louppe.eu/privacy/#app) · [Security](SECURITY.md)
 
 In the app, open **Help → Louppe Help** for a quick reference and your current
@@ -39,7 +39,7 @@ keyboard shortcuts.
 
 ## Contributing
 
-Contributions are welcome. See the [contribution guide](Docs/DEVELOPMENT.md#contributing).
+Contributions are welcome. See the [contribution guide](mac/Docs/DEVELOPMENT.md#contributing).
 
 ## About
 

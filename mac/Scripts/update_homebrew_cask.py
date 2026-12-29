@@ -11,7 +11,7 @@ import tempfile
 import zipfile
 
 REPOSITORY = "murlexander/louppe-media-culler"
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 
 
 def render_cask(release, archive, current):

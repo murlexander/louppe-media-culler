@@ -3,7 +3,7 @@
 # Works in zsh and bash. Exports:
 #   DEVELOPER_DIR    full Xcode (the Command Line Tools lack XCTest and SwiftUI macros)
 #   SDKROOT          that Xcode's macOS SDK, so an inherited CLT SDKROOT can't leak in
-#   LOUPPE_REPO_ROOT this checkout's top level
+#   LOUPPE_MAC_ROOT  the mac/ folder of this checkout
 #   LOUPPE_SCRATCH_PATH          debug/test build products, outside iCloud, one per checkout
 #   LOUPPE_RELEASE_SCRATCH_PATH  release build products for build_app.sh, one per checkout
 
@@ -24,11 +24,12 @@ SDKROOT="$(xcrun --sdk macosx --show-sdk-path 2>/dev/null)" \
     || louppe_env_fail "SDK $SDKROOT is not inside $DEVELOPER_DIR" || return 1
 export SDKROOT
 
-LOUPPE_REPO_ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" \
-    || louppe_env_fail "not inside a git checkout" || return 1
-export LOUPPE_REPO_ROOT
+# This file's own location, in bash and in zsh.
+LOUPPE_MAC_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]:-${(%):-%x}}")/../.." && pwd -P)" \
+    || louppe_env_fail "could not find the mac folder" || return 1
+export LOUPPE_MAC_ROOT
 
-louppe_checkout_key="$(printf %s "$LOUPPE_REPO_ROOT" | shasum | cut -c1-8)"
+louppe_checkout_key="$(printf %s "$LOUPPE_MAC_ROOT" | shasum | cut -c1-8)"
 export LOUPPE_SCRATCH_PATH="${LOUPPE_SCRATCH_PATH:-/private/tmp/louppe-build-$louppe_checkout_key}"
 export LOUPPE_RELEASE_SCRATCH_PATH="${LOUPPE_RELEASE_SCRATCH_PATH:-/private/tmp/louppe-build-$louppe_checkout_key-release}"
 unset louppe_checkout_key

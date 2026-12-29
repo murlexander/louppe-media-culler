@@ -9,7 +9,7 @@ readonly remote="${CASK_REMOTE:-origin}"
 readonly branch="${CASK_BRANCH:-main}"
 readonly attempts="${CASK_PUSH_ATTEMPTS:-5}"
 readonly backoff="${CASK_PUSH_BACKOFF_SECONDS:-5}"
-readonly update_command="${CASK_UPDATE_COMMAND:-python3 Scripts/update_homebrew_cask.py}"
+readonly update_command="${CASK_UPDATE_COMMAND:-python3 mac/Scripts/update_homebrew_cask.py}"
 readonly cask="Casks/louppe.rb"
 
 git config user.name "github-actions[bot]"

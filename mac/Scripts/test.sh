@@ -25,7 +25,7 @@ done
 # Test the checkout this script belongs to, wherever it is called from.
 cd "$(dirname "$0")/.."
 source "$PWD/Scripts/lib/xcode_env.sh"
-cd "$LOUPPE_REPO_ROOT"
+cd "$LOUPPE_MAC_ROOT"
 if [[ "$mode" == gates ]]; then
     filter='HotkeyTests|BrowserScrollTests|GridScrollTests|PersistentVerticalScrollerTests'
 fi

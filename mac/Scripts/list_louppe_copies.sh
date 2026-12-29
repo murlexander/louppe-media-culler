@@ -8,7 +8,8 @@ if (( $# > 1 )) || [[ $# == 1 && "$1" != --summary ]]; then
 fi
 python3 - "$PWD" "${1:-}" <<'PY'
 import collections, datetime, glob, os, plistlib, subprocess, sys, zipfile
-repo, summary = os.path.realpath(sys.argv[1]), sys.argv[2] == '--summary'
+app, summary = os.path.realpath(sys.argv[1]), sys.argv[2] == '--summary'
+checkout = os.path.dirname(app)
 home = os.path.expanduser('~')
 print('Only `disposable` copies this session created may be removed without asking; list the rest for Alex.')
 paths = set()
@@ -17,7 +18,7 @@ try:
     paths.update(os.fsdecode(p) for p in result.stdout.split(b'\0') if p)
 except (OSError, subprocess.TimeoutExpired):
     print('WARN: Spotlight unavailable; bounded filesystem search still used.', file=sys.stderr)
-roots = ['/Applications', home + '/Applications', repo + '/dist', home + '/Documents/code/Codex', home + '/Documents/tmp']
+roots = ['/Applications', home + '/Applications', app + '/dist', home + '/Documents/code/Codex', home + '/Documents/tmp']
 roots += glob.glob(home + '/.t3/worktrees/*/dist') + glob.glob(home + '/.t3/worktrees/*/*/dist')
 roots += glob.glob('/private/tmp/louppe-*')
 for root in roots:
@@ -40,13 +41,13 @@ def classification(path, bundle_id):
     parent = os.path.dirname(path)
     while parent != '/':
         if os.path.exists(parent + '/.git'):
-            if os.path.realpath(parent) != repo: return 'other-checkout'
+            if os.path.realpath(parent) != checkout: return 'other-checkout'
             break
         parent = os.path.dirname(parent)
     if path.endswith('.app.previous') or path.startswith('/private/tmp/louppe-previous-'): return 'rollback'
     if '.review' in bundle_id: return 'review-build'
-    if os.path.dirname(path) == repo + '/dist' and path.endswith(('.zip', '.pkg')): return 'release-candidate'
-    if (os.path.dirname(path) == repo + '/dist' and path.endswith('.app')) or path.startswith('/private/tmp/louppe-'):
+    if os.path.dirname(path) == app + '/dist' and path.endswith(('.zip', '.pkg')): return 'release-candidate'
+    if (os.path.dirname(path) == app + '/dist' and path.endswith('.app')) or path.startswith('/private/tmp/louppe-'):
         return 'disposable'
     return 'unknown'
 

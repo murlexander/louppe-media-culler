@@ -20,9 +20,11 @@ class ReleaseBuildOrderTests(unittest.TestCase):
     def git(self, *args):
         return subprocess.check_output(["git", *args], cwd=self.root, text=True, stderr=subprocess.STDOUT)
 
-    def release(self, version, build):
-        (self.root / "VERSION").write_text(f"MARKETING_VERSION={version}\nBUILD_NUMBER={build}\n")
-        self.git("add", "VERSION")
+    def release(self, version, build, path="mac/VERSION"):
+        file = self.root / path
+        file.parent.mkdir(exist_ok=True)
+        file.write_text(f"MARKETING_VERSION={version}\nBUILD_NUMBER={build}\n")
+        self.git("add", path)
         self.git("commit", "-qm", version)
         self.git("tag", "v" + version)
 
@@ -32,11 +34,14 @@ class ReleaseBuildOrderTests(unittest.TestCase):
         return subprocess.run(["python3", "-I", str(GUARD), str(feed), version, str(build)], cwd=self.root, capture_output=True, text=True)
 
     def test_regenerated_feed_cannot_hide_reused_build(self):
-        self.release("1.14.0", 18)
-        for feed_version in ("1.14.0", "1.15.0"):
-            result = self.verify(feed_version, 18, "1.15.0", 18)
-            self.assertNotEqual(result.returncode, 0)
-            self.assertIn("must exceed", result.stderr)
+        # Tags up to 1.15.0 have VERSION at the root, later ones in mac/.
+        for version, build, path, candidate in (("1.15.0", 20, "VERSION", "1.16.0"),
+                                                ("1.16.0", 21, "mac/VERSION", "1.17.0")):
+            self.release(version, build, path)
+            for feed_version in (version, candidate):
+                result = self.verify(feed_version, build, candidate, build)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("must exceed", result.stderr)
 
     def test_new_build_passes_before_and_after_feed_generation(self):
         self.release("1.14.0", 18)

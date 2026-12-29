@@ -5,7 +5,7 @@ description: Use to prove a Louppe macOS app change works the way a user sees it
 
 # Verify Louppe
 
-This skill drives the Louppe macOS app and saves proof. Run every command from the `app/` checkout root. The helper is `.agents/skills/verify-louppe/scripts/verify.sh`; this file calls it `verify.sh`.
+This skill drives the Louppe macOS app and saves proof. Run every command from the `mac/` folder of the checkout. The helper is `../.agents/skills/verify-louppe/scripts/verify.sh`; this file calls it `verify.sh`.
 
 ## Rules that apply to every run
 
@@ -30,7 +30,7 @@ Louppe routes session keys only while it is the active app (`applicationIsActive
 Tier A starts the installed app, `/Applications/Louppe.app`. To prove uncommitted code in the real app, install it first with `Scripts/install_local.sh`, the only install path. It runs the gates and its own background launch check, and stops if Louppe is running. `--app <bundle>` launches another bundle, such as a review build Alex asked for.
 
 ```sh
-.agents/skills/verify-louppe/scripts/verify.sh launch [--topic <name>] [--count 8] [--video]
+../.agents/skills/verify-louppe/scripts/verify.sh launch [--topic <name>] [--count 8] [--video]
 ```
 
 The command generates `--count` labeled JPEGs (`verify-01.jpg`, …, every fourth one portrait), adds `verify-video.mov` with `--video` and creates an empty Export destination, `/private/tmp/louppe-verify/export`. It then starts the app with `-openFolder` and waits until our PID runs the right executable and has published the session: its own `Opening ready` log line since the launch. A `.louppe_session.json` written after the launch counts only when `log show` fails or gives no answer within 10 seconds, because the sidecar is written before the window reaches session size. A sidecar left by an earlier launch or a Welcome window doesn't count. The main window is the window-server row whose frame matches the Accessibility main window, so a helper panel or a Stage Manager thumbnail can't pass for it. Accessibility answers nothing while the screen is locked, though `screencapture -l` still works; then the largest row at least 456 × 180 points, Louppe's smallest main window, is taken. Ready prints `verify: ready: pid … (<signal>), window <id> <width> <height> <accessibility|size>`. Exit code 4 means the folder opened but Stage Manager holds the window in its strip (see Gotchas).
@@ -40,7 +40,7 @@ The command generates `--count` labeled JPEGs (`verify-01.jpg`, …, every fourt
 ## Doctor
 
 ```sh
-.agents/skills/verify-louppe/scripts/verify.sh doctor
+../.agents/skills/verify-louppe/scripts/verify.sh doctor
 ```
 
 Run doctor first, after any failed step and whenever something looks wrong. It is read-only. It prints HEAD and dirty files, the frontmost app, whether Stage Manager is on, every Louppe PID, our instance, its windows on every layer, the selected main window and the sidecar, and the app version next to the checkout's `VERSION`. A PID that isn't "Our instance" belongs to someone else. Don't drive or quit it. `Scripts/doctor.sh` covers the toolchain, the build lock and permissions.
@@ -49,7 +49,7 @@ Run doctor first, after any failed step and whenever something looks wrong. It i
 
 - **Tier A.** Launch, then observe. `verify.sh shot <name>` captures our window with `screencapture -l` and waits until two captures match, so loading thumbnails don't end up in the proof. `verify.sh record <name>` saves the sidecar and listings of the media folder, the Export folder and `verify-*` items in the Trash.
 - **Tier B.** Run the suites and capture scenarios that each feature file names, for example `Scripts/test.sh --filter HotkeyTests` or `Scripts/capture_ui.sh --topic verify session-grid-ready`. `Scripts/capture_ui.sh --list` lists the scenarios. These host the production `SessionView` offscreen and deliver real `NSEvent`s to it. Captures show the inactive window appearance.
-- **Tier C (handover only).** Set `LOUPPE_FOREGROUND_UI=1` for the commands of this task. Make Louppe frontmost the way Alex agreed, then press keys with `verify.sh press <key> [--command]`, for example `verify.sh press f`. The helper refuses unless our PID is frontmost. Keys use physical QWERTY positions, Louppe's default for new setups. Click menus and dialogs through Accessibility, as [Agent environment](../../../Docs/DEVELOPMENT_DETAILS.md#agent-environment) describes. Live screenshots come from `Scripts/capture_ui.sh --live --foreground` or `verify.sh shot`. Close every menu and dialog you opened before handing the desktop back.
+- **Tier C (handover only).** Set `LOUPPE_FOREGROUND_UI=1` for the commands of this task. Make Louppe frontmost the way Alex agreed, then press keys with `verify.sh press <key> [--command]`, for example `verify.sh press f`. The helper refuses unless our PID is frontmost. Keys use physical QWERTY positions, Louppe's default for new setups. Click menus and dialogs through Accessibility, as [Agent environment](../../../mac/Docs/DEVELOPMENT_DETAILS.md#agent-environment) describes. Live screenshots come from `Scripts/capture_ui.sh --live --foreground` or `verify.sh shot`. Close every menu and dialog you opened before handing the desktop back.
 
 The feature files give the exact steps per feature.
 
@@ -63,7 +63,7 @@ The feature files give the exact steps per feature.
 ## Cleanup
 
 ```sh
-.agents/skills/verify-louppe/scripts/verify.sh cleanup
+../.agents/skills/verify-louppe/scripts/verify.sh cleanup
 ```
 
 Cleanup quits only our recorded PID, waits up to 20 seconds and never force-kills. It then deletes `/private/tmp/louppe-verify` and lists the evidence folder that it kept. Run it after every run, including failed ones. If it says our instance is still running, run doctor and report the PID; don't kill Louppe by name. A tier C Clean Up leaves `verify-*` files in the Trash. Restore them with ⌘Z before cleanup, or list them in the report. Never empty the Trash.

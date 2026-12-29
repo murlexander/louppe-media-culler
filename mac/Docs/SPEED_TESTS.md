@@ -1,6 +1,6 @@
 # Repeatable speed tests
 
-Run from the canonical `louppe/app` repository:
+Run from the `mac/` folder of the canonical `louppe/app` checkout:
 
 ```sh
 ./Tests/run_speed_tests.sh

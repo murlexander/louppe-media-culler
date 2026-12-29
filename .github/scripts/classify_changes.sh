@@ -1,5 +1,6 @@
 #!/bin/bash
-# Decide whether CI must build and test, or the change is documentation only.
+# Decide whether CI must build and test the Mac app. Changes to documentation,
+# the iPhone and iPad app, the Homebrew cask and the update feed don't need it.
 # Usage: classify_changes.sh <event> <base-sha> <head-sha>
 #   pull_request: base = PR base SHA, head = PR head SHA (merge-base diff)
 #   push:         base = the push's `before` SHA, head = the pushed SHA
@@ -21,13 +22,18 @@ decide() {
     exit 0
 }
 
-# Files nothing builds, bundles or tests. CHANGELOG.md is bundled and checked
-# by build_app.sh; UpdaterConfigurationTests reads Docs/UPDATES.md. Markdown
-# elsewhere (Sources, Tests, Packaging, Scripts) counts as code.
-is_documentation() {
+# Files that no Mac build, bundle or test needs. mac/CHANGELOG.md is bundled and
+# checked by build_app.sh; UpdaterConfigurationTests reads mac/Docs/UPDATES.md.
+# Markdown deeper in mac/ (Sources, Tests, Packaging, Scripts) counts as code.
+# prepare_update_feed.sh and verify_release.sh --publishing check appcast.xml.
+# Paths not listed here build.
+is_outside_mac_build() {
     case "$1" in
-        CHANGELOG.md | Docs/UPDATES.md) return 1 ;;
-        Docs/*) return 0 ;;
+        mac/CHANGELOG.md | mac/Docs/UPDATES.md) return 1 ;;
+        mac/Docs/*) return 0 ;;
+        mac/*/*) return 1 ;;
+        mac/*.md) return 0 ;;
+        ios/* | Casks/* | Docs/* | .agents/* | .claude/* | appcast.xml | .gitignore) return 0 ;;
         */*) return 1 ;;
         *.md | LICENSE) return 0 ;;
         *) return 1 ;;
@@ -60,10 +66,10 @@ fi
 
 while IFS= read -r path; do
     [[ -z "$path" ]] && continue
-    if ! is_documentation "$path"; then
-        decide true "Code change: $path"
+    if ! is_outside_mac_build "$path"; then
+        decide true "The Mac build needs checking: $path"
     fi
 done <<< "$changed"
 
-decide false "Documentation-only change; skipping build and tests:
+decide false "Nothing the Mac build needs; skipping build and tests:
 $changed"

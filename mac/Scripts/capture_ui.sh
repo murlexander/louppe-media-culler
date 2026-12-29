@@ -4,7 +4,7 @@ set -euo pipefail
 script_dir="$(cd "$(dirname "$0")" && pwd)"
 cd "$script_dir/.."   # capture the checkout this script belongs to
 source "$script_dir/lib/xcode_env.sh"
-cd "$LOUPPE_REPO_ROOT"
+cd "$LOUPPE_MAC_ROOT"
 
 usage() {
     echo 'Usage: Scripts/capture_ui.sh [--list] [--live [--foreground]] [--topic <name>] [--out <dir>] [--appearance light|dark|both] [--language en|es|zh-Hans|hi|pt|ar] [--accent <RRGGBB>] [--pair <A> <B>] [<scenario-or-glob> …]'

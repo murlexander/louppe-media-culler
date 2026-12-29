@@ -20,7 +20,7 @@ exit code, and never take the user's focus.
 | Install the local build | `Scripts/install_local.sh` |
 | Screenshots of UI states | `Scripts/capture_ui.sh --topic <name> [<scenario>…]` (`--list`, `--pair A B`) |
 | Live screenshots (desktop handed over) | `Scripts/capture_ui.sh --live --foreground --topic <name> [<scenario>…]` |
-| Run the real app and save proof | `verify-louppe` skill (`.agents/skills/verify-louppe/`) |
+| Run the real app and save proof | `verify-louppe` skill (`../.agents/skills/verify-louppe/`) |
 | Louppe copies on this Mac | `Scripts/list_louppe_copies.sh` (lists, never deletes) |
 | Release packaging | `build_app.sh`, `Scripts/verify_release.sh`, then [Updates](Docs/UPDATES.md) and [App Store](Docs/APP_STORE.md) |
 
@@ -288,8 +288,8 @@ session state and is passed to every view. Slow I/O stays off the main actor.
 ## Standalone checkouts and local project layout
 
 This repository contains the app's source, tests, fixtures, build tools and
-engineering instructions. Run commands from the root of this checkout, wherever
-it is cloned; normal development needs no parent files, website, marketing
+engineering instructions. Run commands from the `mac/` folder of this checkout,
+wherever it is cloned; normal development needs no parent files, website, marketing
 media, personal notes or signing credentials. Alex's managed checkout sits in a
 shared local Louppe workspace whose optional parent `AGENTS.md` describes it;
 consult it when present. Personal notes and CAS logs stay in Obsidian.

@@ -28,7 +28,7 @@ final class UpdaterConfigurationTests: XCTestCase {
 
         // Verify using only the public key; release-owner Keychain access is
         // unnecessary for a read-only check of the committed signed feed.
-        let feed = try Data(contentsOf: root.appendingPathComponent("appcast.xml"))
+        let feed = try Data(contentsOf: root.deletingLastPathComponent().appendingPathComponent("appcast.xml"))
         let text = try XCTUnwrap(String(data: feed, encoding: .utf8))
         let expression = try NSRegularExpression(pattern: #"<!-- sparkle-signatures:\nedSignature: (\S+)\nlength: ([0-9]+)\n-->"#)
         let match = try XCTUnwrap(expression.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)))

@@ -1,6 +1,7 @@
 # Homebrew distribution
 
-This repository is the tap. Its cask installs the signed, notarized release ZIP.
+This repository is the tap. Its cask, `Casks/louppe.rb` at the repository root,
+installs the signed, notarized release ZIP.
 
 ## Install
 

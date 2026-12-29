@@ -12,7 +12,7 @@ permissions:
 
 concurrency:
   # Each push gets its own group, so a push run is never cancelled or replaced
-  # while queued: a later docs-only push compares against this push's commit
+  # while queued: a later push that skips the build compares against this push's commit
   # and would otherwise leave its code untested. PR runs still cancel.
   group: quality-${{ github.event_name == 'push' && github.sha || github.ref }}
   cancel-in-progress: true
@@ -23,6 +23,9 @@ jobs:
     # RAW 9 resource APIs require the macOS 27 SDK.
     runs-on: xcode-27
     timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: mac
 
     steps:
       - name: Check out source
@@ -34,10 +37,11 @@ jobs:
       - name: Redacted credential scan
         run: ./Scripts/check_credentials.sh --all-refs
 
-      # Skip the steps below for documentation-only changes. The job still
-      # reports success, so a required "verify" check never waits forever.
-      - name: Detect documentation-only change
+      # Skip the steps below when the change can't affect the Mac app. The job
+      # still reports success, so a required "verify" check never waits forever.
+      - name: Detect whether the Mac app needs a build
         id: changes
+        working-directory: .
         env:
           EVENT_NAME: ${{ github.event_name }}
           BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}

@@ -1,14 +1,14 @@
 #!/bin/zsh
-# Scan HEAD history and local edits; --all-refs explicitly audits every ref.
+# Scan both apps: HEAD history and local edits; --all-refs explicitly audits every ref.
 # Never send the source to a scanning service.
 set -euo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/../.."
 
 log_opts="HEAD"
 case "$#:${1:-}" in
     0:) ;;
     1:--all-refs) log_opts="--all" ;;
-    *) echo "Usage: Scripts/check_credentials.sh [--all-refs]" >&2; exit 2 ;;
+    *) echo "Usage: mac/Scripts/check_credentials.sh [--all-refs]" >&2; exit 2 ;;
 esac
 
 readonly version="8.30.1"

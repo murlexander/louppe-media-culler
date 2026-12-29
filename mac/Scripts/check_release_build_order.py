@@ -25,7 +25,11 @@ def check(feed, version, build):
     for tag in tags:
         if re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", tag) is None:
             continue
-        result = subprocess.run(["git", "show", f"{tag}:VERSION"], text=True, capture_output=True)
+        # VERSION moved into mac/ after 1.15.0; older tags have it at the root.
+        for path in ("mac/VERSION", "VERSION"):
+            result = subprocess.run(["git", "show", f"{tag}:{path}"], text=True, capture_output=True)
+            if result.returncode == 0:
+                break
         # Early releases predate VERSION; the feed still supplies their history.
         if result.returncode:
             continue
