@@ -1,6 +1,6 @@
 # App Store release for iPhone and iPad
 
-The app is called Louppe. It shares the Mac app’s App Store record (6820131477), so buyers see one Store page (Alex approved 26 December 2026). Version 1.0 for iOS is a draft there with manual release. Build 1093 is in TestFlight since 29 December, approved by Apple, with a public link. An App Store submission or release still needs his yes right before it.
+The app is called Louppe. It shares the Mac app’s App Store record (6820131477), so buyers see one Store page (Alex approved 26 December 2026). Version 1.0 for iOS is a draft there with manual release. Build 1104 is in TestFlight since 29 December, approved by Apple, with a public link. An App Store submission or release still needs his yes right before it.
 
 | Part | State |
 | --- | --- |
@@ -11,7 +11,7 @@ The app is called Louppe. It shares the Mac app’s App Store record (6820131477
 | App Privacy answers | Shared: Product Interaction for Analytics, not linked, no tracking, from the release of Mac 1.16 or of the first mobile version with counts, whichever comes first. |
 | Export question | Answered in the app: it uses no encryption of its own. |
 | Privacy policy | Live on louppe.eu in six languages since 28 December 2026, with the five counts and sharing. |
-| Build | 1.0 (1093), commit b2b43733, is in TestFlight for both groups, as 1.0 (222) was before. No build is chosen in the App Store draft. |
+| Build | 1.0 (1104), commit c01bf0e3, is in TestFlight for both groups, as 1.0 (1093) was before. No build is chosen in the App Store draft. |
 | Screenshots | In the draft: six for iPhone and six for iPad in each of 11 languages. |
 | Accessibility labels | Not declared. Test on devices first. |
 
