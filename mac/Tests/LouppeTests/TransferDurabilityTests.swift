@@ -24,7 +24,7 @@ final class TransferDurabilityTests: XCTestCase {
         try setXattr("com.apple.FinderInfo", Data([0x54, 0x45, 0x58, 0x54] + [UInt8](repeating: 0, count: 28)), on: source)
         let fork = Data(repeating: 0x5A, count: 70_000)
         try setXattr(XATTR_RESOURCEFORK_NAME, fork, on: source)
-        try setACL("!#acl 1\ngroup:ABCDEFAB-CDEF-ABCD-EFAB-CDEF0000000C:everyone:12:deny:delete\n", on: source)
+        try setACL("!#acl 1\ngroup:ABCDEFAB-CDEF-ABCD-EFAB-CDEF0000000C:everyone:12:deny:chown\n", on: source)
         // The source's folder and the destination differ, so inherited rules count too.
         try setACL("!#acl 1\ngroup:ABCDEFAB-CDEF-ABCD-EFAB-CDEF00000014:staff:20:allow,file_inherit:read\n", on: fixture.destination)
         let modified = Date(timeIntervalSince1970: 1_600_000_000)
@@ -56,6 +56,13 @@ final class TransferDurabilityTests: XCTestCase {
         XCTAssertEqual(try everything(about: cloned.url), try everything(about: copied.url))
         XCTAssertEqual(try Data(contentsOf: cloned.url), contents)
         XCTAssertEqual(try Data(contentsOf: copied.url), contents)
+
+        // An ACL that forbids date changes, on the source or passed on by the folder.
+        let deny = "group:ABCDEFAB-CDEF-ABCD-EFAB-CDEF0000000C:everyone:12:deny"
+        try setACL("!#acl 1\n\(deny):writeattr\n", on: source)
+        XCTAssertEqual(try copy(".source-acl.partial", flags: UF_HIDDEN).reports.count, 1)
+        try setACL("!#acl 1\n\(deny),file_inherit:writeattr\n", on: fixture.destination)
+        XCTAssertEqual(try copy(".folder-acl.partial", flags: UF_HIDDEN).reports.count, 1)
     }
 
     func testDescriptorCopyStopThrowsAndLeavesPartialForCallerCleanup() throws {
@@ -313,7 +320,7 @@ final class TransferDurabilityTests: XCTestCase {
             let log = SyncLog()
             let copier: ExportWorker.FileCopier? = injected
                 ? { @Sendable source, target in try FileManager().copyItem(at: source, to: target) } : nil
-            let result = DurableFileIO.observingSyncsForTesting(log.record, refusingSharedSync: refusing) {
+            let result = DurableFileIO.observingSyncsForTesting(log.record, sharedSyncError: refusing ? ENOTSUP : 0) {
                 ExportWorker.copy(items, to: fixture.destination,
                     journalDirectory: fixture.journals, fileCopier: copier,
                     progress: { _, _ in })
@@ -323,6 +330,24 @@ final class TransferDurabilityTests: XCTestCase {
             XCTAssertTrue(signature.contains(Array(repeating: perFile, count: 3).joined(separator: " ")),
                           "injected \(injected), refusing \(refusing): \(signature)")
         }
+    }
+
+    /// A real flush error stops the job; only an unsupported flush is retried per item.
+    func testSharedFlushErrorStopsCopyBeforeAnyFile() throws {
+        let fixture = try Fixture(named: "FlushError")
+        defer { fixture.remove() }
+        let source = fixture.source.appendingPathComponent("IMG.JPG")
+        try Data("photo".utf8).write(to: source)
+        let log = SyncLog()
+        let result = DurableFileIO.observingSyncsForTesting(log.record, sharedSyncError: EIO) {
+            ExportWorker.copy([Self.item(source, size: 5)], to: fixture.destination,
+                journalDirectory: fixture.journals, progress: { _, _ in })
+        }
+        XCTAssertEqual(result.copiedFiles, 0)
+        XCTAssertTrue(result.journalFailure)
+        let signature = log.events.compactMap { fixture.classify($0) }.joined(separator: " ")
+        XCTAssertTrue(signature.contains("J~f J!d J-f"), signature)
+        XCTAssertFalse(signature.contains("T"), signature)
     }
 
     /// Both renames of a Move between folders: new name first, then the old one gone.
@@ -336,7 +361,7 @@ final class TransferDurabilityTests: XCTestCase {
             let source = fixture.source.appendingPathComponent("IMG.JPG")
             try Data("photo".utf8).write(to: source)
             let log = SyncLog()
-            let result = DurableFileIO.observingSyncsForTesting(log.record, refusingSharedSync: refusing) {
+            let result = DurableFileIO.observingSyncsForTesting(log.record, sharedSyncError: refusing ? ENOTSUP : 0) {
                 ExportWorker.move([Self.item(source, size: 5)], to: fixture.destination,
                     journalDirectory: fixture.journals, progress: { _, _ in })
             }

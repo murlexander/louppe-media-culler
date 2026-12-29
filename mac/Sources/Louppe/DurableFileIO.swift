@@ -135,24 +135,20 @@ enum DurableFileIO {
         }
     }
 
-    /// Gives a clone exactly what `copyDescriptor` gives a copy: the same call
-    /// for permissions, ACL, flags, dates and attributes, and a new file's
-    /// creation date, which setting an older modification date moves back to it.
+    /// Gives a clone what `copyDescriptor` gives a copy: a new file's creation
+    /// date, then the same call for permissions, ACL, flags, dates and attributes.
+    /// That call moves the creation date back to an older modification date and
+    /// may apply an ACL that forbids date changes, so it comes second. A folder
+    /// that passes on such an ACL keeps the source's creation date instead.
     static func copyMetadata(_ sourceFD: Int32, toClone targetFD: Int32) throws {
-        var status = stat()
-        guard fchmod(targetFD, 0o600) == 0,
-              fcopyfile(sourceFD, targetFD, nil, copyfile_flags_t(COPYFILE_METADATA)) == 0,
-              fstat(targetFD, &status) == 0 else {
-            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
-        }
         var created = timespec()
         clock_gettime(CLOCK_REALTIME, &created)
-        let modified = status.st_mtimespec
-        if (modified.tv_sec, modified.tv_nsec) < (created.tv_sec, created.tv_nsec) { created = modified }
         var attributes = attrlist()
         attributes.bitmapcount = u_short(ATTR_BIT_MAP_COUNT)
         attributes.commonattr = attrgroup_t(ATTR_CMN_CRTIME)
-        guard fsetattrlist(targetFD, &attributes, &created, MemoryLayout<timespec>.size, 0) == 0 else {
+        _ = fsetattrlist(targetFD, &attributes, &created, MemoryLayout<timespec>.size, 0)
+        guard fchmod(targetFD, 0o600) == 0,
+              fcopyfile(sourceFD, targetFD, nil, copyfile_flags_t(COPYFILE_METADATA)) == 0 else {
             throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
         }
     }
@@ -429,7 +425,7 @@ enum DurableFileIO {
 
         /// Returns only once the contents, then the name in this folder, are durable.
         private func syncNewFile(_ fd: Int32, path: String) throws {
-            if DurableFileIO.syncTogether(fd, then: descriptor) { return }
+            if try DurableFileIO.syncTogether(fd, then: descriptor, path: path) { return }
             try syncDescriptor(fd, path: path, fullSync: true)
             try syncDescriptor(descriptor, path: binding.url.path, fullSync: true)
         }
@@ -548,7 +544,8 @@ enum DurableFileIO {
             // Durability order is destination, then source. Keep syncing the
             // held folders even if one of their pathnames was replaced.
             if targetDirectory.binding != binding,
-               DurableFileIO.syncTogether(targetDirectory.descriptor, then: descriptor) { return }
+               try DurableFileIO.syncTogether(targetDirectory.descriptor, then: descriptor,
+                                              path: targetDirectory.binding.url.path) { return }
             try targetDirectory.sync(policy: policy)
             if targetDirectory.binding != binding {
                 try sync(policy: policy)
@@ -712,8 +709,8 @@ enum DurableFileIO {
             operation: "open directory for sync"
         ) : nil
         defer { if let folder { Darwin.close(folder) } }
-        let awaitsFolderSync = folder.map {
-            onSameAPFSVolume(descriptor, $0) && issue(F_BARRIERFSYNC, descriptor)
+        let awaitsFolderSync = try folder.map {
+            try onSameAPFSVolume(descriptor, $0) && issue(F_BARRIERFSYNC, descriptor, path: temporary.path)
         } ?? false
         if !awaitsFolderSync {
             try syncDescriptor(
@@ -744,7 +741,7 @@ enum DurableFileIO {
         // committed but before the parent-directory sync returned.
         try afterReplaceForTesting()
         if awaitsFolderSync, let folder {
-            if issue(F_FULLFSYNC, folder) { return }
+            if try issue(F_FULLFSYNC, folder, path: parent.path) { return }
             try syncDescriptor(descriptor, path: destination.path, fullSync: true)
         }
         try syncDirectory(parent, fullSync: fullSync)
@@ -1269,16 +1266,16 @@ enum DurableFileIO {
     private static let syncObserverLock = NSLock()
     nonisolated(unsafe) private static var syncObserver: (@Sendable (SyncEventForTesting) -> Void)?
 
-    nonisolated(unsafe) private static var refusesSharedSync = false
+    nonisolated(unsafe) private static var sharedSyncError: Int32 = 0
 
-    /// `refusingSharedSync` fails the full flush that would cover two items.
+    /// `sharedSyncError` fails the full flush that would cover two items.
     static func observingSyncsForTesting<T>(
         _ observer: @escaping @Sendable (SyncEventForTesting) -> Void,
-        refusingSharedSync: Bool = false,
+        sharedSyncError: Int32 = 0,
         perform body: () throws -> T
     ) rethrows -> T {
-        syncObserverLock.withLock { syncObserver = observer; refusesSharedSync = refusingSharedSync }
-        defer { syncObserverLock.withLock { syncObserver = nil; refusesSharedSync = false } }
+        syncObserverLock.withLock { syncObserver = observer; self.sharedSyncError = sharedSyncError }
+        defer { syncObserverLock.withLock { syncObserver = nil; self.sharedSyncError = 0 } }
         return try body()
     }
 
@@ -1319,8 +1316,9 @@ enum DurableFileIO {
     /// of `second` then drains the whole drive, so it covers both (`fcntl(2)`).
     /// Only APFS is trusted: ExFAT answers "done" to both calls, yet the system
     /// documents neither for it. After `false`, flush each item on its own.
-    private static func syncTogether(_ first: Int32, then second: Int32) -> Bool {
-        onSameAPFSVolume(first, second) && issue(F_BARRIERFSYNC, first) && issue(F_FULLFSYNC, second)
+    private static func syncTogether(_ first: Int32, then second: Int32, path: String) throws -> Bool {
+        try onSameAPFSVolume(first, second) && issue(F_BARRIERFSYNC, first, path: path)
+            && issue(F_FULLFSYNC, second, path: path)
     }
 
     private static func onSameAPFSVolume(_ first: Int32, _ second: Int32) -> Bool {
@@ -1330,15 +1328,24 @@ enum DurableFileIO {
             && withUnsafeBytes(of: a.f_fstypename) { $0.starts(with: "apfs\0".utf8) }
     }
 
-    private static func issue(_ command: Int32, _ descriptor: Int32) -> Bool {
+    /// The file system doesn't implement the call. Any other error is real.
+    private static let unsupportedSyncCodes = [EINVAL, ENOTSUP, ENOTTY]
+
+    /// False only where the call isn't supported.
+    private static func issue(_ command: Int32, _ descriptor: Int32, path: String) throws -> Bool {
+        var code: Int32 = 0
 #if LOUPPE_TEST_SEAMS
-        let refused = command == F_FULLFSYNC && syncObserverLock.withLock { refusesSharedSync }
-        recordSyncForTesting(descriptor, refused ? .refused : command == F_FULLFSYNC ? .full : .barrier)
-        if refused { return false }
+        if command == F_FULLFSYNC { code = syncObserverLock.withLock { sharedSyncError } }
+        recordSyncForTesting(descriptor, code != 0 ? .refused : command == F_FULLFSYNC ? .full : .barrier)
 #endif
-        var result: Int32
-        repeat { result = Darwin.fcntl(descriptor, command) } while result != 0 && errno == EINTR
-        return result == 0
+        if code == 0 {
+            repeat { code = Darwin.fcntl(descriptor, command) == 0 ? 0 : errno } while code == EINTR
+        }
+        guard code != 0 else { return true }
+        guard unsupportedSyncCodes.contains(code) else {
+            throw IOError.system(operation: "full sync", path: path, code: code)
+        }
+        return false
     }
 
     private static func syncDescriptor(
@@ -1358,7 +1365,7 @@ enum DurableFileIO {
             let code = errno
             // Some filesystems and directory descriptors do not implement
             // F_FULLFSYNC. `fsync` is still the strongest available contract.
-            if code != EINVAL && code != ENOTSUP && code != ENOTTY {
+            if !unsupportedSyncCodes.contains(code) {
                 throw IOError.system(
                     operation: "full sync",
                     path: path,

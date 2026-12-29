@@ -300,7 +300,8 @@ selected-folder entitlements in `Packaging/Louppe.entitlements`.
   published folder.
 - Copy clones when source and destination share one APFS volume: `fclonefileat`
   from the opened, verified source into the held folder, then today's metadata
-  call, so everything but the shared blocks equals a byte copy. It reports its
+  call, so everything but the shared blocks equals a byte copy. Nothing reads
+  those blocks, so an unreadable one goes unnoticed, as in Finder. It reports its
   bytes once, a Stop takes effect right after it, and the source and space checks
   don't change. A file with any flag except hidden (locked, compressed, not
   downloaded) and any refusal take the byte copy; tests set `UF_NODUMP` for that.
@@ -315,7 +316,7 @@ selected-folder entitlements in `Packaging/Louppe.entitlements`.
   rename. The first gets `F_BARRIERFSYNC`, the second `F_FULLFSYNC`, which drains
   the drive (`DurableFileIO.syncTogether`). Nothing relies on either before the
   second succeeds. Both must be on one APFS volume; elsewhere, or if either call
-  fails, each gets its own full flush. ExFAT returns success for calls that
+  isn't supported, each gets its own full flush; a real error stops the job. ExFAT returns success for calls that
   `fcntl(2)` doesn't list for it, so success alone proves nothing. Session
   sidecars and XMP packets written in place keep separate full flushes.
   Recovery preserves staged/completed copies without the source volume and
