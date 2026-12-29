@@ -193,18 +193,31 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
         }
     }
 
-    /// When the tiles last moved by themselves. A tap right after that was aimed at what stood there before.
-    private var shifted: ContinuousClock.Instant?
+    /// When the tiles last moved by themselves, and what stood where before. A tap right after that was aimed there.
+    private var shifted: (at: ContinuousClock.Instant, from: [(id: String, frame: CGRect)])?
 
     /// Whatever comes or goes among the tiles in view, the first or the last of them moves.
     private func noticingMoves(_ change: () -> Void) {
-        let visible = tilesInView, before = Set([visible.first, visible.last].compactMap(\.self)).map { (stacks[$0].photos[0].id, centerOnScreen(of: $0)) }
+        let before = tilesInView.map { (id: stacks[$0].photos[0].id, frame: frameInView(of: $0)) }
         change()
-        let haveMoved = before.contains { id, center in
-            guard let now = stacks.lastIndex(where: { $0.photos[0].id == id }).map(centerOnScreen) else { return true }
-            return abs(now.x - center.x) > 4 || abs(now.y - center.y) > 4
+        let haveMoved = [before.first, before.last].compactMap(\.self).contains { id, frame in
+            guard let now = index(ofFirst: id).map(frameInView) else { return true }
+            return abs(now.midX - frame.midX) > 4 || abs(now.midY - frame.midY) > 4
         }
-        if haveMoved { shifted = .now }
+        if haveMoved { shifted = (.now, before) }
+    }
+
+    private func index(ofFirst photo: String) -> Int? { stacks.lastIndex { $0.photos[0].id == photo } }
+    private func frameInView(of index: Int) -> CGRect { layout.frame(at: index).offsetBy(dx: 0, dy: -collectionView.contentOffset.y) }
+
+    /// The tile that a tap means, and where he saw it.
+    private func aim(of point: CGPoint) -> (index: Int, frame: CGRect)? {
+        if let shifted, .now - shifted.at < .milliseconds(350) {
+            guard let seen = shifted.from.first(where: { $0.frame.contains(point) }), let index = index(ofFirst: seen.id) else { return nil }
+            return (index, seen.frame)
+        }
+        let inGrid = CGPoint(x: point.x, y: point.y + collectionView.contentOffset.y)
+        return collectionView.indexPathForItem(at: inGrid).map { ($0.item, frameInView(of: $0.item)) }
     }
 
     /// Shows what has come: other photos, or other heights of the bars.
@@ -228,11 +241,6 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
         if case .photo(let id, let date, let center) = place { put(at: index(ofPhoto: id, near: date).map { ($0, center) }) } else { put(at: nil) }
         note()
         if wasFlying { landed() }
-    }
-
-    private func centerOnScreen(of index: Int) -> CGPoint {
-        let frame = layout.frame(at: index)
-        return CGPoint(x: frame.midX, y: frame.midY - collectionView.contentOffset.y)
     }
 
     private func refresh() {
@@ -361,11 +369,10 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
     // MARK: Touch
 
     @objc private func tapped(_ tap: UITapGestureRecognizer) {
-        // The tiles then rest, as after a mark, so that the next tap counts.
-        if let shifted, .now - shifted < .milliseconds(350) { return marked = .now }
-        let point = tap.location(in: collectionView)
-        guard let index = collectionView.indexPathForItem(at: point) else { return }
-        let stack = stacks[index.item], frame = layout.frame(at: index.item)
+        var point = tap.location(in: collectionView)
+        point.y -= collectionView.contentOffset.y
+        guard let (index, frame) = aim(of: point) else { return }
+        let stack = stacks[index]
         let corner = layout.columns == 1 ? 72 : max(44, frame.width * 0.42)
         let fromEdge = collectionView.effectiveUserInterfaceLayoutDirection == .rightToLeft ? point.x - frame.minX : frame.maxX - point.x
         if frame.width >= GridCell.smallestMarkable, fromEdge < corner, frame.maxY - point.y < corner {

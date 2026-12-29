@@ -59,22 +59,20 @@ import XCTest
                 XCTAssertEqual(now.minY, frame.minY, accuracy: 0.5, "with the photos from \(first) on")
             }
         }
-        // A filter whose few photos all fit starts them at the top, so there an older one does move them. For a moment a tap marks nothing.
-        var acts = 0
+        // A filter whose few photos all fit starts them at the top, so there an older one does move them. A tap right after that means what stood there.
+        var opened: [String] = []
         let tap = Tap()
-        grid.act = { _, _ in acts += 1 }
+        grid.act = { stack, _ in opened.append(stack.id) }
         grid.update(stacks: stacks(from: 698), choice: .init(isGrouped: true), decisions: Decisions(), focus: nil)
         RunLoop.main.run(until: .now + 0.4)
         tap.place = CGPoint(x: 60, y: grid.collectionView.adjustedContentInset.top + 40)
         tap.grid = grid.collectionView
         grid.perform(Selector(("tapped:")), with: tap)
-        XCTAssertEqual(acts, 1)
         grid.update(stacks: stacks(from: 697), choice: .init(isGrouped: true), decisions: Decisions(), focus: nil)
         grid.perform(Selector(("tapped:")), with: tap)
-        XCTAssertEqual(acts, 1, "this tap was aimed at another photo")
         RunLoop.main.run(until: .now + 0.4)
         grid.perform(Selector(("tapped:")), with: tap)
-        XCTAssertEqual(acts, 2)
+        XCTAssertEqual(opened, [698, 698, 697].map { photos[$0].id })
         var left = 0, touches: [Bool] = []
         grid.focusLeft = { left += 1 }
         grid.touched = { touches.append($0) }
