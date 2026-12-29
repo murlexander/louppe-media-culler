@@ -97,7 +97,8 @@ Stable releases also update [Homebrew](HOMEBREW.md).
 
 Follow [the 1.9.0 note](https://github.com/murlexander/louppe-media-culler/releases/tag/v1.9.0):
 title `Louppe vX.Y.Z`, one benefit sentence, a few **What’s new** bullets,
-**Download** instructions with minimum macOS, and a changelog link.
+**Download** instructions with minimum macOS, and a changelog link
+(`blob/vX.Y.Z/mac/CHANGELOG.md`, which had no `mac/` up to 1.15.0).
 Begin GitHub release notes with:
 `You can support me: [tip me on Revolut](https://revolut.me/murlexander).`
 Keep the support request in that opening line; omit passing tipping or

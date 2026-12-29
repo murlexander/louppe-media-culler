@@ -19,7 +19,7 @@ try:
 except (OSError, subprocess.TimeoutExpired):
     print('WARN: Spotlight unavailable; bounded filesystem search still used.', file=sys.stderr)
 roots = ['/Applications', home + '/Applications', app + '/dist', home + '/Documents/code/Codex', home + '/Documents/tmp']
-roots += glob.glob(home + '/.t3/worktrees/*/dist') + glob.glob(home + '/.t3/worktrees/*/*/dist')
+roots += [p for q in ('*/dist', '*/*/dist', '*/mac/dist', '*/*/mac/dist') for p in glob.glob(home + '/.t3/worktrees/' + q)]
 roots += glob.glob('/private/tmp/louppe-*')
 for root in roots:
     if not os.path.isdir(root):

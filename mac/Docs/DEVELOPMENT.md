@@ -27,7 +27,7 @@ bundles. Every script uses SwiftPM's default backend; Xcode 27 deprecates
 
 CI skips the build and tests when a change touches nothing the Mac app needs:
 documentation (except `CHANGELOG.md` and `Docs/UPDATES.md`, which the build and
-tests read), `ios/`, `Casks/` or `appcast.xml`
+tests read), `ios/` or `Casks/`
 ([classifier](../../.github/scripts/classify_changes.sh)). The credential scan
 always runs, and the check still reports success. A push that skips the build
 doesn't re-test earlier code, so a red code run stays red on its own commit.

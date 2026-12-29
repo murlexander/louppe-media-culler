@@ -18,6 +18,7 @@ pictures. There is no support team: apps say “Contact Alex”
 - `appcast.xml` stays at the root of `main`. Installed Mac apps look for updates there.
 - `Casks/louppe.rb` stays at the root. Homebrew reads casks from there.
 - `Docs/USER_GUIDE.md` stays as a pointer. Help in Louppe for Mac 1.13.0 to 1.15.0 opens it.
+  `Docs/HOMEBREW.md` and `CHANGELOG.md` stay as pointers for old links.
 - Both apps have the bundle identifier `com.alexandermarkin.louppe`. Another one
   would cost people their ratings or marks and their permissions.
 - An app never changes, moves or deletes someone's photo or file without an

@@ -1,6 +1,6 @@
 #!/bin/bash
 # Decide whether CI must build and test the Mac app. Changes to documentation,
-# the iPhone and iPad app, the Homebrew cask and the update feed don't need it.
+# the iPhone and iPad app and the Homebrew cask don't need it.
 # Usage: classify_changes.sh <event> <base-sha> <head-sha>
 #   pull_request: base = PR base SHA, head = PR head SHA (merge-base diff)
 #   push:         base = the push's `before` SHA, head = the pushed SHA
@@ -23,9 +23,9 @@ decide() {
 }
 
 # Files that no Mac build, bundle or test needs. mac/CHANGELOG.md is bundled and
-# checked by build_app.sh; UpdaterConfigurationTests reads mac/Docs/UPDATES.md.
+# checked by build_app.sh; UpdaterConfigurationTests reads mac/Docs/UPDATES.md
+# and checks the signature of appcast.xml.
 # Markdown deeper in mac/ (Sources, Tests, Packaging, Scripts) counts as code.
-# prepare_update_feed.sh and verify_release.sh --publishing check appcast.xml.
 # Paths not listed here build.
 is_outside_mac_build() {
     case "$1" in
@@ -33,7 +33,7 @@ is_outside_mac_build() {
         mac/Docs/*) return 0 ;;
         mac/*/*) return 1 ;;
         mac/*.md) return 0 ;;
-        ios/* | Casks/* | Docs/* | .agents/* | .claude/* | appcast.xml | .gitignore) return 0 ;;
+        ios/* | Casks/* | Docs/* | .agents/* | .claude/* | .gitignore) return 0 ;;
         */*) return 1 ;;
         *.md | LICENSE) return 0 ;;
         *) return 1 ;;
