@@ -178,7 +178,7 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
     /// A finger is on the grid, the grid still runs, or a tap has just marked and the next one may follow.
     /// Photos that arrive now would end the flight or put another photo under the finger.
     private var isHeld: Bool {
-        collectionView.isTracking || collectionView.isDecelerating || collectionView.isScrollAnimating || marked.map { .now - $0 < Scan.markingPause } == true
+        collectionView.isTracking || collectionView.isDragging || collectionView.isDecelerating || collectionView.isScrollAnimating || marked.map { .now - $0 < Scan.markingPause } == true
     }
     private var marked: ContinuousClock.Instant?
     private var waiting: Task<Void, Never>?
@@ -196,12 +196,21 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
     /// When the tiles last moved by themselves. A tap right after that was aimed at what stood there before.
     private var shifted: ContinuousClock.Instant?
 
-    /// Shows what has come: other photos, or other heights of the bars.
-    private func takeIn() {
-        let last = tilesInView.last.map { (stacks[$0].photos[0].id, centerOnScreen(of: $0)) }
-        defer {
-            if let last, stacks.lastIndex(where: { $0.photos[0].id == last.0 }).map({ Self.isFar(centerOnScreen(of: $0), last.1) }) ?? true { shifted = .now }
+    /// Whatever comes or goes among the tiles in view, the first or the last of them moves.
+    private func noticingMoves(_ change: () -> Void) {
+        let visible = tilesInView, before = Set([visible.first, visible.last].compactMap(\.self)).map { (stacks[$0].photos[0].id, centerOnScreen(of: $0)) }
+        change()
+        let haveMoved = before.contains { id, center in
+            guard let now = stacks.lastIndex(where: { $0.photos[0].id == id }).map(centerOnScreen) else { return true }
+            return abs(now.x - center.x) > 4 || abs(now.y - center.y) > 4
         }
+        if haveMoved { shifted = .now }
+    }
+
+    /// Shows what has come: other photos, or other heights of the bars.
+    private func takeIn() { noticingMoves(takeInNow) }
+
+    private func takeInNow() {
         guard coming != stacks else {
             layout.makeRoom(room)
             if reading == nil { collectionView.contentOffset.y = layout.end }
@@ -225,8 +234,6 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
         let frame = layout.frame(at: index)
         return CGPoint(x: frame.midX, y: frame.midY - collectionView.contentOffset.y)
     }
-
-    private static func isFar(_ one: CGPoint, _ other: CGPoint) -> Bool { abs(one.x - other.x) > 4 || abs(one.y - other.y) > 4 }
 
     private func refresh() {
         revision += 1
@@ -354,7 +361,8 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
     // MARK: Touch
 
     @objc private func tapped(_ tap: UITapGestureRecognizer) {
-        if let shifted, .now - shifted < .milliseconds(350) { return }
+        // The tiles then rest, as after a mark, so that the next tap counts.
+        if let shifted, .now - shifted < .milliseconds(350) { return marked = .now }
         let point = tap.location(in: collectionView)
         guard let index = collectionView.indexPathForItem(at: point) else { return }
         let stack = stacks[index.item], frame = layout.frame(at: index.item)
@@ -433,10 +441,10 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
         restingTop = top
         if isHeld { return takeInAtRest() }
         guard reading != nil else { return takeIn() }
-        layout.makeRoom(room)
-        let place = wasAtTop || layout.fits ? top : collectionView.contentOffset.y
-        if abs(place - collectionView.contentOffset.y) > 4 { shifted = .now }
-        collectionView.contentOffset.y = place
+        noticingMoves {
+            layout.makeRoom(room)
+            if wasAtTop || layout.fits { collectionView.contentOffset.y = top }
+        }
         // Not noted, because the bars also change while a phone turns.
         showDates()
     }
