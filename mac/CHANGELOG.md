@@ -14,6 +14,7 @@
 - See the video's picture follow while you drag its timeline. Before, the picture changed only when you let go. The arrow keys on a selected timeline now move from the current place; before, they jumped to an earlier one.
 - Copy photos that are locked in Finder; the copies are locked too. Before, Copy failed on such a photo and later file jobs could stay blocked. This version also clears that block.
 - Group RAW and JPEG photos taken at the same aperture together. Before, f/6.3 could appear as two groups.
+- See the shutter speed the camera stored for Nikon RAW photos taken at 0.4 seconds. Before, Louppe showed 1/3.
 - See a small preview of a JPEG XL photo at once while the full photo loads. It is the one the camera stored in the file, so a photo you edited in another app can show its old look for a moment, blurred.
 - Launch without waiting for a recent folder on a slow or disconnected drive. The start screen appears and the recent folders follow when the drive answers.
 - With VoiceOver, an action always goes to the photo you heard. Before, if a new file arrived while VoiceOver was on a thumbnail, Mark Yes, stars and labels could go to the photo that had moved into its place.
