@@ -1,78 +1,54 @@
-# Louppe app backlog
+# Louppe for Mac: backlog
 
-Updated on 8 December 2026. **1.15.0 (20) is published** on GitHub, Sparkle and
-Homebrew (8 December; [release record](Docs/Archive/2026-12-08/RELEASE_1.15.0_PREPARATION_2026-12-08.md)).
-It is also live on the App Store.
-Implemented changes belong in [CHANGELOG.md](CHANGELOG.md); this backlog
-contains unfinished work only.
+Updated on 29 December 2026. 1.15.0 (20) is published on GitHub, Sparkle, Homebrew
+and the App Store. 1.16.0 (21) is on `main` and on hold until Alex says when.
+Finished work is in [CHANGELOG.md](CHANGELOG.md); this backlog holds unfinished
+work only.
 
-[Release procedure](#release-procedure) ·
+[Release 1.16](#release-116) · [Agent work](#agent-work) ·
 [Manual acceptance](#manual-acceptance-needs-hardware-or-alex) ·
-[Agent work](#agent-work) · [Later and research](#later-and-research)
+[Later and research](#later-and-research) ·
+[Decisions already made](#decisions-already-made) ·
+[Release procedure](#release-procedure)
 
 [App guide](Docs/DEVELOPMENT.md) · [Website backlog](https://github.com/murlexander/louppe-website/blob/main/BACKLOG.md) ·
-[1.15.0 release record](Docs/Archive/2026-12-08/RELEASE_1.15.0_PREPARATION_2026-12-08.md) ·
-[1.14.1 release record](Docs/Archive/2026-11-17/RELEASE_1.14.1_PREPARATION_2026-11-17.md) ·
-[1.14.0 release record](Docs/Archive/2026-11-13/RELEASE_1.14.0_PREPARATION_2026-11-13.md) ·
-[1.13.1 release record](Docs/Archive/2026-11-04/RELEASE_1.13.1_PREPARATION_2026-11-04.md) ·
-[1.13 release record](Docs/Archive/2026-11-04/RELEASE_1.13_PREPARATION_2026-11-04.md) ·
-[1.13 backlog record](Docs/Archive/2026-11-04/BACKLOG_1.13_2026-11-04.md)
+[release and audit records](Docs/Archive/)
 
-Keep audit IDs stable and each task in one list. Check current code and reproduce
-suspected bugs before changing behavior. Implementation alone does not close
-manual acceptance. Completed outcomes stay in version history and dated reports.
-Research notes, publicity plans, and CAS notes stay in Obsidian.
+Keep audit IDs (AUD-…) stable and each task in one list. Delete an item when it
+is done. Check current code and reproduce suspected bugs before changing
+behavior. Implementation alone does not close manual acceptance. Research notes,
+publicity plans and CAS notes stay in Obsidian.
 
-Closed in 1.13, with evidence in the dated records: large-folder opening, pinned
-archives, Photos album organization and archive folder navigation (agent work);
-AUD-05, 09, 10, 11, 12, 13, 14, 15, 17 and 21; and the agent-runnable parts of
-AUD-03, 18, 19, 20, 28 and 29. Their remaining hardware and people checks are
-listed once under Manual acceptance.
+## Release 1.16
 
-## Release procedure
+On hold (Alex, 29 December 2026): he will say when. Follow the
+[release procedure](#release-procedure); these are the steps only 1.16 needs.
 
-The 1.13 and 1.13.1 releases followed these steps; reuse them for the next
-version (see [UPDATES.md](Docs/UPDATES.md), [APP_STORE.md](Docs/APP_STORE.md) and
-the [1.13.1 record](Docs/Archive/2026-11-04/RELEASE_1.13.1_PREPARATION_2026-11-04.md)). A new Store
-submission replaces one still in review, so coordinate with the App Store session.
+- [ ] **Build.** No 1.16 build was ever uploaded, so build number 21 is free. Build, sign and notarize from `main`, and correct the changelog date. The release notes link `blob/v1.16.0/mac/CHANGELOG.md`. Drafts of the notes, older than the map, camera and speed work, are in `dist/release-preparation/1.16.0-text-drafts-2026-12-22`.
+- [ ] **Website first.** Branch `site-1.16` (worktree `~/.push-worktrees/louppe-site-116`) holds only page text: features, and the privacy page with the map and the usage counts. Merge website `main` into it, set the privacy date, go through “Louppe 1.16 copy” in its `BACKLOG.md`, and publish it before the app, so “What’s sent” opens the finished page.
+- [ ] **Usage counts.** The Worker and database at `louppe-counts.alex-markin.com` are live with all six counts; the read token is in Keychain `louppe-counts`/`read-token`. In App Store Connect, set the privacy answers to Product Interaction, Analytics, not linked, no tracking, and add a review note about the counts and `network.client`. Then update the `louppe-stats` skill: add the app counts; `Louppe.zip` counts installs, `Louppe-update.zip` counts Sparkle updates.
+- [ ] **App Store Connect.** Use the 1.16.0 draft (release type manual). Its 11 locales still hold the 1.15 text: fill all 15 from `Docs/app-store-1.16/metadata.json` when the build is there. Polish, Korean, Italian and Dutch are new; the US name test waits for the next version. The review notes are in `Docs/APP_STORE_LISTING.md` and `Docs/APP_STORE.md`, the signed-build checks for the map in `~/Documents/code/Codex/2026-12-23-bold-push/louppe-growth/release-1.16-map.md`, whose listing text is out of date.
+  - The age rating answers are due 15 January 2027. A featuring nomination names 14 January; if the release moves, change its date.
+  - Declare Dark Interface, Differentiate Without Color Alone and Reduced Motion for Mac. Leave out VoiceOver, Voice Control, Sufficient Contrast, Captions and Audio Descriptions until someone tests them.
+- [ ] **Store pictures.** The preview video and the first screenshot (11 locales) are in the draft, made from `e82941d6`: `media-library/2026-12-26-store-preview/exports/`. Make them again if the toolbar, Gallery, Grid, Map, Filter or Export changes before the release. Replace only screenshot 1 and keep the subtitle “Rate & sort RAW, JPEG, video”.
 
-1. Bump `VERSION` once, finalize `## <version> (<build>) — <date>`, push
-   fast-forward to `origin` (never the `murlexander` remote) and wait for green CI.
-2. Run the full suite, the window-raising suites (idle ≥ 300 s), the four install
-   gates and `Tests/run_performance_checks.sh` on that commit. Bring `verify-louppe` up to date
-   with pstack's `maintain-verification-skill` pass (read it from
-   `cursor/plugins/pstack/skills/`).
-3. After `source Scripts/lib/xcode_env.sh` and
-   `export LOUPPE_SCRATCH_PATH="$LOUPPE_RELEASE_SCRATCH_PATH"` (the Mac's default
-   toolchain is the Command Line Tools, which can't build SwiftUI macros):
-   `./build_app.sh --developer-id 'Developer ID Application: SAMO DANNI EOOD (P6F95J4ZPA)'`,
-   `./Scripts/notarize_release.sh --keychain-profile louppe-notary`,
-   `./Scripts/prepare_update_feed.sh`, `./Scripts/verify_release.sh --publishing`.
-   The release scratch is in `/private/tmp` (cleared at restart), so run these
-   commands in one session.
-   Keep the app, ZIP, notarization files and feed in
-   `dist/release-preparation/<version>-<build>-<date>/direct/`.
-4. `git tag -a v<version> <commit>`, push the tag, `gh release create v<version>
-   <Louppe.zip> <Louppe-update.zip> --title "Louppe v<version>" --notes-file <notes> --verify-tag --latest`,
-   then commit and push `appcast.xml` at the repository root. The Homebrew workflow retries its push if
-   the feed commit lands first; rerun it only if all five attempts fail. Check the
-   public ZIP hash, feed bytes, both Sparkle signatures, latest-download and the
-   six website pages.
-5. Idle-gated, upgrade an isolated copy of the previous public archive with the
-   retained headless Sparkle driver (`headless-update.swift`, `run-idle-checks.sh`
-   in the newest release-preparation folder's `sparkle-check/`; update the paths),
-   linked to the previous archive's Sparkle and signed with the Developer ID
-   identity, outside iCloud, and compare `Contents/`.
-6. Replace `/Applications/Louppe.app` with the released archive after the install
-   gates; quit Louppe by PID only if it is running; preserve preferences.
-7. In a new shell, so the direct build's scratch path isn't shared, and in a
-   detached checkout of the tag: `./build_app.sh --app-store`,
-   `./Scripts/verify_release.sh --app-store`, `./Scripts/package_app_store.sh
-   --application-identity 'Apple Distribution: SAMO DANNI EOOD (P6F95J4ZPA)'
-   --installer-identity '3rd Party Mac Developer Installer: SAMO DANNI EOOD (P6F95J4ZPA)'`.
-   Hand the pkg path, SHA-256, size and commit to the App Store session; Alex
-   clicks Deliver in Transporter.
-8. Write `Docs/Archive/<date>/RELEASE_<version>_PREPARATION_<date>.md` and update this backlog.
+## Agent work
+
+- [ ] **Folder name in the window title (Alex, 29 December 2026: worth doing; from the 19 November review).** Today the window has no title and draws the folder name and counts in the middle of the toolbar.
+  - The title is the selected subfolder's name, else the opened folder's, or the Photos batch title. The counts and the save status are the subtitle; “Not saved” and “Check saving” come first, so they never get cut off. While a folder opens, the subtitle shows the progress.
+  - What it gives: long names stay readable, and the Window menu, Mission Control and VoiceOver name the folder.
+  - Keep the breadcrumb row, the Browser and Info pill, the Map button, and the places of Filter and Sort. The folder name stops being a button, so closing the folder and Review tips each need another place.
+  - The November prototype predates the Map button and the pill and was deleted. Start again from `main`, and show Alex pictures at normal and narrow widths, in Arabic and while opening, before merging.
+- [ ] **Louppe for iPhone and iPad: finish its App Store release.** Upload and submission each need Alex's yes. Open: the final build, screenshots in the draft, and a real tip on a device. Steps: `../ios/Store/README.md`. In the first Mac release after that app is out, drop the support letter's line about it.
+- [ ] **Time zone of a RAW in Info.** Info shows a zone for a JPEG but not for a Nikon NEF or Fujifilm RAF, because ImageIO leaves the offset out although the file holds it. Dates and order don't depend on it.
+- [ ] **Remembered-folder opening, checks.** On the real exFAT archive (read-only) and live in light and dark; VoiceOver on its disabled "All Media › folder" row (the chevron is hidden; the row isn't checked), on the Folders pane's path (read as one value), and on the toolbar status (both lines once, no announcements while the count changes). Design: [folder-first brief](Docs/Archive/2026-12-15/ARCHIVE_FOLDER_FIRST_2026-12-15.md).
+- [ ] **Warm-open stall at Ready.** A warm, pinned open of 16,848 JPEGs on FSKit exFAT blocks the main thread 250–257 ms at Ready. Of that, 216–218 ms (`readyViewSwap`) is SwiftUI building and laying out Ready's tree: about 105 ms for Grid (27 new cells), 90 ms for the Folders pane, 40 ms for Info, 54 ms for the toolbar and the rest. No single view costs enough for a small fix, and reusing the opening grid's cell hosts made it 60 ms slower.
+- [ ] **XMP job cost, later.** Census visits grow with families × folder size (4k flat-folder Move ≈ 6.4 min, as in 1.14.0). Whole-job runner: `Tests/run_xmp_job_cost.sh`. Candidate design: one census per directory per batch with a kqueue change proof on the verified descriptor and a full re-census on any event; local APFS/HFS only. Ship only with a confirmed ≥20% 4k flat-folder gain, keeping fresh descriptor-bound checks and the between-family regression.
+- [ ] **Verify** stereo/APAC fallback analysis with a real iPhone spatial recording; sandboxed Copy from a granted external-drive subfolder; XMP planning on a volume with unknown case sensitivity.
+- [ ] **Pins on an absent server.** A real dead server isn't measured. While one pin doesn't answer, a change to another (its drive connected, for example) shows only when that pin is opened.
+- [ ] **`verify-louppe`:** add an Apple Photos feature file (opening a selection and Add to Album on the progress panel; tier B only) and run the live pass of the maintenance procedure, which needs Louppe closed or a handover.
+- [ ] **Smoke driver for the installed app:** folder click focus, view switching and playback, checking screen lock, frontmost app and point ownership before every event. Runs only when Alex hands over the desktop.
+- [ ] **Usage counts Worker, with its next deploy:** rate-limit IPv6 callers by /64 prefix, not by single address.
 
 ## Manual acceptance (needs hardware or Alex)
 
@@ -90,15 +66,14 @@ None counts as passed until run in its stated environment. Owner: **Alex** unles
 - [ ] **Location in real camera files:** a Canon, Nikon, Sony and Fujifilm RAW with GPS, and an iPhone Live Photo pair. Tests use small generated files with made-up places.
 - [ ] **macOS 14:** the first map opening and the muted map style.
 - [ ] **Translations:** the map strings in Spanish, Simplified Chinese, Hindi, Portuguese and Arabic, reviewed by a native speaker.
-- [ ] **louppe.eu privacy page:** the map text is on website branch `site-1.16`; publish it before this ships.
 
 ### 1.16 checks
 
 - [ ] **Usage counts end to end:** a release build (direct and signed Store) sends each of the six counts once to the deployed Worker, and Don’t Share sends nothing. Owner: agent with the Worker deployed.
+- [ ] **Signing with Xcode 27.3:** a Developer ID build and a signed Store package. Owner: agent with the signing identities.
 - [ ] **Store signing:** `package_app_store.sh` accepts the six entitlements, including outgoing network and USB, with the real identities.
 - [ ] **VoiceOver reading order:** the Welcome usage-counts section (heading, question with its What’s sent link, then Share and Don’t Share), the Settings switch, and Alex's support letter (heading, text, then its buttons; Return presses none).
-
-- [ ] **Share, live:** an AirDrop that arrives, Export's sheet closing after it, and the share menu in the signed App Store build.
+- [ ] **Share, live:** the JPEG Only and RAW + JPEG menu on a real pair, an AirDrop that arrives, Export's sheet closing after it, and the share menu in the signed App Store build.
 - [ ] **Arabic leftovers:** the Filter and Sort popovers were fixed and checked in the installed app (22 December). Segmented controls such as Filter's Decision row still keep left-to-right order, and the Review tips popover got the same fix but wasn't opened live.
 
 ### 1.15 checks
@@ -108,12 +83,12 @@ None counts as passed until run in its stated environment. Owner: **Alex** unles
 - [ ] **Window activity and accessibility:** selection outlines while switching real windows with Increase Contrast and Differentiate Without Color, over bright and dark media.
 - [ ] **Camera in the Store build:** the installed direct build opened an X-T50 on 27 December (started from T3 Code, so with its permission; the prompt on a normal launch was not checked). Still to do: open a camera, export and clean up with the build signed for the Store. A sandboxed test app with these six entitlements found and read an X-T50. Not tried in the sandbox: fetching a whole file (`download`), which only cameras without partial reads need. Owner: agent with the signing identities.
 - [ ] **Recent folders and pins, live:** a drive that sleeps, is ejected and comes back while the start screen shows.
+- [ ] **X-T50 after the 28 December cleanup:** stopping Clean Up on a camera changed (`CancelFlag`). With the camera connected, run `LOUPPE_REAL_CAMERA=1 Scripts/test.sh --filter CameraFolderTests`; it only reads. Owner: agent, when it is plugged in.
 - [ ] **Culling on other cameras:** Canon, Nikon and Sony over PTP, one that refuses partial reads, a camera with two cards, a card with video folders, and clips, also over 4 GB. Checked only with a Fujifilm X-T50.
 - [ ] **Deleting on other cameras:** whether a RAW stays when its JPEG is deleted, on Canon, Nikon and Sony. An X-T50 keeps it (26 December 2026). Louppe checks this on each camera and keeps a copy until then (`CameraFolder.partners`).
 - [ ] **Nikon clips over 4 GB by cable:** Nikon has its own 64-bit size (0x9421) and read (0x9431) commands, through `requestSendPTPCommand`. Until then such clips don't open. Needs a Nikon.
 - [ ] **Cards and folder switching:** Rename/Organize, Undo and interrupted recovery on an exFAT card; quick Finder, Dock and pinned-folder switching in the signed sandboxed build.
 - [ ] **Displays and playback:** Retina/non-Retina display changes, resizing and full screen while photos decode; video full screen and Picture in Picture.
-
 - [ ] **Photos portrait playback:** verify full top/bottom bars while playing and resizing portrait/rotated originals; live light/dark captures verify the paused first-frame fit.
 - [ ] **Store Photos cache cleanup:** verify batch retirement and retry inside the sandboxed Store build; restricted-ancestor filesystem tests do not replace runtime acceptance.
 - [ ] **Opening gestures:** verify native Shift/Command input through Opening-to-Ready handoff; composed tests exercise public controls and captures verify outlines.
@@ -121,7 +96,6 @@ None counts as passed until run in its stated environment. Owner: **Alex** unles
 - [ ] **Live choice menus:** open the native choices inside Sort/Filter; live captures cover the toolbar popovers themselves.
 - [ ] **Shortcut keyboard map:** VoiceOver and Full Keyboard Access through the chosen-key row, **Assign…** and focus returning to the key after Clear; the open Assign menu in a live capture. Keys stay 27 points high (arrows 12), below the 36-point touch target, and the map has one Tab stop per key rather than arrow-key movement.
 - [ ] **100% RAW panning:** inspect recovered sharp tiles and unavailable overlays while panning away and back on real RAW media; deterministic mounted tests cover the cancellation race.
-
 - [ ] **1.15 nested-session merge:** in the signed App Store build, a child opened alone imports nothing from its parent, and with a pin or recent on the parent (also after renaming it) it imports; in the Developer ID build an ancestor merge through a real pin raises no privacy prompt; nested sidecars on exFAT and other removable volumes.
 - [ ] **1.15 drag-out:** a same-volume Finder drop copies (no modifier, ⌘, ⌥) and leaves the source unchanged; the Dock Trash refuses the drop; dragging from an inactive Louppe window leaves it behind the drop target while a plain click activates it; drag-out and Open With in the sandboxed Store build, including a reopened bookmark.
 - [ ] **1.15 Open With and Maps:** Lightroom Classic, Capture One and Photoshop accept the files; Preview and Default App open them; Open in Maps shows the right point on macOS 14.0–14.3 and 14.4+.
@@ -195,100 +169,9 @@ None counts as passed until run in its stated environment. Owner: **Alex** unles
   `DT*` and `CFBundleSupportedPlatforms` keys from SwiftPM; only a real Store
   upload proves App Store validation accepts them.
 
-## Agent work
-
-Optimized whole-job XMP measurements put ordinary Copy, Move and publication
-jobs within 0.69–1.17× of 1.14.0, so the census redesign below waits. The 1.15
-checks above remain unverified for 1.15.0.
-
-- [ ] **1.16: finish the usage-counts release (Alex approved adding them to 1.16 on 22 December; the release itself needs his yes).** The app side is on `main`. The Worker's code and the `app_counts` collector are on website `main` since 29 December. Only the page text (features, and the privacy page in six languages, also with the iPhone and iPad counts) waits in website branch `site-1.16`. The Worker and D1 database at `louppe-counts.alex-markin.com` are live with all six counts; the read token is in Keychain `louppe-counts`/`read-token`, and the Worker keeps only its SHA-256. At release: publish `site-1.16` before the app, so “What’s sent” opens the finished privacy page; run the update-feed preparation and `Scripts/verify_release.sh --publishing`; update the `louppe-stats` skill (add app counts; `Louppe.zip` counts installs, `Louppe-update.zip` counts Sparkle updates); in App Store Connect, set the privacy answers to Product Interaction, Analytics, not linked, no tracking, and add a review note about the counts and `network.client`. Optional with the next Worker deploy: rate-limit IPv6 callers by /64 prefix, not by single address.
-- [ ] **Louppe for iPhone and iPad: finish its App Store release (Alex approved preparing it 26 December; upload and submission each need his yes).** The app is called Louppe, not Louppe Pocket. Its iOS 1.0 draft is in this app's App Store Connect record with text in 11 languages and review notes. Build 222 is in TestFlight since 28 December, and its privacy text is live on louppe.eu. Open: the final build, screenshots in the draft, and a real tip on a device. Steps: `ios/Store/README.md`.
-- [ ] **1.16 also carries the speed work, culling from a camera and Alex's support letter (Alex approved 26 December).** All three are in the 1.16.0 changelog entry; correct its date at release. The Store text with them is in `Docs/app-store-1.16/metadata.json`, the louppe.eu text on website branch `site-1.16`. Drop the letter's line about the iPhone and iPad app in the first Mac release after that app is out.
-- [ ] **1.16: the map view ships in it (Alex approved 24 December).** The packages prepared on 22 December have the same version and build number but lack the map, the speed work and cameras. They are in `dist/release-preparation/1.16.0-21-2026-12-22-OUTDATED-do-not-publish`: rebuild, sign, and notarize from `main`, and correct the changelog date. The website for 1.16 is branch `site-1.16` (worktree `~/.push-worktrees/louppe-site-116`): merge website `main` into it just before publishing, set the privacy date, and go through “Louppe 1.16 copy” in its `BACKLOG.md`. The Store text is only in `Docs/app-store-1.16/metadata.json` and the review notes in `Docs/APP_STORE_LISTING.md` and `Docs/APP_STORE.md`; the signed-build checks for the map are in `~/Documents/code/Codex/2026-12-23-bold-push/louppe-growth/release-1.16-map.md`, whose listing text is out of date. Polish, Korean, Italian, and Dutch Store pages go out with 1.16 (Alex approved 24 December); the US name test waits for the version after it.
-- [ ] **1.16 in App Store Connect: the draft exists (Alex approved 26 December).** Use the 1.16.0 draft instead of creating a version. It has no build, its release type is manual, both new age rating questions are answered No, and Graphics & Design is the second category. The age rating answers are due 15 January 2027, and a featuring nomination went to Apple with 14 January as the date; if the release moves, change the nomination's date. Still to do:
-  - **Text and build (read 28 December):** the 11 locales still hold the 1.15 text, and Polish, Korean, Italian and Dutch are not in the draft. Fill all 15 from `Docs/app-store-1.16/metadata.json` when the build is there. No 1.16 build was ever uploaded, so build number 21 is free.
-  - **Accessibility labels:** declare Dark Interface, Differentiate Without Color Alone and Reduced Motion for Mac, and publish them with 1.16. Leave out VoiceOver, Voice Control, Sufficient Contrast, Captions and Audio Descriptions until someone tests them.
-  - **Preview video:** filmed from `e82941d6` and uploaded to the draft's en-US page on 26 December: `media-library/2026-12-26-store-preview/exports/en-US/louppe-preview.mp4`. Its poster is the map frame (16.5 s). Apple finished processing it, and the draft holds the poster time (checked 28 December). Film again if the toolbar, Gallery, Grid, Map, Filter or Export changes before 1.16 ships.
-- [ ] **Store first screenshot for 1.16 (Alex approved the design 8 December): uploaded to the draft 26 December, goes live with 1.16.** Recaptured in the active window on 26 December from `e82941d6`, with the Map button and without faces, in all 11 locales: `media-library/2026-12-26-store-preview/exports/<locale>/01-ratings.jpg`. Replace only scene 1, keep the subtitle “Rate & sort RAW, JPEG, video”, and recapture if the Grid or toolbar changes before 1.16 ships. The captions outside English have had no native review.
-- [ ] **Candidates after 1.15.0: consistency review leftovers (don't start without Alex's yes).** From the 19 November review (Opus + Fable, artifact `WHYu4ekaQePsAfMgg53Cc9`): the folder as the native window title with counts as its subtitle (F15; the prototype in `~/.louppe-worktrees/consistency-ae` needs rework); Customize Toolbar (O13); system symbol transitions on single icons (O15/F16); native drag-to-reorder in Rename and Organize on macOS 27, with locked levels in their own non-reorderable group (O11). The video corner capsule and Welcome's size observer are on `main`. Dropped after the 21 December review: toolbar priorities and the Export check animation.
-- [x] **Name skipped files too (Alex approved on 22 December, for after 1.16).** The notice that names a left-out folder also names photo, video and audio files whose names macOS can't read, and any file whose extension it can't read. Text files with such names are still skipped with no notice.
-- [ ] **After 1.16: read the time zone offset from Nikon RAW (Alex approved 26 December).** Info says “No UTC offset; assumed Europe/Madrid” for `DSC_5836.NEF` (Z 6II), but exiftool finds `OffsetTime` +03:00 in its ExifIFD. An X-T50 RAF does the same while its JPEG shows UTC+01:00 (27 December, opened from the camera). ImageIO returns no offset keys for the file, so `MetadataExtractor.captureDateEvidence` falls back to the Mac's own zone. Read the offset from the file when ImageIO omits it. First check which other cameras and RAW types this affects, and what the wrong zone changes besides Info.
-- [ ] **Archive work, next.**
-  - Design: [folder-first brief](Docs/Archive/2026-12-15/ARCHIVE_FOLDER_FIRST_2026-12-15.md).
-  - [x] **Read-only folder navigation during opening.** Opening shows the
-    remembered folder (verified by directory identity) read-only until Ready;
-    cold exFAT first-folder pixels 4.0 s → 0.7 s pinned, 11.9 s → 5.8 s with an
-    empty index ([numbers](Docs/PERFORMANCE.md#main-actor-rule)).
-    Choosing another folder before Ready is not offered.
-  - [ ] **Verify** the remembered-folder opening on the real exFAT archive
-    (read-only) and live in light and dark, and VoiceOver on its disabled
-    "All Media › folder" row (the chevron is hidden; the row isn't checked),
-    on the Folders pane's path (read as one value), and on the toolbar status
-    (both lines once, no announcements while the count changes).
-  - [ ] **Warm-open stall at Ready.** A warm, pinned open of 16,848 JPEGs
-    on FSKit exFAT blocks the main thread 250–257 ms at Ready (it was 286–305
-    ms; an APFS copy matched the earlier figure), in a remembered folder or
-    All Media. `mainPublication`
-    is now 29–34 ms. The handoff checks only the handed-off files, and L10n
-    caches validated templates. The rest, 216–218 ms (`readyViewSwap`), is
-    SwiftUI building and laying out Ready's tree. Blanking one subtree at a
-    time took about 105 ms off for Grid (27 new cells), 90 ms for the
-    Folders pane, 40 ms for Info and left 54 ms for the toolbar and the rest.
-    No single view costs enough for a small fix, and reusing the opening
-    grid's cell hosts made the swap 60 ms slower.
-  - **Incremental reconnect: not planned for exFAT.** A matching directory
-    mtime doesn't prove unchanged membership across a remount (2-second
-    resolution, ancestors unchanged, no FSKit guarantee); keep the full scan.
-
-- [x] **Photos staging cleanup:** yield bounded, freshly journal-checked chunks to pending file-command workers; retain recovery sources and retry markers.
-- [x] **Grid follow after filtering:** pointer decisions preserve browsing position without suppressing the next keyboard follow.
-- [x] **Opening modifier selection:** implicit current, range anchors and Command toggles match Ready through physical-file handoff.
-- [ ] **Later, XMP job cost:** census visits grow with families × folder size (4k flat-folder Move ≈ 6.4 min, as in 1.14.0). Whole-job runner: `Tests/run_xmp_job_cost.sh`. Candidate design: one census per directory per batch with a kqueue change proof on the verified descriptor and a full re-census on any event; local APFS/HFS only. Ship only with a confirmed ≥20% 4k flat-folder gain, keeping fresh descriptor-bound checks and the between-family regression.
-- [x] **Follow-up, suite isolation:** await visible Grid thumbnail pixels even after shared-cache eviction; isolate view preferences and close the host. Match the collection’s nonconcurrent document and await isolated native wheel bounds changes before mixed gestures. Keep viewport, media-read and timing assertions.
-- [x] **Follow-up, connected-drive accessibility harness:** the hosted rows' labels, capacity (including "Capacity unavailable") and Choose press are checked offscreen through SwiftUI's accessibility tree, one button per drive, each choosing its own folder.
-
-- [x] **Alternate-track analysis:** language alternatives in one audible group measure the enabled default track; Info's meters and Gallery's waveform show it only while the player plays that default option.
-- [ ] **Verify** stereo/APAC fallback analysis with a real iPhone spatial recording; sandboxed Copy from a granted external-drive subfolder; XMP planning on a volume with unknown case sensitivity.
-- [x] **Bound and drain** native video-header reads: timeout and scan cancellation call `cancelLoading()`, the asset is released off the scan workers, and at most four abandoned reads stay counted before new reads report unavailable.
-- [ ] **Pins on an absent server, what's left.** Another pin's slow bookmark no longer delays an opening. The pin list shows at launch without waiting for it. A real dead server isn't measured, and while one pin doesn't answer, a change to another (its drive connected, for example) shows only when that pin is opened. Alex said no on 22 December to resolving with `.withoutMounting`: an unmounted share would then read as unavailable and a click would ask to locate it.
-- [x] **Header-read follow-ups (review, 15 December 2026), closed on 22 December without changes.**
-  - A process-wide limit on header reads would matter only for overlapping scans of a volume that hangs, and could make a healthy scan wait.
-  - The Photos original lane holds one thread for at most about 16 s. Moving it off the detached task would lose that task's cancellation.
-  - Language alternatives that differ only by region (`pt-BR`/`pt-PT`) or share a language (commentary) are rare and shown as unavailable. A guess could measure the wrong track.
-  - A media file whose scan couldn't read it has no length in Grid's badge or in sorting until a rescan. Failed reads aren't cached, so ⌘R tries again, and Gallery uses the player's length.
-- [ ] **1.15 follow-ups from the 1.14.0 release (13 November 2026).**
-  - [x] Prevent hardened-runtime signature false failures from early-exit pipes; fixtures retain unsigned, wrong-team and missing-runtime rejection.
-  - [x] Check native Filter search focus-ring coloring: retain the system keyboard-focus indicator. The macOS 27.2 SDK has no per-field color setter; suppressing/replacing the ring would lose native focus behavior.
-- [ ] **Follow-ups from the 1.15.0 release (8 December 2026).**
-  - `verify-louppe`: add an Apple Photos feature file (opening a selection and
-    Add to Album on the progress panel; tier B only) and run the live pass of
-    the maintenance procedure, which needs Louppe closed or a handover.
-- [x] **AUD-06: remaining projection costs.** At 100k (optimized), filter
-  toggles take ≤ 28 ms, Name → date 12 ms, search apply 20 ms, grouped restore
-  under camera, file type or subfolder 5–13 ms, the first Subfolder sort
-  21–38 ms, a decision-only predicate 8 ms, and Select All → decision on 100k RAW+JPEG pairs ~100 ms whether or not the
-  proof queue is running. Reviewed on 22 December and left as they are:
-  - Undo of that batch takes about 145 ms (×1.15 the decision). Two small changes,
-    reusing a pair's index and reading only decisions, gave 144.9 → 143.6 ms
-    (median of 7 interleaved runs each, 141.7–158.0 and 132.3–145.2), far below the
-    20% needed to land; Undo of 1 or 50 items stayed under 0.1 ms. Fusing the reads
-    into the decision writes under one lock is untried.
-  - Pausing a 200k-file proof pass releases its admitted file list on the main
-    actor when the pass ends (~44 ms), too short to notice on one click.
-  - Folder transitions (`openFolder`, `rescan` and about six more) clear
-    `isSessionTransitioning` before `beginOpeningFolder`, so the outgoing
-    session restarts prefetch, quality cues and its proof pass for one turn.
-    That is wasted background work with no wait for the user, and the fix
-    would reorder all of those paths.
-- [ ] **Agent tooling follow-ups (audit of 20 agent threads, 9 November 2026).**
-  The entry-point scripts landed; these remain, highest value first.
-  - A guarded installed-app smoke driver (screen lock, frontmost app and point
-    ownership checked before every event) for folder click focus, view switching
-    and playback; runs only when Alex hands over the desktop.
-
 ## Later and research
 
-These are deferred ideas, not committed implementation scope for 1.13.
+These are deferred ideas. None starts without Alex's yes.
 
 - [ ] **Idea: mark before a large archive finishes checking.** Alex on 22 December:
   not now, keep it as an idea to develop. Buffered Yes/No and Undo for one
@@ -303,16 +186,14 @@ These are deferred ideas, not committed implementation scope for 1.13.
   views, and reusing only the grid's cell hosts made the swap 60 ms slower.
 - [ ] **Archive gateway, from Alex on 25 October 2026.** Make Louppe a familiar front
   door to existing media, with culling as one activity. Product ideas below are
-  deferred; large-folder performance and remembered/pinned archives shipped in 1.13.
+  deferred.
   - **Offline browsing.** Retain budgeted thumbnails/metadata for disconnected
     archives, clearly distinguish unavailable originals, and identify the drive
     needed for full detail or export. Open a disconnected pin read-only from the
     cache with a "Connect <drive>" banner, and give pinned archives their own
-    cache budget: the metadata index (32 folders, 40,000 entries per snapshot)
-    is too small for one large archive, and other folders can evict it.
+    thumbnail budget.
   - **Navigation through time.** Move from years to months to shoots to images;
-    retain folder navigation and stable browsing anchors. The scrubber and Jump
-    to Date are planned under Agent work; shoots remain here.
+    retain folder navigation and stable browsing anchors.
   - **Search across archives.** Query the metadata index of every pin, including
     disconnected ones (date range, camera, lens, film simulation, rating,
     decision, filename), and name the drive holding each result. Builds on the
@@ -341,8 +222,6 @@ These are deferred ideas, not committed implementation scope for 1.13.
 - [ ] **Additional rename recipes.** Obtain Alex's desired ExifRenamer filename
   pattern before adding recipe controls. Keep exact previews, family/collision
   checks, and journaled undo.
-- [ ] **Embedded shoot map.** Consider only after demand justifies the interface
-  and resource costs; the explicit Open in Maps action is planned under Agent work.
 - [ ] Portable recovery beyond the same relative filename: copied-and-renamed
   or reorganized copies need explicit remapping/verified content discovery.
   Physical originals already follow unique disk identity. Design recovery-history
@@ -365,10 +244,11 @@ These are deferred ideas, not committed implementation scope for 1.13.
   finalist comparison. Recheck models/pricing/privacy and validate usefulness;
   no models, cloud/API calls, uploads or automatic ratings in the first prototype.
 - [ ] Scenes / chronological-story review.
-- [ ] iPad Grid companion.
 - [ ] Embedded metadata in exported JPEG copies only, with a separate safety design.
-- [ ] **UI review follow-ups after 1.13, from Alex on 4 November 2026.** From the
-  blind screenshot review of the 1.13 UI polish; not for 1.13.
+- [ ] **Smaller interface ideas from the 19 November review.** Customize Toolbar;
+  system symbol transitions on single icons; native drag-to-reorder in Rename and
+  Organize on macOS 27, with locked levels in their own non-reorderable group.
+- [ ] **Interface ideas from Alex's review on 4 November 2026.**
   - **Decision filter counts.** Show All/Undecided/Yes/No totals with the
     segmented control. Segments are equal width, so counts inside labels overflow
     the 340-point Filter panel at large totals; a row aligned under the segments
@@ -376,8 +256,6 @@ These are deferred ideas, not committed implementation scope for 1.13.
   - **Optional neutral-grey photo surround in light mode.** Reduces glare when
     judging exposure. Reopens the decision below to keep one neutral photo
     background; decide that first.
-  - **Rejected:** stars and color under the thumbnail. It conflicts with the
-    contact-sheet Grid rows, where photos rest on their filenames.
 
 ## Decisions already made
 
@@ -386,3 +264,59 @@ These are deferred ideas, not committed implementation scope for 1.13.
 - Grid keeps bottom-aligned media on the filename, contact-sheet style (Alex,
   9 November 2026). Overlays and hit tests follow the fitted media frame, not
   the square slot.
+- No stars or color under the thumbnail: photos rest on their filenames.
+- A photo's date is the clock time written in its file, not moved to the Mac's
+  time zone (Alex, 29 December 2026).
+- Pins on network shares keep mounting when opened; `.withoutMounting` would make
+  an unmounted share read as unavailable (Alex, 22 December 2026).
+- No incremental reconnect on exFAT. A matching directory date doesn't prove
+  unchanged membership across a remount, so the full scan stays.
+- Left as measured on 22 December 2026 (AUD-06): Undo of a decision on 100k pairs
+  takes about 145 ms, pausing a 200k-file proof pass about 44 ms, and a folder
+  transition restarts background work of the outgoing session for one turn.
+- No toolbar overflow priorities and no Export check animation (21 December 2026).
+
+## Release procedure
+
+Reuse these steps for each
+version (see [UPDATES.md](Docs/UPDATES.md), [APP_STORE.md](Docs/APP_STORE.md) and
+the [1.13.1 record](Docs/Archive/2026-11-04/RELEASE_1.13.1_PREPARATION_2026-11-04.md)). A new Store
+submission replaces one still in review, so coordinate with the App Store session.
+
+1. Bump `VERSION` once, finalize `## <version> (<build>) — <date>`, push
+   fast-forward to `origin` and wait for green CI.
+2. Run the full suite, the window-raising suites (idle ≥ 300 s), the four install
+   gates and `Tests/run_performance_checks.sh` on that commit. Bring `verify-louppe` up to date
+   with pstack's `maintain-verification-skill` pass (read it from
+   `cursor/plugins/pstack/skills/`).
+3. After `source Scripts/lib/xcode_env.sh` and
+   `export LOUPPE_SCRATCH_PATH="$LOUPPE_RELEASE_SCRATCH_PATH"` (the Mac's default
+   toolchain is the Command Line Tools, which can't build SwiftUI macros):
+   `./build_app.sh --developer-id 'Developer ID Application: SAMO DANNI EOOD (P6F95J4ZPA)'`,
+   `./Scripts/notarize_release.sh --keychain-profile louppe-notary`,
+   `./Scripts/prepare_update_feed.sh`, `./Scripts/verify_release.sh --publishing`.
+   The release scratch is in `/private/tmp` (cleared at restart), so run these
+   commands in one session.
+   Keep the app, ZIP, notarization files and feed in
+   `dist/release-preparation/<version>-<build>-<date>/direct/`.
+4. `git tag -a v<version> <commit>`, push the tag, `gh release create v<version>
+   <Louppe.zip> <Louppe-update.zip> --title "Louppe v<version>" --notes-file <notes> --verify-tag --latest`,
+   then commit and push `appcast.xml` at the repository root. The Homebrew workflow retries its push if
+   the feed commit lands first; rerun it only if all five attempts fail. Check the
+   public ZIP hash, feed bytes, both Sparkle signatures, latest-download and the
+   six website pages.
+5. Idle-gated, upgrade an isolated copy of the previous public archive with the
+   retained headless Sparkle driver (`headless-update.swift`, `run-idle-checks.sh`
+   in the newest release-preparation folder's `sparkle-check/`; update the paths),
+   linked to the previous archive's Sparkle and signed with the Developer ID
+   identity, outside iCloud, and compare `Contents/`.
+6. Replace `/Applications/Louppe.app` with the released archive after the install
+   gates; quit Louppe by PID only if it is running; preserve preferences.
+7. In a new shell, so the direct build's scratch path isn't shared, and in a
+   detached checkout of the tag: `./build_app.sh --app-store`,
+   `./Scripts/verify_release.sh --app-store`, `./Scripts/package_app_store.sh
+   --application-identity 'Apple Distribution: SAMO DANNI EOOD (P6F95J4ZPA)'
+   --installer-identity '3rd Party Mac Developer Installer: SAMO DANNI EOOD (P6F95J4ZPA)'`.
+   Hand the pkg path, SHA-256, size and commit to the App Store session; Alex
+   clicks Deliver in Transporter.
+8. Write `Docs/Archive/<date>/RELEASE_<version>_PREPARATION_<date>.md` and update this backlog.
