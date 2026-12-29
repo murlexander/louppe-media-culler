@@ -70,12 +70,12 @@ import Foundation
 
     /// The marks of files that are in the library, which have done their work, by the names they are kept under.
     /// A mark that a pair shares stays as long as one of its files is not there. Left to that file alone, it would
-    /// ask for a file that the choice for pairs has left out.
+    /// ask for a file that the choice for pairs has left out. While the card is being read, that file may still come.
     var settled: [String] {
         shots.flatMap { shot in
             let there = importer.there(shot)
             if own.contains(shot.id) || late.contains(shot.id) { return shot.kinds.intersection(there).map { CardPhoto.file($0, of: shot.id) } }
-            return (decisions.files[shot.id] ?? shot.kinds).isSubset(of: there) ? [shot.id] : []
+            return session.knowsAllFiles && (decisions.files[shot.id] ?? shot.kinds).isSubset(of: there) ? [shot.id] : []
         }
     }
 
