@@ -3,6 +3,13 @@ import XCTest
 @testable import Louppe
 
 final class MediaNumericSafetyTests: XCTestCase {
+    /// f/6.3 and 1/1600 s as the system gives them for a RAW and for a JPEG landed in two groups.
+    func testARawAndAJPEGGiveTheSameExposureNumbers() {
+        XCTAssertEqual(MediaNumeric.aperture(6.300000190736682), 6.3)
+        XCTAssertEqual(MediaNumeric.shutterSpeed(27_962.0 / 44_739_201), 1.0 / 1600)
+        XCTAssertEqual(MediaNumeric.shutterSpeed(1.0 / 60), 1.0 / 60)
+    }
+
     func testDurationFormattingRejectsInvalidAndUnrepresentableValues() {
         let invalid: [TimeInterval] = [
             .nan,

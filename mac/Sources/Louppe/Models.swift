@@ -1954,7 +1954,7 @@ enum MediaNumeric {
     // Deliberately generous physical/display limits. They reject corrupt
     // finite metadata without excluding plausible specialist equipment.
     static func aperture(_ value: Double?) -> Double? {
-        finiteValue(value, in: 0.1...1_024)
+        finiteValue(value, in: 0.1...1_024).map(simplest)
     }
 
     static func iso(_ value: Double?) -> Double? {
@@ -1994,6 +1994,22 @@ enum MediaNumeric {
         ) else { return nil }
         if value < 1 {
             guard roundedPositiveInt(1 / value) != nil else { return nil }
+        }
+        return simplest(value)
+    }
+
+    /// The simplest fraction equal to the value as a Float. The system gives a RAW's
+    /// f/6.3 as 6.300000190736682 and a JPEG's as 6.3; groups and filters need one number.
+    private static func simplest(_ value: Double) -> Double {
+        let goal = Float(value)
+        var rest = Double(goal)
+        var (top, lastTop, bottom, lastBottom) = (1.0, 0.0, 0.0, 1.0)
+        for _ in 0..<32 {
+            let whole = rest.rounded(.down)
+            (top, lastTop) = (whole * top + lastTop, top)
+            (bottom, lastBottom) = (whole * bottom + lastBottom, bottom)
+            if Float(top / bottom) == goal { return top / bottom }
+            rest = 1 / (rest - whole)
         }
         return value
     }
