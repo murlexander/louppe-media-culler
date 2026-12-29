@@ -237,7 +237,7 @@ final class VideoPlaybackController: ObservableObject {
         guard Self.availablePlaybackRates.contains(rate) else { return }
         playbackRate = rate
         player.defaultRate = Float(rate)
-        if isPlaying { player.rate = Float(rate) }
+        if isPlaying, !resumesAfterScrub { player.rate = Float(rate) }
     }
 
     @discardableResult
@@ -335,6 +335,9 @@ final class VideoPlaybackController: ObservableObject {
     }
 
     private var scrubTarget: TimeInterval?
+    /// Where a drag of the timeline lands. The view's own value is still the old one
+    /// when a key press moves the slider and ends the edit in one go.
+    private var scrubLanding: TimeInterval?
     private var isScrubbing = false
     private var isScrubSeeking = false
     private var resumesAfterScrub = false
@@ -343,7 +346,9 @@ final class VideoPlaybackController: ObservableObject {
     /// time, always to the latest place. `endScrub` then lands on the exact
     /// frame. A camera on a cable is too slow for this, and sound has no picture.
     func scrub(_ item: PhotoItem, to seconds: TimeInterval) {
-        guard item.isVideo, represents(item), errorMessage == nil, player.currentItem?.status == .readyToPlay,
+        guard represents(item) else { return }
+        scrubLanding = seconds
+        guard item.isVideo, errorMessage == nil, player.currentItem?.status == .readyToPlay,
               CameraFolder.containing(item.primaryURL) == nil else { return }
         if isPlaying, !resumesAfterScrub {
             resumesAfterScrub = true
@@ -354,13 +359,15 @@ final class VideoPlaybackController: ObservableObject {
         if !isScrubSeeking { seekToScrubTarget() }
     }
 
-    func endScrub(_ item: PhotoItem, at seconds: TimeInterval) {
+    func endScrub(_ item: PhotoItem) {
+        guard represents(item), let landing = scrubLanding else { return }
         let resumes = resumesAfterScrub
+        scrubLanding = nil
         scrubTarget = nil
         isScrubbing = false
         resumesAfterScrub = false
-        seek(item, to: seconds)
-        if resumes, represents(item) { player.playImmediately(atRate: Float(playbackRate)) }
+        seek(item, to: landing)
+        if resumes { player.playImmediately(atRate: Float(playbackRate)) }
     }
 
     private func seekToScrubTarget() {
@@ -413,6 +420,7 @@ final class VideoPlaybackController: ObservableObject {
     func stop() {
         playbackGeneration &+= 1
         pause()
+        scrubLanding = nil
         removeObservers()
         if player.currentItem != nil { player.replaceCurrentItem(with: nil) }
         if currentTimeSeconds != 0 { currentTimeSeconds = 0 }

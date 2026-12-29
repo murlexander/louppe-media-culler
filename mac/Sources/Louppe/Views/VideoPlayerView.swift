@@ -299,12 +299,17 @@ struct GalleryMediaTransportView: View {
                     if editing {
                         scrubPosition = playback.normalizedPlaybackPosition(in: item)
                     } else {
-                        playback.endScrub(item, at: scrubPosition * duration)
+                        playback.endScrub(item)
                     }
                     isScrubbing = editing
                 }
             )
             .disabled(duration <= 0)
+            .onDisappear {
+                // A key can switch views in the middle of a drag.
+                playback.endScrub(item)
+                isScrubbing = false
+            }
             .accessibilityLabel(L10n.text("Timeline"))
             .accessibilityValue(L10n.text("\(MediaDurationFormat.accessibility(displayedTime)) of \(MediaDurationFormat.accessibility(playback.duration(of: item)))"))
             Text(MediaDurationFormat.display(playback.duration(of: item)))

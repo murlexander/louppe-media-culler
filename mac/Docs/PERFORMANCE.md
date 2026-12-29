@@ -910,8 +910,9 @@ isolated step the request comes first and the window joins it), then the
 nearest uncached neighbour, which waits only for visible full-preview decodes
 (750 ms escape), then the rest after shared background admission. In a run of
 steps (under 150 ms apart) of photos that decode at a reduced size, the next
-two are submitted together with the current one: a photo that waits for the one
-before it is never sharp when a decode takes longer than a step. Unpromoted
+two not yet in memory after the first are submitted with it, in no fixed order: a
+photo that waits for the one before it is never sharp when a decode takes longer
+than a step. Unpromoted
 neighbour work holds at most one of the two full-decode lanes and one of the two
 100% lanes; further admitted work parks until that lane's worker exits. A
 visible request promotes a queued or running neighbour, which then frees the

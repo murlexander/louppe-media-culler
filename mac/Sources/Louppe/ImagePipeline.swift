@@ -787,7 +787,11 @@ final class ImagePipeline: @unchecked Sendable {
                 for index in neighbours.indices {
                     guard !Task.isCancelled else { break }
                     if index >= leading { endLead() }
-                    await decode(index, onRegistered: index == 0 ? releasePrevious : nil)
+                    if overlapping.contains(index) {
+                        await group.next()
+                    } else {
+                        await decode(index, onRegistered: index == 0 ? releasePrevious : nil)
+                    }
                     if !Task.isCancelled { fullCache.markUsed(wanted) }
                 }
             }
