@@ -258,7 +258,9 @@ struct GalleryMediaTransportView: View {
             },
             set: { value in
                 scrubPosition = min(max(value, 0), 1)
-                if !isScrubbing {
+                if isScrubbing {
+                    playback.scrub(item, to: scrubPosition * duration)
+                } else {
                     playback.seek(item, to: scrubPosition * duration)
                 }
             }
@@ -297,7 +299,7 @@ struct GalleryMediaTransportView: View {
                     if editing {
                         scrubPosition = playback.normalizedPlaybackPosition(in: item)
                     } else {
-                        playback.seek(item, to: scrubPosition * duration)
+                        playback.endScrub(item, at: scrubPosition * duration)
                     }
                     isScrubbing = editing
                 }

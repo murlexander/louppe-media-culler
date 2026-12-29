@@ -130,7 +130,8 @@ final class VideoPlaybackController: ObservableObject {
         player.defaultRate = Float(playbackRate)
         timeControlObservation = player.observe(\.timeControlStatus, options: [.initial, .new]) { [weak self] player, _ in
             Task { @MainActor in
-                self?.isPlaying = player.timeControlStatus == .playing
+                guard let self else { return }
+                self.isPlaying = player.timeControlStatus == .playing || self.resumesAfterScrub
             }
         }
         rateObservation = player.observe(\.rate, options: [.initial, .new]) {
@@ -333,6 +334,55 @@ final class VideoPlaybackController: ObservableObject {
         return true
     }
 
+    private var scrubTarget: TimeInterval?
+    private var isScrubbing = false
+    private var isScrubSeeking = false
+    private var resumesAfterScrub = false
+
+    /// Shows the nearest keyframe while the timeline is dragged: one seek at a
+    /// time, always to the latest place. `endScrub` then lands on the exact
+    /// frame. A camera on a cable is too slow for this, and sound has no picture.
+    func scrub(_ item: PhotoItem, to seconds: TimeInterval) {
+        guard item.isVideo, represents(item), errorMessage == nil, player.currentItem?.status == .readyToPlay,
+              CameraFolder.containing(item.primaryURL) == nil else { return }
+        if isPlaying, !resumesAfterScrub {
+            resumesAfterScrub = true
+            player.pause()
+        }
+        isScrubbing = true
+        scrubTarget = Self.seekTarget(from: 0, by: seconds, duration: duration(of: item))
+        if !isScrubSeeking { seekToScrubTarget() }
+    }
+
+    func endScrub(_ item: PhotoItem, at seconds: TimeInterval) {
+        let resumes = resumesAfterScrub
+        scrubTarget = nil
+        isScrubbing = false
+        resumesAfterScrub = false
+        seek(item, to: seconds)
+        if resumes, represents(item) { player.playImmediately(atRate: Float(playbackRate)) }
+    }
+
+    private func seekToScrubTarget() {
+        guard let target = scrubTarget else { return }
+        scrubTarget = nil
+        isScrubSeeking = true
+        player.seek(to: CMTime(seconds: target, preferredTimescale: 600),
+                    toleranceBefore: .positiveInfinity, toleranceAfter: .positiveInfinity) { [weak self] _ in
+            Task { @MainActor in
+                guard let self else { return }
+                self.isScrubSeeking = false
+                if self.scrubTarget != nil {
+                    self.seekToScrubTarget()
+                } else if self.isScrubbing {
+                    // The pointer rests: the exact frame, unless it moves on first.
+                    self.player.seek(to: CMTime(seconds: target, preferredTimescale: 600),
+                                     toleranceBefore: .zero, toleranceAfter: .zero)
+                }
+            }
+        }
+    }
+
     /// Kept pure for exact boundary tests. Some newly prepared player items do
     /// not expose a finite duration immediately, so an unknown duration still
     /// permits a forward seek and lets AVFoundation establish the final bound.
@@ -353,6 +403,9 @@ final class VideoPlaybackController: ObservableObject {
     // values so a step between photos publishes nothing here.
     func pause() {
         player.pause()
+        scrubTarget = nil
+        isScrubbing = false
+        resumesAfterScrub = false
         if isPlaying { isPlaying = false }
         rememberCurrentPosition()
     }
