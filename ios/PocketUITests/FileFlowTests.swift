@@ -13,7 +13,8 @@ import XCTest
         return URL(fileURLWithPath: folder)
     }
 
-    private func start(_ more: [String: String] = [:]) throws {
+    /// Goes to the oldest photo and returns the line under the title from before that, with the count.
+    @discardableResult private func start(_ more: [String: String] = [:]) throws -> String {
         app.launchEnvironment = more.merging(["POCKET_CARD": try testCard().path]) { $1 }
         if app.launchEnvironment["POCKET_STORE"] == nil { app.launchEnvironment["POCKET_STORE"] = UUID().uuidString }
         app.launch()
@@ -23,10 +24,12 @@ import XCTest
         XCTAssertTrue(tiles.firstMatch.waitForExistence(timeout: 20))
         let whole = app.staticTexts.matching(NSPredicate(format: "label MATCHES '[0-9]+ (photos|RAW|JPEG).*' AND NOT label ENDSWITH 'so far'")).firstMatch
         XCTAssertTrue(whole.waitForExistence(timeout: 60), "the list is complete")
+        let count = whole.label
+        app.toTheOldest()
+        return count
     }
 
     private var tiles: XCUIElementQuery { app.cells.matching(identifier: "tile") }
-    private func title(_ start: String) -> Bool { app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", start)).firstMatch.waitForExistence(timeout: 5) }
     /// On a narrow phone a long choice, such as RAW + JPEG, leaves room only for one menu that holds everything.
     private var types: XCUIElement { app.buttons["filter type"].exists ? app.buttons["filter type"] : app.buttons["filter menu"] }
     private func choose(_ start: String) {
@@ -48,8 +51,7 @@ import XCTest
     private func label(_ index: Int) -> String { app.tilesInView()[index].label }
 
     func test3AMarkOnOneFile() throws {
-        try start()
-        XCTAssertTrue(title("87 photos"))
+        XCTAssertTrue(try start().hasPrefix("87 photos"))
         XCTAssertTrue(label(0).hasPrefix("JPEG photo") && label(1).hasPrefix("RAW photo"), "side by side, the JPEG first")
         tapCircle(0)
         XCTAssertTrue(value(0).hasPrefix("Yes") && !value(1).hasPrefix("Yes"), value(0) + " / " + value(1))
@@ -109,7 +111,8 @@ import XCTest
         tapCircle(0); together()
         let position = app.descendants(matching: .any)["position"].firstMatch, rail = app.descendants(matching: .any).matching(identifier: "rail").firstMatch
         for isWhole in [false, true] {
-            tiles.element(boundBy: 0).tap()
+            let frame = app.tilesInView()[0].frame
+            app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.midX, dy: frame.midY)).tap()
             XCTAssertTrue(rail.waitForExistence(timeout: 5)); sleep(1)
             XCTAssertEqual(position.label.contains("Only the JPEG is marked Yes"), !isWhole, position.label)
             let from = CGPoint(x: rail.frame.midX, y: rail.frame.midY), to = CGPoint(x: from.x + 6, y: from.y - 90), column = app.frame.midX + 30

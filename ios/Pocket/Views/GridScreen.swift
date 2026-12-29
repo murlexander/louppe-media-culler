@@ -469,10 +469,7 @@ private struct TitleLine: ViewModifier {
     let width: CGFloat
     let proxy: GridProxy
 
-    func body(content: Content) -> some View {
-        // The grid opens with photos under the bar, and the system's gray has too little contrast over them.
-        content.navigationSubtitle(Text(title?.text(width: width, dates: proxy.dates) ?? "").foregroundStyle(.primary))
-    }
+    func body(content: Content) -> some View { content.navigationSubtitle(title?.text(width: width, dates: proxy.dates) ?? "") }
 }
 
 /// The grid goes from edge to edge. Where the bar stands at a side of the screen, as on a closed iPhone

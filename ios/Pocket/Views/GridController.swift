@@ -83,6 +83,13 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
         registerForTraitChanges([UITraitUserInterfaceStyle.self, UITraitAccessibilityContrast.self]) { (self: Self, _) in self.refresh() }
     }
 
+    override func viewIsAppearing(_ animated: Bool) {
+        super.viewIsAppearing(animated)
+        // The grid opens with photos under the bar, and the system's gray line has too little contrast over them.
+        // SwiftUI takes no color for it.
+        navigationController?.navigationBar.standardAppearance.subtitleTextAttributes = [.foregroundColor: UIColor.label]
+    }
+
     private func makeLayout() -> GridLayout {
         let layout = GridLayout(columns: Self.columns(density, width: collectionView.bounds.width)) { [weak self] index in
             guard let self, index < stacks.count else { return 1 }
@@ -395,6 +402,8 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
     }
     /// The keyboard's frame does not stay behind when he scrolls away from it. A key would mark a photo out of sight.
     private func cameToRest() {
+        note()
+        showDates()
         guard let focus, let index = index(of: focus), !collectionView.bounds.inset(by: collectionView.adjustedContentInset).intersects(layout.frame(at: index)) else { return }
         focusLeft()
     }
@@ -406,6 +415,7 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
     }
     override func scrollViewDidScrollToTop(_ scrollView: UIScrollView) { hasMoved = true; cameToRest() }
     override func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) { if !decelerate { touched(false); cameToRest() } }
+    override func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) { note(); showDates() }
     override func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) { touched(false); cameToRest() }
 
     // MARK: Data source
