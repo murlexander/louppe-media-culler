@@ -57,6 +57,11 @@ struct PictureFile: Sendable {
         // Cut off here, a file still tells everything that was written at its start.
         if let raw = try await raw(start) { return Self.facts(start, raw) }
         var head = Self.facts(start)
+        if head.width == 0, start.count < file.size, start.starts(with: [0xFF, 0xD8]) {
+            // Of a JPEG that is cut off inside its header nothing can be read. That of an X-T50 takes 120 KB.
+            start += try await bytes(Int64(start.count), Int(min(512 << 10, file.size)) - start.count)
+            head = Self.facts(start)
+        }
         if head.stamp == nil, start.count < file.size, !start.starts(with: [0xFF, 0xD8]) {
             // Some programs put the facts of a HEIF or TIFF behind the picture.
             start = try await bytes(0, Int(file.size))

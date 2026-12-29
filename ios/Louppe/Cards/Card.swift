@@ -7,7 +7,9 @@ struct CardFile: Hashable, Sendable {
     /// Folders and name, the same for as long as the card is connected.
     let path: String
     let size: Int64
-    var modified: Date?
+    /// Nil also for a date that can’t be true. For the files of an X-T50 on a cable iOS gives one billions
+    /// of years ahead, too large for the calendar and for an Int.
+    let modified: Date?
 
     var name: String { String(path[(path.lastIndex(of: "/").map { path.index(after: $0) } ?? path.startIndex)...]) }
     var folder: String { path.lastIndex(of: "/").map { String(path[..<$0]) } ?? "" }
@@ -34,9 +36,12 @@ struct CardFile: Hashable, Sendable {
     /// Small copies that Sony cameras keep of their videos.
     private static let copies = ["/M4ROOT/SUB/", "/M4ROOT/THMBNL/"]
 
+    /// From 1970 to 2100.
+    private static let years = Date(timeIntervalSince1970: 0)..<Date(timeIntervalSince1970: 4_102_444_800)
+
     /// Nil for anything that is no picture or video, and for the hidden twins a Mac leaves on cards.
     init?(path: String, size: Int64, modified: Date?) {
-        (self.path, self.size, self.modified) = (path, size, modified)
+        (self.path, self.size, self.modified) = (path, size, modified.flatMap { Self.years.contains($0) ? $0 : nil })
         guard size > 0, !name.hasPrefix("."), Self.kinds[type] != nil, !Self.isCopy(path) else { return nil }
     }
 

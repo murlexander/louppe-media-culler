@@ -122,6 +122,8 @@ final class CardAssemblerTests: XCTestCase {
         func id(_ file: CardFile) -> String { shots([file]) { _ in nil }.keys.first! }
         XCTAssertEqual(id(file1), id(moved))
         XCTAssertNotEqual(id(file1), id(later))
+        // The date that iOS gives for a file of an X-T50. The app crashed on it.
+        XCTAssertFalse(id(file("DCIM/A/X.JPG", 500, 1e19)).isEmpty)
     }
 }
 
@@ -171,6 +173,13 @@ final class PictureFileTests: XCTestCase {
             XCTAssertEqual([head.width, head.height], [3000, 2000])
             XCTAssertEqual(image.width, 600)
         }
+        // An X-T50 puts so much between its facts and its picture.
+        var long = Shots.jpeg(0.6, date: "2026:12:04 12:48:06")
+        let filling = Data([0xFF, 0xEF, 0x9C, 0x42]) + Data(count: 40_000), facts = 4 + Int(long[4]) << 8 + Int(long[5])
+        for _ in 0..<3 { long.insert(contentsOf: filling, at: facts) }
+        let head = try await picture("A.JPG", long).0.head()
+        XCTAssertEqual(head.stamp, "20261204124806.70")
+        XCTAssertNotNil(head.thumbnail)
     }
 
     /// As NEF, ARW and CR2 are built: a small JPEG, a large one, and sensor data that is a JPEG in name only.
