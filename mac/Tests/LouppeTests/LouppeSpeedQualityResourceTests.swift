@@ -37,18 +37,12 @@ final class LouppeSpeedQualityResourceTests: XCTestCase {
                 store.setSelection(Set(items.indices))
                 var publications = 0
                 let completion = QualityBenchmarkCompletion()
-                let lastBatchSize = count.isMultiple(of: 2) ? 2 : 1
                 // Cue results publish on their own object, not the store.
                 let subscription = store.qualityCuePublication.objectWillChange.sink { _ in
                     publications += 1
-                    // willChange precedes mutation. Schedule one final observer
-                    // turn rather than busy-polling and charging harness CPU to
-                    // the scheduler under test.
-                    if store.qualityCueEvidence.count == count - lastBatchSize,
-                       !store.qualityCueCheckingIDs.isEmpty {
-                        Task { @MainActor in
-                            if store.qualityCueEvidence.count == count { completion.finish(true) }
-                        }
+                    // willChange precedes the change, so look one turn later.
+                    Task { @MainActor in
+                        if store.qualityCueEvidence.count == count { completion.finish(true) }
                     }
                 }
                 let timeout = Task {

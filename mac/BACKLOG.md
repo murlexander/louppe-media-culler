@@ -34,6 +34,7 @@ On hold (Alex, 29 December 2026): he will say when. Follow the
 
 ## Agent work
 
+- `LouppeSpeedInteractionMatrixTests` fails at its default 10,000 photos (passes at 1,000): SwiftUI throws `InvalidTransition` (gesture phase idle → deinit) on the first long Grid jump. It fails the same on 9cfa62e0. Find out whether the app can hit it; if not, delete the test, because `Tests/run_feel_tests.sh` measures the same jumps in the whole app.
 - [ ] **Folder name in the window title (Alex, 29 December 2026: worth doing; from the 19 November review).** Today the window has no title and draws the folder name and counts in the middle of the toolbar.
   - The title is the selected subfolder's name, else the opened folder's, or the Photos batch title. The counts and the save status are the subtitle; “Not saved” and “Check saving” come first, so they never get cut off. While a folder opens, the subtitle shows the progress.
   - What it gives: long names stay readable, and the Window menu, Mission Control and VoiceOver name the folder.
