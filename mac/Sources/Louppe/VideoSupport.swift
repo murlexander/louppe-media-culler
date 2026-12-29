@@ -114,7 +114,7 @@ enum VideoMetadataExtractor {
     private static func captureDateEvidence(in metadata: [AVMetadataItem]) async -> CaptureDateEvidence? {
         for item in AVMetadataItem.metadataItems(from: metadata, filteredByIdentifier: .quickTimeMetadataCreationDate) {
             guard let text = try? await item.load(.stringValue),
-                  let match = text.wholeMatch(of: /(\d{4})-(\d\d)-(\d\d)T(\d\d:\d\d:\d\d)([+-]\d\d):?(\d\d)/) else { continue }
+                  let match = text.wholeMatch(of: #/(\d{4})-(\d\d)-(\d\d)T(\d\d:\d\d:\d\d)([+-]\d\d):?(\d\d)/#) else { continue }
             return MetadataExtractor.captureDateEvidence(exif: [
                 kCGImagePropertyExifDateTimeOriginal: "\(match.1):\(match.2):\(match.3) \(match.4)",
                 kCGImagePropertyExifOffsetTimeOriginal: "\(match.5):\(match.6)",
