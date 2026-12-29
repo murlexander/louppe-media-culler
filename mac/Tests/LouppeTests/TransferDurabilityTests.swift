@@ -217,6 +217,78 @@ final class TransferDurabilityTests: XCTestCase {
         XCTAssertFalse(FileOperationJournal.hasPendingOperations(directory: fixture.journals))
     }
 
+    /// A Finder-locked photo: its copy ends up locked, like Finder's own. A Stop
+    /// removes copies whose lock is still on, and recovery finishes a journal
+    /// that 1.15 and earlier left with a locked temporary, without touching a
+    /// locked file that isn't the recorded copy.
+    func testLockedPhotoCopiesLockedAndNeverBlocksCleanupOrRecovery() throws {
+        let fixture = try Fixture(named: "Locked")
+        let source = fixture.source.appendingPathComponent("A.JPG")
+        let copy = fixture.destination.appendingPathComponent("A.JPG")
+        defer {
+            for url in (try? fixture.regularFiles()) ?? [] { chflags(url.path, 0) }
+            fixture.remove()
+        }
+        func flags(_ url: URL) -> UInt32? {
+            var status = stat()
+            return lstat(url.path, &status) == 0 ? status.st_flags : nil
+        }
+        let bytes = Self.patternedData(count: 100_000)
+        try bytes.write(to: source)
+        XCTAssertEqual(chflags(source.path, UInt32(UF_IMMUTABLE)), 0)
+        let original = try FileOperationJournal.captureIdentity(at: source)
+        let item = Self.item(source, size: 100_000)
+
+        // Stop once the temporary holds everything, lock included.
+        let stopped = ExportWorker.copy([item], to: fixture.destination, journalDirectory: fixture.journals,
+            isCancelled: { ((try? fixture.regularFiles()) ?? []).contains { $0.pathExtension == "partial" } },
+            fileCopier: { from, to in
+                try FileManager().copyItem(at: from, to: to)
+                throw DurableFileIO.CopyStopped()
+            }, progress: { _, _ in })
+        XCTAssertTrue(stopped.cancelled)
+        XCTAssertFalse(stopped.requiresRecovery)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: fixture.destination.path), [])
+        XCTAssertFalse(FileOperationJournal.hasPendingOperations(directory: fixture.journals))
+
+        let result = ExportWorker.copy([item], to: fixture.destination,
+                                       journalDirectory: fixture.journals, progress: { _, _ in })
+        XCTAssertEqual(result.copiedFiles, 1, result.failureMessage ?? "")
+        XCTAssertFalse(result.requiresRecovery)
+        XCTAssertEqual(try Data(contentsOf: copy), bytes)
+        XCTAssertEqual(flags(copy), UInt32(UF_IMMUTABLE))
+        chflags(copy.path, 0)
+        try FileManager.default.removeItem(at: copy)
+
+        // Earlier versions stopped here: staged, still locked, never renamed.
+        for foreign in [true, false] {
+            var writer: FileOperationJournal.Writer? = try FileOperationJournal.start(kind: .exportCopy,
+                seeds: [.init(itemID: "A.JPG", source: source, destination: copy, expectedIdentity: original)],
+                directory: fixture.journals)
+            let temporary = try XCTUnwrap(writer?.temporaryURL(at: 0))
+            try writer?.mark(.started, fileAt: 0)
+            try FileManager.default.copyItem(at: source, to: temporary)
+            try writer?.mark(.staged, fileAt: 0, identityAt: temporary)
+            if foreign {
+                chflags(temporary.path, 0)
+                try FileManager.default.removeItem(at: temporary)
+                try FileManager.default.copyItem(at: source, to: temporary)
+            }
+            writer = nil
+            let report = FileOperationJournal.recoverPendingOperations(directory: fixture.journals)
+            XCTAssertEqual(report.unresolvedOperations, foreign ? 1 : 0)
+            XCTAssertEqual(flags(foreign ? temporary : copy), UInt32(UF_IMMUTABLE))
+            XCTAssertEqual(try Data(contentsOf: foreign ? temporary : copy), bytes)
+            if foreign {
+                XCTAssertEqual(FileOperationJournal.keepFilesAsTheyAreAndForgetPendingOperations(
+                    directory: fixture.journals).unresolvedOperations, 0)
+            }
+        }
+        XCTAssertFalse(FileOperationJournal.hasPendingOperations(directory: fixture.journals))
+        XCTAssertEqual(try FileOperationJournal.captureIdentity(at: source), original, "the original is untouched")
+        XCTAssertEqual(flags(source), UInt32(UF_IMMUTABLE))
+    }
+
     // MARK: AUD-13 flush order and count
 
     /// Per file: started checkpoint, temporary, its directory entry, staged

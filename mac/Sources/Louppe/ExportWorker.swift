@@ -765,8 +765,13 @@ enum ExportWorker {
                         // contents and directory entry durable, as the staged
                         // checkpoint that names it requires.
                         touched.location = .temporary(temporary)
-                        touched.identity = try FileOperationJournal
+                        let written = try FileOperationJournal
                             .captureIdentity(at: temporary)
+                        touched.identity = written
+                        touched.lock = try FileOperationJournal.setLock(0, onCopy: temporary, identity: written)
+                        if touched.lock != 0 {
+                            touched.identity = try verifiedIdentity(matching: written, at: temporary)
+                        }
                         if file.preparedContents != nil {
                             try writer.requirePreparedContent(
                                 at: fileIndex,
@@ -1002,6 +1007,12 @@ enum ExportWorker {
                 }
             } else {
                 copied += touchedForItem.count
+                // Last, so rollback never meets a lock. As in any system copy, a
+                // volume that can't keep the lock doesn't fail the copy.
+                for touched in touchedForItem where touched.lock != 0 {
+                    guard let identity = touched.identity else { continue }
+                    _ = try? FileOperationJournal.setLock(touched.lock, onCopy: touched.file.target, identity: identity)
+                }
                 for touched in touchedForItem {
                     xmpSummary?.record(touched.file)
                 }
@@ -1751,6 +1762,8 @@ enum ExportWorker {
         var location: ExportFileLocation
         var identity: FileOperationJournal.FileIdentity?
         var isIncompleteCopy = false
+        /// The lock its source has, put back once the whole photo is copied.
+        var lock: UInt32 = 0
 
         var needsSourceIdentityRefresh: Bool {
             guard file.role == .media else { return false }
@@ -1817,6 +1830,8 @@ enum ExportWorker {
               let sourceIdentity = touched.file.scannedIdentity else {
             return false
         }
+        // A copy that failed late may still carry its source's lock.
+        _ = try? FileOperationJournal.setLock(0, onCopy: artifact, identity: artifactIdentity)
         if touched.isIncompleteCopy || touched.file.role == .preparedXMP {
             return removeRecordedPartialCopy(
                 artifact: artifact,

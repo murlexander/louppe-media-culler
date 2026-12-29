@@ -1486,6 +1486,7 @@ enum FileOperationJournal {
                     copy: copy,
                     copyIdentity: currentCopyIdentity
                 ) {
+                    try setLock(0, onCopy: copy, identity: currentCopyIdentity)
                     return try removeRecordedPartialCopy(
                         copy,
                         temporary: temporary,
@@ -1538,6 +1539,7 @@ enum FileOperationJournal {
             // Flush it again before publishing its final name so recovery stays
             // correct even for a legacy journal whose previous recovery was
             // interrupted while moving a completed copy back to temporary.
+            let lock = try setLock(0, onCopy: temporary, identity: currentCopyIdentity)
             try DurableFileIO.syncFile(at: temporary, fullSync: true)
             try DurableFileIO.atomicExclusiveRename(
                 from: temporary,
@@ -1548,6 +1550,7 @@ enum FileOperationJournal {
                 to: destination,
                 fullSync: true
             )
+            if lock != 0 { _ = try? setLock(lock, onCopy: destination, identity: currentCopyIdentity) }
             finalCopy = destination
         } else {
             if state?.state == .staged {
@@ -1574,6 +1577,34 @@ enum FileOperationJournal {
         var counts = RecoveredFileCounts()
         counts.preservedCopies = 1
         return counts
+    }
+
+    private static let lockFlags = UInt32(UF_IMMUTABLE | UF_APPEND)
+
+    /// A copy of a locked photo is locked as well, as in Finder, and nothing can
+    /// rename or remove a locked file. Copy and recovery take the lock off (0)
+    /// while they handle the file and put it back last. Only the exact file in
+    /// `identity` is changed. Returns the lock it had.
+    @discardableResult
+    static func setLock(_ lock: UInt32, onCopy url: URL, identity: FileIdentity) throws -> UInt32 {
+        var named = Darwin.stat()
+        guard url.withUnsafeFileSystemRepresentation({ $0.map { lstat($0, &named) } ?? -1 }) == 0 else {
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
+        guard named.st_flags & lockFlags != lock else { return lock }
+        let descriptor = url.withUnsafeFileSystemRepresentation {
+            $0.map { Darwin.open($0, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC) } ?? -1
+        }
+        guard descriptor >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        defer { Darwin.close(descriptor) }
+        try requireIdentity(identity, at: url)
+        var opened = Darwin.stat()
+        guard fstat(descriptor, &opened) == 0, opened.st_dev == named.st_dev, opened.st_ino == named.st_ino,
+              UInt64(opened.st_ino) == identity.fileNumber else { throw POSIXError(.ESTALE) }
+        guard fchflags(descriptor, opened.st_flags & ~lockFlags | lock) == 0 else {
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
+        return opened.st_flags & lockFlags
     }
 
     private static func completedCopyMatchesSource(

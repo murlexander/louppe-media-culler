@@ -304,6 +304,12 @@ selected-folder entitlements in `Packaging/Louppe.entitlements`.
   bytes once, a Stop takes effect right after it, and the source and space checks
   don't change. A file with any flag except hidden (locked, compressed, not
   downloaded) and any refusal take the byte copy; tests set `UF_NODUMP` for that.
+- A copy of a locked photo is locked too, as in Finder. macOS won't rename or
+  remove a locked file, so Copy unlocks its verified temporary and locks the
+  published files last, once the whole photo is copied; a crash before that leaves
+  them unlocked. Rollback and recovery unlock only the exact recorded or
+  byte-verified copy (`FileOperationJournal.setLock`). Originals are never
+  unlocked: Move, Rename and Organize refuse a locked photo and leave it in place.
 - One full flush covers two items only where they follow each other: a started or
   staged record and its folder, a copy and its folder, the two folders of a
   rename. The first gets `F_BARRIERFSYNC`, the second `F_FULLFSYNC`, which drains
