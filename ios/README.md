@@ -165,7 +165,7 @@ The app shares the Mac app’s App Store record and its three tip products, so s
 The app is version 1.0 for iOS in the Mac app’s App Store Connect record, as a draft (Alex approved 26 December 2026). Every build has the Mac app’s bundle ID, `com.alexandermarkin.louppe`, so TestFlight and the App Store update a build that was installed by cable or Wi-Fi. Until 26 December 2026 the ID was `com.alexandermarkin.louppe.pocket.prototype`, which iOS treats as another app with its own marks.
 
 - `Tools/archive.sh --check` builds the Release app unsigned under the Store ID and looks at what App Review looks at: name, version, permission texts, privacy manifest, icon, and that no test switch is left in it.
-- `Tools/archive.sh` signs it and writes an .ipa. The build number is the number of commits. It never uploads. The first run makes Xcode create an App Store profile in the shared developer team, so ask Alex before it. Until a build is uploaded, Apple lets us remove iOS from the record again.
+- `Tools/archive.sh` signs it and writes an .ipa. The build number is the number of commits. It never uploads, and it creates nothing in the developer team: the certificate and the profile must exist already.
 
 To bring the prototype’s marks along on Alex’s own devices, copy its data container to the new app with `devicectl device copy` before anyone opens the new app.
 
@@ -173,7 +173,7 @@ The tips page also holds the privacy policy link that Apple asks for and the cre
 
 ## Run it in a simulator
 
-You need Xcode 27 and an iOS 26 or later simulator. It needs no team or account.
+You need Xcode 27.1 or newer and an iOS 26 or later simulator. It needs no team or account.
 
 ```sh
 open Louppe.xcodeproj                  # choose a simulator, press Run

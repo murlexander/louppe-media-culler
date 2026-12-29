@@ -18,7 +18,7 @@ the architecture. Open work is in the [backlog](mac/BACKLOG.md).
 
 ## iPhone and iPad
 
-1. Install Xcode with the iOS 26 SDK or newer, and open `ios/Louppe.xcodeproj`.
+1. Install Xcode 27.1 or newer, and open `ios/Louppe.xcodeproj`. The app itself runs on iOS 26.
 2. Read [ios/README.md](ios/README.md) and [ios/AGENTS.md](ios/AGENTS.md) before you change code.
 3. Run the tests with `ios/Tools/test.sh`. The README says what it needs.
 

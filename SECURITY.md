@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Only the latest release receives security fixes. Update through the Mac App
+Only the latest release of each app receives security fixes. Update through the Mac App
 Store, the direct download's built-in updater (**Louppe → Check for Updates…**),
 or Homebrew.
 
@@ -15,7 +15,11 @@ bug bounty.
 
 ## Scope
 
-Louppe has no servers, accounts, or app analytics. The most relevant areas are
-file changes (Copy, Move, Rename, Organize, Trash, and their recovery), Apple
-Photos album changes, media and XMP parsing, and the signed Sparkle update feed
-used by direct downloads.
+Louppe has no accounts. Its only server takes a few anonymous usage counts, which
+an app sends only after the person chooses Share. The most relevant areas are:
+
+- **Mac.** File changes (Copy, Move, Rename, Organize, Trash, and their recovery),
+  Apple Photos album changes, media and XMP parsing, and the signed Sparkle
+  update feed used by direct downloads.
+- **iPhone and iPad.** Imports from cards and cameras, deleting from Apple Photos,
+  and media parsing.
