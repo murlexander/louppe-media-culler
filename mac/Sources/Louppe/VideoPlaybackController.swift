@@ -335,8 +335,7 @@ final class VideoPlaybackController: ObservableObject {
     }
 
     private var scrubTarget: TimeInterval?
-    /// Where a drag of the timeline lands. The view's own value is still the old one
-    /// when a key press moves the slider and ends the edit in one go.
+    /// Where a drag of the timeline lands.
     private var scrubLanding: TimeInterval?
     private var isScrubbing = false
     private var isScrubSeeking = false
@@ -346,6 +345,8 @@ final class VideoPlaybackController: ObservableObject {
     /// time, always to the latest place. `endScrub` then lands on the exact
     /// frame. A camera on a cable is too slow for this, and sound has no picture.
     func scrub(_ item: PhotoItem, to seconds: TimeInterval) {
+        // A finished Export closes the player while the video stays on screen.
+        if itemID == nil { prepare(item) }
         guard represents(item) else { return }
         scrubLanding = seconds
         guard item.isVideo, errorMessage == nil, player.currentItem?.status == .readyToPlay,

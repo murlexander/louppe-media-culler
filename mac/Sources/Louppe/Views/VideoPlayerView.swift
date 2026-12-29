@@ -257,11 +257,13 @@ struct GalleryMediaTransportView: View {
                     : playback.normalizedPlaybackPosition(in: item)
             },
             set: { value in
-                scrubPosition = min(max(value, 0), 1)
+                // Reading `scrubPosition` back gives the old value until the next redraw.
+                let position = min(max(value, 0), 1)
+                scrubPosition = position
                 if isScrubbing {
-                    playback.scrub(item, to: scrubPosition * duration)
+                    playback.scrub(item, to: position * duration)
                 } else {
-                    playback.seek(item, to: scrubPosition * duration)
+                    playback.seek(item, to: position * duration)
                 }
             }
         )

@@ -11,7 +11,7 @@
 - See the sharp photo sooner after you click another one, and go back to 100% without waiting for the photo again. Search in Filter answers 50 ms after the last letter instead of 150.
 - See Nikon RAW photos and 24-megapixel JPEGs sharp in about 90 ms after you jump to one, instead of 180. Hold an arrow key at about 13 photos a second, and most of them now turn sharp as they pass; before, almost none did.
 - Copy and Move photos faster. Each 45 MB RAW file takes about 19 ms to copy on the Mac's own drive instead of 43, and 16 ms to move instead of 21. Copies on that same drive share the original's storage, as in Finder, so they take almost no extra space.
-- See the video's picture follow while you drag its timeline. Before, the picture changed only when you let go.
+- See the video's picture follow while you drag its timeline. Before, the picture changed only when you let go. The arrow keys on a selected timeline now move from the current place; before, they jumped to an earlier one.
 - Copy photos that are locked in Finder; the copies are locked too. Before, Copy failed on such a photo and later file jobs could stay blocked. This version also clears that block.
 - Group RAW and JPEG photos taken at the same aperture together. Before, f/6.3 could appear as two groups.
 - See a small preview of a JPEG XL photo at once while the full photo loads. It is the one the camera stored in the file, so a photo you edited in another app can show its old look for a moment, blurred.
