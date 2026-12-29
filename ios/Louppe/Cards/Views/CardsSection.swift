@@ -23,14 +23,15 @@ struct CardsSection: View {
             ImportUnderway()
             // A folder needs no permission, and must not hide that a camera does.
             if cards.sessions.allSatisfy(\.isFolder) { nothing }
-            // The second is for large text, and for more devices than fit beside each other.
+            // The second is for large text, and for more devices than fit beside each other. A long name is cut
+            // before the button goes under it.
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 8) {
-                    devices.frame(minWidth: 150, idealWidth: 150, maxWidth: 260)
+                    devices.frame(idealWidth: 150)
                     ChooseFolderButton(open: open).fixedSize()
                 }
                 VStack(alignment: .leading, spacing: 10) {
-                    devices.frame(maxWidth: .infinity)
+                    devices
                     ChooseFolderButton(open: open)
                 }
             }
@@ -87,7 +88,7 @@ private struct ImportUnderway: View {
 }
 
 /// What is plugged in. It is the one thing on the Home screen that was not there a moment ago, so it is
-/// filled with the app's color. One that was pulled out or can't be read is not.
+/// filled with the app's color, and as wide as what it says. One that was pulled out or can't be read is not.
 struct CardPill: View {
     @Environment(\.dynamicTypeSize) private var textSize
     let session: CardSession
@@ -106,11 +107,10 @@ struct CardPill: View {
                 Text(words).font(.caption).monospacedDigit()
             }
             .lineLimit(textSize.isAccessibilitySize ? 2 : 1).minimumScaleFactor(0.85)
-            Spacer(minLength: 0)
         }
         .foregroundStyle(isUsable ? AnyShapeStyle(.white) : AnyShapeStyle(Color.quiet))
-        .padding(.leading, 14).padding(.trailing, 16).padding(.vertical, 6)
-        .frame(maxWidth: .infinity, minHeight: 50)
+        .padding(.leading, 14).padding(.trailing, 20).padding(.vertical, 6)
+        .frame(minHeight: 50)
         .glassEffect(.regular.tint(isUsable ? .louppeFilledAccent : nil).interactive(), in: .capsule)
         .contentShape(.capsule)
         .accessibilityElement(children: .combine)
