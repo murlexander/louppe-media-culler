@@ -1,0 +1,188 @@
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// The top of the Home screen: what is plugged in, and the way to a folder.
+struct CardsSection: View {
+    @Environment(LouppeModel.self) private var model
+    let open: (CardSession) -> Void
+    @State private var isHelping = false
+
+    private var cards: CardCenter { model.cards }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("Card or Camera").font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 0)
+                Button { isHelping = true } label: { Image(systemName: "questionmark.circle").font(.title3).frame(minWidth: 44, minHeight: 44, alignment: .trailing).contentShape(.rect) }
+                    .foregroundStyle(Color.quiet)
+                    .accessibilityLabel("Camera Not Showing")
+            }
+            .sheet(isPresented: $isHelping) { CameraHelp() }
+            if let cut = cards.importer.interrupted { interrupted(cut) }
+            ImportUnderway()
+            // A folder needs no permission, and must not hide that a camera does.
+            if cards.sessions.allSatisfy(\.isFolder) { nothing }
+            // The second is for large text, and for more devices than fit beside each other.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) {
+                    devices.frame(minWidth: 150, idealWidth: 150, maxWidth: 260)
+                    ChooseFolderButton(open: open).fixedSize()
+                }
+                VStack(alignment: .leading, spacing: 10) {
+                    devices.frame(maxWidth: .infinity)
+                    ChooseFolderButton(open: open)
+                }
+            }
+        }
+        // At the largest sizes this section alone filled the first screen, with the trips out of sight.
+        .dynamicTypeSize(...DynamicTypeSize.accessibility3)
+    }
+
+    private var devices: some View {
+        ForEach(cards.sessions) { session in
+            let post = CardPost(session, model: model)
+            Button { open(session) } label: { CardPill(session: session, picks: post.open.count, imported: post.assets.count) }
+                .buttonStyle(.plain)
+        }
+    }
+
+    @ViewBuilder private var nothing: some View {
+        switch cards.access {
+        case .unknown:
+            VStack(alignment: .leading, spacing: 10) {
+                if cards.hasNoAnswer { Text("iOS did not answer the request for access.").foregroundStyle(Color.quiet) }
+                Button(cards.hasNoAnswer ? "Try Again" : "Allow Cameras and Cards") { Task { await cards.askForAccess() } }
+                    .buttonStyle(.glass).controlSize(.large).disabled(cards.isAsking)
+            }
+        case .denied:
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Camera access is off in Settings.").foregroundStyle(Color.quiet)
+                SettingsButton().controlSize(.large)
+            }
+        case .restricted:
+            Text("This device does not allow apps to read cameras and card readers.").foregroundStyle(Color.quiet)
+        case .allowed:
+            EmptyView()
+        }
+    }
+
+    private func interrupted(_ cut: Importer.Outcome) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label(CardWords.interrupted(cut), systemImage: "exclamationmark.triangle").fixedSize(horizontal: false, vertical: true)
+            Button("OK") { cards.importer.readInterruption() }.buttonStyle(.glass).controlSize(.large)
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(uiColor: .secondarySystemBackground), in: .rect(cornerRadius: 14, style: .continuous))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("interrupted")
+    }
+}
+
+/// Stands apart, so that the picks of every card are not counted again with every bit of an import.
+private struct ImportUnderway: View {
+    @Environment(LouppeModel.self) private var model
+    var body: some View { if let progress = model.cards.importer.progress { ImportLine(progress: progress) } }
+}
+
+/// What is plugged in. It is the one thing on the Home screen that was not there a moment ago, so it is
+/// filled with the app's color. One that was pulled out or can't be read is not.
+struct CardPill: View {
+    @Environment(\.dynamicTypeSize) private var textSize
+    let session: CardSession
+    /// Marked Yes and still to import.
+    let picks: Int
+    var imported = 0
+
+    var body: some View {
+        HStack(spacing: 8) {
+            // Large text needs the width more than the pill needs a picture.
+            if isReading { ProgressView().controlSize(.small).tint(.white).frame(width: 24) } else if !textSize.isAccessibilitySize {
+                Image(systemName: symbol).font(.body.weight(.medium)).frame(width: 24).accessibilityHidden(true)
+            }
+            VStack(alignment: .leading, spacing: 0) {
+                Text(session.name).font(.subheadline.weight(.semibold))
+                Text(words).font(.caption).monospacedDigit()
+            }
+            .lineLimit(textSize.isAccessibilitySize ? 2 : 1).minimumScaleFactor(0.85)
+            Spacer(minLength: 0)
+        }
+        .foregroundStyle(isUsable ? AnyShapeStyle(.white) : AnyShapeStyle(Color.quiet))
+        .padding(.leading, 14).padding(.trailing, 16).padding(.vertical, 6)
+        .frame(maxWidth: .infinity, minHeight: 50)
+        .glassEffect(.regular.tint(isUsable ? .louppeFilledAccent : nil).interactive(), in: .capsule)
+        .contentShape(.capsule)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("card")
+    }
+
+    private var isReading: Bool { session.state == .listing || session.state == .waiting }
+    private var isUsable: Bool { if isReading { true } else { session.state == .open } }
+
+    private var words: String {
+        // Why it can't be read takes more room, and stands where a tap leads.
+        if case .closed = session.state { return "Can’t be read" }
+        if session.state == .open, picks > 0 { return "\(picks) to import" }
+        if session.state == .open, imported > 0 { return "\(imported) imported" }
+        // Photos and videos in one number, because both do not fit.
+        let all = session.photos.count
+        if session.videoCount > 0, session.videoCount < all { return session.state == .listing ? "\(all) items so far" : "\(all) items" }
+        return CardWords.state(session.state, photos: all - session.videoCount, videos: session.videoCount, isSlow: session.isSlow)
+    }
+
+    private var symbol: String {
+        switch session.state {
+        case .disconnected: "cable.connector.slash"
+        case .closed: "exclamationmark.triangle"
+        default: session.isCamera ? "camera" : "sdcard"
+        }
+    }
+}
+
+/// For drives and cards that iOS shows only in Files.
+struct ChooseFolderButton: View {
+    @Environment(LouppeModel.self) private var model
+    let open: (CardSession) -> Void
+    @Environment(\.dynamicTypeSize) private var textSize
+    @State private var isChoosing = false
+    @State private var problem: String?
+
+    var body: some View {
+        // Large text makes the button tall enough by itself.
+        Button("Choose Folder", systemImage: "folder") { if let folder = Self.scripted { open(model.cards.open(folder: folder)) } else { isChoosing = true } }
+            .buttonStyle(.glass).controlSize(textSize.isAccessibilitySize ? .regular : .large)
+            .fileImporter(isPresented: $isChoosing, allowedContentTypes: [.folder]) { result in
+                switch result {
+                case .success(let folder): open(model.cards.open(folder: folder))
+                case .failure(let error): problem = error.localizedDescription
+                }
+            }
+            .alert("Folder Not Opened", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) { } message: { Text(problem ?? "") }
+    }
+}
+
+extension ChooseFolderButton {
+    /// For tests, which cannot use iOS's own picker: `POCKET_CHOOSE` is the folder that a tap chooses.
+    private static var scripted: URL? {
+        #if DEBUG
+        ProcessInfo.processInfo.environment["POCKET_CHOOSE"].map { URL(fileURLWithPath: $0) }
+        #else
+        nil
+        #endif
+    }
+}
+
+/// An import underway, wherever its sheet is not.
+struct ImportLine: View {
+    let progress: Importer.Progress
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(progress.isPaused ? "Import paused" : "Importing \(min(progress.arrived + 1, progress.total)) of \(progress.total)").monospacedDigit()
+            ProgressView(value: Double(progress.bytes), total: Double(max(1, progress.totalBytes)))
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("importing")
+    }
+}

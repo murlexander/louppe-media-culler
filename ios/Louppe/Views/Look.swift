@@ -1,0 +1,89 @@
+import SwiftUI
+import UIKit
+
+extension UIColor {
+    /// Louppe purple, with the Mac app's four variants.
+    static let louppeAccent = UIColor { traits in
+        let strong = traits.accessibilityContrast == .high
+        return traits.userInterfaceStyle == .dark ? UIColor(hex: strong ? 0xCE99DA : 0xB980C6) : UIColor(hex: strong ? 0x794087 : 0x9853A6)
+    }
+    /// Under white ink.
+    static let louppeFilledAccent = UIColor { traits in
+        UIColor(hex: traits.userInterfaceStyle == .light && traits.accessibilityContrast != .high ? 0x9853A6 : 0x794087)
+    }
+    /// Yes and No as text or a line. At least 4.5 to 1 against white, light gray and black.
+    static let yes = verdict(light: 0x1A7533, strong: 0x0F5C26, dark: 0x30D158)
+    static let no = verdict(light: 0xC42B1C, strong: 0xA01B10, dark: 0xFF6961)
+    /// Under white ink.
+    static let yesFill = UIColor(hex: 0x1F7F3A)
+    static let noFill = UIColor(hex: 0xC93025)
+    /// Secondary text. The system's own is 3.4 to 1 on white.
+    static let quiet = UIColor { traits in traits.userInterfaceStyle == .dark ? UIColor(white: 0.72, alpha: 1) : UIColor(white: 0.38, alpha: 1) }
+    /// Around a photo that is being judged, the same in either appearance.
+    static let surround = UIColor.black
+
+    private static func verdict(light: UInt32, strong: UInt32, dark: UInt32) -> UIColor {
+        UIColor { traits in UIColor(hex: traits.userInterfaceStyle == .dark ? dark : traits.accessibilityContrast == .high ? strong : light) }
+    }
+
+    convenience init(hex: UInt32) {
+        self.init(red: CGFloat(hex >> 16 & 0xFF) / 255, green: CGFloat(hex >> 8 & 0xFF) / 255, blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
+    }
+}
+
+extension Color {
+    static let louppeAccent = Color(uiColor: .louppeAccent)
+    static let louppeFilledAccent = Color(uiColor: .louppeFilledAccent)
+    static let yes = Color(uiColor: .yes)
+    static let no = Color(uiColor: .no)
+    static let yesFill = Color(uiColor: .yesFill)
+    static let noFill = Color(uiColor: .noFill)
+    static let quiet = Color(uiColor: .quiet)
+    static let surround = Color(uiColor: .surround)
+}
+
+extension Decision? {
+    var name: String {
+        switch self {
+        case .yes: "Yes"
+        case .no: "No"
+        case nil: "Unmarked"
+        }
+    }
+}
+
+/// A square or free picture from the library.
+struct LibraryImage: View {
+    let id: String
+    var size: ImageLoader.Size = .tile(300)
+    var fill = true
+    @State private var image: UIImage?
+
+    var body: some View {
+        Color(uiColor: .secondarySystemFill)
+            .overlay {
+                if let image = image ?? ImageLoader.shared.ready(id) {
+                    Image(uiImage: image).resizable().aspectRatio(contentMode: fill ? .fill : .fit)
+                }
+            }
+            .clipped()
+            .contentShape(.rect)
+            .task(id: "\(id) \(PhotoEdits.shared.count[id, default: 0])") {
+                image = nil
+                ImageLoader.shared.load(id, size) { image = $0 }
+            }
+            .accessibilityHidden(true)
+    }
+}
+
+/// Says that only a small copy is on the device. Nothing is downloaded.
+struct CloudLabel: View {
+    let id: String
+
+    var body: some View {
+        if CloudState.shared.away.contains(id) {
+            Label("Original in iCloud", systemImage: "icloud")
+                .accessibilityIdentifier("in iCloud")
+        }
+    }
+}

@@ -1,0 +1,5 @@
+# Tests that Tools/test.sh lets a device skip: any, phone or pad, the test, and why.
+any LouppeTests/ShareFromPhotosTests/testAnOriginalThatDoesNotComeIsNamed needs POCKET_CLOUD and Tools/cloud-only.sh
+phone LouppeUITests/FilterFlowTests/test9Keyboard only an iPad has a keyboard here
+phone LouppeUITests/SortingFlowTests/testThumbsOnASidewaysPad only an iPad
+pad LouppeUITests/SortingFlowTests/testATurnOrHomeEndsTheStroke only a phone turns into another layout

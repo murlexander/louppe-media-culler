@@ -1,0 +1,276 @@
+import Photos
+import XCTest
+
+/// Really deletes photos, and answers iOS’s own question. It adds the photos it deletes, in an album of
+/// their own, and looks in the library for what is left. Only for a simulator of its own, never for a device.
+@MainActor final class DeleteFlowTests: XCTestCase {
+    private let app = XCUIApplication()
+    private let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+
+    override func setUp() async throws {
+        continueAfterFailure = false
+        #if !targetEnvironment(simulator)
+        throw XCTSkip("Photos are deleted only in a simulator")
+        #endif
+        guard PHPhotoLibrary.authorizationStatus(for: .readWrite) != .authorized else { return }
+        // The test itself needs the library, to add photos and to look at it.
+        // Detached, because looking for the button keeps the main thread busy.
+        let asking = Task.detached { await PHPhotoLibrary.requestAuthorization(for: .readWrite) }
+        let allow = system.buttons["Allow Full Access"].firstMatch
+        if allow.waitForExistence(timeout: 20) { for _ in 0..<4 where allow.exists { allow.tap(); sleep(2) } }
+        let answer = await asking.value
+        XCTAssertEqual(answer, .authorized)
+    }
+
+    // MARK: Photos
+
+    private nonisolated static func jpeg(_ hue: Double, burst: String?) -> Data {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let picture = UIGraphicsImageRenderer(size: CGSize(width: 640, height: 480), format: format).image { context in
+            UIColor(hue: hue, saturation: 0.7, brightness: 0.8, alpha: 1).setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 640, height: 480))
+        }
+        let data = NSMutableData(), file = CGImageDestinationCreateWithData(data, "public.jpeg" as CFString, 1, nil)!
+        var properties: [CFString: Any] = [kCGImagePropertyTIFFDictionary: [kCGImagePropertyTIFFMake: "Apple", kCGImagePropertyTIFFModel: "iPhone 17 Pro"]]
+        if let burst { properties[kCGImagePropertyMakerAppleDictionary] = ["11": burst] }
+        CGImageDestinationAddImage(file, picture.cgImage!, properties as CFDictionary)
+        CGImageDestinationFinalize(file)
+        return data as Data
+    }
+
+    private final class Box: @unchecked Sendable { var ids: [String] = [] }
+
+    /// Single photos a minute apart, then a burst, in a new album.
+    private func add(_ singles: Int, burst: Int, album title: String) async throws -> [String] {
+        let box = Box(), name = UUID().uuidString, start = Date(timeIntervalSinceNow: -3600)
+        let pictures = (0..<singles + burst).map { Self.jpeg(Double($0) / Double(singles + burst), burst: $0 < singles ? nil : name) }
+        try await PHPhotoLibrary.shared().performChanges { @Sendable in
+            var made: [PHObjectPlaceholder] = []
+            for (index, data) in pictures.enumerated() {
+                let request = PHAssetCreationRequest.forAsset()
+                request.addResource(with: .photo, data: data, options: nil)
+                request.creationDate = start + (index < singles ? Double(index) * 60 : Double(singles) * 60 + Double(index - singles) * 0.2)
+                made.append(request.placeholderForCreatedAsset!)
+            }
+            box.ids = made.map(\.localIdentifier)
+            PHAssetCollectionChangeRequest.creationRequestForAssetCollection(withTitle: title).addAssets(made as NSArray)
+        }
+        XCTAssertEqual(left(box.ids), Set(0..<pictures.count))
+        return box.ids
+    }
+
+    private func fetch(_ ids: [String]?) -> Set<String> {
+        let options = PHFetchOptions()
+        options.includeAllBurstAssets = true
+        var found: Set<String> = []
+        (ids.map { PHAsset.fetchAssets(withLocalIdentifiers: $0, options: options) } ?? PHAsset.fetchAssets(with: options)).enumerateObjects { asset, _, _ in found.insert(asset.localIdentifier) }
+        return found
+    }
+
+    /// Which of the photos the library still has, by their places in the list.
+    private func left(_ ids: [String]) -> Set<Int> { let found = fetch(ids); return Set(ids.indices.filter { found.contains(ids[$0]) }) }
+
+    // MARK: The app
+
+    private func open(_ title: String, grouped: Bool = false, store: String = UUID().uuidString) {
+        app.launchEnvironment["POCKET_STORE"] = store
+        app.launchEnvironment["POCKET_GROUP"] = grouped ? "1" : "0"
+        app.launch()
+        if app.buttons["Continue"].waitForExistence(timeout: 3) {
+            app.buttons["Continue"].tap()
+            system.buttons["Allow Full Access"].firstMatch.tap()
+        }
+        let album = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
+        XCTAssertTrue(app.buttons["trip"].firstMatch.waitForExistence(timeout: 30))
+        for _ in 0..<12 where !album.exists || !album.isHittable { app.swipeUp(); usleep(700_000) }
+        album.tap()
+        XCTAssertTrue(app.cells["tile"].firstMatch.waitForExistence(timeout: 10))
+        sleep(1)
+    }
+
+    private func values() -> [String] { app.tiles().map(\.value) }
+
+    private func waitForTiles(_ expected: [String], line: UInt = #line) {
+        for _ in 0..<20 where values() != expected { usleep(300_000) }
+        XCTAssertEqual(values(), expected, line: line)
+    }
+
+    /// Yes with the ring on the tile, No with the button in the viewer.
+    private func mark(_ tile: Int, _ decision: String) {
+        // After the viewer the tiles take a moment to be back.
+        for _ in 0..<20 where app.tiles().count <= tile { usleep(300_000) }
+        if app.tiles().count <= tile { shot("delete-0-tiles-missing"); print("NOTE tiles: \(app.tiles().map { "\($0.frame) \($0.value)" })") }
+        XCTAssertGreaterThan(app.tiles().count, tile)
+        let frame = app.tiles()[tile].frame, corner = app.coordinate(withNormalizedOffset: .zero)
+        guard decision == "No" else { return corner.withOffset(CGVector(dx: frame.minX + frame.width * 0.86, dy: frame.minY + frame.height * 0.86)).tap() }
+        corner.withOffset(CGVector(dx: frame.midX, dy: frame.midY)).tap()
+        XCTAssertTrue(app.place.waitForExistence(timeout: 5))
+        app.buttons["No"].firstMatch.tap()
+        app.leaveViewer()
+    }
+
+    private func item(_ name: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", name, name + ",")).firstMatch }
+
+    /// Opens the menu and checks what an item says, or that it is not there. The second choice waits until
+    /// the app has read every picture.
+    private func menu(_ name: String, says detail: String?, line: UInt = #line) {
+        app.buttons["More"].tap(); sleep(2)
+        guard let detail else { return XCTAssertFalse(item(name).exists, name, line: line) }
+        XCTAssertTrue(item(name).waitForExistence(timeout: 5), name, line: line)
+        for _ in 0..<30 where !item(name).isEnabled { closeMenu(); sleep(1); app.buttons["More"].tap(); sleep(2) }
+        XCTAssertTrue(item(name).isEnabled, "\(name) never became ready", line: line)
+        print("NOTE menu: \(item(name).label)")
+        // A system that leaves the second line out of the label shows it all the same.
+        if item(name).label != name { XCTAssertEqual(item(name).label, "\(name), \(detail)", line: line) }
+    }
+
+    /// Well away from the menu, which on a phone reaches over the title: a tap there turned grouping on.
+    private func closeMenu() { app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.7)).tap(); sleep(1) }
+
+    /// iOS’s own question about so many photos.
+    private func answer(_ name: String, count: Int, picture: String? = nil, line: UInt = #line) {
+        let button = system.buttons[name].firstMatch
+        var said = ""
+        // On a busy Mac iOS takes its time. If the app has said something instead, there is nothing to wait for.
+        for _ in 0..<60 where !button.waitForExistence(timeout: 0.5) { if notice.exists { said = notice.label }; if said.contains("othing was deleted") { break } }
+        if !button.exists { shot("delete-0-no-question") }
+        XCTAssertTrue(button.exists, "iOS asks. The app said: \(said)", line: line)
+        sleep(1)
+        let words = system.alerts.firstMatch.label
+        print("NOTE iOS asks: \(words)")
+        XCTAssertTrue(words.contains(count == 1 ? "this photo" : "\(count) photos"), words, line: line)
+        if let picture { shot(picture) }
+        for _ in 0..<4 where button.exists { button.tap(); sleep(1) }
+    }
+
+    private var notice: XCUIElement { app.staticTexts["notice"].firstMatch }
+
+    /// Two are Yes, one of them in a burst. Everything else goes in two steps.
+    func testDeletingNoAndThenTheUnmarked() async throws {
+        let title = "Delete \(UUID().uuidString.prefix(6))", store = UUID().uuidString, ids = try await add(5, burst: 3, album: title), before = fetch(nil)
+        open(title, store: store)
+        waitForTiles(Array(repeating: "Unmarked", count: 8))
+        menu("Delete No", says: nil)
+        XCTAssertTrue(item("Delete No and Unmarked").exists)
+        closeMenu()
+        mark(0, "Yes"); mark(5, "Yes")
+        for tile in [1, 2, 6] { mark(tile, "No") }
+        let marked = ["Yes", "No", "No", "Unmarked", "Unmarked", "Yes", "No", "Unmarked"]
+        waitForTiles(marked)
+
+        // Cancelled: nothing happens and nothing is said.
+        let three = "3 from Photos, not only the album"
+        menu("Delete No", says: three); shot("delete-1-menu")
+        item("Delete No").tap()
+        answer("Don’t Allow", count: 3, picture: "2-ios")
+        XCTAssertFalse(notice.waitForExistence(timeout: 2))
+        XCTAssertEqual(values(), marked)
+        XCTAssertEqual(left(ids).count, 8)
+
+        menu("Delete No", says: three); item("Delete No").tap()
+        answer("Delete", count: 3)
+        XCTAssertTrue(notice.waitForExistence(timeout: 5))
+        XCTAssertEqual(notice.label, "Deleted 3 photos. They stay in Recently Deleted in Photos for 30 days."); shot("delete-3-deleted")
+        waitForTiles(["Yes", "Unmarked", "Unmarked", "Yes", "Unmarked"])
+        XCTAssertEqual(left(ids), [0, 3, 4, 5, 7], "the other shots of the burst stay")
+        XCTAssertEqual(fetch(nil), before.subtracting([1, 2, 6].map { ids[$0] }), "and nothing else in the library is gone")
+
+        // The last step that is left is about a photo that is still here.
+        app.buttons["Undo"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Undid Yes on 1 photo"].waitForExistence(timeout: 3))
+        waitForTiles(["Yes", "Unmarked", "Unmarked", "Unmarked", "Unmarked"])
+        mark(3, "Yes"); mark(1, "No")
+        waitForTiles(["Yes", "No", "Unmarked", "Yes", "Unmarked"])
+
+        // The app asks before iOS does.
+        menu("Delete No and Unmarked", says: "1 No, 2 Unmarked")
+        item("Delete No and Unmarked").tap()
+        let alert = app.alerts["Delete 3 Photos?"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 5)); shot("delete-4-question")
+        XCTAssertTrue(alert.staticTexts["1 marked No, 2 unmarked. They are deleted from Photos, not only from this album."].exists)
+        alert.buttons["Cancel"].tap()
+        XCTAssertFalse(system.buttons["Don’t Allow"].waitForExistence(timeout: 2), "iOS is not asked")
+        XCTAssertEqual(left(ids), [0, 3, 4, 5, 7])
+        menu("Delete No and Unmarked", says: "1 No, 2 Unmarked"); item("Delete No and Unmarked").tap()
+        alert.buttons["Delete"].tap()
+        answer("Delete", count: 3)
+        waitForTiles(["Yes", "Yes"])
+        XCTAssertEqual(left(ids), [0, 5])
+        XCTAssertEqual(fetch(nil), before.subtracting([1, 2, 3, 4, 6, 7].map { ids[$0] }))
+
+        // With only Yes there is nothing to delete, and a new start finds the same.
+        menu("Delete No", says: nil)
+        XCTAssertFalse(item("Delete No and Unmarked").exists)
+        closeMenu()
+        app.terminate()
+        open(title, store: store)
+        waitForTiles(["Yes", "Yes"])
+    }
+
+    /// The app is put away while iOS asks. Afterwards the question is still there or the grid can be used.
+    func testPutAwayWithTheQuestionOpen() async throws {
+        let title = "Away \(UUID().uuidString.prefix(6))", ids = try await add(3, burst: 0, album: title)
+        open(title)
+        mark(1, "No")
+        menu("Delete No", says: "1 from Photos, not only the album"); item("Delete No").tap()
+        let button = system.buttons["Don’t Allow"].firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 10)); sleep(1)
+        XCUIDevice.shared.press(.home); sleep(6)
+        app.activate(); sleep(3); shot("delete-6-back")
+        print("NOTE the question is \(button.exists ? "still there" : "gone")")
+        for _ in 0..<4 where button.exists { button.tap(); sleep(1) }
+        XCTAssertEqual(left(ids), [0, 1, 2])
+        mark(2, "Yes")
+        waitForTiles(["Unmarked", "No", "Yes"])
+        menu("Delete No", says: "1 from Photos, not only the album"); closeMenu()
+        // The app's own question stays.
+        menu("Delete No and Unmarked", says: "1 No, 1 Unmarked"); item("Delete No and Unmarked").tap()
+        let alert = app.alerts["Delete 2 Photos?"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 5))
+        XCUIDevice.shared.press(.home); sleep(4)
+        app.activate(); sleep(1)
+        XCTAssertTrue(alert.exists)
+        alert.buttons["Cancel"].tap()
+        XCTAssertTrue(alert.waitForNonExistence(timeout: 5))
+        XCTAssertEqual(left(ids), [0, 1, 2])
+    }
+
+    /// With similar photos grouped, two tiles stand for five photos.
+    func testDeletingWholeStacks() async throws {
+        let title = "Stack \(UUID().uuidString.prefix(6))", ids = try await add(1, burst: 4, album: title), before = fetch(nil)
+        open(title, grouped: true)
+        for _ in 0..<20 where app.tiles().count != 2 { usleep(500_000) }
+        XCTAssertEqual(app.tiles().count, 2)
+        menu("Delete No and Unmarked", says: "5 Unmarked")
+        item("Delete No and Unmarked").tap()
+        app.alerts["Delete 5 Photos?"].buttons["Delete"].tap()
+        answer("Delete", count: 5)
+        XCTAssertTrue(app.staticTexts["No Photos"].waitForExistence(timeout: 10)); shot("delete-5-empty")
+        XCTAssertEqual(left(ids), [])
+        XCTAssertEqual(fetch(nil), before.subtracting(ids), "and iOS asked about the burst by its cover alone")
+    }
+
+    /// iOS deletes the whole burst with its cover. So the cover stays while another shot of it is to stay.
+    func testACoverNeverTakesTheShotHeKeeps() async throws {
+        let title = "Burst \(UUID().uuidString.prefix(6))", ids = try await add(0, burst: 4, album: title), before = fetch(nil)
+        let options = PHFetchOptions(); options.includeAllBurstAssets = true
+        var covers: [String] = []
+        PHAsset.fetchAssets(withLocalIdentifiers: ids, options: options).enumerateObjects { asset, _, _ in if asset.representsBurst { covers.append(asset.localIdentifier) } }
+        XCTAssertEqual(covers.count, 1)
+        let cover = try XCTUnwrap(ids.firstIndex(of: covers[0])), kept = cover == 2 ? 1 : 2
+        open(title)
+        waitForTiles(Array(repeating: "Unmarked", count: 4))
+        mark(kept, "Yes"); mark(cover, "No")
+        app.buttons["More"].tap(); sleep(2)
+        XCTAssertTrue(item("Delete No").exists); shot("delete-6-cover")
+        XCTAssertFalse(item("Delete No").isEnabled, "it would take the photo marked Yes with it")
+        closeMenu()
+        menu("Delete No and Unmarked", says: "2 Unmarked. 1 burst cover stays"); item("Delete No and Unmarked").tap()
+        app.alerts["Delete 2 Photos?"].buttons["Delete"].tap()
+        answer("Delete", count: 2)
+        XCTAssertTrue(notice.waitForExistence(timeout: 5)); shot("delete-7-cover-stays")
+        XCTAssertEqual(left(ids), [cover, kept])
+        XCTAssertEqual(fetch(nil), before.subtracting(ids.indices.filter { $0 != cover && $0 != kept }.map { ids[$0] }))
+    }
+}
