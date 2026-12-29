@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes Pocket.xcodeproj. Folders are synchronized groups, so new files need no change here."""
+"""Writes Louppe.xcodeproj. Folders are synchronized groups, so new files need no change here."""
 import pathlib, hashlib
 
 root = pathlib.Path(__file__).resolve().parent.parent
@@ -7,7 +7,7 @@ def uid(name): return hashlib.md5(name.encode()).hexdigest()[:24].upper()
 
 BUNDLE = "com.alexandermarkin.louppe"  # the Mac app's, because both share one App Store record
 targets = [  # name, folder, product, product type, settings
-    ("Pocket", "Pocket", "Pocket.app", "com.apple.product-type.application", {
+    ("Louppe", "Louppe", "Louppe.app", "com.apple.product-type.application", {
         "PRODUCT_BUNDLE_IDENTIFIER": BUNDLE,
         "ASSETCATALOG_COMPILER_APPICON_NAME": "AppIcon",
         "INFOPLIST_KEY_CFBundleDisplayName": "Louppe",
@@ -20,14 +20,14 @@ targets = [  # name, folder, product, product type, settings
         "INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone": "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight",
         "INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad": "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight",
     }),
-    ("PocketTests", "PocketTests", "PocketTests.xctest", "com.apple.product-type.bundle.unit-test", {
+    ("LouppeTests", "LouppeTests", "LouppeTests.xctest", "com.apple.product-type.bundle.unit-test", {
         "PRODUCT_BUNDLE_IDENTIFIER": BUNDLE + ".tests",
-        "TEST_HOST": "$(BUILT_PRODUCTS_DIR)/Pocket.app/Pocket",
+        "TEST_HOST": "$(BUILT_PRODUCTS_DIR)/Louppe.app/Louppe",
         "BUNDLE_LOADER": "$(TEST_HOST)",
     }),
-    ("PocketUITests", "PocketUITests", "PocketUITests.xctest", "com.apple.product-type.bundle.ui-testing", {
+    ("LouppeUITests", "LouppeUITests", "LouppeUITests.xctest", "com.apple.product-type.bundle.ui-testing", {
         "PRODUCT_BUNDLE_IDENTIFIER": BUNDLE + ".uitests",
-        "TEST_TARGET_NAME": "Pocket",
+        "TEST_TARGET_NAME": "Louppe",
     }),
 ]
 common = {
@@ -63,10 +63,10 @@ for name, folder, product, kind, settings in targets:
     phases = [add(f"{name}-{p}", f"PBX{p}BuildPhase", buildActionMask="2147483647", files=[], runOnlyForDeploymentPostprocessing="0")
               for p in ("Sources", "Frameworks", "Resources")]
     dependencies = []
-    if name != "Pocket":
+    if name != "Louppe":
         proxy = add(f"{name}-proxy", "PBXContainerItemProxy", containerPortal=uid("project"), proxyType="1",
-                    remoteGlobalIDString=uid("Pocket-target"), remoteInfo="Pocket")
-        dependencies = [add(f"{name}-dependency", "PBXTargetDependency", target=uid("Pocket-target"), targetProxy=proxy)]
+                    remoteGlobalIDString=uid("Louppe-target"), remoteInfo="Louppe")
+        dependencies = [add(f"{name}-dependency", "PBXTargetDependency", target=uid("Louppe-target"), targetProxy=proxy)]
     target_ids.append(add(f"{name}-target", "PBXNativeTarget", name=name, productName=name, productReference=products[-1], productType=kind,
                           buildPhases=phases, buildRules=[], dependencies=dependencies, fileSystemSynchronizedGroups=[groups[-1]],
                           buildConfigurationList=configs(name, settings)))
@@ -85,23 +85,23 @@ def plist(value, depth=0):
     return quote(value)
 def quote(text): return '"' + str(text).replace("\\", "\\\\").replace('"', '\\"') + '"'
 
-project = root / "Pocket.xcodeproj"
+project = root / "Louppe.xcodeproj"
 (project / "xcshareddata/xcschemes").mkdir(parents=True, exist_ok=True)
 (project / "project.pbxproj").write_text("// !$*UTF8*$!\n" + plist(
     {"archiveVersion": "1", "classes": {}, "objectVersion": "77", "objects": objects, "rootObject": uid("project")}) + "\n")
 
 def ref(name, product):
     return (f'<BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="{uid(name + "-target")}" '
-            f'BuildableName="{product}" BlueprintName="{name}" ReferencedContainer="container:Pocket.xcodeproj"/>')
-(project / "xcshareddata/xcschemes/Pocket.xcscheme").write_text(f'''<?xml version="1.0" encoding="UTF-8"?>
+            f'BuildableName="{product}" BlueprintName="{name}" ReferencedContainer="container:Louppe.xcodeproj"/>')
+(project / "xcshareddata/xcschemes/Louppe.xcscheme").write_text(f'''<?xml version="1.0" encoding="UTF-8"?>
 <Scheme LastUpgradeVersion="2730" version="1.7">
   <BuildAction parallelizeBuildables="YES" buildImplicitDependencies="YES"><BuildActionEntries>
-    <BuildActionEntry buildForTesting="YES" buildForRunning="YES" buildForProfiling="YES" buildForArchiving="YES" buildForAnalyzing="YES">{ref("Pocket", "Pocket.app")}</BuildActionEntry>
+    <BuildActionEntry buildForTesting="YES" buildForRunning="YES" buildForProfiling="YES" buildForArchiving="YES" buildForAnalyzing="YES">{ref("Louppe", "Louppe.app")}</BuildActionEntry>
   </BuildActionEntries></BuildAction>
   <TestAction buildConfiguration="Testing" shouldUseLaunchSchemeArgsEnv="YES"><Testables>
-    <TestableReference skipped="NO" parallelizable="NO">{ref("PocketTests", "PocketTests.xctest")}</TestableReference>
-    <TestableReference skipped="NO" parallelizable="NO">{ref("PocketUITests", "PocketUITests.xctest")}</TestableReference>
+    <TestableReference skipped="NO" parallelizable="NO">{ref("LouppeTests", "LouppeTests.xctest")}</TestableReference>
+    <TestableReference skipped="NO" parallelizable="NO">{ref("LouppeUITests", "LouppeUITests.xctest")}</TestableReference>
   </Testables></TestAction>
-  <LaunchAction buildConfiguration="Release"><BuildableProductRunnable runnableDebuggingMode="0">{ref("Pocket", "Pocket.app")}</BuildableProductRunnable></LaunchAction>
+  <LaunchAction buildConfiguration="Release"><BuildableProductRunnable runnableDebuggingMode="0">{ref("Louppe", "Louppe.app")}</BuildableProductRunnable></LaunchAction>
 </Scheme>
 ''')

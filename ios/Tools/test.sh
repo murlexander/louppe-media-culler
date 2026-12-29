@@ -3,7 +3,7 @@
 # Builds the app and its tests, runs them, and says how long each one took. It fails when a test fails,
 # when nothing ran, and when a test was skipped that Tools/test-skips.txt does not name for this device.
 #   Tools/test.sh <udid> card                                         everything
-#   Tools/test.sh <udid> card -only-testing:PocketUITests/FlowTests   one suite
+#   Tools/test.sh <udid> card -only-testing:LouppeUITests/FlowTests   one suite
 # OUT        folder for the build, the logs and the times (local.nosync/tests)
 # NAME       name of this run (the simulator's udid)
 # NOBUILD=1  runs what was built last
@@ -15,9 +15,9 @@ tools=${0:A:h}; root=${tools:h}; out=${OUT:-$root/local.nosync/tests}; mkdir -p 
 export DEVELOPER_DIR=${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}
 export TEST_RUNNER_POCKET_CARD_FOLDER=$card
 [[ -n ${SHOTS:-} ]] && export TEST_RUNNER_POCKET_SHOTS=${SHOTS:a}
-xcode=(-project $root/Pocket.xcodeproj -scheme Pocket -destination "id=$sim" -derivedDataPath $out/build)
+xcode=(-project $root/Louppe.xcodeproj -scheme Louppe -destination "id=$sim" -derivedDataPath $out/build)
 
-app=$out/build/Build/Products/Testing-iphonesimulator/Pocket.app
+app=$out/build/Build/Products/Testing-iphonesimulator/Louppe.app
 if [[ -z ${NOBUILD:-} ]]; then
   # Without the old app, NOBUILD=1 can't pass on it after a build that failed.
   xcodebuild build-for-testing $xcode > $run-build.log 2>&1 || { rm -rf $app; grep -E "error:" $run-build.log | sort -u | head -20; print "BUILD FAILED, see $run-build.log"; exit 1 }

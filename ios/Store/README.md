@@ -11,7 +11,7 @@ The app is called Louppe. It shares the Mac app’s App Store record (6820131477
 | App Privacy answers | Shared: Product Interaction for Analytics, not linked, no tracking, from the release of Mac 1.16 or of the first mobile version with counts, whichever comes first. |
 | Export question | Answered in the app: it uses no encryption of its own. |
 | Privacy policy | Live on louppe.eu in six languages since 28 December 2026, with the five counts and sharing. |
-| Build | 1.0 (222), commit 9d05fa5, is signed, uploaded and in TestFlight. No build is chosen in the App Store draft. |
+| Build | 1.0 (222), commit e11ebf7, is signed, uploaded and in TestFlight. No build is chosen in the App Store draft. |
 | Screenshots | In the draft: six for iPhone and six for iPad in each of 11 languages. |
 | Accessibility labels | Not declared. Test on devices first. |
 

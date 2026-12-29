@@ -9,16 +9,16 @@ out=${1:-$TMPDIR/louppe-ios-archive}; id=com.alexandermarkin.louppe; team=P6F95J
 [[ ! -e $out ]] || { print -u2 "$out exists already. Name another folder."; exit 1 }
 (( check )) || [[ -z $(git status --porcelain) ]] || { print -u2 "Commit first, so that the build can be told apart."; exit 1 }
 mkdir -p $out
-common=(-project Pocket.xcodeproj -scheme Pocket -configuration Release -destination 'generic/platform=iOS'
+common=(-project Louppe.xcodeproj -scheme Louppe -configuration Release -destination 'generic/platform=iOS'
         -derivedDataPath $out/build PRODUCT_BUNDLE_IDENTIFIER=$id
         CURRENT_PROJECT_VERSION=$(git rev-list --count HEAD))   # Apple wants a higher number for every upload
 if (( check )); then
   xcodebuild archive $common -archivePath $out/Louppe.xcarchive CODE_SIGNING_ALLOWED=NO > $out/build.log 2>&1 || { tail -40 $out/build.log; exit 1 }
 else
-  xcodebuild archive $common -archivePath $out/Louppe.xcarchive DEVELOPMENT_TEAM=$team -allowProvisioningUpdates > $out/build.log 2>&1 || { tail -40 $out/build.log; exit 1 }
+  xcodebuild archive $common -archivePath $out/Louppe.xcarchive DEVELOPMENT_TEAM=$team > $out/build.log 2>&1 || { tail -40 $out/build.log; exit 1 }
 fi
 
-app=$out/Louppe.xcarchive/Products/Applications/Pocket.app; info=$app/Info.plist; failed=0
+app=$out/Louppe.xcarchive/Products/Applications/Louppe.app; info=$app/Info.plist; failed=0
 fact() { plutil -extract $1 raw $info 2>/dev/null || print missing }
 want() { [[ $2 == $3 ]] && print "ok      $1: $2" || { print "WRONG   $1: $2, not $3"; failed=1 } }
 want "bundle ID" "$(fact CFBundleIdentifier)" $id
@@ -31,9 +31,9 @@ for key in NSPhotoLibraryUsageDescription NSCameraUsageDescription; do
 done
 [[ -f $app/PrivacyInfo.xcprivacy ]] && print "ok      privacy manifest" || { print "WRONG   no privacy manifest"; failed=1 }
 [[ -f $app/Assets.car && $(fact CFBundleIcons.CFBundlePrimaryIcon.CFBundleIconName) == AppIcon ]] && print "ok      icon" || { print "WRONG   no icon"; failed=1 }
-[[ -d $out/Louppe.xcarchive/dSYMs/Pocket.app.dSYM ]] && print "ok      crash symbols" || { print "WRONG   no crash symbols"; failed=1 }
+[[ -d $out/Louppe.xcarchive/dSYMs/Louppe.app.dSYM ]] && print "ok      crash symbols" || { print "WRONG   no crash symbols"; failed=1 }
 # Read once, because grep -q would end strings early and pipefail would then hide what it found.
-words=$(strings -a $app/Pocket)
+words=$(strings -a $app/Louppe)
 [[ $words == *POCKET_* ]] && { print "WRONG   test switches are in the app"; failed=1 } || print "ok      no test switches"
 [[ $words == *"Louppe Pocket"* ]] && { print "WRONG   the old name is in the app"; failed=1 } || print "ok      no old name"
 (( failed )) && exit 1
@@ -44,6 +44,6 @@ if (( ! check )); then
   plutil -insert method -string app-store-connect $plist
   plutil -insert destination -string export $plist
   plutil -insert teamID -string $team $plist
-  xcodebuild -exportArchive -archivePath $out/Louppe.xcarchive -exportPath $out/ipa -exportOptionsPlist $plist -allowProvisioningUpdates
+  xcodebuild -exportArchive -archivePath $out/Louppe.xcarchive -exportPath $out/ipa -exportOptionsPlist $plist
 fi
 print "done: $out"

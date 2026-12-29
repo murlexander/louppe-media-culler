@@ -95,7 +95,7 @@ Yes and No depend on how far the thumb is above or below the place where it land
 
 A mark only goes to the photo the push began on. A thumb often swings aside as it sets off up or down, so a photo that came less than 0.18 s before the push does not count as seen, and the push goes back to the one before. A second finger on the screen, a turned phone or an interruption ends a push without a mark. A hand that has lain still on the screen for 0.3 s, as one that holds an iPad does, does not stop a push. Two thumbs that tap the strip in turn each go on or back one photo, also when one comes down before the other is up.
 
-`PocketTests/StrokeSimulation` plays strokes from landings all over six screens, from a phone to a 13-inch iPad on its side. Of 448,293 slides at up to 30 degrees and swings around a joint of up to 40 degrees, none marked, closed the viewer or lost its photo. At 35 degrees none marked, and 2 of 100 slides on the photo closed the viewer. From about 40 degrees on, a slide on the strip can count as a push. Of the pushes after a slide with up to 45 points of drift, at least 94 of 100 gave their mark, and none marked a neighbour or gave the other mark. Most of the others measured less than 24 points.
+`LouppeTests/StrokeSimulation` plays strokes from landings all over six screens, from a phone to a 13-inch iPad on its side. Of 448,293 slides at up to 30 degrees and swings around a joint of up to 40 degrees, none marked, closed the viewer or lost its photo. At 35 degrees none marked, and 2 of 100 slides on the photo closed the viewer. From about 40 degrees on, a slide on the strip can count as a push. Of the pushes after a slide with up to 45 points of drift, at least 94 of 100 gave their mark, and none marked a neighbour or gave the other mark. Most of the others measured less than 24 points.
 
 On an iPad or an open iPhone Duo held sideways, Yes and No stand in a column at the right edge. On a phone on its side they stand there too, and Undo is at the left of the photo. A strip with nothing under it stands 28 points above the edge of the screen, where the bar of the system takes 21 of them.
 
@@ -109,7 +109,7 @@ Zoomed in past 1.3 times, the viewer keeps three large pictures, up to 4096 pixe
 
 Measured in the simulator on a test card of 46 shots, from the touch to the frame that carries the new photo: a median of 40 to 44 ms for one flick, on and back alike, and 25 to 42 ms at ten flicks a second. The same holds on a card that gives out five pictures a second, because the pictures are read ahead. A thumb that outruns such a card sees the small picture from the grid first, and the sharp one about a second after it stops. Going back and forth between two photos that the card had not given out yet, both were sharp one second after the thumb arrived, and at every flick from then on.
 
-Zoomed in to three times the size, 20 flicks at a time: a median of 40 to 43 ms and 54 ms at the slowest, with the large picture in the first frame every time, on and back and between two photos, on the fast card and on the slow one. At ten flicks a second on the slow card the picture that fills the phone came first, and the large one 0.6 s after the thumb stopped. The test that wrote the times, `testFlickTimes`, is in git at cac50a5.
+Zoomed in to three times the size, 20 flicks at a time: a median of 40 to 43 ms and 54 ms at the slowest, with the large picture in the first frame every time, on and back and between two photos, on the fast card and on the slow one. At ten flicks a second on the slow card the picture that fills the phone came first, and the large one 0.6 s after the thumb stopped. The test that wrote the times, `testFlickTimes`, is in git at 8c6f5dc.
 
 ## Cards and cameras
 
@@ -176,21 +176,21 @@ The tips page also holds the privacy policy link that Apple asks for and the cre
 You need Xcode 27 and an iOS 26 or later simulator. It needs no team or account.
 
 ```sh
-open Pocket.xcodeproj                  # choose a simulator, press Run
+open Louppe.xcodeproj                  # choose a simulator, press Run
 Tools/seed.sh <pictures folder> <udid> # optional: 648 test pictures, 512 of them one trip
 ```
 
-`Tools/test.sh <udid> <card folder>` builds and runs every test, or only those named with `-only-testing:PocketUITests/FlowTests`. `Tools/make-card.swift` makes the card folder. The simulator needs the pictures of `Tools/seed.sh`, and the script gives the app access to them. It fails when a test fails, when nothing ran, and when a test is skipped that `Tools/test-skips.txt` does not name for that kind of device. It writes the seconds of each test to `local.nosync/tests/<udid>.tsv`. `NOBUILD=1` runs what was built last, so two simulators can share one build and each take half of the suites. On a new simulator the two purchase tests fail the first time.
+`Tools/test.sh <udid> <card folder>` builds and runs every test, or only those named with `-only-testing:LouppeUITests/FlowTests`. `Tools/make-card.swift` makes the card folder. The simulator needs the pictures of `Tools/seed.sh`, and the script gives the app access to them. It fails when a test fails, when nothing ran, and when a test is skipped that `Tools/test-skips.txt` does not name for that kind of device. It writes the seconds of each test to `local.nosync/tests/<udid>.tsv`. `NOBUILD=1` runs what was built last, so two simulators can share one build and each take half of the suites. On a new simulator the two purchase tests fail the first time.
 
 `Tools/make-project.py` rewrites the project file. `POCKET_FEW=1` makes Home show one trip and one album before Show All in a debug or test build. `POCKET_GROUP=1` starts a debug or test build with grouping on, `keep` leaves it as the last run did, and without it grouping is off. `POCKET_SEPARATE=0` starts one with RAW and JPEG as one photo, and `keep` works the same. Simulators have no USB port, so tests set `POCKET_CHOOSE` to the folder that a tap on Choose Folder opens, and `POCKET_CARD` to a folder, and the app treats it as a card that is plugged in while the folder exists. `POCKET_CAMERA_ORDER` is for a real camera and asks iOS for its list in an order by date, 1 or -1. The log then says how the dates ran. That code is only in the Debug and Testing configurations. Tests use Testing, which is optimised like Release. `Tools/calibrate` measures stacking against known scenes, in the test library or in real shoots that you describe in a manifest. `Tools/cloud-only.sh` marks simulator photos as iCloud-only. `DeleteFlowTests` adds photos and deletes them, so give it a simulator of its own. It never runs on a device. Tests cover what breaks silently and costs something: originals, marks and undo, imports, deletion, sharing, tips and the stats question. Layout, text sizes and speed are checked by looking.
 
 ## Run it on your iPhone
 
-The project sets no team, so choose one to run it on a phone. An earlier version (1ac0e86, 24 December 2026) runs on an iPhone 17 Pro Max and opens a card with 215 RAF + JPEG pairs in a USB reader through Choose Folder.
+The project sets no team, so choose one to run it on a phone. An earlier version (187eaa1, 24 December 2026) runs on an iPhone 17 Pro Max and opens a card with 215 RAF + JPEG pairs in a USB reader through Choose Folder.
 
 1. Connect the iPhone by cable and tap Trust. In Settings, Privacy & Security, turn on Developer Mode and restart when asked.
-2. Open `Pocket.xcodeproj`. In Xcode’s Settings, Accounts, sign in with your Apple Account if it is not there.
-3. Select the project, then the Pocket target, then Signing & Capabilities. Choose your team. Leave “Automatically manage signing” on. If Xcode says the bundle identifier is taken, add a word to its end.
+2. Open `Louppe.xcodeproj`. In Xcode’s Settings, Accounts, sign in with your Apple Account if it is not there.
+3. Select the project, then the Louppe target, then Signing & Capabilities. Choose your team. Leave “Automatically manage signing” on. If Xcode says the bundle identifier is taken, add a word to its end.
 4. Choose your iPhone at the top of the window and press Run. With a free account, iOS then asks you to trust the developer in Settings, General, VPN & Device Management.
 5. Allow access to all photos. With selected photos only, the app cannot make albums.
 

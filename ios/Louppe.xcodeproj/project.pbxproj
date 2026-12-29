@@ -1,0 +1,466 @@
+// !$*UTF8*$!
+{
+	"archiveVersion" = "1";
+	"classes" = {
+	};
+	"objectVersion" = "77";
+	"objects" = {
+		"A03CFEA621EF4472E58614DE" = {
+			"isa" = "PBXFileSystemSynchronizedRootGroup";
+			"path" = "Louppe";
+			"sourceTree" = "<group>";
+		};
+		"6B40A0038A55ACECC6360D0B" = {
+			"isa" = "PBXFileReference";
+			"path" = "Louppe.app";
+			"sourceTree" = "BUILT_PRODUCTS_DIR";
+			"includeInIndex" = "0";
+			"explicitFileType" = "wrapper.application";
+		};
+		"8ED5421532AB45CFFB83B47E" = {
+			"isa" = "PBXSourcesBuildPhase";
+			"buildActionMask" = "2147483647";
+			"files" = (
+			);
+			"runOnlyForDeploymentPostprocessing" = "0";
+		};
+		"59A346A1AC7EC35CA8CD6D2F" = {
+			"isa" = "PBXFrameworksBuildPhase";
+			"buildActionMask" = "2147483647";
+			"files" = (
+			);
+			"runOnlyForDeploymentPostprocessing" = "0";
+		};
+		"85044551D9338A91149AC425" = {
+			"isa" = "PBXResourcesBuildPhase";
+			"buildActionMask" = "2147483647";
+			"files" = (
+			);
+			"runOnlyForDeploymentPostprocessing" = "0";
+		};
+		"78FEF96CE567FB9F74B7DE17" = {
+			"isa" = "XCBuildConfiguration";
+			"name" = "Debug";
+			"buildSettings" = {
+				"PRODUCT_BUNDLE_IDENTIFIER" = "com.alexandermarkin.louppe";
+				"ASSETCATALOG_COMPILER_APPICON_NAME" = "AppIcon";
+				"INFOPLIST_KEY_CFBundleDisplayName" = "Louppe";
+				"INFOPLIST_KEY_NSPhotoLibraryUsageDescription" = "Louppe shows your photos so you can choose the ones to keep, and adds your picks to albums. It can import photos from a card or camera. It never edits a photo, and deletes one only when you ask it to.";
+				"INFOPLIST_KEY_NSCameraUsageDescription" = "Louppe shows the photos on a connected camera or card reader so you can choose which to import. It never changes them, and it does not take pictures.";
+				"INFOPLIST_KEY_PHPhotoLibraryPreventAutomaticLimitedAccessAlert" = "YES";
+				"INFOPLIST_KEY_ITSAppUsesNonExemptEncryption" = "NO";
+				"INFOPLIST_FILE" = "Windows.plist";
+				"INFOPLIST_KEY_UILaunchScreen_Generation" = "YES";
+				"INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone" = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				"INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad" = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+			};
+		};
+		"D7C2D77B37B77614638ED83A" = {
+			"isa" = "XCBuildConfiguration";
+			"name" = "Testing";
+			"buildSettings" = {
+				"PRODUCT_BUNDLE_IDENTIFIER" = "com.alexandermarkin.louppe";
+				"ASSETCATALOG_COMPILER_APPICON_NAME" = "AppIcon";
+				"INFOPLIST_KEY_CFBundleDisplayName" = "Louppe";
+				"INFOPLIST_KEY_NSPhotoLibraryUsageDescription" = "Louppe shows your photos so you can choose the ones to keep, and adds your picks to albums. It can import photos from a card or camera. It never edits a photo, and deletes one only when you ask it to.";
+				"INFOPLIST_KEY_NSCameraUsageDescription" = "Louppe shows the photos on a connected camera or card reader so you can choose which to import. It never changes them, and it does not take pictures.";
+				"INFOPLIST_KEY_PHPhotoLibraryPreventAutomaticLimitedAccessAlert" = "YES";
+				"INFOPLIST_KEY_ITSAppUsesNonExemptEncryption" = "NO";
+				"INFOPLIST_FILE" = "Windows.plist";
+				"INFOPLIST_KEY_UILaunchScreen_Generation" = "YES";
+				"INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone" = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				"INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad" = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+			};
+		};
+		"0C7ABA9D382338560E94B11E" = {
+			"isa" = "XCBuildConfiguration";
+			"name" = "Release";
+			"buildSettings" = {
+				"PRODUCT_BUNDLE_IDENTIFIER" = "com.alexandermarkin.louppe";
+				"ASSETCATALOG_COMPILER_APPICON_NAME" = "AppIcon";
+				"INFOPLIST_KEY_CFBundleDisplayName" = "Louppe";
+				"INFOPLIST_KEY_NSPhotoLibraryUsageDescription" = "Louppe shows your photos so you can choose the ones to keep, and adds your picks to albums. It can import photos from a card or camera. It never edits a photo, and deletes one only when you ask it to.";
+				"INFOPLIST_KEY_NSCameraUsageDescription" = "Louppe shows the photos on a connected camera or card reader so you can choose which to import. It never changes them, and it does not take pictures.";
+				"INFOPLIST_KEY_PHPhotoLibraryPreventAutomaticLimitedAccessAlert" = "YES";
+				"INFOPLIST_KEY_ITSAppUsesNonExemptEncryption" = "NO";
+				"INFOPLIST_FILE" = "Windows.plist";
+				"INFOPLIST_KEY_UILaunchScreen_Generation" = "YES";
+				"INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone" = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				"INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad" = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+			};
+		};
+		"80885B4764AFF6119157B8A7" = {
+			"isa" = "XCConfigurationList";
+			"buildConfigurations" = (
+				"78FEF96CE567FB9F74B7DE17",
+				"D7C2D77B37B77614638ED83A",
+				"0C7ABA9D382338560E94B11E",
+			);
+			"defaultConfigurationIsVisible" = "0";
+			"defaultConfigurationName" = "Release";
+		};
+		"A972BB52CE9E5C6153853FC7" = {
+			"isa" = "PBXNativeTarget";
+			"name" = "Louppe";
+			"productName" = "Louppe";
+			"productReference" = "6B40A0038A55ACECC6360D0B";
+			"productType" = "com.apple.product-type.application";
+			"buildPhases" = (
+				"8ED5421532AB45CFFB83B47E",
+				"59A346A1AC7EC35CA8CD6D2F",
+				"85044551D9338A91149AC425",
+			);
+			"buildRules" = (
+			);
+			"dependencies" = (
+			);
+			"fileSystemSynchronizedGroups" = (
+				"A03CFEA621EF4472E58614DE",
+			);
+			"buildConfigurationList" = "80885B4764AFF6119157B8A7";
+		};
+		"E6B701616F6255EE9AE88981" = {
+			"isa" = "PBXFileSystemSynchronizedRootGroup";
+			"path" = "LouppeTests";
+			"sourceTree" = "<group>";
+		};
+		"E4C15B9352A7E00EA2EB44AD" = {
+			"isa" = "PBXFileReference";
+			"path" = "LouppeTests.xctest";
+			"sourceTree" = "BUILT_PRODUCTS_DIR";
+			"includeInIndex" = "0";
+			"explicitFileType" = "wrapper.cfbundle";
+		};
+		"FB04BD27E743A58FB4FA5D4C" = {
+			"isa" = "PBXSourcesBuildPhase";
+			"buildActionMask" = "2147483647";
+			"files" = (
+			);
+			"runOnlyForDeploymentPostprocessing" = "0";
+		};
+		"7D976A8282CEA395D3384F16" = {
+			"isa" = "PBXFrameworksBuildPhase";
+			"buildActionMask" = "2147483647";
+			"files" = (
+			);
+			"runOnlyForDeploymentPostprocessing" = "0";
+		};
+		"13C4DD6AE9918D2CD056F8F9" = {
+			"isa" = "PBXResourcesBuildPhase";
+			"buildActionMask" = "2147483647";
+			"files" = (
+			);
+			"runOnlyForDeploymentPostprocessing" = "0";
+		};
+		"2B8D27C3CA7F6EAA88FCE04B" = {
+			"isa" = "PBXContainerItemProxy";
+			"containerPortal" = "46F86FAA6BBF9AC94A7E4595";
+			"proxyType" = "1";
+			"remoteGlobalIDString" = "A972BB52CE9E5C6153853FC7";
+			"remoteInfo" = "Louppe";
+		};
+		"8AC66A16A0AD1406D75ECDF1" = {
+			"isa" = "PBXTargetDependency";
+			"target" = "A972BB52CE9E5C6153853FC7";
+			"targetProxy" = "2B8D27C3CA7F6EAA88FCE04B";
+		};
+		"CE6C1E76C41EA005C2B8ED6D" = {
+			"isa" = "XCBuildConfiguration";
+			"name" = "Debug";
+			"buildSettings" = {
+				"PRODUCT_BUNDLE_IDENTIFIER" = "com.alexandermarkin.louppe.tests";
+				"TEST_HOST" = "$(BUILT_PRODUCTS_DIR)/Louppe.app/Louppe";
+				"BUNDLE_LOADER" = "$(TEST_HOST)";
+			};
+		};
+		"65746B16F832B2028D819C22" = {
+			"isa" = "XCBuildConfiguration";
+			"name" = "Testing";
+			"buildSettings" = {
+				"PRODUCT_BUNDLE_IDENTIFIER" = "com.alexandermarkin.louppe.tests";
+				"TEST_HOST" = "$(BUILT_PRODUCTS_DIR)/Louppe.app/Louppe";
+				"BUNDLE_LOADER" = "$(TEST_HOST)";
+			};
+		};
+		"059902FC6F707A4B21C7BFB8" = {
+			"isa" = "XCBuildConfiguration";
+			"name" = "Release";
+			"buildSettings" = {
+				"PRODUCT_BUNDLE_IDENTIFIER" = "com.alexandermarkin.louppe.tests";
+				"TEST_HOST" = "$(BUILT_PRODUCTS_DIR)/Louppe.app/Louppe";
+				"BUNDLE_LOADER" = "$(TEST_HOST)";
+			};
+		};
+		"5EE3059A8EED5DAC4E1A1DE0" = {
+			"isa" = "XCConfigurationList";
+			"buildConfigurations" = (
+				"CE6C1E76C41EA005C2B8ED6D",
+				"65746B16F832B2028D819C22",
+				"059902FC6F707A4B21C7BFB8",
+			);
+			"defaultConfigurationIsVisible" = "0";
+			"defaultConfigurationName" = "Release";
+		};
+		"D9B5E734ABFEE705076B3F55" = {
+			"isa" = "PBXNativeTarget";
+			"name" = "LouppeTests";
+			"productName" = "LouppeTests";
+			"productReference" = "E4C15B9352A7E00EA2EB44AD";
+			"productType" = "com.apple.product-type.bundle.unit-test";
+			"buildPhases" = (
+				"FB04BD27E743A58FB4FA5D4C",
+				"7D976A8282CEA395D3384F16",
+				"13C4DD6AE9918D2CD056F8F9",
+			);
+			"buildRules" = (
+			);
+			"dependencies" = (
+				"8AC66A16A0AD1406D75ECDF1",
+			);
+			"fileSystemSynchronizedGroups" = (
+				"E6B701616F6255EE9AE88981",
+			);
+			"buildConfigurationList" = "5EE3059A8EED5DAC4E1A1DE0";
+		};
+		"E58207F818B6EF3CBA49E68C" = {
+			"isa" = "PBXFileSystemSynchronizedRootGroup";
+			"path" = "LouppeUITests";
+			"sourceTree" = "<group>";
+		};
+		"96A32D6410B701805EF195E0" = {
+			"isa" = "PBXFileReference";
+			"path" = "LouppeUITests.xctest";
+			"sourceTree" = "BUILT_PRODUCTS_DIR";
+			"includeInIndex" = "0";
+			"explicitFileType" = "wrapper.cfbundle";
+		};
+		"87375F8580B9CBF5C3E2F4CC" = {
+			"isa" = "PBXSourcesBuildPhase";
+			"buildActionMask" = "2147483647";
+			"files" = (
+			);
+			"runOnlyForDeploymentPostprocessing" = "0";
+		};
+		"4AFCD3D7D85BA42A3DAC554F" = {
+			"isa" = "PBXFrameworksBuildPhase";
+			"buildActionMask" = "2147483647";
+			"files" = (
+			);
+			"runOnlyForDeploymentPostprocessing" = "0";
+		};
+		"E9C36B7E854E2C0C7E3D34D2" = {
+			"isa" = "PBXResourcesBuildPhase";
+			"buildActionMask" = "2147483647";
+			"files" = (
+			);
+			"runOnlyForDeploymentPostprocessing" = "0";
+		};
+		"14C5C09BD650058EAE69B73C" = {
+			"isa" = "PBXContainerItemProxy";
+			"containerPortal" = "46F86FAA6BBF9AC94A7E4595";
+			"proxyType" = "1";
+			"remoteGlobalIDString" = "A972BB52CE9E5C6153853FC7";
+			"remoteInfo" = "Louppe";
+		};
+		"C1E3875FA16C5C6EA44811BE" = {
+			"isa" = "PBXTargetDependency";
+			"target" = "A972BB52CE9E5C6153853FC7";
+			"targetProxy" = "14C5C09BD650058EAE69B73C";
+		};
+		"A1871779D6159D27C32FD6D9" = {
+			"isa" = "XCBuildConfiguration";
+			"name" = "Debug";
+			"buildSettings" = {
+				"PRODUCT_BUNDLE_IDENTIFIER" = "com.alexandermarkin.louppe.uitests";
+				"TEST_TARGET_NAME" = "Louppe";
+			};
+		};
+		"F649A16E333B7D9B7A05BF16" = {
+			"isa" = "XCBuildConfiguration";
+			"name" = "Testing";
+			"buildSettings" = {
+				"PRODUCT_BUNDLE_IDENTIFIER" = "com.alexandermarkin.louppe.uitests";
+				"TEST_TARGET_NAME" = "Louppe";
+			};
+		};
+		"795A1C12E1831E60ED885D08" = {
+			"isa" = "XCBuildConfiguration";
+			"name" = "Release";
+			"buildSettings" = {
+				"PRODUCT_BUNDLE_IDENTIFIER" = "com.alexandermarkin.louppe.uitests";
+				"TEST_TARGET_NAME" = "Louppe";
+			};
+		};
+		"048BA7AEEF13D1BD96D611A7" = {
+			"isa" = "XCConfigurationList";
+			"buildConfigurations" = (
+				"A1871779D6159D27C32FD6D9",
+				"F649A16E333B7D9B7A05BF16",
+				"795A1C12E1831E60ED885D08",
+			);
+			"defaultConfigurationIsVisible" = "0";
+			"defaultConfigurationName" = "Release";
+		};
+		"AD4EAB615A186AB725E809D2" = {
+			"isa" = "PBXNativeTarget";
+			"name" = "LouppeUITests";
+			"productName" = "LouppeUITests";
+			"productReference" = "96A32D6410B701805EF195E0";
+			"productType" = "com.apple.product-type.bundle.ui-testing";
+			"buildPhases" = (
+				"87375F8580B9CBF5C3E2F4CC",
+				"4AFCD3D7D85BA42A3DAC554F",
+				"E9C36B7E854E2C0C7E3D34D2",
+			);
+			"buildRules" = (
+			);
+			"dependencies" = (
+				"C1E3875FA16C5C6EA44811BE",
+			);
+			"fileSystemSynchronizedGroups" = (
+				"E58207F818B6EF3CBA49E68C",
+			);
+			"buildConfigurationList" = "048BA7AEEF13D1BD96D611A7";
+		};
+		"86024CAD1E83101D97359D73" = {
+			"isa" = "PBXGroup";
+			"name" = "Products";
+			"children" = (
+				"6B40A0038A55ACECC6360D0B",
+				"E4C15B9352A7E00EA2EB44AD",
+				"96A32D6410B701805EF195E0",
+			);
+			"sourceTree" = "<group>";
+		};
+		"FAD58DE7366495DB4650CFEF" = {
+			"isa" = "PBXGroup";
+			"children" = (
+				"A03CFEA621EF4472E58614DE",
+				"E6B701616F6255EE9AE88981",
+				"E58207F818B6EF3CBA49E68C",
+				"86024CAD1E83101D97359D73",
+			);
+			"sourceTree" = "<group>";
+		};
+		"FD7E4D21FFDF940543A1256D" = {
+			"isa" = "XCBuildConfiguration";
+			"name" = "Debug";
+			"buildSettings" = {
+				"SDKROOT" = "iphoneos";
+				"SUPPORTED_PLATFORMS" = "iphoneos iphonesimulator";
+				"TARGETED_DEVICE_FAMILY" = "1,2";
+				"IPHONEOS_DEPLOYMENT_TARGET" = "26.0";
+				"SWIFT_VERSION" = "6.0";
+				"GENERATE_INFOPLIST_FILE" = "YES";
+				"CODE_SIGN_STYLE" = "Automatic";
+				"DEVELOPMENT_TEAM" = "";
+				"CODE_SIGN_IDENTITY[sdk=iphonesimulator*]" = "-";
+				"PRODUCT_NAME" = "$(TARGET_NAME)";
+				"MARKETING_VERSION" = "1.0";
+				"CURRENT_PROJECT_VERSION" = "1";
+				"ENABLE_USER_SCRIPT_SANDBOXING" = "YES";
+				"SWIFT_EMIT_LOC_STRINGS" = "NO";
+				"SWIFT_TREAT_WARNINGS_AS_ERRORS" = "NO";
+				"ALWAYS_SEARCH_USER_PATHS" = "NO";
+				"ONLY_ACTIVE_ARCH" = "YES";
+				"ARCHS" = "arm64";
+				"SWIFT_OPTIMIZATION_LEVEL" = "-Onone";
+				"SWIFT_ACTIVE_COMPILATION_CONDITIONS" = "DEBUG";
+				"DEBUG_INFORMATION_FORMAT" = "dwarf";
+				"ENABLE_TESTABILITY" = "YES";
+			};
+		};
+		"F34A5DB49D3EC774F5BE74BE" = {
+			"isa" = "XCBuildConfiguration";
+			"name" = "Testing";
+			"buildSettings" = {
+				"SDKROOT" = "iphoneos";
+				"SUPPORTED_PLATFORMS" = "iphoneos iphonesimulator";
+				"TARGETED_DEVICE_FAMILY" = "1,2";
+				"IPHONEOS_DEPLOYMENT_TARGET" = "26.0";
+				"SWIFT_VERSION" = "6.0";
+				"GENERATE_INFOPLIST_FILE" = "YES";
+				"CODE_SIGN_STYLE" = "Automatic";
+				"DEVELOPMENT_TEAM" = "";
+				"CODE_SIGN_IDENTITY[sdk=iphonesimulator*]" = "-";
+				"PRODUCT_NAME" = "$(TARGET_NAME)";
+				"MARKETING_VERSION" = "1.0";
+				"CURRENT_PROJECT_VERSION" = "1";
+				"ENABLE_USER_SCRIPT_SANDBOXING" = "YES";
+				"SWIFT_EMIT_LOC_STRINGS" = "NO";
+				"SWIFT_TREAT_WARNINGS_AS_ERRORS" = "NO";
+				"ALWAYS_SEARCH_USER_PATHS" = "NO";
+				"ONLY_ACTIVE_ARCH" = "YES";
+				"ARCHS" = "arm64";
+				"SWIFT_OPTIMIZATION_LEVEL" = "-O";
+				"SWIFT_COMPILATION_MODE" = "wholemodule";
+				"SWIFT_ACTIVE_COMPILATION_CONDITIONS" = "DEBUG";
+				"DEBUG_INFORMATION_FORMAT" = "dwarf";
+				"ENABLE_TESTABILITY" = "YES";
+			};
+		};
+		"7A3E63A72106614A7A8F59AB" = {
+			"isa" = "XCBuildConfiguration";
+			"name" = "Release";
+			"buildSettings" = {
+				"SDKROOT" = "iphoneos";
+				"SUPPORTED_PLATFORMS" = "iphoneos iphonesimulator";
+				"TARGETED_DEVICE_FAMILY" = "1,2";
+				"IPHONEOS_DEPLOYMENT_TARGET" = "26.0";
+				"SWIFT_VERSION" = "6.0";
+				"GENERATE_INFOPLIST_FILE" = "YES";
+				"CODE_SIGN_STYLE" = "Automatic";
+				"DEVELOPMENT_TEAM" = "";
+				"CODE_SIGN_IDENTITY[sdk=iphonesimulator*]" = "-";
+				"PRODUCT_NAME" = "$(TARGET_NAME)";
+				"MARKETING_VERSION" = "1.0";
+				"CURRENT_PROJECT_VERSION" = "1";
+				"ENABLE_USER_SCRIPT_SANDBOXING" = "YES";
+				"SWIFT_EMIT_LOC_STRINGS" = "NO";
+				"SWIFT_TREAT_WARNINGS_AS_ERRORS" = "NO";
+				"ALWAYS_SEARCH_USER_PATHS" = "NO";
+				"ONLY_ACTIVE_ARCH" = "YES";
+				"ARCHS" = "arm64";
+				"SWIFT_OPTIMIZATION_LEVEL" = "-O";
+				"SWIFT_COMPILATION_MODE" = "wholemodule";
+				"DEBUG_INFORMATION_FORMAT" = "dwarf-with-dsym";
+				"ENABLE_TESTABILITY" = "NO";
+			};
+		};
+		"DA005C88CE6BD7CF5F607F0E" = {
+			"isa" = "XCConfigurationList";
+			"buildConfigurations" = (
+				"FD7E4D21FFDF940543A1256D",
+				"F34A5DB49D3EC774F5BE74BE",
+				"7A3E63A72106614A7A8F59AB",
+			);
+			"defaultConfigurationIsVisible" = "0";
+			"defaultConfigurationName" = "Release";
+		};
+		"46F86FAA6BBF9AC94A7E4595" = {
+			"isa" = "PBXProject";
+			"attributes" = {
+				"BuildIndependentTargetsInParallel" = "1";
+				"LastUpgradeCheck" = "2730";
+			};
+			"buildConfigurationList" = "DA005C88CE6BD7CF5F607F0E";
+			"developmentRegion" = "en";
+			"hasScannedForEncodings" = "0";
+			"knownRegions" = (
+				"en",
+				"Base",
+			);
+			"mainGroup" = "FAD58DE7366495DB4650CFEF";
+			"preferredProjectObjectVersion" = "77";
+			"productRefGroup" = "86024CAD1E83101D97359D73";
+			"projectDirPath" = "";
+			"projectRoot" = "";
+			"targets" = (
+				"A972BB52CE9E5C6153853FC7",
+				"D9B5E734ABFEE705076B3F55",
+				"AD4EAB615A186AB725E809D2",
+			);
+		};
+	};
+	"rootObject" = "46F86FAA6BBF9AC94A7E4595";
+}
