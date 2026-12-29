@@ -57,7 +57,9 @@ final class GridLayout: UICollectionViewLayout {
     func makeRoom(_ new: CGFloat) {
         let did = fits
         room = new
-        if fits != did { invalidateLayout() }
+        guard fits != did else { return }
+        invalidateLayout()
+        prepare()
     }
 
     /// As wide as the screen, unless that would make the photo higher than the screen.

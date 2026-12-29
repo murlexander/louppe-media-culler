@@ -128,7 +128,8 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
         showDates()
     }
 
-    private var isAtEnd: Bool { collectionView.contentOffset.y >= layout.end - 1 }
+    /// A grid that fits is always at its end, also while a finger pulls it.
+    private var isAtEnd: Bool { layout.fits || collectionView.contentOffset.y >= layout.end - 1 }
 
     private func note() {
         let top = collectionView.contentOffset.y + collectionView.adjustedContentInset.top, visible = tilesInView
@@ -192,15 +193,24 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
         }
     }
 
+    /// When the tiles last moved by themselves. A tap right after that was aimed at what stood there before.
+    private var shifted: ContinuousClock.Instant?
+
     /// Shows what has come: other photos, or other heights of the bars.
     private func takeIn() {
+        let last = tilesInView.last.map { (stacks[$0].photos[0].id, centerOnScreen(of: $0)) }
+        defer {
+            if let last, stacks.lastIndex(where: { $0.photos[0].id == last.0 }).map({ Self.isFar(centerOnScreen(of: $0), last.1) }) ?? true { shifted = .now }
+        }
         guard coming != stacks else {
             layout.makeRoom(room)
             if reading == nil { collectionView.contentOffset.y = layout.end }
             return
         }
-        // A filter, or what arrives, changes what lies above. Hold on to the first photo in view.
-        if hasMoved { place = placeInView(); hasMoved = false }
+        // A filter, or what arrives, changes what lies above. Hold on to the first photo in view. A few photos
+        // that all fit have no place, and the one he had before them stays.
+        if hasMoved, !layout.fits { place = placeInView() }
+        hasMoved = false
         let wasFlying = collectionView.isDecelerating
         stacks = coming
         seen = 0..<0
@@ -210,6 +220,13 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
         note()
         if wasFlying { landed() }
     }
+
+    private func centerOnScreen(of index: Int) -> CGPoint {
+        let frame = layout.frame(at: index)
+        return CGPoint(x: frame.midX, y: frame.midY - collectionView.contentOffset.y)
+    }
+
+    private static func isFar(_ one: CGPoint, _ other: CGPoint) -> Bool { abs(one.x - other.x) > 4 || abs(one.y - other.y) > 4 }
 
     private func refresh() {
         revision += 1
@@ -259,7 +276,8 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
 
     private func placeInView() -> Place {
         let top = collectionView.contentOffset.y + collectionView.adjustedContentInset.top
-        guard !isAtEnd, let first = tilesInView.first(where: { layout.frame(at: $0).midY >= top }) else { return .end }
+        let visible = tilesInView
+        guard !isAtEnd, let first = visible.first(where: { layout.frame(at: $0).midY >= top }) ?? visible.last else { return .end }
         let cover = stacks[first].photos[0]
         return .photo(cover.id, cover.date, center: layout.frame(at: first).midY - collectionView.contentOffset.y)
     }
@@ -320,7 +338,8 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
         guard let id, let index = index(of: id) else {
             let visible = collectionView.bounds.inset(by: collectionView.adjustedContentInset)
             let whole = tilesInView.filter { visible.contains(layout.frame(at: $0).insetBy(dx: 0, dy: 1)) }
-            return ((layout.fits ? whole.first : whole.last) ?? stacks.indices.last).map { stacks[$0].id }
+            // Of high photos, often none is in full view.
+            return ((layout.fits ? whole.first : whole.last) ?? tilesInView.last).map { stacks[$0].id }
         }
         let last = stacks.count - 1, row = layout.row(of: index)
         return switch direction {
@@ -335,6 +354,7 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
     // MARK: Touch
 
     @objc private func tapped(_ tap: UITapGestureRecognizer) {
+        if let shifted, .now - shifted < .milliseconds(350) { return }
         let point = tap.location(in: collectionView)
         guard let index = collectionView.indexPathForItem(at: point) else { return }
         let stack = stacks[index.item], frame = layout.frame(at: index.item)
@@ -369,7 +389,7 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
         if let next = Self.density(after: density, larger: larger, width: collectionView.bounds.width) { setDensity(next, around: point) }
     }
 
-    /// Changes the tile size around a point, or around the middle of the screen. A grid at its end stays there.
+    /// Changes the tile size around a point, or around the middle of the screen, where a grid at its end stays there.
     private func setDensity(_ next: Int, around point: CGPoint?) {
         density = next
         densityChanged(next)
@@ -394,9 +414,9 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
 
     override func scrollViewWillBeginDragging(_ scrollView: UIScrollView) { touched(true) }
     override func scrollViewDidScroll(_ scrollView: UIScrollView) {
-        let isHis = scrollView.isTracking || scrollView.isDecelerating
-        if isHis { hasMoved = true }
-        guard isHis || scrollView.isScrollAnimating else { return }
+        // VoiceOver turns pages without a finger on the grid.
+        guard scrollView.isTracking || scrollView.isDragging || scrollView.isDecelerating || scrollView.isScrollAnimating else { return }
+        hasMoved = true
         note()
         showDates()
     }
@@ -411,7 +431,14 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
     override func scrollViewDidChangeAdjustedContentInset(_ scrollView: UIScrollView) {
         let top = -collectionView.adjustedContentInset.top, wasAtTop = collectionView.contentOffset.y <= restingTop + 1
         restingTop = top
-        if isHeld { takeInAtRest() } else if reading == nil { takeIn() } else if wasAtTop { collectionView.contentOffset.y = top }
+        if isHeld { return takeInAtRest() }
+        guard reading != nil else { return takeIn() }
+        layout.makeRoom(room)
+        let place = wasAtTop || layout.fits ? top : collectionView.contentOffset.y
+        if abs(place - collectionView.contentOffset.y) > 4 { shifted = .now }
+        collectionView.contentOffset.y = place
+        // Not noted, because the bars also change while a phone turns.
+        showDates()
     }
     override func scrollViewDidScrollToTop(_ scrollView: UIScrollView) { hasMoved = true; cameToRest() }
     override func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) { if !decelerate { touched(false); cameToRest() } }
