@@ -191,8 +191,8 @@ struct LouppeApp: App {
         credits.append(NSAttributedString(
             string: L10n.text("Created by Alex Markin\n"), attributes: base))
 
-        link[.link] = URL(string: "mailto:a@alex-markin.com")!
-        credits.append(NSAttributedString(string: "a@alex-markin.com", attributes: link))
+        link[.link] = URL(string: "mailto:alex@louppe.eu")!
+        credits.append(NSAttributedString(string: "alex@louppe.eu", attributes: link))
         credits.append(NSAttributedString(string: "\n", attributes: base))
 
         link[.link] = URL(string: "https://github.com/murlexander/louppe-media-culler")!

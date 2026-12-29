@@ -145,7 +145,7 @@ struct TipSheet: View {
             }
             // Apple asks for the second link in the app, and GeoNames for the credit.
             VStack(alignment: .leading, spacing: 0) {
-                Link("Contact Alex", destination: URL(string: "mailto:a@alex-markin.com")!).frame(minHeight: 44)
+                Link("Contact Alex", destination: URL(string: "mailto:alex@louppe.eu")!).frame(minHeight: 44)
                 Link("Privacy Policy", destination: URL(string: "https://louppe.eu/privacy/")!).frame(minHeight: 44)
             }
             Text("Place names: GeoNames, CC BY 4.0").font(.footnote).foregroundStyle(Color.quiet)

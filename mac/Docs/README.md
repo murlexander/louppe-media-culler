@@ -9,4 +9,4 @@
 In the app, open **Help → Louppe Help** for a quick reference, a link to the
 user guide, and searchable shortcuts that follow your saved assignments.
 
-Questions or problems: [Contact Alex](mailto:a@alex-markin.com).
+Questions or problems: [Contact Alex](mailto:alex@louppe.eu).

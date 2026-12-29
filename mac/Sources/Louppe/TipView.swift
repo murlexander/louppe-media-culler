@@ -53,7 +53,7 @@ struct TipView: View {
                 Text(L10n.text("Couldn’t complete the tip. \(message)"))
             }
 
-            Link(L10n.text("Contact Alex"), destination: URL(string: "mailto:a@alex-markin.com")!)
+            Link(L10n.text("Contact Alex"), destination: URL(string: "mailto:alex@louppe.eu")!)
                 .font(.callout)
                 .tint(Color.primary)
         }

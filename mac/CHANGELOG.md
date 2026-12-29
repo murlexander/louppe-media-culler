@@ -226,7 +226,7 @@
   fixtures for scanning, thumbnails, Gallery previews, and actual-size tiles.
 
 Thanks to Henri and Aymeric, whose reviews and feature requests helped shape
-the last two updates. Send feedback and ideas to [a@alex-markin.com](mailto:a@alex-markin.com).
+the last two updates. Send feedback and ideas to [alex@louppe.eu](mailto:alex@louppe.eu).
 
 ## 1.11.0 (13) — 2026-10-15
 

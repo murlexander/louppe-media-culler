@@ -8,7 +8,7 @@ or Homebrew.
 
 ## Report a vulnerability
 
-Email [a@alex-markin.com](mailto:a@alex-markin.com) with the affected version,
+Email [alex@louppe.eu](mailto:alex@louppe.eu) with the affected version,
 where you installed it, steps to reproduce, and the impact. Please don't open a
 public issue for security problems. One person maintains Louppe, and there is no
 bug bounty.

@@ -219,7 +219,7 @@
 "Confirmed: conflicting external xmp:Label values may be replaced or removed by the chosen Louppe color." = "已确认：所选的 Louppe 颜色可能替换或移除存在冲突的外部 xmp:Label 值。";
 "Conflicts" = "冲突";
 "Connected drives" = "已连接的驱动器";
-"Contact Alex · a@alex-markin.com" = "联系 Alex · a@alex-markin.com";
+"Contact Alex · alex@louppe.eu" = "联系 Alex · alex@louppe.eu";
 "Copy" = "复制";
 "Copy stopped" = "复制已停止";
 "Copy stopped without a recorded reason. Send Alex the diagnostic log with this report." = "复制已停止，但原因未记录。请随此报告向 Alex 发送诊断日志。";

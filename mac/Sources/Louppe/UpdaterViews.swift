@@ -218,7 +218,7 @@ struct LouppeSettingsView: View {
                 HStack(spacing: 0) {
                     Link(L10n.text("Source code"), destination: AppBuildInfo.sourceCodeURL)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    Link(L10n.text("Contact Alex"), destination: URL(string: "mailto:a@alex-markin.com")!)
+                    Link(L10n.text("Contact Alex"), destination: URL(string: "mailto:alex@louppe.eu")!)
                         .frame(maxWidth: .infinity, alignment: .center)
                     Link(L10n.text("Privacy Policy"), destination: AppBuildInfo.privacyPolicyURL)
                         .frame(maxWidth: .infinity, alignment: .trailing)

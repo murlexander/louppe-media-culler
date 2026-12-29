@@ -11,7 +11,7 @@ share a name and no code. Before you work on one, read its own rules.
 The owner, Alex Markin, is a photographer, not a programmer. Do the technical
 work for him, explain results in plain language, and show visible changes as
 pictures. There is no support team: apps say “Contact Alex”
-(`a@alex-markin.com`), never “Contact support”.
+(`alex@louppe.eu`), never “Contact support”.
 
 ## What never moves or changes
 

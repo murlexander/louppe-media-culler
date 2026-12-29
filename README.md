@@ -71,4 +71,4 @@ Contributions are welcome. See the [contribution guide](CONTRIBUTING.md).
 
 Created by [Alex Markin](https://alex-markin.com). You can
 [support Louppe](https://revolut.me/murlexander).
-[Contact Alex](mailto:a@alex-markin.com) · [Privacy](https://louppe.eu/privacy/#app) · [Security](SECURITY.md)
+[Contact Alex](mailto:alex@louppe.eu) · [Privacy](https://louppe.eu/privacy/#app) · [Security](SECURITY.md)

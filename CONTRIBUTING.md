@@ -27,4 +27,4 @@ the architecture. Open work is in the [backlog](mac/BACKLOG.md).
 - Say what changed for the person using the app, and how you checked it. Add pictures for visible changes.
 - Keep one change per pull request.
 - The credential scan runs on every pull request. The Mac build and tests run only when the change affects the Mac app.
-- Write to [Alex](mailto:a@alex-markin.com) about security problems and don't open a public issue. See [SECURITY.md](SECURITY.md).
+- Write to [Alex](mailto:alex@louppe.eu) about security problems and don't open a public issue. See [SECURITY.md](SECURITY.md).
