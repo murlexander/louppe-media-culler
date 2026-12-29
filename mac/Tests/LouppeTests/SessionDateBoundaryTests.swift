@@ -53,7 +53,8 @@ final class SessionDateBoundaryTests: XCTestCase {
         return calendar
     }
 
-    /// Real EXIF bytes go through discovery and metadata extraction. Re-cache
+    /// Real EXIF bytes, with this Mac's clock time and offset, go through
+    /// discovery and metadata extraction. Re-cache
     /// their calendar fields explicitly to test zones without changing the Mac.
     private func scannedDates(_ dates: [Date], calendar: Calendar) throws -> [PhotoItem] {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("Louppe-DateBoundary-\(UUID())")
@@ -62,18 +63,18 @@ final class SessionDateBoundaryTests: XCTestCase {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.calendar = Calendar(identifier: .gregorian)
-        formatter.timeZone = TimeZone(secondsFromGMT: 0)
-        formatter.dateFormat = "yyyy:MM:dd HH:mm:ss"
+        formatter.dateFormat = "yyyy:MM:dd HH:mm:ssxxx"
         let context = try XCTUnwrap(CGContext(data: nil, width: 8, height: 8, bitsPerComponent: 8,
             bytesPerRow: 32, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
         let image = try XCTUnwrap(context.makeImage())
         var originals: [String: Data] = [:]
         for (index, date) in dates.enumerated() {
+            let stamp = formatter.string(from: date)
             let data = NSMutableData()
             let destination = try XCTUnwrap(CGImageDestinationCreateWithData(data, UTType.jpeg.identifier as CFString, 1, nil))
             CGImageDestinationAddImage(destination, image, [kCGImagePropertyExifDictionary: [
-                kCGImagePropertyExifDateTimeOriginal: formatter.string(from: date),
-                kCGImagePropertyExifOffsetTimeOriginal: "+00:00",
+                kCGImagePropertyExifDateTimeOriginal: String(stamp.prefix(19)),
+                kCGImagePropertyExifOffsetTimeOriginal: String(stamp.dropFirst(19)),
             ]] as CFDictionary)
             XCTAssertTrue(CGImageDestinationFinalize(destination))
             let name = "\(index).JPG"
