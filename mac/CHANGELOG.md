@@ -7,8 +7,13 @@
 - Show or hide the two side panels from one place: the Browser button (Folders in an archive) now sits beside Info at the right of the toolbar, in one shared control.
 - See Gallery, Grid and Map as three equal views: on macOS 27, the thin line beside Map in the toolbar is gone.
 - Move, mark and filter faster, most of all in large folders. In a 17,000-photo folder, with an arrow key held down, the next photo follows about 17 ms after each press instead of 74. Yes or No in Gallery takes 27 ms instead of 128, a click in Grid 20 ms instead of 58, and turning a filter on or off 25 ms instead of about 180. Measured on an M2 Pro Mac.
-- Open folders sooner. A 17,000-photo folder you have opened before is ready in 0.9 seconds instead of 1.5 and uses about 200 MB less memory. Exported JPEGs with captions or keywords open in about half the time the first time.
+- Open folders sooner. A 17,000-photo folder you have opened before is ready in 0.9 seconds instead of 1.5 and uses about 200 MB less memory. Exported JPEGs with captions or keywords open in about half the time the first time. A folder of 540 Nikon RAW photos on the Mac's own drive is ready in 0.5 seconds the first time instead of 0.9.
 - See the sharp photo sooner after you click another one, and go back to 100% without waiting for the photo again. Search in Filter answers 50 ms after the last letter instead of 150.
+- See Nikon RAW photos and 24-megapixel JPEGs sharp in about 90 ms after you jump to one, instead of 180. Hold an arrow key at about 13 photos a second, and most of them now turn sharp as they pass; before, almost none did.
+- Copy and Move photos faster. Each 45 MB RAW file takes about 19 ms to copy on the Mac's own drive instead of 43, and 16 ms to move instead of 21. Copies on that same drive share the original's storage, as in Finder, so they take almost no extra space.
+- See the video's picture follow while you drag its timeline. Before, the picture changed only when you let go.
+- Copy photos that are locked in Finder; the copies are locked too. Before, Copy failed on such a photo and later file jobs could stay blocked. This version also clears that block.
+- Group RAW and JPEG photos taken at the same aperture together. Before, f/6.3 could appear as two groups.
 - See a small preview of a JPEG XL photo at once while the full photo loads. It is the one the camera stored in the file, so a photo you edited in another app can show its old look for a moment, blurred.
 - Launch without waiting for a recent folder on a slow or disconnected drive. The start screen appears and the recent folders follow when the drive answers.
 - With VoiceOver, an action always goes to the photo you heard. Before, if a new file arrived while VoiceOver was on a thumbnail, Mark Yes, stars and labels could go to the photo that had moved into its place.
