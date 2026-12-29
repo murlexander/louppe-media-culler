@@ -44,7 +44,7 @@ struct GridScreen: View {
     /// Not “tiles”, whose numbers meant other steps.
     @AppStorage("tile size") private var density = GridController.usualDensity
     @AppStorage(Scan.groupingKey) private var isGrouped = false
-    @AppStorage(CardCenter.separateKey) private var isSeparate = false
+    @AppStorage(CardCenter.separateKey) private var isSeparate = true
     @State private var opening: Opening
     @State private var proxy = GridProxy()
     @State private var viewing: Viewing?
@@ -185,7 +185,7 @@ struct GridScreen: View {
     /// An import brings every photo marked Yes, so the sheet says which of them the filter hides.
     @ViewBuilder private var importSheet: some View {
         if let session {
-            ImportSheet(session: session, shown: scan.filter.isOn ? Set(scan.stacks.flatMap(\.photos).map(\.id)) : nil) { other in
+            ImportSheet(session: session, shown: scan.filter.isOn ? Set(scan.stacks.flatMap(\.photos).map(\.id)) : nil, cleared: { notice = Decisions.cleared($0) }) { other in
                 (showsImport, showsPost) = (false, false)
                 show(other)
             }

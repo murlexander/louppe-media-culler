@@ -13,17 +13,19 @@ actor CardQueue {
         static func < (a: Priority, b: Priority) -> Bool { a.rawValue < b.rawValue }
     }
 
-    private struct Entry { let number: Int, key: String; var priority: Priority; let go: CheckedContinuation<Void, any Error> }
+    private struct Entry { let number: Int, key: String; var priority: Priority, age: CardFile.Age; let go: CheckedContinuation<Void, any Error> }
 
     private let width: Int
     private var running = 0
     private var count = 0
     private var waiting: [Entry] = []
+    private var hurried: Set<String> = []
 
     init(width: Int) { self.width = width }
 
-    func run<T: Sendable>(_ key: String, _ priority: Priority, _ work: @Sendable () async throws -> T) async throws -> T {
-        try await enter(key, priority)
+    /// `age` matters for the list alone.
+    func run<T: Sendable>(_ key: String, _ priority: Priority, _ age: CardFile.Age? = nil, _ work: @Sendable () async throws -> T) async throws -> T {
+        try await enter(key, priority, age ?? CardFile.Age(date: .distantPast, path: key))
         defer { leave() }
         return try await work()
     }
@@ -39,15 +41,24 @@ actor CardQueue {
         waiting.append(entry)
     }
 
-    private func enter(_ key: String, _ priority: Priority) async throws {
+    /// Of what is read for the list, this comes next, whatever its age, and again if it has to be read once more.
+    func hurry(_ key: String) {
+        hurried.insert(key)
+        guard let index = waiting.lastIndex(where: { $0.key == key }) else { return }
+        waiting[index].age.date = .distantFuture
+    }
+
+    private func enter(_ key: String, _ priority: Priority, _ age: CardFile.Age) async throws {
         try Task.checkCancellation()
         if running < width { running += 1; return }
         count += 1
         let number = count
+        var age = age
+        if hurried.contains(key) { age.date = .distantFuture }
         try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { (go: CheckedContinuation<Void, any Error>) in
                 if Task.isCancelled { go.resume(throwing: CancellationError()); return }
-                waiting.append(Entry(number: number, key: key, priority: priority, go: go))
+                waiting.append(Entry(number: number, key: key, priority: priority, age: age, go: go))
             }
         } onCancel: { Task { await self.drop(number) } }
     }
@@ -59,8 +70,13 @@ actor CardQueue {
 
     private func leave() {
         let top = waiting.map(\.priority).max()
-        // Of the tiles, the one asked for last is in view. Everything else goes in turn.
-        let next = top == .tile || top == .inView ? waiting.lastIndex { $0.priority == top } : waiting.firstIndex { $0.priority == top }
+        let next = switch top {
+        // The one asked for last is in view.
+        case .tile, .inView: waiting.lastIndex { $0.priority == top }
+        // The newest photo is the one he most likely looks for, and a full camera takes minutes.
+        case .listing: waiting.indices.filter { waiting[$0].priority == top }.max { waiting[$0].age < waiting[$1].age }
+        default: waiting.firstIndex { $0.priority == top }
+        }
         // The place passes straight on, so `running` stays as it is.
         if let next { waiting.remove(at: next).go.resume() } else { running -= 1 }
     }

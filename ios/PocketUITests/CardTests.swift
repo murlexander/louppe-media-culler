@@ -44,7 +44,7 @@ import XCTest
 
     private func start(_ store: String = UUID().uuidString, _ more: [String: String] = [:]) {
         if untouched == nil { untouched = try? contents(card); XCTAssertNotNil(untouched, "the card can’t be compared") }
-        app.launchEnvironment = more.merging(["POCKET_STORE": store, "POCKET_CARD": card.path]) { $1 }
+        app.launchEnvironment = more.merging(["POCKET_STORE": store, "POCKET_CARD": card.path, "POCKET_SEPARATE": "0"]) { $1 }
         app.launch()
     }
 
@@ -264,7 +264,7 @@ import XCTest
         let first = try make("first") { $0 <= 1020 }, second = try make("second") { $0 > 1020 }, empty = try make("empty") { _ in false }
         func put(_ copy: URL) throws { try files.moveItem(at: copy, to: folder) }
         func take(_ copy: URL) throws { try files.moveItem(at: folder, to: copy) }
-        app.launchEnvironment = ["POCKET_STORE": UUID().uuidString, "POCKET_CARD": home.path + "/none", "POCKET_CHOOSE": folder.path]
+        app.launchEnvironment = ["POCKET_STORE": UUID().uuidString, "POCKET_SEPARATE": "0", "POCKET_CARD": home.path + "/none", "POCKET_CHOOSE": folder.path]
         let choose = app.buttons["Choose Folder"].firstMatch, isGone = text("Disconnected. Your marks are kept")
 
         // Gone before it showed a photo.

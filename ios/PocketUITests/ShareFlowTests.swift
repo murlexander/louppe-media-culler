@@ -198,7 +198,7 @@ import XCTest
         try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
         try FileManager.default.copyItem(at: URL(fileURLWithPath: folder), to: card)
         self.card = card
-        app.launchEnvironment = ["POCKET_STORE": UUID().uuidString, "POCKET_GROUP": "0", "POCKET_CARD": card.path, "POCKET_CARD_SLOW": "\(slow)"]
+        app.launchEnvironment = ["POCKET_STORE": UUID().uuidString, "POCKET_GROUP": "0", "POCKET_SEPARATE": "0", "POCKET_CARD": card.path, "POCKET_CARD_SLOW": "\(slow)"]
         app.launch()
         let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'X-T50'")).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 30))

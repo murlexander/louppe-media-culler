@@ -33,6 +33,8 @@ final class CardLog: @unchecked Sendable {
     /// Waits until everything so far is in the file.
     func flush() { queue.sync {} }
 
+    static func seconds(_ time: Duration) -> String { String(format: "%.2f s", time / .seconds(1)) }
+
     static func describe(_ error: any Error) -> String {
         let error = error as NSError
         return "\(error.domain) \(error.code) \(error.localizedDescription)"
@@ -68,15 +70,26 @@ final class LoggedCard: Card, @unchecked Sendable {
             let work = Task {
                 let start = ContinuousClock.now
                 var counts: [String: Int] = [:]
+                // Which way the dates of the files run from one to the next. It says nothing of the dates themselves.
+                var pieces = 0, up = 0, down = 0, last: Date?
+                func sayOrder() { log.write("piece \(pieces) after \(CardLog.seconds(start.duration(to: .now))), \(counts.values.reduce(0, +)) files so far, dates go up \(up) times and down \(down) times") }
                 func say(_ how: String) {
                     log.write("list \(how) after \(start.duration(to: .now).formatted(.units(allowed: [.seconds], fractionalPart: .show(length: 2)))): " + (counts.isEmpty ? "nothing" : counts.sorted { $0.key < $1.key }.map { "\($0.value) .\($0.key)" }.joined(separator: ", ")))
                 }
                 do {
                     for try await files in inner.list() {
                         if counts.isEmpty { log.write("first files after \(start.duration(to: .now))") }
-                        for file in files { counts[file.type, default: 0] += 1 }
+                        for file in files {
+                            counts[file.type, default: 0] += 1
+                            guard let date = file.modified else { continue }
+                            if let last, date != last { if date > last { up += 1 } else { down += 1 } }
+                            last = date
+                        }
+                        pieces += 1
+                        if pieces <= 3 { sayOrder() }
                         continuation.yield(files)
                     }
+                    if pieces > 3 { sayOrder() }
                     say("done")
                     if !inner.foreign.isEmpty { log.write("left aside: \(inner.foreign)") }
                     continuation.finish()

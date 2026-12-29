@@ -10,6 +10,8 @@ struct ImportSheet: View {
     let session: CardSession
     /// The photos in the grid while a filter is on.
     var shown: Set<String>?
+    /// Told how many marks were cleared.
+    let cleared: (Int) -> Void
     /// Goes to the grid of another folder, chosen in place of one whose drive is gone.
     let show: (CardSession) -> Void
     @AppStorage("import parts") private var parts = ImportParts.both
@@ -84,7 +86,7 @@ struct ImportSheet: View {
             if let progress {
                 Button { importer.stop() } label: { wide(progress.isStopping ? "Stopping" : "Stop") }.buttonStyle(.glass).disabled(progress.isStopping)
             } else if let outcome {
-                if !post.assets.isEmpty { album(post) }
+                if !post.assets.isEmpty { imported(post) }
                 if !jobs.isEmpty {
                     Button { dismiss() } label: { wide("Done") }.buttonStyle(.glass)
                     wayBack
@@ -96,7 +98,7 @@ struct ImportSheet: View {
                     Button { dismiss() } label: { wide("Done") }.buttonStyle(.glassProminent).tint(.louppeFilledAccent)
                 }
             } else if jobs.isEmpty {
-                if !post.assets.isEmpty { album(post) }
+                if !post.assets.isEmpty { imported(post) }
                 Button { dismiss() } label: { wide("Done") }.buttonStyle(.glassProminent).tint(.louppeFilledAccent)
             } else {
                 wayBack
@@ -107,6 +109,28 @@ struct ImportSheet: View {
             }
         }
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+    }
+
+    /// What is left to do with the photos in the library, side by side where the text has room.
+    @ViewBuilder private func imported(_ post: CardPost) -> some View {
+        let marks = post.settled
+        if marks.isEmpty { album(post) } else {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) { album(post); clear(marks) }
+                VStack(spacing: 10) { album(post); clear(marks) }
+            }
+        }
+    }
+
+    /// Counted as the menu of the grid counts them. The photos in the library keep their Yes. Without marks there
+    /// is nothing left to say here, so the sheet closes.
+    private func clear(_ marks: [String]) -> some View {
+        let count = Decisions.names(marks, in: Set(session.photos.map(\.id))).count
+        return Button {
+            model.change { $0.mark(marks, nil) }
+            cleared(count)
+            dismiss()
+        } label: { wide(count == 1 ? "Clear 1 Mark" : "Clear \(count) Marks") }.buttonStyle(.glass).accessibilityIdentifier("clear marks")
     }
 
     private func album(_ post: CardPost) -> some View {
