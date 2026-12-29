@@ -70,9 +70,10 @@ final class LoggedCard: Card, @unchecked Sendable {
             let work = Task {
                 let start = ContinuousClock.now
                 var counts: [String: Int] = [:]
-                // Which way the dates of the files run from one to the next. It says nothing of the dates themselves.
-                var pieces = 0, up = 0, down = 0, last: Date?
-                func sayOrder() { log.write("piece \(pieces) after \(CardLog.seconds(start.duration(to: .now))), \(counts.values.reduce(0, +)) files so far, dates go up \(up) times and down \(down) times") }
+                // Which way the files run from one to the next, by date, or by name where the camera gives no dates.
+                // It says nothing of the dates and names themselves.
+                var pieces = 0, up = 0, down = 0, undated = 0, last: CardFile.Age?
+                func sayOrder() { log.write("piece \(pieces) after \(CardLog.seconds(start.duration(to: .now))), \(counts.values.reduce(0, +)) files so far, \(undated) without a date, going to a newer one \(up) times and to an older one \(down) times") }
                 func say(_ how: String) {
                     log.write("list \(how) after \(start.duration(to: .now).formatted(.units(allowed: [.seconds], fractionalPart: .show(length: 2)))): " + (counts.isEmpty ? "nothing" : counts.sorted { $0.key < $1.key }.map { "\($0.value) .\($0.key)" }.joined(separator: ", ")))
                 }
@@ -81,9 +82,9 @@ final class LoggedCard: Card, @unchecked Sendable {
                         if counts.isEmpty { log.write("first files after \(start.duration(to: .now))") }
                         for file in files {
                             counts[file.type, default: 0] += 1
-                            guard let date = file.modified else { continue }
-                            if let last, date != last { if date > last { up += 1 } else { down += 1 } }
-                            last = date
+                            if file.modified == nil { undated += 1 }
+                            if let last { if file.age > last { up += 1 } else { down += 1 } }
+                            last = file.age
                         }
                         pieces += 1
                         if pieces <= 3 { sayOrder() }

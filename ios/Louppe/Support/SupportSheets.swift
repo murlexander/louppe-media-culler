@@ -1,7 +1,9 @@
 import SwiftUI
 
 enum SupportSheet: Identifiable, Hashable {
-    case letter(Letter), tips, question
+    case letter(Letter), question
+    /// `isAnswer`: he comes from the letter, which has said who asks.
+    case tips(isAnswer: Bool)
     var id: Self { self }
 }
 
@@ -27,8 +29,8 @@ struct SupportHosting: ViewModifier {
         content
             .sheet(item: $sheet) { shown in
                 switch shown {
-                case .letter(let letter): LetterSheet(letter: letter, end: support.end) { sheet = .tips }
-                case .tips: TipSheet()
+                case .letter(let letter): LetterSheet(letter: letter, end: support.end) { sheet = .tips(isAnswer: true) }
+                case .tips(let isAnswer): TipSheet(isAnswer: isAnswer)
                 case .question: QuestionSheet()
                 }
             }
@@ -80,11 +82,10 @@ private struct LetterSheet: View {
             Text(letter == .first ? "Hey, Alex here" : "Hey, it’s Alex again").font(.title2.bold()).accessibilityAddTraits(.isHeader)
             switch letter {
             case .first:
-                Text("I’m a photographer, and I make Louppe. It’s free for everyone, and it will stay that way.")
+                Text("I’m a photographer, and I make Louppe. It’s free, and it will stay that way.")
                 Text("If you like it, you can help me keep building it.")
             case .again:
-                Text("You’ve been using Louppe for a while now, so I hope it’s useful.")
-                Text("It’s still free. If you’d like to help me keep building it, you can leave a tip.")
+                Text("I hope Louppe has been useful. If you’d like to help me keep building it, you can leave a tip.")
             }
         } actions: {
             Button(action: tip) { wide("Leave a Tip") }.buttonStyle(.glassProminent).tint(.louppeFilledAccent)
@@ -121,14 +122,16 @@ private struct QuestionSheet: View {
 }
 
 struct TipSheet: View {
+    let isAnswer: Bool
     @Environment(Tips.self) private var tips
     @Environment(Counts.self) private var counts
 
     var body: some View {
         @Bindable var counts = counts
-        SupportPage(title: "Support Louppe") {
-            Text("I make Louppe, and it’s free for everyone. Tips help me keep building it.")
-            Text("A tip is a one-time purchase and doesn’t unlock anything.").foregroundStyle(Color.quiet)
+        SupportPage {
+            Text(isAnswer ? "Leave a Tip" : "Hey, Alex here").font(.title2.bold()).accessibilityAddTraits(.isHeader)
+            if !isAnswer { Text("I’m a photographer, and I make Louppe. It’s free, and tips help me keep building it.") }
+            Text("A tip is paid once and unlocks nothing.").foregroundStyle(Color.quiet)
             switch tips.purchase {
             case .none, .running: EmptyView()
             case .pending: Text("Your tip is waiting for approval. Apple completes it after that.")
@@ -138,8 +141,7 @@ struct TipSheet: View {
             if case .failed(let words) = tips.offer { Text(words) }
             VStack(alignment: .leading, spacing: 4) {
                 Toggle("Share Anonymous Stats", isOn: $counts.isSharing).tint(.louppeFilledAccent)
-                Text("Five counts, once each: that you chose this, your first Yes or No, one on a later day, your first finished import, album, share or deletion, and your first camera or card. Each has only the week. No photos or IDs.")
-                    .font(.footnote).foregroundStyle(Color.quiet)
+                Text("Five counts, each sent once, with no photos or IDs.").font(.footnote).foregroundStyle(Color.quiet)
             }
             // Apple asks for the second link in the app, and GeoNames for the credit.
             VStack(alignment: .leading, spacing: 0) {

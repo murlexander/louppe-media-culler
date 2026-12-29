@@ -57,21 +57,16 @@ final class ICCamera: CameraDevice {
 
     func openSession() {
         if camera.capabilities.contains(ICDeviceCapability.cameraDeviceSupportsHEIF.rawValue) { camera.mediaPresentation = .originalAssets }
-        #if DEBUG
-        // `POCKET_CAMERA_ORDER` asks for the list by date, to try on a real camera. In macOS 27.3 1 is the
-        // newest first and -1, the default, the oldest. Apple says nothing of it, and iOS was not tried.
-        // Another order of the list also changes which of two copies gets the plain name, and marks are
-        // kept by name.
-        if let order = ProcessInfo.processInfo.environment["POCKET_CAMERA_ORDER"].flatMap({ Int($0) }) {
-            CardLog.shared.write("asking for the list in order \(order)")
-            nonisolated(unsafe) let camera = camera
-            // It answers on any thread, and does not tell the delegate.
-            return camera.requestOpenSession(options: [.enumerationChronologicalOrder: order]) { @Sendable error in
-                onMain { camera.delegate?.device(camera, didOpenSessionWithError: error) }
-            }
+        // A card reader gives its list at once, in any order.
+        guard camera.transportType == ICDeviceTransport.transportTypeUSB.rawValue else { return camera.requestOpenSession() }
+        // A camera lists its files one by one, by itself the oldest first: an X-T50 took two seconds for 238.
+        // 1 asks for the newest first. Apple's header has the option without a word on its values, and 1 was
+        // found by trying. Of two copies of a shot the one listed first has the plain name that marks are kept by.
+        nonisolated(unsafe) let camera = camera
+        // The answer comes here, on any thread, and not to the delegate.
+        camera.requestOpenSession(options: [.enumerationChronologicalOrder: 1]) { @Sendable error in
+            onMain { camera.delegate?.device(camera, didOpenSessionWithError: error) }
         }
-        #endif
-        camera.requestOpenSession()
     }
 
     func endSession() { camera.requestCloseSession() }
