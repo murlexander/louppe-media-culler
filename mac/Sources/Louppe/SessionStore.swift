@@ -8159,7 +8159,7 @@ final class SessionStore: ObservableObject {
         }
         currentIndex = clamped
         // Entering a folder moves the photo as a filter does.
-        prefetchAroundCurrent(handingOver: true, requestsCurrent: isIsolatedStep && !archiveIsRestoringPosition)
+        prefetchAroundCurrent(handingOver: true, requestsCurrent: isIsolatedStep && !archiveIsRestoringPosition, inQuickSteps: !isIsolatedStep)
     }
 
     /// Moves to the first still-visible item after the anchor in the order
@@ -8429,7 +8429,7 @@ final class SessionStore: ObservableObject {
         })
     }
 
-    private func prefetchAroundCurrent(handingOver: Bool = false, requestsCurrent: Bool = false) {
+    private func prefetchAroundCurrent(handingOver: Bool = false, requestsCurrent: Bool = false, inQuickSteps: Bool = false) {
         // Admitted tasks own individual coalesced waiters. Retire those
         // waiters as well as the debounce; foreground requests stay alive.
         cancelNeighbourPrefetch(handingOver: handingOver)
@@ -8488,7 +8488,7 @@ final class SessionStore: ObservableObject {
             self.retireHandedOverPrefetch()
             self.fullImagePrefetchTask = ImagePipeline.shared.prefetchFullImages(
                 items: photos, after: current, mode: mode, decoder: decoder, sourceAccess: self.mediaReadAccess,
-                replacing: replaced)
+                replacing: replaced, inQuickSteps: inQuickSteps)
             if !actualSizePhotos.isEmpty {
                 self.highResolutionPrefetchTask = HighResolutionImagePipeline.shared.prefetchSources(
                     items: actualSizePhotos, around: current, decoder: decoder, sourceAccess: self.mediaReadAccess)

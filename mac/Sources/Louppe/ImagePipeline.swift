@@ -675,6 +675,7 @@ final class ImagePipeline: @unchecked Sendable {
         decoder: AppleRawDecoder = .appleDefault,
         sourceAccess: MediaReadAccess? = nil,
         leadsNeighbours: Bool = false,
+        overlapsVisibleDecode: Bool = false,
         onRegistered: (@Sendable () -> Void)? = nil
     ) async -> NSImage? {
         guard !Task.isCancelled else { return nil }
@@ -685,6 +686,7 @@ final class ImagePipeline: @unchecked Sendable {
             queuePriority: queuePriority,
             sourceAccess: sourceAccess,
             leadsNeighbours: leadsNeighbours,
+            overlapsVisibleDecode: overlapsVisibleDecode,
             onRegistered: onRegistered
         ) { [self] in
             loadFullSync(revision: revision, key: key, rendersRAW: rendersRAW, sizing: sizing, decoder: decoder)
@@ -702,7 +704,8 @@ final class ImagePipeline: @unchecked Sendable {
         decoder: AppleRawDecoder = .appleDefault,
         sourceAccess: MediaReadAccess? = nil,
         replacing previous: Task<Void, Never>? = nil,
-        nearestWaitsForVisibleDecodeOnly: Bool = true
+        nearestWaitsForVisibleDecodeOnly: Bool = true,
+        inQuickSteps: Bool = false
     ) -> Task<Void, Never> {
         guard !Task.isCancelled else {
             previous?.cancel()
@@ -740,9 +743,15 @@ final class ImagePipeline: @unchecked Sendable {
         // When the cache is full, the last neighbours make room, not the photo
         // on screen or the next one.
         fullCache.markUsed(wanted)
+        // In a run of steps faster than one decode, a photo that waits for the one before it
+        // is never sharp in time. The next two then queue at once, so both lanes stay busy.
+        let quick = neighbours.prefix(3)
+        let overlapping = inQuickSteps && quick.allSatisfy { !Self.decodesWholeImage($0.item) && !mode.rendersRAW(for: $0.item) }
+            ? quick.indices.dropFirst() : 0..<0
+        let unregistered = OSAllocatedUnfairLock(initialState: 1 + overlapping.count)
         return Task.detached(priority: .utility) { [self, neighbours, leading, wanted] in
             // `previous` may own the only waiter of a decode this window needs:
-            // cancel it after the first waiter here is registered.
+            // cancel it after the first waiters here are registered.
             defer { previous?.cancel() }
             var leads = true
             func endLead() {
@@ -752,10 +761,11 @@ final class ImagePipeline: @unchecked Sendable {
                 endWholeImageYield(generation: nil)
             }
             defer { endLead() }
-            let releasePrevious: @Sendable () -> Void = { previous?.cancel() }
-            for (index, neighbour) in neighbours.enumerated() {
-                guard !Task.isCancelled else { break }
-                if index >= leading { endLead() }
+            let releasePrevious: @Sendable () -> Void = {
+                if unregistered.withLock({ $0 -= 1; return $0 == 0 }) { previous?.cancel() }
+            }
+            @Sendable func decode(_ index: Int, overlaps: Bool = false, onRegistered: (@Sendable () -> Void)?) async {
+                let neighbour = neighbours[index]
                 _ = await fullImage(
                     for: MediaSourceRevision(neighbour.item),
                     key: neighbour.key,
@@ -766,9 +776,20 @@ final class ImagePipeline: @unchecked Sendable {
                     decoder: decoder,
                     sourceAccess: sourceAccess,
                     leadsNeighbours: index < leading,
-                    onRegistered: index == 0 ? releasePrevious : nil
+                    overlapsVisibleDecode: overlaps,
+                    onRegistered: onRegistered
                 )
-                if !Task.isCancelled { fullCache.markUsed(wanted) }
+            }
+            await withTaskGroup(of: Void.self) { group in
+                for index in overlapping {
+                    group.addTask { await decode(index, overlaps: true, onRegistered: releasePrevious) }
+                }
+                for index in neighbours.indices {
+                    guard !Task.isCancelled else { break }
+                    if index >= leading { endLead() }
+                    await decode(index, onRegistered: index == 0 ? releasePrevious : nil)
+                    if !Task.isCancelled { fullCache.markUsed(wanted) }
+                }
             }
         }
     }
@@ -783,6 +804,7 @@ final class ImagePipeline: @unchecked Sendable {
         queuePriority: Operation.QueuePriority,
         sourceAccess: MediaReadAccess? = nil,
         leadsNeighbours: Bool = false,
+        overlapsVisibleDecode: Bool = false,
         onRegistered: (@Sendable () -> Void)? = nil,
         work: @escaping @Sendable () -> DecodedImage?
     ) async -> NSImage? {
@@ -851,8 +873,9 @@ final class ImagePipeline: @unchecked Sendable {
                         pending.admissionTask = admissionTask(for: request, operation: pending.operation, leads: true)
                     }
                     let operation = pending.operation
+                    if overlapsVisibleDecode { pending.admissionTask?.cancel() }
                     inFlightLock.unlock()
-                    if promotes { submit(request, operation: operation) }
+                    if promotes || overlapsVisibleDecode { submit(request, operation: operation) }
                     if let next { submit(next.0, operation: next.1) }
                     return
                 }
@@ -883,12 +906,12 @@ final class ImagePipeline: @unchecked Sendable {
                 pending.needsThumbnailDiskWrite = pending.isBackgroundThumbnail
                 pending.releasedFullImages = releasedFullImages
                 inFlight[request] = pending
-                if queuePriority == .low {
+                if queuePriority == .low, !overlapsVisibleDecode {
                     pending.leadsNeighbours = leadsNeighbours
                     pending.admissionTask = admissionTask(for: request, operation: operation, leads: leadsNeighbours)
                 }
                 inFlightLock.unlock()
-                if queuePriority != .low { submit(request, operation: operation) }
+                if queuePriority != .low || overlapsVisibleDecode { submit(request, operation: operation) }
             }
         } onCancel: { [weak self] in
             self?.cancelWaiter(waiterID, for: request)
@@ -1306,16 +1329,22 @@ final class ImagePipeline: @unchecked Sendable {
         return (device, queue)
     }()
 
+    /// Set once the system's decoder lays pixels out in another way than the GPU reads here,
+    /// as an older macOS may, so that only one photo is decoded twice.
+    private static let unreadableLayout = OSAllocatedUnfairLock(initialState: false)
+
     /// The Fit preview of a JPEG that no decoder scale brings near 4,096 pixels: decoded
     /// at its own size and shrunk on the GPU, straight into the surface the window shows.
     /// ImageIO shrinks on one core, which takes longer than the decode. From 8,192 pixels
     /// up it halves the photo while decoding, so those stay with it, as does anything unusual.
     private static func shrunkFit(_ source: CGImageSource) -> CGImage? {
-        guard CGImageSourceGetType(source) as String? == "public.jpeg", let (device, queue) = shrinker,
+        guard CGImageSourceGetType(source) as String? == "public.jpeg", !unreadableLayout.withLock({ $0 }), let (device, queue) = shrinker,
               let props = CGImageSourceCopyPropertiesAtIndex(source, 0, sourceOptions as CFDictionary) as? [CFString: Any],
               props[kCGImagePropertyColorModel] as? String == kCGImagePropertyColorModelRGB as String,
               let width = props[kCGImagePropertyPixelWidth] as? Int, let height = props[kCGImagePropertyPixelHeight] as? Int,
               case let scale = fullPixelSize / CGFloat(max(width, height)), scale < 1, scale > 0.5,
+              // ImageIO also stretches a scan whose pixels aren't square.
+              props[kCGImagePropertyDPIWidth] as? Double == props[kCGImagePropertyDPIHeight] as? Double,
               // A mirrored photo is unusual.
               let turn = [1: kRotate0DegreesClockwise, 3: kRotate180DegreesClockwise, 6: kRotate90DegreesClockwise, 8: kRotate270DegreesClockwise][
                 props[kCGImagePropertyOrientation] as? Int ?? 1],
@@ -1330,9 +1359,12 @@ final class ImagePipeline: @unchecked Sendable {
         // Asked for as a thumbnail of its own size, a photo comes in memory that the GPU can read where it is.
         let options = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceShouldCacheImmediately: true,
                        kCGImageSourceThumbnailMaxPixelSize: max(width, height)] as CFDictionary
-        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options), image.width == width, image.height == height,
-              image.bitsPerPixel == 32, image.alphaInfo == .noneSkipFirst, image.byteOrderInfo == .orderDefault,
-              let space = image.colorSpace, let pixels = image.dataProvider?.data, let bytes = CFDataGetBytePtr(pixels),
+        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options), image.width == width, image.height == height else { return nil }
+        guard image.bitsPerPixel == 32, image.alphaInfo == .noneSkipFirst, image.byteOrderInfo == .orderDefault else {
+            unreadableLayout.withLock { $0 = true }
+            return nil
+        }
+        guard let space = image.colorSpace, let pixels = image.dataProvider?.data, let bytes = CFDataGetBytePtr(pixels),
               CFDataGetLength(pixels) >= image.bytesPerRow * height,
               let shrunk = surface(width: Int((CGFloat(width) * scale).rounded()), height: Int((CGFloat(height) * scale).rounded())),
               let target = CVPixelBufferGetIOSurface(shrunk)?.takeUnretainedValue() else { return nil }
@@ -1503,8 +1535,11 @@ final class ImagePipeline: @unchecked Sendable {
     }
 
     private static func decodeFit(_ file: CameraFolder.Readable, sizing: FitDecodeSizing) -> FitDecode? {
-        if file.isWhole, sizing == .bounded, let preview = nikonPreview(in: file.url, covering: fullPixelSize), let image = shrunkFit(preview) {
-            return FitDecode(image: image, isInSurface: true)
+        if file.isWhole, sizing == .bounded, let preview = nikonPreview(in: file.url, covering: fullPixelSize) {
+            if let image = shrunkFit(preview) { return FitDecode(image: image, isInSurface: true) }
+            if let image = decodeImage(source: preview, isWhole: true, pixelSize: storedPixelSize(of: preview), maxPixel: fullPixelSize) {
+                return FitDecode(image: image)
+            }
         }
         guard let source = CGImageSourceCreateWithURL(file.url as CFURL, sourceOptions as CFDictionary) else {
             return nil
