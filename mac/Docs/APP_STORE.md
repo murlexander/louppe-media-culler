@@ -79,8 +79,7 @@ same three products (Alex approved 26 December 2026). It is an iOS 1.0 draft
 there and must ship with the Mac app's bundle ID, `com.alexandermarkin.louppe`.
 Name, subtitle, categories, age rating, privacy answers and tips are shared, so
 a change to them changes both apps. iOS can be removed from the record until its
-first build is uploaded. Its release plan is `Store/README.md` in the mobile
-app's repository.
+first build is uploaded. Its release plan is `ios/Store/README.md`.
 
 Add localized names/descriptions, pricing, availability, and review screenshots.
 Describe each as an optional one-time tip with no feature unlock. Complete the

@@ -1,18 +1,12 @@
 # Development and release
 
-[Documentation](README.md) · [User guide](USER_GUIDE.md)
+[Documentation](README.md) · [User guide](USER_GUIDE.md) ·
+[Contributing](../../CONTRIBUTING.md) · [Open backlog](../BACKLOG.md) ·
+[Build/test rules](../AGENTS.md) · [Version history](../CHANGELOG.md)
 
-## Contributing
+## Build and test
 
-[Open backlog](../BACKLOG.md) · [Build/test rules](../AGENTS.md) · [Version history](../CHANGELOG.md)
-
-Fork this repository, work on a branch in your fork, and open a pull request
-against `main`. This app repository is self-contained: source, tests, fixtures,
-build tools, and engineering instructions are included. The parent workspace,
-website, marketing assets, and private signing credentials are not needed for
-normal development. Read [AGENTS.md](../AGENTS.md) before changing code.
-
-Use full Xcode with the current macOS SDK. From the `mac/` folder of your clone:
+Run these from `mac/`, with full Xcode and the current macOS SDK installed:
 
 ```sh
 Scripts/doctor.sh                  # toolchain, checkout and desktop state (read-only)
