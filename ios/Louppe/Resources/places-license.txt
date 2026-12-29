@@ -1,0 +1,3 @@
+places.tsv is made from GeoNames cities5000 (https://download.geonames.org/export/dump/),
+downloaded 23 December 2026, licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
+Changes: sections of cities were removed; name, country, coordinates and population were kept.

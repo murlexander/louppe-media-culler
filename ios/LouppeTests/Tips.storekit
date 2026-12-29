@@ -1,0 +1,12 @@
+{
+  "identifier" : "7C1D0A52",
+  "nonRenewingSubscriptions" : [],
+  "products" : [
+    { "displayPrice" : "2.99", "familyShareable" : false, "internalID" : "71000001", "localizations" : [ { "description" : "Helps Alex keep building Louppe", "displayName" : "Small Tip", "locale" : "en_US" } ], "productID" : "com.alexandermarkin.louppe.tip.small", "referenceName" : "Small", "type" : "Consumable" },
+    { "displayPrice" : "4.99", "familyShareable" : false, "internalID" : "71000002", "localizations" : [ { "description" : "Helps Alex keep building Louppe", "displayName" : "Medium Tip", "locale" : "en_US" } ], "productID" : "com.alexandermarkin.louppe.tip.medium", "referenceName" : "Medium", "type" : "Consumable" },
+    { "displayPrice" : "9.99", "familyShareable" : false, "internalID" : "71000003", "localizations" : [ { "description" : "Helps Alex keep building Louppe", "displayName" : "Large Tip", "locale" : "en_US" } ], "productID" : "com.alexandermarkin.louppe.tip.large", "referenceName" : "Large", "type" : "Consumable" }
+  ],
+  "settings" : { "_locale" : "en_US", "_storefront" : "USA" },
+  "subscriptionGroups" : [],
+  "version" : { "major" : 4, "minor" : 0 }
+}

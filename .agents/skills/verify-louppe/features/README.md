@@ -4,7 +4,7 @@ This folder is the maintained source for verifying Louppe's user-facing behavior
 
 ## Baseline preconditions
 
-- Run commands from the `app/` checkout root. `verify.sh` means `.agents/skills/verify-louppe/scripts/verify.sh`.
+- Run commands from the `mac/` folder of the checkout. `verify.sh` means `../.agents/skills/verify-louppe/scripts/verify.sh`.
 - `verify.sh doctor` reports no Louppe that this skill didn't start.
 - `verify.sh launch` has printed `verify: ready`. The media folder holds `verify-01.jpg` to `verify-08.jpg`, plus `verify-video.mov` with `--video`. Every item starts Unmarked, with no stars and no color label.
 - Tier B needs a free build lock. Tier C needs Alex's desktop handover for this task and `LOUPPE_FOREGROUND_UI=1`.

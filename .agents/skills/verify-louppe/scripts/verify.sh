@@ -6,7 +6,7 @@ set -euo pipefail
 zmodload zsh/datetime
 
 skill_dir="${0:A:h:h}"
-repo="${skill_dir:h:h:h}"
+repo="${skill_dir:h:h:h}/mac"
 state="/private/tmp/louppe-verify"
 fail() { print -u2 -- "verify: $1"; exit "${2:-2}"; }
 note() { print -- "verify: $*"; }

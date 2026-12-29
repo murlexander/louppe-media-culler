@@ -1,47 +1,74 @@
 # Louppe
 
-Open-source media viewer and culling app for Mac.
+Louppe is a free, open-source app for Mac, iPhone and iPad that helps you choose which photos and videos to keep.
 
-![Louppe Gallery showing a Fujifilm RAW of a tea glass on a windowsill, with stars, color label, quality cues, RAW histogram and camera settings in Info](Docs/Media/2026-11-04/gallery-info.png)
+![Louppe Gallery on a Mac showing a Fujifilm RAW of a tea glass on a windowsill, with stars, color label, quality cues, RAW histogram and camera settings in Info](mac/Docs/Media/2026-11-04/gallery-info.png)
 
-Browse photos without importing a library, choose which to keep, and copy
-keepers or send rejects to Trash. Review RAW+JPEG, video, audio, and read-only
-text alongside your photos. [Watch the walkthrough](https://louppe.eu/#review-demo).
+![Three Louppe screens on an iPhone: Home with a connected camera, dates, trips and albums, the grid of a trip with photos marked Yes and No, and one photo in the viewer with the No and Yes buttons](ios/Docs/Media/iphone.webp)
+
+On a Mac, browse photos without importing a library, choose which to keep, and
+copy keepers or send rejects to Trash. Review RAW+JPEG, video, audio, and
+read-only text alongside your photos.
+[Watch the walkthrough](https://louppe.eu/#review-demo).
+
+On an iPhone or iPad, open a trip, an album, or a card or camera on USB-C, mark
+photos Yes or No, and collect the keepers in an album or import them.
 
 ## Install
+
+### Mac
 
 Requires **Apple silicon and macOS 14 or newer**. Intel Macs are unsupported.
 
 - [Mac App Store](https://apps.apple.com/app/louppe/id6820131477?pt=128797295&ct=github-readme&mt=12)
 - [Direct download](https://github.com/murlexander/louppe-media-culler/releases/latest).
   Download `Louppe.zip`, unzip it, and drag `Louppe.app` into Applications.
-  The public download is signed and notarized by Apple; macOS may ask you to
+  The download is signed and notarized by Apple; macOS may ask you to
   confirm its first launch. Updates use the built-in updater.
-- [Homebrew](Docs/HOMEBREW.md#install) installs the same signed direct-download app.
+
+### Homebrew
+
+This installs the same signed app as the direct download:
+
+```sh
+brew tap murlexander/louppe https://github.com/murlexander/louppe-media-culler
+brew install --cask murlexander/louppe/louppe
+```
+
+The [Homebrew guide](mac/Docs/HOMEBREW.md) covers upgrading and uninstalling.
+
+### iPhone and iPad
+
+The app is in testing and is not in the App Store yet. It requires iOS or iPadOS 26.
 
 ## Before installing
 
-- **Free and local.** No account, subscription, or ads. Six anonymous usage counts are sent only if you choose Share. Local media works offline. The map view asks before it loads Apple’s map, which lets Apple see roughly where the photos were taken.
-- **Your files.** Marking No never trashes files. Export copies by default, and files change only through commands you choose.
-- **Apple Photos.** Requires permission; iCloud downloads are opt-in. Ratings stay local.
-- **Media.** RAW, common image formats, video, audio, and text. Previews depend on macOS.
-- **Languages and access.** English, Spanish, Simplified Chinese, Hindi, Portuguese, Arabic; keyboard and VoiceOver support.
+- **Free and local.** No account, subscription, or ads. Louppe sends a few anonymous usage counts only if you choose Share. Local media works offline. On a Mac, the map view asks before it loads Apple’s map, which lets Apple see roughly where the photos were taken.
+- **Your files.** Marking a photo No never deletes it. Files change only through commands you choose, and Export on a Mac copies by default.
+- **Apple Photos.** Requires permission. The Mac app downloads from iCloud only if you allow it. Ratings stay local.
+- **Media.** RAW, common image formats, and video. The Mac app also opens audio and text. Previews depend on the system.
+- **Languages and access.** The Mac app is in English, Spanish, Simplified Chinese, Hindi, Portuguese and Arabic. The iPhone and iPad app is in English. Both support the keyboard and VoiceOver.
 
-## Documentation
+## The two apps
 
-- [User guide](Docs/USER_GUIDE.md): usage, Apple Photos, file handling, and shortcuts.
-- [Developer docs](Docs/DEVELOPMENT.md): setup, architecture, tests, and releases.
-- [Version history](CHANGELOG.md)
-- [Contact Alex](mailto:a@alex-markin.com) · [Privacy](https://louppe.eu/privacy/#app) · [Security](SECURITY.md)
+| App | Folder | Guide | How to build |
+| --- | --- | --- | --- |
+| Mac | [`mac/`](mac/) | [User guide](mac/Docs/USER_GUIDE.md) | Run `./build_app.sh` in `mac/`. See the [developer docs](mac/Docs/DEVELOPMENT.md). |
+| iPhone and iPad | [`ios/`](ios/) | [README](ios/README.md) | Open `ios/Louppe.xcodeproj` in Xcode. |
 
-In the app, open **Help → Louppe Help** for a quick reference and your current
-keyboard shortcuts.
+The Mac app’s [version history](mac/CHANGELOG.md) lists every release. Two items at
+the root serve installed Mac apps: `appcast.xml` is the update feed, and `Casks/`
+is for Homebrew.
 
 ## Contributing
 
-Contributions are welcome. See the [contribution guide](Docs/DEVELOPMENT.md#contributing).
+Contributions are welcome. See the [contribution guide](CONTRIBUTING.md).
 
 ## About
 
-[MIT license](LICENSE); created by [Alex Markin](https://alex-markin.com);
-you can [support Louppe](https://revolut.me/murlexander).
+[MIT license](LICENSE). Place names in the iPhone and iPad app come from
+[GeoNames](https://www.geonames.org) under CC BY 4.0.
+
+Created by [Alex Markin](https://alex-markin.com). You can
+[support Louppe](https://revolut.me/murlexander).
+[Contact Alex](mailto:a@alex-markin.com) · [Privacy](https://louppe.eu/privacy/#app) · [Security](SECURITY.md)

@@ -1,9 +1,18 @@
 .DS_Store
+.claude/settings.local.json
+
+# Build products and caches
 .build/
 .build-*/
+.swiftpm/
 dist/
+local.nosync/
+DerivedData/
+xcuserdata/
 *.xcuserstate
-.claude/settings.local.json
+
+# Git data kept out of iCloud
+.git.nosync
 
 # Local credentials and exported signing material.
 .env
