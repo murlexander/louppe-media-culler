@@ -269,8 +269,9 @@ struct ExportView: View {
                 if canShare {
                     Button(L10n.text("Share…"), action: shareIncludedItems)
                         .background(ShareAnchorView(anchor: shareAnchor))
-                        .disabled(selectionSnapshot.itemCount == 0 || isSetupFrozen)
-                        .help(L10n.text("Send these originals with AirDrop, Messages or another app instead of copying them to a folder. RAW+JPEG pairs send only the JPEG."))
+                        .disabled(selectionSnapshot.itemCount == 0 || isSetupFrozen || store.camera != nil)
+                        .help(store.camera != nil ? CameraSession.unavailable
+                              : L10n.text("Send these originals with AirDrop, Messages or another app instead of copying them to a folder. RAW+JPEG pairs send only the JPEG."))
                 }
             } trailing: {
                 SheetCancelButton { store.isExportPresented = false }
@@ -281,9 +282,10 @@ struct ExportView: View {
     }
 
     /// Share sends originals as they are, so it stands beside a plain Copy
-    /// only. Apple Photos items have no original file to hand over.
+    /// only. Apple Photos items have no original file to hand over. Photos on a
+    /// camera gray it out, like every action a camera can't do.
     private var canShare: Bool {
-        mode == .copy && !isRoutingCopies && store.photosBatch == nil && store.camera == nil
+        mode == .copy && !isRoutingCopies && store.photosBatch == nil
     }
 
     /// Sends the items Copy would include, without XMP sidecars or the RAW of

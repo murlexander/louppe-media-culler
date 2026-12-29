@@ -38,7 +38,7 @@ struct QualityCueDetailsView: View {
 }
 
 /// A tile's cue icons. They only inform: clicks and drags go to the photo
-/// beneath, values are in Info and in the hover label.
+/// beneath, the hover label names the cues, and Info has their values.
 struct QualityCueTileIcons: View {
     @ObservedObject var store: SessionStore
     /// Measured evidence publishes here; the store publishes everything else.
@@ -61,7 +61,7 @@ struct QualityCueTileIcons: View {
                 QualityCueIconRow(symbols: cues.map(\.kind.symbol), wraps: wraps)
                     .foregroundStyle(.white)
                     .allowsHitTesting(false)
-                    .overlay(HoverLabel(text: cues.map { "\($0.title): \($0.compactValue)" }.joined(separator: "\n")))
+                    .overlay(HoverLabel(text: cues.map(\.title).joined(separator: "\n")))
                     .accessibilityElement(children: .ignore)
                     .accessibilityAddTraits(.isImage)
                     .accessibilityLabel(L10n.text("Quality cues for \(item.displayName)"))
