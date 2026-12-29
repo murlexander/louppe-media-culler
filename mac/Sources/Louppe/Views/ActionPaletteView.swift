@@ -187,7 +187,7 @@ struct ActionPaletteView: View {
         if store.isFileOperationRunning { return L10n.text("Wait for the current file operation to finish") }
         if store.camera != nil {
             switch action.id {
-            case "share-originals", "review-exact-duplicates", "open-with-default-app":
+            case "share-originals", "share-raw-jpeg", "review-exact-duplicates", "open-with-default-app":
                 return CameraSession.unavailable
             case "trash-selection", "trash-no", "keep-only-yes", "trash-paired-jpegs", "trash-paired-raws":
                 if let reason = store.cameraCleanUpReason { return reason }
@@ -274,7 +274,18 @@ struct ActionPaletteView: View {
                 isEnabled: store.canHandOffOriginals(.selection),
                 perform: { OriginalFilesSharer.share(.selection, from: .window, store: store) }
             ),
-        ] + openWithActions() + [
+        ] + (store.mayHandOffPairs(.selection) ? [
+            ActionPaletteAction(
+                id: "share-raw-jpeg",
+                category: L10n.text("Files & folders"),
+                title: L10n.text("Share RAW + JPEG…"),
+                detail: L10n.text("Send both files of each pair. Share… sends only the JPEG."),
+                symbol: "square.and.arrow.up",
+                keywords: ["airdrop", "send", "messages", "mail", "iphone", "ipad", L10n.text("Share")],
+                isEnabled: store.canHandOffOriginals(.selection),
+                perform: { OriginalFilesSharer.share(.selection, includesPairedRAWs: true, from: .window, store: store) }
+            ),
+        ] : []) + openWithActions() + [
             ActionPaletteAction(
                 id: "rename-files-from-metadata",
                 category: L10n.text("Files & folders"),

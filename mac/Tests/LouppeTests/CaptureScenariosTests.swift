@@ -487,6 +487,16 @@ final class CaptureScenariosTests: XCTestCase {
             fixture.ready(mode: .gallery)
             return fixture.sheet(ExportView(store: fixture.store))
         },
+        Scenario(name: "sheet-export-pairs", description: "Export with a RAW+JPEG pair: Share is a menu that asks which files to send.") { fixture in
+            let first = fixture.items[0]
+            let raw = first.primaryURL.deletingPathExtension().appendingPathExtension("CR3")
+            try Data("Disposable RAW stand-in".utf8).write(to: raw)
+            fixture.items[0] = PhotoItem(id: raw.lastPathComponent, primaryURL: raw, pairedURL: first.primaryURL,
+                captureDate: first.captureDate, cameraModel: first.cameraModel, lensModel: first.lensModel,
+                fileSize: first.fileSize, rating: .yes)
+            fixture.ready(mode: .gallery)
+            return fixture.sheet(ExportView(store: fixture.store))
+        },
         Scenario(name: "sheet-export-camera", description: "Export with photos on a camera, which can only be copied.") { fixture in
             fixture.camera()
             return fixture.sheet(ExportView(store: fixture.store))

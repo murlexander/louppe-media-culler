@@ -1267,7 +1267,6 @@
 "Near-black area threshold in percent" = "लगभग काले क्षेत्र की सीमा प्रतिशत में";
 "Near-white area" = "लगभग सफ़ेद क्षेत्र";
 "Near-white area threshold in percent" = "लगभग सफ़ेद क्षेत्र की सीमा प्रतिशत में";
-"No UTC offset; assumed {0}" = "UTC ऑफ़सेट नहीं है; {0} माना गया है";
 "Pause checks" = "जाँच रोकें";
 "Photo dates: {0} of {1}; {2} inferred. Missing dates are excluded." = "फ़ोटो के समय: {1} में से {0}; {2} अनुमानित। समय न मिलने वाली फ़ोटो शामिल नहीं हैं।";
 "Resume checks" = "जाँच फिर शुरू करें";
@@ -1798,7 +1797,11 @@
 /* 1.15 drag-out, Open With, Maps */
 "Share…" = "साझा करें…";
 "Send the selected originals with AirDrop, Messages or another app" = "चुनी गई मूल फ़ाइलें AirDrop, Messages या किसी दूसरे ऐप से भेजें";
-"Send these originals with AirDrop, Messages or another app instead of copying them to a folder. RAW+JPEG pairs send only the JPEG." = "इन मूल फ़ाइलों को फ़ोल्डर में कॉपी करने के बजाय AirDrop, Messages या किसी दूसरे ऐप से भेजें। RAW+JPEG जोड़ियों में से केवल JPEG भेजी जाती है।";
+"Send these originals with AirDrop, Messages or another app instead of copying them to a folder." = "इन मूल फ़ाइलों को फ़ोल्डर में कॉपी करने के बजाय AirDrop, Messages या किसी दूसरे ऐप से भेजें।";
+"JPEG Only…" = "केवल JPEG…";
+"RAW + JPEG…" = "RAW + JPEG…";
+"Share RAW + JPEG…" = "RAW + JPEG साझा करें…";
+"Send both files of each pair. Share… sends only the JPEG." = "हर जोड़ी की दोनों फ़ाइलें भेजें। “साझा करें…” केवल JPEG भेजता है।";
 "Open With" = "इसके साथ खोलें";
 "Default App" = "डिफ़ॉल्ट ऐप";
 "Open with {0}" = "{0} में खोलें";

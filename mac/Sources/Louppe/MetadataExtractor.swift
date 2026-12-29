@@ -67,7 +67,7 @@ struct MediaSourceRevision: Sendable {
 enum MetadataExtractor {
     /// Bump when scan/Fuji/movie/audio interpretation changes. Old observations
     /// then rebuild without affecting sidecar or preview cache schemas.
-    static let archiveSchemaVersion = 3
+    static let archiveSchemaVersion = 4
 
     /// The metadata read once per file during the folder scan.
     struct ScanInfo: Sendable {
@@ -384,10 +384,14 @@ enum MetadataExtractor {
     /// ImageIO exposes each date's companion subsecond and offset separately.
     /// Parse only matching companions; a digitized offset cannot qualify an
     /// original capture date. Invalid originals may fall back to another tag.
+    ///
+    /// The date is the clock time written in the file, wherever the photo was
+    /// taken: a RAW and its JPEG agree although ImageIO reports the offset of
+    /// the JPEG only.
     static func captureDateEvidence(
         exif: [CFString: Any],
         tiff: [CFString: Any],
-        assumedTimeZone: TimeZone = .current
+        timeZone: TimeZone = .current
     ) -> CaptureDateEvidence? {
         let candidates: [(Any?, Any?, Any?, CaptureDateEvidence.Source)] = [
             (exif[kCGImagePropertyExifDateTimeOriginal],
@@ -419,16 +423,27 @@ enum MetadataExtractor {
                   (0...23).contains(hour), (0...59).contains(minute),
                   (0...59).contains(second) else { continue }
             let offset = parsedUTCOffset(rawOffset)
-            var calendar = Calendar(identifier: .gregorian)
-            calendar.timeZone = offset?.zone ?? assumedTimeZone
             let components = DateComponents(
                 year: year, month: month, day: day,
                 hour: hour, minute: minute, second: second
             )
-            guard let wholeDate = calendar.date(from: components),
-                  calendar.dateComponents(
-                    [.year, .month, .day, .hour, .minute, .second], from: wholeDate
-                  ) == components else { continue }
+            func clock(_ zone: TimeZone, _ date: Date) -> DateComponents {
+                var calendar = Calendar(identifier: .gregorian)
+                calendar.timeZone = zone
+                return calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
+            }
+            func date(in zone: TimeZone) -> Date? {
+                var calendar = Calendar(identifier: .gregorian)
+                calendar.timeZone = zone
+                return calendar.date(from: components)
+            }
+            // The offset's own zone has no clock changes, so it tells a real
+            // date from one like 30 February.
+            let zone = offset?.zone ?? .gmt
+            guard let exact = date(in: zone), clock(zone, exact) == components,
+                  let local = date(in: timeZone) else { continue }
+            // The hour that repeats when clocks go back keeps its order.
+            let wholeDate = offset != nil && clock(timeZone, exact) == components ? exact : local
             let subseconds = (rawSubsecond as? String)?
                 .trimmingCharacters(in: .whitespacesAndNewlines)
             let digits = subseconds.flatMap { value -> String? in
@@ -442,8 +457,7 @@ enum MetadataExtractor {
             return CaptureDateEvidence(
                 date: wholeDate.addingTimeInterval(fraction), source: source,
                 rawDateTime: dateString, subsecondDigits: digits,
-                utcOffset: offset?.text,
-                assumedTimeZoneIdentifier: offset == nil ? assumedTimeZone.identifier : nil
+                utcOffset: offset?.text
             )
         }
         return nil

@@ -191,6 +191,21 @@ extension SessionStore {
         }
     }
 
+    /// Whether Share asks which files of a RAW+JPEG pair to send. Constant time
+    /// like the enablement above: several items count as holding a pair when
+    /// their folder does.
+    func mayHandOffPairs(_ origin: OriginalFilesOrigin) -> Bool {
+        guard rawJPEGPairingMode == .together, rawJPEGPairCount > 0 else { return false }
+        let selection = effectiveSelection
+        let single: Int?
+        switch origin {
+        case .selection: single = selection.count == 1 ? selection.first : nil
+        case .item(let index, _): single = selection.count > 1 && selection.contains(index) ? nil : index
+        }
+        guard let single else { return true }
+        return items.indices.contains(single) && items[single].pairedURL != nil
+    }
+
     /// Checked when Share or Open With is chosen. On the map the first try only
     /// brings an off-screen current photo into view, as a mark does.
     func admitsHandOff(_ origin: OriginalFilesOrigin) -> Bool { origin != .selection || mapAdmitsAction() }

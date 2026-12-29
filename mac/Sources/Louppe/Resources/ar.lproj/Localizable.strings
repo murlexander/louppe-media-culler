@@ -1267,7 +1267,6 @@
 "Near-black area threshold in percent" = "عتبة المساحة شبه السوداء بالنسبة المئوية";
 "Near-white area" = "مساحة شبه بيضاء";
 "Near-white area threshold in percent" = "عتبة المساحة شبه البيضاء بالنسبة المئوية";
-"No UTC offset; assumed {0}" = "لا توجد إزاحة UTC؛ افتُرضت {0}";
 "Pause checks" = "إيقاف التحقق مؤقتًا";
 "Photo dates: {0} of {1}; {2} inferred. Missing dates are excluded." = "أوقات الصور: {0} من {1}؛ {2} مستنتجة. تُستبعد الصور التي لا يتوفر وقتها.";
 "Resume checks" = "استئناف التحقق";
@@ -1798,7 +1797,11 @@
 /* 1.15 drag-out, Open With, Maps */
 "Share…" = "مشاركة…";
 "Send the selected originals with AirDrop, Messages or another app" = "إرسال الملفات الأصلية المحددة عبر AirDrop أو الرسائل أو تطبيق آخر";
-"Send these originals with AirDrop, Messages or another app instead of copying them to a folder. RAW+JPEG pairs send only the JPEG." = "إرسال هذه الملفات الأصلية عبر AirDrop أو الرسائل أو تطبيق آخر بدلًا من نسخها إلى مجلد. ويُرسل ملف JPEG فقط من أزواج RAW+JPEG.";
+"Send these originals with AirDrop, Messages or another app instead of copying them to a folder." = "إرسال هذه الملفات الأصلية عبر AirDrop أو الرسائل أو تطبيق آخر بدلًا من نسخها إلى مجلد.";
+"JPEG Only…" = "JPEG فقط…";
+"RAW + JPEG…" = "RAW + JPEG…";
+"Share RAW + JPEG…" = "مشاركة RAW + JPEG…";
+"Send both files of each pair. Share… sends only the JPEG." = "إرسال ملفي كل زوج. ترسل «مشاركة…» ملف JPEG فقط.";
 "Open With" = "فتح باستخدام";
 "Default App" = "التطبيق الافتراضي";
 "Open with {0}" = "فتح باستخدام {0}";

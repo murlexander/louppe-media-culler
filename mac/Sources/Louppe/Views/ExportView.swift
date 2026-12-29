@@ -267,11 +267,14 @@ struct ExportView: View {
         } else {
             SheetActions {
                 if canShare {
-                    Button(L10n.text("Share…"), action: shareIncludedItems)
+                    ShareChoice(hasPairs: selectionSnapshot.physicalFileCount > selectionSnapshot.itemCount,
+                                share: shareIncludedItems)
+                        .menuStyle(.button)
+                        .fixedSize()
                         .background(ShareAnchorView(anchor: shareAnchor))
                         .disabled(selectionSnapshot.itemCount == 0 || isSetupFrozen || store.camera != nil)
                         .help(store.camera != nil ? CameraSession.unavailable
-                              : L10n.text("Send these originals with AirDrop, Messages or another app instead of copying them to a folder. RAW+JPEG pairs send only the JPEG."))
+                              : L10n.text("Send these originals with AirDrop, Messages or another app instead of copying them to a folder."))
                 }
             } trailing: {
                 SheetCancelButton { store.isExportPresented = false }
@@ -288,13 +291,12 @@ struct ExportView: View {
         mode == .copy && !isRoutingCopies && store.photosBatch == nil
     }
 
-    /// Sends the items Copy would include, without XMP sidecars or the RAW of
-    /// a RAW+JPEG pair. The
-    /// sheet closes once all are sent and stays open when nothing was, or to
-    /// name missing originals. An app can finish after this sheet has closed.
-    private func shareIncludedItems() {
+    /// Sends the items Copy would include, without XMP sidecars. The sheet
+    /// closes once all are sent and stays open when nothing was, or to name
+    /// missing originals. An app can finish after this sheet has closed.
+    private func shareIncludedItems(includesPairedRAWs: Bool) {
         OriginalFilesSharer.share(
-            store.originalFileTargets(forItems: selectionSnapshot.itemIndices),
+            store.originalFileTargets(forItems: selectionSnapshot.itemIndices), includesPairedRAWs: includesPairedRAWs,
             from: .view(shareAnchor), store: store,
             canPresent: { $0.isExportPresented },
             report: { shareAlert = $0 },

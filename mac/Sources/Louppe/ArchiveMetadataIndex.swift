@@ -202,16 +202,14 @@ final class ArchiveMetadataIndex: @unchecked Sendable {
         let rawDateTime: String?
         let subsecondDigits: String?
         let utcOffset: String?
-        let assumedTimeZoneIdentifier: String?
 
         init(date: Date, source: String, rawDateTime: String?, subsecondDigits: String?,
-             utcOffset: String?, assumedTimeZoneIdentifier: String?) {
+             utcOffset: String?) {
             self.date = date
             self.source = source
             self.rawDateTime = rawDateTime
             self.subsecondDigits = subsecondDigits
             self.utcOffset = utcOffset
-            self.assumedTimeZoneIdentifier = assumedTimeZoneIdentifier
         }
 
         init(_ evidence: CaptureDateEvidence) {
@@ -227,7 +225,6 @@ final class ArchiveMetadataIndex: @unchecked Sendable {
             rawDateTime = evidence.rawDateTime
             subsecondDigits = evidence.subsecondDigits
             utcOffset = evidence.utcOffset
-            assumedTimeZoneIdentifier = evidence.assumedTimeZoneIdentifier
         }
 
         var evidence: CaptureDateEvidence? {
@@ -243,14 +240,14 @@ final class ArchiveMetadataIndex: @unchecked Sendable {
             }
             guard date.timeIntervalSinceReferenceDate.isFinite else { return nil }
             return CaptureDateEvidence(date: date, source: kind, rawDateTime: rawDateTime,
-                subsecondDigits: subsecondDigits, utcOffset: utcOffset,
-                assumedTimeZoneIdentifier: assumedTimeZoneIdentifier)
+                subsecondDigits: subsecondDigits, utcOffset: utcOffset)
         }
     }
 
     enum MissReason: String, Sendable, Hashable {
-        /// `priorSchema`: written before locations were read. Every other value
-        /// is still right, so it is reused and re-read after Ready like osBuild.
+        /// `priorSchema`: written before locations were read (2), or while a date
+        /// with an offset was moved to the Mac's zone (3). The rest is still
+        /// right, so it is reused and re-read after Ready like osBuild.
         case hit, none, schema, zone, osBuild, priorSchema, identity
 
         fileprivate var needsRecheck: Bool { self == .osBuild || self == .priorSchema }
@@ -258,19 +255,19 @@ final class ArchiveMetadataIndex: @unchecked Sendable {
 
     private(set) var snapshotReason: MissReason = .none
     /// The snapshot is usable now, but its headers are read once more after
-    /// Ready: another OS build, or a schema that did not know locations.
+    /// Ready: another OS build, or one of the two earlier schemas.
     private(set) var needsOSBuildRecheck = false
 
     private static func contextDifference(_ saved: String, _ current: String) -> MissReason {
         if saved == current { return .hit }
         let old = saved.components(separatedBy: "|")
         let new = current.components(separatedBy: "|")
-        let addsOnlyLocations = old.first == "2" && new.first == "3"
-        guard old.first == new.first || addsOnlyLocations else { return .schema }
+        let isPriorSchema = ["2", "3"].contains(old.first) && new.first == "4"
+        guard old.first == new.first || isPriorSchema else { return .schema }
         guard old.count >= 2, new.count >= 2, old[1] == new[1] else { return .zone }
         // Only the stable four-field context is eligible; other layouts stay cold.
         guard old.count == 4, new.count == 4 else { return .schema }
-        return addsOnlyLocations ? .priorSchema : .osBuild
+        return isPriorSchema ? .priorSchema : .osBuild
     }
 
     let cacheURL: URL
@@ -813,8 +810,7 @@ final class ArchiveMetadataIndex: @unchecked Sendable {
 
     private static func strings(of metadata: Metadata) -> [String] {
         [metadata.camera, metadata.lens, metadata.film, metadata.videoCodec, metadata.audioCodec,
-         metadata.capture?.subsecondDigits, metadata.capture?.utcOffset,
-         metadata.capture?.assumedTimeZoneIdentifier].compactMap { $0 }
+         metadata.capture?.subsecondDigits, metadata.capture?.utcOffset].compactMap { $0 }
     }
 
     private static func doubles(of metadata: Metadata) -> [Double] {
@@ -955,13 +951,11 @@ final class ArchiveMetadataIndex: @unchecked Sendable {
                 if capture.rawDateTime != nil { captureFlags |= 1 << 4 }
                 if capture.subsecondDigits != nil { captureFlags |= 1 << 5 }
                 if capture.utcOffset != nil { captureFlags |= 1 << 6 }
-                if capture.assumedTimeZoneIdentifier != nil { captureFlags |= 1 << 7 }
                 body.bytes.append(captureFlags)
                 if integral { body.signed(Int64(interval)) } else { body.raw64(interval.bitPattern) }
                 if let raw = capture.rawDateTime { body.frontCoded(Array(raw.utf8), after: &previousRaw) }
                 stringReference(capture.subsecondDigits)
                 stringReference(capture.utcOffset)
-                stringReference(capture.assumedTimeZoneIdentifier)
             }
         }
         var output = header
@@ -1139,8 +1133,9 @@ final class ArchiveMetadataIndex: @unchecked Sendable {
                 capture = Capture(date: Date(timeIntervalSinceReferenceDate: interval),
                     source: Capture.sources[sourceCode], rawDateTime: raw,
                     subsecondDigits: try string(captureFlags & (1 << 5) != 0),
-                    utcOffset: try string(captureFlags & (1 << 6) != 0),
-                    assumedTimeZoneIdentifier: try string(captureFlags & (1 << 7) != 0))
+                    utcOffset: try string(captureFlags & (1 << 6) != 0))
+                // Schemas 2 and 3 named the Mac's zone here when a file gave no offset.
+                _ = try string(captureFlags & (1 << 7) != 0)
             }
             let metadata = Metadata(capture: capture, camera: camera, lens: lens, film: film,
                 aperture: aperture, shutter: shutter, iso: iso, duration: duration, width: width,

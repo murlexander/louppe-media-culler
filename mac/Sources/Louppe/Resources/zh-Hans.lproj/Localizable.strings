@@ -1267,7 +1267,6 @@
 "Near-black area threshold in percent" = "近黑区域阈值（百分比）";
 "Near-white area" = "近白区域";
 "Near-white area threshold in percent" = "近白区域阈值（百分比）";
-"No UTC offset; assumed {0}" = "无 UTC 偏移量；假定为 {0}";
 "Pause checks" = "暂停检查";
 "Photo dates: {0} of {1}; {2} inferred. Missing dates are excluded." = "照片时间：{1} 张中有 {0} 张；{2} 张为推断时间。缺失时间的照片不参与分组。";
 "Resume checks" = "继续检查";
@@ -1802,7 +1801,11 @@
 /* 1.15 drag-out, Open With, Maps */
 "Share…" = "共享…";
 "Send the selected originals with AirDrop, Messages or another app" = "通过隔空投送、信息或其他应用发送所选原始文件";
-"Send these originals with AirDrop, Messages or another app instead of copying them to a folder. RAW+JPEG pairs send only the JPEG." = "通过隔空投送、信息或其他应用发送这些原始文件，而不是拷贝到文件夹。RAW+JPEG 组合只发送 JPEG。";
+"Send these originals with AirDrop, Messages or another app instead of copying them to a folder." = "通过隔空投送、信息或其他应用发送这些原始文件，而不是拷贝到文件夹。";
+"JPEG Only…" = "仅 JPEG…";
+"RAW + JPEG…" = "RAW + JPEG…";
+"Share RAW + JPEG…" = "共享 RAW + JPEG…";
+"Send both files of each pair. Share… sends only the JPEG." = "发送每个组合的两个文件。“共享…”只发送 JPEG。";
 "Open With" = "打开方式";
 "Default App" = "默认应用";
 "Open with {0}" = "用“{0}”打开";

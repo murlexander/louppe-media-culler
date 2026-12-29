@@ -1533,6 +1533,7 @@ enum FolderScanner {
         let audioInfo = isAudio
             ? AudioMetadataExtractor.scanInfo(for: file.url, isCancelled: isCancelled)
             : nil
+        let captured = info.captureDateEvidence ?? videoInfo?.captureDateEvidence
         if isCancelled() { throw CancellationError() }
         try validateMetadataSource(file)
         if isCancelled() { throw CancellationError() }
@@ -1545,7 +1546,7 @@ enum FolderScanner {
             url: file.url,
             displayRelativePath: file.legacyPersistenceID,
             captureDate: info.captureDate ?? file.captureDate,
-            captureDateEvidence: info.captureDateEvidence
+            captureDateEvidence: captured
                 ?? (info.captureDate == nil ? file.captureDateEvidence : nil),
             cameraModel: info.cameraModel,
             lensModel: info.lensModel,

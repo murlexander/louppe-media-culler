@@ -1,6 +1,7 @@
 import Foundation
 import AVFoundation
 import CoreMedia
+import ImageIO
 
 /// Scan-cached information for a movie. Asset loading happens only from the
 /// folder scanner's bounded background workers; views never probe movie files.
@@ -12,6 +13,7 @@ struct VideoScanInfo: Sendable {
     let isPlayable: Bool
     var extractionSucceeded: Bool = true
     var location: PhotoGPSCoordinate? = nil
+    var captureDateEvidence: CaptureDateEvidence? = nil
 }
 
 enum VideoMetadataExtractor {
@@ -75,7 +77,9 @@ enum VideoMetadataExtractor {
             let formatDescriptions = try await track.load(.formatDescriptions)
             let codec = formatDescriptions.first.map(codecLabel)
             try Task.checkCancellation()
-            let location = await location(of: asset)
+            let metadata = (try? await asset.load(.metadata)) ?? []
+            let location = await location(of: asset, metadata: metadata)
+            let captureDate = await captureDateEvidence(in: metadata)
             try Task.checkCancellation()
 
             return VideoScanInfo(
@@ -84,7 +88,8 @@ enum VideoMetadataExtractor {
                 codec: codec,
                 frameRate: frameRate,
                 isPlayable: playable,
-                location: location
+                location: location,
+                captureDateEvidence: captureDate
             )
         } catch {
             return unavailable
@@ -93,8 +98,7 @@ enum VideoMetadataExtractor {
 
     /// The ISO 6709 tag phones and cameras write. A missing tag never fails
     /// the read.
-    private static func location(of asset: AVURLAsset) async -> PhotoGPSCoordinate? {
-        guard let metadata = try? await asset.load(.metadata) else { return nil }
+    private static func location(of asset: AVURLAsset, metadata: [AVMetadataItem]) async -> PhotoGPSCoordinate? {
         for identifier in [AVMetadataIdentifier.quickTimeMetadataLocationISO6709, .commonIdentifierLocation] {
             for item in AVMetadataItem.metadataItems(from: metadata, filteredByIdentifier: identifier) {
                 if let text = try? await item.load(.stringValue),
@@ -102,6 +106,21 @@ enum VideoMetadataExtractor {
             }
         }
         return MovieUserDataLocation.read(from: CameraFolder.file(of: asset))
+    }
+
+    /// The clock time a phone writes with its UTC offset, such as
+    /// 2026-06-28T22:19:40+0300, read like a photo's. Without an offset the
+    /// time may be UTC, so the file's own date stays.
+    private static func captureDateEvidence(in metadata: [AVMetadataItem]) async -> CaptureDateEvidence? {
+        for item in AVMetadataItem.metadataItems(from: metadata, filteredByIdentifier: .quickTimeMetadataCreationDate) {
+            guard let text = try? await item.load(.stringValue),
+                  let match = text.wholeMatch(of: /(\d{4})-(\d\d)-(\d\d)T(\d\d:\d\d:\d\d)([+-]\d\d):?(\d\d)/) else { continue }
+            return MetadataExtractor.captureDateEvidence(exif: [
+                kCGImagePropertyExifDateTimeOriginal: "\(match.1):\(match.2):\(match.3) \(match.4)",
+                kCGImagePropertyExifOffsetTimeOriginal: "\(match.5):\(match.6)",
+            ], tiff: [:])
+        }
+        return nil
     }
 
     static func sanitizedDimensions(

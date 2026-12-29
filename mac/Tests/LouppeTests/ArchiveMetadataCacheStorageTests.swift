@@ -222,7 +222,7 @@ enum SyntheticArchiveEntries {
                 date: Date(timeIntervalSinceReferenceDate: usesFileDate ? reference : reference + 0.125),
                 source: usesFileDate ? "fileCreation" : "exifOriginal",
                 rawDateTime: usesFileDate ? nil : raw, subsecondDigits: usesFileDate ? nil : "125",
-                utcOffset: usesFileDate ? nil : "+01:00", assumedTimeZoneIdentifier: nil)
+                utcOffset: usesFileDate ? nil : "+01:00")
             let camera = index % 4
             let metadata = ArchiveMetadataIndex.Metadata(capture: capture,
                 camera: usesFileDate ? nil : cameras[camera], lens: usesFileDate ? nil : lenses[camera],

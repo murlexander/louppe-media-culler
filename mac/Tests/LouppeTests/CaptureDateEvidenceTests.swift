@@ -8,6 +8,22 @@ import XCTest
 final class CaptureDateEvidenceTests: XCTestCase {
     private let utc = TimeZone(secondsFromGMT: 0)!
 
+    /// ImageIO gives the offset of a JPEG but not of its RAW, so a date moved
+    /// to the Mac's zone would put the two hours apart.
+    func testTheDateIsTheClockTimeInTheFile() throws {
+        let zone = try XCTUnwrap(TimeZone(identifier: "Europe/Copenhagen"))
+        func date(_ text: String, _ offset: String?) throws -> Date {
+            var exif: [CFString: Any] = [kCGImagePropertyExifDateTimeOriginal: text]
+            exif[kCGImagePropertyExifOffsetTimeOriginal] = offset
+            return try XCTUnwrap(MetadataExtractor.captureDateEvidence(exif: exif, tiff: [:], timeZone: zone)).date
+        }
+        XCTAssertEqual(try date("2026:08:12 20:38:00", "+03:00"), try date("2026:08:12 20:38:00", nil))
+        // 02:30 doesn't exist in Denmark that night, but does in Japan.
+        XCTAssertEqual(try date("2026:03:29 02:30:00", "+09:00"), try date("2026:03:29 03:30:00", nil))
+        // Clocks go back: the second 02:30 is an hour after the first.
+        XCTAssertEqual(try date("2026:10:25 02:30:00", "+01:00").timeIntervalSince(date("2026:10:25 02:30:00", "+02:00")), 3_600)
+    }
+
     func testOriginalSubsecondsAndUTCOffsetUseMatchingCompanions() throws {
         let evidence = try XCTUnwrap(MetadataExtractor.captureDateEvidence(
             exif: [
@@ -17,17 +33,16 @@ final class CaptureDateEvidenceTests: XCTestCase {
                 kCGImagePropertyExifDateTimeDigitized: "2026:10:12 09:30:01",
                 kCGImagePropertyExifSubsecTimeDigitized: "900",
                 kCGImagePropertyExifOffsetTimeDigitized: "-04:00",
-            ], tiff: [:], assumedTimeZone: utc
+            ], tiff: [:], timeZone: utc
         ))
         let expected = try XCTUnwrap(MetadataExtractor.captureDateEvidence(
-            exif: [kCGImagePropertyExifDateTimeOriginal: "2026:10:12 00:30:00"],
-            tiff: [:], assumedTimeZone: utc
+            exif: [kCGImagePropertyExifDateTimeOriginal: "2026:10:12 09:30:00"],
+            tiff: [:], timeZone: utc
         ))
         XCTAssertEqual(evidence.date.timeIntervalSince(expected.date), 0.125, accuracy: 0.000001)
         XCTAssertEqual(evidence.source, .exifOriginal)
         XCTAssertEqual(evidence.subsecondDigits, "1250")
         XCTAssertEqual(evidence.utcOffset, "+09:00")
-        XCTAssertNil(evidence.assumedTimeZoneIdentifier)
         XCTAssertEqual(evidence.rawDateTime, "2026:10:12 09:30:00")
     }
 
@@ -40,7 +55,7 @@ final class CaptureDateEvidenceTests: XCTestCase {
                 kCGImagePropertyExifDateTimeDigitized: "2026:10:12 12:00:00",
                 kCGImagePropertyExifSubsecTimeDigitized: "25",
                 kCGImagePropertyExifOffsetTimeDigitized: "-04:00",
-            ], tiff: [:], assumedTimeZone: utc
+            ], tiff: [:], timeZone: utc
         ))
         XCTAssertEqual(digitized.source, .exifDigitized)
         XCTAssertEqual(digitized.subsecondDigits, "25")
@@ -50,7 +65,7 @@ final class CaptureDateEvidenceTests: XCTestCase {
                 kCGImagePropertyExifSubsecTime: "5",
                 kCGImagePropertyExifOffsetTime: "+01:00",
             ], tiff: [kCGImagePropertyTIFFDateTime: "2026:10:12 12:00:00"],
-            assumedTimeZone: utc
+            timeZone: utc
         ))
         XCTAssertEqual(tiff.source, .tiff)
         XCTAssertEqual(tiff.subsecondDigits, "5")
@@ -58,19 +73,16 @@ final class CaptureDateEvidenceTests: XCTestCase {
     }
 
     func testMissingOrInvalidPrecisionIsHonestAndDoesNotBorrowOtherDateOffsets() throws {
-        let local = try XCTUnwrap(TimeZone(identifier: "America/Toronto"))
         let evidence = try XCTUnwrap(MetadataExtractor.captureDateEvidence(
             exif: [
                 kCGImagePropertyExifDateTimeOriginal: "2026:10:12 12:00:00",
                 kCGImagePropertyExifSubsecTimeOriginal: "invalid",
                 kCGImagePropertyExifOffsetTimeOriginal: "+24:99",
                 kCGImagePropertyExifOffsetTimeDigitized: "+09:00",
-            ], tiff: [:], assumedTimeZone: local
+            ], tiff: [:], timeZone: utc
         ))
         XCTAssertNil(evidence.subsecondDigits)
         XCTAssertNil(evidence.utcOffset)
-        XCTAssertEqual(evidence.assumedTimeZoneIdentifier, local.identifier)
-        XCTAssertTrue(evidence.timeZoneDescription?.contains("assumed America/Toronto") == true)
         XCTAssertNil(MetadataExtractor.captureDateEvidence(exif: [:], tiff: [:]))
         XCTAssertNil(MetadataExtractor.captureDateEvidence(
             exif: [kCGImagePropertyExifDateTimeOriginal: "2026:10:12 25:00:00"],

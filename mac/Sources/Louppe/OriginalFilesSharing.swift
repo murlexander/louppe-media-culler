@@ -31,9 +31,9 @@ enum SharePickerAnchor {
 }
 
 extension OriginalFileTargets {
-    /// What Share sends: the JPEG alone for a RAW+JPEG pair, since the files
-    /// go somewhere to be looked at. A RAW without a companion is sent.
-    var forSharing: OriginalFileTargets {
+    /// What JPEG Only sends: a RAW+JPEG pair's JPEG alone. A RAW without a
+    /// companion is sent.
+    var withoutPairedRAWs: OriginalFileTargets {
         func isRAW(_ file: OriginalFileTarget) -> Bool {
             FolderScanner.rawExtensions.contains(file.url.pathExtension.lowercased())
         }
@@ -65,8 +65,9 @@ struct ShareAnchorView: NSViewRepresentable {
 }
 
 /// Offers originals to the macOS share menu (AirDrop, Messages, Mail and
-/// others). Louppe resolves the files as drag-out and Open With do, leaves out
-/// the RAW of a RAW+JPEG pair, and never copies, moves or changes them.
+/// others). Louppe resolves the files as drag-out and Open With do, sends the
+/// RAW of a RAW+JPEG pair only when asked to, and never copies, moves or
+/// changes them.
 @MainActor
 enum OriginalFilesSharer {
     struct Request {
@@ -97,9 +98,10 @@ enum OriginalFilesSharer {
     }
 
     /// File, tile and Gallery menus and the Command Palette.
-    static func share(_ origin: OriginalFilesOrigin, from anchor: SharePickerAnchor, store: SessionStore) {
+    static func share(_ origin: OriginalFilesOrigin, includesPairedRAWs: Bool = false,
+                      from anchor: SharePickerAnchor, store: SessionStore) {
         guard store.admitsHandOff(origin) else { return }
-        share(store.originalFileTargets(for: origin), from: anchor, store: store,
+        share(store.originalFileTargets(for: origin), includesPairedRAWs: includesPairedRAWs, from: anchor, store: store,
               canPresent: { !$0.isSessionCommandPresentationActive },
               report: { [weak store] in store?.originalHandoffAlert = $0 })
     }
@@ -107,7 +109,8 @@ enum OriginalFilesSharer {
     /// Files are checked off-main first. Missing or replaced originals are
     /// left out and reported once the menu closes. `didShare` runs only when
     /// nothing was left out, so it can't close a sheet over that report.
-    static func share(_ targets: OriginalFileTargets?, from anchor: SharePickerAnchor, store: SessionStore,
+    static func share(_ targets: OriginalFileTargets?, includesPairedRAWs: Bool = false,
+                      from anchor: SharePickerAnchor, store: SessionStore,
                       canPresent: @escaping @MainActor (SessionStore) -> Bool,
                       report: @escaping @MainActor (OriginalHandoffAlert) -> Void,
                       didShare: @escaping @MainActor () -> Void = {}) {
@@ -116,7 +119,7 @@ enum OriginalFilesSharer {
             "The originals are missing or changed since Louppe scanned them. Rescan the folder or reconnect its drive, then try again."))
         let silent = OriginalHandoffAlert(title: title, message: L10n.text(
             "The drive with these originals isn’t responding. Reconnect it, then try again."))
-        guard let targets = targets?.forSharing else { return report(unavailable) }
+        guard let targets = includesPairedRAWs ? targets : targets?.withoutPairedRAWs else { return report(unavailable) }
         checking?.cancel()
         let check = OriginalFileSweepCancellation()
         checking = check
@@ -225,16 +228,34 @@ private final class SharePresentation: NSObject, @MainActor NSSharingServicePick
     }
 }
 
-/// **Share…** in the File menu, tile context menus and the Gallery photo's
+/// **Share…**, or with RAW+JPEG pairs a menu that asks which files to send.
+struct ShareChoice: View {
+    let hasPairs: Bool
+    /// Whether the RAWs of pairs go too.
+    let share: (Bool) -> Void
+
+    var body: some View {
+        if hasPairs {
+            Menu(L10n.text("Share")) {
+                Button(L10n.text("JPEG Only…")) { share(false) }
+                Button(L10n.text("RAW + JPEG…")) { share(true) }
+            }
+        } else {
+            Button(L10n.text("Share…")) { share(false) }
+        }
+    }
+}
+
+/// Share in the File menu, tile context menus and the Gallery photo's
 /// context menu.
 struct ShareOriginalsButton: View {
     @ObservedObject var store: SessionStore
     let origin: OriginalFilesOrigin
 
     var body: some View {
-        Button(L10n.text("Share…")) {
+        ShareChoice(hasPairs: store.mayHandOffPairs(origin)) { includesPairedRAWs in
             let anchor: SharePickerAnchor = origin == .selection ? .window : .pointer(NSEvent.mouseLocation)
-            OriginalFilesSharer.share(origin, from: anchor, store: store)
+            OriginalFilesSharer.share(origin, includesPairedRAWs: includesPairedRAWs, from: anchor, store: store)
         }
         .disabled(!store.canHandOffOriginals(origin))
     }

@@ -1393,7 +1393,9 @@ precedence over the remembered position; it keeps the opening's verified folder.
   label. TIFF has no separate RAW histogram path in the current implementation.
   Photo Info keeps Captured and Time zone; fallback dates (digitized, TIFF,
   filesystem or unverified) append “estimated” to the formatted date. Date source,
-  Recorded date/time and Date precision are not displayed. Source, fractional
+  Recorded date/time and Date precision are not displayed. A capture date is the
+  clock time in the file read in the Mac's zone, and the offset is only shown:
+  ImageIO leaves it out for some RAWs, which would part a RAW from its JPEG. Source, fractional
   seconds and offsets remain in capture evidence for date and burst logic.
 - Cue preferences have independent ISO/shutter/near-white/near-black switches and
   thresholds. Legacy combined clipping values seed both missing new fields once.

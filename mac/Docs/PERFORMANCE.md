@@ -668,7 +668,7 @@ rebuilds it. When only the OS version or build differs (schema, time zone and fi
 identities still match), the opening reuses the snapshot and reaches Ready warm.
 After Ready a cancellable job, behind foreground admission, rereads each reused
 entry once, then stores the snapshot under the new context. When only locations
-changed, as after the first opening since they are read, the open session gets
+changed, the open session gets
 those alone: one copy of the item array and a new map, no sort, index, facet or
 folder-tree rebuild, and Grouped Review, selection and scrolling go on. Other
 changes refresh dates, order and filters, keeping revision-matching cue evidence,
@@ -1058,7 +1058,7 @@ thumbnails reduced immediately to 9 × 8 grayscale signatures. Skip buckets over
 groups **Likely Similar**. Capture requests return before identity/hash/preview access and use cached
 still-photo dates only. Consecutive gaps are inclusive at 0.5–10 seconds; the
 interval is not a maximum group duration or a shutter-press/camera boundary.
-EXIF original/digitized/TIFF, subseconds, UTC offset or assumed local timezone
+EXIF original/digitized/TIFF, subseconds and UTC offset
 are retained; filesystem creation dates are explicitly inferred. Missing dates
 are excluded. Equal timestamps use a stable ID tie-break.
 
@@ -1669,6 +1669,6 @@ same encoder used by durable saves. Exact-byte CAS, schema/history validation,
 
 Dated measurements, failed attempts, and validation records are under
 [Docs/Archive](Archive/). See the [development guide](DEVELOPMENT.md#historical-records) for
-the layout and the [backlog](../BACKLOG.md#performance) for open work.
+the layout and the [backlog](../BACKLOG.md) for open work.
 Machine-specific usernames in archived paths are redacted for publication;
 unredacted originals stay outside Git in the owner’s local media library.

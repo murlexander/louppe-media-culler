@@ -277,35 +277,26 @@ struct CaptureDateEvidence: Equatable, Sendable {
     let rawDateTime: String?
     let subsecondDigits: String?
     let utcOffset: String?
-    let assumedTimeZoneIdentifier: String?
 
     init(
         date: Date,
         source: Source,
         rawDateTime: String? = nil,
         subsecondDigits: String? = nil,
-        utcOffset: String? = nil,
-        assumedTimeZoneIdentifier: String? = nil
+        utcOffset: String? = nil
     ) {
         self.date = date
         self.source = source
         self.rawDateTime = rawDateTime
         self.subsecondDigits = subsecondDigits
         self.utcOffset = utcOffset
-        self.assumedTimeZoneIdentifier = assumedTimeZoneIdentifier
     }
 
     var isInferred: Bool {
         source == .fileCreation || source == .unspecified
     }
 
-    var timeZoneDescription: String? {
-        if let utcOffset { return "UTC\(utcOffset)" }
-        if let assumedTimeZoneIdentifier {
-            return L10n.text("No UTC offset; assumed \(assumedTimeZoneIdentifier)")
-        }
-        return nil
-    }
+    var timeZoneDescription: String? { utcOffset.map { "UTC\($0)" } }
 }
 
 /// A calendar year with its era, so repeated era years such as Heisei 6 and

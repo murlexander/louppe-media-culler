@@ -199,6 +199,8 @@ unavailable originals must be made accessible in Photos first.
 
 ## Review and file handling
 
+- Dates are the clock time the camera or phone wrote in the file, wherever your
+  Mac is, so a RAW and its JPEG agree. Info shows the time zone if macOS reads one.
 - Filter and sort by decisions, stars, colors, dates, folders, camera details,
   file types, and media properties. **Filter → Date taken** narrows by range,
   year, or individual dates; each choice is kept when you switch between them.
@@ -254,8 +256,8 @@ unavailable originals must be made accessible in Photos first.
   Command Palette) sends the selected originals with AirDrop, Messages, Mail or
   another app from the macOS share menu. In **Export**, **Share…** sends the items
   Copy would include, without XMP sidecars, and the sheet closes once they are
-  sent. It stays open if originals were missing and names how many. RAW+JPEG pairs send only the JPEG; to send the RAW too, drag the photo
-  out or use Copy. Not available for Apple Photos items.
+  sent. It stays open if originals were missing and names how many. When a
+  RAW+JPEG pair is included, choose **JPEG Only…** or **RAW + JPEG…**. Not available for Apple Photos items.
 - **File → Open With** (also in the Grid, Browser and Gallery context menus and
   the Command Palette) opens the same originals in place in Lightroom Classic,
   Capture One, Photoshop or Preview, whichever are installed, or in each file's

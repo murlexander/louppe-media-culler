@@ -1267,7 +1267,6 @@
 "Near-black area threshold in percent" = "Near-black area threshold in percent";
 "Near-white area" = "Near-white area";
 "Near-white area threshold in percent" = "Near-white area threshold in percent";
-"No UTC offset; assumed {0}" = "No UTC offset; assumed {0}";
 "Pause checks" = "Pause checks";
 "Photo dates: {0} of {1}; {2} inferred. Missing dates are excluded." = "Photo dates: {0} of {1}; {2} inferred. Missing dates are excluded.";
 "Resume checks" = "Resume checks";
@@ -1798,7 +1797,11 @@
 /* 1.15 drag-out, Open With, Maps */
 "Share…" = "Share…";
 "Send the selected originals with AirDrop, Messages or another app" = "Send the selected originals with AirDrop, Messages or another app";
-"Send these originals with AirDrop, Messages or another app instead of copying them to a folder. RAW+JPEG pairs send only the JPEG." = "Send these originals with AirDrop, Messages or another app instead of copying them to a folder. RAW+JPEG pairs send only the JPEG.";
+"Send these originals with AirDrop, Messages or another app instead of copying them to a folder." = "Send these originals with AirDrop, Messages or another app instead of copying them to a folder.";
+"JPEG Only…" = "JPEG Only…";
+"RAW + JPEG…" = "RAW + JPEG…";
+"Share RAW + JPEG…" = "Share RAW + JPEG…";
+"Send both files of each pair. Share… sends only the JPEG." = "Send both files of each pair. Share… sends only the JPEG.";
 "Open With" = "Open With";
 "Default App" = "Default App";
 "Open with {0}" = "Open with {0}";
