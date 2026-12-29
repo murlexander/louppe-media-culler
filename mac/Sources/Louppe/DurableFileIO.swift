@@ -135,6 +135,28 @@ enum DurableFileIO {
         }
     }
 
+    /// Gives a clone exactly what `copyDescriptor` gives a copy: the same call
+    /// for permissions, ACL, flags, dates and attributes, and a new file's
+    /// creation date, which setting an older modification date moves back to it.
+    static func copyMetadata(_ sourceFD: Int32, toClone targetFD: Int32) throws {
+        var status = stat()
+        guard fchmod(targetFD, 0o600) == 0,
+              fcopyfile(sourceFD, targetFD, nil, copyfile_flags_t(COPYFILE_METADATA)) == 0,
+              fstat(targetFD, &status) == 0 else {
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
+        var created = timespec()
+        clock_gettime(CLOCK_REALTIME, &created)
+        let modified = status.st_mtimespec
+        if (modified.tv_sec, modified.tv_nsec) < (created.tv_sec, created.tv_nsec) { created = modified }
+        var attributes = attrlist()
+        attributes.bitmapcount = u_short(ATTR_BIT_MAP_COUNT)
+        attributes.commonattr = attrgroup_t(ATTR_CMN_CRTIME)
+        guard fsetattrlist(targetFD, &attributes, &created, MemoryLayout<timespec>.size, 0) == 0 else {
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
+    }
+
     /// Keeps writes attached to the selected directory even if another process
     /// replaces a path component after our check. No polling or global lock.
     final class BoundDirectory: @unchecked Sendable {
@@ -316,15 +338,52 @@ enum DurableFileIO {
                       ) else { throw POSIXError(.ESTALE) }
             }
             try requireOpenedSource()
-            let targetFD = try create(temporary)
+            let clone = try cloneFile(sourceFD, to: temporary)
+            let targetFD = try clone ?? create(temporary)
             defer { Darwin.close(targetFD) }
             afterDestinationOpened()
-            // Apple's descriptor copy preserves file metadata and resource
-            // forks while never resolving the destination path again.
-            try DurableFileIO.copyDescriptor(sourceFD, to: targetFD, progress: progress)
+            if clone != nil {
+                try DurableFileIO.copyMetadata(sourceFD, toClone: targetFD)
+                if progress?(expectedSourceIdentity.logicalSize ?? 0) == false { throw CopyStopped() }
+            } else {
+                // Apple's descriptor copy preserves file metadata and resource
+                // forks while never resolving the destination path again.
+                try DurableFileIO.copyDescriptor(sourceFD, to: targetFD, progress: progress)
+            }
             try requireOpenedSource()
             try syncNewFile(targetFD, path: temporary.path)
             try requireCurrentPath()
+        }
+
+        /// Clones the opened source into this held folder, or returns nil for
+        /// an ordinary copy: another volume or file system, a system refusal, or
+        /// a file flag (locked, compressed, not downloaded) that a clone would keep.
+        private func cloneFile(_ sourceFD: Int32, to temporary: URL) throws -> Int32? {
+            try requireCurrentPath()
+            var source = stat()
+            guard fstat(sourceFD, &source) == 0, source.st_flags & ~UInt32(UF_HIDDEN) == 0,
+                  source.st_mode & S_IRUSR != 0, onSameAPFSVolume(sourceFD, descriptor),
+                  // The clone shares the source's blocks, so they must be written out too.
+                  fsync(sourceFD) == 0,
+                  try withName(temporary, { fclonefileat(sourceFD, descriptor, $0, UInt32(CLONE_NOOWNERCOPY)) }) == 0
+            else { return nil }
+            let fd = try withName(temporary) {
+                openat(descriptor, $0, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+            }
+            guard fd >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+            // A fresh clone still has its source's size and dates. Anything else
+            // at this name isn't ours to change.
+            var clone = stat()
+            guard fstat(fd, &clone) == 0, clone.st_mode & S_IFMT == S_IFREG, clone.st_dev == source.st_dev,
+                  clone.st_size == source.st_size,
+                  clone.st_mtimespec.tv_sec == source.st_mtimespec.tv_sec,
+                  clone.st_mtimespec.tv_nsec == source.st_mtimespec.tv_nsec,
+                  clone.st_birthtimespec.tv_sec == source.st_birthtimespec.tv_sec,
+                  clone.st_birthtimespec.tv_nsec == source.st_birthtimespec.tv_nsec else {
+                Darwin.close(fd)
+                throw POSIXError(.ESTALE)
+            }
+            return fd
         }
 
         /// The camera sends the file, and its stand-in the date.

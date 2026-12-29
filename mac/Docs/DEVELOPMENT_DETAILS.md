@@ -298,6 +298,12 @@ selected-folder entitlements in `Packaging/Louppe.entitlements`.
   between writes; the stopped partial follows recorded-partial cleanup. Each Copy
   step is flushed once: temporary contents, its folder before staged, then the
   published folder.
+- Copy clones when source and destination share one APFS volume: `fclonefileat`
+  from the opened, verified source into the held folder, then today's metadata
+  call, so everything but the shared blocks equals a byte copy. It reports its
+  bytes once, a Stop takes effect right after it, and the source and space checks
+  don't change. A file with any flag except hidden (locked, compressed, not
+  downloaded) and any refusal take the byte copy; tests set `UF_NODUMP` for that.
 - One full flush covers two items only where they follow each other: a started or
   staged record and its folder, a copy and its folder, the two folders of a
   rename. The first gets `F_BARRIERFSYNC`, the second `F_FULLFSYNC`, which drains

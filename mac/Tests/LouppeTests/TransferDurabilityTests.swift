@@ -10,38 +10,52 @@ final class TransferDurabilityTests: XCTestCase {
 
     // MARK: AUD-15 descriptor copy progress and Stop
 
-    func testDescriptorCopyReportsWritesAndPreservesMetadataAndForks() throws {
+    /// One source, copied byte by byte (the "no dump" flag rules out a clone)
+    /// and then cloned: everything the system stores about the two must match.
+    func testDescriptorCopyReportsWritesAndCloneMatchesItsMetadataAndForks() throws {
         let fixture = try Fixture(named: "DescriptorProgress")
         defer { fixture.remove() }
         let source = fixture.source.appendingPathComponent("CLIP.MOV")
         let contents = Self.patternedData(count: 9 * 1_048_576 + 123)
         try contents.write(to: source)
         try setXattr("com.louppe.test", Data("label".utf8), on: source)
+        try setXattr("com.apple.quarantine", Data("0081;65000000;Safari;".utf8), on: source)
+        try setXattr("com.apple.metadata:_kMDItemUserTags", Data("tag".utf8), on: source)
+        try setXattr("com.apple.FinderInfo", Data([0x54, 0x45, 0x58, 0x54] + [UInt8](repeating: 0, count: 28)), on: source)
         let fork = Data(repeating: 0x5A, count: 70_000)
         try setXattr(XATTR_RESOURCEFORK_NAME, fork, on: source)
+        try setACL("!#acl 1\ngroup:ABCDEFAB-CDEF-ABCD-EFAB-CDEF0000000C:everyone:12:deny:delete\n", on: source)
+        // The source's folder and the destination differ, so inherited rules count too.
+        try setACL("!#acl 1\ngroup:ABCDEFAB-CDEF-ABCD-EFAB-CDEF00000014:staff:20:allow,file_inherit:read\n", on: fixture.destination)
         let modified = Date(timeIntervalSince1970: 1_600_000_000)
-        try FileManager.default.setAttributes(
-            [.modificationDate: modified, .posixPermissions: 0o640], ofItemAtPath: source.path
-        )
-        let sourceBefore = try Self.digest(source)
+        try FileManager.default.setAttributes([
+            .creationDate: Date(timeIntervalSince1970: 1_500_000_000),
+            .modificationDate: modified, .posixPermissions: 0o440,
+        ], ofItemAtPath: source.path)
         let directory = try DurableFileIO.BoundDirectory(.init(url: fixture.destination))
-        let temporary = fixture.destination.appendingPathComponent(".copy.partial")
-        var reports: [Int64] = []
+        func copy(_ name: String, flags: Int32) throws -> (url: URL, reports: [Int64]) {
+            XCTAssertEqual(chflags(source.path, UInt32(flags)), 0)
+            let target = fixture.destination.appendingPathComponent(name)
+            var reports: [Int64] = []
+            let identity = try FileOperationJournal.captureIdentity(at: source)
+            try directory.copy(from: source, to: target, expectedSourceIdentity: identity,
+                               progress: { reports.append($0); return true })
+            XCTAssertEqual(try FileOperationJournal.captureIdentity(at: source), identity, name)
+            return (target, reports)
+        }
 
-        try directory.copy(from: source, to: temporary,
-            expectedSourceIdentity: FileOperationJournal.captureIdentity(at: source), progress: { reports.append($0); return true })
-
-        XCTAssertGreaterThan(reports.count, 2, "a large file must report progress before it completes")
-        XCTAssertEqual(reports, reports.sorted(), "copied bytes never move backwards")
-        XCTAssertLessThan(reports.first ?? .max, Int64(contents.count))
-        XCTAssertEqual(reports.last, Int64(contents.count))
-        XCTAssertEqual(try Data(contentsOf: temporary), contents)
-        XCTAssertEqual(try xattr("com.louppe.test", of: temporary), Data("label".utf8))
-        XCTAssertEqual(try xattr(XATTR_RESOURCEFORK_NAME, of: temporary), fork)
-        let attributes = try FileManager.default.attributesOfItem(atPath: temporary.path)
-        XCTAssertEqual(attributes[.modificationDate] as? Date, modified)
-        XCTAssertEqual((attributes[.posixPermissions] as? NSNumber)?.intValue, 0o640)
-        XCTAssertEqual(try Self.digest(source), sourceBefore)
+        let copied = try copy(".copy.partial", flags: UF_NODUMP | UF_HIDDEN)
+        XCTAssertGreaterThan(copied.reports.count, 2, "a large file must report progress before it completes")
+        XCTAssertEqual(copied.reports, copied.reports.sorted(), "copied bytes never move backwards")
+        XCTAssertLessThan(copied.reports.first ?? .max, Int64(contents.count))
+        XCTAssertEqual(copied.reports.last, Int64(contents.count))
+        XCTAssertEqual(try xattr(XATTR_RESOURCEFORK_NAME, of: copied.url), fork)
+        let cloned = try copy(".clone.partial", flags: UF_HIDDEN)
+        XCTAssertEqual(cloned.reports, [Int64(contents.count)], "a clone reports once")
+        XCTAssertEqual(chflags(copied.url.path, UInt32(UF_HIDDEN)), 0)
+        XCTAssertEqual(try everything(about: cloned.url), try everything(about: copied.url))
+        XCTAssertEqual(try Data(contentsOf: cloned.url), contents)
+        XCTAssertEqual(try Data(contentsOf: copied.url), contents)
     }
 
     func testDescriptorCopyStopThrowsAndLeavesPartialForCallerCleanup() throws {
@@ -50,6 +64,7 @@ final class TransferDurabilityTests: XCTestCase {
         let source = fixture.source.appendingPathComponent("CLIP.MOV")
         let contents = Self.patternedData(count: 8 * 1_048_576)
         try contents.write(to: source)
+        XCTAssertEqual(chflags(source.path, UInt32(UF_NODUMP)), 0) // A byte copy, not a clone.
         let directory = try DurableFileIO.BoundDirectory(.init(url: fixture.destination))
         let temporary = fixture.destination.appendingPathComponent(".copy.partial")
         var calls = 0
@@ -104,6 +119,7 @@ final class TransferDurabilityTests: XCTestCase {
         let source = fixture.source.appendingPathComponent("CLIP.MOV")
         let size = 48 * 1_048_576
         try Self.patternedData(count: size).write(to: source)
+        XCTAssertEqual(chflags(source.path, UInt32(UF_NODUMP)), 0) // A byte copy, not a clone.
         let recorder = ProgressRecorder()
         let result = ExportWorker.copy(
             [Self.item(source, size: Int64(size))], to: fixture.destination,
@@ -126,6 +142,7 @@ final class TransferDurabilityTests: XCTestCase {
         let source = fixture.source.appendingPathComponent("CLIP.MOV")
         let size = 32 * 1_048_576
         try Self.patternedData(count: size).write(to: source)
+        XCTAssertEqual(chflags(source.path, UInt32(UF_NODUMP)), 0) // A byte copy, not a clone.
         let before = try Self.digest(source)
         let cancellation = ExportWorker.CancelFlag()
         let recorder = ProgressRecorder()
@@ -160,6 +177,7 @@ final class TransferDurabilityTests: XCTestCase {
         let jpeg = fixture.source.appendingPathComponent("A.JPG")
         try Self.patternedData(count: 4_096).write(to: raw)
         try Self.patternedData(count: 24 * 1_048_576).write(to: jpeg)
+        XCTAssertEqual(chflags(jpeg.path, UInt32(UF_NODUMP)), 0) // A byte copy, not a clone.
         let hashes = try [Self.digest(raw), Self.digest(jpeg)]
         let foreign = fixture.destination.appendingPathComponent("UNRELATED.JPG")
         try Data("keep me".utf8).write(to: foreign)
@@ -356,6 +374,37 @@ final class TransferDurabilityTests: XCTestCase {
             setxattr(url.path, name, $0.baseAddress, value.count, 0, XATTR_NOFOLLOW)
         }
         guard result == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+    }
+
+    private func setACL(_ text: String, on url: URL) throws {
+        guard let acl = acl_from_text(text) else { throw POSIXError(.EINVAL) }
+        defer { acl_free(UnsafeMutableRawPointer(acl)) }
+        guard acl_set_file(url.path, ACL_TYPE_EXTENDED, acl) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+    }
+
+    /// Owner, permissions, flags, size, dates, ACL and every extended attribute.
+    private func everything(about url: URL) throws -> [String: String] {
+        var status = stat()
+        guard lstat(url.path, &status) == 0 else { throw POSIXError(.EIO) }
+        var result = [
+            "owner": "\(status.st_uid):\(status.st_gid)", "mode": String(status.st_mode, radix: 8),
+            "flags": "\(status.st_flags)", "size": "\(status.st_size)", "links": "\(status.st_nlink)",
+            "modified": "\(status.st_mtimespec)", "created": "\(status.st_birthtimespec)",
+        ]
+        if let acl = acl_get_file(url.path, ACL_TYPE_EXTENDED) {
+            defer { acl_free(UnsafeMutableRawPointer(acl)) }
+            let text = acl_to_text(acl, nil)
+            result["acl"] = text.map { String(cString: $0) }
+            acl_free(text)
+        }
+        let size = listxattr(url.path, nil, 0, XATTR_NOFOLLOW)
+        var names = [CChar](repeating: 0, count: max(size, 0))
+        guard size >= 0, listxattr(url.path, &names, size, XATTR_NOFOLLOW) == size else { throw POSIXError(.EIO) }
+        for name in names.split(separator: 0) {
+            let name = String(decoding: name.map(UInt8.init(bitPattern:)), as: UTF8.self)
+            result[name] = try xattr(name, of: url).base64EncodedString()
+        }
+        return result
     }
 
     private func xattr(_ name: String, of url: URL) throws -> Data {
