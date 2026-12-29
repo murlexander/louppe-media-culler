@@ -2068,7 +2068,8 @@ enum MetadataFormat {
         }
         guard let denominator = MediaNumeric.roundedPositiveInt(1 / seconds)
         else { return "" }
-        if abs(seconds - (1 / Double(denominator))) < 0.000_001 {
+        // A camera may write 10/1005; "0.01s" would say less than 1/101.
+        if abs(seconds * Double(denominator) - 1) < 0.01 {
             return "1/\(denominator)"
         }
         return "\(decimal(seconds))s"

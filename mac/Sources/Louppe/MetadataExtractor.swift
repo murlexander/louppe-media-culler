@@ -653,6 +653,11 @@ enum ShortJPEGHeader {
                 }
         }
 
+        /// Spaces around the camera or lens name, which ImageIO keeps in a RAW's.
+        var hasPaddedNames: Bool {
+            text(main[0x0110], trimmed: false) != camera || text(exif[0xa434], trimmed: false) != lens
+        }
+
         func hasMain(_ tag: Int) -> Bool { main[tag] != nil }
 
         /// The bytes of a block in the main directory, empty when there is none.
@@ -709,14 +714,15 @@ enum ShortJPEGHeader {
             return found
         }
 
-        /// Trimmed, and nil when blank.
-        private func text(_ entry: Range<Int>?) -> String? {
+        /// Nil when blank.
+        private func text(_ entry: Range<Int>?, trimmed: Bool = true) -> String? {
             guard let entry, number(at: entry.lowerBound + 2, size: 2) == 2,
                   let count = number(at: entry.lowerBound + 4, size: 4),
                   let start = count <= 4 ? entry.lowerBound + 8 : number(at: entry.lowerBound + 8, size: 4),
-                  let part = bytes(start, count), let text = String(bytes: part.prefix { $0 != 0 }, encoding: .utf8)?
-                    .trimmingCharacters(in: .whitespacesAndNewlines) else { return nil }
-            return text.isEmpty ? nil : text
+                  let part = bytes(start, count), let text = String(bytes: part.prefix { $0 != 0 }, encoding: .utf8)
+            else { return nil }
+            let plain = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            return plain.isEmpty ? nil : trimmed ? plain : text
         }
 
         /// One positive short, long or rational. For any other count ImageIO prefers XMP's value.
@@ -902,7 +908,7 @@ enum ShortNEFRead {
         return withoutActuallyEscaping(bytes) { bytes in
             guard let own = ShortJPEGHeader.ExifValues(bytes: bytes),
                   let make = own.make, make.uppercased().hasPrefix("NIKON"), let camera = own.camera,
-                  let date = own.date, let lens = own.lens, let position = own.position, !own.hasMain(0x83bb),
+                  let date = own.date, let lens = own.lens, let position = own.position, !own.hasPaddedNames, !own.hasMain(0x83bb),
                   let xmp = own.block(0x02bc), xmp.range(of: Data([0x3c, 0])) == nil, xmp.range(of: Data("<!".utf8)) == nil
             else { return nil }
             // The camera repeats Exif's moment here, some without the fraction. The same one changes nothing; another one stays and is refused.

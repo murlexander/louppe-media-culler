@@ -104,8 +104,9 @@ final class ArchiveMetadataIndex: @unchecked Sendable {
             self.camera = camera
             self.lens = lens
             self.film = film
-            self.aperture = aperture
-            self.shutter = shutter
+            // As a fresh read gives them, or the recheck calls an older index's file changed.
+            self.aperture = MediaNumeric.aperture(aperture)
+            self.shutter = MediaNumeric.shutterSpeed(shutter)
             self.iso = iso
             self.duration = duration
             self.width = width
