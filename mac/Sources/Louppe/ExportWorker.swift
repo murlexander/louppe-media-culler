@@ -615,9 +615,10 @@ enum ExportWorker {
                 try fileCopier(source, temporary)
                 try directory.binding.requireCurrentPath()
                 // Injected copiers write through pathnames, so flush their
-                // result here. The production copier already full-syncs the
-                // created descriptor before returning.
+                // result and its name here. The production copier returns
+                // with both durable.
                 try DurableFileIO.syncFile(at: temporary, fullSync: true)
+                try DurableFileIO.syncDirectory(temporary.deletingLastPathComponent(), fullSync: true)
             } else {
                 // Report bytes within a large file and honor a confirmed
                 // Stop between writes instead of after the whole file.
@@ -742,7 +743,7 @@ enum ExportWorker {
                     do {
                         if let preparedContents = file.preparedContents {
                             try writer.requireUnchangedSource(at: fileIndex)
-                            try directory.write(preparedContents, to: temporary)
+                            try directory.write(preparedContents, to: temporary, syncsEntry: true)
                         } else {
                             let limit = file.transferByteCount
                             inFileCopy.onBytes = { copied in
@@ -760,16 +761,12 @@ enum ExportWorker {
                                 }
                             )
                         }
+                        // Every writer above returns with the temporary's
+                        // contents and directory entry durable, as the staged
+                        // checkpoint that names it requires.
                         touched.location = .temporary(temporary)
                         touched.identity = try FileOperationJournal
                             .captureIdentity(at: temporary)
-                        // Every writer above has already full-synced the
-                        // temporary's contents. Make its directory entry
-                        // durable before the staged checkpoint names it.
-                        try DurableFileIO.syncDirectory(
-                            temporary.deletingLastPathComponent(),
-                            fullSync: true
-                        )
                         if file.preparedContents != nil {
                             try writer.requirePreparedContent(
                                 at: fileIndex,

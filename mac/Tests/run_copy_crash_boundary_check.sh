@@ -26,11 +26,11 @@ SDK="${SDKROOT:-$(xcrun --sdk macosx --show-sdk-path)}"
 mkdir -p "$build/module-cache"
 
 sources=()
-for f in $(grep -oE '(Sources/Louppe/[A-Za-z0-9_+/]+\.swift|Tests/PerformanceChecks/XMPPublicationStubs\.swift)' Tests/run_performance_checks.sh); do
+for f in $(grep -oE '(Sources/Louppe/[A-Za-z0-9_+/]+\.swift|Tests/PerformanceChecks/[A-Za-z]+Stubs?\.swift)' Tests/run_performance_checks.sh); do
   sources+=("$f")
 done
 swiftc -sdk "$SDK" -module-cache-path "$build/module-cache" \
-  -D LOUPPE_TEST_SEAMS -D LOUPPE_TESTING -parse-as-library \
+  -D LOUPPE_TEST_SEAMS -D LOUPPE_TESTING -enable-upcoming-feature IsolatedDefaultValues -parse-as-library \
   "${sources[@]}" Tests/CrashBoundaryChecks/main.swift \
   -o "$build/LouppeCrashBoundaryChecks" > "$build/compile.log" 2>&1 \
   || { grep -E ': error:' "$build/compile.log" >&2; exit 1; }

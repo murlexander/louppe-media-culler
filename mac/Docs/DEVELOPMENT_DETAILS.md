@@ -298,6 +298,14 @@ selected-folder entitlements in `Packaging/Louppe.entitlements`.
   between writes; the stopped partial follows recorded-partial cleanup. Each Copy
   step is flushed once: temporary contents, its folder before staged, then the
   published folder.
+- One full flush covers two items only where they follow each other: a started or
+  staged record and its folder, a copy and its folder, the two folders of a
+  rename. The first gets `F_BARRIERFSYNC`, the second `F_FULLFSYNC`, which drains
+  the drive (`DurableFileIO.syncTogether`). Nothing relies on either before the
+  second succeeds. Both must be on one APFS volume; elsewhere, or if either call
+  fails, each gets its own full flush. ExFAT returns success for calls that
+  `fcntl(2)` doesn't list for it, so success alone proves nothing. Session
+  sidecars and XMP packets written in place keep separate full flushes.
   Recovery preserves staged/completed copies without the source volume and
   publishes verified temporaries only by exclusive rename to the planned path.
   Operation-created copy checks use volume/inode/birth/size/mtime, excluding

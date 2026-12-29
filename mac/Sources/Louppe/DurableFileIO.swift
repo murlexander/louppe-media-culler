@@ -323,7 +323,7 @@ enum DurableFileIO {
             // forks while never resolving the destination path again.
             try DurableFileIO.copyDescriptor(sourceFD, to: targetFD, progress: progress)
             try requireOpenedSource()
-            try syncDescriptor(targetFD, path: temporary.path, fullSync: true)
+            try syncNewFile(targetFD, path: temporary.path)
             try requireCurrentPath()
         }
 
@@ -351,16 +351,28 @@ enum DurableFileIO {
                 guard futimens(targetFD, [time, time]) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
             }
             guard fchmod(targetFD, 0o644) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
-            try syncDescriptor(targetFD, path: temporary.path, fullSync: true)
+            try syncNewFile(targetFD, path: temporary.path)
             try requireCurrentPath()
         }
 
-        func write(_ data: Data, to temporary: URL) throws {
+        /// `syncsEntry` also makes the file's name in this folder durable.
+        func write(_ data: Data, to temporary: URL, syncsEntry: Bool = false) throws {
             let fd = try create(temporary)
             defer { Darwin.close(fd) }
             try writeAll(data, descriptor: fd, path: temporary.path)
-            try syncDescriptor(fd, path: temporary.path, fullSync: true)
+            if syncsEntry {
+                try syncNewFile(fd, path: temporary.path)
+            } else {
+                try syncDescriptor(fd, path: temporary.path, fullSync: true)
+            }
             try requireCurrentPath()
+        }
+
+        /// Returns only once the contents, then the name in this folder, are durable.
+        private func syncNewFile(_ fd: Int32, path: String) throws {
+            if DurableFileIO.syncTogether(fd, then: descriptor) { return }
+            try syncDescriptor(fd, path: path, fullSync: true)
+            try syncDescriptor(descriptor, path: binding.url.path, fullSync: true)
         }
 
         func publish(from temporary: URL, to target: URL) throws {
@@ -476,6 +488,8 @@ enum DurableFileIO {
         ) throws {
             // Durability order is destination, then source. Keep syncing the
             // held folders even if one of their pathnames was replaced.
+            if targetDirectory.binding != binding,
+               DurableFileIO.syncTogether(targetDirectory.descriptor, then: descriptor) { return }
             try targetDirectory.sync(policy: policy)
             if targetDirectory.binding != binding {
                 try sync(policy: policy)
@@ -605,10 +619,13 @@ enum DurableFileIO {
     /// atomically replaces the destination, then flushes the directory entry.
     /// `fullSync` additionally asks macOS to push device write caches before
     /// returning; use it for commit records and photographer-visible state.
+    /// `sharesFolderSync` lets a full sync of the folder also cover the contents
+    /// (see `syncTogether`). Only operation journals ask for it.
     static func atomicWrite(
         _ data: Data,
         to destination: URL,
         fullSync: Bool,
+        sharesFolderSync: Bool = false,
         validateBeforeReplace: () throws -> Void = {},
         afterReplaceForTesting: () throws -> Void = {}
     ) throws {
@@ -630,20 +647,31 @@ enum DurableFileIO {
             if closeNeeded { Darwin.close(descriptor) }
         }
         try writeAll(data, descriptor: descriptor, path: temporary.path)
-        try syncDescriptor(
-            descriptor,
-            path: temporary.path,
-            fullSync: fullSync
-        )
-        let closeResult = Darwin.close(descriptor)
-        let closeFailure = errno
-        closeNeeded = false
-        guard closeResult == 0 else {
-            throw IOError.system(
-                operation: "close",
+        let folder = fullSync && sharesFolderSync ? try? openDescriptor(
+            parent,
+            flags: O_RDONLY | O_CLOEXEC | O_DIRECTORY | O_NOFOLLOW,
+            operation: "open directory for sync"
+        ) : nil
+        defer { if let folder { Darwin.close(folder) } }
+        let awaitsFolderSync = folder.map {
+            onSameAPFSVolume(descriptor, $0) && issue(F_BARRIERFSYNC, descriptor)
+        } ?? false
+        if !awaitsFolderSync {
+            try syncDescriptor(
+                descriptor,
                 path: temporary.path,
-                code: closeFailure
+                fullSync: fullSync
             )
+            let closeResult = Darwin.close(descriptor)
+            let closeFailure = errno
+            closeNeeded = false
+            guard closeResult == 0 else {
+                throw IOError.system(
+                    operation: "close",
+                    path: temporary.path,
+                    code: closeFailure
+                )
+            }
         }
 
         // Run compare-and-swap guards only after the potentially slow write
@@ -656,6 +684,10 @@ enum DurableFileIO {
         // Deterministic tests use this boundary to model an error after rename
         // committed but before the parent-directory sync returned.
         try afterReplaceForTesting()
+        if awaitsFolderSync, let folder {
+            if issue(F_FULLFSYNC, folder) { return }
+            try syncDescriptor(descriptor, path: destination.path, fullSync: true)
+        }
         try syncDirectory(parent, fullSync: fullSync)
     }
 
@@ -1170,18 +1202,24 @@ enum DurableFileIO {
     struct SyncEventForTesting: Equatable, Sendable {
         let path: String
         let isDirectory: Bool
-        let fullSync: Bool
+        let kind: Kind
+
+        enum Kind { case plain, barrier, full, refused }
     }
 
     private static let syncObserverLock = NSLock()
     nonisolated(unsafe) private static var syncObserver: (@Sendable (SyncEventForTesting) -> Void)?
 
+    nonisolated(unsafe) private static var refusesSharedSync = false
+
+    /// `refusingSharedSync` fails the full flush that would cover two items.
     static func observingSyncsForTesting<T>(
         _ observer: @escaping @Sendable (SyncEventForTesting) -> Void,
+        refusingSharedSync: Bool = false,
         perform body: () throws -> T
     ) rethrows -> T {
-        syncObserverLock.withLock { syncObserver = observer }
-        defer { syncObserverLock.withLock { syncObserver = nil } }
+        syncObserverLock.withLock { syncObserver = observer; refusesSharedSync = refusingSharedSync }
+        defer { syncObserverLock.withLock { syncObserver = nil; refusesSharedSync = false } }
         return try body()
     }
 
@@ -1202,7 +1240,7 @@ enum DurableFileIO {
         syncObserverLock.withLock { foundationRenameHook }?()
     }
 
-    private static func recordSyncForTesting(_ descriptor: Int32, fullSync: Bool) {
+    private static func recordSyncForTesting(_ descriptor: Int32, _ kind: SyncEventForTesting.Kind) {
         guard let observer = syncObserverLock.withLock({ syncObserver }) else { return }
         var status = Darwin.stat()
         var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN))
@@ -1212,10 +1250,37 @@ enum DurableFileIO {
         observer(SyncEventForTesting(
             path: path,
             isDirectory: status.st_mode & S_IFMT == S_IFDIR,
-            fullSync: fullSync
+            kind: kind
         ))
     }
 #endif
+
+    /// Makes two items durable with one full flush of the drive. The barrier
+    /// writes `first` out and keeps it ahead of everything later; the full flush
+    /// of `second` then drains the whole drive, so it covers both (`fcntl(2)`).
+    /// Only APFS is trusted: ExFAT answers "done" to both calls, yet the system
+    /// documents neither for it. After `false`, flush each item on its own.
+    private static func syncTogether(_ first: Int32, then second: Int32) -> Bool {
+        onSameAPFSVolume(first, second) && issue(F_BARRIERFSYNC, first) && issue(F_FULLFSYNC, second)
+    }
+
+    private static func onSameAPFSVolume(_ first: Int32, _ second: Int32) -> Bool {
+        var a = statfs(), b = statfs()
+        guard fstatfs(first, &a) == 0, fstatfs(second, &b) == 0 else { return false }
+        return a.f_fsid.val == b.f_fsid.val
+            && withUnsafeBytes(of: a.f_fstypename) { $0.starts(with: "apfs\0".utf8) }
+    }
+
+    private static func issue(_ command: Int32, _ descriptor: Int32) -> Bool {
+#if LOUPPE_TEST_SEAMS
+        let refused = command == F_FULLFSYNC && syncObserverLock.withLock { refusesSharedSync }
+        recordSyncForTesting(descriptor, refused ? .refused : command == F_FULLFSYNC ? .full : .barrier)
+        if refused { return false }
+#endif
+        var result: Int32
+        repeat { result = Darwin.fcntl(descriptor, command) } while result != 0 && errno == EINTR
+        return result == 0
+    }
 
     private static func syncDescriptor(
         _ descriptor: Int32,
@@ -1223,7 +1288,7 @@ enum DurableFileIO {
         fullSync: Bool
     ) throws {
 #if LOUPPE_TEST_SEAMS
-        recordSyncForTesting(descriptor, fullSync: fullSync)
+        recordSyncForTesting(descriptor, fullSync ? .full : .plain)
 #endif
         if fullSync {
             var result: Int32

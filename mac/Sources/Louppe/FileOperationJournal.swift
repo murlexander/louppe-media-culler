@@ -369,7 +369,8 @@ enum FileOperationJournal {
                 // the checkpoint needed to recover it after power loss. Final
                 // and rolled-back records are covered by the final commit's
                 // full flush and remain safely idempotent if lost mid-batch.
-                fullSync: state == .started || state == .staged
+                fullSync: state == .started || state == .staged,
+                sharesFolderSync: true
             )
         }
 

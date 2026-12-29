@@ -201,12 +201,18 @@ final class TransferDurabilityTests: XCTestCase {
 
     // MARK: AUD-13 flush order and count
 
-    /// Per file: started checkpoint, flushed temporary, its directory entry,
-    /// staged checkpoint, published directory, completed record. No step is
-    /// flushed twice.
+    /// Per file: started checkpoint, temporary, its directory entry, staged
+    /// checkpoint, published directory, completed record. A barrier stands in
+    /// for a full flush only right before one that covers it; when that one is
+    /// refused, both items get their own.
     func testCopyFlushesEachBoundaryOnceInDurableOrder() throws {
-        for injected in [false, true] {
-            let fixture = try Fixture(named: injected ? "FlushInjected" : "FlushProduction")
+        let record = "J~f J+d", separateRecord = "J~f J!d J+f J+d"
+        for (injected, refusing, perFile) in [
+            (false, false, "\(record) T~f D+d \(record) D+d J-f J-d"),
+            (true, false, "\(record) T+f D+d \(record) D+d J-f J-d"),
+            (false, true, "\(separateRecord) T~f D!d T+f D+d \(separateRecord) D+d J-f J-d"),
+        ] {
+            let fixture = try Fixture(named: "Flush")
             defer { fixture.remove() }
             var items: [PhotoItem] = []
             for index in 0..<3 {
@@ -217,20 +223,36 @@ final class TransferDurabilityTests: XCTestCase {
             let log = SyncLog()
             let copier: ExportWorker.FileCopier? = injected
                 ? { @Sendable source, target in try FileManager().copyItem(at: source, to: target) } : nil
-            let result = DurableFileIO.observingSyncsForTesting(log.record) {
+            let result = DurableFileIO.observingSyncsForTesting(log.record, refusingSharedSync: refusing) {
                 ExportWorker.copy(items, to: fixture.destination,
                     journalDirectory: fixture.journals, fileCopier: copier,
                     progress: { _, _ in })
             }
             XCTAssertEqual(result.copiedFiles, 3, result.failureMessage ?? "")
             let signature = log.events.compactMap { fixture.classify($0) }.joined(separator: " ")
-            let perFile = "J+f J+d T+f D+d J+f J+d D+d J-f J-d"
             XCTAssertTrue(signature.contains(Array(repeating: perFile, count: 3).joined(separator: " ")),
-                          "\(injected ? "injected" : "production"): \(signature)")
-            let media = log.events.filter { fixture.isMedia($0) }
-            XCTAssertEqual(media.filter { !$0.isDirectory }.count, 3, signature)
-            XCTAssertEqual(media.filter(\.isDirectory).count, 6, signature)
-            XCTAssertTrue(media.allSatisfy(\.fullSync))
+                          "injected \(injected), refusing \(refusing): \(signature)")
+        }
+    }
+
+    /// Both renames of a Move between folders: new name first, then the old one gone.
+    func testMoveFlushesBothFoldersInDurableOrder() throws {
+        for (refusing, perFile) in [
+            (false, "J~f J+d D~d S+d J~f J+d D+d J-f J-d"),
+            (true, "J~f J!d J+f J+d D~d S!d D+d S+d J~f J!d J+f J+d D+d J-f J-d"),
+        ] {
+            let fixture = try Fixture(named: "MoveFlush")
+            defer { fixture.remove() }
+            let source = fixture.source.appendingPathComponent("IMG.JPG")
+            try Data("photo".utf8).write(to: source)
+            let log = SyncLog()
+            let result = DurableFileIO.observingSyncsForTesting(log.record, refusingSharedSync: refusing) {
+                ExportWorker.move([Self.item(source, size: 5)], to: fixture.destination,
+                    journalDirectory: fixture.journals, progress: { _, _ in })
+            }
+            XCTAssertEqual(result.movedFiles, 1, result.failureMessage ?? "")
+            let signature = log.events.compactMap { fixture.classify($0) }.joined(separator: " ")
+            XCTAssertTrue(signature.contains(perFile), "refusing \(refusing): \(signature)")
         }
     }
 
@@ -383,22 +405,27 @@ private struct Fixture {
     private var journalMarker: String { "/" + journals.lastPathComponent + "/" }
     private var destinationMarker: String { "/" + root.lastPathComponent + "/Destination" }
 
-    func isMedia(_ event: DurableFileIO.SyncEventForTesting) -> Bool {
-        event.path.contains(destinationMarker)
-    }
-
-    /// J = journal, T = temporary media file, D = destination directory;
-    /// + full sync, - plain fsync; f = file, d = directory.
+    /// J = journal, T = temporary media file, D and S = destination and source
+    /// directory; + full sync, ~ barrier, ! refused full sync, - plain fsync;
+    /// f = file, d = directory.
     func classify(_ event: DurableFileIO.SyncEventForTesting) -> String? {
         let kind: String
         if event.path.contains(journalMarker) {
             kind = "J"
         } else if event.path.contains(destinationMarker) {
             kind = event.isDirectory ? "D" : "T"
+        } else if event.path.hasSuffix("/" + root.lastPathComponent + "/Source") {
+            kind = "S"
         } else {
             return nil
         }
-        return kind + (event.fullSync ? "+" : "-") + (event.isDirectory ? "d" : "f")
+        let flush = switch event.kind {
+        case .plain: "-"
+        case .barrier: "~"
+        case .full: "+"
+        case .refused: "!"
+        }
+        return kind + flush + (event.isDirectory ? "d" : "f")
     }
 }
 
