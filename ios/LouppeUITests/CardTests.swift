@@ -108,7 +108,7 @@ import XCTest
         let store = UUID().uuidString
         start(store)
         XCTAssertTrue(row.waitForExistence(timeout: 30))
-        XCTAssertTrue(text("and 1 video").waitForExistence(timeout: 20) || row.label.contains("and 1 video"), row.label)
+        XCTAssertTrue(text("46 items").waitForExistence(timeout: 20) || row.label.contains("46 items"), row.label)
         shot("03-home-card")
         openCard()
         shot("05-grid")
