@@ -295,6 +295,7 @@ struct ViewerScreen: View {
                 shareButton
                 Spacer(minLength: 4)
                 stackTools
+                deleteButton
             }
             .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 8)
             // Beside the buttons of an iPad window that does not fill the screen.
@@ -331,7 +332,7 @@ struct ViewerScreen: View {
     /// A phone on its side: Undo at the left of the photo, everything else at its right.
     private var low: some View {
         HStack(spacing: 0) {
-            VStack { undoButton; shareButton; Spacer(minLength: 0) }.padding(.leading, 12).padding(.trailing, 4).padding(.vertical, 12)
+            VStack { undoButton; shareButton; Spacer(minLength: 0); deleteButton }.padding(.leading, 12).padding(.trailing, 4).padding(.vertical, 12)
             VStack(spacing: 0) {
                 photoArea
                 rail.padding(.bottom, lift)
@@ -386,13 +387,18 @@ struct ViewerScreen: View {
     private var undoButton: some View {
         Button("Undo", systemImage: "arrow.uturn.backward", action: undo)
             .buttonStyle(ViewerButton())
-            .disabled(!model.decisions.canUndo(in: scan.ids))
+            .disabled(scan.dropped.isEmpty && !model.decisions.canUndo(in: scan.ids))
     }
 
     private var shareButton: some View { ShareButton(count: 1, action: share).buttonStyle(ViewerButton()) }
 
     /// The photo in view, or of two at once the chosen one.
     private func share() { model.share([viewer.photo.id], from: .viewer) }
+
+    /// Nothing on a card is ever deleted.
+    @ViewBuilder private var deleteButton: some View {
+        if scan.source.card == nil { DeleteButton(id: viewer.photo.id, tapped: { delete($0) }, held: { drop($0) }).disabled(scan.isDeleting) }
+    }
 
     /// What compares, splits and joins is there only while a stack is open.
     private var isStack: Bool { viewer.stack.count > 1 }
@@ -560,7 +566,7 @@ struct ViewerScreen: View {
         if moved != by, viewer.stroke == nil || !saidEnd {
             saidEnd = true
             Touch.end()
-            let what = viewer.isPair ? "shot" : "photo"
+            let what = viewer.isPair ? "shot" : viewer.photo.isVideo ? "video" : "photo"
             notice = by > 0 ? "Last \(what)" : "First \(what)"
         }
         return moved
@@ -672,6 +678,7 @@ struct ViewerScreen: View {
     private func leave() { leave(saying: nil) }
 
     private func leave(saying words: String?) {
+        guard isShown else { return }
         let last = viewer.stack
         withAnimation(.easeIn(duration: 0.14)) { isShown = false } completion: { close(last, words) }
     }
@@ -683,9 +690,48 @@ struct ViewerScreen: View {
         leave(saying: open == 0 ? nil : open == 1 ? "1 shot you have not looked at stays unmarked" : "\(open) shots you have not looked at stay unmarked")
     }
 
+    /// The one that comes when this photo goes: the next one, or before the end the one before.
+    private func neighbour(of id: String) -> String? {
+        guard let place = viewer.ids.firstIndex(of: id) else { return nil }
+        return place + 1 < viewer.count ? viewer.ids[place + 1] : place > 0 ? viewer.ids[place - 1] : nil
+    }
+
+    /// iOS asks, and that is the only question.
+    private func delete(_ id: String) {
+        guard let photo = scan.source.photos.first(where: { $0.id == id }) else { return }
+        let next = neighbour(of: id)
+        Task {
+            if let why = await Deletion().refusal(of: photo, dropping: false, in: scan) { notice = why; return }
+            let words = await Deletion().run(Removal.of([photo], canDelete: scan.canDelete), in: scan, model)
+            if !scan.ids.contains(id) { viewer.update(scan.stacks, showing: next) }
+            if let words { notice = words }
+        }
+    }
+
+    /// Gone at once. No app can delete without iOS asking, so it asks about all of them when he leaves.
+    private func drop(_ id: String) {
+        guard let photo = scan.source.photos.first(where: { $0.id == id }) else { return }
+        Task {
+            if let why = await Deletion().refusal(of: photo, dropping: true, in: scan) { notice = why; Touch.end(); return }
+            // The viewer was closed meanwhile, or a second press was faster: iOS would not ask about it any more.
+            guard isShown, viewer.ids.contains(id), let next = neighbour(of: id) ?? viewer.ids.first else { return }
+            scan.drop(id)
+            Touch.no()
+            // With nothing left the viewer closes by itself.
+            guard viewer.update(scan.stacks, showing: next) else { return }
+            notice = "\(scan.dropped.count) to delete when you close"
+            AccessibilityNotification.Announcement("\(notice!). \(viewer.place + 1) of \(viewer.count)").post()
+        }
+    }
+
     private func undo() {
+        if let id = scan.takeBackDrop(model.decisions) {
+            viewer.update(scan.stacks, showing: id)
+            notice = "Not deleted"
+            return
+        }
         guard let undone = model.undo(in: scan.ids) else { return }
-        notice = undone.text
+        notice = undone.text(videos: scan.videos)
         // The marks too, or a photo that the filter hid again would be missing from the list.
         scan.take(model.decisions)
         let scenes = scan.stacks
@@ -743,6 +789,7 @@ struct ViewerScreen: View {
             Key("Undo", "z") { undo() },
             Key("Undo", "z", .command) { undo() },
             Key("Share", "s", .command, repeats: false) { share() },
+            Key("Delete", UIKeyCommand.inputDelete, repeats: false) { if scan.source.card == nil { delete(viewer.photo.id) } },
             Key("Back to Grid", UIKeyCommand.inputEscape) { leave() },
             Key("Back to Grid", " ") { leave() },
         ])
@@ -829,11 +876,41 @@ private struct Filmstrip: View {
     }
 }
 
+/// A tap and a long press do different things here. Each is about the photo that was in view when the finger came down.
+private struct DeleteButton: View {
+    let id: String
+    let tapped: (String) -> Void
+    let held: (String) -> Void
+    @State private var aimed: String?
+    @State private var isPressed = false
+
+    var body: some View {
+        Label("Delete", systemImage: "trash").modifier(ViewerButtonLook())
+            .onTapGesture { tapped(take()) }
+            .onLongPressGesture(minimumDuration: 0.5, maximumDistance: 30) { held(take()) } onPressingChanged: { isPressed = $0; if $0 { aimed = id } }
+            // What an earlier finger was about is nothing to the next one.
+            .onChange(of: id) { if !isPressed { aimed = nil } }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Delete").accessibilityAddTraits(.isButton)
+            .accessibilityAction { tapped(id) }
+            .accessibilityAction(named: "Delete when I close") { held(id) }
+    }
+
+    private func take() -> String {
+        defer { aimed = nil }
+        return aimed ?? id
+    }
+}
+
 private struct ViewerButton: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { configuration.label.modifier(ViewerButtonLook()) }
+}
+
+private struct ViewerButtonLook: ViewModifier {
     @Environment(\.isEnabled) private var isEnabled
 
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label.labelStyle(.iconOnly)
+    func body(content: Content) -> some View {
+        content.labelStyle(.iconOnly)
             .font(.system(size: 17, weight: .medium))
             .foregroundStyle(.white)
             .opacity(isEnabled ? 1 : 0.3)

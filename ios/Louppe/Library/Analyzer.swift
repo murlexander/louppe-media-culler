@@ -130,6 +130,8 @@ enum PictureReader {
     static let framing: Float = 1.5
 
     static func read(_ asset: PHAsset, photo: Photo, for purpose: Analyzer.Purpose = .grouping, old: PhotoReading? = nil) async -> PhotoReading {
+        // Videos stand alone, and Photos says which are recordings of the screen.
+        if photo.isVideo { return PhotoReading(kind: photo.isScreenshot ? .recording : .camera, print: [], side: PhotoReading.fullSide, modified: photo.modified) }
         // Photos says so itself, so without grouping there is nothing to look for inside.
         if purpose == .kinds, photo.isScreenshot { return PhotoReading(kind: .screenshot, print: [], side: PhotoReading.fullSide, modified: photo.modified, isKindOnly: true) }
         let image = await ImageLoader.pictureForReading(asset)

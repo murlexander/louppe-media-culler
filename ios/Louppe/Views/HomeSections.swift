@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// How much of a section Home shows before it is unrolled: about five trips and ten albums, in full rows.
+/// How much of a section Home shows: about five trips and ten albums, in full rows.
 enum HomeCount {
     static func trips(of all: Int, columns: Int) -> Int { test ?? shown(about: 5, of: all, columns: columns) }
     static func albums(of all: Int, columns: Int) -> Int { test ?? shown(about: 10, of: all, columns: columns) }
@@ -84,37 +84,41 @@ struct DatesRow: View {
 struct HomeButton: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
     var padding: CGFloat = 16
+    var height: CGFloat = 44
     var color = Color.louppeAccent
+    /// Two lines where one would leave the screen.
+    var wraps = false
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.subheadline).lineLimit(1).fixedSize()
+            .font(.subheadline).lineLimit(wraps ? 2 : 1).fixedSize(horizontal: !wraps, vertical: true)
             .foregroundStyle(isEnabled ? AnyShapeStyle(color) : AnyShapeStyle(.tertiary))
-            .padding(.horizontal, padding).padding(.vertical, 6).frame(minHeight: 44)
+            .padding(.horizontal, padding).padding(.vertical, 6).frame(minHeight: height)
             .glassEffect(.regular.interactive(isEnabled), in: .capsule)
             .contentShape(.capsule)
     }
 }
 
-/// Unrolls the rest of a section where it stands, and takes it back.
-struct UnrollLine: View {
-    let name: String
-    let count: Int
-    @Binding var isUnrolled: Bool
-    let page: ScrollViewProxy
+/// Trips side by side.
+struct TripRows: View {
+    @Environment(LouppeModel.self) private var model
+    let trips: [Source]
+    let columns: Int
 
     var body: some View {
-        let words = isUnrolled ? "Show Fewer" : "Show All \(count)"
-        Button(words) {
-            guard isUnrolled else { isUnrolled = true; return }
-            // First back to where the section begins, and then what stood above the line goes. In one
-            // step iOS forgets the scroll, and the page is left blank, far below its end.
-            page.scrollTo(name, anchor: .top)
-            Task { isUnrolled = false }
+        let picks = model.tripPicks
+        // Not a lazy grid. With one above the albums, the way back from an album moves Home by a few rows.
+        Grid(alignment: .topLeading, horizontalSpacing: 20, verticalSpacing: 14) {
+            ForEach(Array(stride(from: 0, to: trips.count, by: columns)), id: \.self) { first in
+                GridRow {
+                    ForEach(trips[first..<min(first + columns, trips.count)]) { trip in
+                        NavigationLink(value: Page.source(trip)) { TripCard(source: trip, picks: picks[trip.id] ?? 0) }.buttonStyle(.plain)
+                    }
+                    // A last row that is not full keeps the width of the columns.
+                    ForEach(min(columns, trips.count - first)..<columns, id: \.self) { _ in Color.clear.frame(maxWidth: .infinity, maxHeight: 0) }
+                }
+            }
         }
-        .buttonStyle(HomeButton(color: .quiet))
-        .accessibilityLabel("\(words) \(name)")
-        .accessibilityIdentifier("unroll \(name)")
     }
 }
 
@@ -126,7 +130,7 @@ struct TripCard: View {
 
     var body: some View {
         // Large text needs the whole width.
-        let isLarge = textSize.isAccessibilitySize
+        let isLarge = textSize.isAccessibilitySize, videos = source.photos.count(where: \.isVideo), count = CardWords.count(source.photos.count - videos, videos)
         let layout = isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
         layout {
             HStack(spacing: 2) {
@@ -137,7 +141,7 @@ struct TripCard: View {
                 Text(source.title).font(.headline).lineLimit(isLarge ? nil : 2)
                 Text(source.dates).font(.subheadline).foregroundStyle(Color.quiet)
                 HStack(spacing: 8) {
-                    Text(source.photos.count == 1 ? "1 photo" : "\(source.photos.count) photos").foregroundStyle(Color.quiet)
+                    ViewThatFits(in: .horizontal) { Text(count).lineLimit(1); Text("\(source.photos.count) items").lineLimit(1) }.foregroundStyle(Color.quiet)
                     if picks > 0 { Text("\(picks) Yes").foregroundStyle(Color.yes) }
                 }
                 .font(.subheadline).monospacedDigit()
@@ -147,7 +151,7 @@ struct TripCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(.rect)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(source.title), \(source.dates), \(source.photos.count) \(source.photos.count == 1 ? "photo" : "photos")" + (picks > 0 ? ", \(picks) marked Yes" : ""))
+        .accessibilityLabel("\(source.title), \(source.dates), \(count)" + (picks > 0 ? ", \(picks) marked Yes" : ""))
         .accessibilityIdentifier("trip")
     }
 }

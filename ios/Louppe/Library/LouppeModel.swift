@@ -12,6 +12,8 @@ struct Source: Identifiable, Hashable, Sendable {
     let photos: [Photo]
     /// Each file of a shot on a card is a photo of its own.
     var isSeparate = false
+    /// Where most photos of a trip were taken, if any of them says so.
+    var place: Coordinate?
 
     /// The session of the card these are on.
     var card: String? { if case .card(let id) = kind { id } else { nil } }
@@ -30,7 +32,7 @@ final class LouppeModel {
     private(set) var trips: [Source] = []
     /// The trip of each photo that is in one.
     @ObservationIgnored private var tripOf: [String: String] = [:]
-    /// The albums that hold photos, as Home shows them. Nil until they have been read once.
+    /// The albums that hold photos, in their folders. Nil until they have been read once.
     private(set) var shelves: [PhotoLibrary.Shelf]?
     /// The same albums in one row: his own with the newest photos first, then all others.
     private(set) var recentAlbums: [PhotoLibrary.Album] = []
@@ -175,25 +177,16 @@ final class LouppeModel {
         readAhead()
     }
 
-    /// More than the trips that Home shows before Show All.
+    /// More than the trips that Home shows.
     private static let firstCovers = 24
 
-    private func take(_ shelves: (own: [PhotoLibrary.Shelf], others: [PhotoLibrary.Shelf])) async {
-        let own = Self.filled(shelves.own), others = Self.filled(shelves.others), filled = own + others
+    private func take(_ shelves: (own: PhotoLibrary.Shelf, others: [PhotoLibrary.Shelf])) async {
+        let own = shelves.own.filled, others = shelves.others.compactMap(\.filled), filled = [own].compactMap { $0 } + others
         await ImageLoader.shared.prepare(filled.flatMap(\.albums).compactMap(\.cover))
         albums = PhotoLibrary.addable(shelves.own)
         if self.shelves != filled { self.shelves = filled }
-        let recent = PhotoLibrary.newestFirst(own.flatMap(\.albums)) + others.flatMap(\.albums)
+        let recent = PhotoLibrary.newestFirst(own?.albums ?? []) + others.flatMap(\.albums)
         if recentAlbums != recent { recentAlbums = recent }
-    }
-
-    /// Without the albums that hold no photos, and without folders where that leaves nothing.
-    nonisolated static func filled(_ shelves: [PhotoLibrary.Shelf]) -> [PhotoLibrary.Shelf] {
-        shelves.compactMap { shelf in
-            var shelf = shelf
-            shelf.albums.removeAll { $0.count == 0 }
-            return shelf.albums.isEmpty ? nil : shelf
-        }
     }
 
     /// Counts the photos marked Yes in an album that is on screen.
@@ -231,7 +224,7 @@ final class LouppeModel {
         // Without a place the days are the name, and the year is all that is left to say.
         let name = PlaceNames.bundled.title(for: trip.places)
         return Source(id: "trip-" + trip.id, kind: .trip(interval), title: name ?? days.formatted(style(zone).day().month(.wide)),
-                      dates: name == nil ? trip.start.formatted(.dateTime.year()) : format(days, in: zone), photos: photos)
+                      dates: name == nil ? trip.start.formatted(.dateTime.year()) : format(days, in: zone), photos: photos, place: trip.places.first)
     }
 
     /// Those of all photos, which stand by date, that were taken in this time. Found by halving, as there may be

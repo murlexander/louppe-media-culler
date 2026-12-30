@@ -133,7 +133,7 @@ import XCTest
         let button = system.buttons[name].firstMatch
         var said = ""
         // On a busy Mac iOS takes its time. If the app has said something instead, there is nothing to wait for.
-        for _ in 0..<60 where !button.waitForExistence(timeout: 0.5) { if notice.exists { said = notice.label }; if said.contains("othing was deleted") { break } }
+        for _ in 0..<60 { if button.waitForExistence(timeout: 0.5) { break }; if notice.exists { said = notice.label }; if said.contains("othing was deleted") { break } }
         if !button.exists { shot("delete-0-no-question") }
         XCTAssertTrue(button.exists, "iOS asks. The app said: \(said)", line: line)
         sleep(1)
@@ -206,6 +206,30 @@ import XCTest
         app.terminate()
         open(title, store: store)
         waitForTiles(["Yes", "Yes"])
+    }
+
+    /// The button in the viewer. A tap asks at once, a long press asks when the viewer closes.
+    func testDeletingInTheViewer() async throws {
+        let title = "Viewer \(UUID().uuidString.prefix(6))", ids = try await add(5, burst: 0, album: title), before = fetch(nil)
+        open(title)
+        let first = app.tiles()[0].frame, trash = app.buttons["Delete"].firstMatch
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: first.midX, dy: first.midY)).tap()
+        XCTAssertTrue(trash.waitForExistence(timeout: 5)); shot("delete-8-viewer")
+        trash.tap(); answer("Don’t Allow", count: 1)
+        XCTAssertEqual(left(ids).count, 5)
+        trash.tap(); answer("Delete", count: 1)
+        XCTAssertTrue(notice.waitForExistence(timeout: 5))
+        XCTAssertEqual(left(ids), [1, 2, 3, 4])
+        for _ in 0..<3 { trash.press(forDuration: 0.9); usleep(700_000) }
+        shot("delete-9-held")
+        XCTAssertFalse(system.buttons["Don’t Allow"].exists, "iOS is not asked yet")
+        XCTAssertEqual(left(ids), [1, 2, 3, 4])
+        app.buttons["Undo"].firstMatch.tap()
+        app.leaveViewer()
+        answer("Delete", count: 2, picture: "delete-10-all")
+        waitForTiles(["Unmarked", "Unmarked"])
+        XCTAssertEqual(left(ids), [3, 4])
+        XCTAssertEqual(fetch(nil), before.subtracting([0, 1, 2].map { ids[$0] }))
     }
 
     /// The app is put away while iOS asks. Afterwards the question is still there or the grid can be used.

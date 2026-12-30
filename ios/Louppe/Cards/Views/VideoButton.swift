@@ -1,8 +1,9 @@
 import AVKit
+import Photos
 import SwiftUI
 
-/// Plays a video from its card. A camera on a cable gives out no address, so its video is copied
-/// here first, when he asks for it.
+/// Plays a video from the library or from its card. A camera on a cable gives out no address, so its
+/// video is copied here first, when he asks for it.
 struct VideoButton: View {
     let photo: Photo
     @State private var clip: Clip?
@@ -46,7 +47,37 @@ struct VideoButton: View {
 }
 
 @MainActor enum VideoClip {
+    enum Failure: LocalizedError {
+        case inCloud, unreadable(String?)
+
+        var errorDescription: String? {
+            switch self {
+            case .inCloud: "This video is only in iCloud."
+            case .unreadable(let why): why ?? "Photos could not open this video."
+            }
+        }
+    }
+
+    private struct Found: @unchecked Sendable { let item: AVPlayerItem? ; let failure: Failure? }
+
+    private static func open(_ asset: PHAsset) async throws -> VideoButton.Clip {
+        let options = PHVideoRequestOptions()
+        options.isNetworkAccessAllowed = false
+        let found = await withCheckedContinuation { (answer: CheckedContinuation<Found, Never>) in
+            PHImageManager.default().requestPlayerItem(forVideo: asset, options: options) { @Sendable item, info in
+                let isInCloud = info?[PHImageResultIsInCloudKey] as? Bool == true
+                answer.resume(returning: Found(item: item, failure: item != nil ? nil : isInCloud ? .inCloud : .unreadable((info?[PHImageErrorKey] as? any Error)?.localizedDescription)))
+            }
+        }
+        guard let item = found.item else { throw found.failure ?? .unreadable(nil) }
+        return VideoButton.Clip(player: AVPlayer(playerItem: item)) {}
+    }
+
     static func open(_ id: String, progress: @escaping @MainActor (Double) -> Void) async throws -> VideoButton.Clip {
+        if !CardPhoto.isOnCard(id) {
+            guard let asset = ImageLoader.shared.asset(id) else { throw Failure.unreadable("This video is no longer in your library.") }
+            return try await open(asset)
+        }
         guard let origin = CardPictures.shared.origin(id), let file = origin.shot.video else { throw CardError.disconnected }
         if let address = try await origin.card.address(of: file) {
             let isScoped = address.startAccessingSecurityScopedResource()

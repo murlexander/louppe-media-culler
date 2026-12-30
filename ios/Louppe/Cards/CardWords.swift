@@ -9,6 +9,12 @@ enum CardWords {
         return videos == 0 ? one : photos == 0 ? other : "\(one) and \(other)"
     }
 
+    /// So many of these, by what they are.
+    static func count(_ ids: [String], videos: Set<String>) -> String {
+        let moving = ids.count(where: videos.contains)
+        return count(ids.count - moving, moving)
+    }
+
     /// Under the name of a card on the Home screen.
     static func state(_ state: CardSession.State, photos: Int, videos: Int, isSlow: Bool = false) -> String {
         switch state {

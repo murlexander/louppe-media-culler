@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 /// The top of the Home screen: what is plugged in, and the way to a folder.
 struct CardsSection: View {
     @Environment(LouppeModel.self) private var model
+    @Environment(\.openURL) private var openURL
     let open: (CardSession) -> Void
     @State private var isHelping = false
 
@@ -23,14 +24,18 @@ struct CardsSection: View {
             ImportUnderway()
             // A folder needs no permission, and must not hide that a camera does.
             if cards.sessions.allSatisfy(\.isFolder) { nothing }
-            // The second is for large text, and for more devices than fit beside each other. A long name is cut
+            // The last is for large text, and for more devices than fit beside each other. A long name is cut
             // before the button goes under it.
             ViewThatFits(in: .horizontal) {
-                HStack(spacing: 8) {
-                    devices.frame(idealWidth: 150)
-                    ChooseFolderButton(open: open).fixedSize()
+                ForEach([16, 12, 8], id: \.self) { padding in
+                    HStack(spacing: 8) {
+                        access(padding)
+                        devices.frame(idealWidth: 150)
+                        ChooseFolderButton(padding: padding, open: open).fixedSize()
+                    }
                 }
                 VStack(alignment: .leading, spacing: 10) {
+                    access(16, wraps: true)
                     devices
                     ChooseFolderButton(open: open)
                 }
@@ -51,20 +56,26 @@ struct CardsSection: View {
     @ViewBuilder private var nothing: some View {
         switch cards.access {
         case .unknown:
-            VStack(alignment: .leading, spacing: 10) {
-                if cards.hasNoAnswer { Text("iOS did not answer the request for access.").foregroundStyle(Color.quiet) }
-                Button(cards.hasNoAnswer ? "Try Again" : "Allow Cameras and Cards") { Task { await cards.askForAccess() } }
-                    .buttonStyle(.glass).controlSize(.large).disabled(cards.isAsking)
-            }
+            if cards.hasNoAnswer { Text("iOS did not answer the request for access.").foregroundStyle(Color.quiet) }
         case .denied:
-            VStack(alignment: .leading, spacing: 10) {
-                Text("Camera access is off in Settings.").foregroundStyle(Color.quiet)
-                SettingsButton().controlSize(.large)
-            }
+            Text("Camera access is off in Settings.").foregroundStyle(Color.quiet)
         case .restricted:
             Text("This device does not allow apps to read cameras and card readers.").foregroundStyle(Color.quiet)
         case .allowed:
             EmptyView()
+        }
+    }
+
+    /// The way to let the app read cameras and cards, in the row of Choose Folder.
+    @ViewBuilder private func access(_ padding: CGFloat, wraps: Bool = false) -> some View {
+        if cards.sessions.allSatisfy(\.isFolder) {
+            switch cards.access {
+            case .unknown:
+                Button(cards.hasNoAnswer ? "Try Again" : "Allow Cameras and Cards") { Task { await cards.askForAccess() } }
+                    .buttonStyle(HomeButton(padding: padding, height: 50, wraps: wraps)).disabled(cards.isAsking)
+            case .denied: Button("Open Settings") { URL(string: UIApplication.openSettingsURLString).map { openURL($0) } }.buttonStyle(HomeButton(padding: padding, height: 50, wraps: wraps))
+            case .restricted, .allowed: EmptyView()
+            }
         }
     }
 
@@ -143,15 +154,14 @@ struct CardPill: View {
 /// For drives and cards that iOS shows only in Files.
 struct ChooseFolderButton: View {
     @Environment(LouppeModel.self) private var model
+    var padding: CGFloat = 16
     let open: (CardSession) -> Void
-    @Environment(\.dynamicTypeSize) private var textSize
     @State private var isChoosing = false
     @State private var problem: String?
 
     var body: some View {
-        // Large text makes the button tall enough by itself.
         Button("Choose Folder", systemImage: "folder") { if let folder = Self.scripted { open(model.cards.open(folder: folder)) } else { isChoosing = true } }
-            .buttonStyle(.glass).controlSize(textSize.isAccessibilitySize ? .regular : .large)
+            .buttonStyle(HomeButton(padding: padding, height: 50))
             .fileImporter(isPresented: $isChoosing, allowedContentTypes: [.folder]) { result in
                 switch result {
                 case .success(let folder): open(model.cards.open(folder: folder))

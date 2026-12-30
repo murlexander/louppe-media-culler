@@ -10,6 +10,8 @@ final class Scan {
 
     private(set) var source: Source
     private(set) var ids: Set<String>
+    /// Which of them are videos.
+    private(set) var videos: Set<String>
     /// The photos shown, in the order they are shown. Without grouping every stack holds one.
     private(set) var stacks: [Stack] = []
     private(set) var counts = FilterCounts()
@@ -75,6 +77,7 @@ final class Scan {
         self.isGrouped = isGrouped
         let ids = Set(source.photos.map(\.id)), marks = Self.marks(of: ids, in: source, decisions)
         (self.ids, self.decisions, self.marks, settled) = (ids, decisions, marks, marks)
+        videos = Removal.videos(source.photos)
         groups = decisions.groups
         rebuild()
     }
@@ -86,6 +89,7 @@ final class Scan {
         self.source = source
         noteRead()
         ids = Set(source.photos.map(\.id))
+        videos = Removal.videos(source.photos)
         marks = Self.marks(of: ids, in: source, decisions)
         guard isOther else {
             for id in ids where !old.contains(id) { settled[id] = marks[id] }
@@ -138,6 +142,31 @@ final class Scan {
         // The cover of a burst can go once no other shot of it is left.
         for id in canDelete.keys { canDelete[id]!.brings.subtract(gone) }
         update(Source(id: source.id, kind: source.kind, title: source.title, dates: source.dates, photos: source.photos.filter { !gone.contains($0.id) }))
+    }
+
+    /// Photos he threw out in the viewer with a long press, the latest last. They are gone from the screen, and
+    /// deleted once iOS has asked about all of them, when he leaves the viewer. `at` lets Undo take back the
+    /// later one first, a photo thrown out or a mark.
+    private(set) var dropped: [(id: String, at: ContinuousClock.Instant)] = []
+
+    func drop(_ id: String) {
+        dropped.append((id, .now))
+        rebuild()
+    }
+
+    /// Brings back the last one, unless he has marked something since.
+    func takeBackDrop(_ decisions: Decisions) -> String? {
+        guard let last = dropped.last, !decisions.hasStep(after: last.at, in: ids) else { return nil }
+        dropped.removeLast()
+        rebuild()
+        return last.id
+    }
+
+    /// He left the viewer and iOS has asked. Whatever is not deleted is shown again.
+    func endDrops() {
+        guard !dropped.isEmpty else { return }
+        dropped = []
+        rebuild(isHeld: false)
     }
 
     // MARK: Marks
@@ -253,7 +282,8 @@ final class Scan {
     @ObservationIgnored private var shown: Set<String> = []
 
     private func choose(keeping kept: Set<String> = []) -> [Photo] {
-        let new = Filtered(source.photos, filter, marks: marks, settled: settled, keeping: kept, kinds: kinds, readings: readings)
+        let out = Set(dropped.map(\.id)), photos = out.isEmpty ? source.photos : source.photos.filter { !out.contains($0.id) }
+        let new = Filtered(photos, filter, marks: marks, settled: settled, keeping: kept, kinds: kinds, readings: readings)
         // From now on these stay too, whatever they are marked next.
         for id in new.arrived { settled[id] = marks[id] }
         if new.counts != counts { counts = new.counts }
@@ -266,8 +296,8 @@ final class Scan {
         isWaiting = isHeld
         if !isHeld { readings.merge(fresh) { $1 }; fresh = [:] }
         let photos = choose(keeping: isHeld ? shown : [])
-        // Nothing is hidden any more, so there is no such choice.
-        if filter.what == .everything && counts.hiddenCount == 0 { filter.what = .all; return }
+        // Nothing is hidden any more, so there is no such choice. One thrown out in the viewer may still come back.
+        if filter.what == .everything && counts.hiddenCount == 0 && dropped.isEmpty { filter.what = .all; return }
         gather(photos)
     }
 

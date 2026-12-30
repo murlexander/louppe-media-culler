@@ -20,7 +20,7 @@ Read [README.md](README.md) for what the app does and why. The rules shared with
 - Nothing on a card or camera is ever written, renamed or deleted.
 - A photo is deleted from Photos only by the user's own tap on a delete choice and iOS's own question. Deleting the cover of a burst deletes the whole burst, so any new way to delete goes through `Removal` in `Library/Deletion.swift`.
 - Never run a delete test on a real device or a real library. `DeleteFlowTests` really deletes: simulators only.
-- The network is used for tips, for the originals that iCloud holds of shared photos, and for the five counts after consent. Nothing else.
+- The network is used for tips, for the originals that iCloud holds of shared photos, for Apple’s map on the Trips screen, and for the five counts after consent. Nothing else.
 - No mark without intent. A tap that comes as tiles move belongs to the photo it was aimed at, and photos that arrive wait while a finger is down. Undo takes back every mark.
 - No dependencies. Use the system's component or effect wherever one exists.
 - No hidden failures: say what went wrong in plain words instead of falling back silently.

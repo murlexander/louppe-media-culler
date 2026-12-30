@@ -280,7 +280,7 @@ final class DecisionTests: XCTestCase {
         try allow(0o600, url)
         try await eventually("both picks are on disk") { try DecisionFile(url: url).load().decisions.order == ["a", "b"] }
         XCTAssertEqual(model.decisions.order, ["a", "b"])
-        XCTAssertFalse(model.isUnsaved)
+        try await eventually("and says so") { !model.isUnsaved }
     }
 
     @MainActor func testAFailedSaveIsTriedAgain() async throws {

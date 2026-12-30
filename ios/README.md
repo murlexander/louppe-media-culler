@@ -1,11 +1,11 @@
 # Louppe for iPhone and iPad
 
-An iPhone and iPad app for one job: finding the few to keep among 500 photos of a trip. It works on the real Photos library and has no dependencies. It uses the network only for tips, which go through Apple, to let Photos download the original of a photo you share, and for five anonymous counts after Share. It adds picks to albums and imports photos from cards and cameras. It never edits a photo, deletes only what you tell it to, and never changes anything on a card.
+An iPhone and iPad app for one job: finding the few to keep among 500 photos and videos of a trip. It works on the real Photos library and has no dependencies. It uses the network only for tips, which go through Apple, to let Photos download the original of a photo you share, for Apple’s map of your trips, and for five anonymous counts after Share. It adds picks to albums and imports photos from cards and cameras. It never edits a photo, deletes only what you tell it to, and never changes anything on a card.
 
 It has one window of any size. From 960 points of width the picks stand beside the grid, and below that they are in the bar at the bottom, on a phone and on most upright iPads alike. On a half-open iPhone Duo the photo in the viewer stands above the fold.
 
 1. **Open a trip or an album.** The app finds trips from dates and places on the device. A run of busy days without places is offered by its dates, and Dates opens today, the last 3 or 5 days, or any other days.
-2. **Scan the grid.** Every photo has its own tile. Screenshots, receipts and small web pictures are hidden. The row above the grid says how many, and one tap shows them. The oldest photo is at the top and the newest at the bottom, where the grid opens. “The grid” below has the details. Pinch to change how many stand in a row. With one in a row, each photo is whole and as wide as the screen. “Group Similar” in the “…” menu puts near-identical shots and camera bursts into one tile with a count, and the app remembers that choice.
+2. **Scan the grid.** Every photo and video has its own tile. Screenshots, screen recordings, receipts and small web pictures are hidden. The row above the grid says how many, and one tap shows them. The oldest photo is at the top and the newest at the bottom, where the grid opens. “The grid” below has the details. Pinch to change how many stand in a row. With one in a row, each photo is whole and as wide as the screen. “Group Similar” in the “…” menu puts near-identical shots and camera bursts into one tile with a count, and the app remembers that choice.
 3. **Mark and open.** A tap on the ring in a tile’s corner marks the photo it shows. A tap or a long press on the photo opens it full screen.
 4. **Look closer.** Tap a photo. The viewer goes through every photo the grid shows, in place, and keeps the zoom. “Sorting in the viewer” below says how to mark there. While a stack is open, the viewer also shows a row of its shots. Two of them can stand side by side at the same zoom. “Only This” keeps one shot and marks No only the others you have looked at. The Group menu splits a group, takes a shot out or joins two.
 5. **Collect them.** The photos marked Yes line up in the bar at the bottom. Tap it to put them in order by dragging, then add them to a new or existing album in that order, or share them.
@@ -32,10 +32,10 @@ Home is one page: cards and cameras, then Dates, Trips and Albums. It has no tit
 
 - **Cards and cameras.** What is connected is a pill in the app’s color, before Choose Folder in the same row. It says how much is on it or how many photos are left to import. A device that was pulled out or can’t be read has no color. With large text, or more devices than fit, they stand above Choose Folder.
 - **Dates.** Today counts as a day, so Last 3 Days is today and the two days before. A button is dimmed when its days hold no photo but screenshots, which the grid hides. The days change at midnight while the app is open. Custom asks for a first and a last day.
-- **Trips.** The five newest, and Show All unrolls the rest.
-- **Albums.** Ten covers with the number of photos and how many are marked Yes. Your own albums come first, those with the newest photos before the others, and shared albums and media types follow only when there are fewer than ten. Show All unrolls every album in groups: Favorites and your own in the order of Photos, then each folder under its name (a folder inside another is “Travel › Winter”), shared albums, albums that a computer put there by cable, and the media types Selfies, Live Photos, Portrait, Long Exposure, Spatial, Panoramas, Bursts, Animated and RAW.
+- **Trips.** The five newest. The heading and Show All open a screen with all of them, the newest first under their years. On top of it is a small map with every trip that has a place. A tap, a pinch or a drag to the side opens it on the whole screen. There a pin opens its trip. Pins that lie on each other show their number: a tap goes closer, or lists the trips when they went to the same place. Apple’s map shows about half of the world at most, so with trips farther apart it opens where most of them are.
+- **Albums.** Ten covers with the number of photos and how many are marked Yes. Your own albums come first, those with the newest photos before the others, and shared albums and media types follow only when there are fewer than ten. The heading and Show All open a screen with every album: Favorites and your own albums and folders in the order of Photos, then shared albums, albums that a computer put there by cable, and the media types Videos, Slo-mo, Time-lapse, Cinematic, Selfies, Live Photos, Portrait, Long Exposure, Spatial, Panoramas, Bursts, Animated and RAW. A folder opens on a screen of its own, and so do the folders inside it.
 
-What is unrolled stays so until the app quits. An album opens in the same grid as a trip. Only photos count, so an album of videos is left out like an empty one, and a burst counts once until you open the album. The Screenshots album is left out because the grid hides screenshots. With access to selected photos only, Photos names just the albums those photos are in.
+An album opens in the same grid as a trip. Empty albums and folders are left out, and a burst counts once until you open the album. Screenshots and Screen Recordings are left out because the grid hides them. With access to selected photos only, Photos names just the albums those photos are in.
 
 The albums are read away from the main thread and follow changes in Photos. In a simulator with 20,000 photos and 410 albums, Home was there after 0.8 seconds and the albums after 2.6.
 
@@ -43,12 +43,19 @@ The albums are read away from the main thread and follow changes in Photos. In a
 
 ## Deleting
 
-The More menu has two ways to delete photos from Photos, each shown with its count while there is something to delete:
+The bin in the viewer deletes the photo in view, whatever its mark:
+
+- **A tap** asks right away. The question is iOS’s own, which no app can leave out.
+- **A long press** takes the photo off the screen at once and shows the next one. iOS asks once about all of them when you close the viewer. Until then Undo brings them back, and what you don’t allow comes back to the grid. If the app is closed before, nothing is deleted.
+
+The cover of a burst stays until the other shots are gone, and the app says why. The Delete key is a tap on the bin.
+
+The More menu has two ways to delete many, each shown with its count while there is something to delete:
 
 - **Delete No** takes the photos marked No. iOS asks before it deletes.
 - **Delete No and Unmarked** leaves only the photos marked Yes. The app asks first, with both counts, and then iOS asks.
 
-Both take only photos that the grid shows and that match the filter now, and never one marked Yes. Hidden pictures count only while they are shown. With grouping on, the shots behind a cover count one by one. In an album, the photos go from Photos and not only from the album. Photos that iOS lets no app delete, such as synced and shared ones, are left out and counted. So is the cover of a camera burst while another shot of that burst stays: asked for a cover, iOS deletes the whole burst (seen on iOS 27.3), and asked for another shot only that one. If the marks, the filter or the library change before iOS asks, nothing is deleted and the app says so.
+These two take only photos that the grid shows and that match the filter now, and never one marked Yes. Hidden pictures count only while they are shown. With grouping on, the shots behind a cover count one by one. In an album, the photos go from Photos and not only from the album. Photos that iOS lets no app delete, such as synced and shared ones, are left out and counted. So is the cover of a camera burst while another shot of that burst stays: asked for a cover, iOS deletes the whole burst (seen on iOS 27.3), and asked for another shot only that one. If the marks, the filter or the library change before iOS asks, nothing is deleted and the app says so.
 
 Deleted photos stay in Recently Deleted in Photos for 30 days, and only Photos can bring them back. Undo skips them: it takes back what a step did to the other photos, and leaves out steps that changed the order or a stack with a deleted photo in it. Their marks are kept, so a recovered photo has its mark again. On a card or camera there is nothing to delete with.
 
@@ -77,7 +84,7 @@ An import brings every photo marked Yes, also those the filter hides. The import
 
 ## Sorting in the viewer
 
-A photo changes in place, without a slide, and the zoom and the spot stay. Two near-identical photos are compared by going on and back, and one step back is as quick as one step on. Under the photo is a strip with one tick for each photo and the photo in view in the middle. A Yes stands higher and a No hangs lower, each in its colour. No and Yes stand under the strip, with the counter between them, and Undo at the top left.
+A photo changes in place, without a slide, and the zoom and the spot stay. Two near-identical photos are compared by going on and back, and one step back is as quick as one step on. Under the photo is a strip with one tick for each photo and the photo in view in the middle. A Yes stands higher and a No hangs lower, each in its colour. No and Yes stand under the strip, with the counter between them. Undo and Share are at the top left and the bin at the top right. A video plays on the whole screen after a tap on Play, if it is on the device. One that is only in iCloud says so.
 
 - **Slide sideways** anywhere on the photo, the black around it or the strip to go through the photos, 30 points each. Sliding left goes on. On the photo a quick swipe is one photo, however long it is. On the strip the ticks follow the thumb at any speed.
 - **Slide, then push.** Once another photo has come, move up for Yes or down for No in the same touch, and lift. The photo stays in view. Going one on and one back is enough. The photo shows what lifting will do.
@@ -208,7 +215,7 @@ An app signed with a free account stops opening after 7 days. Running it from Xc
 
 - **Trips.** Home is the place with photos on the most different days within four months. A run of days more than 60 km from it is a trip, and a travel day gives the trip only the photos taken away from home. Days without places count when they hold at least four photos and three times the usual number. Up to two quiet days without places beside a trip belong to it. Names and time zones come from a list of 65,000 towns inside the app, because Apple’s geocoder needs the network.
 - **Stacks.** They are made only while grouping is on. A camera burst is one stack. Other shots join when they show the same thing and are framed alike. The app adds the distance between their Vision feature prints to 1.5 times the distance between their layouts. The limit for that sum depends on the pause between the two shots: 1.02 up to two seconds, 0.59 after 20 seconds, 0.38 after a minute, 0.12 after four. A shot must pass against the latest shot in the stack, and against the first one with a limit 1.4 times as high. A longer pause always starts a new stack.
-- **Hidden pictures.** iOS flags screenshots. A receipt needs a line that says “total” with an amount no smaller than the prices above it. A web picture is a PNG, GIF or WebP under 2,000 pixels with no camera, date or place inside. Everything else stays in the grid, including film scans, exports and photos from messages. Screenshots are gone at once. Receipts and web pictures leave the grid while the app reads the trip for the first time. Nothing on a card is hidden.
+- **Hidden pictures.** iOS flags screenshots and screen recordings. A receipt needs a line that says “total” with an amount no smaller than the prices above it. A web picture is a PNG, GIF or WebP under 2,000 pixels with no camera, date or place inside. Everything else stays in the grid, including film scans, exports and photos from messages. Screenshots are gone at once. Receipts and web pictures leave the grid while the app reads the trip for the first time. Nothing on a card is hidden.
 - **Decisions.** Yes, No and Unmarked, as in Louppe, kept in one file on the device with a second copy beside it. A damaged entry costs only itself, a damaged file is restored from the copy, and a failed save is repeated. Marks also carry Photos’ iCloud names, so that they can find their photos again on a new phone.
 
 ## What was measured

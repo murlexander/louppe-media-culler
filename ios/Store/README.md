@@ -27,6 +27,7 @@ The Store text, the draft and the privacy page all describe sharing, and that Ph
 
 ## Before submitting
 
+0. The app now shows Apple’s map of trips, videos and a bin in the viewer. The Store text, the privacy page and the Store screenshots do not say or show that yet.
 1. Read `listing.py` and `review-notes.txt` against the final app, then enter the review notes in the draft.
 2. The Japanese, Chinese and Arabic subtitles promise star ratings, which only the Mac app has. Drop the stars from these three subtitles, or App Review may object. That also changes the Mac page.
 3. Try a tip with Apple’s test account on a real device, under the Store’s bundle ID. Check that a tip left on the Mac is known on the phone.

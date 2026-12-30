@@ -7,6 +7,7 @@ struct AlbumSheet: View {
     @Environment(\.dismiss) private var dismiss
     let picks: [String]
     let suggestedName: String
+    var videos: Set<String> = []
 
     @State private var name = ""
     @State private var isWorking = false
@@ -16,7 +17,7 @@ struct AlbumSheet: View {
     /// An album of the same name that he has not been asked about.
     @State private var twin: PhotoLibrary.Album?
 
-    struct Result { let name: String; let what: PhotoLibrary.Added }
+    struct Result { let name: String; let what: PhotoLibrary.Added; var hasVideos = false }
 
     private var trimmed: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
 
@@ -45,7 +46,7 @@ struct AlbumSheet: View {
             Section("New Album") {
                 TextField("Name", text: $name).submitLabel(.done).accessibilityIdentifier("album name")
                 if let twin {
-                    Text("You already have an album “\(twin.title)” with \(twin.count == 1 ? "1 photo" : "\(twin.count) photos").").foregroundStyle(Color.quiet)
+                    Text("You already have an album “\(twin.title)” with \(twin.words).").foregroundStyle(Color.quiet)
                     Button("Add to It") { add(to: .existing(twin.id), title: twin.title) }
                     Button("Make a Second One") { add(to: .new(trimmed), title: trimmed) }
                 } else {
@@ -104,7 +105,7 @@ struct AlbumSheet: View {
         Task {
             do {
                 let what = try await PhotoLibrary.add(picks, to: target)
-                result = Result(name: title, what: what)
+                result = Result(name: title, what: what, hasVideos: picks.contains(where: videos.contains))
                 if what.added > 0, what.missing == 0 { model.reached(.firstFinish) }
             } catch { failure = error.localizedDescription }
             isWorking = false
@@ -116,8 +117,8 @@ extension AlbumSheet.Result {
     var title: String {
         switch what.added {
         case 0: "Nothing New to Add"
-        case 1: "1 Photo Added"
-        default: "\(what.added) Photos Added"
+        case 1: hasVideos ? "1 Added" : "1 Photo Added"
+        default: hasVideos ? "\(what.added) Added" : "\(what.added) Photos Added"
         }
     }
 
@@ -126,12 +127,12 @@ extension AlbumSheet.Result {
         var lines: [String] = []
         if what.present > 0 {
             if what.added == 0 {
-                lines.append(what.present == 1 ? "The photo is already in “\(name)”." : "All \(what.present) are already in “\(name)”.")
+                lines.append(what.present == 1 ? "It is already in “\(name)”." : "All \(what.present) are already in “\(name)”.")
             } else {
                 lines.append(what.present == 1 ? "Another was already in “\(name)”." : "\(what.present) others were already in “\(name)”.")
             }
         }
-        if what.missing > 0 { lines.append(what.missing == 1 ? "One photo is no longer in your library." : "\(what.missing) photos are no longer in your library.") }
+        if what.missing > 0 { lines.append(what.missing == 1 ? "One is no longer in your library." : "\(what.missing) are no longer in your library.") }
         if what.added > 0, what.present == 0 { lines.insert(what.added == 1 ? "It is in “\(name)”." : "They are in “\(name)”.", at: 0) }
         if what.added + what.present > 1, !what.isInOrder { lines.append("The album keeps its own order.") }
         return lines.joined(separator: " ")
@@ -153,7 +154,7 @@ struct AlbumRow: View {
         }
         .contentShape(.rect)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(album.title), \(album.count) \(album.count == 1 ? "photo" : "photos")")
+        .accessibilityLabel("\(album.title), \(album.words)")
     }
 }
 

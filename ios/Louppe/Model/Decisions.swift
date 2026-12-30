@@ -30,6 +30,12 @@ struct Decisions: Equatable, Sendable {
         /// The photos put in a new order, as they lay before.
         var moved: [String] = []
         var groups: [String: String?] = [:]
+        var at = ContinuousClock.now
+
+        /// The same change, whenever it was made.
+        static func == (one: Step, other: Step) -> Bool {
+            one.act == other.act && one.asked == other.asked && one.marks == other.marks && one.order == other.order && one.moved == other.moved && one.groups == other.groups
+        }
 
         func touches(_ ids: Set<String>) -> Bool {
             func isHere(_ id: String) -> Bool { Decisions.isAmong(id, ids) }
@@ -126,6 +132,9 @@ struct Decisions: Equatable, Sendable {
     func marked(in ids: Set<String>) -> [String] { Self.names(Array(marks.keys), in: ids) }
 
     func canUndo(in ids: Set<String>) -> Bool { history.reversed().contains { $0.touches(ids) } }
+
+    /// Whether Undo has something to take back here that he did after this moment.
+    func hasStep(after moment: ContinuousClock.Instant, in ids: Set<String>) -> Bool { history.contains { $0.at > moment && $0.touches(ids) } }
 
     // MARK: Marks
 

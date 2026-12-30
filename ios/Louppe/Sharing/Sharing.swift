@@ -43,7 +43,7 @@ import UIKit
         let own = folder.appending(path: UUID().uuidString)
         work = Task {
             Awake.keep("share", true)
-            let slow = Task { try await Task.sleep(for: .milliseconds(300)); progress?.isShown = true; say("Preparing \(items.count == 1 ? "it" : "\(items.count) photos") to share") }
+            let slow = Task { try await Task.sleep(for: .milliseconds(300)); progress?.isShown = true; say("Preparing \(items.count == 1 ? "it" : "\(items.count)") to share") }
             let made = try? await maker.make(items, in: own) { done in
                 // Reports may come late and out of turn.
                 if let now = self.progress?.done, done > now { self.progress?.done = done }

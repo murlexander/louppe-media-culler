@@ -45,8 +45,8 @@ extension Decisions {
 }
 
 extension Decisions.Undone {
-    var text: String {
-        let photos = ids.count == 1 ? "1 photo" : "\(ids.count) photos"
+    func text(videos: Set<String>) -> String {
+        let photos = CardWords.count(ids, videos: videos)
         return switch act {
         case .yes: "Undid Yes on \(photos)"
         case .no: "Undid No on \(photos)"

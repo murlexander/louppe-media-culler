@@ -213,6 +213,38 @@ private final class ScriptedLibrary: PhotoRemover, @unchecked Sendable {
         XCTAssertEqual(library.asked, [])
     }
 
+    /// Thrown out in the viewer: off the screen at once, and one question at the end. A burst's cover takes the
+    /// burst with it, so it goes only after the others.
+    func testPhotosThrownOutInTheViewer() async throws {
+        let shots = photos().prefix(1) + ["b", "c", "d"].enumerated().map { Photo(id: $1, date: start + 600 + Double($0) * 0.1, burst: "x") }
+        let library = library(), model = model(), scan = await scan(model, library, photos: Array(shots)), deletion = Deletion(library: library)
+        library.bursts = [["b", "c", "d"]]
+        func drop(_ id: String) async -> String? {
+            let photo = shots.first { $0.id == id }!
+            if let why = await deletion.refusal(of: photo, dropping: true, in: scan) { return why }
+            scan.drop(id)
+            return nil
+        }
+        let refused = await drop("b"); XCTAssertNotNil(refused, "c and d would go with it")
+        let words = [await drop("c"), await drop("d"), await drop("b")]; XCTAssertEqual(words, [nil, nil, nil])
+        XCTAssertEqual(shown(scan), ["a"])
+        XCTAssertEqual(library.asked, [], "nothing is deleted yet")
+        model.change { $0.mark(["a"], .no) }
+        XCTAssertNil(scan.takeBackDrop(model.decisions), "the mark came later")
+        _ = model.undo(in: scan.ids)
+        XCTAssertEqual(scan.takeBackDrop(model.decisions), "b")
+        library.error = PHPhotosError(.userCancelled)
+        let cancelled = await deletion.runDropped(in: scan, model); XCTAssertNil(cancelled)
+        XCTAssertEqual(shown(scan), ["a", "b", "c", "d"], "a Cancel brings them back")
+        library.error = nil
+        _ = await drop("c"); _ = await drop("a")
+        library.photos.remove("c")
+        _ = await deletion.runDropped(in: scan, model)
+        XCTAssertEqual(library.asked.last, ["a"], "one that is gone already does not stop the others")
+        XCTAssertEqual(library.photos.intersection(["a", "b", "c", "d"]), ["b", "d"], "also one marked Yes, as he pointed at it")
+        XCTAssertFalse(shown(scan).contains("a"))
+    }
+
     func testNothingOnACard() async {
         let model = model(), scan = await scan(model, library(), kind: .card("card"))
         XCTAssertEqual(scan.canDelete, [:], "Photos is not even asked")
@@ -287,7 +319,7 @@ private final class ScriptedLibrary: PhotoRemover, @unchecked Sendable {
         XCTAssertEqual(words, "Deleted 1 of 2 photos. It stays in Recently Deleted in Photos for 30 days.")
         XCTAssertEqual(shown(scan), ["a", "b", "d", "e"])
         let again = await Deletion(library: library).run(scan.removals(model.decisions)[0], in: scan, model)
-        XCTAssertEqual(again, "Nothing was deleted. Photos still has the photos.")
+        XCTAssertEqual(again, "Nothing was deleted. Photos still has it.")
         XCTAssertEqual(reached, [], "not finished while one is left")
         library.stubborn = []
         _ = await Deletion(library: library).run(scan.removals(model.decisions)[0], in: scan, model)

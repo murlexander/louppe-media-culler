@@ -62,12 +62,12 @@ struct GridScreen: View {
     /// What the buttons beside the title take of a narrow bar.
     private static let barButtons: CGFloat = 200
 
-    /// Back to Home, and to the grid of another card in place of this one.
-    private let home: () -> Void
+    /// Back to where he came from, and to the grid of another card in place of this one.
+    private let back: () -> Void
     private let show: (CardSession) -> Void
 
-    init(source: Source, decisions: Decisions, home: @escaping () -> Void, show: @escaping (CardSession) -> Void) {
-        (self.home, self.show) = (home, show)
+    init(source: Source, decisions: Decisions, back: @escaping () -> Void, show: @escaping (CardSession) -> Void) {
+        (self.back, self.show) = (back, show)
         _opening = State(initialValue: Opening(source: source, decisions: decisions))
     }
 
@@ -118,6 +118,8 @@ struct GridScreen: View {
         page
         // What is deleted is settled, so no mark may change it now.
         .allowsHitTesting(!scan.isDeleting)
+        // He may have closed the viewer while iOS still asked about one photo.
+        .onChange(of: scan.isDeleting) { if !$1, viewing == nil { deleteDropped() } }
         .alert(asked?.question ?? "", isPresented: Binding { asked != nil } set: { if !$0 { asked = nil } }, presenting: asked) { removal in
             Button("Delete", role: .destructive) { delete(removal) }
             Button("Cancel", role: .cancel) {}
@@ -177,7 +179,7 @@ struct GridScreen: View {
 
     private var panel: some View {
         let post = post
-        return PostPanel(picks: picks(post), source: source, isImport: isOnCard, importCount: post?.open.count ?? 0, imported: post?.assets.count ?? 0, shared: shared(post).count, share: share, album: { showsAlbums = true }) {
+        return PostPanel(picks: picks(post), videos: scan.videos, source: source, isImport: isOnCard, importCount: post?.open.count ?? 0, imported: post?.assets.count ?? 0, shared: shared(post).count, share: share, album: { showsAlbums = true }) {
             if isOnCard { showsImport = true } else { showsAlbums = true }
         }
     }
@@ -217,7 +219,7 @@ struct GridScreen: View {
     }
 
     /// A card's photos can go into an album once they are in the library.
-    private var albumSheet: some View { AlbumSheet(picks: isOnCard ? importedPicks : picks, suggestedName: source.title) }
+    private var albumSheet: some View { AlbumSheet(picks: isOnCard ? importedPicks : picks, suggestedName: source.title, videos: scan.videos) }
 
     /// Photos keeps a pair as one item, so only a card has the choice. Tiles do not change under a finger.
     private var pairs: FilterRow.Pairs? {
@@ -269,7 +271,7 @@ struct GridScreen: View {
                 if let session { ImportButton(session: session) { showsImport = true } }
                 if !isWide, !source.photos.isEmpty {
                     let post = post
-                    Tray(picks: picks(post), isImport: isOnCard, importCount: post?.open.count ?? 0, imported: post?.assets.count ?? 0, shared: shared(post).count, share: share, open: { showsPost = true }, start: { showsImport = true }, album: { showsAlbums = true })
+                    Tray(picks: picks(post), videos: scan.videos, isImport: isOnCard, importCount: post?.open.count ?? 0, imported: post?.assets.count ?? 0, shared: shared(post).count, share: share, open: { showsPost = true }, start: { showsImport = true }, album: { showsAlbums = true })
                         .frame(maxWidth: 560)
                 }
             }
@@ -292,10 +294,11 @@ struct GridScreen: View {
     }
 
     static func describe(_ hidden: [PhotoKind: Int]) -> String {
-        let parts = [PhotoKind.screenshot, .receipt, .saved].compactMap { kind -> String? in
+        let parts = [PhotoKind.screenshot, .recording, .receipt, .saved].compactMap { kind -> String? in
             guard let count = hidden[kind], count > 0 else { return nil }
             return switch kind {
             case .screenshot: count == 1 ? "1 screenshot" : "\(count) screenshots"
+            case .recording: count == 1 ? "1 screen recording" : "\(count) screen recordings"
             case .receipt: count == 1 ? "1 receipt" : "\(count) receipts"
             default: count == 1 ? "1 saved picture" : "\(count) saved pictures"
             }
@@ -376,6 +379,7 @@ struct GridScreen: View {
     private func close(at last: Stack) {
         model.sharing.leave(.viewer)
         withoutSlide { viewing = nil }
+        deleteDropped()
         guard scan.filter.isOn else {
             scan.isTouched = false
             proxy.controller?.reveal(last.id, animated: false)
@@ -411,15 +415,20 @@ struct GridScreen: View {
     /// The words under his finger were about these photos.
     private func delete(_ removal: Removal) { Task { if let words = await Deletion().run(removal, in: scan, model) { notice = words } } }
 
+    /// iOS asks about everything thrown out in the viewer once that is closed.
+    private func deleteDropped() {
+        if !scan.dropped.isEmpty { Task { if let words = await Deletion().runDropped(in: scan, model) { notice = words } } }
+    }
+
     private func undo() {
         guard let undone = model.undo(in: scan.ids) else { return }
         scan.take(model.decisions)
         let ids = Set(undone.ids)
         guard let stack = scan.stacks.first(where: { $0.photos.contains { ids.contains($0.id) } }) else {
-            notice = undone.text + (undone.ids.count == 1 ? ". The filter hides it." : ". The filter hides them.")
+            notice = undone.text(videos: scan.videos) + (undone.ids.count == 1 ? ". The filter hides it." : ". The filter hides them.")
             return
         }
-        notice = undone.text
+        notice = undone.text(videos: scan.videos)
         // After the grid has taken in the change.
         DispatchQueue.main.async { proxy.controller?.point(to: stack.id) }
     }
@@ -457,8 +466,8 @@ struct GridScreen: View {
             Key("Group Similar", "g", repeats: false) { grouping.wrappedValue.toggle() },
             Key("Larger Tiles", "+", .command) { proxy.controller?.step(larger: true) },
             Key("Smaller Tiles", "-", .command) { proxy.controller?.step(larger: false) },
-            // Held down, the one that closed the viewer would go on to Home.
-            Key("Back to Home", UIKeyCommand.inputEscape, repeats: false, action: home),
+            // Held down, the one that closed the viewer would go on and leave the grid.
+            Key("Back", UIKeyCommand.inputEscape, repeats: false, action: back),
         ])
     }
 }

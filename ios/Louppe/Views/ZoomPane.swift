@@ -151,7 +151,7 @@ final class PaneView: UIView, UIScrollViewDelegate, Ground {
         stopReading()
         (self.photo, self.edits) = (photo, edits)
         (isSharp, awaitsSharp) = (false, false)
-        accessibilityLabel = "Photo, \(photo.when(.dateTime.day().month(.wide).hour().minute().second()))"
+        accessibilityLabel = "\(photo.isVideo ? "Video" : "Photo"), \(photo.when(.dateTime.day().month(.wide).hour().minute().second()))"
         // The best copy at hand shows at once: never the photo before, and no blank where a tile is known.
         let sharp = zoom.showsSharp ? ImageLoader.shared.sharpPicture(photo.id) : nil
         let ready = sharp ?? ImageLoader.shared.ready(photo.id), hasPreview = ImageLoader.shared.hasPreview(photo.id)

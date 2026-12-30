@@ -1,49 +1,101 @@
 import SwiftUI
 
-/// The albums of Photos with their covers. A few of them stand in one row after another, and all of them
-/// in groups: his own, his folders by name, shared ones and media types.
+/// Every album, or those of one folder, as Photos arranges them. A folder opens on a screen of its own.
+struct AlbumsScreen: View {
+    @Environment(LouppeModel.self) private var model
+    @Environment(\.dynamicTypeSize) private var textSize
+    let folder: String?
+    let open: (Source, Page) -> Void
+    @State private var width: CGFloat = 0
+
+    var body: some View {
+        let one = folder.map { id in model.shelves?.lazy.compactMap { $0.folder(id) }.first }
+        let shelves = folder == nil ? model.shelves ?? [] : [one ?? nil].compactMap { $0 }
+        ScrollView {
+            AlbumsGrid(columns: HomeCount.columns(in: width, atLeast: AlbumsGrid.least(textSize), spacing: 12), shelves: shelves, hasTitles: folder == nil) { open($0, folder.map(Page.folder) ?? .albums) }
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+                .scenePadding(.horizontal).padding(.vertical, 12)
+        }
+        .overlay { if shelves.isEmpty { if model.shelves == nil { ProgressView() } else { ContentUnavailableView("No Albums", systemImage: "rectangle.stack") } } }
+        .navigationTitle(folder == nil ? "Albums" : shelves.first?.title ?? "")
+        .navigationBarTitleDisplayMode(folder == nil ? .large : .inline)
+    }
+}
+
+/// Albums and folders with their covers.
 struct AlbumsGrid: View {
     @Environment(LouppeModel.self) private var model
     let columns: Int
-    let few: Int
-    let showsAll: Bool
+    let shelves: [PhotoLibrary.Shelf]
+    var hasTitles = false
     let open: (Source) -> Void
     /// The album whose photos are being listed. That takes a moment when it holds tens of thousands.
     @State private var opening: String?
+    @State private var work: Task<Void, Never>?
+
+    /// Large text needs the width for the names.
+    static func least(_ size: DynamicTypeSize) -> CGFloat { size.isAccessibilitySize ? 280 : 104 }
 
     var body: some View {
-        if let shelves = model.shelves {
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: columns), alignment: .leading, spacing: 16) {
-                if showsAll, model.recentAlbums.count > few {
-                    ForEach(shelves) { shelf in
-                        Section {
-                            cards(shelf.albums)
-                        } header: {
-                            Text(shelf.title).font(.headline).foregroundStyle(Color.quiet).frame(maxWidth: .infinity, alignment: .leading).accessibilityAddTraits(.isHeader)
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: columns), alignment: .leading, spacing: 16) {
+            ForEach(shelves) { shelf in
+                Section {
+                    ForEach(shelf.entries) { entry in
+                        switch entry {
+                        case .album(let album): Button { show(album) } label: { AlbumCard(album: album, isOpening: opening == album.id) }.buttonStyle(.plain)
+                        case .folder(let folder): NavigationLink(value: Page.folder(folder.id)) { AlbumFolderCard(folder: folder) }.buttonStyle(.plain)
                         }
                     }
-                } else {
-                    cards(Array(model.recentAlbums.prefix(few)))
+                } header: {
+                    if hasTitles { Text(shelf.title).font(.title3.bold()).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8).accessibilityAddTraits(.isHeader) }
                 }
             }
-        } else {
-            ProgressView().frame(maxWidth: .infinity, minHeight: 200)
         }
-    }
-
-    private func cards(_ albums: [PhotoLibrary.Album]) -> some View {
-        ForEach(albums) { album in
-            Button { show(album) } label: { AlbumCard(album: album, isOpening: opening == album.id) }.buttonStyle(.plain)
-        }
+        // Gone elsewhere, he doesn't want it to open later.
+        .onDisappear { work?.cancel() }
     }
 
     private func show(_ album: PhotoLibrary.Album) {
         guard opening == nil else { return }
         opening = album.id
-        Task {
-            open(await model.source(for: album))
+        work = Task {
+            let source = await model.source(for: album)
             opening = nil
+            if !Task.isCancelled { open(source) }
         }
+    }
+}
+
+/// A folder of albums, with the covers of the first four in it.
+private struct AlbumFolderCard: View {
+    let folder: PhotoLibrary.Shelf
+
+    var body: some View {
+        let albums = folder.albums, count = albums.count == 1 ? "1 album" : "\(albums.count) albums", covers = Array(albums.compactMap(\.cover).prefix(4))
+        VStack(alignment: .leading, spacing: 6) {
+            Color(uiColor: .secondarySystemFill).aspectRatio(1, contentMode: .fit)
+                .overlay {
+                    Grid(horizontalSpacing: 6, verticalSpacing: 6) {
+                        ForEach(0..<2) { row in
+                            GridRow { ForEach(0..<2) { column in cover(row * 2 + column, of: covers) } }
+                        }
+                    }
+                    .padding(8)
+                }
+                .clipShape(.rect(cornerRadius: 12, style: .continuous))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(folder.title).font(.subheadline.weight(.semibold)).lineLimit(2)
+                Text(count).font(.footnote).foregroundStyle(Color.quiet).monospacedDigit()
+            }
+        }
+        .contentShape(.rect)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(folder.title), folder, \(count)")
+        .accessibilityIdentifier("folder")
+    }
+
+    @ViewBuilder private func cover(_ index: Int, of covers: [String]) -> some View {
+        if covers.indices.contains(index) { LibraryImage(id: covers[index], size: .tile(200)).clipShape(.rect(cornerRadius: 6, style: .continuous)) } else { Color.clear }
     }
 }
 
@@ -73,7 +125,7 @@ private struct AlbumCard: View {
         }
         .contentShape(.rect)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(album.title), \(album.count == 1 ? "1 photo" : "\(album.count) photos")" + (picks > 0 ? ", \(picks) marked Yes" : ""))
+        .accessibilityLabel("\(album.title), \(album.words)" + (picks > 0 ? ", \(picks) marked Yes" : ""))
         .accessibilityIdentifier("album")
         .task(id: Count(album: album, revision: model.revision, picks: model.decisions.order)) { await model.countPicks(in: album) }
     }

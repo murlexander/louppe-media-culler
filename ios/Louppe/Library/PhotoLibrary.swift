@@ -7,22 +7,52 @@ enum PhotoLibrary {
         let id: String
         let title: String
         let count: Int
+        /// How many of them are videos.
+        var videos = 0
         let cover: String?
         var canAdd: Bool
         /// When its newest photo was taken.
         var end: Date?
+
+        var words: String { CardWords.count(count - videos, videos) }
     }
 
     /// Albums that stand together under one name: his own, those of one folder, shared ones or media types.
+    /// Photos calls a folder of albums a collection, and there may be others in it.
     struct Shelf: Identifiable, Hashable, Sendable {
+        enum Entry: Identifiable, Hashable, Sendable {
+            case album(Album), folder(Shelf)
+            var id: String { switch self { case .album(let album): album.id; case .folder(let folder): folder.id } }
+        }
+
         let id: String
         let title: String
-        var albums: [Album]
+        var entries: [Entry]
+
+        /// All of them, also those in folders further down.
+        var albums: [Album] { entries.flatMap { entry in switch entry { case .album(let album): [album]; case .folder(let folder): folder.albums } } }
+
+        /// This folder, or one anywhere inside.
+        func folder(_ id: String) -> Shelf? {
+            if self.id == id { return self }
+            for case .folder(let folder) in entries { if let found = folder.folder(id) { return found } }
+            return nil
+        }
+
+        /// Without the albums that hold no photos, and without folders where that leaves nothing.
+        var filled: Shelf? {
+            let full = entries.compactMap { entry -> Entry? in
+                switch entry {
+                case .album(let album): album.count == 0 ? nil : entry
+                case .folder(let folder): folder.filled.map(Entry.folder)
+                }
+            }
+            return full.isEmpty ? nil : Shelf(id: id, title: title, entries: full)
+        }
     }
 
-    private static func imageOptions() -> PHFetchOptions {
+    private static func options() -> PHFetchOptions {
         let options = PHFetchOptions()
-        options.predicate = NSPredicate(format: "mediaType == %d", PHAssetMediaType.image.rawValue)
         options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: true)]
         // Photos shows one shot of a burst. The choice among the others is what this app is for.
         options.includeAllBurstAssets = true
@@ -33,18 +63,20 @@ enum PhotoLibrary {
         var photos: [Photo] = []
         photos.reserveCapacity(result.count)
         result.enumerateObjects { asset, _, _ in
+            let isVideo = asset.mediaType == .video
+            guard isVideo || asset.mediaType == .image else { return }
             photos.append(Photo(
                 id: asset.localIdentifier, date: asset.creationDate ?? .distantPast,
                 coordinate: asset.location.map { Coordinate(latitude: $0.coordinate.latitude, longitude: $0.coordinate.longitude) },
                 width: asset.pixelWidth, height: asset.pixelHeight,
-                isScreenshot: asset.mediaSubtypes.contains(.photoScreenshot), isFavorite: asset.isFavorite,
-                burst: asset.burstIdentifier, modified: asset.modificationDate))
+                isScreenshot: asset.mediaSubtypes.contains(isVideo ? .videoScreenRecording : .photoScreenshot), isFavorite: asset.isFavorite,
+                burst: asset.burstIdentifier, modified: asset.modificationDate, isVideo: isVideo, duration: isVideo ? asset.duration : nil))
         }
         return photos
     }
 
     /// By date, the oldest first.
-    static func allPhotos() -> [Photo] { photos(PHAsset.fetchAssets(with: imageOptions())) }
+    static func allPhotos() -> [Photo] { photos(PHAsset.fetchAssets(with: options())) }
 
     /// What files photos consist of, as Photos tells it without opening or downloading one. It says the
     /// type of the picture shown, so only RAWs and edited photos need a look at their list of files.
@@ -60,6 +92,10 @@ enum PhotoLibrary {
             guard !Task.isCancelled else { return kinds }
             for (id, asset) in PhotoAssets.fetch(Array(ids[start..<min(start + 500, ids.count)])) {
                 var types = [asset.contentType]
+                if asset.mediaType == .video {
+                    kinds[id] = FileKind(video: FileKind.name(ofType: types[0].preferredFilenameExtension ?? types[0].identifier))
+                    continue
+                }
                 if raws.contains(id) || asset.hasAdjustments || types[0].conforms(to: .rawImage) {
                     types = PHAssetResource.assetResources(for: asset).filter { $0.type == .photo || $0.type == .alternatePhoto }.map(\.contentType)
                 }
@@ -76,12 +112,12 @@ enum PhotoLibrary {
 
     static func photos(inAlbum id: String) -> [Photo] {
         guard let album = collection(id) else { return [] }
-        let found = photos(PHAsset.fetchAssets(in: album, options: imageOptions()))
+        let found = photos(PHAsset.fetchAssets(in: album, options: options()))
         // An album holds one shot of a burst. The others come from the library.
         let bursts = Set(found.compactMap(\.burst))
         guard !bursts.isEmpty else { return found }
         let present = Set(found.map(\.id))
-        let others = bursts.flatMap { photos(PHAsset.fetchAssets(withBurstIdentifier: $0, options: imageOptions())) }.filter { !present.contains($0.id) }
+        let others = bursts.flatMap { photos(PHAsset.fetchAssets(withBurstIdentifier: $0, options: options())) }.filter { !present.contains($0.id) }
         return (found + others).sorted { $0.date < $1.date }
     }
 
@@ -95,20 +131,15 @@ enum PhotoLibrary {
         return ids
     }
 
-    /// Counts the photos of an album. Videos do not count, because trips and albums show only photos. They
-    /// are fetched all the same: asked for photos alone, Photos goes through the whole library for each album.
     private static func album(_ collection: PHAssetCollection) -> Album {
-        let options = imageOptions()
-        options.predicate = nil
-        let assets = PHAsset.fetchAssets(in: collection, options: options), count = assets.countOfAssets(with: .image)
+        let assets = PHAsset.fetchAssets(in: collection, options: options()), videos = assets.countOfAssets(with: .video), count = assets.countOfAssets(with: .image) + videos
         var cover: PHAsset?
         if count > 0 {
-            // The cover he sees in Photos, unless that is a video.
+            // The cover he sees in Photos.
             if collection.assetCollectionType == .album { cover = PHAsset.fetchKeyAssets(in: collection, options: nil)?.firstObject }
-            if cover?.mediaType != .image { cover = nil }
-            if cover == nil { assets.enumerateObjects(options: .reverse) { asset, _, stop in if asset.mediaType == .image { cover = asset; stop.pointee = true } } }
+            cover = cover ?? assets.lastObject
         }
-        return Album(id: collection.localIdentifier, title: collection.localizedTitle ?? "Untitled", count: count,
+        return Album(id: collection.localIdentifier, title: collection.localizedTitle ?? "Untitled", count: count, videos: videos,
                      cover: cover?.localIdentifier, canAdd: collection.canPerform(.addContent), end: collection.endDate ?? assets.lastObject?.creationDate)
     }
 
@@ -118,45 +149,44 @@ enum PhotoLibrary {
         return found
     }
 
-    /// Favorites and his own albums in the order of Photos, then each folder with what lies in it. A folder
-    /// inside another one says where it is.
-    static func ownShelves() -> [Shelf] {
-        func open(_ children: PHFetchResult<PHCollection>, _ id: String, _ title: String, isFolder: Bool) -> [Shelf] {
-            var shelf = Shelf(id: id, title: title, albums: []), folders: [Shelf] = []
+    /// Favorites, and his own albums and folders in the order of Photos, each folder with what lies in it.
+    static func ownShelf() -> Shelf {
+        func open(_ children: PHFetchResult<PHCollection>, _ id: String, _ title: String) -> Shelf {
+            var shelf = Shelf(id: id, title: title, entries: [])
             children.enumerateObjects { child, _, _ in
                 if let collection = child as? PHAssetCollection {
-                    shelf.albums.append(album(collection))
+                    shelf.entries.append(.album(album(collection)))
                 } else if let folder = child as? PHCollectionList {
-                    let name = folder.localizedTitle ?? "Untitled"
-                    folders += open(PHCollection.fetchCollections(in: folder, options: nil), folder.localIdentifier, isFolder ? "\(title) › \(name)" : name, isFolder: true)
+                    shelf.entries.append(.folder(open(PHCollection.fetchCollections(in: folder, options: nil), folder.localIdentifier, folder.localizedTitle ?? "Untitled")))
                 }
             }
-            return [shelf] + folders
+            return shelf
         }
-        var shelves = open(PHCollection.fetchTopLevelUserCollections(with: nil), "own", "My Albums", isFolder: false)
+        var shelf = open(PHCollection.fetchTopLevelUserCollections(with: nil), "own", "My Albums")
         // With access to selected photos only, Photos names the albums they are in, but not their order or folders.
-        let known = Set(shelves.flatMap(\.albums).map(\.id))
-        shelves[0].albums += albums(.album, .albumRegular).filter { !known.contains($0.localIdentifier) }.map(album)
-        shelves[0].albums.insert(contentsOf: albums(.smartAlbum, .smartAlbumFavorites).map(album), at: 0)
-        return shelves
+        let known = Set(shelf.albums.map(\.id))
+        shelf.entries += albums(.album, .albumRegular).filter { !known.contains($0.localIdentifier) }.map { .album(album($0)) }
+        shelf.entries.insert(contentsOf: albums(.smartAlbum, .smartAlbumFavorites).map { .album(album($0)) }, at: 0)
+        return shelf
     }
 
-    /// The media types that can hold photos. Screenshots are left out, because the grid hides them.
+    /// Screenshots and screen recordings are left out, because the grid hides them.
     private static let mediaTypes: Set<PHAssetCollectionSubtype> = [
-        .smartAlbumSelfPortraits, .smartAlbumLivePhotos, .smartAlbumDepthEffect, .smartAlbumLongExposures, .smartAlbumPanoramas,
+        .smartAlbumVideos, .smartAlbumSlomoVideos, .smartAlbumTimelapses, .smartAlbumCinematic, .smartAlbumSelfPortraits, .smartAlbumLivePhotos, .smartAlbumDepthEffect, .smartAlbumLongExposures, .smartAlbumPanoramas,
         .smartAlbumBursts, .smartAlbumSpatial, .smartAlbumRAW, .smartAlbumAnimated,
     ]
 
     /// Every album Photos lets an app see. There is no way to its People. Picks only ever go into his own,
     /// since what is added to a shared album is sent to others.
-    static func shelves() -> (own: [Shelf], others: [Shelf]) {
-        let own = ownShelves()
+    static func shelves() -> (own: Shelf, others: [Shelf]) {
+        func shelf(_ id: String, _ title: String, _ albums: [PHAssetCollection]) -> Shelf { Shelf(id: id, title: title, entries: albums.map { .album(album($0)) }) }
+        let own = ownShelf()
         // A computer puts albums here by cable. They are in no list of his own.
         let synced = [PHAssetCollectionSubtype.albumSyncedAlbum, .albumSyncedEvent, .albumSyncedFaces, .albumImported].flatMap { albums(.album, $0) }
         return (own, [
-            Shelf(id: "shared", title: "Shared Albums", albums: albums(.album, .albumCloudShared).map(album)),
-            Shelf(id: "synced", title: "From My Mac", albums: synced.map(album)),
-            Shelf(id: "types", title: "Media Types", albums: albums(.smartAlbum, .any).filter { mediaTypes.contains($0.assetCollectionSubtype) }.map(album)),
+            shelf("shared", "Shared Albums", albums(.album, .albumCloudShared)),
+            shelf("synced", "From My Mac", synced),
+            shelf("types", "Media Types", albums(.smartAlbum, .any).filter { mediaTypes.contains($0.assetCollectionSubtype) }),
         ])
     }
 
@@ -164,7 +194,7 @@ enum PhotoLibrary {
     /// them, so `bursts` names the burst of each photo that has one.
     static func count(of ids: [String], bursts: [String: String], inAlbum id: String) -> Int {
         guard let album = collection(id) else { return 0 }
-        let options = imageOptions()
+        let options = options()
         let names = Set(ids.compactMap { bursts[$0] })
         options.predicate = NSCompoundPredicate(orPredicateWithSubpredicates: [
             NSPredicate(format: "localIdentifier IN %@", ids), NSPredicate(format: "burstIdentifier IN %@", Array(names)),
@@ -204,15 +234,13 @@ enum PhotoLibrary {
     }
 
     /// Those of his own albums that photos can be added to, with the newest photos first.
-    static func addable(_ shelves: [Shelf]) -> [Album] {
-        newestFirst(shelves.flatMap(\.albums).filter(\.canAdd))
-    }
+    static func addable(_ shelf: Shelf) -> [Album] { newestFirst(shelf.albums.filter(\.canAdd)) }
 
     static func newestFirst(_ albums: [Album]) -> [Album] { albums.sorted { $0.end ?? .distantPast > $1.end ?? .distantPast } }
 
     /// The newest album of this name that photos can be added to.
     static func album(named title: String) -> Album? {
-        addable(ownShelves()).first { $0.title.compare(title, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame }
+        addable(ownShelf()).first { $0.title.compare(title, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame }
     }
 
     /// Adds photos in the given order, leaving out those already there. Photos that are gone are

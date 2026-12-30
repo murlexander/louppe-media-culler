@@ -1,16 +1,19 @@
 import PhotosUI
 import SwiftUI
 
+/// What can stand over Home.
+enum Page: Hashable { case source(Source), trips, map, albums, folder(String) }
+
 struct HomeScreen: View {
     @Environment(LouppeModel.self) private var model
     @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.scenePhase) private var phase
-    @State private var path: [Source] = []
+    @State private var path: [Page] = []
+    /// The small map grows into the large one.
+    @Namespace private var room
     @State private var asksForDates = false
     @State private var picksMore = false
     @State private var support: SupportSheet?
-    @State private var showsAllTrips = false
-    @State private var showsAllAlbums = false
     /// The width between the margins, which says how many trips and albums stand side by side.
     @State private var width: CGFloat = 0
     /// How far the buttons of an iPad window reach into the page. There is no bar to hold them.
@@ -25,12 +28,19 @@ struct HomeScreen: View {
                 // Only the way back has this name. The page itself has no bar.
                 .toolbar(.hidden, for: .navigationBar)
                 .modifier(TopFade())
-                .navigationDestination(for: Source.self) { source in
-                    // Another card in its place gets a screen of its own.
-                    GridScreen(source: source, decisions: model.decisions, home: { path = [] }, show: { path = [$0.source] }).id(source.id)
+                .navigationDestination(for: Page.self) { page in
+                    switch page {
+                    case .source(let source):
+                        // Another card in its place gets a screen of its own.
+                        GridScreen(source: source, decisions: model.decisions, back: { if !path.isEmpty { path.removeLast() } }, show: { path = [.source($0.source)] }).id(source.id)
+                    case .trips: TripsScreen(room: room) { if path == [.trips] { path.append(.map) } }
+                    case .map: TripsMapScreen { open($0, from: .map) }.navigationTransition(.zoom(sourceID: Page.map, in: room))
+                    case .albums: AlbumsScreen(folder: nil, open: open)
+                    case .folder(let id): AlbumsScreen(folder: id, open: open)
+                    }
                 }
         }
-        .sheet(isPresented: $asksForDates) { DatesSheet { path.append($0) } }
+        .sheet(isPresented: $asksForDates) { DatesSheet { path.append(.source($0)) } }
         .sheet(isPresented: $picksMore) { LimitedPicker().ignoresSafeArea() }
         .modifier(SupportHosting(sheet: $support, isElsewhere: !path.isEmpty || asksForDates || picksMore))
         .task { await model.load() }
@@ -55,11 +65,11 @@ struct HomeScreen: View {
                 Text("Allow access in Settings to choose from your photos.").foregroundStyle(Color.quiet)
             } actions: { SettingsButton() }
         case .limited, .full:
-            if !model.isLoaded { ProgressView() } else { ScrollViewReader { library($0) } }
+            if !model.isLoaded { ProgressView() } else { library }
         }
     }
 
-    private func library(_ page: ScrollViewProxy) -> some View {
+    private var library: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
                 CardsSection { open($0.source) }
@@ -67,9 +77,9 @@ struct HomeScreen: View {
                 if model.photos.isEmpty {
                     ContentUnavailableView("No Photos", systemImage: "photo.on.rectangle")
                 } else {
-                    section("Dates") { DatesRow(open: open, choose: { asksForDates = true }) }
-                    if !model.trips.isEmpty { section("Trips") { trips(page) } }
-                    if model.shelves?.isEmpty != true { section("Albums") { albums(page) } }
+                    section(Text("Dates").font(.title2.bold())) { DatesRow(open: open, choose: { asksForDates = true }) }
+                    if !model.trips.isEmpty { section(heading("Trips", .trips)) { trips } }
+                    if model.shelves?.isEmpty != true { section(heading("Albums", .albums)) { albums } }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -83,53 +93,57 @@ struct HomeScreen: View {
         .onGeometryChange(for: CGFloat.self) { max(0, $0.containerCornerInsets.topLeading.height) } action: { windowButtons = $0 }
     }
 
-    /// Two quick taps open one grid, not two.
+    /// Two quick taps open one grid, not two. A large album takes a moment to open. By then he may be
+    /// somewhere else, and stays there.
     private func open(_ source: Source) {
-        if path.isEmpty, !asksForDates, !picksMore, support == nil { path.append(source) }
+        if path.isEmpty, !asksForDates, !picksMore, support == nil { path.append(.source(source)) }
     }
 
-    private func section(_ title: String, @ViewBuilder content: () -> some View) -> some View {
+    private func open(_ source: Source, from page: Page) {
+        if path.last == page { path.append(.source(source)) }
+    }
+
+    /// Leads to a screen of its own, as the headings in Photos do.
+    private func heading(_ title: String, _ page: Page) -> some View {
+        NavigationLink(value: page) {
+            HStack(spacing: 6) {
+                Text(title).font(.title2.bold())
+                Image(systemName: "chevron.forward").font(.subheadline.bold()).foregroundStyle(Color.quiet)
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain).accessibilityLabel(title).accessibilityIdentifier("all \(title)")
+    }
+
+    private func section(_ title: some View, @ViewBuilder content: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
+            title.accessibilityAddTraits(.isHeader)
             content()
         }
-        // Where the page goes when the section is rolled up: a little above it, clear of the fade at the top.
-        .padding(.top, 16).id(title).padding(.top, -16)
     }
 
-    @ViewBuilder private func trips(_ page: ScrollViewProxy) -> some View {
-        let columns = HomeCount.columns(in: width, atLeast: 320, spacing: 20)
-        let few = HomeCount.trips(of: model.trips.count, columns: columns)
-        let shown = Array(model.trips.prefix(showsAllTrips ? model.trips.count : few)), picks = model.tripPicks
-        // Not a lazy grid. With one above the albums, the way back from an album moves the page by a few rows.
-        Grid(alignment: .topLeading, horizontalSpacing: 20, verticalSpacing: 14) {
-            ForEach(Array(stride(from: 0, to: shown.count, by: columns)), id: \.self) { first in
-                GridRow {
-                    ForEach(shown[first..<min(first + columns, shown.count)]) { trip in
-                        NavigationLink(value: trip) { TripCard(source: trip, picks: picks[trip.id] ?? 0) }.buttonStyle(.plain)
-                    }
-                    // A last row that is not full keeps the width of the columns.
-                    ForEach(min(columns, shown.count - first)..<columns, id: \.self) { _ in Color.clear.frame(maxWidth: .infinity, maxHeight: 0) }
-                }
-            }
-        }
-        if model.trips.count > few { UnrollLine(name: "Trips", count: model.trips.count, isUnrolled: $showsAllTrips, page: page) }
+    @ViewBuilder private var trips: some View {
+        let columns = HomeCount.columns(in: width, atLeast: 320, spacing: 20), few = HomeCount.trips(of: model.trips.count, columns: columns)
+        TripRows(trips: Array(model.trips.prefix(few)), columns: columns)
+        if model.trips.count > few { showAll(model.trips.count, "Trips", .trips) }
     }
 
-    @ViewBuilder private func albums(_ page: ScrollViewProxy) -> some View {
-        // Large text needs the width for the names.
-        let columns = HomeCount.columns(in: width, atLeast: textSize.isAccessibilitySize ? 280 : 104, spacing: 12)
-        let few = HomeCount.albums(of: model.recentAlbums.count, columns: columns)
-        AlbumsGrid(columns: columns, few: few, showsAll: showsAllAlbums) { source in
-            // A large album takes a moment to open. By then he may be somewhere else, and stays there.
-            open(source)
+    @ViewBuilder private var albums: some View {
+        let columns = HomeCount.columns(in: width, atLeast: AlbumsGrid.least(textSize), spacing: 12), few = HomeCount.albums(of: model.recentAlbums.count, columns: columns)
+        if model.shelves == nil { ProgressView().frame(maxWidth: .infinity, minHeight: 200) } else {
+            AlbumsGrid(columns: columns, shelves: [PhotoLibrary.Shelf(id: "recent", title: "", entries: model.recentAlbums.prefix(few).map { .album($0) })], open: open)
         }
-        if model.recentAlbums.count > few { UnrollLine(name: "Albums", count: model.recentAlbums.count, isUnrolled: $showsAllAlbums, page: page) }
+        if model.recentAlbums.count > few { showAll(model.recentAlbums.count, "Albums", .albums) }
+    }
+
+    private func showAll(_ count: Int, _ name: String, _ page: Page) -> some View {
+        NavigationLink("Show All \(count)", value: page).buttonStyle(HomeButton(color: .quiet)).accessibilityLabel("Show All \(count) \(name)")
     }
 
     private var limited: some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(model.photos.count == 1 ? "Louppe can see 1 photo" : "Louppe can see \(model.photos.count) photos")
+            let videos = model.photos.count(where: \.isVideo)
+            Text("Louppe can see \(CardWords.count(model.photos.count - videos, videos))")
             Spacer()
             Button("Choose More") { picksMore = true }.buttonStyle(.glass)
         }
@@ -150,7 +164,7 @@ private struct DatesSheet: View {
             Form {
                 DatePicker("From", selection: $start, displayedComponents: .date)
                 DatePicker("To", selection: $end, displayedComponents: .date)
-                LabeledContent("Photos", value: "\(source.photos.count)")
+                LabeledContent("Photos and Videos", value: "\(source.photos.count)")
             }
             .navigationTitle("Dates").navigationBarTitleDisplayMode(.inline)
             .toolbar {

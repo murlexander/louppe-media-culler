@@ -417,7 +417,7 @@ final class ImageLoader {
     private nonisolated static func isAway(_ asset: PHAsset?) async -> Bool {
         guard let asset else { return false }
         let resources = PHAssetResource.assetResources(for: asset)
-        guard let shown = resources.first(where: { $0.type == .fullSizePhoto }) ?? resources.first(where: { $0.type == .photo }) else { return false }
+        guard let shown = [.fullSizePhoto, .photo, .fullSizeVideo, .video].lazy.compactMap({ type in resources.first { $0.type == type } }).first else { return false }
         let options = PHAssetResourceRequestOptions()
         options.isNetworkAccessAllowed = false
         let once = Once()

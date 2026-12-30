@@ -35,7 +35,7 @@ struct GridTitle {
         let going = isListing ? ", still reading" : grouped != nil ? ", grouping" : ""
         switch (filter.what, filter.mark) {
         case (.everything, nil):
-            let all = CardWords.count(counts.matching)
+            let videos = counts.videos + counts.hidden[.recording, default: 0], all = CardWords.count(counts.matching - videos, videos)
             return ["\(all), \(counts.hiddenCount) of them usually hidden\(going)", "\(all), \(counts.hiddenCount) usually hidden\(going)", all + going]
         default:
             let whole = filter.what == .everything ? counts.total + counts.hiddenCount : counts.total

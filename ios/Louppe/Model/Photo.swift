@@ -27,6 +27,7 @@ struct Photo: Identifiable, Hashable, Sendable {
     var coordinate: Coordinate?
     var width = 4032
     var height = 3024
+    /// Or a recording of the screen, for a video.
     var isScreenshot = false
     var isFavorite = false
     /// Shared by all shots of one camera burst.
@@ -60,7 +61,7 @@ extension Photo {
 
 /// Where a picture came from. Screenshots are known at once; the rest needs a look inside the file.
 enum PhotoKind: String, Codable, CaseIterable, Sendable {
-    case camera, screenshot, receipt, saved
+    case camera, screenshot, recording, receipt, saved
 }
 
 /// The result of looking inside one picture: its kind and its feature print.
@@ -83,6 +84,6 @@ struct PhotoReading: Codable, Sendable {
 /// A picture not looked at yet counts as a photo.
 enum CameraFilter {
     static func kind(of photo: Photo, reading: PhotoReading?) -> PhotoKind {
-        photo.isScreenshot ? .screenshot : reading?.kind ?? .camera
+        photo.isScreenshot ? photo.isVideo ? .recording : .screenshot : reading?.kind ?? .camera
     }
 }
