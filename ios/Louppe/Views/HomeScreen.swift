@@ -125,7 +125,6 @@ struct HomeScreen: View {
     @ViewBuilder private var trips: some View {
         let columns = HomeCount.columns(in: width, atLeast: 320, spacing: 20), few = HomeCount.trips(of: model.trips.count, columns: columns)
         TripRows(trips: Array(model.trips.prefix(few)), columns: columns)
-        if model.trips.count > few { showAll(model.trips.count, "Trips", .trips) }
     }
 
     @ViewBuilder private var albums: some View {
@@ -133,11 +132,6 @@ struct HomeScreen: View {
         if model.shelves == nil { ProgressView().frame(maxWidth: .infinity, minHeight: 200) } else {
             AlbumsGrid(columns: columns, shelves: [PhotoLibrary.Shelf(id: "recent", title: "", entries: model.recentAlbums.prefix(few).map { .album($0) })], open: open)
         }
-        if model.recentAlbums.count > few { showAll(model.recentAlbums.count, "Albums", .albums) }
-    }
-
-    private func showAll(_ count: Int, _ name: String, _ page: Page) -> some View {
-        NavigationLink("Show All \(count)", value: page).buttonStyle(HomeButton(color: .quiet)).accessibilityLabel("Show All \(count) \(name)")
     }
 
     private var limited: some View {

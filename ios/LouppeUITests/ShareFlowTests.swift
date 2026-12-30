@@ -69,7 +69,7 @@ import XCTest
         // A simulator without trips has only its albums.
         XCTAssertTrue(album.waitForExistence(timeout: 90) || app.buttons["trip"].firstMatch.exists)
         // Home shows about ten albums, and other tests may have left newer ones.
-        let all = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Show All' AND label CONTAINS[c] 'albums'")).firstMatch
+        let all = app.buttons["all Albums"].firstMatch
         for _ in 0..<12 where !album.exists || !album.isHittable {
             if all.exists, all.isHittable { all.tap() } else { app.swipeUp() }
             usleep(700_000)
