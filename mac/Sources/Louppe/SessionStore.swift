@@ -9780,6 +9780,7 @@ final class SessionStore: ObservableObject {
             persistenceRejectedInvalidSnapshot = false
         }
         persistenceAccess = nil
+        Task { [persistence] in await persistence.releaseKeptSnapshot() }
         persistenceGenerationAccessID = nil
         durableSessionChangeGeneration = nil
         sessionChangeGeneration = 0

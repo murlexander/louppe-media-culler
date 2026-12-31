@@ -2429,7 +2429,7 @@ struct PreparedPhotoFilter {
 
 // MARK: - Session sidecar file (.louppe_session.json)
 
-struct SessionEntry: Codable, Sendable {
+struct SessionEntry: Codable, Equatable, Sendable {
     var filename: String
     var pairedFilename: String?
     var rating: String
@@ -2449,6 +2449,29 @@ struct SessionEntry: Codable, Sendable {
     /// Added in schema 6. Exact relative parent-directory bytes captured
     /// before Louppe first organizes this physical file.
     var organizationOriginFolderPathBytes: Data? = nil
+
+    /// Whether both write the same bytes into a session file. `==` alone calls
+    /// two Unicode spellings of one name equal.
+    func encodesLike(_ other: SessionEntry) -> Bool {
+        self == other && namesFileLike(other)
+            && Self.sameBytes(rating, other.rating)
+            && Self.sameBytes(contentSHA256, other.contentSHA256)
+            && Self.sameBytes(fileIdentity?.volumeRootPath, other.fileIdentity?.volumeRootPath)
+            && Self.sameBytes(fileIdentity?.volumeUUIDString, other.fileIdentity?.volumeUUIDString)
+    }
+
+    func namesFileLike(_ other: SessionEntry) -> Bool {
+        Self.sameBytes(filename, other.filename) && Self.sameBytes(pairedFilename, other.pairedFilename)
+    }
+
+    private static func sameBytes(_ a: String?, _ b: String?) -> Bool {
+        guard var a, var b else { return a == nil && b == nil }
+        return a.withUTF8 { a in
+            b.withUTF8 { b in
+                a.count == b.count && (a.isEmpty || memcmp(a.baseAddress!, b.baseAddress!, a.count) == 0)
+            }
+        }
+    }
 }
 
 /// Retain the old decision even after an explicit or verified restoration.
@@ -2478,6 +2501,19 @@ struct SessionFile: Codable, Sendable {
     var snapshotGeneration: UInt64? = nil
     /// Schema 7: unresolved decisions and resolved history survive every save.
     var recoveryEntries: [SessionRecoveryEntry]? = nil
+
+    /// Positions of the entries that `old` writes differently. Nil when files
+    /// were added, removed, renamed or reordered, or the format differs.
+    func changedEntries(since old: SessionFile) -> [Int]? {
+        guard version == old.version, fileIDEncoding == old.fileIDEncoding,
+              entries.count == old.entries.count else { return nil }
+        var changed: [Int] = []
+        for index in entries.indices where !entries[index].encodesLike(old.entries[index]) {
+            guard entries[index].namesFileLike(old.entries[index]) else { return nil }
+            changed.append(index)
+        }
+        return changed
+    }
 }
 
 /// Resolves sidecar ratings by byte-exact file ID, with a read-only fallback

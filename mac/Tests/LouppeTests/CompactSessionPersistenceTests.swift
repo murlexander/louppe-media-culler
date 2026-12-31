@@ -34,6 +34,67 @@ final class CompactSessionPersistenceTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: backup), bytes)
     }
 
+    /// Later saves copy unchanged entries from the one before. One wrong byte loses a decision.
+    func testEverySaveAfterAnyEditWritesTheBytesOfAFullEncode() async throws {
+        let fixture = try makeFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        var session = try makeSession(fixture)
+        let template = session.entries[0]
+        func identity(root: String) -> FileOperationJournal.FileIdentity {
+            let time = FileOperationJournal.FileIdentity.Timestamp(seconds: 4, nanoseconds: 5)
+            return .init(volumeRootPath: root, volumeUUIDString: nil, systemNumber: 1, fileNumber: 2, logicalSize: 3,
+                         modificationTime: time, statusChangeTime: time, birthTime: time)
+        }
+        // One name in its two Unicode spellings, equal under `==`.
+        let roots = ["/Volumes/Caf\u{E9}", "/Volumes/Cafe\u{301}", "/"]
+        var made = 0
+        func newEntry() -> SessionEntry {
+            var entry = template
+            made += 1
+            entry.filename = ["IMG_\(made).JPG", "Caf%C3%A9/\(made).JPG", "Cafe%CC%81/\(made).JPG", "%F0%9F%93%B7%22\(made).RAF"][made % 4]
+            entry.fileIdentity = identity(root: roots[made % 3])
+            return entry
+        }
+        session.entries = (0..<12).map { _ in newEntry() }
+        let persistence = SessionPersistence(backupDirectory: fixture.backups)
+        var random = EquivalenceRandom(seed: 7)
+        for round in 0..<120 {
+            let last = session.entries.count - 1
+            for index in round == 0 ? [] : [[0], [last / 2], [last], [0, 1, last], Array(0...last), []].randomElement(using: &random)! {
+                switch Int.random(in: 0..<8, using: &random) {
+                case 0: session.entries[index].rating = Rating.yes.rawValue
+                case 1: session.entries[index].ratedAt = Date(timeIntervalSince1970: .random(in: 0...4e9, using: &random))
+                case 2: session.entries[index].stars = StarRating.allCases.randomElement(using: &random)
+                case 3: session.entries[index].colorLabel = nil
+                case 4: session.entries[index].contentSHA256 = nil
+                case 5: session.entries[index].organizationOriginFolderPathBytes = Data("\(round)/\u{E9}".utf8)
+                default: session.entries[index].fileIdentity = identity(root: roots.randomElement(using: &random)!)
+                }
+            }
+            switch round % 10 {
+            case 3: session.entries.remove(at: .random(in: 0...last, using: &random))
+            case 5: session.entries.insert(newEntry(), at: .random(in: 0...last, using: &random))
+            case 7: session.entries[.random(in: 0...last, using: &random)].filename = newEntry().filename
+            case 8: session.entries.swapAt(0, last)
+            case 9: session.recoveryEntries = round % 20 == 9 ? nil : [.init(entry: session.entries[0])]
+            default: break
+            }
+            session.scannedAt = Date(timeIntervalSince1970: Double(round))
+            let saved = await persistence.save(session, for: fixture.photos, sequence: UInt64(round + 1))
+            XCTAssertEqual(saved, .savedToSidecar)
+            session.snapshotGeneration = UInt64(round + 1)
+            XCTAssertEqual(try Data(contentsOf: fixture.sidecar), try SessionPersistence.encodeSnapshot(session), "Round \(round)")
+        }
+        // Entries that did change still go through every check.
+        for spoil in [{ $0.entries[3].rating = "maybe" }, { $0.entries[3].fileIdentity = nil },
+                      { $0.entries[3].filename = $0.entries[4].filename }] as [(inout SessionFile) -> Void] {
+            var spoiled = session
+            spoil(&spoiled)
+            let result = await persistence.save(spoiled, for: fixture.photos, sequence: 1_000)
+            XCTAssertEqual(result, .rejectedInvalidSnapshot)
+        }
+    }
+
     func testCompactEncoderPreservesLegacyPairAndAbsentSchemaMarkers() throws {
         let session = SessionFile(
             version: 1, sourcePath: "/private/tmp/LouppeLegacy", scannedAt: Date(timeIntervalSince1970: 10),

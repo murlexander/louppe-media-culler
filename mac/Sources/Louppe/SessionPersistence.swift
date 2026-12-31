@@ -23,6 +23,9 @@ protocol SessionPersistenceClient: Sendable {
     /// Optional head start for the `read` that takes it.
     func prepareRead(for folder: URL) async -> SessionPersistence.PreparedRead?
 
+    /// The folder closed: memory held only to make its next save cheaper can go.
+    func releaseKeptSnapshot() async
+
     func read(
         for folder: URL,
         folderIdentity: SessionPersistence.SourceFolderIdentity,
@@ -34,6 +37,8 @@ protocol SessionPersistenceClient: Sendable {
 
 extension SessionPersistenceClient {
     func prepareRead(for folder: URL) async -> SessionPersistence.PreparedRead? { nil }
+
+    func releaseKeptSnapshot() async {}
 
     func read(
         for folder: URL,
@@ -531,6 +536,12 @@ actor SessionPersistence: SessionPersistenceClient {
     /// Louppe-owned revision after reconnect without weakening ordinary CAS.
     private var possibleCommittedSidecarRevisionByAccessID:
         [UUID: SidecarRevision] = [:]
+    /// The last snapshot checked and encoded, so the next save checks and
+    /// encodes only the entries that changed.
+    private var keptSnapshot: EncodedSnapshot?
+    /// Files past this size (about 35,000 photos) aren't kept in memory.
+    private static let maximumKeptBytes = 16 * 1_024 * 1_024
+    private let memoryPressure = DispatchSource.makeMemoryPressureSource(eventMask: [.warning, .critical])
     private let maximumSnapshotBytes: Int
     private let backupDirectory: URL
     private let lockDirectory: URL
@@ -576,6 +587,14 @@ actor SessionPersistence: SessionPersistenceClient {
         self.lockDirectory = FileManager.default.temporaryDirectory
             .appendingPathComponent("Louppe/SessionLocks", isDirectory: true)
         self.backupDirectory = backupDirectory ?? Self.defaultBackupDirectory
+        memoryPressure.setEventHandler { [weak self] in Task { await self?.releaseKeptSnapshot() } }
+        memoryPressure.activate()
+    }
+
+    deinit { memoryPressure.cancel() }
+
+    func releaseKeptSnapshot() async {
+        keptSnapshot = nil
     }
 
     /// `Application Support/Louppe/Sessions`.
@@ -592,10 +611,59 @@ actor SessionPersistence: SessionPersistenceClient {
     /// One encoding policy for durable snapshots and direct CPU measurements.
     /// Sorted keys retain deterministic bytes without indentation overhead.
     static func encodeSnapshot(_ session: SessionFile) throws -> Data {
+        try snapshotEncoder().encode(session)
+    }
+
+    private static func snapshotEncoder() -> JSONEncoder {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.sortedKeys]
-        return try encoder.encode(session)
+        return encoder
+    }
+
+    struct EncodedSnapshot: Sendable {
+        let session: SessionFile
+        /// Exactly what `encodeSnapshot(session)` returns.
+        let data: Data
+        /// Where each entry ends in `data`.
+        fileprivate let entryEnds: [Int]
+    }
+
+    /// Encodes the entries at `changed` and copies every other one from `kept`.
+    /// Without `kept`, encodes all of them.
+    static func encodeSnapshot(
+        _ session: SessionFile, reusing kept: (snapshot: EncodedSnapshot, changed: [Int])?
+    ) throws -> EncodedSnapshot {
+        let encoder = snapshotEncoder()
+        // Sorted keys put `entries` first, so everything else follows the list.
+        let head = Data(#"{"entries":["#.utf8)
+        var envelope = session
+        envelope.entries = []
+        let shell = try encoder.encode(envelope)
+        guard shell.starts(with: head) else { throw CocoaError(.coderInvalidValue) }
+
+        var data = Data(capacity: (kept?.snapshot.data.count ?? session.entries.count * 512) + 4_096)
+        data.append(head)
+        var ends: [Int] = []
+        ends.reserveCapacity(session.entries.count)
+        func copyKept(upTo end: Int) {
+            guard let old = kept?.snapshot, ends.count < end else { return }
+            // Starts with the comma after the entry before it, if there is one.
+            let start = ends.isEmpty ? head.count : old.entryEnds[ends.count - 1]
+            let shift = data.count - start
+            let range = ends.count..<end
+            data.append(old.data[start..<old.entryEnds[end - 1]])
+            for index in range { ends.append(old.entryEnds[index] + shift) }
+        }
+        for index in kept?.changed ?? Array(session.entries.indices) {
+            copyKept(upTo: index)
+            if index > 0 { data.append(UInt8(ascii: ",")) }
+            data.append(try encoder.encode(session.entries[index]))
+            ends.append(data.count)
+        }
+        copyKept(upTo: session.entries.count)
+        data.append(shell[head.count...])
+        return EncodedSnapshot(session: session, data: data, entryEnds: ends)
     }
 
     func save(
@@ -609,8 +677,15 @@ actor SessionPersistence: SessionPersistenceClient {
         guard sequence > latestSequenceByFolder[folderKey, default: 0] else {
             return .superseded
         }
+        // Everything in the kept snapshot passed these checks, and unchanged
+        // names keep unique IDs unique, so only changed entries need them again.
+        let reusable = keptSnapshot.flatMap { kept in
+            session.changedEntries(since: kept.session).map { (snapshot: kept, changed: $0) }
+        }
+        var unchecked = session
+        if let reusable { unchecked.entries = reusable.changed.map { session.entries[$0] } }
         guard Self.sessionIsValidForWrite(
-            session,
+            unchecked,
             sourceFolder: sourceFolder
         ) else {
             return .rejectedInvalidSnapshot
@@ -635,7 +710,9 @@ actor SessionPersistence: SessionPersistenceClient {
 
         let data: Data
         do {
-            data = try Self.encodeSnapshot(persistedSession)
+            let encoded = try Self.encodeSnapshot(persistedSession, reusing: reusable)
+            data = encoded.data
+            keptSnapshot = data.count <= Self.maximumKeptBytes ? encoded : nil
         } catch {
             return .failed(SaveFailure(sidecar: .encoding, backup: .encoding))
         }
@@ -1206,6 +1283,7 @@ actor SessionPersistence: SessionPersistenceClient {
             LegacySidecarRelocationAuthorization?,
         prepared: PreparedRead?
     ) async -> ReadResult {
+        keptSnapshot = nil
         let sourceFolder = folder
         guard folderIdentity.matches(folder: sourceFolder) else {
             return ReadResult(
