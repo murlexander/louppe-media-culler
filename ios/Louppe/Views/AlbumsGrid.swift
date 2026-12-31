@@ -29,6 +29,10 @@ struct AlbumsGrid: View {
     let columns: Int
     let shelves: [PhotoLibrary.Shelf]
     var hasTitles = false
+    /// Shapes for albums that Photos has not named yet.
+    var awaited = 0
+    /// The places that are kept, filled or not.
+    var room = 0
     /// Into a folder, by the keyboard. A tap follows its link.
     var enter: (String) -> Void = { _ in }
     let open: (Source) -> Void
@@ -38,7 +42,8 @@ struct AlbumsGrid: View {
     static func least(_ size: DynamicTypeSize) -> CGFloat { size.isAccessibilitySize ? 280 : 104 }
 
     var body: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: columns), alignment: .leading, spacing: 16) {
+        let filled = hasTitles ? 0 : shelves.reduce(0) { $0 + $1.entries.count }
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: columns), alignment: .leading, spacing: 12) {
             ForEach(shelves) { shelf in
                 Section {
                     ForEach(shelf.entries) { entry in
@@ -47,6 +52,16 @@ struct AlbumsGrid: View {
                             .reached { opening.show(album, in: model, then: open) }
                         case .folder(let folder): NavigationLink(value: Page.folder(folder.id)) { AlbumFolderCard(folder: folder) }.buttonStyle(.plain)
                             .reached { enter(folder.id) }
+                        }
+                    }
+                    // A place without an album is as large as one, so a row is as tall with it as without. Outside the section it
+                    // would begin a row of its own.
+                    if shelf.id == shelves.last?.id {
+                        ForEach(filled..<max(filled, filled + awaited, room), id: \.self) { place in
+                            AlbumPlace { if place < filled + awaited { Color(uiColor: .secondarySystemFill) } } words: {
+                                if place < filled + awaited { VStack(alignment: .leading, spacing: 8) { HomeBar(width: 64, height: 11); HomeBar(width: 28, height: 9) }.padding(.top, 3) }
+                            }
+                            .accessibilityHidden(true)
                         }
                     }
                 } header: {
@@ -131,6 +146,23 @@ private struct AlbumFolderCard: View {
     }
 }
 
+/// The room of an album: a square, and under it two lines of name and one of numbers, whatever it holds. So every
+/// row is as tall as the next, and a longer name moves nothing.
+struct AlbumPlace<Picture: View, Words: View>: View {
+    @ViewBuilder let picture: Picture
+    @ViewBuilder let words: Words
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Color.clear.aspectRatio(1, contentMode: .fit).overlay { picture }.clipShape(.rect(cornerRadius: 12, style: .continuous))
+            // Never seen. It only measures the lines, with the 2 points between them.
+            Text("\(Text("A\nA\n").font(.subheadline.weight(.semibold)))\(Text("A").font(.footnote))").padding(.bottom, 2).hidden()
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .overlay(alignment: .topLeading) { words }
+        }
+    }
+}
+
 private struct AlbumCard: View {
     @Environment(LouppeModel.self) private var model
     let album: PhotoLibrary.Album
@@ -141,17 +173,17 @@ private struct AlbumCard: View {
 
     var body: some View {
         let picks = model.albumPicks[album.id] ?? 0
-        VStack(alignment: .leading, spacing: 6) {
-            Color.clear.aspectRatio(1, contentMode: .fit)
+        AlbumPlace {
+            Color.clear
                 .overlay { if let cover = album.cover { LibraryImage(id: cover, size: .tile(ImageLoader.quickSide), cover: .album) } }
                 .overlay { if isOpening { ProgressView().padding(12).background(.regularMaterial, in: .circle) } }
                 .moves(with: isOpening)
-                .clipShape(.rect(cornerRadius: 12, style: .continuous))
+        } words: {
             VStack(alignment: .leading, spacing: 2) {
                 Text(album.title).font(.subheadline.weight(.semibold)).lineLimit(2)
                 HStack(spacing: 8) {
-                    Text("\(album.count)").foregroundStyle(Color.quiet)
-                    if picks > 0 { Text("\(picks) Yes").foregroundStyle(Color.yes).contentTransition(.numericText()) }
+                    Text("\(album.count)").foregroundStyle(Color.quiet).lineLimit(1)
+                    if picks > 0 { Text("\(picks) Yes").foregroundStyle(Color.yes).lineLimit(1).contentTransition(.numericText()) }
                 }
                 .font(.footnote).monospacedDigit().moves(with: picks)
             }

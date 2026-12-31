@@ -17,6 +17,13 @@ enum HomeCount {
         max(1, Int((width + spacing) / (least + spacing)))
     }
 
+    /// The rows that so many fill.
+    static func rows(_ count: Int, _ columns: Int) -> Int { (count + columns - 1) / columns }
+
+    /// What Home is laid out for when nothing says how many there are: the most albums it shows, and a usual number of media types.
+    static let mostAlbums = 12
+    static let usualTypes = 6
+
     private static var test: Int? {
         #if DEBUG
         ProcessInfo.processInfo.environment["POCKET_FEW"].flatMap { Int($0) }
@@ -88,12 +95,17 @@ struct DatesRow: View {
 struct MediaTypes: View {
     @Environment(LouppeModel.self) private var model
     let columns: Int
+    /// Shapes for those that Photos has not named yet.
+    var awaited = 0
+    /// The places that are kept, filled or not. Nil: as many as there are media types.
+    var room: Int?
     let open: (Source) -> Void
     @State private var opening = AlbumOpening()
 
     var body: some View {
+        let types = model.mediaTypes.prefix(room ?? .max)
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: columns), spacing: 8) {
-            ForEach(model.mediaTypes) { type in
+            ForEach(types) { type in
                 Button { opening.show(type, in: model, then: open) } label: {
                     HStack(spacing: 8) {
                         Image(systemName: type.symbol ?? "photo").frame(minWidth: 22)
@@ -108,6 +120,12 @@ struct MediaTypes: View {
                 .buttonStyle(HomeButton(padding: 14, fills: true))
                 .reached { opening.show(type, in: model, then: open) }
                 .accessibilityLabel("\(type.title), \(type.words)").accessibilityIdentifier("media type")
+            }
+            ForEach(types.count..<max(types.count, types.count + awaited, room ?? 0), id: \.self) { place in
+                // As tall as a button, whatever the size of the text.
+                Text("A").font(.subheadline).padding(.vertical, 6).frame(maxWidth: .infinity, minHeight: 44).hidden()
+                    .background { if place < types.count + awaited { Capsule().fill(Color(uiColor: .secondarySystemFill)) } }
+                    .accessibilityHidden(true)
             }
         }
         .onDisappear { opening.cancel() }
@@ -151,23 +169,34 @@ struct TripRows: View {
     @Environment(LouppeModel.self) private var model
     let trips: [HomeMemory.Trip]
     let columns: Int
+    /// Shapes for trips that Photos has not named yet.
+    var awaited = 0
+    /// The rows that are kept, filled or not.
+    var rows = 0
     /// A finger is down on one.
     var touch: (HomeMemory.Trip) -> Void = { _ in }
     let open: (HomeMemory.Trip) -> Void
 
     var body: some View {
-        let picks = model.homePicks
+        let picks = model.homePicks, drawn = trips.count + awaited, places = max(drawn, rows * columns)
         // Not a lazy grid. With one above the albums, the way back from an album moves Home by a few rows.
-        Grid(alignment: .topLeading, horizontalSpacing: 20, verticalSpacing: 14) {
-            ForEach(Array(stride(from: 0, to: trips.count, by: columns)), id: \.self) { first in
+        Grid(alignment: .topLeading, horizontalSpacing: 20, verticalSpacing: 6) {
+            ForEach(Array(stride(from: 0, to: places, by: columns)), id: \.self) { first in
                 GridRow {
-                    ForEach(trips[first..<min(first + columns, trips.count)]) { trip in
+                    ForEach(trips[min(first, trips.count)..<min(first + columns, trips.count)]) { trip in
                         Button { open(trip) } label: { TripCard(trip: trip, picks: picks[trip.id] ?? 0) }
                             .buttonStyle(ReadsAhead { touch(trip) })
                             .reached { open(trip) }
                     }
+                    // A place without a trip is as large as one, so a row is as tall with it as without.
+                    ForEach(min(max(first, trips.count), first + columns)..<min(first + columns, places), id: \.self) { place in
+                        TripPlace { if place < drawn { RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(uiColor: .secondarySystemFill)) } } words: {
+                            if place < drawn { VStack(alignment: .leading, spacing: 9) { HomeBar(width: 96, height: 13); HomeBar(width: 132, height: 10); HomeBar(width: 72, height: 10) } }
+                        }
+                        .accessibilityHidden(true)
+                    }
                     // A last row that is not full keeps the width of the columns.
-                    ForEach(min(columns, trips.count - first)..<columns, id: \.self) { _ in Color.clear.frame(maxWidth: .infinity, maxHeight: 0) }
+                    ForEach(min(columns, places - first)..<columns, id: \.self) { _ in Color.clear.frame(maxWidth: .infinity, maxHeight: 0) }
                 }
             }
         }
@@ -184,10 +213,38 @@ extension TripRows {
     }
 }
 
+/// A line of a shape that stands for words.
+struct HomeBar: View {
+    let width: CGFloat
+    let height: CGFloat
+    var body: some View { RoundedRectangle(cornerRadius: 4, style: .continuous).fill(Color(uiColor: .secondarySystemFill)).frame(width: width, height: height) }
+}
+
+/// The room of a trip: three pictures wide, and as tall as two lines of name, the dates and the counts, whatever it
+/// holds. So a trip stands where its shape stood, and a longer name or a missing picture moves nothing.
+struct TripPlace<Pictures: View, Words: View>: View {
+    @Environment(\.dynamicTypeSize) private var textSize
+    @ViewBuilder let pictures: Pictures
+    @ViewBuilder let words: Words
+
+    var body: some View {
+        // Large text needs the whole width, and a second line for the dates.
+        let isLarge = textSize.isAccessibilitySize
+        let layout = isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
+        layout {
+            Color.clear.frame(width: (isLarge ? 84 : 56) * 3 + 4, height: isLarge ? 112 : 76).overlay(alignment: .leading) { pictures }
+            // Never seen. It only measures the lines, with the 2 points between them.
+            Text("\(Text("A\nA\n").font(.headline))\(Text(isLarge ? "A\nA\nA" : "A\nA").font(.subheadline))").padding(.vertical, 2).hidden()
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .overlay(alignment: isLarge ? .topLeading : .leading) { words }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
 /// Three pictures of a trip, and beside them its name, dates and counts.
 struct TripCard: View {
     @Environment(\.dynamicTypeSize) private var textSize
-    @Environment(\.redactionReasons) private var redaction
     let trip: HomeMemory.Trip
     let picks: Int
 
@@ -195,73 +252,36 @@ struct TripCard: View {
     init(source: Source, picks: Int) { self.init(trip: HomeMemory.Trip(source), picks: picks) }
 
     var body: some View {
-        // Large text needs the whole width.
         let isLarge = textSize.isAccessibilitySize, count = CardWords.count(trip.photos - trip.videos, trip.videos)
-        let layout = isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
-        layout {
+        TripPlace {
             HStack(spacing: 2) {
                 // By the photo's own name, so that a picture stays when Photos confirms what was remembered.
                 ForEach(trip.covers, id: \.self) { id in
-                    Group { if redaction.contains(.placeholder) { Color(uiColor: .secondarySystemFill) } else { LibraryImage(id: id, size: .tile(300), cover: .trip) } }
-                        .frame(width: isLarge ? 84 : 56, height: isLarge ? 112 : 76)
+                    LibraryImage(id: id, size: .tile(300), cover: .trip).frame(width: isLarge ? 84 : 56, height: isLarge ? 112 : 76)
                 }
             }
             .clipShape(.rect(cornerRadius: 12, style: .continuous))
-            VStack(alignment: .leading, spacing: 2) {
-                Text(trip.title).font(.headline).lineLimit(isLarge ? nil : 2)
-                Text(trip.dates).font(.subheadline).foregroundStyle(Color.quiet)
-                HStack(spacing: 8) {
-                    ViewThatFits(in: .horizontal) { Text(count).lineLimit(1); Text("\(trip.photos) items").lineLimit(1) }.foregroundStyle(Color.quiet)
-                    if picks > 0 { Text("\(picks) Yes").foregroundStyle(Color.yes) }
-                }
-                .font(.subheadline).monospacedDigit()
-            }
-            .fixedSize(horizontal: false, vertical: true)
+        } words: {
+            // Four lines have room. Dates that need two give one up to a name that needs two.
+            if isLarge { words(count, dates: 2) } else { ViewThatFits(in: .vertical) { words(count, dates: 2); words(count, dates: 1) } }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(.rect)
         .pointed(.rect(cornerRadius: 12, style: .continuous))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(trip.title), \(trip.dates), \(count)" + (picks > 0 ? ", \(picks) marked Yes" : ""))
         .accessibilityIdentifier("trip")
     }
-}
 
-/// Stands where trips, albums and media types will be when nothing is remembered, as on the first start: plain
-/// shapes of their size, still, and nothing to tap.
-struct HomeBlank: View {
-    enum Part { case trips, albums, types }
-    let part: Part
-    let columns: Int
-
-    var body: some View {
-        Group {
-            switch part {
-            case .trips:
-                let count = HomeCount.trips(of: HomeCount.mostTrips, columns: columns)
-                TripRows(trips: (0..<count).map { HomeMemory.Trip(id: "blank \($0)", title: "A place", dates: "8 June 2026", start: .distantPast, end: .distantPast, photos: 100, videos: 0, covers: ["1", "2", "3"]) },
-                         columns: columns) { _ in }
-            case .albums:
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: columns), alignment: .leading, spacing: 16) {
-                    ForEach(0..<HomeCount.albums(of: 12, columns: columns), id: \.self) { _ in
-                        VStack(alignment: .leading, spacing: 6) {
-                            Color(uiColor: .secondarySystemFill).aspectRatio(1, contentMode: .fit).clipShape(.rect(cornerRadius: 12, style: .continuous))
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("An album").font(.subheadline.weight(.semibold)).lineLimit(1)
-                                Text("100").font(.footnote)
-                            }
-                        }
-                    }
-                }
-            case .types:
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: columns), spacing: 8) {
-                    ForEach(0..<6, id: \.self) { _ in
-                        Button {} label: { HStack(spacing: 8) { Text("Media type"); Spacer(minLength: 4); Text("100") } }.buttonStyle(HomeButton(padding: 14, fills: true))
-                    }
-                }
+    private func words(_ count: String, dates lines: Int) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(trip.title).font(.headline).lineLimit(2)
+            Text(trip.dates).font(.subheadline).foregroundStyle(Color.quiet).lineLimit(lines).minimumScaleFactor(lines == 1 ? 0.8 : 1)
+            HStack(spacing: 8) {
+                ViewThatFits(in: .horizontal) { Text(count).lineLimit(1); Text("\(trip.photos) items").lineLimit(1) }.foregroundStyle(Color.quiet)
+                if picks > 0 { Text("\(picks) Yes").foregroundStyle(Color.yes).lineLimit(1) }
             }
+            .font(.subheadline).monospacedDigit()
         }
-        .redacted(reason: .placeholder)
-        .disabled(true).allowsHitTesting(false).accessibilityHidden(true)
+        .fixedSize(horizontal: false, vertical: true)
     }
 }

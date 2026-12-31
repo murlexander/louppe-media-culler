@@ -93,18 +93,28 @@ extension HomeMemory {
     /// loads as on a first open.
     static func read() -> HomeMemory? {
         guard isKept, let data = try? Data(contentsOf: url), !data.isEmpty else { return nil }
-        guard let memory = try? JSONDecoder().decode(HomeMemory.self, from: data), memory.version == version, memory.words == words else {
+        let memory = try? JSONDecoder().decode(HomeMemory.self, from: data)
+        guard let memory, memory.version == version, memory.words == words else {
+            // In another language or time zone the names are out of date, but there are as many as before.
+            if let memory, memory.version == version { disk.lock.withLock { disk.shape = Shape(trips: memory.trips.count, albums: memory.albums.count, types: memory.types.count) } }
             forget()
             return nil
         }
         return memory
     }
 
+    /// How many trips, albums and media types Home had, when that is all that is left of last time: the page
+    /// is laid out for them, and shows shapes until Photos has been read.
+    struct Shape: Sendable { var trips: Int, albums: Int, types: Int }
+
+    static var shape: Shape? { disk.lock.withLock { disk.shape } }
+
     /// Writing happens away from the main thread and deleting on it. Each has a number, and a write that was
     /// ordered before something later was done is dropped, so that a deleted file stays deleted.
     private final class Disk: @unchecked Sendable {
         let lock = NSLock()
         var orders = 0, done = 0
+        var shape: Shape?
     }
 
     private static let disk = Disk()

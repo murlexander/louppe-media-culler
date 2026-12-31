@@ -8,6 +8,9 @@ enum Page: Hashable { case source(Source), trips, map, albums, folder(String), w
 /// Its page waits for the photos and becomes their grid.
 enum Wanted: Hashable { case trip(HomeMemory.Trip), days(Int, Date) }
 
+/// The parts of Home whose length Photos decides.
+enum HomePart: Hashable { case trips, albums, types }
+
 struct HomeScreen: View {
     @Environment(LouppeModel.self) private var model
     @Environment(\.dynamicTypeSize) private var textSize
@@ -36,6 +39,14 @@ struct HomeScreen: View {
     /// Trips or albums have just changed places, and a tap may be meant for what stood there.
     @State private var isMoving = false
     @State private var moved = ContinuousClock.now
+    /// How many trips, albums and media types the page was laid out for when it first stood: those of last time, or
+    /// the usual number. Each part keeps that room until Photos has said what it holds and he can't see it change,
+    /// so that nothing moves under his eyes while the library is read. Nil until the page stands.
+    @State private var held: [HomePart: Int]?
+    /// The parts that begin below the window.
+    @State private var below: Set<HomePart> = []
+    /// A grid has covered Home for longer than it takes to slide in.
+    @State private var isCovered = false
 
     var body: some View {
         @Bindable var model = model
@@ -82,6 +93,9 @@ struct HomeScreen: View {
         // No letter over a Home that is still last time's.
         .modifier(SupportHosting(sheet: $support, isHome: isHome && model.isLoaded, isElsewhere: !path.isEmpty || asksForDates || picksMore || choosesFolder))
         .task(id: [model.isLoaded, model.isWhole]) { await goBack() }
+        .task(id: path.isEmpty) {
+            if path.isEmpty { isCovered = false } else if (try? await Task.sleep(for: .milliseconds(600))) != nil { isCovered = true }
+        }
         .onChange(of: path) {
             // He went somewhere himself, so nothing takes him back.
             if !path.isEmpty { isBack = true }
@@ -143,8 +157,34 @@ struct HomeScreen: View {
     private var lists: Lists { Lists(hasAlbums: model.shelves != nil, types: model.mediaTypes.count, trips: model.homeTrips.map(\.id)) }
     /// What stands where among the trips, albums and media types.
     private var places: [String] { model.homeTrips.map(\.id) + model.recentAlbums.prefix(12).map(\.id) + model.mediaTypes.map(\.id) }
-    /// Nothing is remembered and Photos has not been read: plain shapes stand for what will come.
-    private var isBlank: Bool { model.remembered == nil && !model.isLoaded }
+    /// How many of each part the first frame shows or leaves room for, as long as Photos has not said: those of
+    /// last time, else as many as last time when only the words are out of date, else the usual page. With
+    /// selected photos nothing is kept, and the parts come when all of them are known.
+    private var first: [HomePart: Int] {
+        guard model.access == .full else { return [:] }
+        let memory = model.remembered, shape = HomeMemory.shape
+        var places: [HomePart: Int] = [:]
+        if !model.isLoaded { places[.trips] = memory?.trips.count ?? shape?.trips ?? HomeCount.mostTrips }
+        if model.shelves == nil {
+            if memory != nil || model.recentAlbums.isEmpty { places[.albums] = memory?.albums.count ?? shape?.albums ?? HomeCount.mostAlbums }
+            if memory != nil || model.mediaTypes.isEmpty { places[.types] = memory?.types.count ?? shape?.types ?? HomeCount.usualTypes }
+        }
+        // Where nothing stood, nothing is held back.
+        return places.filter { $0.value > 0 }
+    }
+
+    private func room(_ part: HomePart) -> Int? { (held ?? first)[part] }
+
+    /// He is not looking at Home.
+    private var isAway: Bool { isCovered || phase == .background }
+
+    /// A part lets go of its room once Photos has said what it holds, and either the room is right as it is, or he
+    /// can't see it change: a grid covers Home, the app is in the background, or the part begins below the window.
+    private func keeps(_ part: HomePart, isKnown: Bool, isSame: Bool, _ view: some View) -> some View {
+        view
+            .onGeometryChange(for: Bool.self) { $0.bounds(of: .scrollView).map { $0.maxY <= 0 } ?? false } action: { if $0 { below.insert(part) } else { below.remove(part) } }
+            .onChange(of: isKnown && (isSame || isAway || below.contains(part)), initial: true) { _, isFree in if isFree { held?[part] = nil } }
+    }
 
     private var library: some View {
         // Measured before anything is drawn, or the first frame would have one column.
@@ -159,9 +199,12 @@ struct HomeScreen: View {
                     } else {
                         Group {
                             section(Text("Dates").font(.title2.bold())) { DatesRow(open: open, choose: { asksForDates = true }) }
-                            trips(in: width)
-                            albums(in: width)
-                            types(in: width)
+                            // With selected photos nothing says how many there will be, so they come together.
+                            if model.access == .full || model.isWhole && model.shelves != nil {
+                                trips(in: width)
+                                albums(in: width)
+                                types(in: width)
+                            } else { Wheel() }
                         }
                         .allowsHitTesting(!isMoving)
                     }
@@ -178,6 +221,9 @@ struct HomeScreen: View {
             .contentMargins(.top, windowButtons, for: .scrollContent)
             .onGeometryChange(for: CGFloat.self) { max(0, $0.containerCornerInsets.topLeading.height) } action: { windowButtons = $0 }
         }
+        .task { if held == nil { held = first } }
+        // Another access empties the lists, and the page is laid out anew.
+        .onChange(of: model.access) { held = first }
     }
 
     /// What was open when iOS closed the app, while it is still being looked for.
@@ -296,42 +342,48 @@ struct HomeScreen: View {
     }
 
     @ViewBuilder private func trips(in width: CGFloat) -> some View {
-        let columns = HomeCount.columns(in: width, atLeast: 320, spacing: 20), all = model.homeTrips
-        if !all.isEmpty {
-            section(heading("Trips", .trips)) {
-                TripRows(trips: Array(all.prefix(HomeCount.trips(of: all.count, columns: columns))), columns: columns,
+        let columns = HomeCount.columns(in: width, atLeast: 320, spacing: 20), all = model.homeTrips, most = HomeCount.trips(of: all.count, columns: columns)
+        let room = room(.trips), rows = room.map { HomeCount.rows(HomeCount.trips(of: $0, columns: columns), columns) }
+        let shown = Array(all.prefix(rows.map { min(most, $0 * columns) } ?? most)), isKnown = model.isLoaded
+        if rows != nil || !shown.isEmpty {
+            keeps(.trips, isKnown: isKnown, isSame: rows == HomeCount.rows(most, columns), section(heading("Trips", .trips)) {
+                TripRows(trips: shown, columns: columns, awaited: isKnown || !all.isEmpty ? 0 : HomeCount.trips(of: room ?? 0, columns: columns), rows: rows ?? 0,
                          touch: { trip in if let now = model.trip(trip) { Task { await ImageLoader.shared.expect(now.photos) } } }, open: open)
             }
-        } else if isBlank {
-            section(heading("Trips", .trips)) { HomeBlank(part: .trips, columns: columns) }
+            .modifier(Room(isEmpty: isKnown && shown.isEmpty)))
         }
     }
 
     @ViewBuilder private func albums(in width: CGFloat) -> some View {
-        let columns = HomeCount.columns(in: width, atLeast: AlbumsGrid.least(textSize), spacing: 12), all = model.recentAlbums
-        if !all.isEmpty {
-            section(heading("Albums", .albums)) {
-                AlbumsGrid(columns: columns, shelves: [PhotoLibrary.Shelf(id: "recent", title: "", entries: all.prefix(HomeCount.albums(of: all.count, columns: columns)).map { .album($0) })], open: open)
+        let columns = HomeCount.columns(in: width, atLeast: AlbumsGrid.least(textSize), spacing: 12), all = model.recentAlbums, most = HomeCount.albums(of: all.count, columns: columns)
+        let room = room(.albums), rows = room.map { HomeCount.rows(HomeCount.albums(of: $0, columns: columns), columns) }
+        let shown = all.prefix(rows.map { min(most, $0 * columns) } ?? most), isKnown = model.shelves != nil
+        if rows != nil || !shown.isEmpty {
+            keeps(.albums, isKnown: isKnown, isSame: rows == HomeCount.rows(most, columns), section(heading("Albums", .albums)) {
+                AlbumsGrid(columns: columns, shelves: [PhotoLibrary.Shelf(id: "recent", title: "", entries: shown.map { .album($0) })],
+                           awaited: isKnown || !all.isEmpty ? 0 : HomeCount.albums(of: room ?? 0, columns: columns), room: (rows ?? 0) * columns, open: open)
             }
-        } else if model.shelves == nil, model.remembered == nil {
-            section(heading("Albums", .albums)) { HomeBlank(part: .albums, columns: columns) }
+            .modifier(Room(isEmpty: isKnown && shown.isEmpty)))
         }
     }
 
     @ViewBuilder private func types(in width: CGFloat) -> some View {
-        let columns = HomeCount.columns(in: width, atLeast: textSize.isAccessibilitySize ? 280 : 160, spacing: 8)
-        if !model.mediaTypes.isEmpty {
-            section(Text("Media Types").font(.title2.bold())) { MediaTypes(columns: columns, open: open) }
-        } else if model.shelves == nil, model.remembered == nil {
-            section(Text("Media Types").font(.title2.bold())) { HomeBlank(part: .types, columns: columns) }
+        let columns = HomeCount.columns(in: width, atLeast: textSize.isAccessibilitySize ? 280 : 160, spacing: 8), all = model.mediaTypes.count
+        let room = room(.types), rows = room.map { HomeCount.rows($0, columns) }, isKnown = model.shelves != nil
+        if rows != nil || all > 0 {
+            keeps(.types, isKnown: isKnown, isSame: rows == HomeCount.rows(all, columns), section(Text("Media Types").font(.title2.bold())) {
+                MediaTypes(columns: columns, awaited: isKnown || all > 0 ? 0 : room ?? 0, room: rows.map { $0 * columns }, open: open)
+            }
+            .modifier(Room(isEmpty: isKnown && all == 0)))
         }
     }
 
     private var limited: some View {
         HStack(alignment: .firstTextBaseline) {
             let videos = model.photos.count(where: \.isVideo)
-            // The number takes its place before it is known.
-            Text("Louppe can see \(CardWords.count(model.isLoaded ? model.photos.count - videos : 100, videos))").redacted(reason: model.isLoaded ? [] : .placeholder)
+            // As tall as the longest it can say, so that the number moves nothing when it is known.
+            Text("Louppe can see \(CardWords.count(88_888, 8_888))").hidden().accessibilityHidden(true)
+                .overlay(alignment: .topLeading) { if model.isLoaded { Text("Louppe can see \(CardWords.count(model.photos.count - videos, videos))") } }
             Spacer()
             Button("Choose More") { picksMore = true }.buttonStyle(.glass)
         }
@@ -356,6 +408,22 @@ private struct Pause: View {
                 do { try await Task.sleep(for: .milliseconds(200)) } catch { return }
                 isSlow = true
             }
+    }
+}
+
+/// A part that turned out empty while its room is kept: nothing to see or touch, and nothing below it moves.
+private struct Room: ViewModifier {
+    let isEmpty: Bool
+    func body(content: Content) -> some View { content.opacity(isEmpty ? 0 : 1).allowsHitTesting(!isEmpty).accessibilityHidden(isEmpty) }
+}
+
+/// A wheel, once what it stands for has taken longer than a second.
+private struct Wheel: View {
+    @State private var isSlow = false
+
+    var body: some View {
+        ProgressView().opacity(isSlow ? 1 : 0).frame(maxWidth: .infinity, minHeight: 80)
+            .task { if (try? await Task.sleep(for: .seconds(1))) != nil { isSlow = true } }
     }
 }
 
