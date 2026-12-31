@@ -2,8 +2,9 @@ import Foundation
 
 /// Everything a Browser or Grid tile shows of the store, besides its quality
 /// cues. `MediaTileView` reads it after every publication, `reviewWillChange`
-/// included, and draws again only when it differs, so a store value the tile reads anywhere else would go
-/// stale: add it here. Appearance, language and accent are in `MediaTileLook`.
+/// included, and draws again only when it differs, so a store value the tile
+/// reads anywhere else would go stale: add it here. Appearance, language and
+/// accent are in `MediaTileLook`.
 struct MediaTileState: Equatable {
     let index: Int
     /// All that the scan and pairing know, but none of what copies of an item

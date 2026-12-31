@@ -15,6 +15,8 @@ struct GridView: View {
     var onViewportRestored: ((ReviewCollectionViewportReceipt) -> Void)? = nil
 
     var body: some View {
+        // Read here too: macOS 14 may not follow what a GeometryReader's closure reads.
+        let _ = (store.currentIndex, store.currentItem?.id)
         grid
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             #if LOUPPE_TEST_SEAMS

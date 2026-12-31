@@ -45,7 +45,7 @@ final class MediaTileMenu: NSMenu {
         let catalog = PhotoEditorCatalog.shared
         // A lookup older than the catalog's interval refreshes off-main.
         catalog.refreshIfStale()
-        changes = store.objectWillChange.merge(with: catalog.objectWillChange)
+        changes = store.objectWillChange.merge(with: store.reviewWillChange, catalog.objectWillChange)
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in MainActor.assumeIsolated { self?.showState() } }
         showState()

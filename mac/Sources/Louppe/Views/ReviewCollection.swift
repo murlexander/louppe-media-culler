@@ -520,7 +520,8 @@ final class ReviewCollectionDocument: NSView {
         guard tiles?.store !== new?.store || tiles?.opening !== new?.opening else { return }
         publications = []
         // Measured cues and playback publish on their own.
-        for publisher in [new?.store?.objectWillChange, new?.store?.qualityCuePublication.objectWillChange,
+        for publisher in [new?.store?.objectWillChange, new?.store?.reviewWillChange,
+                          new?.store?.qualityCuePublication.objectWillChange,
                           new?.store?.videoPlayback.playStatePublication.objectWillChange, new?.opening?.objectWillChange].compactMap(\.self) {
             publisher.sink { [weak self] _ in
                 MainActor.assumeIsolated {

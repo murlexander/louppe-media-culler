@@ -69,8 +69,8 @@ private final class PlayerTimeObserverBox: @unchecked Sendable {
     deinit { remove() }
 }
 
-/// Publishes only when playback starts or stops, or takes another file. The controller itself also
-/// publishes 20 times a second while it plays, too often for every Grid tile.
+/// Publishes only when playback starts or stops, or takes another file: all
+/// that a Grid tile shows of it.
 @MainActor
 final class PlayStatePublication: ObservableObject {}
 
