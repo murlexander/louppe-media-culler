@@ -47,7 +47,7 @@ The albums are read away from the main thread and follow changes in Photos. In a
 The bin in the viewer deletes the photo in view, whatever its mark:
 
 - **A tap** asks right away. The question is iOS’s own, which no app can leave out.
-- **A long press** takes the photo off the screen at once and shows the next one. iOS asks once about all of them when you close the viewer. Until then Undo brings them back, and what you don’t allow comes back to the grid. If the app is closed before, nothing is deleted.
+- **A long press** takes the photo off the screen at once and shows the next one. iOS asks once about all of them when you close the viewer. Until then Undo brings them back, and what you don’t allow comes back to the grid, marked No. If the app is closed before, nothing is deleted, and they are marked No too.
 
 The cover of a burst stays until the other shots are gone, and the app says why. The Delete key is a tap on the bin.
 

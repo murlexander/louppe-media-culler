@@ -145,19 +145,23 @@ final class Scan {
     }
 
     /// Photos he threw out in the viewer with a long press, the latest last. They are gone from the screen, and
-    /// deleted once iOS has asked about all of them, when he leaves the viewer. `at` lets Undo take back the
-    /// later one first, a photo thrown out or a mark.
-    private(set) var dropped: [(id: String, at: ContinuousClock.Instant)] = []
+    /// deleted once iOS has asked about all of them, when he leaves the viewer. Each is marked No, so what stays
+    /// in Photos after all is still a No. `at` lets Undo take back the later one first, a photo thrown out or a mark.
+    private(set) var dropped: [(id: String, isMarked: Bool, at: ContinuousClock.Instant)] = []
 
-    func drop(_ id: String) {
-        dropped.append((id, .now))
+    func drop(_ id: String, _ model: LouppeModel) {
+        let isNew = model.decisions[id] != .no
+        model.change { $0.mark([id], .no) }
+        dropped.append((id, isNew, .now))
         rebuild()
     }
 
-    /// Brings back the last one, unless he has marked something since.
-    func takeBackDrop(_ decisions: Decisions) -> String? {
-        guard let last = dropped.last, !decisions.hasStep(after: last.at, in: ids) else { return nil }
+    /// Brings back the last one as it was marked before, unless he has marked something since.
+    func takeBackDrop(_ model: LouppeModel) -> String? {
+        guard let last = dropped.last, !model.decisions.hasStep(after: last.at, in: ids) else { return nil }
         dropped.removeLast()
+        if last.isMarked { _ = model.undo(in: [last.id]) }
+        take(model.decisions)
         rebuild()
         return last.id
     }

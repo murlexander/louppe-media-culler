@@ -121,7 +121,7 @@ struct LibraryRemover: PhotoRemover {
 }
 
 extension Deletion {
-    /// Deletes what he threw out in the viewer, all with one question. What stays comes back to the grid.
+    /// Deletes what he threw out in the viewer, all with one question. What stays comes back to the grid, marked No.
     /// While iOS still asks about another photo this does nothing, and the grid calls it again after that.
     func runDropped(in scan: Scan, _ model: LouppeModel) async -> String? {
         guard !scan.isDeleting, !scan.dropped.isEmpty else { return nil }

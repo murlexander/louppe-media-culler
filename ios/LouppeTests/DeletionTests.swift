@@ -219,10 +219,11 @@ private final class ScriptedLibrary: PhotoRemover, @unchecked Sendable {
         let shots = photos().prefix(1) + ["b", "c", "d"].enumerated().map { Photo(id: $1, date: start + 600 + Double($0) * 0.1, burst: "x") }
         let library = library(), model = model(), scan = await scan(model, library, photos: Array(shots)), deletion = Deletion(library: library)
         library.bursts = [["b", "c", "d"]]
+        model.change { $0.mark(["b"], .yes) }
         func drop(_ id: String) async -> String? {
             let photo = shots.first { $0.id == id }!
             if let why = await deletion.refusal(of: photo, dropping: true, in: scan) { return why }
-            scan.drop(id)
+            scan.drop(id, model)
             return nil
         }
         let refused = await drop("b"); XCTAssertNotNil(refused, "c and d would go with it")
@@ -230,12 +231,15 @@ private final class ScriptedLibrary: PhotoRemover, @unchecked Sendable {
         XCTAssertEqual(shown(scan), ["a"])
         XCTAssertEqual(library.asked, [], "nothing is deleted yet")
         model.change { $0.mark(["a"], .no) }
-        XCTAssertNil(scan.takeBackDrop(model.decisions), "the mark came later")
+        XCTAssertNil(scan.takeBackDrop(model), "the mark came later")
         _ = model.undo(in: scan.ids)
-        XCTAssertEqual(scan.takeBackDrop(model.decisions), "b")
+        XCTAssertEqual(scan.takeBackDrop(model), "b")
+        XCTAssertEqual([model.decisions["b"], model.decisions["c"], model.decisions["d"]], [.yes, .no, .no], "with the mark it had")
+        _ = await drop("b")
         library.error = PHPhotosError(.userCancelled)
         let cancelled = await deletion.runDropped(in: scan, model); XCTAssertNil(cancelled)
         XCTAssertEqual(shown(scan), ["a", "b", "c", "d"], "a Cancel brings them back")
+        XCTAssertEqual([model.decisions["b"], model.decisions["c"], model.decisions["d"]], [.no, .no, .no], "still marked No")
         library.error = nil
         _ = await drop("c"); _ = await drop("a")
         library.photos.remove("c")

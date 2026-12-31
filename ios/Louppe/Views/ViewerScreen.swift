@@ -606,14 +606,14 @@ struct ViewerScreen: View {
         }
     }
 
-    /// Gone at once. No app can delete without iOS asking, so it asks about all of them when he leaves.
+    /// Gone at once, and marked No. No app can delete without iOS asking, so it asks about all of them when he leaves.
     private func drop(_ id: String) {
         guard let photo = scan.source.photos.first(where: { $0.id == id }) else { return }
         Task {
             if let why = await Deletion().refusal(of: photo, dropping: true, in: scan) { notice = why; Touch.end(); return }
             // The viewer was closed meanwhile, or a second press was faster: iOS would not ask about it any more.
             guard isShown, viewer.ids.contains(id), let next = neighbour(of: id) ?? viewer.ids.first else { return }
-            scan.drop(id)
+            scan.drop(id, model)
             Touch.no()
             // With nothing left the viewer closes by itself.
             guard viewer.update(scan.stacks, showing: next) else { return }
@@ -623,7 +623,7 @@ struct ViewerScreen: View {
     }
 
     private func undo() {
-        if let id = scan.takeBackDrop(model.decisions) {
+        if let id = scan.takeBackDrop(model) {
             viewer.update(scan.stacks, showing: id)
             notice = "Not deleted"
             return
