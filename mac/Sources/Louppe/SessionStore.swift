@@ -250,6 +250,7 @@ final class SessionStore: ObservableObject {
     @Published private(set) var openingSession: OpeningSessionState? {
         didSet {
             guard openingSession !== oldValue else { return }
+            oldValue?.releaseItems()
             openingSessionChanges = openingSession?.objectWillChange.sink { [weak self] _ in
                 self?.objectWillChange.send()
             }

@@ -102,7 +102,7 @@ struct OpeningSessionHandoff {
 /// access, rating commands, file operations, source reads or sorting API.
 @MainActor
 final class OpeningSessionState: ObservableObject {
-    let items: [PhotoItem]
+    private(set) var items: [PhotoItem]
     let isCached: Bool
     /// Cached files carry no saved decisions. Showing them as Unmarked would
     /// look like lost work.
@@ -113,7 +113,7 @@ final class OpeningSessionState: ObservableObject {
     /// All Media, each ancestor and the scope's folder, by name only. Kept
     /// here so metadata batches never reload the Folders pane.
     let scopePath: ArchiveFolderIndex?
-    private let indexByID: [String: Int]
+    private var indexByID: [String: Int]
     private var readyItems: [String: PhotoItem] = [:]
     @Published private(set) var currentIndex: Int
     @Published private(set) var selectedIDs: Set<String> = []
@@ -153,6 +153,14 @@ final class OpeningSessionState: ObservableObject {
         readyItems.reserveCapacity(snapshot.items.count { !$0.primaryFile.metadataIsLoaded })
         self.viewMode = viewMode
         self.sourceAccess = sourceAccess
+    }
+
+    /// For when the opening is over: SwiftUI keeps an old view, and this with it.
+    /// A view that still asked would find no photos, never a wrong one.
+    func releaseItems() {
+        items = []
+        indexByID = [:]
+        readyItems = [:]
     }
 
     var currentItem: PhotoItem? {
