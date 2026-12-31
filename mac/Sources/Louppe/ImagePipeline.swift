@@ -1225,6 +1225,7 @@ final class ImagePipeline: @unchecked Sendable {
         #if LOUPPE_TEST_SEAMS
         inFlightLock.withLock { thumbnailSourceDecodes += 1 }
         #endif
+        defer { JPEGDecoder.warmUp() }
         let cgImage = revision.read {
             if let testingDecoder { return testingDecoder(revision.url, Self.thumbPixelSize) }
             return item.isVideo
@@ -1262,6 +1263,7 @@ final class ImagePipeline: @unchecked Sendable {
         #if LOUPPE_TEST_SEAMS
         inFlightLock.withLock { fullSourceDecodes += 1 }
         #endif
+        defer { JPEGDecoder.warmUp() }
         guard let fit = revision.read({ () -> FitDecode? in
             if let testingDecoder { return testingDecoder(revision.url, Self.fullPixelSize).map { FitDecode(image: $0) } }
             return rendersRAW
@@ -1282,7 +1284,7 @@ final class ImagePipeline: @unchecked Sendable {
     /// nil keeps the decoded bitmap: gray, more than 8 bits, or transparent.
     static func surfaceBacked(_ image: CGImage) -> CGImage? {
         guard image.bitsPerComponent == 8, let space = image.colorSpace, space.model == .rgb else { return nil }
-        guard let buffer = surface(width: image.width, height: image.height),
+        guard let buffer = JPEGDecoder.surface(width: image.width, height: image.height),
               CVPixelBufferLockBaseAddress(buffer, []) == kCVReturnSuccess else { return nil }
         let copied = {
             defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
@@ -1309,13 +1311,6 @@ final class ImagePipeline: @unchecked Sendable {
             }
         }()
         return copied ? Self.image(of: buffer, space: space) : nil
-    }
-
-    private static func surface(width: Int, height: Int) -> CVPixelBuffer? {
-        let attributes = [kCVPixelBufferIOSurfacePropertiesKey: [:] as CFDictionary] as CFDictionary
-        var created: CVPixelBuffer?
-        CVPixelBufferCreate(nil, width, height, kCVPixelFormatType_32BGRA, attributes, &created)
-        return created
     }
 
     private static func image(of surface: CVPixelBuffer, space: CGColorSpace) -> CGImage? {
@@ -1370,7 +1365,7 @@ final class ImagePipeline: @unchecked Sendable {
         }
         guard let space = image.colorSpace, let pixels = image.dataProvider?.data, let bytes = CFDataGetBytePtr(pixels),
               CFDataGetLength(pixels) >= image.bytesPerRow * height,
-              let shrunk = surface(width: Int((CGFloat(width) * scale).rounded()), height: Int((CGFloat(height) * scale).rounded())),
+              let shrunk = JPEGDecoder.surface(width: Int((CGFloat(width) * scale).rounded()), height: Int((CGFloat(height) * scale).rounded())),
               let target = CVPixelBufferGetIOSurface(shrunk)?.takeUnretainedValue() else { return nil }
         // Metal takes whole pages. The photo starts a little into its first one.
         let page = Int(getpagesize()), start = Int(bitPattern: bytes) % page
@@ -1410,7 +1405,7 @@ final class ImagePipeline: @unchecked Sendable {
     private static func turned(_ photo: CVPixelBuffer, by turn: Int) -> CVPixelBuffer? {
         let isQuarter = turn != kRotate180DegreesClockwise
         let width = CVPixelBufferGetWidth(photo), height = CVPixelBufferGetHeight(photo)
-        guard let result = surface(width: isQuarter ? height : width, height: isQuarter ? width : height),
+        guard let result = JPEGDecoder.surface(width: isQuarter ? height : width, height: isQuarter ? width : height),
               CVPixelBufferLockBaseAddress(photo, .readOnly) == kCVReturnSuccess else { return nil }
         defer { CVPixelBufferUnlockBaseAddress(photo, .readOnly) }
         guard CVPixelBufferLockBaseAddress(result, []) == kCVReturnSuccess else { return nil }
@@ -1481,9 +1476,9 @@ final class ImagePipeline: @unchecked Sendable {
     /// what we asked for, fall back to a real decode of the full image.
     static func decodeImage(url: URL, maxPixel: CGFloat) -> CGImage? {
         CameraFolder.read(url, .preview) { file in
-            if file.isWhole, let preview = nikonPreview(in: file.url, covering: maxPixel),
-               let image = decodeImage(source: preview, isWhole: true, pixelSize: storedPixelSize(of: preview), maxPixel: maxPixel) {
-                return image
+            if file.isWhole, let jpeg = jpeg(in: file.url, covering: maxPixel) {
+                if jpeg.isNikonPreview, let image = decodeImage(
+                    source: jpeg.source, isWhole: true, pixelSize: storedPixelSize(of: jpeg.source), maxPixel: maxPixel) { return image }
             }
             guard let source = CGImageSourceCreateWithURL(file.url as CFURL, sourceOptions as CFDictionary) else {
                 return nil
@@ -1494,29 +1489,77 @@ final class ImagePipeline: @unchecked Sendable {
 
     private static var sourceOptions: [CFString: Any] { [kCGImageSourceShouldCache: false] }
 
+    /// A JPEG in memory: a whole file, or the camera's own preview from a RAW.
+    private struct JPEG {
+        let data: Data
+        let source: CGImageSource
+        var isNikonPreview = false
+        /// How the photo is turned, when the JPEG itself isn't what ImageIO asks.
+        var orientation: Int?
+
+        init?(_ data: Data) {
+            guard let source = CGImageSourceCreateWithData(data as CFData, sourceOptions as CFDictionary) else { return nil }
+            (self.data, self.source) = (data, source)
+        }
+    }
+
+    /// Nil when ImageIO has to read the file itself.
+    private static func jpeg(in url: URL, covering maxPixel: CGFloat) -> JPEG? {
+        switch url.pathExtension.lowercased() {
+        case "nef": return nikonPreview(in: url, covering: maxPixel)
+        case "raf":
+            guard JPEGDecoder.shared != nil, let raw = CGImageSourceCreateWithURL(url as CFURL, sourceOptions as CFDictionary),
+                  let props = CGImageSourceCopyPropertiesAtIndex(raw, 0, sourceOptions as CFDictionary) as? [CFString: Any],
+                  let data = CameraFileLayout.rafPreview(in: url), let frame = JPEGDecoder.Frame(data),
+                  // As in `decodeImage`: a smaller preview gives way to the RAW itself.
+                  CGFloat(max(frame.width, frame.height)) >= min(maxPixel, fullPixelSize) * 0.9 else { return nil }
+            var preview = JPEG(data)
+            preview?.orientation = props[kCGImagePropertyOrientation] as? Int ?? 1
+            return preview
+        case "jpg", "jpeg":
+            return JPEGDecoder.shared == nil ? nil : (try? Data(contentsOf: url)).flatMap(JPEG.init)
+        default: return nil
+        }
+    }
+
+    /// `jpeg` through the Mac's JPEG decoder, upright, in the size and color space ImageIO gives it. Nil for anything unusual.
+    private static func hardwareDecode(_ jpeg: JPEG, longEdge: (CGSize) -> CGFloat) -> CGImage? {
+        guard let decoder = JPEGDecoder.shared, let frame = JPEGDecoder.Frame(jpeg.data),
+              let props = CGImageSourceCopyPropertiesAtIndex(jpeg.source, 0, sourceOptions as CFDictionary) as? [CFString: Any],
+              // ImageIO also stretches a scan whose pixels aren't square.
+              props[kCGImagePropertyDPIWidth] as? Double == props[kCGImagePropertyDPIHeight] as? Double,
+              let space = CGImageSourceCreateImageAtIndex(jpeg.source, 0, sourceOptions as CFDictionary)?.colorSpace, space.model == .rgb,
+              // ImageIO calls the preview in a RAF sRGB, also when the camera was set to Adobe RGB.
+              jpeg.orientation == nil || space.name == CGColorSpace.sRGB,
+              let photo = decoder.picture(jpeg.data, frame: frame, orientation: jpeg.orientation ?? props[kCGImagePropertyOrientation] as? Int ?? 1,
+                                          longEdge: longEdge(CGSize(width: frame.width, height: frame.height))) else { return nil }
+        return image(of: photo, space: space)
+    }
+
     /// The smallest JPEG in a Nikon RAW that covers the request. ImageIO finds the camera's
     /// pictures too, but through the system's RAW engine, which takes several times as long.
     /// Nil for anything unusual: ImageIO then reads the file itself.
-    private static func nikonPreview(in url: URL, covering maxPixel: CGFloat) -> CGImageSource? {
-        guard url.pathExtension.lowercased() == "nef", let file = try? FileHandle(forReadingFrom: url) else { return nil }
+    private static func nikonPreview(in url: URL, covering maxPixel: CGFloat) -> JPEG? {
+        guard let file = try? FileHandle(forReadingFrom: url) else { return nil }
         defer { try? file.close() }
         func read(_ range: Range<Int64>) throws -> Data {
             try file.seek(toOffset: UInt64(range.lowerBound))
             return try file.read(upToCount: range.count) ?? Data()
         }
-        func source(_ data: Data) -> CGImageSource? { CGImageSourceCreateWithData(data as CFData, sourceOptions as CFDictionary) }
         return try? withoutActuallyEscaping(read) { read in
             guard let previews = try CameraFileLayout.nikonPreviews(size: Int64(file.seekToEnd()), read: read) else { return nil }
             for range in previews.jpegs {
                 // The header, which tells the size, is under a kilobyte.
-                guard let size = try source(read(range.prefix(4096))).flatMap(storedPixelSize), max(size.width, size.height) >= maxPixel,
+                guard let size = try JPEG(read(range.prefix(4096))).flatMap({ storedPixelSize(of: $0.source) }), max(size.width, size.height) >= maxPixel,
                       abs(size.width / size.height / previews.shape - 1) < 0.02 else { continue }
                 let jpeg = try read(range)
                 guard jpeg.count == range.count, jpeg.starts(with: [0xff, 0xd8]), jpeg.suffix(2).elementsEqual([0xff, 0xd9]) else { return nil }
                 // Only the RAW says how the photo is turned, so the JPEG gets an Exif block that does.
                 let exif = [0xff, 0xd8, 0xff, 0xe1, 0, 34] + Array("Exif\0\0MM\0*".utf8)
                     + [0, 0, 0, 8, 0, 1, 1, 0x12, 0, 3, 0, 0, 0, 1, 0, previews.turn, 0, 0, 0, 0, 0, 0]
-                return source(Data(exif) + jpeg.dropFirst(2))
+                var preview = JPEG(Data(exif) + jpeg.dropFirst(2))
+                preview?.isNikonPreview = true
+                return preview
             }
             return nil
         }
@@ -1539,9 +1582,17 @@ final class ImagePipeline: @unchecked Sendable {
     }
 
     private static func decodeFit(_ file: CameraFolder.Readable, sizing: FitDecodeSizing) -> FitDecode? {
-        if file.isWhole, sizing == .bounded, let preview = nikonPreview(in: file.url, covering: fullPixelSize) {
-            if let image = shrunkFit(preview) { return FitDecode(image: image, isInSurface: true) }
-            if let image = decodeImage(source: preview, isWhole: true, pixelSize: storedPixelSize(of: preview), maxPixel: fullPixelSize) {
+        if file.isWhole, let jpeg = jpeg(in: file.url, covering: fullPixelSize) {
+            let image = hardwareDecode(jpeg) { size in
+                switch sizing {
+                case .bounded: fullPixelSize
+                case .embeddedPreview: fitOutputPixelBound
+                case .exactScale(let coverage): exactScalePixelSize(orientedSize: size, coverage: coverage)
+                }
+            }
+            if let image = image ?? (jpeg.isNikonPreview ? shrunkFit(jpeg.source) : nil) { return FitDecode(image: image, isInSurface: true) }
+            if jpeg.isNikonPreview, let image = decodeImage(
+                source: jpeg.source, isWhole: true, pixelSize: storedPixelSize(of: jpeg.source), maxPixel: fullPixelSize) {
                 return FitDecode(image: image)
             }
         }

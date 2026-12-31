@@ -203,6 +203,64 @@ final class ImagePipelineCacheTests: XCTestCase {
         }
     }
 
+    /// The Mac's JPEG decoder paints gray, RGB-coded and CMYK files in wrong colors and reports no error.
+    func testEveryKindOfJPEGKeepsItsColors() throws {
+        let folder = try makeTemporaryDirectory(named: "jpeg-kinds")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        JPEGDecoder.prepare()
+        let width = 641, height = 427
+        func jpeg(_ space: CGColorSpace, _ alpha: CGImageAlphaInfo, _ colors: [[CGFloat]], properties: [CFString: Any] = [:]) throws -> Data {
+            let context = try XCTUnwrap(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                                                  space: space, bitmapInfo: alpha.rawValue))
+            for (index, color) in colors.enumerated() {
+                context.setFillColor(try XCTUnwrap(CGColor(colorSpace: space, components: color)))
+                context.fill(CGRect(x: index * width / colors.count, y: 0, width: width, height: height))
+            }
+            let data = NSMutableData()
+            let file = try XCTUnwrap(CGImageDestinationCreateWithData(data, "public.jpeg" as CFString, 1, nil))
+            CGImageDestinationAddImage(file, try XCTUnwrap(context.makeImage()), properties as CFDictionary)
+            XCTAssertTrue(CGImageDestinationFinalize(file))
+            return data as Data
+        }
+        let colors: [[CGFloat]] = [[1, 0, 0, 1], [0.1, 0.6, 0.2, 1], [0.2, 0.3, 0.9, 1], [0.9, 0.8, 0.1, 1], [0.5, 0.5, 0.5, 1]]
+        func rgb(_ name: CFString, turn: Int = 1, isProgressive: Bool = false) throws -> Data {
+            try jpeg(try XCTUnwrap(CGColorSpace(name: name)), .noneSkipLast, colors, properties: [
+                kCGImagePropertyOrientation: turn, kCGImagePropertyJFIFDictionary: [kCGImagePropertyJFIFIsProgressive: isProgressive]])
+        }
+        // ImageIO writes no RGB-coded file. The same file with other names for its three parts, or Adobe's mark, is one.
+        let plain = try rgb(CGColorSpace.sRGB)
+        let coding = try XCTUnwrap(plain.range(of: Data([0xff, 0xc0, 0, 17]))).upperBound, scan = try XCTUnwrap(plain.range(of: Data([0xff, 0xda, 0, 12]))).upperBound
+        var start = 2
+        if plain[2...3].elementsEqual([0xff, 0xe0]) { start += 2 + (Int(plain[4]) << 8 | Int(plain[5])) }
+        var named = plain
+        for (part, name) in "RGB".utf8.enumerated() {
+            named[coding + 6 + part * 3] = name
+            named[scan + 1 + part * 2] = name
+        }
+        let adobe = Data([0xff, 0xd8, 0xff, 0xee, 0, 14] + Array("Adobe".utf8) + [0, 100, 0, 0, 0, 0, 0])
+        let files = [
+            "plain": plain, "wide": try rgb(CGColorSpace.displayP3), "turned": try rgb(CGColorSpace.adobeRGB1998, turn: 6),
+            "mirrored": try rgb(CGColorSpace.sRGB, turn: 5), "progressive": try rgb(CGColorSpace.sRGB, isProgressive: true),
+            "gray": try jpeg(CGColorSpaceCreateDeviceGray(), .none, [[0.1, 1], [0.5, 1], [0.9, 1]]),
+            "cmyk": try jpeg(CGColorSpaceCreateDeviceCMYK(), .none, [[1, 0, 0, 0, 1], [0, 1, 0, 0, 1], [0, 0, 1, 0, 1]]),
+            "named RGB": Data([0xff, 0xd8]) + named.dropFirst(start), "Adobe RGB-coded": adobe + plain.dropFirst(start)
+        ]
+        let sRGB = try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB))
+        for (name, data) in files {
+            let url = folder.appendingPathComponent("photo.jpg")
+            try data.write(to: url)
+            let source = try XCTUnwrap(CGImageSourceCreateWithData(data as CFData, nil))
+            let expected = try XCTUnwrap(CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: 4096] as CFDictionary), name)
+            let photo = try XCTUnwrap(ImagePipeline.decodeFitImage(url: url, sizing: .bounded), name)
+            XCTAssertEqual([photo.width, photo.height], [expected.width, expected.height], name)
+            XCTAssertEqual(photo.colorSpace, expected.colorSpace, name)
+            let difference = zip(try rgba(photo, space: sRGB), try rgba(expected, space: sRGB)).reduce(0) { $0 + abs(Int($1.0) - Int($1.1)) }
+            XCTAssertLessThan(Double(difference) / Double(photo.width * photo.height * 4), 2, name)
+        }
+    }
+
     private func makeImage(_ bytes: [UInt8], width: Int, height: Int, bits: Int, space: CGColorSpace,
                            alpha: CGImageAlphaInfo, order: CGBitmapInfo = [], decode: [CGFloat]? = nil) throws -> CGImage {
         let pixel = bytes.count / (width * height)

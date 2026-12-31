@@ -42,6 +42,17 @@ enum CameraFileLayout {
         return try need == .details || file.bytes(jpeg..<jpeg + length) != nil
     }
 
+    /// The preview alone. Nil when the table doesn't point at a JPEG.
+    static func rafPreview(in url: URL) -> Data? {
+        guard let file = try? FileHandle(forReadingFrom: url) else { return nil }
+        defer { try? file.close() }
+        guard let table = try? file.read(upToCount: 92), table.count == 92, table.starts(with: Array("FUJIFILMCCD-RAW".utf8)) else { return nil }
+        func number(_ start: Int) -> Int { table[start..<start + 4].reduce(0) { $0 << 8 | Int($1) } }
+        guard (try? file.seek(toOffset: UInt64(number(84)))) != nil, let jpeg = try? file.read(upToCount: number(88)),
+              jpeg.count == number(88) else { return nil }
+        return jpeg
+    }
+
     /// The end of a JPEG's header: the pixels start there.
     private static func jpegHeader(at start: Int64, _ file: Reader) throws -> Int64? {
         guard try file.bytes(start..<start + 2)?.elementsEqual([0xff, 0xd8]) == true else { return nil }

@@ -46,6 +46,7 @@ in `SessionStoreOwner`, which never publishes, and passes it to every view.
 | `Sources/Louppe/ForegroundWorkCoordinator.swift` | Shared cancellable interaction admission between existing bounded worker units |
 | `Sources/Louppe/SessionOpeningWorker.swift` and `SessionOpening*` helpers | Cancellable complete inventory/metadata preparation, saved-decision restoration, facets/index preparation, and opening-stage measurements before session publication |
 | `Sources/Louppe/ImagePipeline.swift` | ImageIO decoding, AVFoundation first frames, thumbnail memory/disk caches, prefetch |
+| `Sources/Louppe/JPEGDecoder.swift` | Ordinary JPEGs through the Mac's JPEG decoder and the GPU; nil means ImageIO |
 | `Sources/Louppe/FitPreviewCache.swift` | Decoded Fit previews within a count and byte limit; the photo used longest ago leaves first |
 | `Sources/Louppe/HistogramPipeline.swift` | Bounded photo-only luminance analysis plus cached Fit/phone-size clipping-warning previews |
 | `Sources/Louppe/CameraQualityWarnings.swift` | Pure independent ISO/shutter/near-white/near-black rules and exact evidence text |

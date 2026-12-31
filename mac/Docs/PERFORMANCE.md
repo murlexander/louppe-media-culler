@@ -873,8 +873,20 @@ While the new tier loads, the preceding full preview remains a stand-in only
 for matching content, mode and decoder. Custom zoom below 100% shows the
 same preview, as before.
 
-A JPEG that ends at 4,096, and the full-size JPEG in a Nikon RAW, decodes at its
-own size and shrinks on the GPU (`shrunkFit`), because ImageIO shrinks on one core
+Ordinary JPEGs, and the camera's JPEG in a RAF or NEF, go through `JPEGDecoder`:
+VideoToolbox hands them to the Mac's JPEG decoder, which answers in YUV, and one GPU
+pass shrinks, turns and converts them into the surface the window shows. ImageIO uses
+the same decoder but shrinks and reorders on the CPU, at about ten times the work.
+The decoder paints gray and RGB-coded files in wrong colors and reports no error, so
+`JPEGDecoder.Frame` lists the headers whose results were compared: baseline, 8 bits,
+YCbCr, one scan, 4:2:0, 4:2:2 or 4:4:4. Everything else, every error, and a Mac
+without the decoder or unified memory takes the ImageIO paths below. The color space
+always comes from ImageIO, and a RAF set to Adobe RGB stays with it. The process's first decode takes 0.1 to 0.4 s, so
+`warmUp` runs beside the first photos, which ImageIO decodes. Each photo gets its own
+session: a kept one would save 3 ms but hold up to 60 MB, and could go stale.
+
+Otherwise a JPEG that ends at 4,096, and the full-size JPEG in a Nikon RAW, decodes at
+its own size and shrinks on the GPU (`shrunkFit`), because ImageIO shrinks on one core
 for longer than it decodes. Size and color space match ImageIO's. ImageIO keeps
 photos from 8,192 pixels up, which it halves while decoding, as well as mirrored,
 gray and CMYK photos and Macs without unified memory. HEIC got slower this way.

@@ -49,6 +49,7 @@ swiftc "${optimization[@]}" \
     Sources/Louppe/MediaReadAccess.swift \
     Sources/Louppe/FitPreviewCache.swift \
     Sources/Louppe/ImagePipeline.swift \
+    Sources/Louppe/JPEGDecoder.swift \
     Sources/Louppe/JPEGXLHeaderPreview.swift \
     Sources/Louppe/HistogramPipeline.swift \
     Sources/Louppe/CameraQualityWarnings.swift \
