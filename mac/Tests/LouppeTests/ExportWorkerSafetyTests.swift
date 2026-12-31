@@ -194,10 +194,9 @@ final class ExportWorkerSafetyTests: XCTestCase {
             journalDirectory: journals,
             isCancelled: { cancellation.isSet },
             cancellationReason: { cancellation.reason },
-            afterStagedFile: { index in
-                if index == 0 {
-                    XCTAssertTrue(cancellation.request(.userConfirmed))
-                }
+            fileCopier: { from, to in
+                try FileManager().copyItem(at: from, to: to)
+                XCTAssertTrue(cancellation.request(.userConfirmed))
             },
             progress: { _, _ in }
         )
@@ -358,12 +357,12 @@ final class ExportWorkerSafetyTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: fixture.root) }
         let race = ExportRollbackRace(fixture: fixture)
 
-        let result = ExportWorker.copy(
-            fixture.items,
-            to: fixture.destination,
-            journalDirectory: fixture.journals
-        ) { done, _ in
-            race.injectAfterFirstFile(done: done)
+        let result = DurableFileIO.observingSyncsForTesting({ _ in race.injectOncePublished() }) {
+            ExportWorker.copy(
+                fixture.items,
+                to: fixture.destination,
+                journalDirectory: fixture.journals
+            ) { _, _ in }
         }
         if let failure = race.failureDescription { XCTFail(failure) }
 
@@ -452,12 +451,12 @@ final class ExportWorkerSafetyTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: fixture.root) }
         let race = ExportRollbackRace(fixture: fixture)
 
-        let result = ExportWorker.move(
-            fixture.items,
-            to: fixture.destination,
-            journalDirectory: fixture.journals
-        ) { done, _ in
-            race.injectAfterFirstFile(done: done)
+        let result = DurableFileIO.observingSyncsForTesting({ _ in race.injectOncePublished() }) {
+            ExportWorker.move(
+                fixture.items,
+                to: fixture.destination,
+                journalDirectory: fixture.journals
+            ) { _, _ in }
         }
         if let failure = race.failureDescription { XCTFail(failure) }
 
@@ -531,12 +530,12 @@ final class ExportWorkerSafetyTests: XCTestCase {
         )
         let displacer = SingleFileDisplacer(from: second, to: displacedSecond)
 
-        let result = ExportWorker.move(
-            [item],
-            to: destination,
-            journalDirectory: root.appendingPathComponent("Journals")
-        ) { done, _ in
-            displacer.injectAfterFirstFile(done: done)
+        let result = DurableFileIO.observingSyncsForTesting({ displacer.injectAsPairStarts($0) }) {
+            ExportWorker.move(
+                [item],
+                to: destination,
+                journalDirectory: root.appendingPathComponent("Journals")
+            ) { _, _ in }
         }
         if let failure = displacer.failureDescription { XCTFail(failure) }
 
@@ -884,12 +883,15 @@ private final class ExportRollbackRace: @unchecked Sendable {
         self.fixture = fixture
     }
 
-    func injectAfterFirstFile(done: Int) {
-        guard done == 1 else { return }
+    /// Strikes when the batch has its final names, before their flush and last check.
+    func injectOncePublished() {
         lock.lock()
         defer { lock.unlock() }
-        guard !injected else { return }
+        guard !injected, FileManager.default.fileExists(atPath: fixture.firstDestination.path) else { return }
         injected = true
+        // A Move has already taken the second original to the destination.
+        let second = FileManager.default.fileExists(atPath: fixture.secondSource.path)
+            ? fixture.secondSource : fixture.destination.appendingPathComponent("PAIR.JPG")
         do {
             try FileManager.default.moveItem(
                 at: fixture.firstDestination,
@@ -900,7 +902,7 @@ private final class ExportRollbackRace: @unchecked Sendable {
                 options: .withoutOverwriting
             )
             try FileManager.default.moveItem(
-                at: fixture.secondSource,
+                at: second,
                 to: fixture.preservedSecondSource
             )
             try fixture.sourceReplacement.write(
@@ -933,8 +935,9 @@ private final class SingleFileDisplacer: @unchecked Sendable {
         self.destination = destination
     }
 
-    func injectAfterFirstFile(done: Int) {
-        guard done == 1 else { return }
+    /// Strikes when both files are recorded as started and neither has moved yet.
+    func injectAsPairStarts(_ event: DurableFileIO.SyncEventForTesting) {
+        guard event.isDirectory, event.path.hasSuffix("/steps") else { return }
         lock.lock()
         defer { lock.unlock() }
         guard !injected else { return }

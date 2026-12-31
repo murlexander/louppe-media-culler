@@ -24,8 +24,8 @@ final class GrantLifecycleTests: XCTestCase {
             XCTAssertEqual(ledger.active, 1, "Back keeps only the draft lease")
         }
 
-        // Copy cancelled after the first staged file.
-        var result = try await runCopy(fixture, draft: draft, ledger: ledger, outcome: .cancelAfterFirstStage)
+        // Copy cancelled after the first file is copied, before the second begins.
+        var result = try await runCopy(fixture, draft: draft, ledger: ledger, outcome: .cancelAfterFirstCopy)
         XCTAssertTrue(result.cancelled)
         XCTAssertEqual(ledger.active, 1)
 
@@ -90,7 +90,7 @@ final class GrantLifecycleTests: XCTestCase {
 
     // MARK: Helpers
 
-    private enum CopyOutcome { case succeed, cancelAfterFirstStage, missingDestination }
+    private enum CopyOutcome { case succeed, cancelAfterFirstCopy, missingDestination }
 
     private func runCopy(
         _ fixture: GrantFixture,
@@ -108,7 +108,7 @@ final class GrantLifecycleTests: XCTestCase {
         }
         let journals = fixture.journals
         let cancellation = ExportWorker.CancelFlag()
-        let cancelAfterStage = outcome == .cancelAfterFirstStage
+        let cancelsAfterFirst = outcome == .cancelAfterFirstCopy
         let lease = draft.makeIndependentAccess()
         XCTAssertEqual(ledger.active, 2, "the worker owns its own lease while it runs")
         let worker = Task.detached {
@@ -116,7 +116,10 @@ final class GrantLifecycleTests: XCTestCase {
                 items, to: destination, journalDirectory: journals,
                 isCancelled: { cancellation.isSet },
                 cancellationReason: { cancellation.reason },
-                afterStagedFile: { _ in if cancelAfterStage { cancellation.request(.userConfirmed) } },
+                fileCopier: { from, to in
+                    try FileManager().copyItem(at: from, to: to)
+                    if cancelsAfterFirst { cancellation.request(.userConfirmed) }
+                },
                 progress: { _, _ in }
             )
         }

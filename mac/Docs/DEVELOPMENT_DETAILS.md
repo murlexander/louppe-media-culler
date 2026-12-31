@@ -328,6 +328,23 @@ selected-folder entitlements in `Packaging/Louppe.entitlements`.
   throws, checkpoint a partial's identity before removal. Never delete an
   unrecorded partial by pathname. Before publishing a complete pre-staged
   temporary, revalidate the exact source and compare every byte.
+- Copy, Move, Rename, Organize and their undo work in batches when the journal,
+  the originals and the destination are all on APFS: whole photos, up to 32 files,
+  16 folders and, where bytes are really copied, 64 MB (or one larger photo).
+  Each phase runs for every file, then one full flush ends it: `started` records;
+  temporaries; `staged` records; final names. So every file keeps the order above.
+  Never let `staged` records share the temporaries' flush: a record could land
+  before the bytes it vouches for, and recovery doesn't compare a staged file's
+  bytes. Records of a phase are written out, held back by one barrier, then named,
+  so a name never appears with torn contents. A power cut during byte copies can
+  leave a batch of torn temporaries; originals are untouched and the journal stays.
+  Identity checks stay per file, right before each rename. A file that fails takes
+  only its own photo back; a failure that ends the job also takes back the photos
+  behind it in the batch, newest first. Stop starts no new copy, finishes the
+  photos already copied and rolls back the one it interrupts. Camera sources,
+  ExFAT and other volumes go one file at a time with their own flushes. So do
+  photos with XMP in a Move, because retiring a sidecar checks which other photos
+  still use it, and a batch would already have moved those.
 - On the exclusive-POSIX path, Move, Rename, Organize, and undo bind source,
   temporary, and target parents to open descriptors per active file. Generated
   Move XMP uses those bound writes/publication. Parent replacement stops work

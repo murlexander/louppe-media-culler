@@ -15,7 +15,7 @@ enum CrashBoundaryChecks {
     static func main() {
         let arguments = CommandLine.arguments
         guard arguments.count >= 3, !arguments[1].hasPrefix("crash") || arguments.count == 4 else {
-            fail("usage: prepare|prepare-organize ROOT | crash|crash-organize ROOT N|data | recover|recover-organize ROOT")
+            fail("usage: prepare|prepare-organize ROOT | crash|crash-organize|crash-move ROOT N|data | recover|recover-organize ROOT")
         }
         let root = URL(fileURLWithPath: arguments[2], isDirectory: true)
         let fixture = Fixture(root: root)
@@ -30,6 +30,8 @@ enum CrashBoundaryChecks {
             OrganizeFixture(root: root).prepare()
         case "crash-organize":
             crashOrganize(OrganizeFixture(root: root), at: arguments[3])
+        case "crash-move":
+            crashMove(OrganizeFixture(root: root), at: arguments[3])
         case "recover-organize":
             recoverOrganize(OrganizeFixture(root: root))
         default:
@@ -66,6 +68,24 @@ enum CrashBoundaryChecks {
                                               progress: { _, _ in })
         }
         print("COMPLETED moved=\(result.movedFiles) flushes=\(counter.value) fs=\(plan.storageSafety.fileSystemName ?? "-")")
+    }
+
+    /// Export Move of the same pair into another folder: on APFS its two files
+    /// share each flush.
+    static func crashMove(_ fixture: OrganizeFixture, at boundary: String) {
+        let counter = Counter()
+        let target = Int(boundary)
+        let destination = fixture.root.appendingPathComponent("Destination", isDirectory: true)
+        try! FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
+        let item = PhotoItem(id: "A.NEF", primaryURL: fixture.raw, pairedURL: fixture.jpeg,
+            captureDate: nil, cameraModel: nil, lensModel: nil,
+            fileSize: 5, pairedFileSize: 5, rating: .yes)
+        let result = DurableFileIO.observingSyncsForTesting({ _ in
+            if let target, counter.next() == target { kill(getpid(), SIGKILL) }
+        }) {
+            ExportWorker.move([item], to: destination, journalDirectory: fixture.journals, progress: { _, _ in })
+        }
+        print("COMPLETED moved=\(result.movedFiles) flushes=\(counter.value)")
     }
 
     static func recoverOrganize(_ fixture: OrganizeFixture) {

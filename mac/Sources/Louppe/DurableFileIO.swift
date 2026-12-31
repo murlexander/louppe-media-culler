@@ -297,9 +297,11 @@ enum DurableFileIO {
         /// `progress` receives the data bytes written so far after each
         /// write and returns `false` to stop; the copy then throws
         /// `CopyStopped` and leaves its partial temporary for the caller's
-        /// identity-checked cleanup.
+        /// identity-checked cleanup. Without `flushes` the copy is only written
+        /// out; `flush(_:)` then makes it durable together with others.
         func copy(from source: URL, to temporary: URL,
                   expectedSourceIdentity: FileOperationJournal.FileIdentity,
+                  flushes: Bool = true,
                   afterSourceOpened: () throws -> Void = {},
                   afterDestinationOpened: () -> Void = {},
                   progress: ((Int64) -> Bool)? = nil) throws {
@@ -347,7 +349,11 @@ enum DurableFileIO {
                 try DurableFileIO.copyDescriptor(sourceFD, to: targetFD, progress: progress)
             }
             try requireOpenedSource()
-            try syncNewFile(targetFD, path: temporary.path)
+            if flushes {
+                try syncNewFile(targetFD, path: temporary.path)
+            } else {
+                try syncDescriptor(targetFD, path: temporary.path, fullSync: false)
+            }
             try requireCurrentPath()
         }
 
@@ -357,8 +363,8 @@ enum DurableFileIO {
         private func cloneFile(_ sourceFD: Int32, to temporary: URL) throws -> Int32? {
             try requireCurrentPath()
             var source = stat()
-            guard fstat(sourceFD, &source) == 0, source.st_flags & ~UInt32(UF_HIDDEN) == 0,
-                  source.st_mode & S_IRUSR != 0, onSameAPFSVolume(sourceFD, descriptor),
+            guard fstat(sourceFD, &source) == 0, DurableFileIO.isClonable(source),
+                  onSameAPFSVolume(sourceFD, descriptor),
                   // The clone shares the source's blocks, so they must be written out too.
                   fsync(sourceFD) == 0,
                   try withName(temporary, { fclonefileat(sourceFD, descriptor, $0, UInt32(CLONE_NOOWNERCOPY)) }) == 0
@@ -410,15 +416,16 @@ enum DurableFileIO {
             try requireCurrentPath()
         }
 
-        /// `syncsEntry` also makes the file's name in this folder durable.
-        func write(_ data: Data, to temporary: URL, syncsEntry: Bool = false) throws {
+        /// `syncsEntry` also makes the file's name in this folder durable. Without
+        /// `flushes` the file is only written out, as in `copy`.
+        func write(_ data: Data, to temporary: URL, syncsEntry: Bool = false, flushes: Bool = true) throws {
             let fd = try create(temporary)
             defer { Darwin.close(fd) }
             try writeAll(data, descriptor: fd, path: temporary.path)
-            if syncsEntry {
+            if syncsEntry && flushes {
                 try syncNewFile(fd, path: temporary.path)
             } else {
-                try syncDescriptor(fd, path: temporary.path, fullSync: true)
+                try syncDescriptor(fd, path: temporary.path, fullSync: flushes)
             }
             try requireCurrentPath()
         }
@@ -430,7 +437,20 @@ enum DurableFileIO {
             try syncDescriptor(descriptor, path: binding.url.path, fullSync: true)
         }
 
-        func publish(from temporary: URL, to target: URL) throws {
+        /// Makes everything written out before, and the changes in these folders,
+        /// durable with one full flush. The folders must share one APFS volume.
+        static func flush(_ directories: [BoundDirectory]) throws {
+            guard let last = directories.last else { return }
+            for directory in directories {
+                let command = directory === last ? F_FULLFSYNC : F_BARRIERFSYNC
+                if try !issue(command, directory.descriptor, path: directory.binding.url.path) {
+                    try syncDescriptor(directory.descriptor, path: directory.binding.url.path, fullSync: true)
+                }
+            }
+        }
+
+        /// Without `flushes` the new name isn't durable until `flush(_:)`.
+        func publish(from temporary: URL, to target: URL, flushes: Bool = true) throws {
             try requireCurrentPath()
             let result = try withName(temporary) { sourceName in
                 try withName(target) { targetName in
@@ -438,6 +458,7 @@ enum DurableFileIO {
                 }
             }
             guard result == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+            guard flushes else { return }
             try syncDescriptor(descriptor, path: binding.url.path, fullSync: true)
             try requireCurrentPath()
         }
@@ -745,6 +766,56 @@ enum DurableFileIO {
             try syncDescriptor(descriptor, path: destination.path, fullSync: true)
         }
         try syncDirectory(parent, fullSync: fullSync)
+    }
+
+    /// Writes `data` beside `destination` and out to the drive, for `replace(_:)`.
+    static func prepareReplacement(_ data: Data, for destination: URL) throws -> (temporary: URL, destination: URL) {
+        let temporary = destination.deletingLastPathComponent()
+            .appendingPathComponent(".louppe-write-\(UUID().uuidString.lowercased()).tmp")
+        let descriptor = try openFileForCreation(temporary)
+        defer { Darwin.close(descriptor) }
+        try writeAll(data, descriptor: descriptor, path: temporary.path)
+        try syncDescriptor(descriptor, path: temporary.path, fullSync: false)
+        return (temporary, destination)
+    }
+
+    /// Gives prepared files of one APFS folder their final names and makes them
+    /// durable with one full flush. The barrier keeps every file's contents ahead
+    /// of all the names, so a name never appears with torn contents (`fcntl(2)`).
+    /// Stops at the first name that fails; `count` files before it are durable.
+    static func replace(_ prepared: [(temporary: URL, destination: URL)]) throws -> (count: Int, failure: (any Error)?) {
+        guard let last = prepared.last else { return (0, nil) }
+        let folder = last.destination.deletingLastPathComponent()
+        let directory = try openDescriptor(folder, flags: O_RDONLY | O_CLOEXEC | O_DIRECTORY | O_NOFOLLOW,
+                                           operation: "open directory for sync")
+        defer { Darwin.close(directory) }
+        if try !issue(F_BARRIERFSYNC, directory, path: folder.path) {
+            try syncDescriptor(directory, path: folder.path, fullSync: true)
+        }
+        var count = 0, failure: (any Error)?
+        for file in prepared {
+            do { try replaceByRename(from: file.temporary, to: file.destination) } catch {
+                failure = error
+                break
+            }
+            count += 1
+        }
+        if try !issue(F_FULLFSYNC, directory, path: folder.path) {
+            try syncDescriptor(directory, path: folder.path, fullSync: true)
+        }
+        return (count, failure)
+    }
+
+    static func isClonable(_ status: Darwin.stat) -> Bool {
+        status.st_flags & ~UInt32(UF_HIDDEN) == 0 && status.st_mode & S_IRUSR != 0
+    }
+
+    /// The APFS volume that holds this file or folder; nil anywhere else.
+    static func apfsVolume(of url: URL) -> UInt64? {
+        var status = statfs()
+        guard url.withUnsafeFileSystemRepresentation({ $0.map { statfs($0, &status) } ?? -1 }) == 0,
+              withUnsafeBytes(of: status.f_fstypename, { $0.starts(with: "apfs\0".utf8) }) else { return nil }
+        return withUnsafeBytes(of: status.f_fsid) { $0.loadUnaligned(as: UInt64.self) }
     }
 
     /// Publishes a brand-new file without ever replacing an entry that appears

@@ -177,7 +177,7 @@ final class TransferDurabilityTests: XCTestCase {
         XCTAssertEqual(recorder.values.last?.completed, 0, "rolled-back bytes are retracted at once")
     }
 
-    func testStopDuringSecondPairMemberRollsBackPublishedFirstMember() throws {
+    func testStopDuringSecondPairMemberRollsBackCopiedFirstMember() throws {
         let fixture = try Fixture(named: "PairStop")
         defer { fixture.remove() }
         let raw = fixture.source.appendingPathComponent("A.RAF")
@@ -193,18 +193,18 @@ final class TransferDurabilityTests: XCTestCase {
             captureDate: nil, cameraModel: nil, lensModel: nil,
             fileSize: 4_096, pairedFileSize: 24 * 1_048_576, rating: .yes)
         let destination = fixture.destination
-        // Stop only once the RAW is published and the JPEG's data copy has
+        // Stop only once the RAW is copied and the JPEG's data copy has
         // started writing, so the Stop lands inside the second file.
         let isCancelled: @Sendable () -> Bool = {
             if cancellation.isSet { return true }
             let names = (try? FileManager.default.contentsOfDirectory(atPath: destination.path)) ?? []
             let writing = names.contains { name in
-                name.hasSuffix(".partial")
+                name.hasSuffix("-1.partial")
                     && ((try? FileManager.default.attributesOfItem(
                         atPath: destination.appendingPathComponent(name).path
                     )[.size] as? NSNumber)?.intValue ?? 0) > 0
             }
-            if names.contains("A.RAF"), writing { cancellation.request(.userConfirmed) }
+            if names.contains(where: { $0.hasSuffix("-0.partial") }), writing { cancellation.request(.userConfirmed) }
             return cancellation.isSet
         }
         let result = ExportWorker.copy(
@@ -301,18 +301,23 @@ final class TransferDurabilityTests: XCTestCase {
     /// Per file: started checkpoint, temporary, its directory entry, staged
     /// checkpoint, published directory, completed record. A barrier stands in
     /// for a full flush only right before one that covers it; when that one is
-    /// refused, both items get their own.
+    /// refused, both items get their own. Three photos keep that order and share
+    /// each full flush: every file is written out before the flush that covers it.
     func testCopyFlushesEachBoundaryOnceInDurableOrder() throws {
         let record = "J~f J+d", separateRecord = "J~f J!d J+f J+d"
-        for (injected, refusing, perFile) in [
-            (false, false, "\(record) T~f D+d \(record) D+d J-f J-d"),
-            (true, false, "\(record) T+f D+d \(record) D+d J-f J-d"),
-            (false, true, "\(separateRecord) T~f D!d T+f D+d \(separateRecord) D+d J-f J-d"),
+        let records = "J-f J-f J-f J~d J+d", refusedRecords = "J-f J-f J-f J~d J!d J+d"
+        let completed = "J-f J-d J-f J-d J-f J-d"
+        for (count, injected, refusing, expected) in [
+            (1, false, false, "\(record) T~f D+d \(record) D+d J-f J-d"),
+            (1, true, false, "\(record) T+f D+d \(record) D+d J-f J-d"),
+            (1, false, true, "\(separateRecord) T~f D!d T+f D+d \(separateRecord) D+d J-f J-d"),
+            (3, false, false, "\(records) T-f T-f T-f D+d \(records) D+d \(completed)"),
+            (3, false, true, "\(refusedRecords) T-f T-f T-f D!d D+d \(refusedRecords) D!d D+d \(completed)"),
         ] {
             let fixture = try Fixture(named: "Flush")
             defer { fixture.remove() }
             var items: [PhotoItem] = []
-            for index in 0..<3 {
+            for index in 0..<count {
                 let url = fixture.source.appendingPathComponent("IMG_\(index).JPG")
                 try Data("photo \(index)".utf8).write(to: url)
                 items.append(Self.item(url, size: 7))
@@ -325,10 +330,10 @@ final class TransferDurabilityTests: XCTestCase {
                     journalDirectory: fixture.journals, fileCopier: copier,
                     progress: { _, _ in })
             }
-            XCTAssertEqual(result.copiedFiles, 3, result.failureMessage ?? "")
+            XCTAssertEqual(result.copiedFiles, count, result.failureMessage ?? "")
             let signature = log.events.compactMap { fixture.classify($0) }.joined(separator: " ")
-            XCTAssertTrue(signature.contains(Array(repeating: perFile, count: 3).joined(separator: " ")),
-                          "injected \(injected), refusing \(refusing): \(signature)")
+            XCTAssertTrue(signature.contains(expected),
+                          "\(count) files, injected \(injected), refusing \(refusing): \(signature)")
         }
     }
 
@@ -352,22 +357,88 @@ final class TransferDurabilityTests: XCTestCase {
 
     /// Both renames of a Move between folders: new name first, then the old one gone.
     func testMoveFlushesBothFoldersInDurableOrder() throws {
-        for (refusing, perFile) in [
-            (false, "J~f J+d D~d S+d J~f J+d D+d J-f J-d"),
-            (true, "J~f J!d J+f J+d D~d S!d D+d S+d J~f J!d J+f J+d D+d J-f J-d"),
+        for (count, refusing, expected) in [
+            (1, false, "J~f J+d D~d S+d J~f J+d D+d J-f J-d"),
+            (2, false, "J-f J-f J~d J+d D~d S+d J-f J-f J~d J+d D+d J-f J-d J-f J-d"),
+            (1, true, "J~f J!d J+f J+d D~d S!d D+d S+d J~f J!d J+f J+d D+d J-f J-d"),
         ] {
             let fixture = try Fixture(named: "MoveFlush")
             defer { fixture.remove() }
-            let source = fixture.source.appendingPathComponent("IMG.JPG")
-            try Data("photo".utf8).write(to: source)
+            let items = try (0..<count).map { index in
+                let source = fixture.source.appendingPathComponent("IMG_\(index).JPG")
+                try Data("photo".utf8).write(to: source)
+                return Self.item(source, size: 5)
+            }
             let log = SyncLog()
             let result = DurableFileIO.observingSyncsForTesting(log.record, sharedSyncError: refusing ? ENOTSUP : 0) {
-                ExportWorker.move([Self.item(source, size: 5)], to: fixture.destination,
+                ExportWorker.move(items, to: fixture.destination,
                     journalDirectory: fixture.journals, progress: { _, _ in })
             }
-            XCTAssertEqual(result.movedFiles, 1, result.failureMessage ?? "")
+            XCTAssertEqual(result.movedFiles, count, result.failureMessage ?? "")
             let signature = log.events.compactMap { fixture.classify($0) }.joined(separator: " ")
-            XCTAssertTrue(signature.contains(perFile), "refusing \(refusing): \(signature)")
+            XCTAssertTrue(signature.contains(expected), "\(count) files, refusing \(refusing): \(signature)")
+        }
+    }
+
+    // MARK: One file of a batch fails
+
+    /// Photos that share flushes still fail alone. A changed original or a taken
+    /// name costs only its own photo; a lost journal record also ends the job, so
+    /// the photos behind it stay where they were. Each failure hits the first, a
+    /// middle and the last file, and nothing is lost, split or left half-named.
+    func testOneFailingFileInABatchLeavesTheOthersAsIfTheyHadGoneAlone() throws {
+        for moves in [false, true] {
+            for failure in BatchFailure.allCases where moves || failure != .nameTaken {
+                for failing in [0, 3, 6] { // A pair's RAW, a pair's JPEG, a lone photo.
+                    let label = "\(moves ? "move" : "copy") \(failure) file \(failing)"
+                    let fixture = try Fixture(named: "BatchFailure")
+                    defer { fixture.remove() }
+                    var names: [String] = [], items: [PhotoItem] = [], photoOfFile: [Int] = []
+                    for photo in 0..<4 {
+                        let members = photo < 3 ? ["P\(photo).NEF", "P\(photo).JPG"] : ["P\(photo).NEF"]
+                        let urls = try members.map { name in
+                            let url = fixture.source.appendingPathComponent(name)
+                            try Data(name.utf8).write(to: url)
+                            return url
+                        }
+                        names += members
+                        photoOfFile += members.map { _ in photo }
+                        items.append(PhotoItem(id: members[0], primaryURL: urls[0], pairedURL: urls.dropFirst().first,
+                            captureDate: nil, cameraModel: nil, lensModel: nil, fileSize: 6,
+                            pairedFileSize: urls.count > 1 ? 6 : 0, rating: .yes))
+                    }
+                    let injector = BatchFailureInjector(failure, file: failing, name: names[failing], fixture: fixture)
+                    let (files, failed, inconsistent) = DurableFileIO.observingSyncsForTesting({ _ in injector.poll() }) {
+                        if moves {
+                            let result = ExportWorker.move(items, to: fixture.destination,
+                                journalDirectory: fixture.journals, progress: { _, _ in })
+                            return (result.movedFiles, result.failedPhotos, result.inconsistentPhotos)
+                        }
+                        let result = ExportWorker.copy(items, to: fixture.destination,
+                            journalDirectory: fixture.journals, progress: { _, _ in })
+                        return (result.copiedFiles, result.failedPhotos, result.inconsistentPhotos)
+                    }
+                    XCTAssertTrue(injector.fired, label)
+                    let lost = photoOfFile[failing]
+                    let survives = { (photo: Int) in failure.endsJob ? photo < lost : photo != lost }
+                    let expected = names.indices.filter { survives(photoOfFile[$0]) }.map { names[$0] }
+                    XCTAssertEqual(files, expected.count, label)
+                    XCTAssertEqual(failed, (0..<4).filter { !survives($0) }.count, label)
+                    XCTAssertEqual(inconsistent, 0, label)
+                    XCTAssertFalse(FileOperationJournal.hasPendingOperations(directory: fixture.journals), label)
+                    func contents(of folder: URL) throws -> [String: String] {
+                        try Dictionary(uniqueKeysWithValues: FileManager.default.contentsOfDirectory(atPath: folder.path).map {
+                            ($0, String(decoding: try Data(contentsOf: folder.appendingPathComponent($0)), as: UTF8.self))
+                        })
+                    }
+                    var destination = Dictionary(uniqueKeysWithValues: expected.map { ($0, $0) })
+                    if failure == .nameTaken { destination[names[failing]] = "foreign" }
+                    XCTAssertEqual(try contents(of: fixture.destination), destination, label)
+                    let home = moves ? names.filter { !expected.contains($0) } : names
+                    XCTAssertEqual(try contents(of: fixture.source),
+                                   Dictionary(uniqueKeysWithValues: home.map { ($0, $0) }), label)
+                }
+            }
         }
     }
 
@@ -572,6 +643,51 @@ private struct Fixture {
         case .refused: "!"
         }
         return kind + flush + (event.isDirectory ? "d" : "f")
+    }
+}
+
+private enum BatchFailure: CaseIterable {
+    case startedRecord, originalChanged, stagedRecord, nameTaken, completedRecord
+    /// A job can't go on without its safety record.
+    var endsJob: Bool { self != .originalChanged && self != .nameTaken }
+}
+
+/// Breaks one file at the flush where its phase is about to begin.
+private final class BatchFailureInjector: @unchecked Sendable {
+    let failure: BatchFailure, file: Int, name: String, fixture: Fixture
+    private(set) var fired = false
+
+    init(_ failure: BatchFailure, file: Int, name: String, fixture: Fixture) {
+        self.failure = failure
+        self.file = file
+        self.name = name
+        self.fixture = fixture
+    }
+
+    func poll() {
+        guard !fired else { return }
+        let files = FileManager.default
+        let target = fixture.destination.appendingPathComponent(name)
+        let isCopied = ((try? files.contentsOfDirectory(atPath: fixture.destination.path)) ?? [])
+            .contains { $0.hasSuffix("-\(file).partial") }
+        switch failure {
+        case .originalChanged:
+            fired = chmod(fixture.source.appendingPathComponent(name).path, 0o600) == 0
+        case .nameTaken: fired = files.createFile(atPath: target.path, contents: Data("foreign".utf8))
+        case .startedRecord: fired = blockRecord()
+        case .stagedRecord: if isCopied { fired = blockRecord() }
+        case .completedRecord: if files.fileExists(atPath: target.path) { fired = blockRecord() }
+        }
+    }
+
+    /// A folder in the record's place: the record can't be named, before or after.
+    private func blockRecord() -> Bool {
+        let files = FileManager.default
+        guard let operation = try? files.contentsOfDirectory(at: fixture.journals, includingPropertiesForKeys: nil)
+            .first(where: { ["creating", "operation"].contains($0.pathExtension) }) else { return false }
+        let record = operation.appendingPathComponent("steps").appendingPathComponent(String(format: "%08d.json", file))
+        unlink(record.path)
+        return (try? files.createDirectory(at: record.appendingPathComponent("x"), withIntermediateDirectories: true)) != nil
     }
 }
 

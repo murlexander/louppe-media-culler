@@ -321,6 +321,49 @@ enum FileOperationJournal {
             expectedIdentity: FileIdentity? = nil,
             includeStatusChange: Bool = true
         ) throws {
+            try DurableFileIO.atomicWrite(
+                record(state, fileAt: index, resolvedDestination: resolvedDestination, identityAt: identityURL,
+                       expectedIdentity: expectedIdentity, includeStatusChange: includeStatusChange),
+                to: stateURL(at: index),
+                // `started` authorizes the first filesystem mutation and
+                // `staged` authorizes a temporary-to-final rename. Fully flush
+                // those boundaries so a durable media move can never outrun
+                // the checkpoint needed to recover it after power loss. Final
+                // and rolled-back records are covered by the final commit's
+                // full flush and remain safely idempotent if lost mid-batch.
+                fullSync: state == .started || state == .staged,
+                sharesFolderSync: true
+            )
+        }
+
+        /// A checkpoint that takes effect, durably, in `commit(_:)`.
+        struct PreparedMark { fileprivate let file: (temporary: URL, destination: URL) }
+
+        /// `mark`, except that several files share one flush in `commit(_:)`.
+        func prepareMark(
+            _ state: StepState, fileAt index: Int, identityAt identityURL: URL? = nil,
+            expectedIdentity: FileIdentity? = nil, includeStatusChange: Bool = true
+        ) throws -> PreparedMark {
+            PreparedMark(file: try DurableFileIO.prepareReplacement(
+                record(state, fileAt: index, identityAt: identityURL,
+                       expectedIdentity: expectedIdentity, includeStatusChange: includeStatusChange),
+                for: stateURL(at: index)
+            ))
+        }
+
+        /// How many marks, in order, are now durable, and why the next one isn't.
+        func commit(_ marks: [PreparedMark]) throws -> (count: Int, failure: (any Error)?) {
+            try DurableFileIO.replace(marks.map(\.file))
+        }
+
+        private func record(
+            _ state: StepState,
+            fileAt index: Int,
+            resolvedDestination: URL? = nil,
+            identityAt identityURL: URL?,
+            expectedIdentity: FileIdentity?,
+            includeStatusChange: Bool
+        ) throws -> Data {
             guard plan.files.indices.contains(index) else {
                 throw JournalError.invalidFileIndex
             }
@@ -353,25 +396,13 @@ enum FileOperationJournal {
                     fromFileSystemPathBytes: $0
                 ).path
             }
-            let record = StateRecord(
+            return try Self.encoder.encode(StateRecord(
                 state: state,
                 resolvedDestinationPath: resolvedPath,
                 resolvedDestinationPathBytes: resolvedPathBytes,
                 resolvedIdentity: resolvedIdentity,
                 updatedAt: Date()
-            )
-            try DurableFileIO.atomicWrite(
-                Self.encoder.encode(record),
-                to: stateURL(at: index),
-                // `started` authorizes the first filesystem mutation and
-                // `staged` authorizes a temporary-to-final rename. Fully flush
-                // those boundaries so a durable media move can never outrun
-                // the checkpoint needed to recover it after power loss. Final
-                // and rolled-back records are covered by the final commit's
-                // full flush and remain safely idempotent if lost mid-batch.
-                fullSync: state == .started || state == .staged,
-                sharesFolderSync: true
-            )
+            ))
         }
 
         /// A committed marker means the worker completed and its coordinator

@@ -1,20 +1,21 @@
 #!/bin/zsh
-# Kills a real Copy (or Organize) process before each file/directory flush,
+# Kills a real Copy (or Organize, or Move) process before each file/directory flush,
 # and Copy during its data write, then runs launch recovery in a fresh process
 # and checks originals, no-overwrite, leftovers and retry. Journals stay in
 # /private/tmp as in production. Not a power-loss test.
 #
-# Usage: Tests/run_copy_crash_boundary_check.sh [FIXTURE_PARENT] [copy|organize]
+# Usage: Tests/run_copy_crash_boundary_check.sh [FIXTURE_PARENT] [copy|organize|move]
 # FIXTURE_PARENT defaults to /private/tmp; pass a disposable Louppe-named
-# image mount (/Volumes/Louppe...): APFS for Copy, APFS or ExFAT for Organize.
+# image mount (/Volumes/Louppe...): APFS for Copy and Move, APFS or ExFAT for Organize.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 parent="${1:-/private/tmp}"
 operation="${2:-copy}"
 case "$operation" in
-  copy) suffix="" ;;
-  organize) suffix="-organize" ;;
+  copy) suffix=""; crash=crash ;;
+  organize) suffix="-organize"; crash=crash-organize ;;
+  move) suffix="-organize"; crash=crash-move ;;
   *) echo "unknown operation: $operation" >&2; exit 2 ;;
 esac
 case "$parent" in
@@ -44,7 +45,7 @@ run_boundary() {
   "$binary" "prepare$suffix" "$root"
   local output rc
   set +e
-  output="$("$binary" "crash$suffix" "$root" "$boundary" 2>&1)"
+  output="$("$binary" "$crash" "$root" "$boundary" 2>&1)"
   rc=$?
   set -e
   local recovery
