@@ -382,7 +382,7 @@ struct ViewerScreen: View {
                 .padding(.leading, 10).padding(.trailing, 12).padding(.top, 12).padding(.bottom, 4)
                 .dynamicTypeSize(...DynamicTypeSize.xxLarge)
             }
-            Rail(viewer: viewer, decisions: model.decisions, spin: spin, widest: .infinity) { walk($0) }
+            Rail(viewer: viewer, decisions: model.decisions, spin: spin) { walk($0) }
                 .ignoresSafeArea(edges: .horizontal)
                 .padding(.bottom, Self.lift)
         }

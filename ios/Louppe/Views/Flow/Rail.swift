@@ -7,13 +7,11 @@ struct Rail: View {
     let viewer: Viewer
     let decisions: Decisions
     let spin: Spin
-    /// The wheel is no wider than this, on an iPad too. The touch takes the whole width.
-    var widest: CGFloat = 560
     /// For VoiceOver, which reads the strip as one element.
     let step: (Int) -> Void
 
     var body: some View {
-        WheelFace(viewer: viewer, decisions: decisions, spin: spin, widest: widest)
+        WheelFace(viewer: viewer, decisions: decisions, spin: spin)
             .allowsHitTesting(false)
             .frame(height: 48)
             .background { ThumbArea(place: .strip) }
@@ -33,7 +31,6 @@ private struct WheelFace: View {
     let viewer: Viewer
     let decisions: Decisions
     let spin: Spin
-    let widest: CGFloat
 
     /// How much of the way from tick to tick the notch at each photo holds back.
     private static let notch = 0.6
@@ -46,7 +43,7 @@ private struct WheelFace: View {
         let at = reduceMotion ? spin.at.rounded() : spin.at - Self.notch / (2 * .pi) * sin(2 * .pi * spin.at)
         let push = spin.push, verdict = viewer.verdict, here = viewer.place, count = viewer.count
         Canvas { context, size in
-            let radius = min(size.width, widest) / 2, centre = CGPoint(x: size.width / 2, y: size.height / 2 - 1)
+            let radius = size.width / 2, centre = CGPoint(x: size.width / 2, y: size.height / 2 - 1)
             let round = radius / sin(Self.rim), middle = viewer.lie(at)
             @MainActor func place(_ lie: Double) -> (x: CGFloat, y: CGFloat, face: CGFloat)? {
                 let angle = CGFloat(lie - middle) * FlowTouch.pitch / round
