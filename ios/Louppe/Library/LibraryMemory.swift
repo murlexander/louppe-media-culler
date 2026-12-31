@@ -109,6 +109,8 @@ final class LibraryMemory: @unchecked Sendable {
             }
         }
         let history = LibraryHistory.since(known.token), now = history?.token ?? LibraryHistory.now, foundAlbums = PhotoLibrary.ownAlbums()
+        // After a photo was hidden, its album goes on giving the old number, and the history does not name the album.
+        let hasLost = history.map { PhotoLibrary.areLost($0.photos) } ?? false
         lock.withLock {
             self.foundAlbums = foundAlbums
             guard albums?.token == known.token else { return }
@@ -125,6 +127,7 @@ final class LibraryMemory: @unchecked Sendable {
                 return (areUnsure || !history.albums.contains(id)) && one.album.cover.map(history.photos.contains) != true
             }
             if areUnsure { albums!.unsure.formUnion(history?.albums ?? Set(albums!.known.keys)) }
+            if hasLost { albums!.unsure.formUnion(albums!.known.keys) }
             albums!.unsure.formIntersection(albums!.known.keys)
         }
     }

@@ -121,6 +121,15 @@ enum PhotoLibrary {
         return (found, LibraryMemory.Look(changes: changes, photos: KeptLibrary.Photos(all: found, others: all.count - found.count, token: token, read: read), found: all))
     }
 
+    /// Whether one of these was hidden or deleted.
+    static func areLost(_ names: Set<String>) -> Bool {
+        guard !names.isEmpty else { return false }
+        let options = options()
+        options.sortDescriptors = nil
+        options.predicate = NSPredicate(format: "localIdentifier IN %@", Array(names))
+        return PHAsset.fetchAssets(with: options).count < names.count
+    }
+
     /// The list with these photos as they are now. Each may be new, changed, hidden or gone.
     static func renew(_ all: [Photo], _ names: Set<String>) -> [Photo] {
         func now(_ predicate: NSPredicate) -> [Photo] {
