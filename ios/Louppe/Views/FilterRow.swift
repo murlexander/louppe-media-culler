@@ -84,8 +84,6 @@ struct FilterMenu: View {
         .accessibilityValue("\(name), \(counts.matching)")
         .accessibilityIdentifier("filter type")
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Filter")
     }
 
     private func howMany(_ kind: FileKind) -> String {
@@ -131,7 +129,7 @@ struct FilterRow: View {
 
     private var line: some View {
         ViewThatFits(in: .horizontal) {
-            ForEach(Room.all.indices, id: \.self) { steady(Room.all[$0]).padding(.horizontal, 12) }
+            ForEach(Room.all.indices, id: \.self) { steady(Room.all[$0]).padding(.horizontal, 16) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.vertical, 4)

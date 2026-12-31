@@ -502,9 +502,8 @@ struct DaysInLine: View {
             Divider().frame(height: 20)
             Button(action: show) {
                 HStack(spacing: 5) {
-                    // The room of four digits, so that nothing moves with the number. A longer one is written smaller.
-                    Text("\(8_888)").hidden()
-                        .overlay(alignment: .trailing) { Text(count.map { $0.formatted() } ?? "…").rolls(with: count).minimumScaleFactor(0.6) }
+                    // At least the room of two digits, which it has while it counts. Only the end of the glass moves with more.
+                    ZStack { Text("88").hidden(); Text(count.map { $0.formatted() } ?? "…").rolls(with: count) }
                     Image(systemName: "chevron.forward").imageScale(.small).fontWeight(.semibold)
                 }
             }
