@@ -20,6 +20,9 @@ import UIKit
     private var tile: String?
     private var aim = CGRect.zero
     private var isCovered = false
+    /// The black of the viewer. It comes in with the picture, from the frame of the tap, and lies under the viewer,
+    /// which is made a moment later and fades its buttons in over it.
+    private var night: UIView?
     private var setOff: TimeInterval = 0
     private var moves: [UIViewPropertyAnimator] = []
     /// While the picture is out of the viewer, a still copy of the black and the buttons stands in for them, so
@@ -71,6 +74,15 @@ import UIKit
         }
         let hero = picture(from.image ?? ImageLoader.shared.ready(photo.id), at: start, in: window)
         grid.lift(tile, true)
+        let night = UIView(frame: window.bounds)
+        night.backgroundColor = .surround
+        night.isUserInteractionEnabled = false
+        night.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        night.alpha = 0
+        // Over the grid, and under the viewer, which is put on top of what the window holds now.
+        if let air { window.insertSubview(night, belowSubview: air) }
+        UIView.animate(withDuration: Self.opens, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) { night.alpha = 1 }
+        self.night = night
         (self.hero, self.photo, self.tile, state, setOff, isCovered) = (hero, photo.id, tile, .opening, ProcessInfo.processInfo.systemUptime, false)
         // Before the first viewer in a window of this size: what an upright phone leaves between the buttons and the strip.
         let room = Self.rooms[key(window)] ?? window.bounds.inset(by: window.safeAreaInsets).inset(by: UIEdgeInsets(top: 56, left: 0, bottom: 112, right: 0))
@@ -105,6 +117,7 @@ import UIKit
     /// The black of the viewer has come in whole. Until then its own picture would let the grid show through.
     func covered() {
         isCovered = true
+        dawn()
         if state == .arrived, let pane, pane.isReady { meet(pane) }
     }
 
@@ -146,6 +159,7 @@ import UIKit
     /// The viewer's own picture takes over, where the flying one has come to stand.
     private func show() {
         Self.halt(moves)
+        dawn()
         pane?.isLifted = false
         hero?.removeFromSuperview()
         if let tile { grid?.lift(tile, false) }
@@ -314,6 +328,7 @@ import UIKit
         case .opening, .arrived:
             if let pane, pane.isReady { show() } else {
                 Self.halt(moves)
+                dawn()
                 pane?.isLifted = false
                 hero?.removeFromSuperview()
                 if let tile { grid?.lift(tile, false) }
@@ -350,6 +365,12 @@ import UIKit
 
     /// Stops them where they are. Nothing is told that they ended.
     private static func halt(_ moves: [UIViewPropertyAnimator]) { for move in moves where move.state == .active { move.stopAnimation(true) } }
+
+    /// The viewer is black by itself now, or is not coming.
+    private func dawn() {
+        night?.removeFromSuperview()
+        night = nil
+    }
 
     private func tidy() {
         guard let air, air.subviews.isEmpty else { return }
