@@ -277,10 +277,12 @@ struct GridScreen: View {
         .safeAreaBar(edge: .top, spacing: 0) {
             VStack(spacing: 0) {
                 if !source.photos.isEmpty {
-                    if let session { CardBanner(session: session, show: show).moves(with: session.isConnected) }
+                    if let session { CardBanner(session: session, show: show) }
                     FilterRow(counts: scan.counts, isOnCard: isOnCard, isListing: isListing, pairs: pairs, filter: Bindable(scan).filter)
                 }
             }
+            // The row gives way as the line about the card comes.
+            .moves(with: session?.isConnected).moves(with: session?.problem)
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bars.top = $0 }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -528,9 +530,13 @@ private struct ImportButton: View {
     let open: () -> Void
 
     var body: some View {
-        if let progress = model.cards.importer.progress(of: session) {
-            Button(action: open) { ImportLine(progress: progress).padding(.horizontal, 16).padding(.vertical, 10).background(.regularMaterial) }.buttonStyle(.plain)
+        let progress = model.cards.importer.progress(of: session)
+        ZStack {
+            if let progress {
+                Button(action: open) { ImportLine(progress: progress).padding(.horizontal, 16).padding(.vertical, 10).background(.regularMaterial) }.buttonStyle(.plain)
+            }
         }
+        .moves(with: progress == nil)
     }
 }
 
