@@ -659,20 +659,16 @@ struct SessionView: View {
     }
 
     /// The buttons for the two side panels share one capsule, each on its
-    /// panel's side. Separate items, so each keeps its own overflow command.
-    @ToolbarContentBuilder
+    /// panel's side, and each keeps its own overflow command. One group: macOS
+    /// slides a new item of its own in, laying out the toolbar for half a second.
     private var panelToolbarContent: some ToolbarContent {
-        if toolbarAvailability.leadingPaneToggle && paneUsesNativeLeadingEdge {
-            ToolbarItem { leadingPaneButton }
-        }
-        ToolbarItem {
+        ToolbarItemGroup {
+            if toolbarAvailability.leadingPaneToggle && paneUsesNativeLeadingEdge { leadingPaneButton }
             ToolbarButton(look: infoLook) { look in
                 Button { store.showMetadataPanel.toggle() } label: { Image(systemName: look.symbol) }
             }
             .equatable()
-        }
-        if toolbarAvailability.leadingPaneToggle && !paneUsesNativeLeadingEdge {
-            ToolbarItem { leadingPaneButton }
+            if toolbarAvailability.leadingPaneToggle && !paneUsesNativeLeadingEdge { leadingPaneButton }
         }
     }
 
