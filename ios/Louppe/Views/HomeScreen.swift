@@ -83,6 +83,8 @@ struct HomeScreen: View {
         .modifier(SupportHosting(sheet: $support, isHome: isHome && model.isLoaded, isElsewhere: !path.isEmpty || asksForDates || picksMore || choosesFolder))
         .task(id: [model.isLoaded, model.isWhole]) { await goBack() }
         .onChange(of: path) {
+            // He went somewhere himself, so nothing takes him back.
+            if !path.isEmpty { isBack = true }
             if case .source = path.last { return }
             (kept, start) = (nil, nil)
         }
@@ -110,6 +112,8 @@ struct HomeScreen: View {
 
     @ViewBuilder private var content: some View {
         switch model.access {
+        // Started before the first unlock, the app does not know yet.
+        case .unknown where model.opening == nil: Color.clear
         case .unknown:
             ContentUnavailableView {
                 Label("Choose from Your Photos", systemImage: "photo.stack")
@@ -186,6 +190,7 @@ struct HomeScreen: View {
     /// Back to the grid that was open when iOS closed the app, before Home is shown. With a card connected he may
     /// have come for that, and without access he starts anew.
     private func goBack() async {
+        guard model.opening != nil else { return }
         guard model.access == .full || model.access == .limited else { return kept = nil }
         guard model.isLoaded, !isBack else { return }
         // A card that was plugged in before the start is named a moment after it, and then he came for the card.

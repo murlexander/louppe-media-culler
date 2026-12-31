@@ -95,7 +95,7 @@ final class LouppeModel {
     @ObservationIgnored private var reading: Task<Void, Never>?
 
     /// The first look at the library, from `begin` on.
-    @ObservationIgnored private(set) var opening: Task<Void, Never>?
+    private(set) var opening: Task<Void, Never>?
 
     /// `pauses` are the waits between tries when the disk refuses. The last one repeats.
     /// With `isEarly` nothing is read before `begin`: neither the marks nor the permission for Photos.
@@ -189,6 +189,8 @@ final class LouppeModel {
     private func forgetHome(after before: Access) {
         forgetFile()
         CoverPack.shared.forget()
+        // Also when access was taken away while the app was closed.
+        if access != before { memory.forget() }
         guard remembered != nil || before == .full else { return }
         remembered = nil
         (photos, trips, tripOf, bursts, homeTrips) = ([], [], [:], [:], [])
@@ -196,7 +198,6 @@ final class LouppeModel {
         (isLoaded, isWhole) = (false, false)
         // A look that is underway was begun with the other access.
         deletions += 1
-        memory.forget()
     }
 
     private func forgetFile() {
@@ -361,7 +362,7 @@ final class LouppeModel {
         }
         guard awaitsMarks == nil else { return }
         awaitsMarks = Task {
-            while isWaitingForFile { try? await Task.sleep(for: .milliseconds(50)) }
+            while isWaitingForFile { try? await Task.sleep(for: .seconds(1)) }
             awaitsMarks = nil
             await load()
         }

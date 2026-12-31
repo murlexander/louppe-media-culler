@@ -191,8 +191,11 @@ final class CoverPack {
         // Here and not there: access may have been taken away meanwhile, and then no file may come back.
         guard !Task.isCancelled, rename(draft.path, url.path) == 0 else { unlink(draft.path); return }
         isWritten = true
+        let before = Set(entries.keys.map(\.id))
         entries = [:]
         for (entry, pixels) in made { take(entry, pixels) }
+        // Another page may still show one that Home no longer has. It asks Photos for it now.
+        before.subtracting(made.map(\.entry.cover.id)).forEach(PhotoEdits.shared.changed)
     }
 
     nonisolated private static func draw(_ part: Part) -> (Entry, Pixels)? {

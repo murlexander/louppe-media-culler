@@ -217,12 +217,16 @@ final class LibraryMemory: @unchecked Sendable {
     func take(_ change: PHChange) {
         // With access to selected photos only, a change may be another selection.
         if PHPhotoLibrary.authorizationStatus(for: .readWrite) == .limited { return forget() }
-        let known = lock.withLock { () -> Data? in
+        let (known, found) = lock.withLock { () -> (Data?, PHFetchResult<PHAsset>?) in
             count += 1
-            return isCurrent ? all?.token : nil
+            return (isCurrent ? all?.token : nil, found)
         }
         // Not under the lock: the main thread asks too.
-        guard let known, LibraryHistory.since(known)?.photos.isEmpty != true else { return }
+        guard let known else { return }
+        // The history may not have caught up with the change yet, so what came or went counts as well.
+        let details = found.flatMap { change.changeDetails(for: $0) }
+        let isOther = details.map { !$0.hasIncrementalChanges || $0.insertedIndexes?.isEmpty == false || $0.removedIndexes?.isEmpty == false } ?? false
+        guard isOther || LibraryHistory.since(known)?.photos.isEmpty != true else { return }
         // What was read after the change began to count is new already.
         lock.withLock { if all?.token == known { isCurrent = false } }
     }
