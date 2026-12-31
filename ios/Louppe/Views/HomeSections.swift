@@ -95,7 +95,10 @@ struct MediaTypes: View {
                         Image(systemName: type.symbol ?? "photo").frame(minWidth: 22)
                         Text(type.title).minimumScaleFactor(0.7)
                         Spacer(minLength: 4)
-                        if opening.id == type.id { ProgressView().controlSize(.small) } else { Text("\(type.count)").foregroundStyle(Color.quiet).monospacedDigit().layoutPriority(1) }
+                        // In the place of the number, which keeps its room.
+                        Text("\(type.count)").foregroundStyle(Color.quiet).monospacedDigit().layoutPriority(1).opacity(opening.slow == type.id ? 0 : 1)
+                            .overlay(alignment: .trailing) { if opening.slow == type.id { ProgressView().controlSize(.small) } }
+                            .moves(with: opening.slow)
                     }
                 }
                 .buttonStyle(HomeButton(padding: 14, fills: true))

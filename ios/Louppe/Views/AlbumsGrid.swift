@@ -40,7 +40,7 @@ struct AlbumsGrid: View {
                 Section {
                     ForEach(shelf.entries) { entry in
                         switch entry {
-                        case .album(let album): Button { opening.show(album, in: model, then: open) } label: { AlbumCard(album: album, isOpening: opening.id == album.id) }.buttonStyle(.plain)
+                        case .album(let album): Button { opening.show(album, in: model, then: open) } label: { AlbumCard(album: album, isOpening: opening.slow == album.id) }.buttonStyle(.plain)
                         case .folder(let folder): NavigationLink(value: Page.folder(folder.id)) { AlbumFolderCard(folder: folder) }.buttonStyle(.plain)
                         }
                     }
@@ -58,14 +58,18 @@ struct AlbumsGrid: View {
 /// The album whose photos are being listed. That takes a moment when it holds tens of thousands.
 @MainActor @Observable final class AlbumOpening {
     private(set) var id: String?
+    /// The same album once that takes long enough to be shown. Most open before the eye could take in a wheel.
+    private(set) var slow: String?
     @ObservationIgnored private var work: Task<Void, Never>?
 
     func show(_ album: PhotoLibrary.Album, in model: LouppeModel, then open: @escaping (Source) -> Void) {
         guard id == nil else { return }
         id = album.id
         work = Task {
+            let wait = Task { try? await Task.sleep(for: .milliseconds(200)); if !Task.isCancelled { slow = album.id } }
             let source = await model.source(for: album)
-            id = nil
+            wait.cancel()
+            (id, slow) = (nil, nil)
             if !Task.isCancelled { open(source) }
         }
     }
@@ -120,14 +124,15 @@ private struct AlbumCard: View {
             Color.clear.aspectRatio(1, contentMode: .fit)
                 .overlay { if let cover = album.cover { LibraryImage(id: cover, size: .tile(ImageLoader.quickSide)) } }
                 .overlay { if isOpening { ProgressView().padding(12).background(.regularMaterial, in: .circle) } }
+                .moves(with: isOpening)
                 .clipShape(.rect(cornerRadius: 12, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
                 Text(album.title).font(.subheadline.weight(.semibold)).lineLimit(2)
                 HStack(spacing: 8) {
                     Text("\(album.count)").foregroundStyle(Color.quiet)
-                    if picks > 0 { Text("\(picks) Yes").foregroundStyle(Color.yes) }
+                    if picks > 0 { Text("\(picks) Yes").foregroundStyle(Color.yes).contentTransition(.numericText()) }
                 }
-                .font(.footnote).monospacedDigit()
+                .font(.footnote).monospacedDigit().moves(with: picks)
             }
         }
         .contentShape(.rect)
