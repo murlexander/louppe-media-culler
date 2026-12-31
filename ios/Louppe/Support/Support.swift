@@ -48,7 +48,8 @@ final class Support {
     static let newVisit: TimeInterval = 3600
 
     private(set) var due: Letter?
-    @ObservationIgnored private(set) var history: LetterHistory
+    @ObservationIgnored private(set) var history = LetterHistory()
+    @ObservationIgnored private var hasBegun = false
     @ObservationIgnored private let defaults: UserDefaults?
     @ObservationIgnored private let calendar: Calendar
     @ObservationIgnored private let now: () -> Date
@@ -61,6 +62,13 @@ final class Support {
         self.defaults = defaults
         self.calendar = calendar
         self.now = now
+    }
+
+    /// Reads what was saved and picks the letter for this visit. Whatever comes first does it, so that nothing is ever
+    /// saved over what has not been read.
+    func begin() {
+        guard !hasBegun else { return }
+        hasBegun = true
         history = defaults?.data(forKey: Self.key).flatMap { try? JSONDecoder().decode(LetterHistory.self, from: $0) } ?? LetterHistory()
         due = history.letter(at: now())
     }
@@ -80,6 +88,7 @@ final class Support {
     /// He gave a photo a Yes or No.
     func sorted() {
         guard defaults != nil else { return }
+        begin()
         let date = now()
         if let counted, date >= counted.start, date < counted.end { return }
         counted = calendar.dateInterval(of: .day, for: date)
@@ -87,9 +96,10 @@ final class Support {
     }
 
     /// He is on his way to his photos, so not in this visit.
-    func postpone() { if due != nil { due = nil } }
+    func postpone() { begin(); if due != nil { due = nil } }
 
     func showed() {
+        begin()
         due = nil
         counted = nil
         history.showed(at: now())
@@ -98,6 +108,7 @@ final class Support {
 
     /// He tipped, or chose Don’t Ask Again.
     func end() {
+        begin()
         due = nil
         guard !history.isOver else { return }
         history.isOver = true

@@ -26,7 +26,9 @@ import XCTest
         clock.day = day
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = .gmt
-        return Counts(defaults: defaults, calendar: calendar, now: { [clock] in clock.date }, send: { [server] body, _ in await server.take(body) })
+        let counts = Counts(defaults: defaults, calendar: calendar, now: { [clock] in clock.date }, send: { [server] body, _ in await server.take(body) })
+        counts.newVisit()
+        return counts
     }
 
     func testTheQuestionComesOnceAndNotBeforeTheVisitAfterTheFirstMark() {
@@ -49,6 +51,8 @@ import XCTest
         let counts = launch(on: 1)
         counts.isSharing = false
         XCTAssertFalse(counts.isDue)
+        // Something happens before the app has read what was saved.
+        Counts(defaults: defaults).happened(.firstCamera)
         XCTAssertFalse(launch(on: 2).isDue)
     }
 

@@ -71,7 +71,8 @@ final class Counts {
 
     /// The question belongs to this visit: he sorted photos in an earlier one and has not been asked.
     private(set) var isDue = false
-    private(set) var history: CountHistory
+    private(set) var history = CountHistory()
+    @ObservationIgnored private var hasBegun = false
     @ObservationIgnored private let defaults: UserDefaults?
     @ObservationIgnored private let calendar: Calendar
     @ObservationIgnored private let now: () -> Date
@@ -84,19 +85,33 @@ final class Counts {
         self.calendar = calendar
         self.now = now
         self.send = send
-        history = defaults?.data(forKey: Self.key).flatMap { try? JSONDecoder().decode(CountHistory.self, from: $0) } ?? CountHistory()
-        newVisit()
+    }
+
+    /// Reads what was saved and says whether to ask in this visit. Whatever comes first does it, so that nothing is ever
+    /// saved over what has not been read. Sending is left to `sendNext`.
+    func begin() {
+        guard !hasBegun else { return }
+        hasBegun = true
+        if let saved = defaults?.data(forKey: Self.key).flatMap({ try? JSONDecoder().decode(CountHistory.self, from: $0) }) { history = saved }
+        ask()
     }
 
     func newVisit() {
-        isDue = defaults != nil && history.answer == nil && !history.wasAsked && history.dates[.firstMark] != nil
+        begin()
+        ask()
         sendNext()
     }
 
+    private func ask() {
+        let isDue = defaults != nil && history.answer == nil && !history.wasAsked && history.dates[.firstMark] != nil
+        if self.isDue != isDue { self.isDue = isDue }
+    }
+
     /// He is on his way to his photos, so not in this visit.
-    func postpone() { if isDue { isDue = false } }
+    func postpone() { begin(); if isDue { isDue = false } }
 
     func showed() {
+        begin()
         isDue = false
         history.wasAsked = true
         save()
@@ -105,6 +120,7 @@ final class Counts {
     var isSharing: Bool {
         get { history.answer == .share }
         set {
+            begin()
             isDue = false
             history.answer = newValue ? .share : .dontShare
             if newValue { _ = history.happened(.optedIn, at: now(), calendar: calendar) }
@@ -115,6 +131,7 @@ final class Counts {
 
     func happened(_ count: Count) {
         guard defaults != nil else { return }
+        begin()
         var history = history
         guard history.happened(count, at: now(), calendar: calendar) else { return }
         self.history = history
@@ -124,7 +141,7 @@ final class Counts {
 
     /// One after the other. What fails waits for the next count or visit. If he turns it off, the one on its
     /// way is still noted as sent, or it would go out again once he turns it on, and no other follows.
-    private func sendNext() {
+    func sendNext() {
         guard sending == nil, let send, history.next != nil else { return }
         sending = Task {
             while let count = history.next, let body = history.body(of: count) {

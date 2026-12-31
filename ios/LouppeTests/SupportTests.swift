@@ -20,7 +20,9 @@ import XCTest
         clock.day = day
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = .gmt
-        return Support(defaults: defaults, calendar: calendar, now: { [clock] in clock.date })
+        let support = Support(defaults: defaults, calendar: calendar, now: { [clock] in clock.date })
+        support.begin()
+        return support
     }
 
     /// He starts the app on these days only to sort, and closes what comes up.
@@ -63,6 +65,8 @@ import XCTest
         XCTAssertNotNil(support.due)
         support.end()
         XCTAssertNil(support.due)
+        // A mark before the app has read what was saved.
+        Support(defaults: defaults).sorted()
         XCTAssertNil(launch(on: 4_000).due)
     }
 

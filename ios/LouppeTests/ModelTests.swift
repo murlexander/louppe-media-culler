@@ -264,6 +264,10 @@ final class DecisionTests: XCTestCase {
         try await eventually("both picks are on disk") { try DecisionFile(url: url).load().decisions.order == ["a", "b"] }
         XCTAssertEqual(model.decisions.order, ["a", "b"])
         try await eventually("and says so") { !model.isUnsaved }
+        // A mark before the app has read anything: the file is read first, and nothing in it is lost.
+        let early = LouppeModel(file: DecisionFile(url: url), isEarly: true)
+        early.change { $0.mark(["c"], .yes) }
+        try await eventually("all three are on disk") { try DecisionFile(url: url).load().decisions.order == ["a", "b", "c"] }
     }
 
     @MainActor func testAFailedSaveIsTriedAgain() async throws {

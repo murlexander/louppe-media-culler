@@ -4,7 +4,7 @@ import Observation
 /// The cards and cameras that are plugged in, and whether iOS lets the app see them.
 @MainActor @Observable final class CardCenter {
     /// iOS’s permission for cameras and card readers. A folder chosen by hand needs none.
-    enum Access { case unknown, denied, restricted, allowed }
+    enum Access: String { case unknown, denied, restricted, allowed }
 
     private(set) var access = Access.unknown
     private(set) var isAsking = false
@@ -14,6 +14,7 @@ import Observation
     let importer: Importer
     /// Where the choice below is remembered.
     static let separateKey = "raw and jpeg separately"
+    private static let accessKey = "camera access"
     /// RAW and JPEG of the same shot are shown as two photos, unless he chose otherwise. One choice for all cards.
     var isSeparate = true {
         didSet { for session in sessions { session.isSeparate = isSeparate } }
@@ -22,11 +23,24 @@ import Observation
     @ObservationIgnored var listed: ([CardPhoto]) -> Void = { _ in }
 
     @ObservationIgnored private let finder: (any CardFinder)?
+    @ObservationIgnored private var isStarted = false
     @ObservationIgnored private let pictures: CardPictures
     @ObservationIgnored private var watch: Task<Void, Never>?
 
     init(finder: (any CardFinder)? = nil, importer: Importer, pictures: CardPictures = .shared) {
         (self.finder, self.importer, self.pictures) = (finder, importer, pictures)
+    }
+
+    /// What he chose, and what iOS last said about cameras, so that Home need not wait for its answer.
+    func recall(from defaults: UserDefaults = .standard) {
+        if let chosen = defaults.object(forKey: Self.separateKey) as? Bool { isSeparate = chosen }
+        if !isStarted, let last = defaults.string(forKey: Self.accessKey).flatMap(Access.init) { access = last }
+    }
+
+    /// Looks for cards and cameras from now on.
+    func start() {
+        guard !isStarted else { return }
+        isStarted = true
         finder?.start(center: self)
     }
 
@@ -41,7 +55,8 @@ import Observation
     // MARK: Permission
 
     func accessChanged(_ new: Access) {
-        access = new
+        if access != new { access = new }
+        UserDefaults.standard.set(new.rawValue, forKey: Self.accessKey)
         hasNoAnswer = false
         if new == .allowed { for session in sessions { session.open() } }
     }
@@ -50,13 +65,14 @@ import Observation
         guard !isAsking else { return }
         isAsking = true
         hasNoAnswer = false
+        start()
         await finder?.askForAccess()
         isAsking = false
         hasNoAnswer = access == .unknown
     }
 
     /// Permission may have changed in Settings.
-    func cameBack() { finder?.cameBack() }
+    func cameBack() { if isStarted { finder?.cameBack() } }
 
     // MARK: Coming and going
 

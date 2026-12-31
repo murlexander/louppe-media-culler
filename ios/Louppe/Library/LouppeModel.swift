@@ -56,7 +56,7 @@ final class LouppeModel {
     /// The last changes are not on disk. The app keeps trying.
     private(set) var isUnsaved = false
     /// The saved decisions cannot be read at the moment. Nothing is written until they can.
-    private(set) var isWaitingForFile = false
+    private(set) var isWaitingForFile = true
     /// Shown once as an alert.
     var problem: String?
     let cards: CardCenter
@@ -78,21 +78,22 @@ final class LouppeModel {
     @ObservationIgnored private var isWaiting = false
     @ObservationIgnored private var reading: Task<Void, Never>?
 
+    /// The first look at the library, from `begin` on.
+    @ObservationIgnored private(set) var opening: Task<Void, Never>?
+
     /// `pauses` are the waits between tries when the disk refuses. The last one repeats.
-    init(file: DecisionFile = .standard, pauses: [Duration] = [.seconds(1), .seconds(3), .seconds(10), .seconds(30)], cards: CardCenter = CardCenter(importer: Importer())) {
+    /// With `isEarly` nothing is read before `begin`: neither the marks nor the permission for Photos.
+    init(file: DecisionFile = .standard, pauses: [Duration] = [.seconds(1), .seconds(3), .seconds(10), .seconds(30)], cards: CardCenter = CardCenter(importer: Importer()), isEarly: Bool = false) {
         self.file = file
         self.pauses = pauses
         self.cards = cards
-        do { take(try file.load()) } catch {
-            isWaitingForFile = true
-            problem = "Your earlier marks can’t be read right now. Louppe keeps trying, and what you mark meanwhile is added to them."
-            save()
-        }
-        readAccess()
+        if !isEarly { read() }
         cards.importer.arrived = { [weak self] shot, asset in
             guard let self else { return false }
+            // Before the file is read its mark may be unknown. The shot is then not done, and the next start carries the mark over.
+            let isKnown = !isWaitingForFile
             change { $0.carry(shot, to: asset) }
-            return await saved()
+            return await saved() && isKnown
         }
         cards.importer.finishedWhole = { [weak self] in self?.reached(.firstFinish) }
         sharing.finished = { [weak self] in self?.reached(.firstFinish) }
@@ -101,6 +102,28 @@ final class LouppeModel {
             guard let self else { return }
             decisions.list(shots + shots.flatMap { shot in self.cards.sessions.compactMap { $0.shots[shot.id] } })
         }
+    }
+
+    /// He has opened the app, and everything can be read. Until then `isWaitingForFile` is true, so nothing is written over
+    /// marks that have not been read. Asked again, it does nothing.
+    func begin() {
+        guard opening == nil else { return }
+        read()
+        cards.recall()
+        opening = Task.immediate { await load() }
+    }
+
+    /// The marks come first, before anything can change or delete by them.
+    private func read() {
+        do {
+            let loaded = try file.load()
+            isWaitingForFile = false
+            take(loaded)
+        } catch {
+            problem = "Your earlier marks can’t be read right now. Louppe keeps trying, and what you mark meanwhile is added to them."
+            save()
+        }
+        readAccess()
     }
 
     private func take(_ loaded: DecisionFile.Loaded) {

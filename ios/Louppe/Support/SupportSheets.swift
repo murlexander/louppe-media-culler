@@ -14,6 +14,7 @@ struct SupportHosting: ViewModifier {
     @Environment(LouppeModel.self) private var model
     @Environment(Support.self) private var support
     @Environment(Counts.self) private var counts
+    @Environment(Tips.self) private var tips
     @Environment(\.scenePhase) private var phase
     @Binding var sheet: SupportSheet?
     /// Home is on the screen, and not still the wait for it.
@@ -49,6 +50,8 @@ struct SupportHosting: ViewModifier {
             }
             .task(id: isReady) {
                 guard isReady else { return }
+                // Someone who tipped on the Mac is known only once Apple has said so.
+                if !counts.isDue { await tips.asked() }
                 do { try await Task.sleep(for: .seconds(1)) } catch { return }
                 // The folder picker and iOS's own questions belong to other views.
                 guard isReady, !Self.isCovered else { return postpone() }

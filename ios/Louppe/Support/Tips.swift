@@ -32,6 +32,7 @@ final class Tips {
     private(set) var purchase = Purchase.none
     @ObservationIgnored private let shop: any TipShop
     @ObservationIgnored private let tipped: () -> Void
+    @ObservationIgnored private var asking: Task<Void, Never>?
     @ObservationIgnored private var isLoading = false
     @ObservationIgnored private var loads = 0
     @ObservationIgnored private let patience: Duration
@@ -41,13 +42,25 @@ final class Tips {
         self.shop = shop
         self.patience = patience
         self.tipped = tipped
+    }
+
+    /// Hears of tips from now on. The first use of StoreKit takes long, so the app has it wait until Home stands.
+    func begin() {
+        guard asking == nil else { return }
         shop.listen { [weak self] in self?.take(.completed) }
-        Task { if await shop.hasTipped() { tipped() } }
+        asking = Task { [shop, tipped] in if await shop.hasTipped() { tipped() } }
+    }
+
+    /// Returns once Apple has said whether he tipped before.
+    func asked() async {
+        begin()
+        await asking?.value
     }
 
     /// The only time the app asks Apple for anything: when the tips are on the screen.
     func load() async {
         guard !isLoading else { return }
+        begin()
         isLoading = true
         // Without an answer he gets a way to ask again. One that comes later still counts.
         loads += 1

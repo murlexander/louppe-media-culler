@@ -8,15 +8,30 @@ struct LouppeApp: App {
     @State private var counts: Counts
 
     init() {
-        let support = Self.support, counts = Self.counts, model = Self.start()
+        let support = Self.support, counts = Self.counts, tips = Tips(shop: Self.shop, tipped: support.end)
+        // Nothing is read up to here: iOS may do this much ahead of time, with the device locked.
+        let model = LouppeModel(file: Self.file, cards: Self.cards, isEarly: true)
         model.gaveMark = { support.sorted(); counts.happened(.firstMark) }
         model.reached = counts.happened
-        // At once, while iOS still puts up the first screen. That screen would begin it more than a tenth of a second later.
-        Task.immediate { await model.load() }
+        Launch.whenOpened {
+            // At once, while iOS still puts up the first screen. That screen would begin it more than a tenth of a second later.
+            model.begin()
+            Task {
+                // What the first frame does not show would only hold it up: cards and cameras, then the letter and the counts.
+                await Launch.firstFrame()
+                model.cards.start()
+                support.begin()
+                counts.begin()
+                // StoreKit takes the most, so it waits until Home has everything.
+                await model.opening?.value
+                tips.begin()
+                counts.sendNext()
+            }
+        }
         _model = State(initialValue: model)
         _support = State(initialValue: support)
         _counts = State(initialValue: counts)
-        _tips = State(initialValue: Tips(shop: Self.shop, tipped: support.end))
+        _tips = State(initialValue: tips)
     }
 
     /// Tests get no letter unless `POCKET_LETTER` asks for one: `first` or `again`.
@@ -57,12 +72,6 @@ struct LouppeApp: App {
         return AppleShop()
     }
 
-    private static func start() -> LouppeModel {
-        let model = LouppeModel(file: file, cards: cards)
-        if let chosen = UserDefaults.standard.object(forKey: CardCenter.separateKey) as? Bool { model.cards.isSeparate = chosen }
-        return model
-    }
-
     /// Tests keep their decisions apart from yours, and start at the usual tile size without grouping.
     /// `POCKET_GROUP` is 1 for a start with grouping, and `keep` to find it as the last run left it.
     /// `POCKET_SEPARATE` is 0 for RAW and JPEG as one photo, 1 for two, and `keep`. Without it nothing was chosen yet.
@@ -96,6 +105,7 @@ struct LouppeApp: App {
                 .environment(tips)
                 .environment(counts)
                 .tint(.louppeAccent)
+                .onAppear { Launch.drew() }
         }
         .commands { MenuCommands() }
     }
