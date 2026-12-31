@@ -2546,11 +2546,11 @@ final class SessionStore: ObservableObject {
             let injected = qualityCueMeasurement
             measure = { item, _ in await injected(item) }
         }
-        let approximate: @Sendable (PhotoItem, _ buildsThumbnail: Bool) async -> QualityCueEvidence?
+        let approximate: @Sendable (PhotoItem) async -> QualityCueEvidence?
         if let injected = qualityCueApproximateMeasurement {
-            approximate = { item, _ in await injected(item) }
+            approximate = injected
         } else {
-            approximate = { await QualityCueEvidence.approximate($0, sourceAccess: authority, buildsThumbnail: $1) }
+            approximate = { await QualityCueEvidence.approximate($0, sourceAccess: authority) }
         }
         let rest = qualityCueRest
         let lease = sourceFolderAccess?.makeIndependentAccess()
@@ -2604,7 +2604,7 @@ final class SessionStore: ObservableObject {
                             next += 1
                             group.addTask(priority: .utility) {
                                 guard request.exact else {
-                                    return (request, await approximate(request.item, request.buildsThumbnail))
+                                    return (request, await approximate(request.item))
                                 }
                                 guard let shownTask else { return (request, await measure(request.item, false)) }
                                 return (request, await withTaskCancellationHandler { await shownTask.value }
@@ -2834,8 +2834,6 @@ final class SessionStore: ObservableObject {
         /// A JPEG XL photo shown in Gallery: measured from Gallery's Fit
         /// preview only, so the photo is not decoded a second time.
         let sharesGalleryFit: Bool
-        /// Missing whole-image thumbnails are built once through the tile pipeline.
-        let buildsThumbnail: Bool
     }
 
     /// The shown photo's exact measurement with at most one other photo (a
@@ -2874,8 +2872,7 @@ final class SessionStore: ObservableObject {
                 capacity = Self.qualityCueApproximateBatchSize
             }
             batch.append(QualityCueRequest(item: item, exact: exact, sharesGalleryFit:
-                exact && viewMode == .gallery && wholeImage,
-                buildsThumbnail: approximates && !exact && wholeImage))
+                exact && viewMode == .gallery && wholeImage))
             return true
         }
         append(currentIndex)

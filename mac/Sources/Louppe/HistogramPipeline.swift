@@ -280,20 +280,6 @@ final class HistogramPipeline: @unchecked Sendable {
     static let wholeImageAnalysisVersion = "histogram-v2-fit-srgb-1024"
     static let approximateAnalysisVersion = "histogram-approx-v1-thumbnail-320"
 
-    /// The folder-wide cue walk's estimate. `noCheapSource`: a whole-image
-    /// (JPEG XL) photo whose thumbnail is not cached yet. The walk permits
-    /// `buildsThumbnail` for one such photo per batch.
-    enum ApproximateResult: Sendable {
-        case measured(HistogramAnalysis), failed, noCheapSource
-    }
-
-    /// Photos whose missing thumbnail the walk builds through the thumbnail
-    /// pipeline (the Browser's key and disk cache) and then measures. Others
-    /// are decoded small here and leave no thumbnail behind.
-    static func estimatesThroughThumbnailPipeline(_ item: PhotoItem) -> Bool {
-        ImagePipeline.decodesWholeImage(item)
-    }
-
     /// Gallery's exact cue measurement of a whole-image photo. `noFit`:
     /// Gallery has no Fit preview cached or decoding to share yet.
     enum SharedFitResult: Sendable {
@@ -517,94 +503,30 @@ final class HistogramPipeline: @unchecked Sendable {
     }
 
     /// The one 4,096 → 1,024 reduction for histograms measured from a Fit
-    /// preview. A preview within the analysis size is measured as it is.
+    /// preview, on the GPU: the same step on the CPU costs more than a second
+    /// small decode. A preview within the analysis size is measured as it is.
     static func analysisPreview(ofFit image: CGImage) -> CGImage? {
         let longEdge = CGFloat(max(image.width, image.height))
         guard longEdge > analysisPixelSize else { return image }
         let scale = analysisPixelSize / longEdge
-        let width = max(1, Int((CGFloat(image.width) * scale).rounded()))
-        let height = max(1, Int((CGFloat(image.height) * scale).rounded()))
-        guard let context = CGContext(
-            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
-            space: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(),
-            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-        ) else { return nil }
-        context.interpolationQuality = .high
-        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
-        return context.makeImage()
+        let size = CGRect(x: 0, y: 0, width: max(1, (CGFloat(image.width) * scale).rounded()),
+                          height: max(1, (CGFloat(image.height) * scale).rounded()))
+        let small = CIImage(cgImage: image).applyingFilter("CILanczosScaleTransform", parameters: [kCIInputScaleKey: scale])
+        return previewContext.createCGImage(small, from: size, format: .RGBA8, colorSpace: srgb)
     }
 
-    /// Clipping counts from the 320 px thumbnail: the memory cache, else the
-    /// disk cache, else the same small decode (a RAW file's embedded preview).
-    /// Never a Fit-size decode or a RAW render, and nothing is cached here:
-    /// the caller keeps the counts. A whole-image photo without a cached
-    /// thumbnail is decoded only with `buildsThumbnail`: the thumbnail
-    /// pipeline then builds it in the background and writes it to the disk
-    /// cache, so its tile decodes nothing later. The waiter settles after the
-    /// worker exits, so a session's folder lease outlives the native read.
-    func approximateAnalysis(for item: PhotoItem, sourceAccess: MediaReadAccess? = nil,
-                             buildsThumbnail: Bool = false) async -> ApproximateResult {
-        guard item.mediaKind == .photo, item.isSupported, !Task.isCancelled else { return .failed }
-        if let image = imagePipeline.cachedThumbnail(for: item)?.cgImage(forProposedRect: nil, context: nil, hints: nil) {
-            return ClippingWarningProcessor.analyze(image).map(ApproximateResult.measured) ?? .failed
-        }
-        guard await foregroundWork.waitForBackgroundAdmission(), !Task.isCancelled else { return .failed }
-        let diskURL = thumbnailDiskRoot.appendingPathComponent(
-            ImagePipeline.diskFileName(for: ImagePipeline.cacheKey(for: item)))
-        let usesThumbnailPipeline = Self.estimatesThroughThumbnailPipeline(item)
-        // The walk rations whole-image builds; cheap formats need no ration.
-        let buildsNow = buildsThumbnail || !ImagePipeline.decodesWholeImage(item)
-        let revision = MediaSourceRevision(item)
-        let readAccess = MediaOperationReadAccess(sourceAccess)
-        let cancellation = CancelFlag()
-        // Nil: no thumbnail on disk, and the thumbnail pipeline builds it.
-        let estimate: ApproximateResult? = await withTaskCancellationHandler {
-            await withCheckedContinuation { continuation in
-                let operation = BlockOperation { [weak self] in
-                    defer { readAccess.finish() }
-                    guard self != nil, !cancellation.isSet else {
-                        continuation.resume(returning: .failed)
-                        return
-                    }
-                    let result: ApproximateResult? = autoreleasepool {
-                        // The key binds the file to this revision's identity.
-                        if let thumbnail = ImagePipeline.decodeImage(url: diskURL, maxPixel: ImagePipeline.thumbPixelSize) {
-                            return ClippingWarningProcessor.analyze(thumbnail).map(ApproximateResult.measured) ?? .failed
-                        }
-                        if usesThumbnailPipeline { return buildsNow ? nil : .noCheapSource }
-                        guard !cancellation.isSet else { return .failed }
-                        return revision.read {
-                            ImagePipeline.decodeImage(url: revision.url, maxPixel: ImagePipeline.thumbPixelSize)
-                                .flatMap(ClippingWarningProcessor.analyze)
-                        }.map(ApproximateResult.measured) ?? .failed
-                    }
-                    continuation.resume(returning: result)
-                }
-                operation.qualityOfService = RequestPurpose.backgroundQuality.qualityOfService
-                operation.queuePriority = RequestPurpose.backgroundQuality.queuePriority
-                queue.addOperation(operation)
-            }
-        } onCancel: {
-            cancellation.set()
-        }
-        if let estimate { return estimate }
-        guard !Task.isCancelled else { return .failed }
-        guard let thumbnail = await imagePipeline.thumbnail(for: item, sourceAccess: sourceAccess, background: true)?
-            .cgImage(forProposedRect: nil, context: nil, hints: nil) else { return .failed }
-        // One walk build at a time, including its disk write: the reserved
-        // write slot stays bounded and a later tile reads this same key.
-        await imagePipeline.waitForPendingDiskWrites()
-        guard !Task.isCancelled else { return .failed }
-        return ClippingWarningProcessor.analyze(thumbnail).map(ApproximateResult.measured) ?? .failed
-    }
+    private static let srgb = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
+    /// Scales the coded values, as Core Graphics does.
+    private static let previewContext = CIContext(options: [.workingColorSpace: srgb, .cacheIntermediates: false])
 
-    /// The shared pipeline's thumbnails live under the rebuildable cache root.
-    private var thumbnailDiskRoot: URL {
-        #if LOUPPE_TEST_SEAMS
-        imagePipeline.diskCacheRootForTesting
-        #else
-        ImagePipeline.sharedDiskCacheRoot
-        #endif
+    /// Clipping counts from the photo's 320 px thumbnail. The thumbnail pipeline
+    /// reads it from its caches, or builds it in the background and keeps it on
+    /// disk, so the photo's tile decodes nothing later.
+    func approximateAnalysis(for item: PhotoItem, sourceAccess: MediaReadAccess? = nil) async -> HistogramAnalysis? {
+        guard item.mediaKind == .photo, item.isSupported else { return nil }
+        let thumbnail = await imagePipeline.thumbnail(for: item, sourceAccess: sourceAccess, background: true)
+        guard !Task.isCancelled else { return nil }
+        return thumbnail?.cgImage(forProposedRect: nil, context: nil, hints: nil).flatMap(ClippingWarningProcessor.analyze)
     }
 
     #if LOUPPE_TEST_SEAMS

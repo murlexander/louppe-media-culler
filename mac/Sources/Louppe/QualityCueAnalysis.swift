@@ -65,18 +65,9 @@ struct QualityCueEvidence: Equatable, Sendable {
     }
 
     /// The walk's estimate from the thumbnail (a RAW file's embedded preview):
-    /// no Fit-size decode and no RAW render. Nil: no cheap source yet, which
-    /// `buildsThumbnail` resolves by building the missing thumbnail.
-    static func approximate(_ item: PhotoItem, sourceAccess: MediaReadAccess? = nil,
-                            buildsThumbnail: Bool = false) async -> Self? {
-        switch await HistogramPipeline.shared.approximateAnalysis(
-            for: item, sourceAccess: sourceAccess, buildsThumbnail: buildsThumbnail) {
-        case .measured(let analysis):
-            return Self(item: item, analysis: analysis, source: .renderedPreview, isApproximate: true)
-        case .failed:
-            return Self(item: item, analysis: nil, source: .renderedPreview, isApproximate: true)
-        case .noCheapSource:
-            return nil
-        }
+    /// no Fit-size decode and no RAW render.
+    static func approximate(_ item: PhotoItem, sourceAccess: MediaReadAccess? = nil) async -> Self {
+        Self(item: item, analysis: await HistogramPipeline.shared.approximateAnalysis(for: item, sourceAccess: sourceAccess),
+             source: .renderedPreview, isApproximate: true)
     }
 }

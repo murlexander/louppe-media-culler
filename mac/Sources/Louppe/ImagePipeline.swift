@@ -968,16 +968,7 @@ final class ImagePipeline: @unchecked Sendable {
     private func admissionTask(for request: DecodeRequest, operation: BlockOperation, leads: Bool) -> Task<Void, Never> {
         let admission = leads ? visibleFullDecodes : foregroundWork
         return Task.detached(priority: .utility) { [weak self, weak operation, admission] in
-            // A cue thumbnail has no visible consumer and needs a whole-image
-            // decode. Keep yielding while demand is held, including beyond
-            // the coordinator's per-wait escape; visible joins bypass this.
-            while true {
-                guard await admission.waitForBackgroundAdmission(), !Task.isCancelled else { return }
-                if request.kind == .full || admission.shouldAdmitBackgroundWork(deferredSince: .now) { break }
-                // Overflow can bypass the admission hint; never spin there.
-                try? await Task.sleep(for: .milliseconds(20))
-            }
-            guard let self, let operation else { return }
+            guard await admission.waitForBackgroundAdmission(), !Task.isCancelled, let self, let operation else { return }
             self.submit(request, operation: operation)
         }
     }
