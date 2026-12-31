@@ -37,10 +37,10 @@ import XCTest
         try start()
         for place in shown().prefix(2) { tapCircle(place.frame) }
         // “All” lies over the marks of the row, and their glass once took its taps.
-        for (what, value) in [("Videos", "Videos, 1"), ("All", "All, 46"), ("Videos", "Videos, 1")] {
+        for (what, value) in [("Videos", "Filter, Videos, 1"), ("All", "Filter, All, 46"), ("Videos", "Filter, Videos, 1")] {
             tap("type"); sleep(1)
             app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", what)).firstMatch.tap(); sleep(1)
-            XCTAssertEqual(count("type"), value)
+            XCTAssertEqual(filter("type").label, value)
         }
         XCTAssertEqual(app.buttons["import picks"].firstMatch.label, "Import 2")
         app.buttons["import picks"].firstMatch.tap()

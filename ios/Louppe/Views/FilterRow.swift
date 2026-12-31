@@ -76,12 +76,11 @@ struct FilterMenu: View {
             Section { Toggle("Group Similar", isOn: $isGrouped).accessibilityIdentifier("group") }
         } label: {
             // Only the sign, as in Louppe on the Mac. It is in colour while a choice is on, and the title says which.
-            Label("Filter", systemImage: "line.3.horizontal.decrease")
+            // VoiceOver reads these words: a button in the bar has no value of its own.
+            Label("Filter, \(name), \(counts.matching)", systemImage: "line.3.horizontal.decrease")
         }
         .menuOrder(.fixed)
         .tint(isFiltering ? .louppeAccent : .primary)
-        .accessibilityLabel("Filter")
-        .accessibilityValue("\(name), \(counts.matching)")
         .accessibilityIdentifier("filter type")
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
     }
@@ -129,7 +128,7 @@ struct FilterRow: View {
 
     private var line: some View {
         ViewThatFits(in: .horizontal) {
-            ForEach(Room.all.indices, id: \.self) { steady(Room.all[$0]).padding(.horizontal, 16) }
+            ForEach(Room.all.indices, id: \.self) { steady(Room.all[$0]).scenePadding(.horizontal) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.vertical, 4)
