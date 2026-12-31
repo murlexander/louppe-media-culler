@@ -72,8 +72,9 @@ import XCTest
         XCTAssertTrue(album.waitForExistence(timeout: 90) || app.buttons["trip"].firstMatch.exists)
         // Home shows about ten albums, and other tests may have left newer ones.
         let all = app.buttons["all Albums"].firstMatch
-        for _ in 0..<12 where !album.exists || !album.isHittable {
-            if all.exists, all.isHittable { all.tap() } else { app.swipeUp() }
+        // The newest stands last there, after the albums of all earlier runs.
+        for _ in 0..<30 where !album.exists || !album.isHittable {
+            if all.exists, all.isHittable { all.tap() } else { app.swipeUp(velocity: .fast) }
             usleep(700_000)
         }
         album.tap()
@@ -174,8 +175,10 @@ import XCTest
         let save = app.cells["Save to Files"].firstMatch
         if !save.exists || !save.isHittable, app.cells["View More"].firstMatch.exists { app.cells["View More"].firstMatch.tap(); sleep(2); shot("11-view-more") }
         if save.exists, save.isHittable {
-            save.tap(); sleep(3); shot("12-save-to-files")
-            app.navigationBars.buttons["Cancel"].firstMatch.tap(); sleep(3)
+            // A window of iOS, which takes its time on a busy Mac.
+            let giveUp = app.navigationBars.buttons["Cancel"].firstMatch
+            save.tap(); XCTAssertTrue(giveUp.waitForExistence(timeout: 30)); shot("12-save-to-files")
+            giveUp.tap(); sleep(3)
             print("NOTE after giving up Save to Files: sheet \(sheet.exists), files \(try files())")
             XCTAssertEqual(try files(), sheet.exists ? ["IMG_7002.JPG"] : [])
         } else { print("NOTE no Save to Files here") }
