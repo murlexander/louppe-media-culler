@@ -105,7 +105,7 @@ The row above the grid offers only what the trip or card holds.
 - **Where it stands.** In a window at least 700 points wide the filter is in the bar beside the way back, so the photos have its line. Undo is on the other side, beside “…”, while there is something to undo. In a narrower window, and with the largest text, the filter has a line of its own.
 - **Hidden pictures.** “Show 29 Hidden” in the same menu puts them among the photos, each at its time, and a second tap hides them again.
 
-The title says which filter is on and how many photos match it. Yes and No show their counts where the row has room, each of them what a tap would show with the other choice as it is. A trip whose photos all have the same type has the button dimmed. After a filter, the grid returns to the place you had scrolled to, or stays at its end. A trip or card always opens without a filter.
+The title says which filter is on and how many photos match it. Yes and No show their counts where the row has room, each of them what a tap would show with the other choice as it is. After a filter, the grid returns to the place you had scrolled to, or stays at its end. A trip or card always opens without a filter.
 
 An import brings every photo marked Yes, also those the filter hides. The import sheet says how many it hides.
 

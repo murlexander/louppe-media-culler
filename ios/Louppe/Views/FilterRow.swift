@@ -9,8 +9,8 @@ struct FilterRow: View {
     var isListing = false
     /// Set for a card with pairs: whether their files are one photo or two.
     var pairs: Pairs?
-    /// Set in the bar: how wide the window is.
-    var bar: CGFloat?
+    /// Set in the bar, where the menu and the marks are items of their own: how wide the window is, and which of them this is.
+    var bar: (width: CGFloat, isMenu: Bool)?
     @Binding var filter: GridFilter
 
     /// A card has both from the start, dimmed while there are none, so that the menu is there at once and
@@ -23,9 +23,6 @@ struct FilterRow: View {
         let offered = counts.offeredKinds
         return pairs == nil || offered.contains { $0.video == nil } ? offered : counts.allKinds.filter { $0.video == nil } + offered
     }
-    /// A trip whose photos are all of one type has nothing to choose, and the button is dimmed. Hidden pictures may be
-    /// found a moment later, and the marks stay where they are.
-    private var offersTypes: Bool { offersMedia || !kinds.isEmpty || counts.hiddenCount > 0 }
 
     struct Pairs {
         /// What lies beside the RAWs: JPEG or HEIF.
@@ -42,7 +39,12 @@ struct FilterRow: View {
 
     var body: some View {
         Group {
-            if let bar { steady(bar < GridScreen.wide ? Room(width: 36, padding: 6) : Room()) } else { line }
+            if let bar {
+                // iOS gives it the glass and the size of its other buttons.
+                if bar.isMenu { menu { Image(systemName: Self.sign) }.tint(isFiltering ? .louppeAccent : .primary) } else { steady(bar.width < GridScreen.wide ? Room(width: 36, padding: 6) : Room()) }
+            } else {
+                line
+            }
         }
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
         .accessibilityElement(children: .contain)
@@ -72,7 +74,13 @@ struct FilterRow: View {
     private func row(_ room: Room, isFull: Bool = false) -> some View {
         // Not in a GlassEffectContainer: there, the glass of the marks took the taps of the menu that opens over it.
         HStack(spacing: 6) {
-            types.modifier(InBar())
+            if bar == nil {
+                menu {
+                    Image(systemName: Self.sign).font(.body.weight(.medium)).foregroundStyle(isFiltering ? Color.louppeAccent : .primary)
+                        .frame(minWidth: 44, minHeight: 44).contentShape(.circle).pointed(.circle)
+                }
+                .buttonStyle(.plain).modifier(InBar())
+            }
             capsule {
                 // The signs of the tiles, without words.
                 ForEach(GridFilter.Mark.allCases, id: \.self) { mark in
@@ -142,9 +150,12 @@ struct FilterRow: View {
         }
     }
 
-    /// Only the sign, as in Louppe on the Mac. In colour it says that something is left out, and the title says what.
-    private var types: some View {
-        let isChosen = filter.what != .all && filter.what != .everything, name = isChosen ? GridFilter(what: filter.what).name(besidePairs: counts.hasPairs) : "All"
+    /// Only the sign, as in Louppe on the Mac. It is in colour while a choice is on, and the title says which.
+    private static let sign = "line.3.horizontal.decrease"
+    private var isFiltering: Bool { filter.what != .all }
+
+    private func menu(@ViewBuilder label: () -> some View) -> some View {
+        let name = isFiltering ? GridFilter(what: filter.what).name(besidePairs: counts.hasPairs) : "All"
         return Menu {
             Toggle("All", isOn: Binding { filter.what == .all } set: { _ in filter.what = .all })
             if offersMedia {
@@ -155,12 +166,9 @@ struct FilterRow: View {
             if counts.hiddenCount > 0 { Section { Toggle("Show \(counts.hiddenCount) Hidden", isOn: Binding { showsHidden } set: { _ in toggleHidden() }) } }
             pairChoices
         } label: {
-            Image(systemName: "line.3.horizontal.decrease").font(.body.weight(.medium))
-                .foregroundStyle(isChosen || showsHidden ? AnyShapeStyle(Color.louppeAccent) : offersTypes ? AnyShapeStyle(.primary) : AnyShapeStyle(.tertiary))
-                .frame(minWidth: 44, minHeight: 44).contentShape(.circle).pointed(.circle)
+            label()
         }
-        .menuOrder(.fixed).disabled(!offersTypes)
-        .buttonStyle(.plain)
+        .menuOrder(.fixed)
         .accessibilityLabel("Filter")
         .accessibilityValue("\(name), \(counts.matching)")
         .accessibilityIdentifier("filter type")

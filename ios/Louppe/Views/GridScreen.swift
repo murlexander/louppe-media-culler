@@ -321,7 +321,7 @@ struct GridScreen: View {
         }
     }
 
-    private func filter(bar: CGFloat?) -> FilterRow {
+    private func filter(bar: (width: CGFloat, isMenu: Bool)?) -> FilterRow {
         FilterRow(counts: scan.counts, isOnCard: isOnCard, isListing: isListing, pairs: pairs, bar: bar, filter: Bindable(scan).filter)
     }
 
@@ -353,9 +353,10 @@ struct GridScreen: View {
     }
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
-        // Beside the way back, in the glass it has in a line of its own too.
+        // Beside the way back.
         if hasFilterInBar, !source.photos.isEmpty {
-            ToolbarItem(placement: .topBarLeading) { filter(bar: width) }.sharedBackgroundVisibility(.hidden)
+            ToolbarItem(placement: .topBarLeading) { filter(bar: (width, true)) }
+            ToolbarItem(placement: .topBarLeading) { filter(bar: (width, false)) }.sharedBackgroundVisibility(.hidden)
         }
         // Only while there is something to undo: iOS takes a tap on a dimmed button for one on the bar, and scrolls
         // the grid to its start.
