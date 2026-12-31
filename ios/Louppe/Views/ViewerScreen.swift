@@ -263,6 +263,8 @@ struct ViewerScreen: View {
                 // These hold the state of this screen, which holds them. Left in place, no viewer would ever be let go.
                 (thumb.fingers.joined, thumb.fingers.landed, thumb.stroke) = ({}, { _, _ in }, { _ in })
                 (spin.passed, spin.bumped, zoom.changed) = ({ _ in }, { _ in }, {})
+                (scroll.mayTurn, scroll.stand, scroll.turned) = ({ _ in false }, { (0, 1) }, { _ in })
+                (scroll.bumped, scroll.rested, scroll.stepped) = ({ _ in }, {}, { _ in })
             }
             .onAppear {
                 Touch.prepare()
