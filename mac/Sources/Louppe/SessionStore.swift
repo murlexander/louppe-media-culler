@@ -422,10 +422,12 @@ final class SessionStore: ObservableObject {
     var archiveScopeIndices: [Int]? {
         didSet { rebuildArchiveCleanUpAvailability() }
     }
-    var archiveScopeReviewStates: [Int: PhotoItemRatingState] = [:]
+    /// By item index: nil outside the scope, empty without one.
+    var archiveScopeReviewStates: [PhotoItemRatingState?] = []
     var archiveScopeReviewCounts = (yes: 0, no: 0, mixed: 0)
     /// Scoped items with stars or a color label, for Clear Stars and Labels.
-    var archiveScopeStarsOrLabelIndices: Set<Int> = []
+    var archiveScopeHasStarsOrLabel: [Bool] = []
+    var archiveScopeStarsOrLabelCount = 0
     @Published var archiveNavigationCanReset = false
     var archiveNavigationMemory: ArchiveNavigationMemory?
     var archiveNavigationRootIdentity: PinnedFolderIdentity?
@@ -1961,7 +1963,7 @@ final class SessionStore: ObservableObject {
             mismatches.append("Clean Up facts size")
         }
         if let scope = archiveScopeIndices {
-            var states: [Int: PhotoItemRatingState] = [:]
+            var states = [PhotoItemRatingState?](repeating: nil, count: items.count)
             var counts = (yes: 0, no: 0, mixed: 0)
             for index in scope where items.indices.contains(index) {
                 let state = items[index].ratingState
@@ -2808,7 +2810,9 @@ final class SessionStore: ObservableObject {
         // passes the filter (forward first, else the last visible one).
         if !preservingCurrent, !visibleIndices.isEmpty,
            preparedIndex.location(forItemIndex: currentIndex) == nil {
-            currentIndex = visibleIndices.first(where: { $0 >= currentIndex }) ?? visibleIndices.last!
+            // One read: each `@Published` access costs far more than the comparison.
+            let current = currentIndex
+            currentIndex = visibleIndices.first(where: { $0 >= current }) ?? visibleIndices.last!
         }
         // A mark that hides its photo advances onto a neighbour whose decode
         // may be running with the old window as its only waiter.
@@ -3387,7 +3391,7 @@ final class SessionStore: ObservableObject {
         if dimension != .decision, archiveScopeIndices != nil {
             for index in Set(affectedFileIDs.compactMap { itemIndexByFileID[$0] })
                 where archiveScopeReviewStates[index] != nil {
-                updateArchiveStarsOrLabel(at: index)
+                updateArchiveStarsOrLabel(at: index, in: items)
             }
         }
         let changesSort: Bool
@@ -4961,6 +4965,7 @@ final class SessionStore: ObservableObject {
         // A selection made during opening that Ready still shows outranks a
         // remembered current item, even when the handed-off current is hidden.
         var handedOffSelection = false
+        let items = items
         if let readyHandoff {
             // Physical identities own the handoff even when chronology changes.
             func itemID(_ physicalID: String) -> String? { itemIndexByFileID[physicalID].map { items[$0].id } }
@@ -5637,7 +5642,7 @@ final class SessionStore: ObservableObject {
     /// set otherwise. Menus and the palette read it on every publication.
     var canClearArchiveStarsAndLabels: Bool {
         guard !isFileOperationRunning else { return false }
-        if archiveScopeIndices != nil { return !archiveScopeStarsOrLabelIndices.isEmpty }
+        if archiveScopeIndices != nil { return archiveScopeStarsOrLabelCount > 0 }
         return unratedStarCount < items.count || noColorCount < items.count
     }
 
@@ -5646,7 +5651,7 @@ final class SessionStore: ObservableObject {
     func requestClearStarsAndLabels() {
         guard canClearArchiveStarsAndLabels else { return }
         let count = archiveScopeIndices != nil
-            ? archiveScopeStarsOrLabelIndices.count
+            ? archiveScopeStarsOrLabelCount
             : items.reduce(0) { $0 + ($1.hasStarsOrColorLabel ? 1 : 0) }
         if count > 15 {
             clearStarsAndLabelsConfirmationCount = count
@@ -5996,7 +6001,7 @@ final class SessionStore: ObservableObject {
     private var archiveCleanUpAvailability = CleanUpAvailability()
     private var filteredCleanUpAvailability = CleanUpAvailability()
     private var selectedCleanUpAvailability = CleanUpAvailability()
-    private var cleanUpArchiveMembership: Set<Int>?
+    private var cleanUpArchiveMembership: [Bool]?
 
     private func resetCleanUpAvailability() {
         cleanUpFacts = []
@@ -6019,7 +6024,11 @@ final class SessionStore: ObservableObject {
     }
 
     private func rebuildArchiveCleanUpAvailability() {
-        cleanUpArchiveMembership = archiveScopeIndices.map { Set($0) }
+        cleanUpArchiveMembership = archiveScopeIndices.map { scope in
+            var isMember = [Bool](repeating: false, count: items.count)
+            for index in scope where isMember.indices.contains(index) { isMember[index] = true }
+            return isMember
+        }
         archiveCleanUpAvailability = CleanUpAvailability()
         if let scope = archiveScopeIndices {
             for index in scope where cleanUpFacts.indices.contains(index) {
@@ -6068,7 +6077,7 @@ final class SessionStore: ObservableObject {
         let new = (old & (CleanUpFact.jpeg | CleanUpFact.raw)) | decision
         guard old != new else { return }
         cleanUpFacts[index] = new
-        if cleanUpArchiveMembership?.contains(index) ?? true {
+        if cleanUpArchiveMembership?[index] ?? true {
             archiveCleanUpAvailability.add(old, by: -1)
             archiveCleanUpAvailability.add(new)
         }

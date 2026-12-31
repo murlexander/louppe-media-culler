@@ -175,30 +175,35 @@ extension SessionStore {
     /// Only the active scope keeps decision snapshots. Normal rating updates
     /// touch their indexed items; toolbar enablement never walks an archive.
     func rebuildArchiveReviewCounts() {
-        archiveScopeReviewStates.removeAll(keepingCapacity: true)
+        archiveScopeReviewStates = []
         archiveScopeReviewCounts = (0, 0, 0)
-        archiveScopeStarsOrLabelIndices.removeAll(keepingCapacity: true)
+        archiveScopeHasStarsOrLabel = []
+        archiveScopeStarsOrLabelCount = 0
         guard let scope = archiveScopeIndices else { return }
-        for index in scope {
-            updateArchiveReviewCount(at: index)
-            updateArchiveStarsOrLabel(at: index)
+        archiveScopeReviewStates = Array(repeating: nil, count: items.count)
+        archiveScopeHasStarsOrLabel = Array(repeating: false, count: items.count)
+        // One read: each `@Published` access costs far more than the item.
+        let items = items
+        for index in scope where items.indices.contains(index) {
+            updateArchiveReviewCount(at: index, state: items[index].ratingState)
+            updateArchiveStarsOrLabel(at: index, in: items)
         }
     }
 
-    func updateArchiveStarsOrLabel(at index: Int) {
+    func updateArchiveStarsOrLabel(at index: Int, in items: [PhotoItem]) {
         guard items.indices.contains(index) else { return }
-        if items[index].hasStarsOrColorLabel {
-            archiveScopeStarsOrLabelIndices.insert(index)
-        } else {
-            archiveScopeStarsOrLabelIndices.remove(index)
-        }
+        let new = items[index].hasStarsOrColorLabel
+        guard archiveScopeHasStarsOrLabel[index] != new else { return }
+        archiveScopeHasStarsOrLabel[index] = new
+        archiveScopeStarsOrLabelCount += new ? 1 : -1
     }
 
     /// `state`, when known, is the item's current decision; otherwise it is read.
     func updateArchiveReviewCount(at index: Int, state: PhotoItemRatingState? = nil) {
-        guard items.indices.contains(index) else { return }
+        guard archiveScopeReviewStates.indices.contains(index) else { return }
         let new = state ?? items[index].ratingState
-        let old = archiveScopeReviewStates.updateValue(new, forKey: index)
+        let old = archiveScopeReviewStates[index]
+        archiveScopeReviewStates[index] = new
         guard old != new else { return }
         if old == .yes { archiveScopeReviewCounts.yes -= 1 }
         if old == .no { archiveScopeReviewCounts.no -= 1 }

@@ -438,10 +438,16 @@ struct PreparedSessionIndex: Sendable {
     /// Invalid/stale/duplicate candidates fail closed rather than indexing a
     /// different generation. Folder membership is an input, never sort authority.
     func orderedCandidates(_ candidates: [Int]) -> [Int] {
-        var seen: Set<Int> = []
-        return candidates.filter {
-            sortPositions.indices.contains($0) && sortPositions[$0] != .max && seen.insert($0).inserted
-        }.sorted { sortPositions[$0] < sortPositions[$1] }
+        var isCandidate = [Bool](repeating: false, count: sortPositions.count)
+        var unique: [Int] = []
+        for index in candidates
+        where isCandidate.indices.contains(index) && sortPositions[index] != .max && !isCandidate[index] {
+            isCandidate[index] = true
+            unique.append(index)
+        }
+        // Past this share of the library, one pass in order beats a sort.
+        if unique.count > sortedIndices.count / 16 { return sortedIndices.filter { isCandidate[$0] } }
+        return unique.sorted { sortPositions[$0] < sortPositions[$1] }
     }
 
     mutating func rebuildGroups(

@@ -895,7 +895,8 @@ struct PhotoItem: Identifiable, Equatable, Sendable {
         individualFiles.contains { $0.rating != .undecided }
     }
     var hasStarsOrColorLabel: Bool {
-        individualFiles.contains { $0.starRating != nil || $0.colorLabel != nil }
+        primaryFile.starRating != nil || primaryFile.colorLabel != nil
+            || pairedFile?.starRating != nil || pairedFile?.colorLabel != nil
     }
     var individualFiles: [PhotoFile] {
         var files = [primaryFile]

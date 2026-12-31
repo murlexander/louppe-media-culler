@@ -239,10 +239,13 @@ struct ArchiveFolderIndex: Sendable {
         if includingDescendants {
             range = directRanges[ordinal].lowerBound..<postingOffset(for: subtreeEnds[ordinal])
         } else { range = directRanges[ordinal] }
-        var seen: Set<Int> = []
+        var seen = [Bool](repeating: false, count: itemCount)
         var result: [Int] = []
         result.reserveCapacity(includingDescendants ? nodes[id]!.subtreeCount : nodes[id]!.directCount)
-        for posting in postings[range] where seen.insert(posting.item).inserted { result.append(posting.item) }
+        for posting in postings[range] where !seen[posting.item] {
+            seen[posting.item] = true
+            result.append(posting.item)
+        }
         return result
     }
 
