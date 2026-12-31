@@ -330,7 +330,10 @@ selected-folder entitlements in `Packaging/Louppe.entitlements`.
   temporary, revalidate the exact source and compare every byte.
 - Copy, Move, Rename, Organize and their undo work in batches when the journal,
   the originals and the destination are all on APFS: whole photos, up to 32 files,
-  16 folders and, where bytes are really copied, 64 MB (or one larger photo).
+  16 folders and, where bytes are really copied, 64 MB (or one larger photo). All
+  but Copy also need an internal drive (`DurableFileIO.isInternalDrive`; disk images
+  and unknown answers don't count) and every file on the volume of the job's
+  destination, so a pulled drive never holds more than one hidden original.
   Each phase runs for every file, then one full flush ends it: `started` records;
   temporaries; `staged` records; final names. So every file keeps the order above.
   Never let `staged` records share the temporaries' flush: a record could land
@@ -345,6 +348,13 @@ selected-folder entitlements in `Packaging/Louppe.entitlements`.
   ExFAT and other volumes go one file at a time with their own flushes. So do
   photos with XMP in a Move, because retiring a sidecar checks which other photos
   still use it, and a batch would already have moved those.
+- Move, Rename, Organize and undo hold their photos' folders open until all of them
+  are done or undone. If a folder is moved in Finder, undoing by path fails, and
+  `BoundDirectory.takeBack` returns each original through the held folders: same
+  device, inode, birth, size and modification date, exclusive rename, both folders
+  flushed, then the `rolledBack` record. Recovery asks nothing more of a file with
+  that record. If Louppe dies before the record, recovery finds the original home
+  once the folder is back.
 - On APFS a job's plan and its `committed` marker only stay ahead, by a barrier, of
   the rename that follows (`.creating` to `.operation`, `.operation` to `.retired`),
   and that rename's full flush covers both. If retiring fails, the marker gets its

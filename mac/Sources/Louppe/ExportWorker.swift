@@ -1238,21 +1238,36 @@ enum ExportWorker {
             plan: plan, writer: writer, xmpSummary: xmpSummary,
             reporter: ThrottledProgress(total: plan.totalFiles, callback: progress),
             byteReporter: byteReporter,
-            // Puts a partially moved photo back exactly where it came from.
+            // Puts a partially moved photo back exactly where it came from. If a
+            // folder was moved meanwhile, its paths lead nowhere, but the folders
+            // held open since the rename still reach the original.
             undoFile: { touched in
                 guard touched.file.role != .preparedXMP else {
                     return rollbackCopy(touched, temporary: writer.temporaryURL(at: touched.index), fileManager: fm)
                 }
-                guard rollbackMove(
+                func refreshSource() -> Bool {
+                    guard touched.needsSourceIdentityRefresh else { return true }
+                    guard let sourcePath = FileOperationJournal.exactPathBytes(for: touched.file.source),
+                          let sourceFile = sourceFilesByPath[sourcePath] else { return false }
+                    return (try? sourceFile.refreshScannedIdentityFromDisk()) != nil
+                }
+                if rollbackMove(
                     touched,
                     fileManager: fm,
                     directorySyncPolicy: directorySyncPolicy,
                     renameStrategy: renameStrategy
-                ) else { return false }
-                guard touched.needsSourceIdentityRefresh else { return true }
-                guard let sourcePath = FileOperationJournal.exactPathBytes(for: touched.file.source),
-                      let sourceFile = sourceFilesByPath[sourcePath] else { return false }
-                return (try? sourceFile.refreshScannedIdentityFromDisk()) != nil
+                ), refreshSource() { return true }
+                guard renameStrategy == .exclusivePOSIX, let folders = touched.folders,
+                      let temporary = writer.temporaryURL(at: touched.index),
+                      let planned = try? writer.plannedIdentity(at: touched.index),
+                      folders.source.takeBack(
+                          touched.file.source, identity: planned,
+                          from: [(folders.temporary, temporary), (folders.target, touched.file.target)],
+                          policy: directorySyncPolicy
+                      ) else { return false }
+                // It is home even if no path leads there now.
+                _ = refreshSource()
+                return true
             }
         )
         var movedItemIDs: [String] = []
@@ -1277,19 +1292,25 @@ enum ExportWorker {
 
         // Batches need every flush involved to be APFS's: only there does one
         // cover all that was written out before it. ExFAT, whose renames aren't
-        // journaled, and everything else go file by file.
-        let canBatch = directorySyncPolicy == .required && renameStrategy == .exclusivePOSIX
+        // journaled, and everything else go file by file. So does any drive that
+        // can be pulled out: it must never hold more than one hidden original.
+        let batchVolume = directorySyncPolicy == .required && renameStrategy == .exclusivePOSIX
             && DurableFileIO.apfsVolume(of: writer.token.directory) != nil
+            && DurableFileIO.isInternalDrive(destination)
+            ? DurableFileIO.apfsVolume(of: destination) : nil
         func bytesInBatch(_ item: PlannedItem) -> Int64? {
-            guard canBatch, item.xmpMembership == nil, item.files.allSatisfy({ file in
-                guard file.role == .media, let volume = DurableFileIO.apfsVolume(of: file.source) else { return false }
-                return DurableFileIO.apfsVolume(of: file.target.deletingLastPathComponent()) == volume
+            guard let batchVolume, item.xmpMembership == nil, item.files.allSatisfy({ file in
+                // Another drive can be mounted inside the folder.
+                file.role == .media && DurableFileIO.apfsVolume(of: file.source) == batchVolume
+                    && DurableFileIO.apfsVolume(of: file.target.deletingLastPathComponent()) == batchVolume
             }) else { return nil }
             return 0 // Only names change.
         }
 
+        var saysOriginalsUnchanged = false
         func failed(_ phase: MoveFailurePhase) -> (Error, Int) -> Void {
             { error, position in
+                if job.failureMessage == nil { saysOriginalsUnchanged = error is DurableFileIO.DestinationChanged }
                 job.failureMessage = job.failureMessage ?? moveFailureMessage(
                     for: error,
                     phase: phase,
@@ -1303,23 +1324,19 @@ enum ExportWorker {
             let (photos, steps) = job.begin(at: next, sharedBytes: bytesInBatch)
             next = photos.upperBound
             let temporaries = job.files.map { writer.temporaryURL(at: $0.index) }
+            var openDirectories: [Data: DurableFileIO.BoundDirectory] = [:]
+            /// These photos open each folder once and hold it until all of them are
+            /// done or undone. Every rename checks its folders again.
+            func directory(for url: URL) throws -> DurableFileIO.BoundDirectory {
+                let key = try XMPExactFileSystemPath(url: url).parent.bytes
+                if let open = openDirectories[key] { return open }
+                let opened = try openMoveDirectory(for: url)
+                openDirectories[key] = opened
+                return opened
+            }
 
             for step in steps {
                 let isBatch = step.count > 1
-                var moveDirectories: [Int: (
-                    source: DurableFileIO.BoundDirectory,
-                    temporary: DurableFileIO.BoundDirectory,
-                    target: DurableFileIO.BoundDirectory
-                )] = [:]
-                var openDirectories: [Data: DurableFileIO.BoundDirectory] = [:]
-                /// A batch opens each folder once. Every rename checks its folders again.
-                func directory(for url: URL) throws -> DurableFileIO.BoundDirectory {
-                    let key = try XMPExactFileSystemPath(url: url).parent.bytes
-                    if isBatch, let open = openDirectories[key] { return open }
-                    let opened = try openMoveDirectory(for: url)
-                    if isBatch { openDirectories[key] = opened }
-                    return opened
-                }
                 /// One flush for these folders, in the order given.
                 func flush(_ directories: [DurableFileIO.BoundDirectory]) throws {
                     var folders: [DurableFileIO.BoundDirectory] = []
@@ -1373,11 +1390,7 @@ enum ExportWorker {
                     let file = job.files[position].file
                     let fileIndex = job.files[position].index
                     let item = plan.items[job.files[position].item]
-                    let folders: (
-                        source: DurableFileIO.BoundDirectory,
-                        temporary: DurableFileIO.BoundDirectory,
-                        target: DurableFileIO.BoundDirectory
-                    )
+                    let folders: TouchedExportFile.MoveFolders
                     do {
                         // The journal currently puts the temporary beside its
                         // target. Bind all exact parents independently so no
@@ -1387,7 +1400,7 @@ enum ExportWorker {
                             directory(for: temporary),
                             directory(for: file.target)
                         )
-                        moveDirectories[position] = folders
+                        job.files[position].folders = folders
                         if !didOpenMoveDirectories {
                             didOpenMoveDirectories = true
                             afterMoveDirectoriesOpened()
@@ -1497,14 +1510,14 @@ enum ExportWorker {
                 if isBatch {
                     // New names first, then the old ones gone, as in `syncRename`.
                     let staged = job.live(step)
-                    let folders = staged.compactMap { moveDirectories[$0] }
+                    let folders = staged.compactMap { job.files[$0].folders }
                     let flushed = Result { try flush(folders.map(\.temporary) + folders.map(\.source)) }
                     for position in staged where job.isLive(position) {
                         guard let temporary = temporaries[position] else { continue }
                         do {
                             try flushed.get()
-                            try moveDirectories[position]?.source.requireCurrentPath()
-                            try moveDirectories[position]?.temporary.requireCurrentPath()
+                            try job.files[position].folders?.source.requireCurrentPath()
+                            try job.files[position].folders?.temporary.requireCurrentPath()
                             try confirmStaged(position, at: temporary)
                         } catch { stagingFailed(error, position, temporary: temporary) }
                     }
@@ -1575,7 +1588,7 @@ enum ExportWorker {
                             at: temporary,
                             includeStatusChange: job.files[position].file.role != .preparedXMP
                         )
-                        guard let folders = moveDirectories[position] else {
+                        guard let folders = job.files[position].folders else {
                             throw DurableFileIO.DestinationChanged()
                         }
                         try folders.temporary.move(
@@ -1597,14 +1610,14 @@ enum ExportWorker {
                 }
                 if isBatch {
                     let published = job.live(step)
-                    let folders = published.compactMap { moveDirectories[$0] }
+                    let folders = published.compactMap { job.files[$0].folders }
                     let flushed = Result { try flush(folders.map(\.target) + folders.map(\.temporary)) }
                     for position in published where job.isLive(position) {
                         guard let temporary = temporaries[position] else { continue }
                         do {
                             try flushed.get()
-                            try moveDirectories[position]?.temporary.requireCurrentPath()
-                            try moveDirectories[position]?.target.requireCurrentPath()
+                            try job.files[position].folders?.temporary.requireCurrentPath()
+                            try job.files[position].folders?.target.requireCurrentPath()
                             try confirmPublished(position)
                         } catch { publishFailed(error, position, temporary: temporary) }
                     }
@@ -1687,7 +1700,9 @@ enum ExportWorker {
             inconsistentPhotos: job.inconsistentPhotos,
             journalFailure: job.journalFailure,
             requiresRecovery: job.inconsistentPhotos > 0 || !journalFinalized,
-            failureMessage: job.failedPhotos > 0 || job.journalFailure
+            failureMessage: job.inconsistentPhotos > 0 && saysOriginalsUnchanged
+                ? L10n.text("Some originals are still in the folder that was moved or disconnected. They come back when it does.")
+                : job.failedPhotos > 0 || job.journalFailure
                 ? job.failureMessage
                     ?? L10n.text("A source, destination, or file-safety checkpoint became unavailable during the move")
                 : nil,
@@ -1876,6 +1891,14 @@ enum ExportWorker {
         var location = ExportFileLocation.none
         var identity: FileOperationJournal.FileIdentity?
         var isIncompleteCopy = false
+        /// Held open while a Move is under way, so an original can go home even
+        /// when its folder's path changed.
+        typealias MoveFolders = (
+            source: DurableFileIO.BoundDirectory,
+            temporary: DurableFileIO.BoundDirectory,
+            target: DurableFileIO.BoundDirectory
+        )
+        var folders: MoveFolders?
         /// The lock its source has, put back once the whole photo is copied.
         var lock: UInt32 = 0
 

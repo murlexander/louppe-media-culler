@@ -843,6 +843,7 @@
 "Some items could not be organized and stayed in their original folders." = "تعذّر تنظيم بعض العناصر وبقيت في مجلداتها الأصلية.";
 "Some items could not be renamed and kept their previous names." = "تعذّرت إعادة تسمية بعض العناصر واحتفظت بأسمائها السابقة.";
 "Some items match more than one route. Make the routes exclusive before reviewing the copy plan." = "تطابق بعض العناصر أكثر من مسار. اجعل المسارات متنافية قبل مراجعة خطة النسخ.";
+"Some originals are still in the folder that was moved or disconnected. They come back when it does." = "لا تزال بعض الملفات الأصلية في المجلد الذي نُقل أو انقطع اتصاله. ستعود عندما يعود المجلد.";
 "Sort" = "ترتيب";
 "Sort Media" = "ترتيب الوسائط";
 "Sort Media…" = "ترتيب الوسائط…";

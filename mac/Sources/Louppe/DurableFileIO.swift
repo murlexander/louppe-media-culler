@@ -558,6 +558,43 @@ enum DurableFileIO {
             // that the source entry has already moved.
         }
 
+        /// Whether this name in this folder is the recorded file, wherever the
+        /// folder's path leads by now. A rename changes only its change time.
+        private func holds(_ url: URL, _ identity: FileOperationJournal.FileIdentity) -> Bool {
+            var live = stat()
+            guard (try? withName(url) { fstatat(descriptor, $0, &live, AT_SYMLINK_NOFOLLOW) }) == 0,
+                  live.st_mode & S_IFMT == S_IFREG, UInt64(live.st_dev) == identity.systemNumber else { return false }
+            return FileOperationJournal.identitiesMatch(
+                expected: identity,
+                actual: FileOperationJournal.identity(from: live, volumeRootPath: identity.volumeRootPath,
+                                                      volumeUUIDString: identity.volumeUUIDString),
+                includeStatusChange: false
+            )
+        }
+
+        /// Brings an original back to its name in this folder from whichever of
+        /// `places` has it, through the held folders. True once it is here, durably.
+        func takeBack(_ original: URL, identity: FileOperationJournal.FileIdentity,
+                      from places: [(folder: BoundDirectory, url: URL)], policy: DirectorySyncPolicy) -> Bool {
+            do {
+                if let place = places.first(where: { $0.folder.holds($0.url, identity) }) {
+                    let result = try place.folder.withName(place.url) { name in
+                        try withName(original) {
+                            renameatx_np(place.folder.descriptor, name, descriptor, $0, UInt32(RENAME_EXCL))
+                        }
+                    }
+                    guard result == 0 else { return false }
+                }
+                guard holds(original, identity) else { return false }
+                // Also when it was here already: that rename may not be durable yet.
+                for (index, place) in places.enumerated()
+                where !places[..<index].contains(where: { $0.folder === place.folder }) {
+                    try place.folder.syncRename(to: self, policy: policy)
+                }
+                return true
+            } catch { return false }
+        }
+
         func syncRename(
             to targetDirectory: BoundDirectory,
             policy: DirectorySyncPolicy
@@ -818,6 +855,16 @@ enum DurableFileIO {
         guard url.withUnsafeFileSystemRepresentation({ $0.map { statfs($0, &status) } ?? -1 }) == 0,
               withUnsafeBytes(of: status.f_fstypename, { $0.starts(with: "apfs\0".utf8) }) else { return nil }
         return withUnsafeBytes(of: status.f_fsid) { $0.loadUnaligned(as: UInt64.self) }
+    }
+
+    /// Whether this volume is on a drive that can't be pulled out or ejected.
+    /// Disk images and unknown answers count as ones that can.
+    static func isInternalDrive(_ url: URL) -> Bool {
+#if LOUPPE_TEST_SEAMS
+        if let answer = syncObserverLock.withLock({ internalDrive }) { return answer }
+#endif
+        let volume = try? url.resourceValues(forKeys: [.volumeIsInternalKey, .volumeIsRemovableKey, .volumeIsEjectableKey])
+        return volume?.volumeIsInternal == true && volume?.volumeIsRemovable == false && volume?.volumeIsEjectable == false
     }
 
     /// Publishes a brand-new file without ever replacing an entry that appears
@@ -1341,14 +1388,18 @@ enum DurableFileIO {
 
     nonisolated(unsafe) private static var sharedSyncError: Int32 = 0
 
+    nonisolated(unsafe) private static var internalDrive: Bool?
+
     /// `sharedSyncError` fails the full flush that would cover two items.
+    /// `onInternalDrive` answers `isInternalDrive`, whatever machine tests run on.
     static func observingSyncsForTesting<T>(
         _ observer: @escaping @Sendable (SyncEventForTesting) -> Void,
         sharedSyncError: Int32 = 0,
+        onInternalDrive: Bool = true,
         perform body: () throws -> T
     ) rethrows -> T {
-        syncObserverLock.withLock { syncObserver = observer; self.sharedSyncError = sharedSyncError }
-        defer { syncObserverLock.withLock { syncObserver = nil; self.sharedSyncError = 0 } }
+        syncObserverLock.withLock { syncObserver = observer; self.sharedSyncError = sharedSyncError; internalDrive = onInternalDrive }
+        defer { syncObserverLock.withLock { syncObserver = nil; self.sharedSyncError = 0; internalDrive = nil } }
         return try body()
     }
 

@@ -843,6 +843,7 @@
 "Some items could not be organized and stayed in their original folders." = "Alguns itens não puderam ser organizados e ficaram nas pastas originais.";
 "Some items could not be renamed and kept their previous names." = "Alguns itens não puderam ser renomeados e mantiveram os nomes anteriores.";
 "Some items match more than one route. Make the routes exclusive before reviewing the copy plan." = "Alguns itens correspondem a mais de uma rota. Torne as rotas exclusivas antes de revisar o plano de cópia.";
+"Some originals are still in the folder that was moved or disconnected. They come back when it does." = "Alguns originais ainda estão na pasta que foi movida ou desconectada. Eles voltam quando a pasta voltar.";
 "Sort" = "Ordenar";
 "Sort Media" = "Ordenar mídia";
 "Sort Media…" = "Ordenar mídia…";

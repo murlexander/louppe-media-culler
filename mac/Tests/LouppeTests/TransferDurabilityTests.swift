@@ -360,10 +360,13 @@ final class TransferDurabilityTests: XCTestCase {
 
     /// Both renames of a Move between folders: new name first, then the old one gone.
     func testMoveFlushesBothFoldersInDurableOrder() throws {
-        for (count, refusing, expected) in [
-            (1, false, "J~f J+d D~d S+d J~f J+d D+d J-f J-d"),
-            (2, false, "J-f J-f J~d J+d D~d S+d J-f J-f J~d J+d D+d J-f J-d J-f J-d"),
-            (1, true, "J~f J!d J+f J+d D~d S!d D+d S+d J~f J!d J+f J+d D+d J-f J-d"),
+        let alone = "J~f J+d D~d S+d J~f J+d D+d J-f J-d"
+        for (count, isInternal, refusing, expected) in [
+            (1, true, false, alone),
+            // A drive that can be pulled out never holds two photos on their way.
+            (2, false, false, "\(alone) \(alone)"),
+            (2, true, false, "J-f J-f J~d J+d D~d S+d J-f J-f J~d J+d D+d J-f J-d J-f J-d"),
+            (1, true, true, "J~f J!d J+f J+d D~d S!d D+d S+d J~f J!d J+f J+d D+d J-f J-d"),
         ] {
             let fixture = try Fixture(named: "MoveFlush")
             defer { fixture.remove() }
@@ -373,13 +376,15 @@ final class TransferDurabilityTests: XCTestCase {
                 return Self.item(source, size: 5)
             }
             let log = SyncLog()
-            let result = DurableFileIO.observingSyncsForTesting(log.record, sharedSyncError: refusing ? ENOTSUP : 0) {
+            let result = DurableFileIO.observingSyncsForTesting(
+                log.record, sharedSyncError: refusing ? ENOTSUP : 0, onInternalDrive: isInternal
+            ) {
                 ExportWorker.move(items, to: fixture.destination,
                     journalDirectory: fixture.journals, progress: { _, _ in })
             }
             XCTAssertEqual(result.movedFiles, count, result.failureMessage ?? "")
             let signature = log.events.compactMap { fixture.classify($0) }.joined(separator: " ")
-            XCTAssertTrue(signature.contains(expected), "\(count) files, refusing \(refusing): \(signature)")
+            XCTAssertTrue(signature.contains(expected), "\(count) files, internal \(isInternal), refusing \(refusing): \(signature)")
         }
     }
 
@@ -442,6 +447,39 @@ final class TransferDurabilityTests: XCTestCase {
                                    Dictionary(uniqueKeysWithValues: home.map { ($0, $0) }), label)
                 }
             }
+        }
+    }
+
+    /// The folder is moved in Finder while a batch has temporary or final names.
+    /// No path leads to the originals any more; all of them still go home.
+    func testFolderMovedDuringABatchMoveSendsEveryOriginalHome() throws {
+        for (movesSource, onceNamed) in [(false, false), (false, true), (true, false)] {
+            let label = "\(movesSource ? "source" : "destination") moved, final names \(onceNamed)"
+            let fixture = try Fixture(named: "FolderMoved")
+            defer { fixture.remove() }
+            let names = (0..<4).map { "P\($0).NEF" }
+            let items = try names.map { name in
+                let url = fixture.source.appendingPathComponent(name)
+                try Data(name.utf8).write(to: url)
+                return Self.item(url, size: 6)
+            }
+            let away = fixture.root.appendingPathComponent("Away")
+            let result = DurableFileIO.observingSyncsForTesting({ _ in
+                let arrived = (try? FileManager.default.contentsOfDirectory(atPath: fixture.destination.path)) ?? []
+                guard arrived.contains(where: { onceNamed ? $0 == names[0] : $0.hasSuffix(".partial") }) else { return }
+                try? FileManager.default.moveItem(at: movesSource ? fixture.source : fixture.destination, to: away)
+            }) {
+                ExportWorker.move(items, to: fixture.destination,
+                    journalDirectory: fixture.journals, progress: { _, _ in })
+            }
+            XCTAssertEqual(result.movedFiles, 0, label)
+            XCTAssertEqual(result.inconsistentPhotos, 0, label)
+            XCTAssertFalse(FileOperationJournal.hasPendingOperations(directory: fixture.journals), label)
+            let home = movesSource ? away : fixture.source, left = movesSource ? fixture.destination : away
+            for name in names {
+                XCTAssertEqual(try Data(contentsOf: home.appendingPathComponent(name)), Data(name.utf8), label)
+            }
+            XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: left.path), [], label)
         }
     }
 

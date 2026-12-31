@@ -843,6 +843,7 @@
 "Some items could not be organized and stayed in their original folders." = "部分项目无法整理，仍留在原文件夹中。";
 "Some items could not be renamed and kept their previous names." = "部分项目无法重命名，保留了原名称。";
 "Some items match more than one route. Make the routes exclusive before reviewing the copy plan." = "部分项目匹配多条路径。审阅复制方案前，请将路径设为互斥。";
+"Some originals are still in the folder that was moved or disconnected. They come back when it does." = "部分原始文件仍在已移动或已断开连接的文件夹中。该文件夹恢复后，它们也会恢复。";
 "Sort" = "排序";
 "Sort Media" = "排序媒体";
 "Sort Media…" = "排序媒体...";

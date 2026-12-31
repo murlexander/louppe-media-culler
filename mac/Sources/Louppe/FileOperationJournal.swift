@@ -1924,6 +1924,9 @@ enum FileOperationJournal {
         }
 
         guard let location = existingLocations.first else {
+            // The worker already brought it home and recorded that; the folder
+            // itself was moved.
+            if state?.state == .rolledBack { return RecoveredFileCounts() }
             throw RecoveryError.missingMovedFile(source)
         }
         let identity = try movedArtifactIdentity(

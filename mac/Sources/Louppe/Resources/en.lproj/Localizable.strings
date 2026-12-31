@@ -843,6 +843,7 @@
 "Some items could not be organized and stayed in their original folders." = "Some items could not be organized and stayed in their original folders.";
 "Some items could not be renamed and kept their previous names." = "Some items could not be renamed and kept their previous names.";
 "Some items match more than one route. Make the routes exclusive before reviewing the copy plan." = "Some items match more than one route. Make the routes exclusive before reviewing the copy plan.";
+"Some originals are still in the folder that was moved or disconnected. They come back when it does." = "Some originals are still in the folder that was moved or disconnected. They come back when it does.";
 "Sort" = "Sort";
 "Sort Media" = "Sort Media";
 "Sort Media…" = "Sort Media…";

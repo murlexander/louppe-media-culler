@@ -843,6 +843,7 @@
 "Some items could not be organized and stayed in their original folders." = "कुछ आइटम व्यवस्थित नहीं हो सके और मूल फ़ोल्डर में ही हैं।";
 "Some items could not be renamed and kept their previous names." = "कुछ आइटम के नाम नहीं बदले जा सके; उनके पुराने नाम बने रहे।";
 "Some items match more than one route. Make the routes exclusive before reviewing the copy plan." = "कुछ आइटम एक से अधिक मार्ग से मेल खाते हैं। कॉपी योजना की समीक्षा से पहले मार्गों को परस्पर अलग करें।";
+"Some originals are still in the folder that was moved or disconnected. They come back when it does." = "कुछ मूल फ़ाइलें अब भी उस फ़ोल्डर में हैं जो दूसरी जगह ले जाया गया या डिस्कनेक्ट हुआ। फ़ोल्डर लौटने पर वे भी लौट आएँगी।";
 "Sort" = "क्रमबद्ध करें";
 "Sort Media" = "मीडिया क्रमबद्ध करें";
 "Sort Media…" = "मीडिया क्रमबद्ध करें…";
