@@ -20,30 +20,39 @@ import Foundation
     let missing: [CardPhoto]
     /// Marked Yes and in the library, by their names there.
     let assets: [String]
+    /// The photos that still have to be imported, in post order, by the names `picture` gives them.
+    let left: [String]
 
+    /// The screen asks for this at every mark, so it goes over the picks once.
     init(_ session: CardSession, model: LouppeModel) {
         self.session = session
         let known = model.cards.importer, decisions = model.decisions
         (importer, self.decisions) = (known, decisions)
         // Only what this card holds now, and of that each file whose own mark is Yes.
-        let shots = decisions.picks(in: session.ids).compactMap { id -> CardPhoto? in
-            guard let shot = session.shots[id] else { return nil }
-            let kept = decisions.yes(shot.kinds, of: id)
-            return kept == shot.kinds ? shot : kept.first.map(shot.only)
+        let all = session.shots, picked = decisions.picked(of: all), past = known.past
+        var own = Set<String>(), late = Set<String>(), open: [CardPhoto] = [], missing: [CardPhoto] = [], assets: [String] = [], left: [String] = []
+        for (shot, isByFile) in picked {
+            let id = shot.id, files = shot.files(.both), past = past(id), there = past.there, found = past.assets(files)
+            // Its files that were never imported, though another one was.
+            let rest = past.isNew ? [] : files.filter { !there.contains($0.kind) && !past.lost.contains($0.kind) }
+            let isLate = !rest.isEmpty && (isByFile || past.isWhole), isOpen = isLate || past.isNew
+            if isByFile { own.insert(id) }
+            if isLate { late.insert(id) }
+            if isOpen { open.append(shot) }
+            if past.isMissing(files) { missing.append(shot) }
+            assets += found
+            if isOpen || found.isEmpty { left.append(Self.picture(shot, isOneFile: Self.isOneFile(shot, of: all[id]), rest: isLate ? rest : [])) }
         }
-        let own = Set(shots.map(\.id).filter(decisions.isByFile))
-        let late = Set(shots.filter { known.hasRest($0, .both) && (own.contains($0.id) || known.cameWhole($0.id)) }.map(\.id))
-        (picks, self.shots, self.own, self.late) = (shots.map(\.id), shots, own, late)
-        open = shots.filter { known.job($0, .both, rest: late.contains($0.id)) != nil }
-        missing = shots.filter { known.isMissing($0) }
-        assets = shots.flatMap(known.assets)
+        (picks, shots) = (picked.map(\.shot.id), picked.map(\.shot))
+        (self.own, self.late, self.open, self.missing, self.assets, self.left) = (own, late, open, missing, assets, left)
     }
 
     /// The videos among those in the library, by the same names.
     var videos: Set<String> { Set(shots.filter(\.photo.isVideo).flatMap(importer.assets)) }
 
     /// Whether the other file of this shot stays behind, because it is not marked Yes.
-    func isOneFile(_ shot: CardPhoto) -> Bool { !shot.isPair && session.shots[shot.id]?.isPair == true }
+    func isOneFile(_ shot: CardPhoto) -> Bool { Self.isOneFile(shot, of: session.shots[shot.id]) }
+    private static func isOneFile(_ shot: CardPhoto, of whole: CardPhoto?) -> Bool { !shot.isPair && whole?.isPair == true }
 
     /// How many of these bring both files because each of them is marked.
     func bothFiles(_ jobs: [Importer.Job]) -> Int { jobs.count { own.contains($0.shot.id) && $0.files.count == 2 } }
@@ -60,15 +69,12 @@ import Foundation
     /// The name of what comes of a shot: the whole of it, or the one file. Taking it from the list takes the
     /// mark from that alone, and not from a file that is in the library already.
     func picture(_ shot: CardPhoto) -> String {
-        if isOneFile(shot) { return CardPhoto.file(shot.shown.kind, of: shot.id) }
-        if late.contains(shot.id), let files = importer.job(shot, .both, rest: true)?.files, files.count == 1 { return CardPhoto.file(files[0].kind, of: shot.id) }
-        return shot.id
+        Self.picture(shot, isOneFile: isOneFile(shot), rest: late.contains(shot.id) ? importer.job(shot, .both, rest: true)?.files ?? [] : [])
     }
 
-    /// The photos that still have to be imported, in post order.
-    var left: [String] {
-        let open = Set(open.map(\.id))
-        return shots.filter { open.contains($0.id) || importer.assets(of: $0).isEmpty }.map(picture)
+    /// `rest` are the files of a late pair that are left to import.
+    private static func picture(_ shot: CardPhoto, isOneFile: Bool, rest: [CardFile]) -> String {
+        isOneFile ? CardPhoto.file(shot.shown.kind, of: shot.id) : rest.count == 1 ? CardPhoto.file(rest[0].kind, of: shot.id) : shot.id
     }
 
     /// The marks of files that are in the library, which have done their work, by the names they are kept under.
@@ -84,7 +90,7 @@ import Foundation
 
     /// What Share takes, which is what the bar shows: the photos that are left to import, and once there are
     /// none, those that were imported, by their names in the library.
-    var shared: [String] { let left = left; return left.isEmpty ? assets : left }
+    var shared: [String] { left.isEmpty ? assets : left }
 
     /// The days of the photos that were imported, to name an album after.
     var days: String {

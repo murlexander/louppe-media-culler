@@ -10,12 +10,14 @@ struct CardFile: Hashable, Sendable {
     /// Nil also for a date that can’t be true. For the files of an X-T50 on a cable iOS gives one billions
     /// of years ahead, too large for the calendar and for an Int.
     let modified: Date?
+    /// Known from its type. Asked for every pick at each mark, so it is not looked up anew.
+    let kind: Kind
 
     var name: String { String(path[(path.lastIndex(of: "/").map { path.index(after: $0) } ?? path.startIndex)...]) }
     var folder: String { path.lastIndex(of: "/").map { String(path[..<$0]) } ?? "" }
-    var type: String { name.lastIndex(of: ".").map { name[name.index(after: $0)...].lowercased() } ?? "" }
+    var type: String { Self.type(name) }
+    private static func type(_ name: String) -> String { name.lastIndex(of: ".").map { name[name.index(after: $0)...].lowercased() } ?? "" }
     var base: String { (name.lastIndex(of: ".").map { String(name[..<$0]) } ?? name).uppercased() }
-    var kind: Kind { Self.kinds[type]! }
 
     /// Where it stands by time. Of files with the same date the later name counts as newer, and one
     /// without a date as older than any other.
@@ -41,8 +43,9 @@ struct CardFile: Hashable, Sendable {
 
     /// Nil for anything that is no picture or video, and for the hidden twins a Mac leaves on cards.
     init?(path: String, size: Int64, modified: Date?) {
-        (self.path, self.size, self.modified) = (path, size, modified.flatMap { Self.years.contains($0) ? $0 : nil })
-        guard size > 0, !name.hasPrefix("."), Self.kinds[type] != nil, !Self.isCopy(path) else { return nil }
+        guard let kind = Self.kinds[Self.type(path)] else { return nil }
+        (self.path, self.size, self.modified, self.kind) = (path, size, modified.flatMap { Self.years.contains($0) ? $0 : nil }, kind)
+        guard size > 0, !name.hasPrefix("."), !Self.isCopy(path) else { return nil }
     }
 
     private static func isCopy(_ path: String) -> Bool { let path = "/" + path.uppercased(); return copies.contains { path.contains($0) } }

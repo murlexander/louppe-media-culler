@@ -491,8 +491,9 @@ struct GridScreen: View {
     }
 
     private var keys: some View {
-        // Something to share or to put into an album. An import says itself what is left for it.
-        let post = post, hasMarkedYes = !picks(post).isEmpty || post?.assets.isEmpty == false
+        // Something to share or to put into an album. An import says itself what is left for it. A pick on a card
+        // is either left to import or in the library, so one of them is enough to know.
+        let hasMarkedYes = isOnCard ? session.map { model.decisions.hasPick(of: $0.shots) } == true : !picks.isEmpty
         return KeyCommands(isEnabled: !isCovered, keys: [
             // Held down, they would mark and clear the same photo in turn.
             Key("Mark Yes", "f", repeats: false, isOn: focus != nil) { toggle(.yes) },

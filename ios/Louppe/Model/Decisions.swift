@@ -88,6 +88,32 @@ struct Decisions: Equatable, Sendable {
     /// The files of a shot that are marked Yes.
     func yes(of shot: String) -> Set<CardFile.Kind> { yes(files[shot] ?? [], of: shot) }
 
+    /// The shots with a file marked Yes, in post order, each with nothing but the files marked so, and whether its
+    /// files have marks of their own.
+    func picked(of shots: [String: CardPhoto]) -> [(shot: CardPhoto, isByFile: Bool)] {
+        var seen = Set<String>()
+        return order.compactMap { pick($0, of: shots) }.filter { seen.insert($0.shot.id).inserted }
+    }
+
+    /// The same as whether there is one, which the first of them answers.
+    func hasPick(of shots: [String: CardPhoto]) -> Bool { order.contains { pick($0, of: shots) != nil } }
+
+    /// `picks`, `yes` and `isByFile` in one. Each of them makes the names of the files anew, which for a
+    /// thousand picks takes longer than a finger notices.
+    private func pick(_ name: String, of shots: [String: CardPhoto]) -> (shot: CardPhoto, isByFile: Bool)? {
+        guard CardPhoto.isOnCard(name) else { return nil }
+        let id = CardPhoto.shot(of: name)
+        guard let shot = shots[id] else { return nil }
+        let whole = marks[id], own = (raw: marks[CardPhoto.file(.raw, of: id)], still: marks[CardPhoto.file(.still, of: id)])
+        let isByFile = own.raw != nil || own.still != nil
+        let raw = (own.raw ?? whole) == .yes, still = (own.still ?? whole) == .yes
+        // The card may have shown other files of this shot than it does now.
+        guard isByFile ? (files[id] ?? [.raw, .still]).contains(where: { $0 == .raw ? raw : still }) : whole == .yes else { return nil }
+        if (shot.raw == nil || raw) && (shot.still == nil || still) { return (shot, isByFile) }
+        if shot.raw != nil, raw { return (shot.only(.raw), isByFile) }
+        return shot.still != nil && still ? (shot.only(.still), isByFile) : nil
+    }
+
     /// Marks of photos on a card, by the names they are shown under.
     func marks(of ids: Set<String>) -> [String: Decision] {
         var result: [String: Decision] = [:]

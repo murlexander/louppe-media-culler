@@ -24,13 +24,15 @@ struct CardsSection: View {
             ImportUnderway()
             // A folder needs no permission, and must not hide that a camera does.
             if cards.sessions.allSatisfy(\.isFolder) { nothing }
+            // Counted once for all of the ways to lay it out, and also under a grid, at every mark there.
+            let posts = cards.sessions.map { CardPost($0, model: model) }
             // The last is for large text, and for more devices than fit beside each other. A long name is cut
             // before the button goes under it.
             ViewThatFits(in: .horizontal) {
                 ForEach([16, 12, 8], id: \.self) { padding in
                     HStack(spacing: 8) {
                         access(padding)
-                        devices.frame(idealWidth: 150)
+                        devices(posts).frame(idealWidth: 150)
                         ChooseFolderButton(padding: padding, open: open).fixedSize()
                     }
                     .moves(with: cards.sessions.map { "\($0.id) \($0.state) \($0.photos.count)" })
@@ -39,7 +41,7 @@ struct CardsSection: View {
                 }
                 VStack(alignment: .leading, spacing: 10) {
                     access(16, wraps: true)
-                    devices
+                    devices(posts)
                     ChooseFolderButton(open: open)
                 }
             }
@@ -48,9 +50,9 @@ struct CardsSection: View {
         .dynamicTypeSize(...DynamicTypeSize.accessibility3)
     }
 
-    private var devices: some View {
-        ForEach(cards.sessions) { session in
-            let post = CardPost(session, model: model)
+    private func devices(_ posts: [CardPost]) -> some View {
+        ForEach(posts, id: \.session.id) { post in
+            let session = post.session
             Button { open(session) } label: { CardPill(session: session, picks: post.open.count, imported: post.assets.count) }
                 .buttonStyle(.plain)
                 .reached { open(session) }
