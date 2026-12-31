@@ -68,6 +68,7 @@ final class LouppeModel {
     @ObservationIgnored private var saving: Task<Void, Never>?
     @ObservationIgnored private var isDirty = false
     @ObservationIgnored private var observer: LibraryObserver?
+    @ObservationIgnored private let memory = LibraryMemory()
     @ObservationIgnored private var reload: Task<Void, Never>?
     @ObservationIgnored private var reading: Task<Void, Never>?
 
@@ -129,6 +130,7 @@ final class LouppeModel {
     func cameBack() async {
         let before = access
         readAccess()
+        if access != before { memory.forget() }
         CloudState.shared.forget()
         cards.cameBack()
         if isDirty || isWaitingForFile { saving?.cancel(); saving = nil; save() }
@@ -140,7 +142,10 @@ final class LouppeModel {
     func load() async {
         guard access == .full || access == .limited else { return }
         if observer == nil {
-            observer = LibraryObserver { [weak self] in Task { @MainActor in self?.libraryChanged() } }
+            observer = LibraryObserver { [weak self, memory] change in
+                memory.take(change)
+                Task { @MainActor in self?.libraryChanged() }
+            }
         }
         // While Photos syncs, changes come faster than thousands of photos are read. Each look counts, and
         // one more follows, or Home would wait for a quiet moment.
@@ -148,25 +153,16 @@ final class LouppeModel {
     }
 
     private func look() async {
-        let before = deletions
+        let before = deletions, memory = memory
         // Hundreds of albums take longer than the trips, so Home opens without them.
-        let shelves = Task.detached(priority: .userInitiated) { PhotoLibrary.shelves() }
-        // The list of towns is read meanwhile. The trips need it for their names.
-        Task.detached(priority: .userInitiated) { _ = PlaceNames.bundled }
-        let (photos, trips, tripOf, covers, bursts) = await Task.detached(priority: .userInitiated) {
-            let photos = PhotoLibrary.allPhotos()
-            let trips = TripFinder().trips(in: photos.filter { !$0.isScreenshot }).map { Self.source(for: $0, among: photos) }
-            let tripOf = Dictionary(trips.flatMap { trip in trip.photos.map { ($0.id, trip.id) } }) { first, _ in first }
-            return (photos, trips, tripOf, trips.flatMap { Self.covers($0.photos).map(\.id) }, Dictionary(photos.compactMap { photo in photo.burst.map { (photo.id, $0) } }) { first, _ in first })
-        }.value
-        await ImageLoader.shared.refresh()
-        // The pictures that Home opens with, or each would be looked up while it draws.
-        await ImageLoader.shared.prepare(Array(covers.prefix(Self.firstCovers)))
-        // The change that Photos reports for the deletion brings the next look.
-        guard before == deletions else { return }
+        let shelves = Task.detached(priority: .userInitiated) { PhotoLibrary.shelves(memory) }
+        // A change to albums alone leaves the photos and trips as they are.
+        var covers: [String] = []
+        if !isLoaded || !memory.hasAllPhotos {
+            guard let found = await lookAtPhotos(since: before) else { return }
+            covers = found
+        }
         CloudState.shared.forget()
-        (self.photos, self.trips, self.tripOf, self.bursts) = (photos, trips, tripOf, bursts)
-        isLoaded = true
         revision += 1
         // The albums do not wait for the pictures of trips further down.
         async let further: Void = ImageLoader.shared.prepare(covers)
@@ -175,6 +171,28 @@ final class LouppeModel {
         await matchCloudNames()
         await cards.importer.refresh()
         readAhead()
+    }
+
+    /// Reads all photos, finds the trips and answers with the covers of those. Nil when photos were deleted here
+    /// meanwhile: the change that Photos reports for the deletion brings the next look.
+    private func lookAtPhotos(since before: Int) async -> [String]? {
+        let memory = memory
+        // The list of towns is read meanwhile. The trips need it for their names.
+        Task.detached(priority: .userInitiated) { _ = PlaceNames.bundled }
+        let (photos, trips, tripOf, covers, bursts, look) = await Task.detached(priority: .userInitiated) {
+            let (photos, look) = PhotoLibrary.allPhotos(noting: memory)
+            let trips = TripFinder().trips(in: photos.filter { !$0.isScreenshot }).map { Self.source(for: $0, among: photos) }
+            let tripOf = Dictionary(trips.flatMap { trip in trip.photos.map { ($0.id, trip.id) } }) { first, _ in first }
+            return (photos, trips, tripOf, trips.flatMap { Self.covers($0.photos).map(\.id) }, Dictionary(photos.compactMap { photo in photo.burst.map { (photo.id, $0) } }) { first, _ in first }, look)
+        }.value
+        await ImageLoader.shared.refresh()
+        // The pictures that Home opens with, or each would be looked up while it draws.
+        await ImageLoader.shared.prepare(Array(covers.prefix(Self.firstCovers)))
+        guard before == deletions else { return nil }
+        memory.keep(look)
+        (self.photos, self.trips, self.tripOf, self.bursts) = (photos, trips, tripOf, bursts)
+        isLoaded = true
+        return covers
     }
 
     /// More than the trips that Home shows.
