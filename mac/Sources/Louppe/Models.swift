@@ -1383,7 +1383,7 @@ struct ExportSelectionSnapshot: Equatable, Sendable {
 // MARK: - Session sort
 
 /// How the toolbar sort menu orders the visible photos.
-struct PhotoSort: Equatable, Sendable {
+struct PhotoSort: Hashable, Sendable {
     enum Key: String, CaseIterable, Hashable, Sendable {
         case captureDate
         case name

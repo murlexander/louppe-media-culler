@@ -35,7 +35,7 @@ struct PreparedSessionIndex: Sendable {
         let entries: ArraySlice<VisibleEntry>
     }
 
-    private struct StringSortRanks: Sendable {
+    private struct SortRanks: Sendable {
         let itemRanks: [Int]
         /// The final bucket is always the missing-value bucket.
         let counts: [Int]
@@ -55,11 +55,8 @@ struct PreparedSessionIndex: Sendable {
     /// Immutable capture-date/name/ID order for the current item structure.
     /// Review metadata mutations share small stores and cannot change this order.
     private var chronologicalIndices: [Int]?
-    private var cameraRanks: StringSortRanks?
-    private var lensRanks: StringSortRanks?
-    /// Built at the first Subfolder sort, so preparation and other sorts
-    /// never pay for it. Retired with the item structure.
-    private var subfolderRanks: StringSortRanks?
+    /// Built at the first sort by a key, retired with the item structure.
+    private var sortRanks: [PhotoSort: SortRanks] = [:]
     /// Item-indexed bucket ranks from the latest finite metadata sort. Ranks map
     /// one-to-one to that key's group values, so grouping compares bytes
     /// instead of reading lock-backed metadata twice more per visible photo.
@@ -118,9 +115,7 @@ struct PreparedSessionIndex: Sendable {
     /// structural owner still rebuilds ID/maps through `rebuildItems` as usual.
     mutating func invalidateItemOrder() {
         chronologicalIndices = nil
-        cameraRanks = nil
-        lensRanks = nil
-        subfolderRanks = nil
+        sortRanks = [:]
         metadataSortRanks = nil
         subfolderGroupIDs = nil
         hasPreparedPresentation = false
@@ -143,16 +138,14 @@ struct PreparedSessionIndex: Sendable {
             return
         }
         switch sort.key {
-        case .folderHierarchy:
-            rebuildFolderHierarchySort(items, ascending: sort.ascending)
         case .decision, .starRating, .colorLabel:
             rebuildMetadataSort(items, sort: sort)
-        case .camera, .lens, .subfolder:
-            rebuildStringSort(items, sort: sort)
-        default:
+        case .name:
             sortedIndices = items.indices.sorted {
                 sort.areInOrder(items[$0], items[$1])
             }
+        default:
+            rebuildRankedSort(items, sort: sort)
         }
     }
 
@@ -170,7 +163,7 @@ struct PreparedSessionIndex: Sendable {
     /// their final order must come solely from canonical chronology/name/ID.
     private static func stringSortRanks(
         for items: [PhotoItem], key: PhotoSort.Key
-    ) -> StringSortRanks {
+    ) -> SortRanks {
         // Swift String equality merges canonical Unicode spellings, whereas
         // localizedStandardCompare can distinguish their exact encodings.
         // Deduplicate exact encodings first; merge only comparator-equal ranks.
@@ -190,9 +183,17 @@ struct PreparedSessionIndex: Sendable {
                 return index
             }
         } else {
+            func label(_ item: PhotoItem) -> String? {
+                switch key {
+                case .camera: item.cameraModel
+                case .lens: item.lensModel
+                case .videoCodec: item.videoCodec
+                default: item.fileTypeLabel
+                }
+            }
             var valueIndices: [Data: Int] = [:]
             itemValues = items.map { item -> Int? in
-                guard let value = key == .camera ? item.cameraModel : item.lensModel else { return nil }
+                guard let value = label(item) else { return nil }
                 let identity = Data(value.utf8)
                 if let index = valueIndices[identity] { return index }
                 let index = values.count
@@ -222,7 +223,7 @@ struct PreparedSessionIndex: Sendable {
             counts[itemRank] += 1
             return itemRank
         }
-        return StringSortRanks(itemRanks: itemRanks, counts: counts)
+        return SortRanks(itemRanks: itemRanks, counts: counts)
     }
 
     /// Literal UTF-16 identity (composed and decomposed spellings differ).
@@ -246,29 +247,56 @@ struct PreparedSessionIndex: Sendable {
         }
     }
 
-    private mutating func rebuildStringSort(_ items: [PhotoItem], sort: PhotoSort) {
-        let ranks: StringSortRanks
-        switch sort.key {
-        case .camera:
-            if cameraRanks?.itemRanks.count != items.count {
-                cameraRanks = Self.stringSortRanks(for: items, key: .camera)
-            }
-            ranks = cameraRanks!
-        case .lens:
-            if lensRanks?.itemRanks.count != items.count {
-                lensRanks = Self.stringSortRanks(for: items, key: .lens)
-            }
-            ranks = lensRanks!
-        default:
-            if subfolderRanks?.itemRanks.count != items.count {
-                subfolderRanks = Self.stringSortRanks(for: items, key: .subfolder)
-            }
-            ranks = subfolderRanks!
+    /// Equal values share a rank, like equal localized strings.
+    private static func valueRanks<Value: Comparable>(_ values: [Value?]) -> SortRanks {
+        let order = values.indices.filter { values[$0] != nil }.sorted { values[$0]! < values[$1]! }
+        var itemRanks = Array(repeating: 0, count: values.count)
+        var counts: [Int] = []
+        var previous: Value?
+        for index in order {
+            if values[index] != previous { counts.append(0) }
+            previous = values[index]
+            itemRanks[index] = counts.count - 1
+            counts[counts.count - 1] += 1
         }
+        for index in values.indices where values[index] == nil { itemRanks[index] = counts.count }
+        counts.append(values.count - order.count)
+        return SortRanks(itemRanks: itemRanks, counts: counts)
+    }
+
+    private static func ranks(for items: [PhotoItem], sort: PhotoSort) -> SortRanks {
+        switch sort.key {
+        case .captureDate: valueRanks(items.map(\.captureDate))
+        case .mediaKind: valueRanks(items.map(\.mediaKind.sortOrder))
+        case .aperture: valueRanks(items.map(\.aperture))
+        case .shutterSpeed: valueRanks(items.map(\.shutterSpeed))
+        case .iso: valueRanks(items.map(\.iso))
+        case .duration: valueRanks(items.map(\.duration))
+        case .videoResolution: valueRanks(items.map(\.videoResolution))
+        case .videoFrameRate: valueRanks(items.map(\.videoFrameRate))
+        case .folderHierarchy: folderRanks(for: items, ascending: sort.ascending)
+        default: stringSortRanks(for: items, key: sort.key)
+        }
+    }
+
+    /// Direction only changes the order of the buckets, except for folders:
+    /// their ranks already include it, because parents always come first.
+    private static func rankKey(_ sort: PhotoSort) -> PhotoSort {
+        sort.key == .folderHierarchy ? sort : PhotoSort(key: sort.key, ascending: true)
+    }
+
+    private func preparedRanks(for sort: PhotoSort, itemCount: Int) -> SortRanks? {
+        guard let ranks = sortRanks[Self.rankKey(sort)], ranks.itemRanks.count == itemCount else { return nil }
+        return ranks
+    }
+
+    private mutating func rebuildRankedSort(_ items: [PhotoItem], sort: PhotoSort) {
+        let ranks = preparedRanks(for: sort, itemCount: items.count) ?? Self.ranks(for: items, sort: sort)
+        sortRanks[Self.rankKey(sort)] = ranks
         let missingRank = ranks.counts.count - 1
         var positions = Array(repeating: 0, count: ranks.counts.count)
         var offset = 0
-        if sort.ascending {
+        if sort.ascending || sort.key == .folderHierarchy {
             for rank in 0..<missingRank {
                 positions[rank] = offset
                 offset += ranks.counts[rank]
@@ -368,10 +396,7 @@ struct PreparedSessionIndex: Sendable {
     /// Compare each distinct directory only once, then sort by small ranks.
     /// Large folders should not repeatedly split paths or perform localized
     /// component comparisons for every pair of photos in the sort.
-    private mutating func rebuildFolderHierarchySort(
-        _ items: [PhotoItem],
-        ascending: Bool
-    ) {
+    private static func folderRanks(for items: [PhotoItem], ascending: Bool) -> SortRanks {
         var folderIndexByIdentity: [Data: Int] = [:]
         var folders: [PhotoSort.FolderPath] = []
         let itemFolders = items.map { item in
@@ -387,13 +412,13 @@ struct PreparedSessionIndex: Sendable {
         }
         var ranks = Array(repeating: 0, count: folders.count)
         for (rank, index) in orderedFolders.enumerated() { ranks[index] = rank }
-        let chronological = PhotoSort()
-        sortedIndices = items.indices.sorted {
-            let leftRank = ranks[itemFolders[$0]]
-            let rightRank = ranks[itemFolders[$1]]
-            if leftRank != rightRank { return leftRank < rightRank }
-            return chronological.areInOrder(items[$0], items[$1])
+        // Every photo has a folder, so the missing-value bucket stays empty.
+        var counts = Array(repeating: 0, count: folders.count + 1)
+        let itemRanks = itemFolders.map { folder in
+            counts[ranks[folder]] += 1
+            return ranks[folder]
         }
+        return SortRanks(itemRanks: itemRanks, counts: counts)
     }
 
     mutating func applyFilter(
@@ -620,7 +645,6 @@ struct PreparedSessionIndex: Sendable {
         let key = sort.key
         var groups: [PhotoGroup] = []
         var run: [Int] = []
-        var previousItem: PhotoItem?
 
         func closeRun() {
             guard let first = run.first else { return }
@@ -662,14 +686,18 @@ struct PreparedSessionIndex: Sendable {
         default: break
         }
 
+        // Photos of one rank share one value, so most pairs need no look at
+        // the items. Not codecs: their ranks compare localized text.
+        let ranks = key == .videoCodec ? nil : preparedRanks(for: sort, itemCount: items.count)?.itemRanks
+        var previous: Int?
         for index in visibleIndices {
-            let item = items[index]
-            if let previousItem, !key.sameGroup(previousItem, item) {
+            if let previous, ranks.map({ $0[previous] != $0[index] }) ?? true,
+               !key.sameGroup(items[previous], items[index]) {
                 closeRun()
                 run = []
             }
             run.append(index)
-            previousItem = item
+            previous = index
         }
         closeRun()
         return groups
