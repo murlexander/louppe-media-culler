@@ -13,13 +13,15 @@ final class JPEGDecoder: @unchecked Sendable {
     struct Frame: Equatable {
         let width: Int
         let height: Int
+        /// The brightness part's sampling factors, across and down: 0x22, 0x21 or 0x11.
+        let sampling: UInt8
 
         /// Nil unless `jpeg` is a baseline YCbCr photo of 8 bits, in one scan, with full, half or quarter color.
         init?(_ jpeg: Data) {
-            let found: (Int, Int)? = jpeg.withUnsafeBytes { bytes in
+            let found: (Int, Int, UInt8)? = jpeg.withUnsafeBytes { bytes in
                 func integer(_ at: Int) -> Int { Int(bytes[at]) << 8 | Int(bytes[at + 1]) }
                 guard bytes.count > 4, integer(0) == 0xffd8 else { return nil }
-                var position = 2, size: (Int, Int)?
+                var position = 2, size: (Int, Int, UInt8)?
                 for _ in 0..<512 {
                     guard position + 4 <= bytes.count, bytes[position] == 0xff else { return nil }
                     let marker = bytes[position + 1], length = integer(position + 2), body = position + 4
@@ -33,7 +35,7 @@ final class JPEGDecoder: @unchecked Sendable {
                               bytes[body + 9] == 2, bytes[body + 10] == 0x11, bytes[body + 12] == 3, bytes[body + 13] == 0x11,
                               // The GPU's pictures end at 16,384 pixels, and the scaler adds a margin. Metal ends the app beyond that.
                               16...12_288 ~= integer(body + 1), 16...12_288 ~= integer(body + 3) else { return nil }
-                        size = (integer(body + 3), integer(body + 1))
+                        size = (integer(body + 3), integer(body + 1), bytes[body + 7])
                     // Every other way to code a JPEG.
                     case 0xc1...0xc3, 0xc5...0xcb, 0xcd...0xcf, 0xd0...0xd9, 0xdc: return nil
                     // Adobe names the color coding: 1 is YCbCr.
@@ -49,7 +51,7 @@ final class JPEGDecoder: @unchecked Sendable {
                 return nil
             }
             guard let found else { return nil }
-            (width, height) = found
+            (width, height, sampling) = found
         }
     }
 
@@ -74,18 +76,20 @@ final class JPEGDecoder: @unchecked Sendable {
 
     private init?() {
         // Brightness is the shrunk picture's size already. JPEG puts color in the middle of the pixels it covers.
+        // On an odd side the color plane reaches one pixel past the photo, so only `covered` of it is the photo's.
         let source = """
         #include <metal_stdlib>
         using namespace metal;
         kernel void convert(texture2d<float> brightness [[texture(0)]], texture2d<float> color [[texture(1)]],
                             texture2d<float, access::write> photo [[texture(2)]], constant int4 &turn [[buffer(0)]],
+                            constant float2 &covered [[buffer(1)]],
                             uint2 position [[thread_position_in_grid]]) {
             constexpr sampler smooth(coord::normalized, address::clamp_to_edge, filter::linear);
             int2 size = int2(brightness.get_width(), brightness.get_height()), p = int2(position);
             int2 at = int2(p.x * turn.x + p.y * turn.y, p.x * turn.z + p.y * turn.w);
             at += select(int2(0), size - 1, int2(turn.x + turn.y, turn.z + turn.w) < 0);
             float y = brightness.read(uint2(at)).r;
-            float2 c = color.sample(smooth, (float2(at) + 0.5) / float2(size)).rg - 128.0 / 255.0;
+            float2 c = color.sample(smooth, (float2(at) + 0.5) / float2(size) * covered).rg - 128.0 / 255.0;
             photo.write(float4(y + 1.402 * c.y, y - 0.344136 * c.x - 0.714136 * c.y, y + 1.772 * c.x, 1), position);
         }
         """
@@ -183,6 +187,8 @@ final class JPEGDecoder: @unchecked Sendable {
         encoder.setTextures([brightness, color, output], range: 0..<3)
         var turn = turn
         encoder.setBytes(&turn, length: MemoryLayout.size(ofValue: turn), index: 0)
+        var covered = SIMD2(Float(width) / Float(2 * CVPixelBufferGetWidthOfPlane(stored, 1)), Float(height) / Float(2 * CVPixelBufferGetHeightOfPlane(stored, 1)))
+        encoder.setBytes(&covered, length: MemoryLayout.size(ofValue: covered), index: 1)
         let row = convert.threadExecutionWidth
         encoder.dispatchThreads(MTLSize(width: photoSize.0, height: photoSize.1, depth: 1),
                                 threadsPerThreadgroup: MTLSize(width: row, height: convert.maxTotalThreadsPerThreadgroup / row, depth: 1))

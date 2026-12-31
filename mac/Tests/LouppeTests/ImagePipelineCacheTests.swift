@@ -241,6 +241,9 @@ final class ImagePipelineCacheTests: XCTestCase {
         let files = [
             "plain": plain, "wide": try rgb(CGColorSpace.displayP3), "turned": try rgb(CGColorSpace.adobeRGB1998, turn: 6),
             "mirrored": try rgb(CGColorSpace.sRGB, turn: 5), "progressive": try rgb(CGColorSpace.sRGB, isProgressive: true),
+            // At this quality ImageIO writes 4:4:4, and each column has its own color.
+            "full color": try jpeg(try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB)), .noneSkipLast, (0..<width).map { colors[$0 % 2] },
+                                   properties: [kCGImageDestinationLossyCompressionQuality: 1]),
             "gray": try jpeg(CGColorSpaceCreateDeviceGray(), .none, [[0.1, 1], [0.5, 1], [0.9, 1]]),
             "cmyk": try jpeg(CGColorSpaceCreateDeviceCMYK(), .none, [[1, 0, 0, 0, 1], [0, 1, 0, 0, 1], [0, 0, 1, 0, 1]]),
             "named RGB": Data([0xff, 0xd8]) + named.dropFirst(start), "Adobe RGB-coded": adobe + plain.dropFirst(start)

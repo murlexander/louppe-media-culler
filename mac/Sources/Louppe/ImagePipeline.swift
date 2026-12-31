@@ -1520,7 +1520,7 @@ final class ImagePipeline: @unchecked Sendable {
         switch url.pathExtension.lowercased() {
         case "nef": return nikonPreview(in: url, covering: maxPixel)
         case "raf":
-            guard JPEGDecoder.shared != nil, let raw = CGImageSourceCreateWithURL(url as CFURL, sourceOptions as CFDictionary),
+            guard JPEGDecoder.shared != nil, maxPixel >= thumbPixelSize, let raw = CGImageSourceCreateWithURL(url as CFURL, sourceOptions as CFDictionary),
                   let props = CGImageSourceCopyPropertiesAtIndex(raw, 0, sourceOptions as CFDictionary) as? [CFString: Any],
                   let data = CameraFileLayout.rafPreview(in: url), let frame = JPEGDecoder.Frame(data),
                   // As in `decodeImage`: a smaller preview gives way to the RAW itself.
@@ -1529,7 +1529,9 @@ final class ImagePipeline: @unchecked Sendable {
             preview?.orientation = props[kCGImagePropertyOrientation] as? Int ?? 1
             return preview
         case "jpg", "jpeg":
-            guard JPEGDecoder.shared != nil, let start = try? FileHandle(forReadingFrom: url).read(upToCount: 1 << 17),
+            guard JPEGDecoder.shared != nil, maxPixel >= thumbPixelSize, let file = try? FileHandle(forReadingFrom: url),
+                  let size = try? file.seekToEnd(), maxPixel >= fullPixelSize || size >= hardwareTileByteFloor,
+                  (try? file.seek(toOffset: 0)) != nil, let start = try? file.read(upToCount: 1 << 17),
                   !carriesPicture(start, covering: maxPixel) else { return nil }
             return (try? Data(contentsOf: url)).flatMap(JPEG.init)
         default: return nil
@@ -1546,6 +1548,9 @@ final class ImagePipeline: @unchecked Sendable {
     /// `jpeg` through the Mac's JPEG decoder, upright, in the size and color space ImageIO gives it. Nil for anything unusual.
     private static func hardwareDecode(_ jpeg: JPEG, longEdge: (CGSize) -> CGFloat) -> CGImage? {
         guard let decoder = JPEGDecoder.shared, let frame = JPEGDecoder.Frame(jpeg.data),
+              case let longEdge = longEdge(CGSize(width: frame.width, height: frame.height)),
+              // The decoder halves the color of a 4:4:4 photo, which shows when the photo itself isn't halved.
+              frame.sampling != 0x11 || 2 * longEdge <= CGFloat(max(frame.width, frame.height)),
               let props = CGImageSourceCopyPropertiesAtIndex(jpeg.source, 0, sourceOptions as CFDictionary) as? [CFString: Any],
               // ImageIO also stretches a scan whose pixels aren't square.
               props[kCGImagePropertyDPIWidth] as? Double == props[kCGImagePropertyDPIHeight] as? Double,
@@ -1553,7 +1558,7 @@ final class ImagePipeline: @unchecked Sendable {
               // ImageIO calls the preview in a RAF sRGB, also when the camera was set to Adobe RGB.
               jpeg.orientation == nil || space.name == CGColorSpace.sRGB,
               let photo = decoder.picture(jpeg.data, frame: frame, orientation: jpeg.orientation ?? props[kCGImagePropertyOrientation] as? Int ?? 1,
-                                          longEdge: longEdge(CGSize(width: frame.width, height: frame.height))) else { return nil }
+                                          longEdge: longEdge) else { return nil }
         return image(of: photo, space: space)
     }
 

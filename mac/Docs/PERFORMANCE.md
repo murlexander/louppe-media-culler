@@ -882,9 +882,16 @@ The decoder paints gray and RGB-coded files in wrong colors and reports no error
 `JPEGDecoder.Frame` lists the headers whose results were compared: baseline, 8 bits,
 YCbCr, one scan, 4:2:0, 4:2:2 or 4:4:4. Everything else, every error, and a Mac
 without the decoder or unified memory takes the ImageIO paths below. The color space
-always comes from ImageIO, and a RAF set to Adobe RGB stays with it. The process's first decode takes 0.1 to 0.4 s, so
-`warmUp` runs beside the first photos, which ImageIO decodes. Each photo gets its own
-session: a kept one would save 3 ms but hold up to 60 MB, and could go stale.
+always comes from ImageIO, and a RAF set to Adobe RGB stays with it. The process's
+first decode takes 0.1 to 0.4 s, so `warmUp` runs beside the first photos, which
+ImageIO decodes. Each photo gets its own session: a kept one would save 3 ms but hold
+up to 60 MB, and could go stale.
+
+The decoder halves color in both directions, whatever output format is asked for. So
+a 4:4:4 photo shown at more than half its size goes to ImageIO. A 4:2:2 photo stays:
+it loses half its color detail from top to bottom, which costs 4 to 5 levels of 255
+on a chart of thin saturated lines and text. The 46 real photos compared came out at
+most 0.12 worse, and most came out better.
 Tiles use `JPEGDecoder` from 400 KB up: ImageIO decodes a smaller file at 1/8 size sooner.
 It also keeps phone photos, whose Exif block holds a picture as large as a tile.
 
