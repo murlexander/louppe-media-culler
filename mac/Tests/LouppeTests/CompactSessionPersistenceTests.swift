@@ -95,6 +95,59 @@ final class CompactSessionPersistenceTests: XCTestCase {
         }
     }
 
+    func testOpeningSavesNothingOnlyWhenBothCopiesHoldTheSession() async throws {
+        let fixture = try makeFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        var session = try makeSession(fixture)
+        session.recoveryEntries = nil
+        let first = SessionPersistence(backupDirectory: fixture.backups)
+        for sequence in [1, 2] as [UInt64] {
+            let saved = await first.save(session, for: fixture.photos, sequence: sequence)
+            XCTAssertEqual(saved, .savedToSidecar)
+        }
+        let backup = try XCTUnwrap(FileManager.default.contentsOfDirectory(
+            at: fixture.backups, includingPropertiesForKeys: nil).first { $0.pathExtension == "json" })
+        let current = try Data(contentsOf: fixture.sidecar)
+        var older = session
+        older.snapshotGeneration = 1
+        let olderBytes = try SessionPersistence.encodeSnapshot(older)
+
+        func openAndSave(_ edit: (inout SessionFile) -> Void = { _ in }) async throws -> UInt64? {
+            let persistence = SessionPersistence(backupDirectory: fixture.backups)
+            let read = await persistence.read(for: fixture.photos)
+            var opened = try XCTUnwrap(read.session)
+            opened.scannedAt = Date()
+            opened.snapshotGeneration = nil
+            edit(&opened)
+            let saved = await persistence.save(opened, for: fixture.photos, sequence: 1, access: try XCTUnwrap(read.access))
+            XCTAssertEqual(saved, .savedToSidecar)
+            let bytes = try Data(contentsOf: fixture.sidecar)
+            XCTAssertEqual(try Data(contentsOf: backup), bytes)
+            let decoder = JSONDecoder()
+            decoder.dateDecodingStrategy = .iso8601
+            return try decoder.decode(SessionFile.self, from: bytes).snapshotGeneration
+        }
+        func restore() throws {
+            try current.write(to: fixture.sidecar)
+            try current.write(to: backup)
+        }
+
+        var generation = try await openAndSave()
+        XCTAssertEqual(generation, 2, "Nothing changed, so nothing is written.")
+        generation = try await openAndSave { $0.entries[1].rating = Rating.yes.rawValue }
+        XCTAssertEqual(generation, 3, "A changed entry")
+        try restore()
+        try FileManager.default.removeItem(at: backup)
+        generation = try await openAndSave()
+        XCTAssertEqual(generation, 3, "A missing backup")
+        for (name, bytes) in [("An older backup", olderBytes), ("A damaged backup", current.dropLast())] {
+            try restore()
+            try bytes.write(to: backup)
+            generation = try await openAndSave()
+            XCTAssertEqual(generation, 3, name)
+        }
+    }
+
     func testCompactEncoderPreservesLegacyPairAndAbsentSchemaMarkers() throws {
         let session = SessionFile(
             version: 1, sourcePath: "/private/tmp/LouppeLegacy", scannedAt: Date(timeIntervalSince1970: 10),

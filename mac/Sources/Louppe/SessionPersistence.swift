@@ -539,6 +539,9 @@ actor SessionPersistence: SessionPersistenceClient {
     /// The last snapshot checked and encoded, so the next save checks and
     /// encodes only the entries that changed.
     private var keptSnapshot: EncodedSnapshot?
+    /// What the last `read` found in both copies, byte for byte, until that
+    /// access first saves. A save that changes nothing then writes nothing.
+    private var openedSnapshot: (accessID: UUID, session: SessionFile, revision: SidecarRevision)?
     /// Files past this size (about 35,000 photos) aren't kept in memory.
     private static let maximumKeptBytes = 16 * 1_024 * 1_024
     private let memoryPressure = DispatchSource.makeMemoryPressureSource(eventMask: [.warning, .critical])
@@ -595,6 +598,7 @@ actor SessionPersistence: SessionPersistenceClient {
 
     func releaseKeptSnapshot() async {
         keptSnapshot = nil
+        openedSnapshot = nil
     }
 
     /// `Application Support/Louppe/Sessions`.
@@ -677,6 +681,11 @@ actor SessionPersistence: SessionPersistenceClient {
         guard sequence > latestSequenceByFolder[folderKey, default: 0] else {
             return .superseded
         }
+        if bothCopiesAlreadyHold(session, folder: sourceFolder, access: access) {
+            latestSequenceByFolder[folderKey] = sequence
+            return .savedToSidecar
+        }
+
         // Everything in the kept snapshot passed these checks, and unchanged
         // names keep unique IDs unique, so only changed entries need them again.
         let reusable = keptSnapshot.flatMap { kept in
@@ -760,6 +769,22 @@ actor SessionPersistence: SessionPersistenceClient {
             let reason = Self.failureReason(for: error)
             return .failed(SaveFailure(sidecar: reason, backup: reason))
         }
+    }
+
+    /// True when opening read this very session from both copies and neither
+    /// has changed since. Only the scan date and generation would differ.
+    /// Anything else, such as recovery history, an older format or a folder
+    /// that turned read-only (which the save reports), saves.
+    private func bothCopiesAlreadyHold(_ session: SessionFile, folder: URL, access: AccessContext) -> Bool {
+        guard let opened = openedSnapshot, opened.accessID == access.id else { return false }
+        openedSnapshot = nil
+        return opened.session.snapshotGeneration != nil
+            && session.recoveryEntries == nil && opened.session.recoveryEntries == nil
+            && session.sourcePath.utf8.elementsEqual(opened.session.sourcePath.utf8)
+            && session.changedEntries(since: opened.session) == []
+            && FileManager.default.isWritableFile(atPath: folder.path)
+            && sidecarRevision(at: Self.sidecarURL(for: folder)) == opened.revision
+            && sidecarRevision(at: backupSessionURL(for: access.folderIdentity)) == opened.revision
     }
 
     /// The cross-process lock covers this complete transaction: both exact
@@ -1285,6 +1310,7 @@ actor SessionPersistence: SessionPersistenceClient {
         prepared: PreparedRead?
     ) async -> ReadResult {
         keptSnapshot = nil
+        openedSnapshot = nil
         let sourceFolder = folder
         guard folderIdentity.matches(folder: sourceFolder) else {
             return ReadResult(
@@ -1386,6 +1412,9 @@ actor SessionPersistence: SessionPersistenceClient {
         backupRevisionByAccessID[access.id] = access.backupRevision
         snapshotGenerationByAccessID[access.id] =
             access.initialSnapshotGeneration
+        if let decoded = sidecarRead.decoded, decoded.revision == backupRead.revision {
+            openedSnapshot = (access.id, decoded.session, decoded.revision)
+        }
         return ReadResult(
             session: newest?.session,
             origin: newest?.location,
