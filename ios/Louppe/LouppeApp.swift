@@ -8,6 +8,7 @@ struct LouppeApp: App {
     @State private var counts: Counts
 
     init() {
+        LaunchLog.mark(.app)
         let support = Self.support, counts = Self.counts, tips = Tips(shop: Self.shop, tipped: support.end)
         // Nothing is read up to here, because iOS may do this much before the device is unlocked for the first time.
         let model = LouppeModel(file: Self.file, cards: Self.cards, isEarly: true)
@@ -16,6 +17,7 @@ struct LouppeApp: App {
         Launch.whenOpened {
             // At once, while iOS still puts up the first screen. That screen would begin it more than a tenth of a second later.
             model.begin()
+            LaunchLog.mark(.model)
             Task {
                 // What the first frame does not show would only hold it up: cards and cameras, then the letter and the counts.
                 await Launch.firstFrame()

@@ -39,7 +39,8 @@ struct HomeScreen: View {
 
     var body: some View {
         @Bindable var model = model
-        NavigationStack(path: $path) {
+        LaunchLog.mark(.body)
+        return NavigationStack(path: $path) {
             content
                 .accessibilityElement(children: .contain).accessibilityLabel("Louppe")
                 .navigationTitle("Louppe")
@@ -187,6 +188,9 @@ struct HomeScreen: View {
     private func goBack() async {
         guard model.access == .full || model.access == .limited else { return kept = nil }
         guard model.isLoaded, !isBack else { return }
+        // A card that was plugged in before the start is named a moment after it, and then he came for the card.
+        await model.cards.looked()
+        guard !isBack else { return }
         guard Whereabouts.isKept, model.cards.sessions.isEmpty, let was = kept.flatMap({ try? JSONDecoder().decode(Whereabouts.self, from: $0) }) else { return (kept, isBack) = (nil, true) }
         let source = await model.find(was)
         // It may be further back than the newest photos, which come first.

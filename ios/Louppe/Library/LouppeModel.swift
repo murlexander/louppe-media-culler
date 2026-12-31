@@ -174,17 +174,21 @@ final class LouppeModel {
     private func recall() {
         guard !hasRecalled else { return }
         hasRecalled = true
-        guard !isLoaded, shelves == nil, let memory = HomeMemory.read() else { return }
+        guard !isLoaded, shelves == nil, let memory = HomeMemory.read() else { return CoverPack.shared.open() }
+        // The pictures of last time, and one question to Photos whether their photos are still there.
+        CoverPack.shared.open(asking: Set(memory.trips.flatMap(\.covers) + memory.albums.compactMap(\.cover)))
         (remembered, written) = (memory, memory)
         homeTrips = memory.trips
         recentAlbums = memory.albums.map(\.album)
         mediaTypes = memory.types.map(\.album)
         albumPicks = memory.picks
+        LaunchLog.mark(.remembered)
     }
 
     /// Without access to all photos nothing is kept, and nothing that was read with it stays on the screen.
     private func forgetHome(after before: Access) {
         forgetFile()
+        CoverPack.shared.forget()
         guard remembered != nil || before == .full else { return }
         remembered = nil
         (photos, trips, tripOf, bursts, homeTrips) = ([], [], [:], [:], [])
@@ -200,11 +204,10 @@ final class LouppeModel {
         (written, counted) = (nil, [:])
     }
 
-    /// One question to Photos about the pictures of last time, before anything else is read. A photo that was
-    /// deleted or hidden since leaves Home at once.
-    private func check(_ memory: HomeMemory) async {
-        let covers = Set(memory.trips.flatMap(\.covers) + memory.albums.compactMap(\.cover))
-        let gone = covers.subtracting(await ImageLoader.shared.look(Array(covers)).keys)
+    /// The answer to the one question about the pictures of last time, before anything else is read. A photo that
+    /// was deleted or hidden since leaves Home at once, and the pack with it.
+    private func check() async {
+        let gone = await CoverPack.shared.check()
         guard !gone.isEmpty, remembered != nil else { return }
         let trips = homeTrips.map { var trip = $0; trip.covers.removeAll(where: gone.contains); return trip }
         if !isLoaded, trips != homeTrips { homeTrips = trips }
@@ -308,16 +311,21 @@ final class LouppeModel {
 
     private func look() async {
         looked = (.now, deletions)
-        if let remembered { await check(remembered) }
+        await check()
         let before = deletions, memory = memory, isFirst = self.shelves == nil
         // Hundreds of albums take longer than the trips, so Home opens with the few it shows.
         let first = Task.detached(priority: .userInitiated) { isFirst ? PhotoLibrary.firstAlbums(Self.firstAlbums, memory) : [] }
-        let shelves = Task.detached(priority: .userInitiated) { _ = await first.value; return PhotoLibrary.shelves(memory) }
+        let types = Task.detached(priority: .userInitiated) { () -> [PhotoLibrary.Album] in _ = await first.value; return isFirst ? PhotoLibrary.types() : [] }
         if isFirst {
             Task {
                 let first = await first.value
                 await ImageLoader.shared.prepare(first.compactMap(\.cover))
                 if self.shelves == nil, !first.isEmpty, recentAlbums != first { recentAlbums = first }
+                if self.shelves == nil, !first.isEmpty { LaunchLog.mark(.albums) }
+                let types = await types.value
+                guard self.shelves == nil, !types.isEmpty else { return }
+                if mediaTypes != types { mediaTypes = types }
+                LaunchLog.mark(.types)
             }
         }
         // A change to albums alone leaves the photos and trips as they are.
@@ -330,14 +338,17 @@ final class LouppeModel {
         revision += 1
         // Before the albums, which may be hundreds: a card says meanwhile what is left to import.
         await compare()
-        // The albums do not wait for the pictures of trips further down.
-        async let further: Void = ImageLoader.shared.prepare(covers)
-        await take(shelves.value)
-        await further
+        // Hundreds of albums that have not been counted yet come last. Home shows those it has room for.
+        await ImageLoader.shared.prepare(covers)
+        await take(Task.detached(priority: .utility) { PhotoLibrary.shelves(memory) }.value)
         // From here on nothing on Home is from last time.
         if remembered != nil { remembered = nil }
         remember()
+        if let covers = homeCovers { CoverPack.shared.keep(covers.trips.map { Cover(id: $0, shape: .trip) } + covers.albums.map { Cover(id: $0, shape: .album) }) }
+        LaunchLog.counts(photos: photos.count, albums: albums.count)
         readAhead()
+        // What was read stays for the next start. If something kept from before proves wrong, it is gone, and this looks again.
+        Task(priority: .utility) { if await !memory.save() { await load() } }
     }
 
     /// Compares the marks and the imports with the library, which needs both read: without the marks an imported
@@ -381,6 +392,8 @@ final class LouppeModel {
         (self.photos, self.trips, self.tripOf, self.bursts) = (photos, trips, tripOf, bursts)
         show(trips)
         (isLoaded, isWhole, trueAt) = (true, true, before)
+        LaunchLog.mark(.trips)
+        LaunchLog.mark(.whole)
         return covers
     }
 
@@ -405,6 +418,7 @@ final class LouppeModel {
         (self.photos, self.trips) = (photos, trips)
         show(trips)
         isLoaded = true
+        LaunchLog.mark(.trips)
     }
 
     /// Whether all photos since this day have been read.
@@ -423,6 +437,8 @@ final class LouppeModel {
         let recent = PhotoLibrary.newestFirst(own?.albums ?? []) + others.flatMap(\.albums)
         if recentAlbums != recent { recentAlbums = recent }
         if mediaTypes != shelves.types { mediaTypes = shelves.types }
+        LaunchLog.mark(.albums)
+        LaunchLog.mark(.types)
     }
 
     /// Counts the photos marked Yes in an album that is on screen.
@@ -673,6 +689,7 @@ final class LouppeModel {
         decisions.forgetSteps(of: deleted)
         // What is kept for the next start may show one of them. The next look at the library keeps it anew.
         forgetFile()
+        CoverPack.shared.drop(deleted)
     }
 
     // MARK: The same photos on another phone

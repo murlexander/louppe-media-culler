@@ -202,7 +202,7 @@ struct TripCard: View {
             HStack(spacing: 2) {
                 // By the photo's own name, so that a picture stays when Photos confirms what was remembered.
                 ForEach(trip.covers, id: \.self) { id in
-                    Group { if redaction.contains(.placeholder) { Color(uiColor: .secondarySystemFill) } else { LibraryImage(id: id, size: .tile(300)) } }
+                    Group { if redaction.contains(.placeholder) { Color(uiColor: .secondarySystemFill) } else { LibraryImage(id: id, size: .tile(300), cover: .trip) } }
                         .frame(width: isLarge ? 84 : 56, height: isLarge ? 112 : 76)
                 }
             }
