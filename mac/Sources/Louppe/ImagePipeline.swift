@@ -1189,7 +1189,7 @@ final class ImagePipeline: @unchecked Sendable {
         let diskURL = diskCacheRoot.appendingPathComponent(
             Self.diskFileName(for: key)
         )
-        if let cgImage = Self.decodeImage(url: diskURL, maxPixel: Self.thumbPixelSize) {
+        if let cgImage = Self.storedThumbnail(at: diskURL) {
             return DecodedImage(cgImage)
         }
         // A background build's pixels wait here until their write lands.
@@ -1213,10 +1213,7 @@ final class ImagePipeline: @unchecked Sendable {
             guard Self.compatibilityThumbnailIsSafe(
                 at: legacyURL,
                 for: item
-            ), let cgImage = Self.decodeImage(
-                url: legacyURL,
-                maxPixel: Self.thumbPixelSize
-            ) else { continue }
+            ), let cgImage = Self.storedThumbnail(at: legacyURL) else { continue }
 
             // Re-encode validated compatibility pixels only if the operation
             // still owns live waiters when it finishes.
@@ -1237,6 +1234,14 @@ final class ImagePipeline: @unchecked Sendable {
         return DecodedImage(cgImage, diskURL: diskURL)
     }
 
+    /// A picture of the disk cache. It is a tile's size already, so nothing about it needs reading first.
+    private static func storedThumbnail(at url: URL) -> CGImage? {
+        let options = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceShouldCacheImmediately: true,
+                       kCGImageSourceThumbnailMaxPixelSize: thumbPixelSize] as CFDictionary
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, sourceOptions as CFDictionary) else { return nil }
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, options)
+    }
+
     /// v5 keys add the mount root and device number to every v6 field, so a
     /// v5 entry for the current identity holds valid v6 pixels. One atomic
     /// rename moves it without re-encoding and removes the v5 name. If a
@@ -1255,7 +1260,7 @@ final class ImagePipeline: @unchecked Sendable {
             }
         }
         guard renamed || FileManager.default.fileExists(atPath: diskURL.path),
-              let cgImage = Self.decodeImage(url: diskURL, maxPixel: Self.thumbPixelSize)
+              let cgImage = Self.storedThumbnail(at: diskURL)
         else { return nil }
         return DecodedImage(cgImage)
     }
