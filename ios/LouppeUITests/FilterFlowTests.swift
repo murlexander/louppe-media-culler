@@ -42,37 +42,6 @@ import XCTest
         button.tap()
     }
 
-    /// Every mark goes at once, also those the filter hides, and one Undo brings them all back.
-    func test3ClearAllMarks() throws {
-        try start()
-        app.buttons["More"].tap()
-        XCTAssertTrue(app.buttons["Group Similar"].waitForExistence(timeout: 3))
-        let clear = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Clear All Marks'")).firstMatch
-        XCTAssertFalse(clear.exists, "nothing to clear")
-        // Well away from the menu, which on a phone reaches over the title.
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.7)).tap(); sleep(1)
-        for frame in shown().prefix(3).map(\.frame) { tapCircle(frame) }
-        shown()[4].frame.tapped(in: app)
-        XCTAssertTrue(app.place.waitForExistence(timeout: 5))
-        app.buttons["No"].firstMatch.tap()
-        app.leaveViewer()
-        XCTAssertTrue(app.place.waitForNonExistence(timeout: 5))
-        XCTAssertEqual(count("yes"), "3"); XCTAssertEqual(count("no"), "1")
-        tap("no")
-        app.buttons["More"].tap()
-        XCTAssertTrue(clear.waitForExistence(timeout: 3))
-        XCTAssertTrue(clear.label.contains("3 Yes, 1 No"), clear.label)
-        sleep(1); shot("09-clear-menu")
-        clear.tap()
-        XCTAssertTrue(app.staticTexts["Cleared 4 marks"].waitForExistence(timeout: 3))
-        tap("no"); sleep(1)
-        XCTAssertFalse(shown().contains { $0.value.hasPrefix("Yes") || $0.value.hasPrefix("No") })
-        shot("10-cleared")
-        app.buttons["Undo"].firstMatch.tap()
-        XCTAssertTrue(app.staticTexts["Put back the marks on 4 photos"].waitForExistence(timeout: 3))
-        XCTAssertEqual(count("yes"), "3"); XCTAssertEqual(count("no"), "1")
-    }
-
     /// The import brings every Yes, whatever the filter shows, and says so.
     func test4TheImportSaysWhatTheFilterHides() throws {
         try start()

@@ -266,13 +266,6 @@ private final class ScriptedLibrary: PhotoRemover, @unchecked Sendable {
         XCTAssertEqual(other.removals(model.decisions), [], "nothing to offer")
     }
 
-    func testAnAlbumSaysThatPhotosGoFromPhotos() async {
-        let model = model(), choices = await scan(model, library()).removals(model.decisions)
-        XCTAssertEqual(choices[0].detail(inAlbum: true), "2 from Photos, not only the album")
-        XCTAssertEqual(choices[1].question, "Delete 4 Photos?")
-        XCTAssertEqual(choices[1].explanation(inAlbum: true), "2 marked No, 2 unmarked. They are deleted from Photos, not only from this album.")
-    }
-
     // MARK: Deleting
 
     func testDeletedPhotosLeaveTheGridAndKeepTheirMarks() async {

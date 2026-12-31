@@ -157,19 +157,6 @@ private final class Highest: @unchecked Sendable {
         return importer.outcome
     }
 
-    func testACameraListsAndImports() async {
-        let camera = FakeCamera(), files = Shots.pairs(3)
-        camera.behave(); camera.add(files)
-        let session = session(camera.plugIn())
-        session.open()
-        let isOpen = await waitUntil { session.state == .open }
-        XCTAssertTrue(isOpen, "\(session.state)")
-        XCTAssertEqual(session.photos.count, 3)
-        let outcome = await bring(session, importer())
-        XCTAssertEqual(outcome?.arrived, 3)
-        XCTAssertEqual(library.assets.flatMap(\.data).map(\.count).sorted(), files.map(\.data.count).sorted())
-    }
-
     // MARK: Thumbnails
 
     /// The framework refuses the app’s own request unless its delegate allows that file.

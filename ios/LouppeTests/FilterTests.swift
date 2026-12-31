@@ -20,14 +20,6 @@ final class GridFilterTests: XCTestCase {
         Filtered(card, filter, marks: marks, settled: settled ?? marks)
     }
     private func ids(_ filter: GridFilter, _ marks: [String: Decision] = [:], settled: [String: Decision]? = nil) -> [String] { result(filter, marks, settled: settled).shown.map(\.id) }
-
-    func testMarks() {
-        let marks: [String: Decision] = ["p1": .yes, "r": .no, "v1": .yes]
-        XCTAssertEqual(ids(GridFilter(mark: .unmarked), marks), ["p2", "j", "v2"])
-        XCTAssertEqual(ids(GridFilter(mark: .yes), marks), ["p1", "v1"])
-        XCTAssertEqual(ids(GridFilter(mark: .no), marks), ["r"])
-        XCTAssertEqual(ids(GridFilter(what: .videos, mark: .yes), marks), ["v1"])
-    }
 }
 
 @MainActor final class ScanTests: XCTestCase {

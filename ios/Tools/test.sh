@@ -2,7 +2,7 @@
 # test.sh <simulator udid> <card folder> [xcodebuild test arguments…]
 # Builds the app and its tests, runs them, and says how long each one took. It fails when a test fails,
 # when nothing ran, and when a test was skipped that Tools/test-skips.txt does not name for this device.
-#   Tools/test.sh <udid> card                                         everything
+#   Tools/test.sh <udid> card                                         everything, or on an iPad what Tools/pad-tests.txt names
 #   Tools/test.sh <udid> card -only-testing:LouppeUITests/FlowTests   one suite
 # OUT        folder for the build, the logs and the times (local.nosync/tests)
 # NAME       name of this run (the simulator's udid)
@@ -25,6 +25,8 @@ fi
 
 # Full access to the photos of the simulator, for the app and for the tests that add some. AccessTests asks afresh.
 xcrun simctl bootstatus $sim -b > /dev/null || exit 1
+# Most screens run the same code on both, so an iPad repeats only what can differ there.
+if (( ! $# )) && [[ $(xcrun simctl getenv $sim SIMULATOR_MODEL_IDENTIFIER) == iPad* ]]; then set -- -only-testing:${(f)^"$(grep -v '^#' $tools/pad-tests.txt | cut -d' ' -f1)"}; fi
 xcrun simctl install $sim $app || exit 1
 for id in com.alexandermarkin.louppe com.alexandermarkin.louppe.uitests.xctrunner; do xcrun simctl privacy $sim grant photos $id || exit 1; done
 

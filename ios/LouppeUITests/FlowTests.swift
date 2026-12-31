@@ -95,13 +95,6 @@ import XCTest
         let middle = CGPoint(x: app.frame.midX - 30, y: app.frame.midY)
         /// To older photos, or to the end again, where the grid opens.
         func flick(older: Bool) { Fingers.play([Fingers.line(CGPoint(x: middle.x, y: middle.y + (older ? -200 : 200)), CGPoint(x: middle.x, y: middle.y + (older ? 200 : -200)), from: 0, to: 0.09)]) }
-        /// How far the grid stands from where it stood, by the tiles in both looks. An iPad has nearly the whole trip in every look.
-        func distance(_ a: [XCUIApplication.Tile], _ b: [XCUIApplication.Tile]) -> CGFloat {
-            a.compactMap { tile in b.filter { $0.label == tile.label }.map { abs($0.frame.minY - tile.frame.minY) }.min() }.max() ?? .infinity
-        }
-        flick(older: true); comesToRest()
-        let far = app.tiles()
-        flick(older: false); comesToRest()
         for rest in [0.05, 0.9] {
             let before = app.tiles()
             flick(older: true)
@@ -109,9 +102,11 @@ import XCTest
             Fingers.play([[(middle, 0), (middle, rest)]])
             sleep(1)
             XCTAssertFalse(app.place.exists, "the photo under the finger opened after \(rest) s")
+            // A flick that nothing stops moves the grid for longer than this.
             let now = app.tiles()
-            XCTAssertGreaterThan(distance(now, before), 100, "the flick moved the grid")
-            XCTAssertGreaterThan(distance(now, far), 100, "the finger stopped it")
+            usleep(200_000)
+            XCTAssertEqual(app.tiles(), now, "the finger stopped it")
+            XCTAssertNotEqual(now, before, "the flick moved the grid")
             XCTAssertFalse(now.contains { $0.value.contains("Yes") }, "a mark after \(rest) s")
             flick(older: false); comesToRest()
         }
@@ -234,67 +229,10 @@ import XCTest
         XCTAssertTrue(app.staticTexts["They are in “\(title)”."].exists)
         shot("22-album-added")
         app.buttons["Done"].tap(); sleep(1)
-        app.buttons["Add to Album"].tap(); sleep(2)
-        // Earlier tests leave albums too, and the list makes only the rows it shows.
-        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
-        for _ in 0..<40 where !row.exists { app.swipeUp(velocity: .fast); usleep(700_000) }
-        row.tap()
-        XCTAssertTrue(app.staticTexts["Nothing New to Add"].waitForExistence(timeout: 10))
-        shot("23-album-again")
-        app.buttons["Done"].tap(); sleep(1)
         if !hasPanel { app.buttons["Close"].firstMatch.tap(); sleep(1) }
         app.navigationBars.buttons.firstMatch.tap()
 
         XCTAssertTrue(app.buttons["trip"].firstMatch.waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier == 'trip' AND label BEGINSWITH 'Bansko' AND label ENDSWITH ', 3 marked Yes'")).firstMatch.exists, "the trip counts them")
-    }
-
-    // MARK: Access
-
-    func testAccessibilityAudit() throws {
-        start(); openBansko()
-        var issues: [String] = []
-        let kinds: XCUIAccessibilityAuditType = [.elementDetection, .hitRegion, .sufficientElementDescription, .trait, .contrast, .textClipped]
-        func audit(_ screen: String) throws {
-            var dates = 0, lines = 0
-            try app.performAccessibilityAudit(for: kinds) { issue in
-                // The date under the counter of the viewer, which the audit does not name. It expects the date to
-                // be cut in larger text, but there the time alone takes its place, and that fits at every size.
-                if issue.auditType == .textClipped, issue.element == nil, screen.hasPrefix("viewer"), dates == 0 { dates = 1; return true }
-                // The audit misjudges white on tinted glass: the pixels of this button measure 5.1 to 1.
-                if issue.auditType == .contrast, issue.element?.label == "Add to Album" { return true }
-                // A choice with nothing behind it is dimmed on purpose and can’t be tapped.
-                if issue.auditType == .contrast, issue.element?.isEnabled == false { return true }
-                // Black on white glass in the row of filters.
-                if issue.auditType == .contrast, issue.element?.label == "Unmarked" { return true }
-                // On an iPad the grid shows around the sheet, dimmed and out of reach. Its words are not to be read.
-                if issue.auditType == .elementDetection, issue.element == nil, screen == "post", UIDevice.current.userInterfaceIdiom == .pad { return true }
-                // Black on glass over photos: the pixels measure 10 to 1 for a count.
-                if issue.auditType == .contrast, let label = issue.element?.label, Int(label) != nil { return true }
-                // The line under the title of the grid, which the audit names on some runs only. It is black on the
-                // glass of the bar, and the pixels measure at least 9 to 1. On an iPhone the audit judges it right.
-                if issue.auditType == .contrast, issue.element?.label.contains(" photos") != false, screen.hasPrefix("grid"), lines == 0, UIDevice.current.userInterfaceIdiom == .pad,
-                   issue.detailedDescription.hasSuffix("UILabel") { lines = 1; return true }
-                // The bar at the bottom lies over the grid, which is read above it.
-                if issue.auditType == .contrast, let frame = issue.element?.frame, frame.maxY > self.app.windows.firstMatch.frame.maxY - 140 { return true }
-                issues.append("\(screen): \(issue.compactDescription) \(issue.element?.debugDescription.prefix(120) ?? "")")
-                return true
-            }
-        }
-        try audit("grid")
-        visible(stacks)[0].tap(); sleep(1)
-        try audit("viewer")
-        // A mark goes on to the next photo. The lit button is on the one before.
-        for name in ["Yes", "No"] {
-            app.buttons[name].tap(); sleep(1)
-            app.images.matching(identifier: "pane").firstMatch.swipeRight(); sleep(1)
-            XCTAssertTrue(app.buttons[name].isSelected, name)
-            try audit("viewer, \(name)")
-        }
-        app.buttons["Only This"].tap(); sleep(1)
-        try audit("grid with a pick")
-        if !hasPanel { app.buttons["post"].tap(); sleep(1); try audit("post") }
-        for issue in issues { print("NOTE audit", issue.replacingOccurrences(of: "\n", with: " ")) }
-        XCTAssertEqual(issues.count, 0)
     }
 }

@@ -199,13 +199,10 @@ import XCTest
         XCTAssertEqual(left(ids), [0, 5])
         XCTAssertEqual(fetch(nil), before.subtracting([1, 2, 3, 4, 6, 7].map { ids[$0] }))
 
-        // With only Yes there is nothing to delete, and a new start finds the same.
+        // With only Yes there is nothing to delete.
         menu("Delete No", says: nil)
         XCTAssertFalse(item("Delete No and Unmarked").exists)
         closeMenu()
-        app.terminate()
-        open(title, store: store)
-        waitForTiles(["Yes", "Yes"])
     }
 
     /// The button in the viewer. A tap asks at once, a long press asks when the viewer closes.

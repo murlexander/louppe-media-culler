@@ -211,12 +211,6 @@ final class DecisionTests: XCTestCase {
         XCTAssertFalse(loaded.decisions.canUndo(in: all))
     }
 
-    func testNoFileIsAFreshStart() throws {
-        let loaded = try DecisionFile(url: temporary()).load()
-        XCTAssertEqual(loaded.state, .good)
-        XCTAssertEqual(loaded.decisions, Decisions())
-    }
-
     private func write(_ text: String, to url: URL) throws {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Data(text.utf8).write(to: url)

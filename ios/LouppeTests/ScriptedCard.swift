@@ -204,11 +204,6 @@ enum Shots {
     }
 }
 
-extension CardSession {
-    /// For tests: waits until something is true, or gives up.
-    func until(_ seconds: Double = 10, _ isTrue: () -> Bool) async -> Bool { await waitUntil(seconds, isTrue) }
-}
-
 @MainActor func waitUntil(_ seconds: Double = 10, _ isTrue: () -> Bool) async -> Bool {
     for _ in 0..<Int(seconds * 100) {
         if isTrue() { return true }

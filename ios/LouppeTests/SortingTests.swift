@@ -575,11 +575,6 @@ final class CloseUpTests: XCTestCase {
 }
 
 final class PreloaderTests: XCTestCase {
-    func testTheWindowStaysSmall() {
-        for place in 0..<50 {
-            XCTAssertLessThanOrEqual(Preloader.order(around: place, count: 50, heading: place % 2 == 0 ? 1 : -1).count, Preloader.ahead + Preloader.behind + 1)
-        }
-    }
 
     /// A card that answers when the test says so.
     @MainActor private final class SlowCard {

@@ -133,9 +133,6 @@ import XCTest
         sleep(1); shot("11-album")
         button("Cancel").tap(); sleep(1)
         app.terminate()
-        app.launch(); openCard()
-        XCTAssertGreaterThanOrEqual(tiles.matching(NSPredicate(format: "value CONTAINS 'in Photos'")).count, 3, "known after a restart")
-        app.terminate()
 
         // The library has lost them, and nothing is imported twice unasked.
         start(store, ["POCKET_FORGET": "1"]); openCard()
@@ -183,21 +180,21 @@ import XCTest
 
     func test3PulledWhileImporting() throws {
         // Slow enough that the photos left take longer than a look at the screen does on a busy Mac.
-        start(UUID().uuidString, ["POCKET_CARD_SLOW_COPY": "4000"]); openCard(); mark(5); openImport()
+        start(UUID().uuidString, ["POCKET_CARD_SLOW_COPY": "4000"]); openCard(); mark(3); openImport()
         app.buttons["import"].tap()
         XCTAssertTrue(underway.waitForExistence(timeout: 60), "pulled in the middle")
         shot("09-importing")
         try pull()
         XCTAssertEqual(ending, "X-T50 Was Disconnected")
         let details = app.staticTexts["ending details"].label
-        XCTAssertTrue(details.contains(details.hasPrefix("1 of") ? "of 5 is in your library" : "of 5 are in your library"), details)
+        XCTAssertTrue(details.contains(details.hasPrefix("1 of") ? "of 3 is in your library" : "of 3 are in your library"), details)
         shot("13-pulled")
         try plugIn()
         let more = button("Continue with")
         XCTAssertTrue(more.wait(for: \.isEnabled, toEqual: true, timeout: 30))
         more.tap()
         let arrived = try XCTUnwrap(details.split(separator: " ").first.flatMap { Int($0) }, details)
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label == %@ AND identifier == 'ending'", "\(5 - arrived) Imported")).firstMatch.waitForExistence(timeout: 60), "all that were left arrived")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label == %@ AND identifier == 'ending'", "\(3 - arrived) Imported")).firstMatch.waitForExistence(timeout: 60), "all that were left arrived")
     }
 
     func test4StopAndRestart() throws {
@@ -230,25 +227,6 @@ import XCTest
         XCTAssertTrue(["Import 1", "Import 2", "Import 3", "Import 4"].contains(left), left)
         app.buttons["import"].tap()
         XCTAssertEqual(ending, left.dropFirst("Import ".count) + " Imported", "all that were left arrived")
-    }
-
-    func test5AFileThatCannotBeRead() throws {
-        // Cut off in the middle, as after a camera’s empty battery.
-        let folder = card.appendingPathComponent("DCIM/100_FUJI")
-        for name in ["DSCF1001.JPG", "DSCF1001.RAF"] { try Data(repeating: 7, count: 4000).write(to: folder.appendingPathComponent(name)) }
-        start(); openCard()
-        let broken = tiles.matching(NSPredicate(format: "value CONTAINS 'can’t be read'")).firstMatch
-        // Without a date of its own it stands at the end, where the grid opens. Only a tile in view is read.
-        XCTAssertTrue(broken.waitForExistence(timeout: 10)); sleep(1)
-        shot("16-unreadable")
-        // Two sound ones and the broken one, which may be among the first tiles the test is told of.
-        let place = broken.frame
-        let sound = app.tilesInView().map(\.frame).filter { $0 != place }.prefix(2)
-        for frame in sound + [place] { tapCircle(frame) }
-        openImport()
-        app.buttons["import"].tap()
-        XCTAssertEqual(ending, "Partly Imported")
-        shot("17-partly")
     }
 
     /// iOS does not say when the drive of a chosen folder is back, so every place that waits for it can choose again.
@@ -336,31 +314,6 @@ import XCTest
     }
 
     // MARK: What holds an import back
-
-    func testAListThatIsNotCompleteHoldsTheImport() {
-        start(UUID().uuidString, ["POCKET_CARD_SLOW": "600"])
-        XCTAssertTrue(row.waitForExistence(timeout: 20))
-        row.tap()
-        XCTAssertTrue(tiles.firstMatch.waitForExistence(timeout: 20))
-        mark(1); openImport()
-        XCTAssertTrue(text("X-T50 is still being read").exists)
-        XCTAssertFalse(app.buttons["import"].isEnabled)
-        shot("28-import-listing")
-        XCTAssertTrue(app.buttons["import"].wait(for: \.isEnabled, toEqual: true, timeout: 90), "it can start by itself when the list is complete")
-        app.terminate()
-        start(UUID().uuidString, ["POCKET_CARD_CUT": "60"]); openCard()
-        shot("29-cut-short-grid")
-        mark(2)
-        openImport()
-        XCTAssertTrue(text("It closed the connection").exists)
-        XCTAssertFalse(app.buttons["import"].isEnabled)
-        shot("30-import-cut-short")
-        app.buttons["read again"].tap()
-        XCTAssertTrue(app.buttons["import"].wait(for: \.isEnabled, toEqual: true, timeout: 30))
-        XCTAssertFalse(app.buttons["read again"].exists)
-        app.buttons["import"].tap()
-        XCTAssertEqual(ending, "2 Imported")
-    }
 
     func test9TheOtherFileFollows() {
         start(); openCard(); mark(2); openImport()

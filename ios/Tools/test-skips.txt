@@ -2,4 +2,4 @@
 any LouppeTests/ShareFromPhotosTests/testAnOriginalThatDoesNotComeIsNamed needs POCKET_CLOUD and Tools/cloud-only.sh
 phone LouppeUITests/FilterFlowTests/test9Keyboard only an iPad has a keyboard here
 phone LouppeUITests/SortingFlowTests/testThumbsOnASidewaysPad only an iPad
-pad LouppeUITests/SortingFlowTests/testATurnOrHomeEndsTheStroke only a phone turns into another layout
+pad LouppeUITests/SortingFlowTests/testATurnEndsTheStroke only a phone turns into another layout

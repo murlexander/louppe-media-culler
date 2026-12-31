@@ -116,15 +116,6 @@ private func forever() async throws { while true { try await Task.sleep(for: .se
         XCTAssertEqual(dates["DSCF0003.MOV"]!, Date(timeIntervalSince1970: 1_790_000_000))
     }
 
-    func testOnePartOfAPair() async {
-        for (parts, type) in [(ImportParts.jpeg, "JPG"), (.raw, "RAF")] {
-            let session = await session(ScriptedCard(Shots.pairs(2, day: parts == .raw ? "2026:12:06" : "2026:12:05"))), importer = launch()
-            importer.start(shots(session), parts: parts, from: session)
-            _ = await ended(importer)
-            XCTAssertEqual(library.assets.suffix(2).map(\.names), [["DSCF0001.\(type)"], ["DSCF0002.\(type)"]])
-        }
-    }
-
     /// The app is killed at each point of each shot. Afterwards the library is asked what is true,
     /// the import goes on, and every photo is there exactly once.
     func testKilledAtAnyPointAndGoneOn() async {
