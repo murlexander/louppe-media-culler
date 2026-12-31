@@ -226,7 +226,7 @@ struct GridScreen: View {
     /// A card's photos can go into an album once they are in the library.
     private var albumSheet: some View {
         let post = post
-        return AlbumSheet(picks: post?.assets ?? picks, suggestedName: source.title, videos: post?.videos ?? scan.videos) { words in
+        return AlbumSheet(picks: post?.assets ?? picks, suggestedName: post?.days ?? source.title, videos: post?.videos ?? scan.videos) { words in
             // He may have closed it while Photos was still at work, and opened the picks again.
             if showsAlbums { (showsAlbums, showsPost) = (false, false) }
             notice = words

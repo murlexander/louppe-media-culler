@@ -58,7 +58,7 @@ struct ImportSheet: View {
             }
         }
         .onDisappear { importer.close(session) }
-        .sheet(isPresented: $showsAlbums) { AlbumSheet(picks: post.assets, suggestedName: session.name, videos: post.videos) { words in
+        .sheet(isPresented: $showsAlbums) { AlbumSheet(picks: post.assets, suggestedName: post.days, videos: post.videos) { words in
             showsAlbums = false
             added = words
             AccessibilityNotification.Announcement(words).post()

@@ -249,7 +249,7 @@ final class LouppeModel {
         let days = photos[0].date..<photos[photos.count - 1].date, zone = photos[0].zone ?? .current
         // Without a place the days are the name, and the year is all that is left to say.
         let name = PlaceNames.bundled.title(for: trip.places)
-        return Source(id: "trip-" + trip.id, kind: .trip(interval), title: name ?? days.formatted(style(zone).day().month(.wide)),
+        return Source(id: "trip-" + trip.id, kind: .trip(interval), title: name ?? Self.name(of: days, in: zone),
                       dates: name == nil ? trip.start.formatted(.dateTime.year()) : format(days, in: zone), photos: photos, place: trip.places.first)
     }
 
@@ -273,6 +273,9 @@ final class LouppeModel {
         style.timeZone = zone
         return style
     }
+
+    /// Days as a name, for a trip without a place and for an album from a card.
+    nonisolated static func name(of days: Range<Date>, in zone: TimeZone) -> String { days.formatted(style(zone).day().month(.wide)) }
 
     nonisolated static func format(_ dates: Range<Date>, in zone: TimeZone = .current) -> String {
         dates.formatted(style(zone).day().month(.wide).year())

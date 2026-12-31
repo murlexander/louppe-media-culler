@@ -190,10 +190,9 @@ import XCTest
         app.buttons["Add to Album"].tap()
         let name = app.textFields["album name"]
         XCTAssertTrue(name.waitForExistence(timeout: 5))
-        name.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
-        name.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 20) + title)
-        sleep(2) // On an iPad the keyboard slides in only now, and a tap meanwhile is lost.
-        app.buttons["Create and Add"].tap()
+        // A tap selects the suggested name, so what he types takes its place, and Return adds.
+        name.tap(); sleep(1)
+        name.typeText(title + "\n")
         let added = app.staticTexts["3 added to “\(title)”"].waitForExistence(timeout: 30)
         shot(added ? "22-album-added" : "22-album-not-added")
         XCTAssertTrue(added)

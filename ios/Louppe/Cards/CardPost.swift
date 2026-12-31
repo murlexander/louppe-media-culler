@@ -86,6 +86,13 @@ import Foundation
     /// none, those that were imported, by their names in the library.
     var shared: [String] { let left = left; return left.isEmpty ? assets : left }
 
+    /// The days of the photos that were imported, to name an album after.
+    var days: String {
+        let photos = shots.filter { !importer.assets(of: $0).isEmpty }.map(\.photo), dates = photos.map(\.date)
+        guard let first = dates.min(), let last = dates.max() else { return session.name }
+        return LouppeModel.name(of: first..<last, in: photos.lazy.compactMap(\.zone).first ?? .current)
+    }
+
     /// Whether the choice between RAW and JPEG matters.
     var hasPairs: Bool { shots.contains { isUpToTheChoice($0) && importer.job($0, .both, again: true, rest: true) != nil } }
 

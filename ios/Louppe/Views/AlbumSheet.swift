@@ -12,6 +12,11 @@ struct AlbumSheet: View {
     let added: (String) -> Void
 
     @State private var name = ""
+    @State private var selection: TextSelection?
+    @FocusState private var isNaming: Bool
+    /// The album he added to last is the likeliest one, so it stands first.
+    @State private var last = UserDefaults.standard.string(forKey: lastKey)
+    private static let lastKey = "last album"
     @State private var isWorking = false
     @State private var failure: String?
     @State private var result: Result?
@@ -47,7 +52,9 @@ struct AlbumSheet: View {
     private var form: some View {
         Form {
             Section("New Album") {
-                TextField("Name", text: $name).submitLabel(.done).accessibilityIdentifier("album name")
+                // The first letter takes the place of the whole name.
+                TextField("Name", text: $name, selection: $selection).focused($isNaming).submitLabel(.done).onSubmit(create).accessibilityIdentifier("album name")
+                    .onChange(of: isNaming) { if isNaming { selection = TextSelection(range: name.startIndex..<name.endIndex) } }
                 if let twin {
                     Text("You already have an album “\(twin.title)” with \(twin.words).").foregroundStyle(Color.quiet)
                     Button("Add to It") { add(to: .existing(twin.id), title: twin.title) }
@@ -56,7 +63,7 @@ struct AlbumSheet: View {
                     Button("Create and Add") { create() }.disabled(trimmed.isEmpty)
                 }
             }
-            let albums = model.albums.filter(\.canAdd)
+            let all = model.albums.filter(\.canAdd), albums = all.filter { $0.id == last } + all.filter { $0.id != last }
             if !albums.isEmpty {
                 Section("My Albums") {
                     ForEach(albums) { album in
@@ -92,9 +99,11 @@ struct AlbumSheet: View {
         }
     }
 
-    /// Asks Photos once more, since the list may be a moment old.
+    /// Asks Photos once more, since the list may be a moment old. With an album of this name in sight he has two
+    /// buttons to choose from, and Return is no answer.
     private func create() {
         let title = trimmed
+        guard !title.isEmpty, twin == nil, !isWorking else { return }
         isWorking = true
         Task {
             twin = await Task.detached { PhotoLibrary.album(named: title) }.value
@@ -108,6 +117,7 @@ struct AlbumSheet: View {
         Task {
             do {
                 let what = try await PhotoLibrary.add(picks, to: target)
+                UserDefaults.standard.set(what.album, forKey: Self.lastKey)
                 let result = Result(name: title, what: what, hasVideos: picks.contains(where: videos.contains))
                 if what.added > 0, what.missing == 0 {
                     model.reached(.firstFinish)
