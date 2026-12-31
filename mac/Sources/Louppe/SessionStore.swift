@@ -2454,7 +2454,11 @@ final class SessionStore: ObservableObject {
             qualityCueShownRequest = nil
         }
         qualityCueFitWait = nil
-        if needsQualityCueMeasurement(at: currentIndex) { wakeQualityCueRest() }
+        // The running batch may hold this photo as an estimate: end it early.
+        if needsQualityCueMeasurement(at: currentIndex)
+            || (items.indices.contains(currentIndex) && qualityCueCheckingIDs.contains(items[currentIndex].id)) {
+            wakeQualityCueRest()
+        }
     }
 
     private func needsQualityCueMeasurement(at index: Int) -> Bool {
@@ -2583,23 +2587,16 @@ final class SessionStore: ObservableObject {
                 }
                 if let shown, let shownTask { self.qualityCueShownRequest = (shown.item.id, shownTask) }
                 let fitSignal = self.qualityCueFitSignal
-                // Two at a time, so the walk gives way after any photo. Estimates
-                // wait for the hand to rest, at most five seconds, so endless input
-                // still lets two photos through each time. The shown photo's batch
-                // has nothing to wait for.
-                var waited = Duration.zero
+                // Two at a time. The batch ends as soon as the hand moves or a photo
+                // comes into view, so what it measured shows at once and the shown
+                // photo goes next. Two photos always get through.
                 let results = await withTaskGroup(of: (QualityCueRequest, QualityCueEvidence?).self) { group in
                     var results: [(QualityCueRequest, QualityCueEvidence?)] = []
                     var next = 0
                     repeat {
-                        while next < batch.count, next - results.count < 2 {
-                            if shown == nil, next != 1 {
-                                let waitStart = ContinuousClock.now
-                                _ = await ForegroundWorkCoordinator.shared.waitForBackgroundAdmission(atMost: .seconds(5))
-                                waited += waitStart.duration(to: .now)
-                            }
-                            // A photo that just came into view goes before the rest.
-                            guard !Task.isCancelled, next < 2 || self.qualityCueInterestGeneration == interestGeneration else { break }
+                        while next < batch.count, next - results.count < 2, !Task.isCancelled,
+                              next < 2 || (self.qualityCueInterestGeneration == interestGeneration
+                                && ForegroundWorkCoordinator.shared.shouldAdmitBackgroundWork(deferredSince: .now)) {
                             let request = batch[next]
                             next += 1
                             group.addTask(priority: .utility) {
@@ -2664,7 +2661,7 @@ final class SessionStore: ObservableObject {
                         lastFilterRefresh = .now
                     }
                     let duration = QualityCueWorkPolicy.rest(
-                        after: workStart.duration(to: .now) - waited, resources: self.qualityCueResources())
+                        after: workStart.duration(to: .now), resources: self.qualityCueResources())
                     let sleeper = Task { await rest(duration) }
                     self.qualityCueRestTask = sleeper
                     await withTaskCancellationHandler {

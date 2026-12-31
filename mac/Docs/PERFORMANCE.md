@@ -199,10 +199,12 @@ persistence reads and final identity checks.
   selected/rendered/nearby photos and walks the remaining session. The walk
   estimates clipping from the 320-pixel thumbnail (memory, then disk, else built
   through the shared thumbnail pipeline; RAW uses its embedded preview), and starts
-  no Fit decode, 1,024-pixel decode or RAW render. A batch is 32 photos, two at a
-  time. Before each it waits until scrolling, stepping and visible decodes rest,
-  at most five seconds, so endless input can't hold it for ever. A photo that comes
-  into view ends the batch early. The photo shown in Gallery, or
+  no Fit decode, 1,024-pixel decode or RAW render. A batch is up to 32 photos,
+  two at a time. It starts once scrolling, stepping and visible decodes rest, or
+  after 750 ms. It ends early when one of them begins again, when a photo comes
+  into view, or when the shown photo is in it as an estimate. What it measured is
+  published at once. Two photos always get through, so endless input slows the walk
+  but can't stop it. The photo shown in Gallery, or
   the single photo inspected beside Info, is measured exactly once through the
   histogram pipelines; showing another photo cancels a request in flight. In
   Gallery a JPEG XL photo is measured only from the Fit preview Gallery has cached
@@ -234,7 +236,7 @@ persistence reads and final identity checks.
   histogram cancellation waits for worker completion. Explicit Pause survives
   automatic suspensions/preferences until Resume. Accepted filter matches flush
   before rest and on ordinary Pause. Between batches, rest is at least 100 ms and
-  the preceding work duration, without its waits; Low Power/serious thermal state uses three times
+  the preceding work duration; Low Power/serious thermal state uses three times
   that duration, critical seven times. Pending current/selection/uncovered-tile
   interest interrupts rest; covered interests and Select All cannot bypass every
   batch. System state is sampled per batch with no idle polling. Admission pacing

@@ -222,7 +222,7 @@ final class ImagePipeline: @unchecked Sendable {
     private let diskCacheRoot: URL
     // A fast scroll decodes faster than one lane writes; what doesn't fit is decoded again later.
     // Count also bounds tiny images/queue bookkeeping; the active write counts.
-    // The cue walk may reserve one more thumbnail and drains before its next build.
+    // A thumbnail the cue walk built may go one over the limit.
     static let pendingDiskWriteByteLimit = 24 * 1024 * 1024
     static let pendingDiskWriteCountLimit = 96
     static let neighbourPrefetchLimit = 4 // Existing [+1, +2, +3, -1] window.
@@ -1067,7 +1067,7 @@ final class ImagePipeline: @unchecked Sendable {
 
     /// `builtForDisk`: a background thumbnail, decoded for this write and
     /// held nowhere else. Reserve one extra thumbnail slot against a tile
-    /// burst; the cue walk drains writes before building the next thumbnail.
+    /// burst. The cue walk doesn't wait for its writes.
     private func enqueueDiskWrite(image: CGImage, url: URL, builtForDisk: Bool = false) {
         diskWriteLock.lock()
         let cost = Self.cost(of: image)
