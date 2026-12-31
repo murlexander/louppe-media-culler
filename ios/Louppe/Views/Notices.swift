@@ -3,6 +3,7 @@ import SwiftUI
 /// One line that says what just happened, for a moment. A failed save stays until it is mended.
 struct Notices: View {
     @Environment(LouppeModel.self) private var model
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Binding var text: String?
 
     var body: some View {
@@ -18,8 +19,8 @@ struct Notices: View {
                     }
             }
         }
-        .animation(.easeOut(duration: 0.15), value: text)
-        .animation(.easeOut(duration: 0.15), value: model.isUnsaved)
+        .animation(reduceMotion ? .easeOut(duration: 0.15) : .snappy(duration: 0.25), value: text)
+        .animation(reduceMotion ? .easeOut(duration: 0.15) : .snappy(duration: 0.25), value: model.isUnsaved)
         .padding(.horizontal, 16)
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .allowsHitTesting(false)
@@ -28,7 +29,8 @@ struct Notices: View {
     private func line(_ text: String, _ symbol: String?) -> some View {
         HStack(spacing: 6) {
             if let symbol { Image(systemName: symbol) }
-            Text(text)
+            // One line gives way to the next inside the same glass.
+            Text(text).contentTransition(.opacity)
         }
         .font(.subheadline.weight(.medium))
         .foregroundStyle(.primary)
