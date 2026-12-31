@@ -239,7 +239,7 @@ struct HomeBlank: View {
             switch part {
             case .trips:
                 let count = HomeCount.trips(of: HomeCount.mostTrips, columns: columns)
-                TripRows(trips: (0..<count).map { HomeMemory.Trip(id: "blank \($0)", title: "A place", dates: "1 to 10 January 2026", start: .distantPast, end: .distantPast, photos: 100, videos: 0, covers: ["1", "2", "3"]) },
+                TripRows(trips: (0..<count).map { HomeMemory.Trip(id: "blank \($0)", title: "A place", dates: "8 June 2026", start: .distantPast, end: .distantPast, photos: 100, videos: 0, covers: ["1", "2", "3"]) },
                          columns: columns) { _ in }
             case .albums:
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: columns), alignment: .leading, spacing: 16) {
