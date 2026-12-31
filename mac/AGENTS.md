@@ -205,7 +205,10 @@ session state and is passed to every view. Slow I/O stays off the main actor.
   ([details](Docs/DEVELOPMENT_DETAILS.md#file-operations-and-recovery)). No
   other code path may move originals. Nothing hard-deletes, with one exception: a camera
   on a cable has no Trash, so Clean Up there asks first, puts a copy of each photo
-  in the Mac's Trash, and then deletes it on the camera (`CameraCleanUp`).
+  in the Mac's Trash, and then deletes it on the camera (`CameraCleanUp`). In an
+  Apple Photos review, Clean Up asks first and then asks PhotoKit to move the items
+  to Recently Deleted (`PhotosLibraryDeletion`). It never touches files in the library
+  package. Never run it, or any test, against a real library.
 - Activate `FileOperationJournal` before the first filesystem change in
   Copy/Move/Rename/Organize/Trash and supported undo. Verify exact paths and
   stable identity; never overwrite or infer ownership from a filename.

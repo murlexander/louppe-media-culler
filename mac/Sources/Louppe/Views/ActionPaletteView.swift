@@ -811,7 +811,8 @@ struct ActionPaletteView: View {
                 id: "trash-selection",
                 category: L10n.text("Select & clean up"),
                 title: store.selectionCleanUpTitle,
-                detail: store.camera == nil ? L10n.text("Palette confirms; ⌘⌫ skips confirmation")
+                detail: store.photosBatch != nil ? L10n.text("Asks first. Items go to Recently Deleted in Photos.")
+                    : store.camera == nil ? L10n.text("Palette confirms; ⌘⌫ skips confirmation")
                     : L10n.text("Each photo is copied to this Mac’s Trash before it is deleted from the camera."),
                 symbol: "trash",
                 shortcut: commandShortcut(.trash),
@@ -1014,7 +1015,7 @@ struct ActionPaletteView: View {
                 isEnabled: store.canToggleFocusPeaking,
                 perform: { _ = store.toggleFocusPeaking() }
             ),
-        ] + archiveFolderActions()
+        ].filter { store.photosBatch == nil || !["trash-paired-jpegs", "trash-paired-raws"].contains($0.id) } + archiveFolderActions()
     }
 
     private func archiveFolderActions() -> [ActionPaletteAction] {

@@ -1699,7 +1699,7 @@
 "User guide (English)" = "Guía de usuario (en inglés)";
 "File → Open Apple Photos… opens your System Photo Library or an album, with an optional date range. Review images load as you browse and exclude Photos edits." = "Archivo → Abrir Fotos de Apple… abre la fototeca del sistema o un álbum, con un intervalo de fechas opcional. Las imágenes se cargan al explorar y no incluyen las ediciones de Fotos.";
 "Settings → General → iCloud Access has separate choices for review images and originals. Photos may download source data for a review image. Open Original Detail, video playback, and Copy request originals separately." = "Ajustes → General → Acceso a iCloud tiene opciones separadas para las imágenes de revisión y los originales. Fotos puede descargar datos de origen para una imagen de revisión. Abrir detalle original, reproducir vídeo y Copiar solicitan los originales por separado.";
-"Ratings stay local. File → Add to Album… adds items only after confirmation and preserves existing memberships. Copy exports primary originals; Move, Rename, Organize, XMP, and Trash are unavailable for Photos." = "Las valoraciones se guardan localmente. Archivo → Añadir al álbum… añade elementos solo tras la confirmación y conserva los álbumes existentes. Copiar exporta los originales principales; Mover, Renombrar, Organizar, XMP y Papelera no están disponibles para Fotos.";
+"Ratings stay local. File → Add to Album… adds items only after confirmation and preserves existing memberships. Clean Up asks first, then moves items to Recently Deleted in Photos; Louppe can’t undo that. Copy exports primary originals; Move, Rename, Organize, and XMP are unavailable for Photos." = "Las valoraciones se guardan localmente. Archivo → Añadir al álbum… añade elementos solo tras la confirmación y conserva los álbumes existentes. Limpiar pregunta antes y lleva los elementos a Eliminados en Fotos; Louppe no puede deshacerlo. Copiar exporta los originales principales; Mover, Renombrar, Organizar y XMP no están disponibles para Fotos.";
 "File safety and saved decisions" = "Seguridad de archivos y decisiones guardadas";
 "Export copies by default. Move transfers originals and cannot be undone. Rename and Organize change file names or locations only after confirmation." = "Exportar copia de forma predeterminada. Mover transfiere los originales y no se puede deshacer. Renombrar y Organizar cambian nombres o ubicaciones solo tras la confirmación.";
 "Clean Up asks before moving files to Trash. ⌘⌫ trashes the selection without a dialog. ⌘Z restores trashed files during the open session while they remain in Trash." = "Limpiar pide confirmación antes de mover archivos a la Papelera. ⌘⌫ envía la selección a la Papelera sin diálogo. ⌘Z restaura los archivos durante la sesión abierta mientras sigan en la Papelera.";
@@ -1910,3 +1910,20 @@
 "Connect the camera again or use Rescan Folder first." = "Primero vuelve a conectar la cámara o usa Volver a escanear carpeta.";
 "The camera didn’t let Louppe delete “{0}”. A copy is in this Mac’s Trash. {1}" = "La cámara no permitió que Louppe eliminara “{0}”. Hay una copia en la Papelera de este Mac. {1}";
 "“{0}” is protected on the camera, or the card is locked. Remove the protection, connect the camera again, then try again." = "“{0}” está protegido en la cámara, o la tarjeta está bloqueada. Quita la protección, vuelve a conectar la cámara e inténtalo de nuevo.";
+
+/* Deleting from Apple Photos. */
+"Delete" = "Eliminar";
+"None of these items can be deleted." = "Ninguno de estos elementos se puede eliminar.";
+"Nothing was deleted." = "No se eliminó nada.";
+"The items changed after you were asked. Nothing was deleted. Choose them again." = "Los elementos cambiaron después de la pregunta. No se eliminó nada. Elígelos de nuevo.";
+"Louppe couldn’t check what Photos deleted. Use Rescan Folder to see what is left." = "Louppe no pudo comprobar qué eliminó Fotos. Usa Volver a escanear carpeta para ver qué queda.";
+"Deleted items go to Recently Deleted in Photos, where you can recover them for about 30 days. With iCloud Photos, they leave all your devices. Louppe can’t undo this." = "Los elementos eliminados van a Eliminados en Fotos, donde puedes recuperarlos durante unos 30 días. Con Fotos en iCloud, desaparecen de todos tus dispositivos. Louppe no puede deshacerlo.";
+"They leave your whole Photos library, not only this album." = "Desaparecen de toda tu fototeca, no solo de este álbum.";
+"Asks first. Items go to Recently Deleted in Photos." = "Pregunta antes. Los elementos van a Eliminados en Fotos.";
+"Checking what can be deleted…" = "Comprobando qué se puede eliminar…";
+"Deleting from Photos…" = "Eliminando de Fotos…";
+"macOS asks before anything is deleted." = "macOS pregunta antes de eliminar nada.";
+"Items are still being deleted from Photos" = "Aún se están eliminando elementos de Fotos";
+"Answer the question from macOS or wait for Photos to finish, then quit." = "Responde a la pregunta de macOS o espera a que Fotos termine y luego sal.";
+"Everything here was deleted" = "Se eliminó todo lo que había aquí";
+"The items are in Recently Deleted in Photos, where you can recover them for about 30 days." = "Los elementos están en Eliminados en Fotos, donde puedes recuperarlos durante unos 30 días.";

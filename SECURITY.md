@@ -19,7 +19,7 @@ Louppe has no accounts. Its only server takes a few anonymous usage counts, whic
 an app sends only after the person chooses Share. The most relevant areas are:
 
 - **Mac.** File changes (Copy, Move, Rename, Organize, Trash, and their recovery),
-  Apple Photos album changes, media and XMP parsing, and the signed Sparkle
+  Apple Photos album changes and deletions, media and XMP parsing, and the signed Sparkle
   update feed used by direct downloads.
 - **iPhone and iPad.** Imports from cards and cameras, deleting from Apple Photos,
   and media parsing.

@@ -1,4 +1,4 @@
 /* Photos permission prompt. */
-"NSPhotoLibraryUsageDescription" = "Revisa tu fototeca de Fotos y añade las selecciones confirmadas a álbumes. Tus decisiones de revisión se quedan en Louppe.";
+"NSPhotoLibraryUsageDescription" = "Revisa tu fototeca de Fotos, añade las selecciones confirmadas a álbumes y elimina las fotos y vídeos que confirmes. Los elementos eliminados van a Eliminados en Fotos. Tus decisiones de revisión se quedan en Louppe.";
 /* Cameras, cards and drives permission prompt. */
 "NSRemovableVolumesUsageDescription" = "Muestra fotos y vídeos de tu cámara, tarjetas y unidades. Louppe solo elimina archivos de una cámara conectada cuando confirmas Limpiar.";

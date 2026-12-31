@@ -91,7 +91,7 @@ final class PhotosLazyReviewTests: XCTestCase {
         XCTAssertTrue(requests.images.isEmpty)
         XCTAssertTrue(requests.originals.isEmpty)
         XCTAssertTrue(store.items.allSatisfy { !FileManager.default.fileExists(atPath: $0.primaryURL.path) })
-        XCTAssertFalse(store.canCleanUp)
+        XCTAssertTrue(store.canCleanUp)
         XCTAssertTrue(store.canExport)
         XCTAssertTrue(MetadataExtractor.fields(for: store.items[0]).contains { $0.id == "Availability" })
         XCTAssertFalse(MetadataExtractor.fields(for: store.items[0]).contains { $0.id == "File size" })
@@ -407,6 +407,7 @@ final class LazyPhotosFixture {
     let decisions: PhotosReviewDecisions
     let library: LazyMockPhotosLibrary
     let provider = MockPhotosMedia()
+    let deletion = MockPhotosDeletion()
     let defaults: UserDefaults
     private let suite = "Louppe.LazyPhotosTests.\(UUID())"
     init() throws {
@@ -421,7 +422,7 @@ final class LazyPhotosFixture {
     }
     func store() -> SessionStore {
         SessionStore(persistence: SessionPersistence(backupDirectory: root.appendingPathComponent("Backups")),
-            photosDecisions: decisions, photosLibrary: library, operationJournalDirectory: journals, reviewDefaults: defaults)
+            photosDecisions: decisions, photosLibrary: library, photosDeletion: deletion, operationJournalDirectory: journals, reviewDefaults: defaults)
     }
     func batch(size: Int) async throws -> PhotosReviewBatch {
         try await library.prepare(snapshot: library.select(PhotosLibraryQuery()), page: 0, size: size,
@@ -489,6 +490,34 @@ actor LazyMockPhotosLibrary: PhotosLibraryClient {
         await batch.mediaSession?.stop()
         try? FileManager.default.removeItem(at: batch.folder)
         removedFolders.append(batch.folder)
+    }
+}
+
+/// Photos' side of a deletion, in memory. No test may reach a real library.
+actor MockPhotosDeletion: PhotosDeletionLibrary {
+    private(set) var gone: Set<String> = []
+    private(set) var requests: [[String]] = []
+    private var locked: Set<String> = []
+    private var bursts: [String: Set<String>] = [:]
+    private var kept: Set<String> = []
+    private var failure: (any Error)?
+    private var losesAccess = false
+
+    func set(locked: Set<String> = [], bursts: [String: Set<String>] = [:]) { (self.locked, self.bursts) = (locked, bursts) }
+    /// What the next requests do: throw, leave some items, or take away the access.
+    func answer(_ failure: (any Error)? = nil, keeping kept: Set<String> = [], losingAccess: Bool = false) {
+        (self.failure, self.kept, losesAccess) = (failure, kept, losingAccess)
+    }
+    func deletability(of ids: [String], cancellation: CancelFlag) throws -> [String: PhotosDeletability] {
+        if losesAccess, !requests.isEmpty { throw PhotosDeletionError.permissionDenied }
+        return Dictionary(uniqueKeysWithValues: ids.filter { !gone.contains($0) }.map {
+            ($0, PhotosDeletability(isFree: !locked.contains($0), brings: bursts[$0] ?? []))
+        })
+    }
+    func delete(_ ids: [String]) throws {
+        requests.append(ids)
+        if !kept.isEmpty || failure == nil { gone.formUnion(Set(ids).subtracting(kept)) }
+        if let failure { throw failure }
     }
 }
 

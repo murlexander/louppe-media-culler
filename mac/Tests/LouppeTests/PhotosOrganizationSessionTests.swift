@@ -1,5 +1,6 @@
 import Combine
 import Foundation
+import Photos
 import XCTest
 @testable import Louppe
 
@@ -230,9 +231,133 @@ final class PhotosOrganizationSessionTests: XCTestCase {
         XCTAssertNotNil(report.message)
     }
 
+    func testDeletingTakesExactlyTheConfirmedNoItemsAndLeavesAUsableReview() async throws {
+        let fixture = try LazyPhotosFixture()
+        defer { fixture.remove() }
+        await fixture.deletion.set(locked: ["asset-8"], bursts: ["asset-9": ["unseen-shot"]])
+        let store = fixture.store()
+        try await open(store)
+        store.setStarRating(.two, at: 5)
+        for index in [5, 7, 8, 9] { store.rate(.no, at: index) }
+        store.rate(.yes, at: 6)
+        store.currentIndex = 7
+        store.cleanUpScope = .all
+        try await confirm(store, .trashNo)
+        let plan = try XCTUnwrap(store.photosDeletionPlan)
+        XCTAssertEqual(plan.assetIDs, ["asset-5", "asset-7"])
+        XCTAssertEqual([plan.lockedCount, plan.coverCount], [1, 1], "A shared item and a burst cover stay and are counted")
+        try await perform(store, .trashNo)
+        var requests = await fixture.deletion.requests
+        XCTAssertEqual(requests, [["asset-5", "asset-7"]], "One request, so macOS asks once, and never a Yes")
+        XCTAssertNil(store.cleanUpError)
+        XCTAssertEqual(store.items.count, 2_001)
+        XCTAssertEqual(store.items[store.currentIndex].primaryFile.photosMedia?.assetID, "asset-8")
+        XCTAssertEqual(store.decisionCounterMismatchesForTesting, [])
+        let decisions = try await fixture.decisions.load(assetIDs: ["asset-5", "asset-6"])
+        XCTAssertEqual(decisions["asset-5"]?.rating, .no, "A recovered item gets its marks back")
+        XCTAssertEqual(decisions["asset-5"]?.stars, .two)
+        XCTAssertEqual(decisions["asset-6"]?.rating, .yes)
+
+        // The steps left are about items that are still here.
+        for _ in 0..<3 { store.undo() }
+        XCTAssertFalse(store.canUndo)
+        XCTAssertTrue(store.items.allSatisfy { $0.rating == .undecided })
+
+        // A second deletion, and a Rescan that no longer uses the list pinned before the first.
+        store.setSelection([0, 1])
+        try await confirm(store, .selection)
+        try await perform(store, .selection)
+        requests = await fixture.deletion.requests
+        XCTAssertEqual(requests.last, ["asset-0", "asset-1"])
+        let snapshot = store.photosBatch?.snapshot.id
+        store.rescan()
+        try await wait { store.photosBatch?.snapshot.id != snapshot && !store.isFileOperationRunning }
+        _ = await store.saveSessionForTermination()
+    }
+
+    func testAChangeAfterTheConfirmationDeletesNothing() async throws {
+        let fixture = try LazyPhotosFixture()
+        defer { fixture.remove() }
+        let store = fixture.store()
+        try await open(store)
+        store.cleanUpScope = .all
+        for index in 0..<3 { store.rate(.no, at: index) }
+        try await confirm(store, .trashNo)
+        store.rate(.yes, at: 1)
+        try await perform(store, .trashNo)
+        XCTAssertNotNil(store.cleanUpError)
+        store.dismissCleanUpError()
+        // The library changes: a named item turns into the cover of a burst.
+        try await confirm(store, .trashNo)
+        await fixture.deletion.set(bursts: ["asset-0": ["new-shot"]])
+        try await perform(store, .trashNo)
+        XCTAssertNotNil(store.cleanUpError)
+        let requests = await fixture.deletion.requests
+        XCTAssertEqual(requests, [])
+        XCTAssertEqual(store.items.count, 2_003)
+        _ = await store.saveSessionForTermination()
+    }
+
+    func testDeclinedPartialAndUncheckedDeletionsKeepWhatPhotosKept() async throws {
+        let fixture = try LazyPhotosFixture()
+        defer { fixture.remove() }
+        let store = fixture.store()
+        try await open(store)
+        store.setSelection([2, 3, 4])
+        await fixture.deletion.answer(PHPhotosError(.userCancelled))
+        try await confirm(store, .selection)
+        try await perform(store, .selection)
+        XCTAssertNil(store.cleanUpError, "No to macOS's question is no error")
+        XCTAssertEqual(store.items.count, 2_003)
+        XCTAssertEqual(store.selectedIndices, [2, 3, 4])
+
+        await fixture.deletion.answer(CocoaError(.fileWriteUnknown), keeping: ["asset-3"])
+        try await confirm(store, .selection)
+        try await perform(store, .selection)
+        XCTAssertNotNil(store.cleanUpError)
+        XCTAssertEqual(store.items.count, 2_001)
+        XCTAssertEqual(store.items[2].primaryFile.photosMedia?.assetID, "asset-3")
+        store.dismissCleanUpError()
+
+        await fixture.deletion.answer(losingAccess: true)
+        store.setSelection([2])
+        store.photosDeletionPlan = PhotosDeletionPlan(mode: .selection, candidates: [.init(assetID: "asset-3", rating: .undecided)],
+                                                      deletability: ["asset-3": .init(isFree: true)])
+        try await perform(store, .selection)
+        XCTAssertNotNil(store.cleanUpError)
+        XCTAssertEqual(store.items.count, 2_001, "Without access a missing answer is not a deleted item")
+        _ = await store.saveSessionForTermination()
+    }
+
+    func testABurstGoesOnlyAsAWholeAndThroughItsCover() {
+        let candidates = ["cover", "shot", "other", "lone"].map { PhotosDeletionPlan.Candidate(assetID: $0, rating: .no) }
+        let says: [String: PhotosDeletability] = ["cover": .init(isFree: true, brings: ["shot"]), "shot": .init(isFree: true),
+                                                  "other": .init(isFree: true, brings: ["kept"]), "lone": .init(isFree: true)]
+        let whole = PhotosDeletionPlan(mode: .trashNo, candidates: candidates, deletability: says)
+        XCTAssertEqual(whole.assetIDs, ["cover", "shot", "lone"])
+        XCTAssertEqual(whole.requestIDs, ["cover", "lone"])
+        XCTAssertEqual(whole.coverCount, 1)
+        let part = PhotosDeletionPlan(mode: .trashNo, candidates: candidates.filter { $0.assetID != "shot" }, deletability: says)
+        XCTAssertEqual(part.assetIDs, ["lone"])
+        XCTAssertEqual(part.coverCount, 2)
+    }
+
+    private func confirm(_ store: SessionStore, _ mode: CleanUpMode) async throws {
+        store.requestCleanUp(mode)
+        XCTAssertEqual(store.activeFileOperation, .photosDeletion)
+        try await wait { !store.isFileOperationRunning }
+        XCTAssertEqual(store.pendingCleanUp, mode)
+    }
+    private func perform(_ store: SessionStore, _ mode: CleanUpMode) async throws {
+        store.performCleanUp(mode)
+        XCTAssertFalse(store.canRate)
+        XCTAssertTrue(store.isProgressFlowLocking)
+        try await wait { !store.isFileOperationRunning }
+    }
+
     private func makeStore(_ fixture: LazyPhotosFixture, _ client: SessionAlbumClient) -> SessionStore {
         SessionStore(persistence: SessionPersistence(backupDirectory: fixture.root.appendingPathComponent("Backups")),
-            photosDecisions: fixture.decisions, photosLibrary: fixture.library, photosOrganization: client,
+            photosDecisions: fixture.decisions, photosLibrary: fixture.library, photosOrganization: client, photosDeletion: fixture.deletion,
             operationJournalDirectory: fixture.journals, reviewDefaults: fixture.defaults)
     }
     private func draft(_ scope: SourceOrganizationScope) -> PhotosOrganizationDraft {

@@ -183,9 +183,21 @@ reviewed items to an existing album, or a new album inside a Photos folder.
 Confirm the exact scope and destination first. Existing memberships and originals
 stay intact; local ratings do not change Favorites. Cancel stops remaining
 additions; completed additions stay. Album additions have no Louppe Undo.
+
+**Clean Up** deletes from Photos: the selection, the items marked No, or No and
+Unmarked, for All, Filtered or Selected. Louppe asks first, even for **⌘⌫**, and
+then macOS asks once more. Deleted items go to **Recently Deleted** in Photos,
+where you can recover them for about 30 days. With iCloud Photos they leave all
+your devices, and they always leave the whole library, not only the album. If you
+recover an item, its marks return with it. **⌘Z** can’t bring it back.
+Louppe leaves out and counts items that Photos can’t delete, such as shared or
+synced ones, and burst covers when the burst has shots you didn’t include,
+because Photos deletes a whole burst with its cover. With access to only some
+photos, every burst cover stays.
+
 One-destination Copy is
-available; Photos routing Copy, file Rename/Move/Organize, XMP and Trash are
-unavailable. EXIF, original byte sizes and original
+available; Photos routing Copy, file Rename/Move/Organize, XMP and RAW-only or
+JPEG-only Trash are unavailable. EXIF, original byte sizes and original
 quality/exact/similarity checks are unavailable during preview review. Capture
 groups use known Photos dates without downloading originals.
 
@@ -230,7 +242,8 @@ unavailable originals must be made accessible in Photos first.
   decisions stay. It supports All Media, Filtered, and Selected scopes, plus
   RAW-only or JPEG-only Trash for unambiguous RAW+JPEG pairs. **⌘Z** restores the batch
   before closing the session, while files remain in Trash. **⌘⌫** trashes the
-  selection without a dialog; marking **No** never trashes anything.
+  selection without a dialog; marking **No** never trashes anything. In an
+  [Apple Photos](#apple-photos) review, Clean Up deletes to Recently Deleted instead.
 - **Organize Source Folder** previews nested folders before moving files.
   **Rename Files…** supports single names and metadata-based batches. Drag
   filename parts into order; dates follow the Mac’s preferred format with safe
@@ -561,7 +574,7 @@ assignments and their view/media contexts, including customized keys.
 | **⌘,** | Open Settings |
 | **⌘W / ⌘Q** | Close the window / quit Louppe |
 | **Esc** | Cancel a scan or clear the current selection |
-| **⌘⌫** | Trash selected items without a dialog |
+| **⌘⌫** | Trash selected items without a dialog; asks first for a camera or Apple Photos |
 
 When macOS Keyboard Navigation is on, Tab and Shift-Tab move focus between
 controls. Use **G** to switch views.

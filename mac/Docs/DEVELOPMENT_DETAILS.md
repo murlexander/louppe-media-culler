@@ -26,6 +26,7 @@ in `SessionStoreOwner`, which never publishes, and passes it to every view.
 | `Sources/Louppe/CameraMovies.swift` | Clips played from the camera through an asset resource loader |
 | `Sources/Louppe/CameraSession.swift` | The open camera's connection: refresh, reconnection, and the opening shown in the panel |
 | `Sources/Louppe/SessionStore+Camera.swift`, `CameraCleanUp.swift` | A camera's place in the session; Clean Up through the Mac's Trash |
+| `Sources/Louppe/PhotosLibraryDeletion.swift`, `SessionStore+PhotosDeletion.swift` | Clean Up in an Apple Photos review: what can go, the confirmation, and the one request to PhotoKit |
 | `Sources/Louppe/ConnectionSpeed.swift` | Whether a USB camera, drive or folder's drive runs below its own speed: a pure decision and read-only IORegistry lookups |
 | `Sources/Louppe/PreparedSessionIndex.swift` | Pure item-ID/sort/filter/group/header/location maps projected by `SessionStore`; owns stable Grid group identity and performance signposts |
 | `Sources/Louppe/SelectionState.swift` | Pure stable-ID/index selection authority: range, edge, toggle, rubber-band, filter intersection, and generation remapping; projected by `SessionStore` |
@@ -180,10 +181,10 @@ per-item download progress. Total bytes are unknown upfront; capacity is checked
 again for each staged original. Photos routing Copy and XMP generation are
 unavailable; representation pixels can never enter an export plan.
 The central capabilities and execution gates
-refuse Trash, Move, Rename, Organize, and XMP publication for Photos batches.
+refuse the Finder Trash, Move, Rename, Organize, and XMP publication for Photos batches.
 Review, ratings, and Copy do not issue Photos library change requests.
-`PhotosLibraryOrganizationService` is the explicit **File → Add to Album…**
-exception: it only adds confirmed exact-ID memberships, or creates a new album
+There are two explicit exceptions, Add to Album and Clean Up.
+`PhotosLibraryOrganizationService` runs **File → Add to Album…**: it only adds confirmed exact-ID memberships, or creates a new album
 in a selected existing folder/top level. It never removes assets/memberships,
 edits originals, or maps local decisions to Favorites. The read-only chooser
 hierarchy retains actual collection IDs/parents; native change blocks re-fetch
@@ -210,6 +211,23 @@ window has no sheet (`isPhotosOrganizationResultPending`). Progress uses one
 replaceable recorder value with 100 ms UI publication; errors and partial results
 retain verified/missing/uncertain/unprocessed distinctions. PhotoKit owns these
 metadata transactions; filesystem journals never claim authority over them.
+Clean Up in a Photos review (`SessionStore+PhotosDeletion`) deletes through
+`NativePhotosDeletionLibrary`, the only code that calls `deleteAssets`. Louppe asks
+Photos which items can go, then shows the confirmation with a `PhotosDeletionPlan`.
+After the confirmation it saves the decisions and builds the plan again from a fresh
+fetch. It sends one request only if that plan and the live marks equal the confirmed
+ones. The change block fetches the items once more and refuses the whole request if
+one is missing or locked. macOS then asks its own question. A No there changes nothing
+and reports nothing.
+Deleting a burst’s cover deletes its unseen shots, so the plan leaves the cover out,
+with the burst’s other shots, unless every shot is named. With limited access every
+cover stays. The rule matches `ios/Louppe/Library/Deletion.swift`.
+What counts as deleted is what a fetch after the request no longer finds. If access is
+lost, nothing leaves the review and the message says so. `removeDeletedPhotos` drops
+the deleted items, their selection and their undo steps. The pinned fetch result keeps
+its old indexes, and `hasDeletedItems` makes Rescan select again. Stored decisions
+stay, so a recovered item gets its marks back. Tests use `MockPhotosDeletion`; no test
+or probe may reach a real library.
 The Photos source bar is folded into Filter; its Choose Photos action waits
 for popover dismissal before presenting the chooser.
 

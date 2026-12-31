@@ -208,7 +208,7 @@ struct SessionView: View {
                 titleVisibility: .visible,
                 presenting: store.pendingCleanUp
             ) { mode in
-                Button(L10n.text("Trash"), role: .destructive) {
+                Button(store.photosDeletionPlan == nil ? L10n.text("Trash") : L10n.text("Delete"), role: .destructive) {
                     store.performCleanUp(mode)
                 }
                 .keyboardShortcut(.defaultAction)
@@ -340,6 +340,7 @@ struct SessionView: View {
 
     private var cleanUpTitle: String {
         guard let mode = store.pendingCleanUp else { return "" }
+        if let plan = store.photosDeletionPlan { return plan.title }
         let counts = store.cleanUpCounts(for: mode)
         switch mode {
         case .selection:
@@ -360,6 +361,7 @@ struct SessionView: View {
     }
 
     private func cleanUpMessage(for mode: CleanUpMode) -> String {
+        if let plan = store.photosDeletionPlan { return store.photosDeletionMessage(plan) }
         let counts = store.cleanUpCounts(for: mode)
         let space = ByteCountFormatter.string(fromByteCount: counts.bytes, countStyle: .file)
         if mode == .pairedJPEGs || mode == .pairedRAWs {
@@ -1058,8 +1060,8 @@ struct SessionView: View {
             guard store.canCleanUp, store.hasCleanUpTargets(for: .selection) else {
                 return false
             }
-            // Undo can't bring a photo back to a camera, so ask first there.
-            if store.camera == nil { store.performCleanUp(.selection) } else { store.requestCleanUp(.selection) }
+            // Undo can't bring a photo back to a camera or to Apple Photos, so ask first there.
+            if store.camera == nil, store.photosBatch == nil { store.performCleanUp(.selection) } else { store.requestCleanUp(.selection) }
             return true
         }
 
@@ -1751,15 +1753,18 @@ struct CleanUpMenuItems: View {
             store.requestCleanUp(.keepOnlyYes)
         }
         .disabled(!store.canCleanUp || !store.hasCleanUpTargets(for: .keepOnlyYes))
-        Divider()
-        Button(L10n.text("Trash Paired JPEGs…")) {
-            store.requestCleanUp(.pairedJPEGs)
+        // Apple Photos keeps a RAW and its JPEG as one item.
+        if store.photosBatch == nil {
+            Divider()
+            Button(L10n.text("Trash Paired JPEGs…")) {
+                store.requestCleanUp(.pairedJPEGs)
+            }
+            .disabled(!store.canCleanUp || !store.hasCleanUpTargets(for: .pairedJPEGs))
+            Button(L10n.text("Trash Paired RAWs…")) {
+                store.requestCleanUp(.pairedRAWs)
+            }
+            .disabled(!store.canCleanUp || !store.hasCleanUpTargets(for: .pairedRAWs))
         }
-        .disabled(!store.canCleanUp || !store.hasCleanUpTargets(for: .pairedJPEGs))
-        Button(L10n.text("Trash Paired RAWs…")) {
-            store.requestCleanUp(.pairedRAWs)
-        }
-        .disabled(!store.canCleanUp || !store.hasCleanUpTargets(for: .pairedRAWs))
     }
 
     private func cleanUpScopeLabel(_ title: String, scope: CleanUpScope) -> Text {

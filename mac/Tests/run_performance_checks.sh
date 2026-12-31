@@ -88,6 +88,8 @@ swiftc "${optimization[@]}" \
     Sources/Louppe/PhotosNetworkPreferences.swift \
     Sources/Louppe/PhotosLibraryBrowser.swift \
     Sources/Louppe/PhotosLibraryOrganization.swift \
+    Sources/Louppe/PhotosLibraryDeletion.swift \
+    Sources/Louppe/SessionStore+PhotosDeletion.swift \
     Sources/Louppe/PhotosOrganizationPresentation.swift \
     Sources/Louppe/SessionOpeningWorker.swift \
     Sources/Louppe/OriginalFileHandoff.swift \

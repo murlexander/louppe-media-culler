@@ -11,6 +11,8 @@ struct ProgressFlow: Equatable {
         case organize
         /// Adding to an Apple Photos album, once PhotoKit work begins.
         case addToAlbum
+        /// Clean Up in an Apple Photos review: asking what can go, then deleting it.
+        case photosDeletion
         /// Opening an Apple Photos selection: saving decisions, then
         /// preparing its items.
         case photosOpen
@@ -129,6 +131,15 @@ extension ProgressPanelState {
             statuses: cancelling ? [L10n.text("Finishing and checking the current update…")] : [],
             notes: [L10n.text("Cancel finishes and checks the current update. Completed additions remain in Photos.")]
         )
+    }
+
+    /// Clean Up in a Photos review. Only the check before the question can be cancelled; macOS asks the rest.
+    static func photosDeletion(check: CancelFlag?, cancel: @escaping () -> Void) -> ProgressPanelState {
+        let headline = check == nil ? L10n.text("Deleting from Photos…") : L10n.text("Checking what can be deleted…")
+        return ProgressPanelState(
+            headline: headline, progress: .indeterminate, accessibilityLabel: headline,
+            stop: check.map { OperationProgressStop(title: L10n.text("Cancel"), isEnabled: !$0.isSet, action: cancel) },
+            notes: check == nil ? [L10n.text("macOS asks before anything is deleted.")] : [])
     }
 
     /// Opening a Photos selection: saving decisions (moving bar), then
@@ -257,6 +268,11 @@ extension SessionStore {
             guard case .working(let message, let completed, let total) = photosOrganizationModel.phase else { return nil }
             return .album(message: message, completed: completed, total: total,
                           cancelling: isPhotosOrganizationCancelling) { [weak self] in self?.cancelPhotosOrganization() }
+        case .photosDeletion:
+            return .photosDeletion(check: photosDeletionCheck) { [weak self] in
+                self?.photosDeletionCheck?.set()
+                self?.objectWillChange.send()
+            }
         case .photosOpen:
             return .photosOpening(photosBrowser.progress) { [weak self] in self?.cancelPhotosOpening() }
         case .export:

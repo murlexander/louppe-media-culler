@@ -9,6 +9,8 @@ enum ReviewPromptJob {
     case sourceOperation(SourceOrganizationOutcome)
     /// `survivorsFailed`: Trash Paired RAWs couldn't read the JPEGs it kept.
     case cleanUp(TrashBatchResult, mode: CleanUpMode, survivorsFailed: Bool = false)
+    /// Clean Up in an Apple Photos review, checked in the library.
+    case photosCleanUp(isComplete: Bool, mode: CleanUpMode)
     case metadataXMP(XMPPublicationResult)
     case addToAlbum(PhotosOrganizationReport)
 
@@ -26,6 +28,8 @@ enum ReviewPromptJob {
             mode != .selection && !survivorsFailed && !result.succeeded.isEmpty && result.stalePhotos.isEmpty
                 && result.failedPhotos == 0 && result.inconsistentPhotos == 0
                 && !result.journalFailure && !result.requiresRecovery && !result.wasStopped
+        case .photosCleanUp(let isComplete, let mode):
+            isComplete && mode != .selection
         case .metadataXMP(let result):
             CountReportNotice(xmp: result) != nil
         case .addToAlbum(let report):

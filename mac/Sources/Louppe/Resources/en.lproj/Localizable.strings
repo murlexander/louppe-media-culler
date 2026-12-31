@@ -1699,7 +1699,7 @@
 "User guide (English)" = "User guide (English)";
 "File → Open Apple Photos… opens your System Photo Library or an album, with an optional date range. Review images load as you browse and exclude Photos edits." = "File → Open Apple Photos… opens your System Photo Library or an album, with an optional date range. Review images load as you browse and exclude Photos edits.";
 "Settings → General → iCloud Access has separate choices for review images and originals. Photos may download source data for a review image. Open Original Detail, video playback, and Copy request originals separately." = "Settings → General → iCloud Access has separate choices for review images and originals. Photos may download source data for a review image. Open Original Detail, video playback, and Copy request originals separately.";
-"Ratings stay local. File → Add to Album… adds items only after confirmation and preserves existing memberships. Copy exports primary originals; Move, Rename, Organize, XMP, and Trash are unavailable for Photos." = "Ratings stay local. File → Add to Album… adds items only after confirmation and preserves existing memberships. Copy exports primary originals; Move, Rename, Organize, XMP, and Trash are unavailable for Photos.";
+"Ratings stay local. File → Add to Album… adds items only after confirmation and preserves existing memberships. Clean Up asks first, then moves items to Recently Deleted in Photos; Louppe can’t undo that. Copy exports primary originals; Move, Rename, Organize, and XMP are unavailable for Photos." = "Ratings stay local. File → Add to Album… adds items only after confirmation and preserves existing memberships. Clean Up asks first, then moves items to Recently Deleted in Photos; Louppe can’t undo that. Copy exports primary originals; Move, Rename, Organize, and XMP are unavailable for Photos.";
 "File safety and saved decisions" = "File safety and saved decisions";
 "Export copies by default. Move transfers originals and cannot be undone. Rename and Organize change file names or locations only after confirmation." = "Export copies by default. Move transfers originals and cannot be undone. Rename and Organize change file names or locations only after confirmation.";
 "Clean Up asks before moving files to Trash. ⌘⌫ trashes the selection without a dialog. ⌘Z restores trashed files during the open session while they remain in Trash." = "Clean Up asks before moving files to Trash. ⌘⌫ trashes the selection without a dialog. ⌘Z restores trashed files during the open session while they remain in Trash.";
@@ -1910,3 +1910,20 @@
 "Connect the camera again or use Rescan Folder first." = "Connect the camera again or use Rescan Folder first.";
 "The camera didn’t let Louppe delete “{0}”. A copy is in this Mac’s Trash. {1}" = "The camera didn’t let Louppe delete “{0}”. A copy is in this Mac’s Trash. {1}";
 "“{0}” is protected on the camera, or the card is locked. Remove the protection, connect the camera again, then try again." = "“{0}” is protected on the camera, or the card is locked. Remove the protection, connect the camera again, then try again.";
+
+/* Deleting from Apple Photos. */
+"Delete" = "Delete";
+"None of these items can be deleted." = "None of these items can be deleted.";
+"Nothing was deleted." = "Nothing was deleted.";
+"The items changed after you were asked. Nothing was deleted. Choose them again." = "The items changed after you were asked. Nothing was deleted. Choose them again.";
+"Louppe couldn’t check what Photos deleted. Use Rescan Folder to see what is left." = "Louppe couldn’t check what Photos deleted. Use Rescan Folder to see what is left.";
+"Deleted items go to Recently Deleted in Photos, where you can recover them for about 30 days. With iCloud Photos, they leave all your devices. Louppe can’t undo this." = "Deleted items go to Recently Deleted in Photos, where you can recover them for about 30 days. With iCloud Photos, they leave all your devices. Louppe can’t undo this.";
+"They leave your whole Photos library, not only this album." = "They leave your whole Photos library, not only this album.";
+"Asks first. Items go to Recently Deleted in Photos." = "Asks first. Items go to Recently Deleted in Photos.";
+"Checking what can be deleted…" = "Checking what can be deleted…";
+"Deleting from Photos…" = "Deleting from Photos…";
+"macOS asks before anything is deleted." = "macOS asks before anything is deleted.";
+"Items are still being deleted from Photos" = "Items are still being deleted from Photos";
+"Answer the question from macOS or wait for Photos to finish, then quit." = "Answer the question from macOS or wait for Photos to finish, then quit.";
+"Everything here was deleted" = "Everything here was deleted";
+"The items are in Recently Deleted in Photos, where you can recover them for about 30 days." = "The items are in Recently Deleted in Photos, where you can recover them for about 30 days.";

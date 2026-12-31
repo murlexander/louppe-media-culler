@@ -1699,7 +1699,7 @@
 "User guide (English)" = "دليل المستخدم (بالإنجليزية)";
 "File → Open Apple Photos… opens your System Photo Library or an album, with an optional date range. Review images load as you browse and exclude Photos edits." = "يفتح «ملف ← فتح صور Apple…» مكتبة صور النظام أو ألبومًا، مع نطاق تواريخ اختياري. تُحمَّل صور المراجعة أثناء التصفح ولا تتضمن تعديلات تطبيق الصور.";
 "Settings → General → iCloud Access has separate choices for review images and originals. Photos may download source data for a review image. Open Original Detail, video playback, and Copy request originals separately." = "تحتوي «الإعدادات ← عام ← الوصول إلى iCloud» على خيارات منفصلة لصور المراجعة والأصول. قد ينزّل تطبيق الصور بيانات المصدر لإنشاء صورة مراجعة. يطلب كل من «فتح التفاصيل الأصلية» وتشغيل الفيديو و«نسخ» الأصول بشكل منفصل.";
-"Ratings stay local. File → Add to Album… adds items only after confirmation and preserves existing memberships. Copy exports primary originals; Move, Rename, Organize, XMP, and Trash are unavailable for Photos." = "تبقى التقييمات محلية. يضيف «ملف ← إضافة إلى ألبوم…» العناصر بعد التأكيد فقط ويحافظ على عضويتها في الألبومات الحالية. يصدّر «نسخ» الأصول الأساسية؛ ولا تتوفر خيارات النقل وإعادة التسمية والتنظيم وXMP وسلة المهملات لعناصر تطبيق الصور.";
+"Ratings stay local. File → Add to Album… adds items only after confirmation and preserves existing memberships. Clean Up asks first, then moves items to Recently Deleted in Photos; Louppe can’t undo that. Copy exports primary originals; Move, Rename, Organize, and XMP are unavailable for Photos." = "تبقى التقييمات محلية. يضيف «ملف ← إضافة إلى ألبوم…» العناصر بعد التأكيد فقط ويحافظ على عضويتها في الألبومات الحالية. يسأل «تنظيف» أولًا ثم ينقل العناصر إلى «المحذوفة مؤخرًا» في تطبيق الصور، ولا يمكن لـ Louppe التراجع عن ذلك. يصدّر «نسخ» الأصول الأساسية؛ ولا تتوفر خيارات النقل وإعادة التسمية والتنظيم وXMP لعناصر تطبيق الصور.";
 "File safety and saved decisions" = "سلامة الملفات والقرارات المحفوظة";
 "Export copies by default. Move transfers originals and cannot be undone. Rename and Organize change file names or locations only after confirmation." = "ينسخ التصدير الملفات افتراضيًا. ينقل «نقل» الأصول ولا يمكن التراجع عنه. لا تغيّر إعادة التسمية والتنظيم أسماء الملفات أو مواقعها إلا بعد التأكيد.";
 "Clean Up asks before moving files to Trash. ⌘⌫ trashes the selection without a dialog. ⌘Z restores trashed files during the open session while they remain in Trash." = "يطلب «تنظيف» التأكيد قبل نقل الملفات إلى سلة المهملات. ينقل ⌘⌫ التحديد إلى السلة دون مربع حوار. يستعيد ⌘Z الملفات أثناء الجلسة المفتوحة ما دامت في سلة المهملات.";
@@ -1910,3 +1910,20 @@
 "Connect the camera again or use Rescan Folder first." = "وصّل الكاميرا من جديد أو استخدم «إعادة فحص المجلد» أولًا.";
 "The camera didn’t let Louppe delete “{0}”. A copy is in this Mac’s Trash. {1}" = "لم تسمح الكاميرا لـ Louppe بحذف “{0}”. توجد نسخة في سلة المهملات على هذا الـ Mac. {1}";
 "“{0}” is protected on the camera, or the card is locked. Remove the protection, connect the camera again, then try again." = "“{0}” محمي على الكاميرا، أو البطاقة مقفلة. أزل الحماية، ووصّل الكاميرا من جديد، ثم حاول مجددًا.";
+
+/* Deleting from Apple Photos. */
+"Delete" = "حذف";
+"None of these items can be deleted." = "لا يمكن حذف أي من هذه العناصر.";
+"Nothing was deleted." = "لم يُحذف أي شيء.";
+"The items changed after you were asked. Nothing was deleted. Choose them again." = "تغيّرت العناصر بعد طرح السؤال. لم يُحذف أي شيء. اخترها مجددًا.";
+"Louppe couldn’t check what Photos deleted. Use Rescan Folder to see what is left." = "تعذّر على Louppe التحقق مما حذفه تطبيق الصور. استخدم «إعادة فحص المجلد» لرؤية ما تبقى.";
+"Deleted items go to Recently Deleted in Photos, where you can recover them for about 30 days. With iCloud Photos, they leave all your devices. Louppe can’t undo this." = "تنتقل العناصر المحذوفة إلى «المحذوفة مؤخرًا» في تطبيق الصور، حيث يمكنك استعادتها لمدة 30 يومًا تقريبًا. مع صور iCloud، تُزال من جميع أجهزتك. لا يمكن لـ Louppe التراجع عن ذلك.";
+"They leave your whole Photos library, not only this album." = "تُزال من مكتبة الصور بأكملها، وليس من هذا الألبوم فقط.";
+"Asks first. Items go to Recently Deleted in Photos." = "يسأل أولًا. تنتقل العناصر إلى «المحذوفة مؤخرًا» في تطبيق الصور.";
+"Checking what can be deleted…" = "جارٍ التحقق مما يمكن حذفه…";
+"Deleting from Photos…" = "جارٍ الحذف من تطبيق الصور…";
+"macOS asks before anything is deleted." = "يسألك macOS قبل حذف أي شيء.";
+"Items are still being deleted from Photos" = "لا يزال حذف العناصر من تطبيق الصور جاريًا";
+"Answer the question from macOS or wait for Photos to finish, then quit." = "أجب عن سؤال macOS أو انتظر حتى ينتهي تطبيق الصور، ثم أنهِ التطبيق.";
+"Everything here was deleted" = "حُذف كل ما كان هنا";
+"The items are in Recently Deleted in Photos, where you can recover them for about 30 days." = "العناصر موجودة في «المحذوفة مؤخرًا» في تطبيق الصور، حيث يمكنك استعادتها لمدة 30 يومًا تقريبًا.";

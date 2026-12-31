@@ -44,10 +44,12 @@ enum FileOperationKind: Equatable, Sendable {
     case organizeSource
     case renameSource
     case photosOrganization
+    case photosDeletion
 }
 
 enum SessionEmptyReason: Equatable, Sendable {
     case trashedUndoable
+    case deletedFromPhotos
     case movedOut
     case unavailableAfterFailedRestore
 }
@@ -840,6 +842,11 @@ final class SessionStore: ObservableObject {
     let photosBrowser: PhotosLibraryBrowser
     private let photosLibrary: any PhotosLibraryClient
     private let photosOrganization: any PhotosLibraryOrganizationClient
+    let photosDeletion: any PhotosDeletionLibrary
+    /// What the Clean Up confirmation of a Photos review names (`SessionStore+PhotosDeletion`).
+    @Published var photosDeletionPlan: PhotosDeletionPlan?
+    /// Set while Louppe only asks what can be deleted, which Cancel stops.
+    @Published var photosDeletionCheck: CancelFlag?
     @Published var isPhotosOrganizationPresented = false
     let photosOrganizationModel = PhotosOrganizationReviewModel()
     private var photosOrganizationContext: PhotosOrganizationContext?
@@ -938,7 +945,8 @@ final class SessionStore: ObservableObject {
             updateFileOperationPowerActivity()
             if activeFileOperation != nil {
                 dismissStatusNotice()
-                if activeFileOperation == .exportCopy || activeFileOperation == .photosOrganization {
+                let leavesItems = activeFileOperation == .photosOrganization || activeFileOperation == .photosDeletion
+                if activeFileOperation == .exportCopy || leavesItems {
                     pauseQualityCueAnalysis()
                 } else {
                     // Rollback may refresh shared file identity without an
@@ -947,7 +955,7 @@ final class SessionStore: ObservableObject {
                     if !filter.selectedQualityCues.isEmpty { applyFilter(preservingCurrent: true) }
                 }
                 pauseSessionContentChecks()
-                if activeFileOperation != .photosOrganization {
+                if !leavesItems {
                     invalidateDuplicateBurstAnalysis(rebuildLayout: true)
                 }
             } else {
@@ -1137,7 +1145,8 @@ final class SessionStore: ObservableObject {
             && !isLegacySessionMigrationConfirmationPresented
     }
     var canCleanUp: Bool {
-        photosBatch == nil && camera?.canDelete != false && !isRefreshingCamera && !items.isEmpty
+        if photosBatch != nil { return canAddToPhotosAlbum }
+        return camera?.canDelete != false && !isRefreshingCamera && !items.isEmpty
             && !isNewFileOperationBlocked
             && !isLegacySessionMigrationConfirmationPresented
     }
@@ -1559,6 +1568,7 @@ final class SessionStore: ObservableObject {
         photosDecisions: PhotosReviewDecisions = .shared,
         photosLibrary: any PhotosLibraryClient = PhotosLibraryService.shared,
         photosOrganization: any PhotosLibraryOrganizationClient = PhotosLibraryOrganizationService.shared,
+        photosDeletion: any PhotosDeletionLibrary = NativePhotosDeletionLibrary.shared,
         saveTrailingDelay: TimeInterval = 0.5,
         saveMaximumDelay: TimeInterval = 5,
         contentCheckpointDelay: TimeInterval = 5,
@@ -1606,6 +1616,7 @@ final class SessionStore: ObservableObject {
         self.photosDecisions = photosDecisions
         self.photosLibrary = photosLibrary
         self.photosOrganization = photosOrganization
+        self.photosDeletion = photosDeletion
         self.photosBrowser = PhotosLibraryBrowser(defaults: reviewDefaults, service: photosLibrary)
         self.sessionContentVerification = sessionContentVerification
         self.usesDefaultQualityCueMeasurement = qualityCueMeasurement == nil
@@ -3889,6 +3900,7 @@ final class SessionStore: ObservableObject {
         let recorder = PhotosBatchProgressRecorder()
         photosOpeningTask = Task { @MainActor [weak self] in
             guard let self else { return }
+            var snapshot = snapshot
             var adopted = false
             let progressTask = Task { @MainActor [weak self] in
                 while !Task.isCancelled {
@@ -3923,6 +3935,10 @@ final class SessionStore: ObservableObject {
                     return
                 }
                 try Task.checkCancellation()
+                if continuing, self.photosBatch?.hasDeletedItems == true {
+                    snapshot = try await self.photosLibrary.select(snapshot.query)
+                    self.photosBrowser.stageOpening(snapshot: snapshot, selection: selection)
+                }
                 let allowNetwork = self.photosReviewNetwork
                 let batch: PhotosReviewBatch
                 switch selection {
@@ -3951,7 +3967,7 @@ final class SessionStore: ObservableObject {
                 // Settings may have changed while the provider was preparing.
                 // Apply the latest consent before any new review is published.
                 do {
-                    try await self.adoptPhotosBatch(batch, openingGeneration: generation)
+                    try await self.adoptPhotosBatch(batch, openingGeneration: generation, continuing: continuing)
                     adopted = true
                     self.usageCounts.recordFirst(\.firstPhotos)
                 } catch {
@@ -3970,7 +3986,7 @@ final class SessionStore: ObservableObject {
         }
     }
 
-    private func adoptPhotosBatch(_ batch: PhotosReviewBatch, openingGeneration: UUID) async throws {
+    private func adoptPhotosBatch(_ batch: PhotosReviewBatch, openingGeneration: UUID, continuing: Bool) async throws {
         if let session = batch.mediaSession {
             while true {
                 let revision = photosNetworkSettingsRevision
@@ -3994,7 +4010,7 @@ final class SessionStore: ObservableObject {
         }
         photosBrowser.remember()
         isPhotosLibraryPresented = false
-        if previous?.snapshot.id != batch.snapshot.id {
+        if previous?.snapshot.id != batch.snapshot.id, !continuing {
             sort = PhotoSort(key: .captureDate, ascending: !batch.snapshot.query.newestFirst)
         }
         beginOpeningFolder(batch.folder, preservesReviewPreferences: true)
@@ -6102,7 +6118,7 @@ final class SessionStore: ObservableObject {
     }
 
     /// Exactly which photos a clean-up mode would remove.
-    private func cleanUpTargets(for mode: CleanUpMode) -> [Int] {
+    func cleanUpTargets(for mode: CleanUpMode) -> [Int] {
         switch mode {
         case .selection:
             return effectiveSelection.sorted()
@@ -6301,7 +6317,7 @@ final class SessionStore: ObservableObject {
 
     /// Counts a finished job toward the Store build's rating request and the
     /// first-job usage count; call before the job publishes its result.
-    private func recordFinishedJob(_ job: ReviewPromptJob) {
+    func recordFinishedJob(_ job: ReviewPromptJob) {
         if job.counts { usageCounts.recordFirst(\.firstFinish) }
         #if APP_STORE
         if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String {
@@ -6495,8 +6511,10 @@ final class SessionStore: ObservableObject {
     func requestCleanUp(_ mode: CleanUpMode) {
         guard canCleanUp else { return }
         cleanUpStalePhotos = []
+        photosDeletionPlan = nil
         flushPendingFilter()
         guard hasCleanUpTargets(for: mode), !takesSelection(mode) || mapAdmitsAction() else { return }
+        if photosBatch != nil { return requestPhotosDeletion(mode) }
         pendingCleanUp = mode
     }
 
@@ -6506,7 +6524,8 @@ final class SessionStore: ObservableObject {
     /// partial failure its already-trashed files are put back. If that
     /// rollback also fails, the app reports the inconsistent pair explicitly.
     func performCleanUp(_ mode: CleanUpMode) {
-        guard photosBatch == nil, !isNewFileOperationBlocked, !isRefreshingCamera else { return }
+        if photosBatch != nil { return performPhotosDeletion(mode) }
+        guard !isNewFileOperationBlocked, !isRefreshingCamera else { return }
         flushPendingFilter()
         guard !takesSelection(mode) || mapAdmitsAction() else { return }
         // Resolve targets first — .selection reads the live selection —
@@ -6676,6 +6695,54 @@ final class SessionStore: ObservableObject {
         #if APP_STORE
         appStoreReviewPrompt.jobDidSettle(store: self)
         #endif
+    }
+
+    // MARK: What `SessionStore+PhotosDeletion` changes here
+
+    func beginPhotosDeletion(check: CancelFlag? = nil) {
+        photosDeletionCheck = check
+        activeFileOperation = .photosDeletion
+        beginProgressFlow(.photosDeletion, origin: .sheet)
+    }
+
+    func endPhotosDeletion() {
+        endProgressFlow()
+        photosDeletionCheck = nil
+        activeFileOperation = nil
+    }
+
+    /// The next Rescan asks Photos again: the pinned list still names deleted items.
+    func photosReviewIsOutdated() { photosBatch?.hasDeletedItems = true }
+
+    /// Items that Photos no longer has leave the review, as after a folder's Clean Up. Nothing brings them back
+    /// here, so there is no Undo step, and earlier steps that were only about them go too. Their saved decisions
+    /// stay: a save only adds, so an item recovered in Photos gets its marks back.
+    func removeDeletedPhotos(_ assetIDs: Set<String>) async {
+        photosReviewIsOutdated()
+        let before = items, sort = sort
+        // The gate keeps the items as they are while the new lists are prepared, as opening prepares them.
+        let (kept, facets, index) = await Task.detached(priority: .userInitiated) {
+            let kept = before.filter { !($0.primaryFile.photosMedia.map { assetIDs.contains($0.assetID) } ?? false) }
+            let facets = SessionOpeningFacets(items: kept)
+            var index = PreparedSessionIndex()
+            index.rebuildItems(kept, sort: sort, subfolderGroupIDs: facets.subfolderGroupIDs)
+            return (kept, facets, index)
+        }.value
+        let previousItemID = currentItemID, previousIndex = currentIndex
+        let removedBefore = items.prefix(previousIndex).count { $0.primaryFile.photosMedia.map { assetIDs.contains($0.assetID) } ?? false }
+        setSelectionIndices([])
+        invalidateDuplicateBurstAnalysis(rebuildLayout: false)
+        items = kept
+        emptySessionReason = items.isEmpty ? .deletedFromPhotos : nil
+        rebuildDerivedData(physicalPairs: [], openingFacets: facets, openingIndex: index, openingSort: sort)
+        restoreCurrentItem(itemID: previousItemID, fallbackIndex: previousIndex - removedBefore)
+        undoStack.removeAll {
+            guard case .metadata(_, let changes, _) = $0 else { return false }
+            return !changes.contains { itemIndexByFileID[$0.previous.fileID] != nil }
+        }
+        if !synchronizeFilterRangesWithAvailableData() { applyFilter() }
+        markSessionChanged()
+        saveSession()
     }
 
     /// Rebuilds the current together/separate presentation from physical-file
@@ -9025,7 +9092,7 @@ final class SessionStore: ObservableObject {
     /// Shared Close/Open/Rescan/Quit barrier. The caller first raises either
     /// `isSessionTransitioning` or `isPreparingForTermination`, so no mutation
     /// can arrive after the generation checked here.
-    private func persistCurrentSessionIfNeededBeforeDiscard() async
+    func persistCurrentSessionIfNeededBeforeDiscard() async
         -> SessionPersistence.SaveResult? {
         cancelScheduledSave()
         capturePinnedPosition()

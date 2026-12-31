@@ -213,7 +213,9 @@ display/write checks, elapsed timers, and app preferences; all stay on the Mac.
    have permission to show.
 3. Explain **Choose Media Folder…** and supply sample media in review notes.
    Analysis is local. Only explicit Rename, Move, Organize, or Trash commands
-   change original names or locations; XMP writes affect sidecars. Mention optional
+   change original names or locations; XMP writes affect sidecars. In an Apple Photos
+   review, Clean Up asks first and then moves the chosen items to Recently Deleted
+   through PhotoKit, which shows its own confirmation. Mention optional
    video/audio features and the Command Palette, and paste the usage-counts
    review-notes paragraph above.
 4. Install SAMO DANNI EOOD’s (P6F95J4ZPA) Apple Distribution or Mac App

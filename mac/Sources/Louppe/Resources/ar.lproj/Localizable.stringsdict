@@ -3172,5 +3172,240 @@
 			<string>أزواج RAW+JPEG التي فُحص فيها ملف RAW فقط: %2$@.</string>
 		</dict>
 	</dict>
+	<key>Delete %lld items from Photos?</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>zero</key>
+			<string>حذف %2$@ عناصر من تطبيق الصور؟</string>
+			<key>one</key>
+			<string>حذف عنصر واحد من تطبيق الصور؟</string>
+			<key>two</key>
+			<string>حذف عنصرين من تطبيق الصور؟</string>
+			<key>few</key>
+			<string>حذف %2$@ عناصر من تطبيق الصور؟</string>
+			<key>many</key>
+			<string>حذف %2$@ عنصرًا من تطبيق الصور؟</string>
+			<key>other</key>
+			<string>حذف %2$@ عنصر من تطبيق الصور؟</string>
+		</dict>
+	</dict>
+	<key>Delete %lld items marked No from Photos?</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>zero</key>
+			<string>حذف %2$@ عناصر بقرار «لا» من تطبيق الصور؟</string>
+			<key>one</key>
+			<string>حذف عنصر واحد بقرار «لا» من تطبيق الصور؟</string>
+			<key>two</key>
+			<string>حذف عنصرين بقرار «لا» من تطبيق الصور؟</string>
+			<key>few</key>
+			<string>حذف %2$@ عناصر بقرار «لا» من تطبيق الصور؟</string>
+			<key>many</key>
+			<string>حذف %2$@ عنصرًا بقرار «لا» من تطبيق الصور؟</string>
+			<key>other</key>
+			<string>حذف %2$@ عنصر بقرار «لا» من تطبيق الصور؟</string>
+		</dict>
+	</dict>
+	<key>Delete %lld No or Unmarked items from Photos?</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>zero</key>
+			<string>حذف %2$@ عناصر بقرار «لا» أو بلا تحديد من تطبيق الصور؟</string>
+			<key>one</key>
+			<string>حذف عنصر واحد بقرار «لا» أو بلا تحديد من تطبيق الصور؟</string>
+			<key>two</key>
+			<string>حذف عنصرين بقرار «لا» أو بلا تحديد من تطبيق الصور؟</string>
+			<key>few</key>
+			<string>حذف %2$@ عناصر بقرار «لا» أو بلا تحديد من تطبيق الصور؟</string>
+			<key>many</key>
+			<string>حذف %2$@ عنصرًا بقرار «لا» أو بلا تحديد من تطبيق الصور؟</string>
+			<key>other</key>
+			<string>حذف %2$@ عنصر بقرار «لا» أو بلا تحديد من تطبيق الصور؟</string>
+		</dict>
+	</dict>
+	<key>%lld items are left out because Photos can’t delete them: they are shared, synced or already gone.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>zero</key>
+			<string>تم استثناء %2$@ عناصر لأن تطبيق الصور لا يستطيع الحذف: عناصر مشتركة أو متزامنة أو لم تعد موجودة.</string>
+			<key>one</key>
+			<string>تم استثناء عنصر واحد لأن تطبيق الصور لا يستطيع الحذف: عناصر مشتركة أو متزامنة أو لم تعد موجودة.</string>
+			<key>two</key>
+			<string>تم استثناء عنصرين لأن تطبيق الصور لا يستطيع الحذف: عناصر مشتركة أو متزامنة أو لم تعد موجودة.</string>
+			<key>few</key>
+			<string>تم استثناء %2$@ عناصر لأن تطبيق الصور لا يستطيع الحذف: عناصر مشتركة أو متزامنة أو لم تعد موجودة.</string>
+			<key>many</key>
+			<string>تم استثناء %2$@ عنصرًا لأن تطبيق الصور لا يستطيع الحذف: عناصر مشتركة أو متزامنة أو لم تعد موجودة.</string>
+			<key>other</key>
+			<string>تم استثناء %2$@ عنصر لأن تطبيق الصور لا يستطيع الحذف: عناصر مشتركة أو متزامنة أو لم تعد موجودة.</string>
+		</dict>
+	</dict>
+	<key>%lld burst covers are left out: Photos would delete the whole burst with them, including shots you don’t see here.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>zero</key>
+			<string>تم استثناء %2$@ أغلفة للقطات متتابعة: سيحذف تطبيق الصور معها اللقطات المتتابعة كلها، بما فيها لقطات لا تراها هنا.</string>
+			<key>one</key>
+			<string>تم استثناء غلاف واحد للقطات متتابعة: سيحذف تطبيق الصور معها اللقطات المتتابعة كلها، بما فيها لقطات لا تراها هنا.</string>
+			<key>two</key>
+			<string>تم استثناء غلافين للقطات متتابعة: سيحذف تطبيق الصور معها اللقطات المتتابعة كلها، بما فيها لقطات لا تراها هنا.</string>
+			<key>few</key>
+			<string>تم استثناء %2$@ أغلفة للقطات متتابعة: سيحذف تطبيق الصور معها اللقطات المتتابعة كلها، بما فيها لقطات لا تراها هنا.</string>
+			<key>many</key>
+			<string>تم استثناء %2$@ غلافًا للقطات متتابعة: سيحذف تطبيق الصور معها اللقطات المتتابعة كلها، بما فيها لقطات لا تراها هنا.</string>
+			<key>other</key>
+			<string>تم استثناء %2$@ غلاف للقطات متتابعة: سيحذف تطبيق الصور معها اللقطات المتتابعة كلها، بما فيها لقطات لا تراها هنا.</string>
+		</dict>
+	</dict>
+	<key>%@ of %lld items were deleted. The others are still in Photos.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>zero</key>
+			<string>تم حذف %3$@ من أصل %2$@ عناصر. لا تزال العناصر الأخرى في تطبيق الصور.</string>
+			<key>one</key>
+			<string>تم حذف %3$@ من أصل عنصر واحد. لا تزال العناصر الأخرى في تطبيق الصور.</string>
+			<key>two</key>
+			<string>تم حذف %3$@ من أصل عنصرين. لا تزال العناصر الأخرى في تطبيق الصور.</string>
+			<key>few</key>
+			<string>تم حذف %3$@ من أصل %2$@ عناصر. لا تزال العناصر الأخرى في تطبيق الصور.</string>
+			<key>many</key>
+			<string>تم حذف %3$@ من أصل %2$@ عنصرًا. لا تزال العناصر الأخرى في تطبيق الصور.</string>
+			<key>other</key>
+			<string>تم حذف %3$@ من أصل %2$@ عنصر. لا تزال العناصر الأخرى في تطبيق الصور.</string>
+		</dict>
+	</dict>
+	<key>Includes %lld No and %lld Unmarked items. Stars and color labels do not protect them.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>يشمل %1$#@count1@ و%3$#@count2@. لا تحميها النجوم والتصنيفات اللونية.</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>zero</key>
+			<string>%2$@ عناصر بقرار «لا»</string>
+			<key>one</key>
+			<string>عنصر واحد بقرار «لا»</string>
+			<key>two</key>
+			<string>عنصرين بقرار «لا»</string>
+			<key>few</key>
+			<string>%2$@ عناصر بقرار «لا»</string>
+			<key>many</key>
+			<string>%2$@ عنصرًا بقرار «لا»</string>
+			<key>other</key>
+			<string>%2$@ عنصر بقرار «لا»</string>
+		</dict>
+		<key>count2</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>zero</key>
+			<string>%4$@ عناصر بلا تحديد</string>
+			<key>one</key>
+			<string>عنصر واحد بلا تحديد</string>
+			<key>two</key>
+			<string>عنصرين بلا تحديد</string>
+			<key>few</key>
+			<string>%4$@ عناصر بلا تحديد</string>
+			<key>many</key>
+			<string>%4$@ عنصرًا بلا تحديد</string>
+			<key>other</key>
+			<string>%4$@ عنصر بلا تحديد</string>
+		</dict>
+	</dict>
+	<key>All %lld items of this review are considered, even those hidden by filters.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>zero</key>
+			<string>يؤخذ في الحسبان %2$@ عناصر من هذه المراجعة، حتى لو أخفتها المرشحات.</string>
+			<key>one</key>
+			<string>يؤخذ في الحسبان عنصر واحد من هذه المراجعة، حتى لو أخفتها المرشحات.</string>
+			<key>two</key>
+			<string>يؤخذ في الحسبان عنصران من هذه المراجعة، حتى لو أخفتها المرشحات.</string>
+			<key>few</key>
+			<string>يؤخذ في الحسبان %2$@ عناصر من هذه المراجعة، حتى لو أخفتها المرشحات.</string>
+			<key>many</key>
+			<string>يؤخذ في الحسبان %2$@ عنصرًا من هذه المراجعة، حتى لو أخفتها المرشحات.</string>
+			<key>other</key>
+			<string>يؤخذ في الحسبان %2$@ عنصر من هذه المراجعة، حتى لو أخفتها المرشحات.</string>
+		</dict>
+	</dict>
+	<key>Only %lld selected items are considered.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>zero</key>
+			<string>يؤخذ في الحسبان %2$@ عناصر من العناصر المحددة فقط.</string>
+			<key>one</key>
+			<string>يؤخذ في الحسبان عنصر واحد من العناصر المحددة فقط.</string>
+			<key>two</key>
+			<string>يؤخذ في الحسبان عنصران من العناصر المحددة فقط.</string>
+			<key>few</key>
+			<string>يؤخذ في الحسبان %2$@ عناصر من العناصر المحددة فقط.</string>
+			<key>many</key>
+			<string>يؤخذ في الحسبان %2$@ عنصرًا من العناصر المحددة فقط.</string>
+			<key>other</key>
+			<string>يؤخذ في الحسبان %2$@ عنصر من العناصر المحددة فقط.</string>
+		</dict>
+	</dict>
 </dict>
 </plist>

@@ -1,4 +1,4 @@
 /* Photos permission prompt. */
-"NSPhotoLibraryUsageDescription" = "अपनी Photos लाइब्रेरी की समीक्षा करें और पुष्टि किए गए चयन ऐल्बम में जोड़ें। समीक्षा के आपके फ़ैसले Louppe में ही रहते हैं।";
+"NSPhotoLibraryUsageDescription" = "अपनी Photos लाइब्रेरी की समीक्षा करें, पुष्टि किए गए चयन ऐल्बम में जोड़ें और जिन फ़ोटो और वीडियो की आप पुष्टि करें उन्हें डिलीट करें। डिलीट किए गए आइटम Photos में “हालिया डिलीट किए गए” में जाते हैं। समीक्षा के आपके फ़ैसले Louppe में ही रहते हैं।";
 /* Cameras, cards and drives permission prompt. */
 "NSRemovableVolumesUsageDescription" = "अपने कैमरे, कार्ड और ड्राइव की फ़ोटो और वीडियो देखें। Louppe जुड़े हुए कैमरे से तभी कुछ मिटाता है जब आप सफ़ाई की पुष्टि करते हैं।";

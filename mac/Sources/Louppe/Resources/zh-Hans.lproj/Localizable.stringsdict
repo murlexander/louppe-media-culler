@@ -1822,5 +1822,140 @@
 			<string>%2$@ 组 RAW+JPEG 只检查了 RAW 文件。</string>
 		</dict>
 	</dict>
+	<key>Delete %lld items from Photos?</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>other</key>
+			<string>从“照片”中删除 %2$@ 个项目？</string>
+		</dict>
+	</dict>
+	<key>Delete %lld items marked No from Photos?</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>other</key>
+			<string>从“照片”中删除标为“否”的 %2$@ 个项目？</string>
+		</dict>
+	</dict>
+	<key>Delete %lld No or Unmarked items from Photos?</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>other</key>
+			<string>从“照片”中删除标为“否”或未标记的 %2$@ 个项目？</string>
+		</dict>
+	</dict>
+	<key>%lld items are left out because Photos can’t delete them: they are shared, synced or already gone.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>other</key>
+			<string>已排除 %2$@ 个项目，因为“照片”无法删除它们：它们是共享项目、同步项目或已不存在。</string>
+		</dict>
+	</dict>
+	<key>%lld burst covers are left out: Photos would delete the whole burst with them, including shots you don’t see here.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>other</key>
+			<string>已排除 %2$@ 张连拍封面：删除封面时，“照片”会删除整组连拍，包括此处未显示的照片。</string>
+		</dict>
+	</dict>
+	<key>%@ of %lld items were deleted. The others are still in Photos.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>other</key>
+			<string>已删除 %3$@ 个项目，共 %2$@ 个。其余项目仍在“照片”中。</string>
+		</dict>
+	</dict>
+	<key>Includes %lld No and %lld Unmarked items. Stars and color labels do not protect them.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>包括 %1$#@count1@和 %3$#@count2@。星级和颜色标签不会保护它们。</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>other</key>
+			<string>%2$@ 个「否」项目</string>
+		</dict>
+		<key>count2</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>other</key>
+			<string>%4$@ 个未标记项目</string>
+		</dict>
+	</dict>
+	<key>All %lld items of this review are considered, even those hidden by filters.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>other</key>
+			<string>将考虑本次审阅中的全部 %2$@ 个项目，包括被筛选条件隐藏的项目。</string>
+		</dict>
+	</dict>
+	<key>Only %lld selected items are considered.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>other</key>
+			<string>只考虑所选的 %2$@ 个项目。</string>
+		</dict>
+	</dict>
 </dict>
 </plist>

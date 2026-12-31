@@ -775,6 +775,9 @@ final class LouppeApplicationDelegate: NSObject, NSApplicationDelegate {
             case .photosOrganization:
                 alert.messageText = L10n.text("Photos albums are still being updated")
                 alert.informativeText = L10n.text("Cancel the album update or wait for verification to finish, then quit.")
+            case .photosDeletion:
+                alert.messageText = L10n.text("Items are still being deleted from Photos")
+                alert.informativeText = L10n.text("Answer the question from macOS or wait for Photos to finish, then quit.")
             case .cleanUp:
                 alert.messageText = L10n.text("Clean Up is still running")
                 alert.informativeText = L10n.text("Wait for Trash or restore to finish, then quit.")

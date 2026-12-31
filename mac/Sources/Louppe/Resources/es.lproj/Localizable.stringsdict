@@ -2362,5 +2362,180 @@
 			<string>En %2$@ pares RAW+JPEG solo se revisó el archivo RAW.</string>
 		</dict>
 	</dict>
+	<key>Delete %lld items from Photos?</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>¿Eliminar %2$@ elemento de Fotos?</string>
+			<key>many</key>
+			<string>¿Eliminar %2$@ elementos de Fotos?</string>
+			<key>other</key>
+			<string>¿Eliminar %2$@ elementos de Fotos?</string>
+		</dict>
+	</dict>
+	<key>Delete %lld items marked No from Photos?</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>¿Eliminar de Fotos %2$@ elemento marcado No?</string>
+			<key>many</key>
+			<string>¿Eliminar de Fotos %2$@ elementos marcados No?</string>
+			<key>other</key>
+			<string>¿Eliminar de Fotos %2$@ elementos marcados No?</string>
+		</dict>
+	</dict>
+	<key>Delete %lld No or Unmarked items from Photos?</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>¿Eliminar de Fotos %2$@ elemento marcado No o sin marcar?</string>
+			<key>many</key>
+			<string>¿Eliminar de Fotos %2$@ elementos marcados No o sin marcar?</string>
+			<key>other</key>
+			<string>¿Eliminar de Fotos %2$@ elementos marcados No o sin marcar?</string>
+		</dict>
+	</dict>
+	<key>%lld items are left out because Photos can’t delete them: they are shared, synced or already gone.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>Se omite %2$@ elemento porque Fotos no puede eliminarlo: es compartido, está sincronizado o ya no existe.</string>
+			<key>many</key>
+			<string>Se omiten %2$@ elementos porque Fotos no puede eliminarlos: son compartidos, están sincronizados o ya no existen.</string>
+			<key>other</key>
+			<string>Se omiten %2$@ elementos porque Fotos no puede eliminarlos: son compartidos, están sincronizados o ya no existen.</string>
+		</dict>
+	</dict>
+	<key>%lld burst covers are left out: Photos would delete the whole burst with them, including shots you don’t see here.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>Se omite %2$@ portada de ráfaga: Fotos eliminaría con ella toda la ráfaga, incluidas las fotos que no ves aquí.</string>
+			<key>many</key>
+			<string>Se omiten %2$@ portadas de ráfaga: Fotos eliminaría con ellas toda la ráfaga, incluidas las fotos que no ves aquí.</string>
+			<key>other</key>
+			<string>Se omiten %2$@ portadas de ráfaga: Fotos eliminaría con ellas toda la ráfaga, incluidas las fotos que no ves aquí.</string>
+		</dict>
+	</dict>
+	<key>%@ of %lld items were deleted. The others are still in Photos.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>Se eliminó %3$@ de %2$@ elemento. Los demás siguen en Fotos.</string>
+			<key>many</key>
+			<string>Se eliminaron %3$@ de %2$@ elementos. Los demás siguen en Fotos.</string>
+			<key>other</key>
+			<string>Se eliminaron %3$@ de %2$@ elementos. Los demás siguen en Fotos.</string>
+		</dict>
+	</dict>
+	<key>Includes %lld No and %lld Unmarked items. Stars and color labels do not protect them.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>Incluye %1$#@count1@ y %3$#@count2@. Las estrellas y las etiquetas de color no los protegen.</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%2$@ elemento No</string>
+			<key>many</key>
+			<string>%2$@ elementos No</string>
+			<key>other</key>
+			<string>%2$@ elementos No</string>
+		</dict>
+		<key>count2</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%4$@ elemento sin marcar</string>
+			<key>many</key>
+			<string>%4$@ elementos sin marcar</string>
+			<key>other</key>
+			<string>%4$@ elementos sin marcar</string>
+		</dict>
+	</dict>
+	<key>All %lld items of this review are considered, even those hidden by filters.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>Se considera %2$@ elemento de esta revisión, aunque esté oculto por los filtros.</string>
+			<key>many</key>
+			<string>Se consideran los %2$@ elementos de esta revisión, incluidos los ocultos por filtros.</string>
+			<key>other</key>
+			<string>Se consideran los %2$@ elementos de esta revisión, incluidos los ocultos por filtros.</string>
+		</dict>
+	</dict>
+	<key>Only %lld selected items are considered.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>Solo se considera %2$@ elemento seleccionado.</string>
+			<key>many</key>
+			<string>Solo se consideran %2$@ elementos seleccionados.</string>
+			<key>other</key>
+			<string>Solo se consideran %2$@ elementos seleccionados.</string>
+		</dict>
+	</dict>
 </dict>
 </plist>

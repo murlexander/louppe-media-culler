@@ -118,6 +118,8 @@ struct PhotosReviewBatch: Sendable {
     /// Complete membership, with no original or representation files required.
     var reviewItems: [PhotoItem]? = nil
     var mediaSession: PhotosMediaSession? = nil
+    /// Louppe deleted items of this review, so its pinned selection names some that are gone.
+    var hasDeletedItems = false
 }
 
 enum PhotosLibraryError: LocalizedError {

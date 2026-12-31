@@ -9,6 +9,7 @@ A user sends rejected items to the macOS Trash. Clean Up offers Trash No…, Tra
 - `cleanup-scope` limits Clean Up to All Media, Filtered or Selected.
 - `cleanup-undo` restores the trashed batch with ⌘Z.
 - `cleanup-selection` trashes the selection with ⌘⌫ and no dialog.
+- `cleanup-photos` deletes from an opened Apple Photos review into Recently Deleted, after a confirmation that counts what is left out. There is no Undo, and ⌘⌫ asks first.
 
 ## How to get to it (user POV)
 
@@ -32,6 +33,7 @@ Tier B:
 - **Safety and availability.** Run `Scripts/test.sh --filter 'CleanUpWorkerSafetyTests|CleanUpAvailabilityTests'`. Both pass.
 - **Confirmation.** Run `Scripts/capture_ui.sh --topic verify dialog-clean-up`. The dialog shows separate No and Unmarked counts and a `Trash` button.
 - **Progress.** Run `Scripts/capture_ui.sh --topic verify panel-clean-up-progress`. The glass progress panel sits over the locked window.
+- **Apple Photos.** Run `Scripts/test.sh --filter PhotosOrganizationSessionTests`, then `Scripts/capture_ui.sh --topic verify 'dialog-photos-delete*'`. The pictures show the menu and the confirmation for a made-up library, laid out as a page.
 
 Tier C (handover):
 
@@ -41,6 +43,7 @@ Tier C (handover):
 
 ## Gotchas
 
+- Never try `cleanup-photos` in the real app. This Mac’s Photos library is Alex’s own and syncs to his other devices. Only he deletes there.
 - Clean Up moves the generated files to Alex's real Trash. Restore them with ⌘Z before cleanup. Never empty the Trash.
 - The confirmation is destructive. Click `Trash` by name, never with Return on an unknown default button.
 - Without Full Disk Access the Trash listing reads "unreadable". Prove the move from the media listing and check Finder's Trash during the handover.

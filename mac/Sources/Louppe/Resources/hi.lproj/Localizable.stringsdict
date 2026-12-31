@@ -2092,5 +2092,160 @@
 			<string>%2$@ RAW+JPEG जोड़ियों में केवल RAW फ़ाइल की जाँच हुई।</string>
 		</dict>
 	</dict>
+	<key>Delete %lld items from Photos?</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%2$@ आइटम Photos से डिलीट करें?</string>
+			<key>other</key>
+			<string>%2$@ आइटम Photos से डिलीट करें?</string>
+		</dict>
+	</dict>
+	<key>Delete %lld items marked No from Photos?</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>“नहीं” चिह्नित %2$@ आइटम Photos से डिलीट करें?</string>
+			<key>other</key>
+			<string>“नहीं” चिह्नित %2$@ आइटम Photos से डिलीट करें?</string>
+		</dict>
+	</dict>
+	<key>Delete %lld No or Unmarked items from Photos?</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>“नहीं” चिह्नित या अचिह्नित %2$@ आइटम Photos से डिलीट करें?</string>
+			<key>other</key>
+			<string>“नहीं” चिह्नित या अचिह्नित %2$@ आइटम Photos से डिलीट करें?</string>
+		</dict>
+	</dict>
+	<key>%lld items are left out because Photos can’t delete them: they are shared, synced or already gone.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%2$@ आइटम छोड़ा गया है, क्योंकि Photos उसे डिलीट नहीं कर सकता: वह शेयर किया गया, सिंक किया गया या पहले ही हट चुका है।</string>
+			<key>other</key>
+			<string>%2$@ आइटम छोड़े गए हैं, क्योंकि Photos उन्हें डिलीट नहीं कर सकता: वे शेयर किए गए, सिंक किए गए या पहले ही हट चुके हैं।</string>
+		</dict>
+	</dict>
+	<key>%lld burst covers are left out: Photos would delete the whole burst with them, including shots you don’t see here.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%2$@ बर्स्ट कवर छोड़ा गया है: Photos उसके साथ पूरा बर्स्ट डिलीट कर देगा, वे शॉट भी जो यहाँ नहीं दिखते।</string>
+			<key>other</key>
+			<string>%2$@ बर्स्ट कवर छोड़े गए हैं: Photos उनके साथ पूरा बर्स्ट डिलीट कर देगा, वे शॉट भी जो यहाँ नहीं दिखते।</string>
+		</dict>
+	</dict>
+	<key>%@ of %lld items were deleted. The others are still in Photos.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%2$@ आइटम में से %3$@ डिलीट हुआ। बाकी अब भी Photos में हैं।</string>
+			<key>other</key>
+			<string>%2$@ आइटम में से %3$@ डिलीट हुए। बाकी अब भी Photos में हैं।</string>
+		</dict>
+	</dict>
+	<key>Includes %lld No and %lld Unmarked items. Stars and color labels do not protect them.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>इसमें %1$#@count1@ और %3$#@count2@ शामिल हैं। स्टार और रंग लेबल इन्हें नहीं बचाते।</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%2$@ “नहीं” आइटम</string>
+			<key>other</key>
+			<string>%2$@ “नहीं” आइटम</string>
+		</dict>
+		<key>count2</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%4$@ अचिह्नित आइटम</string>
+			<key>other</key>
+			<string>%4$@ अचिह्नित आइटम</string>
+		</dict>
+	</dict>
+	<key>All %lld items of this review are considered, even those hidden by filters.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>इस समीक्षा का %2$@ आइटम शामिल है, भले ही वह फ़िल्टर से छिपा हो।</string>
+			<key>other</key>
+			<string>इस समीक्षा के सभी %2$@ आइटम शामिल हैं, फ़िल्टर से छिपे हुए भी।</string>
+		</dict>
+	</dict>
+	<key>Only %lld selected items are considered.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>केवल %2$@ चयनित आइटम शामिल है।</string>
+			<key>other</key>
+			<string>केवल %2$@ चयनित आइटम शामिल हैं।</string>
+		</dict>
+	</dict>
 </dict>
 </plist>

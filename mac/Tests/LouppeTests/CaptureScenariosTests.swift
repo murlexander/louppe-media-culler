@@ -841,6 +841,12 @@ final class CaptureScenariosTests: XCTestCase {
             fixture.store.requestCleanUp(.keepOnlyYes)
             return Surface(view: AnyView(SessionView(store: fixture.store)), size: CGSize(width: 1280, height: 800), requiresToolbar: true)
         },
+        Scenario(name: "dialog-photos-delete", description: "Clean Up in an Apple Photos review with 4 selected: its menu and its confirmation, laid out as a page.") { fixture in
+            try await fixture.photosDeletion(.selection)
+        },
+        Scenario(name: "dialog-photos-delete-left-out", description: "The same for Trash No, with shared items and a burst cover left out.") { fixture in
+            try await fixture.photosDeletion(.trashNo, locked: ["asset-4", "asset-5"], bursts: ["asset-6": ["unseen"]])
+        },
         Scenario(name: "dialog-clear-stars-labels", description: "Clear Stars and Labels confirmation for more than 15 items (live capture shows the alert).") { fixture in
             _ = try fixture.sortedCollection(mode: .grid, direction: .leftToRight)
             fixture.store.selectAllVisible()
@@ -1032,7 +1038,7 @@ final class CaptureScenariosTests: XCTestCase {
                         }
                     }
                 }
-                if scenario.name == "session-photos-portrait" {
+                if scenario.name == "session-photos-portrait" || scenario.name.hasPrefix("dialog-photos-delete") {
                     await fixture.closePortrait()
                 }
                 if scenario.name.hasPrefix("session-gallery-video") { fixture.store.videoPlayback.stop() }
@@ -1192,6 +1198,7 @@ final class CaptureScenariosTests: XCTestCase {
         var items: [PhotoItem] = []
         var drives: ConnectedDrivesStore?
         var portraitFixture: PhotosVideoFixture?
+        private var photosFixture: LazyPhotosFixture?
         var portraitLease: PhotosOriginalLease?
         private var measuringHosts: [NSView] = []
         #if !APP_STORE
@@ -1249,6 +1256,41 @@ final class CaptureScenariosTests: XCTestCase {
                 captureDate: Date(timeIntervalSince1970: 1_792_441_000), cameraModel: "Synthetic camera", lensModel: nil,
                 mediaKind: .video, duration: 8, videoDimensions: CGSize(width: 640, height: 360),
                 videoIsPlayable: true, fileSize: 1))
+        }
+
+        /// Menus and dialogs are not drawn offscreen, so their real contents are laid out in a view.
+        func photosDeletion(_ mode: CleanUpMode, locked: Set<String> = [], bursts: [String: Set<String>] = [:]) async throws -> Surface {
+            let fixture = try LazyPhotosFixture()
+            photosFixture = fixture
+            await fixture.deletion.set(locked: locked, bursts: bursts)
+            let store = fixture.store()
+            await store.photosBrowser.load()
+            store.openPhotosSelection()
+            try await settle { store.items.count == 2_003 && !store.isFileOperationRunning }
+            for index in 0..<7 { store.rate(.no, at: index) }
+            store.setSelection([0, 1, 2, 3])
+            store.cleanUpScope = mode == .selection ? .selected : .all
+            store.requestCleanUp(mode)
+            try await settle { store.photosDeletionPlan != nil }
+            let plan = try XCTUnwrap(store.photosDeletionPlan)
+            let view = HStack(alignment: .top, spacing: 32) {
+                VStack(alignment: .leading, spacing: 8) { CleanUpMenuItems(store: store) }
+                    .buttonStyle(.plain).frame(width: 250)
+                VStack(spacing: 12) {
+                    Text(plan.title).font(.headline)
+                    Text(store.photosDeletionMessage(plan)).font(.callout)
+                    Button(L10n.text("Delete"), role: .destructive) {}
+                    Button(L10n.text("Cancel"), role: .cancel) {}
+                }
+                .multilineTextAlignment(.center).frame(width: 300)
+            }
+            .padding(32).background(Color(nsColor: .windowBackgroundColor))
+            return Surface(view: AnyView(view), size: NSHostingView(rootView: view).fittingSize)
+        }
+
+        private func settle(_ done: () -> Bool) async throws {
+            for _ in 0..<500 where !done() { try await Task.sleep(for: .milliseconds(10)) }
+            XCTAssertTrue(done())
         }
 
         func photosPortrait(scanFails: Bool = false) async throws -> Surface {
@@ -1331,6 +1373,7 @@ final class CaptureScenariosTests: XCTestCase {
             portraitLease = nil
             await portraitFixture?.session.stop()
             portraitFixture?.remove()
+            photosFixture?.remove()
             portraitFixture = nil
         }
 

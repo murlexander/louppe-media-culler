@@ -17,6 +17,8 @@ struct SessionEmptyView: View {
         switch reason {
         case .trashedUndoable:
             return L10n.text("Everything is in the Trash")
+        case .deletedFromPhotos:
+            return L10n.text("Everything here was deleted")
         case .movedOut:
             return L10n.text("Everything was moved")
         case .unavailableAfterFailedRestore:
@@ -28,7 +30,7 @@ struct SessionEmptyView: View {
 
     private var systemImage: String {
         switch reason {
-        case .trashedUndoable:
+        case .trashedUndoable, .deletedFromPhotos:
             return "trash"
         case .movedOut:
             return "folder"
@@ -45,6 +47,8 @@ struct SessionEmptyView: View {
             return L10n.text("Undo Clean Up with ⌘Z before closing this session, while the files remain in Trash.")
         case .trashedUndoable:
             return L10n.text("The items were moved to the Trash.")
+        case .deletedFromPhotos:
+            return L10n.text("The items are in Recently Deleted in Photos, where you can recover them for about 30 days.")
         case .movedOut:
             return L10n.text("Originals are intact at the destination. Move exports cannot be undone.")
         case .unavailableAfterFailedRestore:

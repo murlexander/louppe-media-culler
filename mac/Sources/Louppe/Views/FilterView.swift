@@ -98,7 +98,7 @@ struct FilterView: View {
             if let batch = store.photosBatch {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {
-                        Text(L10n.plural("Apple Photos · %lld items", batch.range.total))
+                        Text(L10n.plural("Apple Photos · %lld items", batch.range.isEntireSelection ? store.items.count : batch.range.total))
                             .font(.callout)
                         Spacer(minLength: 6)
                         Button(L10n.text("Choose Photos…")) { store.requestPhotosLibraryFromFilter() }

@@ -1,4 +1,4 @@
 /* Photos permission prompt. */
-"NSPhotoLibraryUsageDescription" = "审阅你的照片图库，并将已确认的选择添加到相簿。你的审阅决定保留在 Louppe 中。";
+"NSPhotoLibraryUsageDescription" = "审阅你的照片图库，将已确认的选择添加到相簿，并删除你确认的照片和视频。删除的项目会移到“照片”的“最近删除”中。你的审阅决定保留在 Louppe 中。";
 /* Cameras, cards and drives permission prompt. */
 "NSRemovableVolumesUsageDescription" = "显示相机、存储卡和驱动器中的照片和视频。只有在你确认“清理”后，Louppe 才会从所连接的相机中删除文件。";
