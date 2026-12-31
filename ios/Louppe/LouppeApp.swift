@@ -11,6 +11,8 @@ struct LouppeApp: App {
         let support = Self.support, counts = Self.counts, model = Self.start()
         model.gaveMark = { support.sorted(); counts.happened(.firstMark) }
         model.reached = counts.happened
+        // At once, while iOS still puts up the first screen. That screen would begin it more than a tenth of a second later.
+        Task.immediate { await model.load() }
         _model = State(initialValue: model)
         _support = State(initialValue: support)
         _counts = State(initialValue: counts)

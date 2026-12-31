@@ -47,7 +47,6 @@ struct HomeScreen: View {
         .sheet(isPresented: $asksForDates) { DatesSheet { path.append(.source($0)) } }
         .sheet(isPresented: $picksMore) { LimitedPicker().ignoresSafeArea() }
         .modifier(SupportHosting(sheet: $support, isElsewhere: !path.isEmpty || asksForDates || picksMore))
-        .task { await model.load() }
         .task(id: model.isLoaded) { await goBack() }
         .onChange(of: path) {
             if case .source = path.last { return }

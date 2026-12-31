@@ -481,14 +481,16 @@ final class LouppeModel {
 /// Runs one at a time. Asked again meanwhile, however often, it runs once more. Everyone waits for the last.
 @MainActor final class OneAtATime {
     private var running: Task<Void, Never>?
-    private var isAsked = false
+    private var isRunning = false, isAsked = false
 
     func run(_ work: @escaping @MainActor () async -> Void) async {
         isAsked = true
-        if running == nil {
-            running = Task {
+        if !isRunning {
+            isRunning = true
+            // It begins here and now: at the start of the app, the main thread is busy for long after.
+            running = Task.immediate {
                 while isAsked { isAsked = false; await work() }
-                running = nil
+                isRunning = false
             }
         }
         await running?.value
