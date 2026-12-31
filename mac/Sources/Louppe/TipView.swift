@@ -9,7 +9,7 @@ struct TipView: View {
         VStack(alignment: .leading, spacing: 16) {
             Text(L10n.text("Support Louppe"))
                 .font(.title2.bold())
-            Text(L10n.paragraph(L10n.text("I make Louppe, and it’s free for everyone. Tips help me keep building it.")))
+            Text(L10n.paragraph(L10n.text("I made Louppe to pick the good photos quickly, and it’s free for everyone. If it saves you time, a tip supports my work.")))
                 .fixedSize(horizontal: false, vertical: true)
             Text(L10n.text("A tip is a one-time purchase and doesn’t unlock anything."))
                 .fixedSize(horizontal: false, vertical: true)

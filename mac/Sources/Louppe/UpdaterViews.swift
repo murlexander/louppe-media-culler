@@ -210,7 +210,7 @@ struct LouppeSettingsView: View {
                             return .systemAction
                         })
                     #endif
-                    Text(L10n.paragraph(L10n.text("I make Louppe, and it’s free for everyone. Tips help me keep building it.")))
+                    Text(L10n.paragraph(L10n.text("I made Louppe to pick the good photos quickly, and it’s free for everyone. If it saves you time, a tip supports my work.")))
                         .font(.callout)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)

@@ -33,16 +33,16 @@ struct SupportLetterView: View {
     private var paragraphs: [String] {
         switch letter {
         case .release116:
-            [L10n.text("Louppe 1.16 is much faster, especially in big folders."),
-             L10n.text("There’s also a map of where you took your photos, and you can pick your own accent color in Settings."),
+            [L10n.text("Louppe 1.16 gets you to your best photos faster, most of all in big folders."),
+             L10n.text("You can also choose straight from a camera on a cable, or pick out the photos from one place on a map."),
              L10n.text("Louppe for iPhone and iPad is coming in the next few weeks."),
-             L10n.text("I make Louppe, and it’s free for everyone. If you like it, you can help me keep building it.")]
+             L10n.text("I make Louppe, and it’s free for everyone. If it saves you time, you can support my work.")]
         case .support:
-            [L10n.text("I’m a photographer, and I make Louppe. It’s free for everyone, and it will stay that way."),
-             L10n.text("If you like it, you can help me keep building it.")]
+            [L10n.text("I’m a photographer, and I made Louppe to pick the good photos quickly when there are too many."),
+             L10n.text("It’s free for everyone, and it will stay that way. If it saves you time, you can support my work.")]
         case .again:
-            [L10n.text("You’ve been using Louppe for a while now, so I hope it’s useful."),
-             L10n.text("It’s still free. If you’d like to help me keep building it, you can leave a tip.")]
+            [L10n.text("You’ve been using Louppe for a while now, so I hope it saves you time."),
+             L10n.text("It’s still free. If you’d like to support my work, you can leave a tip.")]
         }
     }
 
