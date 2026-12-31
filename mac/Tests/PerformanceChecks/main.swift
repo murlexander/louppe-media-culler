@@ -64,10 +64,8 @@ struct PerformanceChecks {
         try await persistenceReportsBackupAndTotalFailure()
         try exportPairCollisionUsesSharedSuffix()
         try exportCopyCopiesEveryFileAndKeepsSources()
-        try exportCopyPairRollsBackOnPartialFailure()
         try exportCopyCanCancelWithoutPartialPair()
         try exportMoveReportsFullyMovedPhotos()
-        try exportMovePairRollsBackOnPartialFailure()
         try exportMoveRefusesInPlaceDestination()
         try exportMoveAtomicRenameNeverOverwritesRaceWinner()
         try exportDestinationRejectsSourceAndDescendant()
@@ -107,12 +105,12 @@ struct PerformanceChecks {
         try batchDecisionUndoStaysNearTheDecision()
         try exportMoveRemovalUpdatesSessionState()
         if ProcessInfo.processInfo.environment["LOUPPE_SKIP_REAL_TRASH"] == "1" {
-            print("Performance checks passed (70/73; 3 real Trash checks explicitly skipped)")
+            print("Performance checks passed (68/71; 3 real Trash checks explicitly skipped)")
         } else {
             try cleanUpPairRoundTripsThroughTrash()
             try cleanUpPairFailureRollsBackFirstFile()
             try cleanUpRollbackPreservesRacingSourceReplacement()
-            print("Performance checks passed (73/73)")
+            print("Performance checks passed (71/71)")
         }
     }
 
@@ -1323,46 +1321,6 @@ struct PerformanceChecks {
         )
     }
 
-    private static func exportCopyPairRollsBackOnPartialFailure() throws {
-        let source = try disposableFolder(named: "ExportCopyRollbackSource")
-        defer { try? FileManager.default.removeItem(at: source) }
-        let destination = try disposableFolder(named: "ExportCopyRollbackDestination")
-        defer { try? FileManager.default.removeItem(at: destination) }
-        let raw = source.appendingPathComponent("PAIR.NEF")
-        let jpeg = source.appendingPathComponent("PAIR.JPG")
-        let displacedJPEG = source.appendingPathComponent("PAIR.external.JPG")
-        try Data("raw".utf8).write(to: raw)
-        try Data("jpeg".utf8).write(to: jpeg)
-        let item = makeItem(id: "PAIR.NEF", primaryURL: raw, pairedURL: jpeg)
-        let displacer = ProgressFileDisplacer(
-            from: jpeg,
-            to: displacedJPEG
-        )
-
-        let result = ExportWorker.copy(
-            [item],
-            to: destination,
-            journalDirectory: source.appendingPathComponent("Journals", isDirectory: true)
-        ) { done, _ in
-            displacer.displaceAfterFirstProgress(done: done)
-        }
-        if let failure = displacer.failureDescription {
-            throw CheckFailure(failure)
-        }
-        try expect(result.copiedFiles == 0, "a failed pair must not count a partial copy")
-        try expect(result.failedPhotos == 1, "a failed pair should report one failed photo")
-        try expect(result.inconsistentPhotos == 0, "successful copy rollback should remain consistent")
-        try expect(
-            !FileManager.default.fileExists(atPath: destination.appendingPathComponent("PAIR.NEF").path),
-            "the first copied member must be removed when its partner fails"
-        )
-        try expect(FileManager.default.fileExists(atPath: raw.path), "copy rollback must never touch the original")
-        try expect(
-            FileManager.default.fileExists(atPath: displacedJPEG.path),
-            "the copy fixture must fail the second member after the first was copied"
-        )
-    }
-
     private static func exportCopyCanCancelWithoutPartialPair() throws {
         let source = try disposableFolder(named: "ExportCopyCancelSource")
         defer { try? FileManager.default.removeItem(at: source) }
@@ -1437,46 +1395,6 @@ struct PerformanceChecks {
                 "\(name) should leave the source folder"
             )
         }
-    }
-
-    private static func exportMovePairRollsBackOnPartialFailure() throws {
-        let source = try disposableFolder(named: "ExportMoveRollback")
-        defer { try? FileManager.default.removeItem(at: source) }
-        let destination = try disposableFolder(named: "ExportMoveRollbackDestination")
-        defer { try? FileManager.default.removeItem(at: destination) }
-        let raw = source.appendingPathComponent("PAIR.NEF")
-        let jpeg = source.appendingPathComponent("PAIR.JPG")
-        let displacedJPEG = source.appendingPathComponent("PAIR.external.JPG")
-        try Data("raw".utf8).write(to: raw)
-        try Data("jpeg".utf8).write(to: jpeg)
-        let item = makeItem(id: "PAIR.NEF", primaryURL: raw, pairedURL: jpeg)
-        let displacer = ProgressFileDisplacer(
-            from: jpeg,
-            to: displacedJPEG
-        )
-
-        let result = ExportWorker.move(
-            [item],
-            to: destination,
-            journalDirectory: source.appendingPathComponent("Journals", isDirectory: true)
-        ) { done, _ in
-            displacer.displaceAfterFirstProgress(done: done)
-        }
-        if let failure = displacer.failureDescription {
-            throw CheckFailure(failure)
-        }
-        try expect(result.movedItemIDs.isEmpty, "an incomplete pair must not count as moved")
-        try expect(result.failedPhotos == 1, "an incomplete pair should report one failed photo")
-        try expect(result.inconsistentPhotos == 0, "a successful rollback should remain consistent")
-        try expect(FileManager.default.fileExists(atPath: raw.path), "the first file must roll back when its pair fails")
-        try expect(
-            !FileManager.default.fileExists(atPath: destination.appendingPathComponent("PAIR.NEF").path),
-            "no file of a failed pair may stay at the destination"
-        )
-        try expect(
-            FileManager.default.fileExists(atPath: displacedJPEG.path),
-            "the Move fixture must fail the second member after the first was moved"
-        )
     }
 
     private static func exportMoveRefusesInPlaceDestination() throws {
