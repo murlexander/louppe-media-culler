@@ -9,6 +9,8 @@ struct PictureFile: Sendable {
 
     /// Enough for the header of a RAF, everything the camera wrote about the shot, and its thumbnail.
     static let headSize = 96 << 10
+    /// The same for a JPEG, whose size stands behind all that. In those of an X-T50 it does after 104 to 123 KB.
+    static let jpegHeadSize = 160 << 10
 
     /// What the start of a file tells.
     struct Head: Sendable {
@@ -49,7 +51,8 @@ struct PictureFile: Sendable {
 
     func head() async throws -> Head {
         if file.kind == .video { return try await movie() }
-        var start = try await bytes(0, Int(min(Int64(Self.headSize), file.size)))
+        let isJPEG = ["jpg", "jpeg"].contains(file.type)
+        var start = try await bytes(0, Int(min(Int64(isJPEG ? Self.jpegHeadSize : Self.headSize), file.size)))
         if let jpeg = Self.jpegInRAF(start) {
             guard jpeg.offset < start.count else { throw CardError.unreadable(file.name) }
             return Self.facts(start[Int(jpeg.offset)...].asData)
@@ -58,7 +61,7 @@ struct PictureFile: Sendable {
         if let raw = try await raw(start) { return Self.facts(start, raw) }
         var head = Self.facts(start)
         if head.width == 0, start.count < file.size, start.starts(with: [0xFF, 0xD8]) {
-            // Of a JPEG that is cut off inside its header nothing can be read. That of an X-T50 takes 120 KB.
+            // Of a JPEG that is cut off inside its header nothing can be read.
             start += try await bytes(Int64(start.count), Int(min(512 << 10, file.size)) - start.count)
             head = Self.facts(start)
         }
