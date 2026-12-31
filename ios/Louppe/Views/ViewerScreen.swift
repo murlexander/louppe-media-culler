@@ -752,10 +752,14 @@ struct ViewerScreen: View {
             Key("Back", " ", repeats: false) { leave() },
             Key("Back", "[", .command, repeats: false) { leave() },
         ].map { key in
-            // While the wheel runs on, a key only stops it: he has not looked at the photo that is there now.
+            // While the wheel turns, a key only stops it: he has not looked at the photo that is there now. With the
+            // fingers still on a trackpad, only Back goes on.
             Key(key.title, key.input, key.modifiers, repeats: key.repeats, isOn: key.isOn, isChosen: key.isChosen) {
                 if isRunningOn { return stop() }
-                if scroll.halt() { stop() }
+                if scroll.halt() {
+                    stop()
+                    guard key.title == "Back" else { return }
+                }
                 key.action()
             }
         })

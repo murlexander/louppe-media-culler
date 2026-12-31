@@ -97,9 +97,13 @@ import UIKit
         let end = Double(stand().count - 1), aim = place + Double(isUpright == true ? way.height : way.width) / FlowTouch.pitch
         place = max(0, min(end, aim))
         turned(place)
-        guard aim != place, !saidEnd else { return }
-        saidEnd = true
-        bumped(aim > place ? 1 : -1)
+        guard aim != place else { return }
+        if !saidEnd {
+            saidEnd = true
+            bumped(aim > place ? 1 : -1)
+        }
+        // The photo stands still, so the next key or tap is about it. Fingers on the trackpad can still turn round.
+        if isRunningOn, halt() { rested() }
     }
 
     /// It comes to rest at a photo. With Reduce Motion that is the nearest one.
