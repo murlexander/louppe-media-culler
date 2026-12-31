@@ -47,7 +47,8 @@ struct Tray: View {
                     shareButton
                     if isImport { importButton }
                 }
-                if rejects > 0 { deleteButton }
+                // Made anew with the first pick. SwiftUI would go on telling VoiceOver that it fills the whole bar.
+                if rejects > 0 { deleteButton.id(picks.isEmpty) }
             }
         }
         .padding(.horizontal, 16)
