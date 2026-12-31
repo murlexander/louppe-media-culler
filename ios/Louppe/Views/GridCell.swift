@@ -244,6 +244,25 @@ final class GridCell: UICollectionViewCell {
         ring.layer.add(press, forKey: "press")
     }
 
+    /// The photos around it have changed: the tile comes from where it stood, or appears if it is new here.
+    func come(from old: CGRect?) {
+        guard let old else {
+            let turn = CABasicAnimation(keyPath: "opacity")
+            turn.fromValue = 0
+            turn.duration = 0.25
+            return layer.add(turn, forKey: "come")
+        }
+        let way = CGPoint(x: old.midX - layer.position.x, y: old.midY - layer.position.y)
+        guard abs(way.x) + abs(way.y) > 0.5 else { return }
+        let glide = CASpringAnimation(perceptualDuration: 0.32, bounce: 0)
+        glide.keyPath = "position"
+        glide.isAdditive = true
+        glide.fromValue = way
+        glide.toValue = CGPoint.zero
+        glide.duration = glide.settlingDuration
+        layer.add(glide, forKey: "come")
+    }
+
     /// The name of the one file this is about, if it is about one.
     private static func fileName(_ face: Face) -> String? { (CardPhoto.kind(of: face.cover.id) ?? face.onlyYes).map { $0 == .raw ? "RAW" : face.cover.files?.still ?? "JPEG" } }
 

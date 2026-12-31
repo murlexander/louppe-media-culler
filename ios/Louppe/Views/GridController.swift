@@ -237,13 +237,50 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
         if hasMoved, !layout.fits { place = placeInView() }
         hasMoved = false
         let wasFlying = collectionView.isDecelerating
+        let before = wasFlying ? [] : tilesBefore()
         stacks = coming
         seen = 0..<0
         stopCaching()
         collectionView.reloadData()
         if case .photo(let id, let date, let center) = place { put(at: index(ofPhoto: id, near: date).map { ($0, center) }) } else { put(at: nil) }
+        glide(from: before)
         note()
         if wasFlying { landed() }
+    }
+
+    /// The tiles in view, as they look and where they stand now, also halfway to another place.
+    private func tilesBefore() -> [(photos: [Photo], frame: CGRect, picture: UIView)] {
+        guard view.window != nil else { return [] }
+        return collectionView.visibleCells.compactMap { cell in
+            guard let index = collectionView.indexPath(for: cell)?.item, index < stacks.count, let picture = cell.snapshotView(afterScreenUpdates: false) else { return nil }
+            return (stacks[index].photos, (cell.layer.presentation() ?? cell.layer).frame.offsetBy(dx: 0, dy: -collectionView.contentOffset.y), picture)
+        }
+    }
+
+    /// Other photos have come. Those that were in view go to their new places, the new ones come and the others fade
+    /// where they stood. Where most photos are others, as with another filter, the old ones fade over the new ones.
+    private func glide(from before: [(photos: [Photo], frame: CGRect, picture: UIView)]) {
+        guard !before.isEmpty else { return }
+        let top = collectionView.contentOffset.y
+        var places: [String: Int] = [:]
+        for (index, tile) in before.enumerated() { for photo in tile.photos { places[photo.id] = index } }
+        let now = collectionView.indexPathsForVisibleItems.compactMap { index in
+            collectionView.cellForItem(at: index).map { (cell: $0, from: places[stacks[index.item].photos[0].id]) }
+        }
+        let staying = now.compactMap(\.from), isOther = UIAccessibility.isReduceMotionEnabled || staying.count * 2 < max(now.count, 1)
+        let left = isOther ? Set(before.indices) : Set(before.indices).subtracting(staying)
+        // Under the blur of the title, which is one of the views of the grid too.
+        let highest = isOther ? collectionView.visibleCells.compactMap(collectionView.subviews.firstIndex(of:)).max().map { $0 + 1 } ?? 0 : 0
+        for index in left {
+            let picture = before[index].picture
+            picture.isUserInteractionEnabled = false
+            picture.frame = before[index].frame.offsetBy(dx: 0, dy: top)
+            if !isOther { picture.layer.zPosition = -1 }
+            collectionView.insertSubview(picture, at: highest)
+            UIView.animate(withDuration: 0.2, delay: 0, options: .curveEaseOut) { picture.alpha = 0 } completion: { _ in picture.removeFromSuperview() }
+        }
+        guard !isOther else { return }
+        for (cell, from) in now { (cell as? GridCell)?.come(from: from.map { before[$0].frame.offsetBy(dx: 0, dy: top) }) }
     }
 
     private func refresh() {
