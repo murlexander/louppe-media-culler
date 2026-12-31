@@ -3,6 +3,8 @@ import SwiftUI
 /// Lets SwiftUI ask the grid where things are, and the grid say which days are in view.
 @MainActor @Observable final class GridProxy {
     @ObservationIgnored weak var controller: GridController?
+    /// Carries a photo between its tile and the viewer.
+    @ObservationIgnored let flight = Flight()
     /// Nil at the end of the grid. Only `TitleLine` reads it, because it changes while the grid scrolls.
     var dates: String?
 }
@@ -21,6 +23,7 @@ struct GridView: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> GridController {
         let controller = GridController(density: density)
         proxy.controller = controller
+        (controller.flight, proxy.flight.grid) = (proxy.flight, controller)
         return controller
     }
 
@@ -132,7 +135,7 @@ struct GridScreen: View {
         .onChange(of: isGrouped) { scan.isGrouped = isGrouped }
         .onChange(of: model.revision) { Task { await follow() } }
         .fullScreenCover(item: $viewing) { start in
-            OpenViewer(scan: scan, start: start) { close(at: $0) }
+            OpenViewer(scan: scan, start: start, flight: proxy.flight) { close(at: $0) }
                 .equatable()
                 .presentationBackground(.clear)
         }
@@ -386,6 +389,8 @@ struct GridScreen: View {
             guard scan.stacks.contains(where: { $0.photos.contains { $0.id == shown } }) else { return }
             focus = focus == nil ? nil : stack.id
             scan.isTouched = true
+            // The picture sets off from its tile now, and the viewer is made under it.
+            proxy.flight.open(stack.cover(model.decisions), from: stack.id)
             withoutSlide { viewing = Viewing(viewer: Viewer(scenes: scan.stacks, photo: shown)) }
         case .yes: model.change { $0.mark([shown], .yes) }
         case .no: model.change { $0.mark([shown], .no) }
@@ -403,6 +408,7 @@ struct GridScreen: View {
             scan.isTouched = false
             proxy.controller?.reveal(last.id, animated: false)
             if focus != nil { focus = last.id }
+            proxy.flight.land()
             return
         }
         // Photos marked in the viewer leave a filter for unmarked ones now, and the last one may be among them.
@@ -411,13 +417,14 @@ struct GridScreen: View {
         scan.isTouched = false
         // After the grid has taken in the change.
         DispatchQueue.main.async {
+            defer { proxy.flight.land() }
             guard let controller = proxy.controller, let tile = controller.tile(of: last.id, near: last.date) else { return }
             controller.reveal(tile, animated: false)
             if focus != nil { focus = tile }
         }
     }
 
-    /// The viewer fades over the grid by itself; the system's slide would hide that nothing moved.
+    /// The photo flies between its tile and the viewer by itself; the system's slide would cover that.
     private func withoutSlide(_ change: () -> Void) {
         var transaction = Transaction()
         transaction.disablesAnimations = true
@@ -553,11 +560,12 @@ private struct ImportButton: View {
 private struct OpenViewer: View, @MainActor Equatable {
     let scan: Scan
     let start: Viewing
+    let flight: Flight
     let close: (Stack) -> Void
 
     static func == (a: Self, b: Self) -> Bool { a.start.id == b.start.id }
 
-    var body: some View { ViewerScreen(scan: scan, viewer: start.viewer, close: close) }
+    var body: some View { ViewerScreen(scan: scan, viewer: start.viewer, flight: flight, close: close) }
 }
 
 /// The open viewer. It is made once, from what the grid showed at the tap: the grid may be empty by the time

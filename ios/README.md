@@ -95,6 +95,8 @@ A photo changes in place, without a slide, and the zoom and the spot stay. Two n
 - **Slide straight down** on the photo or the black to go back to the grid. This never marks. Straight up does nothing. Escape, Space and the VoiceOver action Back to Grid close the viewer too.
 - **Press No or Yes** to mark and go on: the next shot of a stack first, then the next stack. The app goes on away from the photo you marked before, or from the one you opened, so whoever starts at the newest photo goes back in time. The first and the last photo stay and say so. Pressing the lit button takes the mark away and stays, and Undo does not turn the way round.
 
+A photo opens out of its tile and goes back into the tile of the photo that is in view by then, as one picture (`Flight.swift`). Pulled down, it stays under the finger and shrinks while the black and the buttons fade, and coming back up puts it back. The grid answers from the first frame of a closing, so a tap on another tile opens that one at once. Where the grid has no tile for the photo, because a filter hides it now, the picture shrinks and fades. With Reduce Motion the viewer fades in and out.
+
 A touch that closes the viewer never marks, however it drifts, and one that has changed a photo never closes it. Zoomed in, one finger moves the photo about, and the strip and the buttons work as before. A finger that lands on a button or on Play belongs to that button.
 
 A thumb that slides to an end of the photo or the strip and rests there waits a moment, then lets the photos run on, slowly at first. At each end of the list the wheel stops, and a line of text and its own tap in the hand say so, once in a touch.

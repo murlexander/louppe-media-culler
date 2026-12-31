@@ -65,6 +65,30 @@ import UIKit
         write()
     }
 
+    /// A photo began to open from the grid or to go back to it, and came to rest. One line for each, with how long
+    /// it took and the longest wait between two frames meanwhile.
+    private static var spans: [String: (began: TimeInterval, last: TimeInterval, longest: TimeInterval, frames: Int)] = [:]
+    private static let beat = Beat()
+
+    static func began(_ what: String) {
+        guard path != nil else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        spans[what] = (now, now, 0, 0)
+        beat.start()
+    }
+
+    static func ended(_ what: String, _ how: String = "") {
+        guard path != nil, let span = spans.removeValue(forKey: what) else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        lines.append(String(format: "%@ took=%.1f longest=%.1f frames=%d %@", what, (now - span.began) * 1000, max(span.longest, now - span.last) * 1000, span.frames, how))
+        write()
+    }
+
+    fileprivate static func beat(at now: TimeInterval) -> Bool {
+        for (what, span) in spans { spans[what] = (span.began, now, max(span.longest, now - span.last), span.frames + 1) }
+        return !spans.isEmpty
+    }
+
     /// The main thread answered this late: a line of its own, to tell a busy app from a late frame.
     fileprivate static func late(_ time: TimeInterval, at now: TimeInterval) {
         lines.append(String(format: "late=%.1f at=%.2f", time * 1000, now))
@@ -95,6 +119,23 @@ import UIKit
                     Thread.sleep(forTimeInterval: 0.01)
                 }
             }
+        }
+    }
+
+    /// Hears of every frame while something is timed.
+    private final class Beat: NSObject {
+        private var link: CADisplayLink?
+
+        func start() {
+            guard link == nil else { return }
+            link = CADisplayLink(target: self, selector: #selector(fired))
+            link?.preferredFrameRateRange = CAFrameRateRange(minimum: 80, maximum: 120, preferred: 120)
+            link?.add(to: .main, forMode: .common)
+        }
+
+        @objc private func fired(_ link: CADisplayLink) {
+            let goesOn = MainActor.assumeIsolated { FlickClock.beat(at: ProcessInfo.processInfo.systemUptime) }
+            if !goesOn { link.invalidate(); self.link = nil }
         }
     }
 

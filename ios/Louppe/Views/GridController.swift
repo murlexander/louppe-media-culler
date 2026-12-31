@@ -28,6 +28,10 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
     var densityChanged: (Int) -> Void = { _ in }
     var datesChanged: (String?) -> Void = { _ in }
     var focusLeft: () -> Void = {}
+    /// Carries a photo between its tile and the viewer.
+    weak var flight: Flight?
+    /// Tiles whose photo is on that way. They show nothing meanwhile.
+    private var lifted: Set<String> = []
 
     private(set) var stacks: [Stack] = []
     /// What the grid is to show. It may have to wait, see `isHeld`.
@@ -237,6 +241,7 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
         if hasMoved, !layout.fits { place = placeInView() }
         hasMoved = false
         let wasFlying = collectionView.isDecelerating
+        flight?.gridMoved()
         let before = wasFlying ? [] : tilesBefore()
         stacks = coming
         seen = 0..<0
@@ -302,6 +307,7 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
         cell.tag = revision
         let stack = stacks[index.item]
         let cover = stack.cover(decisions).id
+        cell.isLifted = lifted.contains(stack.id)
         cell.show(stack, decisions: decisions, size: isPassing && !CardPhoto.isOnCard(cover) ? passingSize : pictureSize, isWhole: layout.columns == 1, isFocused: stack.id == focus, card: onCard(cover))
         cell.perform = { [weak self] in self?.act(stack, $0) }
     }
@@ -428,6 +434,38 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
 
     func frameOnScreen(of id: String) -> CGRect? {
         index(of: id).map { collectionView.convert(layout.frame(at: $0), to: nil) }
+    }
+
+    // MARK: For the flight between a tile and the viewer
+
+    private func cell(of id: String) -> GridCell? { index(of: id).flatMap { collectionView.cellForItem(at: IndexPath(item: $0, section: 0)) as? GridCell } }
+
+    /// Where a tile stands in the window and what it shows, if any of it is in view.
+    func tileInView(_ id: String) -> (frame: CGRect, image: UIImage?)? {
+        guard collectionView.window != nil, let index = index(of: id) else { return nil }
+        let frame = layout.frame(at: index)
+        guard frame.intersects(collectionView.bounds) else { return nil }
+        return (collectionView.convert(frame, to: nil), (collectionView.cellForItem(at: IndexPath(item: index, section: 0)) as? GridCell)?.image)
+    }
+
+    /// The tile that a photo is in, whether it is the one on top or not.
+    func tile(holding photo: String) -> String? { stacks.first { $0.photos.contains { $0.id == photo } }?.id }
+
+    func lift(_ id: String, _ isLifted: Bool) {
+        if isLifted { lifted.insert(id) } else { lifted.remove(id) }
+        cell(of: id)?.isLifted = isLifted
+    }
+
+    /// VoiceOver goes on at the tile of the photo that was open.
+    func focus(_ id: String) {
+        guard UIAccessibility.isVoiceOverRunning, let cell = cell(of: id) else { return }
+        UIAccessibility.post(notification: .layoutChanged, argument: cell)
+    }
+
+    override func viewWillTransition(to size: CGSize, with coordinator: any UIViewControllerTransitionCoordinator) {
+        // A picture on its way would arrive where its tile no longer is.
+        flight?.rest()
+        super.viewWillTransition(to: size, with: coordinator)
     }
 
     /// The tile an arrow key leads to. The first key starts at the newest photo in view, because a grid is
@@ -633,6 +671,7 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
     override func scrollViewDidScroll(_ scrollView: UIScrollView) {
         // VoiceOver turns pages without a finger on the grid.
         guard scrollView.isTracking || scrollView.isDragging || scrollView.isDecelerating || scrollView.isScrollAnimating else { return }
+        flight?.gridMoved()
         hasMoved = true
         pass()
         note()

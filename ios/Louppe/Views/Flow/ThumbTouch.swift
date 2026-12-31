@@ -71,6 +71,9 @@ final class AreaView: UIView, Ground {
         return nil
     }
 
+    /// Where the finger is in the window, for what moves with it.
+    var spot: CGPoint? { finger?.location(in: nil) }
+
     private func place(_ touch: UITouch) -> CGPoint { CGPoint(x: touch.location(in: ground).x, y: touch.location(in: nil).y) }
     private var side: Int { start.x < (ground?.bounds.midX ?? 0) ? -1 : 1 }
 

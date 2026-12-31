@@ -167,7 +167,6 @@ struct ViewerScreen: View {
     @State private var zoom = SharedZoom()
     @State private var clip = Clip()
     @State private var isShown = false
-    @State private var pull: CGFloat = 0
     @State private var notice: String?
     @State private var preloader = Preloader()
     /// 1 while he goes forwards, -1 backwards: more is read ahead on that side.
@@ -186,10 +185,12 @@ struct ViewerScreen: View {
     /// Zoomed in far enough to judge sharpness.
     @State private var isClose = false
     private let scan: Scan
+    /// Carries the photo here from its tile and back, and holds it under a finger that pulls it down.
+    private let flight: Flight
     private let close: (Stack) -> Void
 
-    init(scan: Scan, viewer: Viewer, close: @escaping (Stack) -> Void) {
-        self.scan = scan
+    init(scan: Scan, viewer: Viewer, flight: Flight, close: @escaping (Stack) -> Void) {
+        (self.scan, self.flight) = (scan, flight)
         _viewer = State(initialValue: viewer)
         _heading = State(initialValue: viewer.way)
         _spin = State(initialValue: Spin(at: viewer.place))
@@ -214,7 +215,7 @@ struct ViewerScreen: View {
                 aim()
             }
             // A turn that leaves the strip where it is, such as from one side to the other, ends the stroke too.
-            .background { TurnWatching { endStroke() } }
+            .background { TurnWatching { endStroke(); flight.rest() } }
             // The thumb works at the lower edge: a push down there is not a swipe for the system.
             .defersSystemGestures(on: .bottom)
             .accessibilityAction(.escape) { leave() }
@@ -236,6 +237,8 @@ struct ViewerScreen: View {
                 aim()
                 presses.show(viewer.photo.id, at: ProcessInfo.processInfo.systemUptime)
             }
+            // A photo that comes while the one before is still on its way stands in its place at once.
+            .onChange(of: viewer.photo.id) { flight.comeToRest() }
             .onChange(of: viewer.ids) { aim() }
             .onChange(of: viewer.place) { _, place in
                 // A step that did not come from the wheel turns it.
@@ -267,7 +270,7 @@ struct ViewerScreen: View {
         Group { if isLow { low } else { upright } }
         // The black around the photo hears the thumb as the photo does. Buttons and the strip lie over it.
         .background { ThumbArea(place: .photo).ignoresSafeArea() }
-        .background { Color.surround.opacity(1 - Double(min(pull, 300)) / 500).ignoresSafeArea() }
+        .background { Color.surround.ignoresSafeArea() }
         .background { keys }
         .background { FingerWatching(fingers: thumb.fingers, thumb: thumb) }
         #if DEBUG
@@ -276,9 +279,9 @@ struct ViewerScreen: View {
         .preferredColorScheme(.dark)
         .environment(\.colorScheme, .dark)
         .tint(.louppeAccent)
+        // The black and the buttons come while the photo grows out of its tile. With Reduce Motion the photo comes with them.
         .opacity(isShown ? 1 : 0)
-        .scaleEffect(isShown || reduceMotion ? 1 : 0.97)
-        .onAppear { withAnimation(.easeOut(duration: 0.18)) { isShown = true } }
+        .onAppear { withAnimation(.easeOut(duration: 0.2)) { isShown = true } }
     }
 
     /// The photo, the strip under it, and one row for the thumbs. Undo stands over the black at the top left, as in
@@ -365,8 +368,6 @@ struct ViewerScreen: View {
     private var photoArea: some View {
         pane
             .modifier(AboveFold())
-            .offset(y: pull)
-            .scaleEffect(1 - min(pull, 300) / 1500)
             .overlay {
                 ZStack {
                     if let leaning = viewer.leaning {
@@ -437,7 +438,7 @@ struct ViewerScreen: View {
         return ClipPane(photo: photo, edits: edits, clip: clip, say: { notice = $0 }) { player in
             ZoomPane(photo: photo, edits: edits, player: player, zoom: zoom, mayPinch: { viewer.stroke == nil || thumb.fingers.stirring > 1 }, pinched: { endStroke() }, mark: model.decisions[photo.id], actions: [
                 ("Yes", { answer(.yes) }), ("No", { answer(.no) }), ("Next photo", { say(1) }), ("Previous photo", { say(-1) }), ("Undo", { undo() }), ("Back to Grid", { leave() }),
-            ])
+            ], flight: flight)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -557,14 +558,15 @@ struct ViewerScreen: View {
             }
             if touch.verdict != nil, touch.verdict != armed { Touch.armed() }
             follow(touch)
-            if touch.isClosing { pull = touch.fall }
+            if touch.isClosing, let spot = thumb.spot { flight.pull(to: spot) }
         case .ended(let tap, let falling, let across):
             running?.cancel()
+            let lifted = CGVector(dx: across, dy: falling)
             let wasResting = viewer.stroke?.isResting == true && !caught, speed = -Double(across / (viewer.stroke?.step ?? FlowTouch.pitch))
             let isFlick = spin.isHeld && abs(viewer.stroke?.offset ?? 0) >= FlowTouch.far && abs(across) > FlowTouch.quick && !reduceMotion
             if viewer.stroke?.closes(speed: falling) == true {
                 viewer.aim(nil)
-                leave()
+                leave(speed: lifted)
             } else if let verdict = viewer.lift() {
                 AccessibilityNotification.Announcement(mark(verdict)).post()
             } else if isFlick {
@@ -573,7 +575,7 @@ struct ViewerScreen: View {
                 walk(tap)
             }
             stop()
-            settle()
+            settle(speed: lifted)
         case .cancelled:
             endStroke()
         case .tapped(let side):
@@ -606,7 +608,8 @@ struct ViewerScreen: View {
     }
 
     /// The photo goes back to its place when a pull did not close the viewer.
-    private func settle() { if pull != 0, isShown { withAnimation(.snappy) { pull = 0 } } }
+    /// `speed` is how fast the finger was as it lifted, in points a second.
+    private func settle(speed: CGVector = .zero) { if isShown { flight.settle(speed: speed) } }
 
     /// Reads the pictures around the photo in view, and keeps the large ones while he looks closely.
     private func aim() {
@@ -616,10 +619,12 @@ struct ViewerScreen: View {
 
     // MARK: Actions
 
-    private func leave() {
+    /// The viewer is gone at once, and the grid answers. The photo flies on into its tile by itself.
+    private func leave(speed: CGVector = .zero) {
         guard isShown else { return }
-        let last = viewer.stack
-        withAnimation(.easeIn(duration: 0.14)) { isShown = false } completion: { close(last) }
+        isShown = false
+        flight.leave(speed: speed)
+        close(viewer.stack)
     }
 
     /// The one that comes when this photo goes: the next one, or before the end the one before.

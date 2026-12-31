@@ -30,6 +30,14 @@ final class GridCell: UICollectionViewCell {
 
     var perform: ((GridAction) -> Void)?
 
+    /// The picture it shows, for the flight to the viewer.
+    var image: UIImage? { picture.image }
+    /// Its photo is on its way to the viewer or back, and the tile shows nothing meanwhile.
+    var isLifted: Bool {
+        get { contentView.isHidden }
+        set { if contentView.isHidden != newValue { contentView.isHidden = newValue } }
+    }
+
     override init(frame: CGRect) {
         super.init(frame: frame)
         contentView.clipsToBounds = true

@@ -53,8 +53,10 @@ struct ZoomPane: UIViewRepresentable {
     /// For VoiceOver: the mark of the photo, and what can be done with it.
     var mark: Decision?
     var actions: [(name: String, run: () -> Void)] = []
+    /// Carries the photo here from its tile, and back.
+    var flight: Flight?
 
-    func makeUIView(context: Context) -> PaneView { PaneView(zoom: zoom) }
+    func makeUIView(context: Context) -> PaneView { PaneView(zoom: zoom, flight: flight) }
 
     func updateUIView(_ view: PaneView, context: Context) {
         view.scroll.mayPinch = mayPinch
@@ -83,10 +85,11 @@ final class PaneView: UIView, UIScrollViewDelegate, Ground {
     var actions: [(name: String, run: () -> Void)] = []
 
     private let zoom: SharedZoom
+    private let flight: Flight?
     let scroll = PhotoScroll()
     private let picture = UIImageView()
     private let double = UITapGestureRecognizer()
-    private var photo: Photo?
+    private(set) var photo: Photo?
     private var edits = 0
     /// The picture in view is the large one that is kept while he looks closely.
     private var isSharp = false
@@ -109,9 +112,11 @@ final class PaneView: UIView, UIScrollViewDelegate, Ground {
         }
     }
 
-    init(zoom: SharedZoom) {
-        self.zoom = zoom
+    init(zoom: SharedZoom, flight: Flight? = nil) {
+        (self.zoom, self.flight) = (zoom, flight)
         super.init(frame: .zero)
+        // The picture is on its way here from its tile, and takes its place when it has arrived.
+        picture.isHidden = flight?.isOpening == true
         clipsToBounds = true
         scroll.delegate = self
         scroll.maximumZoomScale = 8
@@ -137,7 +142,38 @@ final class PaneView: UIView, UIScrollViewDelegate, Ground {
 
     func end() {
         zoom.leave(self)
+        flight?.left(self)
         stopReading()
+    }
+
+    // MARK: For the flight between the tile and here
+
+    /// The picture is out of its place: on its way from the tile, under a finger that pulls it, or on its way back.
+    var isLifted: Bool {
+        get { picture.isHidden }
+        set { picture.isHidden = newValue }
+    }
+    var isReady: Bool { laidOut != .zero && window != nil }
+    var image: UIImage? { picture.image }
+    /// Where the picture stands in the window, also zoomed in.
+    var pictureFrame: CGRect { picture.convert(picture.bounds, to: nil) }
+    /// The whole viewer that this pane is part of.
+    var root: UIView? {
+        var next = self.next
+        while let here = next, !(here is UIViewController) { next = here.next }
+        var controller = next as? UIViewController
+        while let parent = controller?.parent { controller = parent }
+        return controller?.view
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if isReady { flight?.laidOut(self) }
+    }
+
+    private func put(_ image: UIImage?) {
+        picture.image = image
+        if isLifted { flight?.shows(image) }
     }
 
     private func stopReading() {
@@ -161,7 +197,7 @@ final class PaneView: UIView, UIScrollViewDelegate, Ground {
         // The best copy at hand shows at once: never the photo before, and no blank where a tile is known.
         let sharp = zoom.showsSharp ? ImageLoader.shared.sharpPicture(photo.id) : nil
         let ready = sharp ?? ImageLoader.shared.ready(photo.id), hasPreview = ImageLoader.shared.hasPreview(photo.id)
-        picture.image = ready
+        put(ready)
         isSharp = sharp != nil
         #if DEBUG
         FlickClock.showed(photo.id, sharp != nil ? "zoomed" : hasPreview ? "preview" : ready == nil ? "blank" : "tile")
@@ -176,7 +212,7 @@ final class PaneView: UIView, UIScrollViewDelegate, Ground {
     private func read(_ photo: Photo) {
         preview = ImageLoader.shared.load(photo.id, .preview) { [weak self] image in
             guard let self, self.photo == photo, !self.isSharp else { return }
-            self.picture.image = image
+            self.put(image)
             #if DEBUG
             if ImageLoader.shared.hasPreview(photo.id) { FlickClock.sharpened(photo.id) }
             #endif
@@ -201,6 +237,7 @@ final class PaneView: UIView, UIScrollViewDelegate, Ground {
         scroll.contentSize = fitted
         following = false
         follow()
+        if window != nil { flight?.laidOut(self) }
     }
 
     /// Takes the shared zoom.
@@ -240,7 +277,7 @@ final class PaneView: UIView, UIScrollViewDelegate, Ground {
             awaitsSharp = false
             guard isSharp else { return }
             isSharp = false
-            picture.image = ImageLoader.shared.ready(photo.id)
+            put(ImageLoader.shared.ready(photo.id))
             if !ImageLoader.shared.hasPreview(photo.id) { read(photo) }
             return
         }
@@ -255,7 +292,7 @@ final class PaneView: UIView, UIScrollViewDelegate, Ground {
         guard self.photo == photo, zoom.showsSharp, !isSharp else { return }
         // From here on the smaller picture, if it comes later, must not take its place.
         isSharp = true
-        picture.image = image
+        put(image)
         #if DEBUG
         FlickClock.closeUp(photo.id)
         #endif
