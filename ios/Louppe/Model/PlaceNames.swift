@@ -1,52 +1,85 @@
 import Foundation
 
 /// Names for coordinates from a list inside the app, because Apple's geocoder needs the network.
-/// Towns of 5,000 people and up, from GeoNames (CC BY 4.0).
+/// Towns of 5,000 people and up, from GeoNames (CC BY 4.0), sorted by latitude.
 struct PlaceNames: Sendable {
     struct Place: Sendable {
         let name: String
-        let country: String
-        let coordinate: Coordinate
-        let population: Int
-        var zone = ""
+        let zone: String
     }
 
+    /// Where a town lies and how far it reaches. Its name stays in the file until someone asks for it: Home
+    /// waits for this list at every start, and making 65,000 names took most of that time.
+    private struct Town: Sendable {
+        let latitude, longitude, reach: Double
+        let line: Int
+    }
+
+    private let text: Data
     /// Sorted by latitude, so a lookup reads only a narrow band.
-    private let places: [Place]
+    private let towns: [Town]
 
-    init(places: [Place]) { self.places = places.sorted { $0.coordinate.latitude < $1.coordinate.latitude } }
-
-    init(contentsOf url: URL) throws {
-        let text = try String(contentsOf: url, encoding: .utf8)
-        places = text.split(separator: "\n").compactMap { line in
-            let parts = line.split(separator: "\t")
-            guard parts.count == 6, let latitude = Double(parts[2]), let longitude = Double(parts[3]) else { return nil }
-            return Place(name: String(parts[0]), country: String(parts[1]),
-                         coordinate: Coordinate(latitude: latitude, longitude: longitude), population: Int(parts[4]) ?? 0, zone: String(parts[5]))
+    init(text: Data = Data()) {
+        self.text = text
+        var towns: [Town] = []
+        towns.reserveCapacity(text.count / 48)
+        text.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) in
+            var line = 0
+            while line < bytes.count {
+                // Name, country, latitude, longitude, population and time zone, with a tab between them.
+                var field = 0, place = line, numbers = (0.0, 0.0, 0.0)
+                var whole = 0, divisor = 1, isNegative = false, isFraction = false
+                while place < bytes.count, bytes[place] != 10 {
+                    let byte = bytes[place]
+                    place += 1
+                    if byte == 9 {
+                        let number = Double(isNegative ? -whole : whole) / Double(divisor)
+                        if field == 2 { numbers.0 = number } else if field == 3 { numbers.1 = number } else if field == 4 { numbers.2 = number }
+                        (field, whole, divisor, isNegative, isFraction) = (field + 1, 0, 1, false, false)
+                    } else if 2...4 ~= field {
+                        switch byte {
+                        case 45: isNegative = true
+                        case 46: isFraction = true
+                        default:
+                            whole = whole * 10 + Int(byte) - 48
+                            if isFraction { divisor *= 10 }
+                        }
+                    }
+                }
+                if field == 5 { towns.append(Town(latitude: numbers.0, longitude: numbers.1, reach: 4 * log10(max(numbers.2, 1000) / 1000), line: line)) }
+                line = place + 1
+            }
         }
+        self.towns = towns
     }
 
-    static let bundled: PlaceNames = Bundle.main.url(forResource: "places", withExtension: "tsv")
-        .flatMap { try? PlaceNames(contentsOf: $0) } ?? PlaceNames(places: [])
+    static let bundled = PlaceNames(text: Bundle.main.url(forResource: "places", withExtension: "tsv")
+        .flatMap { try? Data(contentsOf: $0, options: .alwaysMapped) } ?? Data())
+
+    private func place(_ town: Town) -> Place {
+        let start = text.startIndex + town.line
+        let fields = text[start..<(text[start...].firstIndex(of: 10) ?? text.endIndex)].split(separator: 9)
+        return Place(name: String(decoding: fields[0], as: UTF8.self), zone: String(decoding: fields[5], as: UTF8.self))
+    }
 
     /// The nearest town, with larger ones reaching further: a city's suburb should carry the city's name.
     func nearest(to coordinate: Coordinate) -> Place? {
         let band = 0.6
-        var low = 0, high = places.count
+        var low = 0, high = towns.count
         while low < high {
             let middle = (low + high) / 2
-            if places[middle].coordinate.latitude < coordinate.latitude - band { low = middle + 1 } else { high = middle }
+            if towns[middle].latitude < coordinate.latitude - band { low = middle + 1 } else { high = middle }
         }
-        var best: (place: Place, score: Double)?
-        while low < places.count, places[low].coordinate.latitude <= coordinate.latitude + band {
-            let place = places[low]
+        var best: (town: Town, score: Double)?
+        while low < towns.count, towns[low].latitude <= coordinate.latitude + band {
+            let town = towns[low]
             low += 1
-            let distance = place.coordinate.distance(to: coordinate)
+            let distance = Coordinate(latitude: town.latitude, longitude: town.longitude).distance(to: coordinate)
             guard distance < 60 else { continue }
-            let score = distance - 4 * log10(Double(max(place.population, 1000)) / 1000)
-            if best == nil || score < best!.score { best = (place, score) }
+            let score = distance - town.reach
+            if best == nil || score < best!.score { best = (town, score) }
         }
-        return best?.place
+        return best.map { place($0.town) }
     }
 
     /// Fills in the time zone of every photo with a place, and of the ones taken within a day of it.
