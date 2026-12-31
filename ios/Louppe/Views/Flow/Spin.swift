@@ -10,7 +10,9 @@ import QuartzCore
     /// The place in the middle of the wheel, with fractions while it turns.
     private(set) var at: Double
     /// How far a push has come: 1 gives a Yes, -1 a No.
-    var push: CGFloat = 0
+    private(set) var push: CGFloat = 0
+    /// The thumb has let go, and what is left of the push fades.
+    @ObservationIgnored private var isPushOver = false
     /// Another photo comes to the middle while the wheel runs on.
     @ObservationIgnored var passed: (Int) -> Void = { _ in }
     /// The wheel ran on and came to the first or the last photo with speed left: -1 or 1.
@@ -23,6 +25,19 @@ import QuartzCore
     @ObservationIgnored private var last: CFTimeInterval = 0
 
     init(at place: Int) { (at, target) = (Double(place), Double(place)) }
+
+    func push(_ part: CGFloat) {
+        isPushOver = false
+        if push != part { push = part }
+    }
+
+    /// The push has ended. The tick goes to the length that its mark has now, which a new Yes or No already is.
+    func endPush(atOnce: Bool) {
+        guard push != 0 else { return }
+        if atOnce { return push(0) }
+        isPushOver = true
+        run()
+    }
 
     /// The thumb has the wheel.
     func hold(at place: Double) {
@@ -49,7 +64,11 @@ import QuartzCore
 
     private func head(for place: Double) {
         target = place
-        guard target != at, link == nil else { return }
+        if target != at { run() }
+    }
+
+    private func run() {
+        guard link == nil else { return }
         let link = CADisplayLink(target: self, selector: #selector(turn))
         link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
         link.add(to: .main, forMode: .common)
@@ -62,8 +81,12 @@ import QuartzCore
         // Close behind the thumb, and into place quickly. Running on, it keeps a last walking pace.
         let rate = isHeld ? 60 : isCoasting ? min(14, max(1 / Self.coasting, 6.5 / max(abs(left), 0.01))) : 14
         let isThere = abs(left) < 0.003
-        at = isThere ? target : at + left * (1 - exp(-time * rate))
-        if isThere { link.invalidate(); self.link = nil }
+        if isPushOver {
+            push = abs(push) < 0.02 ? 0 : push * exp(-time * 22)
+            isPushOver = push != 0
+        }
+        if at != target { at = isThere ? target : at + left * (1 - exp(-time * rate)) }
+        if isThere, !isPushOver { link.invalidate(); self.link = nil }
         guard isCoasting else { return }
         passed(Int(at.rounded()))
         guard isThere, isCoasting else { return }

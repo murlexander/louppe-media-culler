@@ -586,13 +586,13 @@ struct ViewerScreen: View {
     /// Shows how far the stroke has come. On the strip the wheel turns with the thumb.
     private func follow(_ touch: FlowTouch) {
         viewer.aim(touch)
-        if spin.push != touch.push { spin.push = touch.push }
+        spin.push(touch.push)
         if touch.place == .strip { spin.hold(at: max(0, min(Double(viewer.count - 1), Double(viewer.place) + touch.along))) }
     }
 
     /// The wheel comes to rest at the photo in view.
     private func stop() {
-        spin.push = 0
+        spin.endPush(atOnce: reduceMotion)
         if spin.isHeld || spin.isCoasting { spin.go(to: viewer.place) }
     }
 
