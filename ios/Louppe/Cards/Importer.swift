@@ -479,6 +479,29 @@ import UIKit
         while !isInUse { await withCheckedContinuation { untilUse.append($0) } }
     }
 
+    /// When the grid last moved, or another photo came into view.
+    var moved = ContinuousClock.now - pause
+    /// Longer than the time between two flicks or two swipes.
+    private static let pause = Duration.milliseconds(400)
+
+    /// Returns when nothing has moved for a moment.
+    func waitForRest() async {
+        while !Task.isCancelled {
+            let left = Self.pause - (.now - moved)
+            guard left > .zero else { return }
+            try? await Task.sleep(for: left)
+        }
+    }
+
+    /// For work that nobody waits for. It would otherwise take Photos and the processor from the pictures that
+    /// are coming into view.
+    func waitForUseAtRest() async {
+        repeat {
+            await waitForUse()
+            await waitForRest()
+        } while !isInUse && !Task.isCancelled
+    }
+
     /// Repeats what failed only because the app had left the front, where cards give no answers.
     func unpaused<T: Sendable>(_ work: @Sendable () async throws -> T) async throws -> T {
         while true {

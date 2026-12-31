@@ -124,6 +124,7 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
         layout.room = room
         layout.prepare()
         collectionView.contentOffset = CGPoint(x: 0, y: anchor.map(layout.offset(keeping:)) ?? layout.end)
+        pass()
         collectionView.layoutIfNeeded()
         showDates()
     }
@@ -261,13 +262,28 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
     private func configure(_ cell: GridCell, at index: IndexPath) {
         cell.tag = revision
         let stack = stacks[index.item]
-        cell.show(stack, decisions: decisions, size: pictureSize, isWhole: layout.columns == 1, isFocused: stack.id == focus, card: onCard(stack.cover(decisions).id))
+        let cover = stack.cover(decisions).id
+        cell.show(stack, decisions: decisions, size: isPassing && !CardPhoto.isOnCard(cover) ? passingSize : pictureSize, isWhole: layout.columns == 1, isFocused: stack.id == focus, card: onCard(cover))
         cell.perform = { [weak self] in self?.act(stack, $0) }
     }
 
     /// A photo as wide as the screen is the picture that the viewer opens with.
-    private var pictureSize: ImageLoader.Size {
-        layout.columns == 1 ? .preview : .tile(Int((collectionView.bounds.width / CGFloat(layout.columns) * traitCollection.displayScale).rounded(.up)))
+    private var pictureSize: ImageLoader.Size { layout.columns == 1 ? .preview : .tile(side) }
+    private var side: Int { Int((collectionView.bounds.width / CGFloat(layout.columns) * traitCollection.displayScale).rounded(.up)) }
+
+    /// What is read ahead, and shown while the grid moves and as it opens. The full size follows at rest.
+    private var passingSize: ImageLoader.Size { layout.columns == 1 ? .preview : .tile(ImageLoader.passing(side)) }
+    private var isPassing = false
+
+    private func pass() {
+        Foreground.shared.moved = .now
+        guard !isPassing else { return }
+        isPassing = true
+        Task { [weak self] in
+            await Foreground.shared.waitForRest()
+            self?.isPassing = false
+            self?.refresh()
+        }
     }
 
     func index(of id: String) -> Int? { stacks.firstIndex { $0.id == id } }
@@ -416,6 +432,7 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
         let layout = makeLayout()
         layout.anchor = anchor
         stopCaching()
+        pass()
         func finish() { layout.anchor = nil; note(); showDates() }
         collectionView.setCollectionViewLayout(layout, animated: !UIAccessibility.isReduceMotionEnabled) { [weak self] _ in
             finish()
@@ -432,6 +449,7 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
         // VoiceOver turns pages without a finger on the grid.
         guard scrollView.isTracking || scrollView.isDragging || scrollView.isDecelerating || scrollView.isScrollAnimating else { return }
         hasMoved = true
+        pass()
         note()
         showDates()
     }
@@ -476,11 +494,11 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
     }
 
     func collectionView(_ collectionView: UICollectionView, prefetchItemsAt indexPaths: [IndexPath]) {
-        ImageLoader.shared.startCaching(covers(indexPaths), pictureSize)
+        ImageLoader.shared.startCaching(covers(indexPaths), passingSize)
     }
 
     func collectionView(_ collectionView: UICollectionView, cancelPrefetchingForItemsAt indexPaths: [IndexPath]) {
-        ImageLoader.shared.stopCaching(covers(indexPaths), pictureSize)
+        ImageLoader.shared.stopCaching(covers(indexPaths), passingSize)
     }
 
     /// Photos that have been in view and are not any more. The list only says which ones it will not show
@@ -491,7 +509,7 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
         passed += covers([indexPath])
         // Of whole photos each counts, and of tiles a few rows do.
         guard passed.count >= (layout.columns == 1 ? 1 : 24) else { return }
-        ImageLoader.shared.stopCaching(passed, pictureSize)
+        ImageLoader.shared.stopCaching(passed, passingSize)
         passed = []
     }
 

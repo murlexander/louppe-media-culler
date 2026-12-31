@@ -38,6 +38,13 @@ final class ImageLoader {
         case preview
     }
 
+    /// Photos keeps a small copy of every photo with this shorter side. A tile that asks for a little more is made
+    /// from the large copy, at fifteen times the work (measured in the simulator of iOS 27.3).
+    nonisolated static let quickSide = 360
+
+    /// The side to ask for while tiles only pass by: the small copy, where it is almost as large as the tile.
+    nonisolated static func passing(_ side: Int) -> Int { side <= quickSide * 5 / 4 ? min(side, quickSide) : side }
+
     /// Something asked for that may still be cancelled.
     enum Request { case library(PHImageRequestID), card(Task<Void, Never>) }
 
