@@ -10,6 +10,7 @@ struct MediaTileLook {
     let dashesSelection: Bool
     /// A stored `EnvironmentValues` doesn't keep this.
     let isEnabled: Bool
+    let isActive: Bool
     private let environment: EnvironmentValues
 
     init(_ environment: EnvironmentValues, pictures: MediaTilePictures) {
@@ -26,6 +27,7 @@ struct MediaTileLook {
         caption = resolved(.secondary)
         dashesSelection = environment.accessibilityDifferentiateWithoutColor
         isEnabled = environment.isEnabled
+        isActive = environment.appearsActive
         self.environment = environment
     }
 
@@ -84,7 +86,8 @@ final class MediaTilePictures {
         case stars(PhotoItemStarRatingState, vertical: Bool)
         case label(PhotoItemColorLabelState, compact: Bool)
         case cues([String], columns: Int)
-        case dashedOutline(CGSize)
+        /// A look has one set of pictures for active and inactive windows.
+        case dashedOutline(CGSize, isActive: Bool)
         case placeholder
         case openingPlaceholder(isPhoto: Bool)
         case duration(TimeInterval?)
@@ -268,9 +271,10 @@ final class MediaTilePictures {
             case .cues(let symbols, let columns):
                 QualityCueIconRow(symbols: symbols, wraps: true).foregroundStyle(.white)
                     .frame(width: Self.cueSize(count: symbols.count, columns: columns).width, alignment: .bottomLeading)
-            case .dashedOutline(let size):
+            case .dashedOutline(let size, let isActive):
                 Color.clear.frame(width: size.width, height: size.height)
                     .reviewTileSelectionOutline(isCurrent: false, isSelected: true)
+                    .environment(\.appearsActive, isActive)
             case .placeholder:
                 Image(systemName: "photo").foregroundStyle(.secondary)
             case .openingPlaceholder(let isPhoto):

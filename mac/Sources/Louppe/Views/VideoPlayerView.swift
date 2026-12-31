@@ -522,51 +522,6 @@ struct GalleryAudioPlayerView: View {
     }
 }
 
-enum NativeVideoControls {
-    case audio
-    case none
-}
-
-/// AppKit bridge used for both Gallery and Grid so playback stays entirely on
-/// macOS's AVKit/AVFoundation stack.
-struct NativeVideoPlayer: NSViewRepresentable {
-    let player: AVPlayer
-    let controls: NativeVideoControls
-
-    func makeNSView(context: Context) -> AVPlayerView {
-        let view = AVPlayerView()
-        Self.configure(view, player: player, controls: controls)
-        return view
-    }
-
-    func updateNSView(_ view: AVPlayerView, context: Context) {
-        Self.configure(view, player: player, controls: controls)
-    }
-
-    /// Keep configuration idempotent: resetting AVKit's controls style during
-    /// every SwiftUI update causes its secondary buttons to animate and shift.
-    static func configure(
-        _ view: AVPlayerView,
-        player: AVPlayer,
-        controls: NativeVideoControls
-    ) {
-        if view.player !== player { view.player = player }
-        view.videoGravity = .resizeAspect
-        switch controls {
-        case .audio:
-            if view.controlsStyle != .inline { view.controlsStyle = .inline }
-            view.showsFullScreenToggleButton = false
-            view.showsFrameSteppingButtons = false
-            view.allowsPictureInPicturePlayback = false
-        case .none:
-            if view.controlsStyle != .none { view.controlsStyle = .none }
-            view.showsFullScreenToggleButton = false
-            view.showsFrameSteppingButtons = false
-            view.allowsPictureInPicturePlayback = false
-        }
-    }
-}
-
 /// Direct AVFoundation surface for Gallery video. SwiftUI's photo-pane gray
 /// stays visible through its clear root layer, and the player layer is only as
 /// large as the fitted movie rectangle, so AVFoundation never contributes

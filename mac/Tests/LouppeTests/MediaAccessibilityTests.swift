@@ -25,8 +25,7 @@ final class MediaAccessibilityTests: XCTestCase {
         let gallery = GalleryVideoSurfaceView(frame: CGRect(x: 0, y: 0, width: 640, height: 360))
         gallery.configure(player: controller.player, presentationSize: CGSize(width: 640, height: 360))
         XCTAssertTrue(gallery.playerLayer.player === controller.player)
-        let grid = AVPlayerView()
-        NativeVideoPlayer.configure(grid, player: controller.player, controls: .none)
+        let grid = AVPlayerLayer(player: controller.player)
         XCTAssertTrue(grid.player === controller.player)
         try await Task.sleep(for: .milliseconds(100))
         XCTAssertTrue(playerItem.currentMediaSelection.selectedMediaOption(in: subtitles)?

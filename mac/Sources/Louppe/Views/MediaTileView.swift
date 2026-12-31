@@ -1,4 +1,5 @@
 import AppKit
+import AVFoundation
 import SwiftUI
 
 /// What the tiles of one Browser or Grid share. Before the review is ready,
@@ -31,8 +32,15 @@ private final class BadgeLayer: StillLayer {
     }
 }
 
-/// A part of a tile that no picture can hold: Play's glass, a playing video and
-/// an Apple Photos picture. It is made for one photo and goes with it.
+/// The video that plays in a Grid tile. Not an `AVPlayerView`: AVKit ends that
+/// view's observation on another thread some time after it goes, and the app
+/// crashes when the player takes its next file at that moment.
+private final class TileVideoLayer: AVPlayerLayer {
+    override func action(forKey event: String) -> (any CAAction)? { nil }
+}
+
+/// A part of a tile that no picture can hold: Play's glass and an Apple Photos
+/// picture. It is made for one photo and goes with it.
 private final class MediaTilePart: NSHostingView<AnyView> {
     private let takesClicks: Bool
 
@@ -48,6 +56,8 @@ private final class MediaTilePart: NSHostingView<AnyView> {
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     override func hitTest(_ point: NSPoint) -> NSView? { takesClicks ? super.hitTest(point) : nil }
+    /// ⌃-click on Play opens the tile's menu.
+    override func menu(for event: NSEvent) -> NSMenu? { superview?.menu(for: event) }
 }
 
 /// One photo, video or other file in Browser or Grid: a layer for the picture,
@@ -66,7 +76,7 @@ final class MediaTileView: TileClickView {
     private var badges: [BadgeLayer] = [], usedBadges = 0
     private var caption: MediaTileCaption?
     private var decision: MediaTileDecisionButton?
-    private var play: MediaTilePart?, video: MediaTilePart?, photosPicture: MediaTilePart?
+    private var play: MediaTilePart?, photosPicture: MediaTilePart?, video: TileVideoLayer?
     private var photosImageSize: CGSize?, playSize = CGSize.zero
     /// Layers and the parts' views are siblings: from `media` up.
     private enum Level { static let part: CGFloat = 1, ring: CGFloat = 2, badge: CGFloat = 3, play: CGFloat = 4 }
@@ -156,8 +166,15 @@ final class MediaTileView: TileClickView {
         loading?.cancel()
         loading = nil
         reportImageSize(nil)
-        for part in [play, video, photosPicture] { part?.removeFromSuperview() }
-        (play, video, photosPicture, photosImageSize) = (nil, nil, nil, nil)
+        for part in [play, photosPicture] { part?.removeFromSuperview() }
+        (play, photosPicture, photosImageSize) = (nil, nil, nil)
+        endVideo()
+    }
+
+    private func endVideo() {
+        video?.removeFromSuperlayer()
+        video?.player = nil
+        video = nil
     }
 
     /// A press, keyboard focus and VoiceOver's elements never reach the next photo.
@@ -247,7 +264,7 @@ final class MediaTileView: TileClickView {
             place(icon, CGRect(x: mediaRect.midX - size.width / 2, y: mediaRect.midY - size.height / 2,
                                        width: size.width, height: size.height))
         }
-        if isDashed { place(.dashedOutline(media.frame.size), media.frame) }
+        if isDashed { place(.dashedOutline(media.frame.size, isActive: look.isActive), media.frame) }
         if source.opening != nil {
             arrangeOpeningBadges(state)
         } else if source.isGrid {
@@ -284,11 +301,16 @@ final class MediaTileView: TileClickView {
         }
         photosPicture?.frame = media.frame
         if !playsVideo {
-            video?.removeFromSuperview()
-            video = nil
+            endVideo()
         } else if video == nil {
-            video = add(look.hosted(NativeVideoPlayer(player: store.videoPlayback.player, controls: .none).clipShape(shape)),
-                        at: Level.part)
+            let video = TileVideoLayer()
+            video.player = store.videoPlayback.player
+            video.masksToBounds = true
+            video.cornerRadius = ReviewTileMetrics.mediaCornerRadius
+            video.cornerCurve = .continuous
+            video.zPosition = Level.part
+            layer?.addSublayer(video)
+            self.video = video
         }
         video?.frame = media.frame
         guard source.isGrid, item.isPlayableMedia else {
