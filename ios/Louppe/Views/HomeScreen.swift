@@ -159,14 +159,16 @@ struct HomeScreen: View {
     private var places: [String] { model.homeTrips.map(\.id) + model.recentAlbums.prefix(12).map(\.id) + model.mediaTypes.map(\.id) }
     /// How many of each part the first frame shows or leaves room for, as long as Photos has not said: those of
     /// last time, else as many as last time when only the words are out of date, else the usual page. With
-    /// selected photos nothing is kept, and the parts come when all of them are known.
+    /// selected photos nothing is kept, and the parts come when all of them are known. One more than Home shows
+    /// stands for all the others, and for the line that leads to them.
     private var first: [HomePart: Int] {
         guard model.access == .full else { return [:] }
         let memory = model.remembered, shape = HomeMemory.shape
         var places: [HomePart: Int] = [:]
-        if !model.isLoaded { places[.trips] = memory?.trips.count ?? shape?.trips ?? HomeCount.mostTrips }
+        if !model.isLoaded { places[.trips] = memory?.tripRoom ?? shape?.trips ?? HomeCount.mostTrips + 1 }
+        else if !knowsTrips { places[.trips] = model.homeTrips.count + 1 }
         if model.shelves == nil {
-            if memory != nil || model.recentAlbums.isEmpty { places[.albums] = memory?.albums.count ?? shape?.albums ?? HomeCount.mostAlbums }
+            if memory != nil || model.recentAlbums.isEmpty { places[.albums] = memory?.albumRoom ?? shape?.albums ?? HomeCount.mostAlbums + 1 }
             if memory != nil || model.mediaTypes.isEmpty { places[.types] = memory?.types.count ?? shape?.types ?? HomeCount.usualTypes }
         }
         // Where nothing stood, nothing is held back.
@@ -174,6 +176,9 @@ struct HomeScreen: View {
     }
 
     private func room(_ part: HomePart) -> Int? { (held ?? first)[part] }
+
+    /// Photos has said how many trips there are, or at least that there are more than Home ever shows.
+    private var knowsTrips: Bool { model.isWhole || model.isLoaded && model.trips.count > HomeCount.mostTrips }
 
     /// He is not looking at Home.
     private var isAway: Bool { isCovered || phase == .background }
@@ -334,6 +339,22 @@ struct HomeScreen: View {
         .accessibilityLabel(title).accessibilityIdentifier("all \(title)")
     }
 
+    /// The same way under what Home shows. Where that is not known to be only a part, the line is empty.
+    private func seeAll(_ title: String, _ page: Page, isOn: Bool) -> some View {
+        NavigationLink(value: page) {
+            Text("See All").font(.subheadline).foregroundStyle(Color.louppeAccent)
+                .padding(.horizontal, 14).frame(minHeight: 44)
+                .contentShape(.rect)
+                .pointed(.capsule, isOn: isOn)
+        }
+        .buttonStyle(.plain).disabled(!isOn)
+        .reached(isOn: isOn) { if path.isEmpty { path.append(page) } }
+        .accessibilityLabel("See All \(title)")
+        .modifier(Room(isEmpty: !isOn))
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, -8)
+    }
+
     private func section(_ title: some View, @ViewBuilder content: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             title.accessibilityAddTraits(.isHeader)
@@ -343,12 +364,15 @@ struct HomeScreen: View {
 
     @ViewBuilder private func trips(in width: CGFloat) -> some View {
         let columns = HomeCount.columns(in: width, atLeast: 320, spacing: 20), all = model.homeTrips, most = HomeCount.trips(of: all.count, columns: columns)
+        let total = knowsTrips ? model.trips.count : all.count + (model.remembered?.hasMoreTrips == true ? 1 : 0)
         let room = room(.trips), rows = room.map { HomeCount.rows(HomeCount.trips(of: $0, columns: columns), columns) }
+        let hasLine = room.map { $0 > HomeCount.trips(of: $0, columns: columns) } ?? (total > most)
         let shown = Array(all.prefix(rows.map { min(most, $0 * columns) } ?? most)), isKnown = model.isLoaded
         if rows != nil || !shown.isEmpty {
-            keeps(.trips, isKnown: isKnown, isSame: rows == HomeCount.rows(most, columns), section(heading("Trips", .trips)) {
+            keeps(.trips, isKnown: knowsTrips, isSame: rows == HomeCount.rows(most, columns) && hasLine == (total > most), section(heading("Trips", .trips)) {
                 TripRows(trips: shown, columns: columns, awaited: isKnown || !all.isEmpty ? 0 : HomeCount.trips(of: room ?? 0, columns: columns), rows: rows ?? 0,
                          touch: { trip in if let now = model.trip(trip) { Task { await ImageLoader.shared.expect(now.photos) } } }, open: open)
+                if hasLine { seeAll("Trips", .trips, isOn: total > shown.count) }
             }
             .modifier(Room(isEmpty: isKnown && shown.isEmpty)))
         }
@@ -356,12 +380,15 @@ struct HomeScreen: View {
 
     @ViewBuilder private func albums(in width: CGFloat) -> some View {
         let columns = HomeCount.columns(in: width, atLeast: AlbumsGrid.least(textSize), spacing: 12), all = model.recentAlbums, most = HomeCount.albums(of: all.count, columns: columns)
+        let total = all.count + (model.shelves == nil && model.remembered?.hasMoreAlbums == true ? 1 : 0)
         let room = room(.albums), rows = room.map { HomeCount.rows(HomeCount.albums(of: $0, columns: columns), columns) }
+        let hasLine = room.map { $0 > HomeCount.albums(of: $0, columns: columns) } ?? (total > most)
         let shown = all.prefix(rows.map { min(most, $0 * columns) } ?? most), isKnown = model.shelves != nil
         if rows != nil || !shown.isEmpty {
-            keeps(.albums, isKnown: isKnown, isSame: rows == HomeCount.rows(most, columns), section(heading("Albums", .albums)) {
+            keeps(.albums, isKnown: isKnown, isSame: rows == HomeCount.rows(most, columns) && hasLine == (total > most), section(heading("Albums", .albums)) {
                 AlbumsGrid(columns: columns, shelves: [PhotoLibrary.Shelf(id: "recent", title: "", entries: shown.map { .album($0) })],
                            awaited: isKnown || !all.isEmpty ? 0 : HomeCount.albums(of: room ?? 0, columns: columns), room: (rows ?? 0) * columns, open: open)
+                if hasLine { seeAll("Albums", .albums, isOn: total > shown.count) }
             }
             .modifier(Room(isEmpty: isKnown && shown.isEmpty)))
         }
@@ -459,27 +486,49 @@ private struct ImportWatch: View {
     func chosen(_ day: Binding<Date>) -> Binding<Date> { Binding { day.wrappedValue } set: { day.wrappedValue = $0; hasChosen = true } }
 }
 
-/// Any other days, in the line of the buttons for the last days. Only a wide window has the room.
+/// Any other days, in the line of the buttons for the last days: one glass from the first day to the last, and the
+/// way to what they hold. Only a wide window has the room.
 struct DaysInLine: View {
     let open: (Source) -> Void
     private var days = ChosenDays()
     init(open: @escaping (Source) -> Void) { self.open = open }
 
     var body: some View {
-        HStack(spacing: 8) {
-            DayButton(name: "From", day: days.chosen(days.$start))
-            DayButton(name: "To", day: days.chosen(days.$end))
-            let count = days.count ?? 0, show = { open(days.source) }
+        let count = days.count, hasPhotos = (count ?? 0) > 0, show = { open(days.source) }
+        HStack(spacing: 0) {
+            DayButton(name: "From", day: days.chosen(days.$start), style: RangePart(leading: 14, trailing: 8))
+            Text("–").font(.subheadline).foregroundStyle(Color.quiet).accessibilityHidden(true)
+            DayButton(name: "To", day: days.chosen(days.$end), style: RangePart(leading: 8, trailing: 12))
+            Divider().frame(height: 20)
             Button(action: show) {
                 HStack(spacing: 5) {
-                    Text("\(count)").rolls(with: count)
+                    // The room of four digits, so that nothing moves with the number. A longer one is written smaller.
+                    Text("\(8_888)").hidden()
+                        .overlay(alignment: .trailing) { Text(count.map { $0.formatted() } ?? "…").rolls(with: count).minimumScaleFactor(0.6) }
                     Image(systemName: "chevron.forward").imageScale(.small).fontWeight(.semibold)
                 }
             }
-                .accessibilityLabel("Open " + CardWords.count(count))
-                .monospacedDigit().buttonStyle(HomeButton(padding: 14)).disabled(count == 0).reached(isOn: count > 0, open: show)
+            .monospacedDigit().buttonStyle(RangePart(leading: 12, trailing: 14)).disabled(!hasPhotos).reached(isOn: hasPhotos, open: show)
+            .accessibilityLabel(count.map { "Open " + CardWords.count($0) } ?? "Open")
         }
+        .glassEffect(.regular.interactive(), in: .capsule)
         .onChange(of: days.newest, initial: true) { days.follow() }
+    }
+}
+
+/// A part of the glass that the days share, as high as the buttons beside it.
+private struct RangePart: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+    let leading: CGFloat, trailing: CGFloat
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.subheadline).lineLimit(1).fixedSize()
+            .foregroundStyle(isEnabled ? AnyShapeStyle(Color.louppeAccent) : AnyShapeStyle(.tertiary))
+            .padding(.leading, leading).padding(.trailing, trailing).padding(.vertical, 6).frame(minHeight: 44)
+            .opacity(configuration.isPressed ? 0.6 : 1)
+            .contentShape(.rect)
+            .pointed(.capsule, isOn: isEnabled)
     }
 }
 
@@ -487,12 +536,16 @@ struct DaysInLine: View {
 private struct DayButton: View {
     let name: String
     @Binding var day: Date
+    let style: RangePart
     @State private var isOpen = false
+
+    /// A day and a month of two digits each, whose room every day has.
+    private static let long = Calendar(identifier: .gregorian).date(from: DateComponents(year: 2028, month: 12, day: 28)) ?? .now
 
     var body: some View {
         let open = { isOpen = true }
-        Button(DayWords.write(day), action: open)
-            .monospacedDigit().buttonStyle(HomeButton(padding: 14)).reached(open: open)
+        Button(action: open) { ZStack { Text(DayWords.write(Self.long)).hidden(); Text(DayWords.write(day)) } }
+            .monospacedDigit().buttonStyle(style).reached(open: open)
             .accessibilityLabel(name).accessibilityValue(day.formatted(date: .complete, time: .omitted))
             .popover(isPresented: $isOpen) {
                 DatePicker(name, selection: $day, displayedComponents: .date)

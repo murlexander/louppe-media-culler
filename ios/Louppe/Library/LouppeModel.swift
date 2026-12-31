@@ -267,7 +267,10 @@ final class LouppeModel {
             else if marks == 0, counted[album.id] == nil { picks[album.id] = written?.picks[album.id] }
         }
         let now = Date.now, memory = HomeMemory(trips: homeTrips, albums: albums.map(HomeMemory.Album.init), types: mediaTypes.map(HomeMemory.Album.init),
-                                                newest: photos.last { !$0.isScreenshot && $0.date <= now }?.date, picks: picks)
+                                                newest: photos.last { !$0.isScreenshot && $0.date <= now }?.date, picks: picks,
+                                                // Until all are counted, what was true last time stands.
+                                                hasMoreTrips: isWhole || self.trips.count > homeTrips.count ? self.trips.count > homeTrips.count : written?.hasMoreTrips,
+                                                hasMoreAlbums: shelves != nil ? recentAlbums.count > albums.count : written?.hasMoreAlbums)
         guard memory != written else { return }
         written = memory
         let order = HomeMemory.order()

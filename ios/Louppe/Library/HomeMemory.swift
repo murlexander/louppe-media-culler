@@ -43,6 +43,13 @@ struct HomeMemory: Codable, Equatable, Sendable {
     var newest: Date?
     /// How many photos of each of these trips and albums were marked Yes.
     var picks: [String: Int] = [:]
+    /// Photos had more trips or albums than these. Nil when that was not known yet.
+    var hasMoreTrips: Bool?
+    var hasMoreAlbums: Bool?
+
+    /// How many the page is laid out for: one more than are kept when there were others, or may have been.
+    var tripRoom: Int { trips.count + (hasMoreTrips ?? (trips.count >= HomeCount.mostTrips) ? 1 : 0) }
+    var albumRoom: Int { albums.count + (hasMoreAlbums ?? (albums.count >= HomeCount.mostAlbums) ? 1 : 0) }
 }
 
 extension HomeMemory.Trip {
@@ -95,7 +102,7 @@ extension HomeMemory {
         let memory = try? JSONDecoder().decode(HomeMemory.self, from: data)
         guard let memory, memory.version == version, memory.words == words else {
             // In another language or time zone the names are out of date, but there are as many as before.
-            if let memory, memory.version == version { disk.lock.withLock { disk.shape = Shape(trips: memory.trips.count, albums: memory.albums.count, types: memory.types.count) } }
+            if let memory, memory.version == version { disk.lock.withLock { disk.shape = Shape(trips: memory.tripRoom, albums: memory.albumRoom, types: memory.types.count) } }
             forget()
             return nil
         }
