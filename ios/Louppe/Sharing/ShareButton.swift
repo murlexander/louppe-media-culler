@@ -15,6 +15,7 @@ struct ShareButton: View {
             Label { Text(shown == nil ? "Share" : "Cancel") } icon: {
                 Image(systemName: "square.and.arrow.up").opacity(shown == nil ? 1 : 0)
                     .overlay { if let shown { ring(shown.done / Double(shown.total)) } }
+                    .moves(with: shown)
             }
         }
         .background { Anchor(sharing: model.sharing) }
