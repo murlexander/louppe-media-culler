@@ -160,23 +160,25 @@ enum L10n {
     }
 
     private static func substitute(_ arguments: [String], into template: String) -> String {
+        guard !arguments.isEmpty else { return template }
         // Scan the template once. Never interpret braces inside inserted filenames
         // or error descriptions as another slot; these values remain byte-for-byte.
         var output = ""
-        var cursor = template.startIndex
-        while cursor < template.endIndex {
-            if template[cursor] == "{",
-               let end = template[cursor...].firstIndex(of: "}"),
-               let index = Int(template[template.index(after: cursor)..<end]),
+        var rest = template[...]
+        while let open = rest.utf8.firstIndex(of: UInt8(ascii: "{")) {
+            let slot = rest.index(after: open)
+            if let end = rest[slot...].utf8.firstIndex(of: UInt8(ascii: "}")),
+               let index = Int(rest[slot..<end]),
                arguments.indices.contains(index) {
+                output += rest[..<open]
                 output += arguments[index]
-                cursor = template.index(after: end)
+                rest = rest[rest.index(after: end)...]
             } else {
-                output.append(template[cursor])
-                cursor = template.index(after: cursor)
+                output += rest[...open]
+                rest = rest[slot...]
             }
         }
-        return output
+        return output + rest
     }
 
     private static let placeholderExpression = try! NSRegularExpression(pattern: #"\{([0-9]+)\}"#)
