@@ -19,12 +19,17 @@ final class Viewer {
     @ObservationIgnored private var starts: [Int] = []
     /// Where each photo lies on the wheel, counted in photos: a pause while taking them leaves a gap, and a night a wider one.
     @ObservationIgnored private var lies: [Double] = []
+    /// The way he goes through the photos, 1 to the newer ones and -1 to the older ones, and the photo that tells it:
+    /// the last one marked, or before the first mark the one he opened.
+    @ObservationIgnored private(set) var way = 1
+    @ObservationIgnored private var before = ""
 
     init(scenes: [Stack], scene: Int, shot: Int) {
         self.scenes = scenes
         self.scene = scene
         self.shot = shot
         line()
+        begin()
     }
 
     init(scenes: [Stack], photo: String) {
@@ -33,7 +38,24 @@ final class Viewer {
         self.scene = scene
         shot = scenes[scene].photos.firstIndex { $0.id == photo } ?? 0
         line()
+        begin()
     }
+
+    /// From the newest photo there is only the way back.
+    private func begin() {
+        before = photo.id
+        if place > 0, place == count - 1 { way = -1 }
+    }
+
+    /// The photo in view got a mark: Yes and No go on away from the one before. Going back and forth between two
+    /// photos to compare them turns nothing round.
+    func marked() {
+        if let last = ids.firstIndex(of: before), last != place { way = place > last ? 1 : -1 }
+        before = photo.id
+    }
+
+    /// Undo came back to the photo in view, and the way stays as it was.
+    func cameBack() { before = photo.id }
 
     private func line() {
         ids = scenes.flatMap { $0.photos.map(\.id) }
@@ -149,7 +171,7 @@ struct ViewerScreen: View {
     @State private var notice: String?
     @State private var preloader = Preloader()
     /// 1 while he goes forwards, -1 backwards: more is read ahead on that side.
-    @State private var heading = 1
+    @State private var heading: Int
     /// Lets the photos run on while the thumb rests at an end of the strip.
     @State private var running: Task<Void, Never>?
     /// The end of the list was felt and said in this touch.
@@ -169,6 +191,7 @@ struct ViewerScreen: View {
     init(scan: Scan, viewer: Viewer, close: @escaping (Stack) -> Void) {
         self.scan = scan
         _viewer = State(initialValue: viewer)
+        _heading = State(initialValue: viewer.way)
         _spin = State(initialValue: Spin(at: viewer.place))
         self.close = close
     }
@@ -474,17 +497,18 @@ struct ViewerScreen: View {
     /// so its button is not lit.
     private func clears(_ decision: Decision) -> Bool { model.decisions.isWhole(viewer.photo.id, decision) }
 
-    /// Yes or No from a button, a key or VoiceOver. The next photo comes, in its stack first and then in the
-    /// next one, and the last one stays and says so. One that takes a mark away stays.
+    /// Yes or No from a button, a key or VoiceOver. The next photo comes on the way he goes, in its stack first and
+    /// then in the next one. At either end the photo stays and says so. One that takes a mark away stays.
     private func answer(_ decision: Decision) {
         let stays = clears(decision), words = mark(decision)
-        if stays { AccessibilityNotification.Announcement(words).post() } else { say(1, after: "\(words). ") }
+        if stays { AccessibilityNotification.Announcement(words).post() } else { say(viewer.way, after: "\(words). ") }
     }
 
     /// Yes or No for the photo in view. The same mark again takes it away. Answers what was done.
     private func mark(_ decision: Decision) -> String {
         let id = viewer.photo.id, clears = clears(decision)
         model.change { $0.toggle(id, decision) }
+        if !clears { viewer.marked() }
         if clears { Touch.cleared() } else if decision == .yes { Touch.yes() } else { Touch.no() }
         return clears ? "Unmarked" : decision == .yes ? "Marked Yes" : "Marked No"
     }
@@ -625,6 +649,7 @@ struct ViewerScreen: View {
     private func undo() {
         if let id = scan.takeBackDrop(model) {
             viewer.update(scan.stacks, showing: id)
+            goOnFromHere()
             notice = "Not deleted"
             return
         }
@@ -637,6 +662,13 @@ struct ViewerScreen: View {
         let isInView = undone.ids.contains(viewer.photo.id)
         let target = isInView ? nil : undone.ids.first { id in scenes.contains { $0.photos.contains { $0.id == id } } }
         viewer.update(scenes, showing: target)
+        goOnFromHere()
+    }
+
+    /// Undo came back to a photo. What the next press leads to is read first.
+    private func goOnFromHere() {
+        viewer.cameBack()
+        heading = viewer.way
     }
 
     private var keys: some View {

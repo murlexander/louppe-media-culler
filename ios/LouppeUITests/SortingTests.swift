@@ -257,6 +257,14 @@ import XCTest
         // One after the other they come as fast as a thumb goes that looks at each photo, and all count.
         for _ in 0..<3 { Fingers.play([[(yes, 0), (yes, 0.06)]]) }
         counter(5, "three quick presses")
+        // Marks from the newer to the older photos go on that way, also after Undo, and the first photo stays.
+        swipe(-1); swipe(-1); counter(3, "back to a photo before the last mark")
+        app.buttons["No"].tap(); counter(2, "on to the older one")
+        app.buttons["No"].tap(); counter(1, "and the next")
+        undo.tap(); counter(2, "undo")
+        app.buttons["No"].tap(); counter(1, "the way is the same after Undo")
+        app.buttons["No"].tap()
+        XCTAssertTrue(app.staticTexts["First photo"].waitForExistence(timeout: 2)); counter(1, "the first photo stays")
     }
 
     // MARK: A stroke that is cut off

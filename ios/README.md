@@ -12,7 +12,7 @@ It has one window of any size. From 960 points of width the picks stand beside t
 
 Undo works inside the open trip and shows what it took back, and says so when the filter hides that photo. “Clear All Marks” in the More menu takes every Yes and No in the open trip, album or card away, also those of photos that the filter hides, and says before how many there are. It is one step for Undo, which lasts until the app is closed. A cloud marks photos whose original is in iCloud. The app reads their small local copies and downloads nothing, except when you share one.
 
-Keys on iPad: arrows move, starting at the newest photo in view, F is Yes, D is No, Space opens and closes, Z undoes, Escape leads back. A shows all, P photos, V videos, U unmarked, Y Yes and N No. G turns grouping on or off. In the viewer F and D go on to the next photo.
+Keys on iPad: arrows move, starting at the newest photo in view, F is Yes, D is No, Space opens and closes, Z undoes, Escape leads back. A shows all, P photos, V videos, U unmarked, Y Yes and N No. G turns grouping on or off. In the viewer F and D go on like the buttons.
 
 ## The grid
 
@@ -93,7 +93,7 @@ A photo changes in place, without a slide, and the zoom and the spot stay. Two n
 - **Slide, then push.** Once another photo has come, move up for Yes or down for No in the same touch, and lift. The photo stays in view. Going one on and one back is enough. The photo shows what lifting will do.
 - **Push on the strip.** There a push up or down marks without a slide before it. A tap on the right half of the strip goes on, and one on the left half goes back.
 - **Slide straight down** on the photo or the black to go back to the grid. This never marks. Straight up does nothing. Escape, Space and the VoiceOver action Back to Grid close the viewer too.
-- **Press No or Yes** to mark and go on to the next photo: the next shot of a stack first, then the next stack. The last photo stays and says so. Pressing the lit button takes the mark away and stays.
+- **Press No or Yes** to mark and go on: the next shot of a stack first, then the next stack. The app goes on away from the photo you marked before, or from the one you opened, so whoever starts at the newest photo goes back in time. The first and the last photo stay and say so. Pressing the lit button takes the mark away and stays, and Undo does not turn the way round.
 
 A touch that closes the viewer never marks, however it drifts, and one that has changed a photo never closes it. Zoomed in, one finger moves the photo about, and the strip and the buttons work as before. A finger that lands on a button or on Play belongs to that button.
 
