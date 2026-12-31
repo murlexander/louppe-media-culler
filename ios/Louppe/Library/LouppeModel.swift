@@ -70,7 +70,9 @@ final class LouppeModel {
     @ObservationIgnored private var observer: LibraryObserver?
     @ObservationIgnored private let memory = LibraryMemory()
     @ObservationIgnored private var reload: Task<Void, Never>?
-    @ObservationIgnored private var looked = ContinuousClock.now
+    /// The last look at the library, and whether the next one waits during an import.
+    @ObservationIgnored private var looked = (at: ContinuousClock.now, deletions: 0)
+    @ObservationIgnored private var isWaiting = false
     @ObservationIgnored private var reading: Task<Void, Never>?
 
     /// `pauses` are the waits between tries when the disk refuses. The last one repeats.
@@ -154,7 +156,7 @@ final class LouppeModel {
     }
 
     private func look() async {
-        looked = .now
+        looked = (.now, deletions)
         let before = deletions, memory = memory, isFirst = self.shelves == nil
         // Hundreds of albums take longer than the trips, so Home opens with the few it shows.
         let first = Task.detached(priority: .userInitiated) { isFirst ? PhotoLibrary.firstAlbums(Self.firstAlbums, memory) : [] }
@@ -225,13 +227,17 @@ final class LouppeModel {
         albumPicks[album.id] = count
     }
 
+    /// Looks again once Photos has been still for a moment. Every photo of an import is a change, so meanwhile the whole
+    /// library is read only now and again, at once after a deletion, and at the end.
     private func libraryChanged() {
+        guard !isWaiting else { return }
         reload?.cancel()
+        isWaiting = cards.importer.isRunning
         reload = Task {
             try? await Task.sleep(for: .milliseconds(600))
-            // Every photo of an import is a change. The whole library is then read now and again, and once at the end.
-            while cards.importer.isRunning, looked.duration(to: .now) < .seconds(10), !Task.isCancelled { try? await Task.sleep(for: .milliseconds(600)) }
+            while isWaiting, cards.importer.isRunning, looked.deletions == deletions, looked.at.duration(to: .now) < .seconds(10) { try? await Task.sleep(for: .milliseconds(600)) }
             guard !Task.isCancelled else { return }
+            isWaiting = false
             await load()
         }
     }
