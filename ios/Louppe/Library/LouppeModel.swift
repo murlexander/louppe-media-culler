@@ -70,6 +70,7 @@ final class LouppeModel {
     @ObservationIgnored private var observer: LibraryObserver?
     @ObservationIgnored private let memory = LibraryMemory()
     @ObservationIgnored private var reload: Task<Void, Never>?
+    @ObservationIgnored private var looked = ContinuousClock.now
     @ObservationIgnored private var reading: Task<Void, Never>?
 
     /// `pauses` are the waits between tries when the disk refuses. The last one repeats.
@@ -153,6 +154,7 @@ final class LouppeModel {
     }
 
     private func look() async {
+        looked = .now
         let before = deletions, memory = memory, isFirst = self.shelves == nil
         // Hundreds of albums take longer than the trips, so Home opens with the few it shows.
         let first = Task.detached(priority: .userInitiated) { isFirst ? PhotoLibrary.firstAlbums(Self.firstAlbums, memory) : [] }
@@ -227,6 +229,8 @@ final class LouppeModel {
         reload?.cancel()
         reload = Task {
             try? await Task.sleep(for: .milliseconds(600))
+            // Every photo of an import is a change. The whole library is then read now and again, and once at the end.
+            while cards.importer.isRunning, looked.duration(to: .now) < .seconds(10), !Task.isCancelled { try? await Task.sleep(for: .milliseconds(600)) }
             guard !Task.isCancelled else { return }
             await load()
         }
