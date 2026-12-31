@@ -313,7 +313,9 @@ final class ImageLoader {
         guard origin.shot.still != nil || origin.shot.raw != nil else { throw CardError.unreadable(origin.shot.shown.name) }
         // Like the smaller one, it is read again when it failed only because the app had left the front.
         return UIImage(cgImage: try await Foreground.shared.unpaused {
-            try await origin.queue.run(id + " sharp", .near) { try await PictureFile(file: origin.shot.sharpest, card: origin.card).picture(side: Self.sharpSide) }
+            let (key, queue) = (id + " sharp", origin.queue)
+            // Three times the size of the others, and another photo may come into view meanwhile.
+            return try await queue.run(key, .near) { try await PictureFile(file: origin.shot.sharpest, card: origin.card) { try await queue.giveWay(key, .near) }.picture(side: Self.sharpSide) }
         })
     }
 

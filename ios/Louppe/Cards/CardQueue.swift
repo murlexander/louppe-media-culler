@@ -33,6 +33,14 @@ actor CardQueue {
         return try await work()
     }
 
+    /// For work that comes in parts: whoever matters more goes first, and then this goes on.
+    func giveWay(_ key: String, _ priority: Priority) async throws {
+        guard let next, waiting[next].priority > priority else { return }
+        leave()
+        // Whatever ends the waiting, `run` leaves once more.
+        do { try await enter(key, priority, CardFile.Age(date: .distantPast, path: key)) } catch { running += 1; throw error }
+    }
+
     /// Runs the reading of a list, and lets tiles, imports and grouping follow when it ends, however it ends.
     func whileListing(_ work: @Sendable () async -> Void) async {
         lists += 1

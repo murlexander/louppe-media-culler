@@ -25,6 +25,8 @@ import UniformTypeIdentifiers
     /// A reading, and everyone who waits for it, each with how much it matters to them.
     @ObservationIgnored private var underway: [String: (task: Task<CGImage, any Error>, waiters: [Int: CardQueue.Priority])] = [:]
     @ObservationIgnored private var waiters = 0
+    /// Pictures on their way to this device.
+    @ObservationIgnored private var keeping: [String: Task<Void, Never>] = [:]
     /// Whether the RAW beside a JPEG holds the same picture large enough, by the name of the JPEG, once that is known.
     @ObservationIgnored private var isInRAW: [String: Bool] = [:]
 
@@ -100,12 +102,13 @@ import UniformTypeIdentifiers
         }
         let origin = origin(id), place = place(of: id)
         let task = Task {
+            await keeping[id]?.value
             if let kept = await Self.kept(place) { return kept }
             guard let origin else { throw CardError.disconnected }
             // Whoever joined meanwhile may want it more.
-            let priority = underway[id]?.waiters.values.max() ?? priority
-            let image = try await Foreground.shared.unpaused { try await origin.queue.run(id, priority) { try await Self.read(origin, side: Self.side) } }
-            wrote(await Self.keep(image, at: place))
+            let priority = self.priority(of: id) ?? priority
+            let image = try await Foreground.shared.unpaused { try await self.read(id, origin, priority) }
+            keep(image, of: id, at: place)
             return image
         }
         underway[id] = (task, [waiter: priority])
@@ -142,10 +145,19 @@ import UniformTypeIdentifiers
         return try await origin.queue.run(id + " original", .inView) { try await PictureFile(file: origin.shot.sharpest, card: origin.card).picture(side: 0) }
     }
 
-    private nonisolated static func read(_ origin: Origin, side: Int) async throws -> CGImage {
-        guard let video = origin.shot.video else { return try await PictureFile(file: origin.shot.shown, card: origin.card).picture(side: side) }
-        return try await VideoFrame.first(of: video, on: origin.card, side: side)
+    private func read(_ id: String, _ origin: Origin, _ priority: CardQueue.Priority) async throws -> CGImage {
+        let (card, queue) = (origin.card, origin.queue)
+        if let video = origin.shot.video { return try await queue.run(id, priority) { try await VideoFrame.first(of: video, on: card, side: Self.side) } }
+        let file = PictureFile(file: origin.shot.shown, card: card) {
+            // He may have opened it since.
+            try await queue.giveWay(id, await self.priority(of: id) ?? priority)
+        }
+        // A disk reads faster than pictures are made, and the files would pile up in memory.
+        guard card.isCamera else { return try await queue.run(id, priority) { try await file.picture(side: Self.side) } }
+        return try await queue.run(id, priority) { try await file.source(side: Self.side) }.picture()
     }
+
+    private func priority(of id: String) -> CardQueue.Priority? { underway[id]?.waiters.values.max() }
 
     // MARK: Kept on this device
 
@@ -157,6 +169,14 @@ import UniformTypeIdentifiers
     @concurrent private nonisolated static func kept(_ place: URL) async -> CGImage? {
         guard let source = CGImageSourceCreateWithURL(place as CFURL, nil) else { return nil }
         return CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary)
+    }
+
+    /// Nobody waits for this but a second look at the same photo.
+    private func keep(_ image: CGImage, of id: String, at place: URL) {
+        keeping[id] = Task {
+            wrote(await Self.keep(image, at: place))
+            keeping[id] = nil
+        }
     }
 
     /// Answers how many bytes it took.

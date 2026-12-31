@@ -6,6 +6,8 @@ import ImageIO
 struct PictureFile: Sendable {
     let file: CardFile
     let card: any Card
+    /// Runs between two parts of a file, so that whoever matters more can use the card there.
+    var between: @Sendable () async throws -> Void = {}
 
     /// Enough for the header of a RAF, everything the camera wrote about the shot, and its thumbnail.
     static let headSize = 96 << 10
@@ -35,6 +37,7 @@ struct PictureFile: Sendable {
         guard offset >= 0, count >= 0, offset + Int64(count) <= file.size else { throw CardError.incomplete(file.name) }
         var data = Data(capacity: count)
         while data.count < count {
+            if !data.isEmpty { try await between() }
             try Task.checkCancellation()
             let wanted = min(Self.portion, count - data.count)
             let part = try await card.read(file, at: offset + Int64(data.count), count: wanted)
@@ -83,26 +86,35 @@ struct PictureFile: Sendable {
         }
     }
 
-    /// The picture at about the size asked for, upright. `side` 0 asks for all there is.
-    func picture(side: Int) async throws -> CGImage {
-        let start = try await bytes(0, Int(min(file.kind == .raw ? 4096 : 160, file.size)))
-        let image: CGImage?
-        if let jpeg = Self.jpegInRAF(start) {
-            image = await Self.decoded(try await bytes(jpeg.offset, jpeg.count), side: side)
-        } else if let raw = try await raw(start) {
-            guard let jpeg = side > 0 ? raw.jpegs.first(where: { $0.side >= side }) ?? raw.jpegs.last : raw.jpegs.last else { return try await small(side: side) }
-            image = await Self.decoded(try await bytes(jpeg.offset, jpeg.count), side: side, orientation: raw.orientation)
-        } else {
-            image = await Self.decoded(try await bytes(0, Int(file.size)), side: side)
+    /// All that the card has to give for a picture. Without it the picture is made while the card serves others.
+    struct Source: Sendable {
+        let name: String, data: Data, side: Int
+        /// For a JPEG that does not know its own, as inside a RAW.
+        var orientation: Int?
+
+        func picture() async throws -> CGImage {
+            guard let image = await PictureFile.decoded(data, side: side, orientation: orientation) else { throw CardError.unreadable(name) }
+            return image
         }
-        guard let image else { throw CardError.unreadable(file.name) }
-        return image
+    }
+
+    /// The picture at about the size asked for, upright. `side` 0 asks for all there is.
+    func picture(side: Int) async throws -> CGImage { try await source(side: side).picture() }
+
+    func source(side: Int) async throws -> Source {
+        let start = try await bytes(0, Int(min(file.kind == .raw ? 4096 : 160, file.size)))
+        if let jpeg = Self.jpegInRAF(start) { return Source(name: file.name, data: try await bytes(jpeg.offset, jpeg.count), side: side) }
+        if let raw = try await raw(start) {
+            guard let jpeg = side > 0 ? raw.jpegs.first(where: { $0.side >= side }) ?? raw.jpegs.last : raw.jpegs.last else { return try await small(side: side) }
+            return Source(name: file.name, data: try await bytes(jpeg.offset, jpeg.count), side: side, orientation: raw.orientation)
+        }
+        return Source(name: file.name, data: try await bytes(0, Int(file.size)), side: side)
     }
 
     /// For a RAW without a JPEG that can be found: the small picture the camera gives out.
-    private func small(side: Int) async throws -> CGImage {
-        guard let data = try await card.thumbnail(of: file, side: side), let image = await Self.decoded(data, side: side) else { throw CardError.unreadable(file.name) }
-        return image
+    private func small(side: Int) async throws -> Source {
+        guard let data = try await card.thumbnail(of: file, side: side) else { throw CardError.unreadable(file.name) }
+        return Source(name: file.name, data: data, side: side)
     }
 
     // MARK: Fujifilm RAF
@@ -181,7 +193,6 @@ struct PictureFile: Sendable {
         return queue
     }()
 
-    /// `orientation` is for a JPEG that does not know its own, as inside a RAW.
     private static func decoded(_ data: Data, side: Int, orientation: Int? = nil) async -> CGImage? {
         await withCheckedContinuation { continuation in
             queue.addOperation {
