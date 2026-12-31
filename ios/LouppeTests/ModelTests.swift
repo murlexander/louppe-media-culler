@@ -78,25 +78,14 @@ final class DecisionTests: XCTestCase {
     func testUndoTakesBackWholeSteps() {
         var decisions = Decisions()
         decisions.mark(["a", "b", "c"], .no)
-        decisions.keepOnly("b", of: ["a", "b", "c"], seen: ["a", "c"])
+        decisions.mark(["b"], .yes)
         XCTAssertEqual(decisions.order, ["b"])
-        XCTAssertEqual(decisions.undo(in: all), .init(act: .onlyThis, ids: ["b"]), "only b changed in that step")
+        XCTAssertEqual(decisions.undo(in: all), .init(act: .yes, ids: ["b"]))
         XCTAssertEqual(decisions["b"], .no)
         decisions.undo(in: all)
         XCTAssertEqual(decisions.marks, [:])
         XCTAssertFalse(decisions.canUndo(in: all))
         XCTAssertNil(decisions.undo(in: all))
-    }
-
-    func testOnlyThisLeavesUnseenShotsAlone() {
-        var decisions = Decisions()
-        decisions.mark(["d"], .yes)
-        decisions.keepOnly("b", of: ["a", "b", "c", "d"], seen: ["b", "c"])
-        XCTAssertNil(decisions["a"], "never seen large")
-        XCTAssertEqual([decisions["b"], decisions["c"], decisions["d"]], [.yes, .no, .no])
-        decisions.undo(in: all)
-        XCTAssertEqual(decisions.marks, ["d": .yes])
-        XCTAssertEqual(decisions.order, ["d"])
     }
 
     func testUndoStaysInsideTheOpenTrip() {

@@ -116,7 +116,7 @@ import XCTest
         XCTAssertTrue(app.place.waitForExistence(timeout: 5), "at rest a tap opens as ever")
     }
 
-    /// A tap on the ring takes one mark of a stack away, and the menu all of them in one step. The stack beside it keeps its own.
+    /// A tap on the ring takes one mark of a stack away. The stack beside it keeps its own.
     func testClearingAStack() {
         start(); openBansko(); app.toTheOldest()
         let stack = visible(stacks).max { $0.label.count < $1.label.count }!, frame = stack.frame
@@ -125,44 +125,15 @@ import XCTest
         let kept = value(inFrame: other)
         XCTAssertEqual(kept?.contains("Yes"), true)
         stack.tap()
-        for shot in ["Shot 1", "Shot 2", "Shot 3"] {
-            app.buttons[shot].tap(); usleep(400_000)
-            app.buttons["Yes"].tap()
-        }
+        for _ in 1...3 { app.buttons["Yes"].tap(); usleep(500_000) }
         app.leaveViewer()
-        XCTAssertTrue(app.buttons["Only This"].waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.place.waitForNonExistence(timeout: 5))
         XCTAssertEqual(value(inFrame: frame), "3 marked Yes")
         tapRing(frame); usleep(500_000)
         XCTAssertEqual(value(inFrame: frame), "2 marked Yes", "one tap, one mark")
-        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.midX, dy: frame.midY)).tap()
-        XCTAssertTrue(app.buttons["Group"].waitForExistence(timeout: 5))
-        app.buttons["Group"].tap(); sleep(1); shot("22-clear-stack")
-        app.buttons["Clear the Marks in This Group"].tap()
-        XCTAssertTrue(app.staticTexts["Cleared 2 marks"].waitForExistence(timeout: 3))
-        app.leaveViewer()
-        XCTAssertTrue(app.buttons["Only This"].waitForNonExistence(timeout: 5))
-        XCTAssertEqual(value(inFrame: frame), "Unmarked")
         XCTAssertEqual(value(inFrame: other), kept)
         app.buttons["Undo"].firstMatch.tap(); sleep(1)
-        XCTAssertEqual(value(inFrame: frame), "2 marked Yes")
-    }
-
-    func testOnlyThisSparesShotsHeNeverSaw() {
-        start(); openBansko(); app.toTheOldest()
-        let stack = visible(stacks).max { $0.label.count < $1.label.count }!, frame = stack.frame
-        let count = Int(stack.label.split(separator: " ")[2])!
-        XCTAssertGreaterThan(count, 4)
-        stack.tap()
-        sleep(1)
-        app.buttons["Shot 2"].tap(); sleep(1)
-        app.buttons["Only This"].tap()
-        XCTAssertTrue(app.buttons["Only This"].waitForNonExistence(timeout: 5))
-        // The notice first, because it goes after a moment.
-        XCTAssertEqual(notice, "\(count - 2) shots you have not looked at stay unmarked")
-        XCTAssertEqual(value(inFrame: frame), "Yes, 1 marked No")
-        app.buttons["Undo"].firstMatch.tap(); sleep(1)
-        XCTAssertEqual(notice, "Undid Only This on 2 photos")
-        XCTAssertEqual(value(inFrame: frame), "Unmarked")
+        XCTAssertEqual(value(inFrame: frame), "3 marked Yes")
     }
 
     /// The store's path runs through a file, so every save fails, as on a full disk.

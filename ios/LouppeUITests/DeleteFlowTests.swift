@@ -83,7 +83,7 @@ import XCTest
         }
         let album = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
         XCTAssertTrue(app.buttons["trip"].firstMatch.waitForExistence(timeout: 30))
-        for _ in 0..<12 where !album.exists || !album.isHittable { app.swipeUp(); usleep(700_000) }
+        for _ in 0..<12 where !album.exists || !album.isHittable { app.swipeUp(velocity: .slow); usleep(700_000) }
         album.tap()
         XCTAssertTrue(app.cells["tile"].firstMatch.waitForExistence(timeout: 10))
         sleep(1)

@@ -54,8 +54,6 @@ final class LouppeModel {
     private(set) var isUnsaved = false
     /// The saved decisions cannot be read at the moment. Nothing is written until they can.
     private(set) var isWaitingForFile = false
-    /// Photos he has seen large in this sitting.
-    @ObservationIgnored private(set) var seen: Set<String> = []
     /// Shown once as an alert.
     var problem: String?
     let cards: CardCenter
@@ -321,17 +319,11 @@ final class LouppeModel {
         guard decisions != before else { return }
         isDirty = true
         if decisions.history.count >= before.history.count, decisions.history.last != before.history.last,
-           let act = decisions.history.last?.act, [.yes, .no, .onlyThis].contains(act) { gaveMark() }
+           let act = decisions.history.last?.act, [.yes, .no].contains(act) { gaveMark() }
         // The next try may be half a minute away, but it is true now.
         if isWaitingForFile { isUnsaved = true }
         save()
         nameNewPicks()
-    }
-
-    /// Whoever saw a shot saw both its files. Whoever saw one of them saw the shot, and not the other file.
-    func saw(_ id: String) {
-        seen.formUnion([id, CardPhoto.shot(of: id)])
-        if CardPhoto.isOnCard(id), CardPhoto.kind(of: id) == nil { seen.formUnion([CardPhoto.file(.raw, of: id), CardPhoto.file(.still, of: id)]) }
     }
 
     /// One writer at a time, always with the latest decisions. A failed try is repeated until it works.

@@ -128,12 +128,9 @@ struct GridScreen: View {
         .onChange(of: isGrouped) { scan.isGrouped = isGrouped }
         .onChange(of: model.revision) { Task { await follow() } }
         .fullScreenCover(item: $viewing) { start in
-            OpenViewer(scan: scan, start: start) { last, words in
-                close(at: last)
-                if let words { notice = words }
-            }
-            .equatable()
-            .presentationBackground(.clear)
+            OpenViewer(scan: scan, start: start) { close(at: $0) }
+                .equatable()
+                .presentationBackground(.clear)
         }
         .sheet(isPresented: $showsPost) {
             NavigationStack {
@@ -531,7 +528,7 @@ private struct ImportButton: View {
 private struct OpenViewer: View, @MainActor Equatable {
     let scan: Scan
     let start: Viewing
-    let close: (Stack, String?) -> Void
+    let close: (Stack) -> Void
 
     static func == (a: Self, b: Self) -> Bool { a.start.id == b.start.id }
 

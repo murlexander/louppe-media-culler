@@ -323,15 +323,6 @@ final class Scan {
 }
 
 extension Stack {
-    /// How many shots lie here. The files of one shot may be two photos.
-    var shotCount: Int { Set(photos.lazy.map { CardPhoto.shot(of: $0.id) }).count }
-
-    /// Where the shot that this photo belongs to begins.
-    func start(of index: Int) -> Int {
-        let shot = CardPhoto.shot(of: photos[index].id)
-        return photos.firstIndex { CardPhoto.shot(of: $0.id) == shot }!
-    }
-
     /// The shot that stands for the stack in the grid: the first one kept, or the first one not yet out.
     func cover(_ decisions: Decisions) -> Photo {
         photos.first { decisions[$0.id] == .yes } ?? photos.first { decisions[$0.id] == nil } ?? photos[0]

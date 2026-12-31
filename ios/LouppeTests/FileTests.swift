@@ -200,7 +200,7 @@ final class FileMarkTests: XCTestCase {
         }
     }
 
-    // MARK: Order, stacks, Only This
+    // MARK: Order
 
     func testFilesGetPlacesOfTheirOwn() {
         var decisions = pairs()
@@ -215,12 +215,6 @@ final class FileMarkTests: XCTestCase {
         XCTAssertFalse(decisions.reorder([shot(1), "card:unknown"]))
         XCTAssertFalse(decisions.reorder([jpeg(1), raw(1)]), "they lie so already")
         XCTAssertEqual(decisions.marks[shot(1)], .yes, "and nothing was split for it")
-    }
-
-    func testOnlyThisLeavesAnUnseenFileAlone() {
-        var decisions = pairs()
-        decisions.keepOnly(jpeg(1), of: [jpeg(1), raw(1), jpeg(2), raw(2)], seen: [jpeg(1), jpeg(2)])
-        XCTAssertEqual([jpeg(1), raw(1), jpeg(2), raw(2)].map { decisions[$0] }, [.yes, nil, .no, nil])
     }
 
     // MARK: Saved marks
@@ -394,14 +388,5 @@ private final class Gate: @unchecked Sendable {
         scan.update(source(whole))
         XCTAssertEqual(scan.counts.marks, [.unmarked: 1])
         XCTAssertEqual(scan.photoCount, 1, "nothing vanishes by itself")
-    }
-
-    func testWhoSawTheShotSawItsFiles() {
-        let model = LouppeModel(file: DecisionFile(url: URL.temporaryDirectory.appending(path: UUID().uuidString + ".json")))
-        model.saw("card:a:1")
-        XCTAssertEqual(model.seen, ["card:a:1", "card:a:1#raw", "card:a:1#still"])
-        model.saw("card:b:1#raw")
-        XCTAssertTrue(model.seen.contains("card:b:1"))
-        XCTAssertFalse(model.seen.contains("card:b:1#still"))
     }
 }

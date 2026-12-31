@@ -18,7 +18,7 @@ struct Decisions: Equatable, Sendable {
     /// The files of each shot, as its card showed them last. Not saved: a card tells it anew.
     private(set) var files: [String: Set<CardFile.Kind>] = [:]
 
-    enum Act: Equatable, Sendable { case yes, no, clear, onlyThis, order, split, join }
+    enum Act: Equatable, Sendable { case yes, no, clear, order, split, join }
 
     struct Step: Equatable, Sendable {
         var act: Act
@@ -198,12 +198,6 @@ struct Decisions: Equatable, Sendable {
     /// gets the mark on both first.
     mutating func toggle(_ id: String, _ decision: Decision) {
         mark([id], isWhole(id, decision) ? nil : decision)
-    }
-
-    /// One shot Yes, and No for the others he has looked at. A shot he never saw large stays as it is.
-    @discardableResult
-    mutating func keepOnly(_ id: String, of ids: [String], seen: Set<String>) -> Bool {
-        mark(ids.filter { $0 == id || seen.contains($0) || self[$0] != nil }.map { ($0, $0 == id ? .yes : .no) }, as: .onlyThis)
     }
 
     // MARK: Order

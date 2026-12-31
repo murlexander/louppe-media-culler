@@ -110,8 +110,6 @@ final class Viewer {
     var stack: Stack { scenes[scene] }
     var photo: Photo { stack.photos[shot] }
 
-    func select(_ shot: Int) { self.shot = shot }
-
     func move(_ by: Int) {
         guard scenes.indices.contains(scene + by) else { return }
         scene += by
@@ -145,16 +143,15 @@ struct ViewerScreen: View {
     /// Zoomed in far enough to judge sharpness.
     @State private var isClose = false
     private let scan: Scan
-    private let close: (Stack, String?) -> Void
+    private let close: (Stack) -> Void
 
-    init(scan: Scan, viewer: Viewer, close: @escaping (Stack, String?) -> Void) {
+    init(scan: Scan, viewer: Viewer, close: @escaping (Stack) -> Void) {
         self.scan = scan
         _viewer = State(initialValue: viewer)
         self.close = close
     }
 
     private var decision: Decision? { model.decisions[viewer.photo.id] }
-    private var ids: [String] { viewer.stack.photos.map(\.id) }
     /// A phone on its side: the photo takes the whole height, and everything else stands beside it.
     private var isLow: Bool { heightClass == .compact }
     /// An iPad or an open iPhone Duo held sideways: the buttons stand at the right edge, where the
@@ -175,12 +172,6 @@ struct ViewerScreen: View {
             .background { TurnWatching { endStroke() } }
             // The thumb works at the lower edge: a push down there is not a swipe for the system.
             .defersSystemGestures(on: .bottom)
-            .task(id: viewer.photo.id) {
-                // Long enough to have looked at it, not just flipped past.
-                try? await Task.sleep(for: .milliseconds(250))
-                guard !Task.isCancelled else { return }
-                model.saw(viewer.photo.id)
-            }
             .accessibilityAction(.escape) { leave() }
     }
 
@@ -188,7 +179,7 @@ struct ViewerScreen: View {
     private var watched: some View {
         screen
             .onChange(of: scan.stacks) {
-                if !viewer.update(scan.stacks) { close(viewer.stack, nil) }
+                if !viewer.update(scan.stacks) { close(viewer.stack) }
             }
             .task(id: viewer.stack) {
                 for photo in viewer.stack.photos.prefix(60) { CloudState.shared.check(photo.id) }
@@ -239,8 +230,8 @@ struct ViewerScreen: View {
     }
 
     /// The photo, the strip under it, and one row for the thumbs. Undo stands over the black at the top left, as in
-    /// the grid, and what a stack needs at the top right. On an iPad on its side all of them stand in a column at the
-    /// right, and the photo takes the rest of the screen.
+    /// the grid. On an iPad on its side all of them stand in a column at the right, and the photo takes the rest of
+    /// the screen.
     private var upright: some View {
         VStack(spacing: 0) {
             if !isSideways {
@@ -248,7 +239,6 @@ struct ViewerScreen: View {
                     undoButton
                     shareButton
                     Spacer(minLength: 4)
-                    if isStack { stackMenu }
                     deleteButton
                 }
                 .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 8)
@@ -260,7 +250,6 @@ struct ViewerScreen: View {
             HStack(spacing: 0) {
                 VStack(spacing: 0) {
                     photoArea.ignoresSafeArea(edges: isSideways ? .top : [])
-                    if isStack { stackRow }
                     rail.padding(.bottom, isSideways ? Self.lift : 0)
                 }
                 .ignoresSafeArea(edges: isSideways ? .bottom : [])
@@ -298,13 +287,10 @@ struct ViewerScreen: View {
         VStack(spacing: 0) {
             HStack(spacing: 0) {
                 photoArea.ignoresSafeArea(edges: .top)
-                if isStack { Filmstrip(viewer: viewer, decisions: model.decisions, axis: .vertical).ignoresSafeArea(edges: .top) }
                 VStack(spacing: 8) {
                     position
                     HStack(spacing: 8) { undoButton; shareButton; deleteButton }
                     yes; no
-                    // Quick presses go from photo to photo, so Yes and No stay where they are when a stack comes.
-                    if isStack { HStack(spacing: 8) { stackMenu; onlyThis } } else if viewer.count > viewer.scenes.count { Color.clear.frame(height: 44) }
                 }
                 .frame(width: 148)
                 // The side of a closed iPhone Duo has no safe area to keep them off the edge.
@@ -363,23 +349,6 @@ struct ViewerScreen: View {
         if scan.source.card == nil { DeleteButton(id: viewer.photo.id, tapped: { delete($0) }, held: { drop($0) }).disabled(scan.isDeleting) }
     }
 
-    /// What splits and joins is there only while a stack is open.
-    private var isStack: Bool { viewer.stack.count > 1 }
-
-    /// The shots of the stack, and the button that keeps the one in view.
-    @ViewBuilder private var stackRow: some View {
-        let shots = Filmstrip(viewer: viewer, decisions: model.decisions, axis: .horizontal)
-        if textSize.isAccessibilitySize {
-            shots
-            onlyThis.padding(.horizontal, 16).padding(.top, 8).dynamicTypeSize(...DynamicTypeSize.accessibility2)
-        } else {
-            HStack(spacing: 0) {
-                shots
-                HStack(spacing: 8) { if isSideways { stackMenu }; onlyThis.fixedSize(horizontal: true, vertical: false) }.padding(.top, 8).padding(.trailing, 16)
-            }
-        }
-    }
-
     private var position: some View {
         VStack(spacing: 1) {
             Text("\(viewer.place + 1) of \(viewer.count)").font(.headline).monospacedDigit().foregroundStyle(.white)
@@ -402,29 +371,6 @@ struct ViewerScreen: View {
         .allowsHitTesting(false)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("position")
-    }
-
-    /// Mends a stack that holds too much or too little.
-    private var stackMenu: some View {
-        Menu("Group", systemImage: "square.stack") {
-            if viewer.stack.shotCount > 1 {
-                Section {
-                    Button("Take This Shot Out", systemImage: "rectangle.portrait.and.arrow.right") { takeOut() }
-                    if viewer.stack.start(of: viewer.shot) > 0 { Button("Split Before This Shot", systemImage: "square.split.1x2") { split() } }
-                }
-            }
-            Section {
-                if viewer.scene > 0 { Button("Join with Previous Group", systemImage: "arrow.up") { join(-1) } }
-                if viewer.scene + 1 < viewer.scenes.count { Button("Join with Next Group", systemImage: "arrow.down") { join(1) } }
-            }
-            if viewer.stack.count > 1 {
-                Section {
-                    Button("Mark All \(viewer.stack.count) Shots No", systemImage: "xmark") { model.change { $0.mark(ids, .no) } }
-                    if !model.decisions.marked(in: Set(ids)).isEmpty { Button("Clear the Marks in This Group", systemImage: "eraser") { clearStack() } }
-                }
-            }
-        }
-        .buttonStyle(ViewerButton())
     }
 
     private var pane: some View {
@@ -465,12 +411,6 @@ struct ViewerScreen: View {
             .accessibilityAddTraits(clears(.yes) ? .isSelected : [])
             .accessibilityAction { answer(.yes) }
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { places[.yes] = $0 }
-    }
-
-    private var onlyThis: some View {
-        Button("Only This") { keepOnly() }
-            .buttonStyle(VerdictButton(color: .yes, fill: .yesFill, isOn: false, height: isLow ? 44 : 54))
-            .accessibilityHint("Marks this shot Yes and the others you have looked at No, and returns to the grid")
     }
 
     // MARK: Going on and marking
@@ -595,19 +535,10 @@ struct ViewerScreen: View {
 
     // MARK: Actions
 
-    private func leave() { leave(saying: nil) }
-
-    private func leave(saying words: String?) {
+    private func leave() {
         guard isShown else { return }
         let last = viewer.stack
-        withAnimation(.easeIn(duration: 0.14)) { isShown = false } completion: { close(last, words) }
-    }
-
-    private func keepOnly() {
-        model.saw(viewer.photo.id)
-        model.change { $0.keepOnly(viewer.photo.id, of: ids, seen: model.seen) }
-        let open = ids.count { model.decisions[$0] == nil }
-        leave(saying: open == 0 ? nil : open == 1 ? "1 shot you have not looked at stays unmarked" : "\(open) shots you have not looked at stay unmarked")
+        withAnimation(.easeIn(duration: 0.14)) { isShown = false } completion: { close(last) }
     }
 
     /// The one that comes when this photo goes: the next one, or before the end the one before.
@@ -661,43 +592,8 @@ struct ViewerScreen: View {
         viewer.update(scenes, showing: target)
     }
 
-    private func regroup(_ lists: [[Photo]], as act: Decisions.Act, showing id: String, saying words: String) {
-        model.change { $0.group(lists.map { $0.map(\.id) }, as: act) }
-        scan.take(model.decisions)
-        viewer.update(scan.stacks, showing: id)
-        notice = words
-    }
-
-    private func clearStack() {
-        let marked = model.decisions.marked(in: Set(ids))
-        model.change { $0.mark(marked, nil) }
-        notice = Decisions.cleared(marked.count)
-    }
-
-    private func takeOut() {
-        let photos = viewer.stack.photos, shot = viewer.shot
-        let taken = photos.filter { $0.shot.id == photos[shot].shot.id }, rest = photos.filter { !taken.contains($0) }
-        // The menu may have been open while the other shots were deleted elsewhere.
-        guard !rest.isEmpty else { return }
-        regroup([rest, taken], as: .split, showing: rest[min(shot, rest.count - 1)].id, saying: "Shot \(shot + 1) now stands alone")
-    }
-
-    private func split() {
-        let photos = viewer.stack.photos, shot = viewer.stack.start(of: viewer.shot)
-        guard shot > 0 else { return }
-        regroup([Array(photos[..<shot]), Array(photos[shot...])], as: .split, showing: photos[shot].id, saying: "Split into \(shot) and \(photos.count - shot)")
-    }
-
-    private func join(_ by: Int) {
-        guard viewer.scenes.indices.contains(viewer.scene + by) else { return }
-        let photos = (viewer.stack.photos + viewer.scenes[viewer.scene + by].photos).sorted { $0.date < $1.date }
-        regroup([photos], as: .join, showing: viewer.photo.id, saying: "\(photos.count) shots in one group")
-    }
-
     private var keys: some View {
-        // Return is "Only This" only where that button stands: on a photo alone it would mark it and leave.
-        let onlyThis = isStack ? [Key("Only This", "\r") { keepOnly() }] : []
-        return KeyCommands(isEnabled: true, keys: onlyThis + [
+        KeyCommands(isEnabled: true, keys: [
             // Held down, they would mark photos that he has not looked at.
             Key("Yes", "f", repeats: false) { answer(.yes) },
             Key("No", "d", repeats: false) { answer(.no) },
@@ -748,50 +644,6 @@ struct Mark: View {
             .foregroundStyle(.white, decision == .yes ? Color.yesFill : .noFill)
             .font(font)
             .accessibilityLabel(decision == .yes ? "Marked Yes" : "Marked No")
-    }
-}
-
-private struct Filmstrip: View {
-    let viewer: Viewer
-    let decisions: Decisions
-    let axis: Axis
-
-    var body: some View {
-        let isAcross = axis == .horizontal
-        let layout = isAcross ? AnyLayout(HStackLayout(spacing: 4)) : AnyLayout(VStackLayout(spacing: 4))
-        ScrollViewReader { reader in
-            ScrollView(isAcross ? .horizontal : .vertical) {
-                layout {
-                    ForEach(Array(viewer.stack.photos.enumerated()), id: \.element.id) { index, photo in
-                        Button { Touch.next(); viewer.select(index) } label: { frame(index, photo) }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("Shot \(index + 1)")
-                            .accessibilityValue(decisions[photo.id].name)
-                            .accessibilityAddTraits(viewer.shot == index ? .isSelected : [])
-                            .id(photo.id)
-                    }
-                }
-                .padding(isAcross ? .horizontal : .vertical, 16)
-            }
-            .scrollIndicators(.hidden)
-            .defaultScrollAnchor(.center, for: .alignment)
-            .frame(width: isAcross ? nil : 56, height: isAcross ? 66 : nil)
-            .onChange(of: viewer.photo.id, initial: true) { _, id in reader.scrollTo(id, anchor: .center) }
-        }
-        .padding(isAcross ? .top : .leading, 8)
-    }
-
-    private func frame(_ index: Int, _ photo: Photo) -> some View {
-        let decision = decisions[photo.id]
-        return LibraryImage(id: photo.id, size: .tile(200))
-            .frame(width: 48, height: 60)
-            .opacity(decision == .no ? 0.35 : 1)
-            .overlay(alignment: .bottomTrailing) { if let decision { Mark(decision: decision).font(.footnote).padding(3) } }
-            .clipShape(.rect(cornerRadius: 6))
-            .overlay {
-                RoundedRectangle(cornerRadius: 6)
-                    .strokeBorder(viewer.shot == index ? Color.louppeAccent : .clear, lineWidth: 3)
-            }
     }
 }
 

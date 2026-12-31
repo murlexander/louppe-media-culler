@@ -51,7 +51,6 @@ extension Decisions.Undone {
         case .yes: "Undid Yes on \(photos)"
         case .no: "Undid No on \(photos)"
         case .clear: "Put back the \(ids.count == 1 ? "mark" : "marks") on \(photos)"
-        case .onlyThis: "Undid Only This on \(photos)"
         case .order: "Put back the order"
         case .split: "Undid the split"
         case .join: "Undid the join"
