@@ -207,7 +207,7 @@ private struct SupportPage<Words: View, Actions: View>: View {
                     .measured { heights[2] = $0 }
             }
             .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() }.keyboardShortcut(.cancelAction) } }
             .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { heights[0] = $0 }
         }
         .frame(idealHeight: height)

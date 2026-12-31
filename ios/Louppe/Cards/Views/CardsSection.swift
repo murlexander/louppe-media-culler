@@ -53,6 +53,7 @@ struct CardsSection: View {
             let post = CardPost(session, model: model)
             Button { open(session) } label: { CardPill(session: session, picks: post.open.count, imported: post.assets.count) }
                 .buttonStyle(.plain)
+                .reached { open(session) }
         }
     }
 
@@ -161,11 +162,26 @@ struct ChooseFolderButton: View {
     var padding: CGFloat = 16
     let open: (CardSession) -> Void
     @State private var isChoosing = false
-    @State private var problem: String?
 
     var body: some View {
-        Button("Choose Folder", systemImage: "folder") { if let folder = Self.scripted { open(model.cards.open(folder: folder)) } else { isChoosing = true } }
+        Button("Choose Folder", systemImage: "folder", action: choose)
             .buttonStyle(HomeButton(padding: padding, height: 50))
+            .reached(open: choose)
+            .modifier(FolderChoosing(isChoosing: $isChoosing, open: open))
+    }
+
+    private func choose() { FolderChoosing.begin($isChoosing, in: model, then: open) }
+}
+
+/// iOS's own picker for a folder.
+struct FolderChoosing: ViewModifier {
+    @Environment(LouppeModel.self) private var model
+    @Binding var isChoosing: Bool
+    let open: (CardSession) -> Void
+    @State private var problem: String?
+
+    func body(content: Content) -> some View {
+        content
             .fileImporter(isPresented: $isChoosing, allowedContentTypes: [.folder]) { result in
                 switch result {
                 case .success(let folder): open(model.cards.open(folder: folder))
@@ -174,9 +190,11 @@ struct ChooseFolderButton: View {
             }
             .alert("Folder Not Opened", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) { } message: { Text(problem ?? "") }
     }
-}
 
-extension ChooseFolderButton {
+    static func begin(_ isChoosing: Binding<Bool>, in model: LouppeModel, then open: (CardSession) -> Void) {
+        if let folder = scripted { open(model.cards.open(folder: folder)) } else { isChoosing.wrappedValue = true }
+    }
+
     /// For tests, which cannot use iOS's own picker: `POCKET_CHOOSE` is the folder that a tap chooses.
     private static var scripted: URL? {
         #if DEBUG

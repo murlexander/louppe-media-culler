@@ -12,7 +12,12 @@ It has one window of any size. From 960 points of width the picks stand beside t
 
 Undo works inside the open trip and shows what it took back, and says so when the filter hides that photo. “Clear All Marks” in the More menu takes every Yes and No in the open trip, album or card away, also those of photos that the filter hides, and says before how many there are. It is one step for Undo, which lasts until the app is closed. A cloud marks photos whose original is in iCloud. The app reads their small local copies and downloads nothing, except when you share one.
 
-Keys on iPad: arrows move, starting at the newest photo in view, F is Yes, D is No, Space opens and closes, Z undoes, Escape leads back. A shows all, P photos, V videos, U unmarked, Y Yes and N No. G turns grouping on or off. In the viewer F and D go on like the buttons.
+**Keys on iPad.** The letters are those of Louppe on the Mac where both apps have the command. ⌘ held down lists the keys, and the menu bar has what the screen in front can do, dimmed where it can’t.
+
+- **Home, trips and albums:** Tab and the arrows go from one to the next, and Return or Space opens. ⌘O chooses a folder.
+- **Grid:** the arrows move a frame, starting at the newest photo in view. Page Up and Page Down, or ⌥ with an arrow, go a screen further, and Home and End, or ⌘ with an arrow, to the first and the last photo. Return and Space open. F is Yes and D is No. A shows all, P photos, V videos, U unmarked, Y Yes and N No. G turns grouping on or off. ⌘+ and ⌘− change the tiles. ⌘E adds the photos marked Yes to an album, or imports them from a card.
+- **Viewer:** the left and right arrows, or J and L, go to the previous and the next photo, up and down to another group. Held down, they wait for the pictures. F and D mark and go on like the buttons. S goes close up and back, K plays a video, Delete asks about the photo. Space goes back to the grid.
+- **Everywhere:** Escape or ⌘[ leads back, and Escape closes a sheet. Z or ⌘Z undoes, and ⌘S shares.
 
 ## The grid
 

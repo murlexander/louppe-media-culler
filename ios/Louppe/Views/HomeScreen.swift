@@ -18,6 +18,8 @@ struct HomeScreen: View {
     @Namespace private var room
     @State private var asksForDates = false
     @State private var picksMore = false
+    /// By the keyboard or the menu bar. The button has a picker of its own.
+    @State private var choosesFolder = false
     @State private var support: SupportSheet?
     /// The width between the margins, which says how many trips and albums stand side by side.
     @State private var width: CGFloat = 0
@@ -34,15 +36,30 @@ struct HomeScreen: View {
                 // Only the way back has this name. The page itself has no bar.
                 .toolbar(.hidden, for: .navigationBar)
                 .modifier(TopFade())
+                .background {
+                    KeyCommands(isEnabled: path.isEmpty && !isBusy, takesKeys: false, keys: [
+                        Key("Choose Folder…", "o", .command, repeats: false, isOn: isReady) { FolderChoosing.begin($choosesFolder, in: model) { open($0.source) } },
+                    ])
+                }
+                .modifier(FolderChoosing(isChoosing: $choosesFolder) { open($0.source) })
                 .navigationDestination(for: Page.self) { page in
-                    switch page {
-                    case .source(let source):
-                        // Another card in its place gets a screen of its own.
-                        GridScreen(source: source, decisions: model.decisions, start: start, back: { if !path.isEmpty { path.removeLast() } }, show: { path = [.source($0.source)] }).id(source.id)
-                    case .trips: TripsScreen(room: room) { if path == [.trips] { path.append(.map) } }
-                    case .map: TripsMapScreen { open($0, from: .map) }.navigationTransition(.zoom(sourceID: Page.map, in: room))
-                    case .albums: AlbumsScreen(folder: nil, open: open)
-                    case .folder(let id): AlbumsScreen(folder: id, open: open)
+                    Group {
+                        switch page {
+                        case .source(let source):
+                            // Another card in its place gets a screen of its own.
+                            GridScreen(source: source, decisions: model.decisions, start: start, back: { if !path.isEmpty { path.removeLast() } }, show: { path = [.source($0.source)] }).id(source.id)
+                        case .trips: TripsScreen(room: room, open: { open($0, from: .trips) }) { if path == [.trips] { path.append(.map) } }
+                        case .map: TripsMapScreen { open($0, from: .map) }.navigationTransition(.zoom(sourceID: Page.map, in: room))
+                        case .albums: AlbumsScreen(folder: nil, open: open) { enter($0, from: .albums) }
+                        case .folder(let id): AlbumsScreen(folder: id, open: open) { enter($0, from: .folder(id)) }
+                        }
+                    }
+                    // The grid has keys of its own.
+                    .background {
+                        if case .source = page {} else {
+                            KeyCommands(isEnabled: path.last == page, takesKeys: false, keys: [Key("Back", "[", .command, repeats: false) { back(from: page) }])
+                            Button("Back") { back(from: page) }.keyboardShortcut(.cancelAction).disabled(path.last != page).opacity(0).accessibilityHidden(true)
+                        }
                     }
                 }
         }
@@ -137,11 +154,20 @@ struct HomeScreen: View {
     /// Two quick taps open one grid, not two. A large album takes a moment to open. By then he may be
     /// somewhere else, and stays there.
     private func open(_ source: Source) {
-        if path.isEmpty, !asksForDates, !picksMore, support == nil { path.append(.source(source)) }
+        if path.isEmpty, !isBusy { path.append(.source(source)) }
     }
+
+    private var isBusy: Bool { asksForDates || picksMore || choosesFolder || support != nil }
+    private var isReady: Bool { isHome && (model.access == .full || model.access == .limited) }
+
+    private func back(from page: Page) { if path.last == page { path.removeLast() } }
 
     private func open(_ source: Source, from page: Page) {
         if path.last == page { path.append(.source(source)) }
+    }
+
+    private func enter(_ folder: String, from page: Page) {
+        if path.last == page { path.append(.folder(folder)) }
     }
 
     /// Leads to a screen of its own, as the headings in Photos do. The whole line takes the tap, up to the margins.
@@ -157,7 +183,9 @@ struct HomeScreen: View {
         }
         // As high as a finger needs, without moving what is around it.
         .padding(.vertical, -8)
-        .buttonStyle(.plain).accessibilityLabel(title).accessibilityIdentifier("all \(title)")
+        .buttonStyle(.plain)
+        .reached { if path.isEmpty { path.append(page) } }
+        .accessibilityLabel(title).accessibilityIdentifier("all \(title)")
     }
 
     private func section(_ title: some View, @ViewBuilder content: () -> some View) -> some View {
@@ -169,7 +197,7 @@ struct HomeScreen: View {
 
     @ViewBuilder private var trips: some View {
         let columns = HomeCount.columns(in: width, atLeast: 320, spacing: 20), few = HomeCount.trips(of: model.trips.count, columns: columns)
-        TripRows(trips: Array(model.trips.prefix(few)), columns: columns)
+        TripRows(trips: Array(model.trips.prefix(few)), columns: columns, open: open)
     }
 
     @ViewBuilder private var albums: some View {
@@ -216,9 +244,9 @@ private struct DatesSheet: View {
             }
             .navigationTitle("Dates").navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark") { dismiss() }.keyboardShortcut(.cancelAction) }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Open") { let chosen = source; dismiss(); open(chosen) }.disabled(!isKnown || source.photos.isEmpty)
+                    Button("Open") { let chosen = source; dismiss(); open(chosen) }.disabled(!isKnown || source.photos.isEmpty).keyboardShortcut(.defaultAction)
                 }
             }
         }

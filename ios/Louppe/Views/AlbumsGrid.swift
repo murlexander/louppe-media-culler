@@ -6,13 +6,14 @@ struct AlbumsScreen: View {
     @Environment(\.dynamicTypeSize) private var textSize
     let folder: String?
     let open: (Source, Page) -> Void
+    let enter: (String) -> Void
     @State private var width: CGFloat = 0
 
     var body: some View {
         let one = folder.map { id in model.shelves?.lazy.compactMap { $0.folder(id) }.first }
         let shelves = folder == nil ? model.shelves ?? [] : [one ?? nil].compactMap { $0 }
         ScrollView {
-            AlbumsGrid(columns: HomeCount.columns(in: width, atLeast: AlbumsGrid.least(textSize), spacing: 12), shelves: shelves, hasTitles: folder == nil) { open($0, folder.map(Page.folder) ?? .albums) }
+            AlbumsGrid(columns: HomeCount.columns(in: width, atLeast: AlbumsGrid.least(textSize), spacing: 12), shelves: shelves, hasTitles: folder == nil, enter: enter) { open($0, folder.map(Page.folder) ?? .albums) }
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
                 .scenePadding(.horizontal).padding(.vertical, 12)
         }
@@ -28,6 +29,8 @@ struct AlbumsGrid: View {
     let columns: Int
     let shelves: [PhotoLibrary.Shelf]
     var hasTitles = false
+    /// Into a folder, by the keyboard. A tap follows its link.
+    var enter: (String) -> Void = { _ in }
     let open: (Source) -> Void
     @State private var opening = AlbumOpening()
 
@@ -41,7 +44,9 @@ struct AlbumsGrid: View {
                     ForEach(shelf.entries) { entry in
                         switch entry {
                         case .album(let album): Button { opening.show(album, in: model, then: open) } label: { AlbumCard(album: album, isOpening: opening.slow == album.id) }.buttonStyle(ReadsAhead { opening.touch(album, in: model) })
+                            .reached { opening.show(album, in: model, then: open) }
                         case .folder(let folder): NavigationLink(value: Page.folder(folder.id)) { AlbumFolderCard(folder: folder) }.buttonStyle(.plain)
+                            .reached { enter(folder.id) }
                         }
                     }
                 } header: {

@@ -521,9 +521,16 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
         case .keyboardRightArrow: stacks[min(last, index + 1)].id
         case .keyboardUpArrow where row > 0: stacks[max(0, index - layout.columns)].id
         case .keyboardDownArrow where row < layout.row(of: last): stacks[min(last, index + layout.columns)].id
+        // As many rows as are in view, less one that stays in sight.
+        case .keyboardPageUp: stacks[max(index % layout.columns, index - page)].id
+        case .keyboardPageDown: stacks[min(last, index + page)].id
+        case .keyboardHome: stacks[0].id
+        case .keyboardEnd: stacks[last].id
         default: id
         }
     }
+
+    private var page: Int { max(1, tilesInView.count / layout.columns - 1) * layout.columns }
 
     // MARK: Touch
 

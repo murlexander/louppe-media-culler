@@ -146,7 +146,7 @@ struct GridScreen: View {
             NavigationStack {
                 panel
                     .navigationTitle(isOnCard ? "To Import" : "Marked Yes").navigationBarTitleDisplayMode(.inline)
-                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { showsPost = false } } }
+                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { showsPost = false }.keyboardShortcut(.cancelAction) } }
                     .sheet(isPresented: Binding(get: { showsAlbums && showsPost }, set: { showsAlbums = $0 })) { albumSheet }
                     .sheet(isPresented: Binding(get: { showsImport && showsPost }, set: { showsImport = $0 })) { importSheet }
             }
@@ -481,6 +481,8 @@ struct GridScreen: View {
 
     private var focused: Stack? { focus.flatMap { id in scan.stacks.first { $0.id == id } } }
 
+    private func open() { focused.map { act($0, .open) } }
+
     private func move(_ direction: UIKeyboardHIDUsage) { focus = proxy.controller?.neighbour(of: focus, direction) }
 
     private func toggle(_ decision: Decision) {
@@ -489,29 +491,44 @@ struct GridScreen: View {
     }
 
     private var keys: some View {
-        KeyCommands(isEnabled: !isCovered, keys: [
+        // Something to share or to put into an album. An import says itself what is left for it.
+        let post = post, hasMarkedYes = !picks(post).isEmpty || post?.assets.isEmpty == false
+        return KeyCommands(isEnabled: !isCovered, keys: [
             // Held down, they would mark and clear the same photo in turn.
-            Key("Yes", "f", repeats: false) { toggle(.yes) },
-            Key("No", "d", repeats: false) { toggle(.no) },
-            Key("Open", " ") { focused.map { act($0, .open) } },
-            Key("Undo", "z") { undo() },
-            Key("Undo", "z", .command) { undo() },
-            Key("Share", "s", .command, repeats: false) { share() },
+            Key("Mark Yes", "f", repeats: false, isOn: focus != nil) { toggle(.yes) },
+            Key("Mark No", "d", repeats: false, isOn: focus != nil) { toggle(.no) },
+            Key("Open", "\r", repeats: false, isOn: focus != nil) { open() },
+            Key("Open", " ", repeats: false, isOn: focus != nil) { open() },
+            Key("Undo", "z", isOn: canUndo) { undo() },
+            Key("Undo", "z", .command, isOn: canUndo) { undo() },
+            Key("Share…", "s", .command, repeats: false, isOn: hasMarkedYes) { share() },
+            isOnCard ? Key("Import…", "e", .command, repeats: false, isOn: hasMarkedYes) { showsImport = true }
+                : Key("Add to Album…", "e", .command, repeats: false, isOn: hasMarkedYes) { showsAlbums = true },
             Key("Left", UIKeyCommand.inputLeftArrow) { move(.keyboardLeftArrow) },
             Key("Right", UIKeyCommand.inputRightArrow) { move(.keyboardRightArrow) },
             Key("Up", UIKeyCommand.inputUpArrow) { move(.keyboardUpArrow) },
             Key("Down", UIKeyCommand.inputDownArrow) { move(.keyboardDownArrow) },
-            Key("Show All", "a") { scan.filter = GridFilter() },
-            Key("Photos", "p") { if scan.counts.photos > 0 || scan.filter.what == .photos { scan.filter.toggle(.photos) } },
-            Key("Videos", "v") { if scan.counts.videos > 0 || scan.filter.what == .videos { scan.filter.toggle(.videos) } },
-            Key("Unmarked", "u") { scan.filter.toggle(.unmarked) },
-            Key("Marked Yes", "y") { scan.filter.toggle(.yes) },
-            Key("Marked No", "n") { scan.filter.toggle(.no) },
-            Key("Group Similar", "g", repeats: false) { grouping.wrappedValue.toggle() },
+            // As a list scrolls on an iPad. Small keyboards have no page keys.
+            Key("Page Up", UIKeyCommand.inputPageUp) { move(.keyboardPageUp) },
+            Key("Page Down", UIKeyCommand.inputPageDown) { move(.keyboardPageDown) },
+            Key("Page Up", UIKeyCommand.inputUpArrow, .alternate) { move(.keyboardPageUp) },
+            Key("Page Down", UIKeyCommand.inputDownArrow, .alternate) { move(.keyboardPageDown) },
+            Key("First Photo", UIKeyCommand.inputHome) { move(.keyboardHome) },
+            Key("Last Photo", UIKeyCommand.inputEnd) { move(.keyboardEnd) },
+            Key("First Photo", UIKeyCommand.inputUpArrow, .command) { move(.keyboardHome) },
+            Key("Last Photo", UIKeyCommand.inputDownArrow, .command) { move(.keyboardEnd) },
+            Key("All", "a", isChosen: !scan.filter.isOn) { scan.filter = GridFilter() },
+            Key("Photos", "p", isOn: scan.counts.photos > 0 || scan.filter.what == .photos, isChosen: scan.filter.what == .photos) { if scan.counts.photos > 0 || scan.filter.what == .photos { scan.filter.toggle(.photos) } },
+            Key("Videos", "v", isOn: scan.counts.videos > 0 || scan.filter.what == .videos, isChosen: scan.filter.what == .videos) { if scan.counts.videos > 0 || scan.filter.what == .videos { scan.filter.toggle(.videos) } },
+            Key("Unmarked", "u", isChosen: scan.filter.mark == .unmarked) { scan.filter.toggle(.unmarked) },
+            Key("Marked Yes", "y", isChosen: scan.filter.mark == .yes) { scan.filter.toggle(.yes) },
+            Key("Marked No", "n", isChosen: scan.filter.mark == .no) { scan.filter.toggle(.no) },
+            Key("Group Similar", "g", repeats: false, isChosen: isGrouped) { grouping.wrappedValue.toggle() },
             Key("Larger Tiles", "+", .command) { proxy.controller?.step(larger: true) },
             Key("Smaller Tiles", "-", .command) { proxy.controller?.step(larger: false) },
             // Held down, the one that closed the viewer would go on and leave the grid.
             Key("Back", UIKeyCommand.inputEscape, repeats: false, action: back),
+            Key("Back", "[", .command, repeats: false, action: back),
         ])
     }
 }

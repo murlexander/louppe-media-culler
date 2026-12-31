@@ -180,6 +180,8 @@ struct ViewerScreen: View {
     @State private var scroll = ScrollTouch()
     @State private var presses = Presses()
     @State private var spin: Spin
+    /// When an arrow key last came, and when it last led to another photo.
+    @State private var pace = (key: ContinuousClock.now, step: ContinuousClock.now)
     /// The finger that is down stopped the wheel.
     @State private var caught = false
     /// Where Yes and No stand in the window.
@@ -415,8 +417,10 @@ struct ViewerScreen: View {
     private var undoButton: some View {
         Button("Undo", systemImage: "arrow.uturn.backward", action: undo)
             .buttonStyle(ViewerButton())
-            .disabled(scan.dropped.isEmpty && !model.decisions.canUndo(in: scan.ids))
+            .disabled(!canUndo)
     }
+
+    private var canUndo: Bool { !scan.dropped.isEmpty || model.decisions.canUndo(in: scan.ids) }
 
     private var shareButton: some View { ShareButton(count: 1, action: share).buttonStyle(ViewerButton()) }
 
@@ -512,6 +516,16 @@ struct ViewerScreen: View {
             notice = by > 0 ? "Last \(what)" : "First \(what)"
         }
         return moved
+    }
+
+    /// An arrow key. Held down, it goes on no faster than the pictures come: a photo waits for its picture, though
+    /// not for long, because some can't be read.
+    private func step(_ by: Int) {
+        let now = ContinuousClock.now, isHeld = now - pace.key < .milliseconds(150), isRecent = now - pace.step < .milliseconds(400)
+        pace.key = now
+        if isHeld, isRecent, !ImageLoader.shared.hasPreview(viewer.photo.id) { return }
+        pace.step = now
+        walk(by)
     }
 
     /// VoiceOver went on or back, and hears which photo came.
@@ -717,21 +731,27 @@ struct ViewerScreen: View {
     private var keys: some View {
         KeyCommands(isEnabled: true, keys: [
             // Held down, they would mark photos that he has not looked at.
-            Key("Yes", "f", repeats: false) { answer(.yes) },
-            Key("No", "d", repeats: false) { answer(.no) },
-            Key("Previous Shot", UIKeyCommand.inputLeftArrow) { walk(-1) },
-            Key("Next Shot", UIKeyCommand.inputRightArrow) { walk(1) },
+            Key("Mark Yes", "f", repeats: false) { answer(.yes) },
+            Key("Mark No", "d", repeats: false) { answer(.no) },
+            Key("Previous Photo", UIKeyCommand.inputLeftArrow) { step(-1) },
+            Key("Next Photo", UIKeyCommand.inputRightArrow) { step(1) },
+            // The same letters as in Louppe on the Mac.
+            Key("Previous Photo", "j") { step(-1) },
+            Key("Next Photo", "l") { step(1) },
             Key("Previous Group", UIKeyCommand.inputUpArrow) { viewer.move(-1) },
             Key("Next Group", UIKeyCommand.inputDownArrow) { viewer.move(1) },
-            Key("Undo", "z") { undo() },
-            Key("Undo", "z", .command) { undo() },
-            Key("Share", "s", .command, repeats: false) { share() },
-            Key("Delete", UIKeyCommand.inputDelete, repeats: false) { if scan.source.card == nil { delete(viewer.photo.id) } },
-            Key("Back to Grid", UIKeyCommand.inputEscape) { leave() },
-            Key("Back to Grid", " ") { leave() },
+            Key("Zoom", "s", repeats: false) { zoom.toggle() },
+            Key("Play or Pause", "k", repeats: false, isOn: viewer.photo.isVideo) { if viewer.photo.isVideo { clip.toggle() } },
+            Key("Undo", "z", isOn: canUndo) { undo() },
+            Key("Undo", "z", .command, isOn: canUndo) { undo() },
+            Key("Share…", "s", .command, repeats: false) { share() },
+            Key("Delete…", UIKeyCommand.inputDelete, repeats: false, isOn: scan.source.card == nil && !scan.isDeleting) { if scan.source.card == nil { delete(viewer.photo.id) } },
+            Key("Back", UIKeyCommand.inputEscape, repeats: false) { leave() },
+            Key("Back", " ", repeats: false) { leave() },
+            Key("Back", "[", .command, repeats: false) { leave() },
         ].map { key in
             // While the wheel runs on, a key only stops it: he has not looked at the photo that is there now.
-            Key(key.title, key.input, key.modifiers, repeats: key.repeats) {
+            Key(key.title, key.input, key.modifiers, repeats: key.repeats, isOn: key.isOn, isChosen: key.isChosen) {
                 if isRunningOn { return stop() }
                 if scroll.halt() { stop() }
                 key.action()

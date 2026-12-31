@@ -36,6 +36,17 @@ import UIKit
     }
 
     func reset() { set(scale: 1, center: CGPoint(x: 0.5, y: 0.5)) }
+
+    /// Close up at a place of the photo, or all the way out again.
+    func toggle(at place: CGPoint = CGPoint(x: 0.5, y: 0.5)) {
+        Self.spring { if self.scale > 1.05 { self.reset() } else { self.set(scale: 3, center: place) } }
+    }
+
+    /// A finger that comes down meanwhile takes over at once.
+    static func spring(_ change: @escaping () -> Void) {
+        guard !UIAccessibility.isReduceMotionEnabled else { return change() }
+        UIView.animate(springDuration: 0.3, bounce: 0, options: .allowUserInteraction, animations: change)
+    }
 }
 
 /// A photo that zooms. Changing the photo keeps the zoom, which is what makes flipping between
@@ -314,22 +325,13 @@ final class PaneView: UIView, UIScrollViewDelegate, Ground {
     /// A zoom too small to see would only keep a slide from closing the viewer or going on.
     func scrollViewDidEndZooming(_ scrollView: UIScrollView, with view: UIView?, atScale scale: CGFloat) {
         guard !following, zoom.scale > 1, zoom.scale < 1.15 else { return }
-        spring { self.zoom.reset() }
+        SharedZoom.spring { self.zoom.reset() }
     }
 
     @objc private func doubleTapped(_ tap: UITapGestureRecognizer) {
         let size = picture.bounds.size
         guard size.width > 0, size.height > 0 else { return }
         let point = tap.location(in: picture)
-        let isZoomed = zoom.scale > 1.05
-        let center = isZoomed ? CGPoint(x: 0.5, y: 0.5)
-            : CGPoint(x: max(0, min(1, point.x / size.width)), y: max(0, min(1, point.y / size.height)))
-        spring { self.zoom.set(scale: isZoomed ? 1 : 3, center: center) }
-    }
-
-    /// A finger that comes down meanwhile takes over at once.
-    private func spring(_ change: @escaping () -> Void) {
-        guard !UIAccessibility.isReduceMotionEnabled else { return change() }
-        UIView.animate(springDuration: 0.3, bounce: 0, options: .allowUserInteraction, animations: change)
+        zoom.toggle(at: CGPoint(x: max(0, min(1, point.x / size.width)), y: max(0, min(1, point.y / size.height))))
     }
 }

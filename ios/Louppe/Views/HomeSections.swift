@@ -73,12 +73,13 @@ struct DatesRow: View {
     }
 
     private func day(_ title: String, _ days: Int, _ padding: CGFloat) -> some View {
-        Button(title) { open(model.source(ofLast: days, now: now)) }
-            .buttonStyle(HomeButton(padding: padding)).disabled(!model.hasPhotos(inLast: days, now: now))
+        let show = { open(model.source(ofLast: days, now: now)) }, hasPhotos = model.hasPhotos(inLast: days, now: now)
+        return Button(title, action: show)
+            .buttonStyle(HomeButton(padding: padding)).disabled(!hasPhotos).reached(isOn: hasPhotos, open: show)
     }
 
     private func custom(_ padding: CGFloat) -> some View {
-        Button("Custom", action: choose).buttonStyle(HomeButton(padding: padding))
+        Button("Custom", action: choose).buttonStyle(HomeButton(padding: padding)).reached(open: choose)
     }
 }
 
@@ -104,6 +105,7 @@ struct MediaTypes: View {
                     }
                 }
                 .buttonStyle(HomeButton(padding: 14, fills: true))
+                .reached { opening.show(type, in: model, then: open) }
                 .accessibilityLabel("\(type.title), \(type.words)").accessibilityIdentifier("media type")
             }
         }
@@ -148,6 +150,7 @@ struct TripRows: View {
     @Environment(LouppeModel.self) private var model
     let trips: [Source]
     let columns: Int
+    let open: (Source) -> Void
 
     var body: some View {
         let picks = model.tripPicks
@@ -156,8 +159,9 @@ struct TripRows: View {
             ForEach(Array(stride(from: 0, to: trips.count, by: columns)), id: \.self) { first in
                 GridRow {
                     ForEach(trips[first..<min(first + columns, trips.count)]) { trip in
-                        NavigationLink(value: Page.source(trip)) { TripCard(source: trip, picks: picks[trip.id] ?? 0) }
+                        Button { open(trip) } label: { TripCard(source: trip, picks: picks[trip.id] ?? 0) }
                             .buttonStyle(ReadsAhead { Task { await ImageLoader.shared.expect(trip.photos) } })
+                            .reached { open(trip) }
                     }
                     // A last row that is not full keeps the width of the columns.
                     ForEach(min(columns, trips.count - first)..<columns, id: \.self) { _ in Color.clear.frame(maxWidth: .infinity, maxHeight: 0) }

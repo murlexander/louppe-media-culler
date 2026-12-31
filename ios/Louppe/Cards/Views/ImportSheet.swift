@@ -42,7 +42,7 @@ struct ImportSheet: View {
         NavigationStack {
             page
                 .navigationTitle("Import").navigationBarTitleDisplayMode(.inline)
-                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() } } }
+                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() }.keyboardShortcut(.cancelAction) } }
                 .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { heights[.header] = $0 }
         }
         .frame(idealHeight: height)
@@ -113,7 +113,7 @@ struct ImportSheet: View {
                 Button { dismiss() } label: { wide("Done") }.buttonStyle(.borderedProminent).tint(.louppeFilledAccent)
             } else {
                 wayBack
-                Button { start() } label: { wide("Import \(jobs.count)") }
+                Button { start() } label: { wide("Import \(jobs.count)") }.keyboardShortcut(.defaultAction)
                     .buttonStyle(.borderedProminent).tint(.louppeFilledAccent)
                     .disabled(post.block(jobs, free: free) != nil)
                     .accessibilityIdentifier("import")

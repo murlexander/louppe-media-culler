@@ -37,7 +37,7 @@ struct AlbumSheet: View {
             .navigationTitle(result == nil ? "Add \(picks.count) to Album" : "")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                if result == nil { ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark") { dismiss() } } }
+                if result == nil { ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark") { dismiss() }.keyboardShortcut(.cancelAction) } }
                 // A long post takes Photos a while, and the rows are off until then.
                 if isWorking { ToolbarItem(placement: .confirmationAction) { ProgressView() } }
             }
@@ -82,7 +82,7 @@ struct AlbumSheet: View {
         } description: {
             Text(result.details).foregroundStyle(Color.quiet)
         } actions: {
-            Button("Done") { dismiss() }.buttonStyle(.borderedProminent).tint(.louppeFilledAccent)
+            Button("Done") { dismiss() }.keyboardShortcut(.defaultAction).buttonStyle(.borderedProminent).tint(.louppeFilledAccent)
         }
     }
 

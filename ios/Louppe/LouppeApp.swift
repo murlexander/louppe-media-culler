@@ -97,5 +97,6 @@ struct LouppeApp: App {
                 .environment(counts)
                 .tint(.louppeAccent)
         }
+        .commands { MenuCommands() }
     }
 }

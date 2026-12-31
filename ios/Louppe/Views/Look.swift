@@ -80,6 +80,11 @@ struct DrawnSymbol: View {
 extension View {
     /// The pointer of a trackpad or a mouse takes this shape over what can be tapped.
     func pointed(_ shape: some Shape, isOn: Bool = true) -> some View { contentShape(.hoverEffect, shape).hoverEffect(isEnabled: isOn) }
+
+    /// Tab and the arrows of a keyboard reach it, and Return or Space opens it.
+    func reached(isOn: Bool = true, open: @escaping () -> Void) -> some View {
+        focusable(isOn).onKeyPress(keys: [.return, .space], phases: .down) { _ in open(); return .handled }
+    }
 }
 
 /// A square or free picture from the library.

@@ -6,6 +6,7 @@ struct TripsScreen: View {
     @Environment(LouppeModel.self) private var model
     @Environment(\.horizontalSizeClass) private var widthClass
     let room: Namespace.ID
+    let open: (Source) -> Void
     let expand: () -> Void
     @State private var width: CGFloat = 0
 
@@ -26,7 +27,7 @@ struct TripsScreen: View {
                 ForEach(years) { year in
                     VStack(alignment: .leading, spacing: 12) {
                         Text(String(year.id)).font(.title3.bold()).accessibilityAddTraits(.isHeader)
-                        TripRows(trips: year.trips, columns: HomeCount.columns(in: width, atLeast: 320, spacing: 20))
+                        TripRows(trips: year.trips, columns: HomeCount.columns(in: width, atLeast: 320, spacing: 20), open: open)
                     }
                 }
             }
@@ -49,6 +50,7 @@ struct TripsScreen: View {
             .pointed(.rect(cornerRadius: 20, style: .continuous))
             .matchedTransitionSource(id: Page.map, in: room)
             .onTapGesture(perform: expand)
+            .reached(open: expand)
             .simultaneousGesture(MagnifyGesture().onChanged { _ in expand() })
             .simultaneousGesture(DragGesture(minimumDistance: 20).onChanged { if abs($0.translation.width) > 2 * abs($0.translation.height) { expand() } })
             .accessibilityElement(children: .ignore)
@@ -82,7 +84,7 @@ struct TripsMapScreen: View {
                         .padding(16)
                     }
                     .navigationTitle("\(here.trips.count) Trips").navigationBarTitleDisplayMode(.inline)
-                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { together = nil } } }
+                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { together = nil }.keyboardShortcut(.cancelAction) } }
                 }
                 .presentationDetents([.medium, .large])
             }
