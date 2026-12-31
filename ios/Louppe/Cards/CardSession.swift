@@ -113,7 +113,7 @@ import Observation
                 if why == nil, case .closed = self.state { self.open() }
             }
         }
-        work = Task { await list(card) }
+        work = Task { [queue] in await queue.whileListing { await self.list(card) } }
         isSlow = false
         slow?.cancel()
         slow = Task { [weak self, slowness] in

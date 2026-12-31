@@ -20,6 +20,9 @@ actor CardQueue {
     private var count = 0
     private var waiting: [Entry] = []
     private var hurried: Set<String> = []
+    /// Lists that are being read. Until they end, tiles keep the small picture that came with the list: a camera
+    /// names no further file while it gives out a picture.
+    private var lists = 0
 
     init(width: Int) { self.width = width }
 
@@ -30,9 +33,18 @@ actor CardQueue {
         return try await work()
     }
 
+    /// Runs the reading of a list, and lets tiles, imports and grouping follow when it ends, however it ends.
+    func whileListing(_ work: @Sendable () async -> Void) async {
+        lists += 1
+        await work()
+        lists -= 1
+        fill()
+    }
+
     /// Something else now needs what is waiting under this name. Of the photos in view and of
     /// the tiles the one asked for last goes first, so one that is asked for again counts as new.
     func raise(_ key: String, to priority: Priority) {
+        defer { fill() }
         // One that was given up may still stand here for a moment, before the one that replaced it.
         guard let index = waiting.lastIndex(where: { $0.key == key }), waiting[index].priority <= priority else { return }
         guard priority == .tile || priority == .inView else { return waiting[index].priority = priority }
@@ -50,7 +62,7 @@ actor CardQueue {
 
     private func enter(_ key: String, _ priority: Priority, _ age: CardFile.Age) async throws {
         try Task.checkCancellation()
-        if running < width { running += 1; return }
+        if running < width, mayRun(priority) { running += 1; return }
         count += 1
         let number = count
         var age = age
@@ -69,15 +81,27 @@ actor CardQueue {
     }
 
     private func leave() {
-        let top = waiting.map(\.priority).max()
-        let next = switch top {
+        running -= 1
+        fill()
+    }
+
+    private func mayRun(_ priority: Priority) -> Bool { lists == 0 || priority > .tile }
+
+    private func fill() {
+        while running < width, let next {
+            running += 1
+            waiting.remove(at: next).go.resume()
+        }
+    }
+
+    private var next: Int? {
+        guard let top = waiting.map(\.priority).max(), mayRun(top) else { return nil }
+        return switch top {
         // The one asked for last is in view.
         case .tile, .inView: waiting.lastIndex { $0.priority == top }
         // The newest photo is the one he most likely looks for, and a full camera takes minutes.
         case .listing: waiting.indices.filter { waiting[$0].priority == top }.max { waiting[$0].age < waiting[$1].age }
         default: waiting.firstIndex { $0.priority == top }
         }
-        // The place passes straight on, so `running` stays as it is.
-        if let next { waiting.remove(at: next).go.resume() } else { running -= 1 }
     }
 }
