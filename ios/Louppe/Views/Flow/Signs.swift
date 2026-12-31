@@ -31,6 +31,7 @@ import UIKit
     private static let result = UINotificationFeedbackGenerator()
     private static let soft = UIImpactFeedbackGenerator(style: .soft)
     private static let rigid = UIImpactFeedbackGenerator(style: .rigid)
+    private static var ticked = 0.0
 
     /// Wakes the motor, so that the first tick of a stroke comes with the photo and not after it.
     static func prepare() {
@@ -40,7 +41,14 @@ import UIKit
         rigid.prepare()
     }
 
-    static func next() { tick.selectionChanged() }
+    /// Another photo, felt more where it was taken a while after the one before. Closer together than this,
+    /// the ticks would be one buzz.
+    static func next(opens: Bool = false) {
+        let now = CACurrentMediaTime()
+        guard now - ticked > 0.03 else { return }
+        ticked = now
+        if opens { rigid.impactOccurred(intensity: 0.55) } else { tick.selectionChanged() }
+    }
     /// The stroke has gone far enough: lifting now marks.
     static func armed() { soft.impactOccurred(intensity: 0.7) }
     static func yes() { result.notificationOccurred(.success) }

@@ -39,6 +39,8 @@ struct FlowTouch: Equatable, Sendable {
     /// far it goes. Slower than `slow` it goes through the photos, one every `step`.
     static let quick: CGFloat = 400
     static let slow: CGFloat = 250
+    /// A finger that stopped the wheel marks nothing for this long: he only caught it.
+    static let catching: TimeInterval = 0.3
     /// How often `runOn` is asked while a finger is down.
     static let tick = Duration.milliseconds(75)
 
@@ -80,6 +82,8 @@ struct FlowTouch: Equatable, Sendable {
     private var recent: [Step] = []
     /// What had been seen before `runOn` took a step, in case the list has no photo for it.
     private var beforeRun: Seen?
+    /// When the finger landed on a wheel that was running on, until it may mark.
+    private var caughtAt: TimeInterval?
     /// The push went far enough to mark, at some moment of this touch.
     private var wasArmed = false
     private var strokeStart = CGPoint.zero
@@ -102,8 +106,8 @@ struct FlowTouch: Equatable, Sendable {
     private var ended = 0
 
     /// `above` and `below` are what lies over and under the finger, up to the edges of the screen.
-    init(at start: CGPoint, on place: Place, above: CGFloat = .infinity, below: CGFloat = .infinity) {
-        (self.start, self.place) = (start, place)
+    init(at start: CGPoint, on place: Place, above: CGFloat = .infinity, below: CGFloat = .infinity, caughtAt: TimeInterval? = nil) {
+        (self.start, self.place, self.caughtAt) = (start, place, caughtAt)
         (point, origin, anchor) = (start, start.x, start)
         // A finger cannot leave the screen, so where it ends soon three quarters of the room are enough.
         func reach(_ usual: CGFloat, _ room: CGFloat) -> CGFloat { min(usual, max(Self.leastReach, (room * 0.75).rounded())) }
@@ -121,11 +125,19 @@ struct FlowTouch: Equatable, Sendable {
     var fall: CGFloat { isClosing ? max(0, point.y - lockPoint.y) : 0 }
     /// Whether lifting closes the viewer: far enough down, or a short quick pull. `speed` is downwards.
     func closes(speed: CGFloat) -> Bool { fall > 74 || (fall > 16 && speed > 600) }
-    private var canMark: Bool { place == .strip || hasScrolled }
+    private var canMark: Bool { caughtAt == nil && (place == .strip || hasScrolled) }
+    /// How far the finger is on the way to the next photo, forwards counted up. The wheel turns with it.
+    var along: Double { phase == .stepping ? Double((origin - point.x) / Self.step) - Double(offset) : 0 }
+    /// How far a push has come: 1 gives a Yes, -1 a No.
+    var push: CGFloat {
+        let height = start.y - point.y
+        return leaning == nil ? 0 : max(-1, min(1, height / (height > 0 ? reachUp : reachDown)))
+    }
 
     /// Returns how many photos to go on now, or back when negative. `speed` is how fast the finger
     /// moves to the right, in points a second, or nothing when that is not known.
     mutating func move(to point: CGPoint, speed: CGFloat?, at time: TimeInterval) -> Int {
+        if let caught = caughtAt, time - caught > Self.catching { caughtAt = nil }
         let fresh = recent.filter { time - $0.time <= Self.glance }
         if fresh.count < recent.count { hasScrolled = true }
         (recent, beforeRun) = (fresh, nil)
@@ -258,7 +270,7 @@ struct FlowTouch: Equatable, Sendable {
         recent = []
         settle()
         // Straight down on the photo, before another one came: he is leaving.
-        phase = canMark || self.point.y < point.y ? .deciding : .closing
+        phase = place == .strip || canMark || self.point.y < point.y ? .deciding : .closing
         if isDeciding { decide(speed) }
     }
 

@@ -17,6 +17,8 @@ final class Viewer {
     /// Every photo in the shown order, whatever stack it stands in, and where each scene begins.
     private(set) var ids: [String] = []
     @ObservationIgnored private var starts: [Int] = []
+    /// Where each photo lies on the wheel, counted in photos: a pause while taking them leaves a gap, and a night a wider one.
+    @ObservationIgnored private var lies: [Double] = []
 
     init(scenes: [Stack], scene: Int, shot: Int) {
         self.scenes = scenes
@@ -37,7 +39,23 @@ final class Viewer {
         ids = scenes.flatMap { $0.photos.map(\.id) }
         var next = 0
         starts = scenes.map { stack in defer { next += stack.count }; return next }
+        var before: Date?, gaps = 0.0
+        lies = scenes.flatMap(\.photos).enumerated().map { index, photo in
+            let pause = before.map { abs(photo.date.timeIntervalSince($0)) } ?? 0
+            before = photo.date
+            gaps += pause > 5 * 3600 ? 1.6 : pause > 5 * 60 ? 0.7 : 0
+            return Double(index) + gaps
+        }
     }
+
+    func lie(_ place: Int) -> Double { lies[place] }
+    /// The same for a place between two photos.
+    func lie(_ place: Double) -> Double {
+        let low = max(0, min(count - 1, Int(place.rounded(.down)))), high = min(count - 1, low + 1)
+        return high == low ? lies[low] + place - Double(low) : lies[low] + (lies[high] - lies[low]) * (place - Double(low))
+    }
+    /// The photo in view was taken a while after the one before.
+    var opens: Bool { place > 0 && lies[place] - lies[place - 1] > 1.1 }
 
     /// Takes the stroke as it is now, or the end of it.
     func aim(_ touch: FlowTouch?) {
@@ -138,6 +156,9 @@ struct ViewerScreen: View {
     @State private var saidEnd = false
     @State private var thumb = ThumbTouch(fingers: FingerCount())
     @State private var presses = Presses()
+    @State private var spin: Spin
+    /// The finger that is down stopped the wheel.
+    @State private var caught = false
     /// Where Yes and No stand in the window.
     @State private var places: [Decision: CGRect] = [:]
     /// Zoomed in far enough to judge sharpness.
@@ -148,6 +169,7 @@ struct ViewerScreen: View {
     init(scan: Scan, viewer: Viewer, close: @escaping (Stack) -> Void) {
         self.scan = scan
         _viewer = State(initialValue: viewer)
+        _spin = State(initialValue: Spin(at: viewer.place))
         self.close = close
     }
 
@@ -192,6 +214,10 @@ struct ViewerScreen: View {
                 presses.show(viewer.photo.id, at: ProcessInfo.processInfo.systemUptime)
             }
             .onChange(of: viewer.ids) { aim() }
+            .onChange(of: viewer.place) { _, place in
+                // A step that did not come from the wheel turns it.
+                if !spin.isHeld, !spin.isCoasting || place != Int(spin.at.rounded()) { spin.go(to: place) }
+            }
             .onChange(of: isClose) { aim() }
             // A card that came back, or a photo edited in Photos: what could not be read is asked for again.
             .onChange(of: PhotoEdits.shared.count) { aim() }
@@ -205,7 +231,10 @@ struct ViewerScreen: View {
                 Touch.prepare()
                 // A second finger ends a stroke without a mark, wherever it comes down.
                 thumb.fingers.joined = { endStroke() }
-                thumb.fingers.landed = { [presses] in presses.land($0, at: $1) }
+                // Before anything else, so that a press is about the photo at which the wheel stopped.
+                thumb.fingers.landed = { [presses] in presses.land($0, at: $1); caught = spin.isCoasting; stop() }
+                spin.passed = { walk($0 - viewer.place) }
+                spin.bumped = { walk($0) }
                 thumb.stroke = { stroke($0) }
                 zoom.changed = { isClose = zoom.isClose }
             }
@@ -297,14 +326,14 @@ struct ViewerScreen: View {
                 .padding(.leading, 10).padding(.trailing, 12).padding(.top, 12).padding(.bottom, 4)
                 .dynamicTypeSize(...DynamicTypeSize.xxLarge)
             }
-            Rail(viewer: viewer, decisions: model.decisions, widest: .infinity) { walk($0) }
+            Rail(viewer: viewer, decisions: model.decisions, spin: spin, widest: .infinity) { walk($0) }
                 .ignoresSafeArea(edges: .horizontal)
                 .padding(.bottom, Self.lift)
         }
         .ignoresSafeArea(edges: .bottom)
     }
 
-    private var rail: some View { Rail(viewer: viewer, decisions: model.decisions) { walk($0) } }
+    private var rail: some View { Rail(viewer: viewer, decisions: model.decisions, spin: spin) { walk($0) } }
 
     /// How far above the edge a strip with nothing under it stands. With less room a push down gets so short that
     /// a slanted slide marks No.
@@ -424,7 +453,7 @@ struct ViewerScreen: View {
             heading = by > 0 ? 1 : -1
             // What was said belonged to the photo before.
             notice = nil
-            Touch.next()
+            Touch.next(opens: viewer.opens)
         }
         if moved != by, viewer.stroke == nil || !saidEnd {
             saidEnd = true
@@ -470,7 +499,7 @@ struct ViewerScreen: View {
             guard isShown, thumb.fingers.down <= 1, ground == .strip || !zoom.isIn else { return }
             (notice, saidEnd) = (nil, false)
             Touch.prepare()
-            viewer.aim(FlowTouch(at: point, on: ground, above: above, below: below))
+            viewer.aim(FlowTouch(at: point, on: ground, above: above, below: below, caughtAt: caught ? ProcessInfo.processInfo.systemUptime : nil))
             running = Task {
                 while !Task.isCancelled {
                     try? await Task.sleep(for: FlowTouch.tick)
@@ -481,7 +510,7 @@ struct ViewerScreen: View {
                         // At the end of the list it rests, and goes on when the thumb turns round.
                         if moved != by { touch.blocked(by - moved) }
                     }
-                    viewer.aim(touch)
+                    follow(touch)
                 }
             }
         case .moved(let point, let speed, let time):
@@ -493,19 +522,23 @@ struct ViewerScreen: View {
                 if moved != by { touch.blocked(by - moved) }
             }
             if touch.verdict != nil, touch.verdict != armed { Touch.armed() }
-            viewer.aim(touch)
+            follow(touch)
             if touch.isClosing { pull = touch.fall }
-        case .ended(let tap, let falling):
+        case .ended(let tap, let falling, let across):
             running?.cancel()
-            let wasResting = viewer.stroke?.isResting == true
+            let wasResting = viewer.stroke?.isResting == true && !caught, speed = -Double(across / FlowTouch.step)
+            let isFlick = spin.isHeld && abs(viewer.stroke?.offset ?? 0) >= Spin.shortest && abs(across) > FlowTouch.quick && !reduceMotion
             if viewer.stroke?.closes(speed: falling) == true {
                 viewer.aim(nil)
                 leave()
             } else if let verdict = viewer.lift() {
                 AccessibilityNotification.Announcement(mark(verdict)).post()
+            } else if isFlick {
+                return spin.fling(speed, count: viewer.count)
             } else if let tap, wasResting {
                 walk(tap)
             }
+            stop()
             settle()
         case .cancelled:
             endStroke()
@@ -516,11 +549,25 @@ struct ViewerScreen: View {
         }
     }
 
+    /// Shows how far the stroke has come. On the strip the wheel turns with the thumb.
+    private func follow(_ touch: FlowTouch) {
+        viewer.aim(touch)
+        if spin.push != touch.push { spin.push = touch.push }
+        if touch.place == .strip { spin.hold(at: max(0, min(Double(viewer.count - 1), Double(viewer.place) + touch.along))) }
+    }
+
+    /// The wheel comes to rest at the photo in view.
+    private func stop() {
+        spin.push = 0
+        if spin.isHeld || spin.isCoasting { spin.go(to: viewer.place) }
+    }
+
     /// Ends the stroke under way without a mark.
     private func endStroke() {
         running?.cancel()
         running = nil
         viewer.aim(nil)
+        stop()
         settle()
     }
 
@@ -607,7 +654,10 @@ struct ViewerScreen: View {
             Key("Delete", UIKeyCommand.inputDelete, repeats: false) { if scan.source.card == nil { delete(viewer.photo.id) } },
             Key("Back to Grid", UIKeyCommand.inputEscape) { leave() },
             Key("Back to Grid", " ") { leave() },
-        ])
+        ].map { key in
+            // While the wheel runs on, a key only stops it: he has not looked at the photo that is there now.
+            Key(key.title, key.input, key.modifiers, repeats: key.repeats) { if spin.isCoasting { stop() } else { key.action() } }
+        })
     }
 }
 

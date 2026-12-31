@@ -5,6 +5,9 @@
 	<!-- Finished tips stay readable, so that the letter never asks someone who tipped. -->
 	<key>SKIncludeConsumableInAppPurchaseHistory</key>
 	<true/>
+	<!-- The wheel under a photo turns at the full rate of the screen. -->
+	<key>CADisableMinimumFrameDurationOnPhone</key>
+	<true/>
 	<!-- One window of any size. Two would share a card, its import and the pictures kept in memory. -->
 	<key>UIApplicationSceneManifest</key>
 	<dict>

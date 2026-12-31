@@ -9,8 +9,9 @@ enum Stroke {
     case began(CGPoint, on: FlowTouch.Place, width: CGFloat, above: CGFloat, below: CGFloat)
     /// With the speed to the right in points a second, where it is known.
     case moved(CGPoint, speed: CGFloat?, time: TimeInterval)
-    /// A tap on the strip is told apart by the side it was on: -1 left, 1 right. `falling` is the speed downwards.
-    case ended(tap: Int?, falling: CGFloat)
+    /// A tap on the strip is told apart by the side it was on: -1 left, 1 right. `falling` is the speed downwards,
+    /// `across` the one to the right.
+    case ended(tap: Int?, falling: CGFloat, across: CGFloat)
     /// A second finger, a turned phone or an interruption. Nothing is marked.
     case cancelled
     /// A tap by one of two thumbs that tap the strip in turn, on the side it was on. It only goes on or back.
@@ -118,9 +119,9 @@ final class AreaView: UIView, Ground {
         guard let finger, touches.contains(finger) else { return }
         self.finger = nil
         let tap = ground?.place == .strip && !strayed && finger.timestamp - began < 0.5 ? side : nil
-        // A finger that stopped before it lifts is no longer falling.
-        let falling = finger.timestamp - last < PaceMeter.close ? down.speed ?? 0 : 0
-        if onlyTaps { if let tap { stroke(.tapped(tap)) } } else { stroke(.ended(tap: tap, falling: falling)) }
+        // A finger that stopped before it lifts has no speed any more.
+        let isMoving = finger.timestamp - last < PaceMeter.close
+        if onlyTaps { if let tap { stroke(.tapped(tap)) } } else { stroke(.ended(tap: tap, falling: isMoving ? down.speed ?? 0 : 0, across: isMoving ? across.speed ?? 0 : 0)) }
     }
 
     func cancelled(_ touches: Set<UITouch>) { if let finger, touches.contains(finger) { end() } }

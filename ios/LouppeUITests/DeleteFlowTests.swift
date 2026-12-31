@@ -41,9 +41,10 @@ import XCTest
 
     private final class Box: @unchecked Sendable { var ids: [String] = [] }
 
-    /// Single photos a minute apart, then a burst, in a new album.
+    /// Single photos a minute apart, then a burst, in a new album. The last one is of now, so that Home shows the album
+    /// before those that other tests left.
     private func add(_ singles: Int, burst: Int, album title: String) async throws -> [String] {
-        let box = Box(), name = UUID().uuidString, start = Date(timeIntervalSinceNow: -3600)
+        let box = Box(), name = UUID().uuidString, start = Date(timeIntervalSinceNow: Double(-60 * singles))
         let pictures = (0..<singles + burst).map { Self.jpeg(Double($0) / Double(singles + burst), burst: $0 < singles ? nil : name) }
         try await PHPhotoLibrary.shared().performChanges { @Sendable in
             var made: [PHObjectPlaceholder] = []
@@ -83,7 +84,7 @@ import XCTest
         }
         let album = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
         XCTAssertTrue(app.buttons["trip"].firstMatch.waitForExistence(timeout: 30))
-        for _ in 0..<12 where !album.exists || !album.isHittable { app.swipeUp(velocity: .slow); usleep(700_000) }
+        for _ in 0..<12 where !album.exists || !album.isHittable { app.swipeUp(); usleep(700_000) }
         album.tap()
         XCTAssertTrue(app.cells["tile"].firstMatch.waitForExistence(timeout: 10))
         sleep(1)

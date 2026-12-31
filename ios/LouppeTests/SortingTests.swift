@@ -33,6 +33,20 @@ final class FlowTouchTests: XCTestCase {
         return (photos, CGPoint(x: from.x + by.dx, y: from.y + by.dy))
     }
 
+    /// A thumb that lands on a wheel running on only stops it. Its push marks nothing, and nor does it close the viewer.
+    func testAThumbThatCatchesTheWheelDoesNotMark() {
+        for way in [-100.0, 100] {
+            var caught = FlowTouch(at: start, on: .strip, caughtAt: 10)
+            for step in 1...20 { _ = caught.move(to: CGPoint(x: start.x, y: start.y + way * Double(step) / 20), speed: 0, at: 10 + Double(step) * 0.01) }
+            XCTAssertNil(caught.verdict)
+            XCTAssertFalse(caught.closes(speed: 1000))
+            // He looked at the photo first.
+            var rested = FlowTouch(at: start, on: .strip, caughtAt: 10)
+            for step in 1...20 { _ = rested.move(to: CGPoint(x: start.x, y: start.y + way * Double(step) / 20), speed: 0, at: 10.5 + Double(step) * 0.01) }
+            XCTAssertEqual(rested.verdict, way < 0 ? .yes : .no)
+        }
+    }
+
     /// A thumb that swings aside as it sets off, up or down at up to 35 degrees, in every mix of arc,
     /// length and speed. The mark is for the photo he saw, and a flick stays a flick.
     func testAThumbThatSwingsAsideMarksThePhotoHeSaw() {
@@ -356,7 +370,7 @@ final class FlowTouchTests: XCTestCase {
             switch event {
             case .began: heard.append("began")
             case .moved: heard.append("moved")
-            case .ended(let tap, _): heard.append("ended \(tap.map(String.init) ?? "no tap")")
+            case .ended(let tap, _, _): heard.append("ended \(tap.map(String.init) ?? "no tap")")
             case .cancelled: heard.append("cancelled")
             case .tapped(let side): heard.append("tapped \(side)")
             }
