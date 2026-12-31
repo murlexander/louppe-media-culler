@@ -50,6 +50,8 @@ struct GridScreen: View {
     @State private var viewing: Viewing?
     @State private var focus: String?
     @State private var showsPost = false
+    /// More picks than one row holds open at full height, where they can be put in order at once.
+    @State private var postHeight = PresentationDetent.medium
     @State private var showsAlbums = false
     @State private var showsImport = false
     @State private var notice: String?
@@ -142,7 +144,7 @@ struct GridScreen: View {
                     .sheet(isPresented: Binding(get: { showsAlbums && showsPost }, set: { showsAlbums = $0 })) { albumSheet }
                     .sheet(isPresented: Binding(get: { showsImport && showsPost }, set: { showsImport = $0 })) { importSheet }
             }
-            .presentationDetents([.medium, .large])
+            .presentationDetents([.medium, .large], selection: $postHeight)
         }
         .sheet(isPresented: Binding(get: { showsImport && !showsPost }, set: { showsImport = $0 })) { importSheet }
         // With everything imported, the list of what to import has nothing left to show.
@@ -282,8 +284,8 @@ struct GridScreen: View {
             VStack(spacing: 0) {
                 if let session { ImportButton(session: session) { showsImport = true } }
                 if !isWide, !source.photos.isEmpty {
-                    let post = post
-                    Tray(picks: picks(post), videos: scan.videos, isImport: isOnCard, importCount: post?.open.count ?? 0, imported: post?.assets.count ?? 0, shared: shared(post).count, share: share, open: { showsPost = true }, start: { showsImport = true }, album: { showsAlbums = true })
+                    let post = post, picks = picks(post)
+                    Tray(picks: picks, videos: scan.videos, isImport: isOnCard, importCount: post?.open.count ?? 0, imported: post?.assets.count ?? 0, shared: shared(post).count, share: share, open: { postHeight = picks.count > 3 ? .large : .medium; showsPost = true }, start: { showsImport = true }, album: { showsAlbums = true })
                         .frame(maxWidth: 560)
                 }
             }
