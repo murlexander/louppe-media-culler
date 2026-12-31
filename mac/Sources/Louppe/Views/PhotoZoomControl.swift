@@ -9,7 +9,10 @@ struct PhotoZoomControl: View {
     @ObservedObject private var activity: GalleryActivity
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
-    @State private var lastReading: ZoomReading?
+    /// The last scale shown, which stands in while a photo has none yet: Fit
+    /// and Phone report theirs after layout, and a slider reset and switched
+    /// off in between interrupts its knob and draws the whole pill twice.
+    @State private var lastScale: CGFloat?
 
     private let minimum = 0.30
     private let maximum = Double(ActualSizeGeometry.maximumZoom)
@@ -19,22 +22,43 @@ struct PhotoZoomControl: View {
         activity = store.galleryActivity
     }
 
+    private struct Look: Equatable {
+        let isFit: Bool, scale: CGFloat?
+        let reduceTransparency: Bool, contrast: ColorSchemeContrast
+
+        var label: String { scale.map { "\(Int(($0 * 100).rounded()))%" } ?? "…" }
+    }
+
     var body: some View {
-        controls
+        let scale = store.displayedPhotoZoomScale
+        DrawnOnce(store: store, look: Look(isFit: store.zoomMode == .fit, scale: scale ?? lastScale,
+                                           reduceTransparency: reduceTransparency, contrast: contrast)) { pill($0) }
+            .equatable()
+            .onChange(of: scale, initial: true) { _, scale in
+                if let scale { lastScale = scale }
+            }
+            // A photo that fails or can't be measured ends in "…", also when
+            // several pass by meanwhile.
+            .task(id: scale == nil) {
+                guard scale == nil else { return }
+                try? await Task.sleep(for: .milliseconds(250))
+                if !Task.isCancelled { lastScale = nil }
+            }
+    }
+
+    private func pill(_ look: Look) -> some View {
+        controls(look)
             .padding(.horizontal, 12)
             .frame(height: 36) // Match the native macOS toolbar glass groups.
-            .modifier(FloatingControlSurface(shape: Capsule(), reduceTransparency: reduceTransparency, contrast: contrast))
+            .modifier(FloatingControlSurface(shape: Capsule(), reduceTransparency: look.reduceTransparency, contrast: look.contrast))
             .contentShape(Capsule())
             .background(ZoomFitDoubleClickSurface { store.zoomToFit() })
             .help(L10n.text("Double-click to fit"))
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("photoZoomControl")
-            .onChange(of: currentReading, initial: true) { _, reading in
-                if let reading { lastReading = reading }
-            }
     }
 
-    private var controls: some View {
+    private func controls(_ look: Look) -> some View {
         HStack(spacing: 8) {
             Button { store.zoomToFit() } label: {
                 Text(L10n.text("Fit"))
@@ -42,86 +66,71 @@ struct PhotoZoomControl: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.borderless)
-            .tint(store.zoomMode == .fit ? Color.louppeAccent : .primary)
-            .fontWeight(store.zoomMode == .fit ? .semibold : .regular)
+            .tint(look.isFit ? Color.louppeAccent : .primary)
+            .fontWeight(look.isFit ? .semibold : .regular)
             .accessibilityLabel(L10n.text("Fit photo in window"))
-            .accessibilityAddTraits(store.zoomMode == .fit ? .isSelected : [])
+            .accessibilityAddTraits(look.isFit ? .isSelected : [])
 
-            Slider(value: sliderValue, in: 0...1)
+            Slider(value: sliderValue(look.scale), in: 0...1)
                 .tint(Color.louppeAccent)
                 .frame(minWidth: 64, idealWidth: 120, maxWidth: 120)
-                .disabled(displayedScale == nil)
+                .disabled(look.scale == nil)
                 .accessibilityLabel(L10n.text("Photo zoom"))
-                .accessibilityValue(currentValueLabel)
+                .accessibilityValue(look.label)
                 .help(L10n.text("Zoom from 30% to 400%. At 100%, one source pixel fills one display pixel."))
 
-            // Share the readout's space while fitted detail loads. No empty
-            // trailing slot, and no change to the pill or native input positions.
-            ZStack {
-                Text(currentValueLabel)
-                    .environment(\.layoutDirection, .leftToRight)
-                    .font(.caption.monospacedDigit())
-                    .opacity(isLoadingFittedDetail ? 0 : 1)
-                    .accessibilityHidden(true) // The slider announces the value.
-
-                if isLoadingFittedDetail {
-                    ProgressView()
-                        .controlSize(.mini)
-                        .help(L10n.text("Loading photo preview"))
-                        .accessibilityLabel(L10n.text("Loading photo preview"))
-                        .accessibilityIdentifier("photoDetailLoading")
-                }
-            }
-            .frame(minWidth: 36)
-            .fixedSize()
+            PhotoZoomReadout(store: store, activity: activity, label: look.label)
         }
         .controlSize(.small)
     }
 
-    private var isLoadingFittedDetail: Bool {
-        guard store.zoomMode != .actual else { return false }
-        return store.currentPhotoRepresentation == .loadingPreview
-            || store.currentPhotoRepresentation == .loadingRAW
-    }
-
-    private struct ZoomReading: Equatable {
-        let revision: PhotoContentRevision
-        let scale: CGFloat
-    }
-
-    private var currentReading: ZoomReading? {
-        guard let revision = store.currentItem?.contentRevision,
-              let scale = store.displayedPhotoZoomScale else { return nil }
-        return ZoomReading(revision: revision, scale: scale)
-    }
-
-    private var displayedScale: CGFloat? {
-        if let reading = currentReading { return reading.scale }
-        // Fit/Phone report their scale after layout. Hold the current photo's
-        // last value during that handoff: resetting the native slider
-        // and disabling/re-enabling it interrupts its knob/track animation.
-        guard lastReading?.revision == store.currentItem?.contentRevision
-        else { return nil }
-        return lastReading?.scale
-    }
-
-    private var currentValueLabel: String {
-        guard let scale = displayedScale else { return "…" }
-        return "\(Int((scale * 100).rounded()))%"
-    }
-
-    private var sliderValue: Binding<Double> {
+    private func sliderValue(_ scale: CGFloat?) -> Binding<Double> {
         Binding(
             get: {
-                let scale = min(max(Double(displayedScale ?? minimum), minimum), maximum)
+                let scale = min(max(Double(scale ?? minimum), minimum), maximum)
                 return log(scale / minimum) / log(maximum / minimum)
             },
             set: { fraction in
+                // Still the previous photo's scale: a step from it isn't this photo's.
+                guard store.displayedPhotoZoomScale != nil else { return }
                 let clamped = min(max(fraction, 0), 1)
                 let scale = minimum * pow(maximum / minimum, clamped)
                 store.setPhotoZoomScale(CGFloat(scale))
             }
         )
+    }
+}
+
+/// Shares the readout's space with the spinner while fitted detail loads. No
+/// empty trailing slot, and no change to the pill or native input positions.
+private struct PhotoZoomReadout: View {
+    @ObservedObject var store: SessionStore
+    @ObservedObject var activity: GalleryActivity
+    let label: String
+
+    var body: some View {
+        ZStack {
+            Text(label)
+                .environment(\.layoutDirection, .leftToRight)
+                .font(.caption.monospacedDigit())
+                .opacity(isLoading ? 0 : 1)
+                .accessibilityHidden(true) // The slider announces the value.
+            ProgressView()
+                .controlSize(.mini)
+                .opacity(isLoading ? 1 : 0)
+                .accessibilityLabel(L10n.text("Loading photo preview"))
+                .accessibilityIdentifier("photoDetailLoading")
+                .accessibilityHidden(!isLoading)
+        }
+        .frame(minWidth: 36)
+        .fixedSize()
+        .help(isLoading ? L10n.text("Loading photo preview") : L10n.text("Double-click to fit"))
+    }
+
+    private var isLoading: Bool {
+        guard store.zoomMode != .actual else { return false }
+        return store.currentPhotoRepresentation == .loadingPreview
+            || store.currentPhotoRepresentation == .loadingRAW
     }
 }
 

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Every step publishes on the store and draws each control that observes it
+/// A step or a publication of the store draws each control that follows it
 /// again. This draws `content` only when its look changes. Draw it from the look
 /// alone: anything else read from the store would go stale. Actions read the
 /// store. The accent and the environment still reach the content by themselves.
