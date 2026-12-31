@@ -308,12 +308,9 @@ struct GridScreen: View {
         }
         .safeAreaBar(edge: .top, spacing: 0) {
             VStack(spacing: 0) {
-                if !source.photos.isEmpty {
-                    if let session { CardBanner(session: session, show: show) }
-                    if !hasMarksInBar { marks(bar: nil) }
-                }
+                if let session, !source.photos.isEmpty { CardBanner(session: session, show: show) }
             }
-            // The row gives way as the line about the card comes.
+            // The grid gives way as the line about the card comes.
             .moves(with: session?.isConnected).moves(with: session?.problem)
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bars.top = $0 }
         }
@@ -332,8 +329,6 @@ struct GridScreen: View {
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bars.bottom = $0 }
         }
     }
-
-    private func marks(bar: CGFloat?) -> FilterRow { FilterRow(counts: scan.counts, bar: bar, filter: Bindable(scan).filter) }
 
     @ViewBuilder private var empty: some View {
         if scan.counts.hiddenCount > 0 {
@@ -366,10 +361,10 @@ struct GridScreen: View {
         // Beside the way back.
         if !source.photos.isEmpty {
             ToolbarItem(placement: .topBarLeading) {
-                FilterMenu(counts: scan.counts, isOnCard: isOnCard, isListing: isListing, pairs: pairs, filter: Bindable(scan).filter, isGrouped: $isGrouped)
+                FilterMenu(counts: scan.counts, isOnCard: isOnCard, isListing: isListing, pairs: pairs, hasMarks: !hasMarksInBar, filter: Bindable(scan).filter, isGrouped: $isGrouped)
             }
             .staysInBar
-            if hasMarksInBar { ToolbarItem(placement: .topBarLeading) { marks(bar: width) }.sharedBackgroundVisibility(.hidden) }
+            if hasMarksInBar { ToolbarItem(placement: .topBarLeading) { FilterRow(counts: scan.counts, isWide: width >= Self.wide, filter: Bindable(scan).filter) }.sharedBackgroundVisibility(.hidden) }
         }
         // Only while there is something to undo: iOS takes a tap on a dimmed button for one on the bar, and scrolls
         // the grid to its start.

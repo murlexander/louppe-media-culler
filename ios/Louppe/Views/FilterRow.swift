@@ -1,13 +1,15 @@
 import SwiftUI
 
 /// What the grid shows: a button in the bar, beside the way back, with a menu of photos, videos, the file types, the
-/// hidden pictures and grouping. “All” takes a type back.
+/// hidden pictures and grouping, and of the marks where the bar has no room for them. “All” takes every choice back.
 struct FilterMenu: View {
     let counts: FilterCounts
     var isOnCard = false
     var isListing = false
     /// Set for a card with pairs: whether their files are one photo or two.
     var pairs: Pairs?
+    /// The marks do not stand beside the button.
+    let hasMarks: Bool
     @Binding var filter: GridFilter
     @Binding var isGrouped: Bool
 
@@ -59,13 +61,29 @@ struct FilterMenu: View {
         }
     }
 
-    /// Grouping leaves nothing out, so it is no choice here.
-    private var isFiltering: Bool { filter.what != .all }
+    /// The signs of the tiles, side by side. None can’t be chosen.
+    private var markChoices: some View {
+        ControlGroup {
+            ForEach(GridFilter.Mark.allCases, id: \.self) { mark in
+                let count = counts.marks[mark, default: 0], isOn = filter.mark == mark
+                let name = mark == .unmarked ? "Unmarked" : mark == .yes ? "Yes" : "No"
+                Toggle(isOn: Binding { isOn } set: { _ in filter.toggle(mark) }) {
+                    Label(mark == .unmarked || count == 0 ? name : "\(count) \(name)", systemImage: mark.symbol)
+                }
+                .disabled(count == 0 && !isOn)
+                .accessibilityIdentifier("filter \(mark)")
+            }
+        }
+    }
+
+    /// What this button has chosen. Marks beside it show their own state, and grouping leaves nothing out.
+    private var chosen: GridFilter { GridFilter(what: filter.what, mark: hasMarks ? filter.mark : nil) }
 
     var body: some View {
-        let name = isFiltering ? GridFilter(what: filter.what).name(besidePairs: counts.hasPairs) : "All"
+        let isFiltering = chosen.isOn, name = isFiltering ? chosen.name(besidePairs: counts.hasPairs) : "All"
         return Menu {
-            Toggle("All", isOn: Binding { filter.what == .all } set: { _ in filter.what = .all })
+            if hasMarks { markChoices }
+            Toggle("All", isOn: Binding { !isFiltering } set: { _ in filter = GridFilter(mark: hasMarks ? nil : filter.mark) })
             if offersMedia {
                 choice("Photos", "\(counts.photos)", .photos).disabled(counts.photos == 0)
                 choice("Videos", "\(counts.videos)", .videos).disabled(counts.videos == 0)
@@ -91,54 +109,28 @@ struct FilterMenu: View {
 }
 
 /// One of the three marks, to see only photos with it. A second tap takes it back. They stand in the bar beside the
-/// menu, and in a narrow window in a line of their own above the grid.
+/// menu, and in a narrow window in the menu.
 struct FilterRow: View {
     let counts: FilterCounts
-    /// Set in the bar: how wide the window is.
-    var bar: CGFloat?
+    let isWide: Bool
     @Binding var filter: GridFilter
 
-    /// From the roomiest to the tightest.
-    private struct Room {
-        var hasCounts = true
-        var width: CGFloat = 44, padding: CGFloat = 8
-        static let all = [Room(), Room(padding: 6), Room(width: 36, padding: 6), Room(hasCounts: false)]
-    }
-
     var body: some View {
-        Group {
-            if let bar {
-                steady(bar < GridScreen.wide ? Room(width: 36, padding: 6) : Room())
-            } else {
-                line
-            }
+        // Full counts keep the row from changing its form when a mark brings one more digit.
+        ZStack(alignment: .leading) {
+            row(isFull: true).hidden()
+            row()
         }
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Filter")
     }
 
-    /// Full counts keep the row from changing its form when a mark brings one more digit.
-    private func steady(_ room: Room) -> some View {
-        ZStack(alignment: .leading) {
-            row(room, isFull: true).hidden()
-            row(room)
-        }
-    }
-
-    private var line: some View {
-        ViewThatFits(in: .horizontal) {
-            ForEach(Room.all.indices, id: \.self) { steady(Room.all[$0]).scenePadding(.horizontal) }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.vertical, 4)
-    }
-
-    private func row(_ room: Room, isFull: Bool = false) -> some View {
+    private func row(isFull: Bool = false) -> some View {
         HStack(spacing: 0) {
             // The signs of the tiles, without words.
             ForEach(GridFilter.Mark.allCases, id: \.self) { mark in
-                segment(room, counts.marks[mark, default: 0], shown: number(at: mark, room, isFull: isFull), symbol: mark.symbol,
+                segment(counts.marks[mark, default: 0], shown: number(at: mark, isFull: isFull), symbol: mark.symbol,
                         isOn: filter.mark == mark, fill: mark.fill, label: GridFilter.name(mark), identifier: "filter \(mark)") { filter.toggle(mark) }
             }
         }
@@ -149,18 +141,18 @@ struct FilterRow: View {
     }
 
     /// Unmarked has none: the title says how many the choice shows. No number says that there are none.
-    private func number(at mark: GridFilter.Mark, _ room: Room, isFull: Bool) -> String? {
-        guard room.hasCounts, mark != .unmarked else { return nil }
+    private func number(at mark: GridFilter.Mark, isFull: Bool) -> String? {
+        guard mark != .unmarked else { return nil }
         if isFull { return String(repeating: "0", count: String(counts.total).count) }
         let count = counts.marks[mark, default: 0]
         return count == 0 ? nil : "\(count)"
     }
 
     /// `count` is what a tap shows. VoiceOver says it, and none can’t be chosen.
-    private func segment(_ room: Room, _ count: Int, shown: String?, symbol: String, isOn: Bool,
+    private func segment(_ count: Int, shown: String?, symbol: String, isOn: Bool,
                          fill: Color, label: String, identifier: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            FilterLabel(count: shown, symbol: symbol, isOn: isOn, fill: fill, width: room.width, padding: room.padding)
+            FilterLabel(count: shown, symbol: symbol, isOn: isOn, fill: fill, width: isWide ? 44 : 36, padding: isWide ? 8 : 6)
         }
         .buttonStyle(.plain)
         .disabled(count == 0 && !isOn)
