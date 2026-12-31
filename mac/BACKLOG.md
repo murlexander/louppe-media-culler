@@ -52,6 +52,8 @@ On hold (Alex, 29 December 2026): he will say when. Follow the
 - [ ] **`verify-louppe`:** add an Apple Photos feature file (opening a selection and Add to Album on the progress panel; tier B only) and run the live pass of the maintenance procedure, which needs Louppe closed or a handover.
 - [ ] **Smoke driver for the installed app:** folder click focus, view switching and playback, checking screen lock, frontmost app and point ownership before every event. Runs only when Alex hands over the desktop.
 - [ ] **Usage counts Worker, with its next deploy:** rate-limit IPv6 callers by /64 prefix, not by single address.
+- [ ] **RAWs on a slow drive read in line.** `RAWEngine` lets a read go ahead after 2 s in line, so on a drive that needs 50 ms or more per read, a few RAWs are read at the same time, as all were before 1.16. Time the read that holds the lock instead, and serve the others in order, or the shown photo waits behind a scan.
+- [ ] **RAWs macOS can't decode.** 21 of 256 test files, 12 of them with a JPEG preview inside. Check whether Louppe shows that preview, and show it if not.
 - [ ] **A speed test fails at its default size.** `LouppeSpeedInteractionMatrixTests` fails at its 10,000 photos (passes at 1,000): SwiftUI throws `InvalidTransition` (gesture phase idle → deinit) on the first long Grid jump. It fails the same on 9cfa62e0. Find out whether the app can hit it; if not, delete the test, because `Tests/run_feel_tests.sh` measures the same jumps in the whole app.
 
 ## Manual acceptance (needs hardware or Alex)

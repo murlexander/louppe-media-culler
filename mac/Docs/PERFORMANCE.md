@@ -449,11 +449,13 @@ shutter times to 1/N with a whole N, so 5/9 s becomes 1/2 s. ImageIO gives no
 
 `RAWEngine.properties` makes the first ImageIO read of a RAW wait its turn. Apple's
 RawCamera (1821.60.8) keeps a list of open files that two threads can change at once, and
-then the app crashes. The entry is made and dropped inside that first read, which takes
-3–5 ms, so decoding stays outside. Call it before anything else ImageIO does with a file
-that may be a RAW. It gives up after 2 s, so a drive that stopped answering can't hold up
-other folders. A decode of the RAW itself (a small preview, `CIRAWFilter`) makes more
-entries that no lock covers. The tile and Fit of a RAF take the turn from the preview's
+then the app crashes. The entry is made inside that first read, which takes 3–5 ms, so
+decoding stays outside. It usually goes when the image source is freed, which RawCamera
+guards itself. Call this before anything else ImageIO does with a file that may be a RAW.
+A read that waited 2 s goes ahead, so a drive that stopped answering can't hold up other
+folders. On a drive that needs 50 ms or more per read, a few reads pass that way too. A
+decode of the RAW itself (a small preview, `CIRAWFilter`) makes more entries that no lock
+covers. The tile and Fit of a RAF take the turn from the preview's
 own Exif and don't open the engine.
 
 A JPEG with IPTC (most exports), or with Exif that is incomplete or unusual in the
