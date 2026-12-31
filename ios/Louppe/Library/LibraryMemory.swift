@@ -5,6 +5,8 @@ struct LibraryHistory: Sendable {
     /// Where the history stood when it was asked.
     let token: Data
     var photos: Set<String> = [], albums: Set<String> = []
+    /// Those of the photos that came in. One that was hidden and is shown again is not among them.
+    var new: Set<String> = []
 
     /// With more than this, or a history that takes longer to tell, reading everything is as quick.
     static let most = 2000, longest = Duration.milliseconds(300)
@@ -23,6 +25,7 @@ struct LibraryHistory: Sendable {
             for change in try PHPhotoLibrary.shared().fetchPersistentChanges(since: start) {
                 let photos = try change.changeDetails(for: .asset), albums = try change.changeDetails(for: .assetCollection)
                 history.photos.formUnion(photos.insertedLocalIdentifiers.union(photos.updatedLocalIdentifiers).union(photos.deletedLocalIdentifiers))
+                history.new.formUnion(photos.insertedLocalIdentifiers)
                 history.albums.formUnion(albums.insertedLocalIdentifiers.union(albums.updatedLocalIdentifiers).union(albums.deletedLocalIdentifiers))
                 if history.photos.count > most || ContinuousClock.now > end { return nil }
             }
@@ -35,7 +38,8 @@ struct LibraryHistory: Sendable {
 /// changed since is read again.
 final class LibraryMemory: @unchecked Sendable {
     /// All photos, as they were after so many changes.
-    struct Look: @unchecked Sendable { let changes: Int; let photos: KeptLibrary.Photos; let found: PHFetchResult<PHAsset>; var isNew = true }
+    /// `hasMoved` when a photo was hidden, shown again or deleted since the look before, or when nobody can tell.
+    struct Look: @unchecked Sendable { let changes: Int; let photos: KeptLibrary.Photos; let found: PHFetchResult<PHAsset>; var isNew = true, hasMoved = true }
 
     private let file: URL
     private let lock = NSLock()
@@ -82,10 +86,17 @@ final class LibraryMemory: @unchecked Sendable {
         let (known, changes) = lock.withLock { (all, count) }
         guard var known, let history = LibraryHistory.since(known.token) else { return nil }
         let found = PhotoLibrary.everything()
-        if !history.photos.isEmpty { known.all = PhotoLibrary.renew(known.all, history.photos) }
+        var hasMoved = false
+        if !history.photos.isEmpty {
+            func names() -> Set<String> { Set(known.all.lazy.map(\.id).filter(history.photos.contains)) }
+            let before = names()
+            known.all = PhotoLibrary.renew(known.all, history.photos)
+            let now = names()
+            hasMoved = !before.isSubset(of: now) || !now.subtracting(before).isSubset(of: history.new)
+        }
         known.token = history.token
         guard known.all.count + known.others == found.count, known.others > 0 || known.all.first?.id == found.firstObject?.localIdentifier && known.all.last?.id == found.lastObject?.localIdentifier else { return nil }
-        return Look(changes: changes, photos: known, found: found, isNew: !history.photos.isEmpty)
+        return Look(changes: changes, photos: known, found: found, isNew: !history.photos.isEmpty, hasMoved: hasMoved)
     }
 
     func keep(_ look: Look) {
@@ -93,6 +104,9 @@ final class LibraryMemory: @unchecked Sendable {
             if look.isNew { isWritten = false }
             (all, found) = (look.photos, look.found)
             isCurrent = look.changes == count
+            // Photos goes on giving the old number for an album after a photo in it was hidden or shown again, and its
+            // history does not name the album.
+            if look.hasMoved, let known = albums?.known.keys { albums!.unsure.formUnion(known); isWritten = false }
         }
     }
 
@@ -109,8 +123,6 @@ final class LibraryMemory: @unchecked Sendable {
             }
         }
         let history = LibraryHistory.since(known.token), now = history?.token ?? LibraryHistory.now, foundAlbums = PhotoLibrary.ownAlbums()
-        // After a photo was hidden, its album goes on giving the old number, and the history does not name the album.
-        let hasLost = history.map { PhotoLibrary.areLost($0.photos) } ?? false
         lock.withLock {
             self.foundAlbums = foundAlbums
             guard albums?.token == known.token else { return }
@@ -127,7 +139,6 @@ final class LibraryMemory: @unchecked Sendable {
                 return (areUnsure || !history.albums.contains(id)) && one.album.cover.map(history.photos.contains) != true
             }
             if areUnsure { albums!.unsure.formUnion(history?.albums ?? Set(albums!.known.keys)) }
-            if hasLost { albums!.unsure.formUnion(albums!.known.keys) }
             albums!.unsure.formIntersection(albums!.known.keys)
         }
     }
