@@ -37,7 +37,10 @@ enum CardWords {
         Duration.seconds(seconds.rounded()).formatted(.time(pattern: seconds >= 3600 ? .hourMinuteSecond : .minuteSecond))
     }
 
-    struct Ending: Equatable { var title: String; var symbol: String; var details: String; var canGoOn: Bool }
+    struct Ending: Equatable {
+        var title: String; var symbol: String; var details: String; var canGoOn: Bool
+        var line: String { "\(title). \(details)" }
+    }
 
     /// Every sentence is there only when it is true.
     static func ending(_ outcome: Importer.Outcome, device: String) -> Ending {

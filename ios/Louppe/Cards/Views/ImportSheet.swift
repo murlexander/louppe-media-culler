@@ -45,14 +45,14 @@ struct ImportSheet: View {
         .buttonBorderShape(.capsule)
         .presentationDetents([.height(height)])
         .presentationSizing(.form.fitted(horizontal: false, vertical: true))
-        .onAppear { free = importer.freeSpace() }
+        .onAppear { free = importer.freeSpace(); importer.told(session) }
         // He may have made room in Settings meanwhile.
         .onChange(of: phase) { if phase == .active { free = importer.freeSpace() } }
         .onChange(of: importer.outcome) {
             free = importer.freeSpace()
             if let outcome {
-                let words = CardWords.ending(outcome, device: UIDevice.current.model)
-                AccessibilityNotification.Announcement("\(words.title). \(words.details)").post()
+                importer.told(session)
+                AccessibilityNotification.Announcement(CardWords.ending(outcome, device: UIDevice.current.model).line).post()
             }
         }
         .onDisappear { importer.close(session) }

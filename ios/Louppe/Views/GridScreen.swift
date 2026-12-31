@@ -93,6 +93,9 @@ struct GridScreen: View {
     static let wide: CGFloat = 960
     private var isCovered: Bool { viewing != nil || showsPost || showsAlbums || showsImport || asked != nil || scan.isDeleting }
 
+    /// An import from this card that ended while its sheet was closed, as soon as nothing lies over the grid.
+    private var ending: Importer.Outcome? { isCovered ? nil : session.flatMap { model.cards.importer.untold(of: $0) } }
+
     private var page: some View {
         HStack(spacing: 0) {
             grid
@@ -146,6 +149,11 @@ struct GridScreen: View {
         // With everything imported, the list of what to import has nothing left to show.
         .onChange(of: showsImport) { if !showsImport, isOnCard, picks.isEmpty { showsPost = false } }
         .sheet(isPresented: Binding(get: { showsAlbums && !showsPost }, set: { showsAlbums = $0 })) { albumSheet }
+        .onChange(of: ending, initial: true) {
+            guard let ending, let session else { return }
+            notice = CardWords.ending(ending, device: UIDevice.current.model).line
+            model.cards.importer.told(session)
+        }
         .task(id: isGrouped) {
             model.stopReadingAhead()
             guard !isOnCard else { return }

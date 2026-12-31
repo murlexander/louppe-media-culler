@@ -59,6 +59,8 @@ import UIKit
 
     private(set) var progress: Progress?
     private(set) var outcome: Outcome?
+    /// The end of an import that he has not been told of yet.
+    private(set) var untold: Outcome?
     /// Shots seen in the library, by their names on the card. The second photo of a shot stands here under
     /// its own name, and under that of the shot too when the first one is gone.
     private(set) var imported: [String: String] = [:]
@@ -102,6 +104,8 @@ import UIKit
     /// What the sheet of one card shows. An import from another card is not its business.
     func progress(of session: CardSession) -> Progress? { isBusy(with: session) ? progress : nil }
     func outcome(of session: CardSession) -> Outcome? { endedSession == session.id ? outcome : nil }
+    func untold(of session: CardSession) -> Outcome? { endedSession == session.id ? untold : nil }
+    func told(_ session: CardSession) { if untold(of: session) != nil { untold = nil } }
 
     nonisolated static var freeSpace: Int64 {
         (try? URL.homeDirectory.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage) ?? 0
@@ -247,7 +251,7 @@ import UIKit
     }
 
     /// The outcome was read.
-    func close(_ session: CardSession) { if endedSession == session.id { outcome = nil } }
+    func close(_ session: CardSession) { if endedSession == session.id { (outcome, untold) = (nil, nil) } }
 
     // MARK: Importing
 
@@ -256,7 +260,7 @@ import UIKit
     func start(_ jobs: [Job], from session: CardSession) {
         guard !isRunning, session.isComplete, let card = session.card else { return }
         interrupted = nil
-        outcome = nil
+        (outcome, untold) = (nil, nil)
         self.session = session.id
         progress = Progress(card: session.name, total: jobs.count, totalBytes: jobs.reduce(0) { $0 + $1.size })
         let queue = session.queue
@@ -306,6 +310,7 @@ import UIKit
         self.progress = nil
         work = nil
         (endedSession, session) = (session, nil)
+        untold = outcome
         if outcome?.left == 0 { finishedWhole() }
     }
 
