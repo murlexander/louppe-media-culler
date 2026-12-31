@@ -314,16 +314,17 @@ struct ViewerScreen: View {
         .onAppear { withAnimation(.easeOut(duration: 0.15)) { isShown = true } completion: { flight.covered() } }
     }
 
-    /// The photo, the strip under it, and one row for the thumbs. Undo stands over the black at the top left, as in
-    /// the grid. On an iPad on its side all of them stand in a column at the right, and the photo takes the rest of
-    /// the screen.
+    /// The photo, the strip under it, and one row for the thumbs. Over the black at the top, the way back is at the
+    /// left and what can be done with the photo at the right, as in the grid. On an iPad on its side all but the way
+    /// back stand in a column at the right, and the photo takes the rest of the screen.
     private var upright: some View {
         VStack(spacing: 0) {
             if !isSideways {
                 HStack(spacing: 8) {
+                    backButton
+                    Spacer(minLength: 4)
                     undoButton
                     shareButton
-                    Spacer(minLength: 4)
                     deleteButton
                 }
                 .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 8)
@@ -338,6 +339,7 @@ struct ViewerScreen: View {
                     rail.padding(.bottom, isSideways ? Self.lift : 0)
                 }
                 .ignoresSafeArea(edges: isSideways ? .bottom : [])
+                .overlay(alignment: .topLeading) { if isSideways { cornerBack } }
                 if isSideways { column }
             }
             if !isSideways {
@@ -371,7 +373,7 @@ struct ViewerScreen: View {
     private var low: some View {
         VStack(spacing: 0) {
             HStack(spacing: 0) {
-                photoArea.ignoresSafeArea(edges: .top)
+                photoArea.ignoresSafeArea(edges: .top).overlay(alignment: .topLeading) { cornerBack }
                 VStack(spacing: 8) {
                     position
                     HStack(spacing: 8) { undoButton; shareButton; deleteButton }
@@ -423,6 +425,18 @@ struct ViewerScreen: View {
     }
 
     // MARK: Parts
+
+    private var backButton: some View {
+        Button("Back", systemImage: "chevron.backward") { leave() }.buttonStyle(ViewerButton())
+    }
+
+    /// On the photo, where a screen on its side has no row above it.
+    private var cornerBack: some View {
+        backButton.padding(.leading, isLow ? 0 : 16).padding(.top, 12)
+            // Beside the buttons of an iPad window that does not fill the screen.
+            .containerCornerOffset(.leading, sizeToFit: true)
+            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+    }
 
     private var undoButton: some View {
         Button("Undo", systemImage: "arrow.uturn.backward", action: undo)
