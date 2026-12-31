@@ -332,6 +332,33 @@ struct CaptureYear: Hashable, Comparable, Sendable {
     }
 }
 
+/// Each capture day's start, year and label, worked out once for a pass that
+/// builds many files.
+final class CaptureDays: @unchecked Sendable {
+    struct Day { let start: Date, end: Date, year: CaptureYear, label: String? }
+
+    private let calendar = Calendar.current
+    private let labelsShareDays = AppDateFormat.dayTimeZone == TimeZone.current
+    private let lock = NSLock()
+    /// By UTC day, which can hold parts of several local days.
+    private var days: [Int: [Day]] = [:]
+
+    func day(of date: Date) -> Day? {
+        let seconds = date.timeIntervalSinceReferenceDate
+        guard abs(seconds) < 1e11 else { return nil }
+        let key = Int((seconds / 86_400).rounded(.down))
+        lock.lock()
+        defer { lock.unlock() }
+        if let known = days[key]?.first(where: { $0.start <= date && date < $0.end }) { return known }
+        guard let interval = calendar.dateInterval(of: .day, for: date),
+              interval.start == calendar.startOfDay(for: date) else { return nil }
+        let day = Day(start: interval.start, end: interval.end, year: CaptureYear(date, calendar: calendar),
+                      label: labelsShareDays ? AppDateFormat.day(date) : nil)
+        days[key, default: []].append(day)
+        return day
+    }
+}
+
 /// One physical media file and everything Louppe learned about it.
 ///
 /// RAW+JPEG pairing is a presentation choice, so the individual files retain
@@ -439,14 +466,14 @@ struct PhotoFile: Identifiable, Equatable, Sendable {
         colorChangedAt: Date? = nil,
         photosMedia: PhotosMediaReference? = nil,
         location: PhotoGPSCoordinate? = nil,
-        calendar: Calendar = .current
+        calendar: Calendar = .current,
+        days: CaptureDays? = nil
     ) {
         let displayName = url.lastPathComponent
         let format = Self.makeFileTypeLabel(url: url, mediaKind: mediaKind)
         let fileTypeLabel = format.isEmpty && photosMedia != nil ? mediaKind.label : format
         let legacyPersistenceID = displayRelativePath ?? id
-        let subfolderPath =
-            (legacyPersistenceID as NSString).deletingLastPathComponent
+        let subfolderPath = Self.folderPath(of: legacyPersistenceID)
         let subfolder = subfolderPath.isEmpty ? nil : subfolderPath
 
         self.id = id
@@ -465,8 +492,9 @@ struct PhotoFile: Identifiable, Equatable, Sendable {
         self.captureDate = captureDateEvidence?.date ?? captureDate
         self.captureDateEvidence = captureDateEvidence
             ?? captureDate.map { CaptureDateEvidence(date: $0, source: .unspecified) }
-        self.captureDay = self.captureDate.map { calendar.startOfDay(for: $0) }
-        self.captureYear = self.captureDate.map { CaptureYear($0, calendar: calendar) }
+        let day = self.captureDate.flatMap { days?.day(of: $0) }
+        self.captureDay = day?.start ?? self.captureDate.map { calendar.startOfDay(for: $0) }
+        self.captureYear = day?.year ?? self.captureDate.map { CaptureYear($0, calendar: calendar) }
         self.cameraModel = cameraModel
         self.lensModel = lensModel
         self.filmSimulation = filmSimulation
@@ -494,7 +522,10 @@ struct PhotoFile: Identifiable, Equatable, Sendable {
         if let cameraModel { parts.append(cameraModel) }
         if let lensModel { parts.append(lensModel) }
         if let filmSimulation { parts.append(filmSimulation.label) }
-        if let captureDate { parts.append(AppDateFormat.day(captureDate)) }
+        if let captureDate {
+            parts.append(captureDate == self.captureDate ? day?.label ?? AppDateFormat.day(captureDate)
+                : AppDateFormat.day(captureDate))
+        }
         searchableText = PhotoItem.normalizeForSearch(parts.joined(separator: " "))
     }
 
@@ -521,6 +552,17 @@ struct PhotoFile: Identifiable, Equatable, Sendable {
         identityStorage.set(
             try FileOperationJournal.captureIdentity(at: url)
         )
+    }
+
+    /// `deletingLastPathComponent` as a native string, which compares and
+    /// hashes far faster than a bridged one. Unusual slashes stay with NSString.
+    private static func folderPath(of path: String) -> String {
+        guard let slash = path.utf8.lastIndex(of: 47) else { return "" }
+        let folder = path[..<slash]
+        guard let last = folder.utf8.last, last != 47, path.utf8.index(after: slash) != path.utf8.endIndex else {
+            return (path as NSString).deletingLastPathComponent
+        }
+        return String(folder)
     }
 
     private static func makeFileTypeLabel(url: URL, mediaKind: MediaKind) -> String {
@@ -1138,8 +1180,32 @@ struct PhotoItem: Identifiable, Equatable, Sendable {
     }
 
     static func normalizeForSearch(_ text: String) -> String {
+        foldsASCIIPlainly ? plainlyFolded(text) ?? folded(text) : folded(text)
+    }
+
+    private static func folded(_ text: String) -> String {
         text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
             .lowercased()
+    }
+
+    /// False where folding changes ASCII other than by A–Z, as Turkish does.
+    private static let foldsASCIIPlainly: Bool = {
+        let ascii = String(decoding: (0..<128).map { UInt8($0) }, as: UTF8.self)
+        return plainlyFolded(ascii).map { Array($0.utf8) == Array(folded(ascii).utf8) } ?? false
+    }()
+
+    /// Nil unless every byte is ASCII.
+    private static func plainlyFolded(_ text: String) -> String? {
+        var text = text
+        return text.withUTF8 { source in
+            guard source.allSatisfy({ $0 < 128 }) else { return nil }
+            return String(unsafeUninitializedCapacity: source.count) { target in
+                for (index, byte) in source.enumerated() {
+                    target[index] = (65...90).contains(byte) ? byte | 32 : byte
+                }
+                return source.count
+            }
+        }
     }
 }
 
@@ -2519,7 +2585,27 @@ struct SessionFile: Codable, Sendable {
 /// Resolves sidecar ratings by byte-exact file ID, with a read-only fallback
 /// for sidecars written before IDs became percent-encoded. New saves always
 /// write the exact ID, so canonically equivalent filenames remain independent.
-struct SessionRatingIndex {
+final class SessionRatingIndex {
+    /// A saved name compared and hashed by its exact bytes. Swift String
+    /// equality folds NFC/NFD equivalents that can be distinct filesystem names.
+    struct ExactName: Hashable {
+        let name: String
+
+        init(_ name: String) {
+            var name = name
+            name.makeContiguousUTF8()
+            self.name = name
+        }
+
+        static func == (lhs: Self, rhs: Self) -> Bool {
+            lhs.name.utf8.elementsEqual(rhs.name.utf8)
+        }
+
+        func hash(into hasher: inout Hasher) {
+            name.utf8.withContiguousStorageIfAvailable { hasher.combine(bytes: UnsafeRawBufferPointer($0)) }
+        }
+    }
+
     struct Value: Equatable {
         let rating: Rating
         let ratedAt: Date?
@@ -2536,9 +2622,8 @@ struct SessionRatingIndex {
         /// Exact ID used by the loaded sidecar. It may differ from the live
         /// file ID when the same verified physical file was renamed.
         let persistedFileID: String
-        /// Byte spelling used for migration coverage. Swift String equality
-        /// folds NFC/NFD equivalents that can be distinct filesystem names.
-        let persistedFileIDBytes: Data
+        /// Byte spelling used for migration coverage.
+        var persistedName: ExactName { ExactName(persistedFileID) }
     }
 
     /// A missing sidecar entry and a same-path replacement have very
@@ -2589,9 +2674,10 @@ struct SessionRatingIndex {
     }
 
     private let exactValuesByFileID: [String: Value]
-    private let legacyValuesByUTF8ID: [Data: Value]
-    private let valuesByPhysicalIdentity: [PersistedIdentityKey: IdentityCandidate]
-    let persistedPhysicalFileIDBytes: Set<Data>
+    private let legacyValuesByName: [ExactName: Value]
+    private let session: SessionFile
+    /// Only a renamed or replaced file needs these.
+    private lazy var valuesByPhysicalIdentity = makeValuesByPhysicalIdentity()
     private let allowsLegacyAliases: Bool
     private let requiresPhysicalIdentity: Bool
 
@@ -2599,80 +2685,83 @@ struct SessionRatingIndex {
         let usesExactIDs =
             session.fileIDEncoding == .percentEncodedFileSystemPath
         var exactValues: [String: Value] = [:]
-        var legacyValues: [Data: Value] = [:]
-        var identityValues: [PersistedIdentityKey: IdentityCandidate] = [:]
-        var physicalFileIDBytes = Set<Data>()
-        let supportsNativeMetadata = session.version >= 5
+        exactValues.reserveCapacity(usesExactIDs ? session.entries.count : 0)
+        var legacyValues: [ExactName: Value] = [:]
         for entry in session.entries {
-            let value = Value(
-                rating: Rating(rawValue: entry.rating) ?? .undecided,
-                ratedAt: entry.ratedAt,
-                // Schema 5 introduced these fields. Keep older schemas
-                // decision-only even if a hand-edited or downgraded document
-                // contains keys its declared version does not own.
-                starRating: supportsNativeMetadata ? entry.stars : nil,
-                starsChangedAt: supportsNativeMetadata
-                    ? entry.starsChangedAt
-                    : nil,
-                colorLabel: supportsNativeMetadata ? entry.colorLabel : nil,
-                colorChangedAt: supportsNativeMetadata
-                    ? entry.colorChangedAt
-                    : nil,
-                fileIdentity: entry.fileIdentity,
-                organizationOriginFolderPathBytes: session.version >= 6
-                    ? entry.organizationOriginFolderPathBytes
-                    : nil
-            )
+            let value = Self.value(of: entry, version: session.version)
             if usesExactIDs {
                 // Exact IDs contain ASCII percent escapes, so Swift's
                 // canonical-equivalent String equality cannot merge them.
                 exactValues[entry.filename] = value
-                if session.version >= 4,
-                   let identity = entry.fileIdentity {
-                    let key = PersistedIdentityKey(identity)
-                    let match = Match(
-                        value: value,
-                        persistedFileID: entry.filename,
-                        persistedFileIDBytes: Data(entry.filename.utf8)
-                    )
-                    if identityValues[key] == nil {
-                        identityValues[key] = .unique(match)
-                    } else {
-                        // Hard-linked or corrupt duplicate identities are
-                        // still safe by exact path, but never drive a rename.
-                        identityValues[key] = .ambiguous
-                    }
-                }
             } else {
                 // Legacy IDs are decoded paths. Preserve their underlying
                 // UTF-8 spellings: NFC and NFD filenames can coexist on a
                 // normalization-sensitive filesystem and need independent
                 // ratings.
-                legacyValues[Data(entry.filename.utf8)] = value
+                legacyValues[ExactName(entry.filename)] = value
             }
-            physicalFileIDBytes.insert(Data(entry.filename.utf8))
-            if let pairedFilename = entry.pairedFilename {
-                let pairedID: String
-                if let separator = entry.filename.lastIndex(of: "/") {
-                    pairedID =
-                        "\(entry.filename[..<separator])/\(pairedFilename)"
-                } else {
-                    pairedID = pairedFilename
-                }
+            if let pairedID = Self.pairedID(of: entry) {
                 if usesExactIDs {
                     exactValues[pairedID] = value
                 } else {
-                    legacyValues[Data(pairedID.utf8)] = value
+                    legacyValues[ExactName(pairedID)] = value
                 }
-                physicalFileIDBytes.insert(Data(pairedID.utf8))
             }
         }
         exactValuesByFileID = exactValues
-        legacyValuesByUTF8ID = legacyValues
-        valuesByPhysicalIdentity = identityValues
-        persistedPhysicalFileIDBytes = physicalFileIDBytes
+        legacyValuesByName = legacyValues
+        self.session = session
         allowsLegacyAliases = !usesExactIDs
         requiresPhysicalIdentity = session.version >= 4
+    }
+
+    /// Every file the sidecar names, hidden pair partners included.
+    var persistedPhysicalNames: Set<ExactName> {
+        var names = Set<ExactName>()
+        for entry in session.entries {
+            names.insert(ExactName(entry.filename))
+            if let pairedID = Self.pairedID(of: entry) { names.insert(ExactName(pairedID)) }
+        }
+        return names
+    }
+
+    private static func pairedID(of entry: SessionEntry) -> String? {
+        entry.pairedFilename.map { paired in
+            entry.filename.lastIndex(of: "/").map { "\(entry.filename[..<$0])/\(paired)" } ?? paired
+        }
+    }
+
+    private static func value(of entry: SessionEntry, version: Int) -> Value {
+        // Schema 5 introduced stars and colors. Keep older schemas
+        // decision-only even if a hand-edited or downgraded document
+        // contains keys its declared version does not own.
+        let supportsNativeMetadata = version >= 5
+        return Value(
+            rating: Rating(rawValue: entry.rating) ?? .undecided,
+            ratedAt: entry.ratedAt,
+            starRating: supportsNativeMetadata ? entry.stars : nil,
+            starsChangedAt: supportsNativeMetadata ? entry.starsChangedAt : nil,
+            colorLabel: supportsNativeMetadata ? entry.colorLabel : nil,
+            colorChangedAt: supportsNativeMetadata ? entry.colorChangedAt : nil,
+            fileIdentity: entry.fileIdentity,
+            organizationOriginFolderPathBytes: version >= 6 ? entry.organizationOriginFolderPathBytes : nil
+        )
+    }
+
+    private func makeValuesByPhysicalIdentity() -> [PersistedIdentityKey: IdentityCandidate] {
+        guard !allowsLegacyAliases, requiresPhysicalIdentity else { return [:] }
+        var values: [PersistedIdentityKey: IdentityCandidate] = [:]
+        values.reserveCapacity(session.entries.count)
+        for entry in session.entries {
+            guard let identity = entry.fileIdentity else { continue }
+            let key = PersistedIdentityKey(identity)
+            // Hard-linked or corrupt duplicate identities are
+            // still safe by exact path, but never drive a rename.
+            values[key] = values[key] == nil
+                ? .unique(Match(value: Self.value(of: entry, version: session.version), persistedFileID: entry.filename))
+                : .ambiguous
+        }
+        return values
     }
 
     func lookup(for file: PhotoFile) -> Lookup {
@@ -2682,8 +2771,7 @@ struct SessionRatingIndex {
                       let actual = file.scannedIdentity else {
                     return .identityConflict(Match(
                         value: exact,
-                        persistedFileID: file.id,
-                        persistedFileIDBytes: Data(file.id.utf8)
+                        persistedFileID: file.id
                     ))
                 }
                 if Self.persistedIdentityMatches(
@@ -2692,8 +2780,7 @@ struct SessionRatingIndex {
                 ) {
                     return .match(Match(
                         value: exact,
-                        persistedFileID: file.id,
-                        persistedFileIDBytes: Data(file.id.utf8)
+                        persistedFileID: file.id
                     ))
                 }
                 if let renamed = identityMatch(for: actual),
@@ -2702,14 +2789,12 @@ struct SessionRatingIndex {
                 }
                 return .identityConflict(Match(
                     value: exact,
-                    persistedFileID: file.id,
-                    persistedFileIDBytes: Data(file.id.utf8)
+                    persistedFileID: file.id
                 ))
             }
             return .match(Match(
                 value: exact,
-                persistedFileID: file.id,
-                persistedFileIDBytes: Data(file.id.utf8)
+                persistedFileID: file.id
             ))
         }
         if requiresPhysicalIdentity,
@@ -2718,13 +2803,12 @@ struct SessionRatingIndex {
             return .match(renamed)
         }
         guard allowsLegacyAliases,
-              let legacy = legacyValuesByUTF8ID[
-                Data(file.legacyPersistenceID.utf8)
+              let legacy = legacyValuesByName[
+                ExactName(file.legacyPersistenceID)
               ] else { return .absent }
         return .match(Match(
             value: legacy,
-            persistedFileID: file.legacyPersistenceID,
-            persistedFileIDBytes: Data(file.legacyPersistenceID.utf8)
+            persistedFileID: file.legacyPersistenceID
         ))
     }
 

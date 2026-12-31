@@ -94,11 +94,14 @@ struct PreparedSessionIndex: Sendable {
         }
         itemIndexByID = indicesByID
         invalidateItemOrder()
-        if let subfolderGroupIDs, subfolderGroupIDs.count == items.count {
-            self.subfolderGroupIDs = subfolderGroupIDs
-        }
+        if let subfolderGroupIDs { adoptSubfolderGroupIDs(subfolderGroupIDs) }
         chronologicalIndices = Self.chronologicalOrder(for: items)
         rebuildPreparedSort(items, sort: sort)
+    }
+
+    /// For IDs that arrive after `rebuildItems` over the same items.
+    mutating func adoptSubfolderGroupIDs(_ ids: [UInt32]) {
+        if ids.count == itemIndexByID.count { subfolderGroupIDs = ids }
     }
 
     /// Pure entry point for arbitrary input, including a different permutation

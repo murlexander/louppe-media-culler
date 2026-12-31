@@ -62,7 +62,7 @@ struct SessionOpeningRestoration: Sendable {
             : persistenceResult.session?.recoveryEntries ?? []
         // Restore prior ratings from the sidecar file, if present.
         var pendingConflictEntries: [SessionEntry] = []
-        var consumedPersistedFileIDs = Set<Data>()
+        var consumedPersistedFileIDs = Set<SessionRatingIndex.ExactName>()
         var restoredOrganizationOrigins: [String: Data] = [:]
         var relocatedSessionNeedsIdentityProof = false
         var relocatedLegacySessionHasNoFilenameMatch = false
@@ -72,14 +72,15 @@ struct SessionOpeningRestoration: Sendable {
             let ratingIndex = SessionRatingIndex(session: session)
             let isOnCamera = loaded.first.map { CameraFolder.containing($0.primaryFile.url) != nil } ?? false
             let savedEntries = Dictionary(uniqueKeysWithValues: session.entries.map {
-                (Data($0.filename.utf8), $0)
+                (SessionRatingIndex.ExactName($0.filename), $0)
             })
             for i in loaded.indices {
                 if isCancelled() { throw CancellationError() }
                 for file in loaded[i].individualFiles {
                     switch ratingIndex.lookup(for: file) {
                     case .match(let match):
-                        if let saved = savedEntries[match.persistedFileIDBytes],
+                        let persistedName = match.persistedName
+                        if let saved = savedEntries[persistedName],
                            let digest = saved.contentSHA256,
                            let savedIdentity = saved.fileIdentity,
                            let identity = file.scannedIdentity,
@@ -92,11 +93,11 @@ struct SessionOpeningRestoration: Sendable {
                             )
                         }
                         consumedPersistedFileIDs.insert(
-                            match.persistedFileIDBytes
+                            persistedName
                         )
                         // With one of two cards out, a photo can take the place of one that comes back later.
-                        let place = Data(file.id.utf8)
-                        if isOnCamera, place != match.persistedFileIDBytes, let displaced = savedEntries[place] {
+                        if isOnCamera, case let place = SessionRatingIndex.ExactName(file.id),
+                           place != persistedName, let displaced = savedEntries[place] {
                             pendingConflictEntries.append(displaced)
                         }
                         loaded[i].restoreMetadata(
@@ -115,7 +116,7 @@ struct SessionOpeningRestoration: Sendable {
                             restoredOrganizationOrigins[file.id] = origin
                         }
                     case .identityConflict(let conflict):
-                        if let old = savedEntries[conflict.persistedFileIDBytes] {
+                        if let old = savedEntries[conflict.persistedName] {
                             pendingConflictEntries.append(old)
                         }
                     case .absent:
@@ -123,9 +124,9 @@ struct SessionOpeningRestoration: Sendable {
                     }
                 }
             }
-            for old in pendingConflictEntries where !consumedPersistedFileIDs.contains(Data(old.filename.utf8)) {
+            for old in pendingConflictEntries where !consumedPersistedFileIDs.contains(SessionRatingIndex.ExactName(old.filename)) {
                 if isCancelled() { throw CancellationError() }
-                consumedPersistedFileIDs.insert(Data(old.filename.utf8))
+                consumedPersistedFileIDs.insert(SessionRatingIndex.ExactName(old.filename))
                 if SessionRecoveryPolicy.hasSavedMetadata(old) {
                     sessionRecoveryEntries.append(SessionRecoveryEntry(entry: old))
                 }
@@ -134,13 +135,13 @@ struct SessionOpeningRestoration: Sendable {
                session.fileIDEncoding == .percentEncodedFileSystemPath {
                 retainedMissingSessionEntries = session.entries.filter {
                     !consumedPersistedFileIDs.contains(
-                        Data($0.filename.utf8)
+                        SessionRatingIndex.ExactName($0.filename)
                     )
                 }
             } else {
                 retainedMissingSessionEntries = []
                 unmatchedLegacyPhysicalFileCount = ratingIndex
-                    .persistedPhysicalFileIDBytes
+                    .persistedPhysicalNames
                     .subtracting(consumedPersistedFileIDs)
                     .count
             }

@@ -118,6 +118,14 @@ struct SessionOpeningMetadataRecheck: Sendable {
     }
 }
 
+/// One part of the derived stage fills each field.
+private final class DerivedResults: @unchecked Sendable {
+    var pairs: [(raw: PhotoFile, jpeg: PhotoFile)] = []
+    var facets: SessionOpeningFacets?
+    var index = PreparedSessionIndex()
+    var folders: ArchiveFolderIndex?
+}
+
 /// Whole-opening I/O boundary, also used for fault injection and profiling.
 /// Only its complete result may enter the session's save/mutation authority.
 enum SessionOpeningWorker {
@@ -321,18 +329,29 @@ enum SessionOpeningWorker {
             let restoration = pendingRestoration.replacingItems(reviewItems)
             try checkpoint(.derivedPreparation)
             let (pairs, facets, index, folderIndex) = recorder.measure(.derivedPreparation) {
-                let pairs = inventory.physicalPairs(in: restoration.items)
-                let facets = SessionOpeningFacets(items: restoration.items, isCancelled: { cancelFlag.isSet })
-                var index = PreparedSessionIndex()
-                if !cancelFlag.isSet {
-                    index.rebuildItems(restoration.items, sort: sort, subfolderGroupIDs: facets.subfolderGroupIDs)
-                    // Ready's own pass keeps these groups when it shows everything.
-                    index.applyFilter(PhotoFilter(), to: restoration.items, sort: sort,
-                                      isGroupingEnabled: isGroupingEnabled)
+                let items = restoration.items
+                let results = DerivedResults()
+                DispatchQueue.concurrentPerform(iterations: 4) { part in
+                    switch part {
+                    case 0:
+                        results.pairs = inventory.physicalPairs(in: items)
+                    case 1:
+                        results.facets = SessionOpeningFacets(items: items, isCancelled: { cancelFlag.isSet })
+                    case 2:
+                        guard !cancelFlag.isSet else { return }
+                        results.index.rebuildItems(items, sort: sort)
+                    default:
+                        guard photosBatch == nil else { return }
+                        results.folders = ArchiveFolderIndex(root: folder, directories: inventory.directories, items: items)
+                    }
                 }
-                let folders = photosBatch == nil
-                    ? ArchiveFolderIndex(root: folder, directories: inventory.directories, items: restoration.items) : nil
-                return (pairs, facets, index, folders)
+                if !cancelFlag.isSet {
+                    results.index.adoptSubfolderGroupIDs(results.facets!.subfolderGroupIDs)
+                    // Ready's own pass keeps these groups when it shows everything.
+                    results.index.applyFilter(PhotoFilter(), to: items, sort: sort,
+                                              isGroupingEnabled: isGroupingEnabled)
+                }
+                return (results.pairs, results.facets!, results.index, results.folders)
             }
             // This is deliberately last: replacements during discovery,
             // metadata, persistence, restoration or derived preparation
