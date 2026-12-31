@@ -453,7 +453,8 @@ then the app crashes. The entry is made and dropped inside that first read, whic
 3–5 ms, so decoding stays outside. Call it before anything else ImageIO does with a file
 that may be a RAW. It gives up after 2 s, so a drive that stopped answering can't hold up
 other folders. A decode of the RAW itself (a small preview, `CIRAWFilter`) makes more
-entries that no lock covers.
+entries that no lock covers. The tile and Fit of a RAF take the turn from the preview's
+own Exif and don't open the engine.
 
 A JPEG with IPTC (most exports), or with Exif that is incomplete or unusual in the
 first way above, goes through ImageIO from memory, without its XMP and IPTC blocks.

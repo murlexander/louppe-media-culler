@@ -614,6 +614,19 @@ enum ShortJPEGHeader {
         }
     }
 
+    /// How a RAF's photo is turned, from its preview's Exif. ImageIO takes the thumbnail's turn, and a
+    /// camera writes the same one for both. Nil when they differ or one is missing.
+    static func turn(ofPreview jpeg: Data) -> Int? {
+        let start = [UInt8](jpeg.prefix(65_537))
+        guard start.count > 12, start[..<4].elementsEqual([0xff, 0xd8, 0xff, 0xe1]), start[6..<12].elementsEqual("Exif\0\0".utf8) else { return nil }
+        let exif = start[12..<max(12, min(start.count, 4 + Int(start[4]) << 8 + Int(start[5])))]
+        guard let photo = Directory(bytes: { at, count in
+            at >= 0 && count >= 0 && at + count <= exif.count ? exif[(12 + at)..<(12 + at + count)] : nil
+        }), let thumbnail = photo.second, photo.type(0x0112) == 3, thumbnail.type(0x0112) == 3,
+              let turn = photo.value(0x0112), turn == thumbnail.value(0x0112), 1...8 ~= turn else { return nil }
+        return Int(turn)
+    }
+
     private static func properties(from header: Header) -> [CFString: Any]? {
         guard let own = header.exif, own.hasScanFields,
               !header.xmpAddsText(to: own), header.everyDateMatches(own),
@@ -787,6 +800,15 @@ enum ShortJPEGHeader {
         func directory(_ tag: Int) -> Directory? {
             var other = self
             guard let start = offset(tag), let entries = entries(at: start) else { return nil }
+            other.entries = entries
+            return other
+        }
+
+        /// The list after the first one, which describes the thumbnail.
+        var second: Directory? {
+            var other = self
+            guard let first = number(at: 4, size: 4), let count = number(at: first, size: 2),
+                  let start = number(at: first + 2 + count * 12, size: 4), start > 0, let entries = entries(at: start) else { return nil }
             other.entries = entries
             return other
         }

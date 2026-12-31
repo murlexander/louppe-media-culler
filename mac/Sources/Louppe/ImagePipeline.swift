@@ -1511,13 +1511,15 @@ final class ImagePipeline: @unchecked Sendable {
         switch url.pathExtension.lowercased() {
         case "nef": return nikonPreview(in: url, covering: maxPixel)
         case "raf":
-            guard JPEGDecoder.shared != nil, maxPixel >= thumbPixelSize, let raw = CGImageSourceCreateWithURL(url as CFURL, sourceOptions as CFDictionary),
-                  let props = RAWEngine.properties(of: raw, sourceOptions as CFDictionary),
+            guard JPEGDecoder.shared != nil, maxPixel >= thumbPixelSize,
                   let data = CameraFileLayout.rafPreview(in: url), let frame = JPEGDecoder.Frame(data),
                   // As in `decodeImage`: a smaller preview gives way to the RAW itself.
-                  CGFloat(max(frame.width, frame.height)) >= min(maxPixel, fullPixelSize) * 0.9 else { return nil }
+                  CGFloat(max(frame.width, frame.height)) >= min(maxPixel, fullPixelSize) * 0.9,
+                  // ImageIO would open the system's RAW engine for it.
+                  let turn = ShortJPEGHeader.turn(ofPreview: data) ?? MetadataExtractor.fullProperties(of: url).map({ $0[kCGImagePropertyOrientation] as? Int ?? 1 })
+            else { return nil }
             var preview = JPEG(data)
-            preview?.orientation = props[kCGImagePropertyOrientation] as? Int ?? 1
+            preview?.orientation = turn
             return preview
         case "jpg", "jpeg":
             guard JPEGDecoder.shared != nil, maxPixel >= thumbPixelSize, let file = try? FileHandle(forReadingFrom: url),
