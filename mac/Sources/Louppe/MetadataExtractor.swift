@@ -122,7 +122,7 @@ enum MetadataExtractor {
     /// the scan, so interactive changes never have to re-open every file.
     static func scanInfo(for url: URL) -> ScanInfo {
         CameraFolder.read(url, .details) { file in
-            (ShortJPEGHeader.properties(of: file.url, isWhole: file.isWhole) ?? (file.isWhole ? ShortNEFRead.properties(of: file.url) : nil) ?? fullProperties(of: file.url)).map { scanInfo(for: file.url, properties: $0) }
+            (ShortJPEGHeader.properties(of: file.url, isWhole: file.isWhole) ?? (file.isWhole ? ShortRAWRead.properties(of: file.url) : nil) ?? fullProperties(of: file.url)).map { scanInfo(for: file.url, properties: $0) }
         } ?? ScanInfo(extractionSucceeded: false)
     }
 
@@ -141,9 +141,7 @@ enum MetadataExtractor {
         let shutterSpeed = MediaNumeric.shutterSpeed(
             finiteNumericValue(exif?[kCGImagePropertyExifExposureTime])
         )
-        let iso = MediaNumeric.iso(
-            firstNumericValue(exif?[kCGImagePropertyExifISOSpeedRatings])
-        )
+        let iso = iso(exif ?? [:])
         return ScanInfo(
             captureDate: dateEvidence?.date,
             captureDateEvidence: dateEvidence,
@@ -224,9 +222,7 @@ enum MetadataExtractor {
         ) {
             add("Shutter", formatShutter(exposure))
         }
-        if let iso = MediaNumeric.iso(
-            firstNumericValue(exif[kCGImagePropertyExifISOSpeedRatings])
-        ) {
+        if let iso = iso(exif) {
             add("ISO", String(format: "%.0f", iso))
         }
         if let bias = MediaNumeric.exposureCompensation(
@@ -370,6 +366,12 @@ enum MetadataExtractor {
         }
         guard let parsed, parsed.isFinite else { return nil }
         return parsed
+    }
+
+    /// ImageIO gives a CR3's ISO only as the recommended index.
+    private static func iso(_ exif: [CFString: Any]) -> Double? {
+        MediaNumeric.iso(firstNumericValue(exif[kCGImagePropertyExifISOSpeedRatings])
+            ?? finiteNumericValue(exif[kCGImagePropertyExifRecommendedExposureIndex]))
     }
 
     /// ISO is normally an array in EXIF, but some encoders store a scalar.
@@ -603,7 +605,7 @@ enum ShortJPEGHeader {
                   let header = Header(isEmbedded: true, read: { read(jpeg + $0, $1) }), !header.hasIPTC,
                   let own = header.exif, own.xmp?.isEmpty == true, own.make?.uppercased().hasPrefix("FUJI") == true else { return nil }
             // ImageIO leaves the zone out.
-            return own.properties(zone: false, makerNote: true)
+            return own.properties(zone: false, makerNote: true, needsLens: false)
         default:
             guard let header = Header(read: read) else { return nil }
             if isWhole, !header.hasIPTC, let own = header.exif, own.xmp?.isEmpty == true,
@@ -629,12 +631,9 @@ enum ShortJPEGHeader {
     /// What Exif itself says. Whether ImageIO fills a gap from XMP depends on the
     /// IPTC block and its digest, so a field counts only when it comes from here.
     fileprivate struct ExifValues {
-        /// The bytes from an offset, as many as asked for, or nil.
-        private let bytes: (Int, Int) -> ArraySlice<UInt8>?
-        private let isLittleEndian: Bool
-        private var main: [Int: Range<Int>] = [:]
-        private var exif: [Int: Range<Int>] = [:]
-        private var gps: [Int: Range<Int>]?
+        private let main: Directory
+        private let exif: Directory
+        private var gps: Directory?
 
         /// `segment` is a whole APP1: marker, length, "Exif" and two zeros, then TIFF.
         init?(segment: Data) {
@@ -649,27 +648,26 @@ enum ShortJPEGHeader {
         }
 
         init?(bytes: @escaping (Int, Int) -> ArraySlice<UInt8>?) {
-            self.bytes = bytes
-            guard let order = bytes(0, 8)?.first, bytes(1, 1)?.first == order, order == 0x49 || order == 0x4d else { return nil }
-            isLittleEndian = order == 0x49
-            guard let first = number(at: 4, size: 4), let main = entries(at: first) else { return nil }
-            self.main = main
-            guard let pointer = main[0x8769], let start = number(at: pointer.lowerBound + 8, size: 4),
-                  let exif = entries(at: start) else { return nil }
-            self.exif = exif
-            if let pointer = main[0x8825] { gps = number(at: pointer.lowerBound + 8, size: 4).flatMap(entries) ?? [:] }
+            guard let main = Directory(bytes: bytes), let exif = main.directory(0x8769) else { return nil }
+            (self.main, self.exif) = (main, exif)
+            if main[0x8825] != nil { gps = main.directory(0x8825) ?? main.empty }
         }
 
-        var date: String? { text(exif[0x9003]) }
-        var subsecond: String? { text(exif[0x9291]) }
-        var offset: String? { text(exif[0x9011]) }
-        var lens: String? { text(exif[0xa434]) }
-        var make: String? { text(main[0x010f]) }
-        var camera: String? { text(main[0x0110]) }
+        /// The three lists where each is a TIFF file of its own.
+        init(main: Directory, exif: Directory, gps: Directory?) {
+            (self.main, self.exif, self.gps) = (main, exif, gps)
+        }
+
+        var date: String? { exif.text(0x9003) }
+        var subsecond: String? { exif.text(0x9291) }
+        var offset: String? { exif.text(0x9011) }
+        var lens: String? { exif.text(0xa434) }
+        var make: String? { main.text(0x010f) }
+        var camera: String? { main.text(0x0110) }
         var values: [(CFString, Double?)] {
-            [(kCGImagePropertyExifFNumber, value(exif[0x829d])),
-             (kCGImagePropertyExifExposureTime, value(exif[0x829a])),
-             (kCGImagePropertyExifISOSpeedRatings, value(exif[0x8827]))]
+            [(kCGImagePropertyExifFNumber, exif.value(0x829d)),
+             (kCGImagePropertyExifExposureTime, exif.value(0x829a)),
+             (kCGImagePropertyExifISOSpeedRatings, exif.value(0x8827))]
         }
 
         var hasScanFields: Bool { date != nil && camera != nil && values.allSatisfy { $0.1 != nil } }
@@ -695,26 +693,30 @@ enum ShortJPEGHeader {
 
         /// Spaces around the camera or lens name, which ImageIO keeps in a RAW's.
         var hasPaddedNames: Bool {
-            text(main[0x0110], trimmed: false) != camera || text(exif[0xa434], trimmed: false) != lens
+            main.text(0x0110, trimmed: false) != camera || exif.text(0xa434, trimmed: false) != lens
         }
 
         /// The scan's fields under ImageIO's names, for a file where only Exif holds them.
-        /// Nil unless all are there and plain.
-        func properties(zone: Bool, makerNote: Bool) -> [CFString: Any]? {
-            guard let make, let camera, let date, let lens, let position, !hasPaddedNames, main[0x83bb] == nil else { return nil }
-            var fields: [CFString: Any] = [kCGImagePropertyExifDateTimeOriginal: date, kCGImagePropertyExifLensModel: lens]
+        /// Nil unless all are there and plain. Without `needsLens`, a camera that names no lens is fine.
+        func properties(zone: Bool, makerNote: Bool, needsLens: Bool = true, isCR3: Bool = false) -> [CFString: Any]? {
+            guard let make, let camera, let date, let position, !hasPaddedNames, main[0x83bb] == nil,
+                  lens != nil || !needsLens && namesNoLens else { return nil }
+            var fields: [CFString: Any] = [kCGImagePropertyExifDateTimeOriginal: date]
+            // ImageIO gives an empty name in a CR3 only.
+            fields[kCGImagePropertyExifLensModel] = lens ?? (isCR3 && exif[0xa434] != nil ? "" : nil)
             fields[kCGImagePropertyExifSubsecTimeOriginal] = subsecond
             if zone { fields[kCGImagePropertyExifOffsetTimeOriginal] = offset }
             if makerNote, make.uppercased().hasPrefix("FUJI") {
-                guard let note = block(exif[0x927c]) else { return nil }
+                guard let note = exif.block(0x927c) else { return nil }
                 fields[kCGImagePropertyExifMakerNote] = note
             }
             // ImageIO passes over an ISO of another type than Exif's.
             for (tag, type) in [(0x829d, 5), (0x829a, 5), (0x8827, 3)] {
-                guard let entry = exif[tag], number(at: entry.lowerBound + 2, size: 2) == type else { return nil }
+                guard exif.type(tag) == type else { return nil }
             }
             for (key, value) in values {
-                // Exif has no room for a higher ISO here and says 65535.
+                // Exif has no room for a higher ISO here and says 65535. Canon then puts it in the recommended index.
+                if isCR3, value == 65_535 { fields[key] = exif.value(0x8832); continue }
                 guard let value, value < 65_535 else { return nil }
                 fields[key] = value
             }
@@ -724,47 +726,83 @@ enum ShortJPEGHeader {
                     kCGImagePropertyTIFFDictionary: [kCGImagePropertyTIFFMake: make, kCGImagePropertyTIFFModel: camera] as [CFString: Any]]
         }
 
-        /// The XMP inside Exif, empty when there is none.
-        var xmp: Data? { block(main[0x02bc]) }
-
-        /// The bytes of a block, empty when there is none.
-        private func block(_ entry: Range<Int>?) -> Data? {
-            guard let entry else { return Data() }
-            guard let type = number(at: entry.lowerBound + 2, size: 2), [1, 2, 7].contains(type),
-                  let count = number(at: entry.lowerBound + 4, size: 4), (5...(1 << 20)).contains(count),
-                  let start = number(at: entry.lowerBound + 8, size: 4) else { return nil }
-            return bytes(start, count).map { Data($0) }
+        /// No lens tag, or one of zeros.
+        private var namesNoLens: Bool {
+            guard let entry = exif[0xa434] else { return true }
+            guard exif.type(0xa434) == 2, let count = exif.count(0xa434),
+                  let start = count <= 4 ? entry.lowerBound + 8 : exif.offset(0xa434) else { return false }
+            return exif.bytes(start, count)?.allSatisfy { $0 == 0 } ?? false
         }
+
+        /// Whether the first list repeats what the Exif list says.
+        var isRepeatedInMain: Bool { [0x829a, 0x829d, 0x8827, 0x9003, 0xa434].contains { main[$0] != nil } }
+
+        /// The XMP inside Exif, empty when there is none.
+        var xmp: Data? { main.block(0x02bc) }
 
         /// ImageIO's names and values for the position. Empty without a GPS block, nil for one that isn't plain.
         var position: [CFString: Any]? {
             guard let gps else { return [:] }
             func degrees(_ tag: Int) -> Double? {
-                guard let entry = gps[tag], number(at: entry.lowerBound + 2, size: 2) == 5,
-                      number(at: entry.lowerBound + 4, size: 4) == 3,
-                      let start = number(at: entry.lowerBound + 8, size: 4) else { return nil }
+                guard gps.type(tag) == 5, gps.count(tag) == 3, let start = gps.offset(tag) else { return nil }
                 var parts: [Double] = []
                 for index in 0..<3 {
-                    guard let top = number(at: start + index * 8, size: 4),
-                          let bottom = number(at: start + index * 8 + 4, size: 4), bottom > 0 else { return nil }
+                    guard let top = gps.number(at: start + index * 8, size: 4),
+                          let bottom = gps.number(at: start + index * 8 + 4, size: 4), bottom > 0 else { return nil }
                     parts.append(Double(top) / Double(bottom))
                 }
                 return parts[0] + (parts[1] + parts[2] / 60) / 60
             }
-            // Only a version: the camera had no fix.
-            if !gps.isEmpty, gps.keys.allSatisfy({ $0 == 0 }) { return [:] }
-            guard let latitude = degrees(2), let north = text(gps[1]), ["N", "S"].contains(north),
-                  let longitude = degrees(4), let east = text(gps[3]), ["E", "W"].contains(east) else { return nil }
+            // The camera had no fix.
+            if !gps.entries.isEmpty, (1...4).allSatisfy({ gps[$0] == nil }) { return [:] }
+            guard let latitude = degrees(2), let north = gps.text(1), ["N", "S"].contains(north),
+                  let longitude = degrees(4), let east = gps.text(3), ["E", "W"].contains(east) else { return nil }
             var found: [CFString: Any] = [kCGImagePropertyGPSLatitude: latitude, kCGImagePropertyGPSLatitudeRef: north,
                                           kCGImagePropertyGPSLongitude: longitude, kCGImagePropertyGPSLongitudeRef: east]
             if gps[9] != nil {
-                guard let status = text(gps[9]) else { return nil }
+                guard let status = gps.text(9) else { return nil }
                 found[kCGImagePropertyGPSStatus] = status
             }
             return found
         }
+    }
 
-        private func number(at offset: Int, size: Int) -> Int? {
+    /// One list of tags in a TIFF, whose offsets count from the TIFF's start.
+    fileprivate struct Directory {
+        /// The bytes from an offset, as many as asked for, or nil.
+        let bytes: (Int, Int) -> ArraySlice<UInt8>?
+        private let isLittleEndian: Bool
+        /// Where each tag's 12 bytes are.
+        private(set) var entries: [Int: Range<Int>] = [:]
+
+        /// The first list.
+        init?(bytes: @escaping (Int, Int) -> ArraySlice<UInt8>?) {
+            guard let order = bytes(0, 8)?.first, bytes(1, 1)?.first == order, order == 0x49 || order == 0x4d else { return nil }
+            (self.bytes, isLittleEndian) = (bytes, order == 0x49)
+            guard let start = number(at: 4, size: 4), let entries = entries(at: start) else { return nil }
+            self.entries = entries
+        }
+
+        /// The list a tag of this one points to.
+        func directory(_ tag: Int) -> Directory? {
+            var other = self
+            guard let start = offset(tag), let entries = entries(at: start) else { return nil }
+            other.entries = entries
+            return other
+        }
+
+        var empty: Directory {
+            var other = self
+            other.entries = [:]
+            return other
+        }
+
+        subscript(_ tag: Int) -> Range<Int>? { entries[tag] }
+        func type(_ tag: Int) -> Int? { entries[tag].flatMap { number(at: $0.lowerBound + 2, size: 2) } }
+        func count(_ tag: Int) -> Int? { entries[tag].flatMap { number(at: $0.lowerBound + 4, size: 4) } }
+        func offset(_ tag: Int) -> Int? { entries[tag].flatMap { number(at: $0.lowerBound + 8, size: 4) } }
+
+        func number(at offset: Int, size: Int) -> Int? {
             guard let part = bytes(offset, size) else { return nil }
             return (isLittleEndian ? Array(part.reversed()) : Array(part)).reduce(0) { $0 << 8 | Int($1) }
         }
@@ -781,11 +819,18 @@ enum ShortJPEGHeader {
             return found
         }
 
+        /// The bytes of a block, empty when there is none.
+        func block(_ tag: Int) -> Data? {
+            guard entries[tag] != nil else { return Data() }
+            guard let type = type(tag), [1, 2, 7].contains(type), let count = count(tag), (5...(1 << 20)).contains(count),
+                  let start = offset(tag) else { return nil }
+            return bytes(start, count).map { Data($0) }
+        }
+
         /// Nil when blank.
-        private func text(_ entry: Range<Int>?, trimmed: Bool = true) -> String? {
-            guard let entry, number(at: entry.lowerBound + 2, size: 2) == 2,
-                  let count = number(at: entry.lowerBound + 4, size: 4),
-                  let start = count <= 4 ? entry.lowerBound + 8 : number(at: entry.lowerBound + 8, size: 4),
+        func text(_ tag: Int, trimmed: Bool = true) -> String? {
+            guard let entry = entries[tag], type(tag) == 2, let count = count(tag),
+                  let start = count <= 4 ? entry.lowerBound + 8 : offset(tag),
                   let part = bytes(start, count), let text = String(bytes: part.prefix { $0 != 0 }, encoding: .utf8)
             else { return nil }
             let plain = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -793,16 +838,15 @@ enum ShortJPEGHeader {
         }
 
         /// One positive short, long or rational. For any other count ImageIO prefers XMP's value.
-        private func value(_ entry: Range<Int>?) -> Double? {
-            guard let entry, let type = number(at: entry.lowerBound + 2, size: 2),
-                  number(at: entry.lowerBound + 4, size: 4) == 1 else { return nil }
+        func value(_ tag: Int) -> Double? {
+            guard let entry = entries[tag], let type = type(tag), count(tag) == 1 else { return nil }
             var value: Double?
             switch type {
             case 3: value = number(at: entry.lowerBound + 8, size: 2).map(Double.init)
-            case 4: value = number(at: entry.lowerBound + 8, size: 4).map(Double.init)
+            case 4: value = offset(tag).map(Double.init)
             case 5:
-                guard let start = number(at: entry.lowerBound + 8, size: 4),
-                      let top = number(at: start, size: 4), let bottom = number(at: start + 4, size: 4), bottom > 0
+                guard let start = offset(tag), let top = number(at: start, size: 4),
+                      let bottom = number(at: start + 4, size: 4), bottom > 0
                 else { return nil }
                 value = Double(top) / Double(bottom)
             default: break
@@ -854,8 +898,8 @@ enum ShortJPEGHeader {
                     guard packet.range(of: Data([0x3c, 0])) == nil, packet.range(of: Data("<!".utf8)) == nil else { return nil }
                     xmp.append(packet)
                     xmpBlocks.insert(range.lowerBound)
-                } else {
-                    // ImageIO reads some of these as XMP, and extended XMP can split a name between two.
+                } else if !body.allSatisfy({ $0 == 0 }) {
+                    // An X-T2 adds one of zeros. ImageIO reads some others as XMP, and extended XMP can split a name between two.
                     return nil
                 }
             }
@@ -960,10 +1004,13 @@ enum ShortJPEGHeader {
     }
 }
 
-/// The scan's read of a Nikon RAW. ImageIO hands a RAW to the system's RAW engine,
-/// which reads much more than the scan keeps. The same values stand in the file's
-/// own Exif, so this reads only the places that hold them.
-enum ShortNEFRead {
+/// The scan's read of a RAW from Canon, Nikon, Sony or, as a DNG, a few others. ImageIO
+/// hands a RAW to the system's RAW engine, which reads much more than the scan keeps.
+/// The same values stand in the file's own Exif, so this reads only the places that hold them.
+enum ShortRAWRead {
+    /// The makers whose files were compared with ImageIO's read, by format.
+    private static let makes = ["nef": ["NIKON"], "arw": ["SONY"], "cr2": ["CANON"], "cr3": ["CANON"],
+                                "dng": ["APPLE", "GOOGLE", "LEICA", "SAMSUNG", "SIGMA"]]
     /// Parts of the XMP names whose value could differ from Exif's, in lower case.
     /// A camera's packet holds a rating and picture settings and names none.
     private static let scanNames = ["date", "subsec", "offsettime", "make", "model", "lens", "fnumber", "aperture",
@@ -971,7 +1018,8 @@ enum ShortNEFRead {
 
     /// Nil means "read the whole file", never "no metadata".
     static func properties(of url: URL) -> [CFString: Any]? {
-        guard url.pathExtension.lowercased() == "nef" else { return nil }
+        let format = url.pathExtension.lowercased()
+        guard let makes = makes[format] else { return nil }
         let file = open(url.path, O_RDONLY | O_CLOEXEC)
         guard file >= 0 else { return nil }
         defer { close(file) }
@@ -993,8 +1041,9 @@ enum ShortNEFRead {
             return read[(start - first)..<(start - first + count)]
         }
         return withoutActuallyEscaping(bytes) { bytes in
-            guard let own = ShortJPEGHeader.ExifValues(bytes: bytes),
-                  own.make?.uppercased().hasPrefix("NIKON") == true, let date = own.date, let xmp = own.xmp, xmp.range(of: Data([0x3c, 0])) == nil, xmp.range(of: Data("<!".utf8)) == nil
+            guard let (own, xmp) = format == "cr3" ? canon(file, bytes) : ShortJPEGHeader.ExifValues(bytes: bytes).flatMap({ own in own.xmp.map { (own, $0) } }),
+                  let make = own.make?.uppercased(), makes.contains(where: make.hasPrefix), format != "dng" || !own.isRepeatedInMain,
+                  let date = own.date, xmp.range(of: Data([0x3c, 0])) == nil, xmp.range(of: Data("<!".utf8)) == nil
             else { return nil }
             // The camera repeats Exif's moment here, some without the fraction. The same one changes nothing; another one stays and is refused.
             let parts = date.split(separator: " ")
@@ -1007,7 +1056,23 @@ enum ShortNEFRead {
             let lowercased = Data(names.map { $0 | 0x20 })
             guard scanNames.allSatisfy({ lowercased.range(of: $0) == nil }) else { return nil }
             // ImageIO leaves out the zone and the maker note.
-            return own.properties(zone: false, makerNote: false)
+            return own.properties(zone: false, makerNote: false, needsLens: false, isCR3: format == "cr3")
         }
+    }
+
+    /// A CR3 keeps each list of tags as a TIFF file of its own, and its XMP beside them.
+    private static func canon(_ file: Int32, _ bytes: @escaping (Int, Int) -> ArraySlice<UInt8>?) -> (ShortJPEGHeader.ExifValues, xmp: Data)? {
+        var status = stat()
+        guard fstat(file, &status) == 0,
+              let places = try? CameraFileLayout.canonDetails(size: status.st_size, read: { bytes(Int($0.lowerBound), $0.count).map { Data($0) } ?? Data() }),
+              let xmp = bytes(Int(places.xmp.lowerBound), places.xmp.count) else { return nil }
+        func list(_ name: String) -> ShortJPEGHeader.Directory? {
+            guard let place = places.lists[name] else { return nil }
+            return ShortJPEGHeader.Directory { start, count in
+                start >= 0 && count >= 0 && start + count <= place.count ? bytes(Int(place.lowerBound) + start, count) : nil
+            }
+        }
+        guard let main = list("CMT1"), let exif = list("CMT2"), let gps = list("CMT4") else { return nil }
+        return (ShortJPEGHeader.ExifValues(main: main, exif: exif, gps: gps), Data(xmp))
     }
 }

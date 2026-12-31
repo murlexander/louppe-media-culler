@@ -423,22 +423,29 @@ with one. No test counts them.
 
 `ShortJPEGHeader` reads the scan's fields from the camera's own Exif in a RAF, a
 JPEG XL and a JPEG with XMP, because ImageIO reads far more of the file and parses
-XMP and IPTC behind process-wide locks. NEF does the same in `ShortNEFRead`.
-Anything unexpected takes the whole ImageIO read:
+XMP and IPTC behind process-wide locks. `ShortRAWRead` does the same for NEF, ARW, CR2,
+CR3 and DNG, from the makers whose files were compared with ImageIO's read (the list is
+in the code). Anything unexpected takes the whole ImageIO read:
 
-- A RAF's or JPEG XL's Exif lacks the make, camera, lens, date, aperture, shutter or ISO, or
-  stores one in an unusual form. ISO 65535 counts as unusual, because Exif has no
-  room for more. So does a position that is present but incomplete.
+- The Exif lacks the make, camera, date, aperture, shutter or ISO, or stores one in an
+  unusual form. ISO 65535 counts as unusual, because Exif has no room for more. A CR3 then
+  has the real one in the recommended exposure index. So does a position that is present
+  but incomplete; a camera without a fix writes a list without one, and that is fine.
+- A JPEG or JPEG XL names no lens. A RAW may, because a lens without contacts leaves the
+  tag out or fills it with zeros.
+- A DNG repeats Exif's fields in its main list, as converters write it. A CR3 is cut
+  short or has a box a single photo doesn't, such as a burst's.
 - XMP names any field the scan keeps (date, make, camera, lens, exposure, ISO,
   position), unless it repeats Exif's date or lens. A camera's XMP usually holds a
   rating and passes.
 - There is a second Exif block, an APP1 with any other signature (extended XMP,
-  `/xap/1.1/`), UTF-16 or an entity declaration.
+  `/xap/1.1/`) unless it holds only zeros, UTF-16 or an entity declaration.
 - A RAF isn't from a Fujifilm camera, has IPTC, or is cut short. A RAF or JPEG XL
   still on a camera takes the whole read too.
 
 The short read keeps the camera's exact shutter value. ImageIO rounds some RAW
-shutter times to 1/N with a whole N, so 5/9 s becomes 1/2 s.
+shutter times to 1/N with a whole N, so 5/9 s becomes 1/2 s. ImageIO gives no
+`ISOSpeedRatings` for a CR3, so the whole read takes `RecommendedExposureIndex` there.
 
 A JPEG with IPTC (most exports), or with Exif that is incomplete or unusual in the
 first way above, goes through ImageIO from memory, without its XMP and IPTC blocks.

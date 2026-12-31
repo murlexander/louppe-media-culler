@@ -699,6 +699,45 @@ final class ShortJPEGHeaderTests: XCTestCase {
         try data.write(to: url)
     }
 
+    /// A JPEG with the same Exif tells what ImageIO makes of it. The built RAWs hold no photo, so ImageIO can't open them.
+    func testARAWGivesTheFieldsOfItsOwnExif() throws {
+        let expected = { (exif: Exif) in
+            let url = try self.file("same", blocks: [self.segment(0xe1, Data("Exif\0\0".utf8) + exif.tiff)])
+            return String(describing: MetadataExtractor.scanInfo(for: url, properties: try XCTUnwrap(MetadataExtractor.fullProperties(of: url))))
+        }
+        func short(_ name: String, _ data: Data) throws -> String? {
+            let url = folder.appendingPathComponent(name)
+            try data.write(to: url)
+            return ShortRAWRead.properties(of: url).map { String(describing: MetadataExtractor.scanInfo(for: url, properties: $0)) }
+        }
+        let rating = packet(#"xmp:Rating="0""#), otherDate = packet(#"xmp:CreateDate="2001-02-03T04:05:06""#)
+        let cameras: [(String, Exif)] = [
+            ("arw", Exif(make: "SONY", model: "ILCE-7M4", lens: "FE 35mm F1.8", subsecond: "653", innerXMP: rating)),
+            ("cr2", Exif(make: "Canon", model: "Canon EOS 5D Mark II", subsecond: "30", latitude: 12.25, innerXMP: rating)),
+            ("dng", Exif(littleEndian: false, make: "Apple", model: "iPhone 16 Pro", lens: "iPhone 16 Pro back camera 6.765mm f/1.78", latitude: 12.25)),
+            ("cr3", Exif(make: "Canon", model: "Canon EOS R6m2", lens: "RF24-105mm F4 L IS USM", subsecond: "07", latitude: 12.25)),
+        ]
+        for (format, exif) in cameras {
+            let data = format == "cr3" ? cr3(exif, xmp: rating) : exif.tiff
+            XCTAssertEqual(try short("photo.\(format)", data), try expected(exif), format)
+            XCTAssertNil(try short("cut.\(format)", data.dropLast(format == "cr3" ? 1 : 200)), "\(format), cut short")
+            var edited = exif
+            edited.innerXMP = otherDate
+            XCTAssertNil(try short("edited.\(format)", format == "cr3" ? cr3(exif, xmp: otherDate) : edited.tiff), "\(format), another date in XMP")
+        }
+        XCTAssertNil(try short("other.dng", Exif(make: "Hasselblad", model: "L2D-20c").tiff), "a maker whose files weren't compared")
+    }
+
+    /// Canon's boxes: three lists of tags, the XMP and the photo.
+    private func cr3(_ exif: Exif, xmp: String) -> Data {
+        func box(_ name: String, _ body: Data) -> Data { withUnsafeBytes(of: UInt32(body.count + 8).bigEndian) { Data($0) } + Data(name.utf8) + body }
+        let details: [UInt8] = [0x85, 0xc0, 0xb6, 0x87, 0x82, 0x0f, 0x11, 0xe0, 0x81, 0x11, 0xf4, 0xce, 0x46, 0x2b, 0x6a, 0x48]
+        let packet: [UInt8] = [0xbe, 0x7a, 0xcf, 0xcb, 0x97, 0xa9, 0x42, 0xe8, 0x9c, 0x71, 0x99, 0x94, 0x91, 0xe3, 0xaf, 0xac]
+        let lists = zip(["CMT1", "CMT2", "CMT4"], exif.lists).reduce(into: Data()) { $0 += box($1.0, $1.1) }
+        return box("ftyp", Data("crx \0\0\0\u{1}crx isom".utf8)) + box("moov", box("uuid", Data(details) + lists))
+            + box("uuid", Data(packet) + Data(xmp.utf8)) + box("mdat", Data(count: 64))
+    }
+
     private func write(to url: URL, without missing: CFString? = nil, digitized: String? = nil, extra: [CFString: Any] = [:],
                        gainMap: NSDictionary? = nil) throws {
         let context = try XCTUnwrap(CGContext(
@@ -763,7 +802,7 @@ final class ShortJPEGHeaderTests: XCTestCase {
             return table + number(0, 4) + values
         }
 
-        var tiff: Data {
+        private var entries: (main: [Entry], exif: [Entry], gps: [Entry]) {
             var exif: [Entry] = text(0x9003, "2026:06:28 22:19:40")
             for (tag, value) in [(0x9291, subsecond), (0x9011, offset), (0xa434, lens)] { exif += text(tag, value) }
             if exposure {
@@ -791,6 +830,16 @@ final class ShortJPEGHeaderTests: XCTestCase {
                 let angle = numbers([latitude, 100, 0, 1, 0, 1])
                 gps = [(1, 2, 2, Data([0x4e, 0])), (2, 5, 3, angle), (3, 2, 2, Data([0x45, 0])), (4, 5, 3, angle)]
             }
+            return (main, exif, gps)
+        }
+
+        /// The main, Exif and position lists, each a TIFF of its own.
+        var lists: [Data] { [entries.main, entries.exif, entries.gps].map { start + directory($0, at: 8) } }
+
+        private var start: Data { Data((littleEndian ? "II" : "MM").utf8) + number(42, 2) + number(8, 4) }
+
+        var tiff: Data {
+            let (main, exif, gps) = entries
             func layout(_ exifStart: Int, _ gpsStart: Int) -> Data {
                 var entries = main
                 entries.append((0x8769, 4, 1, number(exifStart, 4)))
@@ -798,9 +847,7 @@ final class ShortJPEGHeaderTests: XCTestCase {
                 return directory(entries, at: 8)
             }
             let exifStart = 8 + layout(0, 0).count, exifData = directory(exif, at: exifStart), gpsStart = exifStart + exifData.count
-            var tiff = Data((littleEndian ? "II" : "MM").utf8)
-            tiff += number(42, 2)
-            tiff += number(8, 4)
+            var tiff = start
             tiff += layout(exifStart, gpsStart)
             tiff += exifData
             if !gps.isEmpty { tiff += directory(gps, at: gpsStart) }

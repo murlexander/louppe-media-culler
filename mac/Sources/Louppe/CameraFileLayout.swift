@@ -81,6 +81,40 @@ enum CameraFileLayout {
         return try need == .details || file.bytes(preview) != nil
     }
 
+    /// Where a CR3 keeps its lists of tags, by Canon's names for them, and its XMP. Nil for a file
+    /// that is cut short or has parts a single photo doesn't, such as a burst in one file.
+    static func canonDetails(size: Int64, read: @escaping (Range<Int64>) throws -> Data) throws -> (lists: [String: Range<Int64>], xmp: Range<Int64>)? {
+        let file = Reader(size: size, read: read)
+        func name(_ box: Box) throws -> [UInt8]? { try box.body.count < 16 ? nil : file.bytes(box.body.prefix(16)) }
+        var movie: Range<Int64>?, xmp: Range<Int64>?, isWhole = false, position: Int64 = 0
+        search: while let box = try box(at: position, end: size, file) {
+            switch box.type {
+            case "ftyp" where position == 0:
+                guard try file.bytes(box.body.lowerBound..<box.body.lowerBound + 4)?.elementsEqual("crx ".utf8) == true else { return nil }
+            case "moov" where movie == nil: movie = box.body
+            case "uuid":
+                switch try name(box) {
+                case [0xbe, 0x7a, 0xcf, 0xcb, 0x97, 0xa9, 0x42, 0xe8, 0x9c, 0x71, 0x99, 0x94, 0x91, 0xe3, 0xaf, 0xac] where xmp == nil:
+                    xmp = box.body.lowerBound + 16..<box.body.upperBound
+                // The small preview.
+                case [0xea, 0xf4, 0x2b, 0x5e, 0x1c, 0x98, 0x4b, 0x88, 0xb9, 0xfb, 0xb7, 0xdc, 0x40, 0x6e, 0x4d, 0x16]: break
+                default: return nil
+                }
+            case "free": break
+            case "mdat":
+                isWhole = true
+                break search
+            default: return nil
+            }
+            position = box.body.upperBound
+        }
+        guard isWhole, let movie, let xmp, let details = try box(at: movie.lowerBound, end: movie.upperBound, file), details.type == "uuid",
+              try name(details) == [0x85, 0xc0, 0xb6, 0x87, 0x82, 0x0f, 0x11, 0xe0, 0x81, 0x11, 0xf4, 0xce, 0x46, 0x2b, 0x6a, 0x48] else { return nil }
+        let lists = try children(of: details.body.lowerBound + 16..<details.body.upperBound, file)
+        guard Set(lists.map(\.type)).count == lists.count else { return nil }
+        return (Dictionary(uniqueKeysWithValues: lists.map { ($0.type, $0.body) }), xmp)
+    }
+
     /// Where a track's only picture is.
     private static func sample(of track: Range<Int64>, _ file: Reader) throws -> Range<Int64>? {
         guard let table = try ["mdia", "minf", "stbl"].reduce(Optional(track), { body, name in
