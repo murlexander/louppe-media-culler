@@ -228,7 +228,7 @@ struct ClipBar: View {
     private struct Look: ViewModifier {
         func body(content: Content) -> some View {
             content.labelStyle(.iconOnly).buttonStyle(.plain).font(.title3)
-                .frame(width: 52, height: ClipBar.height).contentShape(.rect)
+                .frame(width: 52, height: ClipBar.height).contentShape(.rect).pointed(.circle)
         }
     }
 }

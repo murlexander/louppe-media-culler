@@ -73,6 +73,7 @@ struct Tray: View {
         .frame(minHeight: 56)
         .contentShape(.capsule)
         .glassEffect(.regular.interactive(), in: .capsule)
+        .pointed(.capsule)
     }
 }
 
@@ -98,6 +99,7 @@ extension Tray {
                 .glassEffect(.regular.tint(.louppeFilledAccent).interactive(), in: .capsule)
                 // It fades where it stands. By itself it would shrink to a circle that cuts off its word.
                 .glassEffectTransition(.materialize)
+                .pointed(.capsule)
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("import picks")
@@ -118,6 +120,7 @@ extension Tray {
             .frame(maxWidth: .infinity, minHeight: 56)
             .contentShape(.capsule)
             .glassEffect(.regular.interactive(), in: .capsule)
+            .pointed(.capsule)
         }
         .buttonStyle(.plain)
         .accessibilityLabel("\(imported) imported. Add to album")
@@ -133,5 +136,6 @@ private struct TrayCircle: ButtonStyle {
             .frame(width: 56, height: 56)
             .contentShape(.circle)
             .glassEffect(.regular.interactive(), in: .circle)
+            .pointed(.circle)
     }
 }

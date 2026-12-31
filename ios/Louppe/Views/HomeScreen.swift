@@ -153,6 +153,7 @@ struct HomeScreen: View {
             }
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             .contentShape(.rect)
+            .pointed(.rect(cornerRadius: 10, style: .continuous))
         }
         // As high as a finger needs, without moving what is around it.
         .padding(.vertical, -8)

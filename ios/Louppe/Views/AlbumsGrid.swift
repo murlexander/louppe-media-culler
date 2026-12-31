@@ -115,6 +115,7 @@ private struct AlbumFolderCard: View {
             }
         }
         .contentShape(.rect)
+        .pointed(.rect(cornerRadius: 12, style: .continuous))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(folder.title), folder, \(count)")
         .accessibilityIdentifier("folder")
@@ -151,6 +152,7 @@ private struct AlbumCard: View {
             }
         }
         .contentShape(.rect)
+        .pointed(.rect(cornerRadius: 12, style: .continuous))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(album.title), \(album.words)" + (picks > 0 ? ", \(picks) marked Yes" : ""))
         .accessibilityIdentifier("album")

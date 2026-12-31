@@ -817,8 +817,7 @@ private struct ViewerButtonLook: ViewModifier {
             .frame(width: 44, height: 44)
             .contentShape(.circle)
             .glassEffect(.regular.interactive(isEnabled), in: .circle)
-            .contentShape(.hoverEffect, .circle)
-            .hoverEffect(isEnabled: isEnabled)
+            .pointed(.circle, isOn: isEnabled)
     }
 }
 
@@ -847,8 +846,7 @@ private struct VerdictButton: ButtonStyle {
             .contentShape(shape)
             // Deep once the photo has the mark, and a hint of it before.
             .glassEffect(.regular.tint(fill.opacity(isOn ? 1 : 0.3)).interactive(), in: shape)
-            .contentShape(.hoverEffect, shape)
-            .hoverEffect()
+            .pointed(shape)
     }
 }
 

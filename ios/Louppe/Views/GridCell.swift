@@ -122,6 +122,18 @@ final class GridCell: UICollectionViewCell {
         for layer in [layer, picture.layer, ring.layer, border.layer] { layer.removeAllAnimations() }
     }
 
+    /// The pointer becomes a circle around the ring. Over the photo it stays as it is, and the photo lights up.
+    func pointer(onRing: Bool) -> UIPointerStyle {
+        let look = UIPreviewParameters()
+        look.backgroundColor = .clear
+        guard onRing else {
+            look.visiblePath = UIBezierPath(rect: contentView.bounds)
+            return UIPointerStyle(effect: .hover(UITargetedPreview(view: contentView, parameters: look), preferredTintMode: .overlay, prefersShadow: false, prefersScaledContent: false))
+        }
+        look.visiblePath = UIBezierPath(ovalIn: ring.bounds)
+        return UIPointerStyle(effect: .highlight(UITargetedPreview(view: ring, parameters: look)))
+    }
+
     private static let symbols = symbols(20), largeSymbols = symbols(28)
 
     private static func symbols(_ size: CGFloat) -> [String: UIImage] {

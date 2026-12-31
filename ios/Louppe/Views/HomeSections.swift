@@ -129,6 +129,7 @@ struct HomeButton: ButtonStyle {
             .padding(.horizontal, padding).padding(.vertical, 6).frame(maxWidth: fills ? .infinity : nil, minHeight: height)
             .glassEffect(.regular.interactive(isEnabled), in: .capsule)
             .contentShape(.capsule)
+            .pointed(.capsule, isOn: isEnabled)
     }
 }
 
@@ -194,6 +195,7 @@ struct TripCard: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(.rect)
+        .pointed(.rect(cornerRadius: 12, style: .continuous))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(source.title), \(source.dates), \(count)" + (picks > 0 ? ", \(picks) marked Yes" : ""))
         .accessibilityIdentifier("trip")

@@ -46,6 +46,7 @@ struct TripsScreen: View {
             .frame(height: widthClass == .regular ? 320 : 230)
             .clipShape(.rect(cornerRadius: 20, style: .continuous))
             .contentShape(.rect(cornerRadius: 20, style: .continuous))
+            .pointed(.rect(cornerRadius: 20, style: .continuous))
             .matchedTransitionSource(id: Page.map, in: room)
             .onTapGesture(perform: expand)
             .simultaneousGesture(MagnifyGesture().onChanged { _ in expand() })
@@ -232,6 +233,7 @@ private struct TripsMap: UIViewRepresentable {
             collisionMode = .rectangle
             isAccessibilityElement = true
             accessibilityTraits = .button
+            addInteraction(UIPointerInteraction())
         }
 
         required init?(coder: NSCoder) { fatalError() }

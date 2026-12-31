@@ -77,6 +77,11 @@ struct DrawnSymbol: View {
     var body: some View { Image(systemName: name).symbolEffect(.drawOn, isActive: !isDrawn && !reduceMotion).onAppear { isDrawn = true } }
 }
 
+extension View {
+    /// The pointer of a trackpad or a mouse takes this shape over what can be tapped.
+    func pointed(_ shape: some Shape, isOn: Bool = true) -> some View { contentShape(.hoverEffect, shape).hoverEffect(isEnabled: isOn) }
+}
+
 /// A square or free picture from the library.
 struct LibraryImage: View {
     let id: String

@@ -61,6 +61,7 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
     var bars = UIEdgeInsets.zero { didSet { if bars != oldValue { additionalSafeAreaInsets = bars } } }
     private var size = CGSize.zero
     private let impact = UIImpactFeedbackGenerator(style: .medium)
+    private lazy var pointer = UIPointerInteraction(delegate: self)
 
     init(density: Int, start: Whereabouts.Tile? = nil) {
         self.density = density
@@ -90,6 +91,7 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
         // Without it, a finger that rests on a photo a little too long for a tap would do nothing.
         collectionView.addGestureRecognizer(UILongPressGestureRecognizer(target: self, action: #selector(held)))
         collectionView.addGestureRecognizer(UIPinchGestureRecognizer(target: self, action: #selector(pinched)))
+        collectionView.addInteraction(pointer)
         registerForTraitChanges([UITraitUserInterfaceStyle.self, UITraitAccessibilityContrast.self]) { (self: Self, _) in self.refresh() }
     }
 
@@ -530,9 +532,7 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
         point.y -= collectionView.contentOffset.y
         guard let (index, frame) = aim(of: point) else { return }
         let stack = stacks[index]
-        let corner = layout.columns == 1 ? 72 : max(44, frame.width * 0.42)
-        let fromEdge = collectionView.effectiveUserInterfaceLayoutDirection == .rightToLeft ? point.x - frame.minX : frame.maxX - point.x
-        if frame.width >= GridCell.smallestMarkable, fromEdge < corner, frame.maxY - point.y < corner {
+        if corner(of: frame)?.contains(point) == true {
             impact.impactOccurred(intensity: 0.7)
             // The next one of a row of marks must not be late.
             impact.prepare()
@@ -543,6 +543,14 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
         } else {
             act(stack, .open)
         }
+    }
+
+    /// Where a tap marks: the ring and some room around it. Small tiles have none.
+    private func corner(of frame: CGRect) -> CGRect? {
+        guard frame.width >= GridCell.smallestMarkable else { return nil }
+        let side = layout.columns == 1 ? 72 : max(44, frame.width * 0.42)
+        let isMirrored = collectionView.effectiveUserInterfaceLayoutDirection == .rightToLeft
+        return CGRect(x: isMirrored ? frame.minX : frame.maxX - side, y: frame.maxY - side, width: side, height: side)
     }
 
     /// A long press opens the photo as a tap does, once and while the finger is still down.
@@ -712,7 +720,12 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
 
     // MARK: Scrolling
 
-    override func scrollViewWillBeginDragging(_ scrollView: UIScrollView) { touched(true); pointing = nil }
+    override func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+        touched(true)
+        pointing = nil
+        // The light under the pointer would go along with its photo.
+        pointer.invalidate()
+    }
     override func scrollViewDidScroll(_ scrollView: UIScrollView) {
         // VoiceOver turns pages without a finger on the grid.
         guard scrollView.isTracking || scrollView.isDragging || scrollView.isDecelerating || scrollView.isScrollAnimating else { return }
@@ -785,6 +798,20 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
     private func stopCaching() {
         passed = []
         ImageLoader.shared.stopCaching()
+    }
+}
+
+extension GridController: UIPointerInteractionDelegate {
+    func pointerInteraction(_ interaction: UIPointerInteraction, regionFor request: UIPointerRegionRequest, defaultRegion: UIPointerRegion) -> UIPointerRegion? {
+        guard !collectionView.isDragging, !collectionView.isDecelerating, let index = collectionView.indexPathForItem(at: request.location)?.item else { return nil }
+        let frame = layout.frame(at: index), corner = corner(of: frame)
+        if let corner, corner.contains(request.location) { return UIPointerRegion(rect: corner, identifier: "ring \(index)") }
+        return UIPointerRegion(rect: frame, identifier: "tile \(index)")
+    }
+
+    func pointerInteraction(_ interaction: UIPointerInteraction, styleFor region: UIPointerRegion) -> UIPointerStyle? {
+        guard let index = collectionView.indexPathForItem(at: CGPoint(x: region.rect.midX, y: region.rect.midY)), let cell = collectionView.cellForItem(at: index) as? GridCell else { return nil }
+        return cell.pointer(onRing: (region.identifier?.base as? String)?.hasPrefix("ring") == true)
     }
 }
 

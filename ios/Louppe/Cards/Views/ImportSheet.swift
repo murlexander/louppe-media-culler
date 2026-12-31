@@ -209,7 +209,7 @@ struct ImportSheet: View {
                     Text(post.assets.count == 1 ? "1 more is in your library already." : "\(post.assets.count) more are in your library already.")
                         .foregroundStyle(Color.quiet).fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 8)
-                    Button { showsAlbums = true } label: { Text("Add to Album").frame(minHeight: 44).contentShape(.rect) }
+                    Button { showsAlbums = true } label: { Text("Add to Album").frame(minHeight: 44).contentShape(.rect).pointed(.rect(cornerRadius: 10, style: .continuous)) }
                 }
                 .font(.subheadline)
             }

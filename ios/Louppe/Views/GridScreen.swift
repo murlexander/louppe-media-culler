@@ -558,7 +558,7 @@ private struct ImportButton: View {
         let progress = model.cards.importer.progress(of: session)
         ZStack {
             if let progress {
-                Button(action: open) { ImportLine(progress: progress).padding(.horizontal, 16).padding(.vertical, 10).background(.regularMaterial) }.buttonStyle(.plain)
+                Button(action: open) { ImportLine(progress: progress).padding(.horizontal, 16).padding(.vertical, 10).background(.regularMaterial).pointed(.rect) }.buttonStyle(.plain)
             }
         }
         .moves(with: progress == nil)

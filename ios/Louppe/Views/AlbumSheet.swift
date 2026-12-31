@@ -178,6 +178,7 @@ struct AlbumRow: View {
             Text("\(album.count)").foregroundStyle(Color.quiet).monospacedDigit()
         }
         .contentShape(.rect)
+        .pointed(.rect(cornerRadius: 8, style: .continuous))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(album.title), \(album.words)")
     }

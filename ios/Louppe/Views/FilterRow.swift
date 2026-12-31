@@ -197,6 +197,7 @@ private struct FilterLabel: View {
         // On the way from dark to white, the words can't be read.
         .animation(.easeOut(duration: 0.1), value: isOn)
         .opacity(isEnabled ? 1 : 0.4)
+        .pointed(.capsule, isOn: isEnabled)
         // The whole height of the row takes the tap.
         .frame(minHeight: 44)
         .contentShape(.rect)

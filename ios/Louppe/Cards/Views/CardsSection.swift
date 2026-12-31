@@ -15,7 +15,7 @@ struct CardsSection: View {
             HStack {
                 Text("Card or Camera").font(.title2.bold()).accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 0)
-                Button { isHelping = true } label: { Image(systemName: "questionmark.circle").font(.title3).frame(minWidth: 44, minHeight: 44, alignment: .trailing).contentShape(.rect) }
+                Button { isHelping = true } label: { Image(systemName: "questionmark.circle").font(.title3).frame(minWidth: 44, minHeight: 44, alignment: .trailing).contentShape(.rect).pointed(.rect(cornerRadius: 10, style: .continuous)) }
                     .foregroundStyle(Color.quiet)
                     .accessibilityLabel("Camera Not Showing")
             }
@@ -127,6 +127,7 @@ struct CardPill: View {
         .frame(minHeight: 50)
         .glassEffect(.regular.tint(isUsable ? .louppeFilledAccent : nil).interactive(), in: .capsule)
         .contentShape(.capsule)
+        .pointed(.capsule)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("card")
     }

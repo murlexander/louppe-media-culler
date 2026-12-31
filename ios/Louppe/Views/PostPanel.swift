@@ -219,6 +219,7 @@ final class PickCell: UICollectionViewCell {
             .applying(UIImage.SymbolConfiguration(paletteColors: [.white, UIColor.black.withAlphaComponent(0.55)])))
         style.contentInsets = .zero
         button.configuration = style
+        button.isPointerInteractionEnabled = true
         button.addAction(UIAction { [weak self] _ in self?.remove() }, for: .touchUpInside)
         for view in [picture, number, button] { contentView.addSubview(view) }
         isAccessibilityElement = true

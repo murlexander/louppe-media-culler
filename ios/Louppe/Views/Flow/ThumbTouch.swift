@@ -84,6 +84,8 @@ final class AreaView: UIView, Ground {
     }
 
     func landed(_ touches: Set<UITouch>, _ event: UIEvent) {
+        // The other button of a mouse asks for a menu, and there is none here.
+        guard !event.buttonMask.contains(.secondary) else { return end() }
         guard let touch = touches.first, let ground = Self.ground(of: touch) else { return }
         let others = event.allTouches?.filter { $0 !== touch && $0.phase != .ended && $0.phase != .cancelled && !fingers.isResting($0, at: touch.timestamp) } ?? []
         if let finger, others.contains(finger) {
