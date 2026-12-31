@@ -52,13 +52,19 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
     /// scrolls, because once a window has another size the tiles are elsewhere already.
     private var reading: (index: Int, part: CGFloat)?
     private var restingTop: CGFloat = 0
+    /// Where the grid opens in place of its end, after iOS had closed the app. It holds on to that photo until he
+    /// moves the grid: pictures that are hidden a moment later put the others in other rows.
+    private var was: Whereabouts.Tile?
+    /// It was just put there. Its bars still come, and it keeps to that place between them.
+    private var isBack = false
     /// The heights of what SwiftUI lays over the grid above and below. It does not tell a controller.
     var bars = UIEdgeInsets.zero { didSet { if bars != oldValue { additionalSafeAreaInsets = bars } } }
     private var size = CGSize.zero
     private let impact = UIImpactFeedbackGenerator(style: .medium)
 
-    init(density: Int) {
+    init(density: Int, start: Whereabouts.Tile? = nil) {
         self.density = density
+        was = start
         super.init(collectionViewLayout: GridLayout(columns: 3, ratio: { _ in 1 }))
     }
 
@@ -118,6 +124,7 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
         guard size.width > 0 else { return }
         collectionView.setCollectionViewLayout(makeLayout(), animated: false)
         stopCaching()
+        _ = comeBack()
         // Not noted again, so that turning a phone and turning it back leads to the same place.
         put(at: anchor)
         if wasFlying { landed() }
@@ -137,7 +144,16 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
     /// A grid that fits is always at its end, also while a finger pulls it.
     private var isAtEnd: Bool { layout.fits || collectionView.contentOffset.y >= layout.end - 1 }
 
+    /// Finds the photo he was at when iOS closed the app.
+    private func comeBack() -> Bool {
+        guard let was, let index = index(ofPhoto: was.photo, near: was.date) else { return false }
+        reading = (index, was.part)
+        (hasMoved, isBack) = (true, true)
+        return true
+    }
+
     private func note() {
+        was = nil
         let top = collectionView.contentOffset.y + collectionView.adjustedContentInset.top, visible = tilesInView
         guard !isAtEnd, !visible.isEmpty else { return reading = nil }
         // A grid at its top stays there too.
@@ -148,6 +164,15 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
 
     /// Where that tile belongs on a screen of the present size.
     private var anchor: (index: Int, center: CGFloat)? { reading.map { ($0.index, collectionView.adjustedContentInset.top + $0.part * room) } }
+
+    /// The tile he is reading, to come back to it. Nil at the end.
+    var whereabouts: Whereabouts.Tile? {
+        if let was { return was }
+        guard let reading, reading.index < stacks.count else { return nil }
+        let photo = stacks[reading.index].photos[0]
+        // At the top the part has no bounds, and a file takes none such.
+        return Whereabouts.Tile(photo: photo.id, date: photo.date, part: min(reading.part, 1000))
+    }
 
     /// Putting the grid somewhere ends its flight, and the system may not say so.
     private func landed() {
@@ -247,9 +272,14 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
         seen = 0..<0
         stopCaching()
         collectionView.reloadData()
-        if case .photo(let id, let date, let center) = place { put(at: index(ofPhoto: id, near: date).map { ($0, center) }) } else { put(at: nil) }
-        glide(from: before)
-        note()
+        if comeBack() {
+            put(at: anchor)
+            glide(from: before)
+        } else {
+            if case .photo(let id, let date, let center) = place { put(at: index(ofPhoto: id, near: date).map { ($0, center) }) } else { put(at: nil) }
+            glide(from: before)
+            note()
+        }
         if wasFlying { landed() }
     }
 
@@ -328,6 +358,7 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
             await Foreground.shared.waitForRest()
             guard let self else { return }
             isPassing = false
+            isBack = false
             refresh()
             glanceSmaller()
         }
@@ -692,7 +723,7 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
         guard reading != nil else { return takeIn() }
         noticingMoves {
             layout.makeRoom(room)
-            if wasAtTop || layout.fits { collectionView.contentOffset.y = top }
+            if isBack, let anchor { collectionView.contentOffset.y = layout.offset(keeping: anchor) } else if wasAtTop || layout.fits { collectionView.contentOffset.y = top }
         }
         // Not noted, because the bars also change while a phone turns.
         showDates()

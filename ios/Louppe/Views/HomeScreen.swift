@@ -9,6 +9,9 @@ struct HomeScreen: View {
     @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.scenePhase) private var phase
     @State private var path: [Page] = []
+    /// What was open when iOS closed the app, and the tile that its grid opens at until he leaves it.
+    @SceneStorage(Whereabouts.key) private var kept: Data?
+    @State private var start: Whereabouts.Tile?
     /// The small map grows into the large one.
     @Namespace private var room
     @State private var asksForDates = false
@@ -33,7 +36,7 @@ struct HomeScreen: View {
                     switch page {
                     case .source(let source):
                         // Another card in its place gets a screen of its own.
-                        GridScreen(source: source, decisions: model.decisions, back: { if !path.isEmpty { path.removeLast() } }, show: { path = [.source($0.source)] }).id(source.id)
+                        GridScreen(source: source, decisions: model.decisions, start: start, back: { if !path.isEmpty { path.removeLast() } }, show: { path = [.source($0.source)] }).id(source.id)
                     case .trips: TripsScreen(room: room) { if path == [.trips] { path.append(.map) } }
                     case .map: TripsMapScreen { open($0, from: .map) }.navigationTransition(.zoom(sourceID: Page.map, in: room))
                     case .albums: AlbumsScreen(folder: nil, open: open)
@@ -45,6 +48,11 @@ struct HomeScreen: View {
         .sheet(isPresented: $picksMore) { LimitedPicker().ignoresSafeArea() }
         .modifier(SupportHosting(sheet: $support, isElsewhere: !path.isEmpty || asksForDates || picksMore))
         .task { await model.load() }
+        .task(id: model.isLoaded) { await goBack() }
+        .onChange(of: path) {
+            if case .source = path.last { return }
+            (kept, start) = (nil, nil)
+        }
         .onChange(of: phase) { _, new in if new == .active { Task { await model.cameBack() } } }
         .alert("Louppe", isPresented: Binding(get: { model.problem != nil }, set: { if !$0 { model.problem = nil } })) { } message: { Text(model.problem ?? "") }
     }
@@ -102,6 +110,21 @@ struct HomeScreen: View {
         }
         .contentMargins(.top, windowButtons, for: .scrollContent)
         .onGeometryChange(for: CGFloat.self) { max(0, $0.containerCornerInsets.topLeading.height) } action: { windowButtons = $0 }
+    }
+
+    /// Back to the grid that was open when iOS closed the app, once Home is there. With a card connected he may have
+    /// come for that, and without access he starts anew.
+    private func goBack() async {
+        guard Whereabouts.isKept, let data = kept else { return }
+        guard model.access == .full || model.access == .limited else { return kept = nil }
+        guard model.isLoaded else { return }
+        kept = nil
+        guard model.cards.sessions.isEmpty, let was = try? JSONDecoder().decode(Whereabouts.self, from: data), let source = await model.find(was) else { return }
+        guard path.isEmpty, !asksForDates, !picksMore, support == nil else { return }
+        start = was.tile
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) { path = [.source(source)] }
     }
 
     /// Two quick taps open one grid, not two. A large album takes a moment to open. By then he may be

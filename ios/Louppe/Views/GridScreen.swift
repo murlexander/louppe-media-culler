@@ -17,11 +17,12 @@ struct GridView: UIViewControllerRepresentable {
     var bars = UIEdgeInsets.zero
     let proxy: GridProxy
     @Binding var density: Int
+    let start: Whereabouts.Tile?
     var focusLeft: () -> Void
     var act: (Stack, GridAction) -> Void
 
     func makeUIViewController(context: Context) -> GridController {
-        let controller = GridController(density: density)
+        let controller = GridController(density: density, start: start)
         proxy.controller = controller
         (controller.flight, proxy.flight.grid) = (proxy.flight, controller)
         return controller
@@ -67,12 +68,14 @@ struct GridScreen: View {
     /// What the buttons beside the title take of a narrow bar.
     private static let barButtons: CGFloat = 200
 
+    /// The tile to open at, after iOS had closed the app.
+    private let start: Whereabouts.Tile?
     /// Back to where he came from, and to the grid of another card in place of this one.
     private let back: () -> Void
     private let show: (CardSession) -> Void
 
-    init(source: Source, decisions: Decisions, back: @escaping () -> Void, show: @escaping (CardSession) -> Void) {
-        (self.back, self.show) = (back, show)
+    init(source: Source, decisions: Decisions, start: Whereabouts.Tile? = nil, back: @escaping () -> Void, show: @escaping (CardSession) -> Void) {
+        (self.start, self.back, self.show) = (start, back, show)
         _opening = State(initialValue: Opening(source: source, decisions: decisions))
     }
 
@@ -175,6 +178,7 @@ struct GridScreen: View {
             await scan.read()
         }
         .onChange(of: session?.revision) { Task { await follow() } }
+        .modifier(KeepingWhereabouts { whereabouts })
         .onAppear { session?.isShown = true; scan.enter() }
         .onChange(of: session.map { !$0.isFolder && !$0.photos.isEmpty } == true, initial: true) { _, isOnCard in if isOnCard { model.reached(.firstCamera) } }
         .onDisappear {
@@ -183,6 +187,13 @@ struct GridScreen: View {
             scan.leave()
             if let session { model.cards.left(session) }
         }
+    }
+
+    /// In the viewer, he is at its photo.
+    private var whereabouts: Whereabouts? {
+        guard !isOnCard else { return nil }
+        let viewed = viewing.map { Whereabouts.Tile(photo: $0.viewer.photo.id, date: $0.viewer.photo.date, part: 0.5) }
+        return Whereabouts(id: source.id, kind: source.kind, title: source.title, tile: viewed ?? proxy.controller?.whereabouts)
     }
 
     private struct CardReading: Equatable { var state: CardSession.State?, isGrouped: Bool }
@@ -259,7 +270,7 @@ struct GridScreen: View {
 
     @ViewBuilder private var grid: some View {
         ZStack {
-            GridView(scan: scan, decisions: model.decisions, focus: focus, onCard: onCard, bars: bars, proxy: proxy, density: $density,
+            GridView(scan: scan, decisions: model.decisions, focus: focus, onCard: onCard, bars: bars, proxy: proxy, density: $density, start: start,
                      focusLeft: { focus = nil }, act: act)
                 .modifier(BesideTheBar())
             ZStack {

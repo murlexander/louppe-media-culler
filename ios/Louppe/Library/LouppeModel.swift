@@ -4,7 +4,7 @@ import SwiftUI
 
 /// A set of photos to choose from.
 struct Source: Identifiable, Hashable, Sendable {
-    enum Kind: Hashable, Sendable { case trip(DateInterval), album(String), dates(DateInterval), card(String) }
+    enum Kind: Hashable, Codable, Sendable { case trip(DateInterval), album(String), dates(DateInterval), card(String) }
     let id: String
     let kind: Kind
     let title: String
@@ -330,6 +330,14 @@ final class LouppeModel {
             }.value
             return Source(id: source.id, kind: source.kind, title: source.title, dates: source.dates, photos: now)
         }
+    }
+
+    /// What was open when iOS closed the app, as Photos has it now. Nil when it is gone. A trip that got or lost
+    /// photos meanwhile is known by its days.
+    func find(_ was: Whereabouts) async -> Source? {
+        if case .trip(let days) = was.kind { return trips.first { if case .trip(let now) = $0.kind { now.intersects(days) } else { false } } }
+        let found = await current(Source(id: was.id, kind: was.kind, title: was.title, dates: "", photos: []))
+        return found.photos.isEmpty ? nil : found
     }
 
     /// Three photos spread over the trip, starting well inside it: first frames are often of a departure hall.
