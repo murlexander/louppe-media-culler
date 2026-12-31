@@ -52,12 +52,15 @@ struct DatesRow: View {
     @Environment(\.scenePhase) private var phase
     /// So many days, counted back from this moment.
     let open: (Int, Date) -> Void
+    /// Asks for other days in a sheet, where the line has no room for them.
     let choose: () -> Void
+    let show: (Source) -> Void
     @State private var now = Date.now
 
     var body: some View {
-        // The first three are for iPhones 440, 402 and 375 points wide.
         ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) { lastDays(padding: 14); DaysInLine(open: show) }
+            // The next three are for iPhones 440, 402 and 375 points wide.
             HStack(spacing: 8) { buttons(padding: 14) }
             HStack(spacing: 6) { buttons(padding: 12) }
             HStack(spacing: 6) { buttons(padding: 8) }
@@ -73,10 +76,14 @@ struct DatesRow: View {
         .onChange(of: phase) { _, new in if new == .active { now = .now } }
     }
 
-    @ViewBuilder private func buttons(padding: CGFloat) -> some View {
+    @ViewBuilder private func lastDays(padding: CGFloat) -> some View {
         day("Today", 1, padding)
         day("Last 3 Days", 3, padding)
         day("Last 5 Days", 5, padding)
+    }
+
+    @ViewBuilder private func buttons(padding: CGFloat) -> some View {
+        lastDays(padding: padding)
         custom(padding)
     }
 

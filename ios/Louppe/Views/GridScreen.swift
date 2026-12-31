@@ -65,8 +65,8 @@ struct GridScreen: View {
     @State private var width: CGFloat = 0
     /// How many times it has looked for changes in the library, so that an older look does not undo a newer one.
     @State private var follows = 0
-    /// What the buttons beside the title take of a narrow bar.
-    private static let barButtons: CGFloat = 200
+    /// What the buttons beside the title take of a bar, without the filter and with it.
+    private static let barButtons: CGFloat = 200, barFilter: CGFloat = 230
 
     /// The tile to open at, after iOS had closed the app.
     private let start: Whereabouts.Tile?
@@ -98,6 +98,8 @@ struct GridScreen: View {
     /// the grid, with the bar of a phone. A large phone on its side has no height for that bar.
     private var isWide: Bool { widthClass == .regular && (width >= Self.wide || heightClass == .compact) }
     static let wide: CGFloat = 960
+    /// The filter stands in the bar, and the photos have its line.
+    private var hasFilterInBar: Bool { width >= 700 && !textSize.isAccessibilitySize }
     private var isCovered: Bool { viewing != nil || showsPost || showsAlbums || showsImport || asked != nil || scan.isDeleting }
 
     /// An import from this card that ended while its sheet was closed, as soon as nothing lies over the grid.
@@ -113,7 +115,7 @@ struct GridScreen: View {
         }
         .ignoresSafeArea(.keyboard)
         .navigationTitle(source.title)
-        .modifier(TitleLine(title: textSize.isAccessibilitySize ? nil : title, width: isWide ? .infinity : width - Self.barButtons, proxy: proxy))
+        .modifier(TitleLine(title: textSize.isAccessibilitySize ? nil : title, width: isWide ? .infinity : width - Self.barButtons - (hasFilterInBar ? Self.barFilter : 0), proxy: proxy))
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         // In a window that grew, the picks stand beside the grid already.
         .onChange(of: isWide && !showsAlbums && !showsImport) { if isWide, !showsAlbums, !showsImport { showsPost = false } }
@@ -296,7 +298,7 @@ struct GridScreen: View {
             VStack(spacing: 0) {
                 if !source.photos.isEmpty {
                     if let session { CardBanner(session: session, show: show) }
-                    FilterRow(counts: scan.counts, isOnCard: isOnCard, isListing: isListing, pairs: pairs, filter: Bindable(scan).filter)
+                    if !hasFilterInBar { filter(bar: nil) }
                 }
             }
             // The row gives way as the line about the card comes.
@@ -317,6 +319,10 @@ struct GridScreen: View {
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bars.bottom = $0 }
         }
+    }
+
+    private func filter(bar: CGFloat?) -> FilterRow {
+        FilterRow(counts: scan.counts, isOnCard: isOnCard, isListing: isListing, pairs: pairs, bar: bar, filter: Bindable(scan).filter)
     }
 
     @ViewBuilder private var empty: some View {
@@ -347,10 +353,15 @@ struct GridScreen: View {
     }
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
-        // Beside the way back. A narrow bar leaves the room to the title while there is nothing to undo.
-        if isWide || canUndo {
-            ToolbarItem(placement: .topBarLeading) {
-                Button("Undo", systemImage: "arrow.uturn.backward", action: undo).disabled(!canUndo).tint(.primary)
+        // Beside the way back, in the glass it has in a line of its own too.
+        if hasFilterInBar, !source.photos.isEmpty {
+            ToolbarItem(placement: .topBarLeading) { filter(bar: width) }.sharedBackgroundVisibility(.hidden)
+        }
+        // Only while there is something to undo: iOS takes a tap on a dimmed button for one on the bar, and scrolls
+        // the grid to its start.
+        if canUndo {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("Undo", systemImage: "arrow.uturn.backward", action: undo).tint(.primary)
             }
         }
         // The system's own menu takes in what a short or a vertical bar has no room for.

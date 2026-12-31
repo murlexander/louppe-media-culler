@@ -1,16 +1,18 @@
 import SwiftUI
 
-/// What the grid shows, in one line above it: a menu with photos, videos and the file types, and beside it
-/// one of the three marks. A second tap takes a mark back, and “All” in the menu a type.
+/// What the grid shows: a menu with photos, videos and the file types, and beside it one of the three marks. A
+/// second tap takes a mark back, and “All” in the menu a type. It stands in the bar beside the way back, and in a
+/// narrow window in a line of its own above the grid.
 struct FilterRow: View {
     let counts: FilterCounts
     var isOnCard = false
     var isListing = false
     /// Set for a card with pairs: whether their files are one photo or two.
     var pairs: Pairs?
+    /// Set in the bar: how wide the window is.
+    var bar: CGFloat?
     @Binding var filter: GridFilter
     @Environment(\.dynamicTypeSize) private var textSize
-    @Environment(\.horizontalSizeClass) private var widthClass
 
     private var kind: FileKind? { if case .kind(let kind) = filter.what { kind } else { nil } }
     /// A card has both from the start, dimmed while there are none, so that the menu is there at once and
@@ -24,7 +26,10 @@ struct FilterRow: View {
         return pairs == nil || offered.contains { $0.video == nil } ? offered : counts.allKinds.filter { $0.video == nil } + offered
     }
     /// A trip whose photos are all of one type has nothing to choose.
-    private var offersTypes: Bool { offersMedia || !kinds.isEmpty || textSize.isAccessibilitySize && counts.hiddenCount > 0 }
+    private var offersTypes: Bool { offersMedia || !kinds.isEmpty || hidesInMenu }
+
+    /// The bar of an upright iPad and the largest text have no room for the button that shows the hidden pictures.
+    private var hidesInMenu: Bool { counts.hiddenCount > 0 && (textSize.isAccessibilitySize || bar.map { $0 < GridScreen.wide } == true) }
 
     struct Pairs {
         /// What lies beside the RAWs: JPEG or HEIF.
@@ -34,24 +39,31 @@ struct FilterRow: View {
 
     /// From the roomiest to the tightest.
     private struct Room {
-        var hasWords = false, hasCounts = true
+        var hasCounts = true
         var width: CGFloat = 44, padding: CGFloat = 8
         static let all = [Room(), Room(padding: 6), Room(width: 36, padding: 6), Room(hasCounts: false), Room(hasCounts: false, width: 36, padding: 6), Room(hasCounts: false, width: 32, padding: 5)]
     }
 
-    /// Words only in a wide window. On a phone they would come and go with the length of the chosen type.
-    private var rooms: [Room] { (widthClass == .regular ? [Room(hasWords: true)] : []) + Room.all }
-
     var body: some View {
+        Group {
+            if let bar { steady(bar < GridScreen.wide ? Room(width: 36, padding: 6) : Room()) } else { line }
+        }
+        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Filter")
+    }
+
+    /// Full counts keep the row from changing its form when a mark brings one more digit.
+    private func steady(_ room: Room) -> some View {
+        ZStack(alignment: .leading) {
+            row(room, isFull: true).hidden()
+            row(room)
+        }
+    }
+
+    private var line: some View {
         ViewThatFits(in: .horizontal) {
-            ForEach(rooms.indices, id: \.self) { index in
-                // Full counts keep the row from changing its form when a mark brings one more digit.
-                ZStack(alignment: .leading) {
-                    row(rooms[index], isFull: true).hidden()
-                    row(rooms[index])
-                }
-                .padding(.horizontal, 12)
-            }
+            ForEach(Room.all.indices, id: \.self) { steady(Room.all[$0]).padding(.horizontal, 12) }
             ScrollView(.horizontal) { row(Room.all.last!) }
                 .scrollIndicators(.hidden)
                 .scrollClipDisabled()
@@ -59,9 +71,6 @@ struct FilterRow: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.vertical, 4)
-        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Filter")
     }
 
     private func row(_ room: Room, isFull: Bool = false) -> some View {
@@ -69,13 +78,13 @@ struct FilterRow: View {
         HStack(spacing: 6) {
             if offersTypes { capsule { types(room, isFull: isFull) } }
             capsule {
-                // The signs of the tiles, so that the line stays one line. A wide one has room for the words too.
+                // The signs of the tiles, without words.
                 ForEach(GridFilter.Mark.allCases, id: \.self) { mark in
-                    segment(room.hasWords ? mark.word : nil, room, counts.marks[mark, default: 0], shown: number(at: mark, room, isFull: isFull), symbol: mark.symbol,
+                    segment(nil, room, counts.marks[mark, default: 0], shown: number(at: mark, room, isFull: isFull), symbol: mark.symbol,
                             isOn: filter.mark == mark, fill: mark.fill, label: GridFilter.name(mark), identifier: "filter \(mark)") { filter.toggle(mark) }
                 }
             }
-            if counts.hiddenCount > 0, !textSize.isAccessibilitySize {
+            if counts.hiddenCount > 0, !hidesInMenu {
                 capsule {
                     segment("\(counts.hiddenCount) hidden", room, isOn: showsHidden, identifier: "hidden", action: toggleHidden)
                 }
@@ -99,6 +108,8 @@ struct FilterRow: View {
 
     private func capsule(@ViewBuilder _ content: () -> some View) -> some View {
         HStack(spacing: 0, content: content).padding(.horizontal, 3).glassEffect(.regular.interactive(), in: .capsule)
+            // In the bar, iOS would take a tap on a dimmed mark for one on the bar, and scroll the grid to its start.
+            .contentShape(.capsule).onTapGesture {}
     }
 
     /// `count` is what a tap shows. VoiceOver says it, and none can’t be chosen.
@@ -152,7 +163,7 @@ struct FilterRow: View {
                 choice("Videos", "\(counts.videos)", .videos).disabled(counts.videos == 0)
             }
             Section { kindChoices }
-            if textSize.isAccessibilitySize, counts.hiddenCount > 0 { Toggle("\(counts.hiddenCount) hidden", isOn: Binding { showsHidden } set: { _ in toggleHidden() }) }
+            if hidesInMenu { Toggle("\(counts.hiddenCount) hidden", isOn: Binding { showsHidden } set: { _ in toggleHidden() }) }
             pairChoices
         } label: {
             FilterLabel(text: textSize.isAccessibilitySize ? large : isChosen ? name : "Type", isOn: isChosen, opensMenu: true, width: room.width, padding: room.padding)
@@ -205,7 +216,6 @@ private struct FilterLabel: View {
 
 private extension GridFilter.Mark {
     var symbol: String { self == .unmarked ? "circle" : self == .yes ? "checkmark" : "xmark" }
-    var word: String { self == .unmarked ? "Unmarked" : self == .yes ? "Yes" : "No" }
     var fill: Color { self == .unmarked ? .louppeFilledAccent : self == .yes ? .yesFill : .noFill }
 }
 

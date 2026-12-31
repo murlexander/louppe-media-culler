@@ -198,7 +198,7 @@ struct HomeScreen: View {
                         ContentUnavailableView("No Photos", systemImage: "photo.on.rectangle")
                     } else {
                         Group {
-                            section(Text("Dates").font(.title2.bold())) { DatesRow(open: open, choose: { asksForDates = true }) }
+                            section(Text("Dates").font(.title2.bold())) { DatesRow(open: open, choose: { asksForDates = true }) { path.append(.source($0)) } }
                             // With selected photos nothing says how many there will be, so they come together.
                             if model.access == .full || model.isWhole && model.shelves != nil {
                                 trips(in: width)
@@ -433,41 +433,76 @@ private struct ImportWatch: View {
     var body: some View { Color.clear.onChange(of: model.cards.importer.progress != nil, initial: true) { isUnderway = $1 } }
 }
 
-private struct DatesSheet: View {
+/// Days he chooses: at first the week up to the newest photo.
+@MainActor private struct ChosenDays: @MainActor DynamicProperty {
     @Environment(LouppeModel.self) private var model
-    @Environment(\.dismiss) private var dismiss
-    let open: (Source) -> Void
-    @State private var start = Date()
-    @State private var end = Date()
+    @State var start = Date()
+    @State var end = Date()
     /// He chose a day himself, so the days are no longer set for him.
     @State private var hasChosen = false
 
-    private var source: Source { model.source(from: start, to: end) }
-    /// Older photos may still be on their way.
-    private var isKnown: Bool { model.knows(since: min(start, end)) }
+    var source: Source { model.source(from: start, to: end) }
+    /// Nil while older photos may still be on their way.
+    var count: Int? { model.knows(since: min(start, end)) ? source.photos.count : nil }
+    var newest: Date? { model.photos.last?.date }
+
+    func follow() {
+        guard let newest, !hasChosen else { return }
+        end = newest
+        start = Calendar.current.date(byAdding: .day, value: -6, to: newest) ?? newest
+    }
+
+    func picker(_ name: String, _ day: Binding<Date>) -> some View {
+        DatePicker(name, selection: Binding { day.wrappedValue } set: { day.wrappedValue = $0; hasChosen = true }, displayedComponents: .date)
+    }
+}
+
+/// Any other days, in the line of the buttons for the last days. Only a wide window has the room.
+struct DaysInLine: View {
+    let open: (Source) -> Void
+    private var days = ChosenDays()
+    init(open: @escaping (Source) -> Void) { self.open = open }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            HStack(spacing: 4) {
+                days.picker("From", days.$start)
+                Text("–").foregroundStyle(Color.quiet).accessibilityHidden(true)
+                days.picker("To", days.$end)
+            }
+            .labelsHidden().fixedSize()
+            let count = days.count ?? 0, show = { open(days.source) }
+            Button(count == 0 ? "Open" : "Open \(count)", action: show)
+                .monospacedDigit().buttonStyle(HomeButton(padding: 14)).disabled(count == 0).reached(isOn: count > 0, open: show)
+        }
+        .onChange(of: days.newest, initial: true) { days.follow() }
+    }
+}
+
+private struct DatesSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let open: (Source) -> Void
+    private var days = ChosenDays()
+    init(open: @escaping (Source) -> Void) { self.open = open }
 
     var body: some View {
         NavigationStack {
             Form {
-                DatePicker("From", selection: Binding { start } set: { (start, hasChosen) = ($0, true) }, displayedComponents: .date)
-                DatePicker("To", selection: Binding { end } set: { (end, hasChosen) = ($0, true) }, displayedComponents: .date)
-                LabeledContent("Items", value: isKnown ? "\(source.photos.count)" : "…")
+                days.picker("From", days.$start)
+                days.picker("To", days.$end)
+                LabeledContent("Items", value: days.count.map(String.init) ?? "…")
             }
             .navigationTitle("Dates").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark") { dismiss() }.keyboardShortcut(.cancelAction) }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Open") { let chosen = source; dismiss(); open(chosen) }.disabled(!isKnown || source.photos.isEmpty).keyboardShortcut(.defaultAction)
+                    Button("Open") { let chosen = days.source; dismiss(); open(chosen) }.disabled((days.count ?? 0) == 0).keyboardShortcut(.defaultAction)
                 }
             }
         }
         .presentationDetents([.medium, .large])
-        // The week up to the newest photo, also when the photos are read after the sheet has opened.
-        .onChange(of: model.photos.last?.date, initial: true) { _, last in
-            guard let last, !hasChosen else { return }
-            end = last
-            start = Calendar.current.date(byAdding: .day, value: -6, to: last) ?? last
-        }
+        // Also when the photos are read after the sheet has opened.
+        .onChange(of: days.newest, initial: true) { days.follow() }
     }
 }
 

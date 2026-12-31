@@ -296,7 +296,7 @@ final class PictureFileTests: XCTestCase {
         XCTAssertTrue(isOpen)
         XCTAssertEqual(session.photos.count, 32)
         XCTAssertEqual(session.shots.values.count(where: \.isPair), 30)
-        XCTAssertEqual(session.videoCount, 1)
+        XCTAssertEqual(session.photos.count(where: \.isVideo), 1)
         XCTAssertEqual(session.photos.map(\.date), session.photos.map(\.date).sorted())
     }
 
