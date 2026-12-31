@@ -259,9 +259,12 @@ struct GridScreen: View {
             GridView(scan: scan, decisions: model.decisions, focus: focus, onCard: onCard, bars: bars, proxy: proxy, density: $density,
                      focusLeft: { focus = nil }, act: act)
                 .modifier(BesideTheBar())
-            if scan.stacks.isEmpty {
-                if let session, source.photos.isEmpty { CardEmpty(session: session, show: show) } else if scan.filter.isOn, !source.photos.isEmpty { FilterEmpty(filter: scan.filter, counts: scan.counts) { scan.filter = GridFilter() } } else { empty }
+            ZStack {
+                if scan.stacks.isEmpty {
+                    if let session, source.photos.isEmpty { CardEmpty(session: session, show: show) } else if scan.filter.isOn, !source.photos.isEmpty { FilterEmpty(filter: scan.filter, counts: scan.counts) { scan.filter = GridFilter() } } else { empty }
+                }
             }
+            .animation(.easeOut(duration: 0.2), value: scan.stacks.isEmpty)
         }
         .overlay(alignment: .bottom) {
             VStack(spacing: 6) {
@@ -274,7 +277,7 @@ struct GridScreen: View {
         .safeAreaBar(edge: .top, spacing: 0) {
             VStack(spacing: 0) {
                 if !source.photos.isEmpty {
-                    if let session { CardBanner(session: session, show: show) }
+                    if let session { CardBanner(session: session, show: show).moves(with: session.isConnected) }
                     FilterRow(counts: scan.counts, isOnCard: isOnCard, isListing: isListing, pairs: pairs, filter: Bindable(scan).filter)
                 }
             }
