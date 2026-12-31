@@ -2,21 +2,26 @@ import UIKit
 
 /// The two moments that everything at the start waits for: he opened the app, and the first frame is on the screen.
 @MainActor enum Launch {
-    /// iOS made the process ahead of time, for when he opens the app. That may be hours before, with the device locked
-    /// or not unlocked since it was switched on. Files, defaults and the permission for Photos then can't be read, and
-    /// the latter two look as if nothing had ever been there.
-    nonisolated static let isAhead = ProcessInfo.processInfo.environment["ActivePrewarm"] == "1"
+    /// Before the first unlock after a restart, files, defaults and the permission for Photos can't be read, and the latter
+    /// two look as if nothing had ever been there. iOS may run the app then, ahead of the time when he opens it. The file of
+    /// the defaults tells: one that is there and can't be opened is locked, and without one nothing was ever saved.
+    private nonisolated static var isLocked: Bool {
+        guard let app = Bundle.main.bundleIdentifier else { return false }
+        let file = open(URL.libraryDirectory.appending(path: "Preferences/\(app).plist").path, O_RDONLY)
+        if file >= 0 { close(file) }
+        return file < 0 && errno != ENOENT
+    }
 
-    /// Runs this once he has opened the app and everything can be read: here and now, unless the process is ahead.
+    /// Runs this once everything can be read: here and now, unless he has not unlocked the device since it was switched on.
     static func whenOpened(_ begin: @escaping @MainActor () -> Void) {
-        guard isAhead else { return begin() }
+        guard isLocked else { return begin() }
         var isOpen = false
         func open() {
             guard !isOpen else { return }
             isOpen = true
             begin()
         }
-        // iOS holds the process before this point, and it comes before the first screen is made.
+        // It comes before the first screen is made.
         once(UIApplication.didFinishLaunchingNotification) { if UIApplication.shared.isProtectedDataAvailable { open() } }
         // Nobody can use an app on a device that is locked.
         once(UIApplication.didBecomeActiveNotification, open)

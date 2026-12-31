@@ -9,7 +9,7 @@ struct LouppeApp: App {
 
     init() {
         let support = Self.support, counts = Self.counts, tips = Tips(shop: Self.shop, tipped: support.end)
-        // Nothing is read up to here: iOS may do this much ahead of time, with the device locked.
+        // Nothing is read up to here, because iOS may do this much before the device is unlocked for the first time.
         let model = LouppeModel(file: Self.file, cards: Self.cards, isEarly: true)
         model.gaveMark = { support.sorted(); counts.happened(.firstMark) }
         model.reached = counts.happened
