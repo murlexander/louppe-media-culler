@@ -320,8 +320,28 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
         isPassing = true
         Task { [weak self] in
             await Foreground.shared.waitForRest()
-            self?.isPassing = false
-            self?.refresh()
+            guard let self else { return }
+            isPassing = false
+            refresh()
+            glanceSmaller()
+        }
+    }
+
+    /// Reads the photos that would come into view with smaller tiles, so that a pinch shows no gray ones. Two steps
+    /// ahead, because a quick pinch takes two.
+    private func glanceSmaller() {
+        let bounds = collectionView.bounds, now = tilesInView
+        guard !now.isEmpty else { return }
+        var next = density
+        for _ in 1...2 {
+            guard let smaller = Self.density(after: next, larger: false, width: bounds.width) else { return }
+            next = smaller
+            let columns = Self.columns(next, width: bounds.width), rows = Int((bounds.height / (bounds.width / CGFloat(columns))).rounded(.up))
+            // As many above as below, but a grid near its end or its top stays there.
+            let count = min(stacks.count, columns * rows), first = max(0, min(stacks.count - count, now.lowerBound + (now.count - count) / 2))
+            // No larger than those tiles need, or hundreds of them would push each other out of memory.
+            let side = Int((bounds.width / CGFloat(columns) * traitCollection.displayScale).rounded(.up))
+            ImageLoader.shared.glance(stacks[first..<first + count].map { $0.cover(decisions).id }, side: ImageLoader.passing(side))
         }
     }
 
@@ -604,6 +624,7 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
         origin = (before, old, top, collectionView.contentOffset.y)
         collectionView.layoutIfNeeded()
         refresh()
+        if next > before { glanceSmaller() }
     }
 
     // MARK: Scrolling

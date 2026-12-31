@@ -335,10 +335,10 @@ final class ImageLoader {
 
     /// Reads the small copies of photos that are still further away, so that going through them fast shows no
     /// black. On a card the thumbnails of the list do that.
-    func glance(_ ids: [String]) {
+    func glance(_ ids: [String], side: Int = ImageLoader.quickSide) {
         for id in ids where assets[id] != nil && ready(id) == nil && !glancing.contains(id) {
             glancing.insert(id)
-            load(id, .tile(Self.quickSide), then: { _ in }, finished: { [weak self] in self?.glancing.remove(id) })
+            load(id, .tile(side), then: { _ in }, finished: { [weak self] in self?.glancing.remove(id) })
         }
     }
 
