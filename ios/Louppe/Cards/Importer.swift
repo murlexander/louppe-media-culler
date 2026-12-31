@@ -4,7 +4,8 @@ import Photos
 import UIKit
 
 /// Brings shots from a card into the Photos library, one after another in the order given. A shot
-/// counts as arrived only when it was seen in the library.
+/// counts as arrived only when it was seen in the library. While Photos takes one in, the next is
+/// already copied from the card, so that neither waits for the other.
 @MainActor @Observable final class Importer {
     struct Progress: Equatable {
         var card: String
@@ -86,6 +87,9 @@ import UIKit
     @ObservationIgnored private let store: any PhotoStore
     @ObservationIgnored private let folder: URL
     @ObservationIgnored private var work: Task<Void, Never>?
+    @ObservationIgnored private var ahead: Ahead?
+    /// Tells the imports apart: what is left of one that ended says nothing about the next.
+    @ObservationIgnored private var number = 0
     /// The card of the import underway, and that of the last one.
     private var session: String?
     private var endedSession: String?
@@ -265,6 +269,7 @@ import UIKit
         interrupted = nil
         (outcome, untold) = (nil, nil)
         self.session = session.id
+        number += 1
         progress = Progress(card: session.name, total: jobs.count, totalBytes: jobs.reduce(0) { $0 + $1.size })
         let queue = session.queue
         work = Task { await run(jobs, card: card, queue: queue) }
@@ -274,6 +279,7 @@ import UIKit
     func stop() {
         progress?.isStopping = true
         work?.cancel()
+        ahead?.copies.cancel()
     }
 
     private func run(_ jobs: [Job], card: any Card, queue: CardQueue) async {
@@ -286,10 +292,10 @@ import UIKit
             try journal.begin(card: card.name, total: jobs.count)
         } catch where Self.end(for: error) == .full { return finish(.full, failures) } catch { return finish(.refused("The list of earlier imports can’t be read, so photos might arrive twice. Try again in a moment."), failures) }
 
-        for job in jobs {
-            let files = job.files
+        for (index, job) in jobs.enumerated() {
+            let files = job.files, next = index + 1 < jobs.count ? jobs[index + 1] : nil
             do {
-                try await bring(job, before: before, card: card, queue: queue)
+                try await bring(job, next: next, before: before, card: card, queue: queue)
                 progress?.arrived += 1
             } catch {
                 CardLog.shared.write("import of \(files.map { "." + $0.type }.joined(separator: "+")) ended: \(CardLog.describe(error))")
@@ -298,14 +304,18 @@ import UIKit
                 if let stop = Self.end(for: error) { end = stop; break }
                 failures.append(Failure(id: job.key, name: files[0].name, reason: Self.reason(error, files)))
             }
+            // It was not needed after all.
+            if ahead?.key == job.key { dropAhead() }
             before += job.size
-            progress?.bytes = before
+            // The next one may be further.
+            moved(to: before, in: number)
         }
         finish(end, failures)
     }
 
     private func finish(_ end: End, _ failures: [Failure]) {
         guard let progress else { return }
+        dropAhead()
         try? journal.end()
         try? FileManager.default.removeItem(at: folder)
         outcome = Outcome(end: end, card: progress.card, total: progress.total, arrived: progress.arrived, failures: failures)
@@ -335,7 +345,7 @@ import UIKit
         return true
     }
 
-    private func bring(_ job: Job, before: Int64, card: any Card, queue: CardQueue) async throws {
+    private func bring(_ job: Job, next: Job?, before: Int64, card: any Card, queue: CardQueue) async throws {
         while true {
             try Task.checkCancellation()
             if job.shot.isUnread { throw CardError.unreadable(job.files[0].name) }
@@ -343,9 +353,13 @@ import UIKit
             if try await arrivedBefore(job) { return }
             // Chosen before the app knew what is imported already.
             if !job.isAsked, !lost(job.shot).union(there(job.shot)).isEmpty { throw Unasked() }
-            guard freeSpace() > job.size + Self.reserve else { throw CocoaError(.fileWriteOutOfSpace) }
-            let pauses = Foreground.shared.pauses
-            do { return try await attempt(job, before: before, card: card, queue: queue) } catch {
+            // What was copied ahead had its room before that began.
+            let ready = ahead?.key == job.key ? ahead : nil
+            if ready == nil, freeSpace() <= job.size + Self.reserve { throw CocoaError(.fileWriteOutOfSpace) }
+            // Of a shot that is tried again, the next one may be on its way already.
+            if ready != nil { ahead = nil }
+            let pauses = ready?.pauses ?? Foreground.shared.pauses
+            do { return try await attempt(job, ready, next: next, before: before, card: card, queue: queue) } catch {
                 // iOS cuts the connection of an app in the background. That says nothing about the file.
                 guard Foreground.shared.pauses != pauses, !(error is CancellationError), Self.end(for: error) == nil else { throw error }
             }
@@ -358,26 +372,20 @@ import UIKit
         progress?.isPaused = false
     }
 
-    private func attempt(_ job: Job, before: Int64, card: any Card, queue: CardQueue) async throws {
+    private func attempt(_ job: Job, _ ready: Ahead?, next: Job?, before: Int64, card: any Card, queue: CardQueue) async throws {
         let time = Foreground.shared.begin()
         defer { Foreground.shared.end(time) }
-        let place = folder.appending(path: UUID().uuidString)
-        try FileManager.default.createDirectory(at: place, withIntermediateDirectories: true)
+        let place = ready?.place ?? folder.appending(path: UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: place) }
-
-        var copies: [ImportedFile] = [], start = before
-        for file in job.files {
-            let copy = place.appending(path: file.name), from = start
-            try await queue.run("import " + file.path, .importing) {
-                try await card.copy(file, to: copy) { done in Task { @MainActor in self.moved(to: from + min(done, file.size)) } }
-            }
-            // A pulled card can end a file early without any error.
-            let size = try FileManager.default.attributesOfItem(atPath: copy.path)[.size] as? Int64
-            guard let size, file.isWhole(size) else { throw CardError.incomplete(file.name) }
-            copies.append(ImportedFile(place: copy, file: file))
-            start += file.size
+        let copies: [ImportedFile]
+        if let ready {
+            // Stop ends it too.
+            copies = try await withTaskCancellationHandler { try await ready.copies.value } onCancel: { ready.copies.cancel() }
+        } else {
+            copies = try await copy(job, to: place, before: before, card: card, queue: queue)
         }
         try Task.checkCancellation()
+        if let next { copyAhead(next, during: job, before: before + job.size, card: card, queue: queue) }
         // Photos may have finished an import of the last run while this file was being copied.
         if try await arrivedBefore(job) { return }
 
@@ -393,8 +401,61 @@ import UIKit
         await settle(id, asset)
     }
 
-    private func moved(to bytes: Int64) {
-        if let now = progress?.bytes, bytes > now { progress?.bytes = bytes }
+    private func copy(_ job: Job, to place: URL, before: Int64, card: any Card, queue: CardQueue) async throws -> [ImportedFile] {
+        // One that was dropped at once must not make a folder that nobody removes.
+        try Task.checkCancellation()
+        try FileManager.default.createDirectory(at: place, withIntermediateDirectories: true)
+        var copies: [ImportedFile] = [], start = before
+        let number = number
+        for file in job.files {
+            let copy = place.appending(path: file.name), from = start
+            try await queue.run("import " + file.path, .importing) {
+                try await card.copy(file, to: copy) { done in Task { @MainActor in self.moved(to: from + min(done, file.size), in: number) } }
+            }
+            // A pulled card can end a file early without any error.
+            let size = try FileManager.default.attributesOfItem(atPath: copy.path)[.size] as? Int64
+            guard let size, file.isWhole(size) else { throw CardError.incomplete(file.name) }
+            copies.append(ImportedFile(place: copy, file: file))
+            start += file.size
+        }
+        return copies
+    }
+
+    private func moved(to bytes: Int64, in number: Int) {
+        if number == self.number, let now = progress?.bytes, bytes > now { progress?.bytes = bytes }
+    }
+
+    // MARK: The next one
+
+    /// The files of the shot whose turn comes next, on their way from the card. Whatever goes wrong with them
+    /// is told when its turn comes, as if they had been copied then.
+    private struct Ahead {
+        let key: String
+        let place: URL
+        /// How often the app had gone to the background when this began.
+        let pauses: Int
+        let copies: Task<[ImportedFile], any Error>
+    }
+
+    /// Only for a shot that will surely be brought, and with room for both. Any other waits for its turn, where
+    /// everything is asked.
+    private func copyAhead(_ job: Job, during current: Job, before: Int64, card: any Card, queue: CardQueue) {
+        guard ahead == nil, Foreground.shared.isActive, !job.shot.isUnread, job.key != current.key, journal.notes(job.key).isEmpty,
+              job.isAsked || lost(job.shot).union(there(job.shot)).isEmpty, freeSpace() > current.size + job.size + Self.reserve else { return }
+        let place = folder.appending(path: UUID().uuidString)
+        ahead = Ahead(key: job.key, place: place, pauses: Foreground.shared.pauses, copies: Task {
+            let time = Foreground.shared.begin()
+            defer { Foreground.shared.end(time) }
+            return try await copy(job, to: place, before: before, card: card, queue: queue)
+        })
+    }
+
+    private func dropAhead() {
+        guard let ahead else { return }
+        self.ahead = nil
+        ahead.copies.cancel()
+        // A camera may still write for a moment.
+        Task { _ = await ahead.copies.result; try? FileManager.default.removeItem(at: ahead.place) }
     }
 
     // MARK: What went wrong

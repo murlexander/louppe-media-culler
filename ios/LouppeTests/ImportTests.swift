@@ -150,7 +150,8 @@ private func forever() async throws { while true { try await Task.sleep(for: .se
                     return true
                 }
                 importer.start(shots(session), parts: .both, from: session)
-                let isThere = await waitUntil { reached.count > 0 }
+                // The next one is copied while Photos still takes in the one before.
+                let isThere = await waitUntil { reached.count > 0 && importer.progress?.arrived == victim }
                 XCTAssertTrue(isThere, "\(point) \(victim)")
 
                 // Nothing of the old process goes on from here. A new one starts with what is on disk.
@@ -214,6 +215,32 @@ private func forever() async throws { while true { try await Task.sleep(for: .se
             XCTAssertEqual(whole, 1, "the rest has arrived")
             check(files)
         }
+        // Between the copy of the fourth, which came ahead, and its adding: it is whole and arrives, and the fifth does not.
+        place = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        for asset in library.assets { library.delete(asset.id) }
+        let card = ScriptedCard(files), session = await session(card), importer = launch(), start = library.added, copied = place.appending(path: "import"), size = files.first { $0.path.hasSuffix("DSCF0004.RAF") }!.data.count
+        @Sendable func isCopied() -> Bool {
+            let folders = (try? FileManager.default.contentsOfDirectory(at: copied, includingPropertiesForKeys: nil)) ?? []
+            return folders.contains { (try? Data(contentsOf: $0.appending(path: "DSCF0004.RAF")))?.count == size }
+        }
+        let ahead = Counter()
+        library.at = { step, number in
+            guard step == .noted, number - start == 2 else { return }
+            for _ in 0..<500 where !isCopied() { try await Task.sleep(for: .milliseconds(10)) }
+            if isCopied() { _ = ahead.next() }
+            card.pull()
+        }
+        importer.start(shots(session), parts: .both, from: session)
+        let outcome = await ended(importer)
+        XCTAssertEqual(ahead.count, 1, "the fourth was copied while Photos took the third")
+        XCTAssertEqual(outcome, Importer.Outcome(end: .disconnected, card: "X-T50", total: 6, arrived: 4, failures: []))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: copied.path), "no copies are left behind")
+        library.at = { _, _ in }
+        let back = await self.session(ScriptedCard(files))
+        importer.start(shots(back), parts: .both, from: back)
+        let rest = await ended(importer)
+        XCTAssertEqual(rest?.total, 2)
+        check(files)
     }
 
     func testAFileThatEndsEarlyIsNotImported() async {
