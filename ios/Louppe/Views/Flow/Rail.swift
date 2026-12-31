@@ -6,19 +6,19 @@ import SwiftUI
 struct Rail: View {
     let viewer: Viewer
     let decisions: Decisions
+    /// The ticks spread no wider than this, on an iPad too. The touch takes the whole width.
+    var widest: CGFloat = 560
     /// For VoiceOver, which reads the strip as one element.
     let step: (Int) -> Void
 
     private static let spacing: CGFloat = 12
     /// Room for the tick of the photo in view with the line around it.
     static let height: CGFloat = 48
-    /// The ticks spread no wider than this, on an iPad too. The touch takes the whole width.
-    static let widest: CGFloat = 560
 
     var body: some View {
         Canvas { context, size in
             let place = viewer.place, count = viewer.count, middle = size.width / 2, y = size.height / 2
-            let reach = Int(min(middle, Self.widest / 2) / Self.spacing)
+            let reach = Int(min(middle, widest / 2) / Self.spacing)
             for offset in -reach...reach {
                 let index = place + offset, x = middle + CGFloat(offset) * Self.spacing
                 guard index >= -1, index <= count else { continue }

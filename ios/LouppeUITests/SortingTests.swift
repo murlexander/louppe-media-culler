@@ -283,6 +283,11 @@ import XCTest
         XCTAssertEqual(mark, "Yes", "the same push marks on the turned phone when nothing gets in its way")
         app.buttons.matching(identifier: "Undo").allElementsBoundByIndex.first { $0.isHittable }?.tap()
         nothingIsMarked("taken back")
+        // The strip is as low as it can be there: a push down from its middle has just enough room.
+        Fingers.play([turned(Fingers.line(thumb, CGPoint(x: thumb.x + 4, y: app.frame.maxY - 5), from: 0, to: 0.2), upright: upright)])
+        XCTAssertEqual(mark, "No", "a push down from the strip at the lower edge")
+        app.buttons.matching(identifier: "Undo").allElementsBoundByIndex.first { $0.isHittable }?.tap()
+        nothingIsMarked("taken back again")
         Fingers.play([turned(Fingers.line(thumb, high, from: 0, to: 0.2) + [(high, 5)], upright: upright)], background: true)
         Thread.sleep(forTimeInterval: 1.5)
         XCUIDevice.shared.orientation = .landscapeRight

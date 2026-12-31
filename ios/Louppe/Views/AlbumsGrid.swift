@@ -29,9 +29,7 @@ struct AlbumsGrid: View {
     let shelves: [PhotoLibrary.Shelf]
     var hasTitles = false
     let open: (Source) -> Void
-    /// The album whose photos are being listed. That takes a moment when it holds tens of thousands.
-    @State private var opening: String?
-    @State private var work: Task<Void, Never>?
+    @State private var opening = AlbumOpening()
 
     /// Large text needs the width for the names.
     static func least(_ size: DynamicTypeSize) -> CGFloat { size.isAccessibilitySize ? 280 : 104 }
@@ -42,7 +40,7 @@ struct AlbumsGrid: View {
                 Section {
                     ForEach(shelf.entries) { entry in
                         switch entry {
-                        case .album(let album): Button { show(album) } label: { AlbumCard(album: album, isOpening: opening == album.id) }.buttonStyle(.plain)
+                        case .album(let album): Button { opening.show(album, in: model, then: open) } label: { AlbumCard(album: album, isOpening: opening.id == album.id) }.buttonStyle(.plain)
                         case .folder(let folder): NavigationLink(value: Page.folder(folder.id)) { AlbumFolderCard(folder: folder) }.buttonStyle(.plain)
                         }
                     }
@@ -51,19 +49,28 @@ struct AlbumsGrid: View {
                 }
             }
         }
-        // Gone elsewhere, he doesn't want it to open later.
-        .onDisappear { work?.cancel() }
-    }
 
-    private func show(_ album: PhotoLibrary.Album) {
-        guard opening == nil else { return }
-        opening = album.id
+        // Gone elsewhere, he doesn't want it to open later.
+        .onDisappear { opening.cancel() }
+    }
+}
+
+/// The album whose photos are being listed. That takes a moment when it holds tens of thousands.
+@MainActor @Observable final class AlbumOpening {
+    private(set) var id: String?
+    @ObservationIgnored private var work: Task<Void, Never>?
+
+    func show(_ album: PhotoLibrary.Album, in model: LouppeModel, then open: @escaping (Source) -> Void) {
+        guard id == nil else { return }
+        id = album.id
         work = Task {
             let source = await model.source(for: album)
-            opening = nil
+            id = nil
             if !Task.isCancelled { open(source) }
         }
     }
+
+    func cancel() { work?.cancel() }
 }
 
 /// A folder of albums, with the covers of the first four in it.

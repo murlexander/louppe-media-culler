@@ -36,6 +36,8 @@ final class LouppeModel {
     private(set) var shelves: [PhotoLibrary.Shelf]?
     /// The same albums in one row: his own with the newest photos first, then all others.
     private(set) var recentAlbums: [PhotoLibrary.Album] = []
+    /// Videos, Selfies and the like, those that hold something.
+    private(set) var mediaTypes: [PhotoLibrary.Album] = []
     /// The albums that picks can be added to, also empty ones.
     private(set) var albums: [PhotoLibrary.Album] = []
     /// How many photos are marked Yes in each album that has been on screen.
@@ -180,13 +182,14 @@ final class LouppeModel {
     /// More than the trips that Home shows.
     private static let firstCovers = 24
 
-    private func take(_ shelves: (own: PhotoLibrary.Shelf, others: [PhotoLibrary.Shelf])) async {
+    private func take(_ shelves: (own: PhotoLibrary.Shelf, others: [PhotoLibrary.Shelf], types: [PhotoLibrary.Album])) async {
         let own = shelves.own.filled, others = shelves.others.compactMap(\.filled), filled = [own].compactMap { $0 } + others
         await ImageLoader.shared.prepare(filled.flatMap(\.albums).compactMap(\.cover))
         albums = PhotoLibrary.addable(shelves.own)
         if self.shelves != filled { self.shelves = filled }
         let recent = PhotoLibrary.newestFirst(own?.albums ?? []) + others.flatMap(\.albums)
         if recentAlbums != recent { recentAlbums = recent }
+        if mediaTypes != shelves.types { mediaTypes = shelves.types }
     }
 
     /// Counts the photos marked Yes in an album that is on screen.

@@ -80,6 +80,32 @@ struct DatesRow: View {
     }
 }
 
+/// The media types of Photos, as buttons in columns of the same width.
+struct MediaTypes: View {
+    @Environment(LouppeModel.self) private var model
+    let columns: Int
+    let open: (Source) -> Void
+    @State private var opening = AlbumOpening()
+
+    var body: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: columns), spacing: 8) {
+            ForEach(model.mediaTypes) { type in
+                Button { opening.show(type, in: model, then: open) } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: type.symbol ?? "photo").frame(minWidth: 22)
+                        Text(type.title).minimumScaleFactor(0.7)
+                        Spacer(minLength: 4)
+                        if opening.id == type.id { ProgressView().controlSize(.small) } else { Text("\(type.count)").foregroundStyle(Color.quiet).monospacedDigit().layoutPriority(1) }
+                    }
+                }
+                .buttonStyle(HomeButton(padding: 14, fills: true))
+                .accessibilityLabel("\(type.title), \(type.words)").accessibilityIdentifier("media type")
+            }
+        }
+        .onDisappear { opening.cancel() }
+    }
+}
+
 /// Round glass like the buttons of iOS, which are too wide for four in a line.
 struct HomeButton: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
@@ -88,12 +114,14 @@ struct HomeButton: ButtonStyle {
     var color = Color.louppeAccent
     /// Two lines where one would leave the screen.
     var wraps = false
+    /// As wide as its column.
+    var fills = false
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.subheadline).lineLimit(wraps ? 2 : 1).fixedSize(horizontal: !wraps, vertical: true)
+            .font(.subheadline).lineLimit(wraps ? 2 : 1).fixedSize(horizontal: !wraps && !fills, vertical: true)
             .foregroundStyle(isEnabled ? AnyShapeStyle(color) : AnyShapeStyle(.tertiary))
-            .padding(.horizontal, padding).padding(.vertical, 6).frame(minHeight: height)
+            .padding(.horizontal, padding).padding(.vertical, 6).frame(maxWidth: fills ? .infinity : nil, minHeight: height)
             .glassEffect(.regular.interactive(isEnabled), in: .capsule)
             .contentShape(.capsule)
     }

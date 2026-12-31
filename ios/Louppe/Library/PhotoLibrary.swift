@@ -13,11 +13,13 @@ enum PhotoLibrary {
         var canAdd: Bool
         /// When its newest photo was taken.
         var end: Date?
+        /// Stands before the name of a media type.
+        var symbol: String?
 
         var words: String { CardWords.count(count - videos, videos) }
     }
 
-    /// Albums that stand together under one name: his own, those of one folder, shared ones or media types.
+    /// Albums that stand together under one name: his own, those of one folder or shared ones.
     /// Photos calls a folder of albums a collection, and there may be others in it.
     struct Shelf: Identifiable, Hashable, Sendable {
         enum Entry: Identifiable, Hashable, Sendable {
@@ -171,14 +173,15 @@ enum PhotoLibrary {
     }
 
     /// Screenshots and screen recordings are left out, because the grid hides them.
-    private static let mediaTypes: Set<PHAssetCollectionSubtype> = [
-        .smartAlbumVideos, .smartAlbumSlomoVideos, .smartAlbumTimelapses, .smartAlbumCinematic, .smartAlbumSelfPortraits, .smartAlbumLivePhotos, .smartAlbumDepthEffect, .smartAlbumLongExposures, .smartAlbumPanoramas,
-        .smartAlbumBursts, .smartAlbumSpatial, .smartAlbumRAW, .smartAlbumAnimated,
+    private static let mediaTypes: [(PHAssetCollectionSubtype, symbol: String)] = [
+        (.smartAlbumVideos, "video"), (.smartAlbumSelfPortraits, "person.crop.square"), (.smartAlbumLivePhotos, "livephoto"), (.smartAlbumDepthEffect, "f.cursive.circle"),
+        (.smartAlbumLongExposures, "plusminus.circle"), (.smartAlbumPanoramas, "pano"), (.smartAlbumTimelapses, "timelapse"), (.smartAlbumSlomoVideos, "slowmo"),
+        (.smartAlbumCinematic, "video.badge.waveform"), (.smartAlbumBursts, "square.stack.3d.down.right"), (.smartAlbumSpatial, "pano.badge.play"), (.smartAlbumAnimated, "square.stack.3d.forward.dottedline"), (.smartAlbumRAW, "r.square.on.square"),
     ]
 
     /// Every album Photos lets an app see. There is no way to its People. Picks only ever go into his own,
     /// since what is added to a shared album is sent to others.
-    static func shelves() -> (own: Shelf, others: [Shelf]) {
+    static func shelves() -> (own: Shelf, others: [Shelf], types: [Album]) {
         func shelf(_ id: String, _ title: String, _ albums: [PHAssetCollection]) -> Shelf { Shelf(id: id, title: title, entries: albums.map { .album(album($0)) }) }
         let own = ownShelf()
         // A computer puts albums here by cable. They are in no list of his own.
@@ -186,8 +189,9 @@ enum PhotoLibrary {
         return (own, [
             shelf("shared", "Shared Albums", albums(.album, .albumCloudShared)),
             shelf("synced", "From My Mac", synced),
-            shelf("types", "Media Types", albums(.smartAlbum, .any).filter { mediaTypes.contains($0.assetCollectionSubtype) }),
-        ])
+        ], mediaTypes.flatMap { type, symbol in
+            albums(.smartAlbum, type).map { var found = album($0); found.symbol = symbol; return found }.filter { $0.count > 0 }
+        })
     }
 
     /// How many of these photos are in an album. An album holds one shot of a burst and stands for all of

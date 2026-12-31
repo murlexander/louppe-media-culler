@@ -332,29 +332,31 @@ struct ViewerScreen: View {
     /// How much of an iPad on its side Yes and No take, with the black around them.
     private static let column: CGFloat = 106
 
-    /// A phone on its side: Undo at the left of the photo, everything else at its right.
+    /// A phone on its side: all buttons stand at the right, under one thumb, and the strip runs along the lower edge
+    /// from one side to the other.
     private var low: some View {
-        HStack(spacing: 0) {
-            VStack { undoButton; shareButton; Spacer(minLength: 0); deleteButton }.padding(.leading, 12).padding(.trailing, 4).padding(.vertical, 12)
-            VStack(spacing: 0) {
-                photoArea
-                rail.padding(.bottom, lift)
+        VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                photoArea.ignoresSafeArea(edges: .top)
+                if isStack { Filmstrip(viewer: viewer, decisions: model.decisions, axis: .vertical).ignoresSafeArea(edges: .top) }
+                VStack(spacing: 8) {
+                    position
+                    HStack(spacing: 8) { undoButton; shareButton; deleteButton }
+                    if isStack { HStack(spacing: 8) { stackTools } }
+                    // Beside each other where a stack needs the height for its own buttons.
+                    if isStack { HStack(spacing: 8) { no; yes }; onlyThis } else { yes; no }
+                }
+                .frame(width: 148)
+                // The side of a closed iPhone Duo has no safe area to keep them off the edge.
+                .padding(.leading, 10).padding(.trailing, 12).padding(.top, 12).padding(.bottom, 4)
+                .dynamicTypeSize(...DynamicTypeSize.xxLarge)
             }
-            .ignoresSafeArea(edges: .top)
-            if isStack { Filmstrip(viewer: viewer, decisions: model.decisions, axis: .vertical).ignoresSafeArea(edges: .vertical) }
-            VStack(spacing: 8) {
-                if isStack { HStack { stackTools } }
-                position
-                Spacer(minLength: 0)
-                yes; no
-                if isStack { onlyThis }
-                Spacer(minLength: 0)
-            }
-            .frame(width: 104)
-            // The side of a closed iPhone Duo has no safe area to keep them off the edge.
-            .padding(.leading, 8).padding(.trailing, 12).padding(.vertical, 12)
-            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+            // As low as it can be: with less room a push down gets so short that a slanted slide marks No.
+            Rail(viewer: viewer, decisions: model.decisions, widest: .infinity) { walk($0) }
+                .ignoresSafeArea(edges: .horizontal)
+                .padding(.bottom, 14)
         }
+        .ignoresSafeArea(edges: .bottom)
     }
 
     private var rail: some View { Rail(viewer: viewer, decisions: model.decisions) { walk($0) } }
@@ -522,7 +524,7 @@ struct ViewerScreen: View {
 
     private var no: some View {
         Button("No", systemImage: "xmark") { if presses.isAbout(viewer.photo.id, at: places[.no] ?? .null) { answer(.no) } }
-            .buttonStyle(VerdictButton(color: .no, fill: .noFill, isOn: clears(.no), height: isLow ? 46 : 54, isTall: isSideways && !isLow))
+            .buttonStyle(VerdictButton(color: .no, fill: .noFill, isOn: clears(.no), height: isLow ? 44 : 54, isTall: isLow || isSideways, isNarrow: isLow ? isStack : isSideways))
             .accessibilityAddTraits(clears(.no) ? .isSelected : [])
             // VoiceOver presses without a finger.
             .accessibilityAction { answer(.no) }
@@ -531,7 +533,7 @@ struct ViewerScreen: View {
 
     private var yes: some View {
         Button("Yes", systemImage: "checkmark") { if presses.isAbout(viewer.photo.id, at: places[.yes] ?? .null) { answer(.yes) } }
-            .buttonStyle(VerdictButton(color: .yes, fill: .yesFill, isOn: clears(.yes), height: isLow ? 46 : 54, isTall: isSideways && !isLow))
+            .buttonStyle(VerdictButton(color: .yes, fill: .yesFill, isOn: clears(.yes), height: isLow ? 44 : 54, isTall: isLow || isSideways, isNarrow: isLow ? isStack : isSideways))
             .accessibilityAddTraits(clears(.yes) ? .isSelected : [])
             .accessibilityAction { answer(.yes) }
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { places[.yes] = $0 }
@@ -539,7 +541,7 @@ struct ViewerScreen: View {
 
     private var onlyThis: some View {
         Button("Only This") { keepOnly() }
-            .buttonStyle(VerdictButton(color: .yes, fill: .yesFill, isOn: false, height: isLow ? 46 : 54))
+            .buttonStyle(VerdictButton(color: .yes, fill: .yesFill, isOn: false, height: isLow ? 44 : 54))
             .accessibilityHint("Marks this shot Yes and the others you have looked at No, and returns to the grid")
     }
 
@@ -921,22 +923,27 @@ private struct VerdictButton: ButtonStyle {
     let fill: Color
     let isOn: Bool
     var height: CGFloat = 54
-    /// In the column at the side: as tall as there is room, with the sign above the word.
+    /// In the column at the side: as tall as there is room.
     var isTall = false
+    /// Too narrow for the sign beside the word.
+    var isNarrow = false
+
+    /// A capsule, or a box with round corners where it is tall and wide.
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: isTall && !isNarrow ? 30 : 100) }
 
     func makeBody(configuration: Configuration) -> some View {
-        Group { if isTall { configuration.label.labelStyle(SignAbove()) } else { configuration.label } }
-            .font(.headline)
+        Group { if isNarrow { configuration.label.labelStyle(SignAbove()) } else { configuration.label } }
+            .font(isTall && !isNarrow ? .title3.weight(.semibold) : .headline)
             .foregroundStyle(isOn ? .white : color)
             .multilineTextAlignment(.center)
-            .lineLimit(isTall ? 2 : 1).minimumScaleFactor(0.5)
+            .lineLimit(isNarrow ? 2 : 1).minimumScaleFactor(0.5)
             .padding(.horizontal, 8)
             .frame(maxWidth: .infinity, minHeight: height, maxHeight: isTall ? .infinity : nil)
-            .background(isOn ? fill : Color(white: 0.18), in: .capsule)
-            .contentShape(.capsule)
-            .contentShape(.hoverEffect, .capsule)
+            .contentShape(shape)
+            // Deep once the photo has the mark, and a hint of it before.
+            .glassEffect(.regular.tint(fill.opacity(isOn ? 1 : 0.3)).interactive(), in: shape)
+            .contentShape(.hoverEffect, shape)
             .hoverEffect()
-            .opacity(configuration.isPressed ? 0.6 : 1)
     }
 }
 

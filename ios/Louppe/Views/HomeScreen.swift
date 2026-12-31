@@ -80,6 +80,7 @@ struct HomeScreen: View {
                     section(Text("Dates").font(.title2.bold())) { DatesRow(open: open, choose: { asksForDates = true }) }
                     if !model.trips.isEmpty { section(heading("Trips", .trips)) { trips } }
                     if model.shelves?.isEmpty != true { section(heading("Albums", .albums)) { albums } }
+                    if !model.mediaTypes.isEmpty { section(Text("Media Types").font(.title2.bold())) { MediaTypes(columns: HomeCount.columns(in: width, atLeast: textSize.isAccessibilitySize ? 280 : 160, spacing: 8), open: open) } }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -103,15 +104,18 @@ struct HomeScreen: View {
         if path.last == page { path.append(.source(source)) }
     }
 
-    /// Leads to a screen of its own, as the headings in Photos do.
+    /// Leads to a screen of its own, as the headings in Photos do. The whole line takes the tap, up to the margins.
     private func heading(_ title: String, _ page: Page) -> some View {
         NavigationLink(value: page) {
             HStack(spacing: 6) {
                 Text(title).font(.title2.bold())
                 Image(systemName: "chevron.forward").font(.subheadline.bold()).foregroundStyle(Color.quiet)
             }
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             .contentShape(.rect)
         }
+        // As high as a finger needs, without moving what is around it.
+        .padding(.vertical, -8)
         .buttonStyle(.plain).accessibilityLabel(title).accessibilityIdentifier("all \(title)")
     }
 
