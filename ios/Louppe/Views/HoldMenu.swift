@@ -240,6 +240,8 @@ private struct HoldElement: ButtonStyle {
     private var port: UIView?
     private var isOver = false
     private let tick = UISelectionFeedbackGenerator()
+    /// As a photo has that is held in Photos.
+    private static let corner: CGFloat = 14
 
     /// Where the picture stands now and what it shows, for the flight to the viewer.
     var picture: (frame: CGRect, image: UIImage?) { ((hero.layer.presentation() ?? hero.layer).frame, hero.image) }
@@ -272,6 +274,7 @@ private struct HoldElement: ButtonStyle {
         hero.clipsToBounds = true
         hero.layer.minificationFilter = .trilinear
         hero.backgroundColor = .secondarySystemFill
+        hero.layer.cornerCurve = .continuous
         hero.frame = tile.frame
         // While the finger that opened it is down, any other finger lands on the dark and ends it.
         host.view.isUserInteractionEnabled = false
@@ -283,10 +286,11 @@ private struct HoldElement: ButtonStyle {
         UIView.animate(withDuration: 0.2, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) { self.dim.alpha = 1 }
         if isCalm {
             hero.frame = layout.photo
+            hero.layer.cornerRadius = Self.corner
             hero.alpha = 0
             UIView.animate(withDuration: 0.2) { self.hero.alpha = 1 }
         } else {
-            moves = Self.fly(hero, to: layout.photo, in: 0.3, damping: 0.78)
+            moves = Self.fly(hero, to: layout.photo, corner: Self.corner, in: 0.3, damping: 0.78)
         }
         // The glass comes a frame later. Putting it up can take many frames after the app has rested, and the
         // photo and the dark must not wait for it. It is laid out small, and grows from there in the frame after.
@@ -409,7 +413,7 @@ private struct HoldElement: ButtonStyle {
             narrows = { port.frame = room }
         }
         // The grid has let go of the menu by now, so the way back holds on to it.
-        moves = Self.fly(hero, to: frame, in: 0.26, damping: 0.9, along: narrows) { self.landed() }
+        moves = Self.fly(hero, to: frame, corner: 0, in: 0.26, damping: 0.9, along: narrows) { self.landed() }
     }
 
     /// The tile shows its photo again, with its mark, and the picture over it fades.
@@ -476,12 +480,13 @@ private struct HoldElement: ButtonStyle {
 
     private static func halt(_ moves: [UIViewPropertyAnimator]) { for move in moves where move.state == .active { move.stopAnimation(true) } }
 
-    private static func fly(_ view: UIView, to frame: CGRect, in time: TimeInterval, damping: CGFloat, along: (() -> Void)? = nil, then done: (() -> Void)? = nil) -> [UIViewPropertyAnimator] {
+    private static func fly(_ view: UIView, to frame: CGRect, corner: CGFloat, in time: TimeInterval, damping: CGFloat, along: (() -> Void)? = nil, then done: (() -> Void)? = nil) -> [UIViewPropertyAnimator] {
         let move = UIViewPropertyAnimator(duration: time, timingParameters: UISpringTimingParameters(dampingRatio: damping))
         move.addAnimations {
             along?()
             view.center = CGPoint(x: frame.midX, y: frame.midY)
             view.bounds.size = frame.size
+            view.layer.cornerRadius = corner
         }
         if let done { move.addCompletion { if $0 == .end { done() } } }
         move.startAnimation()
